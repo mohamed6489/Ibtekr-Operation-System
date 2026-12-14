@@ -109,8 +109,12 @@
   // status: مكتمل · ملغي · استرجاع · فشل — a custom status counts as its base) leaves the tab at once. The order's status comes from the
   // orders page (OrdersApp.get), else orders_v — an order not read yet stays.
   const FINAL = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
-  const closed = (id) => { const o = nameOf(id); return !!(o && FINAL.includes(o.base)); };
-  const list = () => rows.filter((r) => !closed(r.order_id));
+  // decision 25 (Safwat 14 Dec — «خلي الملغي يفضل لحد ما المرتجع يوصل»): a cancelled order whose shipment is still open (coming back,
+  // or not there yet) stays until the shipment ends; the other final statuses leave at once.
+  const closed = (id, r) => { const o = nameOf(id); if (!o || !FINAL.includes(o.base)) return false; const s = r || of(id);
+    return !(o.base === 'ملغي' && s && !done(s)); };
+  const waitsBack = (r) => { const o = nameOf(r.order_id); return !!(o && o.base === 'ملغي' && !done(r)); };
+  const list = () => rows.filter((r) => !closed(r.order_id, r));
   // decision 24: the row's ⋮ «order status» item follows the shipment's stage — delivered: «حوّله لمكتمل» (the orders page's own «قيّم
   // العميل»); coming back / back: «ملغي» with its reason (the server counts it «مرتجع» — 0244's came_back from the stage); lost: «ملغي»
   // with its reason; the shipment cancelled: «ملغي». Any other stage: «حوّله لمكتمل» locked — the shipment is not delivered yet.
@@ -228,7 +232,7 @@
   }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
-  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, nextStatus,
+  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES };
 })();

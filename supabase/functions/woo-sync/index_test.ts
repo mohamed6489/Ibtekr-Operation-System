@@ -135,7 +135,7 @@ Deno.test('the right X-Sync-Secret → system mode: orders pulled with the exact
   const { res, body } = await call(deps, { action: 'orders' });
   assertEquals(res.status, 200);
   assertEquals([body.action, body.result], ['orders', 'ok']);
-  assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true });
+  assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true, healed: 0 });
 
   assertEquals(woo.calls.length, 1);
   assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any', per_page: '100', page: '1' });
@@ -147,6 +147,24 @@ Deno.test('the right X-Sync-Secret → system mode: orders pulled with the exact
   const log = db.rows('woo_sync_log').find((r: any) => r.entity === 'orders')!;
   assertEquals([log.kind, log.direction, log.action, log.result], ['cron', 'in', 'sync', 'ok']);
   assertFalse(writtenText(db).includes(PHONE));
+});
+
+Deno.test('Safwat 14 Dec (IB-184273): a delivery left «in progress» and a recent order with no line are read again (GET include, then its sub-orders) and written; the event closes; nothing is written on the site', async () => {
+  const order = single(1005, 44, '2026-10-25T10:00:00');
+  const { db, woo, deps } = setup({
+    seed: {
+      orders: [{ id: 1005, status: 'جاري التنفيذ', placed_at: '2026-10-25T10:00:00Z', deleted_at: null }],
+      woo_webhook_events: [{ id: 9, delivery_id: 'd1', topic: 'order.created', resource_id: 1005, status: 'error', error: 'in progress', received_at: '2026-10-25T10:01:00Z' }],
+    },
+    routes: { 'GET wc/v3/orders': (c: any) => (c.query.include === '1005' ? page([order]) : c.query.parent ? page([]) : page([])) },
+  });
+  const { res, body } = await call(deps, { action: 'orders' });
+  assertEquals(res.status, 200);
+  assertEquals(body.counts.orders.healed, 1);
+  assertEquals(woo.calls.filter((c: any) => c.method !== 'GET').length, 0);
+  assert(woo.calls.some((c: any) => c.query.include === '1005'));
+  assert(db.rows('order_items').some((i: any) => i.order_id === 1005));
+  assertEquals([db.row('woo_webhook_events', 9).status, db.row('woo_webhook_events', 9).error], ['ok', 'healed by the orders pull']);
 });
 
 Deno.test('the next run asks only for orders modified after the saved cursor', async () => {

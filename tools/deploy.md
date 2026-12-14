@@ -3805,7 +3805,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **ادمج ثم انشر `woo-sync`**.
 2. **اتأكد:** بعد أول سحب (أو نداء `orders` بسر المزامنة) `select count(*) from order_items where order_id = 184273` > 0، و`woo_webhook_events` 4210 / 4211 `ok`.
 
-#### 2.7.285 «إعلانات» في «المستفيد» بتاع «سحب / إيداع» على الحساب (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-11-19-orders-batch.md` آخره؛ `0254`)
-1. **طبّق `0254` الأول**: ده check بس على `acc_account_moves.beneficiary_kind`. من غيره الحفظ بـ «إعلانات» بيترفض، وباقي الأنواع شغّالة زي ما هي.
+#### 2.7.285 «عربون عميل» — خانة العربون بوب أب بإيداع في الحساب (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-perms-review.md` القرار 4؛ `0254`)
+1. **طبّق `0254_order_deposit.sql`** قبل الدمج (عمود `acc_account_moves.order_id` + `customer` في `beneficiary_kind` + حارس الربط + `order_deposit_set`).
+2. **ادمج** (البوب أب `order-deposit.js` والكتلتين 28 و29).
+3. **اتأكد:** `select proname from pg_proc where proname = 'order_deposit_set'` صف، و`rls_order_deposit` على rls-live.
+4. **الرجوع:** revert الصفحة — العمود والدالة بيفضلوا من غير ما حاجة تناديهم.
+
+#### 2.7.286 «إعلانات» في «المستفيد» بتاع «سحب / إيداع» على الحساب (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-11-19-orders-batch.md` آخره؛ `0254`)
+1. **طبّق `0255` الأول (بعد `0254_order_deposit`)**: ده check بس على `acc_account_moves.beneficiary_kind`. من غيره الحفظ بـ «إعلانات» بيترفض، وباقي الأنواع شغّالة زي ما هي.
 2. **ادمج** (الكتلتين 02 و28).
 3. **مفيش Edge Function**.

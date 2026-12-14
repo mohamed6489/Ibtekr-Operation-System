@@ -5,7 +5,7 @@
   },
   "02-accounts-domain.js": {
     "prototype": "06166cf1494125e7ff98effed95b033fc5b4abbea709c482112016db97400093",
-    "current": "e690023fa3c0ec7269fda6a1e793ea9e6c2ac9382bad8ac0709e95a66fa2b848"
+    "current": "27da2feddc6998162310a3864224870b818ba59b833b0f10847b7c99a477ae8b"
   },
   "03-seed-accounts.js": {
     "prototype": "68531caa3c46fbcc96f76a1604927a6934de62fb4bced18b14d8320c96c3d28a",
@@ -109,10 +109,10 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "d8b2e22839e48996e07d1bf8e9d8f0ffac9808469d4b5cc7325eb1058aeaebd4"
+    "current": "1258c56e5753540d8bfb3376845a96adcb8ef9578cfec20906499a9695b36693"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",
-    "current": "50261521f64efb048d94be4d06b55b5834244c77a5f53baf21dbd4903dec77c0"
+    "current": "68ecb58a48ec6421119c3a703bae1d61998ac42ff881273f57205be7b6a6e96c"
   }
 }

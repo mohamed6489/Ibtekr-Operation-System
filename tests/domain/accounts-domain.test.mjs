@@ -290,7 +290,7 @@ test('0143 linked accounts: the beneficiary of an account move, the money accoun
   assert.deepEqual(Object.keys(D.validateAccountMovement({ ...base, benKind: 'account', toAccount: 'حساب البنك' }).errors), ['toAccount']);
   assert.equal(D.validateAccountMovement({ ...base, benKind: 'account', toAccount: 'أوبريشن' }).value.beneficiary, 'أوبريشن');
   assert.deepEqual(Object.keys(D.validateAccountMovement({ ...base, benKind: 'other', benName: ' ' }).errors), ['benName']);
-  // Safwat 14 Dec (0254): «إعلانات» with the platform
+  // Safwat 14 Dec (0255): «إعلانات» with the platform
   assert.equal(D.validateAccountMovement({ ...base, benKind: 'ads', benName: '' }).errors.benName, 'اختار المنصة');
   assert.deepEqual(D.validateAccountMovement({ ...base, benKind: 'ads', benName: 'تيك توك' }).value.beneficiary, 'تيك توك');
   assert.ok(D.BEN_KINDS.some(([k, l]) => k === 'ads' && l === 'إعلانات'));

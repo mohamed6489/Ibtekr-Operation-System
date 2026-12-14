@@ -249,7 +249,7 @@
   // each step: key · label (its answered line) · q (the question) · kind: choice | text | number | maker | product · optional · when(values) · the values' checks
   // a shipment's stage (Safwat 7 Dec — 2026-12-07-shipping-tracking.md, task 8, decision 15): a manual company's open shipment (Bosta's
   // stage is Bosta's own), from the «التتبع» tab's rows (L.ships — null while they load); the popup is the tab's own «غيّر المرحلة»
-  const SHIP_STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
+  const SHIP_STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
   const shipAll = (L) => (L.ships ? L.ships() : []);
   const shipOpts = (L) => { const all = shipAll(L); return all ? all.map((x) => [String(x.order), 'IB-' + x.order, [x.customer, x.stageName].filter(Boolean).join(' · ')]) : null; };
   const shipStageOpts = (v, L) => { const all = shipAll(L); if (!all) return null; const x = all.find((y) => String(y.order) === String(v.order));

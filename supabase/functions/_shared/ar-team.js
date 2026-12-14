@@ -42,14 +42,14 @@ export const TEAM_ASKS = {
     m('bosta', 'على بوسطة', 'on Bosta', /على بوسط|اتبعت لبوسط|on bosta/), m('no_bosta', 'جاهزة ومااتبعتش لبوسطة', 'ready and not sent to Bosta', /مااتبعت|متبعتش|مش متبعت|not sent/),
     m('cod_error', 'التحصيل مااتحدثش', 'COD not updated', /تحصيل|cod/)] },
   // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipments (order_tracking) by stage — the open ones now, a stage that
-  // ends one (delivered · returned · lost · cancelled) by the day it entered it in the period; «stuck» = a failed attempt or > 3 days
+  // ends one (delivered · returned · lost · damaged · cancelled) by the day it entered it in the period; «stuck» = a failed attempt or > 3 days
   'orders.ship': { perm: 'orders.view', def: 'open', now: ['open', 'label', 'waiting', 'picked', 'transit', 'out', 'failed', 'returning', 'stuck'], modes: [
     m('open', 'كل الشحنات المفتوحة', 'every open shipment', /مفتوح|كل الشحنات|open/), m('label', 'اتعملت البوليصة', 'waybill made', /بوليص|waybill/),
     m('waiting', 'مستني المندوب', 'waiting for the courier', /مستني المندوب|المندوب لسه|waiting/), m('picked', 'اتستلمت منا', 'picked up', /اتستلم|picked/),
     m('transit', 'في الطريق', 'in transit', /في الطريق|transit/), m('out', 'خرجت للتوصيل', 'out for delivery', /خرجت|للتوصيل|out for/),
     m('delivered', 'اتسلّمت للعميل', 'delivered', /اتسلم|وصلت|delivered/), m('failed', 'محاولة فاشلة / مؤجل', 'failed attempt', /فاشل|مؤجل|failed/),
     m('returning', 'مرتجع في الطريق', 'returning', /مرتجع في الطريق|راجعه|returning/), m('returned', 'رجعتلنا', 'returned', /رجعت|رجعتلنا|returned/),
-    m('lost', 'ضاعت / اتلفت', 'lost', /ضاعت|اتلفت|lost/), m('cancelled', 'اتلغت', 'cancelled', /اتلغت|ملغيه|cancel/),
+    m('lost', 'ضاعت', 'lost', /ضاعت|lost/), m('damaged', 'تالفة', 'damaged', /تالف|اتلفت|damaged/), m('cancelled', 'اتلغت', 'cancelled', /اتلغت|ملغيه|cancel/),
     m('stuck', 'متأخر / مشكلة', 'stuck or a problem', /واقف|متاخر|مشكل|stuck|problem/)] },
   'orders.update': { perm: 'orders.view', def: 'new', modes: [
     m('new', 'أوردرات جديدة', 'new orders', /جديد|new/), m('edit', 'اتغيّرت حالتها', 'status changed', /اتغير|اتعدل|changed|edited/), m('delete', 'اتمسحت', 'deleted', /اتمسح|ممسوح|deleted/)] },

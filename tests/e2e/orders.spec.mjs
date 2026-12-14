@@ -1414,12 +1414,18 @@ test('«ابعت لبوسطة» from the bulk bar: a confirm with the cash, the 
 test('«اطبع بوليصة بوسطة» from the order ⋮ and the bulk bar: Bosta\'s PDF of the order\'s delivery; an unsent order says so', async ({ page }) => {
   mock.bostaKey = true;
   await openOrders(page);
-  const pop = page.waitForEvent('popup');
   await card(page, '181668').locator('[data-more="o:181668"]').click();
   await page.locator('#orders #mpop [data-ma="awb"]').click();
+  // the shipping plan's decision 14: «عنوان المرتجع فين» first — the warehouse of «bosta» by default (Bosta's default location)
+  const ret = page.locator('.modal[role=dialog]').last();
+  await expect(ret).toContainText('عنوان المرتجع فين؟');
+  await expect(ret.locator('#ret')).toContainText('مكتب فيصل');
+  const pop = page.waitForEvent('popup');
+  await ret.getByRole('button', { name: 'اطبع البوليصة' }).click();
   await pop;
   await expect.poll(() => (mock.awbCalls || []).length).toBe(1);
-  expect(mock.awbCalls[0].deliveries).toEqual(['dlv181668']);
+  expect(mock.awbCalls[0]).toMatchObject({ deliveries: ['dlv181668'], returnTo: 'WH1' });
+  expect(mock.bostaReturns.dlv181668).toBe('WH1');
   await expect(page.locator('.busy-pill').last()).toContainText('البوليصة جاهزة');
   // an order never sent has no «اطبع» in its menu; the bulk bar says the selection is not on Bosta yet
   await card(page, '180686').locator('[data-more="o:180686"]').click();
@@ -1428,6 +1434,49 @@ test('«اطبع بوليصة بوسطة» from the order ⋮ and the bulk bar: 
   await page.locator('#orders [data-osel="180686"]').click();
   await page.locator('#orders [data-obulk-awb]').click();
   await expect(toast(page)).toContainText('المحدد لسه ماتبعتش لبوسطة');
+  expect(pageErrors).toEqual([]);
+});
+
+// the shipping plan's task 7 (decision 14 — Safwat 7 Dec): the return address another location; Bosta refusing an order → its number
+// and why, and «اطبع زي ما هي» prints without any change; «زي ما هو على بوسطة» prints with no edit at all
+test('decision 14: «عنوان المرتجع فين» — another location set on the deliveries; a refusal lists the order and «اطبع زي ما هي» prints as is', async ({ page }) => {
+  mock.bostaKey = true;
+  mock.orders.find((x) => x.id === 180686).bosta_delivery = 'dlv180686';
+  mock.bostaReturnRefuse = [180686];
+  await openOrders(page);
+  await page.locator('#orders [data-osel="181668"]').click();
+  await page.locator('#orders [data-osel="180686"]').click();
+  await page.locator('#orders [data-obulk-awb]').click();
+  let ret = page.locator('.modal[role=dialog]').last();
+  await expect(ret).toContainText('عنوان المرتجع فين؟');
+  await ret.locator('#ret').click();
+  await page.getByRole('option', { name: /Zaan/ }).click();
+  await ret.getByRole('button', { name: 'اطبع البوليصة' }).click();
+  const box = page.locator('[data-bp-ret-refused-box]');
+  await expect(box).toBeVisible();
+  await expect(box.locator('[data-bp-ret-refused="order:180686"]')).toContainText('بوسطة رفضت التعديل');
+  await expect(box).toContainText('تطبعهم زي ما هم على بوسطة؟');
+  expect(mock.returnCalls.at(-1).to).toBe('ZAAN');
+  expect(mock.bostaReturns.dlv181668).toBe('ZAAN');
+  expect(mock.awbCalls || []).toEqual([]); // no print before the member says so
+  let pop = page.waitForEvent('popup');
+  await page.locator('[data-bp-ret-asis]').click();
+  await pop;
+  await expect.poll(() => (mock.awbCalls || []).length).toBe(1);
+  expect(mock.awbCalls[0].returnTo).toBe(null);
+  expect(mock.awbCalls[0].deliveries.sort()).toEqual(['dlv180686', 'dlv181668']);
+  // «زي ما هو على بوسطة»: no edit, the print straight away
+  await card(page, '181668').locator('[data-more="o:181668"]').click();
+  await page.locator('#orders #mpop [data-ma="awb"]').click();
+  ret = page.locator('.modal[role=dialog]').last();
+  await ret.locator('#ret').click();
+  await page.getByRole('option', { name: 'زي ما هو على بوسطة (من غير تعديل)' }).click();
+  const calls = mock.returnCalls.length;
+  pop = page.waitForEvent('popup');
+  await ret.getByRole('button', { name: 'اطبع البوليصة' }).click();
+  await pop;
+  await expect.poll(() => mock.awbCalls.length).toBe(2);
+  expect([mock.awbCalls[1].returnTo, mock.returnCalls.length]).toEqual([null, calls]);
   expect(pageErrors).toEqual([]);
 });
 
@@ -1497,8 +1546,9 @@ test('«بيك أب من المبتكر (بوسطة)»: two warehouse waybills w
   await expect(done.locator('[data-bp-waybill="order:181668"] [data-bp-existing]')).toContainText('متبعتة قبل كده — نفس البوليصة');
   expect(mock.pickupCalls.at(-1)).toMatchObject({ fragile: true, bulky: true, big: true, location: 'ARTC', date: next3[2], receiver: 'أحمد التشغيل', slot: '10:00 to 13:00', warehouse: [{ note: '181668 180656', parcels: 2 }, { note: '180600', parcels: 1 }], orders: '180686 181668' });
   expect(mock.orders.find((o) => o.id === 180686).bosta_delivery).toBeTruthy();
-  const pop = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'اطبع البوليصات (4)' }).click();
+  const pop = page.waitForEvent('popup');
+  await page.locator('.modal[role=dialog]').last().getByRole('button', { name: 'اطبع البوليصة' }).click();
   await pop;
   await expect.poll(() => (mock.awbCalls || []).at(-1) && mock.awbCalls.at(-1).deliveries.length).toBe(4);
   expect(mock.awbCalls.at(-1).deliveries).toContain('dlv181668');

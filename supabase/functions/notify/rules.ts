@@ -56,6 +56,7 @@ const cairoDay = (iso: string) => { try { return new Date(iso).toLocaleDateStrin
 const safeName = (v: unknown, def: string) => { const t = String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60); return !t || /\d[\d\s()+-]{5,}\d/.test(t) ? def : t; };
 const LIMIT = 2000;
 const OPEN_ORDER = ['جاري التنفيذ', 'معلّق', 'جاهز للشحن', 'قيد الشحن'];
+const NEW_OFF = new Set(['ملغي', 'فشل', 'استرجاع']); // «أوردر جديد» to the customer: never for an order already closed this way
 const ITEM_DONE = ['تم الشحن للعميل', 'مرتجع للمخزن', 'مرتجع للمبتكر', 'مرتجع للمورد', 'ملغي', 'اتسلم'];
 const CUSTODY = 'أوبريشن'; // Safwat 24 Nov: the operations' custody = the «أوبريشن» account (0141)
 const BASE_EXPENSES = ['المرتبات', 'الاشتراكات', 'الإعلانات'];
@@ -412,6 +413,18 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // product of it) moved into the state since the last run, read from the orders' own status log (never the activity log); still in it
     // now, not deleted, from LIVE_FROM. An entity per order × status (a product's: per sub-order × status) — its `group` the order (g
     // 'customer'), `x` his message's values; no phone, no address, no e-mail (read when the message goes out — index.ts)
+    // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — an order that came in since
+    // the last run (our row's own insert time), from LIVE_FROM, not deleted, not cancelled / failed / refunded by now: one entity per order
+    case 'customers.order_new': {
+      const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
+        .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
+      if (!O.length) return [];
+      const all = rows(await db.from('order_items').select('id, order_id, name, qty, status').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
+      return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
+        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
+        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states), ...dayExtras(today) } as Record<string, string> } as Ent));
+    }
     case 'customers.order_status': case 'customers.sub_status': {
       const main = ty === 'order_status';
       const E = await eventsSince(db, [main ? 'status' : 'item_status'], since);

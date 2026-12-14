@@ -271,7 +271,9 @@ test('returnStep: same → no write; edit then read back; refused / done / gone 
   x = await run('OLD', { status: 200, body: { success: true } }, 'OLD'); assert.deepEqual(x.r, { result: 'refused', why: 'ignored' });
   x = await run('OLD', { status: 400, body: { success: false, message: 'no' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'no' });
   x = await run('OLD', null, 'OLD', 'Delivered'); assert.deepEqual([x.r, x.calls.length], [{ result: 'refused', why: 'done' }, 0]);
-  x = await run('OLD', { status: 401, body: {} }); assert.deepEqual(x.r, { result: 'bad_key' });
+  x = await run('OLD', { status: 401, body: {} }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'HTTP 401' }, 'the key just read it — the edit refused, not the key');
+  x = await run('OLD', { status: 403, body: { success: false, message: 'Not allowed' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'Not allowed' });
+  assert.deepEqual(await returnStep('d1', WH, async () => ({ status: 401, body: {} }), async () => { throw new Error('never'); }), { result: 'bad_key' }, 'the read refused = the key');
   assert.deepEqual(await returnStep('d1', WH, async () => ({ status: 404, body: {} }), async () => { throw new Error('never'); }), { result: 'refused', why: 'gone' });
   assert.deepEqual(await returnStep('d1', WH, async () => { throw new Error('net'); }, async () => ({})), { result: 'refused', why: 'unreachable' });
   assert.deepEqual(await returnStep('d1', { id: 'WH1', firstLine: '' }, async () => { throw new Error('never'); }, async () => { throw new Error('never'); }), { result: 'refused', why: 'no_address' });

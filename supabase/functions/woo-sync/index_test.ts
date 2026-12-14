@@ -3865,11 +3865,15 @@ Deno.test('bosta_awb return_to: each delivery\'s return address set to the locat
   r = await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'BARE' }, { jwt: 'jwt-ops' });
   assertEquals([r.res.status, r.body.refused], [409, [{ order: 701, why: 'no_address' }]]);
   assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, puts0);
+  // a 403 on the edit while the same key reads (live 14 Dec): Bosta refusing the edit with its words, never «the key is refused»
+  routes['PUT /api/v2/deliveries/business/d701'] = { status: 403, body: { success: false, message: 'Forbidden edit' } };
+  r = await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'OLD' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.error, r.body.refused], [409, 'return_refused', [{ order: 701, why: 'refused', message: 'Forbidden edit' }]]);
   // «اطبع زي ما هي»: no return_to → the print as before
   r = await call(deps, { action: 'bosta_awb', ids: [703, 704] }, { jwt: 'jwt-ops' });
   assertEquals([r.res.status, r.body.count], [200, 2]);
   const logs = db.rows('woo_sync_log').filter((x: any) => x.action === 'bosta_return');
-  assertEquals(logs.map((x: any) => [x.result, x.detail.changed, x.detail.refused_orders]), [['ok', 1, []], ['error', 0, [703, 704]], ['error', 0, [701]], ['error', 0, [701]]]);
+  assertEquals(logs.map((x: any) => [x.result, x.detail.changed, x.detail.refused_orders]), [['ok', 1, []], ['error', 0, [703, 704]], ['error', 0, [701]], ['error', 0, [701]], ['error', 0, [701]]]);
   assertEquals(JSON.stringify(logs).includes('Delivery can not'), false, 'Bosta\'s message is never logged');
 });
 

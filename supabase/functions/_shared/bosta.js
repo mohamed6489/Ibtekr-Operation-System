@@ -254,7 +254,16 @@ export async function returnStep(delivery, loc, get, put) {
   if (returnIs(now, loc)) return { result: 'same' };
   if (now.done) return { result: 'refused', why: 'done' };
   let e;
-  try { const x = await put(delivery, body); e = editedOf(x.status, x.body); } catch { return { result: 'refused', why: 'unreachable' }; }
+  try {
+    const x = await put(delivery, body);
+    // the same key just read the delivery, so a 401 / 403 on the edit is Bosta refusing this edit, never the key (live 14 Dec —
+    // «مفتاح بوسطة اترفض» on order 184271 while the reads with it worked): a refusal with Bosta's own words
+    if (x.status === 401 || x.status === 403) {
+      const m = x.body && typeof x.body === 'object' && typeof x.body.message === 'string' ? x.body.message.slice(0, 160) : null;
+      return { result: 'refused', why: 'refused', message: m || 'HTTP ' + x.status };
+    }
+    e = editedOf(x.status, x.body);
+  } catch { return { result: 'refused', why: 'unreachable' }; }
   if (e.error === 'bad_key') return { result: 'bad_key' };
   if (e.error) return { result: 'refused', why: e.error === 'gone' ? 'gone' : 'refused', message: e.message || null };
   let b;

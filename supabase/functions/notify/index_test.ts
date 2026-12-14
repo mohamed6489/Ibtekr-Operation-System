@@ -1363,6 +1363,23 @@ Deno.test('0217 «العملاء»: the order\'s own customer gets his message o
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
 });
 
+Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since the last run → his message on a customers\' number, once; an older order, a deleted one, a cancelled one say nothing', async () => {
+  const NEW = { name: 'أوردرك وصلنا', type: 'order_new', state: 'new' };
+  const s = cuSetup(NEW, (seed) => { seed.orders[seed.orders.length - 1].created_at = '2026-11-08T07:55:00Z'; });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.entity_id, x.order_id, x.result, x.channel]), [['cus:o:2401:new', 2401, 'queued', 'wa1']]);
+  assertEquals(s.db.rows('cs_messages')[0].text, 'أهلًا منى\nأوردرك رقم 2401 وصلنا\nسلة راتان × 2\nالإجمالي: 1,250 ج.م\nهنتواصل معاك قريب نأكد الأوردر');
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cu').length, 0, 'no bell');
+  await s.db.from('notif_rules').update({ last_run: '2026-11-08T07:45:00.000Z' }).eq('id', 'r-cu');
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('notif_ext_out').length, 1, 'never twice');
+  for (const [label, x] of [['came in before the last run', { created_at: '2026-11-08T07:00:00Z' }], ['deleted', { created_at: '2026-11-08T07:55:00Z', deleted_at: '2026-11-08T07:56:00Z' }],
+    ['cancelled', { created_at: '2026-11-08T07:55:00Z', status: 'ملغي' }]] as [string, any][]) {
+    const n = cuSetup(NEW, (seed) => { Object.assign(seed.orders[seed.orders.length - 1], x); });
+    await cron(n.deps); assertEquals(n.db.rows('notif_ext_out').length, 0, label);
+  }
+});
+
 Deno.test('0217 «العملاء»: closed doors — no customers\' number linked plans nothing; the auto-reply\'s «no» is his (opted_out); a guest order has no e-mail, an account\'s gets the order\'s own address', async () => {
   for (const [label, more] of [
     ['the customers\' number not linked', (seed: any) => { seed.cs_channels[0].status = 'disconnected'; }],

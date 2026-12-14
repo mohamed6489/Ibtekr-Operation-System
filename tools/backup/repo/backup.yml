@@ -1,0 +1,78 @@
+# The nightly backup of the operation system's database: an encrypted archive, kept as a release of this private repository.
+#
+# This file's source is the system's repository — tools/backup/repo/backup.yml (it is copied here as .github/workflows/backup.yml);
+# the script it runs, the script's tests and the way to restore are there too, under tools/backup. Change it there first.
+#
+# Two secrets, set once by the owner (Settings › Secrets and variables › Actions):
+#   SUPABASE_DB_URL    the database's «Session pooler» connection string (Supabase › Connect), with the database password in it
+#   BACKUP_PASSPHRASE  16 characters or more — the only thing that opens a backup; a copy of it must live outside GitHub
+# Optional: SYSTEM_REPO_TOKEN — a token that may read the system's repository, needed only if that repository is made private.
+name: Backup
+
+on:
+  schedule:
+    - cron: '17 0 * * *' # 02:17 in Cairo (03:17 in summer time) — the quiet hours
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'daily / weekly / monthly — empty = by the day (the 1st of a month is monthly, a Friday weekly)'
+        type: choice
+        options: ['', daily, weekly, monthly]
+        default: ''
+      ref:
+        description: "The branch of the system's repository to take the script from — empty = main"
+        type: string
+        default: ''
+
+permissions:
+  contents: write # the releases
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  SYSTEM_REPO: mohamed6489/Ibtekr-Operation-System
+  # the branch the script was built on — used only while main does not have it yet (remove once it is merged)
+  FALLBACK_REF: claude/focused-pascal-vyy7x5
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Where the script is
+        id: pick
+        env:
+          GH_TOKEN: ${{ secrets.SYSTEM_REPO_TOKEN || github.token }}
+          ASKED: ${{ inputs.ref }}
+        run: |
+          ref="${ASKED:-main}"
+          if [ -z "$ASKED" ] && ! gh api "repos/$SYSTEM_REPO/contents/tools/backup/backup.sh?ref=main" --silent 2>/dev/null; then ref="$FALLBACK_REF"; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "the script comes from $SYSTEM_REPO @ $ref"
+
+      - name: The system's code
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SYSTEM_REPO }}
+          ref: ${{ steps.pick.outputs.ref }}
+          token: ${{ secrets.SYSTEM_REPO_TOKEN || github.token }}
+          path: system
+          persist-credentials: false
+
+      - name: The Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1 # pinned: `db dump` was read flag by flag on this version (tools/backup/README.md)
+
+      - name: Backup
+        working-directory: system
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_KIND: ${{ inputs.kind }}
+          DO_NOT_TRACK: '1'
+        run: bash tools/backup/backup.sh

@@ -42,3 +42,23 @@ A rule with a template of the admin's own keeps its template.
 ## Tests
 
 `tests/e2e/cs-head-card.spec.mjs`.
+
+## Decision 3: replying to the customer inside the alert popup (`alert-popup.js` `chatEl`)
+
+Safwat 14 Dec: «خلي في بوباب فتح المحادثة علي الواتساب المستخدم يقدر يرد علي العميل مباشرة كانها محادثة». He then answered «ابدأ» to «does it load the system?».
+
+**What it shows.** The conversation's alert in the popup has a chat box:
+- the last 30 messages (in / out / auto replies) in a box that scrolls;
+- the reply box right under them. Enter sends, Shift+Enter starts a new line.
+
+The old «رد على العميل» screen is gone. «افتح المحادثة» stays.
+
+**Why it adds no load.**
+- The messages are the ones customer service already holds (`IBCS.conv`), so there is no extra read.
+- The bubbles redraw on customer service's live signal (`ib:cs`) while the popup is open, and the listener drops when it closes.
+
+**How it sends.** Through customer service's own `IBCS.send`: the conversation's number and the same rules. On a Meta number past 24 hours a line says a free message may not arrive. A send that failed puts the text back in the box.
+
+The assistant's draft (a late conversation) is in the box. Nothing goes out but by «ابعت» / Enter.
+
+**Any new popup that shows a conversation uses `chatEl`.**

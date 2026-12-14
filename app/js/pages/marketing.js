@@ -888,6 +888,8 @@
     if (!m.voice) m.voice = d.voice;
     return true;
   }
+  // the video made on Magnific's own account or its Space — mixed there (the others are put together and given their music on the system)
+  const mgTool = () => { const t = vtool(); return t === 'magnific' || t === 'space'; };
   // the campaign's tool: its own while linked (and making the campaign's way — phase ز), else what the server would use (an old
   // campaign's settings provider) when linked, else the first linked one that makes the way
   function vtool() {
@@ -1798,14 +1800,19 @@
     const timeline = h('div', { class: 'cw-tl2', role: 'group', 'aria-label': 'تايملاين الفيديو ' + p.n },
       h('div', { class: 'cw-ruler', 'aria-hidden': 'true' }, ticks.map((x) => h('span', { style: 'inset-inline-start:' + (x / total * 100) + '%' }, K.n0(x) + 'ث'))),
       h('div', { class: 'cw-track', role: 'list', 'aria-label': 'مشاهد الفيديو ' + p.n }, sc.map(col)));
-    const audioInput = (role) => { const inp = h('input', { type: 'file', class: 'sr-file', id: 'cw-au-' + role + '-' + p.id, accept: 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav', onChange: async () => { const f = inp.files[0]; inp.value = ''; if (!f) return; await vrun(p, () => MK().videoUpload(camp.id, p.id, f, role), 'اترفع الملف'); if (role === 'voice') v.file = f.name; else mu.file = f.name; persist(0); R(); } });
-      return h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: inp.id, tabindex: '0', role: 'button' }, Icon('upload', 'sm'), ' ارفع ملف (MP3 / M4A / WAV)'), inp); };
+    // Safwat 14 Dec: a music file of a video on another tool than Magnific is laid under the whole video on the system — MP3 / M4A only
+    // (a WAV does not go in a video that plays everywhere); a voice-over (mixed on Magnific) keeps WAV
+    const audioInput = (role) => { const here = role === 'music' && !mgTool(); const inp = h('input', { type: 'file', class: 'sr-file', id: 'cw-au-' + role + '-' + p.id, accept: here ? 'audio/mpeg,audio/mp4,audio/x-m4a' : 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav', onChange: async () => { const f = inp.files[0]; inp.value = ''; if (!f) return; await vrun(p, () => MK().videoUpload(camp.id, p.id, f, role), 'اترفع الملف'); if (role === 'voice') v.file = f.name; else mu.file = f.name; persist(0); R(); } });
+      return h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: inp.id, tabindex: '0', role: 'button' }, Icon('upload', 'sm'), here ? ' ارفع ملف (MP3 / M4A)' : ' ارفع ملف (MP3 / M4A / WAV)'), inp); };
     const last = (kind) => (J ? J.jobs.filter((j) => j.kind === kind || (j.kind === 'upload' && j.data && j.data.role === kind)).pop() : null);
     const jobTag = (j) => (j ? Tag(JOB_ST[j.status] ? JOB_ST[j.status][1] : 'neutral', JOB_ST[j.status] ? JOB_ST[j.status][0] : j.status) : null);
     // Safwat 12 Dec («المزيكا مش ماشية»): a one-take video on a tool other than Magnific — the music of its type is the model's own, made
     // with the video (the server's toolPrompt / musicStyle: one track from the first frame to the last); Magnific's «ولّد الموسيقى» is not
     // offered there (it would mix on Magnific). Several clips, an uploaded voice-over or a silent model = the music mixed as before
     const tNow = vtool(); const modelMusic = !!tNow && tNow !== 'magnific' && tNow !== 'space' && (full || sc.length === 1) && vmedia().voice !== 'upload' && !!(VTL() && VTL().audio(tNow, p.model));
+    // Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): a video of several clips — their own sound is never kept
+    // (each clip's music stopped at its cut); the piece's one music track goes under the whole of it, or it comes out silent
+    const joinedV = !full && sc.length > 1;
     const av = h('div', { class: 'cw-av' },
       h('div', { class: 'cw-av-r', 'data-cw-music': p.id }, h('b', null, Icon('music', 'sm'), ' الموسيقى ', jobTag(last('music'))), h('div', { class: 'chips', role: 'radiogroup' }, [['library', 'بالنوع (AI)'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, mu.src === id, () => { mu.src = id; dirty(); R(); }))),
         // Safwat 7 Dec: «أخرى» = he writes the style he wants (3–300 characters) and it goes with the request as his own prompt
@@ -1816,19 +1823,20 @@
             : h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id },
               onClick: () => { const t = String(mu.prompt || '').trim(); if (mu.type === 'أخرى' && (t.length < 3 || /[<>]/.test(t))) { K.toast('اكتب ستايل الموسيقى الأول (3 حروف على الأقل، من غير < >)', 'warning'); return; }
                 vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية', t), 'الموسيقى بتتعمل على Magnific')); } }))]; })()
-          : mu.src === 'upload' ? audioInput('music') : null),
+          : mu.src === 'upload' ? audioInput('music')
+          : joinedV ? h('p', { class: 't-small help', 'data-cw-music-none': p.id, style: 'margin:0' }, 'الفيديو هيطلع صامت — صوت المقاطع نفسها مش بيتحط، عشان المزيكا تبقى مقطوعة واحدة على الفيديو كله.') : null),
       // Safwat 7 Dec (his answers): the sound is the model's own by default — no voice by AI (ElevenLabs is out of the system); a voice-over
       // of his own is uploaded here, and then the clips are made silent and muted in the mix (voice ≠ «native» — the server's rule)
       (() => { const up = vmedia().voice === 'upload'; const hasAudio = !!(vtool() && VTL() && VTL().audio(vtool(), p.model));
         // the sound is the campaign's (all its videos): each one assembled again; back to the model's sound after silent clips = say so
         const setVoice = (x) => { if ((x === 'upload') === up) return; vmedia().voice = x; v.mode = x === 'upload' ? 'upload' : 'none';
           camp.pieces.filter((q) => q.kind === 'فيديو' && q !== p).forEach((q) => { q.assembled = false; q.video = null; q.approved = false; }); dirty();
-          if (x !== 'upload' && hasAudio && J && J.jobs.some((j) => j.kind === 'clip' && j.status === 'done')) K.toast('المقاطع اللي اتعملت وانت رافع فويس من غير صوت — ولّدها تاني عشان يبقى فيها صوت الموديل', 'warning');
+          if (x !== 'upload' && hasAudio && !joinedV && J && J.jobs.some((j) => j.kind === 'clip' && j.status === 'done')) K.toast('المقاطع اللي اتعملت وانت رافع فويس من غير صوت — ولّدها تاني عشان يبقى فيها صوت الموديل', 'warning');
           R(); };
         return h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الصوت ', up ? jobTag(last('voice')) : null),
-          h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'الصوت' }, [['native', hasAudio ? 'صوت الموديل' : 'من غير صوت'], ['upload', 'ارفع فويس']].map(([id, l]) => chip(l, (id === 'upload') === up, () => setVoice(id), { 'data-cw-voice-pick': id }))),
+          h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'الصوت' }, [['native', joinedV ? 'من غير فويس' : hasAudio ? 'صوت الموديل' : 'من غير صوت'], ['upload', 'ارفع فويس']].map(([id, l]) => chip(l, (id === 'upload') === up, () => setVoice(id), { 'data-cw-voice-pick': id }))),
           up ? [audioInput('voice'), h('p', { class: 't-small help', 'data-cw-voice-up': '', style: 'margin:0' }, (v.file ? '«' + v.file + '» — ' : '') + 'صوت المقاطع بيتشال والفويس بتاعك بس اللي بيتسمع.')]
-            : hasAudio ? null : h('p', { class: 't-small help', 'data-cw-voice-silent': '', style: 'margin:0' }, 'الموديل ده من غير صوت — الفيديو هيطلع صامت إلا لو رفعت فويس أو موسيقى.')); })());
+            : joinedV ? null : hasAudio ? null : h('p', { class: 't-small help', 'data-cw-voice-silent': '', style: 'margin:0' }, 'الموديل ده من غير صوت — الفيديو هيطلع صامت إلا لو رفعت فويس أو موسيقى.')); })());
     // a Higgsfield clip (phase F): its reason in our words, and «إلغاء» while it waits in Higgsfield's queue
     const hfJob = (j) => !!(j.data && j.data.provider === 'higgsfield');
     const jobErr = (j) => (hfJob(j) ? HF_SHORT[String(j.error).split(':')[0]] || j.error : j.error);
@@ -1841,8 +1849,11 @@
     const final = J && J.final; const step = p.video ? 3 : ready ? 2 : 1; const busy = !!(J && J.open);
     // Safwat 7 Dec («متسخدمش ماجنفيك»): a video of another tool is put together on the system itself — Magnific only for its own
     // videos, or when music or the member's voice-over is mixed over the clips (the server's rule — videoAssemble)
-    const mixOnMg = (() => { const t = vtool(); if (t === 'magnific' || t === 'space') return true;
-      return !!(J && J.jobs.some((j) => j.status === 'done' && (j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music') || (vmedia().voice === 'upload' && (j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')))))); })();
+    // 14 Dec: the music too is laid on the system (one track under the whole video) — Magnific only for an uploaded voice-over, or a music
+    // made there that never came down to the system (a WAV kept as it was) — the server's rule (videoAssemble's musicHere)
+    const mixOnMg = (() => { if (mgTool()) return true; const done = J ? J.jobs.filter((j) => j.status === 'done') : [];
+      const isVo = (j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice'); const isMu = (j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music');
+      const mu1 = done.filter(isMu).pop(); return (vmedia().voice === 'upload' && done.some(isVo)) || (!!mu1 && (!mu1.path || /\.wav$/i.test(mu1.path))); })();
     // Safwat 12 Dec (the flows' test on the live site): music picked («بالنوع» not made yet, «ارفع» with no file) is said before the cut —
     // never a video without it by surprise; and the cut's line names only what is mixed in (it said «بالموسيقى والصوت» over none)
     const doneJob = (kind) => { const j = last(kind); return !!j && j.status === 'done'; };
@@ -1850,7 +1861,8 @@
     const mixWords = musicIn && voiceIn ? ' بالموسيقى والفويس' : musicIn ? ' بالموسيقى' : voiceIn ? ' بالفويس' : '';
     const musicFirst = (go) => { const want = mu.src === 'upload' || (mu.src === 'library' && !modelMusic); if (!want || musicIn) { go(); return; }
       K.confirm({ title: 'الموسيقى لسه ما اتعملتش', okLabel: 'كمّل من غير موسيقى', cancelLabel: 'ارجع', onOk: go,
-        text: mu.src === 'upload' ? 'اخترت «ارفع» للموسيقى ولسه مفيش ملف اترفع — الفيديو هيطلع من غير موسيقى.' : 'اخترت موسيقى «' + (mu.type || 'دافية هادية') + '» ولسه ما اتولدتش — دوس «ولّد الموسيقى» الأول، أو كمّل والفيديو هيطلع من غيرها.' }); };
+        text: (mu.src === 'upload' ? 'اخترت «ارفع» للموسيقى ولسه مفيش ملف اترفع — الفيديو هيطلع من غير موسيقى.' : 'اخترت موسيقى «' + (mu.type || 'دافية هادية') + '» ولسه ما اتولدتش — دوس «ولّد الموسيقى» الأول، أو كمّل والفيديو هيطلع من غيرها.')
+          + (joinedV ? ' وصوت المقاطع نفسها مش بيتحط، فالفيديو هيطلع صامت.' : '') }); };
     const genClips = () => vtGenClips(p); // the campaign's tool, its cost and «ولّد» first (video tools decisions 1 and 5)
     // the cut and the mixes are on Magnific's account whatever the tool (decision 35 — its state known = said, not a press that fails)
     // phase ط1 (decision 64): no «طريقة التوليد» — each scene its own clip by the video's type, then the cut
@@ -1864,7 +1876,7 @@
         busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
           : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: full ? 'توليد الفيديو' : 'ولّد مقاطع الفيديو', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
           : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
-            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => musicFirst(() => vrun(p, () => MK().videoAssemble(camp.id, p.id), !mixOnMg ? (full ? 'الفيديو جاهز — شوفه ووافق عليه' : 'المشاهد اتجمعت على السيستم في فيديو واحد') : full ? 'الفيديو بيخلص' + mixWords : 'بيتجمّع' + mixWords + ' على Magnific')) }))
+            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => musicFirst(() => vrun(p, () => MK().videoAssemble(camp.id, p.id), !mixOnMg ? (full ? 'الفيديو جاهز — شوفه ووافق عليه' : 'المشاهد اتجمعت على السيستم في فيديو واحد' + mixWords) : full ? 'الفيديو بيخلص' + mixWords : 'بيتجمّع' + mixWords + ' على Magnific')) }))
           : p.approved ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { p.approved = false; persist(0); R(); } }) : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', attrs: { 'data-cw-ok': 'فيديو ' + p.n }, onClick: () => { p.approved = true; persist(0); R(); } }),
         step === 3 && !busy ? Button({ size: 'sm', type: 'text', label: full ? 'ولّد الفيديو تاني' : 'ولّد المقاطع تاني', attrs: { 'data-cw-clips-again': p.id, class: 'btn btn-text sm cw-again' }, onClick: again }) : null,
         final && final.bytes == null ? h('small', { class: 'help' }, 'الفيديو كبير — موجود على Magnific بس') : null);
@@ -1872,8 +1884,8 @@
       h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: full ? 'شاهد الفيديو' : 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : full ? 'ولّد الفيديو الأول' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
       ),
-      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع' + (modelMusic ? '، والموسيقى بيعملها الموديل جواه.' : ' (الموسيقى والصوت فوقه على Magnific لو عايز).')
-        : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + (mixOnMg ? '، وبعدين بيتجمعوا على Magnific.' : '، وبعدين السيستم بيجمعهم في فيديو واحد.')),
+      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع' + (modelMusic ? '، والموسيقى بيعملها الموديل جواه.' : mgTool() ? ' (الموسيقى والصوت فوقه على Magnific لو عايز).' : ' (الموسيقى المرفوعة بتتحط عليه على السيستم، والفويس على Magnific لو عايز).')
+        : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + (mixOnMg ? '، وبعدين بيتجمعوا على Magnific' : '، وبعدين السيستم بيجمعهم في فيديو واحد') + ' — من غير صوت المقاطع نفسها، والمزيكا مقطوعة واحدة على الفيديو كله.'),
       genBar, timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null);
   }
   function w3() {

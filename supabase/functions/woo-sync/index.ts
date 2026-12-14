@@ -165,7 +165,7 @@ import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js'
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
-import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf } from '../_shared/bosta.js';
+import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnStep } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
@@ -2690,37 +2690,72 @@ async function orderAddress(run: Run, args: Json, fetchFn: typeof fetch) {
   return json(200, { action: 'order_address', result: 'ok', site, bosta, message, state: input.state, city: area.name, district: input.district });
 }
 
-// bosta_awb { ids?: [order ids], pickups?: [pickup ids] } — the waybills as one PDF (the plugin's mass-awb, Arabic): the orders' Bosta
-// deliveries (orders.bosta_delivery — the system's or the site plugin's) and the maker pickups'. Orders without a delivery come back
-// in `missing`. The PDF goes back as base64 (the page prints it); nothing is stored.
+// bosta_awb { ids?: [order ids], pickups?: [pickup ids], return_to?: <a pickup location id> } — the waybills as one PDF (the plugin's
+// mass-awb, Arabic): the orders' Bosta deliveries (orders.bosta_delivery — the system's or the site plugin's) and the maker pickups'.
+// Orders without a delivery come back in `missing`. The PDF goes back as base64 (the page prints it); nothing is stored.
+// return_to (Safwat 7 Dec — the shipping plan's decision 14, task 7): «اطبع بوليصة» asks first where a returned parcel goes — one of
+// the business's pickup locations on Bosta (checked against Bosta's own list) — and each delivery's return address is set to it
+// before the print (returnStep: read · edit · read back; a delivery on it already is not written). Any delivery Bosta refuses (or
+// whose answer does not show the new location) → 409 return_refused with the order numbers / pickups and why, and no PDF — the page
+// asks «اطبع زي ما هي؟» and prints again without return_to. A new write on Bosta by Safwat's decision, from a person only (the
+// sync secret never reaches bosta_awb); never the site. woo_sync_log: the counts and the order / pickup ids only.
 async function bostaAwb(run: Run, args: Json, fetchFn: typeof fetch) {
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(409, { error: 'no_key' });
   const oids = Array.isArray(args.ids) ? [...new Set(args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))].slice(0, AWB_MAX) as number[] : [];
   const pids = Array.isArray(args.pickups) ? [...new Set(args.pickups.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))].slice(0, AWB_MAX) as number[] : [];
   if (!oids.length && !pids.length) return json(400, { error: 'bad_request', field: 'ids' });
-  const deliveries: string[] = []; const missing: number[] = [];
+  const retTo = args.return_to === undefined || args.return_to === null || args.return_to === '' ? null : (typeof args.return_to === 'string' && LOC_ID.test(args.return_to) ? args.return_to : false);
+  if (retTo === false) return json(400, { error: 'bad_request', field: 'return_to' });
+  const deliveries: string[] = []; const missing: number[] = []; const refOf = new Map<string, Json>();
   if (oids.length) {
     const { data, error } = await run.db.from('orders').select('id, bosta_delivery').in('id', oids).is('deleted_at', null);
     if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
     const by = new Map(((data ?? []) as Json[]).map((r) => [Number(r.id), r.bosta_delivery]));
-    for (const id of oids) { const d = by.get(id); if (typeof d === 'string' && d) deliveries.push(d); else missing.push(id); }
+    for (const id of oids) { const d = by.get(id); if (typeof d === 'string' && d) { deliveries.push(d); if (!refOf.has(d)) refOf.set(d, { order: id }); } else missing.push(id); }
   }
   if (pids.length) {
     const { data, error } = await run.db.from('bosta_pickups').select('id, delivery_id, deliveries').in('id', pids);
     if (error) throw new Error(`bosta_pickups read failed (${error.code ?? 'error'})`);
     for (const r of (data ?? []) as Json[]) {
-      const all = Array.isArray(r.deliveries) ? (r.deliveries as Json[]).map((d) => d && d.delivery).filter((x) => typeof x === 'string' && x) as string[] : [];
-      if (all.length) deliveries.push(...all); else if (typeof r.delivery_id === 'string' && r.delivery_id) deliveries.push(r.delivery_id);
+      const all = Array.isArray(r.deliveries) ? (r.deliveries as Json[]).filter((d) => d && typeof d.delivery === 'string' && d.delivery) as Json[] : [];
+      const list = all.length ? all : (typeof r.delivery_id === 'string' && r.delivery_id ? [{ delivery: r.delivery_id }] : []);
+      for (const d of list) { deliveries.push(String(d.delivery)); if (!refOf.has(String(d.delivery))) refOf.set(String(d.delivery), d.order_id ? { order: Number(d.order_id), pickup: Number(r.id) } : { pickup: Number(r.id) }); }
     }
   }
   const path = awbPath(deliveries);
   if (!path) return json(409, { error: 'no_delivery', missing });
+  let ret: Json | null = null;
+  if (retTo) {
+    let locs: Json;
+    try { locs = await bostaLocations(fetchFn, key); } catch { return json(502, { error: 'unreachable' }); }
+    if (locs.error) return json(locs.error === 'bad_key' ? 409 : 502, { error: locs.error });
+    if (!(locs.list as Json[]).some((l) => l.id === retTo)) return json(400, { error: 'bad_request', field: 'return_to' });
+    const todo = [...new Set(deliveries)].filter((d) => LOC_ID.test(d)).slice(0, AWB_MAX);
+    const get = (d: string) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(d));
+    const put = (d: string, body: unknown) => bostaCall(fetchFn, key, 'PUT', BOSTA_API + '/deliveries/business/' + encodeURIComponent(d), body);
+    const steps = new Map<string, Json>(); let at = 0;
+    const worker = async () => { while (at < todo.length) { const d = todo[at++]; steps.set(d, await returnStep(d, retTo, get, put) as Json); } };
+    await Promise.all(Array.from({ length: Math.min(5, todo.length) }, worker));
+    const counts = { changed: 0, same: 0, refused: 0 };
+    const refused: Json[] = []; let badKey = false;
+    for (const d of todo) {
+      const st = steps.get(d) ?? { result: 'refused', why: 'refused' };
+      if (st.result === 'bad_key') { badKey = true; continue; }
+      if (st.result === 'changed') counts.changed++; else if (st.result === 'same') counts.same++;
+      else { counts.refused++; refused.push({ ...(refOf.get(d) ?? {}), why: st.why, ...(st.message ? { message: st.message } : {}) }); }
+    }
+    const refIds = (k: string) => refused.map((x) => x[k]).filter((x) => x != null);
+    await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_return', result: badKey || counts.refused ? 'error' : 'ok', detail: { ...counts, orders: oids, pickups: pids, refused_orders: refIds('order'), refused_pickups: refIds('pickup'), ...(badKey ? { reason: 'bad_key' } : {}) } });
+    if (badKey) return json(409, { error: 'bad_key' });
+    if (refused.length) return json(409, { error: 'return_refused', refused, counts, missing });
+    ret = counts;
+  }
   let r: Json;
   try { const x = await bostaCall(fetchFn, key, 'GET', BOSTA_API + path); r = awbOf(x.status, x.body) as Json; }
   catch { return json(502, { error: 'unreachable' }); }
   if (r.error) return json(r.error === 'bad_key' ? 409 : 502, { error: r.error, message: r.message ?? null });
-  return json(200, { action: 'bosta_awb', result: 'ok', pdf: r.pdf, count: deliveries.length, missing });
+  return json(200, { action: 'bosta_awb', result: 'ok', pdf: r.pdf, count: deliveries.length, missing, ...(ret ? { returned: ret } : {}) });
 }
 
 // the business's pickup locations (Bosta: «Settings › Pickup locations» — the makers' addresses and the warehouse)

@@ -470,7 +470,9 @@
     source: 'الموديل ده بيشتغل على فيديو أصلي — ارفع فيديو للمشهد أو اختار مقطع اتعمل قبل كده', preset: 'اختار ستايل Genjutsu الأول من «أداة الفيديو»',
     model: 'الموديل ده مش في قايمة الأداة — اختار موديل تاني', job: 'المقطع ده مش موجود', started: 'المقطع بدأ يتعمل على Higgsfield خلاص — مايتلغيش', closed: 'المقطع ده خلص أو اتلغى قبل كده',
     // Safwat 7 Dec: the system's own cut (a video of another tool than Magnific — no Magnific)
-    concat: 'المقاطع ماتجمعتش على السيستم — ولّد المقاطع تاني بنفس الموديل والجودة وجرّب تاني' };
+    concat: 'المقاطع ماتجمعتش على السيستم — ولّد المقاطع تاني بنفس الموديل والجودة وجرّب تاني',
+    // Safwat 14 Dec: the one music track laid under the whole video on the system — a file it cannot read as music (a WAV, a broken one)
+    music: 'ملف المزيكا ماينفعش يتحط على الفيديو — ارفع MP3 أو M4A وجرّب تاني' };
   // the tool a refusal names (video tools decision 6 — not linked or paused)
   const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific', fal: 'fal.ai', runway: 'Runway', kling: 'Kling' }; // + phases B · D · E
   const toolMessage = (r) => (r.provider && TOOL_NAME[r.provider] ? TOOL_NAME[r.provider] + ' مش مربوط أو موقوف دلوقتي — الأدمن يربطه أو يكمّله من «الإعدادات › الربط بالمنصات»' : null);
@@ -488,7 +490,7 @@
   const MODEL_GONE = (tool) => 'الموديل اللي مختاره مش في قايمة ' + ((tool && TOOL_NAME[tool]) || 'الأداة') + ' دلوقتي — جرّب كمان دقيقة، أو اختار موديل تاني من «تفاصيل الكامبين»';
   const videoMessage = (r) => (r.code === 'model_gone' ? MODEL_GONE(r.tool) : r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
     : r.provider === 'higgsfield' && r.why && HF_WHY[r.why] ? HF_WHY[r.why]
-    : r.why === 'concat' || r.why === 'clips' ? VIDEO_WHY[r.why] // the system's own cut (Safwat 7 Dec)
+    : r.why === 'concat' || r.why === 'clips' || r.why === 'music' ? VIDEO_WHY[r.why] // the system's own cut (Safwat 7 Dec) and its music (14 Dec)
     : r.code === 'quote' ? (TOOL_NAME[r.provider] || 'الأداة') + ' ماردّش بسعر المقطع — جرّب تاني كمان شوية' // the tool's own name (a Magnific popup never says Higgsfield)
     : r.reason === 'not_configured' ? (toolMessage(r) || (r.code === 'not_linked' ? VIDEO_WHY.not_linked : 'الجسر لـ Magnific مش متوصّل')) : r.reason === 'conflict' ? (VIDEO_WHY[r.code] || 'الفيديو مشغول دلوقتي — جرّب كمان شوية')
     : r.reason === 'invalid' ? (VIDEO_WHY[r.field] || MESSAGES.invalid) : r.reason === 'busy' ? 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني' : r.reason === 'forbidden' ? MESSAGES.forbidden : r.reason === 'notfound' ? MESSAGES.notfound : r.reason === 'ai_error' ? (TOOL_NAME[r.provider] || 'Magnific') + ' ماردش — جرّب تاني' : MESSAGES.network);

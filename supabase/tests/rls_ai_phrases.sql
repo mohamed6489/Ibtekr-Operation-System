@@ -91,9 +91,11 @@ insert into public.ar_items (id, aud, kind, name, spec, active) values
   ('00000000-0000-4000-8000-000000260b01', 'customers', 'ask', 'حالة الأوردر', '{}'::jsonb, true),
   ('00000000-0000-4000-8000-000000260b02', 'customers', 'reply', 'أوردر جديد', '{}'::jsonb, true),
   ('00000000-0000-4000-8000-000000260b03', 'team', 'ask', 'أوردراتي', '{}'::jsonb, true);
-insert into public.cs_conversations (id, seg, platform, channel) values
-  ('00000000-0000-4000-8000-000000260c01', 'customers', 'whatsapp', 'wa1'),
-  ('00000000-0000-4000-8000-000000260c02', 'customers', 'whatsapp', 'wa1');
+insert into public.cs_customers (id, name) values ('00000000-0000-4000-8000-000000260d01', 'عميل أ'), ('00000000-0000-4000-8000-000000260d02', 'عميل ب');
+insert into public.cs_conversations (id, seg, platform, channel, customer_id) values
+  ('00000000-0000-4000-8000-000000260c01', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d01'),
+  ('00000000-0000-4000-8000-000000260c02', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d02'),
+  ('00000000-0000-4000-8000-000000260c03', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d01');
 do $$
 declare v text; v_n int;
 begin
@@ -101,13 +103,18 @@ begin
   if v <> 'review' then raise exception 'case customer first pick failed: %', v; end if;
   select count(*) into v_n from public.ar_learned where aud = 'customers' and how = 'pick' and message = 'الاوردر فين' and status = 'pending'
     and suggestion ->> 'rule' = 'حالة الأوردر'; if v_n <> 1 then raise exception 'case pick in السيستم اتعلّم failed: %', v_n; end if;
-  -- the same conversation again counts once
+  -- the same conversation again, or the same customer on another conversation, counts once
   if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01') <> 'review' then raise exception 'case same conversation counted twice'; end if;
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c03') <> 'review' then raise exception 'case same customer counted twice'; end if;
   if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c02') <> 'learned' then raise exception 'case second conversation failed'; end if;
   select count(*) into v_n from public.ar_learned where message = 'الاوردر فين' and status = 'pending'; if v_n <> 0 then raise exception 'case learned closes its pending row failed: %', v_n; end if;
   select count(*) into v_n from public.ar_learned where message = 'الاوردر فين'; if v_n <> 1 then raise exception 'case one row failed: %', v_n; end if;
-  -- another reply for the same phrase: review with the other kept
-  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'review' then raise exception 'case customer conflict failed'; end if;
+  -- another reply for a learned phrase from outside: it stays learned, the other kept for the admin
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'learned' then raise exception 'case outside never downgrades failed'; end if;
+  select count(*) into v_n from public.ai_phrases where phrase = 'الاوردر فين' and status = 'learned' and '00000000-0000-4000-8000-000000260b02' = any (others); if v_n <> 1 then raise exception 'case other kept failed'; end if;
+  -- not learned yet and another reply picked: review
+  perform public.ar_phrase_teach('customers', 'فين حاجتي', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01');
+  if public.ar_phrase_teach('customers', 'فين حاجتي', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'review' then raise exception 'case customer conflict failed'; end if;
   -- a member's: learned at once
   if public.ar_phrase_teach('team', 'شغلي النهارده', '00000000-0000-4000-8000-000000260b03', null) <> 'learned' then raise exception 'case team pick failed'; end if;
   -- a reply of another audience, or a long / personal phrase: nothing kept
@@ -119,11 +126,14 @@ select pg_temp.as_member('00000000-0000-4000-8000-000000260a01');
 do $$
 declare v_id uuid; v_n int;
 begin
-  select id into v_id from public.ar_learned where message = 'الاوردر فين' and how = 'pick' and status = 'pending';
-  if v_id is null then raise exception 'case conflict back in السيستم اتعلّم failed'; end if;
-  perform public.ar_learned_decide(v_id, 'dismissed');
+  select id into v_id from public.ar_learned where message = 'فين حاجتي' and how = 'pick' and status = 'pending';
+  if v_id is null then raise exception 'case pick in السيستم اتعلّم failed'; end if;
+  perform public.ar_learned_decide(v_id, 'added');
   reset role;
-  select count(*) into v_n from public.ai_phrases where aud = 'customers' and phrase = 'الاوردر فين' and status = 'dismissed'; if v_n <> 1 then raise exception 'case dismiss follows failed'; end if;
+  -- «ضيفها» = the reply that row named
+  select count(*) into v_n from public.ai_phrases where aud = 'customers' and phrase = 'فين حاجتي' and status = 'learned' and meaning = '00000000-0000-4000-8000-000000260b01';
+  if v_n <> 1 then raise exception 'case added follows failed'; end if;
+  update public.ai_phrases set status = 'dismissed' where phrase = 'الاوردر فين';
   if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01') <> 'dismissed' then raise exception 'case dismissed stays (auto-reply) failed'; end if;
 end $$;
 

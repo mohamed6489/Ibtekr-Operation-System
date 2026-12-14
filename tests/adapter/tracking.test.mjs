@@ -155,3 +155,18 @@ test('decision 24: a shipment whose order is مكتمل / ملغي / استرج�
   assert.equal(T.closed('3'), true); // a custom status counts as its base
   assert.ok(T.of('1')); // the order's own popup still finds its shipment
 });
+
+test('decision 25: a cancelled order stays while its shipment is still open (the return on its way), then leaves; the others leave at once', async () => {
+  const rows = [
+    { order_id: 1, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // cancelled, coming back: stays
+    { order_id: 2, company: 'bosta', stage: 'returned', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // cancelled, back (this week): leaves
+    { order_id: 3, company: 'bosta', stage: 'out', started_at: '2026-12-06T10:00:00Z' }, // cancelled before delivery, not back yet: stays
+    { order_id: 4, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // استرجاع: leaves at once
+  ];
+  const orders = { 1: { name: 'أ', st: 'ملغي' }, 2: { name: 'ب', st: 'ملغي' }, 3: { name: 'ج', st: 'ملغي' }, 4: { name: 'د', st: 'استرجاع' } };
+  const { T } = load({ rows, orders, week: 6 });
+  await T.load();
+  assert.deepEqual(T.list().map((r) => r.order_id), ['1', '3']);
+  assert.equal(T.waitsBack(T.of('1')), true);
+  assert.equal(T.waitsBack(T.of('2')), false);
+});

@@ -202,7 +202,7 @@ test('decision 20: a shipment with no history yet shows its stage now as one ste
 // decision 24 (Safwat 14 Dec — «زرار «حوّله لمكتمل» … جوة ال 3 نقط … يتغير حسب الحالة … و يتشال لما نسجل السبب»): ⋮ on a row says the
 // order's next status by the shipment's stage — the orders page's own popups (the rating for مكتمل, the reason for ملغي) — and the
 // row leaves the tab once the order is in its final status. Before delivery the item shows locked with its reason.
-test('decision 24: ⋮ «حوّله لمكتمل» (delivered) and «حوّله لملغي (مرتجع)» by the stage; the row leaves once it is set; locked before delivery', async ({ page }) => {
+test('decision 24 / 25: ⋮ «حوّله لمكتمل» (delivered) and «حوّله لملغي (مرتجع)» by the stage; a completed order leaves, a cancelled one waits for its return; locked before delivery', async ({ page }) => {
   await start(page, { tracking: [
     { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'delivered', carrier_state: 'Delivered', stage_at: now(), started_at: daysAgo(2), finished_at: now() },
     { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'returning', carrier_state: 'Returning to origin', stage_at: now(), started_at: daysAgo(5) },
@@ -237,8 +237,15 @@ test('decision 24: ⋮ «حوّله لمكتمل» (delivered) and «حوّله 
   await dlg.locator('#reason').click();
   await page.getByRole('option', { name: 'أوردر مكرر' }).click();
   await dlg.getByRole('button', { name: 'تأكيد' }).click();
-  await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveCount(0);
-  await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('1');
+  // decision 25: cancelled while the return is on its way — the row stays, says so, and ⋮ waits for the return
+  const back = trk(page).locator('[data-trk-row="181668"]');
+  await expect(back.locator('[data-trk-cancelled]')).toHaveText('الأوردر ملغي');
+  await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('2');
+  await back.locator('.act-col button').click();
+  const wait = page.getByRole('menuitem', { name: /الأوردر ملغي/ });
+  await expect(wait).toHaveAttribute('aria-disabled', 'true');
+  await expect(wait).toContainText('مستني المرتجع يوصل');
+  await page.keyboard.press('Escape');
   await expect.poll(() => mock.patches.find((p) => p.id === 181668)).toMatchObject({ table: 'orders', id: 181668, status: 'ملغي', cancel: { reason: 'أوردر مكرر' } });
 });
 

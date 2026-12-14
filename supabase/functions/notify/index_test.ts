@@ -394,7 +394,7 @@ Deno.test('the developer\'s check: the day\'s requests against the plan and the 
   const a = mk(() => USAGE_QUIET(NOW));
   const ra = await cron(a.deps);
   assertEquals(a.dev(), []); assertEquals(a.clears[0].p_keep, []); assertEquals((ra.body as any).dev.unread_sources, []);
-  assertEquals(a.kept().days, [{ d: '2026-11-08', h: 24, svc: 500, auth: 300, anon: 0, bk: 41000000 }], 'the requests since yesterday\'s reading, and what last night\'s backup pulled');
+  assertEquals(a.kept().days, [{ d: '2026-11-08', at: NOW, h: 24, svc: 500, auth: 300, anon: 0, bk: 41000000 }], 'the requests since yesterday\'s reading, and what last night\'s backup pulled');
   assertEquals(a.kept().last.svc, 10500);
   // 85 thousand requests in the day and no backup ever: a problem each, with what the owner or the session does next
   const b = mk(() => ({ ...USAGE_QUIET(NOW), requests: { service_role: 74000, authenticated: 25000, anon: 20 }, backup: null }));
@@ -404,11 +404,16 @@ Deno.test('the developer\'s check: the day\'s requests against the plan and the 
   assert(/^البيانات الطالعة هتعدّي حد الباقة/.test(u.p_title), u.p_title); assert(/السيستم عمل 85 ألف طلب/.test(u.p_body)); assert(/service_role 64000\/day/.test(u.p_body));
   assert(/السرّين/.test(b.notes.find((x) => x.p_ref === 'dev:backup:none').p_body));
   assertEquals(b.clears[0].p_keep, ['dev:backup:none', 'dev:usage:budget']);
-  // the first reading ever: only kept — nothing to compare with, so yesterday's usage note is not touched
+  // the first reading ever, the statistics' reset time unknown: only kept — nothing to compare with, so yesterday's usage note is not touched
   const c = mk(() => ({ ...USAGE_QUIET(NOW), kept: null }));
   const rc = await cron(c.deps);
   assertEquals(c.dev(), []); assertEquals(c.kept(), { last: { at: NOW, svc: 10500, auth: 4300, anon: 20 }, days: [] });
   assertEquals(c.clears[0].p_keep, ['dev:usage:budget']); assertEquals((rc.body as any).dev.unread_sources, ['dev:usage:']);
+  // … with the reset time it is a measurement at once: the requests since the reset
+  const c2 = mk(() => ({ ...USAGE_QUIET(NOW), kept: null, reset_at: hoursBefore(NOW, 48), requests: { service_role: 128000, authenticated: 40000, anon: 0 } }));
+  await cron(c2.deps);
+  assertEquals(c2.kept().days, [{ d: '2026-11-08', at: NOW, h: 48, svc: 128000, auth: 40000, anon: 0, bk: 41000000 }]);
+  assertEquals(c2.dev(), [['problem', 'dev:usage:budget']]); assert(/السيستم عمل 84 ألف طلب/.test(c2.notes[0].p_body));
   // the counters unreadable (no pg_stat_statements): nothing kept, the usage note stays; the backup's beat is still read
   const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
   await cron(d.deps);

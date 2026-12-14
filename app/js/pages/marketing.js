@@ -1819,7 +1819,18 @@
   const jobKey = (j) => j.kind + ':' + (j.scene == null ? '' : j.scene) + ':' + ((j.data && j.data.role) || '');
   const jobsNow = (jobs) => { const last = new Map(); jobs.forEach((j, i) => last.set(jobKey(j), i)); const clipAt = jobs.reduce((m, j, i) => (j.kind === 'clip' ? i : m), -1);
     return jobs.filter((j, i) => last.get(jobKey(j)) === i && !((j.kind === 'assemble' || j.kind === 'mix') && i < clipAt)); };
-  async function vrun(p, fn, okMsg, onFail) { if (!(await ensureCampaign())) return; const r = await fn(); if (!r.ok) { if (onFail) onFail(r); else K.toast(r.message, 'error'); return; } if (okMsg) K.toast(okMsg, 'success'); p.assembled = false; p.video = null; p.approved = false; persist(0); await vpoll(p, true); }
+  // the R3 run (Safwat 14 Dec — the music uploaded, «تجميع المشاهد» pressed a moment later said «لسه مفيش ملف اترفع», and the cut made on
+  // the system waited for a poll that came back late): the job the call made counts at once (the next press sees it), and a cut the server
+  // finished in its answer (localCut — done, final) is the piece's video without waiting for the poll
+  async function vrun(p, fn, okMsg, onFail) {
+    if (!(await ensureCampaign())) return; const r = await fn();
+    if (!r.ok) { if (onFail) onFail(r); else K.toast(r.message, 'error'); return; }
+    if (okMsg) K.toast(okMsg, 'success'); p.assembled = false; p.video = null; p.approved = false;
+    const job = r.job; const J = camp.vjobs[p.id];
+    if (job && J && Array.isArray(J.jobs) && !J.jobs.some((x) => x.id === job.id)) J.jobs = J.jobs.concat([job]);
+    if (job && job.status === 'done' && job.path && job.data && job.data.final === true && (job.kind === 'assemble' || job.kind === 'mix')) { p.video = job.path; p.assembled = true; }
+    persist(0); R(); await vpoll(p, true);
+  }
   // the player: «الفيديو» of a «فيديو كامل» (one clip — nothing put together), «الفيديو المجمّع» of scenes cut together
   function videoPlayer(p) {
     const box = h('div', { class: 'vid-big ' + (p.size === '9:16' ? 'tall' : p.size === '16:9' ? 'wide' : 'sq'), 'data-cw-player': p.id });

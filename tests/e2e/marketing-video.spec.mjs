@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
-import { MKT_ID, mktToolsGo } from './mkt-mock.mjs';
+import { MKT_ID, mktToolsGo, mktPollGo } from './mkt-mock.mjs';
 import MG_TOON from '../fixtures/magnific-video-models.mjs';
 import { parseToon } from '../../supabase/functions/_shared/mcp-text.js';
 import { normalize as mgNormalize } from '../../supabase/functions/_shared/magnific-models.js';
@@ -1214,6 +1214,34 @@ test('Safwat 12 Dec: music picked but not made is said before the cut — «ار
   await cut.click();
   await page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' }).getByRole('button', { name: 'كمّل من غير موسيقى' }).click();
   await expect.poll(assembles).toBe(1);
+});
+
+// the R3 run (Safwat 14 Dec): the music uploaded, «تجميع المشاهد» pressed a moment later said «لسه مفيش ملف اترفع» (the poll after the
+// upload was not back yet) — and the cut the system made waited for a poll that came back late, so the review kept «جمّعها». The job a
+// call made counts at once, and a cut finished in its answer is the video at once
+test('Safwat 14 Dec (the R3 run): «تجميع المشاهد» right after the music upload — no «لسه مفيش ملف اترفع»; the cut the system made is the video at once, the poll late', async ({ page }) => {
+  const o = hfClipsCampaign(); o.mktCampaigns[0].state.pieces[0].music = { src: 'upload', type: 'دافية هادية', file: '' };
+  const done = { status: 'done', campaign_id: H1C, piece: 'V1', bytes: 4096, done_at: '2026-12-14T09:00:00Z', data: { provider: 'higgsfield' } };
+  o.mktVideoJobs = [{ ...done, kind: 'clip', scene: 0, creation_ref: 'hf-clip-1', path: H1C + '/vid-V1-s1-a.mp4' }, { ...done, kind: 'clip', scene: 1, creation_ref: 'hf-clip-2', path: H1C + '/vid-V1-s2-a.mp4' }];
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const vs = pg(page).locator('[data-cw-vstep]'); await expect(vs).toHaveAttribute('data-cw-vstep', '2');
+  mock.mkt.pollHeld = true; // every poll from here waits
+  await pg(page).locator('#cw-au-music-V1').setInputFiles({ name: 'warm.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from([0xff, 0xfb, 0x90, 0x64, ...new Array(400).fill(0)]) });
+  await expect(toast(page)).toContainText('اترفع الملف');
+  const cut = pg(page).locator('[data-cw-assemble="V1"]'); await expect(cut).toHaveText(/تجميع المشاهد/);
+  await cut.click();
+  await expect(page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' })).toHaveCount(0); // the upload counts at once
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'assemble').length).toBe(1);
+  const cutJob = mock.mkt.videoJobs.find((j) => j.kind === 'assemble');
+  expect(cutJob.data.plan.music).toMatch(/\/vid-V1-up/); expect(cutJob.data.local).toBe(true);
+  await expect(vs).toHaveAttribute('data-cw-vstep', '3'); // the video at once — the poll after it still held
+  await expect(pg(page).locator('[data-cw-watch="V1"]')).toBeEnabled();
+  mktPollGo(mock.mkt);
+  await expect(vs).toHaveAttribute('data-cw-vstep', '3');
 });
 
 // Safwat 12 Dec (the flows' test on the live site): «ولّد المقاطع تاني» on a test campaign said «وده بيصرف تاني», and after it the jobs'

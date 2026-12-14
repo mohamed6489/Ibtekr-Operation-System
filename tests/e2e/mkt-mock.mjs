@@ -30,6 +30,8 @@ export const MKT_ID = (n) => 'f0000000-0000-4000-8000-' + String(n).padStart(12,
 export const MKT_TPL = (n) => 'f1000000-0000-4000-8000-' + String(n).padStart(12, '0');
 /** opts.mktVideoToolsHeld: the video tools list's held answers go out now (and the next ones at once). */
 export const mktToolsGo = (H) => { H.toolsHeld = false; H.toolsWait.splice(0).forEach((go) => go()); };
+// the R3 run (14 Dec): a video poll held (H.pollHeld) until the test lets it go — a poll that comes back late
+export const mktPollGo = (H) => { H.pollHeld = false; (H.pollWait || []).splice(0).forEach((go) => go()); };
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const COLS = {
   mkt_campaigns: ['id', 'name', 'goal', 'step', 'state', 'scheduled_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'archived_at', 'archived_by', 'test_used'],
@@ -1326,6 +1328,17 @@ function mktVideo(c, b, campaign) {
   }
   if (action === 'assemble') {
     if (open().length) return json(409, { error: 'busy_piece', open: open().length });
+    // the server's localCut (Safwat 7 / 14 Dec): a video of a tool other than Magnific with no voice-over — cut on the system at once, its
+    // clips silent and the uploaded music under the whole of it (done in the answer, no job left to poll)
+    if (tool0 !== 'magnific' && tool0 !== 'space' && !(H.cutOnMagnific)) {
+      const lp = mixPlan(jobs(), scenes, piece.method, { silent: true, local: true });
+      if (!('error' in lp) && !lp.voice && (!lp.music || /^[0-9a-f-]{36}\/vid-V\d+-up/.test(lp.music))) {
+        let path = lp.clips[0]; // one clip and no music: the clip itself is the video (no new file — the server's localCut)
+        if (lp.clips.length > 1 || lp.music) { H.seq += 1; path = videoPath(camp.id, piece.id, lp.music ? 'mix' : 'cut', 'mk' + H.seq, 'mp4'); H.objects.set(path, { type: 'video/mp4', size: 4096, by: u.id }); }
+        const chain = [...(lp.clips.length > 1 ? ['concat'] : []), ...(lp.music ? ['music'] : [])];
+        return json(200, { result: 'ok', job: view(add({ kind: 'assemble', status: 'done', path, bytes: 4096, done_at: now, data: { chain, step: 0, plan: lp, final: true, local: true } })) });
+      }
+    }
     const plan = mixPlan(jobs(), scenes, piece.method); if ('error' in plan) return json(409, { error: 'clips' });
     const chain = plan.steps; const first = chain[0];
     let j;
@@ -1334,7 +1347,10 @@ function mktVideo(c, b, campaign) {
     else { const src = jobs().find((x) => x.creation_ref === plan.clips[0] && x.status === 'done'); j = add({ kind: 'mix', creation_ref: plan.clips[0], status: 'done', path: src ? src.path : null, bytes: src ? src.bytes : null, done_at: now, data: { chain: [], step: 0, plan, final: true } }); }
     return json(200, { result: 'ok', job: view(j) });
   }
-  // poll
+  // poll (held while H.pollHeld — the answer comes when mktPollGo lets it)
+  if (H.pollHeld) return new Promise((ok) => { (H.pollWait || (H.pollWait = [])).push(() => ok(pollNow())); });
+  return pollNow();
+  function pollNow() {
   const partOf = (j) => (j.kind === 'clip' ? (j.scene == null ? 'all' : 's' + (j.scene + 1)) : j.kind === 'voice' ? 'vo' : j.kind === 'music' ? 'mu' : j.kind === 'assemble' ? 'cut' : 'mix');
   for (const j of open()) {
     j.polls += 1; if (j.polls < H.videoDelay) continue;
@@ -1351,4 +1367,5 @@ function mktVideo(c, b, campaign) {
   }
   const all = jobs(); const final = currentFinal(all, scenes, piece.method); // Safwat 12 Dec: the finished video only while it is still the piece's
   return json(200, { result: 'ok', jobs: all.map(view), open: open().length, final: final ? view(final) : null });
+  }
 }

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EXCLUDE, KEEP, MUST, cairoDay, countsSql, kindOf, prune, rowsOf, tagOf, verdict } from '../../tools/backup/plan.mjs';
+import { EXCLUDE, KEEP, MUST, cairoDay, countsSql, dbMasks, dbUrl, kindOf, maskLines, prune, rowsOf, tagOf, verdict } from '../../tools/backup/plan.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SCRIPT = readFileSync(join(ROOT, 'tools/backup/backup.sh'), 'utf8');
@@ -62,6 +62,50 @@ test('the counting select names the must-have tables only, and the left-out tabl
   assert.throws(() => countsSql(['public.orders; drop table x']));
   assert.deepEqual(EXCLUDE, ['public.woo_sync_log', 'public.woo_webhook_events', 'public.cs_channel_events', 'cron.job_run_details', 'net._http_response', 'net.http_request_queue']);
   assert.ok(!EXCLUDE.some((t) => MUST.includes(t)));
+});
+
+// Supabase's dialog shows «…:[YOUR-PASSWORD]@…» to type over — the password goes in as its owner knows it, not as a URL wants it
+const DB_HOST = 'aws-1-eu-central-1.pooler.supabase.com:5432/postgres';
+const DB_OF = (pw) => 'postgresql://postgres.abcdefghijklmnopqrst:' + pw + '@' + DB_HOST;
+test('the connection string: a password typed as it is comes out percent-encoded, one already encoded keeps its meaning', () => {
+  // typed as it is → what every URL parser then reads back: the same password, the same host, port and database
+  const typed = ['PlainPass123', 'Fake#Pass1', 'Fake/Pass1', 'Fake?Pass1', 'Fake%Pass1', '100%sure', 'a@b', 'a:b', '[YOUR-PASSWORD]', 'p w', 'x$y`z"q\\r', "it's(ok)!*", 'عربي#١', 'a#b/c?d%e@f:g[h]', '%', '%%41', 'ends-with-%4'];
+  for (const pw of typed) {
+    const d = dbUrl(DB_OF(pw)); const u = new URL(d.url);
+    assert.equal(d.password, pw, pw + ' is the password as typed');
+    assert.equal(decodeURIComponent(u.password), pw, pw + ' reads back from the link');
+    assert.match(d.encoded, /^(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+$/, 'only letters, digits, - . _ ~ and %XX are left in it');
+    assert.deepEqual([u.protocol, decodeURIComponent(u.username), u.host, u.pathname], ['postgresql:', 'postgres.abcdefghijklmnopqrst', DB_HOST.split('/')[0], '/postgres']);
+    assert.equal(dbUrl(d.url).url, d.url, 'cleaning a clean link changes nothing');
+  }
+  assert.equal(dbUrl(DB_OF('PlainPass123')).url, DB_OF('PlainPass123'), 'a plain password: the link is untouched');
+  // every % followed by two hex digits = already encoded (what psql reads): the meaning stays, raw characters beside it are encoded
+  assert.equal(dbUrl(DB_OF('Fake%23Pass1')).password, 'Fake#Pass1'); assert.equal(dbUrl(DB_OF('Fake%23Pass1')).url, DB_OF('Fake%23Pass1'));
+  assert.equal(dbUrl(DB_OF('ab%23c?d')).password, 'ab#c?d'); assert.equal(dbUrl(DB_OF('ab%23c?d')).url, DB_OF('ab%23c%3Fd'));
+  assert.equal(dbUrl(DB_OF('caf%C3%A9')).password, 'café');
+  assert.equal(dbUrl(DB_OF('bad%FFbytes')).password, 'bad%FFbytes', 'not text once decoded = taken as typed');
+  // the password ends at the LAST @, and the rest of the link is never touched
+  assert.equal(dbUrl('postgres://u:p@ss@db.example.com/postgres?sslmode=require').url, 'postgres://u:p%40ss@db.example.com/postgres?sslmode=require');
+  assert.equal(dbUrl('postgresql://u:pw#1@[2a05:d014::1]:5432/postgres').url, 'postgresql://u:pw%231@[2a05:d014::1]:5432/postgres');
+  // pasted with a line break or spaces around it
+  assert.equal(dbUrl('  ' + DB_OF('Fake#Pass1') + '\r\n').url, DB_OF('Fake%23Pass1'));
+  // not «scheme://user:password@host…» = handed back as it came (the script's own checks then speak)
+  for (const other of ['', 'not a link', 'postgresql://host.example.com/postgres', 'postgresql://user@host.example.com/postgres', 'postgresql://user:@host.example.com/postgres', 'postgresql://user:pw@', 'https://user:pw@example.com/', 'postgresql://user:pw@host name/postgres']) {
+    assert.deepEqual(dbUrl(other), { url: other, password: null, encoded: null }, JSON.stringify(other));
+  }
+  assert.deepEqual(dbUrl(undefined), { url: '', password: null, encoded: null });
+  // what the runner is asked to mask: the rewritten link, the password as typed, the password as encoded — never a short or empty value
+  assert.deepEqual(dbMasks(DB_OF('Fake#Pass1')), [DB_OF('Fake%23Pass1'), 'Fake#Pass1', 'Fake%23Pass1']);
+  assert.deepEqual(dbMasks(DB_OF('PlainPass123')), [DB_OF('PlainPass123'), 'PlainPass123']);
+  assert.deepEqual(dbMasks(DB_OF('a#b')), [DB_OF('a%23b'), 'a%23b'], 'a three-character value would mask half the log');
+  assert.deepEqual(dbMasks('not a link'), ['not a link']);
+  // as workflow commands: the runner un-escapes %25, %0D and %0A in a command's data, so what it registers must come out as the value
+  const runnerReads = (line) => line.slice('::add-mask::'.length).replace(/%0D/g, '\r').replace(/%0A/g, '\n').replace(/%25/g, '%');
+  for (const pw of ['Fake#Pass1', '100%sure', 'a%25b#c', 'x%0Ay#z', 'PlainPass123', 'S3#cr/et?P%w']) {
+    const lines = maskLines(DB_OF(pw));
+    assert.ok(lines.length >= 2 && lines.every((l) => l.startsWith('::add-mask::') && !/[\r\n]/.test(l)));
+    assert.deepEqual(lines.map(runnerReads), dbMasks(DB_OF(pw)), pw);
+  }
 });
 
 test('the script never prints or passes its secrets, and stops on the first error', () => {
@@ -136,7 +180,7 @@ const PASS = 'correct horse battery staple 42';
 const URL_ = 'postgresql://postgres.ref:S3cretPw@pooler.example.com:5432/postgres';
 const copy = (t, n) => ['COPY "' + t.split('.')[0] + '"."' + t.split('.')[1] + '" ("id") FROM stdin;', ...Array.from({ length: n }, (_, i) => String(i + 1)), '\\.'].join('\n');
 
-function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url = URL_ } = {}) {
+function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url = URL_, more = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ib-backup-')); const bin = join(dir, 'bin'); const log = join(dir, 'log'); mkdirSync(bin); mkdirSync(log);
   writeFileSync(join(dir, 'data.sql'), 'SET session_replication_role = replica;\n' + MUST.map((t) => copy(t, rows)).join('\n') + '\nRESET ALL;\n');
   writeFileSync(join(dir, 'counts.json'), JSON.stringify(Object.fromEntries(MUST.map((t) => [t, live]))) + '\n');
@@ -145,9 +189,10 @@ function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url
   stub('supabase', [
     'if [ "${1:-}" = "--version" ]; then echo 9.9.9; exit 0; fi',
     'out=""; mode=schema',
-    'while [ $# -gt 0 ]; do case "$1" in -f) out="$2"; shift 2;; --role-only) mode=roles; shift;; --data-only) mode=data; shift;; -x) printf "%s" "$2" > "$STUB/log/exclude"; shift 2;; *) shift;; esac; done',
+    'while [ $# -gt 0 ]; do case "$1" in -f) out="$2"; shift 2;; --db-url) printf "%s\\n" "$2" >> "$STUB/log/links"; shift 2;; --role-only) mode=roles; shift;; --data-only) mode=data; shift;; -x) printf "%s" "$2" > "$STUB/log/exclude"; shift 2;; *) shift;; esac; done',
     'case "$mode" in roles) echo \'CREATE ROLE "x";\' > "$out";; schema) echo \'CREATE TABLE IF NOT EXISTS "public"."orders" ("id" bigint);\' > "$out";; data) cat "$STUB/data.sql" > "$out";; esac', ''].join('\n'));
   stub('psql', [
+    'printf "%s\\n" "$1" >> "$STUB/log/links"',
     'file=""; vars=""',
     'while [ $# -gt 0 ]; do case "$1" in -f) file="$2"; shift 2;; -v) vars="$vars $2"; shift 2;; *) shift;; esac; done',
     'case "$(basename "$file")" in',
@@ -161,10 +206,10 @@ function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url
     'if [ "$1 $2" = "release create" ]; then cp "$4" "$STUB/log/asset.gpg"; exit 0; fi',
     'if [ "$1 $2" = "release list" ]; then cat "$STUB/tags"; exit 0; fi',
     'exit 0', ''].join('\n'));
-  const env = { PATH: bin + ':' + process.env.PATH, HOME: dir, TMPDIR: tmpdir(), STUB: dir, DATABASE_URL: url, BACKUP_PASSPHRASE: pass, BACKUP_REPO: 'owner/backups', GH_TOKEN: 'ghs_token_value', BACKUP_KIND: kind };
+  const env = { PATH: bin + ':' + process.env.PATH, HOME: dir, TMPDIR: tmpdir(), STUB: dir, DATABASE_URL: url, BACKUP_PASSPHRASE: pass, BACKUP_REPO: 'owner/backups', GH_TOKEN: 'ghs_token_value', BACKUP_KIND: kind, ...more };
   const r = spawnSync('bash', [join(ROOT, 'tools/backup/backup.sh')], { env, encoding: 'utf8', cwd: ROOT });
   const read = (f) => (existsSync(join(log, f)) ? readFileSync(join(log, f), 'utf8') : '');
-  return { r, dir, gh: read('gh'), beat: read('beat'), exclude: read('exclude'), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { r, dir, gh: read('gh'), beat: read('beat'), exclude: read('exclude'), links: read('links').split('\n').filter(Boolean), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('a run: the dump is checked, packed, encrypted, opened back, uploaded, the old releases go and the beat is written', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
@@ -232,4 +277,27 @@ test('a run: a transaction-mode pooler\'s connection string is refused before an
     const x = run({ url });
     try { assert.equal(x.r.status, 0, x.out); assert.match(x.out, /note: DATABASE_URL is the direct connection/); assert.ok(!x.out.includes('S3cretPw')); } finally { x.done(); }
   }
+});
+
+test('a run: a password with # / ? % in it reaches every tool percent-encoded, and is in the log only as a value for the runner to mask', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+  const pw = 'S3#cr/et?P%w'; const typed = 'postgresql://postgres.ref:' + pw + '@aws-1-eu-central-1.pooler.supabase.com:5432/postgres';
+  const clean = 'postgresql://postgres.ref:S3%23cr%2Fet%3FP%25w@aws-1-eu-central-1.pooler.supabase.com:5432/postgres';
+  const x = run({ url: typed });
+  try {
+    assert.equal(x.r.status, 0, x.out);
+    assert.ok(x.links.length >= 6, 'three dumps, the extras, the counts and the beat'); // every one of them was handed the clean link
+    assert.deepEqual([...new Set(x.links)], [clean]);
+    assert.equal(decodeURIComponent(new URL(clean).password), pw);
+    for (const secret of [pw, 'S3%23cr%2Fet%3FP%25w', typed, clean]) assert.ok(!x.out.includes(secret), 'no secret in the output');
+  } finally { x.done(); }
+  // under GitHub Actions the runner masks a secret only as it was typed: the rewritten link and the password are handed to it first
+  const y = run({ url: typed, more: { GITHUB_ACTIONS: 'true' } });
+  try {
+    assert.equal(y.r.status, 0, y.out);
+    const lines = y.out.split('\n');
+    const masks = lines.filter((l) => l.startsWith('::add-mask::'));
+    assert.deepEqual(masks, maskLines(typed)); assert.equal(masks.length, 3, 'the link, the password as typed, the password as encoded');
+    assert.ok(lines.indexOf(masks[0]) === 0 && lines.indexOf(masks[2]) < lines.findIndex((l) => l.startsWith('backup: ')), 'before anything else is said');
+    assert.deepEqual(lines.filter((l) => !l.startsWith('::add-mask::') && (l.includes(pw) || l.includes('S3%23') || l.includes('@aws-1'))), [], 'nowhere else');
+  } finally { y.done(); }
 });

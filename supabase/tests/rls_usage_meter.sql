@@ -1,4 +1,4 @@
--- RLS tests for 0255_usage_meter (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the
+-- RLS tests for 0256_usage_meter (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the
 -- developer's daily check reads the requests PostgREST served each role, what it kept the day before, the backup's beat and the
 -- plan's limits in one call — for the server only. A database without pg_stat_statements (the local stub) gets a stand-in table so the
 -- counting itself is tested; on the live project the real statistics are read and only their shape is checked.
@@ -6,9 +6,9 @@
 
 begin;
 
-insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-0000000255a1', 'um-admin.dev@ibtekr.local', '01000255a01');
+insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-0000000256a1', 'um-admin.dev@ibtekr.local', '01000256a01');
 insert into public.profiles (id, name, email, phone, role_id, status) values
-  ('00000000-0000-4000-8000-0000000255a1', 'أدمن العدّاد', 'um-admin.dev@ibtekr.local', '01000255a01', 'admin', 'active');
+  ('00000000-0000-4000-8000-0000000256a1', 'أدمن العدّاد', 'um-admin.dev@ibtekr.local', '01000256a01', 'admin', 'active');
 
 -- what the function hands back beside the counters: the kept days, the backup's beat, the plan's limits
 insert into public.sync_state (key, value) values ('usage_meter', '{"last":{"at":"2026-12-14T07:00:00Z","svc":5,"auth":3,"anon":0},"days":[]}'),
@@ -60,7 +60,7 @@ end $$;
 -- a member (even the admin) and a visitor read none of it
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000255a1","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000256a1","role":"authenticated","aal":"aal2"}', true);
 do $$
 begin
   begin perform public.usage_read(); raise exception 'case a member reads no usage failed';

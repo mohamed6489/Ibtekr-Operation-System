@@ -283,10 +283,10 @@ test('the usage: inside the plan = nothing; egress heading over = a problem with
   for (const x of [n, w, run({ backup: {} }).notes[0]]) { assert.ok(x.title.length <= 120 && !/[<>]/.test(x.title)); assert.ok(x.body.length <= 4000); }
 });
 
-test('notify reads the counters once a day through usage_read (0255), for the server only', () => {
+test('notify reads the counters once a day through usage_read (0256), for the server only', () => {
   const src = readFileSync(new URL('../../supabase/functions/notify/index.ts', import.meta.url), 'utf8');
   assert.match(src, /deps\.db\.rpc\('usage_read'\)/); assert.match(src, /key: 'usage_meter'/);
-  const sql = readFileSync(new URL('../../supabase/migrations/0255_usage_meter.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/0256_usage_meter.sql', import.meta.url), 'utf8');
   assert.match(sql, /revoke execute on function public\.usage_read\(\) from public, anon, authenticated/);
   assert.match(sql, /grant execute on function public\.usage_read\(\) to service_role/);
   assert.match(sql, /security definer set search_path = public/);

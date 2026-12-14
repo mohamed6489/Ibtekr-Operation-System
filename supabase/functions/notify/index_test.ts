@@ -39,7 +39,7 @@ function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean;
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
     cs_secret_get: ({ p_name }: any) => (opts.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     app_secret_env: () => (opts.resend !== false ? { RESEND_API_KEY: RESEND, RESEND_FROM: 'alerts@ibtekr.club' } : {}),
-    // 0255: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
+    // 0256: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
     usage_read: () => USAGE_QUIET(opts.now ?? NOW),
     ...(opts.rpc ?? {}),
   } });
@@ -373,8 +373,8 @@ Deno.test('the developer\'s check: OpenAI\'s and Gemini\'s served models — the
 });
 
 // Safwat 14 Dec (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the same check reads usage_read() once —
-// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0255 says nothing
-Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0255', async () => {
+// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0256 says nothing
+Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0256', async () => {
   const mk = (usage: ((a: any) => unknown) | undefined) => {
     const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
     (seed as any).ai_agent_notes = [{ agent: 'dev', ref: 'dev:usage:budget' }, { agent: 'dev', ref: 'dev:backup:stale' }];
@@ -413,7 +413,7 @@ Deno.test('the developer\'s check: the day\'s requests against the plan and the 
   const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
   await cron(d.deps);
   assertEquals([d.dev(), d.kept(), d.clears[0].p_keep], [[], undefined, ['dev:usage:budget']]);
-  // before 0255 the function is missing: both sources unread, both notes stay, nothing written
+  // before 0256 the function is missing: both sources unread, both notes stay, nothing written
   const e = mk(undefined);
   const re = await cron(e.deps);
   assertEquals([e.dev(), e.kept()], [[], undefined]); assertEquals(e.clears[0].p_keep, ['dev:usage:budget', 'dev:backup:stale']);

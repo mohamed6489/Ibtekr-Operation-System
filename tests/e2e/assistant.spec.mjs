@@ -27,7 +27,8 @@ const openLink = (page) => panel(page).locator('.ai-form-link').last().click();
 // the owner 22 Nov: a message goes to the system's own engine first; what it does not understand goes to the outside model — at once,
 // with no card (system-brain decision 16, Safwat 30 Nov); the data kinds its answer reads go with the same message again right away
 async function say(page, text) { await page.fill('.ai-input', text); await page.locator('.ai-form').press('Enter'); }
-const ask = say; // (it was say() + «موافق» + «وافق المرة دي» — the cards are gone)
+// Safwat 15 Dec: the sensitive kinds (money, the team, customers) wait for «وافق» on a card — ask() approves it when it shows
+async function ask(page, text) { await say(page, text); const yes = panel(page).locator('[data-ib-ask-opt="وافق"]:not([disabled])'); if (await yes.first().waitFor({ timeout: 2500 }).then(() => true, () => false)) await yes.last().click(); }
 
 test('a question: one assistant call with the turns and the screen; the answer shown, its navigate + filter actions run on the orders page; logged without the text', async ({ page }) => {
   mock.aiAnswer = (action, req) => (action === 'assistant' ? { text: 'فيه أوردر واحد متأخر. فتحتلك الأوردرات عليه.', actions: [{ name: 'filter_orders', input: { clear: true, deliv: 'late' } }], tools: ['summary', 'orders'] } : null);
@@ -40,7 +41,7 @@ test('a question: one assistant call with the turns and the screen; the answer s
   await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('فيه أوردر واحد متأخر. فتحتلك الأوردرات عليه.');
   // the first call took the message alone (no screen, no data kind); the one sent again at once carries the screen and the kinds
   const first = mock.aiCalls.find((c) => c.action === 'assistant'); expect(first.context).toEqual({}); expect(first.share).toEqual([]);
-  const call = mock.aiCalls.filter((c) => c.action === 'assistant').pop(); expect(call.share).toEqual(['summary', 'orders']);
+  const call = mock.aiCalls.filter((c) => c.action === 'assistant').pop(); expect(call.share).toEqual(['orders', 'summary']); // orders by itself, the summary after «وافق»
   expect(call.mode).toBe('chat'); expect(call.turns).toEqual([{ role: 'user', text: 'إيه رأيك في الأوردرات المتأخرة؟' }]); expect(call.context.page).toBe('dashboard');
   await expect(page.locator('#orders')).toBeVisible();
   await expect(page.locator('.sidebar .nav-item[data-page="orders"]')).toHaveAttribute('aria-current', 'page');
@@ -518,6 +519,9 @@ test('the outside model gets the message alone first: an answer that needs data 
   const last = panel(page).locator('.ai-msg.ai').last(); const calls = () => mock.aiCalls.filter((c) => c.action === 'assistant' && c.mode === 'chat');
   // the message alone first (no context, no data kind) — it names orders and sales: the same message again at once with those kinds
   await say(page, 'حلل أداء الشهر ده وقولي رأيك');
+  // Safwat 15 Dec: «المبيعات» is sensitive — a card asks first («وافق» / «لأ»), the orders go with it without asking
+  const consent = panel(page).locator('[data-ib-ask]').last(); await expect(consent).toContainText('محتاج يشوف: المبيعات'); expect(calls().length).toBe(1);
+  await consent.locator('[data-ib-ask-opt="وافق"]').click();
   await expect(last.locator('.ai-text')).toHaveText('عندك أوردرين، واحد منهم متأخر.'); await expect(last.locator('[data-ai-src]')).toHaveText('الرد من Claude');
   await expect(last.locator('[data-ai-shared]')).toHaveAttribute('data-ai-shared', 'orders sales'); await expect(last.locator('[data-ai-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات · المبيعات');
   await expect(panel(page).locator('[data-ai-need], [data-ai-share], [data-ai-consent]')).toHaveCount(0);
@@ -532,7 +536,7 @@ test('the outside model gets the message alone first: an answer that needs data 
   await expect.poll(() => mock.activity.filter((a) => a.action === 'assistant.share').map((a) => a.new_value)).toEqual(['claude · orders, sales']);
   // the settings: what never leaves, and the last send
   await page.keyboard.press('Escape'); await page.evaluate(() => { location.hash = 'settings-ai'; });
-  const card = page.locator('[data-brain-share]'); await expect(card).toContainText('المخ الخارجي بياخد رسالتك الأول'); await expect(card).toContainText('من غير ما يسألك');
+  const card = page.locator('[data-brain-share]'); await expect(card).toContainText('المخ الخارجي بياخد رسالتك الأول'); await expect(card).toContainText('بيسألك عليهم الأول');
   await expect(card.locator('[data-bs-never] li')).toHaveText(['تليفونات العملاء', 'عناوين العملاء', 'الحسابات البنكية', 'المرتبات', 'نسب العمولة', 'المفاتيح والباسوردات', 'نص رسايل العملاء']);
   await expect(card.locator('[data-bs-log]')).toHaveCount(1); await expect(card.locator('[data-bs-log]')).toContainText('Claude'); await expect(card.locator('[data-bs-log]')).toContainText('الأوردرات · المبيعات');
 });

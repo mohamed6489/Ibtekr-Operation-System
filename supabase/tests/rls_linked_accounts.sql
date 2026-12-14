@@ -74,6 +74,18 @@ begin
   insert into public.acc_account_moves (account, on_date, direction, amount, beneficiary_kind, beneficiary, member_id, dup_ok)
     values ('حساب البنك', '2001-03-04', 'withdraw', 100, 'member', 'اسم غلط', '00000000-0000-4000-8000-000000143a01', true) returning id into t;
   if (select beneficiary from public.acc_account_moves where id = t) <> 'محاسب الربط' then raise exception 'case the member name is the server''s failed'; end if;
+
+  -- 0254: «إعلانات» keeps the platform's name, no pair, no expense
+  insert into public.acc_account_moves (account, on_date, direction, amount, beneficiary_kind, beneficiary, dup_ok)
+    values ('حساب البنك', '2001-03-05', 'withdraw', 700, 'ads', 'تيك توك', true) returning id into t;
+  select * into m from public.acc_account_moves where id = t;
+  if m.beneficiary_kind <> 'ads' or m.beneficiary <> 'تيك توك' or m.pair_id is not null or m.expense_id is not null then raise exception 'case an ads beneficiary failed'; end if;
+  begin
+    insert into public.acc_account_moves (account, on_date, direction, amount, beneficiary_kind, beneficiary, dup_ok)
+      values ('حساب البنك', '2001-03-05', 'withdraw', 7, 'nope', 'x', true);
+    raise exception 'case an unknown beneficiary kind is refused failed';
+  exception when check_violation then null;
+  end;
 end $$;
 
 reset role;

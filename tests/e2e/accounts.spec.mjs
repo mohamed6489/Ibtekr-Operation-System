@@ -915,6 +915,19 @@ test('0143: an expense names its account and makes one linked account move; a ma
   await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.account, m.direction, m.amount]).sort()).toEqual([['أوبريشن', 'deposit', 2000], ['حساب البنك', 'withdraw', 2000]]);
   await expect(main(page).locator('tr', { hasText: 'تحويل إلى أوبريشن' })).toBeVisible();
   await expect(main(page).locator('tr', { hasText: 'تحويل من حساب البنك' })).toBeVisible();
+  // Safwat 14 Dec (0254): «إعلانات» → the platform, the account move alone (no expense — Meta's own numbers are the ads expense)
+  const exp0 = mock.acc.acc_expenses.length;
+  await add(page, 'إضافة مبلغ', 'سحب');
+  await pick(page, 'f-account', 'حساب البنك');
+  await pick(page, 'f-benkind', 'إعلانات');
+  await saveForm(page);
+  await expect(modal(page).locator('[role=alert], .err', { hasText: 'اختار المنصة' }).first()).toBeVisible();
+  await pick(page, 'f-benname', 'تيك توك');
+  await modal(page).locator('#f-amount').fill('750');
+  await saveForm(page);
+  await expect(modal(page)).toBeHidden();
+  await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'ads').map((m) => [m.account, m.direction, m.amount, m.beneficiary])).toEqual([['حساب البنك', 'withdraw', 750, 'تيك توك']]);
+  expect(mock.acc.acc_expenses.length).toBe(exp0);
 });
 
 // Safwat 24 Nov («لما بعدل التاريخ في حساب المبتكرين الأرقام مبتتغيرش» — picked «رصيد آخر الفترة من Dokan») and 13 Dec («لما بغير

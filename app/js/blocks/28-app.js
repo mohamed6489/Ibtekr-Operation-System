@@ -1944,6 +1944,9 @@
         if (f.benKind === 'vendor') fields.push(U.Select({ id: 'f-benname', label: 'المبتكر', required: true, options: vendorOpts, value: f.benName, error: errs.benName || errs.vendor, placeholder: 'اختار المبتكر', onChange: (v) => { f.benName = v; f.vendor = v; redraw(); } }));
         if (f.benKind === 'member') fields.push(U.Select({ id: 'f-benname', label: 'العضو', required: true, options: teamOpts(), value: f.benName, error: errs.benName, placeholder: 'اختار من الفريق', onChange: (v) => { f.benName = v; redraw(); } }));
         if (f.benKind === 'account') fields.push(U.Select({ id: 'f-toacc', label: dep ? 'من حساب' : 'إلى حساب', required: true, options: accOpts.filter((o) => o.value !== f.account), value: f.toAccount, error: errs.toAccount, placeholder: 'اختار الحساب التاني', onChange: (v) => { f.toAccount = v; redraw(); } }));
+        // Safwat 14 Dec (0254): «إعلانات» = the money goes to (or comes back from) an ad platform — the account move alone; the
+        // «الإعلانات» expense stays Meta's own numbers, so no expense is made here (it would count twice)
+        if (f.benKind === 'ads') fields.push(U.Select({ id: 'f-benname', label: 'المنصة', required: true, options: adPlatforms().map((n) => ({ value: n, label: n })), value: f.benName, error: errs.benName, placeholder: 'اختار المنصة', onChange: (v) => { f.benName = v; redraw(); } }));
         if (f.benKind === 'other') fields.push(U.TextInput({ id: 'f-benname', label: dep ? 'اسم المصدر' : 'اسم المستفيد', required: true, value: f.benName, error: errs.benName, maxlength: 80, placeholder: 'اكتب الاسم', onInput: (v) => { f.benName = v; } }));
         if (asVendorMove()) {
           fields.push(U.Select({ id: 'f-type', label: 'النوع', required: true, options: typeOpts, value: f.type, error: errs.type, onChange: (v) => { f.type = v; if (v !== 'أخرى') f.otherName = ''; redraw(); } }));

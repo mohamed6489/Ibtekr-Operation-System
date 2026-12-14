@@ -235,8 +235,9 @@
     return { errors, value: { direction: input.direction, amount, date, type: input.type, typeName, vendor, note } };
   }
   // 0143 (the owner 19 Nov — «دايما يبقي فيه مستفيد»): input.benKind 'vendor' | 'member' | 'account' (a transfer to / from the
-  // other account in input.toAccount) | 'other' (a name in input.benName); without input.benKind (a sheet, an old caller) none is asked
-  const BEN_KINDS = Object.freeze([['vendor', 'مبتكر'], ['member', 'عضو في الفريق'], ['account', 'حساب تاني (تحويل)'], ['other', 'أخرى']]);
+  // other account in input.toAccount) | 'ads' (an ad platform in input.benName — Safwat 14 Dec, 0254) | 'other' (a name in
+  // input.benName); without input.benKind (a sheet, an old caller) none is asked
+  const BEN_KINDS = Object.freeze([['vendor', 'مبتكر'], ['member', 'عضو في الفريق'], ['account', 'حساب تاني (تحويل)'], ['ads', 'إعلانات'], ['other', 'أخرى']]);
   function validateAccountMovement(input) {
     const errors = {};
     const { amount, date } = checkAmountDate(input, errors);
@@ -252,7 +253,7 @@
       value.beneficiary = input.toAccount;
     } else {
       const name = sanitizeText(input.benName, 80);
-      if (!name) errors.benName = input.benKind === 'vendor' ? 'اختار المبتكر' : input.benKind === 'member' ? 'اختار العضو' : 'اكتب اسم المستفيد';
+      if (!name) errors.benName = input.benKind === 'vendor' ? 'اختار المبتكر' : input.benKind === 'member' ? 'اختار العضو' : input.benKind === 'ads' ? 'اختار المنصة' : 'اكتب اسم المستفيد';
       value.beneficiary = name;
     }
     return { errors, value };

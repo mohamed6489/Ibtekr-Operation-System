@@ -28,7 +28,8 @@
       try {
         const [L, C, X] = await Promise.all([
           cl.from('vendors').select('id, exec_orders_max, exec_pieces_max').limit(5000),
-          cl.rpc('maker_exec_counts', { p_vendor: null }),
+          // the RPC refuses a member without vendors.view (42501 — a red line in the logs each load); he sees no maker anyway
+          admin() || perm('vendors.view') !== 'N' ? cl.rpc('maker_exec_counts', { p_vendor: null }) : Promise.resolve({ data: [], error: null }),
           cl.from('maker_exec').select('vendor_id, paused_at, product_ids, back_at, near_at, armed').limit(5000)]);
         if (L.error) return false; // before 0246
         state.limits = new Map((L.data || []).map((v) => [String(v.id), { o: v.exec_orders_max == null ? null : Number(v.exec_orders_max), p: v.exec_pieces_max == null ? null : Number(v.exec_pieces_max) }]));

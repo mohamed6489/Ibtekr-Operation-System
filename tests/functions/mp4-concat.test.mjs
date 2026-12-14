@@ -223,10 +223,19 @@ test('security review 14 Dec (a member\'s music upload is read here): a crafted 
     'a fixed size and four billion samples': (b) => { const x = at(b, [...stbl, 'stsz']).start; set32(b, x + 12, 1); set32(b, x + 16, 0xffffffff); },
     'four billion runs of durations': (b) => set32(b, at(b, [...stbl, 'stts']).start + 12, 0xffffffff),
     'a priming of ten seconds': (b) => set32(b, at(b, ['moov', 'trak', 'edts', 'elst']).start + 20, 441000),
+    'chunk runs out of order (searched from the start for every chunk before)': (b) => set32(b, at(b, [...stbl, 'stsc']).start + 16, 2),
+    'a fixed size the file has no bytes for': (b) => { const x = at(b, [...stbl, 'stsz']).start; set32(b, x + 12, 1000); set32(b, x + 16, 100000); },
   };
   for (const [name, craft] of Object.entries(cases)) {
     const b = AU('m2.m4a').slice(); craft(b); const t0 = Date.now();
     assert.throws(() => musicInfo(b), /mp4: /, name); assert.throws(() => muxMusic(F('a'), b), /mp4: /, name);
     assert.ok(Date.now() - t0 < 1000, name + ': refused at once');
   }
+  // seventeen tracks: refused before any is read (at most 16 — and only the pictures' and the sound's are ever read)
+  const m = AU('m2.m4a'); const moov = kids(m, 0, m.length).find((x) => x.type === 'moov'); const trak = kids(m, moov.start + 8, moov.end).find((x) => x.type === 'trak');
+  const extra = m.slice(trak.start, trak.end); const size = moov.end - moov.start + 16 * extra.length;
+  const head = new Uint8Array(8); set32(head, 0, size); head.set([109, 111, 111, 118], 4);
+  const parts = [m.slice(0, moov.start), head, m.slice(moov.start + 8, moov.end), ...Array(16).fill(extra), m.slice(moov.end)];
+  const many = new Uint8Array(parts.reduce((x, p) => x + p.length, 0)); let o = 0; for (const p of parts) { many.set(p, o); o += p.length; }
+  assert.throws(() => musicInfo(many), /mp4: tracks/);
 });

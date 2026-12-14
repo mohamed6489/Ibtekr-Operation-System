@@ -41,8 +41,9 @@ const count = (b, x, at, width, what) => { const n = u32(b, at); if (n > MAX_SAM
 const need = (x, what) => { if (!x) throw fail(what); return x; };
 const body = (box) => box.start + box.hdr; // where a box's payload starts (a full box: its version byte)
 
-/** One track of one clip: its handler, timescale, sample entries, and every sample (size, duration, composition offset, sync) and chunk. */
-function readTrack(b, trak) {
+/** One track of one clip: its handler, timescale, sample entries, and every sample (size, duration, composition offset, sync) and chunk.
+ *  budget: { left } — the samples the whole file may still have (MAX_SAMPLES across its tracks, not each). */
+function readTrack(b, trak, budget = { left: MAX_SAMPLES }) {
   const tkhd = need(kid(b, trak, 'tkhd'), 'tkhd');
   const mdia = need(kid(b, trak, 'mdia'), 'mdia');
   const mdhd = need(kid(b, mdia, 'mdhd'), 'mdhd');
@@ -64,6 +65,7 @@ function readTrack(b, trak) {
   let sizes;
   if (stsz) {
     const fixed = u32(b, body(stsz) + 4); const n = count(b, stsz, body(stsz) + 8, fixed ? 0 : 4, 'stsz');
+    if (fixed && n * fixed > b.length) throw fail('stsz'); // every sample has its bytes in the file
     sizes = new Array(n);
     for (let i = 0; i < n; i++) sizes[i] = fixed || u32(b, body(stsz) + 12 + 4 * i);
   } else {
@@ -73,6 +75,7 @@ function readTrack(b, trak) {
     for (let i = 0; i < n; i++) sizes[i] = field === 16 ? u16(b, at + 2 * i) : field === 8 ? b[at + i] : (i % 2 ? b[at + (i >> 1)] & 15 : b[at + (i >> 1)] >> 4);
   }
   const n = sizes.length;
+  if (n > budget.left) throw fail('samples'); budget.left -= n;
   // their durations (stts runs) and composition offsets (ctts runs)
   const stts = need(kid(b, stbl, 'stts'), 'stts');
   const deltas = new Array(n); let k = 0;
@@ -101,9 +104,14 @@ function readTrack(b, trak) {
   else throw fail('stco');
   const stsc = need(kid(b, stbl, 'stsc'), 'stsc'); const runs = count(b, stsc, body(stsc) + 4, 12, 'stsc'); const sc = [];
   for (let i = 0; i < runs; i++) sc.push({ first: u32(b, body(stsc) + 8 + 12 * i), per: u32(b, body(stsc) + 12 + 12 * i), sdi: u32(b, body(stsc) + 16 + 12 * i) });
-  const chunks = []; let sample = 0;
+  // the runs' first chunks from 1, each after the one before and within the chunks — walked with the chunks in one pass (a security
+  // review, 14 Dec: a run searched from the start for every chunk made a crafted file chunks × runs long)
+  if (sc.length && sc[0].first !== 1) throw fail('stsc');
+  for (let i = 1; i < sc.length; i++) if (!(sc[i].first > sc[i - 1].first && sc[i].first <= offsets.length)) throw fail('stsc');
+  const chunks = []; let sample = 0; let ri = 0;
   for (let c = 0; c < offsets.length; c++) {
-    let r = null; for (const x of sc) if (x.first <= c + 1) r = x; else break;
+    while (ri + 1 < sc.length && sc[ri + 1].first <= c + 1) ri += 1;
+    const r = sc.length ? sc[ri] : null;
     if (!r || !r.per || r.sdi < 1 || r.sdi > entries.length) throw fail('stsc');
     let bytes = 0; for (let j = 0; j < r.per; j++) { if (sample + j >= n) throw fail('stsc'); bytes += sizes[sample + j]; }
     chunks.push({ offset: offsets[c], samples: r.per, first: sample, bytes, sdi: r.sdi });
@@ -135,7 +143,11 @@ function readClip(b) {
   const mvhd = need(kid(b, moov, 'mvhd'), 'mvhd');
   const movieTs = b[body(mvhd)] === 1 ? u32(b, body(mvhd) + 20) : u32(b, body(mvhd) + 12);
   if (!movieTs) throw fail('timescale');
-  const tracks = boxes(b, body(moov), moov.end).filter((x) => x.type === 'trak').map((t) => readTrack(b, t)).filter((t) => HANDLERS.includes(t.handler));
+  // at most 16 tracks; only the pictures' and the sound's read (each by its handler first), all of them on one sample budget
+  const traks = boxes(b, body(moov), moov.end).filter((x) => x.type === 'trak'); if (traks.length > 16) throw fail('tracks');
+  const budget = { left: MAX_SAMPLES };
+  const handlerOf = (t) => { const mdia = kid(b, t, 'mdia'); const hdlr = mdia && kid(b, mdia, 'hdlr'); return hdlr && body(hdlr) + 12 <= hdlr.end ? str4(b, body(hdlr) + 8) : null; };
+  const tracks = traks.filter((t) => HANDLERS.includes(handlerOf(t))).map((t) => readTrack(b, t, budget));
   return { b, ftyp, moov, mvhd, movieTs, tracks };
 }
 

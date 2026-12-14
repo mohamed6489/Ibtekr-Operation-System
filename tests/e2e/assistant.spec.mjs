@@ -690,3 +690,29 @@ test('«كيف…» in the header — «كيف أعمل تصميم جديد» = 
   await expect.poll(() => card.locator('img').first().evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(100);
   expect(mock.aiCalls.filter((c) => c.action === 'assistant').length, 'no model').toBe(0);
 });
+
+// Safwat 15 Dec (2026-12-15-assistants-consent-learning.md decision 3): what the system does not understand = «قصدك: …؟» from the
+// system's own requests; the pick is learned (the next time the same words go straight to it), «لأ، حاجة تانية» = the outside AI and
+// the admin's list
+test('«قصدك: …؟»: a pick is learned and runs; the same words next time need no question; «لأ، حاجة تانية» goes to the outside AI', async ({ page }) => {
+  mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'رد من بره.', actions: [], tools: [] } : null);
+  await signIn(page, ADMIN); await page.getByRole('button', { name: 'مساعد AI' }).click();
+  const calls = () => mock.aiCalls.filter((c) => c.action === 'assistant' && c.mode === 'chat');
+  await say(page, 'فلوس الصنايعية');
+  const card = panel(page).locator('[data-ib-ask]').last(); await expect(card).toContainText('قصدك');
+  await expect(card.locator('[data-ib-ask-opt="افتح حسابات المبتكرين"]')).toBeVisible(); expect(calls().length).toBe(0);
+  await card.locator('[data-ib-ask-opt="افتح حسابات المبتكرين"]').click();
+  await expect.poll(() => (mock.aiPhrases || []).map((x) => [x.phrase, x.meaning, x.status])).toEqual([['فلوس الصنايعيه', 'افتح حسابات المبتكرين', 'learned']]);
+  await expect(page).toHaveURL(/#(vendors|accounts)/);
+  // the same words again: straight to it, no question and no outside AI
+  const asks0 = await panel(page).locator('[data-ib-ask]').count();
+  await page.evaluate(() => { location.hash = '#dashboard'; }); await expect(page).toHaveURL(/#dashboard/);
+  await say(page, 'فلوس الصنايعية'); await expect(page).toHaveURL(/#(vendors|accounts)/);
+  await expect(panel(page).locator('[data-ib-ask]')).toHaveCount(asks0); expect(calls().length).toBe(0);
+  // «لأ، حاجة تانية»: the outside AI, and the words wait in the admin's list
+  await say(page, 'فلوس النقل للمخزن');
+  await panel(page).locator('[data-ib-ask]').last().locator('[data-ib-ask-opt="لأ، حاجة تانية"]').click();
+  await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('رد من بره.');
+  expect(calls().at(-1).turns.at(-1).text).toBe('فلوس النقل للمخزن');
+  await expect.poll(() => (mock.aiPhrases || []).filter((x) => x.status === 'review').map((x) => x.phrase)).toEqual(['فلوس النقل للمخزن']);
+});

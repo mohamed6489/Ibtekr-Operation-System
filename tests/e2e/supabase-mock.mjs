@@ -562,6 +562,31 @@ export async function installSupabaseMock(page, opts = {}) {
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const pt = portalRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (pt) return pt; } // phase 13 T4: the maker portal (no member token — its own x-portal-token)
+    // 0260 — the words the assistants learn (Safwat 15 Dec): ai_brain_words / ai_phrase_teach / ai_phrase_miss / ai_phrase_decide and the
+    // admin's read of ai_phrases; the phrase folded without digits (ai_phrase_norm), the meanings of ai_meaning_ok
+    if (/^\/rest\/v1\/(rpc\/(ai_brain_words|ai_phrase_teach|ai_phrase_miss|ai_phrase_decide)|ai_phrases)$/.test(path)) {
+      const u0 = bearer !== ANON_KEY && issued.has(bearer) ? tokenUser() : null; if (!u0 || u0.status !== 'active') return json(401, { code: '42501', message: 'permission denied' });
+      mock.aiPhrases = mock.aiPhrases || []; const P = mock.aiPhrases; const b0 = (() => { try { return body(); } catch (e) { return {}; } })();
+      const fold = (t) => String(t || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[0-9٠-٩]/g, '').replace(/\s+/g, ' ').trim();
+      const OK = ['الأوردرات المتأخرة', 'الأوردرات القابلة للتأخير', 'الأوردرات المعلقة', 'أوردرات النهارده', 'مبيعات الشهر ده', 'مصروفات الشهر ده', 'ملخص النهارده', 'افتح حسابات المبتكرين', 'طلبات الفريق العاجلة', 'افتح طلبات الفريق', 'افتح المخزن', 'افتح المنتجات', 'افتح خدمة العملاء', 'افتح التقارير'];
+      const now0 = new Date().toISOString();
+      if (path.endsWith('/ai_phrases')) return json(200, isAdmin(u0) ? P.slice() : []);
+      if (path.endsWith('ai_brain_words')) return json(200, { phrases: P.filter((x) => x.aud === 'assistants' && x.status === 'learned' && x.meaning).map((x) => ({ phrase: x.phrase, meaning: x.meaning })), dict: (((mock.settings || []).find((x) => x.section === 'ar') || {}).data || {}).dict || [] });
+      const ph = fold(b0.p_phrase);
+      if (path.endsWith('ai_phrase_miss')) { if (ph.length >= 2 && !P.some((x) => x.phrase === ph)) P.push({ id: P.length + 1, aud: 'assistants', phrase: ph, meaning: null, status: 'review', others: [], picks: 0, created_at: now0, updated_at: now0 }); return json(200, null); }
+      if (path.endsWith('ai_phrase_teach')) {
+        if (!OK.includes(b0.p_meaning)) return json(400, { code: '22023', message: 'invalid: meaning' });
+        const r = P.find((x) => x.phrase === ph);
+        if (!r) { P.push({ id: P.length + 1, aud: 'assistants', phrase: ph, meaning: b0.p_meaning, status: 'learned', others: [], picks: 1, created_at: now0, updated_at: now0 }); return json(200, 'learned'); }
+        if (r.status === 'dismissed') return json(200, 'dismissed');
+        if (!r.meaning || r.meaning === b0.p_meaning) { r.meaning = b0.p_meaning; r.status = r.status === 'review' && r.others.length ? 'review' : 'learned'; r.picks += 1; return json(200, r.status); }
+        r.status = 'review'; if (!r.others.includes(b0.p_meaning)) r.others.push(b0.p_meaning); r.picks += 1; return json(200, 'review');
+      }
+      if (!isAdmin(u0)) return json(403, { code: '42501', message: 'forbidden' });
+      const r = P.find((x) => x.id === Number(b0.p_id)); if (!r) return json(404, { code: 'P0002', message: 'not found' });
+      if (b0.p_status === 'learned' && !OK.includes(b0.p_meaning)) return json(400, { code: '22023', message: 'invalid: meaning' });
+      r.status = b0.p_status; if (b0.p_status === 'learned') r.meaning = b0.p_meaning; r.others = []; r.updated_at = now0; return json(200, null);
+    }
     { const ar = arRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ar) return ar; } // «الرد الآلي» on live (0222 / 0223)
 
     if (path.startsWith('/auth/v1/')) {

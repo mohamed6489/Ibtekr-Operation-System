@@ -1175,7 +1175,13 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);
-  const shown = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).limit(20_000));
+  // the bell's alerts still showing — read 1000 at a time (Safwat 14 Dec: the API stops at 1000 rows; with 2008 showing, a rule whose
+  // alerts were past the first 1000 never had them hidden — «ربط منصة وقف» stayed after its link came back)
+  const shown: Json[] = [];
+  for (let i = 0; i < 20_000; i += 1000) {
+    const page = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).order('id').range(i, i + 999));
+    shown.push(...page); if (page.length < 1000) break;
+  }
   const reads = new Map<string, string>();
   const shownIds = shown.map((a) => a.id);
   for (let i = 0; i < shownIds.length; i += 500) for (const r of rows(await db.from('alert_reads').select('alert_id, read_at').in('alert_id', shownIds.slice(i, i + 500)))) reads.set(String(r.alert_id), String(r.read_at));

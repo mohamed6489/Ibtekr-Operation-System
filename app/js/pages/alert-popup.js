@@ -254,7 +254,7 @@
     const chatEl = (convId, withDraft) => {
       const C = window.IBCS; const v0 = C && C.conv ? C.conv(convId) : null; if (!v0) return null;
       const log = h('div', { class: 'ap-bubbles ap-chat-log', 'data-ap-chat-log': '', role: 'log', 'aria-live': 'polite', 'aria-label': 'آخر الرسايل' });
-      const warn = h('p', { class: 'ap-note warn', 'data-ap-window': '', hidden: true }, 'عدّى 24 ساعة من آخر رسالة للعميل — الرسالة الحرة ممكن ماتوصلش. ابعت قالب من «افتح المحادثة».');
+      const warn = h('p', { class: 'ap-note warn', 'data-ap-window': '', hidden: true }, 'عدّى 24 ساعة من آخر رسالة ' + (v0.seg === 'vendors' ? 'للمبتكر' : 'للعميل') + ' — الرسالة الحرة ممكن ماتوصلش. ابعت قالب من «افتح المحادثة».');
       const fill = () => {
         const v = C.conv(convId); if (!v) return;
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -266,7 +266,7 @@
       const onCs = () => { if (!log.isConnected) { window.removeEventListener('ib:cs', onCs); return; } fill(); };
       window.addEventListener('ib:cs', onCs); requestAnimationFrame(fill); fill();
       const can = C.can && C.can().reply;
-      const ta = h('textarea', { class: 'input', id: 'ap-reply', rows: 2, 'aria-label': 'الرد', placeholder: 'اكتب ردك للعميل…' });
+      const ta = h('textarea', { class: 'input', id: 'ap-reply', rows: 2, 'aria-label': 'الرد', placeholder: v0.seg === 'vendors' ? 'اكتب ردك للمبتكر…' : 'اكتب ردك للعميل…' });
       ta.value = withDraft && window.IBAlerts && window.IBAlerts.draftOf ? window.IBAlerts.draftOf(a.body) : '';
       const go = async () => {
         const t = ta.value.trim(); if (!t) { toast('اكتب الرد الأول', 'error'); ta.focus(); return; }
@@ -280,6 +280,20 @@
       return sec('المحادثة' + (v0.handle ? ' — ' + v0.handle : ''), log, warn, box, can ? h('p', { class: 'ap-note' }, 'Enter يبعت · Shift+Enter سطر جديد — بيتبعت من رقم المحادثة نفسها.') : null);
     };
     const replyView = (convId) => () => [back(), chatEl(convId, true), null];
+    // a maker's late and about-to-be orders as sub-order cards — his late alert's body, and his message alert's «أوردراته المتأخرة»
+    const lateSec = (rows) => { const can = may();
+        const groups = []; rows.forEach((r) => { const k = r.id + '|' + (r.sid || ''); let g = groups.find((y) => y.k === k); if (!g) groups.push(g = { k, id: r.id, sid: r.sid, name: r.name, age: r.age, rows: [] }); g.rows.push(r); });
+        const worst = (L) => (L.some((r) => r.state === 'late') ? 'late' : 'risk');
+        const lateN = groups.filter((g) => worst(g.rows) === 'late').length; const riskN = groups.length - lateN;
+        const said = [lateN ? lateN + ' متأخر' : '', riskN ? riskN + ' قابل للتأخير' : ''].filter(Boolean).join(' · ');
+        return sec('أوردراته المتأخرة والقابلة للتأخير (' + groups.length + ')' + (said && groups.length > 1 ? ' — ' + said : ''), groups.length ? h('div', { class: 'ap-groups', 'data-ap-late': String(groups.length) },
+          groups.map((g) => subCard(g, { tone: worst(g.rows), attrs: { 'data-ap-late-order': g.id },
+            num: h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': g.id, title: 'تفاصيل الأوردر', onClick: () => push('order', orderView(g.id)) }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || g.id))),
+            who: [g.sid && String(g.sid) !== String(g.id) ? h('span', { class: 'ap-sc-o' }, 'من الأوردر ', h('bdi', { dir: 'ltr' }, 'IB-' + g.id)) : null,
+              g.name ? h('span', { class: 'ap-sc-c', title: g.name }, I('users'), g.name) : null],
+            tags: [h('span', { class: 'ap-chip age' }, I('clock'), 'عمره ' + g.age + ' يوم'), dlChip(worst(g.rows))],
+            line: (r) => prodLine(r, can) }))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.'));
+    };
     const msgsEl = (convId) => chatEl(convId, true);
 
     // ---- an assistant's note: its chat, inside the popup (the assistant answers through its own chat on the server)
@@ -327,18 +341,8 @@
         // his late and about-to-be orders, a card for each sub-order (decision 8): its number (opens the order inside the popup), the
         // customer, the order's age and the delay; under it each product with its picture and its status — changed right here by
         // whoever may change an order's status
-        const rows = x.lateRows ? x.lateRows(a.vendorLate, a.kind || 'all') : []; const can = may();
-        const groups = []; rows.forEach((r) => { const k = r.id + '|' + (r.sid || ''); let g = groups.find((y) => y.k === k); if (!g) groups.push(g = { k, id: r.id, sid: r.sid, name: r.name, age: r.age, rows: [] }); g.rows.push(r); });
-        const worst = (L) => (L.some((r) => r.state === 'late') ? 'late' : 'risk');
-        const lateN = groups.filter((g) => worst(g.rows) === 'late').length; const riskN = groups.length - lateN;
-        const said = [lateN ? lateN + ' متأخر' : '', riskN ? riskN + ' قابل للتأخير' : ''].filter(Boolean).join(' · ');
-        body.push(sec('أوردراته المتأخرة والقابلة للتأخير (' + groups.length + ')' + (said && groups.length > 1 ? ' — ' + said : ''), groups.length ? h('div', { class: 'ap-groups', 'data-ap-late': String(groups.length) },
-          groups.map((g) => subCard(g, { tone: worst(g.rows), attrs: { 'data-ap-late-order': g.id },
-            num: h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': g.id, title: 'تفاصيل الأوردر', onClick: () => push('order', orderView(g.id)) }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || g.id))),
-            who: [g.sid && String(g.sid) !== String(g.id) ? h('span', { class: 'ap-sc-o' }, 'من الأوردر ', h('bdi', { dir: 'ltr' }, 'IB-' + g.id)) : null,
-              g.name ? h('span', { class: 'ap-sc-c', title: g.name }, I('users'), g.name) : null],
-            tags: [h('span', { class: 'ap-chip age' }, I('clock'), 'عمره ' + g.age + ' يوم'), dlChip(worst(g.rows))],
-            line: (r) => prodLine(r, can) }))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.')));
+        const rows = x.lateRows ? x.lateRows(a.vendorLate, a.kind || 'all') : [];
+        body.push(lateSec(rows));
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));
@@ -380,6 +384,11 @@
         acts.push(ordersPageBtn(oid));
       } else if (cv) {
         const ms = msgsEl(cv); if (ms) body.push(ms);
+        // Safwat 14 Dec (cs-head-card decision 4): a maker's message — his late orders and his file from here, his brief is the card above
+        const cvo = window.IBCS && window.IBCS.conv ? window.IBCS.conv(cv) : null; const mid = cvo && cvo.seg === 'vendors' ? cvo.who : null;
+        const mrow = mid != null && window.IBVendors && window.IBVendors.store ? window.IBVendors.store.get(mid) : null;
+        if (mrow && x.lateRows) acts.push(U().Button({ label: 'أوردراته المتأخرة', attrs: { 'data-ap-act': 'maker-late' }, onClick: () => push('late', () => [back(), lateSec(x.lateRows(mrow.name, 'all')), null]) }));
+        if (mrow && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => { m.close(); x.openVendor(mrow.id); } }));
         acts.push(U().Button({ label: 'افتح المحادثة', attrs: { 'data-ap-act': 'cs-page' }, onClick: () => push('page', pageView('cs-inbox', 'المحادثة هتتفتح في خدمة العملاء.')) }));
       } else if (tb) { // the batch's trends, each opening its post; the assistant's chat and its page from here
         const ag = /^ai-([a-z0-9_]+)$/.exec(String(a.entity || '')); const agent = ag ? ag[1] : 'designer'; const Mk = window.IBMarketing;

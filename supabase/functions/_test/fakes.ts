@@ -253,7 +253,7 @@ const colsOf = (spec: string) => spec.split(',').map((c) => c.trim()).filter(Boo
 
 export type Call = { table?: string; op: string; columns?: string; rows?: Row[]; patch?: Row; filters?: unknown[]; onConflict?: string; returning?: string | null; name?: string; args?: unknown; error?: DbErr | null };
 
-export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array> } = {}) {
+export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number } = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.keys(COLUMNS).map((t) => [t, []]));
   const calls: Call[] = [];
   let serial = 1000;
@@ -333,6 +333,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       let rows = tables[table].filter((r) => matches(r, q.filters));
       if (q.order) { rows = [...rows].sort((x, y) => String(x[q.order]).localeCompare(String(y[q.order]))); if (q.desc) rows.reverse(); }
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
+      if (opts.maxRows) rows = rows.slice(0, opts.maxRows); // the API's max rows (Supabase: 1000), opt-in
       return finish(done, project(rows, q.columns), q.single);
     }
     const next = clone(tables);

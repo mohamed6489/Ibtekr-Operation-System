@@ -477,6 +477,15 @@
     const open = store.vendorMoves.filter((m) => m.settledBy == null && !(m.type === 'مواصلات' && m.direction === 'withdraw'));
     return D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {}); };
   const vendorsNow = () => vendorsOf(SEED.vendors);
+  // Safwat 14 Dec (cs-head-card decision 4 — a maker's message alert shows «حسابه زي نبذه عنوا»): his net now (the accounts page's own
+  // number — Dokan − the open moves − the carry) and his pending withdrawal; nothing for a member the accounts page is barred to
+  window.IBMakerMoney = (vendorId) => {
+    if (barred('accounts') || !ACC() || vendorId == null) return null;
+    if (!SEED.vendors.length) refreshSeed();
+    const row = vendorsNow().find((v) => String(v.id) === String(vendorId)); if (!row) return null;
+    const VDm = window.IbtekrVendors; const w = VDm && VDm.lastRequest && ACC().withdrawals ? VDm.lastRequest(ACC().withdrawals(), row.id) : null;
+    return { net: row.balance, request: w && w.status === 'pending' ? { amount: w.amount } : null };
+  };
   // Safwat 12 Dec (docs/superpowers/plans/2026-12-12-returns-split.md decision 7): «مصاريف مستردة» — what Ibtekr paid up front for the makers
   // (deposit · transport · other — his open moves) and his balance does not cover yet. A number of now: in the expenses of a period that
   // reaches today (todayNow — read when asked, not at load), and it leaves them as the maker's balance covers it

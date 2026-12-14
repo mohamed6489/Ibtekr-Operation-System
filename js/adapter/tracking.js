@@ -12,7 +12,7 @@
   const DAY = 86400000;
   // the cards (decision 8): every one a filter of the table; the member hides / orders them in «تخصيص التقارير»
   const CARDS = Object.freeze([
-    // decision 26: «كل الشحنات» starts hidden — the short reports hold 8 number cards, and «تالفة» is the ninth; its count is on the tab
+    // decision 27: «كل الشحنات» starts hidden — the short reports hold 8 number cards, and «تالفة» is the ninth; its count is on the tab
     // and over the table, and «تخصيص التقارير» shows it again
     { id: 'all', label: 'كل الشحنات', note: 'المفتوحة واللي خلصت الأسبوع ده', off: true },
     { id: 'waiting', label: 'مستني المندوب', note: 'اتعملت البوليصة ولسه ماتستلمتش' },
@@ -22,7 +22,7 @@
     { id: 'delivered', label: 'اتسلّمت الأسبوع ده', note: 'اتسلّمت للعميل' },
     { id: 'back', label: 'مرتجع', note: 'في الطريق لينا أو رجعت' },
     { id: 'lost', label: 'ضاعت / اتلغت', note: 'الأسبوع ده' },
-    { id: 'damaged', label: 'تالفة', note: 'الأسبوع ده — ممكن ترجع للمبتكر' }, // decision 26
+    { id: 'damaged', label: 'تالفة', note: 'الأسبوع ده — ممكن ترجع للمبتكر' }, // decision 27
   ]);
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
@@ -113,7 +113,7 @@
   // status: مكتمل · ملغي · استرجاع · فشل — a custom status counts as its base) leaves the tab at once. The order's status comes from the
   // orders page (OrdersApp.get), else orders_v — an order not read yet stays.
   const FINAL = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
-  // decision 25 (Safwat 14 Dec — «خلي الملغي يفضل لحد ما المرتجع يوصل»): a cancelled order whose shipment is still open (coming back,
+  // decision 26 (Safwat 14 Dec — «خلي الملغي يفضل لحد ما المرتجع يوصل»): a cancelled order whose shipment is still open (coming back,
   // or not there yet) stays until the shipment ends; the other final statuses leave at once.
   const closed = (id, r) => { const o = nameOf(id); if (!o || !FINAL.includes(o.base)) return false; const s = r || of(id);
     return !(o.base === 'ملغي' && s && !done(s)); };
@@ -127,7 +127,7 @@
     if (stage === 'returning' || stage === 'returned') return { to: 'ملغي', label: 'حوّله لملغي (مرتجع)' };
     if (stage === 'lost') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة ضاعت)' };
     if (stage === 'cancelled') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة اتلغت)' };
-    // decision 26 (Safwat 14 Dec — «هنعمل تعديل حالة الاوردر بشكل عام و اقدر اغيرها حسب اللي حصل»): damaged — the member picks any status
+    // decision 27 (Safwat 14 Dec — «هنعمل تعديل حالة الاوردر بشكل عام و اقدر اغيرها حسب اللي حصل»): damaged — the member picks any status
     if (stage === 'damaged') return { to: null, label: 'غيّر حالة الأوردر', general: true };
     return { to: 'مكتمل', label: 'حوّله لمكتمل', locked: true, hint: 'الشحنة لسه ماتسلّمتش للعميل' };
   }

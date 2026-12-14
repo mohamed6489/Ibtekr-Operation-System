@@ -33,7 +33,7 @@
 
   function cardEl(def, n, on) {
     const tile = U().KpiTile({ label: def.label, value: K().n0(n), note: def.note });
-    tile.classList.add('trk-card'); if (on) tile.classList.add('on'); if (def.off) tile.setAttribute('data-pn-off', ''); // decision 26
+    tile.classList.add('trk-card'); if (on) tile.classList.add('on'); if (def.off) tile.setAttribute('data-pn-off', ''); // decision 27
     tile.setAttribute('data-trk-card', def.id); tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.setAttribute('aria-pressed', on ? 'true' : 'false');
     const pick = () => { card = card === def.id ? 'all' : def.id; render(); };
     tile.addEventListener('click', pick);
@@ -77,14 +77,14 @@
   function statusItem(r) {
     const n = T().nextStatus(r.stage);
     const item = { label: n.label, icon: n.general ? 'edit' : n.to === 'مكتمل' ? 'check' : 'close' };
-    // decision 25: the order is cancelled already — the row waits for the return to arrive, then leaves
+    // decision 26: the order is cancelled already — the row waits for the return to arrive, then leaves
     if (T().waitsBack(r)) return { label: 'الأوردر ملغي', icon: 'close', locked: true, hint: 'مستني المرتجع يوصل — وبعدها بيتشال من هنا' };
     if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
     if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     item.run = () => (n.general ? pickStatus(r.order_id) : setOrder(r.order_id, n.to));
     return item;
   }
-  // decision 26: a damaged shipment — any of the order's statuses (the orders page's own list, its shown names), then its own popup
+  // decision 27: a damaged shipment — any of the order's statuses (the orders page's own list, its shown names), then its own popup
   function pickStatus(id) {
     const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null;
     if (!o || !O.statuses) { toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error'); return; }

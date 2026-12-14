@@ -61,3 +61,18 @@ test('the bell: a new-messages alert shows the name, old customer or not registe
   await expect(cm.locator('[data-ntf-kind]')).toHaveText('تعليق'); await expect(cm.locator('[data-ntf-last] .tx')).toHaveText('السعر كام؟');
   await expect(cm.locator('[data-ntf-facts]')).toHaveCount(0);
 });
+
+test('the alert popup: the conversation as a chat — the reply box under the messages sends through customer service and the new message shows at once', async ({ page }) => {
+  await signIn(page, 'dashboard');
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif [data-ntf-conv="' + CONV + '"]').click();
+  const m = page.locator('.modal').last();
+  const log = m.locator('[data-ap-chat-log]'); await expect(log).toBeVisible();
+  await expect(log.locator('[data-ap-msg=in]')).toHaveText([/لو سمحت الأوردر 181668 اتأخر ليه؟/]);
+  await expect(m.locator('[data-ap-act=reply]')).toHaveCount(0); // no second screen — the box is right there
+  await m.locator('#ap-reply').fill('هنراجع مع المبتكر ونرد عليك حالًا');
+  await m.locator('#ap-reply').press('Enter');
+  await expect(log.locator('[data-ap-msg=out]').last()).toContainText('هنراجع مع المبتكر ونرد عليك حالًا');
+  await expect(m.locator('#ap-reply')).toHaveValue('');
+  await expect.poll(() => mock.csWrites.some((w) => w.table === 'cs_messages' && w.op === 'insert' && w.kind === 'out')).toBe(true);
+});

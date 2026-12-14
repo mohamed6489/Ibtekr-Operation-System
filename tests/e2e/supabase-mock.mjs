@@ -3290,9 +3290,19 @@ export async function installSupabaseMock(page, opts = {}) {
         const dl = []; const missing = [];
         for (const id of ids) { const o = mock.orders.find((x) => Number(x.id) === id); if (o && o.bosta_delivery) dl.push(o.bosta_delivery); else missing.push(id); }
         for (const id of pk) { const r = (mock.bostaPickups || []).find((x) => x.id === id); if (r) (r.deliveries || []).forEach((d) => { if (d.delivery) dl.push(d.delivery); }); }
-        (mock.awbCalls = mock.awbCalls || []).push({ deliveries: dl, by: u.email });
+        // shipping plan task 7: return_location = one of mock.bostaLocations' ids, set on every delivery before the print;
+        // mock.bostaReturnRefuse = the order ids Bosta refuses it for (nothing printed, the refused named)
+        const back = b.return_location || null;
+        if (back !== null) {
+          const ours = (mock.bostaLocations || [{ id: 'WH1' }, { id: 'ZAAN' }, { id: 'ARTC' }]).map((l) => l.id);
+          if (typeof back !== 'string' || !ours.includes(back)) return json(400, { error: 'bad_request', field: 'return_location' });
+          (mock.returnCalls = mock.returnCalls || []).push({ location: back, ids, pickups: pk, by: u.email });
+          const refused = ids.filter((id) => (mock.bostaReturnRefuse || []).includes(id) && mock.orders.some((x) => Number(x.id) === id && x.bosta_delivery));
+          if (refused.length) return json(200, { action, result: 'refused', changed: dl.length - refused.length, skipped: 0, refused: refused.map((order) => ({ order, error: 'refused', message: 'Delivery can not be updated' })), missing });
+        }
+        (mock.awbCalls = mock.awbCalls || []).push({ deliveries: dl, by: u.email, back });
         if (!dl.length) return json(409, { error: 'no_delivery', missing });
-        return json(200, { action, result: 'ok', pdf: 'JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PD4+CmVuZG9iagp0cmFpbGVyCjw8Pj4KJSVFT0YK', count: dl.length, missing });
+        return json(200, { action, result: 'ok', pdf: 'JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PD4+CmVuZG9iagp0cmFpbGVyCjw8Pj4KJSVFT0YK', count: dl.length, missing, ...(back ? { returned: { changed: dl.length, skipped: 0 } } : {}) });
       }
       if (action === 'bosta_zones' || action === 'order_address') { // 0146: Bosta's governorates and areas; the address here + site + Bosta
         const zones = mock.bostaZones || [{ code: 'EG-01', name: 'القاهرة', en: 'Cairo', areas: [{ id: 'dNasr', name: 'شرق - مدينة نصر' }, { id: 'dMaadi', name: 'جنوب - المعادي' }] }, { code: 'EG-21', name: 'الجيزة', en: 'Giza', areas: [{ id: 'dFaisal', name: 'فيصل' }, { id: 'dDokki', name: 'الدقي' }] }];

@@ -3807,6 +3807,59 @@ Deno.test('bosta_awb: the orders\' and the pickups\' deliveries in one mass-awb 
   assertEquals((await call(deps, { action: 'bosta_awb', ids: [702] }, { jwt: 'jwt-ops' })).body, { error: 'no_delivery', missing: [702] });
 });
 
+// shipping plan task 7 (decision 14; Safwat 14 Dec «ابنيها على businessLocationId ونجرّب أول طباعة»): «عنوان المرتجع فين» before the
+// print — every delivery's return address set on Bosta to one of the business's own locations, then the waybills; a refusal prints
+// nothing and names the orders / pickup waybills; a finished shipment is left as it is; the log never holds an address
+Deno.test('bosta_awb return_location: the return address set on every delivery (businessLocationId), then the print; a refusal names the orders and prints nothing', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const o = (id: number, d: string | null, state: string | null = 'Out for delivery') => ({ id, number: String(id), status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', total: 1, deposit: 0, bosta_delivery: d, bosta_state: state, deleted_at: null, raw: {} });
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'المخزن', isDefault: true, address: { firstLine: 'شارع فيصل' } }, { _id: 'R2', locationName: 'مكتب المرتجعات', address: { firstLine: 'شارع الهرم' } }] } };
+  let refuse = 'none';
+  const put = (c: any) => (c.path.endsWith('/d704') && refuse === 'one' ? { status: 400, body: { success: false, message: 'Delivery can not be updated' } }
+    : refuse === 'key' ? { status: 401, body: { success: false } } : { status: 200, body: { success: true } });
+  const routes: Record<string, unknown> = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'GET /api/v2/deliveries/mass-awb': { status: 200, body: { data: 'JVBERi0xLjQKJ' } } };
+  for (const d of ['dA', 'dC', 'd704', 'dP', 'dO']) routes['PUT /api/v2/deliveries/business/' + d] = put;
+  const { db, woo, deps } = setup({ seed: { orders: [o(701, 'dA'), o(703, 'dC', 'Delivered'), o(704, 'd704'), o(706, null)],
+    bosta_pickups: [{ id: 5, location_id: 'L1', scheduled_date: '2026-11-20', slot: '10:00 to 13:00', receiver_name: 'مدير', delivery_id: 'dP', state: 'sent', deliveries: [{ kind: 'warehouse', note: '1001', delivery: 'dP' }, { kind: 'order', order_id: 705, delivery: 'dO' }, { kind: 'order', order_id: 707, error: 'no_phone' }] }] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) }, routes });
+  const puts = () => woo.calls.filter((c) => c.method === 'PUT');
+  const awbs = () => woo.calls.filter((c) => c.path.endsWith('/mass-awb'));
+  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_location: 'R2' })).res.status, 401, 'never the cron / the sync secret');
+  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_location: 'R2' }, { jwt: 'jwt-pview' })).res.status, 401, 'those who ship only');
+  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_location: 'bad id!' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_location' });
+  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_location: 'NOT_OURS' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_location' }, 'one of the business\'s own Bosta locations only');
+  assertEquals([puts().length, awbs().length], [0, 0], 'nothing written, nothing printed');
+
+  // every delivery gets the location's id — orders, the pickup's warehouse waybill and its order waybill; the delivered one is left
+  const ok = await call(deps, { action: 'bosta_awb', ids: [701, 703, 706], pickups: [5], return_location: 'R2' }, { jwt: 'jwt-ops' });
+  assertEquals(ok.res.status, 200);
+  assertEquals([ok.body.result, ok.body.pdf, ok.body.count, ok.body.missing, ok.body.returned], ['ok', 'JVBERi0xLjQKJ', 4, [706], { changed: 3, skipped: 1 }]);
+  assertEquals(puts().map((c) => c.path.split('/').pop()).sort(), ['dA', 'dO', 'dP']);
+  for (const c of puts()) { assertEquals(c.body, { returnAddress: { businessLocationId: 'R2' } }); assertEquals(c.headers.authorization, KEY); }
+  assertEquals(awbs().length, 1);
+  assertEquals(awbs()[0].query, { ids: 'dA,dC,dP,dO', lang: 'ar' }, 'the delivered one still prints');
+
+  // Bosta refuses one: nothing printed, the order named with Bosta's message; «اطبع زي ما هي» = the same call without the location
+  refuse = 'one';
+  const no = await call(deps, { action: 'bosta_awb', ids: [701, 704], return_location: 'R2' }, { jwt: 'jwt-ops' });
+  assertEquals(no.res.status, 200);
+  assertEquals([no.body.result, no.body.changed, no.body.pdf], ['refused', 1, undefined]);
+  assertEquals(no.body.refused, [{ order: 704, error: 'refused', message: 'Delivery can not be updated' }]);
+  assertEquals(awbs().length, 1, 'not printed');
+  const asIs = await call(deps, { action: 'bosta_awb', ids: [701, 704] }, { jwt: 'jwt-ops' });
+  assertEquals([asIs.body.result, asIs.body.count, asIs.body.returned], ['ok', 2, undefined]);
+  assertEquals(puts().length, 5, 'printed as it is: no edit');
+
+  // a pickup's warehouse waybill refused is named by its pickup and row
+  refuse = 'key';
+  assertEquals((await call(deps, { action: 'bosta_awb', pickups: [5], return_location: 'R2' }, { jwt: 'jwt-ops' })).res.status, 409, 'a rejected key is the key, not the orders');
+  const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_return');
+  assertEquals(log.map((r: any) => [r.result, r.detail.changed, r.detail.skipped, r.detail.refused, r.detail.orders]), [['ok', 3, 1, 0, []], ['error', 1, 0, 1, [704]], ['error', 0, 0, 2, [705]]]);
+  assertEquals(log[2].detail.pickups, [5]);
+  assertFalse(JSON.stringify(log).includes('شارع') || JSON.stringify(log).includes('منى'), 'never an address or a name in the log');
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3')), false, 'the site is never written');
+});
+
 Deno.test('bosta_pickup (0145): several warehouse waybills (cash 0, a note each) + orders straight to their customers from the maker, one courier visit; the row keeps every waybill', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const locs = { data: { total: 2, list: [

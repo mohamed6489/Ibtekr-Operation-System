@@ -520,7 +520,7 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     got(deps.db.from('cs_channels').select('id, name, kind, status')),
     got(deps.db.from('mkt_ad_objects').select('platform, id, name, status, meta').eq('kind', 'account').limit(50)),
     served(), others(),
-    // 0256 (Safwat 14 Dec): the requests PostgREST served each role so far, what was kept yesterday, the backup's beat and the plan's
+    // 0258 (Safwat 14 Dec): the requests PostgREST served each role so far, what was kept yesterday, the backup's beat and the plan's
     // limits — one read; before the migration the function is missing = both sources unread, their notes stay
     got(deps.db.rpc('usage_read')),
   ]);

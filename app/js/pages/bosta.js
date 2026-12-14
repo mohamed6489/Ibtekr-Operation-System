@@ -29,7 +29,7 @@
   // refusing any → the order numbers and why, and «اطبع زي ما هي؟». The tab opens on the click itself (a tab opened after the answer
   // is blocked).
   const KEEP = '__keep';
-  const RET_WHY = { refused: 'بوسطة رفضت التعديل', done: 'الشحنة خلصت على بوسطة', gone: 'الشحنة مش موجودة على بوسطة', ignored: 'بوسطة ماغيّرتهوش', unreachable: 'بوسطة مارديتش' };
+  const RET_WHY = { refused: 'بوسطة رفضت التعديل', done: 'الشحنة خلصت على بوسطة', gone: 'الشحنة مش موجودة على بوسطة', ignored: 'بوسطة ماغيّرتهوش', unreachable: 'بوسطة مارديتش', no_address: 'العنوان ده ناقص على بوسطة (من غير شارع)' };
   const openWin = () => { let win = null; try { win = window.open('', '_blank'); if (win) win.document.title = 'بوليصة بوسطة'; } catch (e) { win = null; } return win; };
   async function printNow(ids, pickups, returnTo, win) {
     const b = K.busy(returnTo ? 'بنعدّل عنوان المرتجع على بوسطة ونجيب البوليصة…' : 'بنجيب البوليصة من بوسطة…');

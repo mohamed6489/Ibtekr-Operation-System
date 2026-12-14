@@ -1,4 +1,4 @@
--- RLS tests for 0256_usage_meter (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the
+-- RLS tests for 0258_usage_meter (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the
 -- developer's daily check reads the requests PostgREST served each role, what it kept the day before, the backup's beat and the
 -- plan's limits in one call — for the server only. A database without pg_stat_statements (the local stub) gets a stand-in table so the
 -- counting itself is tested; on the live project the real statistics are read and only their shape is checked.

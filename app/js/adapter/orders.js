@@ -626,19 +626,20 @@
   }
   const FIELDS = { note: 'note', city: 'customer_city', addr: 'customer_address', dep: 'deposit' };
   // 0144 (the owner 19 Nov): Bosta, part 2 — the reasons as sendBosta's
-  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 409 && r.code === 'bad_key' ? 'bad_key' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
+  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
   // the waybills of orders (their Bosta delivery — the system's or the site plugin's) and of maker pickups, as one PDF (base64)
-  // shipping plan task 7 (decision 14): returnTo = one of the business's Bosta locations — the server sets it as every delivery's return
-  // address before printing; a refusal comes back { ok: false, reason: 'return_refused', refused: [{ order | pickup, row, message }] }
-  // and nothing is printed (the page asks «اطبع زي ما هي؟» and calls again without returnTo)
-  async function bostaAwb(ids, pickups, opts = {}) {
+  // returnTo (the shipping plan's decision 14 — «عنوان المرتجع فين»): a Bosta pickup location id → each delivery's return address is
+  // set to it before the print; Bosta refusing any = { ok: false, reason: 'return_refused', refused: [{ order?, pickup?, why }] } and no
+  // PDF (the page asks «اطبع زي ما هي؟» and calls again without it)
+  async function bostaAwb(ids, pickups, opts) {
     const clean = (a) => [...new Set((Array.isArray(a) ? a : []).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50);
     const o = clean(ids); const p = clean(pickups);
     if (!o.length && !p.length) return fail('invalid');
-    const back = typeof opts.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(opts.returnTo) ? opts.returnTo : null;
-    const r = await syncCall({ action: 'bosta_awb', ids: o, pickups: p, ...(back ? { return_location: back } : {}) });
+    const to = opts && typeof opts.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(opts.returnTo) ? opts.returnTo : null;
+    const r = await syncCall(Object.assign({ action: 'bosta_awb', ids: o, pickups: p }, to ? { return_to: to } : {}));
+    if (r.status === 409 && r.code === 'return_refused') { const b = r.body || {}; return { ok: false, reason: 'return_refused', refused: Array.isArray(b.refused) ? b.refused : [], counts: b.counts || {}, missing: b.missing || [] }; }
+    if (r.status === 409 && r.code === 'bad_key') return Object.assign(fail('bad_key'), { missing: [] });
     if (r.status) return Object.assign(bostaFail(r), { missing: (r.body && r.body.missing) || [] });
-    if (r.data.result === 'refused') return { ok: false, reason: 'return_refused', refused: r.data.refused || [], changed: r.data.changed || 0, missing: r.data.missing || [] };
     return { ok: true, pdf: r.data.pdf, count: r.data.count || 0, missing: r.data.missing || [], returned: r.data.returned || null };
   }
   // the new cash of an order whose deposit / total changed goes to Bosta now (the server pushes only what its trigger marked due — the

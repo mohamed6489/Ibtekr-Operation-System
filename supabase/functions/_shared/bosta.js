@@ -209,6 +209,15 @@ export function awbOf(status, data) {
   return /^JVBER[A-Za-z0-9+/=]+$/.test(b64) ? { pdf: b64 } : { error: 'bad_answer' };
 }
 
+// ---- the return address on the waybill (Safwat 7 Dec, decision 14 of the shipping plan; 14 Dec — «ابنيها على businessLocationId ونجرّب
+// أول طباعة»): a delivery Bosta has reads its return address back as returnAddress { businessLocationId, isAutoAssigned, …the address }
+// (bosta_probe, 14 Dec), so the edit sends the chosen business location's id the same way — PUT {BOSTA_API}/deliveries/business/{id}
+// { returnAddress: { businessLocationId } }. One of the business's own Bosta locations only (bosta_locations); never a customer field.
+export const LOCATION_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export function returnBodyOf(locationId) {
+  return typeof locationId === 'string' && LOCATION_RE.test(locationId) ? { returnAddress: { businessLocationId: locationId } } : null;
+}
+
 // the business's pickup locations (GET {BOSTA_API}/pickup-locations → data.list): id, name, city, district and the contact person
 export function locationsOf(data) {
   const list = isObj(data) && isObj(data.data) && Array.isArray(data.data.list) ? data.data.list : isObj(data) && Array.isArray(data.data) ? data.data : [];

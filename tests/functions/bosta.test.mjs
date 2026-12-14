@@ -240,3 +240,11 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
   assert.equal(B.moneyOf({ data: { cod: -1, shipmentFees: 90, state: { value: 'Delivered' } } }), null);
   assert.equal(B.moneyOf(null), null);
 });
+
+// shipping plan task 7 (decision 14; Safwat 14 Dec «ابنيها على businessLocationId»): the return address edit = the business location's
+// id under returnAddress — the shape Bosta reads it back with (bosta_probe, 14 Dec); anything not a location id → null
+test('the return address edit: { returnAddress: { businessLocationId } } for a Bosta location id only', () => {
+  assert.deepEqual(B.returnBodyOf('64ab12_WH-1'), { returnAddress: { businessLocationId: '64ab12_WH-1' } });
+  for (const bad of ['', 'a b', 'x'.repeat(41), '<x>', null, undefined, 12, { id: 'WH1' }]) assert.equal(B.returnBodyOf(bad), null, String(bad));
+  assert.equal(B.LOCATION_RE.test('WH1'), true);
+});

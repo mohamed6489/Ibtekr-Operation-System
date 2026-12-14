@@ -1,7 +1,8 @@
 // Bosta from the system, part 2 (the owner 19 Nov — «نعرف نعملها طباعة من السيستم علطول؟ … و لو فيه امكانية نعمل بيك اب من السيستم
 // للفيندور علطول من غير ما افتح بوسطة … و نطبع بوليصة من السيستم تبقي بعنوان المخزن و باسم مدير التشغيل و ممكن اغير الاسم و اكتب
 // الملاحظة»; 0144, plan docs/superpowers/plans/2026-11-19-orders-batch.md decisions 15–17). Not a block.
-//   IBBosta.print({ ids, pickups })   the waybills of orders / maker pickups as one PDF (Bosta's own, Arabic) — opened to print
+//   IBBosta.print({ ids, pickups })   the waybills of orders / maker pickups as one PDF (Bosta's own, Arabic) — opened to print; first
+//     «عنوان المرتجع فين» (shipping plan decision 14): one of the business's Bosta locations, set on every delivery before the print
 //   IBBosta.pickup({ vendorId, vendorName })   «بيك أب من المبتكر»: the maker's Bosta location → a delivery to the warehouse (the
 //     operations manager by default, the name and the note editable, cash 0) + the courier's visit on a day; then «اطبع البوليصة»
 // The writes go through IBOrders (woo-sync bosta_awb / bosta_locations / bosta_pickup); the warehouse and the receiver by default are
@@ -10,7 +11,7 @@
   'use strict';
   const U = window.IBUI, K = window.IBKit; const { h } = U;
   const O = () => window.IBOrders; const S = () => window.IBSettings;
-  const WHY = { no_key: 'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»', forbidden: 'مالكش صلاحية على بوسطة', no_delivery: 'المحدد لسه ماتبعتش لبوسطة', no_warehouse: 'مفيش عنوان مخزن على بوسطة — اختاره هنا الأول', invalid: 'البيانات ناقصة', network: 'بوسطة مارديتش — جرّب تاني' };
+  const WHY = { no_key: 'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»', forbidden: 'مالكش صلاحية على بوسطة', no_delivery: 'المحدد لسه ماتبعتش لبوسطة', no_warehouse: 'مفيش عنوان مخزن على بوسطة — اختاره هنا الأول', invalid: 'البيانات ناقصة', network: 'بوسطة مارديتش — جرّب تاني', bad_key: 'بوسطة رفضت المفتاح — راجعه في «الإعدادات › الربط بالمنصات › بوسطة»' };
   const FIELD = { location: 'اختار عنوان المبتكر على بوسطة', date: 'اختار يوم من التلات أيام الجاية', slot: 'اختار الميعاد', receiver: 'اكتب اسم المستلم', phone: 'رقم موبايل مصري صحيح', note: 'الملاحظة من غير < >', parcels: 'من 1 لـ 99' };
   const fold = (s) => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9ء-ي]+/g, '');
 
@@ -22,14 +23,71 @@
     else { const a = document.createElement('a'); a.href = url; a.download = 'bosta-awb.pdf'; document.body.append(a); a.click(); a.remove(); }
     setTimeout(() => URL.revokeObjectURL(url), 120000);
   }
-  async function print({ ids, pickups } = {}) {
-    let win = null; try { win = window.open('', '_blank'); if (win) win.document.title = 'بوليصة بوسطة'; } catch (e) { win = null; }
-    const b = K.busy('بنجيب البوليصة من بوسطة…');
-    const r = await O().bostaAwb(ids || [], pickups || []);
+  // «عنوان المرتجع فين» (Safwat 7 Dec — shipping plan decision 14; 14 Dec «ابنيها على businessLocationId ونجرّب أول طباعة»): every print —
+  // one order, the selection, a pickup's waybills — asks first which of the business's Bosta locations the parcels go back to; the server
+  // sets it on each delivery (returnAddress.businessLocationId) and prints. The last pick is remembered on this browser (a Bosta location
+  // id only), else the warehouse of the settings. Bosta refusing some = their order numbers and «اطبع زي ما هي؟» (the print without the
+  // edit). The PDF tab opens on the click that prints (a tab opened after the answer is blocked).
+  const LAST = 'ib.bostaReturn';
+  const lastPick = () => { try { return localStorage.getItem(LAST) || ''; } catch (e) { return ''; } };
+  const keepPick = (id) => { try { if (id) localStorage.setItem(LAST, id); } catch (e) { /* private mode */ } };
+  const AS_IS = '__as_is';
+  const locLabel = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
+  const tab = () => { let w = null; try { w = window.open('', '_blank'); if (w) w.document.title = 'بوليصة بوسطة'; } catch (e) { w = null; } return w; };
+  async function fetchPdf(ids, pickups, returnTo, win) {
+    const b = K.busy(returnTo ? 'بنغيّر عنوان المرتجع على بوسطة ونجيب البوليصة…' : 'بنجيب البوليصة من بوسطة…');
+    const r = await O().bostaAwb(ids || [], pickups || [], returnTo ? { returnTo } : {});
+    if (r && r.reason === 'return_refused') { if (win) win.close(); b.close(); refusedAsk(r, ids, pickups); return r; }
     if (!r || !r.ok) { if (win) win.close(); b.fail(WHY[r && r.reason] || 'معرفناش نجيب البوليصة'); return r; }
     openPdf(r.pdf, win);
-    b.done(r.missing && r.missing.length ? 'البوليصة جاهزة — ' + r.missing.length + ' أوردر لسه ماتبعتش لبوسطة' : 'البوليصة جاهزة');
+    const back = r.returned && r.returned.changed ? ' — عنوان المرتجع اتغيّر على ' + r.returned.changed + ' بوليصة' : '';
+    b.done((r.missing && r.missing.length ? 'البوليصة جاهزة — ' + r.missing.length + ' أوردر لسه ماتبعتش لبوسطة' : 'البوليصة جاهزة') + back);
     return r;
+  }
+  function refusedAsk(r, ids, pickups) {
+    const name = (x) => x.order ? 'أوردر ' + x.order : 'بيك أب ' + x.pickup + ' — بوليصة ' + (x.row || 1);
+    const m = U.Modal({ title: 'بوسطة رفضت تغيير عنوان المرتجع', body: [
+      h('div', { 'data-br-refused': '' },
+        h('p', { class: 't-body' }, 'بوسطة رفضت تغيّر عنوان المرتجع لـ ' + r.refused.length + (r.refused.length === 1 ? ' بوليصة' : ' بوليصات') + (r.changed ? ' (والباقي ' + r.changed + ' اتغيّر)' : '') + '. البوليصة لسه ماتطبعتش.'),
+        h('ul', { class: 'dlist' }, ...r.refused.map((x) => h('li', { 'data-br-no': x.order ? String(x.order) : 'p' + x.pickup }, h('b', { dir: 'auto' }, name(x)), x.message ? h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, ' · ' + x.message) : null))),
+        h('p', { class: 't-small', style: 'margin:8px 0 0' }, 'اطبع زي ما هي؟ — المرفوضة بتتطبع بعنوان المرتجع اللي عليها على بوسطة.')),
+    ], footer: [U.Button({ label: 'إلغاء', onClick: () => m.close() }),
+      U.Button({ type: 'primary', label: 'اطبع زي ما هي', attrs: { 'data-br-asis': '' }, onClick: () => { const w = tab(); m.close(); fetchPdf(ids, pickups, null, w); } })] });
+  }
+  async function print({ ids, pickups } = {}) {
+    const b = K.busy('بنجيب عناوين بوسطة…');
+    const r = await O().bostaLocations();
+    if (!r || !r.ok) { b.fail(WHY[r && r.reason] || 'معرفناش نقرا عناوين بوسطة'); return r; }
+    b.close();
+    const locs = r.locations || [];
+    const pre = locs.some((l) => l.id === lastPick()) ? lastPick() : r.warehouse || (locs[0] && locs[0].id) || AS_IS;
+    const n = (ids || []).length + (pickups || []).length;
+    let out = null;
+    await new Promise((resolve) => {
+      K.form({
+        title: 'عنوان المرتجع فين؟', values: { back: pre }, submitLabel: 'اطبع البوليصة',
+        note: () => h('p', { class: 't-small', style: 'margin:0 0 8px', 'data-br-note': '' }, 'لو الشحنة رجعت، بوسطة هترجّعها على العنوان ده. هنغيّره على ' + (n === 1 ? 'البوليصة' : 'كل البوليصات') + ' في بوسطة الأول وبعدها نطبع.'),
+        fields: (f, e, set) => [
+          h('div', { role: 'radiogroup', 'aria-label': 'عنوان المرتجع', 'data-br-locs': '', style: 'display:flex;flex-direction:column;gap:6px' },
+            ...locs.map((l) => h('label', { 'data-br-loc': l.id, style: 'display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid ' + (f.back === l.id ? 'var(--color-brand-default)' : 'var(--color-border-subtle)') + ';border-radius:8px;cursor:pointer;background:' + (f.back === l.id ? 'var(--color-brand-subtle-bg)' : 'transparent') },
+              h('input', { type: 'radio', name: 'br-back', value: l.id, checked: f.back === l.id, style: 'margin-top:3px', onChange: () => set('back', l.id, true) }),
+              h('span', { style: 'display:flex;flex-direction:column;gap:2px' }, h('b', { style: 'font-weight:600' }, locLabel(l)), l.firstLine ? h('small', { class: 't-small', style: 'color:var(--color-text-secondary)' }, l.firstLine) : null,
+                l.id === r.warehouse ? h('small', { class: 't-small', style: 'color:var(--color-brand-default)' }, 'المخزن') : null))),
+            h('label', { 'data-br-loc': AS_IS, style: 'display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px dashed var(--color-border-subtle);border-radius:8px;cursor:pointer' },
+              h('input', { type: 'radio', name: 'br-back', value: AS_IS, checked: f.back === AS_IS, onChange: () => set('back', AS_IS, true) }),
+              h('span', null, 'سيبه زي ما هو على بوسطة'))),
+        ],
+        validate: (f) => (f.back ? {} : { back: 'اختار عنوان المرتجع' }),
+        submit: (f, m) => {
+          const w = tab(); const back = f.back === AS_IS ? null : f.back;
+          if (back) keepPick(back);
+          out = fetchPdf(ids, pickups, back, w); m.close(); resolve();
+          return false;
+        },
+        onClose: () => resolve(),
+      });
+    });
+    return out ? await out : null;
   }
 
   // the pickup day — Bosta's own way (the owner 19 Nov, with Bosta's «جدولة استلام» screen: «البيك اب بيتعمل ل 3 ايام بس و الجمعة اجازة
@@ -123,7 +181,7 @@
     const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
     const start = { location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '', n: 1, wn0: '', wp0: '1', orders: '', ordersDraft: '' };
-    const label = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
+    const label = locLabel;
     const whOf = (id) => locs.find((l) => l.id === id);
     const allOrders = (f) => String(f.orders || '') + ' ' + String(f.ordersDraft || '');
     const ids = (t) => [...new Set((String(t || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []))];

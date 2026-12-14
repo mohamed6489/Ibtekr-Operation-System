@@ -11,7 +11,7 @@ Settings › Secrets and variables › Actions › New repository secret:
 
 | الاسم | القيمة |
 | --- | --- |
-| `SUPABASE_DB_URL` | من Supabase › Connect › **Session pooler** — السطر كله، وكلمة سر قاعدة البيانات مكان `[YOUR-PASSWORD]` |
+| `SUPABASE_DB_URL` | من Supabase › Connect › **Session pooler** (مش Transaction pooler ولا Direct connection) — السطر كله، وكلمة سر قاعدة البيانات مكان `[YOUR-PASSWORD]` |
 | `BACKUP_PASSPHRASE` | كلمة سر طويلة (16 حرف أو أكتر) من عندك |
 
 **كلمة السر دي هي الحاجة الوحيدة اللي بتفتح النسخ.** احفظها في مكان تاني برّه GitHub (ورقة أو برنامج كلمات سر) — لو ضاعت، النسخ كلها مالهاش لازمة ومحدش يقدر يرجّعها.

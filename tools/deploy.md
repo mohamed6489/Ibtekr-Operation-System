@@ -3830,8 +3830,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **التأكد:** أول «ابعت لبوسطة» حقيقي بعد النشر — بموافقة صفوت، لأنه بيعمل شحنة حقيقية على بوسطة — النتيجة بتقول لو بوسطة ماحطتش العنوان (`ret: 'ignored'`)، و`woo_sync_log` `bosta_send` فيه `ret_set` / `ret_ignored` (أعداد بس). الشحنات اللي إضافة بوسطة على الموقع عملتها مابتتأثرش.
 4. **الرجوع:** revert وانشر `woo-sync` — الشحنات اللي اتعملت بعنوان مرتجع بتفضل عليه.
 
-#### 2.7.290 «تالفة» مرحلة شحن لوحدها (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 27؛ `0257`)
-1. **طبّق `0257_ship_damaged.sql` الأول** (check المرحلة فيه `damaged` + `bosta_stage_of` / `tracking_stage_done` / `tracking_stage_set` بيها + نقل شحنات بوسطة اللي كلمتها «Damaged») — قبل أي نشر: `woo-sync` الجديد بيكتب `damaged` والـ check القديم بيرفضها.
+#### 2.7.290 «تالفة» مرحلة شحن لوحدها (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 27؛ `0259`)
+1. **طبّق `0259_ship_damaged.sql` الأول** (check المرحلة فيه `damaged` + `bosta_stage_of` / `tracking_stage_done` / `tracking_stage_set` بيها + نقل شحنات بوسطة اللي كلمتها «Damaged») — قبل أي نشر: `woo-sync` الجديد بيكتب `damaged` والـ check القديم بيرفضها.
 2. **انشر `woo-sync` و`bosta-hook`** (`STAGE_OF` — «Damaged» ← `damaged`)، ثم **`notify`** (وضع «تالفة» في «حالة الشحن» والأرقام)، ثم **`cs-auto` و`cs-channel` و`cs-wa` و`cs-whatsapp` و`ai-content`** (كلمة «تالفة» في الرد الآلي والكتالوج — لو اتأخروا الكلمة القديمة بس).
 3. **ادمج** (كارت «تالفة» و⋮ «غيّر حالة الأوردر» في «التتبع»، و«مراحل الشحن» 12).
 4. **اتأكد:** `select stage, count(*) from order_tracking group by 1` — مفيش `lost` كلمتها `Damaged`.

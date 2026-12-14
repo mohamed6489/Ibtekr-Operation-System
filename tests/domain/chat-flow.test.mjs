@@ -616,5 +616,5 @@ test('a shipment\'s stage (task 8): said with or without the order, the manual s
   const st = F.FLOWS.shipStage.steps[1].options(s.values, L); assert.ok(!st.some((x) => x[0] === 'waiting'), 'its stage now is not offered'); assert.ok(st.some((x) => x[0] === 'out' && x[1] === 'خرجت للتوصيل'));
   assert.equal(F.answer(s, 'stage', 'delivered'), ''); assert.equal(F.current(s).key, 'note'); F.skip(s, 'note');
   assert.deepEqual(F.openSpec(s), { shipStage: { order: '501', stage: 'delivered', note: '' } });
-  assert.deepEqual(F.SHIP_STAGES.length, 11);
+  assert.deepEqual(F.SHIP_STAGES.length, 12);
 });

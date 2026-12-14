@@ -98,10 +98,10 @@
       // «حالة الشحن» (Safwat 13 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decision 21): the order's shipment stage
       // (order_tracking — the «التتبع» tab's own stages, Bosta and the manual companies), and «متأخر / مشكلة» = a failed attempt or more
       // than 3 days in one stage (IBTracking.stuck). An open stage alerts while the shipment is in it; a stage that ends one (delivered ·
-      // returned · lost · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
+      // returned · lost · damaged — decision 27 · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
       { id: 'ship', label: 'حالة الشحن', kind: 'state', states: [S('label', 'اتعملت البوليصة', { level: 'info' }), S('waiting', 'مستني المندوب'), S('picked', 'اتستلمت منا', { level: 'info' }),
         S('transit', 'في الطريق', { level: 'info' }), S('out', 'خرجت للتوصيل'), S('delivered', 'اتسلّمت للعميل', { level: 'info' }), S('failed', 'محاولة فاشلة / مؤجل', { level: 'critical' }),
-        S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت / اتلفت', { level: 'critical' }), S('cancelled', 'اتلغت'),
+        S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت', { level: 'critical' }), S('damaged', 'تالفة', { level: 'critical' }), S('cancelled', 'اتلغت'),
         S('stuck', 'متأخر / مشكلة', { level: 'critical' })] }] },
     // `maker` (Safwat 3 Dec — «المبتكرين» في المستلم, docs/superpowers/plans/2026-12-03-maker-recipients.md): an alert about one maker —
     // its sub-order, his money move, a piece of his lost, the element «المبتكرين» — can go to that maker himself (makerOwned)

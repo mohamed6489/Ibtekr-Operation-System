@@ -320,9 +320,49 @@ async function cursorPull(run: Run, key: string, path: string, query: Json, writ
   return { ...totals, pages: res.pages, done: res.done };
 }
 
-const pullOrders = (run: Run) => run.ctx().then((ctx) => cursorPull(run, 'orders', 'wc/v3/orders',
-  { after: `${START_DATE}T00:00:00`, dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any' },
-  (page) => writeOrderPage(ctx, page)));
+const pullOrders = (run: Run) => run.ctx().then(async (ctx) => {
+  const r = await cursorPull(run, 'orders', 'wc/v3/orders',
+    { after: `${START_DATE}T00:00:00`, dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any' },
+    (page) => writeOrderPage(ctx, page));
+  let healed: number | string = 0;
+  try { healed = await healOrders(run, ctx); } catch (e) { // the heal never fails the pull
+    healed = 'error';
+    await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'orders', action: 'heal', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } }).catch(() => {});
+  }
+  return { ...r, healed };
+});
+
+// Safwat 14 Dec («فيه اوردر جه من غير اوردرات فرعية» — IB-184273): the site sent the new order twice in 3 s, both deliveries died
+// mid-write («in progress» for good) after the order row and before its lines, and the cursor pull never read it again. Every orders
+// pull now re-reads (GET only — nothing is written on the site) the orders of a delivery that stayed «in progress» past 10 minutes and
+// the recent orders with no line at all, then writes them like a delivery would (lines, then the site's sub-orders of each).
+export const HEAL_AFTER_MIN = 10, HEAL_DAYS = 3, HEAL_MAX = 20;
+async function healOrders(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>) {
+  const now = Date.parse(run.now()); const older = new Date(now - HEAL_AFTER_MIN * 60000).toISOString(); const since = new Date(now - HEAL_DAYS * 86400000).toISOString();
+  const { data: stuck } = await run.db.from('woo_webhook_events').select('id, resource_id').eq('status', 'error').like('error', 'in progress%')
+    .in('topic', ['order.created', 'order.updated']).lte('received_at', older).gte('received_at', since).limit(HEAL_MAX);
+  const { data: recent } = await run.db.from('orders').select('id').is('deleted_at', null).gte('placed_at', since).lte('placed_at', older).limit(500);
+  const recentIds = (Array.isArray(recent) ? recent : []).map((o: Json) => Number(o.id));
+  const withLines = new Set<number>();
+  for (let i = 0; i < recentIds.length; i += 100) {
+    const { data } = await run.db.from('order_items').select('order_id').in('order_id', recentIds.slice(i, i + 100));
+    for (const x of Array.isArray(data) ? data : []) withLines.add(Number(x.order_id));
+  }
+  const ids = [...new Set([...(Array.isArray(stuck) ? stuck : []).map((e: Json) => Number(e.resource_id)), ...recentIds.filter((id) => !withLines.has(id))])]
+    .filter((id) => Number.isInteger(id) && id > 0).slice(0, HEAL_MAX);
+  if (!ids.length) return 0;
+  const { data } = await ctx.woo.get('wc/v3/orders', { include: ids.join(','), per_page: HEAL_MAX, status: 'any' });
+  const list = (Array.isArray(data) ? data : []).filter(isObj);
+  await writeOrderPage(ctx, list);
+  for (const o of list.filter((x) => !(Number(x.parent_id) > 0))) {
+    const subs = (await ctx.woo.get('wc/v3/orders', { parent: wooId(o.id), per_page: 100, status: 'any' })).data;
+    if (Array.isArray(subs) && subs.length) await writeOrderPage(ctx, subs);
+  }
+  const done = (Array.isArray(stuck) ? stuck : []).filter((e: Json) => list.some((o) => wooId(o.id) === Number(e.resource_id))).map((e: Json) => e.id);
+  if (done.length) await run.db.from('woo_webhook_events').update({ status: 'ok', error: 'healed by the orders pull' }).in('id', done);
+  await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'orders', action: 'heal', result: 'ok', detail: { asked: ids.length, read: list.length, events: done.length } });
+  return list.length;
+}
 
 // Products (phase 5, decision 4): the default language (en), then the Arabic translations (lang=ar) and the trash
 // (status=trash, every language), each with its own cursor. The counts of the two extra pulls come back under ar / trash.

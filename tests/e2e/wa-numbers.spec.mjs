@@ -41,6 +41,13 @@ test('0214: a card per number after WhatsApp 1 — «+ رقم واتساب» add
   // «+ رقم واتساب»: the makers, a name
   await S.locator('[data-wa-add]').click();
   const f = page.locator('.modal').last();
+  await expect(f.getByRole('radio', { name: /^العملاء/ })).toHaveAttribute('aria-checked', 'true');
+  await f.getByText('المبتكرين', { exact: true }).click();
+  // the pick shows at once (Safwat 14 Dec — «مش عارف اختار اي حاجة»: the value changed but the popup never redrew)
+  await expect(f.getByRole('radio', { name: /^المبتكرين/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(f.getByRole('radio', { name: /^العملاء/ })).toHaveAttribute('aria-checked', 'false');
+  await f.getByText('الفريق', { exact: true }).click();
+  await expect(f.getByRole('radio', { name: /^الفريق/ })).toHaveAttribute('aria-checked', 'true');
   await f.getByText('المبتكرين', { exact: true }).click();
   await f.locator('input').last().fill('واتساب المصانع');
   await f.getByRole('button', { name: 'إضافة الرقم' }).click();

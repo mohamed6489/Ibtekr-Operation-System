@@ -100,12 +100,36 @@
   // 0178 (Safwat 29 Nov): the maker's follow-up label as the card shows it — read from IBVendors when the bell draws, never from the meta
   const makerLabel = (gid) => { const V = window.IBVendors; const S = V && V.store; const v = S && S.get ? S.get(gid) : null; const n = v && v.label && S.labelName ? S.labelName(v.label) : null; return n ? { name: n, note: v.labelNote || '' } : null; };
   const cardFrom = (C, tpl, vars, phone, extra) => Object.assign({ lines: C.cardLines(tpl, vars), phone, dial: fullPhone(phone), wa: fullPhone(phone) ? 'https://wa.me/' + waOf(phone) : null }, extra);
+  // a conversation's alert (Safwat 14 Dec — «نص تنبيه الرسالة … يبان فيه اخر رسالة و يبان لو عميل قديم او عميل جديد ولو متسجل بيانته
+  // تبان بشكل مختصر»): read when the bell draws from customer service's own data (IBCS — the member's rights), never from the alert — the
+  // message's words and the customer's facts are never kept in alerts.meta. No phone, no address: the name, old / new, a few counts.
+  const PLAT_WORD = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', facebook: 'فيسبوك', tiktok: 'تيك توك' };
+  const CONV_RE = /^cs\/([\w-]{1,64})$/;
+  function convCard(a) {
+    const mm = CONV_RE.exec(String(a.entity || '')); const CS = window.IBCS; if (!mm || !CS || !CS.conv) return null;
+    const v = CS.conv(mm[1]) || CS.conv(Number(mm[1])); if (!v || v.seg === 'team') return null;
+    const cu = v.seg === 'customers' && v.who != null && CS.customer ? CS.customer(v.who) : null;
+    const S = window.IBSettings; const moodW = (x) => (S && S.statusLabel ? S.statusLabel('mood', x) : x);
+    const kind = v.seg === 'vendors' ? { t: 'مبتكر', d: 'maker' } : v.seg === 'comments' ? { t: 'تعليق', d: 'off' }
+      : !cu ? { t: 'رقم مش متسجّل', d: 'off' } : cu.orders > 0 ? { t: 'عميل قديم', d: 'old' } : { t: 'عميل جديد', d: 'new' };
+    const K = window.IBKit; const n0 = (x) => (K && K.n0 ? K.n0(x) : String(x));
+    const facts = cu ? [cu.orders > 0 ? cu.orders + ' أوردر' : 'لسه مالوش أوردرات', cu.orders > 0 && cu.lastOrderDays != null ? (cu.lastOrderDays ? 'آخر أوردر من ' + cu.lastOrderDays + ' يوم' : 'آخر أوردر النهارده') : null,
+      cu.total > 0 ? 'اشترى بـ ' + n0(cu.total) + ' ج.م' : null, cu.provinceName || cu.city || null, cu.mood ? 'تقييمه: ' + moodW(cu.mood) : null].filter(Boolean) : [];
+    const ins = (v.msgs || []).filter((x) => x.t === 'in'); const last = ins[ins.length - 1] || null;
+    const txt = last ? String(last.text || '').replace(/\s+/g, ' ').trim() : '';
+    const many = /(\d+)\s*رسال/.exec(String(a.body || '')); const count = many ? Number(many[1]) : v.unread || 0;
+    const name = cu && CS.shownName ? CS.shownName(cu) : String(v.handle || (v.seg === 'vendors' ? 'مبتكر' : 'عميل'));
+    return { conv: { id: v.id, name, kind, plat: PLAT_WORD[v.platform] || String(v.platform || ''), facts,
+      msg: last ? (txt.length > 110 ? txt.slice(0, 109) + '…' : txt || '(مرفق)') : '', at: last ? last.time : '', count } };
+  }
   function cardOf(a) {
     const C = window.IBNotifCatalog; if (!C || !C.cardLines || !a.ruleId) return null;
     // every alert of a rule is its template's card (Safwat 25 Nov — «خلي التصميم لكل التنبيهات يكون احترافي و منظم … قابلة للتعديل من
     // قوالب الرسالة»): the admin's template, else the rule's default ({التفاصيل} — the entity's line in its pieces)
     const r = ruleTpl.get(a.ruleId); const m = a.meta || {}; const order = m.g === 'customer' && m.ost != null;
     if (!r) return null;
+    // a conversation's alert with no template of the admin's own = the conversation's card (Safwat 14 Dec)
+    if (!String(r.template || '').trim()) { const cv = convCard(a); if (cv) return cv; }
     // a maker's alert of the makers' element = the maker's card (Safwat 25 Nov — «الكارت ثابت و الحالات بس اللي تتغير»): his name and
     // phone, the state, his sub-orders and pieces, their numbers to copy
     const maker = m.g === 'vendor' && elOf(a) === 'makers' && !!C.MAKER_TPL;

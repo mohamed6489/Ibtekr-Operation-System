@@ -24,6 +24,9 @@ end $$;
 -- the phrase is kept folded and without digits
 do $$ begin
   if public.ai_phrase_norm('  فلوس  الصنايعيّة 0100 ') <> 'فلوس الصنايعيه' then raise exception 'case norm failed: %', public.ai_phrase_norm('  فلوس  الصنايعيّة 0100 '); end if;
+  if public.ai_phrase_norm('ابعت لـ ali@x.com') is not null then raise exception 'case email kept'; end if;
+  if public.ai_phrase_norm('شوف https://x.com') is not null then raise exception 'case link kept'; end if;
+  if public.ai_phrase_norm('واحد اتنين تلاته اربعه خمسه سته') is not null then raise exception 'case long kept'; end if;
   if not public.ai_meaning_ok('افتح حسابات المبتكرين') or public.ai_meaning_ok('امسح كل حاجة') then raise exception 'case meaning list failed'; end if;
 end $$;
 

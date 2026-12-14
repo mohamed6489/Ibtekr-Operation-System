@@ -33,10 +33,13 @@ grant all on public.ai_phrases to service_role;
 drop policy if exists ai_phrases_admin_read on public.ai_phrases;
 create policy ai_phrases_admin_read on public.ai_phrases for select to authenticated using ((select public.is_admin()));
 
--- the phrase as it is kept: lower case, no tashkeel / tatweel, أ / إ / آ = ا, ى = ي, ة = ه (IBArMatch.norm), no digits, one space
+-- the phrase as it is kept: lower case, no tashkeel / tatweel, أ / إ / آ = ا, ى = ي, ة = ه (IBArMatch.norm), no digits, one space —
+-- and only a short command: up to 5 words, no email, no link (security review: a phrase is learned for every member on one pick, so
+-- nothing personal can ride on it; anything else = null = never kept)
 create or replace function public.ai_phrase_norm(p text) returns text
 language sql immutable set search_path = public as $$
-  select nullif(btrim(regexp_replace(regexp_replace(translate(lower(coalesce(p, '')), 'أإآىةـ', 'ااايه'), '[ً-ْ0-9٠-٩]', '', 'g'), '\s+', ' ', 'g')), '')
+  select case when x is null or x ~ '[@/]|https?|www\.' or array_length(regexp_split_to_array(x, ' '), 1) > 5 then null else x end
+  from (select nullif(btrim(regexp_replace(regexp_replace(translate(lower(coalesce(p, '')), 'أإآىةـ', 'ااايه'), '[ً-ْ0-9٠-٩]', '', 'g'), '\s+', ' ', 'g')), '') as x) t
 $$;
 revoke execute on function public.ai_phrase_norm(text) from public, anon;
 grant execute on function public.ai_phrase_norm(text) to authenticated, service_role;

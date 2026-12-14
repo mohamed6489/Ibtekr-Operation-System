@@ -104,8 +104,23 @@
     return loading;
   }
   const ensure = () => (st === 'idle' || st === 'error' ? load() : Promise.resolve(rows));
-  const list = () => rows.slice();
-  const nameOf = (id) => { const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null; if (o) return { name: o.name || '', status: o.stc || o.st || '' }; return names.get(String(id)) || null; };
+  const nameOf = (id) => { const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null; if (o) return { name: o.name || '', status: o.stc || o.st || '', base: o.st || '' }; const n = names.get(String(id)); return n ? Object.assign({ base: n.status }, n) : null; };
+  // decision 24 (Safwat 14 Dec — «يتشال لما نسجل السبب … نفس نظام الاوردرات»): a shipment whose order reached a final status (its base
+  // status: مكتمل · ملغي · استرجاع · فشل — a custom status counts as its base) leaves the tab at once. The order's status comes from the
+  // orders page (OrdersApp.get), else orders_v — an order not read yet stays.
+  const FINAL = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
+  const closed = (id) => { const o = nameOf(id); return !!(o && FINAL.includes(o.base)); };
+  const list = () => rows.filter((r) => !closed(r.order_id));
+  // decision 24: the row's ⋮ «order status» item follows the shipment's stage — delivered: «حوّله لمكتمل» (the orders page's own «قيّم
+  // العميل»); coming back / back: «ملغي» with its reason (the server counts it «مرتجع» — 0244's came_back from the stage); lost: «ملغي»
+  // with its reason; the shipment cancelled: «ملغي». Any other stage: «حوّله لمكتمل» locked — the shipment is not delivered yet.
+  function nextStatus(stage) {
+    if (stage === 'delivered') return { to: 'مكتمل', label: 'حوّله لمكتمل' };
+    if (stage === 'returning' || stage === 'returned') return { to: 'ملغي', label: 'حوّله لملغي (مرتجع)' };
+    if (stage === 'lost') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة ضاعت)' };
+    if (stage === 'cancelled') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة اتلغت)' };
+    return { to: 'مكتمل', label: 'حوّله لمكتمل', locked: true, hint: 'الشحنة لسه ماتسلّمتش للعميل' };
+  }
 
   // ---------- the writes (task 4 — 0238): «شحن مع…», the stage of a manual shipment, its money ----------
   const reasonOf = (e) => { const code = String((e && e.code) || ''); const msg = String((e && e.message) || '');
@@ -213,7 +228,7 @@
   }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
-  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => rows.length,
+  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES };
 })();

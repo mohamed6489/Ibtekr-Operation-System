@@ -413,7 +413,7 @@ Deno.test('the developer\'s check: the day\'s requests against the plan and the 
   const c2 = mk(() => ({ ...USAGE_QUIET(NOW), kept: null, reset_at: hoursBefore(NOW, 48), requests: { service_role: 128000, authenticated: 40000, anon: 0 } }));
   await cron(c2.deps);
   assertEquals(c2.kept().days, [{ d: '2026-11-08', at: NOW, h: 48, svc: 128000, auth: 40000, anon: 0, bk: 41000000 }]);
-  assertEquals(c2.dev(), [['problem', 'dev:usage:budget']]); assert(/السيستم عمل 84 ألف طلب/.test(c2.notes[0].p_body));
+  assertEquals(c2.dev(), [['problem', 'dev:usage:budget']]); assert(/السيستم بيعمل 84 ألف طلب لقاعدة البيانات في اليوم — متوسط آخر 2 يوم/.test(c2.notes[0].p_body), c2.notes[0].p_body);
   // the counters unreadable (no pg_stat_statements): nothing kept, the usage note stays; the backup's beat is still read
   const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
   await cron(d.deps);

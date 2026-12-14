@@ -347,8 +347,10 @@ export function devNotes(input) {
         : lOver ? 'اللوجز فوق حد الباقة — تقريبًا ' + lText
         : 'اللوجز قرّبت من حد الباقة — تقريبًا ' + lText;
       const allow = Math.min(Number(E.allow), Number(L.allow));
+      const longRun = Number(u.day.hours) > 36; // the first reading (or one after missed days) is a stretch of days, said as their average
       out.push(note(hard ? 'problem' : 'alert', 'usage:budget', title,
-        { what: 'السيستم عمل ' + thousands(u.day.total) + ' طلب لقاعدة البيانات في آخر يوم (السيرفر نفسه ' + thousands(u.day.svc) + ' · صفحات الفريق ' + thousands(u.day.auth) + '). بالمعدل ده دورة الفوترة دي هتقفل على تقريبًا '
+        { what: (longRun ? 'السيستم بيعمل ' + thousands(u.day.total) + ' طلب لقاعدة البيانات في اليوم — متوسط آخر ' + Math.round(Number(u.day.hours) / 24) + ' يوم' : 'السيستم عمل ' + thousands(u.day.total) + ' طلب لقاعدة البيانات في آخر يوم')
+            + ' (السيرفر نفسه ' + thousands(u.day.svc) + ' · صفحات الفريق ' + thousands(u.day.auth) + '). بالمعدل ده دورة الفوترة دي هتقفل على تقريبًا '
             + gigs(E.projected_gb) + ' بيانات طالعة (Egress) من ' + Number(E.quota_gb) + '، و' + gigs(L.projected_gb) + ' لوجز (Log Ingestion) من ' + Number(L.quota_gb) + '.'
             + (lOver && L.grace && !eOver ? ' حد اللوجز Supabase لسه مش بتطبّقه (فترة سماح)، إنما حد البيانات الطالعة بيتطبّق.' : ''),
           when: 'الدورة من ' + line(C.from, 10) + ' لحد ' + line(C.to, 10) + ' — فاضل ' + Number(C.left) + ' يوم.'

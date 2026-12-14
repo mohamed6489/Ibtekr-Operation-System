@@ -3803,3 +3803,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 الموقع بعت `order.created` مرتين في 3 ثواني، والإرساليتين ماتوا بعد صف الأوردر وقبل سطوره (`woo_webhook_events` «in progress» على طول)، والسحب بالـ cursor ماقراهوش تاني. دلوقتي كل سحب أوردرات (`woo-sync` `orders` — جوه «all» كل 15 دقيقة) بيقرا تاني من الموقع (GET بس) أوردرات أي إرسالية فضلت «in progress» أكتر من 10 دقايق في آخر 3 أيام، وأي أوردر في آخر 3 أيام مالوش ولا سطر (`healOrders` — لحد 20 في المرة)، ويكتبهم زي الإرسالية (السطور ثم فرعيات الموقع)، والإرسالية بتتقفل «ok» («healed by the orders pull»)؛ سطر `woo_sync_log` `orders` / `heal` بالأعداد، وفشله عمره ما يوقّع السحب.
 1. **ادمج ثم انشر `woo-sync`**.
 2. **اتأكد:** بعد أول سحب (أو نداء `orders` بسر المزامنة) `select count(*) from order_items where order_id = 184273` > 0، و`woo_webhook_events` 4210 / 4211 `ok`.
+
+#### 2.7.285 «عربون عميل» — خانة العربون بوب أب بإيداع في الحساب (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-perms-review.md` القرار 4؛ `0254`)
+1. **طبّق `0254_order_deposit.sql`** قبل الدمج (عمود `acc_account_moves.order_id` + `customer` في `beneficiary_kind` + حارس الربط + `order_deposit_set`).
+2. **ادمج** (البوب أب `order-deposit.js` والكتلتين 28 و29).
+3. **اتأكد:** `select proname from pg_proc where proname = 'order_deposit_set'` صف، و`rls_order_deposit` على rls-live.
+4. **الرجوع:** revert الصفحة — العمود والدالة بيفضلوا من غير ما حاجة تناديهم.

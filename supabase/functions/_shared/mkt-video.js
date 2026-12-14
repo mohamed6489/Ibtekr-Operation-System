@@ -175,7 +175,9 @@ export function clipArgs({ model, size, res, scene, piece, w, notes, imageRef, f
  * is refused at); the ratio nearest the campaign's size; the model's sound effects (with no music when it can). `keys` = the creation
  * identifiers (any id for a price — simulate_cost reads the shape). null = the way needs what is not there.
  */
-export function mgArgs({ spec, way, size, quality, scene, piece, w, notes, keys, folder }) {
+// sound: false — a clip of a joined video (several clips; Safwat 14 Dec): no sound asked of the model (its music would stop at every cut —
+// one music track goes under the whole video), unless the model makes none without it (soundRequired — then no music when it can)
+export function mgArgs({ spec, way, size, quality, scene, piece, w, notes, keys, folder, sound = true }) {
   const m = isObj(spec) ? spec : null; if (!m || typeof m.id !== 'string' || !m.id) return null;
   const g = isObj(m.mg) ? m.mg : {}; const k = isObj(keys) ? keys : {}; const wy = typeof way === 'string' ? way : 'image';
   const clip = isObj(m.clip) ? m.clip : { min: 4, max: 30 }; const n = Math.max(1, Math.round(Number(isObj(scene) ? scene.d : 5) || 5));
@@ -187,7 +189,8 @@ export function mgArgs({ spec, way, size, quality, scene, piece, w, notes, keys,
   const endNot = Array.isArray(g.endNot) ? g.endNot : [];
   let res = R.includes(quality) ? quality : R.includes('720p') ? '720p' : R[0] || null;
   if (wy === 'firstlast' && res && endNot.includes(res)) res = R.find((x) => !endNot.includes(x)) || res;
-  const out = { slug: m.id, duration: d, aspectRatio: ratio, ...(res ? { resolution: res } : {}), prompt: line(scenePrompt(scene, piece, w, { notes, audio: m.audio === true, way: wy }), Number(g.promptMax) || 2500) };
+  const audio = m.audio === true && sound !== false;
+  const out = { slug: m.id, duration: d, aspectRatio: ratio, ...(res ? { resolution: res } : {}), prompt: line(scenePrompt(scene, piece, w, { notes, audio, way: wy }), Number(g.promptMax) || 2500) };
   const types = Array.isArray(g.refTypes) && g.refTypes.length ? g.refTypes : ['image'];
   const typeOf = (t) => (types.includes(t) ? t : types.includes('image') ? 'image' : types[0]);
   const refs = (Array.isArray(k.refs) ? k.refs : []).filter((r) => isObj(r) && typeof r.url === 'string' && r.url).slice(0, Math.max(0, Number(m.rmax) || 0)).map((r) => ({ type: typeOf(r.type), url: r.url }));
@@ -197,7 +200,7 @@ export function mgArgs({ spec, way, size, quality, scene, piece, w, notes, keys,
   } else if (wy === 'refimg') { if (!refs.length) return null; out.references = refs; }
   else if (wy === 'ref') { if (!k.video || !(Number(g.vrefs) > 0)) return null; out.references = [{ type: 'video', url: k.video }, ...refs]; }
   else if (wy !== 'text') return null;
-  if (m.audio === true || g.soundRequired === true) { out.withSoundEffects = true; if (g.noMusic === true) out.noMusic = true; }
+  if (audio || g.soundRequired === true) { out.withSoundEffects = true; if (g.noMusic === true) out.noMusic = true; }
   if (folder) out.folderReference = folder;
   return out;
 }
@@ -283,8 +286,13 @@ export function mixPlan(jobs, scenes, method, o = {}) {
   const M = local ? (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && (j.creation_ref || j.path)) : L;
   const voice = o && o.native ? null : M.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
   const music = M.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
-  const steps = []; if (clips.length > 1) steps.push('concat'); if (voice) steps.push('voice'); if (music) steps.push('music');
-  return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps, ...(o && o.silent && voice ? { silent: true } : {}) };
+  // Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): a video of several clips never keeps their own sound — each
+  // clip's music stopped at its cut — so it is muted (mute) and one music track runs under the whole of it, or none; a voice-over over
+  // it is heard over the clips at 0 (silent). A one-take video keeps its model's continuous sound. A local plan names the voice-over and
+  // the music by their files (laid on our own server — muxMusic), else by their Magnific creations
+  const joined = clips.length > 1; const ref = (j) => (local ? (typeof j.path === 'string' && j.path ? j.path : j.creation_ref) : j.creation_ref);
+  const steps = []; if (joined) steps.push('concat'); if (voice) steps.push('voice'); if (music) steps.push('music');
+  return { clips, voice: voice ? ref(voice) : null, music: music ? ref(music) : null, steps, ...(joined ? { mute: true } : {}), ...(((o && o.silent) || joined) && voice ? { silent: true } : {}) };
 }
 
 /**
@@ -397,6 +405,7 @@ export function waitOf(data) {
 export function nextMix(chain, step, plan) {
   const next = Array.isArray(chain) ? chain[step + 1] : undefined;
   if (next === 'voice' && plan.voice) return { step: step + 1, audio: plan.voice, audioVolume: MIX.voice, videoVolume: plan.silent ? 0 : MIX.clips, role: 'voice' };
-  if (next === 'music' && plan.music) return { step: step + 1, audio: plan.music, audioVolume: MIX.music, videoVolume: 100, role: 'music' };
+  // the music over a muted joined video with no voice-over = that music alone, at its own level; else under what the video has
+  if (next === 'music' && plan.music) { const alone = plan.mute === true && !plan.voice; return { step: step + 1, audio: plan.music, audioVolume: alone ? 100 : MIX.music, videoVolume: alone ? 0 : 100, role: 'music' }; }
   return null;
 }

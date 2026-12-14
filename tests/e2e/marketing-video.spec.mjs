@@ -1028,6 +1028,25 @@ test('Safwat 7 Dec («متسخدمش ماجنفيك»): a Higgsfield video\'s re
   await expect(n2).toContainText('السيستم بيجمعهم في فيديو واحد'); await expect(n2).not.toContainText('Magnific');
 });
 
+test('Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): several Higgsfield clips — no clip sound in the video: «من غير فويس», «من غير» music says the video comes out silent, the music upload MP3 / M4A laid on the system, the line says one track under it all', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart'; vm.voice = 'native';
+  const p0 = o.mktCampaigns[0].state.pieces[0]; p0.way = 'image'; p0.music = { src: 'none', type: 'دافية هادية', file: '' };
+  o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const note = pg(page).locator('[data-cw-method-note]').first(); await expect(note).toBeVisible();
+  await expect(note).toContainText('من غير صوت المقاطع نفسها، والمزيكا مقطوعة واحدة على الفيديو كله'); await expect(note).not.toContainText('Magnific');
+  await expect(pg(page).locator('[data-cw-voice-pick="native"]')).toHaveText('من غير فويس');
+  const mu = pg(page).locator('[data-cw-music="V1"]');
+  await expect(mu.locator('[data-cw-music-none="V1"]')).toContainText('الفيديو هيطلع صامت');
+  await mu.getByRole('button', { name: 'ارفع', exact: true }).click();
+  await expect(mu).toContainText('ارفع ملف (MP3 / M4A)'); await expect(mu).not.toContainText('WAV');
+  await expect(mu.locator('input[type=file]')).toHaveAttribute('accept', 'audio/mpeg,audio/mp4,audio/x-m4a');
+});
+
 test('Safwat 12 Dec («المزيكا مش ماشية»): a one-take Higgsfield video — its music is the model\'s own (no «ولّد الموسيقى» on Magnific); several Higgsfield clips and a Magnific video keep it', async ({ page }) => {
   const o = h2Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.model = 'bytedance/seedance-2.5/reference-to-video';
   const p0 = o.mktCampaigns[0].state.pieces[0]; p0.model = 'bytedance/seedance-2.5/reference-to-video'; p0.music = { src: 'library', type: 'شرقي حديث', file: '' };

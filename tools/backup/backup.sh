@@ -11,7 +11,8 @@
 #
 # Needs: DATABASE_URL (the Session-pooler connection string), BACKUP_PASSPHRASE (16 characters or more), BACKUP_REPO (owner/name of
 # the private repository), GH_TOKEN (may write its releases); BACKUP_KIND (daily | weekly | monthly) is optional. On the PATH:
-# supabase, psql, gpg, gh, jq, tar, node. Neither the URL nor the passphrase is ever printed or passed as an argument of gpg.
+# supabase, psql, gpg, gh, jq, tar, node. Neither the URL nor the passphrase is ever written to the log or passed as an argument of
+# gpg (under GitHub Actions the rewritten link reaches the runner once, as «::add-mask::» lines — the way to have it masked).
 set -euo pipefail
 umask 077
 
@@ -21,6 +22,13 @@ umask 077
 : "${GH_TOKEN:?GH_TOKEN is required}"
 export GH_TOKEN
 say() { echo "backup: $*"; }
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+plan() { node "$here/plan.mjs" "$@"; }
+# The link as its owner typed it → one every tool below reads the same way (plan.mjs dbUrl): a password with # / ? or % in it, typed
+# over Supabase's «[YOUR-PASSWORD]», breaks the link for the Supabase CLI («failed to parse connection string»). The runner masks a
+# secret only as it was typed, so under GitHub Actions the rewritten link and the password are handed to it as values to mask.
+DATABASE_URL="$(plan db-url)"; export DATABASE_URL
+[ "${GITHUB_ACTIONS:-}" != true ] || plan db-masks
 case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) say "DATABASE_URL is not a postgres:// connection string"; exit 2 ;; esac
 [ "${#BACKUP_PASSPHRASE}" -ge 16 ] || { say "BACKUP_PASSPHRASE is shorter than 16 characters"; exit 2; }
 [[ "$BACKUP_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { say "BACKUP_REPO is not owner/name"; exit 2; }
@@ -34,8 +42,6 @@ case "$at" in
   db.*.supabase.co|db.*.supabase.co:5432) say "note: DATABASE_URL is the direct connection (IPv6 only without the IPv4 add-on) — if «dump» cannot connect, use the Session pooler's" ;;
 esac
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-plan() { node "$here/plan.mjs" "$@"; }
 work="$(mktemp -d -t ib-backup-work-XXXXXX)"; export GNUPGHOME="$work/gnupg"; mkdir -m 700 "$GNUPGHOME"
 step="start"; done_ok=0
 

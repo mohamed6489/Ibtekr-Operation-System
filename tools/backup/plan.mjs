@@ -7,6 +7,8 @@
 //   node plan.mjs check data.sql counts.json → the rows of every table in the dump as JSON; exit 1 when a must-have table is
 //                                            missing or its rows are not what the live database holds (2% or 5 rows apart)
 //   node plan.mjs prune < tags             → the release tags past their keep, one a line
+//   node plan.mjs db-url                   → $DATABASE_URL with its password percent-encoded (read from the environment, never an argument)
+//   node plan.mjs db-masks                 → the «::add-mask::» lines for that link and its password (GitHub Actions only)
 import { createReadStream, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -76,11 +78,42 @@ export function verdict(rows, live, must = MUST) {
   return { ok: bad.length === 0, rows, tables: Object.keys(rows).length, total: Object.values(rows).reduce((a, b) => a + b, 0), bad };
 }
 
+// The connection string as its owner typed it → the same one with the password percent-encoded, so every tool reads one password.
+// Supabase's dialog shows «…:[YOUR-PASSWORD]@…» to type over, and a password holding # / ? or % then breaks the link: the Supabase
+// CLI refuses it («failed to parse connection string») while psql takes some of them. The password is everything between the first
+// «:» after the user and the LAST «@» (so it may hold an @). When every % in it is followed by two hex digits it is read as already
+// encoded — what psql does — else it is taken as typed. A string that is not «scheme://user:password@host…» comes back unchanged.
+const DB_HEAD = /^(postgres(?:ql)?:\/\/)([^:@/?#\s]+):/;
+const DB_TAIL = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?(?:[/?].*)?$/;
+export function dbUrl(raw) {
+  const s = String(raw == null ? '' : raw).replace(/[\r\n\t]/g, '').trim();
+  const head = DB_HEAD.exec(s); const cut = s.lastIndexOf('@');
+  if (!head || cut < head[0].length) return { url: s, password: null, encoded: null };
+  const typed = s.slice(head[0].length, cut); const tail = s.slice(cut + 1);
+  if (!typed || !DB_TAIL.test(tail)) return { url: s, password: null, encoded: null };
+  let password = typed;
+  if (!/%(?![0-9A-Fa-f]{2})/.test(typed)) { try { password = decodeURIComponent(typed); } catch { password = typed; } }
+  // everything but letters, digits and - . _ ~ is encoded: no parser has a reason left to read the password as anything else
+  const encoded = encodeURIComponent(password).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return { url: head[1] + head[2] + ':' + encoded + '@' + tail, password, encoded };
+}
+
+/** What the runner must mask once the link is rewritten: GitHub masks a secret only as it was typed. */
+export function dbMasks(raw) {
+  const d = dbUrl(raw);
+  return [...new Set([d.url, d.password, d.encoded].filter((v) => typeof v === 'string' && v.length >= 4 && !/[\r\n]/.test(v)))];
+}
+/** Those values as workflow commands. The runner un-escapes a command's data (%25 → %, %0D, %0A), so a % is written as %25 —
+ *  left as it is, a link whose password holds an encoded % would be registered as another string and masked nowhere. */
+export const maskLines = (raw) => dbMasks(raw).map((v) => '::add-mask::' + v.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
+
 async function main(argv) {
   const [cmd, a, b] = argv;
   if (cmd === 'day') return console.log(cairoDay());
   if (cmd === 'kind') return console.log(kindOf(a || cairoDay(), b || ''));
   if (cmd === 'exclude') return console.log(EXCLUDE.join(','));
+  if (cmd === 'db-url') return console.log(dbUrl(process.env.DATABASE_URL).url);
+  if (cmd === 'db-masks') { for (const line of maskLines(process.env.DATABASE_URL)) console.log(line); return; }
   if (cmd === 'counts-sql') return process.stdout.write(countsSql());
   if (cmd === 'prune') { const tags = readFileSync(0, 'utf8').split('\n'); const out = prune(tags); if (out.length) console.log(out.join('\n')); return; }
   if (cmd === 'check') {
@@ -90,6 +123,6 @@ async function main(argv) {
     if (!v.ok) { console.error('backup: the dump is not what the database holds — ' + v.bad.map((x) => x.table + ' (dump ' + x.dump + ', live ' + x.live + ')').join(', ')); process.exitCode = 1; }
     return;
   }
-  console.error('usage: plan.mjs day | kind [day] [asked] | exclude | counts-sql | check data.sql counts.json | prune'); process.exitCode = 2;
+  console.error('usage: plan.mjs day | kind [day] [asked] | exclude | counts-sql | check data.sql counts.json | prune | db-url | db-masks'); process.exitCode = 2;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch((e) => { console.error('backup: ' + (e && e.message ? e.message : 'failed')); process.exitCode = 1; });

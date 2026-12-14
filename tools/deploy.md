@@ -3803,3 +3803,22 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 الموقع بعت `order.created` مرتين في 3 ثواني، والإرساليتين ماتوا بعد صف الأوردر وقبل سطوره (`woo_webhook_events` «in progress» على طول)، والسحب بالـ cursor ماقراهوش تاني. دلوقتي كل سحب أوردرات (`woo-sync` `orders` — جوه «all» كل 15 دقيقة) بيقرا تاني من الموقع (GET بس) أوردرات أي إرسالية فضلت «in progress» أكتر من 10 دقايق في آخر 3 أيام، وأي أوردر في آخر 3 أيام مالوش ولا سطر (`healOrders` — لحد 20 في المرة)، ويكتبهم زي الإرسالية (السطور ثم فرعيات الموقع)، والإرسالية بتتقفل «ok» («healed by the orders pull»)؛ سطر `woo_sync_log` `orders` / `heal` بالأعداد، وفشله عمره ما يوقّع السحب.
 1. **ادمج ثم انشر `woo-sync`**.
 2. **اتأكد:** بعد أول سحب (أو نداء `orders` بسر المزامنة) `select count(*) from order_items where order_id = 184273` > 0، و`woo_webhook_events` 4210 / 4211 `ok`.
+
+#### 2.7.285 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–10؛ `0254` و`0255`)
+
+**`0254_media_purge_once.sql` مايتطبّقش على الحي** — اتطبّق هناك باسم «0253_media_purge_once» يوم 14 ديسمبر (قبل ما `main` ياخد الرقم) وعلامته في `sync_state` «media_purge_once»؛ الملف دلوقتي بيشتغل مرة واحدة ولو اتطبّق تاني مابيختارش حاجة.
+
+**العدّاد والتنبيه**
+1. **طبّق `0255_usage_meter.sql`** (دالة واحدة `usage_read()` لـ `service_role` بس).
+2. **دورة الفوترة:** الحي دورته يوم 22 — `insert into settings (section, data) values ('system', '{"usage":{"cycle_day":22}}') on conflict (section) do update set data = settings.data || jsonb_build_object('usage', coalesce(settings.data -> 'usage', '{}'::jsonb) || '{"cycle_day":22}'::jsonb);`. النقل لـ Pro: `egress_gb` 250 و`logs_gb` بتاع الباقة في نفس المفتاح.
+3. **انشر `notify`** (فحص المبرمج اليومي بيقرا `usage_read()` — من غير `0255` بيسكت عن المصدرين).
+4. **اتأكد:** `select public.usage_read();` (كـ `service_role`) بيرجّع `requests` بأرقام للتلات أدوار. بعد أول فحص (9 الصبح بالقاهرة) `select value from sync_state where key = 'usage_meter'` فيه `last`، وتاني يوم فيه أول `days`. تنبيه `dev:usage:budget` بيطلع لما المتوقع يعدّي 80% من أي حد، و`dev:backup:none` لحد أول نسخة.
+5. **التقدير بعد عن صفحة Supabase؟** ظبّط `req_bytes` / `log_bytes` في `settings` «system».usage (الافتراضي 2900 / 2100 بايت للطلب المعدود).
+
+**النسخة الاحتياطية** (ريبو خاص منفصل — المشروع ده عام)
+1. **صفوت:** ريبو جديد **خاص** باسم `ibtekr-backups` على حسابه، وتطبيق Claude ليه صلاحية عليه.
+2. **الجلسة:** تنسخ `tools/backup/repo/backup.yml` → `.github/workflows/backup.yml` و`tools/backup/repo/README.md` → `README.md` في الريبو ده.
+3. **صفوت:** سرّين في الريبو ده › Settings › Secrets and variables › Actions — `SUPABASE_DB_URL` (لينك الـ Session pooler بالباسورد — §2.1) و`BACKUP_PASSPHRASE` (16 حرف أو أكتر، ونسخة منها برّه GitHub).
+4. **أول نسخة:** Actions › Backup › «Run workflow». لحد ما الفرع يتدمج في `main` الـ workflow بياخد السكريبت من فرع البناء لوحده (`FALLBACK_REF`)؛ بعد الدمج السطر ده يتشال من الملفين.
+5. **اتأكد:** release باسم `daily-<اليوم>` فيه ملف `.tar.gz.gpg`، و`select value from sync_state where key = 'db_backup'` فيه `ok: true` و`rows` و`raw_bytes`. الاسترجاع: `tools/backup/README.md`.
+6. **الرجوع:** وقّف الـ workflow من Actions (Disable workflow) — مفيش حاجة في السيستم بتعتمد عليه غير التنبيه.

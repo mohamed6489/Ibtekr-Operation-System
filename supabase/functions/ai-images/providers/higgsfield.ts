@@ -125,7 +125,10 @@ export function hfPrice(j: Json | null, input: Json | null): number | null {
   if (!j || typeof j !== 'object') return null;
   if (j.type !== 'description' && j.usd != null) { const u = Number(j.usd); return Number.isFinite(u) && u >= 0 ? u : null; } // a string on the API («"0.094"»)
   const t = j.type === 'description' && typeof j.pricing_description === 'string' ? j.pricing_description : '';
-  if (!t || /token/i.test(t) || !/per (video )?second|per second of output/i.test(t)) return null;
+  // Safwat 14 Dec (a real «فيديو كامل» refused: «Higgsfield gives no price»): MiniMax H3's reference model says «2K output costs $0.13
+  // per generated second. The first five reference images are included; each additional reference image costs $0.08» — «per
+  // generated second», a rate with no colon, and a charge a reference image over the free ones
+  if (!t || /token/i.test(t) || !/per (video |generated )?second|per second of (output|generated)/i.test(t)) return null;
   const secs = Number(input?.duration); if (!Number.isFinite(secs) || secs <= 0) return null;
   const res = String(input?.resolution ?? '').toLowerCase();
   const audio = input?.generate_audio === true || input?.sound === 'on' || input?.keep_original_sound === 'yes';
@@ -141,9 +144,22 @@ export function hfPrice(j: Json | null, input: Json | null): number | null {
   else {
     const off = scope.match(/audio off[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i); const on = scope.match(/audio on[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i);
     if (off && on) rate = Number(audio ? on[1] : off[1]);
-    else { const r = pickRes([...scope.matchAll(/\b([0-9]{3,4}p|[0-9]k)\s*:\s*\$\s*([0-9]+(?:\.[0-9]+)?)/gi)]); if (r) rate = Number(r[2]); }
+    else { const r = pickRes([...scope.matchAll(/\b([0-9]{3,4}p|[0-9]k)\s*(?::|output costs?)\s*\$\s*([0-9]+(?:\.[0-9]+)?)/gi)]); if (r) rate = Number(r[2]); }
   }
-  return rate != null && Number.isFinite(rate) && rate >= 0 ? rate * secs : null;
+  if (rate == null || !Number.isFinite(rate) || rate < 0) return null;
+  // the reference images over the ones the rate includes («the first five … included; each additional … costs $0.08») — a number
+  // written as a word or as digits; a charge this cannot read whole = no price (never a guess)
+  const extra = t.match(/first\s+(\w+)\s+reference images? (?:are|is) included[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i);
+  if (/additional reference image/i.test(t) && !extra) return null;
+  let refs = 0;
+  if (extra) {
+    const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const free = /^\d+$/.test(extra[1]) ? Number(extra[1]) : WORDS[extra[1].toLowerCase()]; const each = Number(extra[2]);
+    if (!Number.isFinite(free) || !Number.isFinite(each)) return null;
+    const sent = (Array.isArray(input?.image_urls) ? input.image_urls.length : 0) + (input?.image_url ? 1 : 0);
+    refs = Math.max(0, sent - free) * each;
+  }
+  return rate * secs + refs;
 }
 /** Higgsfield's own price of one clip in USD (no spend) — rounded up to the cent; no price it can give = ProviderError «price». */
 export async function higgsfieldEstimate(env: Record<string, string | undefined>, model: string, input: Json, fetchFn: typeof fetch = fetch): Promise<number> {

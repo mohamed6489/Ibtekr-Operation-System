@@ -1,4 +1,4 @@
--- «تالفة» — a stage of its own (Safwat 14 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, decision 26: «خلي «تالف» مش زي
+-- «تالفة» — a stage of its own (Safwat 14 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, decision 27: «خلي «تالف» مش زي
 -- «ضاعت» كل حاجة لوحدها لان تالف ممكن ترجع للفيندور تاني»). Bosta's «Damaged» was «lost» (0236); now it is «damaged», a stage that ends
 -- the shipment like lost. The stages' list grows to 12 here: the tracking row's check, Bosta's map, the finished stages, the manual stage.
 -- The shipments Bosta already called damaged move to it (their events too).

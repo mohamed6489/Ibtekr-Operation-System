@@ -2730,12 +2730,13 @@ async function bostaAwb(run: Run, args: Json, fetchFn: typeof fetch) {
     let locs: Json;
     try { locs = await bostaLocations(fetchFn, key); } catch { return json(502, { error: 'unreachable' }); }
     if (locs.error) return json(locs.error === 'bad_key' ? 409 : 502, { error: locs.error });
-    if (!(locs.list as Json[]).some((l) => l.id === retTo)) return json(400, { error: 'bad_request', field: 'return_to' });
+    const loc = (locs.list as Json[]).find((l) => l.id === retTo);
+    if (!loc) return json(400, { error: 'bad_request', field: 'return_to' });
     const todo = [...new Set(deliveries)].filter((d) => LOC_ID.test(d)).slice(0, AWB_MAX);
     const get = (d: string) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(d));
     const put = (d: string, body: unknown) => bostaCall(fetchFn, key, 'PUT', BOSTA_API + '/deliveries/business/' + encodeURIComponent(d), body);
     const steps = new Map<string, Json>(); let at = 0;
-    const worker = async () => { while (at < todo.length) { const d = todo[at++]; steps.set(d, await returnStep(d, retTo, get, put) as Json); } };
+    const worker = async () => { while (at < todo.length) { const d = todo[at++]; steps.set(d, await returnStep(d, loc, get, put) as Json); } };
     await Promise.all(Array.from({ length: Math.min(5, todo.length) }, worker));
     const counts = { changed: 0, same: 0, refused: 0 };
     const refused: Json[] = []; let badKey = false;

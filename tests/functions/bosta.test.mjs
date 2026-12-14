@@ -242,28 +242,37 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
 });
 
 // the shipping plan's task 7 (decision 14): the return address on the waybill — the location's id only, read back after the edit
-test('returnBodyOf / returnOf: the edit is the location id; the delivery\'s return location and whether Bosta finished it', async () => {
-  const { returnBodyOf, returnOf } = await import('../../supabase/functions/_shared/bosta.js');
-  assert.deepEqual(returnBodyOf('WH1'), { returnAddress: { businessLocationId: 'WH1' } });
-  assert.equal(returnBodyOf('a b'), null); assert.equal(returnBodyOf(''), null); assert.equal(returnBodyOf(5), null);
-  assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x' } } }), { location: 'L1', done: false });
-  assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, done: true });
+test('returnBodyOf / returnOf / returnIs: the edit is the location\'s full address with its id; read back by the id or the line', async () => {
+  const { returnBodyOf, returnOf, returnIs } = await import('../../supabase/functions/_shared/bosta.js');
+  const WH = { id: 'WH1', firstLine: 'فيصل', cityEn: 'Giza', districtId: 'dst1', building: '10' };
+  assert.deepEqual(returnBodyOf(WH), { returnAddress: { firstLine: 'فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' } });
+  assert.equal(returnBodyOf({ id: 'WH1', firstLine: '' }), null, 'no street — never a half address');
+  assert.equal(returnBodyOf({ id: 'a b', firstLine: 'x' }), null); assert.equal(returnBodyOf('WH1'), null);
+  assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x', district: { _id: 'd9' } } } }), { location: 'L1', line: 'x', district: 'd9', done: false });
+  assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, line: '', district: '', done: true });
   assert.equal(returnOf({}), null);
+  assert.equal(returnIs({ location: 'WH1', line: '', district: '' }, WH), true);
+  assert.equal(returnIs({ location: 'OLD', line: 'فيصل', district: 'dst1' }, WH), false, 'another location id wins over the line');
+  assert.equal(returnIs({ location: null, line: 'فيصل', district: 'dst1' }, WH), true);
+  assert.equal(returnIs({ location: null, line: 'فيصل', district: 'dst2' }, WH), false);
+  assert.equal(returnIs(null, WH), false);
 });
-test('returnStep: same → no write; edit then read back; refused / done / gone / ignored / bad key', async () => {
+test('returnStep: same → no write; edit then read back; refused / done / gone / ignored / bad key / no address', async () => {
   const { returnStep } = await import('../../supabase/functions/_shared/bosta.js');
+  const WH = { id: 'WH1', firstLine: 'فيصل', cityEn: 'Giza', districtId: 'dst1' };
   const run = async (before, putReply, after = before, word = 'Pickup requested') => {
     const calls = []; let n = 0;
     const get = async () => { n += 1; return { status: 200, body: { data: { state: { value: word }, returnAddress: { businessLocationId: n === 1 ? before : after } } } }; };
     const put = async (d, body) => { calls.push(body); return putReply; };
-    return { r: await returnStep('d1', 'WH1', get, put), calls };
+    return { r: await returnStep('d1', WH, get, put), calls };
   };
   let x = await run('WH1'); assert.deepEqual([x.r, x.calls.length], [{ result: 'same' }, 0]);
-  x = await run('OLD', { status: 200, body: { success: true } }, 'WH1'); assert.deepEqual([x.r, x.calls], [{ result: 'changed' }, [{ returnAddress: { businessLocationId: 'WH1' } }]]);
+  x = await run('OLD', { status: 200, body: { success: true } }, 'WH1'); assert.deepEqual([x.r, x.calls], [{ result: 'changed' }, [{ returnAddress: { firstLine: 'فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', businessLocationId: 'WH1' } }]]);
   x = await run('OLD', { status: 200, body: { success: true } }, 'OLD'); assert.deepEqual(x.r, { result: 'refused', why: 'ignored' });
   x = await run('OLD', { status: 400, body: { success: false, message: 'no' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'no' });
   x = await run('OLD', null, 'OLD', 'Delivered'); assert.deepEqual([x.r, x.calls.length], [{ result: 'refused', why: 'done' }, 0]);
   x = await run('OLD', { status: 401, body: {} }); assert.deepEqual(x.r, { result: 'bad_key' });
-  assert.deepEqual(await returnStep('d1', 'WH1', async () => ({ status: 404, body: {} }), async () => { throw new Error('never'); }), { result: 'refused', why: 'gone' });
-  assert.deepEqual(await returnStep('d1', 'WH1', async () => { throw new Error('net'); }, async () => ({})), { result: 'refused', why: 'unreachable' });
+  assert.deepEqual(await returnStep('d1', WH, async () => ({ status: 404, body: {} }), async () => { throw new Error('never'); }), { result: 'refused', why: 'gone' });
+  assert.deepEqual(await returnStep('d1', WH, async () => { throw new Error('net'); }, async () => ({})), { result: 'refused', why: 'unreachable' });
+  assert.deepEqual(await returnStep('d1', { id: 'WH1', firstLine: '' }, async () => { throw new Error('never'); }, async () => { throw new Error('never'); }), { result: 'refused', why: 'no_address' });
 });

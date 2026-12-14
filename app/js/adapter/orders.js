@@ -557,6 +557,28 @@
     log('order.line_add', 'IB-' + orderId + (body.sub_id ? ' · الفرعي #' + body.sub_id : '') + ' · منتج #' + body.product_id + (vid ? ' / ' + vid : '') + ' · × ' + n);
     return { ok: true, line: d.line || null, sub: d.sub || null };
   }
+  // «عربون عميل» (Safwat 14 Dec — 0254 order_deposit_set): the order's deposit and, with an account (accounts.add = F), its one live
+  // deposit in that account; the order is read again and the accounts read quietly. { ok, moveId } or { ok: false, reason }:
+  // 'forbidden' / 'archived' / 'missing' / 'invalid' (+ field) / 'not_ready' (before 0254) / 'network'.
+  async function setDeposit(orderId, amount, account, date, note) {
+    const cl = c(); if (!cl) return fail('network');
+    const a = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(a) || a < 0) return Object.assign(fail('invalid'), { field: 'amount' });
+    try {
+      const { data, error } = await cl.rpc('order_deposit_set', { p_order: Number(orderId), p_amount: a, p_account: account || null, p_date: date || null, p_note: note || null });
+      if (error) {
+        const m = String(error.message || '');
+        if (error.code === 'PGRST202') return fail('not_ready');
+        if (error.code === '42501') return fail(/archived/.test(m) ? 'archived' : 'forbidden');
+        if (error.code === 'P0002') return fail('missing');
+        if (error.code === '22023') return Object.assign(fail('invalid'), { field: (/invalid: (\w+)/.exec(m) || [])[1] || 'amount' });
+        return fail('network');
+      }
+      refetch(String(orderId));
+      if (window.IBAccounts && window.IBAccounts.load) quiet(() => window.IBAccounts.load({ quiet: true }));
+      return { ok: true, moveId: data && data.move_id != null ? Number(data.move_id) : null };
+    } catch (e) { return fail('network'); }
+  }
   // the maker's products for «+ إضافة منتج» — the mirror (0021: orders.view reads it), not the Arabic translations, not in the trash,
   // no variation rows; the price = the sale price, else the price. { ok, items: [{ id, name, sku, price, type, image }] }
   async function makerProducts(vendorId) {
@@ -900,7 +922,7 @@
   // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
-  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder),
+  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder),
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,

@@ -3804,6 +3804,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **ادمج ثم انشر `woo-sync`**.
 2. **اتأكد:** بعد أول سحب (أو نداء `orders` بسر المزامنة) `select count(*) from order_items where order_id = 184273` > 0، و`woo_webhook_events` 4210 / 4211 `ok`.
 
-#### 2.7.285 الفيديو المتجمّع سليم على ويندوز (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 58)
+#### 2.7.285 «عربون عميل» — خانة العربون بوب أب بإيداع في الحساب (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-perms-review.md` القرار 4؛ `0254`)
+1. **طبّق `0254_order_deposit.sql`** قبل الدمج (عمود `acc_account_moves.order_id` + `customer` في `beneficiary_kind` + حارس الربط + `order_deposit_set`).
+2. **ادمج** (البوب أب `order-deposit.js` والكتلتين 28 و29).
+3. **اتأكد:** `select proname from pg_proc where proname = 'order_deposit_set'` صف، و`rls_order_deposit` على rls-live.
+4. **الرجوع:** revert الصفحة — العمود والدالة بيفضلوا من غير ما حاجة تناديهم.
+
+#### 2.7.286 الفيديو المتجمّع سليم على ويندوز (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 58)
 
 مفيش migration. انشر `ai-images` (`_shared/mp4-concat.js`: صور الفيديو المتجمّع في سطر جدول تشغيل واحد — `joinEdits` — مش سطر لكل مقطع). التأكيد: «تجميع المشاهد» لقطعة «مشاهد منفصلة» → `ffprobe -v trace` على الملف (أو `mp4Info`) بيقول `elst` سطر واحد للفيديو، والملف بيتفتح في ويندوز ميديا بلاير والنقلات سليمة. الفيديوهات اللي اتجمّعت قبل كده كلها تجارب وبتفضل زي ما هي.

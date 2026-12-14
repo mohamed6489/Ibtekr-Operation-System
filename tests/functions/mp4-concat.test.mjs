@@ -211,3 +211,22 @@ test('ffmpeg decodes the video with its one music track with no error or warning
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('security review 14 Dec (a member\'s music upload is read here): a crafted file never makes the parser loop on — a table claiming more than its box, a rate that is no audio rate, frames of no length, minutes of priming = an error at once', () => {
+  // a box by its path (each box's header 8 bytes; a full box's fields after its version and flags)
+  const at = (b, path) => { let box = { start: 0, end: b.length, skip: 0 }; for (const t of path) { const k = kids(b, box.start + box.skip, box.end).find((x) => x.type === t); assert.ok(k, t); box = { ...k, skip: 8 }; } return box; };
+  const set32 = (b, o, v) => { b[o] = (v >>> 24) & 255; b[o + 1] = (v >>> 16) & 255; b[o + 2] = (v >>> 8) & 255; b[o + 3] = v & 255; };
+  const stbl = ['moov', 'trak', 'mdia', 'minf', 'stbl'];
+  const cases = {
+    'a rate of four billion': (b) => set32(b, at(b, ['moov', 'trak', 'mdia', 'mdhd']).start + 20, 4_000_000_000),
+    'frames one tick long': (b) => set32(b, at(b, [...stbl, 'stts']).start + 20, 1),
+    'a fixed size and four billion samples': (b) => { const x = at(b, [...stbl, 'stsz']).start; set32(b, x + 12, 1); set32(b, x + 16, 0xffffffff); },
+    'four billion runs of durations': (b) => set32(b, at(b, [...stbl, 'stts']).start + 12, 0xffffffff),
+    'a priming of ten seconds': (b) => set32(b, at(b, ['moov', 'trak', 'edts', 'elst']).start + 20, 441000),
+  };
+  for (const [name, craft] of Object.entries(cases)) {
+    const b = AU('m2.m4a').slice(); craft(b); const t0 = Date.now();
+    assert.throws(() => musicInfo(b), /mp4: /, name); assert.throws(() => muxMusic(F('a'), b), /mp4: /, name);
+    assert.ok(Date.now() - t0 < 1000, name + ': refused at once');
+  }
+});

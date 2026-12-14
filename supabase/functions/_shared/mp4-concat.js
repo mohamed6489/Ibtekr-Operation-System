@@ -10,6 +10,9 @@
 
 const HANDLERS = ['vide', 'soun'];
 const MAX_U32 = 0xffffffff;
+// a track's samples at most (two hours of 120 fps pictures, or of 48 kHz AAC frames — far past any clip or music here): a file whose tables
+// claim more is refused before anything is read, so no file — a member's music upload among them — makes the parser loop on and on
+const MAX_SAMPLES = 1_000_000;
 
 const fail = (what) => { const e = new Error('mp4: ' + what); e.code = what; return e; };
 const u16 = (b, o) => (b[o] << 8) | b[o + 1];
@@ -33,6 +36,8 @@ function boxes(b, start, end) {
   return out;
 }
 const kid = (b, box, type) => boxes(b, box.start + box.hdr, box.end).find((x) => x.type === type) || null;
+// a sample table's count, read at `at` inside its box, checked against the box (count × width bytes after it) and MAX_SAMPLES
+const count = (b, x, at, width, what) => { const n = u32(b, at); if (n > MAX_SAMPLES || at + 4 + n * width > x.end) throw fail(what); return n; };
 const need = (x, what) => { if (!x) throw fail(what); return x; };
 const body = (box) => box.start + box.hdr; // where a box's payload starts (a full box: its version byte)
 
@@ -58,11 +63,12 @@ function readTrack(b, trak) {
   const stsz = kid(b, stbl, 'stsz');
   let sizes;
   if (stsz) {
-    const fixed = u32(b, body(stsz) + 4); const n = u32(b, body(stsz) + 8);
+    const fixed = u32(b, body(stsz) + 4); const n = count(b, stsz, body(stsz) + 8, fixed ? 0 : 4, 'stsz');
     sizes = new Array(n);
     for (let i = 0; i < n; i++) sizes[i] = fixed || u32(b, body(stsz) + 12 + 4 * i);
   } else {
-    const z2 = need(kid(b, stbl, 'stz2'), 'stsz'); const field = b[body(z2) + 7]; const n = u32(b, body(z2) + 8);
+    const z2 = need(kid(b, stbl, 'stz2'), 'stsz'); const field = b[body(z2) + 7]; const n = count(b, z2, body(z2) + 8, 0, 'stsz');
+    if (![4, 8, 16].includes(field) || body(z2) + 12 + Math.ceil(n * field / 8) > z2.end) throw fail('stsz');
     sizes = new Array(n); const at = body(z2) + 12;
     for (let i = 0; i < n; i++) sizes[i] = field === 16 ? u16(b, at + 2 * i) : field === 8 ? b[at + i] : (i % 2 ? b[at + (i >> 1)] & 15 : b[at + (i >> 1)] >> 4);
   }
@@ -70,30 +76,30 @@ function readTrack(b, trak) {
   // their durations (stts runs) and composition offsets (ctts runs)
   const stts = need(kid(b, stbl, 'stts'), 'stts');
   const deltas = new Array(n); let k = 0;
-  for (let i = 0, runs = u32(b, body(stts) + 4); i < runs; i++) {
-    const count = u32(b, body(stts) + 8 + 8 * i); const delta = u32(b, body(stts) + 12 + 8 * i);
-    for (let j = 0; j < count && k < n; j++) deltas[k++] = delta;
+  for (let i = 0, runs = count(b, stts, body(stts) + 4, 8, 'stts'); i < runs && k < n; i++) {
+    const many = u32(b, body(stts) + 8 + 8 * i); const delta = u32(b, body(stts) + 12 + 8 * i);
+    for (let j = 0; j < many && k < n; j++) deltas[k++] = delta;
   }
   if (k !== n) throw fail('stts');
   const ctts = kid(b, stbl, 'ctts'); let cts = null;
   if (ctts) {
     const signed = b[body(ctts)] === 1; cts = new Array(n); k = 0;
-    for (let i = 0, runs = u32(b, body(ctts) + 4); i < runs; i++) {
-      const count = u32(b, body(ctts) + 8 + 8 * i); const off = signed ? i32(b, body(ctts) + 12 + 8 * i) : u32(b, body(ctts) + 12 + 8 * i);
-      for (let j = 0; j < count && k < n; j++) cts[k++] = off;
+    for (let i = 0, runs = count(b, ctts, body(ctts) + 4, 8, 'ctts'); i < runs && k < n; i++) {
+      const many = u32(b, body(ctts) + 8 + 8 * i); const off = signed ? i32(b, body(ctts) + 12 + 8 * i) : u32(b, body(ctts) + 12 + 8 * i);
+      for (let j = 0; j < many && k < n; j++) cts[k++] = off;
     }
     if (k !== n) throw fail('ctts');
   }
   // the sync samples (none listed = all of them)
   const stss = kid(b, stbl, 'stss'); let sync = null;
-  if (stss) { const m = u32(b, body(stss) + 4); sync = new Set(); for (let i = 0; i < m; i++) sync.add(u32(b, body(stss) + 8 + 4 * i)); }
+  if (stss) { const m = count(b, stss, body(stss) + 4, 4, 'stss'); sync = new Set(); for (let i = 0; i < m; i++) sync.add(u32(b, body(stss) + 8 + 4 * i)); }
   // the chunks: offset, samples, sample entry
   const stco = kid(b, stbl, 'stco'); const co64 = kid(b, stbl, 'co64');
   const offsets = [];
-  if (stco) for (let i = 0, m = u32(b, body(stco) + 4); i < m; i++) offsets.push(u32(b, body(stco) + 8 + 4 * i));
-  else if (co64) for (let i = 0, m = u32(b, body(co64) + 4); i < m; i++) offsets.push(u64(b, body(co64) + 8 + 8 * i));
+  if (stco) for (let i = 0, m = count(b, stco, body(stco) + 4, 4, 'stco'); i < m; i++) offsets.push(u32(b, body(stco) + 8 + 4 * i));
+  else if (co64) for (let i = 0, m = count(b, co64, body(co64) + 4, 8, 'stco'); i < m; i++) offsets.push(u64(b, body(co64) + 8 + 8 * i));
   else throw fail('stco');
-  const stsc = need(kid(b, stbl, 'stsc'), 'stsc'); const runs = u32(b, body(stsc) + 4); const sc = [];
+  const stsc = need(kid(b, stbl, 'stsc'), 'stsc'); const runs = count(b, stsc, body(stsc) + 4, 12, 'stsc'); const sc = [];
   for (let i = 0; i < runs; i++) sc.push({ first: u32(b, body(stsc) + 8 + 12 * i), per: u32(b, body(stsc) + 12 + 12 * i), sdi: u32(b, body(stsc) + 16 + 12 * i) });
   const chunks = []; let sample = 0;
   for (let c = 0; c < offsets.length; c++) {
@@ -110,7 +116,7 @@ function readTrack(b, trak) {
   if (edts) {
     const elst = kid(b, edts, 'elst');
     if (elst) {
-      const v = b[body(elst)]; const m = u32(b, body(elst) + 4); edits = []; let p = body(elst) + 8;
+      const v = b[body(elst)]; const m = count(b, elst, body(elst) + 4, v === 1 ? 20 : 12, 'elst'); edits = []; let p = body(elst) + 8;
       for (let i = 0; i < m; i++) {
         const seg = v === 1 ? u64(b, p) : u32(b, p); const media = v === 1 ? i64(b, p + 8) : i32(b, p + 4); p += v === 1 ? 20 : 12;
         edits.push({ seg, media });
@@ -442,10 +448,19 @@ function musicOf(b) {
     const samples = []; for (const ch of t.chunks) { let o = ch.offset; for (let j = 0; j < ch.samples; j++) { const s = ch.first + j; samples.push({ off: o, len: t.sizes[s], dur: t.deltas[s] }); o += t.sizes[s]; } }
     const e = t.edits && t.edits.find((x) => x.media >= 0); const prime = e ? e.media : 0;
     if (t.entries.length !== 1 || t.chunks.some((ch) => ch.sdi !== 1)) throw fail('music');
-    return { b, kind: 'mp4', ts: t.timescale, entry: t.entries[0], samples, prime };
+    return saneMusic({ b, kind: 'mp4', ts: t.timescale, entry: t.entries[0], samples, prime });
   }
   const m = mp3Frames(b); if (!m) throw fail('music');
-  return { b, kind: 'mp3', ts: m.fmt.rate, entry: mp3Entry(m.fmt), samples: m.frames.map((f) => ({ off: f.off, len: f.len, dur: m.fmt.spf })), prime: m.delay };
+  return saneMusic({ b, kind: 'mp3', ts: m.fmt.rate, entry: mp3Entry(m.fmt), samples: m.frames.map((f) => ({ off: f.off, len: f.len, dur: m.fmt.spf })), prime: m.delay });
+}
+// a music file as sound plays it (a security review, 14 Dec — a member's upload is read here): its rate an audio rate (1–192 kHz), every
+// frame between 5 ms and a second, its priming at most two seconds, its frames at most MAX_SAMPLES — else mp4: music; so the loop that
+// lays it under a video (at most ten minutes) stays a few hundred thousand frames at the very most
+function saneMusic(M) {
+  if (!(M.ts >= 1000 && M.ts <= 192000) || !M.samples.length || M.samples.length > MAX_SAMPLES) throw fail('music');
+  if (M.samples.some((x) => !(x.dur * 200 >= M.ts && x.dur <= M.ts && x.len > 0))) throw fail('music');
+  if (!(M.prime >= 0 && M.prime <= M.ts * 2)) throw fail('music');
+  return M;
 }
 // the video's pictures (its one video track, as it is — chunks, timing, edit list) with `music` under them, or with no sound at all
 function withSound(video, music) {
@@ -458,8 +473,8 @@ function withSound(video, music) {
   let a = null;
   if (music) {
     const M = musicOf(music); const want = M.prime + Math.ceil(present * M.ts / movieTs); const list = []; let got = 0;
-    if (!M.samples.length || M.samples.every((s) => !s.dur)) throw fail('music');
-    for (let i = 0; got < want; i = (i + 1) % M.samples.length) { if (got > M.ts * 600) throw fail('duration'); list.push(M.samples[i]); got += M.samples[i].dur; }
+    if (want > M.ts * 600) throw fail('duration'); // ten minutes of video at most — and its frames at least 5 ms each (saneMusic)
+    for (let i = 0; got < want; i = (i + 1) % M.samples.length) { list.push(M.samples[i]); got += M.samples[i].dur; }
     a = { M, list, media: got };
   }
   // the data: each video chunk, then the music up to where that chunk's pictures end (sound and pictures interleaved)

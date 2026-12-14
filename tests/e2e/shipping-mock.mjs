@@ -43,7 +43,14 @@ export function shippingRoute(c) {
     const DONE = ['delivered', 'returned', 'lost', 'cancelled'];
     if (trk[1] === 'tracking_manual_open') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');
-      const co = S.rows.find((r) => r.id === b.p_company); if (!co || co.kind !== 'manual' || !co.active) return no(400, '22023', 'invalid: company');
+      // 0253 (decision 22): «تطبيق آخر» — p_app: the manual company with that name (on) or a new manual one
+      let co; let added = false; const app = String(b.p_app == null ? '' : b.p_app).trim().replace(/\s+/g, ' ');
+      if (app) {
+        if (app.length < 2 || app.length > 40 || /[<>]/.test(app)) return no(400, '22023', 'invalid: app');
+        co = S.rows.find((r) => r.name.trim().toLowerCase() === app.toLowerCase());
+        if (co && (co.kind !== 'manual' || !co.active)) return no(400, '22023', 'invalid: app');
+        if (!co) { co = { id: 'c' + String(++S.seq).padStart(6, '0'), name: app, kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: false, sort: S.rows.length }; S.rows.push(co); added = true; }
+      } else { co = S.rows.find((r) => r.id === b.p_company); if (!co || co.kind !== 'manual' || !co.active) return no(400, '22023', 'invalid: company'); }
       const opened = []; const skipped = [];
       [...new Set((b.p_orders || []).map(Number))].forEach((id) => {
         if (S.done.has(id)) { skipped.push({ id, why: 'status' }); return; }
@@ -53,7 +60,7 @@ export function shippingRoute(c) {
         if (r) Object.assign(r, row); else S.track.push(row);
         opened.push(id);
       });
-      return json(200, { opened, skipped });
+      return json(200, { opened, skipped, company: co.id, added });
     }
     if (trk[1] === 'tracking_stage_set') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');

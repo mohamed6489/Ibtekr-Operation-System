@@ -113,7 +113,8 @@
     const out = []; for (let x = m.min; x <= Math.min(m.max, cap); x++) out.push(x); return out;
   }
   // a piece's scenes wait for a new plan when the count was changed after they were planned («وزّع المشاهد تاني»)
-  const scenesPending = (p) => { const sc = p.scenes || []; return sc.length > 0 && sc.length !== clamp(p.sceneCount, 1, MAX.scenes); };
+  // the scenes planned for another count than the one set now (a piece with no count of its own — never made by buildPieces — waits for none)
+  const scenesPending = (p) => { const sc = p.scenes || []; return sc.length > 0 && p.sceneCount != null && sc.length !== clamp(p.sceneCount, 1, MAX.scenes); };
   const planCount = (p) => { const sc = p.scenes || []; return sc.length && !scenesPending(p) ? sc.length : clamp(p.sceneCount, 1, MAX.scenes); };
   const nearest = (opts, want) => opts.reduce((best, x) => (Math.abs(x - want) < Math.abs(best - want) ? x : best), opts[0]);
   // «مدة المشهد الواحد» of a piece as it stands: its scenes' own seconds when they agree, else what the member chose, else the even
@@ -223,6 +224,9 @@
   const fullBoard = (p) => p.method === 'full';
   const boardReady = (p) => p.scenes.length > 0 && p.scenes.every((s) => !!s.img);
   function built(p, ctx) {
+    // the R3 run (Safwat 14 Dec): a video whose scene count changed after its scenes were planned is not ready — «وزّع المشاهد تاني»
+    // (the storyboard's «اعمل الستوري بورد تاني») first, never clips for the old scenes
+    if (p.kind === 'فيديو' && scenesPending(p)) return false;
     if (p.kind === 'فيديو' && fullBoard(p)) return boardReady(p) && !!(p.board && p.board.ok);
     if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s, ctx));
     if (p.kind === 'كاروسيل') return !!p.img && p.slides.every((s) => !!s.img);

@@ -4,11 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUSY_CODE, BUSY_MIN, DEV_MAX, DEV_PREFIX, SESSION_MARK, SPEED_MIN, cronSplit, devDue, devNotes, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
+import { BACKUP_STALE_H, BUSY_CODE, BUSY_MIN, DEV_MAX, DEV_PREFIX, SESSION_MARK, SPEED_MIN, cronSplit, devDue, devNotes, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
+import { usageStep, usageView } from '../../supabase/functions/_shared/usage-meter.js';
 
 const NOW = Date.parse('2026-11-18T08:00:00Z');
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
-const empty = { now: NOW, crashes: [], sync: [], cron: { jobs: [], http: { failed: 0 } }, checks: {}, channels: [], ads: [], models: [], others: { openai: { served: [], baseline: null }, gemini: { served: [], baseline: null } } };
+// a healthy day: a good backup from last night, and requests well inside the plan (the view of a quiet full cycle)
+const QUIET = { day: { d: '2026-11-18', hours: 24, svc: 6000, auth: 4000, total: 10000, reset: false }, avg: 10000,
+  cycle: { from: '2026-11-01', to: '2026-12-01', days: 30, elapsed: 17, left: 13, sofar: 170000, projected: 300000, partial: false },
+  egress: { quota_gb: 5, sofar_gb: 0.49, projected_gb: 0.87, pct: 17, allow: 57471, level: 'ok', backup_gb: 0 }, logs: { quota_gb: 1, sofar_gb: 0.36, projected_gb: 0.63, pct: 63, allow: 15873, level: 'ok', grace: true }, level: 'ok', over: [] };
+const empty = { now: NOW, crashes: [], sync: [], cron: { jobs: [], http: { failed: 0 } }, checks: {}, channels: [], ads: [], models: [], others: { openai: { served: [], baseline: null }, gemini: { served: [], baseline: null } },
+  backup: { at: ago(8 * 60), ok: true, kind: 'daily', tag: 'daily-2026-11-18', bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, usage: QUIET };
 const run = (o) => devNotes({ ...empty, ...o });
 
 test('the check runs once a day from 9 Cairo', () => {
@@ -101,7 +107,8 @@ test('the links that fell: a channel in error, an ad account with an error or st
 
 test('a source not read keeps its notes; the worst first and DEV_MAX at most; the refs cover all', () => {
   const r = devNotes({ now: NOW, crashes: null, sync: null, cron: null, checks: null, channels: null, ads: null, models: null });
-  assert.deepEqual(r.keep, ['dev:crash:', 'dev:sync:', 'dev:cron:', 'dev:http:', 'dev:speed:', 'dev:wp:', 'dev:link:', 'dev:ads:', 'dev:model:', 'dev:model:new:openai:', 'dev:model:gone:openai:', 'dev:model:new:gemini:', 'dev:model:gone:gemini:']);
+  assert.deepEqual(r.keep, ['dev:crash:', 'dev:sync:', 'dev:cron:', 'dev:http:', 'dev:speed:', 'dev:wp:', 'dev:link:', 'dev:ads:', 'dev:model:', 'dev:model:new:openai:', 'dev:model:gone:openai:', 'dev:model:new:gemini:', 'dev:model:gone:gemini:',
+    'dev:backup:', 'dev:usage:']);
   const many = Array.from({ length: 20 }, (_, i) => ({ at: ago(i + 1), actor: 'a', new_value: { kind: 'TypeError', at: 'f' + i + '.js:1:1' } }));
   const m = run({ crashes: many, cron: { jobs: [{ name: 'notify-tick', runs: 96, failed: 2 }] } });
   assert.equal(m.notes.length, DEV_MAX); assert.equal(m.refs.length, 21);
@@ -210,4 +217,77 @@ test('0235: dev_cron_health says the startup timeouts apart, for the server only
   assert.match(sql, /'busy', coalesce\(v_busy/);
   assert.match(sql, /revoke execute on function public\.dev_cron_health\(int\) from public, anon, authenticated/);
   assert.match(sql, /grant execute on function public\.dev_cron_health\(int\) to service_role/);
+});
+
+// ---------- the usage plan, steps 1 and 2 (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md) ----------
+test('the backup: none at all and a stale one are problems the owner fixes, a failed run after a good one a warning, a fresh good one nothing', () => {
+  const good = empty.backup;
+  assert.deepEqual(run({}).notes, [], 'last night\'s backup = nothing to say');
+  const none = run({ backup: {} });
+  assert.equal(none.notes.length, 1); const n = none.notes[0];
+  assert.equal(n.ref, DEV_PREFIX + 'backup:none'); assert.equal(n.kind, 'problem');
+  assert.match(n.title, /مفيش نسخة احتياطية/); assert.match(n.body, /السرّين/); assert.match(n.body, /دي حاجة تعملها إنت/); assert.match(n.body, /Run workflow/);
+  assert.match(sessionOf(n.body), /last good never/);
+  const stale = run({ backup: { ...good, at: ago((BACKUP_STALE_H + 2) * 60) } });
+  assert.equal(stale.notes[0].ref, DEV_PREFIX + 'backup:stale'); assert.equal(stale.notes[0].kind, 'problem'); assert.match(stale.notes[0].title, /آخر نسخة احتياطية من/);
+  assert.deepEqual(run({ backup: { ...good, at: ago((BACKUP_STALE_H - 2) * 60) } }).notes, [], 'a day and a half is the line');
+  // a run that failed after the last good one — the good one is still fresh
+  const failed = run({ backup: { ...good, fail_at: ago(30), fail_step: 'dump' } });
+  assert.equal(failed.notes[0].ref, DEV_PREFIX + 'backup:failed'); assert.equal(failed.notes[0].kind, 'alert');
+  assert.match(failed.notes[0].body, /سحب البيانات من قاعدة البيانات/); assert.match(failed.notes[0].body, /باسورد قاعدة البيانات/); assert.match(failed.notes[0].body, /دي حاجة تعملها إنت/);
+  assert.match(sessionOf(failed.notes[0].body), /last failure \S+ at step dump/);
+  // … and a failure the code owns: the dump did not match the database
+  const code = run({ backup: { ...good, fail_at: ago(30), fail_step: 'check' } });
+  assert.match(code.notes[0].body, /مراجعة النسخة قصاد قاعدة البيانات/); assert.match(code.notes[0].body, /انسخ للجلسة/);
+  // a failure older than the last good backup is history
+  assert.deepEqual(run({ backup: { ...good, fail_at: ago(20 * 60), fail_step: 'dump' } }).notes, []);
+  // never ran, and its only run failed
+  const first = run({ backup: { fail_at: ago(30), fail_step: 'upload' } });
+  assert.equal(first.notes[0].ref, DEV_PREFIX + 'backup:none'); assert.match(first.notes[0].body, /آخر محاولة فشلت/); assert.match(first.notes[0].body, /الرفع لمخزن النسخ/);
+  // the beat could not be read = its notes stay; a step's name is cleaned (the beat is written by a script, not trusted as text)
+  assert.ok(run({ backup: null }).keep.includes('dev:backup:'));
+  const odd = run({ backup: { ...good, fail_at: ago(5), fail_step: '<img src=x onerror=1>' } });
+  assert.ok(!/[<>]/.test(odd.notes[0].body.split(SESSION_MARK)[0].replace(/«|»|←/g, '')), 'no markup from the beat');
+  assert.match(odd.notes[0].body, /خطوة مش معروفة/);
+});
+
+test('the usage: inside the plan = nothing; egress heading over = a problem with the numbers; logs over while in grace = a warning; unread = kept', () => {
+  assert.deepEqual(run({ usage: QUIET }).notes, []);
+  // 14 Dec as it was: ≈85 thousand counted requests a day, a cycle that began on the 22nd, the count started mid-cycle
+  const s1 = usageStep(null, { at: '2026-12-14T07:00:00Z', requests: { service_role: 495000, authenticated: 157000, anon: 40 } }, '2026-12-14');
+  const s2 = usageStep(s1.value, { at: '2026-12-15T07:00:00Z', requests: { service_role: 559000, authenticated: 177000, anon: 90 }, backup: { at: '2026-12-15T00:20:00Z', raw_bytes: 41000000 } }, '2026-12-15');
+  const hot = usageView(s2.value, { cycle_day: 22 }, '2026-12-15');
+  assert.equal(hot.level, 'over'); assert.equal(hot.egress.level, 'over'); assert.equal(hot.cycle.partial, true);
+  const r = run({ usage: hot }); assert.equal(r.notes.length, 1); const n = r.notes[0];
+  assert.equal(n.ref, DEV_PREFIX + 'usage:budget'); assert.equal(n.kind, 'problem');
+  assert.match(n.title, /^البيانات الطالعة هتعدّي حد الباقة — تقريبًا [\d.]+ جيجا من 5$/);
+  assert.match(n.body, /السيستم عمل 84 ألف طلب/); assert.match(n.body, /السيرفر نفسه 64 ألف/); assert.match(n.body, /صفحات الفريق 20 ألف/);
+  assert.match(n.body, /Egress/); assert.match(n.body, /Log Ingestion/); assert.match(n.body, /فاضل 7 يوم/);
+  assert.match(n.body, /العدّ بدأ في نص الدورة/, 'a cycle counted in part does not claim a «so far» number');
+  assert.match(n.body, /النسخة الاحتياطية اليومية بتاخد تقريبًا/); assert.match(n.body, /لازم أقل من 15 ألف طلب في اليوم/, 'the tighter of the two limits');
+  assert.match(n.body, /Supabase ممكن توقّف الخدمة/); assert.match(n.body, /انسخ للجلسة/);
+  assert.match(sessionOf(n.body), /service_role 64000\/day · authenticated 20050\/day/); assert.match(sessionOf(n.body), /not enforced yet/);
+  // the egress inside the plan, the logs over it: a warning while Supabase does not enforce the logs' limit, a problem once it does
+  const logsOver = { ...QUIET, logs: { ...QUIET.logs, projected_gb: 1.9, pct: 190, level: 'over' }, level: 'warn', over: ['logs'] };
+  const w = run({ usage: logsOver }).notes[0];
+  assert.equal(w.kind, 'alert'); assert.match(w.title, /^اللوجز فوق حد الباقة — تقريبًا 1\.9 جيجا من 1$/); assert.match(w.body, /فترة سماح/); assert.ok(!/توقّف الخدمة/.test(w.body));
+  assert.match(w.body, /المستهلك لحد دلوقتي تقريبًا 0\.5 جيجا بيانات طالعة/, 'a whole cycle counted says what went so far');
+  const enforced = run({ usage: { ...logsOver, logs: { ...logsOver.logs, grace: false }, level: 'over' } }).notes[0];
+  assert.equal(enforced.kind, 'problem'); assert.ok(!/فترة سماح/.test(enforced.body));
+  // close to the egress limit
+  const near = run({ usage: { ...QUIET, egress: { ...QUIET.egress, projected_gb: 4.3, pct: 86, level: 'warn' }, level: 'warn', over: ['egress'] } }).notes[0];
+  assert.equal(near.kind, 'alert'); assert.match(near.title, /^البيانات الطالعة قرّبت من حد الباقة/);
+  // nothing to compare yet / the counters unread = the note that is there stays
+  assert.ok(run({ usage: null }).keep.includes('dev:usage:')); assert.deepEqual(run({ usage: null }).notes, []);
+  // the two notes fit the notes table like the rest
+  for (const x of [n, w, run({ backup: {} }).notes[0]]) { assert.ok(x.title.length <= 120 && !/[<>]/.test(x.title)); assert.ok(x.body.length <= 4000); }
+});
+
+test('notify reads the counters once a day through usage_read (0255), for the server only', () => {
+  const src = readFileSync(new URL('../../supabase/functions/notify/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /deps\.db\.rpc\('usage_read'\)/); assert.match(src, /key: 'usage_meter'/);
+  const sql = readFileSync(new URL('../../supabase/migrations/0255_usage_meter.sql', import.meta.url), 'utf8');
+  assert.match(sql, /revoke execute on function public\.usage_read\(\) from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public\.usage_read\(\) to service_role/);
+  assert.match(sql, /security definer set search_path = public/);
 });

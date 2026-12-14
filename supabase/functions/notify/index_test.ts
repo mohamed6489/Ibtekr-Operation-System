@@ -30,12 +30,17 @@ const SEED = () => ({
   acc_expenses: [{ id: '00000000-0000-4000-8000-0000000000e1', on_date: '2026-10-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: 'Canva', sub_ends: '2026-11-05' }],
   settings: [{ section: 'notif', data: { channels: { email: true, whatsapp: true }, quiet: { days: 'الجمعة', hours: 'من 11:00 م إلى 9:00 ص', waMax: 'رسالتان في اليوم' }, whatsappTemplate: 'ibtekr_alert', accAlerts: { payDay: 25, lead: 3 } } }],
 });
-function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, (a: any) => unknown> } = {}) {
+const hoursBefore = (iso: string, h: number) => new Date(Date.parse(iso) - h * 3600000).toISOString();
+const USAGE_QUIET = (now: string) => ({ at: now, reset_at: null, requests: { service_role: 10500, authenticated: 4300, anon: 20 },
+  kept: { last: { at: hoursBefore(now, 24), svc: 10000, auth: 4000, anon: 20 }, days: [] }, backup: { at: hoursBefore(now, 8), ok: true, kind: 'daily', tag: 'daily-x', bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, cfg: null });
+function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, ((a: any) => unknown) | undefined> } = {}) {
   const graph: any[] = []; const mails: any[] = [];
-  const db = fakeDb(opts.seed ?? SEED(), { rpc: {
+  const db = fakeDb(opts.seed ?? SEED(), { rpc: <Record<string, (a: any) => unknown>>{
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
     cs_secret_get: ({ p_name }: any) => (opts.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     app_secret_env: () => (opts.resend !== false ? { RESEND_API_KEY: RESEND, RESEND_FROM: 'alerts@ibtekr.club' } : {}),
+    // 0255: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
+    usage_read: () => USAGE_QUIET(opts.now ?? NOW),
     ...(opts.rpc ?? {}),
   } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
@@ -365,6 +370,54 @@ Deno.test('the developer\'s check: OpenAI\'s and Gemini\'s served models — the
   const rc = await cron(c.deps);
   assertEquals(c.dev(), []); assertEquals(c.clears[0].p_keep, ['dev:model:new:openai:gpt-old']);
   assertEquals((rc.body as any).dev.unread_sources, ['dev:model:new:openai:', 'dev:model:gone:openai:']);
+});
+
+// Safwat 14 Dec (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the same check reads usage_read() once —
+// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0255 says nothing
+Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0255', async () => {
+  const mk = (usage: ((a: any) => unknown) | undefined) => {
+    const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
+    (seed as any).ai_agent_notes = [{ agent: 'dev', ref: 'dev:usage:budget' }, { agent: 'dev', ref: 'dev:backup:stale' }];
+    const notes: any[] = []; const clears: any[] = [];
+    const { deps, db } = setup({ seed, rpc: { usage_read: usage, dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) } });
+    const rpc = deps.db.rpc.bind(deps.db);
+    (deps.db as any).rpc = (name: string, args: any) => {
+      if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); }
+      if (name === 'ai_agent_note_clear') { clears.push(args); return Promise.resolve({ data: 0, error: null }); }
+      return rpc(name, args);
+    };
+    const dev = () => notes.filter((x) => x.p_agent === 'dev').map((x) => [x.p_kind, x.p_ref]);
+    const kept = () => db.rows('sync_state').find((r: any) => r.key === 'usage_meter')?.value;
+    return { deps, db, notes, clears, dev, kept };
+  };
+  // a quiet day and last night's backup: yesterday's two notes go, the day is kept
+  const a = mk(() => USAGE_QUIET(NOW));
+  const ra = await cron(a.deps);
+  assertEquals(a.dev(), []); assertEquals(a.clears[0].p_keep, []); assertEquals((ra.body as any).dev.unread_sources, []);
+  assertEquals(a.kept().days, [{ d: '2026-11-08', h: 24, svc: 500, auth: 300, anon: 0, bk: 41000000 }], 'the requests since yesterday\'s reading, and what last night\'s backup pulled');
+  assertEquals(a.kept().last.svc, 10500);
+  // 85 thousand requests in the day and no backup ever: a problem each, with what the owner or the session does next
+  const b = mk(() => ({ ...USAGE_QUIET(NOW), requests: { service_role: 74000, authenticated: 25000, anon: 20 }, backup: null }));
+  await cron(b.deps);
+  assertEquals(b.dev(), [['problem', 'dev:backup:none'], ['problem', 'dev:usage:budget']]);
+  const u = b.notes.find((x) => x.p_ref === 'dev:usage:budget');
+  assert(/^البيانات الطالعة هتعدّي حد الباقة/.test(u.p_title), u.p_title); assert(/السيستم عمل 85 ألف طلب/.test(u.p_body)); assert(/service_role 64000\/day/.test(u.p_body));
+  assert(/السرّين/.test(b.notes.find((x) => x.p_ref === 'dev:backup:none').p_body));
+  assertEquals(b.clears[0].p_keep, ['dev:backup:none', 'dev:usage:budget']);
+  // the first reading ever: only kept — nothing to compare with, so yesterday's usage note is not touched
+  const c = mk(() => ({ ...USAGE_QUIET(NOW), kept: null }));
+  const rc = await cron(c.deps);
+  assertEquals(c.dev(), []); assertEquals(c.kept(), { last: { at: NOW, svc: 10500, auth: 4300, anon: 20 }, days: [] });
+  assertEquals(c.clears[0].p_keep, ['dev:usage:budget']); assertEquals((rc.body as any).dev.unread_sources, ['dev:usage:']);
+  // the counters unreadable (no pg_stat_statements): nothing kept, the usage note stays; the backup's beat is still read
+  const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
+  await cron(d.deps);
+  assertEquals([d.dev(), d.kept(), d.clears[0].p_keep], [[], undefined, ['dev:usage:budget']]);
+  // before 0255 the function is missing: both sources unread, both notes stay, nothing written
+  const e = mk(undefined);
+  const re = await cron(e.deps);
+  assertEquals([e.dev(), e.kept()], [[], undefined]); assertEquals(e.clears[0].p_keep, ['dev:usage:budget', 'dev:backup:stale']);
+  assertEquals((re.body as any).dev.unread_sources, ['dev:backup:', 'dev:usage:']);
 });
 
 Deno.test('the owner 18 Nov — the clean-up every 48 hours (0132): the files through Storage first, then the rows whose files went; not again before 48 hours', async () => {

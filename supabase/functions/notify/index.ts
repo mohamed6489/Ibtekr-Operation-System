@@ -35,6 +35,7 @@ import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old o
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
 import { DEV_PREFIX, devDue, devNotes } from '../_shared/dev-check.js';
+import { usageCfg, usageStep, usageView } from '../_shared/usage-meter.js';
 import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
 import { CLEANUP_LIMIT, MEDIA_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
@@ -511,7 +512,7 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     }
     return { seen, lists };
   };
-  const [crashes, sync, cron, checks, channels, ads, models, other] = await Promise.all([
+  const [crashes, sync, cron, checks, channels, ads, models, other, meter] = await Promise.all([
     got(deps.db.from('activity_log').select('at, actor, new_value').eq('action', 'app.crash').gte('at', since).limit(LIMIT)),
     got(deps.db.from('woo_sync_log').select('at, kind, direction, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(LIMIT)),
     got(deps.db.rpc('dev_cron_health', { p_hours: 24 })),
@@ -519,10 +520,21 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     got(deps.db.from('cs_channels').select('id, name, kind, status')),
     got(deps.db.from('mkt_ad_objects').select('platform, id, name, status, meta').eq('kind', 'account').limit(50)),
     served(), others(),
+    // 0255 (Safwat 14 Dec): the requests PostgREST served each role so far, what was kept yesterday, the backup's beat and the plan's
+    // limits — one read; before the migration the function is missing = both sources unread, their notes stay
+    got(deps.db.rpc('usage_read')),
   ]);
+  // the day's requests = this reading less the one kept (usage-meter.js); the new reading is kept for tomorrow
+  let usage: Json | null = null; let backup: Json | null = null;
+  if (isObj(meter)) {
+    const step = usageStep(isObj(meter.kept) ? meter.kept : null, meter, ctx.cairo.day) as unknown as { value: Json; write: boolean; blind: boolean };
+    if (step.write) await deps.db.from('sync_state').upsert({ key: 'usage_meter', value: step.value, updated_at: ctx.now }, { onConflict: 'key' });
+    usage = step.blind ? null : (usageView(step.value, usageCfg(meter.cfg), ctx.cairo.day) as unknown as Json | null);
+    backup = isObj(meter.backup) ? meter.backup : {};
+  }
   const byKind: Record<string, Json> = {}; for (const r of Array.isArray(checks) ? checks as Json[] : []) byKind[String(r.kind)] = r;
   const r = devNotes({ now: ctx.nowMs, crashes: Array.isArray(crashes) ? crashes : null, sync: Array.isArray(sync) ? sync : null, cron: isObj(cron) ? cron : null,
-    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
+    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists, backup, usage }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
   // a company's first read becomes its baseline (text model ids only — nothing else is kept)
   const first: Json = {};
   for (const p of OTHER_PROVIDERS as readonly string[]) { const o = other.lists[p]; if (Array.isArray(o.served) && o.served.length && !Array.isArray(o.baseline)) { const b = otherNews(p, o.served, null).baseline; if (Array.isArray(b) && b.length) first[p] = b; } }

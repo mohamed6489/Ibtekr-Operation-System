@@ -19,6 +19,12 @@ export const HTTP_MIN = 5; // the scheduler's failed calls to our functions befo
 export const BUSY_MIN = 3; // minutes the scheduler could not start its jobs («job startup timeout») before it is a problem — one minute is a blip
 export const BUSY_CODE = 15; // … and from these many it is the code's to look at (what reads the database that hard)
 const STARTUP = /^job startup timeout/i;
+export const BACKUP_STALE_H = 36; // hours without a good backup before it is a problem (the backup runs once a day)
+// where a backup run stopped (tools/backup/backup.sh `step`), in the owner's words; the last five are the code's to look at
+const BACKUP_STEP = { start: 'البداية', dump: 'سحب البيانات من قاعدة البيانات', extras: 'قراية الإضافات', check: 'مراجعة النسخة قصاد قاعدة البيانات', pack: 'تجميع الملف', encrypt: 'التشفير', verify: 'فتح الملف المتشفّر', upload: 'الرفع لمخزن النسخ', prune: 'مسح النسخ القديمة', beat: 'تسجيل النتيجة' };
+const BACKUP_CODE = ['check', 'pack', 'encrypt', 'verify', 'beat'];
+const thousands = (n, down) => (Number(n) >= 10000 ? (down ? Math.floor : Math.round)(Number(n) / 1000) + ' ألف' : String(Math.round(Number(n) || 0))); // down: a ceiling is never rounded up
+const gigs = (n) => (Math.round((Number(n) || 0) * 10) / 10) + ' جيجا';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const line = (v, n) => String(v ?? '').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -115,7 +121,9 @@ const AD_BAD = { DISABLED: 'الحساب متوقف من المنصة', UNSETTLE
  *   detail }] | null, cron: { jobs: [{ name, runs, failed, last_failed_at, msg }], http: { failed, codes, msg } } | null,
  *   checks: { pagespeed?: { data, checked_at }, wp_updates?: { data, checked_at } } | null, channels: [{ id, name, kind, status }] | null,
  *   ads: [{ platform, id, name, status, meta }] | null, models: ['claude-…'] (the ids Anthropic serves the linked key; [] = Claude is not
- *   linked) | null } — a source that could not be read is null.
+ *   linked) | null, backup: the backup's beat (sync_state «db_backup» — { at, kind, tag, bytes, fail_at, fail_step }; {} = it never ran) |
+ *   null, usage: usageView()'s answer (_shared/usage-meter.js — the day's requests and where the billing cycle is heading) | null }
+ *   — a source that could not be read is null.
  * → { notes: [{ agent, kind, ref, link, title, body }], keep: ['dev:crash:', …] (the prefixes of the sources not read — their notes stay) }
  */
 export function devNotes(input) {
@@ -297,6 +305,65 @@ export function devNotes(input) {
             'served text models: ' + otherText(p, o.served).slice(0, 30).join(', ')] }, 30));
     }
   }
+  // 9) the database's backup (Safwat 14 Dec — the Free plan keeps none; docs/superpowers/plans/2026-12-14-usage-architecture.md decision 6):
+  // tools/backup/backup.sh writes a beat after each run. No good backup at all, the last good one older than BACKUP_STALE_H, or a run
+  // that failed since = a note; a fresh good one = none. The beat holds times, a size and the step's name — never an error's text
+  if (isObj(x.backup)) {
+    const b = x.backup; const at = ms(b.at); const failAt = ms(b.fail_at); const step = key(b.fail_step); const stepAr = BACKUP_STEP[step] || '';
+    const failed = failAt != null && (at == null || failAt > at); const code = failed && BACKUP_CODE.includes(step);
+    const where = 'GitHub › ريبو النسخ الخاص › Actions › Backup';
+    const why = failed
+      ? 'آخر تشغيلة وقفت عند «' + (stepAr || 'خطوة مش معروفة') + '»' + (step === 'dump' ? ' — غالبًا باسورد قاعدة البيانات اتغيّر، أو Supabase ماردّش وقتها.' : step === 'upload' ? ' — GitHub رفض الرفع أو ماردّش وقتها.' : step === 'start' ? ' — سر من السرّين ناقص أو كلمة السر أقصر من 16 حرف.' : '.')
+      : 'النسخ اليومي مااشتغلش — السرّين (SUPABASE_DB_URL و BACKUP_PASSPHRASE) مش محطوطين في ريبو النسخ، أو الـ workflow واقف.';
+    const fix = code ? 'نشوف الخطوة دي في سكريبت النسخ ونصلّحها.'
+      : at == null && !failed ? 'حط السرّين في ريبو النسخ الخاص (Settings › Secrets and variables › Actions)، وبعدها Actions › Backup › «Run workflow» — وأول نسخة هتتعمل.'
+      : 'افتح آخر تشغيلة في Actions بتاعة ريبو النسخ وشوف وقفت ليه؛ لو باسورد قاعدة البيانات اتغيّر حدّث السر SUPABASE_DB_URL، وبعدها «Run workflow».';
+    const tech = ['sync_state db_backup · last good ' + (at == null ? 'never' : iso(b.at)) + (b.tag ? ' (' + line(b.tag, 40) + ')' : '') + (failed ? ' · last failure ' + iso(b.fail_at) + ' at step ' + (step || '?') : ''),
+      'script: tools/backup/backup.sh (run by the private backups repository\'s workflow) · restore: tools/backup/README.md'];
+    if (at == null) {
+      out.push(note('problem', 'backup:none', 'مفيش نسخة احتياطية لقاعدة البيانات',
+        { what: 'السيستم ماعندوش ولا نسخة احتياطية ناجحة لبياناته — والباقة المجانية في Supabase مابتاخدش نسخ. لو بيانات اتمسحت بالغلط مفيش رجوع.',
+          when: failed ? 'آخر محاولة فشلت ' + ago(b.fail_at, now) : '', cause: why, fix, code, where, tech }, 45));
+    } else if (now - at > BACKUP_STALE_H * 3600000) {
+      out.push(note('problem', 'backup:stale', 'آخر نسخة احتياطية ' + ago(b.at, now),
+        { what: 'النسخة الاحتياطية اليومية مااتعملتش — آخر نسخة ناجحة ' + ago(b.at, now) + '. أي حاجة اتسجلت بعدها مالهاش نسخة.',
+          when: failed ? 'آخر محاولة فشلت ' + ago(b.fail_at, now) : '', cause: why, fix, code, where, tech }, 45));
+    } else if (failed) {
+      out.push(note('alert', 'backup:failed', 'آخر محاولة للنسخة الاحتياطية فشلت',
+        { what: 'آخر تشغيلة للنسخة الاحتياطية فشلت — النسخة اللي قبلها (' + ago(b.at, now) + ') سليمة.', when: 'فشلت ' + ago(b.fail_at, now), cause: why, fix, code, where, tech }, 20));
+    }
+  } else keep.push(DEV_PREFIX + 'backup:');
+  // 10) the plan's limits (decisions 7–10): the day's requests — the server's own and the team's pages' — and where the billing cycle is
+  // heading against the egress and the logs it includes. The request counts are exact; the gigabytes are an estimate (usage-meter.js).
+  // The egress limit is enforced (over it Supabase may restrict the project), so over it is a problem; the logs' is in grace
+  // (usage.logs.grace) — over it is a warning until Supabase enforces it
+  if (isObj(x.usage) && isObj(x.usage.day) && isObj(x.usage.egress) && isObj(x.usage.logs) && isObj(x.usage.cycle)) {
+    const u = x.usage; const E = u.egress, L = u.logs, C = u.cycle;
+    if (u.level === 'warn' || u.level === 'over') {
+      const eOver = E.level === 'over', eWarn = E.level === 'warn', lOver = L.level === 'over'; const hard = eOver || (lOver && !L.grace);
+      const eText = gigs(E.projected_gb) + ' من ' + Number(E.quota_gb), lText = gigs(L.projected_gb) + ' من ' + Number(L.quota_gb);
+      const title = eOver ? 'البيانات الطالعة هتعدّي حد الباقة — تقريبًا ' + eText
+        : eWarn ? 'البيانات الطالعة قرّبت من حد الباقة — تقريبًا ' + eText
+        : lOver ? 'اللوجز فوق حد الباقة — تقريبًا ' + lText
+        : 'اللوجز قرّبت من حد الباقة — تقريبًا ' + lText;
+      const allow = Math.min(Number(E.allow), Number(L.allow));
+      out.push(note(hard ? 'problem' : 'alert', 'usage:budget', title,
+        { what: 'السيستم عمل ' + thousands(u.day.total) + ' طلب لقاعدة البيانات في آخر يوم (السيرفر نفسه ' + thousands(u.day.svc) + ' · صفحات الفريق ' + thousands(u.day.auth) + '). بالمعدل ده دورة الفوترة دي هتقفل على تقريبًا '
+            + gigs(E.projected_gb) + ' بيانات طالعة (Egress) من ' + Number(E.quota_gb) + '، و' + gigs(L.projected_gb) + ' لوجز (Log Ingestion) من ' + Number(L.quota_gb) + '.'
+            + (lOver && L.grace && !eOver ? ' حد اللوجز Supabase لسه مش بتطبّقه (فترة سماح)، إنما حد البيانات الطالعة بيتطبّق.' : ''),
+          when: 'الدورة من ' + line(C.from, 10) + ' لحد ' + line(C.to, 10) + ' — فاضل ' + Number(C.left) + ' يوم.'
+            + (C.partial ? ' العدّ بدأ في نص الدورة، فالمستهلك لحد دلوقتي بالظبط في Supabase › Usage.' : ' المستهلك لحد دلوقتي تقريبًا ' + gigs(E.sofar_gb) + ' بيانات طالعة و' + gigs(L.sofar_gb) + ' لوجز.'),
+          cause: 'عدد الطلبات هو اللي بيحرّك الاتنين: المهام اللي بتشتغل لوحدها بتكلّم قاعدة البيانات كتير، والصفحات بتعيد تحميل بياناتها.'
+            + (Number(E.backup_gb) > 0 ? ' والنسخة الاحتياطية اليومية بتاخد تقريبًا ' + gigs(E.backup_gb) + ' من البيانات الطالعة في الدورة.' : ''),
+          fix: 'نقلل عدد الطلبات (شغل في الكود — الخطة مكتوبة)، أو الباقة تتكبّر من Supabase › Billing.' + (eOver ? ' لو البيانات الطالعة عدّت الحد Supabase ممكن توقّف الخدمة لحد أول الدورة الجاية.' : '')
+            + ' عشان نفضل جوه الباقة لازم أقل من ' + thousands(allow, true) + ' طلب في اليوم. الجيجا هنا تقدير — الرقم الحقيقي في Supabase › Usage.',
+          code: true,
+          tech: ['usage_read() (0255) · last day ' + line(u.day.d, 10) + ' over ' + Number(u.day.hours) + 'h: service_role ' + Number(u.day.svc) + '/day · authenticated ' + Number(u.day.auth) + '/day · avg of 3 ' + Number(u.avg) + '/day' + (u.day.reset ? ' (the statistics were reset in it)' : ''),
+            'cycle ' + line(C.from, 10) + '..' + line(C.to, 10) + ' · so far ~' + Number(C.sofar) + ' requests' + (C.partial ? ' (part of it estimated from the average)' : '') + ' · projected ~' + Number(C.projected),
+            'egress ~' + Number(E.projected_gb) + '/' + Number(E.quota_gb) + ' GB (' + Number(E.pct) + '%, backups ~' + (Number(E.backup_gb) || 0) + ' GB of it) · logs ~' + Number(L.projected_gb) + '/' + Number(L.quota_gb) + ' GB (' + Number(L.pct) + '%' + (L.grace ? ', not enforced yet' : '') + ') · inside the plan under ' + Number(E.allow) + ' / ' + Number(L.allow) + ' requests a day',
+            'counted from pg_stat_statements (PostgREST\'s set_config per role), kept in sync_state usage_meter · plan: docs/superpowers/plans/2026-12-14-usage-architecture.md'] }, hard ? 28 : 12));
+    }
+  } else keep.push(DEV_PREFIX + 'usage:');
   out.sort((a, b) => b.rank - a.rank);
   return { notes: out.slice(0, DEV_MAX).map(({ rank: _r, ...n }) => n), refs: out.map((n) => n.ref), keep };
 }

@@ -58,30 +58,59 @@ test('the voice and the music: the catalog ids, ElevenLabs v3 with the text as w
   assert.ok(musicArgs({ type: 'x' }).prompt.includes('acoustic')); assert.equal(MUSIC_TYPES.length, 4);
 });
 
-test('mixPlan local (Safwat 7 Dec — a video of another tool cut on our own server): the clips by their files in scene order, no Magnific creation needed; a voice-over or music still says a Magnific mix is wanted', () => {
+test('mixPlan local (Safwat 7 Dec — a video of another tool cut on our own server): the clips by their files in scene order, no Magnific creation needed; the music and the voice-over by their files when kept here (14 Dec)', () => {
   const C2 = C + '/vid-V1-s';
   const J = [{ kind: 'clip', scene: 0, status: 'done', path: C2 + '1-a.mp4', creation_ref: null }, { kind: 'clip', scene: 1, status: 'done', path: C2 + '2-b.mp4', creation_ref: null }];
-  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true, local: true }), { clips: [C2 + '1-a.mp4', C2 + '2-b.mp4'], voice: null, music: null, steps: ['concat'] });
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true, local: true }), { clips: [C2 + '1-a.mp4', C2 + '2-b.mp4'], voice: null, music: null, steps: ['concat'], mute: true });
   assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true }), { error: 'clips' }, 'the Magnific plan wants their creations');
   assert.deepEqual(mixPlan([J[0], { ...J[1], path: null }], [{}, {}], 'separate', { local: true }), { error: 'clips' }, 'a clip not kept here');
-  const M = [...J, { kind: 'music', status: 'done', creation_ref: 'mu-1', path: null }];
-  assert.deepEqual(mixPlan(M, [{}, {}], 'separate', { native: true, local: true }).steps, ['concat', 'music'], 'music over it = mixed on Magnific');
+  // a music made on Magnific and kept here: its file (laid on our server); one never kept here: its creation (mixed on Magnific)
+  const M = [...J, { kind: 'music', status: 'done', creation_ref: 'mu-1', path: C + '/vid-V1-mu-x.mp3' }];
+  assert.deepEqual(mixPlan(M, [{}, {}], 'separate', { native: true, local: true }), { clips: [C2 + '1-a.mp4', C2 + '2-b.mp4'], voice: null, music: C + '/vid-V1-mu-x.mp3', steps: ['concat', 'music'], mute: true });
+  assert.equal(mixPlan([...J, { kind: 'music', status: 'done', creation_ref: 'mu-1', path: null }], [{}, {}], 'separate', { local: true }).music, 'mu-1');
+  // an upload kept here only (no Magnific creation): its file
+  const U = [...J, { kind: 'upload', status: 'done', creation_ref: null, path: C + '/vid-V1-up12-y.m4a', data: { role: 'music' } }];
+  assert.equal(mixPlan(U, [{}, {}], 'separate', { local: true }).music, C + '/vid-V1-up12-y.m4a');
+});
+
+test('Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): a video of several clips is muted — one music under it all; a one-take video keeps its own sound', () => {
+  const two = [{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0' }, { kind: 'clip', scene: 1, status: 'done', creation_ref: 'c1' }];
+  const mu = { kind: 'music', status: 'done', creation_ref: 'mu' }; const vo = { kind: 'upload', status: 'done', creation_ref: 'vo', data: { role: 'voice' } };
+  // several clips, the music only: the music alone at its own level over the muted cut
+  const A = mixPlan([...two, mu], [{}, {}], 'separate', { native: true });
+  assert.deepEqual(A, { clips: ['c0', 'c1'], voice: null, music: 'mu', steps: ['concat', 'music'], mute: true });
+  assert.deepEqual(nextMix(['concat', 'music'], 0, A), { step: 1, audio: 'mu', audioVolume: 100, videoVolume: 0, role: 'music' });
+  // several clips with a voice-over: the clips at 0 under it (whatever the sound option), the music then under the voice
+  const B = mixPlan([...two, mu, vo], [{}, {}], 'separate', {});
+  assert.equal(B.silent, true); assert.equal(B.mute, true);
+  assert.equal(nextMix(['cut', 'voice', 'music'], 0, B).videoVolume, 0, 'no clip\'s own sound under the voice-over');
+  assert.deepEqual(nextMix(['cut', 'voice', 'music'], 1, B), { step: 2, audio: 'mu', audioVolume: 35, videoVolume: 100, role: 'music' }, 'the music under the voice');
+  // several clips with nothing over them: muted all the same (the cut keeps no clip's sound)
+  assert.equal(mixPlan(two, [{}, {}], 'chained', {}).mute, undefined, 'chained = one clip: not joined');
+  assert.equal(mixPlan(two, [{}, {}], 'separate', {}).mute, true);
+  // a one-take video (one clip): its own sound kept — the music under it as before
+  const one = [{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0' }, mu];
+  const O = mixPlan(one, [{}], 'separate', { native: true });
+  assert.equal('mute' in O, false); assert.deepEqual(nextMix(['cut', 'music'], 0, O), { step: 1, audio: 'mu', audioVolume: 35, videoVolume: 100, role: 'music' });
+  assert.equal('mute' in mixPlan([{ kind: 'clip', scene: null, status: 'done', creation_ref: 'all' }, mu], [{}, {}, {}], 'full'), false, '«فيديو كامل» is one take');
 });
 
 test('mixPlan: the clips in scene order (the last done one a scene), the voice and the music when they are done; chained = the whole clip; a missing clip = error', () => {
   const J = [{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0a' }, { kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0b' }, { kind: 'clip', scene: 1, status: 'done', creation_ref: 'c1' },
     { kind: 'voice', status: 'done', creation_ref: 'v1' }, { kind: 'music', status: 'failed', creation_ref: 'm0' }, { kind: 'upload', status: 'done', creation_ref: 'u1', data: { role: 'music' } }];
-  assert.deepEqual(mixPlan(J, [{}, {}], 'separate'), { clips: ['c0b', 'c1'], voice: 'v1', music: 'u1', steps: ['concat', 'voice', 'music'] });
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate'), { clips: ['c0b', 'c1'], voice: 'v1', music: 'u1', steps: ['concat', 'voice', 'music'], mute: true, silent: true });
   assert.deepEqual(mixPlan(J, [{}, {}, {}], 'separate'), { error: 'clips' });
   assert.deepEqual(mixPlan([{ kind: 'clip', scene: null, status: 'done', creation_ref: 'all' }], [{}, {}], 'chained'), { clips: ['all'], voice: null, music: null, steps: [] });
   assert.deepEqual(mixPlan([{ kind: 'clip', scene: 0, status: 'running', creation_ref: 'x' }], [{}], 'separate'), { error: 'clips' });
   // video tools decision 8 (Safwat 30 Nov): «تعليق مصري (ElevenLabs) فوق مقاطع صامتة» — the clips muted under the voice-over only
   const P = mixPlan(J, [{}, {}], 'separate', { silent: true }); assert.equal(P.silent, true);
   assert.equal(nextMix(['cut', 'voice', 'music'], 0, P).videoVolume, 0); assert.equal(nextMix(['cut', 'voice', 'music'], 1, P).videoVolume, 100, 'the music over the mixed video');
-  assert.equal(nextMix(['cut', 'voice'], 0, mixPlan(J, [{}, {}], 'separate')).videoVolume, 60, 'the model\'s own sound under the voice, as before');
+  assert.equal(nextMix(['cut', 'voice'], 0, mixPlan(J, [{}, {}], 'separate')).videoVolume, 0, 'Safwat 14 Dec: several clips — never their own sound, even under the voice');
+  const J1 = [{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0' }, { kind: 'voice', status: 'done', creation_ref: 'v1' }];
+  assert.equal(nextMix(['cut', 'voice'], 0, mixPlan(J1, [{}], 'separate')).videoVolume, 60, 'one clip: the model\'s own sound under the voice, as before');
   assert.equal('silent' in mixPlan([{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c' }], [{}], 'separate', { silent: true }), false, 'no voice-over = nothing muted');
   // «صوت الموديل نفسه»: no voice-over mixed in (a done one stays out), the music still on top
-  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true }), { clips: ['c0b', 'c1'], voice: null, music: 'u1', steps: ['concat', 'music'] });
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true }), { clips: ['c0b', 'c1'], voice: null, music: 'u1', steps: ['concat', 'music'], mute: true });
 });
 
 test('the stored names and the requests: vid-<piece>-<part>-<stamp>.<ext> inside the campaign; parseVideo per action; jobView without the link', () => {

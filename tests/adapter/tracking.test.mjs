@@ -89,6 +89,10 @@ test('task 4: the money form\'s rules and the writes\' own checks (0238)', async
   assert.deepEqual({ ...(await T.manualOpen([5], 'c1', '<b>')) }, { ok: false, reason: 'invalid', field: 'note' });
   assert.deepEqual({ ...(await T.stageSet(5, 'nope', '')) }, { ok: false, reason: 'invalid', field: 'stage' });
   assert.equal(T.STAGE_KEYS.length, 11);
+  // decision 22 (0253): «تطبيق آخر» — the typed name: 2–40 letters, no < >; with a name no company is needed
+  assert.equal(T.appOk('Bolt'), true); assert.equal(T.appOk(' x '), false); assert.equal(T.appOk('a<b'), false); assert.equal(T.appOk('x'.repeat(41)), false);
+  assert.deepEqual({ ...(await T.manualOpen([5], null, '', 'b')) }, { ok: false, reason: 'invalid', field: 'app' });
+  assert.deepEqual({ ...(await T.manualOpen([5], null, '', '')) }, { ok: false, reason: 'invalid', field: 'company' });
 });
 
 test('decision 18: what needs a hand comes first — failed or standing, then an unknown word, out, waiting, road; finished last', () => {

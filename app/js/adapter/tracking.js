@@ -120,13 +120,24 @@
     try { const { data, error } = await cl.rpc(fn, args); if (error) return Object.assign({ ok: false }, reasonOf(error)); return { ok: true, data }; } catch (e) { return { ok: false, reason: 'network' }; }
   }
   const NOTE_MAX = 300; const noteOk = (t) => !t || (String(t).length <= NOTE_MAX && !/[<>]/.test(String(t)));
-  async function manualOpen(ids, company, note) {
+  // decision 22 (0253): «تطبيق آخر» — `app` is the name the member typed: the server uses the manual company with that name or adds it
+  const appName = (t) => String(t || '').trim().replace(/\s+/g, ' ');
+  const appOk = (t) => { const v = appName(t); return v.length >= 2 && v.length <= 40 && !/[<>]/.test(v); };
+  async function manualOpen(ids, company, note, app) {
     const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
     if (!list.length || list.length > 200) return { ok: false, reason: 'invalid', field: 'orders' };
-    if (!company) return { ok: false, reason: 'invalid', field: 'company' };
+    const typed = app != null && appName(app) !== '';
+    if (typed && !appOk(app)) return { ok: false, reason: 'invalid', field: 'app' };
+    if (!typed && !company) return { ok: false, reason: 'invalid', field: 'company' };
     if (!noteOk(note)) return { ok: false, reason: 'invalid', field: 'note' };
-    const r = await call('tracking_manual_open', { p_orders: list, p_company: String(company), p_note: String(note || '').trim() || null });
-    if (r.ok) { load(); return { ok: true, opened: (r.data && r.data.opened) || [], skipped: (r.data && r.data.skipped) || [] }; }
+    const args = { p_orders: list, p_company: typed ? null : String(company), p_note: String(note || '').trim() || null };
+    if (typed) args.p_app = appName(app);
+    const r = await call('tracking_manual_open', args);
+    if (r.ok) {
+      load(); const d = r.data || {};
+      if (d.added && window.IBShipping && window.IBShipping.load) { try { window.IBShipping.load(); } catch (e) { /* the live signal reads it */ } }
+      return { ok: true, opened: d.opened || [], skipped: d.skipped || [], company: d.company || (typed ? '' : String(company)), added: !!d.added };
+    }
     return r;
   }
   async function stageSet(orderId, stage, note) {
@@ -203,6 +214,6 @@
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => rows.length,
-    cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
+    cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES };
 })();

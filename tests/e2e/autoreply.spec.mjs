@@ -121,12 +121,19 @@ test('sub-sections: added in a main section, renamed, deleted — ar_subs; an it
   const it = firstReply('customers');
   await page.evaluate(([id, s]) => window.IBAutoReply.moveItems([id], s), [it.id, sub.id]);
   await expect.poll(() => mock.ar.items.find((r) => r.id === it.id).sub_id).toBe(sub.id);
+  // the section's ⋮ menu and one of its items — opened again when the page drew itself after the last write while it was open (CI
+  // 14 Dec: «element was detached from the DOM» — the write's own redraw came after the click on ⋮)
+  const menuItem = async (name) => expect(async () => {
+    if (!(await page.getByRole('menuitem', { name }).isVisible())) await P(page).locator('[data-ar-sub="' + sub.id + '"]').getByRole('button', { name: /^إجراءات القسم/ }).click();
+    await page.getByRole('menuitem', { name }).click({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
   // rename
-  await box.getByRole('button', { name: /^إجراءات القسم/ }).click(); await page.getByRole('menuitem', { name: 'تغيير الاسم' }).click();
+  await menuItem('تغيير الاسم');
   m = page.locator('.modal').last(); await m.locator('#name').fill('عروض الموسم'); await m.getByRole('button', { name: 'احفظ' }).click();
   await expect.poll(() => mock.ar.subs[0] && mock.ar.subs[0].name).toBe('عروض الموسم');
+  await expect(P(page).locator('[data-ar-sub="' + sub.id + '"]')).toContainText('عروض الموسم'); // the page drawn with it
   // delete: the section only — its item back in its box (on delete set null)
-  await P(page).locator('[data-ar-sub="' + sub.id + '"]').getByRole('button', { name: /^إجراءات القسم/ }).click(); await page.getByRole('menuitem', { name: 'حذف القسم' }).click();
+  await menuItem('حذف القسم');
   await page.locator('.modal').last().getByRole('button', { name: 'احذف القسم' }).click();
   await expect.poll(() => mock.ar.subs.length).toBe(0);
   expect(mock.ar.items.find((r) => r.id === it.id).sub_id).toBe(null);

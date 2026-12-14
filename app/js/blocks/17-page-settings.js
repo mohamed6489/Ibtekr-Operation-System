@@ -28,7 +28,7 @@
     general: { company: 'إبتكر كلوب', legal: 'Ibtekr Club LLC', email: 'hello@ibtekr.club', site: 'https://ibtekr.club', address: 'القاهرة، مصر', phone: '0100 000 0000', tz: '(GMT+3) القاهرة', lang: 'العربية', dateFmt: '20 أكتوبر 2026', currency: 'ج.م — الجنيه المصري', numFmt: '1,234.56', week: 'السبت', compact: true, thumbs: true, rememberFilters: true, hidePhones: true },
     // ✓ F · ▣ P (عرض بدون تعديل) · ☐ N — columns follow ROLES
     perms: [
-      ['الأوردرات', [['عرض', 'FFFFFP'], ['تعديل الحالة والتأكيد', 'FFFNFN'], ['تعديل وحذف الأوردر', 'FPNNNN'], ['تصدير', 'FFNFNN']]],
+      ['الأوردرات', [['عرض', 'FFFFFP'], ['الحالة والتأكيد وسطور المنتجات', 'FFFNFN'], ['تعليق خدمة العملاء والعنوان والعربون', 'FPNNNN'], ['تصدير', 'FFNFNN']]],
       ['المبتكرين', [['عرض', 'FFPFFP'], ['إضافة وتعديل', 'FPNNFN'], ['تنشيط / إيقاف', 'FNNNNN']]],
       ['الحسابات', [['عرض', 'FPNFNN'], ['إضافة مصروف / حركة', 'FNNFNN'], ['الموافقة على التحويلات', 'FNNPNN']]],
       ['طلبات الفريق', [['عرض', 'FFFNPP'], ['إنشاء وحل الطلبات', 'FFFNNN']]],
@@ -1041,7 +1041,7 @@
     const ch = cs.api.data.channels; const isNew = !id;
     K.form({ title: isNew ? 'إضافة رقم واتساب' : 'تعديل ' + c.name, values: { name: c ? c.name : '', number: c ? c.number : '', aud: c ? (c.aud || 'customers') : 'customers', cap: String((c && c.cap) || 200) },
       fields: (f, e, set) => [K.two(K.field.text('name', 'اسم الرقم', f, e, set, { required: true, help: 'بيظهر في خدمة العملاء وفي سجل الإرسال' }), K.field.text('number', 'رقم الموبايل', f, e, set, { required: true, inputmode: 'tel', dir: 'ltr', help: 'رقم واتساب بيزنس شغال على موبايل' })),
-        K.Radios({ label: 'الرقم ده لمين؟', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي + الحملات' }, { value: 'vendors', label: 'المبتكرين', hint: 'تبليغ المبتكرين بالأوردرات والتأخير والتحويلات' }] }),
+        K.Radios({ label: 'الرقم ده لمين؟', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي + الحملات' }, { value: 'vendors', label: 'المبتكرين', hint: 'تبليغ المبتكرين بالأوردرات والتأخير والتحويلات' }] }),
         K.field.text('cap', 'الحد اليومي للرسايل', f, e, set, { inputmode: 'numeric', help: 'بيحمي الرقم من الحظر' })],
       validate: (f) => { const er = {}; if (!String(f.name || '').trim()) er.name = 'اكتب اسم للرقم'; const n = String(f.number || '').replace(/\s/g, ''); if (!/^0?1[0-9]{9}$/.test(n)) er.number = 'رقم موبايل مصري غير صحيح'; else if (waChannels().some((x) => x.id !== id && String(x.c.number).replace(/\s/g, '') === n)) er.number = 'الرقم ده مضاف قبل كده'; if (!f.aud) er.aud = 'اختار الرقم ده لمين'; return er; },
       submitLabel: isNew ? 'إضافة الرقم' : 'حفظ',
@@ -2253,7 +2253,7 @@
     const ch = p.waCh;
     K.form({ title: 'تحميل المحادثات القديمة — ' + p.name, values: { days: '30' },
       note: U.InlineNote({ kind: 'warning', children: 'واتساب بيبعت المحادثات القديمة للجهاز وقت ربطه بس — فالرقم هيتفصل وهتمسح الـ QR تاني من موبايله (الرسايل اللي تيجي في الدقيقة دي بتوصل بعد الربط). المحادثات الفردية اللي على الرقم كلها هتظهر في «خدمة العملاء» لكل اللي عنده صلاحيتها — نص بس، من غير الجروبات، والصور والفويس بتظهر كعلامة.' }),
-      fields: (f, e, set) => [K.Radios({ label: 'هتحمّل قد إيه؟', name: 'wa-hist-days', value: f.days, onChange: (v) => set('days', v), options: WA_HIST_DAYS.map(([v, label]) => ({ value: String(v), label })) })],
+      fields: (f, e, set) => [K.Radios({ label: 'هتحمّل قد إيه؟', name: 'wa-hist-days', value: f.days, onChange: (v) => set('days', v, true), options: WA_HIST_DAYS.map(([v, label]) => ({ value: String(v), label })) })],
       submitLabel: 'افصل وحمّل',
       submit: async (f) => {
         const cs = window.IBPages.all().cs;
@@ -2275,7 +2275,7 @@
     const ch = p.waCh;
     K.form({ title: 'ربط ' + p.name, values: { how: p.waKind === 'qr' ? 'qr' : 'meta' },
       note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
-      fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
+      fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v, true), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
       submitLabel: 'كمّل',
       submit: async (f) => {
         if (f.how !== 'qr') { location.assign('wa-connect.html?ch=' + encodeURIComponent(ch)); return; }
@@ -2301,7 +2301,7 @@
     const defName = 'واتساب ' + String(ch).slice(2) + ' · ' + (WA_AUD[c.aud] || WA_AUD.customers); // the default name follows the kind (0215 cs_wa_default_name)
     K.form({ title: 'تعديل ' + c.name, values: { aud: WA_AUD[c.aud] ? c.aud : 'customers', name: c.name === defName ? '' : c.name || '' },
       note: U.InlineNote({ children: 'لو غيّرت النوع، المحادثات القديمة بتتنقل معاه: للمبتكرين = المبتكر صاحب الرقم (وإلا برقمه)، وللعملاء = العميل صاحب الرقم (وإلا عميل جديد برقمه)، وللفريق = العضو صاحب الرقم (وإلا برقمه — للأدمن بس).' }),
-      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-aud', value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: WA_KINDS }),
+      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-aud', value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
         K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع» — بيظهر في خدمة العملاء' })],
       validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
       submitLabel: 'حفظ',
@@ -2315,7 +2315,7 @@
     const A = csA(); if (!A || !A.waNumberAdd) { K.toast('خدمة العملاء مش جاهزة — جرّب تاني', 'error'); return; }
     K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', name: '' },
       note: U.InlineNote({ children: 'بعد الإضافة دوس «ربط» واختار: على Meta (رسمي — رقم WhatsApp Business في حساب Meta بتاعك) ولا بالـ QR من موبايل الرقم.' }),
-      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: WA_KINDS }),
+      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
         K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع»' })],
       validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
       submitLabel: 'إضافة الرقم',

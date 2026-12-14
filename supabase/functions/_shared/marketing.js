@@ -395,7 +395,9 @@ export function marketingRequest(req, ctx) {
     ask = videoOwn(t)
       ? 'Fill these fields of this video piece: ' + keys.join(', ') + ' (idea ≤ 400, caption ≤ 1000 characters). idea: ' + VIDEO_WHAT.idea + '. caption: ' + VIDEO_WHAT.caption + '. Keep any current text that is already good.'
       : 'Fill these fields of this piece: ' + keys.join(', ') + ' (idea ≤ 400, caption ≤ 1000, title ≤ 40, sub ≤ 60, badge ≤ 14 characters'
-      + (t && t.kind === 'كاروسيل' ? '; slides: exactly ' + t.slides + ' items, one per slide in order, each a different angle of the campaign' : '') + '). Keep any current text that is already good.';
+      // Safwat 14 Dec (a real carousel's first slide came out a second cover): the piece's own idea / title / sub ARE the cover — its
+      // own image, shown first — and the slides are the images after it, so none of them is the cover again
+      + (t && t.kind === 'كاروسيل' ? '; slides: exactly ' + t.slides + ' items, one per slide in order, each a different angle of the campaign. The cover is this piece\'s own idea, title and sub — its own image, shown before the slides; the slides are the images after the cover, so no slide is the cover again or repeats its headline or idea' : '') + '). Keep any current text that is already good.';
   } else if (req.task === 'describe') {
     ask = 'Write ' + KIND_WHAT.desc + ' — in at most ' + MKT_LIM.desc + ' characters, in the field text. The image is the template.';
   } else {

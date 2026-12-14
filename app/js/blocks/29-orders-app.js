@@ -223,7 +223,7 @@ function band(o){
  +'<span class="g">المتبقي بعد العربون: '+fmt(Math.max(0,o.tot-o.dep))+' ج.م</span></div>'}
 function notes(o){
  var ed=S.edit==='n'+o.id;
- var body='<div class="cm inl"><textarea data-ne="'+o.id+'" data-orig="'+esc(o.note)+'" rows="2" placeholder="تعليق مهم عن الأوردر" aria-label="تعليق خدمة العملاء IB-'+o.id+'">'+esc(o.note)+'</textarea><button type="button" class="csv" data-ns="'+o.id+'" hidden>حفظ</button></div>';
+ var body='<div class="cm inl"><textarea data-ne="'+o.id+'" data-orig="'+esc(o.note)+'" rows="2"'+noteRo()+' placeholder="تعليق مهم عن الأوردر" aria-label="تعليق خدمة العملاء IB-'+o.id+'">'+esc(o.note)+'</textarea><button type="button" class="csv" data-ns="'+o.id+'" hidden>حفظ</button></div>';
  return'<div class="notes">'+webNote(o)
  +'<div class="note"><div class="nh"><b>تعليقات الأوردر الرئيسي (خدمة العملاء)</b></div><div class="nb">'+body+'</div></div></div>'}
 // the plan 2026-11-17-stores-single.md decision 3: single-seller mode (IBSettings.single — a factory or a brand owner) — the order's lines
@@ -240,7 +240,7 @@ function subrow(o,s,l){
  +'<div class="c c5" data-l="القيمة"><b style="font-weight:600">'+fmt(s.tot)+' ج.م</b></div>'
  +'<div class="c c6" data-l="'+LBX('make')+'">'+(s.pulled?pullNote(s)+'</div>':'<div class="dc"><div class="dcr">'+sbadge(s,sl)+'<div class="cnt"><s>يوم</s><b>'+sc.t+'</b></div></div><div class="btrk"><div class="fil" style="width:'+pct+'%;background:'+DB[sl][3]+'"></div></div></div>'
  +''+dfield('ex:'+s.n,s.exp,'تاريخ تبليغ المبتكر',1,'أضف تاريخ الإبلاغ')+'<span class="lead" data-lead="'+s.n+'">'+leadTxt(s)+'</span></div>')
- +'<div class="c c7" data-l="'+LBX('cm')+'"><div class="cm inl" data-cm="'+s.n+'"><textarea data-ce="'+s.n+'" data-orig="'+esc(s.cm)+'" rows="2" placeholder="اكتب تعليقك هنا" aria-label="'+LBX('cm')+' #'+s.sid+'">'+esc(s.cm)+'</textarea><button type="button" class="csv" data-cs="'+s.n+'" hidden>حفظ</button></div></div>'
+ +'<div class="c c7" data-l="'+LBX('cm')+'"><div class="cm inl" data-cm="'+s.n+'"><textarea data-ce="'+s.n+'" data-orig="'+esc(s.cm)+'" rows="2"'+lineRo()+' placeholder="اكتب تعليقك هنا" aria-label="'+LBX('cm')+' #'+s.sid+'">'+esc(s.cm)+'</textarea><button type="button" class="csv" data-cs="'+s.n+'" hidden>حفظ</button></div></div>'
  +'<div class="c c8" data-l=""><button class="ibtn" data-more="s:'+s.n+'" aria-haspopup="menu" aria-expanded="false" aria-label="المزيد">'+ic('more')+'</button></div></div>'}
 function subs(o,l){if(MODE!=='d')return subsM(o,l,MODE==='m');
  return consBar(o)+'<div class="so"><div class="sh"><b>'+LBX('subs')+' ('+subCnt(o)+')</b><span data-delay-start>'+startTxt()+'</span></div><div class="st"><div class="row h"><div class="c c1">'+LBX('sub')+'</div><div class="c c2">المنتج</div><div class="c c3">'+LBX('maker')+'</div><div class="c c4">حالة المنتج</div><div class="c c5">القيمة</div><div class="c c6">'+LBX('make')+'</div><div class="c c7">'+LBX('cm')+'</div><div class="c c8"></div></div>'
@@ -286,7 +286,7 @@ function custSec(o,m){
  +'<div class="inf2 adr"><small>العنوان</small><b>'+addrText(o)+'</b>'+trk(o)+'</div></div>'} // its own row under the customer data
 function notesM(o){
  var ed=S.edit==='n'+o.id;
- var body='<div class="cm inl"><textarea data-ne="'+o.id+'" data-orig="'+esc(o.note)+'" rows="2" placeholder="تعليق مهم عن الأوردر" aria-label="تعليق خدمة العملاء IB-'+o.id+'">'+esc(o.note)+'</textarea><button type="button" class="csv" data-ns="'+o.id+'" hidden>حفظ</button></div>';
+ var body='<div class="cm inl"><textarea data-ne="'+o.id+'" data-orig="'+esc(o.note)+'" rows="2"'+noteRo()+' placeholder="تعليق مهم عن الأوردر" aria-label="تعليق خدمة العملاء IB-'+o.id+'">'+esc(o.note)+'</textarea><button type="button" class="csv" data-ns="'+o.id+'" hidden>حفظ</button></div>';
  var prev=esc(o.note).replace(/\n/g,' · ')||esc(o.cf||'—');
  return'<div class="sec notesm"><div class="sttl">الملاحظات</div>'
  +'<div class="acc wacc">'+webNote(o)+'</div>'
@@ -299,7 +299,7 @@ function subcard(o,s,l,m){
  var val='<div class="fld val">'+lbl('coins','القيمة')+'<div class="vv"><b>'+fmt(s.tot)+' ج.م</b></div></div>';
  var cnt=s.pulled?pullNote(s):'<div class="scnt"><div class="dcr"><div class="cnt"><s>يوم</s><b>'+sc.t+'</b></div>'+sbadge(s,sl)+'<span class="lead" data-lead="'+s.n+'">'+leadTxt(s)+'</span></div><div class="btrk"><div class="fil" style="width:'+pct+'%;background:'+DB[sl][3]+'"></div></div></div>';
  var dtf=s.pulled?'':'<div class="fld dtf">'+lbl('cal',SG()?'تاريخ بدء التصنيع':'تاريخ تبليغ المبتكر')+dfield('ex:'+s.n,s.exp,SG()?'تاريخ بدء التصنيع':'تاريخ تبليغ المبتكر',1,SG()?'أضف تاريخ البداية':'أضف تاريخ الإبلاغ')+'</div>';
- var cm='<div class="fld"><div class="lb">'+ic('edit')+'<span>'+LBX('cm')+'</span></div><div class="cm inl" data-cm="'+s.n+'"><textarea data-ce="'+s.n+'" data-orig="'+esc(s.cm)+'" rows="2" placeholder="'+(SG()?'اكتب تعليقك هنا':'اكتب تعليقك للمبتكر هنا')+'" aria-label="'+LBX('cm')+' #'+s.sid+'">'+esc(s.cm)+'</textarea><button type="button" class="csv" data-cs="'+s.n+'" hidden>حفظ</button></div></div>';
+ var cm='<div class="fld"><div class="lb">'+ic('edit')+'<span>'+LBX('cm')+'</span></div><div class="cm inl" data-cm="'+s.n+'"><textarea data-ce="'+s.n+'" data-orig="'+esc(s.cm)+'" rows="2"'+lineRo()+' placeholder="'+(SG()?'اكتب تعليقك هنا':'اكتب تعليقك للمبتكر هنا')+'" aria-label="'+LBX('cm')+' #'+s.sid+'">'+esc(s.cm)+'</textarea><button type="button" class="csv" data-cs="'+s.n+'" hidden>حفظ</button></div></div>';
  if(m)return'<div class="scard m" data-s="'+s.n+'"><div class="shd">'+thumb+pt+moreBtn('s:'+s.n)+'</div><div class="srow">'+st+val+'</div>'+cnt+'<div class="sfld">'+dtf+cm+'</div></div>';
  return'<div class="scard t" data-s="'+s.n+'"><div class="shd">'+thumb+pt+val+st+moreBtn('s:'+s.n)+'</div>'+cnt+'<div class="sfld">'+dtf+cm+'</div></div>'}
 function subsM(o,l,m){
@@ -851,6 +851,11 @@ function iro(v){var t=String(v==null?'':v).trim();return'<div class="ro">'+(t?es
 /* 0146 (the owner 19 Nov: «ضيفلي هنا تعديل العنوان و خليه يسمع ف بوسطة و ف الويبسايت»; answers: the address + the governorate + the area
    from Bosta's own list, and an order of several makers here and on Bosta only): «تعديل العنوان» — IBOrders.setAddress (woo-sync
    order_address) writes it here, on the site (one maker only — 0079) and on the order's Bosta delivery; the popup says what each did */
+/* the permission each comment needs (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-perms-review.md decision 2): the order's «تعليق خدمة العملاء» = orders.edit ≠ N (orders_guard_update), a line's comment = orders.status = F (order_items_guard_update); without it the box is read-only and says why, instead of a «مش من صلاحياتك» after typing */
+function permOf(k){var d=window.IBDirectory;return d&&d.perm?d.perm(k):'F'}
+function roAttr(why){return' readonly aria-readonly="true" title="'+esc(why)+'" data-perm-ro'}
+function noteRo(){return permOf('orders.edit')==='N'?roAttr('محتاج صلاحية «تعليق خدمة العملاء والعنوان والعربون» في الأوردرات'):''}
+function lineRo(){return permOf('orders.status')!=='F'?roAttr('محتاج صلاحية «الحالة والتأكيد وسطور المنتجات» في الأوردرات'):''}
 function canAddr(){var ws=WS(),d=window.IBDirectory;return!!(ws&&ws.setAddress&&ws.bostaZones&&d&&d.perm&&d.perm('orders.edit')!=='N')}
 var ADDR_SITE={ok:'اتحدّث على الموقع',multi:'الموقع زي ما هو — الأوردر فيه أكتر من مبتكر',push_disabled:'الكتابة على الموقع مقفولة — الموقع زي ما هو',gone:'الأوردر مش موجود على الموقع',failed:'الموقع مااتحدّثش — جرّب تاني'};
 function addrResult(r){var a=['اتحفظ هنا',ADDR_SITE[r.site]||''];if(r.bosta==='ok')a.push('واتحدّث على بوسطة');else if(r.bosta==='no_key')a.push('بوسطة مااتحدّثتش — مفتاح بوسطة مش متحط');else if(r.bosta&&r.bosta!=='none')a.push('بوسطة رفضت التعديل'+(r.message?': '+r.message:''));return a.filter(Boolean).join(' · ')}
@@ -893,7 +898,7 @@ function detHtml(o,id,withSubs){return'<div class="sec det-sec" data-det-sec><h3
   +'<div class="g2">'+ifd('حالة الأوردر',isel('st',ST,SV(o),'حالة الأوردر'))+ifd('حالة التأكيد',isel('cf',CF,o.cf,'حالة التأكيد'))+'</div>'
   +'<div class="g2">'+ifd('تاريخ التأكيد','<div class="in dpf ec-date"><input class="dpt" data-f="cdate" data-fi="ec:'+esc(id)+'" dir="ltr" placeholder="dd/mm/yyyy" value="'+(o.cdate?numFmt(o.cdate):'')+'" aria-label="تاريخ التأكيد" aria-haspopup="dialog" autocomplete="off" inputmode="numeric"><button type="button" class="dpi" data-dp="ec:'+esc(id)+'" aria-label="فتح التقويم" tabindex="-1">'+ic('cal')+'</button></div>')+ifd('قيمة العربون (ج.م)','<input class="sel2" data-f="dep" dir="ltr" inputmode="numeric" value="'+(o.dep||0)+'">')+'</div>'
   +'<div class="g2 dsum-dup">'+ifd('إجمالي القيمة','<div class="ro">'+fmt(o.tot)+' ج.م · المتبقي بعد العربون '+fmt(Math.max(0,o.tot-o.dep))+' ج.م</div>')+ifd(LBX('subs'),'<div class="ro" data-subn>'+subTxt(o)+(withSubs?' · التفاصيل من الكارت':' · في تاب «الأوردرات الفرعية»')+'</div>')+'</div>'
-  +ifd('تعليق خدمة العملاء','<textarea class="sel2" data-f="note" rows="3">'+esc(o.note)+'</textarea>')
+  +ifd('تعليق خدمة العملاء','<textarea class="sel2" data-f="note" rows="3"'+noteRo()+'>'+esc(o.note)+'</textarea>')
   +'<div class="err" id="eerr" role="alert" hidden></div>'
   +(withSubs?'<div class="subs">'+o.subs.map(function(x){return'<div class="sr"><span>#'+esc(x.sid)+' · '+esc(x.prod)+' × '+x.qty+'</span><span>'+esc(x.vendor)+' · '+esc(x.ss?LB('sub',x.ss):'—')+' · '+fmt(x.tot)+' ج.م</span></div>'}).join('')+'</div>':'')+'</div>'}
 function orderInfoHtml(o,id,withSubs){return custHtml(o)+detHtml(o,id,withSubs)}

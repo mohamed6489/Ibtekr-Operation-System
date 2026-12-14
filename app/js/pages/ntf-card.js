@@ -81,8 +81,19 @@
     const head = L.some((p) => p.kind === 'phone' || p.kind === 'name');
     return h('span', { class: head ? 'ntf-line ph' : 'ntf-chips', 'data-ntf-line': '' }, L.map((p) => (p.kind === 'makers' ? makersEl(p) : part(p, c))));
   }
+  // a conversation's card (Safwat 14 Dec): the name with old / new and the channel, the customer's facts in a line, the last message as a quote
+  function convEl(v) {
+    const { h, Icon } = U();
+    return h('span', { class: 'ntf-cust ntf-cv', 'data-ntf-conv': String(v.id) },
+      h('span', { class: 'ntf-cv-head' }, h('span', { class: 'ntf-nm', 'data-ntf-name': '' }, h('bdi', null, v.name)),
+        h('span', { class: 'ntf-chip cv-' + v.kind.d, 'data-ntf-kind': v.kind.d }, v.kind.t), v.plat ? h('span', { class: 'ntf-chip neutral', 'data-ntf-plat': '' }, v.plat) : null),
+      v.facts.length ? h('span', { class: 'ntf-det ntf-cv-facts', 'data-ntf-facts': '' }, v.facts.map((t) => h('span', null, t))) : null,
+      v.msg ? h('span', { class: 'ntf-cv-msg', 'data-ntf-last': '' }, Icon('msg', 'sm'), h('bdi', { class: 'tx' }, v.msg),
+        h('small', null, [v.at, v.count > 1 ? v.count + ' رسايل جديدة' : null].filter(Boolean).join(' · '))) : null);
+  }
   function el(c) {
     const { h } = U();
+    if (c && c.conv) return convEl(c.conv);
     // 0178 (Safwat 29 Nov): a maker's card shows his follow-up label now (IBVendors, never the alert's meta) and its note
     const lab = c.label && c.label.name ? h('span', { class: 'ntf-line ntf-mlabel', 'data-ntf-mlabel': '' }, h('span', { class: 'tg mlabel sm' }, c.label.name), c.label.note ? h('small', { class: 'mlabel-note' }, c.label.note) : null) : null;
     return h('span', { class: 'ntf-cust', 'data-ntf-cust': '' }, (c.lines || []).map((L) => lineEl(L, c)), lab);

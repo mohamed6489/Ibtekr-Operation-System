@@ -105,6 +105,20 @@
   // message's words and the customer's facts are never kept in alerts.meta. No phone, no address: the name, old / new, a few counts.
   const PLAT_WORD = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', facebook: 'فيسبوك', tiktok: 'تيك توك' };
   const CONV_RE = /^cs\/([\w-]{1,64})$/;
+  // Safwat 14 Dec (cs-head-card decision 4 — «تنبيهات رسايل … للمبتكرين يبان اسم المبتكر و حالة اوردراته و حسابه زي نبذه عنوا»): the
+  // maker's brief, read when the bell draws from the makers' page (IBVendors — the member's rights) and the accounts page's net
+  // (IBMakerMoney — nothing without «الحسابات»): his name, account status, follow-up label, his orders by state, his net and request
+  function makerBrief(id) {
+    const V = window.IBVendors; const S = V && V.store; const row = S && S.get ? S.get(id) : null; if (!row) return null;
+    const VD = window.IbtekrVendors; const K = window.IBKit; const n0 = (x) => (K && K.n0 ? K.n0(x) : String(x));
+    const status = VD && VD.label && VD.STATUSES ? VD.label(VD.STATUSES, row.status) : String(row.status || '');
+    const st = V.statsOf ? V.statsOf(id) : null; const money = window.IBMakerMoney ? window.IBMakerMoney(id) : null;
+    const orders = st ? [st.open ? st.open + ' أوردر مفتوح' : 'مفيش أوردرات مفتوحة', st.lateOnly ? st.lateOnly + ' متأخر' : null, st.risk ? st.risk + ' قابل للتأخير' : null,
+      st.done ? st.done + ' مكتمل' : null].filter(Boolean) : [];
+    const acct = money ? ['الصافي ' + n0(money.net) + ' ج.م', money.request ? 'طلب سحب مستني ' + n0(money.request.amount) + ' ج.م' : null].filter(Boolean) : [];
+    return { id: String(row.id), name: String(row.name || 'مبتكر'), status, tone: row.status === 'active' ? 'old' : row.status === 'leave' ? 'new' : 'off',
+      label: row.label && S.labelName ? S.labelName(row.label) : null, late: !!(st && st.lateOnly), orders, acct, photo: !!row.photoPath, logo: row.logoUrl || null };
+  }
   function convCard(a) {
     const mm = CONV_RE.exec(String(a.entity || '')); const CS = window.IBCS; if (!mm || !CS || !CS.conv) return null;
     const v = CS.conv(mm[1]) || CS.conv(Number(mm[1])); if (!v || v.seg === 'team') return null;
@@ -118,8 +132,10 @@
     const ins = (v.msgs || []).filter((x) => x.t === 'in'); const last = ins[ins.length - 1] || null;
     const txt = last ? String(last.text || '').replace(/\s+/g, ' ').trim() : '';
     const many = /(\d+)\s*رسال/.exec(String(a.body || '')); const count = many ? Number(many[1]) : v.unread || 0;
-    const name = cu && CS.shownName ? CS.shownName(cu) : String(v.handle || (v.seg === 'vendors' ? 'مبتكر' : 'عميل'));
-    return { conv: { id: v.id, name, kind, plat: PLAT_WORD[v.platform] || String(v.platform || ''), facts,
+    const mk = v.seg === 'vendors' && v.who != null ? makerBrief(v.who) : null;
+    const name = mk ? mk.name : cu && CS.shownName ? CS.shownName(cu) : String(v.handle || (v.seg === 'vendors' ? 'رقم مش متسجّل' : 'عميل'));
+    const kind2 = v.seg === 'vendors' && v.who == null ? { t: 'رقم مش متسجّل', d: 'off' } : kind;
+    return { conv: { id: v.id, name, kind: kind2, plat: PLAT_WORD[v.platform] || String(v.platform || ''), facts, maker: mk,
       msg: last ? (txt.length > 110 ? txt.slice(0, 109) + '…' : txt || '(مرفق)') : '', at: last ? last.time : '', count } };
   }
   function cardOf(a) {

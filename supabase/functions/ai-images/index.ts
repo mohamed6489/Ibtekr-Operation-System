@@ -93,7 +93,7 @@ import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
-import { concatMp4 } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific)
+import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -1492,7 +1492,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
           const way: string = VT.supports('space', mdl, pick.way) ? pick.way : VT.wayOf('space', mdl, pick.way);
           const spec = VT.model('space', mdl);
           const a: Json | null = mgArgs({ spec, way, size: vp.size, quality: VT.quality('space', spec.id, vmedia.quality), piece: vp, w: vw, notes: vmedia.notes, scene: sc,
-            keys: { start: MG_PH.start, end: MG_PH.end, video: MG_PH.video, refs: [{ type: 'image', url: MG_PH.start }] }, folder: null });
+            keys: { start: MG_PH.start, end: MG_PH.end, video: MG_PH.video, refs: [{ type: 'image', url: MG_PH.start }] }, folder: null, sound: clipSound(vmedia, vp) });
           let end: string | null = null; const vrefs: string[] = [];
           // a scene sent for its clip alone (spaceTodo's keep): the frame the member has is the clip's start — up to the project like the
           // photos, no image generator (the fetch has nothing to put over it)
@@ -1750,7 +1750,15 @@ function chainRef(t: Json): string | null {
   const p: Json = t.piece; const prev = t.slideIndex === 0 ? p.img : Array.isArray(p.slides) && isObj(p.slides[t.slideIndex - 1]) ? p.slides[t.slideIndex - 1].img : null;
   return typeof prev === 'string' ? prev : null;
 }
-const PANO_NOTE = (n: number) => ` One wide seamless panorama made to be cut into ${n} equal side-by-side slides: the scene flows across the cuts with no frame, border or gap, the key subject never on a cut line, and each part still a good picture alone.`;
+// Safwat 14 Dec (the real run: the headline cut mid-word between two slides, the product split in half): the model is told where the
+// cuts fall, and the words and the product are kept whole inside the cover's slide — the leftmost part (the page cuts left to right,
+// the first part the cover) — so no word reads broken whichever way a carousel is swiped
+const PANO_NOTE = (n: number) => {
+  const pct = (x: number) => Math.round(x * 10) / 10 + '%'; const cuts = Array.from({ length: n - 1 }, (_, i) => pct((i + 1) * 100 / n)).join(', ');
+  return ` One wide seamless panorama made to be cut into ${n} equal side-by-side slides — the cuts at exactly ${cuts} of the width: the scene flows across the cuts with no frame, border or gap, and each part is still a good picture alone.`
+    + ` The first slide is the leftmost ${pct(100 / n)} of the width (the carousel's cover): every word (the headline, the subheadline, the badge) sits fully inside it with a clear margin from its cut, and the product is shown whole inside it too.`
+    + ' Nothing lies on a cut line — never a word, a letter or the product split between two slides; the other slides continue the place and the light around it, with no words.';
+};
 const CHAIN_NOTE = ' The first reference image is the previous slide of this carousel: keep its place, light, palette and product exactly and continue its story.';
 const EDIT_NOTE = ' The reference image is the image being edited: change only what is asked above and keep everything else of it exactly the same — the product, the words, the layout, the colors and the framing.';
 // an edit needs a model of the piece's tool that takes a reference: its own when it does, else the tool's first that does (null = none)
@@ -2139,7 +2147,7 @@ async function newJob(deps: Deps, who: Who, req: Json, row: Json): Promise<Json 
 // a tool that bills in credits (Magnific's API, Runway, Kling — decision 12): its credits reserved on its own monthly cap (0187), the
 // run row marked with the tool either way; a refusal names its tool and, when the tool says why in our own words (Higgsfield — phase F:
 // the key · the balance · the model · the input · blocked · its queue), that word — never the tool's own text
-const WHY = /^(auth|balance|model|input|blocked|queue|upload|price|concat|clips)$/; // price: Higgsfield gives no price for the model · concat / clips: the system's own cut (7 Dec)
+const WHY = /^(auth|balance|model|input|blocked|queue|upload|price|concat|clips|music)$/; // price: Higgsfield gives no price for the model · concat / clips: the system's own cut (7 Dec) · music: the music it lays under the video (14 Dec)
 // vo.cents: the tool's «credits» are US cents (Higgsfield — phase F: its own monthly cap in USD) — its cap said back in dollars
 type VOpts = { tool?: string; credits?: number; cap?: number | null; cents?: boolean };
 async function videoRun(deps: Deps, who: Who, label: string, work: (run: number) => Promise<Json>, usd = 0, usdCap: number | null = null, vo: VOpts = {}): Promise<Response> {
@@ -2228,6 +2236,9 @@ function fullPiece(w: Json, p: Json): { p: Json } | { error: Response } | null {
 // the way's rule, no words on the screen, the camera, the notes), never the scene's on-screen words for the model to write (it wrote
 // the Arabic wrong); the piece's music the model's own on a one-take video (its only sound there — no mix: musicStyle)
 const oneTake = (p: Json) => p.method === 'full' || (Array.isArray(p.scenes) && p.scenes.length === 1);
+// Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات»): a clip of a joined video (several clips) is asked with no sound —
+// its music would stop at its cut; the piece's one music track goes under the whole video (the assembly mutes what a model sends anyway)
+const clipSound = (media: Json, p: Json) => media.voice !== 'upload' && oneTake(p);
 const clipWords = (sc: Json, p: Json, w: Json, media: Json, way: string, audio: boolean, max: number) =>
   toolPrompt(sc, p, w, { way, audio, notes: media.notes, music: audio && oneTake(p) ? musicStyle(p.music) : null }, max);
 // Magnific's one call with every scene (its multi-shot — the piece's «طريقة التوليد»): only when every scene is made by the account's
@@ -2278,7 +2289,7 @@ async function mgScene(deps: Deps, cid: string, p: Json, w: Json, k: number, pic
     if (need.refs && !(keys.refs as Json[]).length) throw new BridgeError('mcp_error', null, 'references upload');
     if (src) { const b = await hfVideoBytes(deps, src); if (!b) return { error: json(400, { error: 'bad_request', field: 'source' }) }; keys.video = await bridgeUploadBytes(deps, token, b, 'video/mp4', 'scene-' + (k + 1) + '-ref.mp4'); }
   }
-  const args = mgArgs({ spec, way, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), scene: sc, piece: p, w, notes: media.notes, keys, folder: token ? projectRef(deps.env) : null });
+  const args = mgArgs({ spec, way, size: p.size, quality: VT.quality('magnific', spec.id, media.quality), scene: sc, piece: p, w, notes: media.notes, keys, folder: token ? projectRef(deps.env) : null, sound: clipSound(media, p) });
   if (!args) return { error: json(400, { error: 'bad_request', field: 'way', way }) };
   return { args, start: keys.start as string | null };
 }
@@ -2346,7 +2357,7 @@ async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m
     if (wantVid) { const b = await hfVideoBytes(deps, src as string); if (!b) return { error: json(400, { error: 'bad_request', field: 'source' }) }; video = await deps.higgsfield!.upload(b); }
   }
   if (need.refs && !refs.length) return { error: json(400, { error: 'bad_request', field: 'refs' }) };
-  const audio = media.voice !== 'upload' && !!m.audio; // the model's own sound only when the campaign wants it (decision 8)
+  const audio = clipSound(media, p) && !!m.audio; // the model's own sound only when the campaign wants it (decision 8), and a one-take video
   const prompt = clipWords(sc, p, w, media, way, audio, 2500); // the model's own limit (higgsfieldInput — pmax)
   const body = higgsfieldInput(m, { prompt, image, end: endUrl, refs, video, way, seconds: Number(sc.d) || 5, audio,
     quality: VT.quality('higgsfield', m.id, media.quality), shape: VT.shape('higgsfield', m.id, String(p.size ?? '9:16'), !!image), preset });
@@ -2406,7 +2417,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (img && !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
     const key = img ? await download(deps.db, MKT_BUCKET, img) : null;
     if (img && !key) return json(400, { error: 'bad_request', field: 'image' });
-    const prompt = clipWords(sc, p, w, media, img ? 'image' : 'text', media.voice !== 'upload', 1500);
+    const prompt = clipWords(sc, p, w, media, img ? 'image' : 'text', clipSound(media, p), 1500);
     return await videoRun(deps, who, videoLabel(p, full ? 'الفيديو كامل' : 'المشهد ' + (req.scene + 1)), async () => {
       const op = await deps.veo!.start({ model: pick.model, prompt, image: key ? { bytes: key.bytes, mime: key.mime } : null, aspect: String(p.size ?? '9:16'), seconds });
       const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: pick.model, provider: 'veo', veo_op: op, duration: seconds, ratio: veoAspect(String(p.size ?? '9:16')) } });
@@ -2420,7 +2431,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('fal', pick.model, Number(sc.d) || 5);
     // the model's own sound only when the campaign wants it (video tools decision 8) — silent clips cost less on fal
-    const audio = media.voice !== 'upload' && VT.audio('fal', pick.model);
+    const audio = clipSound(media, p) && VT.audio('fal', pick.model);
     const usd = Number(VT.estimate('fal', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2440,7 +2451,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('runway', pick.model, Number(sc.d) || 5);
-    const audio = media.voice !== 'upload' && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it
+    const audio = clipSound(media, p) && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it (a one-take video)
     const credits = Number(VT.estimate('runway', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2461,7 +2472,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     if (!/\.(png|jpe?g)$/i.test(img)) return json(400, { error: 'bad_request', field: 'image_type' }); // an uploaded WebP frame: Kling takes JPEG / PNG only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('kling', pick.model, Number(sc.d) || 5);
-    const audio = media.voice !== 'upload' && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it
+    const audio = clipSound(media, p) && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it (a one-take video)
     const credits = Number(VT.estimate('kling', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2606,7 +2617,7 @@ async function videoQuote(deps: Deps, who: Who, args: Json) {
   const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes : []; if (!scenes.length || !scenes.every(isObj)) return json(400, { error: 'bad_request', field: 'scenes' });
   const idx: number[] = (req.scenes ?? scenes.map((_: Json, k: number) => k)).filter((k: number) => k < scenes.length);
   const chained = chainedOk(cfg, w, p);
-  const audioOf = (tool: string, model: string) => isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(tool, model);
+  const audioOf = (tool: string, model: string) => isObj(w.media) && isObj(w.media.video) && clipSound(w.media.video, p) && VT.audio(tool, model);
   // the scenes by tool, in the order they come
   const groups = new Map<string, { k: number; pick: SPick; secs: number }[]>();
   for (const k of idx) {
@@ -2710,15 +2721,27 @@ async function videoMusic(deps: Deps, who: Who, args: Json) {
     return { job: jobView(job) };
   });
 }
-// a member's own audio file (bucket marketing) onto Magnific: request_upload → PUT the bytes → finalize → a done job of kind upload
+// a member's own audio file (bucket marketing) onto Magnific: request_upload → PUT the bytes → finalize → a done job of kind upload.
+// Safwat 14 Dec: the music of a piece on a tool other than Magnific stays here — laid under the whole video on our own server at the cut
+// (muxMusic) — so it is read first (an MP3, or AAC in an M4A / MP4: what a video plays everywhere — a WAV = 400 why music)
 async function videoUpload(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'upload', args); if ('error' in got) return got.error;
-  const { req, p } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const { req, p, w } = got;
+  const { pick } = await pieceSound(deps, w, p); const here = req.role === 'music' && pick.tool !== 'magnific' && pick.tool !== 'space';
+  const bridge = deps.bridge; if (!bridge && !here) return json(503, { error: 'not_configured', configured: false });
   const { data: file, error } = await deps.db.storage.from(MKT_BUCKET).download(req.path);
   if (error || !file) return json(400, { error: 'bad_request', field: 'path' });
   const bytes = new Uint8Array(await file.arrayBuffer());
   const ext = req.path.split('.').pop()!.toLowerCase(); const mime = ext === 'mp3' ? 'audio/mpeg' : ext === 'wav' ? 'audio/wav' : ext === 'm4a' ? 'audio/mp4' : 'video/mp4';
   if (!bytes.length || bytes.length > 50_000_000) return json(400, { error: 'bad_request', field: 'path' });
+  if (here) {
+    let info: { seconds: number } | null = null; try { info = musicInfo(bytes); } catch { info = null; }
+    if (!info || !(info.seconds > 0)) return json(400, { error: 'bad_request', field: 'path', why: 'music' });
+    const job = await newJob(deps, who, req, { kind: 'upload', creation_ref: null, status: 'done', path: req.path, bytes: bytes.length, done_at: deps.now(), data: { role: 'music', here: true } });
+    if (!job) return json(500, { error: 'server_error' });
+    return json(200, { result: 'ok', job: jobView(job) });
+  }
+  if (!bridge) return json(503, { error: 'not_configured', configured: false });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   return await videoRun(deps, who, videoLabel(p, req.role === 'voice' ? 'ملف الصوت' : 'ملف الموسيقى'), async () => {
     const id = await bridgeUploadBytes(deps, token, bytes, mime, (req.role === 'voice' ? 'voice' : 'music') + '-' + req.piece + '.' + ext);
@@ -2798,20 +2821,23 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   if (openJobs(jobs).length) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
   const { pick, sound } = await pieceSound(deps, w, p); const scenes = Array.isArray(p.scenes) ? p.scenes : [];
   // Safwat 7 Dec («متسخدمش ماجنفيك»): a video made on another tool than Magnific is put together on our own server — its clips one
-  // after the other with their own sound (concatMp4, a remux) — and Magnific only when a voice-over or music is mixed over them
+  // after the other (concatMp4, a remux); 14 Dec («المزيكا تبقي واحدة ف الفيديو كامل»): with no sound of their own when they are
+  // several, and the piece's one music file laid under the whole of it there too (muxMusic) — Magnific only for a voice-over (mixed over
+  // the muted clips there), or a music made there that never came down to our bucket (a WAV kept as it was)
   const onMagnific = pick.tool === 'magnific' || pick.tool === 'space';
   if (!onMagnific) {
     const local = mixPlan(jobs, scenes, p.method, { ...sound, local: true });
     if ('error' in local) return json(409, { error: 'clips' });
-    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local, jobs);
+    const musicHere = !local.music || (videoPathOk(req.campaignId, local.music) && !/\.wav$/i.test(local.music));
+    if (!local.steps.includes('voice') && musicHere) return await localCut(deps, who, req, p, local, jobs);
   }
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
-  if (!onMagnific) { // the clips go up to Magnific now (the mix is made there) — each kept on its job for the next time
+  if (!onMagnific) { // the clips (and a music file kept here) go up to Magnific now (the mix is made there) — each kept on its job for the next time
     try {
-      for (const j of jobs.filter((x) => x.kind === 'clip' && x.status === 'done' && !x.creation_ref && typeof x.path === 'string')) {
+      for (const j of jobs.filter((x) => (x.kind === 'clip' || x.kind === 'upload') && x.status === 'done' && !x.creation_ref && typeof x.path === 'string')) {
         const f = await downloadVideo(deps.db, MKT_BUCKET, j.path); if (!f) continue;
-        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime, partOf(j) + '-' + req.piece + '.mp4');
+        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime, (j.kind === 'clip' ? partOf(j) : 'music') + '-' + req.piece + '.' + String(j.path).split('.').pop());
         await deps.db.from('mkt_video_jobs').update({ creation_ref: ref, updated_at: deps.now() }).eq('id', j.id);
       }
     } catch (e) { return bridgeFail(e); }
@@ -2838,39 +2864,48 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   });
 }
 // the cut on our own server (Safwat 7 Dec): the clips' files from bucket marketing in scene order, one after the other (concatMp4 — a
-// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it (a «فيديو كامل») = that
-// clip is the video — its file not even read
+// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to lay over it (a «فيديو كامل») = that
+// clip is the video — its file not even read. Safwat 14 Dec: several clips = their pictures only (no clip's own sound), and the piece's
+// music file (plan.music — an upload, or a music made on Magnific and kept here) laid under the whole video, looped to its length when
+// shorter and stopped with its last picture (muxMusic — a remux too); a one-take video with music = that music instead of its own sound
 async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json, jobs: Json[] = []) {
   return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {
-    const clips = plan.clips as string[]; let path: string = clips[0]; let size: number | null;
-    if (clips.length === 1) {
+    const clips = plan.clips as string[]; const music = typeof plan.music === 'string' && plan.music ? plan.music : null;
+    let path: string = clips[0]; let size: number | null;
+    if (clips.length === 1 && !music) {
       const src = jobs.find((j) => j.kind === 'clip' && j.status === 'done' && j.path === path); if (!src) throw new ProviderError('ai_error', null, 'clips');
       size = src.bytes == null ? null : Number(src.bytes);
     } else {
       const files: Uint8Array[] = [];
       for (const c of clips) { const f = await downloadVideo(deps.db, MKT_BUCKET, c); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
       let bytes: Uint8Array;
-      try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
+      try { bytes = files.length > 1 ? concatMp4(files, { sound: false }) : files[0]; } catch { throw new ProviderError('ai_error', null, 'concat'); }
+      if (music) {
+        const m = await downloadVideo(deps.db, MKT_BUCKET, music); if (!m) throw new ProviderError('ai_error', null, 'music');
+        try { bytes = muxMusic(bytes, m.bytes); } catch { throw new ProviderError('ai_error', null, 'music'); }
+      }
       if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
-      path = videoPath(req.campaignId, req.piece, 'cut', stamp(deps), 'mp4');
+      path = videoPath(req.campaignId, req.piece, music ? 'mix' : 'cut', stamp(deps), 'mp4');
       const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, bytes, { contentType: 'video/mp4', upsert: false });
       if (error) throw new Error('storage');
       size = bytes.length;
     }
-    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: size, done_at: deps.now(), data: { chain: clips.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
+    const chain = [...(clips.length > 1 ? ['concat'] : []), ...(music ? ['music'] : [])];
+    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: size, done_at: deps.now(), data: { chain, step: 0, plan, final: true, local: true } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };
   });
 }
 // a finished creation's media into bucket marketing (an allowed host, a size cap, mp4 / audio) → { path, bytes } | null (kept by its link)
-async function storeMedia(deps: Deps, url: string, path: string): Promise<{ path: string; bytes: number } | null> {
+async function storeMedia(deps: Deps, url: string, path: string, change: ((b: Uint8Array) => Uint8Array) | null = null): Promise<{ path: string; bytes: number } | null> {
   let u: URL | null = null; try { u = new URL(url); } catch { u = null; }
   if (!u || u.protocol !== 'https:' || u.username || u.password || !importHosts(deps.env).has(u.hostname.toLowerCase())) return null;
   try {
     const r = await (deps.fetch ?? fetch)(u.href, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
     if (!r.ok) return null;
     const declared = Number(r.headers.get('content-length')); if (Number.isFinite(declared) && declared > MAX_VIDEO_BYTES) return null;
-    const bytes = new Uint8Array(await r.arrayBuffer()); if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) return null;
+    let bytes: Uint8Array = new Uint8Array(await r.arrayBuffer()); if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) return null;
+    if (change) { try { bytes = change(bytes); } catch { /* kept as it came */ } }
     const ct = (r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
     const ext = path.split('.').pop()!; const mime = (MEDIA_EXT as Record<string, string>)[ct] ? ct : ext === 'mp4' ? 'video/mp4' : 'audio/mpeg';
     const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
@@ -3004,7 +3039,9 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
       let url = s.url;
       if (!url) { try { const got2 = (await bridge.callTool(token, 'creations_get', { creationIdentifier: j.creation_ref })) as Json; url = isObj(got2) ? (typeof got2.url === 'string' ? got2.url : null) : null; } catch { url = null; } }
       const ext = j.kind === 'voice' || j.kind === 'music' ? 'mp3' : 'mp4';
-      const stored = url ? await storeMedia(deps, url, videoPath(req.campaignId, req.piece, partOf(j), stamp(deps), ext)) : null;
+      // Safwat 14 Dec: Magnific's cut of a joined video with no voice-over nor music over it — its clips' own sounds — is kept muted
+      const jd: Json = isObj(j.data) ? j.data : {}; const muteIt = j.kind === 'assemble' && jd.final === true && isObj(jd.plan) && jd.plan.mute === true && !jd.plan.voice && !jd.plan.music;
+      const stored = url ? await storeMedia(deps, url, videoPath(req.campaignId, req.piece, partOf(j), stamp(deps), ext), muteIt ? muteMp4 : null) : null;
       await deps.db.from('mkt_video_jobs').update({ status: 'done', url: url ?? null, path: stored?.path ?? null, bytes: stored?.bytes ?? null, done_at: deps.now(), updated_at: deps.now() }).eq('id', j.id);
       // the assembly chain goes on: the next mix over this result
       const d = isObj(j.data) ? j.data : {};

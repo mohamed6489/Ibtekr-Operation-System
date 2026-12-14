@@ -915,7 +915,7 @@ test('0143: an expense names its account and makes one linked account move; a ma
   await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.account, m.direction, m.amount]).sort()).toEqual([['أوبريشن', 'deposit', 2000], ['حساب البنك', 'withdraw', 2000]]);
   await expect(main(page).locator('tr', { hasText: 'تحويل إلى أوبريشن' })).toBeVisible();
   await expect(main(page).locator('tr', { hasText: 'تحويل من حساب البنك' })).toBeVisible();
-  // Safwat 14 Dec (0254): «إعلانات» → the platform, the account move alone (no expense — Meta's own numbers are the ads expense)
+  // Safwat 14 Dec (0255): «إعلانات» → the platform, the account move alone (no expense — Meta's own numbers are the ads expense)
   const exp0 = mock.acc.acc_expenses.length;
   await add(page, 'إضافة مبلغ', 'سحب');
   await pick(page, 'f-account', 'حساب البنك');

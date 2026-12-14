@@ -1939,12 +1939,15 @@
       if (kind === 'accountMoves') {
         fields.push(U.Select({ id: 'f-account', label: 'نوع الحساب', required: true, options: accOpts, value: f.account, error: errs.account, placeholder: 'اختار نوع الحساب', onChange: (v) => { f.account = v; f.warned = false; redraw(); } }));
         const dep = direction === 'deposit';
-        fields.push(U.Select({ id: 'f-benkind', label: dep ? 'مصدر المبلغ' : 'المستفيد', required: true, options: D.BEN_KINDS.map(([v, l]) => ({ value: v, label: v === 'account' ? (dep ? 'حساب تاني (تحويل منه)' : 'حساب تاني (تحويل ليه)') : l })), value: f.benKind, error: errs.benKind,
+        fields.push(U.Select({ id: 'f-benkind', label: dep ? 'مصدر المبلغ' : 'المستفيد', required: true, options: D.BEN_KINDS.map(([v, l]) => ({ value: v, label: v === 'account' ? (dep ? 'حساب تاني (تحويل منه)' : 'حساب تاني (تحويل ليه)') : l })).concat(dep && !existing && window.IBOrders && window.IBOrders.setDeposit ? [{ value: 'customer', label: 'عربون عميل' }] : []), value: f.benKind, error: errs.benKind,
           placeholder: dep ? 'الفلوس جاية منين؟' : 'الفلوس رايحة لمين؟', onChange: (v) => { f.benKind = v; f.benName = ''; f.toAccount = ''; redraw(); } }));
         if (f.benKind === 'vendor') fields.push(U.Select({ id: 'f-benname', label: 'المبتكر', required: true, options: vendorOpts, value: f.benName, error: errs.benName || errs.vendor, placeholder: 'اختار المبتكر', onChange: (v) => { f.benName = v; f.vendor = v; redraw(); } }));
         if (f.benKind === 'member') fields.push(U.Select({ id: 'f-benname', label: 'العضو', required: true, options: teamOpts(), value: f.benName, error: errs.benName, placeholder: 'اختار من الفريق', onChange: (v) => { f.benName = v; redraw(); } }));
         if (f.benKind === 'account') fields.push(U.Select({ id: 'f-toacc', label: dep ? 'من حساب' : 'إلى حساب', required: true, options: accOpts.filter((o) => o.value !== f.account), value: f.toAccount, error: errs.toAccount, placeholder: 'اختار الحساب التاني', onChange: (v) => { f.toAccount = v; redraw(); } }));
-        // Safwat 14 Dec (0254): «إعلانات» = the money goes to (or comes back from) an ad platform — the account move alone; the
+        // Safwat 14 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 4; 0254): «عربون عميل» = the order's deposit and its deposit here, one write
+        if (f.benKind === 'customer') fields.push(U.TextInput({ id: 'f-order', label: 'رقم الأوردر', required: true, value: f.orderNo || '', error: errs.orderNo, inputmode: 'numeric', placeholder: 'مثلًا 184273', onInput: (v) => { f.orderNo = v; } }),
+          U.InlineNote({ children: 'المبلغ بيبقى عربون الأوردر ده كمان — ولو الأوردر عليه إيداع عربون قبل كده بيتعدّل هو بدل ما يتكرر.' }));
+        // Safwat 14 Dec (0255): «إعلانات» = the money goes to (or comes back from) an ad platform — the account move alone; the
         // «الإعلانات» expense stays Meta's own numbers, so no expense is made here (it would count twice)
         if (f.benKind === 'ads') fields.push(U.Select({ id: 'f-benname', label: 'المنصة', required: true, options: adPlatforms().map((n) => ({ value: n, label: n })), value: f.benName, error: errs.benName, placeholder: 'اختار المنصة', onChange: (v) => { f.benName = v; redraw(); } }));
         if (f.benKind === 'other') fields.push(U.TextInput({ id: 'f-benname', label: dep ? 'اسم المصدر' : 'اسم المستفيد', required: true, value: f.benName, error: errs.benName, maxlength: 80, placeholder: 'اكتب الاسم', onInput: (v) => { f.benName = v; } }));
@@ -1986,6 +1989,20 @@
     function redraw() { modal.setBody(...body()); modal.setFooter(...footer()); const bad = modal.el.querySelector('[aria-invalid=true]'); if (bad && Object.keys(errs).length) bad.focus(); }
     function submit() {
       errs = {};
+      if (kind === 'accountMoves' && f.benKind === 'customer') {
+        const no = String(f.orderNo || '').replace(/[^\d]/g, ''); const amt = Number(String(f.amount || '').replace(/[^\d.]/g, ''));
+        if (!D.ACCOUNTS.includes(f.account)) errs.account = 'اختار نوع الحساب من القايمة';
+        if (!no) errs.orderNo = 'اكتب رقم الأوردر';
+        if (!(amt > 0)) errs.amount = 'اكتب المبلغ';
+        if (!f.date) errs.date = 'اختار التاريخ';
+        if (Object.keys(errs).length) { redraw(); return; }
+        window.IBOrders.setDeposit(no, amt, f.account, f.date, f.note || null).then((r) => {
+          if (r && r.ok) { K.toast('اتسجّل عربون IB-' + no + ' في ' + f.account, 'success'); modal.close(); return; }
+          const why = r && r.reason === 'missing' ? 'الأوردر ده مش موجود' : r && r.reason === 'invalid' ? (r.field === 'amount' ? 'العربون أكبر من إجمالي الأوردر' : 'البيانات مش صحيحة') : r && r.reason === 'archived' ? 'الأوردر في الأرشيف' : r && r.reason === 'forbidden' ? 'محتاج صلاحية العربون في الأوردرات وإضافة حركة في الحسابات' : 'معرفناش نحفظ — جرّب تاني';
+          K.toast(why, 'error');
+        });
+        return;
+      }
       const raw = { ...f, date: f.date ? D.formatDateNumeric(f.date) : '' };
       let res;
       if (kind === 'expenses') res = D.validateExpense(Object.assign(raw, { keep: existing && existing.category }));

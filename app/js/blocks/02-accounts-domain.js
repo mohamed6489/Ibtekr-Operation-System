@@ -235,7 +235,7 @@
     return { errors, value: { direction: input.direction, amount, date, type: input.type, typeName, vendor, note } };
   }
   // 0143 (the owner 19 Nov — «دايما يبقي فيه مستفيد»): input.benKind 'vendor' | 'member' | 'account' (a transfer to / from the
-  // other account in input.toAccount) | 'ads' (an ad platform in input.benName — Safwat 14 Dec, 0254) | 'other' (a name in
+  // other account in input.toAccount) | 'ads' (an ad platform in input.benName — Safwat 14 Dec, 0255) | 'other' (a name in
   // input.benName); without input.benKind (a sheet, an old caller) none is asked
   const BEN_KINDS = Object.freeze([['vendor', 'مبتكر'], ['member', 'عضو في الفريق'], ['account', 'حساب تاني (تحويل)'], ['ads', 'إعلانات'], ['other', 'أخرى']]);
   function validateAccountMovement(input) {

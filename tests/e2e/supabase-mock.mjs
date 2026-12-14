@@ -32,7 +32,7 @@ import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — 
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
-const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the waybill's return address — shipping task 7)
+const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
 import { arState, arRoute } from './ar-mock.mjs'; // «الرد الآلي» on live (0222 / 0223): ar_items / ar_subs / ar_hidden, the readers, the settings row «ar»
 export const SUPABASE_URL = 'https://fsynculhaupcktzkfkdd.supabase.co';
 // what the developer's «تحديثات ووردبريس» check answers when a spec gives no list of its own (the demo copy shows this)
@@ -3259,7 +3259,13 @@ export async function installSupabaseMock(page, opts = {}) {
         const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
         if (!ids.length || ids.length > 50) return json(400, { error: 'bad_request', field: 'ids' });
         if (!mock.bostaKey) return json(409, { error: 'no_key' });
-        (mock.bostaCalls = mock.bostaCalls || []).push({ ids, by: u.email });
+        // the shipping plan's decision 25: return_to = a Bosta location id → its address on each delivery made (mock.bostaReturns:
+        // delivery/order → location; mock.bostaRetIgnore: order ids Bosta does not keep it on; a location without a street / an
+        // area → 409 no_return_address)
+        const retLoc = b.return_to != null ? (mock.bostaLocations || BOSTA_LOCS).find((l) => l.id === b.return_to) : null;
+        if (b.return_to != null && !retLoc) return json(400, { error: 'bad_request', field: 'return_to' });
+        if (retLoc && !(retLoc.firstLine && retLoc.firstLine.length > 5 && retLoc.districtId)) return json(409, { error: 'no_return_address' });
+        (mock.bostaCalls = mock.bostaCalls || []).push({ ids, by: u.email, returnTo: b.return_to || null });
         const results = []; const counts = { sent: 0, already: 0, failed: 0 };
         for (const id of ids) {
           const o = mock.orders.find((x) => Number(x.id) === id);
@@ -3268,7 +3274,9 @@ export async function installSupabaseMock(page, opts = {}) {
           if ((mock.bostaRefuse || []).includes(id)) { results.push({ id, result: 'error', reason: 'no_city' }); counts.failed++; continue; }
           o.bosta_tracking = String(7050000 + mock.bostaCalls.length * 100 + results.length); o.bosta_state = 'Pickup requested';
           const cod = o.payment_method === 'cod' ? Math.max(0, Number(o.total) - Number(o.deposit || 0)) : 0;
-          results.push({ id, result: 'ok', tracking: o.bosta_tracking, state: o.bosta_state, cod }); counts.sent++;
+          const ret = retLoc ? ((mock.bostaRetIgnore || []).includes(id) ? 'ignored' : 'set') : null;
+          if (ret === 'set') (mock.bostaReturns = mock.bostaReturns || {})[id] = retLoc.id;
+          results.push({ id, result: 'ok', tracking: o.bosta_tracking, state: o.bosta_state, cod, ...(ret ? { ret } : {}) }); counts.sent++;
         }
         return json(200, { action, result: 'ok', counts, results });
       }
@@ -3292,23 +3300,8 @@ export async function installSupabaseMock(page, opts = {}) {
         for (const id of ids) { const o = mock.orders.find((x) => Number(x.id) === id); if (o && o.bosta_delivery) dl.push(o.bosta_delivery); else missing.push(id); }
         for (const id of pk) { const r = (mock.bostaPickups || []).find((x) => x.id === id); if (r) (r.deliveries || []).forEach((d) => { if (d.delivery) dl.push(d.delivery); }); }
         if (!dl.length) { (mock.awbCalls = mock.awbCalls || []).push({ deliveries: dl, by: u.email }); return json(409, { error: 'no_delivery', missing }); }
-        // the shipping plan's task 7: return_to = a Bosta location id → each delivery's return address set first (mock.bostaReturns:
-        // delivery → location; mock.bostaReturnRefuse: order ids Bosta refuses) — a refusal is 409 return_refused and no PDF
-        if (b.return_to != null) {
-          const locs = mock.bostaLocations || BOSTA_LOCS;
-          if (!locs.some((l) => l.id === b.return_to)) return json(400, { error: 'bad_request', field: 'return_to' });
-          mock.bostaReturns = mock.bostaReturns || {}; const refused = []; const counts = { changed: 0, same: 0, refused: 0 };
-          for (const id of ids) {
-            const o = mock.orders.find((x) => Number(x.id) === id); if (!o || !o.bosta_delivery) continue;
-            if ((mock.bostaReturnRefuse || []).includes(id)) { refused.push({ order: id, why: 'refused', message: 'Delivery can not be updated' }); counts.refused++; continue; }
-            if (mock.bostaReturns[o.bosta_delivery] === b.return_to) counts.same++; else { mock.bostaReturns[o.bosta_delivery] = b.return_to; counts.changed++; }
-          }
-          for (const id of pk) { const r = (mock.bostaPickups || []).find((x) => x.id === id); if (r) (r.deliveries || []).forEach((d) => { if (d.delivery) { mock.bostaReturns[d.delivery] = b.return_to; counts.changed++; } }); }
-          (mock.returnCalls = mock.returnCalls || []).push({ to: b.return_to, ids, pickups: pk, by: u.email });
-          if (refused.length) return json(409, { error: 'return_refused', refused, counts, missing });
-        }
-        (mock.awbCalls = mock.awbCalls || []).push({ deliveries: dl, by: u.email, returnTo: b.return_to || null });
-        return json(200, { action, result: 'ok', pdf: 'JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PD4+CmVuZG9iagp0cmFpbGVyCjw8Pj4KJSVFT0YK', count: dl.length, missing, ...(b.return_to ? { returned: { changed: 0, same: 0, refused: 0 } } : {}) });
+        (mock.awbCalls = mock.awbCalls || []).push({ deliveries: dl, by: u.email }); // decision 25: the print never writes on Bosta
+        return json(200, { action, result: 'ok', pdf: 'JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PD4+CmVuZG9iagp0cmFpbGVyCjw8Pj4KJSVFT0YK', count: dl.length, missing });
       }
       if (action === 'bosta_zones' || action === 'order_address') { // 0146: Bosta's governorates and areas; the address here + site + Bosta
         const zones = mock.bostaZones || [{ code: 'EG-01', name: 'القاهرة', en: 'Cairo', areas: [{ id: 'dNasr', name: 'شرق - مدينة نصر' }, { id: 'dMaadi', name: 'جنوب - المعادي' }] }, { code: 'EG-21', name: 'الجيزة', en: 'Giza', areas: [{ id: 'dFaisal', name: 'فيصل' }, { id: 'dDokki', name: 'الدقي' }] }];
@@ -3345,7 +3338,7 @@ export async function installSupabaseMock(page, opts = {}) {
           if (o.bosta_tracking || o.bosta_delivery) { deliveries.push(o.bosta_delivery ? { kind: 'order', order_id: oid, delivery: o.bosta_delivery, tracking: o.bosta_tracking, cod: null, error: null, existing: true } : { kind: 'order', order_id: oid, delivery: null, tracking: o.bosta_tracking, cod: null, error: 'already' }); continue; } // already on Bosta: its own waybill prints with the rest
           n += 1; const cod = o.payment_method === 'cod' ? Math.max(0, Number(o.total) - Number(o.deposit || 0)) : 0;
           o.bosta_delivery = 'dP' + id + '-' + n; o.bosta_tracking = String(7060000 + id * 10 + n); o.bosta_cod = cod;
-          deliveries.push({ kind: 'order', order_id: oid, delivery: o.bosta_delivery, tracking: o.bosta_tracking, cod, error: null });
+          deliveries.push({ kind: 'order', order_id: oid, delivery: o.bosta_delivery, tracking: o.bosta_tracking, cod, error: null, ...(b.return_to ? { ret: 'set' } : {}) });
         }
         const ok = deliveries.filter((d) => d.delivery);
         mock.bostaPickups.push({ id, vendor_id: b.vendor_id || null, location_id: b.location, location_name: b.location, scheduled_date: b.date, slot: b.slot, receiver_name: b.receiver || null, delivery_id: ok[0] ? ok[0].delivery : null, tracking: ok[0] ? ok[0].tracking : null, pickup_id: ok.length ? 'PK' + id : null, state: ok.length ? 'sent' : 'failed', deliveries, created_at: new Date().toISOString() });

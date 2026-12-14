@@ -64,7 +64,7 @@ test('loads the open + this week\'s rows, names from the page or orders_v (name 
   const q = queries.find((x) => x.t === 'order_tracking'); assert.match(q.or, /^finished_at\.is\.null,finished_at\.gte\.\d{4}-\d{2}-\d{2}T00:00:00Z$/);
   assert.doesNotMatch(q.cols, /phone|address/);
   const n = queries.find((x) => x.t === 'orders_v'); assert.equal(n.cols, 'id, customer_name, status'); assert.deepEqual([...n.in], [7]); // the page holds 5
-  assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن' });
+  assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ', base: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن', base: 'قيد الشحن' });
   assert.equal(T.list()[1].link, ''); // only an https link
   assert.ok(events.includes('ib:tracking')); assert.deepEqual([...ons], ['orders']);
 });
@@ -133,3 +133,25 @@ test('steps: this shipment only, oldest first, repeats folded', () => {
   assert.equal(T.SOURCES.member, 'عضو من الفريق');
 });
 
+
+// decision 24 (Safwat 14 Dec): the row's ⋮ status item follows the stage, and an order in a final status leaves the tab at once
+test('decision 24: ⋮ «حوّله لمكتمل» for a delivered shipment, «ملغي» for one back / lost / cancelled, locked before delivery', () => {
+  const { T } = load();
+  assert.deepEqual({ ...T.nextStatus('delivered') }, { to: 'مكتمل', label: 'حوّله لمكتمل' });
+  for (const s of ['returning', 'returned', 'lost', 'cancelled']) assert.equal(T.nextStatus(s).to, 'ملغي', s);
+  for (const s of ['label', 'waiting', 'picked', 'transit', 'out', 'failed', null]) {
+    const n = T.nextStatus(s); assert.equal(n.locked, true, String(s)); assert.equal(n.to, 'مكتمل'); assert.match(n.hint, /ماتسلّمتش/);
+  }
+});
+
+test('decision 24: a shipment whose order is مكتمل / ملغي / استرجاع / فشل (its base status) leaves the list and the count', async () => {
+  const rows = ['1', '2', '3', '4', '5', '6'].map((id) => ({ order_id: Number(id), company: 'bosta', stage: 'delivered', started_at: '2026-12-06T10:00:00Z' }));
+  const orders = { 1: { name: 'أ', st: 'مكتمل' }, 2: { name: 'ب', st: 'جاري التنفيذ' }, 3: { name: 'ج', st: 'ملغي', stc: 'ملغي من العميل' },
+    4: { name: 'د', st: 'قيد الشحن' } };
+  const { T } = load({ rows, orders, names: [{ id: 5, customer_name: 'هـ', status: 'استرجاع' }, { id: 6, customer_name: 'و', status: 'فشل' }] });
+  await T.load();
+  assert.deepEqual(T.list().map((r) => r.order_id), ['2', '4']);
+  assert.equal(T.count(), 2);
+  assert.equal(T.closed('3'), true); // a custom status counts as its base
+  assert.ok(T.of('1')); // the order's own popup still finds its shipment
+});

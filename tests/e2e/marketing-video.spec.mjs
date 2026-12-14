@@ -1315,6 +1315,45 @@ test('Safwat 12 Dec: a Space video — no «ولّد» on its frames, the build 
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').length).toBe(0); // the image API never asked
 });
 
+// the S2 run (Safwat 14 Dec — the type × tool test on the live site): every piece on the Space and a post's text still empty — «ولّد الكل»
+// writes the texts only (the Space makes the images). It said «· 0 كريديت», its popup «هتأكد الكريدت» and a confirm of 0 credits came;
+// now no price word, no confirm, and the toast says the images come from the Space. A test campaign with priced images says it spends nothing
+function spaceTextsCampaign() {
+  const o = spaceCampaign('chain'); const st = o.mktCampaigns[0].state;
+  st.w.media.post = { ...st.w.media.post, count: 1, tool: 'space' };
+  st.pieces.push({ id: 'P1', kind: 'بوست', n: 1, size: '1080x1350', model: 'seedream-5-pro', idea: '', caption: '', title: '', sub: '', badge: '', ref: [], use: [], gen: 0, approved: false, img: null });
+  return o;
+}
+test('the S2 run (Safwat 14 Dec): every piece on the Space — «ولّد الكل» writes the texts only, with no credit words and no price popup', async ({ page }) => {
+  await start(page, spaceTextsCampaign()); mock.magnific.linked = true;
+  const P1 = () => mock.mkt.campaigns.find((c) => c.id === H1C).state.pieces.find((x) => x.id === 'P1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const gen = pg(page).locator('[data-cw-genall]');
+  await expect(gen).toHaveText('ولّد الكل بالـ AI'); // no «· 0 كريديت»
+  await gen.click();
+  const ask = page.locator('.modal[role=dialog]').last();
+  await expect(ask).toContainText('الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي.');
+  await expect(ask).not.toContainText('كريدت'); await expect(ask).not.toContainText('التكلفة');
+  await ask.locator('[data-ai-go]').click();
+  await expect(toast(page)).toContainText('اتكتب الكلام الفاضي في القطع — الصور بتيجي من الـ Space');
+  await expect(page.locator('.modal[role=dialog]')).toHaveCount(0); // no confirm of 0 credits
+  await expect.poll(() => P1().idea || '').not.toBe('');
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign').length).toBe(0); // no image asked of the image API
+});
+test('the S2 run (Safwat 14 Dec): a test campaign — «ولّد الكل»\'s popup says the images spend nothing (not «هتأكد الكريدت»)', async ({ page }) => {
+  const o = spaceTextsCampaign(); const st = o.mktCampaigns[0].state; st.test = true; st.w.media.post.tool = 'magnific';
+  await start(page, { ...o, mktTestMode: true }); mock.magnific.linked = true;
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const gen = pg(page).locator('[data-cw-genall]');
+  await expect(gen).toContainText('اختبار');
+  await gen.click();
+  const ask = page.locator('.modal[role=dialog]').last();
+  await expect(ask).toContainText('وبعدها الصور (اختبار — من غير صرف).');
+  await expect(ask).not.toContainText('كريدت');
+});
+
 test('Safwat 12 Dec: «فيديو كامل» on the Space — after the storyboard\'s approval «ابعت تاني» sends its clip alone; the frames reviewed stay', async ({ page }) => {
   const o = spaceCampaign('full'); const F = (n) => H1C + '/' + n; const st = o.mktCampaigns[0].state; const p = st.pieces[0];
   p.scenes.forEach((s, k) => { s.img = F('gen-V1-s' + (k + 1) + '-a.png'); }); p.board = { ok: true };

@@ -14,7 +14,7 @@
 ## الأسرار (في ريبو النسخ › Settings › Secrets and variables › Actions)
 | الاسم | إيه هو |
 | --- | --- |
-| `SUPABASE_DB_URL` | لينك الـ **Session pooler** (Supabase › Connect › Session pooler) بالباسورد — نفس اللي في أسرار المشروع ده (`tools/deploy.md` §2.1). |
+| `SUPABASE_DB_URL` | لينك الـ **Session pooler** (Supabase › Connect › Session pooler — بورت 5432) بالباسورد — نفس اللي في أسرار المشروع ده (`tools/deploy.md` §2.1). لينك الـ Transaction pooler (بورت 6543) السكريبت بيرفضه قبل ما يلمس قاعدة البيانات، واللينك المباشر (Direct) مابيوصلش من GitHub (IPv6 بس). |
 | `BACKUP_PASSPHRASE` | كلمة سر طويلة (16 حرف على الأقل) صاحب المشروع بيختارها. **لازم تتحفظ برّه GitHub كمان** — من غيرها مفيش نسخة بتتفتح. |
 
 ## جوه الملف (`ibtekr-db-<النوع>-<اليوم>.tar.gz.gpg`)

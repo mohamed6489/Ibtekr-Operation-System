@@ -136,7 +136,7 @@ const PASS = 'correct horse battery staple 42';
 const URL_ = 'postgresql://postgres.ref:S3cretPw@pooler.example.com:5432/postgres';
 const copy = (t, n) => ['COPY "' + t.split('.')[0] + '"."' + t.split('.')[1] + '" ("id") FROM stdin;', ...Array.from({ length: n }, (_, i) => String(i + 1)), '\\.'].join('\n');
 
-function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS } = {}) {
+function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url = URL_ } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ib-backup-')); const bin = join(dir, 'bin'); const log = join(dir, 'log'); mkdirSync(bin); mkdirSync(log);
   writeFileSync(join(dir, 'data.sql'), 'SET session_replication_role = replica;\n' + MUST.map((t) => copy(t, rows)).join('\n') + '\nRESET ALL;\n');
   writeFileSync(join(dir, 'counts.json'), JSON.stringify(Object.fromEntries(MUST.map((t) => [t, live]))) + '\n');
@@ -161,7 +161,7 @@ function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS } = 
     'if [ "$1 $2" = "release create" ]; then cp "$4" "$STUB/log/asset.gpg"; exit 0; fi',
     'if [ "$1 $2" = "release list" ]; then cat "$STUB/tags"; exit 0; fi',
     'exit 0', ''].join('\n'));
-  const env = { PATH: bin + ':' + process.env.PATH, HOME: dir, TMPDIR: tmpdir(), STUB: dir, DATABASE_URL: URL_, BACKUP_PASSPHRASE: pass, BACKUP_REPO: 'owner/backups', GH_TOKEN: 'ghs_token_value', BACKUP_KIND: kind };
+  const env = { PATH: bin + ':' + process.env.PATH, HOME: dir, TMPDIR: tmpdir(), STUB: dir, DATABASE_URL: url, BACKUP_PASSPHRASE: pass, BACKUP_REPO: 'owner/backups', GH_TOKEN: 'ghs_token_value', BACKUP_KIND: kind };
   const r = spawnSync('bash', [join(ROOT, 'tools/backup/backup.sh')], { env, encoding: 'utf8', cwd: ROOT });
   const read = (f) => (existsSync(join(log, f)) ? readFileSync(join(log, f), 'utf8') : '');
   return { r, dir, gh: read('gh'), beat: read('beat'), exclude: read('exclude'), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
@@ -207,4 +207,29 @@ test('a run: a dump that lost rows is never uploaded, and the beat says where it
 test('a run: a short passphrase is refused before anything is read', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
   const x = run({ pass: 'short' });
   try { assert.equal(x.r.status, 2); assert.equal(x.gh, ''); assert.match(x.out, /shorter than 16/); } finally { x.done(); }
+});
+
+// Supabase's «Connect» shows three strings side by side: only a session can be dumped
+test('a run: a transaction-mode pooler\'s connection string is refused before anything is read; the direct one is said, then tried', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+  const refused = [
+    'postgresql://postgres.ref:S3cretPw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres', // the shared pooler, transaction mode
+    'postgres://postgres:S3cretPw@db.abcdefghijklmnopqrst.supabase.co:6543/postgres?sslmode=require', // the dedicated pooler
+    'postgresql://postgres.ref:S3@cret/Pw@aws-1-eu-central-1.pooler.supabase.com:6543/postgres', // a password with @ and / hides nothing
+  ];
+  for (const url of refused) {
+    const x = run({ url });
+    try {
+      assert.equal(x.r.status, 2, url.replace(/:[^:]*@/, ':…@'));
+      assert.match(x.out, /port 6543\b[\s\S]*Session pooler/);
+      assert.equal(x.exclude + x.gh + x.beat, '', 'no dump, no upload, no beat — the database was never touched');
+      assert.ok(!x.out.includes('S3') && !x.out.includes('supabase.co'), 'the message carries nothing of the string');
+    } finally { x.done(); }
+  }
+  // the Session pooler's string (the one asked for) passes without a word; the direct one is tried, with the hint said first
+  const session = run({ url: 'postgresql://postgres.ref:S3cretPw@aws-0-eu-central-1.pooler.supabase.com:5432/postgres' });
+  try { assert.equal(session.r.status, 0, session.out); assert.ok(!/note:|port 6543/.test(session.out)); } finally { session.done(); }
+  for (const url of ['postgresql://postgres:S3cretPw@db.abcdefghijklmnopqrst.supabase.co:5432/postgres', 'postgresql://postgres:S3cretPw@db.abcdefghijklmnopqrst.supabase.co/postgres']) {
+    const x = run({ url });
+    try { assert.equal(x.r.status, 0, x.out); assert.match(x.out, /note: DATABASE_URL is the direct connection/); assert.ok(!x.out.includes('S3cretPw')); } finally { x.done(); }
+  }
 });

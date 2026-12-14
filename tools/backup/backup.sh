@@ -24,6 +24,15 @@ say() { echo "backup: $*"; }
 case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) say "DATABASE_URL is not a postgres:// connection string"; exit 2 ;; esac
 [ "${#BACKUP_PASSPHRASE}" -ge 16 ] || { say "BACKUP_PASSPHRASE is shorter than 16 characters"; exit 2; }
 [[ "$BACKUP_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { say "BACKUP_REPO is not owner/name"; exit 2; }
+# Supabase shows three connection strings side by side. pg_dump prepares its session (an empty search_path, the timeouts off)
+# before the transaction it dumps in, and a pooler in transaction mode (port 6543 — the shared one's or the dedicated one's) keeps
+# no session: such a dump could come out with every row in place — the check below would pass it — and names a restore cannot
+# resolve. Refused, not tried. The direct connection is IPv6 only on this plan: tried, with a line that says so first.
+at="${DATABASE_URL##*@}"; at="${at%%/*}"; at="${at%%\?*}"
+case "$at" in
+  *.supabase.com:6543|*.supabase.co:6543) say "DATABASE_URL is a transaction-mode pooler's (port 6543) — a dump needs the Session pooler's (port 5432)"; exit 2 ;;
+  db.*.supabase.co|db.*.supabase.co:5432) say "note: DATABASE_URL is the direct connection (IPv6 only without the IPv4 add-on) — if «dump» cannot connect, use the Session pooler's" ;;
+esac
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 plan() { node "$here/plan.mjs" "$@"; }

@@ -18,7 +18,8 @@
   const WHY = { missing: 'مش موجود', status: 'مكتمل أو ملغي أو مرتجع', archived: 'في الأرشيف', open: 'عليه شحنة لسه مفتوحة' };
   const FAIL = { forbidden: 'مش مسموح لك', archived: 'الأوردر في الأرشيف — للعرض بس', missing: 'الشحنة مش موجودة', recorded: 'فلوس الشحنة دي اتسجّلت قبل كده',
     not_ready: 'الخاصية دي لسه بتتجهز على السيرفر', network: 'النت فاصل — جرّب تاني', offline: 'مش متصل', error: 'حصل خطأ — جرّب تاني' };
-  const FIELD = { company: 'اختار شركة شغّالة بالإيد', note: 'الملاحظة 300 حرف بالكتير من غير < >', orders: 'اختار من 1 لـ 200 أوردر', stage: 'المرحلة مش صحيحة',
+  const OTHER = '__app';
+  const FIELD = { company: 'اختار شركة شغّالة بالإيد', app: 'الاسم ده لشركة موقوفة أو لبوسطة — شغّلها من «شركات الشحن» أو اكتب اسم تاني', note: 'الملاحظة 300 حرف بالكتير من غير < >', orders: 'اختار من 1 لـ 200 أوردر', stage: 'المرحلة مش صحيحة',
     carrier: 'مرحلة بوسطة بتيجي من بوسطة', bearer: 'مين اتحمّل الشحن؟', cost: 'تكلفة الشحن مش صحيحة', collected: 'المبلغ المحصّل مش صحيح', account: 'الحساب مش صحيح', recorded: 'اتسجّلت قبل كده' };
   const failMsg = (r) => (r.reason === 'invalid' ? FIELD[r.field] || 'البيانات ناقصة' : FAIL[r.reason] || FAIL.error);
   const manualCos = () => (S() ? S().list().filter((c) => c.kind === 'manual' && c.active) : []);
@@ -32,26 +33,32 @@
     const ask = !list.length; // the tab's «شحن مع…»: the numbers in the popup
     if (!canShip()) { toast('تغيير الشحن محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
     ensureShip().then(() => {
+      // decision 22 (Safwat 14 Dec — 0253): the manual companies that are on (أوبر · إن درايف · مندوب ابتكر seeded) + «تطبيق آخر»: the
+      // member types the app's name and the server uses the company with that name or adds it — so the popup is never empty
       const cos = manualCos();
-      if (!cos.length) { toast('مفيش شركة شحن يدوي شغّالة — ضيف «أوبر» أو «مندوب ابتكر» من «الإعدادات › الربط بالمنصات › شركات الشحن»', 'error'); return; }
+      const opts = cos.map((c) => ({ value: c.id, label: c.name })).concat([{ value: OTHER, label: 'تطبيق آخر (اكتب اسمه)' }]);
       K().form({ title: ask ? 'شحن مع…' : list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
-        values: { orders: '', company: cos.length === 1 ? cos[0].id : '', note: '' },
+        values: { orders: '', company: cos.length === 1 ? cos[0].id : '', app: '', note: '' },
         note: U().InlineNote({ children: 'الأوردر بيدخل تاب «التتبع» على «' + stageName('waiting') + '»، والمرحلة بتتغيّر من هناك. الموقع وحالة الأوردر مابيتغيّروش.' }),
         fields: (f, e, set) => [
           ask ? K().field.text('orders', 'أرقام الأوردرات', f, e, set, { required: true, placeholder: 'مثلًا 181668، 180686', help: 'اكتب الأرقام بمسافة أو فاصلة بينهم', attrs: { 'data-sm-orders': '', inputmode: 'numeric' } }) : null,
-          K().field.select('company', 'شركة الشحن', cos.map((c) => ({ value: c.id, label: c.name })), f, e, set, { required: true, placeholder: 'اختار الشركة', attrs: { 'data-sm-company': '' } }),
+          K().field.select('company', 'شحن مع', opts, f, e, set, { required: true, placeholder: 'اختار الشركة أو التطبيق', attrs: { 'data-sm-company': '' } }),
+          f.company === OTHER ? K().field.text('app', 'اسم التطبيق أو الشركة', f, e, set, { required: true, placeholder: 'مثلًا Bolt أو DiDi', help: 'بيتضاف لـ «شركات الشحن» ويبقى في القايمة المرة الجاية', attrs: { 'data-sm-app': '' } }) : null,
           K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { help: 'اسم المندوب أو أي حاجة — 300 حرف بالكتير' }),
         ],
-        validate: (f) => { const e = {}; if (ask) { const n = parseIds(f.orders).length; if (!n) e.orders = 'اكتب رقم أوردر واحد على الأقل'; else if (n > 200) e.orders = FIELD.orders; } if (!f.company) e.company = 'اختار الشركة'; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
+        validate: (f) => { const e = {}; if (ask) { const n = parseIds(f.orders).length; if (!n) e.orders = 'اكتب رقم أوردر واحد على الأقل'; else if (n > 200) e.orders = FIELD.orders; }
+          if (!f.company) e.company = 'اختار الشركة'; else if (f.company === OTHER && !T().appOk(f.app)) e.app = 'اكتب اسم التطبيق — من 2 لـ 40 حرف من غير < >';
+          if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
         submitLabel: 'ابدأ الشحن', cancelLabel: 'إلغاء',
         submit: (f, m) => {
           if (m._busy) return false; m._busy = true;
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
-          T().manualOpen(ask ? parseIds(f.orders) : list, f.company, f.note).then((r) => {
+          const typed = f.company === OTHER;
+          T().manualOpen(ask ? parseIds(f.orders) : list, typed ? null : f.company, f.note, typed ? f.app : null).then((r) => {
             m._busy = false;
             if (!r.ok) { if (b) b.fail(failMsg(r)); else toast(failMsg(r), 'error'); return; }
             const n = r.opened.length; const sk = r.skipped || [];
-            const msg = (n ? 'اتفتحت ' + n + ' شحنة' : 'مفيش شحنة اتفتحت') + (sk.length ? ' — ماتفتحش: ' + sk.map((x) => 'IB-' + x.id + ' (' + (WHY[x.why] || x.why) + ')').join('، ') : '');
+            const msg = (n ? 'اتفتحت ' + n + ' شحنة' : 'مفيش شحنة اتفتحت') + (r.added ? ' — «' + String(f.app).trim() + '» اتضاف لشركات الشحن' : '') + (sk.length ? ' — ماتفتحش: ' + sk.map((x) => 'IB-' + x.id + ' (' + (WHY[x.why] || x.why) + ')').join('، ') : '');
             if (b) { if (n) b.done(msg); else b.fail(msg); } else toast(msg, n ? 'success' : 'error');
             if (n) m.close();
           });

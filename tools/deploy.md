@@ -3817,8 +3817,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 
 **النسخة الاحتياطية** (ريبو خاص منفصل — المشروع ده عام)
 1. **صفوت:** ريبو جديد **خاص** باسم `ibtekr-backups` على حسابه، وتطبيق Claude ليه صلاحية عليه.
-2. **الجلسة:** تنسخ `tools/backup/repo/backup.yml` → `.github/workflows/backup.yml` و`tools/backup/repo/README.md` → `README.md` في الريبو ده.
+2. **الجلسة:** `bash tools/backup/sync.sh <مسار ريبو النسخ>` (السكريبت وقراراته ودليل الاسترجاع والـ workflow والـ README + `SOURCE.json`) وcommit هناك. **وبعد أي تعديل في `tools/backup` نفس الخطوة تاني** — الـ workflow بيشغّل نسخته هو بس، مش ريبو السيستم.
 3. **صفوت:** سرّين في الريبو ده › Settings › Secrets and variables › Actions — `SUPABASE_DB_URL` (لينك الـ Session pooler بالباسورد — §2.1) و`BACKUP_PASSPHRASE` (16 حرف أو أكتر، ونسخة منها برّه GitHub).
-4. **أول نسخة:** Actions › Backup › «Run workflow». لحد ما الفرع يتدمج في `main` الـ workflow بياخد السكريبت من فرع البناء لوحده (`FALLBACK_REF`)؛ بعد الدمج السطر ده يتشال من الملفين.
+4. **أول نسخة:** Actions › Backup › «Run workflow» (وبعدها لوحدها كل ليلة 02:17 بتوقيت القاهرة).
 5. **اتأكد:** release باسم `daily-<اليوم>` فيه ملف `.tar.gz.gpg`، و`select value from sync_state where key = 'db_backup'` فيه `ok: true` و`rows` و`raw_bytes`. الاسترجاع: `tools/backup/README.md`.
 6. **الرجوع:** وقّف الـ workflow من Actions (Disable workflow) — مفيش حاجة في السيستم بتعتمد عليه غير التنبيه.

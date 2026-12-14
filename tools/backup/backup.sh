@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The nightly backup of the system's database (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 1–6 — Safwat 14 Dec:
-# the Free plan keeps no backups at all). Run by the workflow of the private backups repository (its secrets, its releases); this
-# file and plan.mjs stay here with the system's code and its tests.
+# the Free plan keeps no backups at all). Run by the workflow of the private backups repository (its secrets, its releases) from
+# that repository's own copy of this file; the source and its tests stay here with the system's code (tools/backup/sync.sh copies).
 #
 #   dump (supabase db dump: roles · schema · data with auth and storage) → what it leaves out (extras.sql) → check the dump
 #   against the live row counts → one archive → encrypt (gpg, AES-256) → open it back and compare → a release in the private
@@ -67,7 +67,9 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qAt -f "$work/counts.sql" > "$work/coun
 plan check "$work/data.sql" "$work/counts.json" > "$work/check.json"
 
 step="pack"
-commit="$(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)"
+# which commit of the system's repository this copy of the script came from (sync.sh wrote it), else the checkout it runs in
+commit="$(jq -r '.commit // empty' "$here/SOURCE.json" 2>/dev/null || true)"
+[ -n "$commit" ] || commit="$(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)"
 cli="$(supabase --version 2>/dev/null | head -1 || echo unknown)"
 sum() { sha256sum "$1" | cut -d' ' -f1; }
 jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg kind "$kind" --arg tag "$tag" --arg day "$day" --arg commit "$commit" --arg cli "$cli" \
@@ -103,8 +105,8 @@ if old="$(gh release list --repo "$BACKUP_REPO" --limit 400 --json tagName --jq 
 else say "the old releases were not read — none removed"; fi
 
 step="beat"
-jq -n --arg kind "$kind" --arg tag "$tag" --arg sha "$sha" --argjson bytes "$bytes" --argjson raw "$raw" --argjson tables "$tables" --argjson rows "$rows" --argjson extras "$extras" \
-  '{ ok: true, kind: $kind, tag: $tag, bytes: $bytes, raw_bytes: $raw, tables: $tables, rows: $rows, extras: $extras, sha256: $sha, fail_at: null, fail_step: null }' > "$work/beat.json"
+jq -n --arg kind "$kind" --arg tag "$tag" --arg sha "$sha" --arg script "${commit:0:12}" --argjson bytes "$bytes" --argjson raw "$raw" --argjson tables "$tables" --argjson rows "$rows" --argjson extras "$extras" \
+  '{ ok: true, kind: $kind, tag: $tag, bytes: $bytes, raw_bytes: $raw, tables: $tables, rows: $rows, extras: $extras, sha256: $sha, script: $script, fail_at: null, fail_step: null }' > "$work/beat.json"
 printf '%s\n' "insert into public.sync_state (key, value, updated_at) values ('db_backup', jsonb_build_object('at', now()) || :'beat'::jsonb, now())" \
   "on conflict (key) do update set value = excluded.value, updated_at = now();" > "$work/beat.sql"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -v beat="$(cat "$work/beat.json")" -f "$work/beat.sql" >/dev/null

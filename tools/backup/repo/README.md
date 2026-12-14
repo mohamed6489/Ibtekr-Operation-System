@@ -18,6 +18,10 @@ Settings › Secrets and variables › Actions › New repository secret:
 
 ## إيه اللي جوه النسخة، وإزاي ترجع
 
-السكريبت وطريقة الاسترجاع في ريبو السيستم: `tools/backup/README.md`.
+طريقة الاسترجاع خطوة خطوة: [`tools/backup/README.md`](tools/backup/README.md) (هنا في نفس المخزن).
+
+## الملفات اللي هنا
+
+`tools/backup` (السكريبت) و`.github/workflows/backup.yml` **نسخ** — مصدرهم واختباراتهم في ريبو السيستم (`tools/backup`)، و`tools/backup/SOURCE.json` بيقول من أنهي commit. ماتتعدّلش من هنا: التعديل هناك وبعدين `bash tools/backup/sync.sh`.
 
 السيستم نفسه بيتابع النسخ: لو نسخة فشلت أو عدّى يوم ونص من غير نسخة، «المبرمج الذكي» بيكتب تنبيه في الجرس.

@@ -1,10 +1,13 @@
 // The clips of a video put one after the other on our own server — no Magnific (Safwat 7 Dec: «متسخدمش ماجنفيك»; the campaign's
 // Higgsfield video was assembled on Magnific before). A remux, not an encode: every clip's samples are copied as they are into one
 // MP4 (moov first, so it plays while it downloads), each track's sample tables joined, and each clip's own edit (the encoder's
-// start delay — B-frames, AAC priming) kept as one entry of the joined track's edit list, so every clip plays exactly as it did on
-// its own: its pictures never past its last one, its sound stopping with its pictures on one of its own frames (silent AAC frames
-// after it where it is shorter) — no clip's sound drifts ahead of its pictures. Clips of one model at one quality share their codec
-// setup; ones that differ get a sample description each (stsc).
+// start delay — B-frames, AAC priming) kept, so every clip plays exactly as it did on its own: its pictures never past its last one,
+// its sound stopping with its pictures on one of its own frames (silent AAC frames after it where it is shorter) — no clip's sound
+// drifts ahead of its pictures. Edits that play straight on (the next clip's pictures starting where the last one's stop) are written
+// as ONE entry, as any single video has it: Windows' players (Media Foundation) read an edit list of one entry a clip wrongly — past
+// the first entry they skip the next clip's first picture and paint its pictures over the clip before (Safwat 14 Dec, R3 in Windows
+// Media Player: «بص الفيديو عامل ازاي ف الجزء اللي قبل النقلة»). Clips of one model at one quality share their codec setup; one
+// that differs plays on the first clip's sample entry with its own parameter sets in front of its first picture (in-band).
 // Only the tracks every clip has (video, and sound when they all have it) are kept; anything this cannot read = an Error with a
 // short code (mp4: …), and nothing half-made comes out. Pure JS — the Edge Function (Deno) and the tests (node) use the same file.
 
@@ -232,6 +235,40 @@ function patched(b, x, at, value) {
   return out;
 }
 const runs = (vals) => { const out = []; for (const v of vals) { const last = out[out.length - 1]; if (last && last[1] === v) last[0] += 1; else out.push([1, v]); } return out; };
+// an edit list from { seg (the movie's timescale), media (the track's; −1 = an empty edit) } — version 1 only where a field needs it
+function elstBox(edits) {
+  const v1 = edits.some((e) => e.seg > MAX_U32 || e.media > 0x7fffffff); const w = v1 ? 20 : 12;
+  return full('elst', v1 ? 1 : 0, 0, table(edits.length, w, (dv, o) => edits.forEach((e, i) => {
+    const p = o + i * w;
+    if (v1) { setU64(dv, p, e.seg); if (e.media < 0) { dv.setUint32(p + 8, MAX_U32); dv.setUint32(p + 12, MAX_U32); } else setU64(dv, p + 8, e.media); dv.setInt16(p + 16, 1); dv.setInt16(p + 18, 0); }
+    else { dv.setUint32(p, e.seg); dv.setInt32(p + 4, e.media); dv.setInt16(p + 8, 1); dv.setInt16(p + 10, 0); }
+  })));
+}
+// edits that play straight on as one: an edit whose media starts where the one before stops (short of it only by its duration floored
+// to the movie's timescale — less than one tick of the movie) joins it, so clips laid one after the other are ONE edit, as a single
+// video has it — Windows' players (Media Foundation) skip the next clip's first picture past the first entry of a list and paint its
+// pictures over the clip before (Safwat 14 Dec, R3). Anything else stays as it was: an empty edit (a pause), the sound of a clip cut
+// short or with priming to skip (at least a frame missing between two edits), two edits that overlap
+function joinEdits(edits, ts, movieTs) {
+  const out = []; const tick = ts / movieTs;
+  for (const e of edits) {
+    const end = e.media >= 0 ? e.media + e.seg * tick : null; const last = out[out.length - 1];
+    if (last && last.media >= 0 && e.media >= 0) {
+      const gap = e.media - last.end;
+      if (gap > -1e-6 && gap < tick) { last.seg = Math.floor((end - last.media) / tick + 1e-9); last.end = end; continue; }
+    }
+    out.push({ seg: e.seg, media: e.media, end });
+  }
+  return out.map(({ seg, media }) => ({ seg, media }));
+}
+// where a track's first picture shows on its own media timeline (its decode time plus composition offset, the earliest of all) — a
+// clip with no edit list starts there in a cut, so its B-frame delay never shows the clip before it a second time
+function firstShown(t) {
+  if (!t.cts) return 0;
+  let d = 0; let m = Infinity;
+  for (let i = 0; i < t.deltas.length; i++) { m = Math.min(m, d + t.cts[i]); d += t.deltas[i]; }
+  return Number.isFinite(m) ? Math.max(0, m) : 0;
+}
 
 /**
  * The clips (MP4 bytes, in order) as one MP4 → Uint8Array. One clip = that clip as it came. { sound: false } = their pictures only.
@@ -257,7 +294,7 @@ export function concatMp4(files, { sound: keep = true } = {}) {
     const entries = []; const keys = []; const sizes = []; const deltas = []; const cts = []; const syncs = []; const chunks = []; const edits = [];
     // each clip's start delay on this track (its edit's media start — B-frames, AAC priming — in this track's timescale): every clip
     // is given the longest one, so one clip's last pictures never fall inside the next clip's edit (mixed B-frame / no B-frame clips)
-    const delayOf = (t) => { const e = t.edits && t.edits.find((x) => x.media >= 0); return e ? Math.round(e.media * ts / t.timescale) : t.cts ? Math.max(0, Math.min(...t.cts.map((v) => Math.round(v * ts / t.timescale)))) : 0; };
+    const delayOf = (t) => { const e = t.edits && t.edits.find((x) => x.media >= 0); return Math.round((e ? e.media : firstShown(t)) * ts / t.timescale); };
     const delays = clips.map((c) => delayOf(c.tracks.find((t) => t.handler === h))); const maxDelay = Math.max(...delays);
     const anyCts = clips.some((c) => c.tracks.find((t) => t.handler === h).cts) || delays.some((d) => d !== maxDelay);
     const anySync = clips.some((c) => c.tracks.find((t) => t.handler === h).sync);
@@ -282,10 +319,10 @@ export function concatMp4(files, { sound: keep = true } = {}) {
       }
       let media = prevOut;
       t.chunks.forEach((ch, k) => chunks.push({ clip: ci, src: ch.offset, bytes: ch.bytes, samples: ch.samples, sdi: map[ch.sdi - 1], pre: pre && k === 0 && ch.first === 0 ? pre : null }));
-      // the clip's own edit (its start delay / priming) as entries of the joined list — else the whole clip from its start; never
+      // the clip's own edit (its start delay / priming) as entries of the joined list — else the whole clip from its first picture; never
       // past the clip's own last picture / sound: an edit rounded up to the movie's milliseconds (Seedance: 5042 ms on 5041.67 ms of
       // pictures) reaches into the next clip and shows its first picture twice
-      const own = t.edits && t.edits.length ? t.edits : [{ seg: 0, media: 0 }]; const mine = [];
+      const own = t.edits && t.edits.length ? t.edits : [{ seg: 0, media: firstShown(t) }]; const mine = [];
       for (const e of own) {
         if (e.media < 0) { const seg = Math.round(e.seg * movieTs / c.movieTs); if (seg > 0) mine.push({ seg, media: -1 }); continue; } // an empty edit (a pause)
         const start = Math.round(e.media * ratio); const room = Math.floor(Math.max(0, end - start) * movieTs / ts);
@@ -320,8 +357,9 @@ export function concatMp4(files, { sound: keep = true } = {}) {
       for (const e of mine) edits.push(e.media === -1 ? e : { seg: e.seg, media: base + e.start + shift });
       base += media;
     });
-    const present = edits.reduce((x, e) => x + e.seg, 0);
-    return { h, ref, ts, entries, sizes, deltas, cts: anyCts ? cts : null, syncs: anySync ? syncs : null, chunks, edits, media: base, present };
+    // the clips' edits that play straight on as one (the pictures: the whole video one edit — Windows plays nothing else right)
+    const list = joinEdits(edits, ts, movieTs); const present = list.reduce((x, e) => x + e.seg, 0);
+    return { h, ref, ts, entries, sizes, deltas, cts: anyCts ? cts : null, syncs: anySync ? syncs : null, chunks, edits: list, media: base, present };
   });
   // the mdat: each clip's chunks of the kept tracks, in the order they sat in that clip (sound and picture stay interleaved)
   const order = [];
@@ -338,12 +376,7 @@ export function concatMp4(files, { sound: keep = true } = {}) {
     const traks = outTracks.map((T, ti) => {
       const raw = T.ref.raw;
       const tkhd = patched(b0, raw.tkhd, [20, 28], T.present);
-      const v1 = T.edits.some((e) => e.seg > MAX_U32 || e.media > 0x7fffffff);
-      const elst = full('elst', v1 ? 1 : 0, 0, table(T.edits.length, v1 ? 20 : 12, (dv, o) => T.edits.forEach((e, i) => {
-        const p = o + i * (v1 ? 20 : 12);
-        if (v1) { setU64(dv, p, e.seg); if (e.media < 0) { dv.setUint32(p + 8, MAX_U32); dv.setUint32(p + 12, MAX_U32); } else setU64(dv, p + 8, e.media); dv.setInt16(p + 16, 1); dv.setInt16(p + 18, 0); }
-        else { dv.setUint32(p, e.seg); dv.setInt32(p + 4, e.media); dv.setInt16(p + 8, 1); dv.setInt16(p + 10, 0); }
-      })));
+      const elst = elstBox(T.edits);
       const mdhd = patched(b0, raw.mdhd, [16, 24], T.media);
       const hdlr = b0.slice(raw.hdlr.start, raw.hdlr.end);
       const minfKids = boxes(b0, body(raw.minf), raw.minf.end).filter((x) => x.type !== 'stbl').map((x) => b0.slice(x.start, x.end));
@@ -478,8 +511,11 @@ function saneMusic(M) {
 function withSound(video, music) {
   const v = readClip(video); const vt = v.tracks.find((t) => t.handler === 'vide'); if (!vt) throw fail('tracks');
   const b0 = v.b; const movieTs = v.movieTs;
-  // how long the pictures show, on the movie's timeline: their edit list, else all their media
-  const present = vt.edits && vt.edits.length ? vt.edits.reduce((x, e) => x + e.seg, 0) : Math.round(vt.deltas.reduce((x, d) => x + d, 0) * movieTs / vt.timescale);
+  // the pictures' edit list with the edits that play straight on as one (a video joined before 14 Dec had one entry a clip — Windows
+  // played it wrong past the first clip); how long they show, on the movie's timeline: that list, else all their media
+  const vEdits = vt.edits && vt.edits.length ? joinEdits(vt.edits, vt.timescale, movieTs) : null;
+  const rewrite = !!vEdits && vEdits.length < vt.edits.length;
+  const present = vEdits ? vEdits.reduce((x, e) => x + e.seg, 0) : Math.round(vt.deltas.reduce((x, d) => x + d, 0) * movieTs / vt.timescale);
   if (!present) throw fail('duration');
   // the sound: the music's samples over and over until they cover the pictures (from its priming on), at most ten minutes
   let a = null;
@@ -515,7 +551,12 @@ function withSound(video, music) {
     const stblKids = boxes(b0, body(raw.stbl), raw.stbl.end).filter((x) => x.type !== 'stco' && x.type !== 'co64').map((x) => b0.slice(x.start, x.end));
     const minfKids = boxes(b0, body(raw.minf), raw.minf.end).filter((x) => x.type !== 'stbl').map((x) => b0.slice(x.start, x.end));
     const mdiaKids = boxes(b0, body(raw.mdia), raw.mdia.end).filter((x) => x.type !== 'minf').map((x) => b0.slice(x.start, x.end));
-    const trakKids = boxes(b0, body(raw.trak), raw.trak.end).filter((x) => x.type !== 'mdia').map((x) => b0.slice(x.start, x.end));
+    // the track's own boxes as they were — but for an edit list joined into one entry (written anew, the track's duration with it)
+    const trakKids = boxes(b0, body(raw.trak), raw.trak.end).filter((x) => x.type !== 'mdia').map((x) => {
+      if (rewrite && x.type === 'edts') return box('edts', elstBox(vEdits));
+      if (rewrite && x.type === 'tkhd') return patched(b0, x, [20, 28], present);
+      return b0.slice(x.start, x.end);
+    });
     const vtrak = box('trak', ...trakKids, box('mdia', ...mdiaKids, box('minf', ...minfKids, box('stbl', ...stblKids, offsetsBox(vAt.map((x) => base + x))))));
     let atrak = null;
     if (a) {

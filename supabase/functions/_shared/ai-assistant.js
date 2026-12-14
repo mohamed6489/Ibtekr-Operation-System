@@ -29,7 +29,7 @@ export const ORDER_STATUSES = ['قيد الانتظار', 'جاري التنفي
 export const CLOSED_STATUSES = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 export const CONFIRMS = ['مؤكد بعربون', 'مؤكد بدون عربون', 'غير مؤكد', 'في انتظار الرد'];
 export const DELIVERY = ['late', 'risk', 'ok'];
-export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr'];
+export const DATA_KINDS = ['summary', 'orders', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'sales', 'vendor', 'files', 'inventory', 'hr', 'balances'];
 // The owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»): a request that
 // carries `share` gives the outside model the member's message alone; a kind of the system's data is read for it only when the
 // member approved that kind for THIS request. shareKinds(list, more) → the known kinds of a list, once each (`more`: an assistant's

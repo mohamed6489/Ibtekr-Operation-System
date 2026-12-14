@@ -942,9 +942,11 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
     case 'vendor': return await vendor();
     case 'files': return await files();
     case 'orders': return await orders();
-    case 'vendors': {
+    case 'vendors': { const r = await rows(member.from('vendors').select('id, name, status, category, lead_days, joined_at').limit(1000)); return r ? vendorsData(r, dq) : FORBIDDEN; }
+    case 'balances': {
       const r = await rows(member.from('vendors').select('id, name, status, category, lead_days, joined_at').limit(1000)); if (!r) return FORBIDDEN;
-      // Safwat 15 Dec: each maker's net and pending withdrawal for whoever reads the makers' accounts (their RLS), 1000 rows a page
+      // Safwat 15 Dec: each maker's net and pending withdrawal for whoever reads the makers' accounts (their RLS), 1000 rows a page —
+      // a sensitive kind: an outside AI gets it only after the member's «وافق» (IBBrainShare.SENSITIVE)
       const paged = async (q: () => Json) => { const all: Json[] = []; for (let i = 0; i < 20_000; i += 1000) { const p = await rows(q().range(i, i + 999)); if (!p) return null; all.push(...p); if (p.length < 1000) break; } return all; };
       const [bal, mv, sets, wds] = await Promise.all([
         paged(() => member.from('dokan_balances').select('vendor_id, balance').order('vendor_id')),

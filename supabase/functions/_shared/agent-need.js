@@ -34,7 +34,7 @@ news, prices, trends, how-tos), put 1–${RESEARCH_MAX} precise web searches in 
 sources) and in text one line of what you are checking; the server searches and asks you again with <research>.
 When the answer needs the system's own data you do not have in the message — one maker's account (balance, what he is owed, his orders,
 deposits, withdrawals: kind vendor with q = the maker's name as the member wrote it), every maker's net balance and pending withdrawal
-(who is owed money, who has a balance: kind vendors, q ""), orders, makers, customers, requests, tasks, expenses,
+(who is owed money, who has a balance: kind balances, q ""), orders, makers, customers, requests, tasks, expenses,
 sales, inventory, files, the team's attendance — put up to ${NEED_DATA_MAX} reads in need.data: kind one of ${DATA_KINDS.join(' | ')}, q a name or
 words to search ("" for none), from / to YYYY-MM-DD ("" = this month). The server reads them with the member's own permissions and asks you
 again with <data_read>. Never send the member to a page for something you can read this way — answer it in the chat. Never write
@@ -51,9 +51,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function cleanNeed(json, agent) {
   const n = isObj(json) && isObj(json.need) ? json.need : {};
   const research = (Array.isArray(n.research) ? n.research : []).map((q) => line(q, 200)).filter(Boolean).slice(0, RESEARCH_MAX);
-  // a maker's account asked without a name = every maker's account (kind vendors) — never dropped (Safwat 15 Dec)
+  // a maker's account asked without a name = every maker's balance (kind balances) — never dropped (Safwat 15 Dec)
   const data = (Array.isArray(n.data) ? n.data : []).filter((d) => isObj(d) && (DATA_KINDS.includes(d.kind) || (agent === 'dev' && d.kind === 'site')))
-    .map((d) => (d.kind === 'vendor' && !line(d.q, 80) ? { ...d, kind: 'vendors' } : d))
+    .map((d) => (d.kind === 'vendor' && !line(d.q, 80) ? { ...d, kind: 'balances' } : d))
     .slice(0, NEED_DATA_MAX).map((d) => ({ kind: d.kind, q: line(d.q, 80), from: DAY.test(String(d.from)) ? String(d.from) : '', to: DAY.test(String(d.to)) ? String(d.to) : '' }));
   let ads = null;
   if (agent === 'buyer' && isObj(n.ads) && ADS_LEVELS.includes(n.ads.level)) {

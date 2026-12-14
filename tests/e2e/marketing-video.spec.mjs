@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
-import { MKT_ID, mktToolsGo } from './mkt-mock.mjs';
+import { MKT_ID, mktToolsGo, mktPollGo } from './mkt-mock.mjs';
 import MG_TOON from '../fixtures/magnific-video-models.mjs';
 import { parseToon } from '../../supabase/functions/_shared/mcp-text.js';
 import { normalize as mgNormalize } from '../../supabase/functions/_shared/magnific-models.js';
@@ -998,6 +998,61 @@ test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made o
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').at(-1).tool).toBe('higgsfield');
 });
 
+// the R3 run (Safwat 14 Dec — «جربهم الاتنين على Higgsfield»): the scene count set to 2 after 3 scenes were planned, and «ولّد الكل» made
+// the 3 old scenes' frames — scenes waiting for «وزّع المشاهد تاني» get no frame (their buttons wait, the build line says why, the review
+// stays shut) and «ولّد الكل» plans them again first; a frame Higgsfield had not finished = «هات الصورة» on its own scene, passed over by
+// «ولّد صور كل المشاهد», never asked twice
+test('Safwat 14 Dec (the R3 run): scene frames on Higgsfield — one still on its way = «هات الصورة» on its scene, the others made, nothing asked twice; a changed scene count = no frames for the old scenes, «ولّد الكل» plans them again first', async ({ page }) => {
+  const o = h1Campaign(); const st = o.mktCampaigns[0].state; const vm = st.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  st.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  // a post already made beside it («ولّد الكل» is there for two pieces or more)
+  const P = H1C + '/gen-P1-r3.png'; st.w.media.post = { count: 1, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  st.pieces.push({ id: 'P1', kind: 'بوست', n: 1, size: '1080x1350', model: 'seedream-5-pro', idea: 'المخدة', caption: 'كابشن', title: 'دفا', sub: '', badge: '', ref: [], use: [], img: P, gen: 1, approved: false });
+  o.mktObjects = { [P]: { type: 'image/png' } };
+  await start(page, o);
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H1C).state.pieces.find((x) => x.id === 'V1');
+  const frames = (from) => mock.mkt.calls.filter((c) => c.action === 'campaign').slice(from).map((c) => c.slide);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const card = pg(page).locator('[data-cw-piece="V1"]');
+  await expect(card.locator('[data-cw-scenes-all="V1"]')).toBeVisible();
+  // the first frame still on its way, the second made
+  mock.mkt.imgPendingWhen = (x) => x.piece === 'V1' && x.slide === 0;
+  const from = mock.mkt.calls.filter((c) => c.action === 'campaign').length;
+  await expect(async () => { await card.locator('[data-cw-scenes-all="V1"]').click({ timeout: 2000 }); await expect(page.locator('[data-cw-it-quote]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  await page.locator('.modal').filter({ has: page.locator('[data-cw-it-quote]') }).getByRole('button', { name: /ولّد/ }).click();
+  await expect.poll(() => V1().scenes[1].img || '').toContain('/gen-V1-s2-');
+  expect(frames(from)).toEqual([0, 1]);
+  await expect.poll(() => (V1().pend || {})['0'] || null).toBeTruthy();
+  await expect(card.locator('[data-cw-scene="V1-0"] [data-cw-fetch="V1:0"]')).toBeVisible();
+  await expect(card.locator('[data-cw-scene-gen="V1-0"]')).toHaveCount(0); // «هات الصورة» in its place — never a second one
+  await expect(card.locator('[data-cw-scenes-all="V1"]')).toHaveCount(0); // nothing left to make
+  mock.mkt.imgPendingWhen = null;
+  await card.locator('[data-cw-fetch="V1:0"]').click();
+  await expect.poll(() => V1().scenes[0].img || '').toContain('/gen-V1-s1-');
+  expect(frames(from)).toEqual([0, 1]);
+  // the count changed after the scenes were planned: no frame for the old scenes, the build line says why, the review shut
+  await card.locator('[data-num="b-V1-n+"]').click();
+  await expect(card.locator('[data-cw-replan]')).toBeVisible();
+  await expect(card.locator('[data-cw-scene-gen="V1-0"]')).toBeDisabled();
+  await expect(card.locator('[data-cw-scene-gen="V1-0"]')).toHaveAttribute('title', 'عدد المشاهد اتغيّر — «وزّع المشاهد تاني» الأول');
+  await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('عدد المشاهد اتغيّر');
+  await expect(pg(page).locator('.cp-next')).toBeDisabled();
+  // «ولّد الكل» plans the scenes again first, then the new count's frames
+  const plans = () => mock.mkt.calls.filter((c) => c.fn === 'ai-content' && c.task === 'scenes').length; const p0 = plans();
+  const from2 = mock.mkt.calls.filter((c) => c.action === 'campaign').length;
+  await pg(page).locator('[data-cw-genall]').click();
+  await page.locator('[data-ai-go]').click(); // the scenes are written on the way: the instructions first
+  await expect(page.locator('[data-cw-genall-tool="higgsfield"]')).toContainText('3 صورة');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'ولّد الكل' }).click();
+  await expect(toast(page)).toContainText('اتولدت كل القطع');
+  expect(plans()).toBe(p0 + 1);
+  expect(frames(from2)).toEqual([0, 1, 2]);
+  await expect.poll(() => V1().scenes.length === 3 && V1().scenes.every((s) => /\/gen-V1-s\d-/.test(s.img || ''))).toBe(true);
+  await expect(card.locator('[data-cw-replan]')).toHaveCount(0);
+  await expect(pg(page).locator('.cp-next')).toBeEnabled();
+});
+
 test('Safwat 7 Dec («ميظهرش ف حاجة خاصة بهيكسفيلد»): a Magnific video says nothing of Higgsfield — its frame\'s price popup is Magnific\'s account, its review says the cut is on Magnific; a Higgsfield video\'s review says the system puts it together', async ({ page }) => {
   const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'magnific'; vm.way = 'image'; vm.type = 'apart';
   o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
@@ -1159,6 +1214,34 @@ test('Safwat 12 Dec: music picked but not made is said before the cut — «ار
   await cut.click();
   await page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' }).getByRole('button', { name: 'كمّل من غير موسيقى' }).click();
   await expect.poll(assembles).toBe(1);
+});
+
+// the R3 run (Safwat 14 Dec): the music uploaded, «تجميع المشاهد» pressed a moment later said «لسه مفيش ملف اترفع» (the poll after the
+// upload was not back yet) — and the cut the system made waited for a poll that came back late, so the review kept «جمّعها». The job a
+// call made counts at once, and a cut finished in its answer is the video at once
+test('Safwat 14 Dec (the R3 run): «تجميع المشاهد» right after the music upload — no «لسه مفيش ملف اترفع»; the cut the system made is the video at once, the poll late', async ({ page }) => {
+  const o = hfClipsCampaign(); o.mktCampaigns[0].state.pieces[0].music = { src: 'upload', type: 'دافية هادية', file: '' };
+  const done = { status: 'done', campaign_id: H1C, piece: 'V1', bytes: 4096, done_at: '2026-12-14T09:00:00Z', data: { provider: 'higgsfield' } };
+  o.mktVideoJobs = [{ ...done, kind: 'clip', scene: 0, creation_ref: 'hf-clip-1', path: H1C + '/vid-V1-s1-a.mp4' }, { ...done, kind: 'clip', scene: 1, creation_ref: 'hf-clip-2', path: H1C + '/vid-V1-s2-a.mp4' }];
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const vs = pg(page).locator('[data-cw-vstep]'); await expect(vs).toHaveAttribute('data-cw-vstep', '2');
+  mock.mkt.pollHeld = true; // every poll from here waits
+  await pg(page).locator('#cw-au-music-V1').setInputFiles({ name: 'warm.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from([0xff, 0xfb, 0x90, 0x64, ...new Array(400).fill(0)]) });
+  await expect(toast(page)).toContainText('اترفع الملف');
+  const cut = pg(page).locator('[data-cw-assemble="V1"]'); await expect(cut).toHaveText(/تجميع المشاهد/);
+  await cut.click();
+  await expect(page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' })).toHaveCount(0); // the upload counts at once
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'assemble').length).toBe(1);
+  const cutJob = mock.mkt.videoJobs.find((j) => j.kind === 'assemble');
+  expect(cutJob.data.plan.music).toMatch(/\/vid-V1-up/); expect(cutJob.data.local).toBe(true);
+  await expect(vs).toHaveAttribute('data-cw-vstep', '3'); // the video at once — the poll after it still held
+  await expect(pg(page).locator('[data-cw-watch="V1"]')).toBeEnabled();
+  mktPollGo(mock.mkt);
+  await expect(vs).toHaveAttribute('data-cw-vstep', '3');
 });
 
 // Safwat 12 Dec (the flows' test on the live site): «ولّد المقاطع تاني» on a test campaign said «وده بيصرف تاني», and after it the jobs'

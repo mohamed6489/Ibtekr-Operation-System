@@ -27,11 +27,13 @@
   }
   const log = (action, value) => { try { if (window.IBActivity && window.IBActivity.log) window.IBActivity.log(action, value); } catch (e) { /* never in the way */ } };
   async function teach(phrase, meaning) {
-    const cl = c(); if (!cl) return null;
+    if (!short(phrase)) return null; const cl = c(); if (!cl) return null;
     try { const { data, error } = await cl.rpc('ai_phrase_teach', { p_phrase: String(phrase || ''), p_meaning: String(meaning || '') }); if (error) return null;
       log('assistant.phrase.teach', String(data || '')); st.at = 0; load(true); return data || null; } catch (e) { return null; }
   }
-  async function miss(phrase) { const cl = c(); if (!cl) return; try { await cl.rpc('ai_phrase_miss', { p_phrase: String(phrase || '') }); } catch (e) { /* the admin's list only */ } }
+  // only a short command is ever kept (≤5 words, no email / link / digits — the server checks the same: ai_phrase_norm)
+  const short = (t) => { const s = String(t || '').trim(); return !!s && !/[@/0-9٠-٩]|https?|www\./i.test(s) && s.split(/\s+/).length <= 5; };
+  async function miss(phrase) { if (!short(phrase)) return; const cl = c(); if (!cl) return; try { await cl.rpc('ai_phrase_miss', { p_phrase: String(phrase || '') }); } catch (e) { /* the admin's list only */ } }
   async function list() {
     const cl = c(); if (!cl) return [];
     try { const { data, error } = await cl.from('ai_phrases').select('id, aud, phrase, meaning, status, others, picks, created_at, updated_at').order('updated_at', { ascending: false }).limit(500); return error ? [] : data || []; } catch (e) { return []; }

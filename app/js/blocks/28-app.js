@@ -1355,6 +1355,9 @@
     if (r.result !== 'refused' && r.need && r.need.length && window.IBBrainShare) {
       const more = window.IBBrainShare.clean(r.need).filter((k) => !kinds.includes(k));
       ai.msgs = ai.msgs.filter((x) => x !== m); aiBusy(false);
+      // Safwat 15 Dec: the money, the team and the customers wait for the member's «وافق» (a card in the chat); the rest goes with them
+      const sp = window.IBBrainShare.split(more);
+      if (sp.ask.length && (Number(again) || 0) < 2) { ai.msgs.push({ role: 'ai', text: '', brain: brain || '', ask: window.IBBrainShare.consentAsk(sp.ask, brain), consent: { text, brain, share: kinds.concat(sp.auto), ask: sp.ask, again: (Number(again) || 0) + 1 } }); aiDraw(); return; }
       if (more.length && (Number(again) || 0) < 2) return aiChat(text, brain, kinds.concat(more), (Number(again) || 0) + 1);
       ai.turns.pop(); aiSay('ماقدرتش أجاوب على ده — جرّب تسأل بطريقة تانية.'); return;
     }
@@ -1369,6 +1372,12 @@
     m.ask = (acts.filter((a) => a.name === 'ask_choice').slice(-1)[0] || {}).input || null; // the owner 18 Nov: the manager's choices as buttons / data as a popup
     aiBusy(false); aiDraw();
     aiExecActions(acts.filter((a) => a.name !== 'open_form' && a.name !== 'plan_categories' && a.name !== 'plan_requests' && a.name !== 'offer_file' && a.name !== 'ask_choice'));
+  }
+  // Safwat 15 Dec — the member's answer on the sensitive-data card: «وافق» = the same message again with those kinds, for it only
+  function aiConsentPick(m, t) {
+    const c = m.consent; if (!c) return; m.consent = null; ai.msgs = ai.msgs.filter((x) => x !== m); const BS = window.IBBrainShare;
+    if (t === BS.YES) { aiChat(c.text, c.brain, c.share.concat(c.ask), c.again); return; }
+    ai.turns.pop(); aiSay('تمام — مابعتّش «' + BS.names(c.ask) + '». الرد محتاجها، فممكن تشوفها بنفسك من صفحتها أو تسأل بطريقة تانية.');
   }
   const AI_FORM_LABEL = { vendor_settle: 'تسوية حساب المبتكر', salary_adjust: 'مكافأة / خصم', salary_pay: 'تحويل المرتب', vendor_add: 'إضافة مبتكر', member_add: 'إضافة عضو', customer_add: 'إضافة عميل', ticket_new: 'طلب جديد', hr_leave: 'طلب إجازة', hr_advance: 'طلب سُلفة', hr_remote: 'شغل عن بُعد',
     task_add: 'إضافة مهمة', order_update: 'تحديث الأوردر', expense_add: 'المصروفات', account_move: 'الحساب الفعلي', vendor_move: 'حركة المبتكر' };
@@ -1535,7 +1544,7 @@
       if (m.pick) kids.push(m.pick.done ? h('p', { class: 'ai-done t-small' }, m.pick.done) : h('div', { class: 'ai-actions ai-pick', 'data-ai-pick': '' }, m.pick.options.map((x, i) => Button({ size: 'sm', label: x, attrs: { 'data-i18n-off': '' }, onClick: () => { m.pick.done = x; aiRun(m.pick.texts[i]); } }))));
       if (m.forms && m.forms.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.forms.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-open': a.name === 'plan_categories' ? 'category_plan' : a.name === 'plan_requests' ? 'request_plan' : (a.input && a.input.form) || '',
         onClick: (e) => { e.preventDefault(); aiOpenLink(a); } }, Icon('plus', 'sm'), a.name === 'plan_categories' ? 'راجع الأقسام (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan_requests' ? 'راجع الطلبات (' + ((a.input && a.input.items) || []).length + ') ↗' : 'افتح بوب أب «' + aiFormLabel(a) + '» ↗'))));
-      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => aiRun(t, m.brain ? { brain: m.brain } : null) }));
+      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => (m.consent ? aiConsentPick(m, t) : aiRun(t, m.brain ? { brain: m.brain } : null)) }));
       if (m.files && m.files.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.files.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-file': (a.input && a.input.source) || '',
         onClick: (e) => { e.preventDefault(); aiFile(a); } }, Icon('download', 'sm'), 'تنزيل «' + String((a.input && a.input.name) || 'الملف') + '»'))));
       if (m.report && m.report.length && !m.live) kids.push(h('div', { class: 'ai-actions' }, Button({ size: 'sm', icon: 'file', label: 'تفاصيل', attrs: { 'data-ai-details': '' }, onClick: () => aiReport(m) }),

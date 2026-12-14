@@ -415,10 +415,35 @@ export function hrData(att, reqs, names, dq) {
   const open = rq.filter((r) => ['جديد', 'قيد المراجعة'].includes(r.status));
   return { period: { from: dq.from, to: dq.to }, attendance: people.slice(0, dq.limit), requests: { total: rq.length, open: open.length, byType: count(rq, (r) => r.type), byStatus: count(rq, (r) => r.status), openRows: open.slice(0, dq.limit) } };
 }
-/** vendors rows (id, name, status, category, lead_days, joined_at) → counts and the first rows. */
-export function vendorsData(rows, dq) {
-  const all = (Array.isArray(rows) ? rows : []).filter((v) => hasQ(dq.q, v.name) && (!dq.status || v.status === dq.status)).map((v) => ({ id: v.id, name: v.name, status: v.status, category: v.category || '', leadDays: v.lead_days ?? null, joined: v.joined_at || null }));
-  return { total: all.length, byStatus: count(all, (v) => v.status), rows: all.slice(0, dq.limit) };
+/** One maker's «الصافي» the way the accounts page counts it (0078): Dokan's balance − the unsettled «سحب» moves + the corrections
+ *  («إيداع») − the last settlement's carry. moves = acc_vendor_moves (not voided). */
+export function makerNet(balance, moves, carry) {
+  let out = 0, corrections = 0;
+  for (const m of Array.isArray(moves) ? moves : []) { if (m.voided_at || m.settled_by != null) continue; const a = num(m.amount); if (m.direction === 'deposit') corrections += a; else out += a; }
+  const dokan = balance != null && Number.isFinite(Number(balance)) ? num(balance) : null;
+  return { dokan, net: num((dokan ?? 0) - out + corrections - num(Math.max(0, Number(carry) || 0))) };
+}
+/** vendors rows (id, name, status, category, lead_days, joined_at) → counts and the first rows. Safwat 15 Dec («مبتكرين ليهم رصيد»):
+ *  acc = { balances [{ vendor_id, balance }], moves, carries { vendor_id: carry_out }, pending { vendor_id: amount } } when the member
+ *  reads the makers' accounts (null = refused) — every maker gets his net and his pending withdrawal, the rows sorted by the net, and
+ *  `owed` = the makers whose net is above zero. */
+/** @param {*} rows @param {*} dq @param {*} [acc] */
+export function vendorsData(rows, dq, acc = null) {
+  let all = (Array.isArray(rows) ? rows : []).filter((v) => hasQ(dq.q, v.name) && (!dq.status || v.status === dq.status)).map((v) => ({ id: v.id, name: v.name, status: v.status, category: v.category || '', leadDays: v.lead_days ?? null, joined: v.joined_at || null }));
+  const out = { total: all.length, byStatus: count(all, (v) => v.status) };
+  if (isObj(acc)) {
+    const bal = new Map((Array.isArray(acc.balances) ? acc.balances : []).map((b) => [String(b.vendor_id), b.balance]));
+    const mv = new Map(); for (const m of Array.isArray(acc.moves) ? acc.moves : []) { const k = String(m.vendor_id); (mv.get(k) || mv.set(k, []).get(k)).push(m); }
+    const carries = isObj(acc.carries) ? acc.carries : {}; const pending = isObj(acc.pending) ? acc.pending : {};
+    all = all.map((v) => { const k = String(v.id); const n = makerNet(bal.get(k), mv.get(k), carries[k]); return { ...v, dokanBalance: n.dokan, net: n.net, pendingWithdrawal: pending[k] != null ? num(pending[k]) : null }; })
+      .sort((a, b) => b.net - a.net);
+    const owed = all.filter((v) => v.net > 0);
+    out.owed = { count: owed.length, total: num(owed.reduce((t, v) => t + v.net, 0)) };
+    out.withPendingWithdrawal = all.filter((v) => v.pendingWithdrawal != null).length;
+    out.note = 'الصافي = رصيد Dokan − السحوبات اللي لسه ماتصفّتش + التصحيحات − المتبقي من آخر تسوية (زي صفحة حسابات المبتكرين). الصفوف مرتّبة بالصافي.';
+  } else if (acc === false) out.accounts = { forbidden: true };
+  out.rows = all.slice(0, dq.limit);
+  return out;
 }
 /** cs_customers_list rows → never the phone, the address or the order list. */
 export function customersData(rows, dq) {

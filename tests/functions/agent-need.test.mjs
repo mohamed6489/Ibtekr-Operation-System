@@ -37,8 +37,11 @@ test('live ads: the insights URL (level, days, breakdown, campaign) and short ro
 test('need: the system\'s data — a maker\'s account by name, the known kinds only, 3 at most; the block; the rule says never a page', () => {
   const n = cleanNeed({ need: { research: [], data: [{ kind: 'vendor', q: ' HANDS <x>', from: '2026-11-01', to: 'x' }, { kind: 'vendor', q: '', from: '', to: '' }, { kind: 'payroll', q: '', from: '', to: '' },
     { kind: 'orders', q: '', from: '', to: '' }, { kind: 'sales', q: '', from: '', to: '' }, { kind: 'expenses', q: '', from: '', to: '' }] } }, 'accountant');
-  assert.deepEqual(n.data, [{ kind: 'vendor', q: 'HANDS x', from: '2026-11-01', to: '' }, { kind: 'orders', q: '', from: '', to: '' }, { kind: 'sales', q: '', from: '', to: '' }]);
+  // Safwat 15 Dec: a maker's account with no name = every maker's account (vendors), never dropped
+  assert.deepEqual(n.data, [{ kind: 'vendor', q: 'HANDS x', from: '2026-11-01', to: '' }, { kind: 'vendors', q: '', from: '', to: '' }, { kind: 'orders', q: '', from: '', to: '' }]);
   assert.equal(n.ads, null);
+  assert.deepEqual(cleanNeed({ need: { research: [], data: [{ kind: 'vendor', q: '', from: '', to: '' }] } }, 'accountant').data, [{ kind: 'vendors', q: '', from: '', to: '' }]);
+  assert.match(needRule('accountant'), /without filling need/);
   const b = dataReadBlock([{ kind: 'vendor', q: 'HANDS', result: { name: 'HANDS', net: 1200 } }, { kind: 'orders', q: '', result: { forbidden: true } }]);
   assert.match(b, /<data_read>[\s\S]*vendor «HANDS»: \{"name":"HANDS","net":1200\}[\s\S]*orders: \{"forbidden":true\}/);
   assert.match(needRule('accountant'), /need\.data/); assert.match(needRule('accountant'), /Never send the member to a page/);

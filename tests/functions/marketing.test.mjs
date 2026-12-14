@@ -88,6 +88,10 @@ test('marketingRequest / schema: the campaign data block, the fields of the piec
   const r = marketingRequest(parseMarketing({ task: 'fill', campaign_id: C, piece: 'C1' }).req, { model: 'claude-sonnet-5-5', effort: 'medium', target: t });
   const text = r.messages[0].content[0].text;
   assert.ok(text.startsWith('<campaign_data>') && text.includes('Campaign idea: كولكشن الشتا') && text.includes('Carousel slides: 2') && text.includes('slides: exactly 2 items'));
+  // Safwat 14 Dec: the cover is the piece's own words — the slides come after it and never repeat it (a real run's slide 1 was a second cover)
+  assert.ok(text.includes('The cover is this piece\'s own idea, title and sub') && text.includes('no slide is the cover again or repeats its headline or idea'));
+  const post = marketingRequest(parseMarketing({ task: 'fill', campaign_id: C, piece: 'P1' }).req, { model: 'm', effort: 'low', target: campaignTarget(s, 'P1', null) });
+  assert.ok(!post.messages[0].content[0].text.includes('The cover is'), 'only a carousel is told about its cover');
   assert.deepEqual(Object.keys(r.output_config.format.schema.properties), ['idea', 'title', 'sub', 'badge', 'caption', 'slides']);
   assert.ok(!('caption' in marketingSchema({ task: 'fill' }, campaignTarget(s, 'X1', null)).properties));
   assert.ok(r.system[0].text.includes('Egyptian Arabic'));

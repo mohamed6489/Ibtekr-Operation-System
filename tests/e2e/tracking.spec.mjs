@@ -198,3 +198,56 @@ test('decision 20: a shipment with no history yet shows its stage now as one ste
   await expect(m.locator('[data-trk-step]')).toHaveCount(1);
   await expect(m.locator('[data-trk-step]')).toContainText('خرجت للتوصيل');
 });
+
+// decision 24 (Safwat 14 Dec — «زرار «حوّله لمكتمل» … جوة ال 3 نقط … يتغير حسب الحالة … و يتشال لما نسجل السبب»): ⋮ on a row says the
+// order's next status by the shipment's stage — the orders page's own popups (the rating for مكتمل, the reason for ملغي) — and the
+// row leaves the tab once the order is in its final status. Before delivery the item shows locked with its reason.
+test('decision 24: ⋮ «حوّله لمكتمل» (delivered) and «حوّله لملغي (مرتجع)» by the stage; the row leaves once it is set; locked before delivery', async ({ page }) => {
+  await start(page, { tracking: [
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'delivered', carrier_state: 'Delivered', stage_at: now(), started_at: daysAgo(2), finished_at: now() },
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'returning', carrier_state: 'Returning to origin', stage_at: now(), started_at: daysAgo(5) },
+    { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'out', carrier_state: 'Out for delivery', stage_at: now(), started_at: daysAgo(1) },
+  ] });
+  const tab = page.locator('#orders [data-otab="trk"]');
+  await tab.click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(3);
+  // before delivery: locked, with its reason
+  await trk(page).locator('[data-trk-row="180656"] .act-col button').click();
+  const locked = page.getByRole('menuitem', { name: /حوّله لمكتمل/ });
+  await expect(locked).toHaveAttribute('aria-disabled', 'true');
+  await expect(locked).toContainText('الشحنة لسه ماتسلّمتش للعميل');
+  await locked.click({ force: true });
+  await expect(page.getByRole('dialog', { name: /قيّم العميل/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // delivered: «حوّله لمكتمل» = the rating, then the row is gone
+  await trk(page).locator('[data-trk-row="180686"] .act-col button').click();
+  await page.getByRole('menuitem', { name: 'حوّله لمكتمل' }).click();
+  const rate = page.getByRole('dialog', { name: /قيّم العميل — IB-180686/ });
+  await rate.locator('#rt-sat [data-star="5"]').click(); await rate.locator('#rt-manners [data-star="5"]').click();
+  await rate.getByRole('button', { name: 'احفظ التقييم وقفّل الأوردر' }).click();
+  await expect(trk(page).locator('[data-trk-row="180686"]')).toHaveCount(0);
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(2);
+  await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('2');
+  await expect.poll(() => mock.patches.find((p) => p.id === 180686)).toEqual({ table: 'orders', id: 180686, status: 'مكتمل' });
+  // coming back: «حوّله لملغي (مرتجع)» = the cancel reason, then the row is gone
+  await trk(page).locator('[data-trk-row="181668"] .act-col button').click();
+  await page.getByRole('menuitem', { name: 'حوّله لملغي (مرتجع)' }).click();
+  const dlg = page.locator('.modal[role=dialog]', { hasText: 'إلغاء — IB-181668' });
+  await expect(dlg).toBeVisible();
+  await dlg.locator('#reason').click();
+  await page.getByRole('option', { name: 'أوردر مكرر' }).click();
+  await dlg.getByRole('button', { name: 'تأكيد' }).click();
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveCount(0);
+  await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('1');
+  await expect.poll(() => mock.patches.find((p) => p.id === 181668)).toMatchObject({ table: 'orders', id: 181668, status: 'ملغي', cancel: { reason: 'أوردر مكرر' } });
+});
+
+test('decision 24: no «تغيير الحالة» in the orders — the item shows locked with its reason', async ({ page }) => {
+  await start(page, { tracking: [{ order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'delivered', carrier_state: 'Delivered', stage_at: now(), started_at: daysAgo(2), finished_at: now() }] });
+  await page.evaluate(() => { const D = window.IBDirectory; const was = D.perm; D.perm = (k) => (k === 'orders.status' ? 'N' : was.call(D, k)); });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await trk(page).locator('[data-trk-row="180686"] .act-col button').click();
+  const item = page.getByRole('menuitem', { name: /حوّله لمكتمل/ });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toContainText('محتاج صلاحية «تغيير الحالة» في الأوردرات');
+});

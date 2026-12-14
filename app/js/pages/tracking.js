@@ -6,6 +6,7 @@
      · the table: the order (opens its popup) · the customer (name only) · the company (its logo) · the tracking number (its link from the
        company's card) · the stage (its shown name from «مراحل الشحن», else the company's own word) · since when · the company's word
      · finished shipments stay to the end of their week (IBTracking.keep), then go.
+     · decision 24: ⋮ «حوّله لمكتمل» / «حوّله لملغي (…)» by the stage; an order in a final status leaves the tab.
      · task 4: a manual company's row has ⋮ «غيّر المرحلة» (orders.status = F) and, delivered, «سجّل فلوس الشحنة» (accounts.add = F —
        IBShipManual in ship-manual.js); a Bosta row has none (its stage comes from Bosta).
    IBTrackView.mount(host)  makes / returns the slotted child;  IBTrackView.render()  draws it (the orders page calls it on the tab). */
@@ -59,7 +60,7 @@
   // decision 18: every row has ⋮ — the order's popup, the tracking number copied, its page on the company's site
   function actions(r, c) {
     const M = window.IBShipManual; const link = linkOf(r);
-    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }];
+    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }, statusItem(r)];
     items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
@@ -68,6 +69,27 @@
       if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
     }
     return K().RowMenu(items, 'إجراءات الشحنة');
+  }
+  // decision 24 (Safwat 14 Dec): the order's status from the row, by the shipment's stage (IBTracking.nextStatus) — the orders page's own
+  // flow (OrdersApp.setStatus: «قيّم العميل» for مكتمل, the reason for ملغي); once it is set the row leaves the tab (IBTracking.list).
+  const perm = (k) => quiet(() => window.IBDirectory.perm(k));
+  const toast = (t, kind) => quiet(() => K().toast(t, kind));
+  function statusItem(r) {
+    const n = T().nextStatus(r.stage);
+    const item = { label: n.label, icon: n.to === 'مكتمل' ? 'check' : 'close' };
+    if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
+    if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
+    item.run = () => setOrder(r.order_id, n.to);
+    return item;
+  }
+  function setOrder(id, to) {
+    const O = window.OrdersApp;
+    if (!O || !O.setStatus) { toast('صفحة الأوردرات لسه بتحمّل — جرّب كمان شوية', 'error'); return; }
+    const res = O.setStatus(String(id), to, (ok) => { if (ok) toast('الأوردر IB-' + id + ' بقى «' + to + '» — اتشال من التتبع'); setTimeout(render, 0); });
+    if (res === true) return;
+    if (res === 'archived') toast('الأوردر IB-' + id + ' في الأرشيف — طلّعه الأول', 'error');
+    else if (res === 'nothing') { toast('الأوردر IB-' + id + ' حالته «' + to + '» أصلًا'); render(); }
+    else toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error');
   }
   // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
   function moneyDue(r, c) {
@@ -155,6 +177,7 @@
 
   document.addEventListener('ib:tracking', () => render());
   document.addEventListener('ib:shipping', () => render());
+  document.addEventListener('ib:orders', () => render()); // decision 24: an order that became final leaves the tab
   document.addEventListener('ib:settings', () => render());
 
   window.IBTrackView = { mount, render, show, history, card: () => card, setCard: (id) => { card = id || 'all'; render(); } };

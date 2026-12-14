@@ -219,5 +219,8 @@
 
 **قاعدة جاية:** أي قطعة جديدة ليها غلاف وأجزاء، برومبت الكتابة بتاعها يقول مين الغلاف.
 
-النشر §2.7.280: `ai-content` بس (من غير migration).
+**القرار 54 — سعر «فيديو كامل» على Higgsfield (نفس التجربة).** الفيديو الكامل على MiniMax H3 (`minimax/h3/reference-to-video`) اترفض بـ «Higgsfield مابيدّيش سعر للموديل ده». السبب إن `/estimate` بتاعه بيرد بكلام مكتوب: «2K output costs $0.13 per generated second. The first five reference images are included; each additional reference image costs $0.08». و`hfPrice` كان بيدوّر على «per second» بس وعلى «2K: $» بنقطتين. في وضع الاختبار ده ماكانش بيبان، لأن الرقم الوهمي (6 سنت في الثانية) كان بيغطّي الرفض. دلوقتي `hfPrice` بيقرا «per generated second» و«2K output costs $X»، وبيزوّد تمن كل صورة مرجعية زيادة عن اللي داخلين في السعر؛ ولو فيه رسم صور زيادة مش مقروء كامل يبقى مفيش سعر (عمره ما بيخمّن). الاختبار في `ai-images/index_test.ts`.
 
+**قاعدة جاية:** أي شكل جديد لرد `/estimate` بتاع Higgsfield يتقري من رد حقيقي الأول (قراية ببلاش)، ومش من وضع الاختبار — رقمه الوهمي بيغطّي الرفض.
+
+النشر §2.7.280: `ai-content` و`ai-images` (من غير migration).

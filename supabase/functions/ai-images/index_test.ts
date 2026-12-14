@@ -2627,11 +2627,18 @@ Deno.test('Safwat 7 Dec: Higgsfield\'s price from both of its answers (the price
   near(hfPrice(d(SR), { duration: 10, resolution: '1080p', video_urls: ['https://x/v.mp4'] }), 0.7858 * 10);
   near(hfPrice(d(SR), { duration: 5, resolution: '720p', video_url: 'https://x/v.mp4' }), 0.3264 * 5);
   near(hfPrice(d(PX), { duration: 5, resolution: '720p', generate_audio: true }), 0.06 * 5); near(hfPrice(d(PX), { duration: 4, resolution: '1080p', generate_audio: false }), 0.09 * 4);
+  // Safwat 14 Dec (a real «فيديو كامل» refused «no price»): MiniMax H3's reference model, read on the live key — «per generated
+  // second», a rate with no colon, and the reference images over the five included
+  const MR = '2K output costs $0.13 per generated second. The first five reference images are included; each additional reference image costs $0.08. Rates shown are before any applicable customer discount.';
+  near(hfPrice(d(MR), { duration: 15, resolution: '2K', image_urls: ['a', 'b', 'c'] }), 0.13 * 15);
+  near(hfPrice(d(MR), { duration: 10, resolution: '2K', image_urls: Array(7).fill('https://x/r.png') }), 0.13 * 10 + 2 * 0.08);
+  assertEquals(hfPrice(d('2K output costs $0.13 per generated second. Each additional reference image costs $0.08.'), { duration: 5, resolution: '2K', image_urls: ['a'] }), null, 'an extra charge it cannot read whole = no price');
   for (const [j, i] of [[d(TOK), { duration: 5, resolution: '720p' }], [d(SD), { resolution: '720p' }], [d(SD), { duration: 5, resolution: '4k' }], [d('a nice video'), { duration: 5 }], [{ type: 'estimate', usd: 'x' }, {}], [null, {}]] as [any, any][]) assertEquals(hfPrice(j, i), null, JSON.stringify(j));
   // the provider: the price a second × the seconds, rounded up to the cent; no price = ProviderError «price»
   const fetchOf = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
   const env = { HIGGSFIELD_API_KEY: 'hf_key_0123456789:secret' };
   assertEquals(await higgsfieldEstimate(env, 'bytedance/seedance-2.5/image-to-video', { duration: 5, resolution: '720p' }, fetchOf(d(SD))), 1.33);
+  assertEquals(await higgsfieldEstimate(env, 'minimax/h3/reference-to-video', { duration: 15, resolution: '2K', image_urls: ['a', 'b', 'c'] }, fetchOf(d(MR))), 1.95);
   let why = ''; try { await higgsfieldEstimate(env, 'higgsfield/cinema-studio/4.0', { duration: 5, resolution: '720p' }, fetchOf(d(TOK))); } catch (e) { why = e instanceof ProviderError ? String(e.detail) : 'other'; }
   assertEquals(why, 'price');
 });

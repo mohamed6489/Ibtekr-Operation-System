@@ -146,7 +146,7 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, test: false, opened: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, idefd: false, test: false, opened: false });
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
@@ -395,14 +395,18 @@
     if (o.type !== undefined || type) o.type = ty;
     o.tool = md ? tool : null; o.model = md ? md.id : o.model; o.res = md ? I.resOf(tool, md.id, res || o.res || '2k') : null;
   }
-  // a new campaign not saved yet takes the settings' default (or the first linked tool) once — a saved one keeps its own
+  // a new campaign takes the settings' default (or the first linked tool) once — one opened from «آخر الشغل» keeps its own. A new one
+  // saved before the list came (the test switch, a file, the designer's chat) still takes it, and the flag starts over with every
+  // campaign (decision 59 — the second new campaign of a visit had no tool and went to the old Magnific API); asked on every drawing,
+  // like the video's, not only after a read — a list read less than a minute ago is not read again
   function itDefault() {
-    const I = ITL(); const r = ITS.r; if (!I || !r || camp.id || camp.idefd) return false;
+    const I = ITL(); const r = ITS.r; if (!I || !r || camp.opened || camp.idefd) return false;
     camp.idefd = true; let did = false;
     ['post', 'carousel'].forEach((k) => { const m = camp.w.media[k]; if (!m || m.tool) return;
       const d = r.def && r.def[k]; const type = I.typeOf(k, d ? d.type : m.type);
       const tool = d && (r.linked || []).includes(d.tool) ? d.tool : itFirst(k, type);
       if (!tool) return; itWrite(m, k, tool, d && d.tool === tool ? d.model : null, d ? d.res : '2k', type); did = true; });
+    if (did) persist();
     return did;
   }
   const itWhy = (t, kind, type) => { const s = itState(t.link); if (s === 'loading') return 'بنقرا الربط…'; if (s === 'paused') return 'موقوف مؤقتًا'; if (s === 'off') return 'مش مربوط'; if (!ITL().modelsFor(t.id, type).length) return 'مابتعملش النوع ده'; return null; };
@@ -430,7 +434,7 @@
     const tp = I.TYPES[kind].find((x) => x.id === type);
     return [h('div', { 'data-cw-it1': m.tool || 'none', 'data-cw-it-md': m.tool ? m.model : null, 'data-cw-it-type': type }, fgrid({ 'data-cw-tool-row': 'cw-it-' + t }, ...itSelects('cw-it-' + t, kind, m, set))),
       notes(tp ? noteRow('sparkle', { 'data-cw-it-note': type }, h('b', null, tp.name), ': ' + tp.note) : null,
-        m.tool ? null : noteRow('alert', { 'data-cw-it-none': '' }, (ITS.r.linked || []).length ? (camp.id ? 'الكامبين دي على Magnific API القديم — اختار أداة عشان تولّد بيها من هنا ورايح.' : 'مفيش أداة مربوطة بتعمل النوع ده — اختار نوع تاني أو اربط أداة.') : 'مفيش أداة صور مربوطة لسه — الأدمن يربط Magnific أو Higgsfield أو OpenAI أو Gemini من «الإعدادات › الربط بالمنصات».'))];
+        m.tool ? null : noteRow('alert', { 'data-cw-it-none': '' }, (ITS.r.linked || []).length ? (camp.opened ? 'الكامبين دي على Magnific API القديم — اختار أداة عشان تولّد بيها من هنا ورايح.' : 'مفيش أداة مربوطة بتعمل النوع ده — اختار نوع تاني أو اربط أداة.') : 'مفيش أداة صور مربوطة لسه — الأدمن يربط Magnific أو Higgsfield أو OpenAI أو Gemini من «الإعدادات › الربط بالمنصات».'))];
   }
   // the pick a piece is made with: its own (decision 13 — «كل قطعة تقدر تغيّر»), else its media type's; null = an old campaign's path
   // a piece's model said by its tool when it has one (the review's head — never an id), else the old list's name
@@ -615,6 +619,7 @@
   function campaign() {
     vtLoad(); // the campaign's video tools, read as the wizard opens (video tools phase A) and again a minute later (decision 32)
     vtDefault(); // a new campaign takes the settings' default when the list is already here (decision 46)
+    itDefault(); // the posts' and carousels' too — every drawing, the list read or not (decision 59)
     const body = ({ 1: w1, 2: w2, 3: w3, 4: c5 })[st.step]();
     // Safwat 12 Dec (the flows' test on the live site): a campaign opened from «آخر الشغل» has its own name on top — «كامبين جديدة» was
     // said over every campaign, old ones too
@@ -908,15 +913,17 @@
   const vmedia = () => camp.w.media.video;
   // Magnific's one call with every scene (its multi-shot) — the model's own flag in the catalog, the live list's too (phase ح decision 56)
   const multishotOk = (model) => { const V = VTL(); if (!V) return model !== 'kling-2.5'; const id = V.canon('magnific', model); const m = id ? V.model('magnific', id) : null; return !!(m && m.mg && m.mg.multishot); };
-  // video tools decision 46 (Safwat 5 Dec): a new campaign not saved yet whose member picked no tool starts with the settings' default
+  // video tools decision 46 (Safwat 5 Dec): a new campaign whose member picked no tool starts with the settings' default
   // («الذكاء الاصطناعي › الفيديو» — the server says it as `def`, read against the catalog) as soon as the list is here, once — its size and
-  // its sound only while still the factory's. A campaign already saved, or one whose member picked a tool, keeps its own.
+  // its sound only while still the factory's. A campaign opened from «آخر الشغل», or one whose member picked a tool, keeps its own; a new
+  // one saved before the list came (the test switch, a file) still takes it, and saves it (decision 59).
   function vtDefault() {
-    const V = VTL(); const d = VTS.r && VTS.r.def; if (!V || !d || camp.id || camp.defd || !V.tool(d.tool) || !V.shown(d.tool)) return false;
+    const V = VTL(); const d = VTS.r && VTS.r.def; if (!V || !d || camp.opened || camp.defd || !V.tool(d.tool) || !V.shown(d.tool)) return false;
     camp.defd = true; const m = vmedia(); if (m.tool) return false;
     m.way = d.way; m.type = V.typeOf({ way: d.way }); vtSync(d.tool, d.model);
     if (!m.size || m.size === '9:16') m.size = d.size;
     if (!m.voice) m.voice = d.voice;
+    persist();
     return true;
   }
   // the video made on Magnific's own account or its Space — mixed there (the others are put together and given their music on the system)

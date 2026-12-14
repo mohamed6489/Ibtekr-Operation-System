@@ -876,7 +876,8 @@ function mktAi(c, b) {
   }
   // phase ي2 / ي3 as ai-images answers them: the linked image tools, a piece's price on its tool, a pending image asked again
   const IT = globalThis.IBImageTools; const IMT = H.imageTools || {};
-  if (b.action === 'image_tools') return json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: IMT.live || null }); // opts.mktImageTools.live = { magnific: [models] } (Safwat 12 Dec)
+  // H.imageToolsWait (a promise the test holds): the list answered only when it settles — a slow read (decision 59)
+  if (b.action === 'image_tools') { H.imageToolsCalls = (H.imageToolsCalls || 0) + 1; const answer = () => json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: IMT.live || null }); return H.imageToolsWait ? H.imageToolsWait.then(answer) : answer(); } // opts.mktImageTools.live = { magnific: [models] } (Safwat 12 Dec)
   if (b.action === 'campaign_fetch') {
     const run = H.imgRuns[Number(b.run_id)]; if (!run || run.by !== u.id) return json(404, { error: 'not_found' });
     if (run.done) return json(409, { error: 'closed', status: 'ok' });

@@ -795,7 +795,13 @@ test('«تعديل الأوردر › بيانات الأوردر»: every value
   const off = await info.evaluate((p) => {
     const bad = [];
     p.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea').forEach((el) => { if (getComputedStyle(el).textAlign !== 'right' && getComputedStyle(el).textAlign !== 'start') bad.push(el.dataset.f || el.id || el.tagName); else if (el.dir === 'ltr' && getComputedStyle(el).textAlign !== 'right') bad.push(el.dataset.f || el.id); });
-    p.querySelectorAll('.ro[dir=ltr]').forEach((el) => { const cs = getComputedStyle(el); if (cs.display === 'flex' ? cs.justifyContent !== 'flex-end' : cs.textAlign !== 'right') bad.push('ro:' + el.textContent.trim()); });
+    // where the text really ends, not how the browser names the value (Chromium 158 reports `flex-end` as `flow-end`): its right edge
+    // sits on the box's right content edge (inside the border and padding)
+    p.querySelectorAll('.ro[dir=ltr]').forEach((el) => {
+      const cs = getComputedStyle(el); const r = document.createRange(); r.selectNodeContents(el);
+      const end = el.getBoundingClientRect().right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+      if (Math.abs(r.getBoundingClientRect().right - end) > 1) bad.push('ro:' + el.textContent.trim());
+    });
     return bad;
   });
   expect(off).toEqual([]);

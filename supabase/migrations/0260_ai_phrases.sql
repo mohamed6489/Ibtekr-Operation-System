@@ -11,7 +11,7 @@
 --   * ar_phrase_teach(aud, phrase, item, conversation) — the auto-reply (decision 5): a person picked «قصدك: …» in a WhatsApp / Messenger
 --     chat. The team (members) = learned at once, like the assistants; a customer / maker (outside the company) = learned only once
 --     two different conversations picked the same reply, and till then it waits in «السيستم اتعلّم» (an ar_learned row `how = 'pick'`
---     with the phrase as a keyword for that reply) — one stranger never teaches every customer. `seen_by` = the conversations counted.
+--     with the phrase as a keyword for that reply) — one stranger never teaches every customer. `seen_by` = the people counted (the conversation's customer / maker / member — one person with two conversations is one).
 --   * data_wipe_map (0246's) + the table in «logs».
 -- Re-runnable.
 
@@ -125,7 +125,9 @@ alter table public.ar_learned add constraint ar_learned_how_check check (how in 
 -- the auto-reply (service_role — ar-run): a person picked the reply `p_item` for the phrase in conversation `p_conv`
 create or replace function public.ar_phrase_teach(p_aud text, p_phrase text, p_item uuid, p_conv uuid) returns text
 language plpgsql security definer set search_path = public as $$
-declare v_p text := public.ai_phrase_norm(p_phrase); v_row public.ai_phrases; v_name text; v_conv text := coalesce(p_conv::text, ''); v_status text;
+declare v_p text := public.ai_phrase_norm(p_phrase); v_row public.ai_phrases; v_name text; v_status text;
+  -- the person, not the conversation (security review): one customer with two conversations is still one
+  v_conv text := coalesce((select coalesce(customer_id::text, vendor_id::text, member_id::text, id::text) from public.cs_conversations where id = p_conv), '');
   v_need int := case when p_aud = 'team' then 1 else 2 end;
 begin
   if p_aud not in ('customers', 'makers', 'team') then raise exception 'invalid: aud' using errcode = '22023'; end if;
@@ -143,6 +145,10 @@ begin
       when cardinality(v_row.others) = 0 and cardinality(v_row.seen_by) + 1 >= v_need then 'learned' else 'review' end;
     update public.ai_phrases set meaning = p_item::text, status = v_status, picks = picks + 1, updated_at = now(),
       seen_by = case when v_conv = '' then seen_by else (seen_by || v_conv)[greatest(1, cardinality(seen_by) - 48):] end where id = v_row.id;
+  elsif v_row.status = 'learned' and p_aud <> 'team' then
+    -- a learned phrase stays: one person from outside never takes it back to review — the other reply is kept for the admin to see
+    update public.ai_phrases set others = (select array_agg(distinct x) from unnest(others || p_item::text) x), updated_at = now() where id = v_row.id;
+    return 'learned';
   else -- another reply was picked for it before: the admin decides
     v_status := 'review';
     update public.ai_phrases set status = 'review', others = (select array_agg(distinct x) from unnest(others || p_item::text) x), picks = picks + 1, updated_at = now() where id = v_row.id;
@@ -154,7 +160,7 @@ begin
   -- not learned yet: «السيستم اتعلّم» — the phrase as a keyword for that reply (the admin's «ضيفها» adds it; once per phrase)
   if v_status = 'review' and not exists (select 1 from public.ar_learned where aud = p_aud and status = 'pending' and message = v_p) then
     insert into public.ar_learned (aud, message, how, suggestion, conversation_id)
-      values (p_aud, v_p, 'pick', jsonb_build_object('t', 'kw', 'rule', v_name, 'words', jsonb_build_array(v_p), 'wordsEn', '[]'::jsonb), p_conv);
+      values (p_aud, v_p, 'pick', jsonb_build_object('t', 'kw', 'rule', v_name, 'item', p_item::text, 'words', jsonb_build_array(v_p), 'wordsEn', '[]'::jsonb), p_conv);
   end if;
   return v_status;
 end $$;
@@ -164,16 +170,18 @@ grant execute on function public.ar_phrase_teach(text, text, uuid, uuid) to serv
 -- 0222's decision on «السيستم اتعلّم», and a «قصدك» pick's phrase follows it: «ضيفها» = learned · «لأ» = dismissed (never asked again)
 create or replace function public.ar_learned_decide(p_id uuid, p_status text) returns void
 language plpgsql security definer set search_path = public as $$
-declare v_aud text; v_how text; v_msg text;
+declare v_aud text; v_how text; v_msg text; v_item text;
 begin
   if p_status not in ('added', 'dismissed') then raise exception 'invalid: status' using errcode = '22023'; end if;
-  select aud, how, message into v_aud, v_how, v_msg from public.ar_learned where id = p_id and status = 'pending' for update;
+  select aud, how, message, suggestion ->> 'item' into v_aud, v_how, v_msg, v_item from public.ar_learned where id = p_id and status = 'pending' for update;
   if v_aud is null then raise exception 'not found' using errcode = 'P0002'; end if;
   if not (case when v_aud = 'team' then public.is_admin() else public.has_perm('cs.manage') = 'F' end) then
     raise exception 'forbidden' using errcode = '42501'; end if;
   update public.ar_learned set status = p_status, decided_by = auth.uid(), decided_at = now() where id = p_id;
   if v_how = 'pick' then
+    -- «ضيفها» = the reply that row named (its suggestion's item) is the phrase's meaning
     update public.ai_phrases set status = case when p_status = 'added' then 'learned' else 'dismissed' end, others = '{}',
+      meaning = case when p_status = 'added' and v_item is not null and exists (select 1 from public.ar_items where id::text = v_item and aud = v_aud) then v_item else meaning end,
       decided_by = auth.uid(), decided_at = now(), updated_at = now() where aud = v_aud and phrase = v_msg and meaning is not null;
   end if;
   perform public.log_activity('cs.ar.learned', 'cs', p_id::text, null, to_jsonb(p_status)); -- the decision only, never the message

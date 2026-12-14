@@ -3824,13 +3824,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 
 طبّق `0256_mkt_notify_table.sql` (دالة واحدة `mkt_notify` بـ `create or replace` — بتتعاد عادي): إشارة «changed» على «marketing» بقت `{ at, t }` و`t` اسم الجدول بس. الصفحة تقدر تتدمج قبل الـ migration أو بعده: إشارة من غير `t` بتقرا كله زي قبل. **ماتطبّقوش والداتابيز مخنوق** (اسأل `select now()` مرة الأول). التأكيد: `select prosrc ~ 'tg_table_name' from pg_proc where proname = 'mkt_notify';` = `true`، وعلى الموقع: صفحة التسويق مفتوحة وكامبين بيتحفظ → في الـ Network بتتقري `mkt_campaigns` بس (من غير `mkt_posts` ولا `mkt_templates`)، والقوالب لسه بتتحدّث لما قالب يتضاف.
 
-#### 2.7.289 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–12؛ `0257` و`0258`)
+#### 2.7.289 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–13؛ `0257` و`0258`)
 
 **`0257_media_purge_once.sql` مايتطبّقش على الحي** — اتطبّق هناك باسم «0253_media_purge_once» يوم 14 ديسمبر (الأرقام 0253–0255 راحت لتعديلات تانية في نفس اليوم) وعلامته في `sync_state` «media_purge_once»؛ الملف دلوقتي بيشتغل مرة واحدة ولو اتطبّق تاني مابيختارش حاجة.
 
 **العدّاد والتنبيه**
 1. **`0258_usage_meter.sql`** (دالة واحدة `usage_read()` لـ `service_role` بس) — **متطبّق على الحي** من 14 ديسمبر باسم «0256_usage_meter» (`main` خد 0256 لتعديل تاني في نفس الليلة فالملف اترقّم 0258)؛ تطبيقه تاني مابيغيّرش حاجة.
-2. **دورة الفوترة:** الحي دورته يوم 22 — `insert into settings (section, data) values ('system', '{"usage":{"cycle_day":22}}') on conflict (section) do update set data = settings.data || jsonb_build_object('usage', coalesce(settings.data -> 'usage', '{}'::jsonb) || '{"cycle_day":22}'::jsonb);`. النقل لـ Pro: `egress_gb` 250 و`logs_gb` بتاع الباقة في نفس المفتاح.
+2. **حدود الباقة ودورة الفوترة** (صف `settings` «system»): الحي على **Pro من 14 ديسمبر بالليل** — `update settings set data = data || jsonb_build_object('usage', coalesce(data -> 'usage', '{}'::jsonb) || '{"cycle_day":14,"egress_gb":250,"logs_gb":5}'::jsonb, 'storage', coalesce(data -> 'storage', '{}'::jsonb) || '{"db_mb":8192,"files_mb":102400}'::jsonb) where section = 'system';` (**اتطبّق**؛ `storage` = حدود تنبيه «التخزين امتلأ»). يوم الدورة = يوم تغيير الباقة (يتراجع على صفحة الفواتير)، و`logs_gb` من دوكس Supabase (يتراجع على صفحة Usage). قبلها كانت المجانية بدورة يوم 22 (`'{"usage":{"cycle_day":22}}'`).
 3. **انشر `notify`** (فحص المبرمج اليومي بيقرا `usage_read()` — من غير `0258` بيسكت عن المصدرين). **النشر من فرع مادمجش بيتمسح بأول نشر لـ `notify` من `main`** (حصل 14 ديسمبر 17:19 UTC) — بعد الدمج يتنشر من `main`.
 4. **اتأكد:** `select public.usage_read();` (كـ `service_role`) بيرجّع `requests` بأرقام للتلات أدوار. بعد أول فحص (9 الصبح بالقاهرة) `select value from sync_state where key = 'usage_meter'` فيه `last`، وتاني يوم فيه أول `days`. تنبيه `dev:usage:budget` بيطلع لما المتوقع يعدّي 80% من أي حد، و`dev:backup:none` لحد أول نسخة.
 5. **التقدير بعد عن صفحة Supabase؟** ظبّط `req_bytes` / `log_bytes` في `settings` «system».usage (الافتراضي 2900 / 2100 بايت للطلب المعدود).
@@ -3839,6 +3839,6 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **صفوت:** ريبو جديد **خاص** باسم `ibtekr-backups` على حسابه، وتطبيق Claude ليه صلاحية عليه.
 2. **الجلسة:** `bash tools/backup/sync.sh <مسار ريبو النسخ>` (السكريبت وقراراته ودليل الاسترجاع والـ workflow والـ README + `SOURCE.json`) وcommit هناك. **وبعد أي تعديل في `tools/backup` نفس الخطوة تاني** — الـ workflow بيشغّل نسخته هو بس، مش ريبو السيستم.
 3. **صفوت:** سرّين في الريبو ده › Settings › Secrets and variables › Actions — `SUPABASE_DB_URL` (لينك الـ Session pooler بالباسورد — §2.1) و`BACKUP_PASSPHRASE` (16 حرف أو أكتر، ونسخة منها برّه GitHub).
-4. **أول نسخة:** Actions › Backup › «Run workflow» (وبعدها لوحدها كل ليلة 02:17 بتوقيت القاهرة).
+4. **أول نسخة:** Actions › Backup › «Run workflow» (وبعدها لوحدها كل ليلة 02:17 بتوقيت القاهرة). **اتعملت 14 ديسمبر 19:18 UTC** — release «daily-2026-12-14» (4.0 ميجا متشفّرة · 186 جدول · 53,857 صف) ونبضتها في `sync_state` «db_backup».
 5. **اتأكد:** release باسم `daily-<اليوم>` فيه ملف `.tar.gz.gpg`، و`select value from sync_state where key = 'db_backup'` فيه `ok: true` و`rows` و`raw_bytes`. الاسترجاع: `tools/backup/README.md`.
 6. **الرجوع:** وقّف الـ workflow من Actions (Disable workflow) — مفيش حاجة في السيستم بتعتمد عليه غير التنبيه.

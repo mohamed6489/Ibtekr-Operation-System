@@ -127,7 +127,8 @@ create or replace function public.ar_phrase_teach(p_aud text, p_phrase text, p_i
 language plpgsql security definer set search_path = public as $$
 declare v_p text := public.ai_phrase_norm(p_phrase); v_row public.ai_phrases; v_name text; v_status text;
   -- the person, not the conversation (security review): one customer with two conversations is still one
-  v_conv text := coalesce((select coalesce(customer_id::text, vendor_id::text, member_id::text, id::text) from public.cs_conversations where id = p_conv), '');
+  -- a conversation with nobody known behind it (a hidden or unregistered number) counts as nobody: its pick waits for the admin
+  v_conv text := coalesce((select coalesce(customer_id::text, vendor_id::text, member_id::text) from public.cs_conversations where id = p_conv), '');
   v_need int := case when p_aud = 'team' then 1 else 2 end;
 begin
   if p_aud not in ('customers', 'makers', 'team') then raise exception 'invalid: aud' using errcode = '22023'; end if;
@@ -140,14 +141,17 @@ begin
     insert into public.ai_phrases (aud, phrase, meaning, status, seen_by) values (p_aud, v_p, p_item::text, v_status, case when v_conv = '' then '{}' else array[v_conv] end);
   elsif v_row.status = 'dismissed' then return 'dismissed';
   elsif v_row.meaning is null or v_row.meaning = p_item::text then
-    if v_conv <> '' and v_conv = any (v_row.seen_by) then return v_row.status; end if; -- the same conversation counts once
+    if v_conv <> '' and v_conv = any (v_row.seen_by) then return v_row.status; end if; -- the same person counts once
     v_status := case when v_row.status = 'learned' then 'learned'
-      when cardinality(v_row.others) = 0 and cardinality(v_row.seen_by) + 1 >= v_need then 'learned' else 'review' end;
+      when v_conv <> '' and cardinality(v_row.others) = 0 and (select count(*) from unnest(v_row.seen_by) x where x not like '!%') + 1 >= v_need then 'learned' else 'review' end;
     update public.ai_phrases set meaning = p_item::text, status = v_status, picks = picks + 1, updated_at = now(),
       seen_by = case when v_conv = '' then seen_by else (seen_by || v_conv)[greatest(1, cardinality(seen_by) - 48):] end where id = v_row.id;
-  elsif v_row.status = 'learned' and p_aud <> 'team' then
-    -- a learned phrase stays: one person from outside never takes it back to review — the other reply is kept for the admin to see
-    update public.ai_phrases set others = (select array_agg(distinct x) from unnest(others || p_item::text) x), updated_at = now() where id = v_row.id;
+  elsif v_row.status = 'learned' and p_aud <> 'team' and (v_conv = '' or ('!' || v_conv) = any (v_row.seen_by)
+      or (select count(*) from unnest(v_row.seen_by) x where x like '!%') + 1 < 2) then
+    -- a learned phrase stays: one person from outside (or nobody known) never takes it back to review — the other reply is kept for the
+    -- admin to see, and the person as «!<id>»; a second known person picking another reply = review
+    update public.ai_phrases set others = (select array_agg(distinct x) from unnest(others || p_item::text) x), updated_at = now(),
+      seen_by = case when v_conv = '' then seen_by else (seen_by || ('!' || v_conv))[greatest(1, cardinality(seen_by) - 48):] end where id = v_row.id;
     return 'learned';
   else -- another reply was picked for it before: the admin decides
     v_status := 'review';

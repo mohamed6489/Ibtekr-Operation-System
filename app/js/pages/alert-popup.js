@@ -242,22 +242,45 @@
       return [back(), ...body, acts];
     };
 
-    // ---- a conversation: the last messages, a reply (the assistant's draft in it) sent through customer service's own send
-    const replyView = (convId) => () => {
-      const C = window.IBCS; const v = C && C.conv ? C.conv(convId) : null;
-      const draft = window.IBAlerts && window.IBAlerts.draftOf ? window.IBAlerts.draftOf(a.body) : '';
-      const ta = h('textarea', { class: 'input', id: 'ap-reply', rows: 4, 'aria-label': 'الرد' }); ta.value = draft;
-      const send = U().Button({ type: 'primary', icon: 'send', label: 'ابعت', attrs: { 'data-ap-send': '' }, onClick: async () => {
-        const t = ta.value.trim(); if (!t) { toast('اكتب الرد الأول', 'error'); return; }
-        send.disabled = true; const r = await C.send(convId, t); send.disabled = false;
-        if (r && r.ok !== false) { toast('الرد اتبعت', 'success'); stack.pop(); draw(); } else toast((r && r.message) || 'الرد ماتبعتش', 'error'); } });
-      return [back(), sec('الرد' + (v && v.handle ? ' — ' + v.handle : ''), ta, h('div', null, send), h('p', { class: 'ap-note' }, 'مفيش حاجة بتتبعت غير بضغطتك.')), null];
+    // ---- a conversation (Safwat 14 Dec — «خلي في بوباب فتح المحادثة علي الواتساب المستخدم يقدر يرد علي العميل مباشرة كانها محادثة»):
+    // the messages as a chat and the reply box right under them — the same IBCS data customer service holds (no extra read), its live
+    // signal redraws the bubbles while the popup is open, and the send is customer service's own (IBCS.send: the conversation's number,
+    // its rules, the 24-hour window). The assistant's draft (a CS late note) is in the box; nothing goes out but by «ابعت».
+    const CHAT_N = 30;
+    const isMetaConv = (C, v) => { if (!v || v.seg === 'comments') return false; if (v.platform === 'messenger' || v.platform === 'instagram') return true;
+      const all = (C.data && C.data.channels) || {}; const ch = Array.isArray(all) ? all.find((x) => x.id === v.channel) : all[v.channel]; return !!(ch && ch.kind === 'meta'); };
+    const bubbleOf = (y) => h('span', { class: 'ap-bub ' + (y.t === 'in' ? 'in' : 'me') + (y.t === 'auto' ? ' auto' : '') + (y.delivery === 'failed' ? ' fail' : ''), 'data-ap-msg': y.t },
+      y.text || '(مرفق)', h('small', null, [y.time, y.t === 'auto' ? 'رد آلي' : y.t === 'out' && y.author ? y.author : null, y.delivery === 'failed' ? 'ماوصلتش' : y.delivery === 'queued' ? 'بتتبعت…' : null].filter(Boolean).join(' · ')));
+    const chatEl = (convId, withDraft) => {
+      const C = window.IBCS; const v0 = C && C.conv ? C.conv(convId) : null; if (!v0) return null;
+      const log = h('div', { class: 'ap-bubbles ap-chat-log', 'data-ap-chat-log': '', role: 'log', 'aria-live': 'polite', 'aria-label': 'آخر الرسايل' });
+      const warn = h('p', { class: 'ap-note warn', 'data-ap-window': '', hidden: true }, 'عدّى 24 ساعة من آخر رسالة للعميل — الرسالة الحرة ممكن ماتوصلش. ابعت قالب من «افتح المحادثة».');
+      const fill = () => {
+        const v = C.conv(convId); if (!v) return;
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        const L = (v.msgs || []).filter((y) => y.t === 'in' || y.t === 'out' || y.t === 'auto').slice(-CHAT_N);
+        log.replaceChildren(...(L.length ? L.map(bubbleOf) : [h('p', { class: 'ap-note' }, 'مفيش رسايل.')]));
+        const W = window.IbtekrCS; warn.hidden = !(isMetaConv(C, v) && W && W.windowOpen && !W.windowOpen(v.lastIn, Date.now()));
+        if (atEnd || !log.dataset.drawn) log.scrollTop = log.scrollHeight; log.dataset.drawn = '1';
+      };
+      const onCs = () => { if (!log.isConnected) { window.removeEventListener('ib:cs', onCs); return; } fill(); };
+      window.addEventListener('ib:cs', onCs); requestAnimationFrame(fill); fill();
+      const can = C.can && C.can().reply;
+      const ta = h('textarea', { class: 'input', id: 'ap-reply', rows: 2, 'aria-label': 'الرد', placeholder: 'اكتب ردك للعميل…' });
+      ta.value = withDraft && window.IBAlerts && window.IBAlerts.draftOf ? window.IBAlerts.draftOf(a.body) : '';
+      const go = async () => {
+        const t = ta.value.trim(); if (!t) { toast('اكتب الرد الأول', 'error'); ta.focus(); return; }
+        send.disabled = true; ta.value = ''; const r = await C.send(convId, t); send.disabled = false; fill();
+        if (!r || r.ok === false) { ta.value = t; toast((r && r.message) || 'الرد ماتبعتش', 'error'); }
+        ta.focus();
+      };
+      const send = U().Button({ type: 'primary', icon: 'send', label: 'ابعت', attrs: { 'data-ap-send': '' }, onClick: go });
+      ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
+      const box = can ? h('div', { class: 'ap-composer', 'data-ap-composer': '' }, ta, send) : h('p', { class: 'ap-note' }, 'الرد محتاج صلاحية «رد» في خدمة العملاء.');
+      return sec('المحادثة' + (v0.handle ? ' — ' + v0.handle : ''), log, warn, box, can ? h('p', { class: 'ap-note' }, 'Enter يبعت · Shift+Enter سطر جديد — بيتبعت من رقم المحادثة نفسها.') : null);
     };
-    const msgsEl = (convId) => {
-      const C = window.IBCS; const v = C && C.conv ? C.conv(convId) : null; if (!v) return null;
-      const L = (v.msgs || []).filter((y) => y.t === 'in' || y.t === 'out' || y.t === 'auto').slice(-5);
-      return sec('آخر الرسايل', L.length ? h('div', { class: 'ap-bubbles' }, L.map((y) => h('span', { class: 'ap-bub ' + (y.t === 'in' ? 'in' : 'me') }, y.text || '(مرفق)', h('small', null, y.time)))) : h('p', { class: 'ap-note' }, 'مفيش رسايل.'));
-    };
+    const replyView = (convId) => () => [back(), chatEl(convId, true), null];
+    const msgsEl = (convId) => chatEl(convId, true);
 
     // ---- an assistant's note: its chat, inside the popup (the assistant answers through its own chat on the server)
     const chatView = (noteId, agent) => () => {
@@ -357,7 +380,6 @@
         acts.push(ordersPageBtn(oid));
       } else if (cv) {
         const ms = msgsEl(cv); if (ms) body.push(ms);
-        if (window.IBCS && window.IBCS.can && window.IBCS.can().reply) acts.push(U().Button({ type: 'primary', icon: 'send', label: 'رد على العميل', attrs: { 'data-ap-act': 'reply' }, onClick: () => push('reply', replyView(cv)) }));
         acts.push(U().Button({ label: 'افتح المحادثة', attrs: { 'data-ap-act': 'cs-page' }, onClick: () => push('page', pageView('cs-inbox', 'المحادثة هتتفتح في خدمة العملاء.')) }));
       } else if (tb) { // the batch's trends, each opening its post; the assistant's chat and its page from here
         const ag = /^ai-([a-z0-9_]+)$/.exec(String(a.entity || '')); const agent = ag ? ag[1] : 'designer'; const Mk = window.IBMarketing;

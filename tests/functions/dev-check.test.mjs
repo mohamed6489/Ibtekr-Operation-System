@@ -267,6 +267,10 @@ test('the usage: inside the plan = nothing; egress heading over = a problem with
   assert.match(n.body, /النسخة الاحتياطية اليومية بتاخد تقريبًا/); assert.match(n.body, /لازم أقل من 15 ألف طلب في اليوم/, 'the tighter of the two limits');
   assert.match(n.body, /Supabase ممكن توقّف الخدمة/); assert.match(n.body, /انسخ للجلسة/);
   assert.match(sessionOf(n.body), /service_role 64000\/day · authenticated 20050\/day/); assert.match(sessionOf(n.body), /not enforced yet/);
+  // the first reading is a stretch of days (the requests since the statistics' reset): said as their average, not «آخر يوم»
+  const boot = usageStep(null, { at: '2026-12-14T14:24:54Z', reset_at: '2026-12-06T19:00:45Z', requests: { service_role: 501741, authenticated: 171715, anon: 129 } }, '2026-12-14');
+  const first = run({ usage: usageView(boot.value, { cycle_day: 22 }, '2026-12-14') }).notes[0];
+  assert.match(first.body, /السيستم بيعمل 86 ألف طلب لقاعدة البيانات في اليوم — متوسط آخر 8 يوم \(السيرفر نفسه 64 ألف · صفحات الفريق 22 ألف\)/);
   // the egress inside the plan, the logs over it: a warning while Supabase does not enforce the logs' limit, a problem once it does
   const logsOver = { ...QUIET, logs: { ...QUIET.logs, projected_gb: 1.9, pct: 190, level: 'over' }, level: 'warn', over: ['logs'] };
   const w = run({ usage: logsOver }).notes[0];

@@ -3823,3 +3823,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 #### 2.7.288 صفحة التسويق بتقرا الجدول اللي اتغيّر بس (14 ديسمبر — `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 60؛ `0256`)
 
 طبّق `0256_mkt_notify_table.sql` (دالة واحدة `mkt_notify` بـ `create or replace` — بتتعاد عادي): إشارة «changed» على «marketing» بقت `{ at, t }` و`t` اسم الجدول بس. الصفحة تقدر تتدمج قبل الـ migration أو بعده: إشارة من غير `t` بتقرا كله زي قبل. **ماتطبّقوش والداتابيز مخنوق** (اسأل `select now()` مرة الأول). التأكيد: `select prosrc ~ 'tg_table_name' from pg_proc where proname = 'mkt_notify';` = `true`، وعلى الموقع: صفحة التسويق مفتوحة وكامبين بيتحفظ → في الـ Network بتتقري `mkt_campaigns` بس (من غير `mkt_posts` ولا `mkt_templates`)، والقوالب لسه بتتحدّث لما قالب يتضاف.
+
+#### 2.7.289 «تالفة» مرحلة شحن لوحدها (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 26؛ `0257`)
+1. **طبّق `0257_ship_damaged.sql` الأول** (check المرحلة فيه `damaged` + `bosta_stage_of` / `tracking_stage_done` / `tracking_stage_set` بيها + نقل شحنات بوسطة اللي كلمتها «Damaged») — قبل أي نشر: `woo-sync` الجديد بيكتب `damaged` والـ check القديم بيرفضها.
+2. **انشر `woo-sync` و`bosta-hook`** (`STAGE_OF` — «Damaged» ← `damaged`)، ثم **`notify`** (وضع «تالفة» في «حالة الشحن» والأرقام)، ثم **`cs-auto` و`cs-channel` و`cs-wa` و`cs-whatsapp` و`ai-content`** (كلمة «تالفة» في الرد الآلي والكتالوج — لو اتأخروا الكلمة القديمة بس).
+3. **ادمج** (كارت «تالفة» و⋮ «غيّر حالة الأوردر» في «التتبع»، و«مراحل الشحن» 12).
+4. **اتأكد:** `select stage, count(*) from order_tracking group by 1` — مفيش `lost` كلمتها `Damaged`.
+5. **الرجوع:** revert الصفحة والدوال — الصفوف `damaged` تفضل (الصفحة القديمة بتعرض الكلمة نفسها).

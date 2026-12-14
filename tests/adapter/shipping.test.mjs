@@ -69,12 +69,12 @@ test('Bosta is never deleted (no call); a company with shipments comes back «in
   await used.S.load(); const r2 = await used.S.remove('c1'); assert.equal(r2.reason, 'in_use'); assert.match(r2.message, /وقّفها/);
 });
 
-test('the 11 stages = the tracking table\'s and Bosta map\'s; their shown names come from «القوائم والحالات»', async () => {
+test('the 12 stages = the tracking table\'s and Bosta map\'s; their shown names come from «القوائم والحالات»', async () => {
   const { S } = load({ labels: { waiting: 'مستني الكابتن' } });
-  assert.equal(S.STAGES.length, 11);
+  assert.equal(S.STAGES.length, 12); // decision 26: «damaged»
   for (const k of S.STAGES) assert.ok(bosta.includes("'" + k + "'"), k);
   assert.equal(S.stageName('waiting'), 'مستني الكابتن'); assert.equal(S.stageName('transit'), 'transit'); // (no settings name → the key)
-  // the settings adapter and block 17 carry the same 11 with the same default names
+  // the settings adapter and block 17 carry the same 12 with the same default names
   const keys = /STATUS_KINDS\.ship = \[([^\]]+)\]/.exec(settings)[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1));
   assert.deepEqual(keys, Array.from(S.STAGES));
   const shownOf = (s) => /ship: (\{ label: [^}]+\})/.exec(s)[1];

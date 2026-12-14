@@ -7,12 +7,14 @@
 (function () {
   'use strict';
   const COLS = 'order_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at';
-  const DONE = ['delivered', 'returned', 'lost', 'cancelled'];
+  const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
   const STUCK_DAYS = 3; // decision 15: a shipment standing more than 3 days in one stage
   const DAY = 86400000;
   // the cards (decision 8): every one a filter of the table; the member hides / orders them in «تخصيص التقارير»
   const CARDS = Object.freeze([
-    { id: 'all', label: 'كل الشحنات', note: 'المفتوحة واللي خلصت الأسبوع ده' },
+    // decision 26: «كل الشحنات» starts hidden — the short reports hold 8 number cards, and «تالفة» is the ninth; its count is on the tab
+    // and over the table, and «تخصيص التقارير» shows it again
+    { id: 'all', label: 'كل الشحنات', note: 'المفتوحة واللي خلصت الأسبوع ده', off: true },
     { id: 'waiting', label: 'مستني المندوب', note: 'اتعملت البوليصة ولسه ماتستلمتش' },
     { id: 'road', label: 'في الطريق', note: 'اتستلمت منا وفي الطريق' },
     { id: 'out', label: 'خرجت للتوصيل', note: 'مع المندوب النهارده' },
@@ -20,6 +22,7 @@
     { id: 'delivered', label: 'اتسلّمت الأسبوع ده', note: 'اتسلّمت للعميل' },
     { id: 'back', label: 'مرتجع', note: 'في الطريق لينا أو رجعت' },
     { id: 'lost', label: 'ضاعت / اتلغت', note: 'الأسبوع ده' },
+    { id: 'damaged', label: 'تالفة', note: 'الأسبوع ده — ممكن ترجع للمبتكر' }, // decision 26
   ]);
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
@@ -47,6 +50,7 @@
     else if (s === 'delivered') out.push('delivered');
     else if (s === 'returning' || s === 'returned') out.push('back');
     else if (s === 'lost' || s === 'cancelled') out.push('lost');
+    else if (s === 'damaged') out.push('damaged');
     if (s === 'failed' || stuck(r, now)) out.push('problem');
     return out;
   }
@@ -57,7 +61,7 @@
     const s = r.stage;
     if (s === 'failed' || stuck(r, now)) return 0;
     if (!s) return 1;
-    return { out: 2, label: 3, waiting: 3, picked: 4, transit: 4, returning: 5, delivered: 6, returned: 7, lost: 8, cancelled: 8 }[s] ?? 5;
+    return { out: 2, label: 3, waiting: 3, picked: 4, transit: 4, returning: 5, delivered: 6, returned: 7, damaged: 7, lost: 8, cancelled: 8 }[s] ?? 5;
   }
   const sorted = (list, now) => list.slice().sort((a, b) => (rank(a, now) - rank(b, now)) || (daysIn(b, now) - daysIn(a, now)) || (Number(b.order_id) - Number(a.order_id)));
   // «في المرحلة دي» in Egyptian: النهارده · من يوم · من يومين · من 3 أيام … من 10 أيام · من 11 يوم
@@ -123,6 +127,8 @@
     if (stage === 'returning' || stage === 'returned') return { to: 'ملغي', label: 'حوّله لملغي (مرتجع)' };
     if (stage === 'lost') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة ضاعت)' };
     if (stage === 'cancelled') return { to: 'ملغي', label: 'حوّله لملغي (الشحنة اتلغت)' };
+    // decision 26 (Safwat 14 Dec — «هنعمل تعديل حالة الاوردر بشكل عام و اقدر اغيرها حسب اللي حصل»): damaged — the member picks any status
+    if (stage === 'damaged') return { to: null, label: 'غيّر حالة الأوردر', general: true };
     return { to: 'مكتمل', label: 'حوّله لمكتمل', locked: true, hint: 'الشحنة لسه ماتسلّمتش للعميل' };
   }
 
@@ -200,7 +206,7 @@
     const r = await call('bosta_cashout_set', { p_week: String(week), p_amount: num(f.amount), p_account: f.account });
     return r.ok ? Object.assign({ ok: true }, r.data || {}) : r;
   }
-  const STAGE_KEYS = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
+  const STAGE_KEYS = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
 
   quiet(() => { if (window.IBLive && window.IBLive.on) window.IBLive.on('orders', () => (st === 'ready' ? load() : null)); });
   // the sign-out (IBOrders back to idle): nothing kept

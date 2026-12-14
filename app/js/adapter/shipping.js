@@ -9,8 +9,8 @@
   const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']); // = 0237's check (= block 02 ACCOUNTS)
   // the 11 shipping stages (= order_tracking.stage — 0236 / _shared/bosta.js STAGES); their shown names come from «القوائم والحالات › مراحل
   // الشحن» (IBSettings.statusLabel('ship', key) — decision 6); the last four with «اتسلّمت» end a shipment
-  const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled']);
-  const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'cancelled']);
+  const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled']);
+  const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
   const stageName = (k) => { const S0 = window.IBSettings; return (S0 && S0.statusLabel ? quiet(() => S0.statusLabel('ship', k)) : null) || k; };
   const NAME_MIN = 2; const NAME_MAX = 40; const URL_MAX = 300; const LOGO_MAX = 40000;
   const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/; const URL_RE = /^https:\/\/[^\s<>"']+$/;

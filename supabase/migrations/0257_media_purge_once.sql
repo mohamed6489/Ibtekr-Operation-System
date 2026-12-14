@@ -13,8 +13,8 @@ grant select, insert, delete on public.media_purge_once to service_role;
 
 -- Once only: the names are chosen the first time this file runs («the campaigns being worked on now» is that moment's answer).
 -- Applied again it would queue whatever is 24 hours old by then, so the first run leaves a mark in sync_state and a later one
--- chooses nothing. (0255 in the files: it was applied on the live project as «0253_media_purge_once» on 14 Dec — main took the
--- numbers 0253 and 0254 the same day — and the mark was written there by hand right after.)
+-- chooses nothing. (0257 in the files: it was applied on the live project as «0253_media_purge_once» on 14 Dec — the numbers
+-- 0253 to 0255 went to other changes the same day — and the mark was written there by hand right after.)
 do $$
 begin
   if exists (select 1 from public.sync_state where key = 'media_purge_once') then return; end if;
@@ -54,7 +54,7 @@ begin
            where o.bucket_id = 'marketing' and o.name like 'agents/' || c.member_id::text || '/' || c.id::text || '/%'), '[]'::jsonb))), '[]'::jsonb)
     into v_chats
     from (select id, member_id from public.mkt_agent_chats where deleted_at is not null and deleted_at < now() - interval '1 day' order by deleted_at limit v_lim) c;
-  -- the one-time purge (0255): the names still stored, under an id no chat has
+  -- the one-time purge (0257): the names still stored, under an id no chat has
   select jsonb_agg(m.name) into v_purge
     from (select p.name from public.media_purge_once p
            where exists (select 1 from storage.objects o where o.bucket_id = 'marketing' and o.name = p.name)

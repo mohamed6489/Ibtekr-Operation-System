@@ -39,7 +39,7 @@
 
   // the permission dictionary of the matrix (decision 12): the v6's groups with the real has_perm keys; the last group is sensitive
   const PERMS = Object.freeze([
-    ['الأوردرات', [['عرض', 'orders.view'], ['تعديل الحالة والتأكيد', 'orders.status'], ['تعديل وحذف الأوردر', 'orders.edit']]],
+    ['الأوردرات', [['عرض', 'orders.view'], ['الحالة والتأكيد وسطور المنتجات', 'orders.status'], ['تعليق خدمة العملاء والعنوان والعربون', 'orders.edit']]],
     ['المبتكرين', [['عرض', 'vendors.view'], ['إضافة وتعديل', 'vendors.edit'], ['تنشيط / إيقاف', 'vendors.toggle']]],
     ['الحسابات', [['عرض', 'accounts.view'], ['إضافة مصروف / حركة', 'accounts.add'], ['الموافقة على التحويلات', 'accounts.approve']]],
     ['المنتجات', [['عرض', 'products.view'], ['تعديل', 'products.edit'], ['الاستوديو (إضافة منتجات)', 'products.add'], ['تعديل جماعي', 'products.bulk'], ['سلة المهملات', 'products.trash']]],

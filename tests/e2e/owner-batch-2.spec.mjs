@@ -233,16 +233,16 @@ test('the matrix reads each level\'s own group, and three quick clicks on the ma
   if (!(await orders.locator('.pm-seg').count())) await orders.locator('.acc-t').click();
   const cell = (name, o) => orders.locator('button.pm[aria-label^="' + name + ' — عمليات: ' + o + '"]');
   // the stored manager group, not the employee's: «غير مسموح» is the current choice of the three orders rows
-  for (const name of ['عرض', 'تعديل الحالة والتأكيد', 'تعديل وحذف الأوردر']) await expect(cell(name, 'غير مسموح')).toHaveAttribute('aria-checked', 'true');
+  for (const name of ['عرض', 'الحالة والتأكيد وسطور المنتجات', 'تعليق خدمة العملاء والعنوان والعربون']) await expect(cell(name, 'غير مسموح')).toHaveAttribute('aria-checked', 'true');
   // three clicks without waiting for the server: the second while the first is out, the third once the first came back (live, 2 Dec:
   // the first's answer redrew the matrix from the server before the second was written, and the third sent the second back to «غير مسموح»)
   mock.st.slowLevel = [300, 1500, 300, 300];
   await cell('عرض', 'مسموح').click(); await page.waitForTimeout(150);
-  await cell('تعديل الحالة والتأكيد', 'مسموح').click(); await page.waitForTimeout(650);
-  await cell('تعديل وحذف الأوردر', 'مسموح').click();
+  await cell('الحالة والتأكيد وسطور المنتجات', 'مسموح').click(); await page.waitForTimeout(650);
+  await cell('تعليق خدمة العملاء والعنوان والعربون', 'مسموح').click();
   await expect.poll(() => ['orders.view', 'orders.status', 'orders.edit'].map((k) => (ops.level_perms.manager || {})[k]), { timeout: 15000 }).toEqual(['F', 'F', 'F']);
   expect(ops.permissions).toEqual(empBefore); // the employee group untouched
-  for (const name of ['عرض', 'تعديل الحالة والتأكيد', 'تعديل وحذف الأوردر']) await expect(cell(name, 'مسموح')).toHaveAttribute('aria-checked', 'true');
+  for (const name of ['عرض', 'الحالة والتأكيد وسطور المنتجات', 'تعليق خدمة العملاء والعنوان والعربون']) await expect(cell(name, 'مسموح')).toHaveAttribute('aria-checked', 'true');
   await page.waitForTimeout(800);
   expect(['orders.view', 'orders.status', 'orders.edit'].map((k) => ops.level_perms.manager[k])).toEqual(['F', 'F', 'F']);
 });

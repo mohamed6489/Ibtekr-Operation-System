@@ -3819,3 +3819,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **طبّق `0255` الأول (بعد `0254_order_deposit`)**: ده check بس على `acc_account_moves.beneficiary_kind`. من غيره الحفظ بـ «إعلانات» بيترفض، وباقي الأنواع شغّالة زي ما هي.
 2. **ادمج** (الكتلتين 02 و28).
 3. **مفيش Edge Function**.
+
+#### 2.7.288 صفحة التسويق بتقرا الجدول اللي اتغيّر بس (14 ديسمبر — `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 60؛ `0256`)
+
+طبّق `0256_mkt_notify_table.sql` (دالة واحدة `mkt_notify` بـ `create or replace` — بتتعاد عادي): إشارة «changed» على «marketing» بقت `{ at, t }` و`t` اسم الجدول بس. الصفحة تقدر تتدمج قبل الـ migration أو بعده: إشارة من غير `t` بتقرا كله زي قبل. **ماتطبّقوش والداتابيز مخنوق** (اسأل `select now()` مرة الأول). التأكيد: `select prosrc ~ 'tg_table_name' from pg_proc where proname = 'mkt_notify';` = `true`، وعلى الموقع: صفحة التسويق مفتوحة وكامبين بيتحفظ → في الـ Network بتتقري `mkt_campaigns` بس (من غير `mkt_posts` ولا `mkt_templates`)، والقوالب لسه بتتحدّث لما قالب يتضاف.

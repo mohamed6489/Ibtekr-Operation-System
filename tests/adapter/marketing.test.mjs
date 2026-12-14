@@ -20,7 +20,8 @@ const POSTS = [
     time: '19:00', how: 'download', status: 'مجدول', was_live: false, post_url: null, published_at: null, published_by: null, deleted_at: null, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
 ];
 const TPLS = [{ id: 't1', name: 'منتج على كريمي', kind: 'post', image: 'templates/a.png', descr: 'المنتج في النص', used: 3, created_at: '2026-10-20T08:00:00Z', updated_at: '2026-10-20T08:00:00Z', deleted_at: null }];
-function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.create': 'F', 'marketing.publish': 'F' }, realtime = false, role = 'ops', tickets = null } = {}) {
+// now: a clock for Date.now() in the adapter (decision 60 — the wallet read again only after a minute)
+function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.create': 'F', 'marketing.publish': 'F' }, realtime = false, role = 'ops', tickets = null, now = null } = {}) {
   const stub = stubClient({ responses: { mkt_campaigns: ok(CAMPS), mkt_posts: ok(POSTS), mkt_templates: ok(TPLS), 'rpc:mkt_credits': ok({ cap: 5000, used: 1200 }), ...responses } });
   const events = []; const logs = []; const timers = [];
   const window = { IBSupabase: { client: stub.client }, IB_CONFIG: { realtime },
@@ -28,7 +29,7 @@ function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.crea
     IBActivity: { log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
     crypto: { randomUUID: () => 'abcdef12-3456-4000-8000-000000000000' }, ...(tickets ? { IBTickets: tickets } : {}) };
   const ctx = { window, document: { dispatchEvent(e) { events.push(e.type); }, visibilityState: 'visible' }, CustomEvent: class { constructor(t) { this.type = t; } },
-    Promise, Date, Number, String, Array, Object, JSON, Map, Set, Math, Error, Intl, isNaN, URL,
+    Promise, Date: now ? class extends Date { static now() { return now(); } } : Date, Number, String, Array, Object, JSON, Map, Set, Math, Error, Intl, isNaN, URL,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = null; }, setInterval: () => 1, clearInterval: () => {} };
   ctx.globalThis = ctx;
   runInNewContext(dom, ctx); window.IbtekrCampWiz = ctx.IbtekrCampWiz || window.IbtekrCampWiz;
@@ -198,7 +199,7 @@ test('the templates: add / edit / «حذف» (deleted_at) / used; and no log any
   for (const secret of ['سري', 'فكرة', 'كابشن']) assert.ok(!all.includes(secret), 'a log carries «' + secret + '»: ' + all);
 });
 
-test('live: the private channel «marketing», a broadcast loads again a moment later; clear forgets everything', async () => {
+test('live: the private channel «marketing», a broadcast with no table (the server before 0256) loads all again a moment later; clear forgets everything', async () => {
   const { M, stub, run } = load({ realtime: true });
   await M.ensure();
   eq(stub.calls.find((c) => c.op === 'channel').args, ['marketing', { config: { private: true } }]);
@@ -206,6 +207,59 @@ test('live: the private channel «marketing», a broadcast loads again a moment 
   await stub.emitBroadcast('changed', { at: 'x' }); await run();
   eq(stub.calls.filter((c) => c.table === 'mkt_posts' && c.op === 'from').length, before + 1);
   M.clear(); eq([M.campaigns().length, M.posts().length, M.wallet(), M.state()], [0, 0, null, 'idle']);
+});
+
+// decision 60 (0256): the type × tool run of 14 Dec read the templates 389 times in 27 minutes — every campaign autosave read the
+// posts, the templates and the wallet again on every open marketing page
+test('decision 60: a signal names its table — only that one is read again, the wallet at most once a minute, another table only redraws', async () => {
+  let now = Date.parse('2026-12-14T15:00:00Z');
+  const { M, stub, run, events } = load({ realtime: true, now: () => now });
+  await M.ensure();
+  const reads = () => ['mkt_campaigns', 'mkt_posts', 'mkt_templates'].map((t) => stub.calls.filter((c) => c.table === t && c.op === 'from').length);
+  const wallet = () => rpcs(stub).filter(([fn]) => fn === 'mkt_credits').length;
+  const redraws = (from) => events.slice(from).filter((x) => x === 'ib:marketing').length;
+  eq([reads(), wallet()], [[1, 1, 1], 1]);
+  // a campaign's autosave: the campaigns' list only — no posts, no templates, the wallet read a moment ago — and one redraw
+  let e = events.length;
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_campaigns' }); await run();
+  eq([reads(), wallet(), redraws(e)], [[2, 1, 1], 1, 1]);
+  // signals within the moment: one read of each table they named
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_posts' }); await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_templates' });
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_posts' }); await run();
+  eq(reads(), [2, 2, 2]);
+  // the trends or the competitors (their own tabs read them): a redraw, nothing read
+  e = events.length;
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_trends' }); await run();
+  eq([reads(), wallet(), redraws(e)], [[2, 2, 2], 1, 1]);
+  // a minute after its last read, the wallet comes with the next table read
+  now += 61000;
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_campaigns' }); await run();
+  eq([reads(), wallet()], [[3, 2, 2], 2]);
+  // a signal with no table (the server before 0256): all of them and the wallet, as before
+  await stub.emitBroadcast('changed', { at: 'x' }); await run();
+  eq([reads(), wallet()], [[4, 3, 3], 3]);
+});
+
+test('decision 60: a campaigns-only read renames the posts\' campaign; each table keeps its newest read when a full load answers late', async () => {
+  let n = 0; let hold = null;
+  const renamed = [CAMPS[0], { ...CAMPS[1], name: 'قديمة باسم جديد', updated_at: '2026-11-06T09:00:00Z' }];
+  const newer = { ...POSTS[0], caption: 'كابشن أحدث' };
+  let posts = POSTS;
+  const { M, stub, run } = load({ realtime: true, responses: {
+    mkt_campaigns: () => { n += 1; if (n === 3) return new Promise((r) => { hold = () => r(ok(CAMPS)); }); return ok(n >= 2 ? renamed : CAMPS); },
+    mkt_posts: () => ok(posts) } });
+  await M.ensure(); eq(M.posts()[0].camp, 'قديمة');
+  // a teammate renamed the campaign: only the campaigns' list is read, and the post shows the new name
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_campaigns' }); await run();
+  eq([M.posts()[0].camp, stub.calls.filter((c) => c.table === 'mkt_posts' && c.op === 'from').length], ['قديمة باسم جديد', 1]);
+  // a full load (the minute's check) waits on the campaigns; a newer campaigns read lands first; the full load answers late with
+  // the old names: they are left out, its posts land
+  posts = [newer];
+  const full = M.load(); await Promise.resolve(); await Promise.resolve();
+  await stub.emitBroadcast('changed', { at: 'x', t: 'mkt_campaigns' }); await run();
+  hold(); eq((await full).ok, true);
+  eq([M.campaigns().length, M.posts()[0].capOrig, M.posts()[0].camp], [1, 'كابشن سري', 'قديمة باسم جديد']);
+  eq(M.posts()[0].caption, 'كابشن أحدث');
 });
 
 // ---------------------------------------------------------------- 9.5.2: publishing (decisions 29–39)

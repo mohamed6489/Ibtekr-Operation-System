@@ -25,7 +25,7 @@
     host.appendChild(el); return el;
   }
   const stageLabel = (r) => (r.stage ? (S() ? S().stageName(r.stage) : r.stage) : (r.carrier_state || '—'));
-  const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', lost: 'error', cancelled: 'neutral' };
+  const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', damaged: 'error', lost: 'error', cancelled: 'neutral' };
   const companyOf = (r) => { const c = S() ? S().get(r.company) : null; return c || { id: r.company, name: r.company === 'bosta' ? 'بوسطة' : r.company, logo: '' }; };
   const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
   const stageTag = (r) => { const t = K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)); t.classList.add('trk-tag'); return t; };
@@ -33,7 +33,7 @@
 
   function cardEl(def, n, on) {
     const tile = U().KpiTile({ label: def.label, value: K().n0(n), note: def.note });
-    tile.classList.add('trk-card'); if (on) tile.classList.add('on');
+    tile.classList.add('trk-card'); if (on) tile.classList.add('on'); if (def.off) tile.setAttribute('data-pn-off', ''); // decision 26
     tile.setAttribute('data-trk-card', def.id); tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.setAttribute('aria-pressed', on ? 'true' : 'false');
     const pick = () => { card = card === def.id ? 'all' : def.id; render(); };
     tile.addEventListener('click', pick);
@@ -76,18 +76,33 @@
   const toast = (t, kind) => quiet(() => K().toast(t, kind));
   function statusItem(r) {
     const n = T().nextStatus(r.stage);
-    const item = { label: n.label, icon: n.to === 'مكتمل' ? 'check' : 'close' };
+    const item = { label: n.label, icon: n.general ? 'edit' : n.to === 'مكتمل' ? 'check' : 'close' };
     // decision 25: the order is cancelled already — the row waits for the return to arrive, then leaves
     if (T().waitsBack(r)) return { label: 'الأوردر ملغي', icon: 'close', locked: true, hint: 'مستني المرتجع يوصل — وبعدها بيتشال من هنا' };
     if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
     if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
-    item.run = () => setOrder(r.order_id, n.to);
+    item.run = () => (n.general ? pickStatus(r.order_id) : setOrder(r.order_id, n.to));
     return item;
+  }
+  // decision 26: a damaged shipment — any of the order's statuses (the orders page's own list, its shown names), then its own popup
+  function pickStatus(id) {
+    const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null;
+    if (!o || !O.statuses) { toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error'); return; }
+    const now = o.stc || o.st; const label = (v) => quiet(() => window.IBSettings.statusLabel('order', v)) || v;
+    const opts = O.statuses().filter((v) => v !== now).map((v) => ({ value: v, label: label(v) }));
+    let pick = ''; let m = null;
+    const sel = U().Select({ id: 'trk-st', label: 'الحالة الجديدة', options: opts, value: '', onChange: (v) => { pick = v; ok.disabled = !v; } });
+    const ok = U().Button({ type: 'primary', label: 'كمّل', attrs: { 'data-trk-st-ok': '' }, onClick: () => { const v = pick; m.close(); if (v) setOrder(id, v); } });
+    ok.disabled = true;
+    m = U().Modal({ title: 'حالة الأوردر IB-' + id + ' — الشحنة تالفة',
+      body: [h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'الحالة دلوقتي «' + label(now) + '». اختار الحالة حسب اللي حصل — التالف ممكن يرجع للمبتكر.'), sel],
+      footer: [U().Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), ok] });
+    m.el.setAttribute('data-trk-status-modal', String(id));
   }
   function setOrder(id, to) {
     const O = window.OrdersApp;
     if (!O || !O.setStatus) { toast('صفحة الأوردرات لسه بتحمّل — جرّب كمان شوية', 'error'); return; }
-    const res = O.setStatus(String(id), to, (ok) => { if (ok) toast('الأوردر IB-' + id + ' بقى «' + to + '» — اتشال من التتبع'); setTimeout(render, 0); });
+    const res = O.setStatus(String(id), to, (ok) => { if (ok) toast('الأوردر IB-' + id + ' بقى «' + to + '»' + (T().closed(id) ? ' — اتشال من التتبع' : '')); setTimeout(render, 0); });
     if (res === true) return;
     if (res === 'archived') toast('الأوردر IB-' + id + ' في الأرشيف — طلّعه الأول', 'error');
     else if (res === 'nothing') { toast('الأوردر IB-' + id + ' حالته «' + to + '» أصلًا'); render(); }

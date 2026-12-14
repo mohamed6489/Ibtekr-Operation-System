@@ -212,33 +212,46 @@ export function awbOf(status, data) {
 // ---- the return address on the waybill (Safwat 7 Dec — the shipping plan's decision 14, task 7) ----
 // «اطبع بوليصة» asks first where a returned parcel goes: one of the business's pickup locations on Bosta (locationsOf). A delivery
 // keeps it in data.returnAddress (read with bosta_probe 14 Dec — shapes only: city · zone · district · firstLine … · businessLocationId ·
-// isAutoAssigned). The plugin 4.5.7 never sends one, so the edit is the smallest body — the location's id — and the server reads the
-// delivery back after it (returnOf): an answer of Bosta's that does not show the new location is a refusal, never a guess.
+// isAutoAssigned). The plugin 4.5.7 never sends one. The location's id alone was refused on the live site (14 Dec — «Entered address has
+// insufficient parameters»), so the edit is the location's full address in the shape of the drop-off address (addressOf — city ·
+// districtId · firstLine …) with its id, and the server reads the delivery back after it (returnOf): an answer of Bosta's that does not
+// show the new location (its id, or the same first line and area) is a refusal, never a guess.
 export const LOC_ID = /^[A-Za-z0-9_-]{1,40}$/;
-export function returnBodyOf(locationId) {
-  return typeof locationId === 'string' && LOC_ID.test(locationId) ? { returnAddress: { businessLocationId: locationId } } : null;
+// loc = a location of locationsOf
+export function returnBodyOf(loc) {
+  if (!isObj(loc) || typeof loc.id !== 'string' || !LOC_ID.test(loc.id)) return null;
+  const a = addressOf(loc);
+  return a ? { returnAddress: { ...a, businessLocationId: loc.id } } : null;
 }
-// GET deliveries/business/{id} → { location (the return location's id or null), done (Bosta finished the shipment — no edit) } or null
+// GET deliveries/business/{id} → { location (the return location's id or null), line, district, done (Bosta finished the shipment —
+// no edit) } or null
 export function returnOf(body) {
   const d = isObj(body) && isObj(body.data) ? body.data : null;
   if (!d) return null;
   const r = isObj(d.returnAddress) ? d.returnAddress : null;
   const loc = r && typeof r.businessLocationId === 'string' && LOC_ID.test(r.businessLocationId) ? r.businessLocationId : null;
+  const dist = r ? (isObj(r.district) ? r.district._id || r.district.id : r.districtId || r.district) : null;
   const word = isObj(d.state) && typeof d.state.value === 'string' ? d.state.value : '';
-  return { location: loc, done: bostaDone(word) };
+  return { location: loc, line: r ? str(r.firstLine, 200) : '', district: typeof dist === 'string' ? dist.slice(0, 40) : '', done: bostaDone(word) };
+}
+// the delivery's return address is the location: its id, or the same first line (and the same area when both say one)
+export function returnIs(now, loc) {
+  if (!now || !isObj(loc)) return false;
+  if (now.location) return now.location === loc.id;
+  return !!now.line && now.line === loc.firstLine && (!now.district || !loc.districtId || now.district === loc.districtId);
 }
 // the waybills' return edit, one delivery: the reads and the edit given (get / put → { status, body }); → { result: 'same' | 'changed' }
 // or { result: 'refused', why: 'done' | 'gone' | 'refused' | 'ignored' | 'unreachable', message? } or { result: 'bad_key' }
-export async function returnStep(delivery, locationId, get, put) {
-  const body = returnBodyOf(locationId);
-  if (!body) return { result: 'refused', why: 'refused' };
+export async function returnStep(delivery, loc, get, put) {
+  const body = returnBodyOf(loc);
+  if (!body) return { result: 'refused', why: 'no_address' };
   let a;
   try { a = await get(delivery); } catch { return { result: 'refused', why: 'unreachable' }; }
   if (a.status === 401 || a.status === 403) return { result: 'bad_key' };
   if (a.status === 404) return { result: 'refused', why: 'gone' };
   const now = a.status >= 200 && a.status < 300 ? returnOf(a.body) : null;
   if (!now) return { result: 'refused', why: 'refused' };
-  if (now.location === locationId) return { result: 'same' };
+  if (returnIs(now, loc)) return { result: 'same' };
   if (now.done) return { result: 'refused', why: 'done' };
   let e;
   try { const x = await put(delivery, body); e = editedOf(x.status, x.body); } catch { return { result: 'refused', why: 'unreachable' }; }
@@ -247,7 +260,7 @@ export async function returnStep(delivery, locationId, get, put) {
   let b;
   try { b = await get(delivery); } catch { return { result: 'refused', why: 'unreachable' }; }
   const after = b.status >= 200 && b.status < 300 ? returnOf(b.body) : null;
-  return after && after.location === locationId ? { result: 'changed' } : { result: 'refused', why: 'ignored' };
+  return returnIs(after, loc) ? { result: 'changed' } : { result: 'refused', why: 'ignored' };
 }
 
 // the business's pickup locations (GET {BOSTA_API}/pickup-locations → data.list): id, name, city, district and the contact person

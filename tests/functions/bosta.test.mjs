@@ -201,10 +201,11 @@ test('shapeOf: keys and kinds only — the state words and money numbers stay, a
   assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
 });
 
-test('tracking: Bosta\'s word → the stage; the SQL copy (0236 bosta_stage_of) says the same for every word', async () => {
+test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0257) says the same for every word', async () => {
   const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
-  const { readFileSync } = await import('node:fs');
-  const sql = readFileSync(new URL('../../supabase/migrations/0236_order_tracking.sql', import.meta.url), 'utf8');
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../../supabase/migrations/', import.meta.url);
+  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, dir), 'utf8')).filter((s) => s.includes('function public.bosta_stage_of')).pop();
   const body = sql.slice(sql.indexOf('function public.bosta_stage_of'), sql.indexOf('else null end'));
   const pairs = [...body.matchAll(/when '([^']+)' then '([a-z]+)'/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(Object.fromEntries(pairs), { ...STAGE_OF });
@@ -212,6 +213,7 @@ test('tracking: Bosta\'s word → the stage; the SQL copy (0236 bosta_stage_of) 
   assert.equal(stageOf(' Picked up from business '), 'picked');
   assert.equal(stageOf('OUT FOR DELIVERY'), 'out');
   assert.equal(stageOf('Something new'), null);
+  assert.equal(stageOf('Damaged'), 'damaged'); // decision 26: a stage of its own
   for (const st of STAGES) assert.ok(sql.includes(`'${st}'`), st + ' in the check');
 });
 

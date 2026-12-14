@@ -258,3 +258,32 @@ test('decision 24: no «تغيير الحالة» in the orders — the item sho
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toContainText('محتاج صلاحية «تغيير الحالة» في الأوردرات');
 });
+
+// decision 26 (Safwat 14 Dec — «خلي «تالف» مش زي «ضاعت» كل حاجة لوحدها لان تالف ممكن ترجع للفيندور تاني»): «تالفة» a stage of its own,
+// its own card, and ⋮ «غيّر حالة الأوردر» — any status, picked by what happened, then the orders page's own popup
+test('decision 26: «تالفة» — its own card and stage name; ⋮ «غيّر حالة الأوردر» picks any status; a final one takes the row away', async ({ page }) => {
+  await start(page, { tracking: [
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'damaged', carrier_state: 'Damaged', stage_at: now(), started_at: daysAgo(3), finished_at: now() },
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'lost', carrier_state: 'Lost', stage_at: now(), started_at: daysAgo(5), finished_at: now() },
+  ] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page).locator('[data-trk-card="damaged"] .kpi-val')).toHaveText('1');
+  await expect(trk(page).locator('[data-trk-card="lost"] .kpi-val')).toHaveText('1');
+  const row = trk(page).locator('[data-trk-row="180686"]');
+  await expect(row.locator('td.trk-stage-cell')).toContainText('تالفة');
+  await expect(trk(page).locator('[data-trk-row="181668"] td.trk-stage-cell')).toContainText('ضاعت');
+  await trk(page).locator('[data-trk-card="damaged"]').click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(1);
+  await row.locator('.act-col button').click();
+  await page.getByRole('menuitem', { name: 'غيّر حالة الأوردر' }).click();
+  const pick = page.locator('[data-trk-status-modal="180686"]');
+  await expect(pick).toContainText('الشحنة تالفة');
+  await expect(pick.locator('[data-trk-st-ok]')).toBeDisabled();
+  await pick.locator('#trk-st').click();
+  await page.getByRole('option', { name: 'فشل' }).click();
+  await pick.locator('[data-trk-st-ok]').click();
+  const ok = page.locator('.modal[role=dialog]', { hasText: 'تحديث الأوردر IB-180686' });
+  await ok.locator('[data-st-ok]').click();
+  await expect(trk(page).locator('[data-trk-row="180686"]')).toHaveCount(0);
+  await expect.poll(() => mock.patches.find((p) => p.id === 180686)).toMatchObject({ table: 'orders', id: 180686, status: 'فشل' });
+});

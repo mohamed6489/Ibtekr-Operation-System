@@ -420,11 +420,11 @@ export const STAGE_OF = Object.freeze({
   'exception': 'failed', 'delivery failed': 'failed', 'on hold': 'failed', 'rescheduled': 'failed', 'awaiting your action': 'failed',
   'returning to business': 'returning', 'out for return': 'returning', 'return in progress': 'returning',
   'returned to business': 'returned', 'returned': 'returned',
-  'lost': 'lost', 'damaged': 'lost',
+  'lost': 'lost', 'damaged': 'damaged', // decision 26: «تالفة» a stage of its own (it was «lost»)
   'canceled': 'cancelled', 'cancelled': 'cancelled', 'terminated': 'cancelled',
 });
-export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled']);
-export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'cancelled']);
+export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled']);
+export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
 export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
 
 // the woocommerce-data answer for many deliveries (the plugin's read): { <delivery id>: { tracking, state } }

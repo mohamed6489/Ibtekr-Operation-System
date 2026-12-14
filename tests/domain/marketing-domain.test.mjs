@@ -552,10 +552,16 @@ test('ط2: a «فيديو كامل» piece — made with method full; built only
   if (!p) return; // video pieces closed (VIDEO_SOON)
   assert.equal(p.method, 'full'); assert.equal(W.fullBoard(p), true);
   assert.equal(W.built(p), false, 'no storyboard');
-  p.scenes = [{ n: 1, d: 5, idea: 'a', img: 'x/1.png' }, { n: 2, d: 5, idea: 'b' }];
+  p.scenes = [{ n: 1, d: 5, idea: 'a', img: 'x/1.png' }, { n: 2, d: 5, idea: 'b' }]; p.sceneCount = 2; // two shots planned for a count of two
   assert.equal(W.boardReady(p), false); assert.equal(W.built(p), false, 'a shot without its frame');
   p.scenes[1].img = 'x/2.png'; assert.equal(W.boardReady(p), true); assert.equal(W.built(p), false, 'not approved');
   p.board = { ok: true }; assert.equal(W.built(p), true);
+  // the R3 run (Safwat 14 Dec): the count changed after the shots were made — not ready till «اعمل الستوري بورد تاني»
+  p.sceneCount = 3; assert.equal(W.scenesPending(p), true); assert.equal(W.built(p), false, 'the count changed');
+  p.sceneCount = 2; assert.equal(W.built(p), true);
+  const sep = { kind: 'فيديو', model: 'minimax/h3/image-to-video', way: 'image', dur: 10, sceneCount: 2, scenes: [{ img: 'a.png' }, { img: 'b.png' }] };
+  assert.equal(W.built(sep), true); sep.sceneCount = 3; assert.equal(W.built(sep), false, '«وزّع المشاهد تاني» first');
+  delete sep.sceneCount; assert.equal(W.scenesPending(sep), false, 'no count of its own = nothing waited for'); assert.equal(W.built(sep), true);
   c.media.video.type = 'apart'; assert.equal(W.buildPieces(c, []).find((x) => x.kind === 'فيديو').method, 'separate');
 });
 

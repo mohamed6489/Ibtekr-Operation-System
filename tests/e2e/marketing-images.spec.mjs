@@ -325,6 +325,65 @@ test('Safwat 12 Dec: «سلايدات منفصلة» — no order hint; «تول
   expect(mock.mkt.calls.filter((x) => x.action === 'campaign' && x.piece === 'C1').slice(5).map((x) => x.slide)).toEqual([2]);
 });
 
+// the R3 run (Safwat 14 Dec — «جربهم الاتنين على Higgsfield»): Higgsfield had not finished the carousel's cover in its request and «ولّد الكل»
+// stopped there — the slides were never asked. An image still on its way is not a refusal: the run goes on with the others, «هات الصورة»
+// brings it and nothing asks it twice; «سلايدات متصلة» stops its own chain there (each slide is made from the one before)
+const callsOf = (from) => mock.mkt.calls.filter((x) => x.action === 'campaign').slice(from).map((x) => x.piece + ':' + (x.slide == null ? '-' : x.slide));
+test('Safwat 14 Dec (the R3 run): an image the tool is still making does not stop «ولّد الكل» — the others are made, «هات الصورة» brings it, nothing asked twice', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page, { posts: 1, carousels: 1 });
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await pick(page, 'cw-it-carousel-type', 'سلايدات منفصلة');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect.poll(() => (made().state.pieces || []).length === 2 && made().state.pieces.every((p) => !!p.idea)).toBe(true); // the texts written on the way in
+  mock.mkt.imgPendingWhen = (x) => x.piece === 'C1' && x.slide === -1;
+  const from = mock.mkt.calls.filter((x) => x.action === 'campaign').length;
+  await pg(page).locator('[data-cw-genall]').click();
+  if (await page.locator('[data-ai-go]').isVisible().catch(() => false)) await page.locator('[data-ai-go]').click();
+  await expect(page.locator('[data-cw-genall-tool="magnific"]')).toContainText('6 صورة');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'ولّد الكل' }).click();
+  await expect(toast(page)).toContainText('اتولد الباقي — صورة لسه بتتعمل على الأداة');
+  expect(callsOf(from)).toEqual(['P1:-', 'C1:-1', 'C1:0', 'C1:1', 'C1:2', 'C1:3']); // the slides after the cover still on its way
+  await expect.poll(() => (piece('C1').slides || []).every((s) => !!s.img) && !!piece('P1').img && !piece('C1').img).toBe(true);
+  await expect.poll(() => (piece('C1').pend || {})['-1'] || null).toBeTruthy();
+  const card = pg(page).locator('[data-cw-piece="C1"]');
+  // «هات الصورة» on the carousel's head (in place of «توليد الكاروسيل» — nothing made twice) and under the cover itself
+  await expect(card.locator('[data-cw-fetch="C1:-1"]')).toHaveCount(2);
+  await expect(pg(page).locator('[data-cw-genall]')).toHaveCount(0); // nothing left to ask: the cover is on its way
+  // «هات الصورة» — the cover on its piece, no second generation
+  mock.mkt.imgPendingWhen = null;
+  await card.locator('[data-cw-fetch="C1:-1"]').first().click();
+  await expect(toast(page)).toContainText('وصلت الصورة');
+  await expect.poll(() => piece('C1').img || '').toMatch(/\/gen-C1-cv-/);
+  await expect(pg(page).locator('[data-cw-genall]')).toHaveAttribute('data-cw-genall', 'done');
+  expect(callsOf(from)).toHaveLength(6);
+});
+
+test('Safwat 14 Dec (the R3 run): «سلايدات متصلة» — a cover still on its way stops its own slides (each is made from the one before); «هات الصورة» brings it', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page, { posts: 0, carousels: 1 });
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'chain');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  mock.mkt.imgPendingWhen = (x) => x.piece === 'C1' && x.slide === -1;
+  const from = mock.mkt.calls.filter((x) => x.action === 'campaign').length;
+  const card = pg(page).locator('[data-cw-piece="C1"]');
+  await card.locator('[data-cw-gen="C1"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('لسه بتتعمل');
+  await expect(card.locator('[data-cw-fetch="C1:-1"]')).toHaveCount(2);
+  expect(callsOf(from)).toEqual(['C1:-1']); // no slide without the one before it
+  expect((piece('C1').slides || []).some((s) => !!s.img)).toBe(false);
+  mock.mkt.imgPendingWhen = null;
+  await card.locator('[data-cw-fetch="C1:-1"]').first().click();
+  await expect.poll(() => piece('C1').img || '').toMatch(/\/gen-C1-cv-/);
+  expect(callsOf(from)).toEqual(['C1:-1']);
+});
+
 // a saved campaign on a model of Magnific's live list (Safwat 12 Dec — the live site's «كاروسيل 1 · الغلاف · تعديل» was priced and made
 // on «Google Nano Banana 2.1», the seed's first, under a campaign on «Nano Banana 3»)
 const NB9 = { id: 'imagen-nano-banana-9', name: 'Google Nano Banana 9', note: '', refs: 12, res: ['1k', '2k', '4k'], quality: [], ratios: ['1:1', '4:5', '3:4', '9:16', '16:9'], text: true, usd: null };

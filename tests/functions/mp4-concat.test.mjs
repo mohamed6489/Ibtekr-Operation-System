@@ -30,7 +30,7 @@ function samples(b, handler) {
 }
 const eq = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
 
-test('two clips of one setup: one file, moov before mdat, every sample of both in order byte for byte, the durations added, one sample entry, each clip its own edit', () => {
+test('two clips of one setup: one file, moov before mdat, every sample of both in order byte for byte, the durations added, one sample entry, the pictures one edit, each clip\'s sound its own', () => {
   const a = F('a'); const b = F('b'); const out = concatMp4([a, b]);
   const top = kids(out, 0, out.length).map((x) => x.type); assert.deepEqual(top, ['ftyp', 'moov', 'mdat']);
   const ia = mp4Info(a); const ib = mp4Info(b); const io = mp4Info(out);
@@ -41,8 +41,12 @@ test('two clips of one setup: one file, moov before mdat, every sample of both i
     const whole = (x) => (t.handler === 'soun' ? Math.ceil(x.media / 1024) * 1024 : x.media);
     assert.equal(t.media, whole(ia.tracks[i]) + whole(ib.tracks[i]), t.handler + ' media time');
     assert.equal(t.entries, 1, t.handler + ': the bitrate notes are not a second sample entry');
-    assert.equal(t.edits, 2, t.handler + ': one edit a clip (the start delay kept)');
+    // the pictures play straight on from clip to clip: ONE edit from the first picture (Windows plays nothing else right — Safwat 14 Dec);
+    // each clip's sound keeps its own edit (its priming skipped at every clip)
+    assert.equal(t.edits, t.handler === 'vide' ? 1 : 2, t.handler + ' edits');
   });
+  const v = io.tracks[0]; assert.equal(v.elst[0].media, 2048, 'from the first picture (the B-frame delay)');
+  assert.equal(v.elst[0].seg, Math.floor(2 * 12288 * io.movieTs / 12288), 'both clips\' pictures, never past the last');
   for (const h of ['vide', 'soun']) {
     const got = samples(out, h); const want = [...samples(a, h), ...samples(b, h)];
     assert.equal(got.length, want.length); assert.ok(got.every((s, i) => eq(s, want[i])), h + ' bytes');
@@ -86,15 +90,20 @@ test("Seedance's shape: no picture edit past its clip's last picture, the sound 
     const clips = set.map(F); const out = concatMp4(clips); const io = mp4Info(out); const ig = mp4Info(clips[0]);
     const v = io.tracks.find((t) => t.handler === 'vide'); const s = io.tracks.find((t) => t.handler === 'soun');
     assert.equal(io.movieTs, 32000, 'the movie on the sound\'s own rate');
-    // pictures: each clip's edit ends on its last picture (12800 units of 12288 after its 1024 delay), never 1042 ms rounded up
-    v.elst.forEach((e) => assert.ok(e.seg * 12288 / 32000 <= 12800, set.join('+') + ': a picture edit past its clip (' + e.seg + ')'));
-    // sound: every edit stops on a frame (its start is one), and where the sound got to stays within half a frame of the pictures
-    let pics = 0; let snd = 0;
-    v.elst.forEach((e, i) => {
-      pics += e.seg; snd += s.elst[i].seg;
-      assert.equal((s.elst[i].media + s.elst[i].seg) % 1024, 0, set.join('+') + ': sound edit ' + i + ' stops inside a frame');
-      assert.ok(Math.abs(snd - pics) <= 512, set.join('+') + ': the sound ' + (snd - pics) + ' units off the pictures after clip ' + (i + 1));
+    // pictures: one edit from the first picture (the 1024 delay) to the last clip's last picture (12800 units of 12288 a clip), never
+    // past it — no 1042 ms rounded up
+    assert.equal(v.elst.length, 1, set.join('+') + ': the pictures one edit'); assert.equal(v.elst[0].media, 1024);
+    assert.ok(v.elst[0].seg * 12288 / 32000 <= 12800 * set.length, set.join('+') + ': the picture edit past the last picture (' + v.elst[0].seg + ')');
+    assert.ok(v.elst[0].seg * 12288 / 32000 > 12800 * set.length - 1, set.join('+') + ': every picture shown');
+    // sound: every edit stops on a frame (its start is one), and where the sound got to stays within half a frame of where each
+    // clip's pictures stop (12800 units of 12288 a clip, on the movie's 32000)
+    let snd = 0;
+    s.elst.forEach((e, i) => {
+      snd += e.seg; const pics = (i + 1) * 12800 * 32000 / 12288;
+      assert.equal((e.media + e.seg) % 1024, 0, set.join('+') + ': sound edit ' + i + ' stops inside a frame');
+      assert.ok(Math.abs(snd - pics) <= 512, set.join('+') + ': the sound ' + Math.round(snd - pics) + ' units off the pictures after clip ' + (i + 1));
     });
+    assert.equal(s.elst.length, set.length, set.join('+') + ': each clip\'s sound its own edit (its priming skipped)');
     // the silent frames: each clip's own sound samples, then the frames it needed (2 or 3 of 32 ms for its 82 ms) — the same bytes
     const sv = ig.tracks.find((t) => t.handler === 'soun'); const pad = s.samples - set.length * sv.samples;
     assert.ok(pad >= 2 * set.length && pad <= 3 * set.length, set.join('+') + ': ' + pad + ' silent frames for ' + set.length + ' clips');
@@ -103,6 +112,26 @@ test("Seedance's shape: no picture edit past its clip's last picture, the sound 
     assert.equal(frame[0] >> 5, set[0] === 'h' ? 1 : 0, 'a channel pair for stereo, a single channel for mono');
   }
 });
+
+// the same MP4 (moov first) with its video track's edit list replaced by `list` ([seg, media] pairs; [] = an empty list, read as no
+// edit at all): the boxes around it grown and every chunk offset moved with the mdat — a video as the cut wrote it before 14 Dec
+function relist(b, list) {
+  const moov = kids(b, 0, b.length).find((x) => x.type === 'moov');
+  const vtrak = kids(b, moov.start + 8, moov.end).find((x) => x.type === 'trak' && str4(b, kid(b, kid(b, x, 'mdia'), 'hdlr').start + 16) === 'vide');
+  const edts = kid(b, vtrak, 'edts'); const elst = kid(b, edts, 'elst');
+  const nb = new Uint8Array(16 + 12 * list.length); const nd = new DataView(nb.buffer);
+  nd.setUint32(0, nb.length); nb.set([101, 108, 115, 116], 4); nd.setUint32(12, list.length);
+  list.forEach(([seg, media], i) => { nd.setUint32(16 + 12 * i, seg); nd.setInt32(20 + 12 * i, media); nd.setInt16(24 + 12 * i, 1); });
+  const delta = nb.length - (elst.end - elst.start); const out = new Uint8Array(b.length + delta);
+  out.set(b.subarray(0, elst.start), 0); out.set(nb, elst.start); out.set(b.subarray(elst.end), elst.start + nb.length);
+  const dv = new DataView(out.buffer); for (const x of [moov, vtrak, edts]) dv.setUint32(x.start, u32(b, x.start) + delta);
+  const m2 = kids(out, 0, out.length).find((x) => x.type === 'moov');
+  for (const trak of kids(out, m2.start + 8, m2.end).filter((x) => x.type === 'trak')) {
+    const stco = kid(out, kid(out, kid(out, kid(out, trak, 'mdia'), 'minf'), 'stbl'), 'stco');
+    for (let i = 0, n = u32(out, stco.start + 12); i < n; i++) dv.setUint32(stco.start + 16 + 4 * i, u32(out, stco.start + 16 + 4 * i) + delta);
+  }
+  return out;
+}
 
 test('a clip claiming pictures far longer than its sound gets no silence (at most its own pictures and 10 s) — no file makes the cut grow', () => {
   // g with its 25 pictures 512000 units each and its picture edit 0x7fffffff: 1041 s of «pictures» over 0.96 s of sound
@@ -149,6 +178,32 @@ test('ffmpeg decodes every cut with no error or warning, its duration the sum of
 // 2.53 s (with its Info frame) · m2 AAC LC 44.1 kHz stereo 2.5 s in an M4A · m3 MP3 MPEG-2 22.05 kHz mono 0.76 s
 const AU = (n) => new Uint8Array(readFileSync(new URL('../fixtures/audio/' + n, import.meta.url)));
 const elstSum = (t) => t.elst.reduce((x, e) => x + e.seg, 0);
+
+test('Windows (Safwat 14 Dec, R3 in Media Player: «بص الفيديو عامل ازاي ف الجزء اللي قبل النقلة»): a joined video\'s pictures are ONE edit from the first picture to the last — Media Foundation skips the next clip\'s first picture past the first entry of a list and paints that clip over the one before', () => {
+  // Higgsfield's shape (24 fps on 12288, the B-frame delay 1024 = two pictures), the movie in milliseconds, no sound of their own
+  const cut = concatMp4([F('g'), F('h'), F('g')], { sound: false }); const v = mp4Info(cut).tracks[0];
+  assert.deepEqual(v.elst, [{ seg: 3124, media: 1024 }], 'one edit: 3 × 12800 units of pictures from the first one (3124.33 ms, floored)');
+  // a video joined before (one entry a clip, each a hair short of its clip — R3: (5166, 1024) (5166, 64512) (5166, 128000)): its music
+  // laid again (muxMusic) / muted (muteMp4) = one edit, the same pictures byte for byte, the track as long as its edit
+  const old = relist(cut, [[1041, 1024], [1041, 13824], [1041, 26624]]); assert.equal(mp4Info(old).tracks[0].edits, 3);
+  for (const out of [muxMusic(old, AU('m2.m4a')), muteMp4(old)]) {
+    const io = mp4Info(out); const vt = io.tracks.find((t) => t.handler === 'vide');
+    assert.deepEqual(vt.elst, [{ seg: 3124, media: 1024 }]);
+    assert.ok(eq(samples(out, 'vide').flatMap((x) => [...x]), samples(cut, 'vide').flatMap((x) => [...x])), 'the pictures byte for byte');
+    const s = io.tracks.find((t) => t.handler === 'soun'); if (s) assert.equal(elstSum(s), 3124, 'the music as long as the pictures');
+  }
+  // R3's own list (three 124-picture clips at 24 fps — 63488 units each, each edit a hair short at 5166 ms): one edit of 15499 ms (only
+  // the list is read here, not the pictures behind it)
+  assert.deepEqual(mp4Info(muteMp4(relist(cut, [[5166, 1024], [5166, 64512], [5166, 128000]]))).tracks[0].elst, [{ seg: 15499, media: 1024 }]);
+  // a real gap (400 units — a third of a picture) is no hair: those two stay apart, the two before it join
+  const gap = relist(cut, [[1041, 1024], [1041, 13824], [1041, 26624 + 400]]);
+  assert.deepEqual(mp4Info(muteMp4(gap)).tracks[0].elst, [{ seg: 2082, media: 1024 }, { seg: 1041, media: 27024 }], 'edits that do not play straight on are not joined');
+  // a clip with no edit list but B-frames: it starts at its own first picture (1024), so the clip before it is never shown twice
+  const bare = relist(F('g'), []); const two = concatMp4([bare, bare], { sound: false });
+  assert.deepEqual(mp4Info(two).tracks[0].elst, [{ seg: 2082, media: 1024 }]); // 2 × 12800 units from 1024 (the last clip's own edit floored)
+  // the sound with priming to skip at every clip stays one edit a clip (a cut of a and b: two)
+  assert.equal(mp4Info(concatMp4([F('a'), F('b')])).tracks[1].edits, 2);
+});
 
 test('concat { sound: false }: the pictures only — the same pictures, no sound track; one clip = its pictures only', () => {
   const out = concatMp4([F('g'), F('h'), F('g')], { sound: false }); const io = mp4Info(out);
@@ -208,6 +263,21 @@ test('ffmpeg decodes the video with its one music track with no error or warning
       const a = pcmOf(p); const want = pcmOf(join(dir, name)); const n = Math.min(a.length, want.length, 22050 * 2) & ~1;
       let diff = 0; for (let i = 0; i < n; i += 2) diff += Math.abs(a.readInt16LE(i) - want.readInt16LE(i));
       assert.ok(diff / (n / 2) < 2, name + ': the music\'s own sound, on time (mean difference ' + Math.round(diff / (n / 2)) + ')');
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ffmpeg (Safwat 14 Dec, Windows): a video joined before — one edit a clip — with its music laid again, and a cut of clips with no edit list, decode with no warning, every picture once and in order', { skip: !ffmpeg && 'no ffmpeg here' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp4win-'));
+  try {
+    const cut = concatMp4([F('g'), F('h'), F('g')], { sound: false }); writeFileSync(join(dir, 'cut.mp4'), cut);
+    const old = relist(cut, [[1041, 1024], [1041, 13824], [1041, 26624]]); writeFileSync(join(dir, 'old.mp4'), muxMusic(old, AU('m2.m4a')));
+    writeFileSync(join(dir, 'g.mp4'), F('g'));
+    const bare = relist(F('g'), []); writeFileSync(join(dir, 'bare2.mp4'), concatMp4([bare, bare], { sound: false }));
+    for (const [n, want] of [['old.mp4', md5s(join(dir, 'cut.mp4'))], ['bare2.mp4', [...md5s(join(dir, 'g.mp4')), ...md5s(join(dir, 'g.mp4'))]]]) {
+      const p = join(dir, n); const dec = spawnSync('ffmpeg', ['-nostdin', '-v', 'warning', '-i', p, '-f', 'null', '-'], { encoding: 'utf8' });
+      assert.equal(dec.stderr.trim(), '', n + ': ' + dec.stderr);
+      assert.deepEqual(md5s(p), want, n + ': every picture once, in order');
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'; import { spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { concatMp4, mp4Info } from '../../supabase/functions/_shared/mp4-concat.js';
+import { concatMp4, mp4Info, muxMusic, muteMp4, musicInfo } from '../../supabase/functions/_shared/mp4-concat.js';
 // Safwat 7 Dec («متسخدمش ماجنفيك»): a video of another tool than Magnific is put together on our own server — the clips remuxed one
 // after the other. The fixtures (tests/fixtures/mp4, made by ffmpeg — 64×112, 12 fps, 1 s): a · b H.264 High with B-frames + AAC,
 // moov first · c another video timescale (15360) and its moov at the end · d H.264 Baseline (another codec setup, no B-frames) ·
@@ -141,4 +141,101 @@ test('ffmpeg decodes every cut with no error or warning, its duration the sum of
       }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---- Safwat 14 Dec («عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات سواء فيديو مشاهد منفصلة او متصلة او فيديو كامل»): a joined
+// video keeps none of its clips' own sound, and one music file runs under the whole of it (muxMusic — a remux: the video's samples and
+// the music's frames copied as they are). The audio fixtures (tests/fixtures/audio, made by ffmpeg): m1 MP3 MPEG-1 44.1 kHz stereo
+// 2.53 s (with its Info frame) · m2 AAC LC 44.1 kHz stereo 2.5 s in an M4A · m3 MP3 MPEG-2 22.05 kHz mono 0.76 s
+const AU = (n) => new Uint8Array(readFileSync(new URL('../fixtures/audio/' + n, import.meta.url)));
+const elstSum = (t) => t.elst.reduce((x, e) => x + e.seg, 0);
+
+test('concat { sound: false }: the pictures only — the same pictures, no sound track; one clip = its pictures only', () => {
+  const out = concatMp4([F('g'), F('h'), F('g')], { sound: false }); const io = mp4Info(out);
+  assert.deepEqual(io.tracks.map((t) => t.handler), ['vide']);
+  const want = [...samples(F('g'), 'vide'), ...samples(F('h'), 'vide'), ...samples(F('g'), 'vide')]; const got = samples(out, 'vide');
+  assert.equal(got.length, want.length); assert.ok(got.every((s, i) => eq(s, want[i])), 'every picture byte for byte');
+  const one = concatMp4([F('a')], { sound: false }); assert.deepEqual(mp4Info(one).tracks.map((t) => t.handler), ['vide']);
+  assert.ok(eq(samples(one, 'vide').flatMap((x) => [...x]), samples(F('a'), 'vide').flatMap((x) => [...x])));
+});
+
+test('muxMusic: the video\'s pictures as they were and ONE sound track — the music (MP3 / AAC) from the first picture to the last, looped when shorter, cut with the pictures when longer', () => {
+  const cut = concatMp4([F('g'), F('g'), F('g')], { sound: false }); const vi = mp4Info(cut).tracks[0]; const present = elstSum(vi);
+  for (const [name, codec] of [['m1.mp3', 'mp3'], ['m2.m4a', 'mp4'], ['m3.mp3', 'mp3']]) {
+    const music = AU(name); const out = muxMusic(cut, music); const io = mp4Info(out);
+    assert.deepEqual(kids(out, 0, out.length).map((x) => x.type), ['ftyp', 'moov', 'mdat'], name + ': moov first');
+    assert.deepEqual(io.tracks.map((t) => t.handler), ['vide', 'soun'], name);
+    assert.ok(eq(samples(out, 'vide').flatMap((x) => [...x]), samples(cut, 'vide').flatMap((x) => [...x])), name + ': the pictures byte for byte');
+    const s = io.tracks[1]; assert.equal(s.edits, 1, name + ': one edit');
+    assert.equal(elstSum(s), present, name + ': the sound lasts exactly as long as the pictures');
+    assert.equal(musicInfo(music).kind, codec);
+    // the music's own frames, in order, over and over (looped: its length is shorter than the video's 3 s)
+    const frames = samples(out, 'soun'); assert.ok(frames.length > 0);
+    assert.ok(s.media * io.movieTs / s.timescale >= present, name + ': enough music under the whole video');
+  }
+  // a music longer than the video: cut with the pictures (its first frames only)
+  const short = F('a'); const o2 = muxMusic(short, AU('m1.mp3')); const s2 = mp4Info(o2).tracks[1];
+  assert.equal(elstSum(s2), elstSum(mp4Info(short).tracks.find((t) => t.handler === 'vide')));
+  assert.ok(s2.samples < 60, 'a second of music, not all of it: ' + s2.samples);
+  // the video's own sound is never kept (a clip with sound → the music only)
+  assert.deepEqual(mp4Info(muxMusic(F('h'), AU('m2.m4a'))).tracks.filter((t) => t.handler === 'soun').length, 1);
+});
+
+test('muteMp4 / musicInfo: a video with no sound at all; a file that is no music (a WAV, a video with no sound, text) = mp4: music — nothing half-made', () => {
+  const m = muteMp4(F('a')); assert.deepEqual(mp4Info(m).tracks.map((t) => t.handler), ['vide']);
+  assert.deepEqual(musicInfo(AU('m1.mp3')), { kind: 'mp3', rate: 44100, channels: 2, seconds: 2.53 });
+  assert.deepEqual(musicInfo(AU('m3.mp3')), { kind: 'mp3', rate: 22050, channels: 1, seconds: 0.76 });
+  assert.equal(musicInfo(AU('m2.m4a')).kind, 'mp4');
+  const wav = new Uint8Array(64); wav.set(new TextEncoder().encode('RIFF'), 0); wav.set(new TextEncoder().encode('WAVEfmt '), 8);
+  for (const bad of [wav, F('e'), new TextEncoder().encode('not music at all, just some words in a file'), new Uint8Array(4)]) {
+    assert.throws(() => musicInfo(bad), /mp4: music/); assert.throws(() => muxMusic(F('a'), bad), /mp4: music/);
+  }
+});
+
+test('ffmpeg decodes the video with its one music track with no error or warning: the pictures its own, the sound as long as the pictures and the music\'s own (looped)', { skip: !ffmpeg && 'no ffmpeg here' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp4mux-'));
+  try {
+    const cut = concatMp4([F('g'), F('h'), F('g')], { sound: false }); writeFileSync(join(dir, 'cut.mp4'), cut);
+    const pcmOf = (p, extra = []) => spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', p, ...extra, '-map', '0:a', '-f', 's16le', '-ac', '1', '-ar', '22050', '-'], { maxBuffer: 1 << 26 }).stdout;
+    for (const name of ['m1.mp3', 'm2.m4a', 'm3.mp3']) {
+      const p = join(dir, 'mux-' + name + '.mp4'); writeFileSync(p, muxMusic(cut, AU(name))); writeFileSync(join(dir, name), AU(name));
+      const dec = spawnSync('ffmpeg', ['-nostdin', '-v', 'warning', '-i', p, '-f', 'null', '-'], { encoding: 'utf8' });
+      assert.equal(dec.stderr.trim(), '', name + ': ' + dec.stderr);
+      assert.deepEqual(md5s(p), md5s(join(dir, 'cut.mp4')), name + ': every picture as the cut decodes it');
+      const vdur = Number(probe(p, ['-select_streams', 'v:0', '-show_entries', 'stream=duration'])); const adur = Number(probe(p, ['-select_streams', 'a:0', '-show_entries', 'stream=duration']));
+      assert.ok(Math.abs(vdur - adur) < 0.03, name + ': sound ' + adur + ' s, pictures ' + vdur + ' s');
+      // the sound is the music itself: its first second the same as the music file's first second (compared as 22.05 kHz mono)
+      const a = pcmOf(p); const want = pcmOf(join(dir, name)); const n = Math.min(a.length, want.length, 22050 * 2) & ~1;
+      let diff = 0; for (let i = 0; i < n; i += 2) diff += Math.abs(a.readInt16LE(i) - want.readInt16LE(i));
+      assert.ok(diff / (n / 2) < 2, name + ': the music\'s own sound, on time (mean difference ' + Math.round(diff / (n / 2)) + ')');
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('security review 14 Dec (a member\'s music upload is read here): a crafted file never makes the parser loop on — a table claiming more than its box, a rate that is no audio rate, frames of no length, minutes of priming = an error at once', () => {
+  // a box by its path (each box's header 8 bytes; a full box's fields after its version and flags)
+  const at = (b, path) => { let box = { start: 0, end: b.length, skip: 0 }; for (const t of path) { const k = kids(b, box.start + box.skip, box.end).find((x) => x.type === t); assert.ok(k, t); box = { ...k, skip: 8 }; } return box; };
+  const set32 = (b, o, v) => { b[o] = (v >>> 24) & 255; b[o + 1] = (v >>> 16) & 255; b[o + 2] = (v >>> 8) & 255; b[o + 3] = v & 255; };
+  const stbl = ['moov', 'trak', 'mdia', 'minf', 'stbl'];
+  const cases = {
+    'a rate of four billion': (b) => set32(b, at(b, ['moov', 'trak', 'mdia', 'mdhd']).start + 20, 4_000_000_000),
+    'frames one tick long': (b) => set32(b, at(b, [...stbl, 'stts']).start + 20, 1),
+    'a fixed size and four billion samples': (b) => { const x = at(b, [...stbl, 'stsz']).start; set32(b, x + 12, 1); set32(b, x + 16, 0xffffffff); },
+    'four billion runs of durations': (b) => set32(b, at(b, [...stbl, 'stts']).start + 12, 0xffffffff),
+    'a priming of ten seconds': (b) => set32(b, at(b, ['moov', 'trak', 'edts', 'elst']).start + 20, 441000),
+    'chunk runs out of order (searched from the start for every chunk before)': (b) => set32(b, at(b, [...stbl, 'stsc']).start + 16, 2),
+    'a fixed size the file has no bytes for': (b) => { const x = at(b, [...stbl, 'stsz']).start; set32(b, x + 12, 1000); set32(b, x + 16, 100000); },
+  };
+  for (const [name, craft] of Object.entries(cases)) {
+    const b = AU('m2.m4a').slice(); craft(b); const t0 = Date.now();
+    assert.throws(() => musicInfo(b), /mp4: /, name); assert.throws(() => muxMusic(F('a'), b), /mp4: /, name);
+    assert.ok(Date.now() - t0 < 1000, name + ': refused at once');
+  }
+  // seventeen tracks: refused before any is read (at most 16 — and only the pictures' and the sound's are ever read)
+  const m = AU('m2.m4a'); const moov = kids(m, 0, m.length).find((x) => x.type === 'moov'); const trak = kids(m, moov.start + 8, moov.end).find((x) => x.type === 'trak');
+  const extra = m.slice(trak.start, trak.end); const size = moov.end - moov.start + 16 * extra.length;
+  const head = new Uint8Array(8); set32(head, 0, size); head.set([109, 111, 111, 118], 4);
+  const parts = [m.slice(0, moov.start), head, m.slice(moov.start + 8, moov.end), ...Array(16).fill(extra), m.slice(moov.end)];
+  const many = new Uint8Array(parts.reduce((x, p) => x + p.length, 0)); let o = 0; for (const p of parts) { many.set(p, o); o += p.length; }
+  assert.throws(() => musicInfo(many), /mp4: tracks/);
 });

@@ -134,3 +134,51 @@ test('decision 20: a manual stage change shows in «سجل الشحنة» by the
   await expect(m.locator('[data-trk-step]').first()).toContainText('صفوت كمال');
 });
 
+
+// decision 22 (Safwat 14 Dec — 0253): «شحن مع…» lists أوبر · إن درايف · مندوب ابتكر and «تطبيق آخر»: the name typed is the company
+// (added once, found again whatever its case); with no manual company on, the popup still opens on «تطبيق آخر»
+const INDRIVE = { id: 'indrive', name: 'إن درايف', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: false, sort: 2 };
+const COURIER = { id: 'own_courier', name: 'مندوب ابتكر', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: false, sort: 3 };
+test('decision 22: Uber, inDrive, our courier and «تطبيق آخر» with its typed name', async ({ page }) => {
+  await start(page, { shippingCompanies: [BOSTA, { ...UBER, id: 'uber' }, INDRIVE, COURIER] });
+  await page.locator('#orders .card[data-o="181668"] [data-more="o:181668"]').click();
+  await page.locator('#orders #mpop [data-ma="shipwith"]').click();
+  await dlg(page).locator('#company').click();
+  const opts = page.locator('[role=listbox] [role=option]');
+  await expect(opts).toHaveText(['أوبر', 'إن درايف', 'مندوب ابتكر', 'تطبيق آخر (اكتب اسمه)']);
+  await opts.filter({ hasText: 'تطبيق آخر' }).click();
+  await expect(dlg(page).locator('#app')).toBeVisible();
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect(dlg(page).locator('#app')).toHaveAttribute('aria-invalid', 'true'); // the name is needed
+  await dlg(page).locator('#app').fill('  Bolt  ');
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect(dlg(page)).toBeHidden();
+  expect(mock.ship.calls.find((c) => c.fn === 'tracking_manual_open').args).toMatchObject({ p_orders: [181668], p_company: null, p_app: 'Bolt' });
+  expect(mock.ship.rows.filter((r) => r.name === 'Bolt')).toHaveLength(1);
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toContainText('Bolt');
+
+  // the typed app is in the list next time; the same name in another case reuses it
+  await page.evaluate(() => window.IBShipManual.open(['181643']));
+  await dlg(page).locator('#company').click();
+  await expect(page.locator('[role=listbox] [role=option]', { hasText: 'Bolt' })).toHaveCount(1);
+  await page.locator('[role=listbox] [role=option]', { hasText: 'تطبيق آخر' }).click();
+  await dlg(page).locator('#app').fill('bolt');
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect(dlg(page)).toBeHidden();
+  expect(mock.ship.rows.filter((r) => r.name.toLowerCase() === 'bolt')).toHaveLength(1);
+  expect(mock.ship.track.find((r) => Number(r.order_id) === 181643).company).toBe(mock.ship.rows.find((r) => r.name === 'Bolt').id);
+});
+
+test('decision 22: no manual company on — «شحن مع…» still opens on «تطبيق آخر»; a name taken by Bosta is refused', async ({ page }) => {
+  await start(page, { shippingCompanies: [BOSTA] });
+  await page.locator('#orders .card[data-o="181668"] [data-more="o:181668"]').click();
+  await page.locator('#orders #mpop [data-ma="shipwith"]').click();
+  await dlg(page).locator('#company').click();
+  await expect(page.locator('[role=listbox] [role=option]')).toHaveText(['تطبيق آخر (اكتب اسمه)']);
+  await page.locator('[role=listbox] [role=option]').first().click();
+  await dlg(page).locator('#app').fill('بوسطة');
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect(page.getByText('الاسم ده لشركة موقوفة أو لبوسطة', { exact: false }).first()).toBeVisible();
+  expect(mock.ship.track.some((r) => Number(r.order_id) === 181668)).toBe(false);
+});

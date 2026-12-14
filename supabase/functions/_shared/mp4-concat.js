@@ -10,6 +10,9 @@
 
 const HANDLERS = ['vide', 'soun'];
 const MAX_U32 = 0xffffffff;
+// a track's samples at most (two hours of 120 fps pictures, or of 48 kHz AAC frames — far past any clip or music here): a file whose tables
+// claim more is refused before anything is read, so no file — a member's music upload among them — makes the parser loop on and on
+const MAX_SAMPLES = 1_000_000;
 
 const fail = (what) => { const e = new Error('mp4: ' + what); e.code = what; return e; };
 const u16 = (b, o) => (b[o] << 8) | b[o + 1];
@@ -33,11 +36,14 @@ function boxes(b, start, end) {
   return out;
 }
 const kid = (b, box, type) => boxes(b, box.start + box.hdr, box.end).find((x) => x.type === type) || null;
+// a sample table's count, read at `at` inside its box, checked against the box (count × width bytes after it) and MAX_SAMPLES
+const count = (b, x, at, width, what) => { const n = u32(b, at); if (n > MAX_SAMPLES || at + 4 + n * width > x.end) throw fail(what); return n; };
 const need = (x, what) => { if (!x) throw fail(what); return x; };
 const body = (box) => box.start + box.hdr; // where a box's payload starts (a full box: its version byte)
 
-/** One track of one clip: its handler, timescale, sample entries, and every sample (size, duration, composition offset, sync) and chunk. */
-function readTrack(b, trak) {
+/** One track of one clip: its handler, timescale, sample entries, and every sample (size, duration, composition offset, sync) and chunk.
+ *  budget: { left } — the samples the whole file may still have (MAX_SAMPLES across its tracks, not each). */
+function readTrack(b, trak, budget = { left: MAX_SAMPLES }) {
   const tkhd = need(kid(b, trak, 'tkhd'), 'tkhd');
   const mdia = need(kid(b, trak, 'mdia'), 'mdia');
   const mdhd = need(kid(b, mdia, 'mdhd'), 'mdhd');
@@ -58,46 +64,54 @@ function readTrack(b, trak) {
   const stsz = kid(b, stbl, 'stsz');
   let sizes;
   if (stsz) {
-    const fixed = u32(b, body(stsz) + 4); const n = u32(b, body(stsz) + 8);
+    const fixed = u32(b, body(stsz) + 4); const n = count(b, stsz, body(stsz) + 8, fixed ? 0 : 4, 'stsz');
+    if (fixed && n * fixed > b.length) throw fail('stsz'); // every sample has its bytes in the file
     sizes = new Array(n);
     for (let i = 0; i < n; i++) sizes[i] = fixed || u32(b, body(stsz) + 12 + 4 * i);
   } else {
-    const z2 = need(kid(b, stbl, 'stz2'), 'stsz'); const field = b[body(z2) + 7]; const n = u32(b, body(z2) + 8);
+    const z2 = need(kid(b, stbl, 'stz2'), 'stsz'); const field = b[body(z2) + 7]; const n = count(b, z2, body(z2) + 8, 0, 'stsz');
+    if (![4, 8, 16].includes(field) || body(z2) + 12 + Math.ceil(n * field / 8) > z2.end) throw fail('stsz');
     sizes = new Array(n); const at = body(z2) + 12;
     for (let i = 0; i < n; i++) sizes[i] = field === 16 ? u16(b, at + 2 * i) : field === 8 ? b[at + i] : (i % 2 ? b[at + (i >> 1)] & 15 : b[at + (i >> 1)] >> 4);
   }
   const n = sizes.length;
+  if (n > budget.left) throw fail('samples'); budget.left -= n;
   // their durations (stts runs) and composition offsets (ctts runs)
   const stts = need(kid(b, stbl, 'stts'), 'stts');
   const deltas = new Array(n); let k = 0;
-  for (let i = 0, runs = u32(b, body(stts) + 4); i < runs; i++) {
-    const count = u32(b, body(stts) + 8 + 8 * i); const delta = u32(b, body(stts) + 12 + 8 * i);
-    for (let j = 0; j < count && k < n; j++) deltas[k++] = delta;
+  for (let i = 0, runs = count(b, stts, body(stts) + 4, 8, 'stts'); i < runs && k < n; i++) {
+    const many = u32(b, body(stts) + 8 + 8 * i); const delta = u32(b, body(stts) + 12 + 8 * i);
+    for (let j = 0; j < many && k < n; j++) deltas[k++] = delta;
   }
   if (k !== n) throw fail('stts');
   const ctts = kid(b, stbl, 'ctts'); let cts = null;
   if (ctts) {
     const signed = b[body(ctts)] === 1; cts = new Array(n); k = 0;
-    for (let i = 0, runs = u32(b, body(ctts) + 4); i < runs; i++) {
-      const count = u32(b, body(ctts) + 8 + 8 * i); const off = signed ? i32(b, body(ctts) + 12 + 8 * i) : u32(b, body(ctts) + 12 + 8 * i);
-      for (let j = 0; j < count && k < n; j++) cts[k++] = off;
+    for (let i = 0, runs = count(b, ctts, body(ctts) + 4, 8, 'ctts'); i < runs && k < n; i++) {
+      const many = u32(b, body(ctts) + 8 + 8 * i); const off = signed ? i32(b, body(ctts) + 12 + 8 * i) : u32(b, body(ctts) + 12 + 8 * i);
+      for (let j = 0; j < many && k < n; j++) cts[k++] = off;
     }
     if (k !== n) throw fail('ctts');
   }
   // the sync samples (none listed = all of them)
   const stss = kid(b, stbl, 'stss'); let sync = null;
-  if (stss) { const m = u32(b, body(stss) + 4); sync = new Set(); for (let i = 0; i < m; i++) sync.add(u32(b, body(stss) + 8 + 4 * i)); }
+  if (stss) { const m = count(b, stss, body(stss) + 4, 4, 'stss'); sync = new Set(); for (let i = 0; i < m; i++) sync.add(u32(b, body(stss) + 8 + 4 * i)); }
   // the chunks: offset, samples, sample entry
   const stco = kid(b, stbl, 'stco'); const co64 = kid(b, stbl, 'co64');
   const offsets = [];
-  if (stco) for (let i = 0, m = u32(b, body(stco) + 4); i < m; i++) offsets.push(u32(b, body(stco) + 8 + 4 * i));
-  else if (co64) for (let i = 0, m = u32(b, body(co64) + 4); i < m; i++) offsets.push(u64(b, body(co64) + 8 + 8 * i));
+  if (stco) for (let i = 0, m = count(b, stco, body(stco) + 4, 4, 'stco'); i < m; i++) offsets.push(u32(b, body(stco) + 8 + 4 * i));
+  else if (co64) for (let i = 0, m = count(b, co64, body(co64) + 4, 8, 'stco'); i < m; i++) offsets.push(u64(b, body(co64) + 8 + 8 * i));
   else throw fail('stco');
-  const stsc = need(kid(b, stbl, 'stsc'), 'stsc'); const runs = u32(b, body(stsc) + 4); const sc = [];
+  const stsc = need(kid(b, stbl, 'stsc'), 'stsc'); const runs = count(b, stsc, body(stsc) + 4, 12, 'stsc'); const sc = [];
   for (let i = 0; i < runs; i++) sc.push({ first: u32(b, body(stsc) + 8 + 12 * i), per: u32(b, body(stsc) + 12 + 12 * i), sdi: u32(b, body(stsc) + 16 + 12 * i) });
-  const chunks = []; let sample = 0;
+  // the runs' first chunks from 1, each after the one before and within the chunks — walked with the chunks in one pass (a security
+  // review, 14 Dec: a run searched from the start for every chunk made a crafted file chunks × runs long)
+  if (sc.length && sc[0].first !== 1) throw fail('stsc');
+  for (let i = 1; i < sc.length; i++) if (!(sc[i].first > sc[i - 1].first && sc[i].first <= offsets.length)) throw fail('stsc');
+  const chunks = []; let sample = 0; let ri = 0;
   for (let c = 0; c < offsets.length; c++) {
-    let r = null; for (const x of sc) if (x.first <= c + 1) r = x; else break;
+    while (ri + 1 < sc.length && sc[ri + 1].first <= c + 1) ri += 1;
+    const r = sc.length ? sc[ri] : null;
     if (!r || !r.per || r.sdi < 1 || r.sdi > entries.length) throw fail('stsc');
     let bytes = 0; for (let j = 0; j < r.per; j++) { if (sample + j >= n) throw fail('stsc'); bytes += sizes[sample + j]; }
     chunks.push({ offset: offsets[c], samples: r.per, first: sample, bytes, sdi: r.sdi });
@@ -110,7 +124,7 @@ function readTrack(b, trak) {
   if (edts) {
     const elst = kid(b, edts, 'elst');
     if (elst) {
-      const v = b[body(elst)]; const m = u32(b, body(elst) + 4); edits = []; let p = body(elst) + 8;
+      const v = b[body(elst)]; const m = count(b, elst, body(elst) + 4, v === 1 ? 20 : 12, 'elst'); edits = []; let p = body(elst) + 8;
       for (let i = 0; i < m; i++) {
         const seg = v === 1 ? u64(b, p) : u32(b, p); const media = v === 1 ? i64(b, p + 8) : i32(b, p + 4); p += v === 1 ? 20 : 12;
         edits.push({ seg, media });
@@ -129,7 +143,11 @@ function readClip(b) {
   const mvhd = need(kid(b, moov, 'mvhd'), 'mvhd');
   const movieTs = b[body(mvhd)] === 1 ? u32(b, body(mvhd) + 20) : u32(b, body(mvhd) + 12);
   if (!movieTs) throw fail('timescale');
-  const tracks = boxes(b, body(moov), moov.end).filter((x) => x.type === 'trak').map((t) => readTrack(b, t)).filter((t) => HANDLERS.includes(t.handler));
+  // at most 16 tracks; only the pictures' and the sound's read (each by its handler first), all of them on one sample budget
+  const traks = boxes(b, body(moov), moov.end).filter((x) => x.type === 'trak'); if (traks.length > 16) throw fail('tracks');
+  const budget = { left: MAX_SAMPLES };
+  const handlerOf = (t) => { const mdia = kid(b, t, 'mdia'); const hdlr = mdia && kid(b, mdia, 'hdlr'); return hdlr && body(hdlr) + 12 <= hdlr.end ? str4(b, body(hdlr) + 8) : null; };
+  const tracks = traks.filter((t) => HANDLERS.includes(handlerOf(t))).map((t) => readTrack(b, t, budget));
   return { b, ftyp, moov, mvhd, movieTs, tracks };
 }
 
@@ -216,15 +234,16 @@ function patched(b, x, at, value) {
 const runs = (vals) => { const out = []; for (const v of vals) { const last = out[out.length - 1]; if (last && last[1] === v) last[0] += 1; else out.push([1, v]); } return out; };
 
 /**
- * The clips (MP4 bytes, in order) as one MP4 → Uint8Array. One clip = that clip as it came. Throws Error('mp4: <code>') — file · box ·
- * moov · fragmented · tracks · stsd · stts · stsc · stco · chunk · timescale · duration · size.
+ * The clips (MP4 bytes, in order) as one MP4 → Uint8Array. One clip = that clip as it came. { sound: false } = their pictures only.
+ * Throws Error('mp4: <code>') — file · box · moov · fragmented · tracks · stsd · stts · stsc · stco · chunk · timescale · duration · size.
  */
-export function concatMp4(files) {
+export function concatMp4(files, { sound: keep = true } = {}) {
   if (!Array.isArray(files) || !files.length) throw fail('file');
-  if (files.length === 1) return files[0];
+  if (files.length === 1) return keep ? files[0] : withSound(files[0], null);
   const clips = files.map(readClip);
-  // the kinds of track every clip has once (a clip without sound = the video goes out silent)
-  const kinds = HANDLERS.filter((h) => clips.every((c) => c.tracks.filter((t) => t.handler === h).length === 1));
+  // the kinds of track every clip has once (a clip without sound = the video goes out silent); sound: false = the pictures only (Safwat
+  // 14 Dec: a video of several clips never keeps their own sound — one music under it all, or none)
+  const kinds = HANDLERS.filter((h) => (h !== 'soun' || keep) && clips.every((c) => c.tracks.filter((t) => t.handler === h).length === 1));
   if (!kinds.includes('vide')) throw fail('tracks');
   const first = clips[0];
   // the movie's timescale: the sound's own rate when there is sound — each clip's sound then stops exactly on one of its frames
@@ -377,4 +396,176 @@ export function concatMp4(files) {
 export function mp4Info(b) {
   const c = readClip(b);
   return { movieTs: c.movieTs, tracks: c.tracks.map((t) => ({ handler: t.handler, timescale: t.timescale, samples: t.sizes.length, media: t.deltas.reduce((x, y) => x + y, 0), entries: t.entries.length, edits: t.edits ? t.edits.length : 0, elst: t.edits || [] })) };
+}
+
+// ---- one music track under the whole video (Safwat 14 Dec: «عايز المزيكا تبقي واحدة ف الفيديو كامل ف كل الحالات سواء فيديو مشاهد
+// منفصلة او متصلة او فيديو كامل»): the video's own sound (each clip's) is dropped and one music file runs from its first picture to its
+// last — looped when shorter, stopped with the pictures. A remux too: the video's samples and the music's frames are copied as they are.
+
+// an MP3's layer III frames (an ID3v2 tag first and an ID3v1 tag last are skipped) → { fmt: { rate, ch, spf, oti, kbps }, frames: [{ off, len }] } | null
+const MP3_RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] }; // by the version bits: 3 MPEG-1 · 2 MPEG-2 · 0 MPEG-2.5
+const MP3_KBPS = { 1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] };
+function mp3Head(b, o) { // one frame header at o → { rate, kbps, spf, len, ch, ver } | null (layer III, no free format)
+  if (o + 4 > b.length || b[o] !== 0xff || (b[o + 1] & 0xe0) !== 0xe0) return null;
+  const ver = (b[o + 1] >> 3) & 3; const layer = (b[o + 1] >> 1) & 3; const bri = b[o + 2] >> 4; const sri = (b[o + 2] >> 2) & 3;
+  if (ver === 1 || layer !== 1 || bri === 0 || bri === 15 || sri === 3) return null;
+  const rate = MP3_RATES[ver][sri]; const kbps = MP3_KBPS[ver === 3 ? 1 : 2][bri]; const spf = ver === 3 ? 1152 : 576;
+  const len = Math.floor((spf / 8) * kbps * 1000 / rate) + ((b[o + 2] >> 1) & 1);
+  return len >= 4 ? { rate, kbps, spf, len, ch: (b[o + 3] >> 6) === 3 ? 1 : 2, ver } : null;
+}
+function mp3Frames(b) {
+  let o = 0;
+  if (b.length > 10 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) o = 10 + (((b[6] & 127) << 21) | ((b[7] & 127) << 14) | ((b[8] & 127) << 7) | (b[9] & 127)) + (b[5] & 16 ? 10 : 0);
+  // the first frame: a header whose next frame starts right after it (a stray 0xFF in junk is not a frame)
+  for (; o + 4 <= b.length; o++) { const x = mp3Head(b, o); if (x && o + x.len <= b.length && (o + x.len === b.length || mp3Head(b, o + x.len))) break; }
+  const frames = []; let fmt = null;
+  while (o + 4 <= b.length) {
+    const x = mp3Head(b, o); if (!x || o + x.len > b.length) break; // anything else = the end (an ID3v1 tag, junk)
+    if (!fmt) fmt = { rate: x.rate, ch: x.ch, spf: x.spf, oti: x.ver === 3 ? 0x6b : 0x69, kbps: x.kbps };
+    else if (x.rate !== fmt.rate || x.spf !== fmt.spf) break;
+    fmt.kbps = Math.max(fmt.kbps, x.kbps); frames.push({ off: o, len: x.len }); o += x.len;
+  }
+  // the first frame of a LAME / ffmpeg MP3 is its Xing / Info (or Fraunhofer VBRI) header — a frame with no sound in it; its LAME tag
+  // says the encoder's delay, skipped at the start as a player does (ffmpeg: the delay + 529 decoder samples) so the music starts on time
+  let delay = 0;
+  if (frames.length > 1) {
+    const f = frames[0]; const head = String.fromCharCode(...b.subarray(f.off, f.off + Math.min(f.len, 64))); const x = head.search(/Xing|Info/);
+    if (x >= 0 || head.includes('VBRI')) {
+      frames.shift();
+      if (x >= 0) {
+        const at = f.off + x; const flags = u32(b, at + 4); let q = at + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+        const vendor = q + 24 <= f.off + f.len ? str4(b, q) : '';
+        if (vendor === 'LAME' || vendor === 'Lavf' || vendor === 'Lavc') { q += 21; delay = (b[q] << 4) | (b[q + 1] >> 4); delay = delay ? delay + 529 : 0; }
+      }
+    }
+  }
+  return frames.length ? { fmt, frames, delay } : null;
+}
+// the MP4 sound sample entry of an MP3 stream: mp4a with an esds of object type MPEG-1 audio (0x6B) / MPEG-2 audio (0x69)
+function mp3Entry(fmt) {
+  const br = fmt.kbps * 1000; const be = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const dcd = [0x04, 13, fmt.oti, 0x15, 0, 0, 0, ...be(br), ...be(br)]; const sl = [0x06, 1, 0x02];
+  const esds = full('esds', 0, 0, Uint8Array.from([0x03, 3 + dcd.length + sl.length, 0, 0, 0, ...dcd, ...sl]));
+  const head = new Uint8Array(28); const dv = new DataView(head.buffer);
+  dv.setUint16(6, 1); dv.setUint16(16, fmt.ch); dv.setUint16(18, 16); dv.setUint32(24, (fmt.rate * 65536) >>> 0);
+  return box('mp4a', head, esds);
+}
+// the music as samples: an MP4 / M4A = its sound track (AAC as it is, its priming kept as the edit's start); an MP3 = its frames
+function musicOf(b) {
+  if (!(b instanceof Uint8Array) || b.length < 16) throw fail('music');
+  const isMp4 = str4(b, 4) === 'ftyp' || (() => { try { return boxes(b, 0, b.length).some((x) => x.type === 'moov'); } catch { return false; } })();
+  if (isMp4) {
+    const c = readClip(b); const t = c.tracks.find((x) => x.handler === 'soun'); if (!t) throw fail('music');
+    if (str4(t.entries[0], 4) !== 'mp4a') throw fail('music'); // AAC (or MP3) in MP4 — ALAC / AC-3 / PCM do not play everywhere
+    const samples = []; for (const ch of t.chunks) { let o = ch.offset; for (let j = 0; j < ch.samples; j++) { const s = ch.first + j; samples.push({ off: o, len: t.sizes[s], dur: t.deltas[s] }); o += t.sizes[s]; } }
+    const e = t.edits && t.edits.find((x) => x.media >= 0); const prime = e ? e.media : 0;
+    if (t.entries.length !== 1 || t.chunks.some((ch) => ch.sdi !== 1)) throw fail('music');
+    return saneMusic({ b, kind: 'mp4', ts: t.timescale, entry: t.entries[0], samples, prime });
+  }
+  const m = mp3Frames(b); if (!m) throw fail('music');
+  return saneMusic({ b, kind: 'mp3', ts: m.fmt.rate, entry: mp3Entry(m.fmt), samples: m.frames.map((f) => ({ off: f.off, len: f.len, dur: m.fmt.spf })), prime: m.delay });
+}
+// a music file as sound plays it (a security review, 14 Dec — a member's upload is read here): its rate an audio rate (1–192 kHz), every
+// frame between 5 ms and a second, its priming at most two seconds, its frames at most MAX_SAMPLES — else mp4: music; so the loop that
+// lays it under a video (at most ten minutes) stays a few hundred thousand frames at the very most
+function saneMusic(M) {
+  if (!(M.ts >= 1000 && M.ts <= 192000) || !M.samples.length || M.samples.length > MAX_SAMPLES) throw fail('music');
+  if (M.samples.some((x) => !(x.dur * 200 >= M.ts && x.dur <= M.ts && x.len > 0))) throw fail('music');
+  if (!(M.prime >= 0 && M.prime <= M.ts * 2)) throw fail('music');
+  return M;
+}
+// the video's pictures (its one video track, as it is — chunks, timing, edit list) with `music` under them, or with no sound at all
+function withSound(video, music) {
+  const v = readClip(video); const vt = v.tracks.find((t) => t.handler === 'vide'); if (!vt) throw fail('tracks');
+  const b0 = v.b; const movieTs = v.movieTs;
+  // how long the pictures show, on the movie's timeline: their edit list, else all their media
+  const present = vt.edits && vt.edits.length ? vt.edits.reduce((x, e) => x + e.seg, 0) : Math.round(vt.deltas.reduce((x, d) => x + d, 0) * movieTs / vt.timescale);
+  if (!present) throw fail('duration');
+  // the sound: the music's samples over and over until they cover the pictures (from its priming on), at most ten minutes
+  let a = null;
+  if (music) {
+    const M = musicOf(music); const want = M.prime + Math.ceil(present * M.ts / movieTs); const list = []; let got = 0;
+    if (want > M.ts * 600) throw fail('duration'); // ten minutes of video at most — and its frames at least 5 ms each (saneMusic)
+    for (let i = 0; got < want; i = (i + 1) % M.samples.length) { list.push(M.samples[i]); got += M.samples[i].dur; }
+    a = { M, list, media: got };
+  }
+  // the data: each video chunk, then the music up to where that chunk's pictures end (sound and pictures interleaved)
+  const vChunks = vt.chunks.map((ch) => ({ src: ch.offset, bytes: ch.bytes }));
+  const aChunks = []; // { from, to } sample ranges of a.list
+  const order = []; // { t: 'v' | 'a', k }
+  let ai = 0; let at = 0; let tv = 0;
+  vt.chunks.forEach((ch, k) => {
+    order.push({ t: 'v', k });
+    for (let j = 0; j < ch.samples; j++) tv += vt.deltas[ch.first + j];
+    if (!a) return;
+    const until = tv / vt.timescale; const from = ai;
+    while (ai < a.list.length && at / a.M.ts < until) { at += a.list[ai].dur; ai++; }
+    if (ai > from) { aChunks.push({ from, to: ai }); order.push({ t: 'a', k: aChunks.length - 1 }); }
+  });
+  if (a && ai < a.list.length) { aChunks.push({ from: ai, to: a.list.length }); order.push({ t: 'a', k: aChunks.length - 1 }); }
+  const aBytes = (c) => { let n = 0; for (let i = c.from; i < c.to; i++) n += a.list[i].len; return n; };
+  let dataLen = 0; const vAt = new Array(vChunks.length); const aAt = new Array(aChunks.length);
+  for (const x of order) { if (x.t === 'v') { vAt[x.k] = dataLen; dataLen += vChunks[x.k].bytes; } else { aAt[x.k] = dataLen; dataLen += aBytes(aChunks[x.k]); } }
+  const wide = dataLen + 1048576 > MAX_U32;
+  const offsetsBox = (list) => (wide ? full('co64', 0, 0, table(list.length, 8, (dv, o) => list.forEach((x, i) => setU64(dv, o + 8 * i, x))))
+    : full('stco', 0, 0, table(list.length, 4, (dv, o) => list.forEach((x, i) => dv.setUint32(o + 4 * i, x)))));
+  const aId = vt.trackId + 1;
+  const build = (base) => {
+    const raw = vt.raw;
+    const stblKids = boxes(b0, body(raw.stbl), raw.stbl.end).filter((x) => x.type !== 'stco' && x.type !== 'co64').map((x) => b0.slice(x.start, x.end));
+    const minfKids = boxes(b0, body(raw.minf), raw.minf.end).filter((x) => x.type !== 'stbl').map((x) => b0.slice(x.start, x.end));
+    const mdiaKids = boxes(b0, body(raw.mdia), raw.mdia.end).filter((x) => x.type !== 'minf').map((x) => b0.slice(x.start, x.end));
+    const trakKids = boxes(b0, body(raw.trak), raw.trak.end).filter((x) => x.type !== 'mdia').map((x) => b0.slice(x.start, x.end));
+    const vtrak = box('trak', ...trakKids, box('mdia', ...mdiaKids, box('minf', ...minfKids, box('stbl', ...stblKids, offsetsBox(vAt.map((x) => base + x))))));
+    let atrak = null;
+    if (a) {
+      const M = a.M; const tk = new Uint8Array(80); const tdv = new DataView(tk.buffer);
+      tdv.setUint32(8, aId); tdv.setUint32(16, present); tdv.setInt16(32, 0x0100); // track id · duration (movie timescale) · volume 1.0
+      [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].forEach((m, i) => tdv.setUint32(36 + 4 * i, m)); // the unit matrix
+      const tkhd = full('tkhd', 0, 3, tk); // enabled · in the movie
+      const elst = full('elst', 0, 0, table(1, 12, (dv, o) => { dv.setUint32(o, present); dv.setInt32(o + 4, M.prime); dv.setInt16(o + 8, 1); dv.setInt16(o + 10, 0); }));
+      const md = new Uint8Array(20); const mdv = new DataView(md.buffer); mdv.setUint32(8, M.ts); mdv.setUint32(12, a.media); mdv.setUint16(16, 0x55c4); // und
+      const hdlr = full('hdlr', 0, 0, new Uint8Array(4), new TextEncoder().encode('soun'), new Uint8Array(12), new TextEncoder().encode('SoundHandler\0'));
+      const smhd = full('smhd', 0, 0, new Uint8Array(4));
+      const dinf = box('dinf', full('dref', 0, 0, table(1, 0, () => {}), full('url ', 0, 1)));
+      const tr = runs(a.list.map((s) => s.dur));
+      const stts = full('stts', 0, 0, table(tr.length, 8, (dv, o) => tr.forEach(([n, d], i) => { dv.setUint32(o + 8 * i, n); dv.setUint32(o + 8 * i + 4, d); })));
+      const sc = []; aChunks.forEach((c, i) => { const n = c.to - c.from; const last = sc[sc.length - 1]; if (!last || last.per !== n) sc.push({ first: i + 1, per: n }); });
+      const stsc = full('stsc', 0, 0, table(sc.length, 12, (dv, o) => sc.forEach((x, i) => { dv.setUint32(o + 12 * i, x.first); dv.setUint32(o + 12 * i + 4, x.per); dv.setUint32(o + 12 * i + 8, 1); })));
+      const stsz = full('stsz', 0, 0, new Uint8Array(4), table(a.list.length, 4, (dv, o) => a.list.forEach((s, i) => dv.setUint32(o + 4 * i, s.len))));
+      const stsd = full('stsd', 0, 0, table(1, 0, () => {}), M.entry);
+      atrak = box('trak', tkhd, box('edts', elst), box('mdia', full('mdhd', 0, 0, md), hdlr, box('minf', smhd, dinf, box('stbl', stsd, stts, stsc, stsz, offsetsBox(aAt.map((x) => base + x))))));
+    }
+    const mvhd = patched(b0, v.mvhd, [16, 24], present);
+    new DataView(mvhd.buffer, mvhd.byteOffset, mvhd.byteLength).setUint32(mvhd.length - 4, a ? aId + 1 : vt.trackId + 1); // the next track id
+    // what else the movie box holds (udta …) stays; only the kept tracks are written
+    const rest = boxes(b0, body(v.moov), v.moov.end).filter((x) => x.type !== 'mvhd' && x.type !== 'trak' && x.type !== 'iods').map((x) => b0.slice(x.start, x.end));
+    return box('moov', mvhd, vtrak, atrak, ...rest);
+  };
+  const enc = new TextEncoder();
+  const ftyp = v.ftyp ? b0.slice(v.ftyp.start, v.ftyp.end) : box('ftyp', enc.encode('isom'), new Uint8Array([0, 0, 2, 0]), enc.encode('isomiso2avc1mp41'));
+  const mdatHdr = wide ? 16 : 8; const size = build(0).length; const dataStart = ftyp.length + size + mdatHdr;
+  const moov = build(dataStart); if (moov.length !== size) throw fail('size');
+  const out = new Uint8Array(dataStart + dataLen); out.set(ftyp, 0); out.set(moov, ftyp.length);
+  const dv = new DataView(out.buffer); const m = ftyp.length + moov.length;
+  if (wide) { dv.setUint32(m, 1); out.set([109, 100, 97, 116], m + 4); setU64(dv, m + 8, 16 + dataLen); }
+  else { dv.setUint32(m, 8 + dataLen); out.set([109, 100, 97, 116], m + 4); }
+  for (const x of order) {
+    if (x.t === 'v') { const c = vChunks[x.k]; out.set(b0.subarray(c.src, c.src + c.bytes), dataStart + vAt[x.k]); continue; }
+    let o = dataStart + aAt[x.k]; const c = aChunks[x.k];
+    for (let i = c.from; i < c.to; i++) { const s = a.list[i]; out.set(a.M.b.subarray(s.off, s.off + s.len), o); o += s.len; }
+  }
+  return out;
+}
+/**
+ * The video (MP4 bytes) with one music file (MP3, or an MP4 / M4A with AAC sound) under the whole of it, the video's own sound dropped
+ * → Uint8Array. Throws Error('mp4: <code>') — the concat's codes, and music (a file this cannot read as music).
+ */
+export function muxMusic(video, music) { return withSound(video, music); }
+/** The video with no sound at all (a joined video with no music — its clips' own sounds are never its music). */
+export function muteMp4(video) { return withSound(video, null); }
+/** What a music file is, for a check before it is kept (an upload): { kind: 'mp3' | 'aac', rate, channels, seconds } — throws mp4: music. */
+export function musicInfo(b) {
+  const M = musicOf(b); const secs = M.samples.reduce((x, s) => x + s.dur, 0) / M.ts;
+  return { kind: M.kind, rate: M.ts, channels: u16(M.entry, 24), seconds: Math.round(secs * 100) / 100 }; // the sample entry's channel count (8 + 16)
 }

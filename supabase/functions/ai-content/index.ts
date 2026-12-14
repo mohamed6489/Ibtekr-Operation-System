@@ -942,7 +942,24 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
     case 'vendor': return await vendor();
     case 'files': return await files();
     case 'orders': return await orders();
-    case 'vendors': { const r = await rows(member.from('vendors').select('id, name, status, category, lead_days, joined_at').limit(1000)); return r ? vendorsData(r, dq) : FORBIDDEN; }
+    case 'vendors': {
+      const r = await rows(member.from('vendors').select('id, name, status, category, lead_days, joined_at').limit(1000)); if (!r) return FORBIDDEN;
+      // Safwat 15 Dec: each maker's net and pending withdrawal for whoever reads the makers' accounts (their RLS), 1000 rows a page
+      const paged = async (q: () => Json) => { const all: Json[] = []; for (let i = 0; i < 20_000; i += 1000) { const p = await rows(q().range(i, i + 999)); if (!p) return null; all.push(...p); if (p.length < 1000) break; } return all; };
+      const [bal, mv, sets, wds] = await Promise.all([
+        paged(() => member.from('dokan_balances').select('vendor_id, balance').order('vendor_id')),
+        paged(() => member.from('acc_vendor_moves').select('vendor_id, direction, amount, voided_at, settled_by').is('voided_at', null).is('settled_by', null).order('id')),
+        paged(() => member.from('acc_vendor_settlements').select('id, vendor_id, carry_out').order('id', { ascending: false })),
+        paged(() => member.from('dokan_withdrawals').select('id, vendor_id, amount, status').eq('status', 'pending').order('id')),
+      ]);
+      let acc: Json | false = false;
+      if (bal && mv) {
+        const carries: Json = {}; for (const x of sets ?? []) if (!(String(x.vendor_id) in carries)) carries[String(x.vendor_id)] = x.carry_out;
+        const pending: Json = {}; for (const w of wds ?? []) pending[String(w.vendor_id)] = Number(pending[String(w.vendor_id)] || 0) + Number(w.amount || 0);
+        acc = { balances: bal, moves: mv, carries, pending };
+      }
+      return vendorsData(r, dq, acc);
+    }
     case 'customers': { const r = await rows(member.rpc('cs_customers_list')); return r ? customersData(r, dq) : FORBIDDEN; }
     case 'tickets': return await tickets();
     case 'tasks': return await tasks();

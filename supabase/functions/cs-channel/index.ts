@@ -235,7 +235,7 @@ async function onMessage(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   const next = statusAfterIn(conv.fresh ? null : conv.status);
   if (next !== conv.status) await setStatus(deps, conv.id, next);
   // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3) — decision 3 of the DMs pull: not for a pulled message older than DM_AUTO_MS
-  if (!pulled || Date.parse(deps.now()) - Number(ev.at) <= DM_AUTO_MS) await arInboundSafe(deps, { conversationId: conv.id, channel: platform, text: String(ev.text ?? '') });
+  if (!pulled || Date.parse(deps.now()) - Number(ev.at) <= DM_AUTO_MS) await arInboundSafe(deps, { conversationId: conv.id, channel: platform, text: String(ev.text ?? ''), messageId: ev.mid ? String(ev.mid) : null });
   bump(s, 'messages');
 }
 async function onReceipt(deps: Deps, ev: Json, s: Summary) {

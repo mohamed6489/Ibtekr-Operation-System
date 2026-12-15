@@ -250,7 +250,7 @@ async function onInbound(deps: Deps, b: Json) {
   if (error) fail('cs_messages', error);
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await deps.db.from('cs_conversations').update({ status: next, snoozed_until: null, updated_at: deps.now() }).eq('id', conv.id);
-  await arInboundSafe(deps, { conversationId: conv.id, channel: ev.channel, text: ev.text }); // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3)
+  await arInboundSafe(deps, { conversationId: conv.id, channel: ev.channel, text: ev.text, messageId: ev.id ? String(ev.id) : null }); // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3)
   if (customerId) {
     // a reply to a campaign of the last three days marks its recipient; «إيقاف» stops the campaigns for this customer
     const since = iso(ms(deps.now())! - 3 * 864e5);

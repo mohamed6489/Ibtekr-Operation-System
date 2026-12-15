@@ -3879,3 +3879,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد على طول** (من غير ما تستنى الليل): نداء `notify` بـ `{"action":"backup_start"}` — للأدمن، أو بسر المزامنة بنفس أمر مهمة `notify-tick` في `cron.job` والـ body متغيّر — بيطلب التشغيل دلوقتي وبيرد بالكلمة؛ التشغيلة اللي بتبدأ بتتخطى لو نسخة النهارده معمولة (`auto`) وبتخلص في أقل من دقيقة. وبعد أول ليلة (من 02:15 بتوقيت القاهرة): `select value from sync_state where key in ('backup_start', 'db_backup')` → `backup_start.status = 'started'` و`http` رقم نجاح (204، أو 200 لو GitHub رجّع بيانات التشغيلة)، و`db_backup.tag` بتاع اليوم. في GitHub › Actions التشغيلة باسم صاحب المفتاح و«workflow_dispatch». كلمة تانية غير `started` = السبب (`bad_key` 401 · `forbidden` 403 · `not_found` 404 · `no_repo` · `refused` 422 · `failed`) وتنبيه `dev:backup:start` بيقوله بالعربي الصبح.
 5. **كل سنة:** المفتاح بينتهي — GitHub بيبعت إيميل قبلها، ولو انتهى السيستم بيقول «GitHub رفض المفتاح» نفس الصبح: مفتاح جديد بنفس الخطوات و«غيّر المفتاح» على الكارت.
 6. **الرجوع:** «فصل» على كارت GitHub — السيستم يبطّل يطلب، والنسخة تتعمل بالإيد من «Run workflow» (ومواعيد GitHub التلاتة فاضلة في الملف لو اشتغلت في يوم).
+
+#### 2.7.298 «أوردر جديد» جوه «حالة الأوردر الرئيسي» ورسالتين بحد قيمة (صفوت 15 ديسمبر — `docs/superpowers/plans/2026-12-15-order-new-split.md`؛ `0262`)
+
+1. **انشر `notify` الأول** (بيقرا `customer_min` / `customer_tpl_low` ولو مش موجودين بيرجع للقراية القديمة، و«حالة الأوردر الرئيسي › أوردر جديد» بيقرا الأوردرات الجديدة زي «أوردر جديد» القديم بنفس الـ entity ids).
+2. **`0262_order_new_split.sql`** — العمودين بحدودهم، و`notif_rule_moved` بنقل `customers.order_new` لـ `customers.order_status.new`، و`select notif_rules_move()` بينقل قاعدة «تأكيد اورد جديد» على الحي (كانت مقفولة — `active = false`) وتنبيهاتها، و`notif_rule_save` بالخانتين.
+3. **الدمج** (الكتالوج بنسختيه والفورم والـ adapter).
+4. **اتأكد:** `select element, type, state, customer_min from notif_rules where element = 'customers';` → القاعدة على `order_status` / `new` و`customer_min` فاضي لحد ما الأدمن يفتحها ويحفظها (الفورم بيبدأ بـ 2000). من غير حد = رسالة واحدة زي قبل.

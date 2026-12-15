@@ -14,7 +14,7 @@ const ent = (id, order, x = {}) => ({ id, name: 'منى أحمد', ref: String(o
 const NOW = '2026-12-05T08:00:00.000Z';
 
 test('the element «العملاء»: two alert types (main / sub order status — events, the customer\'s) beside the reports\' data types', () => {
-  assert.deepEqual(C.alertTypes('customers').map((t) => [t.id, t.kind, t.customer === true]), [['order_new', 'event', true], ['order_status', 'event', true], ['sub_status', 'event', true]]);
+  assert.deepEqual(C.alertTypes('customers').map((t) => [t.id, t.kind, t.customer === true]), [['order_status', 'event', true], ['sub_status', 'event', true]]);
   assert.ok(C.alertElements().some((e) => e.id === 'customers'));
   assert.ok(!C.reportTypes('customers').some((t) => t.alert), 'the alert types are not a report\'s data types');
   assert.equal(C.customerRule(RULE), true);
@@ -25,6 +25,45 @@ test('the element «العملاء»: two alert types (main / sub order status �
   // the states are the orders' statuses (the settings' names) and the products' statuses
   assert.ok(C.statesOf('customers', 'order_status', {}).some((s) => s.id === 'قيد الشحن'));
   assert.ok(C.statesOf('customers', 'sub_status', {}).some((s) => s.id === 'مؤكد'));
+});
+
+// Safwat 15 Dec (0262 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة تانية»)
+test('«أوردر جديد» is the first state of «حالة الأوردر الرئيسي» — also over the system\'s own statuses; a rule on the old type reads as it', () => {
+  assert.deepEqual(C.statesOf('customers', 'order_status', {})[0], { kind: 'event', id: 'new', label: 'أوردر جديد' });
+  const dyn = C.statesOf('customers', 'order_status', { order: ['جاري التنفيذ', 'مكتمل'] });
+  assert.deepEqual(dyn.map((s) => s.id), ['new', 'جاري التنفيذ', 'مكتمل'], 'first, then the settings\' statuses');
+  assert.equal(C.stateOf('customers', 'order_status', 'new', { order: ['مكتمل'] }).label, 'أوردر جديد');
+  assert.deepEqual(C.moved('customers', 'order_new', 'new'), ['customers', 'order_status', 'new']);
+  assert.equal(C.typeOf('customers', 'order_new'), null);
+  assert.equal(C.customerSplit({ ...RULE, state: 'new' }), true); assert.equal(C.customerSplit(RULE), false); assert.equal(C.customerSplit({ ...RULE, type: 'sub_status', state: 'new' }), false);
+});
+
+test('«أوردر جديد»: the products\' value (no shipping) picks the message — the limit or more = «رسالة العميل», under = its second one (empty = the first)', () => {
+  const R = { ...RULE, state: 'new', customer_min: 2000, customer_tpl: 'أهلًا {العميل} — أوردرك {رقم_الأوردر} وصل', customer_tpl_low: 'أهلًا {العميل} — أوردرك الصغير {رقم_الأوردر} وصل' };
+  const e = (val) => ent('cus:o:4512:new', 4512, { state: 'أوردر جديد', val });
+  assert.equal(C.customerText(R, e(2000)).body, 'أهلًا منى — أوردرك 4512 وصل', 'the limit itself = the first message');
+  assert.equal(C.customerText(R, e(5300)).body, 'أهلًا منى — أوردرك 4512 وصل');
+  assert.equal(C.customerText(R, e(1999.5)).body, 'أهلًا منى — أوردرك الصغير 4512 وصل');
+  assert.equal(C.customerText({ ...R, customer_tpl_low: '' }, e(100)).body, 'أهلًا منى — أوردرك 4512 وصل', 'no second message = the first one');
+  assert.equal(C.customerText({ ...R, customer_min: null }, e(100)).body, 'أهلًا منى — أوردرك 4512 وصل', 'no limit = one message');
+  assert.equal(C.customerText(R, e(undefined)).body, 'أهلًا منى — أوردرك 4512 وصل', 'a value not read = the first message');
+  assert.equal(C.customerText({ ...R, state: 'مكتمل' }, e(100)).body, 'أهلًا منى — أوردرك 4512 وصل', 'another state never splits');
+  // the default message of the state is «أوردر جديد»'s
+  assert.match(C.customerText({ ...R, customer_tpl: '', customer_tpl_low: '' }, e(5000)).body, /وصلنا/);
+  // the form's samples: over and under the limit
+  assert.match(C.customerSample(R, 'أوردر جديد', 2000), /وصل$/); assert.match(C.customerSample(R, 'أوردر جديد', 1999), /الصغير/);
+});
+
+test('ruleError on «أوردر جديد»: the limit is needed, a whole positive number up to 10,000,000; the second message ≤ 600, his variables only', () => {
+  const R = { ...RULE, state: 'new', customer_min: 2000, customer_tpl_low: 'أهلًا {العميل}' };
+  assert.equal(C.ruleError(R, {}), null);
+  assert.match(String(C.ruleError({ ...R, customer_min: '' }, {})), /اكتب حد القيمة/);
+  assert.match(String(C.ruleError({ ...R, customer_min: null }, {})), /اكتب حد القيمة/);
+  assert.match(String(C.ruleError({ ...R, customer_min: 0 }, {})), /حد القيمة رقم/);
+  assert.match(String(C.ruleError({ ...R, customer_min: 20000000 }, {})), /حد القيمة رقم/);
+  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'أهلًا <b>' }, {})), /أقل من الحد/);
+  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'من {المبتكر}' }, {})), /\{المبتكر\} مش منهم/);
+  assert.equal(C.ruleError({ ...RULE, customer_min: null }, {}), null, 'another state needs no limit');
 });
 
 test('ruleError: the customer alone — no role, «فردي» with one element, WhatsApp / e-mail only, his message ≤ 600 with his variables only', () => {

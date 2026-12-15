@@ -266,3 +266,39 @@ test('returnCreateOf / returnOf / returnIs: the spec\'s create-body address; rea
   assert.equal(returnIs({ location: null, line: 'شارع فيصل', district: 'dst2' }, WH), false);
   assert.equal(returnIs(null, WH), false);
 });
+
+// the shipping plan's decisions 29 and 30 (Safwat 15 Dec)
+test('terminatePlan: a cancelled order\'s Bosta shipment the courier has not taken, cancelled 15 minutes ago or more', async () => {
+  const { terminatePlan, terminable, CANCEL_GRACE_MS } = B;
+  assert.equal(CANCEL_GRACE_MS, 15 * 60000);
+  assert.deepEqual(['label', 'waiting', 'picked', 'out'].map(terminable), [true, true, false, false]);
+  const now = '2026-12-15T12:00:00Z';
+  const rows = [
+    { order_id: 1, company: 'bosta', stage: 'waiting', tracking: '71', finished_at: null },
+    { order_id: 2, company: 'bosta', stage: 'waiting', tracking: '72', finished_at: null },
+    { order_id: 3, company: 'bosta', stage: 'picked', tracking: '73', finished_at: null },
+    { order_id: 4, company: 'uber', stage: 'waiting', tracking: '74', finished_at: null },
+    { order_id: 5, company: 'bosta', stage: 'label', tracking: '75', finished_at: null },
+    { order_id: 6, company: 'bosta', stage: 'label', tracking: null, finished_at: null },
+  ];
+  const orders = [1, 2, 3, 4, 6].map((id) => ({ id, status: 'ملغي' })).concat([{ id: 5, status: 'جاري التنفيذ' }]);
+  const at = { 1: '2026-12-15T11:00:00Z', 2: '2026-12-15T11:55:00Z' };
+  assert.deepEqual(terminatePlan(rows, orders, at, now).map((r) => r.order_id), [1]);
+  assert.deepEqual(terminatePlan(rows, orders, {}, now).map((r) => r.order_id), [1, 2], 'no «ملغي» event = an old cancel');
+});
+
+test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the shipment at «مستني المندوب» or after → «قيد الشحن»; the hub\'s, a «Created» one, a done one left', async () => {
+  const { shipPlan, SHIP_ON, SHIP_FROM } = B;
+  assert.deepEqual([...SHIP_ON], ['waiting', 'picked', 'transit', 'out', 'failed']);
+  assert.deepEqual([...SHIP_FROM], ['جاري التنفيذ', 'جاهز للشحن']);
+  const rows = [
+    { order_id: 1, stage: 'waiting', finished_at: null }, { order_id: 2, stage: 'out', finished_at: null }, { order_id: 3, stage: 'label', finished_at: null },
+    { order_id: 4, stage: 'transit', finished_at: null }, { order_id: 5, stage: 'delivered', finished_at: 'x' }, { order_id: 6, stage: 'picked', finished_at: null },
+    { order_id: 7, stage: 'failed', finished_at: null },
+  ];
+  const orders = [
+    { id: 1, status: 'جاري التنفيذ' }, { id: 2, status: 'جاهز للشحن' }, { id: 3, status: 'جاري التنفيذ' }, { id: 4, status: 'قيد الشحن' },
+    { id: 5, status: 'جاري التنفيذ' }, { id: 6, status: 'جاري التنفيذ' }, { id: 7, status: 'جاري التنفيذ', archived_at: '2026-12-01' },
+  ];
+  assert.deepEqual(shipPlan(rows, orders, [6]), [1, 2]);
+});

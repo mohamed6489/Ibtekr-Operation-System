@@ -224,6 +224,14 @@ export const CARDS = Object.freeze([
   { id: 'messenger', kind: 'social', name: 'Meta (فيسبوك + ماسنجر)', secret: null, used: true },
   { id: 'instagram', kind: 'social', name: 'Instagram', secret: null, used: true },
   { id: 'tiktok', kind: 'social', name: 'TikTok', secret: null, used: false },
+  // Safwat 15 Dec («حطلي باقي منصات السوشيال ميديا و انا لما اعمل اكونتات عليها هوصلها»): cards only — no link yet, wired when the account exists
+  { id: 'ytchannel', kind: 'social', name: 'YouTube (القناة)', secret: null, used: false },
+  { id: 'snapchat', kind: 'social', name: 'Snapchat', secret: null, used: false },
+  { id: 'x', kind: 'social', name: 'X (تويتر)', secret: null, used: false },
+  { id: 'threads', kind: 'social', name: 'Threads', secret: null, used: false },
+  { id: 'linkedin', kind: 'social', name: 'LinkedIn', secret: null, used: false },
+  { id: 'pinterest', kind: 'social', name: 'Pinterest', secret: null, used: false },
+  { id: 'telegram', kind: 'social', name: 'Telegram', secret: null, used: false },
   { id: 'sheets', kind: 'site', name: 'Google Sheets', secret: 'sheets', used: false },
   { id: 'paymob', kind: 'site', name: 'Paymob', secret: 'paymob', used: false },
   { id: 'bosta', kind: 'site', name: 'بوسطة', secret: 'bosta', used: true }, // the owner 19 Nov: «ابعت لبوسطة» in the orders

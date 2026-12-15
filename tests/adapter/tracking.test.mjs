@@ -180,3 +180,25 @@ test('decision 27: «تالفة» a stage of its own — its own card, finished 
   assert.deepEqual({ ...T.nextStatus('damaged') }, { to: null, label: 'غيّر حالة الأوردر', general: true });
   assert.equal(T.nextStatus('lost').to, 'ملغي');
 });
+
+// Safwat 15 Dec — decisions 29–31: the stage's day next to the days; a Bosta shipment stoppable before the courier takes it; «قيد الشحن» due
+test('decision 31: «في المرحلة دي» says the day the shipment reached its stage (Cairo)', () => {
+  const { T } = load();
+  assert.equal(T.stageDay({ stage_at: '2026-12-07T23:30:00Z' }), '8 ديسمبر'); // 01:30 on the 8th in Cairo
+  assert.equal(T.stageDay({ stage_at: null, started_at: '2026-12-03T10:00:00Z' }), '3 ديسمبر');
+  assert.equal(T.stageDay({}), '');
+});
+test('decision 29: a Bosta shipment the courier has not taken can be stopped; decision 30: «قيد الشحن» due by the order\'s base status', () => {
+  const { T } = load({ orders: { 1: { st: 'جاهز للشحن' }, 2: { st: 'قيد الشحن' }, 3: { st: 'جاري التنفيذ' } } });
+  const r = (o) => Object.assign({ order_id: '1', company: 'bosta', stage: 'waiting', tracking: '7001', finished_at: null }, o);
+  assert.equal(T.canTerminate(r()), true);
+  assert.equal(T.canTerminate(r({ stage: 'label' })), true);
+  assert.equal(T.canTerminate(r({ stage: 'picked' })), false);
+  assert.equal(T.canTerminate(r({ tracking: '' })), false);
+  assert.equal(T.canTerminate(r({ company: 'uber' })), false);
+  assert.equal(T.shipDue(r()), true);
+  assert.equal(T.shipDue(r({ stage: 'label' })), false, 'a waybill only — not with the courier yet');
+  assert.equal(T.shipDue(r({ order_id: '2' })), false, 'already «قيد الشحن»');
+  assert.equal(T.shipDue(r({ order_id: '3', stage: 'out' })), true);
+  assert.equal(T.shipDue(r({ stage: 'delivered', finished_at: 'x' })), false);
+});

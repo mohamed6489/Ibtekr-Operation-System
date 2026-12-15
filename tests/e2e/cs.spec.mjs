@@ -27,7 +27,7 @@ const pg = (page) => page.locator('#pg-cs');
 // owner batch 2 decision 12: the channels link, unlink and pause from «الإعدادات › الربط بالمنصات» — «القنوات» shows their state
 async function fromSettings(page, attr, id) {
   await page.evaluate(() => { location.hash = 'settings-integrations'; });
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: /^wa/.test(id) ? 'واتساب' : 'وسائل السوشيال ميديا' }).click();
   await page.locator('#pg-settings [' + attr + '="' + id + '"]').click();
 }
 const go = async (page, tab) => { await page.evaluate((t) => { location.hash = 'cs-' + t; }, tab); await expect(pg(page).locator('.cs-tab-' + tab)).toBeVisible(); };
@@ -494,7 +494,7 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
 test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp — not linked = «غير متصل» + «ربط»; linked = «متصل» with the number', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   await page.evaluate(() => { location.hash = 'settings-integrations'; });
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
   const card = page.locator('#pg-settings [data-integ="wa"]');
   await expect(card).toContainText('غير متصل');
   await expect(card).toContainText('دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك');
@@ -577,7 +577,7 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await expect(page.locator('#wc-text')).toContainText('graph_2593107');
   // the card in «الربط بالمنصات»
   await page.goto('/#settings-integrations');
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
   await expect(page.locator('#pg-settings [data-integ="wa"]')).toContainText('واتساب 1 متصل · +20 10 40353675');
 });
 

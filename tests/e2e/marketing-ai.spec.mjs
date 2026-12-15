@@ -986,6 +986,9 @@ test('0120 — «التشغيل الذكي» (was «المخزن الذكي»): 
   await expect(box).toBeVisible();
   await expect(P.locator('#mk-ask')).toHaveAttribute('placeholder', /للتشغيل الذكي/);
   await P.locator('#mk-ask').fill('إيه أقدم قطعة في المخزن؟'); await P.locator('#mk-ask').press('Enter');
+  // 0260 (decision 3): a short message the system doesn't read gets «قصدك: …؟» first — «لأ، حاجة تانية» sends it on as said
+  const other = box.getByRole('button', { name: 'لأ، حاجة تانية' });
+  await expect(other).toBeVisible(); await other.click();
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
   await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => c.agent), { timeout: 10000 }).toEqual(['stock']);
   await expect(box.locator('.mk-chat')).toContainText('سؤالك: إيه أقدم قطعة في المخزن؟');

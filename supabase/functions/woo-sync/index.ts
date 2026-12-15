@@ -167,6 +167,7 @@ import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
+import { isLegacy } from '../_shared/legacy.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
@@ -329,8 +330,75 @@ const pullOrders = (run: Run) => run.ctx().then(async (ctx) => {
     healed = 'error';
     await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'orders', action: 'heal', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } }).catch(() => {});
   }
-  return { ...r, healed };
+  let repushed: number | string = 0;
+  try { repushed = await repushStatuses(run, ctx); } catch (e) { // nor does the repush
+    repushed = 'error';
+    await logSync(run.db, { kind: run.kind, direction: 'out', entity: 'orders', action: 'repush', result: 'error', detail: { error: errorText(e, ctx.woo.scrub) } }).catch(() => {});
+  }
+  return { ...r, healed, repushed };
 });
+
+// Safwat 15 Dec («بعت حالة السيستم للموقع» — 14 orders were one status here and another on the site): a member's status change whose
+// push never went through stayed so for days — the site answered 522, or the API itself was down (13:06–13:10 Cairo that day) and the
+// page's call never arrived — while the page told the member «المزامنة هتحاول تاني» and nothing did. Every orders pull now sends it again:
+// the order's newest status change (order_events) is a member's (source 'user'), 10 minutes old at least and inside the last 7 days,
+// with no push that went through since (woo_sync_log push ok / conflict); the order is not deleted nor archived, from LIVE_FROM; its
+// status has a slug and the site (the order, or a current sub-order) still differs from it; and it was not tried in the last hour (a
+// site that keeps refusing is asked once an hour, REPUSH_TRIES times at most). REPUSH_MAX orders a pull, the oldest change first,
+// through pushStatus itself (its stale check, slug and sub-orders). A change the sync, the Airtable pull or a migration wrote is never
+// pushed from here: the sub-orders of an order of several makers may differ on the site on purpose (one maker's part cancelled).
+export const REPUSH_AFTER_MIN = 10, REPUSH_DAYS = 7, REPUSH_GAP_MIN = 60, REPUSH_TRIES = 6, REPUSH_MAX = 5;
+async function repushStatuses(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>): Promise<number> {
+  if (!pushEnabled(run.env)) return 0;
+  const now = Date.parse(run.now());
+  const since = new Date(now - REPUSH_DAYS * 86400000).toISOString();
+  const { data: evs, error: evErr } = await run.db.from('order_events').select('order_id, at, source').eq('kind', 'status').gte('at', since)
+    .order('at', { ascending: false }).limit(3000);
+  if (evErr) throw new Error(`order_events: ${evErr.message}`);
+  const newest = new Map<number, { at: number; source: string }>();
+  for (const e of (Array.isArray(evs) ? evs : []) as Json[]) {
+    const id = wooId(e.order_id); const at = Date.parse(String(e.at ?? ''));
+    if (id !== null && Number.isFinite(at) && !newest.has(id)) newest.set(id, { at, source: String(e.source ?? '') });
+  }
+  const due = [...newest].filter(([, e]) => e.source === 'user' && e.at <= now - REPUSH_AFTER_MIN * 60000).sort((a, b) => a[1].at - b[1].at);
+  if (!due.length) return 0;
+  const ids = due.map(([id]) => id);
+  const { data: rows, error: oErr } = await run.db.from('orders').select('id, status, status_custom, woo_status, placed_at, archived_at, deleted_at').in('id', ids);
+  if (oErr) throw new Error(`orders: ${oErr.message}`);
+  const byId = new Map(((rows ?? []) as Json[]).map((o) => [Number(o.id), o]));
+  const { data: logs, error: lErr } = await run.db.from('woo_sync_log').select('entity_id, action, result, at').eq('kind', 'push').eq('entity', 'order')
+    .in('entity_id', ids.map(String)).gte('at', since);
+  if (lErr) throw new Error(`woo_sync_log: ${lErr.message}`);
+  const picks: { id: number; status: string }[] = [];
+  for (const [id, e] of due) {
+    const o = byId.get(id);
+    if (!o || o.deleted_at || o.archived_at || isLegacy(o.placed_at)) continue;
+    const status = String(o.status_custom || o.status || '');
+    const slug = status ? outgoingWooStatus(status, ctx.statusMap) : null;
+    if (!slug) continue;
+    const tries = ((logs ?? []) as Json[]).filter((l) => String(l.entity_id) === String(id) && (l.action === 'status' || l.action === 'push_status') && Date.parse(String(l.at ?? '')) >= e.at);
+    if (tries.some((l) => l.action === 'status' && (l.result === 'ok' || l.result === 'conflict'))) continue; // it went through
+    if (tries.length >= REPUSH_TRIES || tries.some((l) => Date.parse(String(l.at ?? '')) > now - REPUSH_GAP_MIN * 60000)) continue;
+    const subs = await currentSubOrders(run.db, id);
+    if (!(subs.length ? subs.some((s) => s.status !== slug) : o.woo_status !== slug)) continue; // the site has it already
+    picks.push({ id, status });
+    if (picks.length >= REPUSH_MAX) break;
+  }
+  if (!picks.length) return 0;
+  let pushed = 0; const failed: number[] = [];
+  for (const p of picks) {
+    try {
+      const res = await pushStatus(run, { order_id: p.id, status: p.status });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body?.result === 'ok') pushed += 1; else failed.push(p.id);
+    } catch (e) { // logged as the page's push_status would be: one more try of this order
+      failed.push(p.id);
+      await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: String(p.id), action: 'push_status', result: 'error', detail: { error: errorText(e, ctx.woo.scrub), repush: true } });
+    }
+  }
+  await logSync(run.db, { kind: run.kind, direction: 'out', entity: 'orders', action: 'repush', result: failed.length ? 'error' : 'ok', detail: { asked: picks.map((p) => p.id), pushed, ...(failed.length ? { failed } : {}) } });
+  return pushed;
+}
 
 // Safwat 14 Dec («فيه اوردر جه من غير اوردرات فرعية» — IB-184273): the site sent the new order twice in 3 s, both deliveries died
 // mid-write («in progress» for good) after the order row and before its lines, and the cursor pull never read it again. Every orders

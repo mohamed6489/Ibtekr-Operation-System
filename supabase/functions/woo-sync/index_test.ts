@@ -135,7 +135,7 @@ Deno.test('the right X-Sync-Secret → system mode: orders pulled with the exact
   const { res, body } = await call(deps, { action: 'orders' });
   assertEquals(res.status, 200);
   assertEquals([body.action, body.result], ['orders', 'ok']);
-  assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true, healed: 0 });
+  assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true, healed: 0, repushed: 0 });
 
   assertEquals(woo.calls.length, 1);
   assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any', per_page: '100', page: '1' });
@@ -165,6 +165,97 @@ Deno.test('Safwat 14 Dec (IB-184273): a delivery left «in progress» and a rece
   assert(woo.calls.some((c: any) => c.query.include === '1005'));
   assert(db.rows('order_items').some((i: any) => i.order_id === 1005));
   assertEquals([db.row('woo_webhook_events', 9).status, db.row('woo_webhook_events', 9).error], ['ok', 'healed by the orders pull']);
+});
+
+// Safwat 15 Dec («بعت حالة السيستم للموقع»): a member's status change whose push never went through is sent again by the orders pull.
+const REPUSH_AT = '2026-10-25T11:30:00.000Z'; // 30 minutes before NOW
+const repushOrder = (id: number, extra: any = {}) => ({ id, number: String(id), customer_name: 'x', status: 'قيد الشحن', woo_status: 'processing', placed_at: '2026-10-20T10:00:00Z', woo_updated_at: '2026-10-20T11:00:00Z', deleted_at: null, archived_at: null, ...extra });
+const statusEvent = (order_id: number, extra: any = {}) => ({ order_id, kind: 'status', source: 'user', at: REPUSH_AT, old_value: 'جاري التنفيذ', new_value: 'قيد الشحن', ...extra });
+const pushLog = (id: number, at: string, result: string, action = 'status') => ({ kind: 'push', direction: 'out', entity: 'order', entity_id: String(id), action, result, at, detail: {} });
+const orderRoutes = (...ids: number[]) => Object.fromEntries([['GET wc/v3/orders', page([])], ...ids.flatMap((id) => [
+  [`GET wc/v3/orders/${id}`, { body: { id, status: 'processing', date_modified_gmt: '2026-10-20T11:00:00' } }],
+  [`PUT wc/v3/orders/${id}`, (c: any) => ({ body: { id, status: c.body.status, date_modified_gmt: '2026-10-25T12:00:01' } })],
+])]);
+
+Deno.test('Safwat 15 Dec: a member\'s status change whose push never went through is pushed by the orders pull — the stored status\'s slug, logged once as repush', async () => {
+  const { db, woo, deps } = setup({ seed: { orders: [repushOrder(1001)], order_events: [statusEvent(1001)] }, routes: orderRoutes(1001), env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'orders' });
+  assertEquals(res.status, 200);
+  assertEquals(body.counts.orders.repushed, 1);
+  const put = woo.calls.find((c: any) => c.method === 'PUT')!;
+  assertEquals([put.path, put.body], ['wc/v3/orders/1001', { status: 'in-shipping' }]);
+  assertEquals(db.row('orders', 1001).woo_status, 'in-shipping');
+  const push = db.rows('woo_sync_log').find((r: any) => r.kind === 'push')!;
+  assertEquals([push.entity_id, push.action, push.result], ['1001', 'status', 'ok']);
+  const sum = db.rows('woo_sync_log').find((r: any) => r.action === 'repush')!;
+  assertEquals([sum.kind, sum.direction, sum.entity, sum.result, sum.detail], ['cron', 'out', 'orders', 'ok', { asked: [1001], pushed: 1 }]);
+  // the next pull: the push went through → nothing more
+  const again = await call(deps, { action: 'orders' });
+  assertEquals(again.body.counts.orders.repushed, 0);
+  assertEquals(woo.calls.filter((c: any) => c.method === 'PUT').length, 1);
+});
+
+Deno.test('the repush leaves alone: a change that went through, the sync\'s / Airtable\'s change, a change under 10 minutes, archived / deleted / old orders, the site having it, «فشل», a member\'s newer change by the site', async () => {
+  const seed = {
+    orders: [
+      repushOrder(1001), // pushed ok after the change
+      repushOrder(1002), // the sync wrote it (the Airtable pull / the site)
+      repushOrder(1003), // 5 minutes old
+      repushOrder(1004, { archived_at: '2026-10-24T10:00:00Z' }),
+      repushOrder(1005, { deleted_at: '2026-10-24T10:00:00Z' }),
+      repushOrder(1006, { placed_at: '2026-08-01T10:00:00Z' }), // before LIVE_FROM
+      repushOrder(1007, { woo_status: 'in-shipping' }), // the site has it already
+      repushOrder(1008, { status: 'فشل', woo_status: 'processing' }), // from_woo: never pushed
+      repushOrder(1009), // the member's change, then the site's (newest) — the site spoke last
+    ],
+    order_events: [
+      statusEvent(1001), statusEvent(1002, { source: 'woo' }), statusEvent(1003, { at: '2026-10-25T11:55:00.000Z' }), statusEvent(1004), statusEvent(1005),
+      statusEvent(1006), statusEvent(1007), statusEvent(1008, { new_value: 'فشل' }), statusEvent(1009), statusEvent(1009, { source: 'woo', at: '2026-10-25T11:40:00.000Z' }),
+    ],
+    woo_sync_log: [pushLog(1001, '2026-10-25T11:30:02.000Z', 'ok')],
+  };
+  const { db, woo, deps } = setup({ seed, routes: orderRoutes(1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009), env: PUSH_ON });
+  const { body } = await call(deps, { action: 'orders' });
+  assertEquals(body.counts.orders.repushed, 0);
+  assertEquals(woo.calls.filter((c: any) => c.method !== 'GET' || c.path !== 'wc/v3/orders').length, 0, 'no GET or PUT of any single order');
+  assertFalse(db.rows('woo_sync_log').some((r: any) => r.action === 'repush'), 'nothing to say, no row');
+  // and with WOO_PUSH_ENABLED off nothing is even read for it
+  const off = setup({ seed: { orders: [repushOrder(1001)], order_events: [statusEvent(1001)] }, routes: orderRoutes(1001) });
+  const r = await call(off.deps, { action: 'orders' });
+  assertEquals(r.body.counts.orders.repushed, 0);
+  assertFalse(off.db.calls.some((c: any) => c.table === 'order_events'));
+});
+
+Deno.test('the repush on an order of several makers goes to each current sub-order through push_status (never the parent)', async () => {
+  const base = multiSeed();
+  const seed = { ...base, orders: base.orders.map((o: any) => (o.id === 3001 ? { ...o, placed_at: '2026-10-20T10:00:00Z', deleted_at: null, archived_at: null } : o)), order_events: [statusEvent(3001, { new_value: 'جاهز للشحن' })] };
+  const answer = (id: number) => (c: any) => ({ body: { id, status: c.body.status } });
+  const { db, woo, deps } = setup({ seed, routes: { 'GET wc/v3/orders': page([]), 'PUT wc/v3/orders/3002': answer(3002), 'PUT wc/v3/orders/3003': answer(3003) }, env: PUSH_ON });
+  const { body } = await call(deps, { action: 'orders' });
+  assertEquals(body.counts.orders.repushed, 1);
+  assertEquals(woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body]), [['wc/v3/orders/3002', { status: 'ready-shipping' }], ['wc/v3/orders/3003', { status: 'ready-shipping' }]]);
+  assertEquals(db.row('orders', 3001).woo_status, 'processing', 'the parent is never written');
+});
+
+Deno.test('the repush: a site that refuses is logged as one more try and asked again only after an hour, 6 tries at most', async () => {
+  const routes = { 'GET wc/v3/orders': page([]), 'GET wc/v3/orders/1001': { status: 522, body: { code: 'timeout' } } };
+  const { db, woo, deps } = setup({ seed: { orders: [repushOrder(1001)], order_events: [statusEvent(1001)] }, routes, env: PUSH_ON });
+  const first = await call(deps, { action: 'orders' });
+  assertEquals(first.res.status, 200, 'the pull itself is fine');
+  assertEquals(first.body.counts.orders.repushed, 0);
+  const tryRow = db.rows('woo_sync_log').find((r: any) => r.kind === 'push')!;
+  assertEquals([tryRow.entity_id, tryRow.action, tryRow.result, tryRow.detail.repush], ['1001', 'push_status', 'error', true]);
+  assertEquals(db.rows('woo_sync_log').find((r: any) => r.action === 'repush')!.detail, { asked: [1001], pushed: 0, failed: [1001] });
+  assert(woo.calls.some((c: any) => c.path === 'wc/v3/orders/1001'));
+  // a try 15 minutes ago (after the change) → not asked again inside the hour
+  const soon = setup({ seed: { orders: [repushOrder(1001)], order_events: [statusEvent(1001)], woo_sync_log: [pushLog(1001, '2026-10-25T11:45:00.000Z', 'error', 'push_status')] }, routes, env: PUSH_ON });
+  await call(soon.deps, { action: 'orders' });
+  assertEquals(soon.woo.calls.filter((c: any) => c.path === 'wc/v3/orders/1001').length, 0);
+  // six tries since the change (each over an hour ago) → never again
+  const tries = Array.from({ length: 6 }, (_, i) => pushLog(1001, `2026-10-25T0${i}:40:00.000Z`, 'error', 'push_status'));
+  const done = setup({ seed: { orders: [repushOrder(1001)], order_events: [statusEvent(1001, { at: '2026-10-24T20:00:00.000Z' })], woo_sync_log: tries }, routes, env: PUSH_ON });
+  await call(done.deps, { action: 'orders' });
+  assertEquals(done.woo.calls.filter((c: any) => c.path === 'wc/v3/orders/1001').length, 0);
 });
 
 Deno.test('the next run asks only for orders modified after the saved cursor', async () => {

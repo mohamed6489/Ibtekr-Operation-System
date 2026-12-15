@@ -236,9 +236,33 @@
       return { ok: true, steps: steps(data || [], r && r.started_at) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // decision 31 (Safwat 15 Dec — «عايز عدد الايام … بس عايز التاريخ يبقي هنا برضه»): the day the shipment reached its stage, Cairo — «8 ديسمبر»
+  const stageDay = (r) => { const d = new Date((r && (r.stage_at || r.started_at)) || ''); if (Number.isNaN(d.getTime())) return '';
+    return quiet(() => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long' }).format(d)) || cairoDay(d); };
+  // decision 29: a Bosta shipment the courier has not taken yet (the waybill made · waiting for the courier) can be stopped on Bosta —
+  // the server's own rule (_shared/bosta.js TERMINABLE); a cancelled order's is stopped by the pull after 15 minutes anyway
+  const TERMINABLE = ['label', 'waiting'];
+  const canTerminate = (r) => !!r && r.company === 'bosta' && !done(r) && TERMINABLE.includes(r.stage) && !!r.tracking;
+  // decision 30: the shipment is with the courier (or waiting for him) and the order is still before «قيد الشحن» — the pull moves it
+  // (_shared/bosta.js SHIP_ON / SHIP_FROM) except an order gathered in the warehouse (its pieces leave stock from the orders page): ⋮
+  const SHIP_ON = ['waiting', 'picked', 'transit', 'out', 'failed']; const SHIP_FROM = ['جاري التنفيذ', 'جاهز للشحن'];
+  const shipDue = (r) => { if (!r || done(r) || !SHIP_ON.includes(r.stage)) return false; const o = nameOf(r.order_id); return !!(o && SHIP_FROM.includes(o.base)); };
+  // woo-sync bosta_terminate (the admin or orders.status = F): { ok, results: [{ id, result: stopped | refused | unreachable | picked | missing }] }
+  async function terminate(ids) {
+    const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50);
+    if (!list.length) return { ok: false, reason: 'invalid' };
+    const cl = c(); if (!cl) return { ok: false, reason: 'offline' };
+    try {
+      const r = await cl.functions.invoke('woo-sync', { body: { action: 'bosta_terminate', ids: list } });
+      if (!r.error) { load(); const d = r.data || {}; return { ok: true, results: d.results || [], counts: d.counts || {} }; }
+      let code = ''; try { const j = r.error.context && r.error.context.json ? await r.error.context.json() : null; code = (j && j.error) || ''; } catch (e) { code = ''; }
+      const status = (r.error.context && r.error.context.status) || 500;
+      return { ok: false, reason: code === 'bad_key' || code === 'no_key' ? code : status === 401 || status === 403 ? 'forbidden' : 'error' };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
-    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES };
+    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

@@ -1410,9 +1410,17 @@ test('«ابعت لبوسطة» from the bulk bar: a confirm with the cash, the 
   await expect(dlg.locator('#bret')).toHaveValue('WH1');
   await dlg.locator('[data-cok]').click();
   const res = sr('[data-bosta-result]');
-  await expect(res).toContainText('اتبعت 1 · ماتبعتش 1');
+  await expect(res.locator('#cdt')).toHaveText('اتبعت 1 أوردر لبوسطة · ماتبعتش 1');
   await expect(res.locator('[data-bosta-fail="180656"]')).toContainText('مفيش محافظة ولا منطقة معروفة لبوسطة');
-  await res.locator('[data-cc]').first().click();
+  // the shipping plan's decision 28 (Safwat 15 Dec): the popup prints what went — one waybill here, Bosta's PDF in a new tab
+  await expect(res.locator('[data-bosta-sent]')).toContainText('IB-180686');
+  await expect(res.locator('[data-bosta-print]')).toHaveText('اطبع البوليصة');
+  const pop = page.waitForEvent('popup');
+  await res.locator('[data-bosta-print]').click();
+  await pop;
+  await expect.poll(() => (mock.awbCalls || []).length).toBe(1);
+  expect(mock.awbCalls[0].deliveries).toEqual(['dlv180686']);
+  await expect(res).toHaveCount(0);
   expect(mock.bostaCalls.at(-1).ids.sort()).toEqual([180656, 180686]);
   expect(mock.bostaCalls.at(-1).returnTo).toBe('WH1');
   expect(mock.bostaReturns[180686]).toBe('WH1');
@@ -1469,6 +1477,12 @@ test('decision 25: «عنوان المرتجع» in «ابعت لبوسطة» �
   await dlg.locator('[data-cok]').click();
   await expect(page.locator('body > .toast')).toContainText('بوسطة ماحطتش عنوان المرتجع على 1 شحنة');
   expect(mock.bostaCalls.at(-1)).toMatchObject({ ids: [180686], returnTo: 'ZAAN' });
+  // decision 28: the print popup — «بعدين» closes it with nothing printed
+  const res = sr('[data-bosta-result]');
+  await expect(res.locator('#cdt')).toHaveText('اتبعت 1 أوردر لبوسطة');
+  await res.locator('.cf [data-cc]').click();
+  await expect(res).toHaveCount(0);
+  expect(mock.awbCalls || []).toEqual([]);
   // «الافتراضي على بوسطة»: no return_to at all
   await sr('[data-osel="180656"]').click();
   await sr('[data-obulk-bosta]').click();
@@ -1478,6 +1492,7 @@ test('decision 25: «عنوان المرتجع» in «ابعت لبوسطة» �
   await dlg.locator('[data-cok]').click();
   await expect.poll(() => mock.bostaCalls.length).toBe(2);
   expect(mock.bostaCalls.at(-1).returnTo).toBe(null);
+  await expect(sr('[data-bosta-print]')).toHaveText('اطبع البوليصة');
   expect(pageErrors).toEqual([]);
 });
 

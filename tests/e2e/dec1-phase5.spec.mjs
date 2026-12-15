@@ -52,7 +52,7 @@ test('every settings suggestion: it opens in the chat, and «افتح المكا
   const mock = await setup(page); await signIn(page);
   await page.evaluate(() => { location.hash = 'ai-teacher'; }); await expect(page.locator('#pg-ai #mk-ask')).toBeVisible();
   const map = await page.evaluate(() => window.IBTourSteps.settingsMap());
-  const TAB_OF = { roles: 'الأدوار والصلاحيات', members: 'الأعضاء', prov: 'مصادر الذكاء', img: 'الصور', vid: 'الفيديو', agents: 'المساعدين', export: 'تصدير', danger: 'منطقة الخطر', social: 'وسائل التواصل' };
+  const TAB_OF = { roles: 'الأدوار والصلاحيات', members: 'الأعضاء', prov: 'مصادر الذكاء', img: 'الصور', vid: 'الفيديو', agents: 'المساعدين', export: 'تصدير', danger: 'منطقة الخطر', social: 'وسائل السوشيال ميديا', wa: 'واتساب' };
   const before = writesOf(mock); const bad = [];
   for (const g of map) for (const s of g.sections) for (const id of s.tours) {
     const P = await page.evaluate((x) => { const p = window.IBTourSteps.placeOf(x); return p ? { sec: p.sec, sub: p.sub, label: p.label } : null; }, id);

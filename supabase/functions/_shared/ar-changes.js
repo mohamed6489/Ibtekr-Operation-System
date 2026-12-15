@@ -3,7 +3,7 @@
 //
 // The alerts' engine (notify) looks at the auto-reply every tick: its replies, inquiries and requests (ar_items — each one's name, a
 // fingerprint of its name and spec, and whether it is on; never its text — its place on the page and its order are no change) and the
-// master switch (settings «ar».live), against the look before (sync_state «ar_snapshot»); what changed goes in a short log (sync_state
+// switch (settings «ar» — on for anybody: arLiveOf), against the look before (sync_state «ar_snapshot»); what changed goes in a short log (sync_state
 // «ar_changes») that the rules «الرد الآلي › تحديث» read since their own last run. No page and no member writes either row — the
 // activity log is written by the members themselves, so an alert is never decided on it.
 import { hash } from './ai-changes.js';
@@ -27,6 +27,13 @@ const text = (v) => String(v == null ? '' : v).replace(/[<>]/g, '').replace(/\s+
 const stable = (v) => (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : isObj(v) ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v));
 const audOf = (a) => (a === 'makers' || a === 'team' ? a : 'customers');
 const kindOf = (k) => (k === 'ask' || k === 'req' ? k : 'reply');
+
+/**
+ * The switch as the alerts read it: on for anybody — everybody (`live`) or some of the three (`liveFor`). `live` alone read «off» all
+ * through the makers' trial (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 4): «اشتغل» = it answers
+ * somebody now, «اتقفل» = nobody. One of the three turned on or off while another stays on is no change of it.
+ */
+export const arLiveOf = (s) => isObj(s) && (s.live === true || arr(s.liveFor).some((a) => a === 'customers' || a === 'makers' || a === 'team'));
 
 /**
  * The look: { v, live: 0 | 1 | null, i: { id: { n: name, k: reply | ask | req, a: customers | makers | team, on: 0 | 1, f: fingerprint } } }.

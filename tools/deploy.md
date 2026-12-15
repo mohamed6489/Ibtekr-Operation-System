@@ -3852,3 +3852,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 #### 2.7.293 المساعدين — الحساس بموافقة و«قصدك: …؟» (صفوت 15 ديسمبر — `docs/superpowers/plans/2026-12-15-assistants-consent-learning.md`؛ `0260`)
 
 طبّق `0260_ai_phrases.sql` (جدول `ai_phrases` ودوال `ai_phrase_teach` / `ai_phrase_miss` / `ai_phrase_decide` / `ai_brain_words` و`data_wipe_map()` من آخر نسخة — `0246`) **قبل** الدمج، وبعده انشر `ai-content` (نوع `balances` — أرصدة المبتكرين). التأكيد: `select public.ai_meaning_ok('افتح المخزن')` = true، و`rls_ai_phrases` على الحي (rls-live)، وعند المحاسب «مبتكرين ليهم رصيد» بيطلّع كارت «محتاج يشوف: أرصدة المبتكرين — توافق؟». **والرد الآلي (القرار 6):** بعد الـ migration انشر `cs-wa` و`cs-whatsapp` و`cs-channel` و`cs-auto` (المحرّك و`ar-run` — «قصدك: 🙏» والجمل اللي اتعلّمت) و`notify` (كلمة الكود `meaning`). الرد الآلي شغّال على المبتكرين بس (`liveFor`)، فالتأكيد: رسالة من رقم مبتكر مش فيها كلمة مفتاحية بس فيها كلمة من اسم رد (مثلًا «فلوسي فين») ترد «قصدك: 🙏» بالاختيارات، واختيار رقم بيرد بالرد ده، و`select status, seen_by from ai_phrases where aud = 'makers'` = `review` بشخص واحد وصف في «السيستم اتعلّم».
+
+#### 2.7.294 «الرد الآلي» — المفاتيح بإيد صفوت والرسالة المعلّقة على محادثة مقفولة (صفوت 15 ديسمبر — `docs/superpowers/plans/2026-12-15-autoreply-switch.md`؛ مفيش migration)
+
+1. **الدوال** («Deploy functions» لكل واحدة — جواهم `_shared/cs-auto-run.ts` / `ar-run.ts`): `cs-auto` (اللفّة: نتيجة الطلب والرد المحجوز) · `cs-wa` · `cs-whatsapp` · `cs-channel` · `notify` (ومعاها `_shared/ar-changes.js` — `arLiveOf`). قبل ما تنشر `notify` قارن `list_edge_functions` `updated_at` بآخر نشر ليها من `main` (جلسة تانية ممكن تكون نشرتها من فرعها).
+2. **الدمج** (الصفحة `app/js/pages/autoreply.js` — المفاتيح في «الإعدادات › الرد الآلي › عام»). من غير الدمج الدوال شغّالة زي الأول (المحرك مااتغيّرش في قراية المفتاح).
+3. **اتأكد (قراية بس):** `select data->'live', data->'liveFor', data->'liveLast' from settings where section = 'ar';` — قبل ما صفوت يلمس المفاتيح = `false` و`["makers"]` زي ما هو. وأول لفّة لـ `notify` بعد النشر بتكتب مرة «الرد الآلي اشتغل» في «الرد الآلي › تحديث» (هو شغّال للمبتكرين من 6 ديسمبر و`notify` كان بيقرا `live` لوحده) — ده متوقع مش عطل.
+4. **التشغيل بإيد صفوت** من المفاتيح (كل تشغيل بتأكيد): «العملاء» / «الفريق» في «عام». التلاتة شغّالين = `live: true` و`liveFor: []`. **الجلسة مابتكتبش صف «ar».**
+5. **الرجوع:** قفل «الرد الآلي شغّال» (ضغطة — `live: false` و`liveFor: []` و`liveLast` = اللي كان شغّال)، أو قفل نوع لوحده.
+6. **الرسالة المعلّقة — اتأكد بعد أول طلب بموافقة:** `select m.delivery, v.status from cs_messages m join cs_conversations v on v.id = m.conversation_id where m.kind = 'auto' and m.meta->>'rule_id' = 'ar-approval' order by m.created_at desc limit 5;` — مفيش `queued` على محادثة `اتحلت`.
+

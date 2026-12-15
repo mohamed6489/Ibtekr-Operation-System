@@ -41,7 +41,7 @@ import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
 import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
 import { TEAM_LOG, TEAM_SNAP, diff as teamDiff, logWith as teamLogWith, snapshotOf as teamSnapshotOf } from '../_shared/team-changes.js';
-import { AR_LOG, AR_SNAP, diff as arDiff, logWith as arLogWith, snapshotOf as arSnapshotOf } from '../_shared/ar-changes.js';
+import { AR_LOG, AR_SNAP, arLiveOf, diff as arDiff, logWith as arLogWith, snapshotOf as arSnapshotOf } from '../_shared/ar-changes.js';
 import { sendReports } from './reports.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -427,7 +427,7 @@ async function teamChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
 async function arChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const [items, st] = await Promise.all([deps.db.from('ar_items').select('id, aud, kind, name, spec, active').limit(5000), deps.db.from('settings').select('data').eq('section', 'ar').maybeSingle()]);
   if (items?.error || !Array.isArray(items?.data)) return null; // before 0222, or a read that failed
-  const cur = arSnapshotOf(items.data, st?.error ? undefined : isObj(st?.data?.data) ? st.data.data.live === true : false) as Json | null; if (!cur) return null;
+  const cur = arSnapshotOf(items.data, st?.error ? undefined : arLiveOf(st?.data?.data)) as Json | null; if (!cur) return null; // on for anybody (live / liveFor)
   const [kept, log] = await Promise.all([deps.db.from('sync_state').select('value').eq('key', AR_SNAP).maybeSingle(), deps.db.from('sync_state').select('value').eq('key', AR_LOG).maybeSingle()]);
   if (kept?.error || log?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
   const prev = isObj(kept?.data?.value) ? kept.data.value : null;

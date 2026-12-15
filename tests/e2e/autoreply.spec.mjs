@@ -5,7 +5,7 @@ import { AR_SEED } from './ar-mock.mjs';
 // «الرد الآلي» on live (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 2 — 0222 / 0223): the prototype v35's page on the real
 // tables through IBAutoReply. The three audiences with the 197 starters of 0223, an edit with the stamp the screen read («حد تاني
 // غيّره»), a new reply through the wizard, the switch and the delete, the sub-sections, a member without cs.manage, «مستني موافقة» and
-// the KPIs from what the server reads, the settings card and its page (the row «ar», the master switch locked), the quick replies and the
+// the KPIs from what the server reads, the settings card and its page (the row «ar», the master switch and the three's own), the quick replies and the
 // templates (خدمة العملاء's) in their tabs, the composer's «/», and a project before 0222. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
@@ -189,7 +189,7 @@ test('«مستني موافقة» and the KPIs from the server: an approval that
   expect(mock.ar.calls.filter((x) => x.fn === 'ar_approval_decide')).toHaveLength(2);
 });
 
-test('«الإعدادات › التشغيل › الرد الآلي»: «عام» saves the hours into the row «ar» (with its stamp), the master switch stays locked; the quick replies and the templates in their tabs', async ({ page }) => {
+test('«الإعدادات › التشغيل › الرد الآلي»: «عام» saves the hours into the row «ar» (with its stamp) and never the switches; the quick replies and the templates in their tabs', async ({ page }) => {
   await boot(page); await signIn(page, ADMIN, '#settings');
   await page.locator('[data-set-jump-to="التشغيل"]').click();
   const card = page.locator('[data-set-card="autoreply"]'); await expect(card).toBeVisible();
@@ -197,7 +197,7 @@ test('«الإعدادات › التشغيل › الرد الآلي»: «عا�
   await card.locator('[data-set-edit="autoreply"]').click();
   await expect(page).toHaveURL(/#settings-autoreply$/);
   const S = page.locator('[data-set-wrap="autoreply"]');
-  await expect(S.locator('#ars-live')).toBeDisabled(); // off and locked until phase 8
+  await expect(S.locator('#ars-live')).toBeEnabled(); await expect(S.locator('#ars-live')).not.toBeChecked(); // off — the admin's to turn on
   await S.locator('button.select#ars-from').click(); await page.getByRole('option', { name: '10:00 ص' }).click();
   await expect(S.locator('[data-ars-dirty]')).toBeVisible();
   await S.locator('[data-ars-save]').click();
@@ -294,13 +294,14 @@ test('auto-reply not enabled for a tab: every card reads «مش مفعّل» wit
 });
 
 // Safwat 6 Dec («عايز اشغله علي المبتكرين بس الاول يبقي من واتس المبتكرين» — the plan's decision 24): the row «ar» with
-// liveFor = ['makers'] and the master switch off — the page says who it answers, saving the hours keeps the list, and the switch (now
-// open) turns everything off in one press
+// liveFor = ['makers'] and the master switch off — the page says who it answers, saving the hours keeps the list, and the master switch
+// turns everything off in one press (and stays the admin's to turn on again — 15 Dec)
 test('liveFor makers: the page and the settings say «شغّال لـ«المبتكرين» بس», a save keeps the list, and the switch off clears it with the master', async ({ page }) => {
   await boot(page, { autoreply: { settings: { ...AR_SEED.settings, live: false, liveFor: ['makers'] } } }); await signIn(page, ADMIN);
   await ready(page);
   const note = P(page).locator('[data-ar-live-some="makers"]');
   await expect(note).toContainText('الرد الآلي شغّال لـ«المبتكرين» بس'); await expect(note).toContainText('«العملاء والفريق» لسه من غير أي رد');
+  await expect(note).not.toContainText('تجربة');
   await expect(P(page)).not.toContainText('الرد الآلي متوقف');
   await page.evaluate(() => { location.hash = '#settings'; });
   await page.locator('[data-set-jump-to="التشغيل"]').click();
@@ -308,17 +309,83 @@ test('liveFor makers: the page and the settings say «شغّال لـ«المب�
   await card.locator('[data-set-edit="autoreply"]').click();
   const S = page.locator('[data-set-wrap="autoreply"]');
   await expect(S.locator('#ars-live')).toBeEnabled(); await expect(S.locator('#ars-live')).toBeChecked();
-  await expect(S.locator('[data-ars-live-some="makers"]')).toContainText('شغّال لـ«المبتكرين» بس (تجربة)');
+  await expect(S.locator('[data-ars-live-some="makers"]')).toContainText('شغّال لـ«المبتكرين» بس');
+  await expect(S.locator('#ars-live-makers')).toBeChecked(); await expect(S.locator('#ars-live-customers')).not.toBeChecked(); await expect(S.locator('#ars-live-team')).not.toBeChecked();
   // «حفظ» writes the page's own keys over the row — the list stays
   await S.locator('button.select#ars-from').click(); await page.getByRole('option', { name: '10:00 ص' }).click();
   await S.locator('[data-ars-save]').click(); await expect(S.locator('[data-ars-dirty]')).toBeHidden();
   const row = () => mock.settings.find((x) => x.section === 'ar').data;
   expect([row().from, row().live, row().liveFor]).toEqual(['10:00', false, ['makers']]);
-  // off: one press — the master and the list together; then it is locked again
-  await S.locator('#ars-live').click({ force: true });
-  await expect(S.locator('#ars-live')).toBeDisabled();
-  expect([row().live, row().liveFor]).toEqual([false, []]);
+  // off: one press, nothing asked — the master and the list together, and who was on is remembered
+  await S.locator('#ars-live').click();
+  await expect(S.locator('#ars-live')).not.toBeChecked(); await expect(S.locator('#ars-live')).toBeEnabled();
+  expect([row().live, row().liveFor, row().liveLast]).toEqual([false, [], ['makers']]);
   await expect(S.locator('[data-ars-live-some]')).toHaveCount(0);
+  await expect(S.locator('#ars-live-makers')).not.toBeChecked();
+});
+
+// Safwat 15 Dec («فترة التجربة خلصت عايز باقي الرد الالي يشتغل و اقدر اوقفه و اشغله زي ما انا عايز» —
+// docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 3): the master switch and one for each of العملاء · المبتكرين · الفريق,
+// the admin's, written at once. On asks first; off is one press. The row keeps what the engine reads (everybody = live, some = liveFor)
+test('the switches: each of the three turns on after a confirm and off in one press; the three on = `live`; the master off remembers who was on and on brings them back', async ({ page }) => {
+  await boot(page, { autoreply: { settings: { ...AR_SEED.settings, live: false, liveFor: ['makers'] } } }); await signIn(page, ADMIN, '#settings-autoreply');
+  const S = page.locator('[data-set-wrap="autoreply"]'); await expect(S.locator('#ars-live')).toBeChecked();
+  const row = () => { const d = mock.settings.find((x) => x.section === 'ar').data; return [d.live, d.liveFor, d.liveLast || null]; };
+  const dlg = page.getByRole('dialog');
+  // «العملاء» on: asked first — «إلغاء» writes nothing
+  await S.locator('#ars-live-customers').click();
+  await expect(dlg).toContainText('تشغيل الرد الآلي لـ«العملاء»'); await expect(dlg).toContainText('في مواعيد الشغل');
+  await dlg.getByRole('button', { name: 'إلغاء' }).click(); await expect(dlg).toHaveCount(0);
+  expect(row()).toEqual([false, ['makers'], null]); await expect(S.locator('#ars-live-customers')).not.toBeChecked();
+  await S.locator('#ars-live-customers').click(); await dlg.getByRole('button', { name: 'شغّل' }).click();
+  await expect(S.locator('#ars-live-customers')).toBeChecked();
+  expect(row()).toEqual([false, ['customers', 'makers'], null]);
+  await expect(S.locator('[data-ars-live-some="customers makers"]')).toContainText('شغّال لـ«العملاء والمبتكرين» بس');
+  // «الفريق» on: the three = the master key, the list empty
+  await S.locator('#ars-live-team').click(); await expect(dlg).toContainText('على أرقام الفريق هيترد عليها آليًا في أي وقت');
+  await dlg.getByRole('button', { name: 'شغّل' }).click();
+  await expect(S.locator('#ars-live-team')).toBeChecked();
+  expect(row()).toEqual([true, [], null]);
+  await expect(S.locator('[data-ars-live-some]')).toHaveCount(0); await expect(S.locator('[data-ars-live-auds]')).toHaveAttribute('data-ars-live-auds', 'customers makers team');
+  // one off: no question — the other two stay
+  await S.locator('#ars-live-makers').click(); await expect(S.locator('#ars-live-makers')).not.toBeChecked(); await expect(dlg).toHaveCount(0);
+  expect(row()).toEqual([false, ['customers', 'team'], null]);
+  // the master off: everything, and who was on is kept; on again asks, naming them, and brings them back (not the one turned off)
+  await S.locator('#ars-live').click(); await expect(S.locator('#ars-live')).not.toBeChecked();
+  expect(row()).toEqual([false, [], ['customers', 'team']]);
+  await S.locator('#ars-live').click(); await expect(dlg).toContainText('تشغيل الرد الآلي لـ«العملاء والفريق»');
+  await dlg.getByRole('button', { name: 'شغّل' }).click(); await expect(S.locator('#ars-live')).toBeChecked();
+  expect(row().slice(0, 2)).toEqual([false, ['customers', 'team']]);
+  await expect(S.locator('#ars-live-makers')).not.toBeChecked();
+  // the last one off = everything off
+  await S.locator('#ars-live-customers').click(); await expect(S.locator('#ars-live-customers')).not.toBeChecked();
+  await S.locator('#ars-live-team').click(); await expect(S.locator('#ars-live')).not.toBeChecked();
+  expect(row()).toEqual([false, [], ['team']]);
+  // the page itself says so
+  await page.evaluate(() => { location.hash = '#autoreply'; }); await ready(page);
+  await expect(P(page)).toContainText('الرد الآلي متوقف'); await expect(P(page)).toContainText('التشغيل من «الإعدادات › الرد الآلي»');
+});
+
+test('the switches: nobody remembered = the master turns the three on, and the page reads as on everywhere', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN, '#settings-autoreply');
+  const S = page.locator('[data-set-wrap="autoreply"]'); await expect(S.locator('#ars-live')).not.toBeChecked();
+  await S.locator('#ars-live').click();
+  const dlg = page.getByRole('dialog'); await expect(dlg).toContainText('تشغيل الرد الآلي لـ«العملاء والمبتكرين والفريق»'); await expect(dlg).toContainText('(وأرقام الفريق في أي وقت)');
+  await dlg.getByRole('button', { name: 'شغّل' }).click(); await expect(S.locator('#ars-live')).toBeChecked();
+  const d = mock.settings.find((x) => x.section === 'ar').data; expect([d.live, d.liveFor]).toEqual([true, []]);
+  for (const a of ['customers', 'makers', 'team']) await expect(S.locator('#ars-live-' + a)).toBeChecked();
+  await expect(S).toContainText('شغّال — الردود بتتبعت على القنوات اللي عليها «يرد آليًا»');
+  await page.evaluate(() => { location.hash = '#autoreply'; }); await ready(page);
+  await expect(P(page)).toContainText('الرد الآلي شغّال'); await expect(P(page)).not.toContainText('متوقف');
+  // every card of every tab reads as on now (nothing «مش مفعّل»)
+  await expect(P(page).locator('[data-ar-shut]')).toHaveCount(0);
+});
+
+test('the switches are the admin\'s: another member\'s adapter refuses, and so does the server', async ({ page }) => {
+  await boot(page); await signIn(page, OPS); await ready(page);
+  expect(await page.evaluate(() => window.IBAutoReply.saveSettings({ live: true, liveFor: [] }).then((r) => r.reason))).toBe('forbidden');
+  const direct = await page.evaluate(() => window.IBSupabase.client.from('settings').update({ data: { live: true } }).eq('section', 'ar').select('section').then((r) => (r.data || []).length));
+  expect(direct).toBe(0); expect(mock.settings.find((x) => x.section === 'ar').data.live).toBe(false);
 });
 
 test('the inbox composer: «/» lists the quick replies and the templates with a key, and fills the box; the template picker', async ({ page }) => {

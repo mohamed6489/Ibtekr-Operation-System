@@ -9,6 +9,10 @@
      · decision 24: ⋮ «حوّله لمكتمل» / «حوّله لملغي (…)» by the stage; an order in a final status leaves the tab.
      · task 4: a manual company's row has ⋮ «غيّر المرحلة» (orders.status = F) and, delivered, «سجّل فلوس الشحنة» (accounts.add = F —
        IBShipManual in ship-manual.js); a Bosta row has none (its stage comes from Bosta).
+     · Safwat 15 Dec (decisions 29–32): «في المرحلة دي» = the days and the day itself; ⋮ «الغي الشحنة على بوسطة» (before the courier
+       takes it) and «حوّله لقيد الشحن» (the order still before it — an order gathered in the warehouse the pull leaves); a checkbox on
+       each row and the kit's selection bar: the orders' status (مكتمل / ملغي / قيد الشحن — one by one, each its own popup), Bosta's
+       waybills, stopping Bosta shipments, the stage of the manual companies' shipments.
    IBTrackView.mount(host)  makes / returns the slotted child;  IBTrackView.render()  draws it (the orders page calls it on the tab). */
 (function () {
   'use strict';
@@ -40,19 +44,22 @@
     tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     return tile;
   }
-  function row(r, now) {
+  function row(r, now, B) {
     const o = T().nameOf(r.order_id); const c = companyOf(r); const link = linkOf(r); const days = T().daysIn(r, now);
     const stuck = T().stuck(r, now);
     const td = (l, ...kids) => h('td', { 'data-l': l }, ...kids); // the column's name on each cell: the table is a stack of cards under 1024px
+    const day = T().stageDay(r);
     return h('tr', { 'data-trk-row': r.order_id, class: stuck || r.stage === 'failed' ? 'trk-problem' : null },
+      h('td', { class: 'sel-col', 'data-l': '' }, B.box(r.order_id, 'IB-' + r.order_id)),
       td(HEAD[0], h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id)),
         h('span', { class: 'trk-mstage' }, stageTag(r))), // the card's head on a tablet / phone says the stage (its own cell hides there)
       td(HEAD[1], o && o.name ? o.name : '—'),
       td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-neutral trk-cancelled', 'data-trk-cancelled': '' }, 'الأوردر ملغي') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
-      td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
+      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-neutral trk-cancelled', 'data-trk-cancelled': '' }, 'الأوردر ملغي') : null,
+        T().shipDue(r) ? h('span', { class: 'tg tg-gold trk-shipdue', 'data-trk-shipdue': '', title: 'الشحنة مع بوسطة والأوردر لسه قبل «قيد الشحن» — بيتحوّل لوحده مع السحب الجاي، إلا الأوردر المتجمّع في المخزن (حوّله من ⋮)' }, 'لسه مش قيد الشحن') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
+      td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), day ? h('span', { class: 't-small trk-day', 'data-trk-day': '' }, day) : null, stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
   }
@@ -64,6 +71,9 @@
     items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
+    const may = perm('orders.status') === 'F';
+    if (T().shipDue(r)) items.push(may ? { label: 'حوّله لقيد الشحن', icon: 'truck', run: () => setOrder(r.order_id, 'قيد الشحن') } : { label: 'حوّله لقيد الشحن', icon: 'truck', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
+    if (T().canTerminate(r)) items.push(may ? { label: 'الغي الشحنة على بوسطة', icon: 'close', run: () => stopAsk([r.order_id]) } : { label: 'الغي الشحنة على بوسطة', icon: 'close', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     if (M && c.kind !== 'api' && r.company !== 'bosta') {
       if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id) });
       if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
@@ -99,14 +109,94 @@
       footer: [U().Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), ok] });
     m.el.setAttribute('data-trk-status-modal', String(id));
   }
-  function setOrder(id, to) {
-    const O = window.OrdersApp;
-    if (!O || !O.setStatus) { toast('صفحة الأوردرات لسه بتحمّل — جرّب كمان شوية', 'error'); return; }
-    const res = O.setStatus(String(id), to, (ok) => { if (ok) toast('الأوردر IB-' + id + ' بقى «' + to + '»' + (T().closed(id) ? ' — اتشال من التتبع' : '')); setTimeout(render, 0); });
+  // next(ok, why): the selection bar's chain goes on to the next order (decision 32) — called once whatever happened
+  function setOrder(id, to, next) {
+    const O = window.OrdersApp; const go = (ok, why) => { if (next) next(ok, why); };
+    if (!O || !O.setStatus) { toast('صفحة الأوردرات لسه بتحمّل — جرّب كمان شوية', 'error'); go(false, 'loading'); return; }
+    const res = O.setStatus(String(id), to, (ok) => { if (ok && !next) toast('الأوردر IB-' + id + ' بقى «' + to + '»' + (T().closed(id) ? ' — اتشال من التتبع' : '')); setTimeout(render, 0); go(!!ok, ok ? '' : 'closed'); });
     if (res === true) return;
+    if (next) { go(false, res); return; }
     if (res === 'archived') toast('الأوردر IB-' + id + ' في الأرشيف — طلّعه الأول', 'error');
     else if (res === 'nothing') { toast('الأوردر IB-' + id + ' حالته «' + to + '» أصلًا'); render(); }
     else toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error');
+  }
+  // decision 32: the selection bar — one action over the rows it fits; the others are said by number and why
+  const WHYS = { archived: 'في الأرشيف', nothing: 'حالته كده أصلًا', missing: 'مش في صفحة الأوردرات', loading: 'الصفحة بتحمّل', closed: 'اتقفل من غير حفظ' };
+  const ibs = (ids) => ids.map((x) => 'IB-' + x).join('، ');
+  function chainStatus(ids, to, done) {
+    const okIds = []; const bad = []; let i = 0;
+    const step = () => {
+      if (i >= ids.length) {
+        const msg = (okIds.length ? okIds.length + ' أوردر بقى «' + to + '»' : 'مفيش أوردر اتغيّر') + (bad.length ? ' — ماتغيّرش: ' + bad.map((b) => 'IB-' + b.id + ' (' + (WHYS[b.why] || b.why) + ')').join('، ') : '');
+        toast(msg, okIds.length ? 'success' : 'error'); done(); return;
+      }
+      const id = ids[i++]; setOrder(id, to, (ok, why) => { if (ok) okIds.push(id); else bad.push({ id, why }); setTimeout(step, 0); });
+    };
+    step();
+  }
+  function bulkActions(rows) {
+    const by = (ids, fn) => ids.map((id) => rows.find((r) => r.order_id === String(id))).filter(Boolean).filter(fn).map((r) => r.order_id);
+    const skipNote = (all, fit, what) => (all.length > fit.length ? ' (' + (all.length - fit.length) + ' مش ' + what + ' — اتسابوا)' : '');
+    const need = () => { if (perm('orders.status') === 'F') return true; toast('محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return false; };
+    const statusAct = (id, label, icon, to, fit, what) => ({ id, label, icon, run: (sel, done) => {
+      if (!need()) return; const ids = by(sel, fit); const n = skipNote(sel, ids, what);
+      if (!ids.length) { toast('مفيش من المحدد ' + what, 'error'); return; }
+      if (n) toast(ids.length + ' أوردر هيتحوّل لـ «' + to + '»' + n);
+      chainStatus(ids, to, () => done()); } });
+    return [
+      statusAct('done', 'حوّلهم لمكتمل', 'check', 'مكتمل', (r) => r.stage === 'delivered', 'اتسلّمت'),
+      statusAct('cancel', 'حوّلهم لملغي', 'close', 'ملغي', (r) => T().nextStatus(r.stage).to === 'ملغي' && !T().waitsBack(r), 'راجعة أو ضاعت أو اتلغت'),
+      statusAct('ship', 'حوّلهم لقيد الشحن', 'truck', 'قيد الشحن', (r) => T().shipDue(r), 'مع المندوب ولسه قبل «قيد الشحن»'),
+      { id: 'print', label: 'اطبع بوليصات بوسطة', icon: 'file', run: (sel, done) => {
+        const ids = by(sel, (r) => r.company === 'bosta' && !!r.tracking);
+        if (!ids.length) { toast('مفيش من المحدد شحنات بوسطة', 'error'); return; }
+        if (!window.IBBosta || !window.IBBosta.print) { toast('البوليصة لسه بتحمّل — جرّب كمان شوية', 'error'); return; }
+        window.IBBosta.print({ ids: ids.map(Number) }); if (ids.length < sel.length) toast((sel.length - ids.length) + ' مش على بوسطة — اتسابوا'); done(); } },
+      { id: 'stop', label: 'الغي الشحنة على بوسطة', icon: 'close', danger: true, run: (sel, done) => {
+        if (!need()) return; const ids = by(sel, (r) => T().canTerminate(r));
+        if (!ids.length) { toast('مفيش من المحدد شحنة بوسطة لسه المندوب ماخدهاش', 'error'); return; }
+        stopAsk(ids, sel.length - ids.length, done); } },
+      { id: 'stage', label: 'غيّر المرحلة', icon: 'edit', run: (sel, done) => {
+        if (!need()) return; const ids = by(sel, (r) => r.company !== 'bosta' && companyOf(r).kind !== 'api');
+        if (!ids.length) { toast('المرحلة بتتغيّر للشحن اليدوي بس — بوسطة بتحدّث نفسها', 'error'); return; }
+        stageMany(ids, sel.length - ids.length, done); } },
+    ];
+  }
+  // decision 29: stop Bosta shipments the courier has not taken — Bosta's own «إلغاء» (Terminated → «اتلغت»); the order's status stays
+  function stopAsk(ids, skipped, done) {
+    let m = null;
+    const go = U().Button({ type: 'danger', label: ids.length > 1 ? 'الغي ' + ids.length + ' شحنات على بوسطة' : 'الغي الشحنة على بوسطة', attrs: { 'data-trk-stop-ok': '' }, onClick: async () => {
+      go.disabled = true; const b = K().busy('بنلغي على بوسطة…'); const res = await T().terminate(ids); m.close();
+      if (!res.ok) { b.fail(STOP_WHY[res.reason] || 'معرفناش نلغي على بوسطة'); return; }
+      const ok = res.results.filter((x) => x.result === 'stopped').map((x) => x.id); const bad = res.results.filter((x) => x.result !== 'stopped');
+      const msg = (ok.length ? 'اتلغت ' + ok.length + ' شحنة على بوسطة' : 'مفيش شحنة اتلغت') + (bad.length ? ' — ماتلغتش: ' + bad.map((x) => 'IB-' + x.id + ' (' + (STOP_RES[x.result] || x.result) + ')').join('، ') : '');
+      if (ok.length) b.done(msg); else b.fail(msg); if (done) done(); render(); } });
+    m = U().Modal({ title: 'إلغاء الشحنة على بوسطة',
+      body: [h('p', { class: 't-body', style: 'margin:0 0 8px' }, 'هنلغي على بوسطة شحنة ' + ibs(ids) + '. البوليصة بتتلغي والمندوب مابيعدّيش عليها.'),
+        h('p', { class: 't-small help', style: 'margin:0' }, 'حالة الأوردر نفسه في السيستم مابتتغيّرش. الأوردر الملغي شحنته بتتلغي لوحدها بعد ربع ساعة.' + (skipped ? ' ' + skipped + ' من المحدد المندوب خدها أو مش على بوسطة — اتسابوا.' : ''))],
+      footer: [U().Button({ type: 'text', label: 'رجوع', onClick: () => m.close() }), go] });
+    m.el.setAttribute('data-trk-stop-modal', '');
+  }
+  const STOP_WHY = { bad_key: 'مفتاح بوسطة اترفض — راجعه في «الإعدادات › الربط بالمنصات › بوسطة»', no_key: 'مفتاح بوسطة مش متحط', forbidden: 'مالكش صلاحية على بوسطة', network: 'بوسطة مارديتش — جرّب تاني', invalid: 'مفيش شحنات' };
+  const STOP_RES = { picked: 'المندوب خدها', missing: 'مالهاش شحنة مفتوحة على بوسطة', refused: 'بوسطة رفضت', unreachable: 'بوسطة مارديتش' };
+  // decision 32: one stage for the manual shipments picked (Bosta's update themselves); a delivered one's money from its ⋮ after
+  function stageMany(ids, skipped, done) {
+    const name = (k) => (S() ? S().stageName(k) : k);
+    K().form({ title: 'مرحلة ' + ids.length + ' شحنة',
+      note: U().InlineNote({ children: 'الشحنات: ' + ibs(ids) + (skipped ? ' — ' + skipped + ' على بوسطة اتسابوا (بوسطة بتحدّث نفسها)' : '') }),
+      values: { stage: 'waiting', note: '' },
+      fields: (f, e, set) => [K().field.select('stage', 'المرحلة', T().STAGE_KEYS.map((k) => ({ value: k, label: name(k) })), f, e, set, { required: true, attrs: { 'data-trk-bulk-stage': '' } }),
+        K().field.text('note', 'ملاحظة (اختياري)', f, e, set, {}),
+        f.stage === 'delivered' ? h('p', { class: 't-small help', style: 'margin:0' }, 'فلوس كل شحنة بتتسجّل من ⋮ صفها «سجّل فلوس الشحنة».') : null],
+      validate: (f) => { const e = {}; if (!T().STAGE_KEYS.includes(f.stage)) e.stage = 'اختار المرحلة'; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = 'الملاحظة لحد 300 حرف من غير < >'; return e; },
+      submitLabel: 'حفظ', cancelLabel: 'إلغاء',
+      submit: (f, m) => {
+        if (m._busy) return false; m._busy = true;
+        (async () => { const bad = []; for (const id of ids) { const r = await T().stageSet(id, f.stage, f.note); if (!r.ok) bad.push(id); }
+          m._busy = false; m.close(); const n = ids.length - bad.length;
+          toast((n ? n + ' شحنة بقت «' + name(f.stage) + '»' : 'مفيش شحنة اتغيّرت') + (bad.length ? ' — ماتغيّرتش: ' + ibs(bad) : ''), n ? 'success' : 'error'); if (done) done(); })();
+        return false;
+      } });
   }
   // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
   function moneyDue(r, c) {
@@ -168,13 +258,14 @@
   function body() {
     const now = Date.now(); const all = T().sorted(T().list(), now); const n = T().counts(all, now);
     const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
+    const B = K().Bulk({ key: 'trk', ids: shown.map((r) => r.order_id), noun: 'شحنة', actions: bulkActions(shown), render });
     const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
-    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, HEAD.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now))));
+    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { class: 'sel-col' }, B.head()), HEAD.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now, B))));
     const def = T().CARDS.find((d) => d.id === card) || T().CARDS[0];
     const empty = all.length ? 'مفيش شحنات في «' + def.label + '»' : 'مفيش شحنات للعملاء دلوقتي';
     const sec = K().TableSection({ title: 'الشحنات', noun: ['شحنة', 'الشحنات'], count: [shown.length, all.length], when: card === 'all' ? null : def.label,
       actions: card === 'all' ? null : [U().Button({ type: 'text', size: 'sm', label: 'كل الشحنات', attrs: { 'data-trk-all': '' }, onClick: () => { card = 'all'; render(); } })],
-      body: shown.length ? h('div', { class: 'scroll-x' }, table) : K().Empty(empty, all.length ? 'اختار كارت تاني أو «كل الشحنات».' : 'أول ما أوردر ياخد بوليصة بوسطة أو شحنة يدوية بيظهر هنا بمرحلته.') });
+      body: shown.length ? [B.bar(), h('div', { class: 'scroll-x' }, table)].filter(Boolean) : K().Empty(empty, all.length ? 'اختار كارت تاني أو «كل الشحنات».' : 'أول ما أوردر ياخد بوليصة بوسطة أو شحنة يدوية بيظهر هنا بمرحلته.') });
     return [cards, sec];
   }
   function render() {

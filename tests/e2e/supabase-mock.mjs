@@ -2944,7 +2944,7 @@ export async function installSupabaseMock(page, opts = {}) {
         (mock.brandSiteCalls = mock.brandSiteCalls || []).push({ brand_id: br.id, name: br.name, image: !!b.image, by: u.email });
         return json(200, { action, result: 'ok', brand: 700 + mock.brandSiteCalls.length, made: true, image: b.image ? 'ok' : 'none', attr: 'ok' });
       }
-      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_awb') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
+      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'product_get' || action === 'styles' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
@@ -3297,7 +3297,7 @@ export async function installSupabaseMock(page, opts = {}) {
           if (!o) { results.push({ id, result: 'missing' }); counts.failed++; continue; }
           if (o.bosta_tracking) { results.push({ id, result: 'already', tracking: o.bosta_tracking }); counts.already++; continue; }
           if ((mock.bostaRefuse || []).includes(id)) { results.push({ id, result: 'error', reason: 'no_city' }); counts.failed++; continue; }
-          o.bosta_tracking = String(7050000 + mock.bostaCalls.length * 100 + results.length); o.bosta_state = 'Pickup requested';
+          o.bosta_tracking = String(7050000 + mock.bostaCalls.length * 100 + results.length); o.bosta_state = 'Pickup requested'; o.bosta_delivery = o.bosta_delivery || 'dlv' + id;
           const cod = o.payment_method === 'cod' ? Math.max(0, Number(o.total) - Number(o.deposit || 0)) : 0;
           const ret = retLoc ? ((mock.bostaRetIgnore || []).includes(id) ? 'ignored' : 'set') : null;
           if (ret === 'set') (mock.bostaReturns = mock.bostaReturns || {})[id] = retLoc.id;
@@ -3317,6 +3317,19 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         (mock.codCalls = mock.codCalls || []).push({ ids: only, by: u.email });
         return json(200, { action, result: 'ok', counts, results });
+      }
+      // the shipping plan's decision 29: stop a Bosta shipment the courier has not taken (mock.ship.track; mock.stopCalls)
+      if (action === 'bosta_terminate') {
+        if (!mock.bostaKey) return json(409, { error: 'no_key' });
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number); const results = []; (mock.stopCalls = mock.stopCalls || []).push(ids);
+        for (const id of ids) {
+          const r = ((mock.ship && mock.ship.track) || []).find((x) => Number(x.order_id) === id && x.company === 'bosta' && !x.finished_at);
+          if (!r) { results.push({ id, result: 'missing' }); continue; }
+          if (!['label', 'waiting'].includes(r.stage) || !r.tracking) { results.push({ id, result: 'picked' }); continue; }
+          Object.assign(r, { stage: 'cancelled', carrier_state: 'Terminated', stage_at: new Date().toISOString(), finished_at: new Date().toISOString() });
+          results.push({ id, result: 'stopped' });
+        }
+        return json(200, { action, result: 'ok', counts: { stopped: results.filter((x) => x.result === 'stopped').length }, results });
       }
       if (action === 'bosta_awb') {
         if (!mock.bostaKey) return json(409, { error: 'no_key' });

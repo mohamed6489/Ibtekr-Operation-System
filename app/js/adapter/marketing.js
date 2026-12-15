@@ -1427,7 +1427,7 @@
   const AGENT_RE = /^[a-z][a-z0-9_]{1,30}$/;
   const CHAT_COLS = 'id, agent, title, created_at, updated_at';
   const TURN_COLS = 'id, role, text, images, created_at, source, shared';
-  const SHARE_KINDS = ['orders', 'sales', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'ads', 'site']; // what an assistant's outside answer may be given, by kind (ads / site: the buyer's numbers and the developer's site checks)
+  const SHARE_KINDS = ['balances', 'orders', 'sales', 'vendors', 'customers', 'tickets', 'tasks', 'expenses', 'inventory', 'hr', 'ads', 'site']; // what an assistant's outside answer may be given, by kind (ads / site: the buyer's numbers and the developer's site checks)
   const kindsOf = (l) => (Array.isArray(l) ? l : []).filter((k, i, a2) => SHARE_KINDS.includes(k) && a2.indexOf(k) === i);
   const toChat = (r) => ({ id: r.id, agent: r.agent, title: clean(r.title, 80) || 'شات جديد', createdAt: r.created_at || null, updatedAt: r.updated_at || r.created_at || null });
   const toTurn = (r) => ({ id: Number(r.id), role: r.role === 'user' ? 'user' : 'assistant', text: typeof r.text === 'string' ? r.text : '',

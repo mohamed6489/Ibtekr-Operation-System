@@ -167,6 +167,7 @@ const COLUMNS: Record<string, string[]> = {
   ar_items: ['id', 'aud', 'kind', 'name', 'sub_id', 'spec', 'active', 'sort', 'created_by', 'created_at', 'updated_by', 'updated_at'],
   ar_approvals: ['id', 'item_id', 'aud', 'conversation_id', 'customer_id', 'vendor_id', 'member_id', 'title', 'answers', 'roles', 'level', 'channels', 'after', 'timeout_at', 'status', 'decided_by', 'decided_at', 'note', 'ticket_id', 'told', 'told_at', 'created_at', 'updated_at'],
   ar_learned: ['id', 'aud', 'message', 'how', 'reply', 'suggestion', 'conversation_id', 'status', 'decided_by', 'decided_at', 'created_at'],
+  ai_phrases: ['id', 'aud', 'phrase', 'meaning', 'status', 'others', 'picks', 'seen_by', 'by_member', 'decided_by', 'decided_at', 'created_at', 'updated_at'], // 0260
   ar_runs: ['id', 'at', 'aud', 'channel', 'conversation_id', 'item_id', 'what', 'result', 'code', 'meta'],
   ar_states: ['conversation_id', 'item_id', 'step', 'answers', 'flags', 'updated_at'], // the engine's flags of a conversation (2026-12-06-autoreply-live.md phase 3)
 };
@@ -253,7 +254,7 @@ const colsOf = (spec: string) => spec.split(',').map((c) => c.trim()).filter(Boo
 
 export type Call = { table?: string; op: string; columns?: string; rows?: Row[]; patch?: Row; filters?: unknown[]; onConflict?: string; returning?: string | null; name?: string; args?: unknown; error?: DbErr | null };
 
-export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array> } = {}) {
+export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<string, (args: any) => unknown>; fail?: (call: Call) => DbErr | null; storage?: Record<string, Uint8Array>; maxRows?: number } = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.keys(COLUMNS).map((t) => [t, []]));
   const calls: Call[] = [];
   let serial = 1000;
@@ -333,6 +334,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       let rows = tables[table].filter((r) => matches(r, q.filters));
       if (q.order) { rows = [...rows].sort((x, y) => String(x[q.order]).localeCompare(String(y[q.order]))); if (q.desc) rows.reverse(); }
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
+      if (opts.maxRows) rows = rows.slice(0, opts.maxRows); // the API's max rows (Supabase: 1000), opt-in
       return finish(done, project(rows, q.columns), q.single);
     }
     const next = clone(tables);

@@ -53,6 +53,9 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // the makers on their own numbers first; a customer's or a member's message stays logged-only till the master switch)
   const s: Json = isObj(srow?.data) ? srow.data : {}; const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(aud));
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
+  // the phrases learned from «قصدك» picks (0260 — decision 5): the reply each one means, read with the message when nothing matched
+  const learned = rows(await db.from('ai_phrases').select('phrase, meaning').eq('aud', aud).eq('status', 'learned').not('meaning', 'is', null).limit(1000))
+    .map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning ?? '') }));
   const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
   const { data: lastOut } = await db.from('cs_messages').select('created_at').eq('conversation_id', conv.id).eq('kind', 'out').order('created_at', { ascending: false }).limit(1);
   const lastHuman = Array.isArray(lastOut) && isObj(lastOut[0]) ? Date.parse(String(lastOut[0].created_at)) || null : null;
@@ -87,8 +90,9 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const en = (globalThis as any).IBArMatch.isEn(ev.text);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
   }
+  const pick = d.learn && d.learn.how === 'pick' && d.learn.item ? { message: String(d.learn.message ?? ''), item: String(d.learn.item) } : null;
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
   let data: Json = {};
   let sheetFile: { title: string; rows: unknown[][] } | null = null;
@@ -142,6 +146,12 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
   if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
+  // a «قصدك» pick (decision 5): what the person picked is learnt whatever its answer turns out to be — the team's at once, a customer's /
+  // maker's once a second conversation picks the same (ar_phrase_teach; till then «السيستم اتعلّم»)
+  if (pick) {
+    const { error } = await db.rpc('ar_phrase_teach', { p_aud: aud, p_phrase: pick.message, p_item: pick.item, p_conv: conv.id });
+    if (error) console.error('ar teach: ' + (error.code ?? 'rpc'));
+  }
   // phase 8 prep (Safwat 13 Dec — «ابدء»): each number's own «يرد آليًا» on the page (settings «ar».chans.<id>.on) — off = nothing sent on
   // it (`chan_off`, logged like «off»); no entry = on. A team's number has no switch (its assistants and approvals)
   const chan: Json = chanOf(s, conv.channel);
@@ -155,7 +165,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
 
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
-  if (d.learn && d.learn.message) {
+  if (d.learn && d.learn.message && d.learn.how !== 'pick') {
     const { data: had } = await db.from('ar_learned').select('id').eq('aud', aud).eq('status', 'pending').eq('message', d.learn.message).limit(1);
     if (!(Array.isArray(had) && had.length)) await db.from('ar_learned').insert({ aud, message: d.learn.message, how: d.learn.how, conversation_id: conv.id });
   }

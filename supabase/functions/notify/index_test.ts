@@ -34,7 +34,7 @@ const hoursBefore = (iso: string, h: number) => new Date(Date.parse(iso) - h * 3
 const cairoDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 const USAGE_QUIET = (now: string) => ({ at: now, reset_at: null, requests: { service_role: 10500, authenticated: 4300, anon: 20 },
   kept: { last: { at: hoursBefore(now, 24), svc: 10000, auth: 4000, anon: 20 }, days: [] }, backup: { at: hoursBefore(now, 8), ok: true, kind: 'daily', tag: 'daily-' + cairoDay(now), bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, cfg: null });
-function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, ((a: any) => unknown) | undefined>; github?: number | 'down'; fail?: (call: any) => any } = {}) {
+function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, ((a: any) => unknown) | undefined>; github?: number | 'down'; fail?: (call: any) => any; maxRows?: number } = {}) {
   const graph: any[] = []; const mails: any[] = []; const hub: any[] = [];
   const db = fakeDb(opts.seed ?? SEED(), { rpc: <Record<string, (a: any) => unknown>>{
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
@@ -43,7 +43,7 @@ function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean;
     // 0258: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
     usage_read: () => USAGE_QUIET(opts.now ?? NOW),
     ...(opts.rpc ?? {}),
-  }, ...(opts.fail ? { fail: opts.fail } : {}) });
+  }, maxRows: opts.maxRows, ...(opts.fail ? { fail: opts.fail } : {}) });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : null; const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
     if (url.startsWith('https://api.resend.com/emails')) { mails.push({ headers, body }); return new Response('{"id":"m1"}', { status: 200, headers: { 'content-type': 'application/json' } }); }
@@ -77,11 +77,11 @@ Deno.test('auth: the cron needs the sync secret and the tick action only; member
 // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules under the sub-sections → the bell's rows
 const SEC_MAIN = '00000000-0000-4000-8000-0000000005a1'; const SEC_SUB = '00000000-0000-4000-8000-0000000005a2'; const SEC_SUB2 = '00000000-0000-4000-8000-0000000005a3';
 const rule = (id: string, x: any) => ({ id, section_id: SEC_SUB, name: 'تنبيه', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: ['admin', 'cs'], channels: ['bell'], template: null, active: true, last_run: null, updated_at: '2026-11-01T00:00:00Z', ...x });
-function withRules(rules: any[], more: (s: any) => void = () => {}, rpc?: Record<string, (a: any) => unknown>) {
+function withRules(rules: any[], more: (s: any) => void = () => {}, rpc?: Record<string, (a: any) => unknown>, maxRows?: number) {
   const seed: any = SEED();
   seed.notif_sections = [{ id: SEC_MAIN, parent_id: null, name: 'خدمة العملاء', sort: 0 }, { id: SEC_SUB, parent_id: SEC_MAIN, name: 'غير مؤكدة', sort: 0 }, { id: SEC_SUB2, parent_id: SEC_MAIN, name: 'جديد', sort: 1 }];
   seed.notif_rules = rules; seed.alerts = []; seed.alert_reads = []; more(seed);
-  return setup({ seed, rpc });
+  return setup({ seed, rpc, maxRows });
 }
 
 // the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): an order rule's template naming
@@ -1921,4 +1921,19 @@ Deno.test('rules: orders › حالة الشحن — open stages now, a finished
   const out = A.find((a: any) => a.rule_id === 'r-out');
   assertEquals(out.meta.x['شركة_الشحن'], 'بوسطة'); assertEquals(out.meta.x['حالة_الشحن'], 'خرجت للتوصيل'); assertEquals(out.meta.x['رقم_التتبع'], 'TR1001'); assertEquals(out.meta.x['أيام_في_المرحلة'], 'يوم'); // 23 hours short of two days
   assertEquals(JSON.stringify(A).includes('010'), false, 'no phone');
+});
+
+// Safwat 14 Dec («ربط منصة وقف» stayed after the link came back): the API stops at 1000 rows — the alerts still showing are read 1000 at a
+// time, so a rule whose alerts come after the first 1000 still has them hidden once its thing leaves the state
+Deno.test('rules: the alerts still showing are read past the API\'s 1000 rows — a state rule hides an alert that comes after the first 1000', async () => {
+  const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] }),
+    rule('r-other', { name: 'تاني', element: 'orders', type: 'update', state: 'new', show: 'until_read', roles: ['admin'] })], (seed) => {
+    for (let i = 0; i < 1200; i++) seed.alerts.push({ id: 900000 + i, rule_id: 'r-other', entity_id: 'filler:' + i, user_id: ADMIN, at: NOW, hide_at: null, kind: 'rule:orders.update', title: 'x', body: 'x', section_id: SEC_SUB }); // never read: they stay showing
+  }, undefined, 1000);
+  await cron(s.deps);
+  const mine = () => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-unconf' && a.entity_id === 'o:1002');
+  assertEquals(mine().length, 1); assertEquals(mine()[0].hide_at, null);
+  await s.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
+  await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
+  assertEquals(mine()[0].hide_at, '2026-11-08T08:30:00.000Z', 'hidden though it is past the first 1000 showing');
 });

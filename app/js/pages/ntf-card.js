@@ -82,11 +82,27 @@
     return h('span', { class: head ? 'ntf-line ph' : 'ntf-chips', 'data-ntf-line': '' }, L.map((p) => (p.kind === 'makers' ? makersEl(p) : part(p, c))));
   }
   // a conversation's card (Safwat 14 Dec): the name with old / new and the channel, the customer's facts in a line, the last message as a quote
+  // Safwat 14 Dec (cs-head-card decision 4): a maker's message — his photo, his account status and follow-up label by his name, then
+  // two short rows «الأوردرات» / «الحساب» (the money row only for a member who sees the accounts — IBMakerMoney is null otherwise)
+  function makerPic(mk) {
+    const { h } = U(); const letter = String(mk.name || 'م').trim().charAt(0) || 'م'; const av = h('span', { class: 'ntf-cv-av', 'aria-hidden': 'true', 'data-ntf-maker-pic': '' }, letter);
+    const put = (url) => { if (url && /^https:\/\//.test(url)) { const im = h('img', { src: url, alt: '' }); im.addEventListener('error', () => { av.textContent = letter; }); av.replaceChildren(im); } };
+    const V = window.IBVendors; if (mk.photo && V && V.photoUrl) V.photoUrl(mk.id).then((u) => put(u || mk.logo)).catch(() => put(mk.logo)); else put(mk.logo);
+    return av;
+  }
+  function makerRows(mk) {
+    const { h } = U(); const row = (k, key, list, warn) => (list.length ? h('span', { class: 'ntf-cv-row' + (warn ? ' warn' : ''), ['data-ntf-' + key]: '' }, h('b', null, k), h('span', { class: 'ntf-det' }, list.map((t) => h('span', null, t)))) : null);
+    return [row('الأوردرات', 'orders', mk.orders, mk.late), row('الحساب', 'acct', mk.acct, false)];
+  }
   function convEl(v) {
-    const { h, Icon } = U();
-    return h('span', { class: 'ntf-cust ntf-cv', 'data-ntf-conv': String(v.id) },
-      h('span', { class: 'ntf-cv-head' }, h('span', { class: 'ntf-nm', 'data-ntf-name': '' }, h('bdi', null, v.name)),
-        h('span', { class: 'ntf-chip cv-' + v.kind.d, 'data-ntf-kind': v.kind.d }, v.kind.t), v.plat ? h('span', { class: 'ntf-chip neutral', 'data-ntf-plat': '' }, v.plat) : null),
+    const { h, Icon } = U(); const mk = v.maker;
+    return h('span', { class: 'ntf-cust ntf-cv' + (mk ? ' mk' : ''), 'data-ntf-conv': String(v.id) },
+      h('span', { class: 'ntf-cv-head' }, mk ? makerPic(mk) : null, h('span', { class: 'ntf-nm', 'data-ntf-name': '' }, h('bdi', null, v.name)),
+        h('span', { class: 'ntf-chip cv-' + v.kind.d, 'data-ntf-kind': v.kind.d }, v.kind.t),
+        mk && mk.status ? h('span', { class: 'ntf-chip cv-' + mk.tone, 'data-ntf-mstatus': '' }, mk.status) : null,
+        mk && mk.label ? h('span', { class: 'tg mlabel sm', 'data-ntf-mlabel': '' }, mk.label) : null,
+        v.plat ? h('span', { class: 'ntf-chip neutral', 'data-ntf-plat': '' }, v.plat) : null),
+      mk ? makerRows(mk) : null,
       v.facts.length ? h('span', { class: 'ntf-det ntf-cv-facts', 'data-ntf-facts': '' }, v.facts.map((t) => h('span', null, t))) : null,
       v.msg ? h('span', { class: 'ntf-cv-msg', 'data-ntf-last': '' }, Icon('msg', 'sm'), h('bdi', { class: 'tx' }, v.msg),
         h('small', null, [v.at, v.count > 1 ? v.count + ' رسايل جديدة' : null].filter(Boolean).join(' · '))) : null);

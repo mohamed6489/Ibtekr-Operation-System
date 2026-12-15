@@ -3268,6 +3268,13 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .ntf-cv-msg>svg{grid-row:span 2;margin-top:3px;color:var(--color-brand-default)}
 .ntf-cv-msg .tx{color:var(--color-text-primary);font-size:13px;line-height:20px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .ntf-cv-msg small{color:var(--color-text-secondary);font-size:12px}
+/* Safwat 14 Dec — a maker's message: his photo by his name, his status and label, then «الأوردرات» / «الحساب» as two labelled rows */
+.ntf-cv-av{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-weight:700;font-size:13px}
+.ntf-cv-av img{width:100%;height:100%;object-fit:cover}
+.ntf-cv-row{display:grid;grid-template-columns:64px 1fr;align-items:baseline;gap:8px;min-width:0}
+.ntf-cv-row>b{font-size:12px;font-weight:600;color:var(--color-text-secondary)}
+.ntf-cv-row .ntf-det{min-width:0}
+.ntf-cv-row.warn .ntf-det>span:nth-child(2){color:var(--color-error-text,#DA0001);font-weight:600}
 /* Safwat 14 Dec — a conversation in the alert popup as a chat: the messages scroll in their box, the reply box under them */
 .ap-chat-log{max-height:300px;overflow-y:auto;padding:10px;border-radius:10px;background:var(--color-bg-container);overscroll-behavior:contain}
 .ap-bub.auto{background:var(--color-bg-tint);border:1px dashed var(--color-border-subtle)}
@@ -3276,3 +3283,11 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .ap-composer textarea{flex:1;min-width:0;resize:vertical;min-height:44px}
 .ap-note.warn{color:var(--color-warning-base);margin-top:8px}
 @media (max-width:767px){.ap-chat-log{max-height:44vh}.ap-composer textarea{font-size:16px}}
+
+/* «اللي اتعلّمه المساعدين» (Safwat 15 Dec — 2026-12-15-assistants-consent-learning.md decision 5) */
+.bs-pair { display: grid; gap: var(--space-4, 16px); }
+.bw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bw-row { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--color-border-subtle, #e8dcc6); border-radius: 8px; background: var(--color-bg-base, #fff7ef); }
+.bw-say { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.bw-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bw-act select { min-width: 0; flex: 1 1 200px; max-width: 320px; }

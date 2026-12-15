@@ -75,3 +75,15 @@ test('the run\'s rows each once, the most seen first; the answer says the window
   assert.ok(t.includes('بحث جوجل: مش مربوط لسه') && t.includes('«الإعدادات › الربط بالمنصات»') && t.includes('مفيش منافسين بحساب إنستجرام'));
   assert.ok(answerText([], { youtube: 'ok' }, 1, []).startsWith('مالقيتش تريندات جديدة آخر يوم'));
 });
+
+// Safwat 15 Dec («اتصرف باحسن شكل»): the daily run asks about a few words a day, moving on each day, so every word is read in turn
+test('rotateKw: n words a day, the window moves with the day, every word in turn; a short list stays whole', async () => {
+  const { rotateKw, keywordsOf } = await import('../../supabase/functions/_shared/mkt-trends-free.js');
+  const all = ['a', 'b', 'c', 'd', 'e'];
+  const days = ['2026-12-15', '2026-12-16', '2026-12-17'].map((d) => rotateKw(all, 2, d));
+  assert.ok(days.every((x) => x.length === 2));
+  assert.notDeepEqual(days[0], days[1]);
+  assert.deepEqual(new Set(days.flat().concat(rotateKw(all, 2, '2026-12-18'))).size, 5);
+  assert.deepEqual(rotateKw(['a', 'b'], 2, '2026-12-15'), ['a', 'b']);
+  assert.equal(keywordsOf('', ['هاندميد', 'مكرمية', 'كروشيه', 'شموع', 'خزف', 'ريزن'], 40).length >= 6, true);
+});

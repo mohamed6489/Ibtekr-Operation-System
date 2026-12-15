@@ -477,6 +477,15 @@
     const open = store.vendorMoves.filter((m) => m.settledBy == null && !(m.type === 'مواصلات' && m.direction === 'withdraw'));
     return D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {}); };
   const vendorsNow = () => vendorsOf(SEED.vendors);
+  // Safwat 14 Dec (cs-head-card decision 4 — a maker's message alert shows «حسابه زي نبذه عنوا»): his net now (the accounts page's own
+  // number — Dokan − the open moves − the carry) and his pending withdrawal; nothing for a member the accounts page is barred to
+  window.IBMakerMoney = (vendorId) => {
+    if (barred('accounts') || !ACC() || vendorId == null) return null;
+    if (!SEED.vendors.length) refreshSeed();
+    const row = vendorsNow().find((v) => String(v.id) === String(vendorId)); if (!row) return null;
+    const VDm = window.IbtekrVendors; const w = VDm && VDm.lastRequest && ACC().withdrawals ? VDm.lastRequest(ACC().withdrawals(), row.id) : null;
+    return { net: row.balance, request: w && w.status === 'pending' ? { amount: w.amount } : null };
+  };
   // Safwat 12 Dec (docs/superpowers/plans/2026-12-12-returns-split.md decision 7): «مصاريف مستردة» — what Ibtekr paid up front for the makers
   // (deposit · transport · other — his open moves) and his balance does not cover yet. A number of now: in the expenses of a period that
   // reaches today (todayNow — read when asked, not at load), and it leaves them as the maker's balance covers it
@@ -1346,6 +1355,9 @@
     if (r.result !== 'refused' && r.need && r.need.length && window.IBBrainShare) {
       const more = window.IBBrainShare.clean(r.need).filter((k) => !kinds.includes(k));
       ai.msgs = ai.msgs.filter((x) => x !== m); aiBusy(false);
+      // Safwat 15 Dec: the money, the team and the customers wait for the member's «وافق» (a card in the chat); the rest goes with them
+      const sp = window.IBBrainShare.split(more);
+      if (sp.ask.length && (Number(again) || 0) < 2) { ai.msgs.push({ role: 'ai', text: '', brain: brain || '', ask: window.IBBrainShare.consentAsk(sp.ask, brain), consent: { text, brain, share: kinds.concat(sp.auto), ask: sp.ask, again: (Number(again) || 0) + 1 } }); aiDraw(); return; }
       if (more.length && (Number(again) || 0) < 2) return aiChat(text, brain, kinds.concat(more), (Number(again) || 0) + 1);
       ai.turns.pop(); aiSay('ماقدرتش أجاوب على ده — جرّب تسأل بطريقة تانية.'); return;
     }
@@ -1360,6 +1372,12 @@
     m.ask = (acts.filter((a) => a.name === 'ask_choice').slice(-1)[0] || {}).input || null; // the owner 18 Nov: the manager's choices as buttons / data as a popup
     aiBusy(false); aiDraw();
     aiExecActions(acts.filter((a) => a.name !== 'open_form' && a.name !== 'plan_categories' && a.name !== 'plan_requests' && a.name !== 'offer_file' && a.name !== 'ask_choice'));
+  }
+  // Safwat 15 Dec — the member's answer on the sensitive-data card: «وافق» = the same message again with those kinds, for it only
+  function aiConsentPick(m, t) {
+    const c = m.consent; if (!c) return; m.consent = null; ai.msgs = ai.msgs.filter((x) => x !== m); const BS = window.IBBrainShare;
+    if (t === BS.YES) { aiChat(c.text, c.brain, c.share.concat(c.ask), c.again); return; }
+    ai.turns.pop(); aiSay('تمام — مابعتّش «' + BS.names(c.ask) + '». الرد محتاجها، فممكن تشوفها بنفسك من صفحتها أو تسأل بطريقة تانية.');
   }
   const AI_FORM_LABEL = { vendor_settle: 'تسوية حساب المبتكر', salary_adjust: 'مكافأة / خصم', salary_pay: 'تحويل المرتب', vendor_add: 'إضافة مبتكر', member_add: 'إضافة عضو', customer_add: 'إضافة عميل', ticket_new: 'طلب جديد', hr_leave: 'طلب إجازة', hr_advance: 'طلب سُلفة', hr_remote: 'شغل عن بُعد',
     task_add: 'إضافة مهمة', order_update: 'تحديث الأوردر', expense_add: 'المصروفات', account_move: 'الحساب الفعلي', vendor_move: 'حركة المبتكر' };
@@ -1462,7 +1480,25 @@
     if (FH && FH.requestRun && RQx && got.type === 'unknown' && RQx.detect(t)) { const pre = RQx.preOf(t);
       ai.msgs.push(RQx.complete(pre) ? aiRequestMsg(FH.requestRun(pre)) : { role: 'ai', text: 'املا البيانات دي من اللينك ده — اختار نوع الطلب والعنصر، وأنا أسألك الباقي خطوة خطوة.', rqAsk: pre }); sys(); aiDraw(); return; }
     if (got.type !== 'unknown') { aiExec(got); sys(); aiDraw(); return; }
+    // Safwat 15 Dec (2026-12-15-assistants-consent-learning.md decision 3): what the engine did not take, read again with what the
+    // assistants learned and the auto-reply's dictionary; still nothing = «قصدك: …؟» (the pick is learned), else the outside AI
+    const LN = window.IBBrainLearn; const BW = window.IBBrainWords;
+    if (LN && BW && !(o && o.out) && !(window.IBBrain && window.IBBrain.thinks && window.IBBrain.thinks(t))) { // a why / an opinion / writing stays the outside AI's
+      const w = BW.data(); const t2 = LN.rewrite(t, w);
+      const g2 = t2 ? (window.IBBrain ? window.IBBrain.understand(t2, aiCtx()) : C.parseCommand(t2, aiCtx())) : null;
+      if (g2 && g2.type !== 'unknown') { aiExec(g2); sys(); aiDraw(); return; }
+      const opts = LN.suggest(t, w);
+      if (opts.length) { ai.msgs.push({ role: 'ai', text: '', sys: true, ask: LN.askOf(opts), mean: { text: t } }); aiDraw(); return; }
+      BW.miss(t);
+    }
     aiConsent(t);
+  }
+  // decision 3: the member's pick on «قصدك: …؟» — the meaning is learned and asked as said; «لأ، حاجة تانية» = the outside AI
+  function aiMeanPick(m, pick) {
+    const x = m.mean; if (!x) return; m.mean = null; const LN = window.IBBrainLearn; const BW = window.IBBrainWords;
+    if (pick === LN.OTHER) { if (BW) BW.miss(x.text); ai.msgs.push({ role: 'user', text: pick }); aiConsent(x.text); aiDraw(); return; }
+    if (BW) BW.teach(x.text, pick);
+    aiRun(pick, { out: true });
   }
   const aiBrains = () => (window.IBSettings && window.IBSettings.textBrains ? window.IBSettings.textBrains('assistant') : []); // the header assistant's own companies (the server lists them)
   async function aiConsent(t) {
@@ -1526,7 +1562,7 @@
       if (m.pick) kids.push(m.pick.done ? h('p', { class: 'ai-done t-small' }, m.pick.done) : h('div', { class: 'ai-actions ai-pick', 'data-ai-pick': '' }, m.pick.options.map((x, i) => Button({ size: 'sm', label: x, attrs: { 'data-i18n-off': '' }, onClick: () => { m.pick.done = x; aiRun(m.pick.texts[i]); } }))));
       if (m.forms && m.forms.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.forms.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-open': a.name === 'plan_categories' ? 'category_plan' : a.name === 'plan_requests' ? 'request_plan' : (a.input && a.input.form) || '',
         onClick: (e) => { e.preventDefault(); aiOpenLink(a); } }, Icon('plus', 'sm'), a.name === 'plan_categories' ? 'راجع الأقسام (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan_requests' ? 'راجع الطلبات (' + ((a.input && a.input.items) || []).length + ') ↗' : 'افتح بوب أب «' + aiFormLabel(a) + '» ↗'))));
-      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => aiRun(t, m.brain ? { brain: m.brain } : null) }));
+      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => (m.consent ? aiConsentPick(m, t) : m.mean ? aiMeanPick(m, t) : aiRun(t, m.brain ? { brain: m.brain } : null)) }));
       if (m.files && m.files.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.files.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-file': (a.input && a.input.source) || '',
         onClick: (e) => { e.preventDefault(); aiFile(a); } }, Icon('download', 'sm'), 'تنزيل «' + String((a.input && a.input.name) || 'الملف') + '»'))));
       if (m.report && m.report.length && !m.live) kids.push(h('div', { class: 'ai-actions' }, Button({ size: 'sm', icon: 'file', label: 'تفاصيل', attrs: { 'data-ai-details': '' }, onClick: () => aiReport(m) }),

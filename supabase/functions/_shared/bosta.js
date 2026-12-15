@@ -209,22 +209,25 @@ export function awbOf(status, data) {
   return /^JVBER[A-Za-z0-9+/=]+$/.test(b64) ? { pdf: b64 } : { error: 'bad_answer' };
 }
 
-// ---- the return address on the waybill (Safwat 7 Dec — the shipping plan's decision 14, task 7) ----
-// «اطبع بوليصة» asks first where a returned parcel goes: one of the business's pickup locations on Bosta (locationsOf). A delivery
-// keeps it in data.returnAddress (read with bosta_probe 14 Dec — shapes only: city · zone · district · firstLine … · businessLocationId ·
-// isAutoAssigned). The plugin 4.5.7 never sends one. The location's id alone was refused on the live site (14 Dec — «Entered address has
-// insufficient parameters»), so the edit is the location's full address in the shape of the drop-off address (addressOf — city ·
-// districtId · firstLine …) with its id, and the server reads the delivery back after it (returnOf): an answer of Bosta's that does not
-// show the new location (its id, or the same first line and area) is a refusal, never a guess.
+// ---- the return address (Safwat 7 Dec — the shipping plan's decision 14, task 7; moved to the send 14 Dec) ----
+// Where a returned parcel goes: one of the business's pickup locations on Bosta (locationsOf). Bosta's own API spec (docs.bosta.co
+// api.yaml, read 14 Dec): the update's returnAddress is «For Exchange orders only» — a normal delivery's return address is set when it is
+// created and never after (the live edit on 184271 came back «returnAddress can't be updated»). So the question is asked at «ابعت
+// لبوسطة» (and for a pickup's orders to their customers) and the address goes in the create body — the spec's
+// AddressCreateDelivery_returnAddress: firstLine (more than 5 characters), city and districtId required; secondLine, buildingNumber,
+// floor, apartment optional. A location missing one of the three is never sent half (null → the page says so). The server reads the
+// delivery back after it (returnOf / returnIs) and says when Bosta did not keep it — never a guess.
 export const LOC_ID = /^[A-Za-z0-9_-]{1,40}$/;
-// loc = a location of locationsOf
-export function returnBodyOf(loc) {
+// loc = a location of locationsOf → the create body's returnAddress, or null
+export function returnCreateOf(loc) {
   if (!isObj(loc) || typeof loc.id !== 'string' || !LOC_ID.test(loc.id)) return null;
   const a = addressOf(loc);
-  return a ? { returnAddress: { ...a, businessLocationId: loc.id } } : null;
+  const city = isObj(loc) ? (loc.cityEn || loc.city || '') : '';
+  if (!a || String(a.firstLine).length <= 5 || !city || !a.districtId) return null;
+  return { ...a, city };
 }
-// GET deliveries/business/{id} → { location (the return location's id or null), line, district, done (Bosta finished the shipment —
-// no edit) } or null
+// GET deliveries/business/{id} → { location (the return location's id or null), line, district, done (Bosta finished the shipment) }
+// or null
 export function returnOf(body) {
   const d = isObj(body) && isObj(body.data) ? body.data : null;
   if (!d) return null;
@@ -234,42 +237,12 @@ export function returnOf(body) {
   const word = isObj(d.state) && typeof d.state.value === 'string' ? d.state.value : '';
   return { location: loc, line: r ? str(r.firstLine, 200) : '', district: typeof dist === 'string' ? dist.slice(0, 40) : '', done: bostaDone(word) };
 }
-// the delivery's return address is the location: its id, or the same first line (and the same area when both say one)
+// the delivery's return address is the location: its id, or the same first line (and the same area when both say one) — Bosta may
+// pin a location id of its own on an address sent without one, so a different id does not overrule the same street
 export function returnIs(now, loc) {
   if (!now || !isObj(loc)) return false;
-  if (now.location) return now.location === loc.id;
+  if (now.location && now.location === loc.id) return true;
   return !!now.line && now.line === loc.firstLine && (!now.district || !loc.districtId || now.district === loc.districtId);
-}
-// the waybills' return edit, one delivery: the reads and the edit given (get / put → { status, body }); → { result: 'same' | 'changed' }
-// or { result: 'refused', why: 'done' | 'gone' | 'refused' | 'ignored' | 'unreachable', message? } or { result: 'bad_key' }
-export async function returnStep(delivery, loc, get, put) {
-  const body = returnBodyOf(loc);
-  if (!body) return { result: 'refused', why: 'no_address' };
-  let a;
-  try { a = await get(delivery); } catch { return { result: 'refused', why: 'unreachable' }; }
-  if (a.status === 401 || a.status === 403) return { result: 'bad_key' };
-  if (a.status === 404) return { result: 'refused', why: 'gone' };
-  const now = a.status >= 200 && a.status < 300 ? returnOf(a.body) : null;
-  if (!now) return { result: 'refused', why: 'refused' };
-  if (returnIs(now, loc)) return { result: 'same' };
-  if (now.done) return { result: 'refused', why: 'done' };
-  let e;
-  try {
-    const x = await put(delivery, body);
-    // the same key just read the delivery, so a 401 / 403 on the edit is Bosta refusing this edit, never the key (live 14 Dec —
-    // «مفتاح بوسطة اترفض» on order 184271 while the reads with it worked): a refusal with Bosta's own words
-    if (x.status === 401 || x.status === 403) {
-      const m = x.body && typeof x.body === 'object' && typeof x.body.message === 'string' ? x.body.message.slice(0, 160) : null;
-      return { result: 'refused', why: 'refused', message: m || 'HTTP ' + x.status };
-    }
-    e = editedOf(x.status, x.body);
-  } catch { return { result: 'refused', why: 'unreachable' }; }
-  if (e.error === 'bad_key') return { result: 'bad_key' };
-  if (e.error) return { result: 'refused', why: e.error === 'gone' ? 'gone' : 'refused', message: e.message || null };
-  let b;
-  try { b = await get(delivery); } catch { return { result: 'refused', why: 'unreachable' }; }
-  const after = b.status >= 200 && b.status < 300 ? returnOf(b.body) : null;
-  return returnIs(after, loc) ? { result: 'changed' } : { result: 'refused', why: 'ignored' };
 }
 
 // the business's pickup locations (GET {BOSTA_API}/pickup-locations → data.list): id, name, city, district and the contact person
@@ -420,11 +393,11 @@ export const STAGE_OF = Object.freeze({
   'exception': 'failed', 'delivery failed': 'failed', 'on hold': 'failed', 'rescheduled': 'failed', 'awaiting your action': 'failed',
   'returning to business': 'returning', 'out for return': 'returning', 'return in progress': 'returning',
   'returned to business': 'returned', 'returned': 'returned',
-  'lost': 'lost', 'damaged': 'lost',
+  'lost': 'lost', 'damaged': 'damaged', // decision 27: «تالفة» a stage of its own (it was «lost»)
   'canceled': 'cancelled', 'cancelled': 'cancelled', 'terminated': 'cancelled',
 });
-export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled']);
-export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'cancelled']);
+export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled']);
+export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
 export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
 
 // the woocommerce-data answer for many deliveries (the plugin's read): { <delivery id>: { tracking, state } }

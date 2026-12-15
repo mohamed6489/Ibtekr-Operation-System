@@ -945,7 +945,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'autoreply.sending': {
       // the engine's log (ar_runs — the contract of the plan): held = «held» with no later row for the same conversation and reply,
       // its code why (hours · cap · gap); failed = «failed» and its short code; «handoff» / «ext» = what happened in the conversation
-      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', need_maker: 'سأل على اسم المبتكر', sheet_no: 'قال مش محتاج شيت', sheet_fail: 'الشيت ماتعملش', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', party: 'الرقم مش لشخص واحد بس (مااتردّش)', req_limit: 'وصل لحد الطلبات في اليوم', repeat: 'نفس الرد اتبعتله من شوية', nothing: 'جاوب إن مفيش حاجة', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم', chan_off: 'الرقم مقفول عليه الرد الآلي', answered: 'حد من الفريق رد قبله', stale: 'المحادثة اتحركت قبل ما الرد المستني يطلع', lost: 'المحادثة أو الرسالة المستنية اتشالت' };
+      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', need_maker: 'سأل على اسم المبتكر', sheet_no: 'قال مش محتاج شيت', sheet_fail: 'الشيت ماتعملش', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', party: 'الرقم مش لشخص واحد بس (مااتردّش)', req_limit: 'وصل لحد الطلبات في اليوم', repeat: 'نفس الرد اتبعتله من شوية', nothing: 'جاوب إن مفيش حاجة', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم', chan_off: 'الرقم مقفول عليه الرد الآلي', answered: 'حد من الفريق رد قبله', stale: 'المحادثة اتحركت قبل ما الرد المستني يطلع', lost: 'المحادثة أو الرسالة المستنية اتشالت' };
       const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
       const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
       const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };
@@ -1175,7 +1175,13 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);
-  const shown = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).limit(20_000));
+  // the bell's alerts still showing — read 1000 at a time (Safwat 14 Dec: the API stops at 1000 rows; with 2008 showing, a rule whose
+  // alerts were past the first 1000 never had them hidden — «ربط منصة وقف» stayed after its link came back)
+  const shown: Json[] = [];
+  for (let i = 0; i < 20_000; i += 1000) {
+    const page = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).order('id').range(i, i + 999));
+    shown.push(...page); if (page.length < 1000) break;
+  }
   const reads = new Map<string, string>();
   const shownIds = shown.map((a) => a.id);
   for (let i = 0; i < shownIds.length; i += 500) for (const r of rows(await db.from('alert_reads').select('alert_id, read_at').in('alert_id', shownIds.slice(i, i + 500)))) reads.set(String(r.alert_id), String(r.read_at));

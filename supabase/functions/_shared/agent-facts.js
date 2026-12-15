@@ -12,7 +12,7 @@ export const TICKET_OPEN = ['open', 'in_progress', 'waiting', 'reopened'];
 export const HR_WAITING = ['جديد', 'قيد المراجعة'];
 const D = 86400000;
 /** The stages a shipment ends at (_shared/bosta.js STAGE_DONE = the «التتبع» tab's DONE) and the days it may stand in one (decision 15). */
-export const SHIP_DONE = ['delivered', 'returned', 'lost', 'cancelled'];
+export const SHIP_DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
 export const SHIP_STUCK_DAYS = 3;
 const list = (v) => (Array.isArray(v) ? v : null);
 const str = (v) => (v === null || v === undefined ? '' : String(v));

@@ -140,6 +140,18 @@ Deno.test('a Meta number waits 20–60 s on the live road; a member who answered
   assertEquals([s.runs()[0].result, s.runs()[0].code], ['skipped', 'answered']);
   assertEquals(s.autos().length, 0);
 
+  // the team closed the chat in those seconds: the same — the reply would open it again (15 Dec)
+  const c = setup({ channel: 'wa4', kind: 'meta' });
+  c.deps.arWait = async () => { await c.db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', MCONV); };
+  await c.say();
+  assertEquals([c.runs()[0].result, c.runs()[0].code], ['skipped', 'answered']);
+  assertEquals([c.autos().length, c.db.row('cs_conversations', MCONV).status], [0, 'اتحلت']);
+  // nobody touched it: the reply goes, on the open chat as it is
+  const g = setup({ channel: 'wa4', kind: 'meta' });
+  g.deps.arWait = async () => {};
+  await g.say();
+  assertEquals([g.autos().length, g.db.row('cs_conversations', MCONV).status], [1, 'مستنية ردنا']);
+
   const q = setup();
   const w2: number[] = []; q.deps.arWait = async (ms: number) => { w2.push(ms); };
   await q.say();

@@ -23,6 +23,7 @@ function setup(live: boolean, cap = 250, more: Record<string, any[]> = {}) {
       { id: COMM, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: CUST, external_id: 'p_1', status: 'جديدة', last_in_at: NOW }],
     cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: CONV, kind: 'in', text: 'صباح الخير', created_at: NOW }, ...(more.cs_messages ?? [])],
     notif_ext_out: more.notif_ext_out ?? [],
+    ai_phrases: more.ai_phrases ?? [],
     ar_items: [
       { id: W, aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['صباح الخير'], keysEn: ['hello'], text: 'أهلًا يا {الاسم} 👋 تحب تسأل عن إيه؟', textEn: 'Welcome', first: true, after: { act: 'none' }, timing: { mode: 'instant' },
         choices: [{ label: 'سعر منتج', to: 'ask:products:details:price' }] } },
@@ -71,6 +72,24 @@ Deno.test('nobody understood it: the choices once, then the team — learnt once
   const t1 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'مين معايا' }); assertEquals([t1.what, t1.code, t1.result], ['scope', 'not_member', 'sent']);
   const t2 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'تاني' }); assertEquals(t2.result, 'skipped');
   const n = graph.length; const cm = await arInbound(deps as any, { conversationId: COMM, channel: 'messenger', text: 'بكام' }); assertEquals(cm.code, 'seg'); assertEquals(graph.length, n);
+});
+
+Deno.test('0260 (decision 5): nothing matched — «قصدك:» with this audience\'s replies by their shared words; the pick routes it and is taught (ar_phrase_teach); a learned phrase routes it straight', async () => {
+  const { db, deps, graph } = setup(true, 250, { cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f2', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }],
+  });
+  const taught = () => (db.calls as any[]).filter((c) => c.op === 'rpc' && c.name === 'ar_phrase_teach').map((c) => c.args);
+  const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'المنتج ده غالي' });
+  assertEquals([m.what, m.code], ['menu', 'meaning']);
+  const body = String(graph[0].body.text.body); assert(body.startsWith('قصدك'), body); assert(body.includes('1) سعر المنتج'), body); assert(body.includes('لأ، حاجة تانية'), body);
+  assertEquals(db.rows('ar_learned').length, 0, 'an offer is not learnt yet');
+  const p = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: '1' }); assertEquals(p.what, 'ask');
+  const t = taught(); assertEquals(t.length, 1); assertEquals([t[0].p_aud, t[0].p_item, t[0].p_conv], ['customers', ASK, CONV]); assertEquals(t[0].p_phrase, 'المنتج ده غالي');
+  // a phrase learned for this audience: the reply it means, with no offer (a phrase still in review is not read)
+  // (a fresh conversation — this one went to the team after the pick, the inquiry having nothing to read)
+  const f = setup(true, 250, { ai_phrases: [{ id: 1, aud: 'customers', phrase: 'غالي اوي', meaning: ASK, status: 'learned', others: [], picks: 2, seen_by: [] }] });
+  const l = await arInbound(f.deps as any, { conversationId: CONV, channel: 'wa1', text: 'ده غالي اوي' }); assertEquals(l.what, 'ask');
+  const r = await arInbound(setup(true, 250, { ai_phrases: [{ id: 2, aud: 'customers', phrase: 'غالي اوي', meaning: ASK, status: 'review', others: [], picks: 1, seen_by: [] }] }).deps as any,
+    { conversationId: CONV, channel: 'wa1', text: 'ده غالي اوي' }); assert(r.what !== 'ask', 'a phrase still in review is not read');
 });
 
 Deno.test('the daily cap of a number counts every automatic line it sent today — the alerts\' messages and this engine\'s lines — not its runs', async () => {

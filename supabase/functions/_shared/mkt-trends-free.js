@@ -56,13 +56,20 @@ const ALIAS_N = Object.fromEntries(Object.entries(ALIAS).map(([k, v]) => [normWo
  * The keywords of a run: the member's words (with their English, when the business knows it), else the admin's tags (settings
  * «marketing».trends.tags) — each base word first, then the English ones; KW_MAX at most, each once.
  */
-export function keywordsOf(q, tags) {
+export function keywordsOf(q, tags, max = KW_MAX) {
   const base = q ? [line(q, Q_MAX)] : trendTags(tags).map((t) => t.replace(/_/g, ' '));
   const words = base.map((w) => w.replace(/^ال(?=\S{3,})/, '').trim()).filter(Boolean);
   const en = words.map((w) => ALIAS_N[normWord(w)]).filter(Boolean);
   const out = [];
-  for (const w of [...words, ...en]) { if (!out.some((x) => normWord(x) === normWord(w))) out.push(w); if (out.length >= KW_MAX) break; }
+  for (const w of [...words, ...en]) { if (!out.some((x) => normWord(x) === normWord(w))) out.push(w); if (out.length >= max) break; }
   return out;
+}
+/** Safwat 15 Dec («اتصرف باحسن شكل» — more trend words on the free plans): the daily run asks about n of the words a day, a
+ *  window that moves on with the Cairo day, so every word is read in turn (n words a day, each every ⌈all / n⌉ days). */
+export function rotateKw(all, n, day) {
+  const list = Array.isArray(all) ? all : []; if (list.length <= n) return list.slice();
+  const k = Math.floor(Date.parse(String(day) + 'T00:00:00Z') / 86_400_000) || 0; const start = (k * n) % list.length;
+  return Array.from({ length: n }, (_, i) => list[(start + i) % list.length]);
 }
 /** The tag a row keeps (mkt_trends.tag: one word, letters, digits and «_») — the keyword's own form when it fits. */
 export const tagOf = (kw) => trendTags([String(kw ?? '').trim().replace(/\s+/g, '_')])[0] || null;

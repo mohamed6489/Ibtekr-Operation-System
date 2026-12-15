@@ -165,7 +165,7 @@ import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js'
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
-import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan } from '../_shared/bosta.js';
+import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
@@ -2758,11 +2758,12 @@ async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string) {
   return { result: x.badKey ? 'error' : 'ok', counts: x.counts };
 }
 
-// decision 30: an order «جاري التنفيذ» / «جاهز للشحن» whose shipment (any company) reached «مستني المندوب» or after → «قيد الشحن» here
+// decision 30 (33: from the courier's pickup — «مستني المندوب» is not enough): an order «جاري التنفيذ» / «جاهز للشحن» whose shipment
+// (any company) is with the courier or after (SHIP_ON) → «قيد الشحن» here
 // (only while it is still the status we read) and on the site the page's own way (pushStatus — WOO_PUSH_ENABLED, the sub-orders of a
 // multi-maker order); an order with pieces gathered in the hub is left (shipPlan) — 20 a run
 async function autoShip(run: Run) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('finished_at', null).in('stage', ['waiting', 'picked', 'transit', 'out', 'failed']).limit(300);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300);
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   if (!rows.length) return { result: 'ok', counts: { shipped: 0, held: 0 } };

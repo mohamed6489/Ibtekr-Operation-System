@@ -304,8 +304,9 @@ test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشح
   const row = (id) => trk(page).locator('[data-trk-row="' + id + '"]');
   await expect(row(181668).locator('[data-trk-day]')).not.toHaveText('');
   await expect(row(181668)).toContainText('من يومين');
-  // both Bosta orders are «جاري التنفيذ» with the courier coming / out: «لسه مش قيد الشحن»; the manual one is «معلّق» — no
-  await expect(row(181668).locator('[data-trk-shipdue]')).toBeVisible();
+  // both Bosta orders are «جاري التنفيذ»: the one out for delivery is «لسه مش قيد الشحن», the one only waiting for the courier is not
+  // (decision 33); the manual one is «معلّق» — no
+  await expect(row(181668).locator('[data-trk-shipdue]')).toHaveCount(0);
   await expect(row(180686).locator('[data-trk-shipdue]')).toBeVisible();
   await expect(row(180656).locator('[data-trk-shipdue]')).toHaveCount(0);
   // ⋮ «الغي الشحنة على بوسطة» — waiting for the courier only (the one out for delivery has none)

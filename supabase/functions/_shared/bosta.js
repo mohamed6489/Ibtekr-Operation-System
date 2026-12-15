@@ -400,17 +400,19 @@ export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'o
 export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
 export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
 
-// the shipping plan's decisions 29 and 30 (Safwat 15 Dec):
+// the shipping plan's decisions 29, 30 and 33 (Safwat 15 Dec):
 // · TERMINABLE — a Bosta shipment the courier has not taken yet («Created» / «Pickup requested»), the only ones Bosta's own terminate
 //   (DELETE deliveries/business/{trackingNumber}/terminate — docs.bosta.co/api/api.yaml) is asked for; a cancelled order's shipment there
 //   is terminated by the 30-minute pull after CANCEL_GRACE_MS (a cancel undone in a few minutes never reaches Bosta)
-// · SHIP_ON / SHIP_FROM — an order still «جاري التنفيذ» / «جاهز للشحن» whose shipment reached «مستني المندوب» or any stage after it
-//   (not delivered or back yet) becomes «قيد الشحن» by the same pull (shipPlan); an order with pieces gathered in the hub never does — its
-//   pieces leave the stock only from the orders page (block 16 shipOut), so the tab offers it there instead
+// · SHIP_ON / SHIP_FROM — an order still «جاري التنفيذ» / «جاهز للشحن» whose shipment the courier has picked up («مع المندوب») or any
+//   stage after it (not delivered or back yet) becomes «قيد الشحن» by the same pull (shipPlan); «مستني المندوب» is not enough (decision
+//   33, Safwat 15 Dec: a shipment just sent to Bosta is «Pickup requested» at once, and the order is not shipping yet); an order with
+//   pieces gathered in the hub never does — its pieces leave the stock only from the orders page (block 16 shipOut), so the tab offers
+//   it there instead
 export const TERMINABLE = Object.freeze(['label', 'waiting']);
 export const terminable = (stage) => TERMINABLE.includes(stage);
 export const CANCEL_GRACE_MS = 15 * 60000;
-export const SHIP_ON = Object.freeze(['waiting', 'picked', 'transit', 'out', 'failed']);
+export const SHIP_ON = Object.freeze(['picked', 'transit', 'out', 'failed']);
 export const SHIP_FROM = Object.freeze(['جاري التنفيذ', 'جاهز للشحن']);
 // rows: the open tracking rows; orders: { id, status, archived_at, deleted_at }; hub: the order ids with pieces in the hub → the ids to move
 export function shipPlan(rows, orders, hub) {

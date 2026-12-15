@@ -58,7 +58,7 @@
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
       h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-neutral trk-cancelled', 'data-trk-cancelled': '' }, 'الأوردر ملغي') : null,
-        T().shipDue(r) ? h('span', { class: 'tg tg-gold trk-shipdue', 'data-trk-shipdue': '', title: 'الشحنة مع بوسطة والأوردر لسه قبل «قيد الشحن» — بيتحوّل لوحده مع السحب الجاي، إلا الأوردر المتجمّع في المخزن (حوّله من ⋮)' }, 'لسه مش قيد الشحن') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
+        T().shipDue(r) ? h('span', { class: 'tg tg-gold trk-shipdue', 'data-trk-shipdue': '', title: 'المندوب استلم الشحنة والأوردر لسه قبل «قيد الشحن» — بيتحوّل لوحده مع السحب الجاي، إلا الأوردر المتجمّع في المخزن (حوّله من ⋮)' }, 'لسه مش قيد الشحن') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
       td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), day ? h('span', { class: 't-small trk-day', 'data-trk-day': '' }, day) : null, stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));

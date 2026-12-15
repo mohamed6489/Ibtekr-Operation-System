@@ -196,7 +196,8 @@ test('decision 29: a Bosta shipment the courier has not taken can be stopped; de
   assert.equal(T.canTerminate(r({ stage: 'picked' })), false);
   assert.equal(T.canTerminate(r({ tracking: '' })), false);
   assert.equal(T.canTerminate(r({ company: 'uber' })), false);
-  assert.equal(T.shipDue(r()), true);
+  assert.equal(T.shipDue(r()), false, 'waiting for the courier — not shipping yet (decision 33)');
+  assert.equal(T.shipDue(r({ stage: 'picked' })), true, 'the courier has it');
   assert.equal(T.shipDue(r({ stage: 'label' })), false, 'a waybill only — not with the courier yet');
   assert.equal(T.shipDue(r({ order_id: '2' })), false, 'already «قيد الشحن»');
   assert.equal(T.shipDue(r({ order_id: '3', stage: 'out' })), true);

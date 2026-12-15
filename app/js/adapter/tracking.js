@@ -243,9 +243,9 @@
   // the server's own rule (_shared/bosta.js TERMINABLE); a cancelled order's is stopped by the pull after 15 minutes anyway
   const TERMINABLE = ['label', 'waiting'];
   const canTerminate = (r) => !!r && r.company === 'bosta' && !done(r) && TERMINABLE.includes(r.stage) && !!r.tracking;
-  // decision 30: the shipment is with the courier (or waiting for him) and the order is still before «قيد الشحن» — the pull moves it
+  // decision 30 (33: from the pickup on — «مستني المندوب» is not enough): the shipment is with the courier and the order is still before «قيد الشحن» — the pull moves it
   // (_shared/bosta.js SHIP_ON / SHIP_FROM) except an order gathered in the warehouse (its pieces leave stock from the orders page): ⋮
-  const SHIP_ON = ['waiting', 'picked', 'transit', 'out', 'failed']; const SHIP_FROM = ['جاري التنفيذ', 'جاهز للشحن'];
+  const SHIP_ON = ['picked', 'transit', 'out', 'failed']; const SHIP_FROM = ['جاري التنفيذ', 'جاهز للشحن'];
   const shipDue = (r) => { if (!r || done(r) || !SHIP_ON.includes(r.stage)) return false; const o = nameOf(r.order_id); return !!(o && SHIP_FROM.includes(o.base)); };
   // woo-sync bosta_terminate (the admin or orders.status = F): { ok, results: [{ id, result: stopped | refused | unreachable | picked | missing }] }
   async function terminate(ids) {

@@ -98,6 +98,21 @@ Deno.test('arSendDue: the conversation moved on since (a message in or out after
   assertEquals([m.delivery, m.meta.error, m.meta.due_at], ['failed', 'stale', null]);
 });
 
+// Safwat 15 Dec (docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 2): the team closed the chat since the reply was held —
+// it moved on too; the held reply is not sent and the chat stays closed
+Deno.test('arSendDue: the chat closed by the team since — dropped as `stale`, the chat stays closed', async () => {
+  const s = setup({ chans: { wa2: { cap: 3 } }, runs: [sentToday(3)] });
+  await s.say();
+  assertEquals(s.db.row('cs_conversations', MCONV).status, 'مستنية ردنا'); // a held line opens nothing
+  await s.db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', MCONV);
+  s.setNow(NEXT);
+  assertEquals(await arSendDue(s.deps), { sent: 0, dropped: 1, later: 0 });
+  assertEquals([s.runs()[0].result, s.runs()[0].code], ['skipped', 'stale']);
+  const m = s.autos()[0];
+  assertEquals([m.delivery, m.meta.error], ['failed', 'stale']);
+  assertEquals(s.db.row('cs_conversations', MCONV).status, 'اتحلت');
+});
+
 Deno.test('arSendDue: the switch turned off meanwhile — dropped as `off`; still over the cap the next morning — one more day', async () => {
   const s = setup({ chans: { wa2: { cap: 3 } }, runs: [sentToday(3)] });
   await s.say();
@@ -124,6 +139,18 @@ Deno.test('a Meta number waits 20–60 s on the live road; a member who answered
   assertEquals(waits, [40_000]);
   assertEquals([s.runs()[0].result, s.runs()[0].code], ['skipped', 'answered']);
   assertEquals(s.autos().length, 0);
+
+  // the team closed the chat in those seconds: the same — the reply would open it again (15 Dec)
+  const c = setup({ channel: 'wa4', kind: 'meta' });
+  c.deps.arWait = async () => { await c.db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', MCONV); };
+  await c.say();
+  assertEquals([c.runs()[0].result, c.runs()[0].code], ['skipped', 'answered']);
+  assertEquals([c.autos().length, c.db.row('cs_conversations', MCONV).status], [0, 'اتحلت']);
+  // nobody touched it: the reply goes, on the open chat as it is
+  const g = setup({ channel: 'wa4', kind: 'meta' });
+  g.deps.arWait = async () => {};
+  await g.say();
+  assertEquals([g.autos().length, g.db.row('cs_conversations', MCONV).status], [1, 'مستنية ردنا']);
 
   const q = setup();
   const w2: number[] = []; q.deps.arWait = async (ms: number) => { w2.push(ms); };

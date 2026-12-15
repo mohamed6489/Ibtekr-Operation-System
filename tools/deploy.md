@@ -3890,3 +3890,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **`0263_order_new_split.sql`** (**متطبّق على الحي** من 15 ديسمبر — `0262` اتاخد على الحي لـ «instapay_account») — العمودين بحدودهم، و`notif_rule_moved` بنقل `customers.order_new` لـ `customers.order_status.new`، و`select notif_rules_move()` بينقل قاعدة «تأكيد اورد جديد» على الحي (كانت مقفولة — `active = false`) وتنبيهاتها، و`notif_rule_save` بالخانتين.
 3. **الدمج** (الكتالوج بنسختيه والفورم والـ adapter).
 4. **اتأكد:** `select element, type, state, customer_min from notif_rules where element = 'customers';` → القاعدة على `order_status` / `new` و`customer_min` فاضي لحد ما الأدمن يفتحها ويحفظها (الفورم بيبدأ بـ 2000). من غير حد = رسالة واحدة زي قبل.
+
+#### 2.7.299 «الرد الآلي» — المفاتيح بإيد صفوت والرسالة المعلّقة على محادثة مقفولة (صفوت 15 ديسمبر — `docs/superpowers/plans/2026-12-15-autoreply-switch.md`؛ مفيش migration)
+
+1. **الدوال** («Deploy functions» لكل واحدة — جواهم `_shared/cs-auto-run.ts` / `ar-run.ts`): `cs-auto` (اللفّة: نتيجة الطلب والرد المحجوز) · `cs-wa` · `cs-whatsapp` · `cs-channel` · `notify` (ومعاها `_shared/ar-changes.js` — `arLiveOf`). قبل ما تنشر `notify` قارن `list_edge_functions` `updated_at` بآخر نشر ليها من `main` (جلسة تانية ممكن تكون نشرتها من فرعها).
+2. **الدمج** (الصفحة `app/js/pages/autoreply.js` — المفاتيح في «الإعدادات › الرد الآلي › عام»). من غير الدمج الدوال شغّالة زي الأول (المحرك مااتغيّرش في قراية المفتاح).
+3. **اتأكد (قراية بس):** `select data->'live', data->'liveFor', data->'liveLast' from settings where section = 'ar';` — قبل ما صفوت يلمس المفاتيح = `false` و`["makers"]` زي ما هو. وأول لفّة لـ `notify` بعد النشر بتكتب مرة «الرد الآلي اشتغل» في «الرد الآلي › تحديث» (هو شغّال للمبتكرين من 6 ديسمبر و`notify` كان بيقرا `live` لوحده) — ده متوقع مش عطل.
+4. **التشغيل بإيد صفوت** من المفاتيح (كل تشغيل بتأكيد): «العملاء» / «الفريق» في «عام». التلاتة شغّالين = `live: true` و`liveFor: []`. **الجلسة مابتكتبش صف «ar» من نفسها** — أول تشغيل للعملاء والفريق (15 ديسمبر) كتبته الجلسة مرة بطلب صفوت («اه احب») بعد الدمج ونشر الدوال الخمسة، بنفس القيمتين دمج فوق باقي الصف.
+5. **الرجوع:** قفل «الرد الآلي شغّال» (ضغطة — `live: false` و`liveFor: []` و`liveLast` = اللي كان شغّال)، أو قفل نوع لوحده.
+6. **الرسالة المعلّقة — اتأكد بعد أول طلب بموافقة:** `select m.delivery, v.status from cs_messages m join cs_conversations v on v.id = m.conversation_id where m.kind = 'auto' and m.meta->>'rule_id' = 'ar-approval' order by m.created_at desc limit 5;` — مفيش `queued` على محادثة `اتحلت`.

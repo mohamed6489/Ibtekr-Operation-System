@@ -89,6 +89,32 @@ Deno.test('phase 5 tick: approved / rejected told once; rejected hands the conve
   const r3 = await approvalsTick(s.deps as any); assertEquals([r3.done, r3.told], [1, 1]); assertMatch(s.said()[3], /^تم ✅/);
 });
 
+// Safwat 15 Dec (docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 1): the outcome comes hours after the maker's message — on a
+// chat the team closed meanwhile it used to stay `queued` for good on a QR number (the bridge's outbox hands out the open chats' rows
+// only). The chat opens again «مستنية العميل» before the row is written, so the poke finds it open
+Deno.test('phase 5 tick: the outcome on a chat closed meanwhile opens it again — before the row the bridge takes', async () => {
+  const s = setup(AR, { approvals: [{ ...BASE, id: 'c1', status: 'approved', ticket_id: 78, told: null, timeout_at: NOW }], tickets: [{ id: 78, type: 'internal', title: 'x', description: 'x', status: 'open' }] });
+  await s.db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', MCONV);
+  const ops: string[] = []; const from = s.db.from.bind(s.db);
+  (s.db as any).from = (t: string) => {
+    const b: any = from(t); const ins = b.insert.bind(b); const upd = b.update.bind(b);
+    b.insert = (v: any) => { ops.push(t + ':insert'); return ins(v); };
+    b.update = (v: any) => { ops.push(t + ':update' + (v && v.status ? ':' + v.status : '')); return upd(v); };
+    return b;
+  };
+  const r = await approvalsTick(s.deps as any);
+  assertEquals(r.told, 1);
+  assertEquals(s.db.row('cs_conversations', MCONV).status, 'مستنية العميل');
+  const m = s.db.rows('cs_messages').find((x: any) => x.kind === 'auto');
+  assertEquals(m.delivery, 'queued'); assertMatch(String(m.text), /اتوافق على طلبك/);
+  const opened = ops.indexOf('cs_conversations:update:مستنية العميل'); const wrote = ops.indexOf('cs_messages:insert');
+  assertEquals(opened >= 0 && wrote > opened, true);
+  // an open chat is left as it is («مستنية ردنا» stays the team's)
+  const o = setup(AR, { approvals: [{ ...BASE, id: 'c2', status: 'rejected', told: null, timeout_at: NOW }] });
+  await approvalsTick(o.deps as any);
+  assertEquals(o.db.row('cs_conversations', MCONV).status, 'مستنية ردنا');
+});
+
 Deno.test('phase 5 tick: the auto-reply off for the audience → not told («off»), never later', async () => {
   const s = setup({ ...AR, liveFor: [] }, { approvals: [{ ...BASE, id: 'b1', status: 'approved', told: null, timeout_at: NOW }] });
   const r = await approvalsTick(s.deps as any); assertEquals(r.off, 1); assertEquals(s.said().length, 0);

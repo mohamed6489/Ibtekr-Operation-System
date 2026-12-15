@@ -153,6 +153,37 @@ test('video tools D: the Runway card — the key\'s portal in its popup, saved t
   expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
 });
 
+// usage plan decision 16 (2026-12-14-usage-architecture.md — 15 Dec): GitHub's scheduler never started the nightly backup, so the system
+// starts it with the key of the GitHub card — a fine-grained token on the backups repository, saved with the repository's name. The
+// card says what the key is for, its popup how to make it; the key goes to Vault only
+test('the GitHub card: the nightly backup\'s key — what it is for on the card, the how-to in its popup, the key and the backups repository saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  const gh = page.locator('[data-integ="github"]');
+  await expect(gh).toContainText('GitHub (النسخة الاحتياطية)');
+  await expect(gh).toContainText('السيستم بيشغّلها كل ليلة بالمفتاح ده');
+  await expect(gh).toContainText('غير متصل');
+  await gh.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  for (const part of ['Fine-grained tokens', 'Only select repositories', '«Actions» على «Read and write»', 'بيظهر مرة واحدة']) await expect(dlg).toContainText(part);
+  await expect(dlg).toContainText('مفتاح GitHub (Fine-grained token)');
+  await expect(dlg).toContainText('مخزن النسخ الاحتياطية (الحساب/اسم-المخزن)');
+  const KEY = 'github_pat_' + '0123456789abcdefABCDEF_'.repeat(2);
+  await dlg.locator('#key').fill('ghx_not_a_github_key'); // not a GitHub key's shape — refused, nothing kept
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(page.locator('.toast.show')).toContainText('المفتاح مش بالشكل المتوقع');
+  expect(mock.st.vault.github).toBeUndefined();
+  await expect(gh).toContainText('غير متصل');
+  await gh.locator('[data-integ-connect]').click();
+  await page.getByRole('dialog').locator('#key').fill(KEY);
+  await page.getByRole('dialog').locator('#repo').fill('some-owner/ops-backups');
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(gh).toContainText('متصل');
+  await expect(gh).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.github)).toEqual({ key: KEY, repo: 'some-owner/ops-backups' });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
 // video tools phase E (2026-11-30-video-tools.md): Kling's card in «الذكاء الاصطناعي» — its console in the popup (no IP allowlist), the
 // key to Vault only (its tail on the card)
 test('video tools E: the Kling card — the key\'s console in its popup, saved to Vault only (the tail on the card)', async ({ page }) => {

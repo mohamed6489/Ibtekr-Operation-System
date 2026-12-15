@@ -1,0 +1,69 @@
+# The nightly backup of the operation system's database: an encrypted archive, kept as a release of this private repository.
+#
+# Everything this workflow runs is in this repository: tools/backup (the script, its decisions, the restore guide). Those files and
+# this one are copies — their source, and their tests, are in the system's repository under tools/backup, and tools/backup/sync.sh
+# there copies them here (tools/backup/SOURCE.json says from which commit). Change them there, then sync. No code from another
+# repository runs with the secrets below, and the two actions are pinned to a commit.
+#
+# Two secrets, set once by the owner (Settings › Secrets and variables › Actions):
+#   SUPABASE_DB_URL    the database's «Session pooler» connection string (Supabase › Connect), with the database password in it
+#   BACKUP_PASSPHRASE  16 characters or more — the only thing that opens a backup; a copy of it must live outside GitHub
+name: Backup
+
+on:
+  # Who starts it: the operation system itself. GitHub's scheduler started none of the slots below in this repository (15 Dec 2026:
+  # six slots in a night — these three and a no-secrets probe's three — while every run asked for through the API started at once), so every
+  # night, in Cairo's quiet hours, the system asks for a run through the API (`auto` below) with the key its admin saved, and asks
+  # again when no backup came of it. The slots stay as a second door, should GitHub start them one day: three in Cairo's quiet
+  # hours, all on the same Cairo day. Whoever comes first makes the backup; a later one that finds it made does nothing
+  # (BACKUP_SKIP_DONE below).
+  schedule:
+    - cron: '17 0 * * *' # 02:17 in Cairo (03:17 in summer time)
+    - cron: '53 2 * * *' # 04:53
+    - cron: '41 5 * * *' # 07:41 — the last chance before the team's day
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'daily / weekly / monthly — empty = by the day (the 1st of a month is monthly, a Friday weekly)'
+        type: choice
+        options: ['', daily, weekly, monthly]
+        default: ''
+      auto:
+        description: 'Leave off when you run this by hand. On = the system''s own nightly request: do nothing when today''s backup is already made'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the releases
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: The script (this repository's own copy)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: The Supabase CLI
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 2.122.1 # pinned: `db dump` was read flag by flag on this version (tools/backup/README.md)
+
+      - name: Backup
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_KIND: ${{ inputs.kind }}
+          # a slot, or the system's own request, skips a backup already made; «Run workflow» by hand never does (auto arrives as a
+          # boolean from the form and may arrive as the text 'true' from the API — both mean on)
+          BACKUP_SKIP_DONE: ${{ (github.event_name == 'schedule' || inputs.auto == true || inputs.auto == 'true') && '1' || '' }}
+          DO_NOT_TRACK: '1'
+        run: bash tools/backup/backup.sh

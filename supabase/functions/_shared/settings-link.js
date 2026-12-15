@@ -3,6 +3,7 @@
 // placeholders there, the rule here). Every secret lives in Vault as app_<name>; a secret field's value never leaves the server
 // except as its last 4 characters (tailOf). parseSecret merges a save over what is stored: a given value replaces, an empty one
 // removes, an omitted one stays (the way 9.5.6 saves an ads link). probeOf names the one cheap read that proves a key works.
+import { START_WORKFLOW, linkOf } from './backup-start.js';
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
   'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway', 'kling']);
@@ -30,7 +31,9 @@ export const SECRET_FIELDS = Object.freeze({
   paymob: { key: { ...KEY, re: /^[A-Za-z0-9._-]{20,400}$/ }, merchant: { kind: 'id', optional: true, re: /^[A-Za-z0-9_-]{1,60}$/ } },
   bosta: { key: { ...KEY, re: /^[A-Za-z0-9._-]{20,400}$/ } },
   n8n: { url: { kind: 'url' }, key: { ...KEY, optional: true, re: /^[A-Za-z0-9._-]{8,400}$/ } },
-  github: { key: { ...KEY, re: /^(ghp_|github_pat_)[A-Za-z0-9_]{20,255}$/ }, repo: { kind: 'id', optional: true, re: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ } },
+  // usage plan decision 16 (15 Dec 2026): the key that starts the nightly backup — a fine-grained token only («github_pat_…»: it can be
+  // held to the one backups repository and the one permission; a classic «ghp_…» token cannot, so it is refused), and that repository
+  github: { key: { ...KEY, re: /^github_pat_[A-Za-z0-9_]{20,255}$/ }, repo: { kind: 'id', optional: true, re: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ } },
   figma: { key: { ...KEY, re: /^fig[a-z]{0,3}_[A-Za-z0-9_-]{20,120}$/ }, file: { kind: 'id', optional: true, re: /^[A-Za-z0-9]{10,60}$/ } },
   // the owner 17 Nov — «تحط في الربط بالمنصات امكانية الربط بشوبيفاي»: the store's myshopify domain and an Admin API access token
   shopify: { shop: { kind: 'id', re: /^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$/ }, key: { ...KEY, re: /^shp(at|ca|pa)_[A-Za-z0-9]{20,80}$/ } },
@@ -155,7 +158,17 @@ export function probesOf(name, link, ctx) {
       return [{ id: 'domains', method: 'GET', url: 'https://api.resend.com/domains', headers: bearer('key'), ok: acct((b) => (Array.isArray(b?.data) ? b.data.map((d) => d?.name + (d?.status === 'verified' ? ' ✓' : ' (' + d?.status + ')')).join(' · ') : 'ok')) }];
     }
     case 'airtable': return [{ id: 'whoami', method: 'GET', url: 'https://api.airtable.com/v0/meta/whoami', headers: bearer('key'), ok: acct((b) => b?.email ?? b?.id) }];
-    case 'github': return [{ id: 'user', method: 'GET', url: 'https://api.github.com/user', headers: { ...bearer('key'), 'User-Agent': 'ibtekr-ops' }, ok: acct((b) => b?.login) }];
+    // GitHub: whose key it is; and — usage plan decision 16 (15 Dec 2026): the system starts the nightly backup with this key — when
+    // the backups repository is saved beside it, that the key sees the backup's workflow there (a read: nothing is started). Optional:
+    // a key that does not see it is said, the test passes — the night's own request says what GitHub answered
+    case 'github': {
+      const out = [{ id: 'user', method: 'GET', url: 'https://api.github.com/user', headers: { ...bearer('key'), 'User-Agent': 'ibtekr-ops' }, ok: acct((b) => b?.login) }];
+      const g = linkOf(L);
+      if (!g.error) out.push({ id: 'backup', opt: true, fail: 'النسخة الاحتياطية: المفتاح مش شايف ملف النسخة في المخزن ده — راجع اسم المخزن وصلاحية Actions', method: 'GET',
+        url: 'https://api.github.com/repos/' + g.repo + '/actions/workflows/' + START_WORKFLOW, headers: { ...bearer('key'), Accept: 'application/vnd.github+json', 'User-Agent': 'ibtekr-ops' },
+        ok: acct((b) => (b?.state === 'active' ? 'النسخة الاحتياطية: المفتاح شايف ملف النسخة، والسيستم هيشغّلها كل ليلة' : 'النسخة الاحتياطية: ملف النسخة موقوف على GitHub (Actions › Backup › Enable workflow)')) });
+      return out;
+    }
     case 'shopify': return [{ id: 'shop', method: 'GET', url: 'https://' + L.shop + '/admin/api/2025-07/shop.json', headers: { 'X-Shopify-Access-Token': L.key }, ok: acct((b) => [b?.shop?.name, b?.shop?.domain, b?.shop?.currency].filter(Boolean).join(' · ')) }];
     case 'figma': return [{ id: 'me', method: 'GET', url: 'https://api.figma.com/v1/me', headers: { 'X-Figma-Token': L.key }, ok: acct((b) => b?.email ?? b?.handle) }];
     // the owner 19 Nov: the same check the site's Bosta plugin makes (checkValidApiKey) — the business the key belongs to
@@ -227,7 +240,7 @@ export const CARDS = Object.freeze([
   { id: 'googleads', kind: 'ads', name: 'Google Ads', secret: null, used: true },
   { id: 'tiktokads', kind: 'ads', name: 'TikTok Ads', secret: null, used: true },
   { id: 'magnific', kind: 'ai', name: 'Magnific', secret: 'magnific_api', used: true },
-  { id: 'github', kind: 'site', name: 'GitHub + Staging', secret: 'github', used: false },
+  { id: 'github', kind: 'site', name: 'GitHub (النسخة الاحتياطية)', secret: 'github', used: true }, // usage plan decision 16: the system starts the nightly backup with this key
   { id: 'claude', kind: 'ai', name: 'Claude (Anthropic)', secret: 'anthropic', used: true },
   { id: 'openai', kind: 'ai', name: 'ChatGPT (OpenAI)', secret: 'openai', used: true },
   { id: 'gemini', kind: 'ai', name: 'Gemini (Google)', secret: 'gemini', used: true },

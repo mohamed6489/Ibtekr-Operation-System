@@ -313,13 +313,14 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
     [['makers', 'making', 'confirmed'], ['makers', 'subs', 'confirmed']], // 0202: «مؤكد جديد» of the makers' sub-orders
     [['products', 'returns', 'wait'], ['products', 'update', 'wait']], // 0218: «المرتجعات» is gone — its one state is «تحديث»'s
+    [['customers', 'order_new', 'new'], ['customers', 'order_status', 'new']], // 0262: «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
     // what stays
     [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
   // the old types (Safwat 3 Dec «امسحها»): they move nowhere — they are gone, not in the catalogue, and no rule on them stands
   for (const x of [['ai', 'designer', 'campaign'], ['ai', 'stock', 'summary'], ['ai', 'any', 'notes']]) { assert.deepEqual(J(C.moved(...x)), x); assert.equal(C.stateOf(...x, {}), null); }
   for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
   // the database's own function says the same of each (the SQL's branches read here)
-  const sql = readFileSync(new URL('../../supabase/migrations/0218_products_types.sql', import.meta.url), 'utf8'); // the newest definition
+  const sql = readFileSync(new URL('../../supabase/migrations/0262_order_new_split.sql', import.meta.url), 'utf8'); // the newest definition
   const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
   const sqlMoved = (e, t, s) => {
     if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
@@ -334,13 +335,15 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
+    if (e === 'customers' && t === 'order_new') return ['customers', 'order_status', 'new'];
     return [e, t, s];
   };
   for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
     "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
     "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']",
     "when e = 'makers' and t = 'making' and s = 'confirmed' then array['makers', 'subs', 'confirmed']",
-    "when e = 'products' and t = 'returns' and s = 'wait' then array['products', 'update', 'wait']"]) assert.ok(fn.includes(line), line);
+    "when e = 'products' and t = 'returns' and s = 'wait' then array['products', 'update', 'wait']",
+    "when e = 'customers' and t = 'order_new' then array['customers', 'order_status', 'new']"]) assert.ok(fn.includes(line), line);
   for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
   for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
   // a rule saved before the drawing, with its extra elements — read as today's
@@ -366,7 +369,7 @@ test('a report-only entry («العملاء»\'s data types, «الحسابات 
   assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
   assert.equal(C.alertElements().some((e) => e.id === 'customers'), true); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
   assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
-  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_new', 'order_status', 'sub_status']);
+  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_status', 'sub_status']); // «أوردر جديد» is a state of «حالة الأوردر الرئيسي» (0262)
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);

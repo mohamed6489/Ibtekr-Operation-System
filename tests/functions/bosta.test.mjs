@@ -287,9 +287,9 @@ test('terminatePlan: a cancelled order\'s Bosta shipment the courier has not tak
   assert.deepEqual(terminatePlan(rows, orders, {}, now).map((r) => r.order_id), [1, 2], 'no «ملغي» event = an old cancel');
 });
 
-test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the shipment at «مستني المندوب» or after → «قيد الشحن»; the hub\'s, a «Created» one, a done one left', async () => {
+test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the shipment picked up by the courier or after → «قيد الشحن»; «مستني المندوب» (decision 33), the hub\'s, a «Created» one, a done one left', async () => {
   const { shipPlan, SHIP_ON, SHIP_FROM } = B;
-  assert.deepEqual([...SHIP_ON], ['waiting', 'picked', 'transit', 'out', 'failed']);
+  assert.deepEqual([...SHIP_ON], ['picked', 'transit', 'out', 'failed']);
   assert.deepEqual([...SHIP_FROM], ['جاري التنفيذ', 'جاهز للشحن']);
   const rows = [
     { order_id: 1, stage: 'waiting', finished_at: null }, { order_id: 2, stage: 'out', finished_at: null }, { order_id: 3, stage: 'label', finished_at: null },
@@ -300,5 +300,6 @@ test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the s
     { id: 1, status: 'جاري التنفيذ' }, { id: 2, status: 'جاهز للشحن' }, { id: 3, status: 'جاري التنفيذ' }, { id: 4, status: 'قيد الشحن' },
     { id: 5, status: 'جاري التنفيذ' }, { id: 6, status: 'جاري التنفيذ' }, { id: 7, status: 'جاري التنفيذ', archived_at: '2026-12-01' },
   ];
-  assert.deepEqual(shipPlan(rows, orders, [6]), [1, 2]);
+  assert.deepEqual(shipPlan(rows, orders, [6]), [2], '1 is only waiting for the courier (decision 33)');
+  assert.deepEqual(shipPlan(rows.concat([{ order_id: 8, stage: 'picked', finished_at: null }]), orders.concat([{ id: 8, status: 'جاري التنفيذ' }]), [6]), [2, 8], 'picked up = shipping');
 });

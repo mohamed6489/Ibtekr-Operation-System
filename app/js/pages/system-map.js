@@ -53,7 +53,7 @@ const IC = {
     const sync = (m && m.sync) || []; const ev = (m && m.events) || [];
     st.raw = { links: m && m.links && typeof m.links === 'object' ? m.links : {}, paused: m && m.paused && typeof m.paused === 'object' ? m.paused : {}, providers: m && m.providers && typeof m.providers === 'object' ? m.providers : {},
       channels: (m && m.channels) || [], ads: { meta: adsOf('meta'), tiktok: adsOf('tiktok'), google: adsOf('google') }, bridge: m && m.bridge ? { linked: !!m.bridge.linked } : null,
-      wp: ck('wp_updates'), speed: ck('pagespeed'), pixel: ck('pixel'), syncErrors: sync.length === 3 && sync.every((x) => String(x.result) === 'error') ? 3 : 0, events: ev, now: Date.now() };
+      wp: ck('wp_updates'), speed: ck('pagespeed'), pixel: ck('pixel'), backup: m && m.backup && typeof m.backup === 'object' ? m.backup : null, syncErrors: sync.length === 3 && sync.every((x) => String(x.result) === 'error') ? 3 : 0, events: ev, now: Date.now() };
     st.failed = !m; st.loading = false;
     const before = st.events.length ? st.events[0].id : null;
     st.events = ev || []; st.sys = D().systemsOf(st.raw);

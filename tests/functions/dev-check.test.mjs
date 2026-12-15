@@ -251,6 +251,51 @@ test('the backup: none at all and a stale one are problems the owner fixes, a fa
   assert.match(odd.notes[0].body, /خطوة مش معروفة/);
 });
 
+// decision 16 (15 Dec): GitHub's scheduler started none of the backup's runs, so notify asks for the night's backup itself and keeps
+// what the request came to (sync_state «backup_start») — the check reads it, and the day it runs on
+test('the backup and the system\'s own request for it: a night that ended without its backup is told that morning with what the request came to — the key\'s troubles are the owner\'s on the settings page', () => {
+  const TODAY = '2026-11-18'; // the check runs at 10:00 Cairo of this day; the night's hours ended at 08:00
+  const lastNight = empty.backup; const yesterday = { ...lastNight, tag: 'daily-2026-11-17', at: ago(32 * 60) }; // 32 hours: still fresh
+  const st = (status, more = {}) => ({ day: TODAY, tries: 1, last_at: ago(7 * 60 + 45), status, ...more });
+  const one = (o) => { const r = run({ day: TODAY, ...o }); assert.equal(r.notes.length, 1, JSON.stringify(r.notes.map((n) => n.ref))); return r.notes[0]; };
+  // tonight's backup is made: nothing to say, whatever the request came to (somebody ran it by hand)
+  for (const s of [{}, st('no_key'), st('bad_key', { http: 401 }), st('started', { http: 204 })]) assert.deepEqual(run({ day: TODAY, backup: lastNight, start: s }).notes, [], JSON.stringify(s));
+  // the system never asked (no key was ever linked, or the feature is not there yet): link the key — and how to run it meanwhile
+  const never = one({ backup: yesterday, start: {} });
+  assert.equal(never.ref, DEV_PREFIX + 'backup:start'); assert.equal(never.kind, 'alert'); assert.match(never.title, /نسخة الليلة الاحتياطية ماتعملتش/);
+  assert.match(never.body, /ماطلبش تشغيل النسخة/); assert.match(never.body, /اربط مفتاح GitHub/); assert.match(never.body, /دي حاجة تعملها إنت: الإعدادات › الربط بالمنصات › GitHub/); assert.match(never.body, /Run workflow/);
+  assert.match(sessionOf(never.body), /backup_start · the system never asked/); assert.doesNotMatch(never.body, /إمتى:/);
+  // yesterday's state is not tonight's
+  assert.match(one({ backup: yesterday, start: { ...st('started'), day: '2026-11-17' } }).body, /ماطلبش تشغيل النسخة/);
+  // each word in the owner's words
+  const says = { no_key: /مفيش مفتاح GitHub مربوط/, no_repo: /اسم مخزن النسخ مش مكتوب/, bad_key: /رفض المفتاح — مدته انتهت أو اتلغى/, forbidden: /مالوش صلاحية يشغّل النسخة/, not_found: /مالقاش مخزن النسخ بالمفتاح ده/, failed: /GitHub ماردّش على طلب التشغيل/, asking: /GitHub ماردّش على طلب التشغيل/, started: /قبل الطلب، بس النسخة ماكملتش/ };
+  for (const [w, re] of Object.entries(says)) { const n = one({ backup: yesterday, start: st(w) }); assert.equal(n.ref, DEV_PREFIX + 'backup:start', w); assert.match(n.body, re, w); assert.match(n.body, /دي حاجة تعملها إنت/, w); assert.match(n.body, /إمتى: آخر طلب تشغيل من/, w); }
+  for (const w of ['no_key', 'no_repo', 'bad_key', 'forbidden', 'not_found']) assert.match(one({ backup: yesterday, start: st(w) }).body, /دي حاجة تعملها إنت: الإعدادات › الربط بالمنصات › GitHub/, w);
+  for (const w of ['failed', 'started']) assert.match(one({ backup: yesterday, start: st(w) }).body, /دي حاجة تعملها إنت: GitHub › مخزن النسخ الخاص › Actions › Backup/, w);
+  // the request itself refused is the code's
+  const refused = one({ backup: yesterday, start: st('refused', { http: 422 }) }); assert.match(refused.body, /انسخ للجلسة/); assert.doesNotMatch(refused.body, /دي حاجة تعملها إنت/);
+  // four tries in the night are said; the technical line carries the word and GitHub's status, nothing else
+  const four = one({ backup: yesterday, start: st('bad_key', { tries: 4, http: 401 }) });
+  assert.match(four.body, /السيستم طلبها 4 مرات الليلة/); assert.match(sessionOf(four.body), /backup_start · day 2026-11-18 · tries 4 · bad_key \(http 401\)/);
+  // a word that is not one of ours, or markup in the state, is «failed» — never printed
+  const odd = one({ backup: yesterday, start: st('<img src=x onerror=1>', { http: '<b>' }) });
+  assert.match(odd.body, /GitHub ماردّش/); assert.ok(!/[<>]/.test(odd.body.replace(/«|»|←/g, '')));
+  // the older notes take the request's cause too: a stale backup, and none at all
+  const stale = one({ backup: { ...lastNight, tag: 'daily-2026-11-16', at: ago((BACKUP_STALE_H + 2) * 60) }, start: st('bad_key', { http: 401 }) });
+  assert.equal(stale.ref, DEV_PREFIX + 'backup:stale'); assert.equal(stale.kind, 'problem'); assert.match(stale.body, /رفض المفتاح/); assert.match(stale.body, /الإعدادات › الربط بالمنصات › GitHub/);
+  const none = one({ backup: {}, start: st('no_key') });
+  assert.equal(none.ref, DEV_PREFIX + 'backup:none'); assert.match(none.body, /مفيش مفتاح GitHub مربوط/); assert.match(none.body, /برّه Supabase/);
+  assert.match(none.body, /ولو دي أول نسخة: السرّين SUPABASE_DB_URL و BACKUP_PASSPHRASE/, 'no backup ever: the two secrets may be what is missing'); assert.doesNotMatch(stale.body, /ولو دي أول نسخة/);
+  // a run that started and stopped says its own step, not the request that started it
+  const stopped = one({ backup: { ...yesterday, fail_at: ago(7 * 60 + 40), fail_step: 'dump' }, start: st('started', { http: 204 }) });
+  assert.equal(stopped.ref, DEV_PREFIX + 'backup:failed'); assert.match(stopped.body, /سحب البيانات من قاعدة البيانات/); assert.doesNotMatch(stopped.body, /قبل الطلب/);
+  // the state not read (or a caller that does not send it), or no day: as before — a fresh backup from yesterday is nothing to say
+  assert.deepEqual(run({ day: TODAY, backup: yesterday, start: null }).notes, []);
+  assert.deepEqual(run({ backup: yesterday, start: st('bad_key') }).notes, []);
+  assert.deepEqual(run({ day: 'today', backup: yesterday, start: st('bad_key') }).notes, []);
+  assert.deepEqual(run({ backup: yesterday }).notes, []);
+});
+
 test('the usage: inside the plan = nothing; egress heading over = a problem with the numbers; logs over while in grace = a warning; unread = kept', () => {
   assert.deepEqual(run({ usage: QUIET }).notes, []);
   // 14 Dec as it was: ≈85 thousand counted requests a day, a cycle that began on the 22nd, the count started mid-cycle

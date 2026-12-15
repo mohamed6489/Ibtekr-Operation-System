@@ -313,7 +313,7 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
     [['makers', 'making', 'confirmed'], ['makers', 'subs', 'confirmed']], // 0202: «مؤكد جديد» of the makers' sub-orders
     [['products', 'returns', 'wait'], ['products', 'update', 'wait']], // 0218: «المرتجعات» is gone — its one state is «تحديث»'s
-    [['customers', 'order_new', 'new'], ['customers', 'order_status', 'new']], // 0262: «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
+    [['customers', 'order_new', 'new'], ['customers', 'order_status', 'new']], // 0263: «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
     // what stays
     [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
   // the old types (Safwat 3 Dec «امسحها»): they move nowhere — they are gone, not in the catalogue, and no rule on them stands
@@ -369,7 +369,7 @@ test('a report-only entry («العملاء»\'s data types, «الحسابات 
   assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
   assert.equal(C.alertElements().some((e) => e.id === 'customers'), true); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
   assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
-  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_status', 'sub_status']); // «أوردر جديد» is a state of «حالة الأوردر الرئيسي» (0262)
+  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_status', 'sub_status']); // «أوردر جديد» is a state of «حالة الأوردر الرئيسي» (0263)
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);

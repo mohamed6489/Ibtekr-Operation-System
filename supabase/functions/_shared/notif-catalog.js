@@ -53,7 +53,7 @@
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     // Safwat 5 Dec («الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218): a return waiting for its inspection is «تحديث»'s
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
-    // Safwat 15 Dec (0262): «أوردر جديد» is a state of «حالة الأوردر الرئيسي» — not a type of its own
+    // Safwat 15 Dec (0263): «أوردر جديد» is a state of «حالة الأوردر الرئيسي» — not a type of its own
     if (e === 'customers' && t === 'order_new') return ['customers', 'order_status', 'new'];
     return [e, t, s];
   }
@@ -177,7 +177,7 @@
     // Safwat 15 Dec («عايز نوع التنبيه تشيل اورد جديد منه و يبقي نوع التنبيه اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او
     // تساوي 2000 رسالة و اقل من 2000 رسالة تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي» (`first` — before the system's
     // own statuses), and on it alone the customer's message splits by the order's products' value (no shipping): `customer_min` and its
-    // second message `customer_tpl_low` (customerSplit). The type «أوردر جديد» moved there (moved = notif_rule_moved, 0262)
+    // second message `customer_tpl_low` (customerSplit). The type «أوردر جديد» moved there (moved = notif_rule_moved, 0263)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
       { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, first: [S('new', 'أوردر جديد')], states: [S('new', 'أوردر جديد'), S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
       { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },

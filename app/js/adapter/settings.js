@@ -810,7 +810,7 @@
       const [sc, rlL, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
         cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').order('sort', { ascending: true }).limit(1000),
         can().admin ? cl.from('cs_channels').select('id, audience, status').limit(100) : Promise.resolve(null)]); // the form is the admin's
-      // before 0262 («أوردر جديد»'s value limit and its second message — Safwat 15 Dec) the rule with one message
+      // before 0263 («أوردر جديد»'s value limit and its second message — Safwat 15 Dec) the rule with one message
       const rlC = rlL.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl').order('sort', { ascending: true }).limit(1000) : rlL;
       // before 0217 («العملاء» — the order's own customer, Safwat 3 Dec) the rule without his message
       const rlK = rlC.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl').order('sort', { ascending: true }).limit(1000) : rlC;
@@ -871,7 +871,7 @@
       // the order's own customer's message (0217 — a rule of «العملاء»; '' = the default one, any other rule none); a rule read before
       // 0217 (no `customer_tpl` on it) leaves the row as it is
       ...(rule.customer_tpl !== undefined ? { customer_tpl: C && C.customerRule && C.customerRule(rule) ? String(rule.customer_tpl || '').trim() : '' } : {}),
-      // 0262 (Safwat 15 Dec): «أوردر جديد»'s value limit and its message under it — only on that state (any other: none)
+      // 0263 (Safwat 15 Dec): «أوردر جديد»'s value limit and its message under it — only on that state (any other: none)
       ...(rule.customer_min !== undefined || rule.customer_tpl_low !== undefined ? (C && C.customerSplit && C.customerSplit(rule)
         ? { customer_min: rule.customer_min == null || rule.customer_min === '' ? null : Number(rule.customer_min), customer_tpl_low: String(rule.customer_tpl_low || '').trim() }
         : { customer_min: null, customer_tpl_low: '' }) : {}),

@@ -27,7 +27,7 @@ test('the element «العملاء»: two alert types (main / sub order status �
   assert.ok(C.statesOf('customers', 'sub_status', {}).some((s) => s.id === 'مؤكد'));
 });
 
-// Safwat 15 Dec (0262 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة تانية»)
+// Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة تانية»)
 test('«أوردر جديد» is the first state of «حالة الأوردر الرئيسي» — also over the system\'s own statuses; a rule on the old type reads as it', () => {
   assert.deepEqual(C.statesOf('customers', 'order_status', {})[0], { kind: 'event', id: 'new', label: 'أوردر جديد' });
   const dyn = C.statesOf('customers', 'order_status', { order: ['جاري التنفيذ', 'مكتمل'] });

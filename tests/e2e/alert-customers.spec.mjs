@@ -55,7 +55,7 @@ test('a new alert on «العملاء»: its three types, the customer in place 
   await pick(page, form, 'nr-el', 'العملاء');
   // the element's alert types only (the reports' data types are not an alert's)
   await form.locator('#nr-type').click();
-  await expect(page.getByRole('option')).toHaveText(['حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']); // «أوردر جديد» is a state of the first (0262)
+  await expect(page.getByRole('option')).toHaveText(['حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']); // «أوردر جديد» is a state of the first (0263)
   await page.getByRole('option', { name: 'حالة الأوردر الفرعي', exact: true }).click();
   await pick(page, form, 'nr-state', 'جاهز للشحن من المبتكر للعميل');
   await expect(form.locator('[data-nr-cu-note]')).toContainText('رسالة للعميل صاحب الأوردر نفسه');
@@ -121,7 +121,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
   await expect(f2.locator('[data-nr-customer-msg]')).toHaveCount(0);
 });
 
-// Safwat 15 Dec (0262 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة
+// Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة
 // تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي»; on it a value limit (2000 to start) and a second message; the side shows both
 test('«حالة الأوردر الرئيسي › أوردر جديد»: the value limit at 2000, the second message under it, the side showing both; saved with them — another state has neither', async ({ page }) => {
   await signIn(page);

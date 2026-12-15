@@ -218,7 +218,7 @@ function band(o){
  var ph=o.phone.replace(/^(\d{4})(\d{3})(\d{4})$/,'$1 $2 $3');
  return'<div class="band"><span class="g">'+ic('user')+'<span>بيانات العميل</span></span>'
  +'<span class="inf"><small>الاسم:</small><b>'+esc(o.name)+'</b></span>'
- +'<span class="inf"><small>الهاتف:</small><b dir="ltr">'+esc(ph)+'</b>'+(dial(o)?'<a class="wa" href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener" aria-label="واتساب" style="color:inherit">'+ic('wa')+'</a>':'')+'</span>'
+ +'<span class="inf"><small>الهاتف:</small><b dir="ltr">'+esc(ph)+'</b>'+(dial(o)?'<a class="wa" data-wa-chat="'+esc(o.id)+'" href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener" aria-label="واتساب" style="color:inherit">'+ic('wa')+'</a>':'')+'</span>'
  +'<span class="inf"><small>طريقة الدفع:</small><b>'+esc(payName(o))+'</b></span><div class="grow"></div>'
  +'<span class="g">المتبقي بعد العربون: '+fmt(Math.max(0,o.tot-o.dep))+' ج.م</span></div>'}
 function notes(o){
@@ -280,7 +280,7 @@ function custSec(o,m){
  var ph=o.phone.replace(/^(\d{4})(\d{3})(\d{4})$/,'$1 $2 $3');
  return'<div class="sec cust"><div class="sttl">العميل</div><div class="crow'+(m?'':' t')+'">'
  +'<div class="inf2"><small>الاسم</small><b>'+esc(o.name)+'</b></div>'
- +'<div class="inf2"><small>الهاتف</small><b>'+(dial(o)?'<a href="tel:+2'+o.phone+'" dir="ltr">'+esc(ph)+'</a><a class="wa" href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener" aria-label="واتساب">'+ic('wa')+'</a>':'<span dir="ltr">'+esc(ph)+'</span>')+'</b></div>'
+ +'<div class="inf2"><small>الهاتف</small><b>'+(dial(o)?'<a href="tel:+2'+o.phone+'" dir="ltr">'+esc(ph)+'</a><a class="wa" data-wa-chat="'+esc(o.id)+'" href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener" aria-label="واتساب">'+ic('wa')+'</a>':'<span dir="ltr">'+esc(ph)+'</span>')+'</b></div>'
  +'<div class="inf2"><small>طريقة الدفع</small><b>'+esc(payName(o))+'</b></div>'
  +'<div class="inf2"><small>المتبقي بعد العربون</small><b>'+fmt(Math.max(0,o.tot-o.dep))+' ج.م</b></div></div>'
  +'<div class="inf2 adr"><small>العنوان</small><b>'+addrText(o)+'</b>'+trk(o)+'</div></div>'} // its own row under the customer data
@@ -809,6 +809,9 @@ function fbRender(){var w=R.getElementById('fbpop');if(!w)return;var cur=w.query
 var FBT=null; // the tree the builder's rows belong to while a quick filter's popup is open (else the filter in use — FBO)
 function fbGet(path){var g=FBT||FBO;var ps=path.split('.').slice(1);for(var i=0;i<ps.length;i++)g=g.items[+ps[i]];return g}
 function fbParent(path){var ps=path.split('.');return{g:fbGet(ps.slice(0,-1).join('.')),i:+ps[ps.length-1]}}
+// Safwat 15 Dec (2026-12-15-chat-popup.md decision 3): the customer's WhatsApp opens customer service's chat popup (the order's popup closes
+// first — the chat is over the page); the wa.me link only for a member without customer service
+R.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[data-wa-chat]'):null;var O=window.IBChatOpen;if(!a||!O||!O.can())return;e.preventDefault();e.stopPropagation();if(DET)DET.close();O.order(a.getAttribute('data-wa-chat'))},true);
 R.addEventListener('click',function(e){var t=e.target,b;
  if(t.closest('#fbtn')){e.stopPropagation();fbOpen();return}
  if(!t.closest('#fbpop')){if(FBO)fbClose(0);return}
@@ -892,7 +895,7 @@ function addrDialog(id,done){var o=OM[id],ws=WS();if(!o||!canAddr())return;
    if(r&&r.ok){var z=Z.filter(function(x){return x.code===st})[0];o.addr=ad;o.state=st;o.stateName=z?z.name:st;o.city=r.city||o.city;o.area=ar;close();if(done)done();draw(1);toast(addrResult(r));return}
    busy(ok,0);err(r&&r.reason==='forbidden'?'مالكش صلاحية تعدّل العنوان':r&&r.reason==='invalid'?(r.field==='district'?'المنطقة دي بوسطة مابتوصلهاش — اختار غيرها':r.field==='state'?'اختار محافظة من القايمة':'راجع العنوان'):'مقدرناش نحفظ العنوان — جرّب تاني')},
    function(){busy(ok,0);err('مافيش اتصال — العنوان مااتحفظش')})})}
-function custHtml(o){return'<div class="sec"><h3>معلومات العميل</h3><div class="g2">'+ifd('اسم العميل',woo('<input class="sel2" data-f="name" value="'+esc(o.name)+'" aria-label="اسم العميل" disabled>'))+ifd('الهاتف (واتساب)',woo('<input class="sel2" data-f="phone" dir="ltr" value="'+esc(o.phone)+'" aria-label="الهاتف" disabled>'))+'</div>'+(dial(o)?'<div class="wa-row" data-wa-row><a class="btn wa-btn" data-wa-contact href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener">'+ic('wa')+'<span>تواصل مع العميل</span></a><span class="wa-num" dir="ltr" data-wa-num>+'+esc(waIntl(o.phone))+'</span></div>':'')
+function custHtml(o){return'<div class="sec"><h3>معلومات العميل</h3><div class="g2">'+ifd('اسم العميل',woo('<input class="sel2" data-f="name" value="'+esc(o.name)+'" aria-label="اسم العميل" disabled>'))+ifd('الهاتف (واتساب)',woo('<input class="sel2" data-f="phone" dir="ltr" value="'+esc(o.phone)+'" aria-label="الهاتف" disabled>'))+'</div>'+(dial(o)?'<div class="wa-row" data-wa-row><a class="btn wa-btn" data-wa-contact data-wa-chat="'+esc(o.id)+'" href="https://wa.me/'+waIntl(o.phone)+'" target="_blank" rel="noopener">'+ic('wa')+'<span>تواصل مع العميل</span></a><span class="wa-num" dir="ltr" data-wa-num>+'+esc(waIntl(o.phone))+'</span></div>':'')
   +'<div class="g2">'+ifd('المحافظة',iro(o.stateName))+ifd('المنطقة',iro(o.city))+'</div>' // the governorate: the website's list; changed by «تعديل العنوان» only
   +ifd('العنوان','<div class="addr-row"><div class="ro" data-addr-now>'+(String(o.addr||'').trim()?esc(o.addr):'—')+'</div>'+(canAddr()?'<button type="button" class="btn" data-eaddr>'+ic('edit')+'<span>تعديل العنوان</span></button>':'')+'</div>')
   +'<div class="g2">'+ifd('طريقة الدفع',woo('<input class="sel2" data-f="pay" value="'+esc(payName(o))+'" aria-label="طريقة الدفع" disabled>'))+ifd('ملاحظة العميل من الموقع','<div class="ro wnb"><p class="wn">'+cnote(o)+'</p></div>')+'</div></div>'}

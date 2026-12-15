@@ -86,9 +86,13 @@
   const digits = (p) => String(p || '').replace(/\D/g, '');
   const waOf = (p) => { const d = digits(p); return d.length >= 10 && !/•|\*/.test(String(p)) ? 'https://wa.me/' + (d.startsWith('0') ? '2' + d : d) : null; };
   const copy = (t, said) => { try { navigator.clipboard.writeText(String(t)).then(() => toast(said || 'اتنسخ', 'success'), () => toast('مقدرتش أنسخ — حدّده وانسخه', 'error')); } catch (e) { toast('مقدرتش أنسخ', 'error'); } };
-  const phoneEl = (p) => (p ? h('span', { class: 'ap-ph' }, h('bdi', { dir: 'ltr' }, p),
+  // 2026-12-15-chat-popup.md decision 3: «واتساب» opens customer service's chat popup over this one (the wa.me link only for a member
+  // without customer service); `chat` = { kind: 'order' | 'vendor', id }
+  const chatOpen = () => { const O = window.IBChatOpen; return O && O.can() ? O : null; };
+  const phoneEl = (p, chat) => (p ? h('span', { class: 'ap-ph' }, h('bdi', { dir: 'ltr' }, p),
     waOf(p) ? h('button', { type: 'button', class: 'ap-mini', 'data-ap-copy': '', onClick: () => copy(p, 'اتنسخ الرقم') }, 'نسخ') : null,
-    waOf(p) ? h('a', { class: 'ap-mini', href: waOf(p), target: '_blank', rel: 'noopener' }, 'واتساب') : null) : '—');
+    waOf(p) || (chat && chatOpen()) ? h('a', { class: 'ap-mini', href: waOf(p) || '#', target: '_blank', rel: 'noopener', 'data-ap-wa': chat ? chat.kind : null,
+      onClick: (e) => { const O = chat && chatOpen(); if (O) { e.preventDefault(); O[chat.kind](chat.id); } } }, 'واتساب') : null) : '—');
   const orderOf = (entity) => { const m = /^orders\/([\w-]+)$/.exec(String(entity || '')); return m ? m[1].replace(/^IB-/i, '') : null; };
   const convOf = (entity) => { const m = /^cs\/([0-9a-f-]{36})$/i.exec(String(entity || '')); return m ? m[1] : null; };
   const noteOf = (a) => { const m = /^note:(\d+)$/.exec(String(a.entityId || '')); return m ? Number(m[1]) : null; };
@@ -145,7 +149,7 @@
       const strip = h('div', { class: 'ap-money', 'data-ap-money': '' }, [['الإجمالي', money(o.tot)], ['العربون', money(o.dep)], ['المتبقي', money(Math.max(0, (o.tot || 0) - (o.dep || 0))), 'hi'],
         ['الأوردرات الفرعية', String(subsN)]].map(([k, v, c]) => h('div', { class: 'ap-m' + (c ? ' ' + c : '') }, h('span', null, k), h('b', null, v))));
       const field = (k, v) => h('div', { class: 'ap-f' }, h('span', null, k), h('div', null, v));
-      const cust = h('div', { class: 'ap-card' }, h('h4', null, I('users'), 'العميل'), field('الاسم', o.name || '—'), field('الموبايل', phoneEl(o.phone)),
+      const cust = h('div', { class: 'ap-card' }, h('h4', null, I('users'), 'العميل'), field('الاسم', o.name || '—'), field('الموبايل', phoneEl(o.phone, { kind: 'order', id: o.id })),
         o.addr || o.city ? field('العنوان', [o.city, o.addr].filter(Boolean).join(' — ')) : null);
       const ord = h('div', { class: 'ap-card' }, h('h4', null, I('package'), 'الأوردر'), field('حالة الأوردر', stSel), field('التأكيد', cfSel),
         field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note', 'data-ap-arch': o.arch ? '' : null }, o.arch ? 'الأوردر ده في الأرشيف — عشان تعمل أي إجراء طلّعه من الأرشيف (من تاب «الأرشيف» في صفحة الأوردرات).' : 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
@@ -389,7 +393,7 @@
         const mrow = mid != null && window.IBVendors && window.IBVendors.store ? window.IBVendors.store.get(mid) : null;
         if (mrow && x.lateRows) acts.push(U().Button({ label: 'أوردراته المتأخرة', attrs: { 'data-ap-act': 'maker-late' }, onClick: () => push('late', () => [back(), lateSec(x.lateRows(mrow.name, 'all')), null]) }));
         if (mrow && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => { m.close(); x.openVendor(mrow.id); } }));
-        acts.push(U().Button({ label: 'افتح المحادثة', attrs: { 'data-ap-act': 'cs-page' }, onClick: () => push('page', pageView('cs-inbox', 'المحادثة هتتفتح في خدمة العملاء.')) }));
+        acts.push(U().Button({ label: 'افتح المحادثة', attrs: { 'data-ap-act': 'cs-page' }, onClick: () => { const O = chatOpen(); if (O) O.conv(cv); else push('page', pageView('cs-inbox', 'المحادثة هتتفتح في خدمة العملاء.')); } })); // the chat popup over this one
       } else if (tb) { // the batch's trends, each opening its post; the assistant's chat and its page from here
         const ag = /^ai-([a-z0-9_]+)$/.exec(String(a.entity || '')); const agent = ag ? ag[1] : 'designer'; const Mk = window.IBMarketing;
         const box = h('div', { class: 'ap-trends', 'data-ap-trends': tb }, h('p', { class: 'ap-note' }, 'بنحمّل التريندات…'));

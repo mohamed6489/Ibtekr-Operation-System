@@ -250,3 +250,17 @@
 .cs-panel .pn-hero .pn-stars{gap:8px}
 .cs-panel .pn-hero .pn-stars>.t-small{color:var(--color-text-on-brand);opacity:.8}
 .cs-panel .pn-hero .pn-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding-top:12px;border-top:1px solid rgba(255,247,239,.2)}
+
+/* ---------- the chat popup (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-chat-popup.md decision 1) ----------
+   The inbox's own chat and the person's file in a popup over any page: the chat beside the file (from 1024px), no list column, no
+   «رجوع للقائمة»; under 1024px the file is the inbox's sheet (mobile.css §42) and the popup the whole screen (mobile.css §50). */
+.modal.cs-pop-m{width:min(1180px,96vw);max-width:96vw}
+.modal.cs-pop-m>.modal-b{padding:0;gap:0;overflow:hidden}
+.modal.cs-pop-m>.modal-f{display:none}
+.cs-inbox.cs-pop{grid-template-columns:minmax(0,1fr) 340px;height:min(76vh,760px);min-height:0;border:0;border-radius:0;box-shadow:none}
+.cs-inbox.cs-pop.no-panel{grid-template-columns:minmax(0,1fr)}
+.cs-inbox.cs-pop>.cs-chat{display:flex;min-height:0}
+.cs-inbox.cs-pop>.cs-panel{display:flex;overflow-y:auto}
+.cs-pop .back-m{display:none!important}
+.cs-pop-empty{padding:32px}
+@media (max-width:1023px){.cs-inbox.cs-pop{grid-template-columns:minmax(0,1fr)}.cs-inbox.cs-pop[data-sheet=closed]>.cs-panel{display:none}}

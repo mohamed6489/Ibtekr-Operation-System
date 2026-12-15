@@ -150,10 +150,10 @@
     // phone, the state, his sub-orders and pieces, their numbers to copy
     const maker = m.g === 'vendor' && elOf(a) === 'makers' && !!C.MAKER_TPL;
     const own = String(r.template || '').trim();
-    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true, label: makerLabel(m.gid) }); }
+    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true, label: makerLabel(m.gid), chat: { kind: 'vendor', id: String(m.gid) } }); }
     const phone = order ? phones.get(String(m.gid)) || '' : '';
     const tpl = own ? r.template : order ? C.templateOf({ element: 'orders', type: 'confirm' }) : r.element === 'makers' ? '{التفاصيل}' : C.templateOf(r);
-    return cardFrom(C, tpl, C.alertVars(m, a.body, phone), phone, { dl: m.dl || 'ok', order });
+    return cardFrom(C, tpl, C.alertVars(m, a.body, phone), phone, { dl: m.dl || 'ok', order, chat: order && m.gid != null ? { kind: 'order', id: String(m.gid) } : null });
   }
   // one card for a maker's late and about-to-be alerts in a tab (the bell's redesign decision 3) — the same maker's card: both states,
   // their sub-orders and pieces, every number tinted by its state
@@ -169,7 +169,7 @@
     const seen = new Set(); v._nums = [];
     for (const st of ['late', 'risk']) for (const p of L.filter((x) => x.a.meta.st === st)) for (const n of C.numsOf(makerMeta(p.a.meta).nums)) if (!seen.has(n)) { seen.add(n); v._nums.push({ n, d: st }); }
     v._nums = v._nums.slice(0, C.NUMS_MAX || 30); v['أرقام_الأوردرات'] = v._nums.map((x) => x.n).join('، ');
-    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true, label: makerLabel(m0.gid) });
+    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true, label: makerLabel(m0.gid), chat: { kind: 'vendor', id: String(m0.gid) } });
   }
   // 0124 — the assistants' notes (docs/superpowers/plans/2026-11-17-agents-brain.md decision 1): the ones the member sees (RLS: his
   // assistants, the last 30 days) with his own read marks; before 0124 the table is missing and the section stays away

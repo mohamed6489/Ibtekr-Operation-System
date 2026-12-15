@@ -883,6 +883,10 @@
   function treeOpen(a, x) {
     // Safwat 28 Nov (docs/superpowers/plans/2026-11-28-alert-popup.md decision 1): any alert opens ONE popup in the middle of the screen —
     // its facts, what it is about and its actions inside it (alert-popup.js); the page behind never changes
+    // Safwat 15 Dec (2026-12-15-chat-popup.md decision 3): a customer's / a maker's message opens its conversation in customer service's
+    // chat popup right away (a report of several stays the alert's popup)
+    const csx = a && !(a.meta && a.meta.report) ? /^cs\/([0-9a-f-]{36})$/i.exec(String(a.entity || '')) : null;
+    if (csx && window.IBChatOpen && window.IBChatOpen.can()) { window.IBChatOpen.conv(csx[1]); return true; }
     if (a && window.IBAlertPopup) { window.IBAlertPopup.open(a, Object.assign({ avEl: bellAv, lateRows: vendorLateRows, lateShare: (v, k) => window.IBShare.open(vendorLateSpec(v, k)),
       openVendor: (id) => openVendor(id, { inPlace: true }), labelOf: pageLabelOf,
       // 2026-11-29-requests-alerts.md decision 3: a withdrawal request's own popup («تقرير مختصر» on its box — «موافقة» / «رفض» for whoever approves)
@@ -3196,8 +3200,8 @@
   function ActualView() {
     const acc = accountsNow().balances; const vs = D.vendorSummary(vendorsNow());
     const P = D.potential(acc, SEED.inProgressShare, vs.deposits); const totalActual = P.actual;
-    const tones = { 'حساب البنك': 'brand', 'حساب بوسطة': 'gold', 'حساب باي موب': 'goldlight', 'محفظة إلكترونية': 'neutral', 'أوبريشن': 'neutral' };
-    const names = { 'حساب البنك': 'البنك', 'حساب بوسطة': 'حساب بوسطة', 'حساب باي موب': 'Paymob', 'محفظة إلكترونية': 'المحفظة الإلكترونية', 'أوبريشن': 'أوبريشن' };
+    const tones = { 'حساب البنك': 'brand', 'حساب بوسطة': 'gold', 'حساب باي موب': 'goldlight', 'محفظة إلكترونية': 'neutral', 'حساب انستاباي': 'goldlight', 'أوبريشن': 'neutral' };
+    const names = { 'حساب البنك': 'البنك', 'حساب بوسطة': 'حساب بوسطة', 'حساب باي موب': 'Paymob', 'محفظة إلكترونية': 'المحفظة الإلكترونية', 'حساب انستاباي': 'انستاباي', 'أوبريشن': 'أوبريشن' };
     const moves = store.accountMoves.filter((m) => inRange(m.date)).sort((a, b) => (a.date < b.date ? 1 : -1));
     const outside = store.accountMoves.length - moves.length;
     return [
@@ -5458,7 +5462,7 @@
       if (vtab === 'info') {
         body = h('div', { class: 'drawer-b' },
           section('الهوية', editBtn(v, 'identity'), U.InfoRow({ label: 'الاسم المعروض', value: v.name }), U.InfoRow({ label: 'الاسم التجاري', value: v.legalName }), U.InfoRow({ label: 'الفئة الأساسية', value: v.category }), U.InfoRow({ label: 'الأسماء البديلة', value: v.aliases.join('، ') }), U.InfoRow({ label: 'تاريخ الانضمام', value: num(D.formatDateLong(v.joinedAt)) }), U.InfoRow({ label: 'الحالة', value: U.VendorStatus(v.status) })),
-          section('التواصل', editBtn(v, 'contact'), U.InfoRow({ label: 'الهاتف (واتساب)', value: v.phone ? h('span', { class: 'wa-ph' }, num(v.phone), h('a', { class: 'wa-a', href: waHref(v.phone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب ' + v.name, title: 'فتح واتساب' }, Icon('whatsapp', 'sm'))) : null, copy: true, onCopy: () => copy(v.phone, 'الهاتف') }), U.InfoRow({ label: 'هاتف بديل', value: v.altPhone ? h('span', { class: 'wa-ph' }, num(v.altPhone), h('a', { class: 'wa-a', href: waHref(v.altPhone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب — هاتف بديل', title: 'فتح واتساب' }, Icon('whatsapp', 'sm'))) : null, copy: !!v.altPhone, onCopy: () => copy(v.altPhone, 'هاتف بديل') }), U.InfoRow({ label: 'الإيميل', value: v.email, copy: true, onCopy: copy }),
+          section('التواصل', editBtn(v, 'contact'), U.InfoRow({ label: 'الهاتف (واتساب)', value: v.phone ? h('span', { class: 'wa-ph' }, num(v.phone), h('a', { class: 'wa-a', href: waHref(v.phone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب ' + v.name, title: 'فتح واتساب', 'data-wa-chat': 'vendor', onClick: (e) => { const O = window.IBChatOpen; if (O && O.can()) { e.preventDefault(); O.vendor(v.id); } } /* 2026-12-15-chat-popup.md: the chat popup */ }, Icon('whatsapp', 'sm'))) : null, copy: true, onCopy: () => copy(v.phone, 'الهاتف') }), U.InfoRow({ label: 'هاتف بديل', value: v.altPhone ? h('span', { class: 'wa-ph' }, num(v.altPhone), h('a', { class: 'wa-a', href: waHref(v.altPhone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب — هاتف بديل', title: 'فتح واتساب' }, Icon('whatsapp', 'sm'))) : null, copy: !!v.altPhone, onCopy: () => copy(v.altPhone, 'هاتف بديل') }), U.InfoRow({ label: 'الإيميل', value: v.email, copy: true, onCopy: copy }),
             // phase 3.3 (decision 6 a): the store owner's name, the address from its parts (the typed text of a maker without parts), the social links, the sync lines
             U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'العنوان (الاستلام)', value: VD.addressText(v.addressParts) || v.address }), addressExtra(v), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
           loginSection(),

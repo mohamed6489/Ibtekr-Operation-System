@@ -52,7 +52,10 @@
     const { h, Icon } = U();
     return h('span', { class: 'ntf-ph' }, h('bdi', { dir: 'ltr', 'data-ntf-phone': '' }, p.text),
       c.dial ? h('button', { type: 'button', class: 'icon-btn sm', title: 'نسخ الرقم', 'aria-label': 'نسخ الرقم', 'data-ntf-copy': '', onClick: (e) => copy(e, c.phone) }, Icon('copy', 'sm')) : null,
-      c.wa ? h('a', { class: 'icon-btn sm ntf-wa', href: c.wa, target: '_blank', rel: 'noopener', title: 'واتساب', 'aria-label': 'واتساب', 'data-ntf-wa': '', onClick: stop }, Icon('whatsapp', 'sm')) : null);
+      // 2026-12-15-chat-popup.md decision 3: the order's customer / the maker opens in customer service's chat popup (the wa.me link
+      // only for a member without customer service)
+      c.wa ? h('a', { class: 'icon-btn sm ntf-wa', href: c.wa, target: '_blank', rel: 'noopener', title: 'واتساب', 'aria-label': 'واتساب', 'data-ntf-wa': '', 'data-ntf-chat': c.chat ? c.chat.kind : null,
+        onClick: (e) => { stop(e); const O = window.IBChatOpen; if (c.chat && O && O.can()) { e.preventDefault(); const K0 = window.IBUI; if (K0 && K0.closePopover) K0.closePopover(); O[c.chat.kind](c.chat.id); } } }, Icon('whatsapp', 'sm')) : null);
   }
   function makersEl(p) {
     const { h } = U();

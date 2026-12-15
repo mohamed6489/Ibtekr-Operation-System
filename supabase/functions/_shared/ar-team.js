@@ -88,7 +88,7 @@ export const TEAM_ASKS = {
   'accounts.makers': { perm: 'accounts.view' },
   'accounts.actual': { perm: 'accounts.view', modes: [
     m('حساب البنك', 'حساب البنك', 'the bank account', /بنك|bank/), m('حساب بوسطة', 'حساب بوسطة', 'the Bosta account', /بوسط|bosta/),
-    m('حساب باي موب', 'حساب باي موب', 'the PayMob account', /باي ?موب|paymob/), m('محفظة إلكترونية', 'المحفظة الإلكترونية', 'the e-wallet', /محفظ|wallet/),
+    m('حساب باي موب', 'حساب باي موب', 'the PayMob account', /باي ?موب|paymob/), m('محفظة إلكترونية', 'المحفظة الإلكترونية', 'the e-wallet', /محفظ|wallet/), m('حساب انستاباي', 'حساب انستاباي', 'the InstaPay account', /ا[نِ]?ستا ?باي|انستباي|instapay|insta pay/i),
     m('أوبريشن', 'عهدة التشغيل (أوبريشن)', 'the operations custody', /اوبريشن|عهد|operation|custody/)] },
   'accounts.summary': { perm: 'accounts.view' },
   'custody.balance': { perm: 'accounts.view' },
@@ -120,7 +120,7 @@ export const TEAM_ASKS = {
     m('member_suspend', 'اتوقفوا', 'suspended', /اتوقف|وقف|suspend/), m('member_activate', 'اتفعّلوا', 'activated', /اتفعل|تفعيل|activat/)] },
 };
 // the accounts' own five (0141 — «أوبريشن» = the operations' custody, notify/rules.ts CUSTODY)
-export const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
+export const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن'];
 export const CUSTODY = 'أوبريشن';
 export const teamSpec = (el, d) => TEAM_ASKS[str(el) + '.' + str(d)] || null;
 

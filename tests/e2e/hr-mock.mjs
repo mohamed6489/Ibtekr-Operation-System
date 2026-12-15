@@ -16,7 +16,7 @@ const rulesFor = (mock, id) => ER.rulesOf(hrSet(mock).evalRules, ((mock.profiles
 const evScores = (e) => (e.scores || Object.fromEntries([['perf', e.performance], ['comm', e.communication]].filter((x) => x[1] != null)));
 const evRow = (mock, H, id, m, e) => { const att = attScore(H, id, m); const rules = e && e.rules ? e.rules : rulesFor(mock, id); const total = e ? ER.score(evScores(e), att, rules) : null; return { att, rules, total, pct: ER.pct(total, rules) }; };
 const MOCK_TEMP = 'mock-temp-1'; // what team-admin answers in the mock (the real one is random, 12 characters)
-const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية'];
+const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي'];
 // the days and the hours are Cairo's, as the server's (hr_today(), `at time zone 'Africa/Cairo'`) — cairo.mjs
 export const hrToday = () => cairoDay();
 const monthOf = (iso) => String(iso).slice(0, 7) + '-01';

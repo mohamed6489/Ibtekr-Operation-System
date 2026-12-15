@@ -201,10 +201,11 @@ test('shapeOf: keys and kinds only — the state words and money numbers stay, a
   assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
 });
 
-test('tracking: Bosta\'s word → the stage; the SQL copy (0236 bosta_stage_of) says the same for every word', async () => {
+test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0259) says the same for every word', async () => {
   const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
-  const { readFileSync } = await import('node:fs');
-  const sql = readFileSync(new URL('../../supabase/migrations/0236_order_tracking.sql', import.meta.url), 'utf8');
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../../supabase/migrations/', import.meta.url);
+  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, dir), 'utf8')).filter((s) => s.includes('function public.bosta_stage_of')).pop();
   const body = sql.slice(sql.indexOf('function public.bosta_stage_of'), sql.indexOf('else null end'));
   const pairs = [...body.matchAll(/when '([^']+)' then '([a-z]+)'/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(Object.fromEntries(pairs), { ...STAGE_OF });
@@ -212,6 +213,7 @@ test('tracking: Bosta\'s word → the stage; the SQL copy (0236 bosta_stage_of) 
   assert.equal(stageOf(' Picked up from business '), 'picked');
   assert.equal(stageOf('OUT FOR DELIVERY'), 'out');
   assert.equal(stageOf('Something new'), null);
+  assert.equal(stageOf('Damaged'), 'damaged'); // decision 27: a stage of its own
   for (const st of STAGES) assert.ok(sql.includes(`'${st}'`), st + ' in the check');
 });
 
@@ -241,40 +243,26 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
   assert.equal(B.moneyOf(null), null);
 });
 
-// the shipping plan's task 7 (decision 14): the return address on the waybill — the location's id only, read back after the edit
-test('returnBodyOf / returnOf / returnIs: the edit is the location\'s full address with its id; read back by the id or the line', async () => {
-  const { returnBodyOf, returnOf, returnIs } = await import('../../supabase/functions/_shared/bosta.js');
-  const WH = { id: 'WH1', firstLine: 'فيصل', cityEn: 'Giza', districtId: 'dst1', building: '10' };
-  assert.deepEqual(returnBodyOf(WH), { returnAddress: { firstLine: 'فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' } });
-  assert.equal(returnBodyOf({ id: 'WH1', firstLine: '' }), null, 'no street — never a half address');
-  assert.equal(returnBodyOf({ id: 'a b', firstLine: 'x' }), null); assert.equal(returnBodyOf('WH1'), null);
+// the shipping plan's decision 25 (14 Dec): the return address goes in the create body (Bosta's spec — firstLine > 5, city, districtId
+// required; no location id), read back after the delivery is made
+test('returnCreateOf / returnOf / returnIs: the spec\'s create-body address; read back by the id or the street', async () => {
+  const { returnCreateOf, returnOf, returnIs } = await import('../../supabase/functions/_shared/bosta.js');
+  const WH = { id: 'WH1', firstLine: 'شارع فيصل', cityEn: 'Giza', city: 'الجيزة', districtId: 'dst1', building: '10' };
+  assert.deepEqual(returnCreateOf(WH), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
+  assert.equal(returnCreateOf({ ...WH, cityEn: '' }).city, 'الجيزة', 'the Arabic city name when Bosta gave no English one');
+  assert.equal(returnCreateOf({ ...WH, firstLine: 'فيصل' }), null, '5 characters or less — Bosta refuses it');
+  assert.equal(returnCreateOf({ ...WH, firstLine: '' }), null, 'no street — never a half address');
+  assert.equal(returnCreateOf({ ...WH, districtId: '' }), null, 'no area');
+  assert.equal(returnCreateOf({ ...WH, cityEn: '', city: '' }), null, 'no city');
+  assert.equal(returnCreateOf({ ...WH, id: 'a b' }), null); assert.equal(returnCreateOf('WH1'), null);
+  assert.equal('businessLocationId' in returnCreateOf(WH), false, 'not in the spec\'s create shape');
   assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x', district: { _id: 'd9' } } } }), { location: 'L1', line: 'x', district: 'd9', done: false });
   assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, line: '', district: '', done: true });
   assert.equal(returnOf({}), null);
   assert.equal(returnIs({ location: 'WH1', line: '', district: '' }, WH), true);
-  assert.equal(returnIs({ location: 'OLD', line: 'فيصل', district: 'dst1' }, WH), false, 'another location id wins over the line');
-  assert.equal(returnIs({ location: null, line: 'فيصل', district: 'dst1' }, WH), true);
-  assert.equal(returnIs({ location: null, line: 'فيصل', district: 'dst2' }, WH), false);
+  assert.equal(returnIs({ location: 'AUTO', line: 'شارع فيصل', district: 'dst1' }, WH), true, 'an id Bosta pinned itself does not overrule the same street');
+  assert.equal(returnIs({ location: 'OLD', line: 'شارع تاني', district: 'dst1' }, WH), false);
+  assert.equal(returnIs({ location: null, line: 'شارع فيصل', district: 'dst1' }, WH), true);
+  assert.equal(returnIs({ location: null, line: 'شارع فيصل', district: 'dst2' }, WH), false);
   assert.equal(returnIs(null, WH), false);
-});
-test('returnStep: same → no write; edit then read back; refused / done / gone / ignored / bad key / no address', async () => {
-  const { returnStep } = await import('../../supabase/functions/_shared/bosta.js');
-  const WH = { id: 'WH1', firstLine: 'فيصل', cityEn: 'Giza', districtId: 'dst1' };
-  const run = async (before, putReply, after = before, word = 'Pickup requested') => {
-    const calls = []; let n = 0;
-    const get = async () => { n += 1; return { status: 200, body: { data: { state: { value: word }, returnAddress: { businessLocationId: n === 1 ? before : after } } } }; };
-    const put = async (d, body) => { calls.push(body); return putReply; };
-    return { r: await returnStep('d1', WH, get, put), calls };
-  };
-  let x = await run('WH1'); assert.deepEqual([x.r, x.calls.length], [{ result: 'same' }, 0]);
-  x = await run('OLD', { status: 200, body: { success: true } }, 'WH1'); assert.deepEqual([x.r, x.calls], [{ result: 'changed' }, [{ returnAddress: { firstLine: 'فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', businessLocationId: 'WH1' } }]]);
-  x = await run('OLD', { status: 200, body: { success: true } }, 'OLD'); assert.deepEqual(x.r, { result: 'refused', why: 'ignored' });
-  x = await run('OLD', { status: 400, body: { success: false, message: 'no' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'no' });
-  x = await run('OLD', null, 'OLD', 'Delivered'); assert.deepEqual([x.r, x.calls.length], [{ result: 'refused', why: 'done' }, 0]);
-  x = await run('OLD', { status: 401, body: {} }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'HTTP 401' }, 'the key just read it — the edit refused, not the key');
-  x = await run('OLD', { status: 403, body: { success: false, message: 'Not allowed' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'Not allowed' });
-  assert.deepEqual(await returnStep('d1', WH, async () => ({ status: 401, body: {} }), async () => { throw new Error('never'); }), { result: 'bad_key' }, 'the read refused = the key');
-  assert.deepEqual(await returnStep('d1', WH, async () => ({ status: 404, body: {} }), async () => { throw new Error('never'); }), { result: 'refused', why: 'gone' });
-  assert.deepEqual(await returnStep('d1', WH, async () => { throw new Error('net'); }, async () => ({})), { result: 'refused', why: 'unreachable' });
-  assert.deepEqual(await returnStep('d1', { id: 'WH1', firstLine: '' }, async () => { throw new Error('never'); }, async () => { throw new Error('never'); }), { result: 'refused', why: 'no_address' });
 });

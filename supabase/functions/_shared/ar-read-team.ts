@@ -200,7 +200,7 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     return ok(x, oRows(O));
   }
   if (key === 'orders.ship') {
-    const DONE = ['delivered', 'returned', 'lost', 'cancelled']; const STUCK = 3; const now = Date.parse(q.nowIso) || Date.now();
+    const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled']; const STUCK = 3; const now = Date.parse(q.nowIso) || Date.now();
     const cols = 'order_id, company, tracking, stage, carrier_state, stage_at, started_at, finished_at';
     const done = DONE.includes(mode);
     const T = done ? rows(await db.from('order_tracking').select(cols).eq('stage', mode).gte('stage_at', since(range ?? { from: addDay(q.today, -30) })).limit(MAX)).filter((t) => inP(t.stage_at))

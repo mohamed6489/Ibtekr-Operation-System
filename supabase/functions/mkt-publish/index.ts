@@ -41,7 +41,7 @@ import {
   STATS_DAYS, body, cairoParts, connectionOf, containerState, fbStatsOf, graphErrorCode, idOf, igStatsOf, linkOf, ourCode, path, planOf, platformRowsOf, scopesOf,
 } from '../_shared/mkt-publish.js';
 import { pin, postPath } from '../_shared/meta-pin.js';
-import { CACHE_HOURS, DAILY_HOUR, FREE_DAYS, GT_DAY_MAX, GT_MAX, YT_DAY_MAX, afterOf, answerText, bdRows, bdUrl, codeOf, competitorsOf, gtEmpty, gtRows, gtUrl, keywordsOf, mergeRows, parseFree, tagOf, ytIds, ytRows, ytSearchUrl, ytVideosUrl } from '../_shared/mkt-trends-free.js';
+import { CACHE_HOURS, DAILY_HOUR, FREE_DAYS, GT_DAY_MAX, GT_MAX, KW_MAX, YT_DAY_MAX, afterOf, answerText, bdRows, bdUrl, codeOf, competitorsOf, gtEmpty, gtRows, gtUrl, keywordsOf, mergeRows, parseFree, rotateKw, tagOf, ytIds, ytRows, ytSearchUrl, ytVideosUrl } from '../_shared/mkt-trends-free.js';
 import { sourcesOf } from '../_shared/agent-sources.js';
 import { ADS_CACHE_HOURS, ADS_DAY_MAX, ADS_SHOW_MAX, adRows, adsUrl, answerText as adsText, pageIdOf, parseAds, pickRivals, serpState, sinceDay } from '../_shared/mkt-rival-ads.js';
 import { SCAN_CACHE_DAYS, SCAN_DAY_MAX, SERP_IMAGE, accountLeft, accountUrl, answerText as scanText, imageBytes, imageIdOf, lensUrl, matchesOf, parseScan, photoOf, statsOf, storedMatches } from '../_shared/price-scan.js';
@@ -387,8 +387,10 @@ const listOf = (r: { data?: unknown }) => (Array.isArray(r.data) ? r.data as Jso
 async function readFree(deps: Deps, req: { q: string; days: number }, uid: string | null): Promise<FreeOut> {
   const env = await vaultEnv(deps.db, deps.env);
   const yt = String(env.YOUTUBE_API_KEY ?? '').trim(); const serp = String(env.SERPAPI_API_KEY ?? '').trim();
-  const set = await settingsOf(deps); const kws = keywordsOf(req.q, isObj(set.trends) ? set.trends.tags : null);
   const at = deps.now(); const nowMs = Date.parse(at); const sinceMs = nowMs - req.days * 86400_000; const since = new Date(sinceMs).toISOString(); const day = cairoParts(nowMs).day;
+  // a member's question: its words; the daily run: every tag in turn — KW_MAX on YouTube and GT_MAX on Google Trends a day (rotateKw)
+  const set = await settingsOf(deps); const allKws = keywordsOf(req.q, isObj(set.trends) ? set.trends.tags : null, req.q ? KW_MAX : 40);
+  const kws = req.q ? allKws : rotateKw(allKws, KW_MAX, day); const gtKws = req.q ? kws.slice(0, GT_MAX) : rotateKw(allKws, GT_MAX, day);
   const { data: cst } = await deps.db.from('sync_state').select('value').eq('key', 'trends_free').maybeSingle();
   const last: Record<string, string> = isObj(cst) && isObj(cst.value) && isObj(cst.value.last) ? { ...cst.value.last } : {};
   // the day's searches so far (Cairo's day) — the free plans' caps, whatever the members ask
@@ -420,7 +422,7 @@ async function readFree(deps: Deps, req: { q: string; days: number }, uid: strin
   else if (!kws.length) states.google = 'no_words';
   else {
     let code: string | null = null; let ok = 0;
-    for (const kw of kws.slice(0, GT_MAX)) {
+    for (const kw of gtKws) {
       const t = tagOf(kw);
       if (fresh('gt:' + kw, GT_HOURS)) { ok += 1; if (t) await fromTable(deps.db.from('mkt_trends').select(TREND_COLS).eq('platform', 'google').eq('tag', t).like('external_id', 'gt-' + cairoParts(Date.parse(last['gt:' + kw])).day + '-%')); continue; }
       if (use.gt >= GT_DAY_MAX) { code = 'quota'; break; }

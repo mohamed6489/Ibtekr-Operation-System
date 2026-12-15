@@ -115,6 +115,18 @@ test('ordersData: the settings\' delay rules (owner batch 2 decision 17 — the 
   assert.equal(ordersData(ORDERS, dataQuery({ kind: 'orders', limit: 2 }, { today: TODAY, period: dq }), TODAY).rows.length, 2);
 });
 
+// Safwat 15 Dec («مبتكرين ليهم رصيد»): every maker's net the accounts page's way, sorted by it, and who is owed
+test('vendorsData with the accounts: net = Dokan − unsettled withdraws + corrections − carry, sorted, owed, pending withdrawal', () => {
+  const dq = dataQuery({ kind: 'vendors' }, { today: TODAY });
+  const v = vendorsData([{ id: 1, name: 'A', status: 'active' }, { id: 2, name: 'B', status: 'active' }, { id: 3, name: 'C', status: 'inactive' }], dq, {
+    balances: [{ vendor_id: 1, balance: 1000 }, { vendor_id: 2, balance: 200 }],
+    moves: [{ vendor_id: 1, direction: 'withdraw', amount: 300 }, { vendor_id: 1, direction: 'deposit', amount: 50 }, { vendor_id: 1, direction: 'withdraw', amount: 999, settled_by: 4 }, { vendor_id: 2, direction: 'withdraw', amount: 500 }],
+    carries: { 1: 100 }, pending: { 2: 200 } });
+  assert.deepEqual(v.rows.map((r) => [r.name, r.net, r.dokanBalance, r.pendingWithdrawal]), [['A', 650, 1000, null], ['C', 0, null, null], ['B', -300, 200, 200]]);
+  assert.deepEqual(v.owed, { count: 1, total: 650 }); assert.equal(v.withPendingWithdrawal, 1);
+  assert.deepEqual(vendorsData([{ id: 1, name: 'A' }], dq, false).accounts, { forbidden: true });
+  assert.equal(vendorsData([{ id: 1, name: 'A' }], dq).owed, undefined);
+});
 test('vendorsData / customersData / ticketsData / tasksData: the filters, the counts, no phone or address, the open ones by default', () => {
   const v = vendorsData([{ id: 'a', name: 'Art Craft', status: 'active', category: 'ديكور', lead_days: 7, phone: '0100' }, { id: 'b', name: 'Beads', status: 'leave', category: null }], dataQuery({ kind: 'vendors' }, { today: TODAY }));
   assert.deepEqual(v, { total: 2, byStatus: { active: 1, leave: 1 }, rows: [{ id: 'a', name: 'Art Craft', status: 'active', category: 'ديكور', leadDays: 7, joined: null }, { id: 'b', name: 'Beads', status: 'leave', category: '', leadDays: null, joined: null }] });

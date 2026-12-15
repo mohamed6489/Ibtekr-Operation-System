@@ -118,7 +118,7 @@ export function orderVars(o, lines, ctx = {}) {
 // the shipment's stages in the customer's words (= «القوائم والحالات › مراحل الشحن» — DEF_SHOWN.ship in block 17)
 export const SHIP_WORD = { label: ['اتعملت البوليصة', 'the waybill is made'], waiting: ['مستني المندوب', 'waiting for the courier'], picked: ['اتستلمت منا', 'picked up from us'],
   transit: ['في الطريق', 'in transit'], out: ['خرجت للتوصيل', 'out for delivery'], delivered: ['اتسلّمت', 'delivered'], failed: ['محاولة توصيل اتأجلت', 'a delivery attempt was postponed'],
-  returning: ['راجعة لينا', 'on its way back to us'], returned: ['رجعتلنا', 'back with us'], lost: ['فيها مشكلة والفريق بيتابعها', 'has a problem — our team is on it'], cancelled: ['اتلغت', 'cancelled'] };
+  returning: ['راجعة لينا', 'on its way back to us'], returned: ['رجعتلنا', 'back with us'], lost: ['فيها مشكلة والفريق بيتابعها', 'has a problem — our team is on it'], damaged: ['فيها مشكلة والفريق بيتابعها', 'has a problem — our team is on it'], cancelled: ['اتلغت', 'cancelled'] };
 // the admin's own line for the customers (decision 23) — it may carry the wallet's number on purpose, so it passes as written (≤ 300)
 const noPhoneless = (s) => str(s).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 // a request's words as the page shows them (the tickets' domain — block 05: TYPES / STATUSES)

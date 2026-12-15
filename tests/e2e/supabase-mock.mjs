@@ -63,7 +63,7 @@ export const TOTP_SECRET = 'MOCKTOTPSECRETAAAAAAAAAA'; // the base32 key a mocke
 // GoTrue answers the QR as raw SVG markup (supabase-js prefixes `data:image/svg+xml;utf-8,`); the '#' must survive as an <img>
 export const QR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM2 2h2v2H2z" fill="#000"/></svg>';
 const ANON_KEY = 'mock-anon-key';
-const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']; // 0143 — the five real accounts
+const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']; // 0143 — the five real accounts
 
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const T0 = '2026-10-22T00:00:00Z';

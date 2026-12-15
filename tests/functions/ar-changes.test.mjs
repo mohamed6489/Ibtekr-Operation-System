@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUP_MAX, KINDS, LOG_KEEP_MS, LOG_MAX, diff, eventsOf, lineOf, linkOf, logWith, snapshotOf } from '../../supabase/functions/_shared/ar-changes.js';
+import { GROUP_MAX, KINDS, LOG_KEEP_MS, LOG_MAX, arLiveOf, diff, eventsOf, lineOf, linkOf, logWith, snapshotOf } from '../../supabase/functions/_shared/ar-changes.js';
 // Safwat 6 Dec — «الرد الآلي › تحديث» (docs/superpowers/plans/2026-12-06-autoreply-alerts.md): the engine's own look at the auto-reply's
 // replies and its master switch — what changed between two looks — and the short log the rules read. Never a reply's text.
 const I = (id, x = {}) => ({ id, aud: 'customers', kind: 'reply', name: 'رد ' + id, spec: { text: 'أهلًا بيك ' + id, keys: ['اهلا'] }, active: true, sort: 1, sub_id: null, ...x });
@@ -51,6 +51,20 @@ test('the lines and the links: the kind and the audience in words; the master sw
   assert.match(lineOf({ kind: 'live_on' }), /^الرد الآلي اشتغل/); assert.match(lineOf({ kind: 'live_off' }), /^الرد الآلي اتقفل/);
   assert.deepEqual([linkOf({ kind: 'item_add', a: 'team' }), linkOf({ kind: 'item_edit', a: 'makers' }), linkOf({ kind: 'item_on', a: null }), linkOf({ kind: 'live_on' })],
     ['autoreply-team', 'autoreply-makers', 'autoreply-customers', 'settings-autoreply']);
+});
+
+// Safwat 15 Dec (docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 4): the switches of the three — «on» for the alerts =
+// it answers somebody: everybody (`live`) or some (`liveFor`); `live` alone read «off» all through the makers' trial
+test('the switch the alerts read: on for anybody — `live`, or anyone `liveFor` names; one more turned on or off is no change of it', () => {
+  assert.equal(arLiveOf({ live: true, liveFor: [] }), true);
+  assert.equal(arLiveOf({ live: false, liveFor: ['makers'] }), true, 'the trial: the makers only');
+  assert.equal(arLiveOf({ live: false, liveFor: [], liveLast: ['makers', 'team'] }), false, 'what was on before is remembered, not on');
+  for (const off of [null, undefined, {}, { live: 'true' }, { liveFor: 'makers' }, { liveFor: ['x'] }, []]) assert.equal(arLiveOf(off), false, JSON.stringify(off));
+  const look = (s) => snapshotOf([I(1)], arLiveOf(s));
+  assert.deepEqual(kinds(diff(look({ liveFor: [] }), look({ liveFor: ['customers'] }))), ['live_on:live']);
+  assert.deepEqual(kinds(diff(look({ liveFor: ['makers'] }), look({ liveFor: ['customers', 'makers'] }))), [], 'another one on: still on');
+  assert.deepEqual(kinds(diff(look({ live: true }), look({ live: false, liveFor: ['makers', 'team'] }))), [], 'one off, the rest on: still on');
+  assert.deepEqual(kinds(diff(look({ liveFor: ['team'] }), look({ live: false, liveFor: [], liveLast: ['team'] }))), ['live_off:live']);
 });
 
 test('the log\'s states are the catalogue\'s «الرد الآلي › تحديث», byte for byte in both copies', async () => {

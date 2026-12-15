@@ -100,9 +100,17 @@ export async function linksOf(deps: Deps, numsIn?: Nums): Promise<Links> {
 
 // ---------------------------------------------------------------- the send (one path for every channel)
 type Sent = { status: 'sent' | 'queued' | 'failed'; code?: string; messageId: string | null };
+// a closed chat the system writes on opens again as «مستنية العميل» — before the row is written, so the bridge's outbox (it hands out
+// the open chats' rows only) finds it the moment the database pokes it (0225). The alerts' sends below always did; the auto-reply's
+// own road did not, and a line written hours after the person's message (a request's outcome — ar-approvals) on a chat closed
+// meanwhile stayed `queued` on a QR number for good (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 1)
+export async function reopen(deps: Deps, convId: string): Promise<void> {
+  await deps.db.from('cs_conversations').update({ status: 'مستنية العميل' }).eq('id', convId).eq('status', 'اتحلت');
+}
 // the message row first (kind auto; a hold keeps delivery null + meta.due_at), then the channel
 export async function sendAuto(deps: Deps, links: Links, t: Target, plan: { text: string; mode: string; params: string[]; template: Json | null; ruleId: string; dueAt?: string | null }, settings: Settings): Promise<Sent> {
   const now = deps.now();
+  if (!plan.dueAt) await reopen(deps, t.convId); // a held line opens nothing till its time comes
   const meta: Json = { auto: true, rule_id: plan.ruleId, tpl: plan.template?.name ?? null, mode: plan.mode, params: plan.params, ...(plan.dueAt ? { due_at: plan.dueAt } : {}) };
   const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text: plan.text, author: null, delivery: plan.dueAt ? null : 'queued', meta, created_at: now }).select('id').single();
   if (error || !isObj(m)) throw new Error('cs_messages: ' + (error?.code ?? 'insert'));
@@ -548,6 +556,7 @@ async function sendDue(deps: Deps, settings: Settings, links: Links, nowMs: numb
     if (!phone && c.vendor_id) { const { data: v } = await deps.db.from('vendors').select('phone').eq('id', c.vendor_id).maybeSingle(); phone = isObj(v) && v.phone ? digits(v.phone) : null; }
     const mode = sendMode({ channel, kind: kindOf(links.nums, channel), lastInAt: c.last_in_at ?? null, template, nowMs });
     if (!mode) { await deps.db.from('cs_auto_runs').update({ result: 'skipped', code: 'window' }).eq('id', r.id); await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: 'window' } }).eq('id', m.id); continue; }
+    await reopen(deps, String(c.id)); // closed since it was held: open again before the row is the bridge's to take
     await deps.db.from('cs_messages').update({ delivery: 'queued', meta: { ...meta, mode, due_at: null, queued_at: deps.now() } }).eq('id', m.id); // the bridge's 12-hour age counts from here
     const t: Target = { channel, convId: String(c.id), externalId: c.external_id ? String(c.external_id) : null, phone, customerId: c.customer_id ? String(c.customer_id) : null, lastInAt: c.last_in_at ?? null };
     const out = await deliver(deps, links, t, String(m.id), { text: String(m.text), mode, params: Array.isArray(meta.params) ? meta.params : [], template }, settings);

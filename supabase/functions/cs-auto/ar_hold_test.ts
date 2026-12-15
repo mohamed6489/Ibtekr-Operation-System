@@ -98,6 +98,21 @@ Deno.test('arSendDue: the conversation moved on since (a message in or out after
   assertEquals([m.delivery, m.meta.error, m.meta.due_at], ['failed', 'stale', null]);
 });
 
+// Safwat 15 Dec (docs/superpowers/plans/2026-12-15-autoreply-switch.md decision 2): the team closed the chat since the reply was held —
+// it moved on too; the held reply is not sent and the chat stays closed
+Deno.test('arSendDue: the chat closed by the team since — dropped as `stale`, the chat stays closed', async () => {
+  const s = setup({ chans: { wa2: { cap: 3 } }, runs: [sentToday(3)] });
+  await s.say();
+  assertEquals(s.db.row('cs_conversations', MCONV).status, 'مستنية ردنا'); // a held line opens nothing
+  await s.db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', MCONV);
+  s.setNow(NEXT);
+  assertEquals(await arSendDue(s.deps), { sent: 0, dropped: 1, later: 0 });
+  assertEquals([s.runs()[0].result, s.runs()[0].code], ['skipped', 'stale']);
+  const m = s.autos()[0];
+  assertEquals([m.delivery, m.meta.error], ['failed', 'stale']);
+  assertEquals(s.db.row('cs_conversations', MCONV).status, 'اتحلت');
+});
+
 Deno.test('arSendDue: the switch turned off meanwhile — dropped as `off`; still over the cap the next morning — one more day', async () => {
   const s = setup({ chans: { wa2: { cap: 3 } }, runs: [sentToday(3)] });
   await s.say();

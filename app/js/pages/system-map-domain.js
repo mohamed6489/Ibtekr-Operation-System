@@ -18,6 +18,11 @@
   const untilText = (iso, now) => { if (!iso) return ''; const d = new Date(iso); const h = Math.round((d - now) / 3600000);
     return h <= 1 ? 'لمدة أقل من ساعة' : h < 24 ? 'لمدة ' + h + ' ساعة' : 'لحد ' + d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }) + ' ' + d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }); };
   // a part's state from its key: paused › unlinked › err (its last test failed) › on
+  // the nightly backup (usage plan decision 16): late after a day and a half without a good one (dev-check.js BACKUP_STALE_H), and
+  // what the system's own request for it came to, in a few words (backup-start.js START_WORDS)
+  const BACKUP_LATE = 36 * 3600000;
+  const BACKUP_WORD = { no_repo: 'اسم مخزن النسخ مش مكتوب مع المفتاح', bad_key: 'GitHub رفض المفتاح', forbidden: 'المفتاح مالوش صلاحية يشغّلها', not_found: 'GitHub مالقاش مخزن النسخ بالمفتاح ده', refused: 'GitHub رفض طلب التشغيل', failed: 'GitHub ماردّش على طلب التشغيل' };
+  const agoText = (ms) => { const h = Math.max(1, Math.round(ms / 3600000)); return h < 48 ? 'من ' + (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? h + ' ساعات' : h + ' ساعة') : 'من ' + Math.round(h / 24) + ' يوم'; };
   const keyState = (raw, name, pauseKey) => (pausedTill(raw.paused, pauseKey || name, raw.now) ? 'paused' : !linked(raw.links, name) ? 'unlinked' : testBad(raw.links, name) ? 'err' : 'on');
   // a group's state from its parts: the one in use decides; else on if any part is on
   const groupState = (parts, cur) => { const c = cur ? parts.find((p) => p.key === cur) : null; if (c) return c.state;
@@ -146,9 +151,22 @@
     sys.push({ id: 'trends', glyph: 'tool', name: 'مصادر التريندات', now: trParts.filter((p) => p.state === 'on').map((p) => p.name.split(' ')[0]).join(' · ') || 'مش مربوطة',
       job: 'تريندات الديزاينر والميديا باير في الشات وكل يوم الصبح في الجرس، وإعلانات المنافسين للميديا باير، وأسعار المنافسين للتشغيل الذكي', imp: 1, state: groupState(trParts, null), pauseKeys: ['youtube', 'serpapi'], link: 'site',
       stops: 'تريندات يوتيوب وبحث جوجل وإعلانات المنافسين من مكتبة ميتا وأسعار المنافسين بجوجل لينس (بوستات المنافسين على إنستجرام بتفضل من ربط ميتا)', parts: trParts });
-    // ---- the code (watched from GitHub, not from here)
-    sys.push({ id: 'code', glyph: 'code', name: 'الكود والنشر', now: 'GitHub', job: 'كود السيستم واختباراته ونشره', imp: 2, state: linked(raw.links, 'github') ? 'on' : 'idle', locked: true,
-      note: 'ده مكان الكود نفسه — بيتتابع ويتظبط من GitHub مش من هنا.', parts: [P('GitHub', 'الكود', 'الريبو والـ PRs', '—', { state: 'idle' }), P('GitHub Actions', 'الاختبارات والنشر', 'الـ CI ونشر الموقع والدوال', '—', { state: 'idle' })] });
+    // ---- GitHub: the database's nightly backup — made there, and started by the system every night with the key of «الربط
+    // بالمنصات › GitHub» (usage plan decision 16, 15 Dec: GitHub's own schedule never started it) — and the code, watched from there.
+    // The state is real: the key (linked or not), then the backup's own beat and what the last request for it came to (raw.backup —
+    // { at: the last good backup, fail_at, start: { day, status } }; not read = the key alone says)
+    const ghKey = keyState(raw, 'github');
+    const bk = isObj(raw.backup) ? raw.backup : null; const bkAt = bk && bk.at ? Date.parse(bk.at) : NaN; const bkFail = bk && bk.fail_at ? Date.parse(bk.fail_at) : NaN;
+    const bkWord = bk && isObj(bk.start) ? String(bk.start.status || '') : '';
+    const bkErr = ghKey !== 'on' || !bk ? ''
+      : !Number.isFinite(bkAt) ? 'مفيش ولا نسخة احتياطية ناجحة لحد دلوقتي'
+      : now - bkAt > BACKUP_LATE ? 'آخر نسخة احتياطية ناجحة ' + agoText(now - bkAt) + (BACKUP_WORD[bkWord] ? ' — ' + BACKUP_WORD[bkWord] : '')
+      : Number.isFinite(bkFail) && bkFail > bkAt ? 'آخر محاولة للنسخة الاحتياطية فشلت (اللي قبلها سليمة)' : '';
+    const bkState = bkErr ? 'err' : ghKey;
+    sys.push({ id: 'code', glyph: 'code', name: 'النسخة الاحتياطية والكود', now: 'GitHub', job: 'نسخة احتياطية متشفّرة من قاعدة البيانات كل ليلة، وكود السيستم ونشره', imp: 2, state: bkState, locked: true, err: bkErr,
+      note: 'النسخة الاحتياطية بتتعمل على GitHub، والسيستم بيطلب تشغيلها كل ليلة بمفتاح كارت «GitHub» في «الإعدادات › الربط بالمنصات». الكود نفسه بيتتابع ويتظبط من GitHub مش من هنا.',
+      parts: [P('النسخة الاحتياطية', 'GitHub Actions', Number.isFinite(bkAt) ? 'آخر نسخة ناجحة ' + agoText(now - bkAt) + ' — السيستم بيطلب تشغيلها كل ليلة' : 'نسخة كل ليلة في مخزن خاص — السيستم بيطلب تشغيلها بالمفتاح المربوط', 'كتابة', Object.assign({ key: 'github', state: bkState }, bkErr ? { err: bkErr } : {})),
+        P('GitHub', 'الكود', 'الريبو والـ PRs', '—', { state: 'idle' }), P('GitHub Actions', 'الاختبارات والنشر', 'الـ CI ونشر الموقع والدوال', '—', { state: 'idle' })] });
     // ---- the other tools (the developer's checks)
     const sp = isObj(raw.speed) ? raw.speed : null;
     sys.push({ id: 'tools', glyph: 'tool', name: 'أدوات تانية', now: 'فحوصات المبرمج', job: 'فحوصات وقراية من برّه', imp: 1, state: 'on', locked: true,

@@ -8,6 +8,7 @@
 
 import { waitLabel } from './agent-actions.js';
 import { COMMANDS, COMMAND_KEYS, LIST_DATE, OTHER_PROVIDERS, PROVIDER_TIERS, TIER_MODEL, modelNews, otherNews, otherText, tierFor } from './ai-routing.js';
+import { START_WORDS, madeOn } from './backup-start.js';
 
 export const SESSION_MARK = 'للجلسة:'; // the line before the technical summary (the chat's copy button takes what follows it)
 export const DEV_PREFIX = 'dev:';
@@ -23,6 +24,24 @@ export const BACKUP_STALE_H = 36; // hours without a good backup before it is a 
 // where a backup run stopped (tools/backup/backup.sh `step`), in the owner's words; the last five are the code's to look at
 const BACKUP_STEP = { start: 'البداية', dump: 'سحب البيانات من قاعدة البيانات', extras: 'قراية الإضافات', check: 'مراجعة النسخة قصاد قاعدة البيانات', pack: 'تجميع الملف', encrypt: 'التشفير', verify: 'فتح الملف المتشفّر', upload: 'الرفع لمخزن النسخ', prune: 'مسح النسخ القديمة', beat: 'تسجيل النتيجة' };
 const BACKUP_CODE = ['check', 'pack', 'encrypt', 'verify', 'beat'];
+// what the system's own request for the night's backup came to (backup-start.js — notify asks GitHub to start it, with the key of
+// «الربط بالمنصات › GitHub»), in the owner's words: the likely cause, the fix and where. «none» = the system did not ask that night
+const GH_RUN = 'GitHub › مخزن النسخ الخاص › Actions › Backup';
+const GH_CARD = 'الإعدادات › الربط بالمنصات › GitHub';
+const LINK_FIX = 'اربط مفتاح GitHub من ' + GH_CARD + ' (الخطوات مكتوبة في الكارت) — السيستم هيشغّل النسخة بيه كل ليلة. ولحد ما يتربط: ' + GH_RUN + ' › «Run workflow».';
+const START_WHY = {
+  none: { cause: 'السيستم ماطلبش تشغيل النسخة الليلة دي، و GitHub مابيشغّلش ميعادها لوحده في المخزن الخاص.', fix: LINK_FIX, where: GH_CARD },
+  no_key: { cause: 'مفيش مفتاح GitHub مربوط في السيستم، فمايقدرش يطلب تشغيل النسخة — و GitHub مابيشغّلش ميعادها لوحده في المخزن الخاص.', fix: LINK_FIX, where: GH_CARD },
+  no_repo: { cause: 'مفتاح GitHub مربوط، بس اسم مخزن النسخ مش مكتوب معاه (أو مكتوب غلط).', fix: 'افتح كارت GitHub واكتب اسم المخزن بالشكل «الحساب/اسم-المخزن».', where: GH_CARD },
+  bad_key: { cause: 'GitHub رفض المفتاح — مدته انتهت أو اتلغى.', fix: 'اعمل مفتاح جديد من GitHub وحطه مكان القديم في كارت GitHub (الخطوات مكتوبة في الكارت).', where: GH_CARD },
+  forbidden: { cause: 'المفتاح المربوط مالوش صلاحية يشغّل النسخة.', fix: 'اعمل مفتاح جديد بصلاحية «Actions: Read and write» على مخزن النسخ وحطه في كارت GitHub.', where: GH_CARD },
+  not_found: { cause: 'GitHub مالقاش مخزن النسخ بالمفتاح ده — اسم المخزن غلط، أو المفتاح معمول على مخزن تاني.', fix: 'راجع اسم المخزن في كارت GitHub، وإن المفتاح معمول على مخزن النسخ نفسه.', where: GH_CARD },
+  refused: { cause: 'GitHub رفض طلب التشغيل نفسه — شكل الطلب مش زي ما ملف النسخة مستنيه، أو ملف النسخة موقوف على GitHub.', fix: 'نراجع طلب التشغيل قصاد ملف النسخة ونصلّحه، ونتأكد إن ملف النسخة شغّال (' + GH_RUN + ').', code: true },
+  failed: { cause: 'GitHub ماردّش على طلب التشغيل (كان واقع أو بطيء وقتها).', fix: 'السيستم بيطلبها تاني لوحده الليلة الجاية. لو مستعجل: ' + GH_RUN + ' › «Run workflow».', where: GH_RUN },
+  started: { cause: 'السيستم طلب التشغيل و GitHub قبل الطلب، بس النسخة ماكملتش.', fix: 'افتح آخر تشغيلة في Actions بتاعة مخزن النسخ وشوف وقفت ليه، وبعدها «Run workflow».', where: GH_RUN },
+};
+START_WHY.asking = START_WHY.failed; // the request went out and its answer was never kept
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const thousands = (n, down) => (Number(n) >= 10000 ? (down ? Math.floor : Math.round)(Number(n) / 1000) + ' ألف' : String(Math.round(Number(n) || 0))); // down: a ceiling is never rounded up
 const gigs = (n) => (Math.round((Number(n) || 0) * 10) / 10) + ' جيجا';
 
@@ -121,8 +140,10 @@ const AD_BAD = { DISABLED: 'الحساب متوقف من المنصة', UNSETTLE
  *   detail }] | null, cron: { jobs: [{ name, runs, failed, last_failed_at, msg }], http: { failed, codes, msg } } | null,
  *   checks: { pagespeed?: { data, checked_at }, wp_updates?: { data, checked_at } } | null, channels: [{ id, name, kind, status }] | null,
  *   ads: [{ platform, id, name, status, meta }] | null, models: ['claude-…'] (the ids Anthropic serves the linked key; [] = Claude is not
- *   linked) | null, backup: the backup's beat (sync_state «db_backup» — { at, kind, tag, bytes, fail_at, fail_step }; {} = it never ran) |
- *   null, usage: usageView()'s answer (_shared/usage-meter.js — the day's requests and where the billing cycle is heading) | null }
+ *   linked) | null, backup: the backup's beat (sync_state «db_backup» — { at, ok, kind, tag, bytes, fail_at, fail_step }; {} = it never ran) |
+ *   null, start: what the system's own request for the night's backup came to (sync_state «backup_start» — { day, tries, last_at,
+ *   status }; {} = it never asked) | null, day: Cairo's date of this check ('YYYY-MM-DD' — the night that just ended is this day's),
+ *   usage: usageView()'s answer (_shared/usage-meter.js — the day's requests and where the billing cycle is heading) | null }
  *   — a source that could not be read is null.
  * → { notes: [{ agent, kind, ref, link, title, body }], keep: ['dev:crash:', …] (the prefixes of the sources not read — their notes stay) }
  */
@@ -305,32 +326,47 @@ export function devNotes(input) {
             'served text models: ' + otherText(p, o.served).slice(0, 30).join(', ')] }, 30));
     }
   }
-  // 9) the database's backup (Safwat 14 Dec — the Free plan keeps none; docs/superpowers/plans/2026-12-14-usage-architecture.md decision 6):
-  // tools/backup/backup.sh writes a beat after each run. No good backup at all, the last good one older than BACKUP_STALE_H, or a run
-  // that failed since = a note; a fresh good one = none. The beat holds times, a size and the step's name — never an error's text
+  // 9) the database's backup (Safwat 14 Dec — docs/superpowers/plans/2026-12-14-usage-architecture.md decision 6): tools/backup/backup.sh
+  // writes a beat after each run. No good backup at all, the last good one older than BACKUP_STALE_H, or a run that failed since = a
+  // note; a fresh good one = none. The beat holds times, a size and the step's name — never an error's text. Decision 16 (15 Dec):
+  // the system asks GitHub for the night's backup itself, and what that came to (x.start — sync_state «backup_start», a word) is the
+  // cause the owner is told; a night that ended without its backup is said that same morning, while the last one is still fresh
   if (isObj(x.backup)) {
     const b = x.backup; const at = ms(b.at); const failAt = ms(b.fail_at); const step = key(b.fail_step); const stepAr = BACKUP_STEP[step] || '';
-    const failed = failAt != null && (at == null || failAt > at); const code = failed && BACKUP_CODE.includes(step);
-    const where = 'GitHub › ريبو النسخ الخاص › Actions › Backup';
-    const why = failed
+    const failed = failAt != null && (at == null || failAt > at);
+    const today = DAY.test(String(x.day || '')) ? String(x.day) : '';
+    const st = isObj(x.start) ? x.start : null; // null = the start's state was not read: its words are not used
+    const word = !st || !today ? '' : st.day !== today ? 'none' : START_WORDS.includes(st.status) ? String(st.status) : 'failed';
+    const S = !failed && word ? START_WHY[word] : null; // a run that started and stopped says more than the request that started it
+    const code = S ? !!S.code : failed && BACKUP_CODE.includes(step);
+    const where = S ? S.where || '' : GH_RUN;
+    const why = S ? S.cause : failed
       ? 'آخر تشغيلة وقفت عند «' + (stepAr || 'خطوة مش معروفة') + '»' + (step === 'dump' ? ' — غالبًا باسورد قاعدة البيانات اتغيّر، أو Supabase ماردّش وقتها.' : step === 'upload' ? ' — GitHub رفض الرفع أو ماردّش وقتها.' : step === 'start' ? ' — سر من السرّين ناقص أو كلمة السر أقصر من 16 حرف.' : '.')
-      : 'النسخ اليومي مااشتغلش — السرّين (SUPABASE_DB_URL و BACKUP_PASSPHRASE) مش محطوطين في ريبو النسخ، أو الـ workflow واقف.';
-    const fix = code ? 'نشوف الخطوة دي في سكريبت النسخ ونصلّحها.'
-      : at == null && !failed ? 'حط السرّين في ريبو النسخ الخاص (Settings › Secrets and variables › Actions)، وبعدها Actions › Backup › «Run workflow» — وأول نسخة هتتعمل.'
-      : 'افتح آخر تشغيلة في Actions بتاعة ريبو النسخ وشوف وقفت ليه؛ لو باسورد قاعدة البيانات اتغيّر حدّث السر SUPABASE_DB_URL، وبعدها «Run workflow».';
+      : 'النسخ اليومي مااشتغلش — السرّين (SUPABASE_DB_URL و BACKUP_PASSPHRASE) مش محطوطين في مخزن النسخ، أو الـ workflow واقف.';
+    // no good backup ever: whatever the request came to, the workflow's two secrets may be what is missing (without them a run cannot even say where it stopped)
+    const first = at == null ? ' ولو دي أول نسخة: السرّين SUPABASE_DB_URL و BACKUP_PASSPHRASE لازم يكونوا محطوطين في مخزن النسخ (Settings › Secrets and variables › Actions).' : '';
+    const fix = S ? S.fix + first : code ? 'نشوف الخطوة دي في سكريبت النسخ ونصلّحها.'
+      : at == null && !failed ? 'حط السرّين في مخزن النسخ الخاص (Settings › Secrets and variables › Actions)، وبعدها Actions › Backup › «Run workflow» — وأول نسخة هتتعمل.'
+      : 'افتح آخر تشغيلة في Actions بتاعة مخزن النسخ وشوف وقفت ليه؛ لو باسورد قاعدة البيانات اتغيّر حدّث السر SUPABASE_DB_URL، وبعدها «Run workflow».';
     const tech = ['sync_state db_backup · last good ' + (at == null ? 'never' : iso(b.at)) + (b.tag ? ' (' + line(b.tag, 40) + ')' : '') + (b.script ? ' · script ' + key(b.script).slice(0, 12) : '') + (failed ? ' · last failure ' + iso(b.fail_at) + ' at step ' + (step || '?') : ''),
+      st ? 'sync_state backup_start · ' + (st.day ? 'day ' + key(st.day).slice(0, 10) + ' · tries ' + (Number(st.tries) || 0) + ' · ' + key(st.status).slice(0, 12) + (Number.isInteger(st.http) ? ' (http ' + st.http + ')' : '') : 'the system never asked') + ' — notify asks GitHub for the night\'s backup (_shared/backup-start.js)' : '',
       'script: tools/backup/backup.sh (the private backups repository runs its own copy — tools/backup/sync.sh) · restore: tools/backup/README.md'];
     if (at == null) {
       out.push(note('problem', 'backup:none', 'مفيش نسخة احتياطية لقاعدة البيانات',
-        { what: 'السيستم ماعندوش ولا نسخة احتياطية ناجحة لبياناته — والباقة المجانية في Supabase مابتاخدش نسخ. لو بيانات اتمسحت بالغلط مفيش رجوع.',
+        { what: 'مفيش ولا نسخة احتياطية ناجحة لبيانات السيستم برّه Supabase — لو المشروع أو الحساب هناك حصله حاجة مفيش نسخة تانية. (باقة Pro في Supabase بتاخد نسخة يومية عندها لـ 7 أيام؛ المجانية مابتاخدش.)',
           when: failed ? 'آخر محاولة فشلت ' + ago(b.fail_at, now) : '', cause: why, fix, code, where, tech }, 45));
     } else if (now - at > BACKUP_STALE_H * 3600000) {
       out.push(note('problem', 'backup:stale', 'آخر نسخة احتياطية ' + ago(b.at, now),
-        { what: 'النسخة الاحتياطية اليومية مااتعملتش — آخر نسخة ناجحة ' + ago(b.at, now) + '. أي حاجة اتسجلت بعدها مالهاش نسخة.',
+        { what: 'النسخة الاحتياطية اليومية مااتعملتش — آخر نسخة ناجحة ' + ago(b.at, now) + '. أي حاجة اتسجلت بعدها مالهاش نسخة برّه Supabase.',
           when: failed ? 'آخر محاولة فشلت ' + ago(b.fail_at, now) : '', cause: why, fix, code, where, tech }, 45));
     } else if (failed) {
       out.push(note('alert', 'backup:failed', 'آخر محاولة للنسخة الاحتياطية فشلت',
         { what: 'آخر تشغيلة للنسخة الاحتياطية فشلت — النسخة اللي قبلها (' + ago(b.at, now) + ') سليمة.', when: 'فشلت ' + ago(b.fail_at, now), cause: why, fix, code, where, tech }, 20));
+    } else if (S && !madeOn(b, today)) {
+      const asked = word !== 'none' && ms(st.last_at) != null;
+      out.push(note('alert', 'backup:start', 'نسخة الليلة الاحتياطية ماتعملتش',
+        { what: 'النسخة الاحتياطية بتاعة الليلة دي ماتعملتش — آخر نسخة ناجحة ' + ago(b.at, now) + '.',
+          when: asked ? 'آخر طلب تشغيل ' + ago(st.last_at, now) + (Number(st.tries) > 1 ? ' (السيستم طلبها ' + times(Number(st.tries)) + ' الليلة)' : '') : '', cause: why, fix, code, where, tech }, 18));
     }
   } else keep.push(DEV_PREFIX + 'backup:');
   // 10) the plan's limits (decisions 7–10): the day's requests — the server's own and the team's pages' — and where the billing cycle is

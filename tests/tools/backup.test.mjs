@@ -132,13 +132,15 @@ test('the workflow the private repository runs: its own copy of the script only,
     assert.deepEqual([...new Set(days)], [date], 'one Cairo day, so one tag, for all the slots of a night (' + date + ')');
   }
   for (const [h, m] of slots) { assert.ok(h < 7, 'before the daily check reads the beat'); assert.ok(m >= 10 && m <= 55, 'off the hour, when GitHub is busiest'); }
-  assert.match(wf, /^ {10}BACKUP_SKIP_DONE: \$\{\{ github\.event_name == 'schedule' && '1' \|\| '' \}\}/m, 'a slot skips a backup already made; a run by hand never does');
+  // decision 16: the system's own nightly request (the `auto` input) skips like a slot; «Run workflow» by hand (auto off) never does
+  assert.match(wf, /^ {10}BACKUP_SKIP_DONE: \$\{\{ \(github\.event_name == 'schedule' \|\| inputs\.auto == true \|\| inputs\.auto == 'true'\) && '1' \|\| '' \}\}$/m);
+  assert.match(wf, /^ {6}auto:\n {8}description: '[^\n]+'\n {8}type: boolean\n {8}default: false$/m, 'off unless the system asks');
   assert.match(wf, /^permissions:\n {2}contents: write/m); assert.ok(!/^ {2}(actions|id-token|packages|pull-requests): write/m.test(wf), 'nothing but the releases');
   assert.match(wf, /^concurrency:\n {2}group: backup\n {2}cancel-in-progress: false/m);
   // no code from another repository runs with the secrets: the checkout is this repository's own, and nobody may name a ref
   assert.ok(!/^\s+repository:/m.test(wf), 'no other repository is checked out');
   assert.ok(!/^\s+ref:/m.test(wf) && !/inputs\.ref/.test(wf), 'no ref to choose');
-  assert.deepEqual((wf.match(/^ {6}kind:$|^ {6}[a-z_]+:$/gm) || []).map((l) => l.trim()), ['kind:'], 'the only input is the kind — a fixed list');
+  assert.deepEqual((wf.match(/^ {6}kind:$|^ {6}[a-z_]+:$/gm) || []).map((l) => l.trim()), ['kind:', 'auto:'], 'two inputs: the kind — a fixed list — and the system\'s own mark, a boolean');
   assert.match(wf, /type: choice\n {8}options: \['', daily, weekly, monthly\]/);
   // every action at a commit, never a tag that can move
   const uses = [...wf.matchAll(/^\s+uses: (\S+)/gm)].map((m) => m[1]);

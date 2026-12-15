@@ -11,9 +11,12 @@
 name: Backup
 
 on:
-  # GitHub starts a scheduled run when it has room: minutes or hours late, and now and then not at all (the first night, 15 Dec
-  # 2026, none started). So three slots in Cairo's quiet hours, all on the same Cairo day — the first that runs makes the backup,
-  # and a later one that finds it made does nothing (BACKUP_SKIP_DONE below).
+  # Who starts it: the operation system itself. GitHub's scheduler started none of the slots below in this repository (15 Dec 2026:
+  # six slots in a night — these three and a no-secrets probe's three — while every run asked for through the API started at once), so every
+  # night, in Cairo's quiet hours, the system asks for a run through the API (`auto` below) with the key its admin saved, and asks
+  # again when no backup came of it. The slots stay as a second door, should GitHub start them one day: three in Cairo's quiet
+  # hours, all on the same Cairo day. Whoever comes first makes the backup; a later one that finds it made does nothing
+  # (BACKUP_SKIP_DONE below).
   schedule:
     - cron: '17 0 * * *' # 02:17 in Cairo (03:17 in summer time)
     - cron: '53 2 * * *' # 04:53
@@ -25,6 +28,10 @@ on:
         type: choice
         options: ['', daily, weekly, monthly]
         default: ''
+      auto:
+        description: 'Leave off when you run this by hand. On = the system''s own nightly request: do nothing when today''s backup is already made'
+        type: boolean
+        default: false
 
 permissions:
   contents: write # the releases
@@ -55,6 +62,8 @@ jobs:
           BACKUP_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           BACKUP_KIND: ${{ inputs.kind }}
-          BACKUP_SKIP_DONE: ${{ github.event_name == 'schedule' && '1' || '' }} # a slot skips a backup already made; «Run workflow» never does
+          # a slot, or the system's own request, skips a backup already made; «Run workflow» by hand never does (auto arrives as a
+          # boolean from the form and may arrive as the text 'true' from the API — both mean on)
+          BACKUP_SKIP_DONE: ${{ (github.event_name == 'schedule' || inputs.auto == true || inputs.auto == 'true') && '1' || '' }}
           DO_NOT_TRACK: '1'
         run: bash tools/backup/backup.sh

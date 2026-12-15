@@ -386,8 +386,9 @@ test('T7 — decision 11: «إيقاف مؤقت» for a day writes integrations.
   await expect.poll(() => Object.keys(mock.settings.find((x) => x.section === 'integrations').data.paused || {})).toEqual([]);
   await expect(card).not.toContainText('موقوف مؤقتًا');
   // decision 12: Meta / WhatsApp link from here (not from «خدمة العملاء › القنوات»)
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل السوشيال ميديا' }).click();
   await expect(page.locator('#pg-settings [data-integ-connect="messenger"]')).toBeVisible();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click(); // Safwat 15 Dec: WhatsApp in its own tab
   await expect(page.locator('#pg-settings [data-integ-connect="wa"]')).toBeVisible();
 });
 

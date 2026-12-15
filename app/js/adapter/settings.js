@@ -807,9 +807,11 @@
     try {
       // the makers' WhatsApp (WhatsApp 2 by QR or on Meta, or another makers' number on Meta — 0214): is one linked — the form tells the
       // admin when the makers' WhatsApp waits on it (0213); `wa2` keeps its name: 'connected' when any makers' number is linked
-      const [sc, rlC, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl').order('sort', { ascending: true }).limit(1000),
+      const [sc, rlL, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').order('sort', { ascending: true }).limit(1000),
         can().admin ? cl.from('cs_channels').select('id, audience, status').limit(100) : Promise.resolve(null)]); // the form is the admin's
+      // before 0263 («أوردر جديد»'s value limit and its second message — Safwat 15 Dec) the rule with one message
+      const rlC = rlL.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl').order('sort', { ascending: true }).limit(1000) : rlL;
       // before 0217 («العملاء» — the order's own customer, Safwat 3 Dec) the rule without his message
       const rlK = rlC.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl').order('sort', { ascending: true }).limit(1000) : rlC;
       // before 0213 («المبتكرين» في المستلم — Safwat 3 Dec) the rule without the alert's own maker
@@ -830,7 +832,7 @@
       const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
       // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
       const stands = (r) => !NC || !NC.standing || NC.standing(r);
-      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '', customer_tpl: typeof r.customer_tpl === 'string' ? r.customer_tpl : '' })));
+      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '', customer_tpl: typeof r.customer_tpl === 'string' ? r.customer_tpl : '', customer_min: r.customer_min == null ? null : Number(r.customer_min), customer_tpl_low: typeof r.customer_tpl_low === 'string' ? r.customer_tpl_low : '' })));
       // a number with no kind is the customers' (as the server reads it — _shared/wa-numbers.js audienceOf), WhatsApp 2 the makers'
       const waOfKind = (aud) => (!w2 || w2.error || !Array.isArray(w2.data) ? null : w2.data.filter((x) => /^wa[1-9][0-9]?$/.test(String(x.id)) && (x.audience === aud || (!x.audience && (aud === 'vendors' ? x.id === 'wa2' : aud === 'customers' && x.id !== 'wa2')))));
       const kindState = (L) => (!L || !L.length ? (L ? 'disconnected' : null) : L.some((x) => x.status === 'connected') ? 'connected' : String(L[0].status || '')); // null = not read (no cs.view)
@@ -869,6 +871,10 @@
       // the order's own customer's message (0217 — a rule of «العملاء»; '' = the default one, any other rule none); a rule read before
       // 0217 (no `customer_tpl` on it) leaves the row as it is
       ...(rule.customer_tpl !== undefined ? { customer_tpl: C && C.customerRule && C.customerRule(rule) ? String(rule.customer_tpl || '').trim() : '' } : {}),
+      // 0263 (Safwat 15 Dec): «أوردر جديد»'s value limit and its message under it — only on that state (any other: none)
+      ...(rule.customer_min !== undefined || rule.customer_tpl_low !== undefined ? (C && C.customerSplit && C.customerSplit(rule)
+        ? { customer_min: rule.customer_min == null || rule.customer_min === '' ? null : Number(rule.customer_min), customer_tpl_low: String(rule.customer_tpl_low || '').trim() }
+        : { customer_min: null, customer_tpl_low: '' }) : {}),
       // the alert's own icon in the bell (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه»): a kit icon's name, null = the usual one; a rule read
       // before 0179 (no `icon` on it) leaves the saved one as it is
       ...(rule.icon !== undefined ? { icon: ICON_RE.test(String(rule.icon || '')) ? rule.icon : null } : {}),

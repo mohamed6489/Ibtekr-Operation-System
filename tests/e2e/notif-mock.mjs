@@ -65,7 +65,7 @@ export function notifRoute(c) {
     if (p.maker_tpl === '') p.maker_tpl = null;
     if (p.customer_tpl != null && (String(p.customer_tpl).length > 600 || /[<>]/.test(String(p.customer_tpl)))) return refuse(400, '22023', 'invalid: rule');
     if (p.customer_tpl === '') p.customer_tpl = null;
-    // 0262 («أوردر جديد»): the value limit 1 … 10,000,000 and the message under it ≤ 600 with no < > ('' = none)
+    // 0263 («أوردر جديد»): the value limit 1 … 10,000,000 and the message under it ≤ 600 with no < > ('' = none)
     if (p.customer_min != null && p.customer_min !== '' && !(Number(p.customer_min) >= 1 && Number(p.customer_min) <= 10000000)) return refuse(400, '22023', 'invalid: rule');
     if (p.customer_min === '') p.customer_min = null;
     if (p.customer_tpl_low != null && (String(p.customer_tpl_low).length > 600 || /[<>]/.test(String(p.customer_tpl_low)))) return refuse(400, '22023', 'invalid: rule');

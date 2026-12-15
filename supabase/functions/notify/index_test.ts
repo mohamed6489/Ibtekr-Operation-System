@@ -1559,7 +1559,7 @@ Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since t
   }
 });
 
-Deno.test('Safwat 15 Dec (0262): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {
+Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {
   const R = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_min: 2000, customer_tpl: 'أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}', customer_tpl_low: 'أهلًا {العميل} — أوردرك {رقم_الأوردر}' };
   const lines = (seed: any, totals: number[]) => { const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
     seed.order_items = seed.order_items.filter((x: any) => String(x.order_id) !== String(o.id)).concat(totals.map((t, i) => ({ id: 9000 + i, order_id: o.id, name: 'منتج ' + i, qty: 1, total: t, status: i === 2 ? 'ملغي' : 'مؤكد', removed: false }))); };

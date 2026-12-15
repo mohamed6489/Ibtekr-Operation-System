@@ -1,9 +1,9 @@
--- Tests for 0262 (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-order-new-split.md): «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
+-- Tests for 0263 (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-order-new-split.md): «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
 -- and its customer's message splits by a value limit:
 --   * a rule saved on customers.order_new.new moves to customers.order_status.new (notif_rules_move), its alerts' kind with it;
 --   * notif_rules.customer_min (≥ 1, ≤ 10,000,000) and customer_tpl_low (≤ 600, no < >) default to null;
 --   * notif_rule_save takes both (an update without the keys keeps them, '' = none).
--- Depends on 0001 … 0262. One transaction, rolled back; NOTICE 'rls_order_new_split: ok' only if every case passed. Live-safe: a made-up
+-- Depends on 0001 … 0263. One transaction, rolled back; NOTICE 'rls_order_new_split: ok' only if every case passed. Live-safe: a made-up
 -- admin, section and rule.
 
 begin;
@@ -15,8 +15,8 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
 do $$
 declare m uuid; s uuid; r uuid; v text[];
 begin
-  insert into public.notif_sections (name) values ('قسم 0262') returning id into m;
-  insert into public.notif_sections (name, parent_id) values ('فرعي 0262', m) returning id into s;
+  insert into public.notif_sections (name) values ('قسم 0263') returning id into m;
+  insert into public.notif_sections (name, parent_id) values ('فرعي 0263', m) returning id into s;
   perform set_config('t262.sec', s::text, true);
   insert into public.notif_rules (section_id, name, element, type, state, at, repeat, show, hours, roles, channels, instant)
     values (s, 'تأكيد أوردر جديد', 'customers', 'order_new', 'new', '09:00', '24h', 'until_state', 0, '{}', '{whatsapp}', true) returning id into r;

@@ -35,7 +35,7 @@ export type Ent = { id: string; name?: string; ref?: string; state?: string; lin
   nums?: string[]; sm?: string;
   // the system's variables' values (2026-12-05-alert-vars.md) — and a customer's message's (0217)
   x?: Record<string, string>;
-  // «أوردر جديد» (0262): the order's products' value, no shipping — which of the customer's two messages
+  // «أوردر جديد» (0263): the order's products' value, no shipping — which of the customer's two messages
   val?: number;
   // what the element's variables are read by (phase 6 — withExtras): a request's id, a product's id or SKU; a maker / a member by `group`
   xk?: { t?: string; p?: string; sku?: string } };
@@ -438,10 +438,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       for (const x of lines) { if (!O.has(String(x.order_id))) continue; const k = String(x.order_id) + ':' + String(x.sub_order_id ?? 'v' + String(x.vendor_id ?? '')); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
       return [...by.entries()].map(([k, L]) => ent(O.get(k.split(':')[0]) as Json, 'cus:s:' + k + ':' + st, L));
     }
-    // «أوردر جديد» of «حالة الأوردر الرئيسي» (Safwat 15 Dec, 0262) goes on to the new orders right under
+    // «أوردر جديد» of «حالة الأوردر الرئيسي» (Safwat 15 Dec, 0263) goes on to the new orders right under
     // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — an order that came in since
     // the last run (our row's own insert time), from LIVE_FROM, not deleted, not cancelled / failed / refunded by now: one entity per order
-    // Safwat 15 Dec (0262): it is the first state of «حالة الأوردر الرئيسي» (customers.order_status.new — the case above falls through);
+    // Safwat 15 Dec (0263): it is the first state of «حالة الأوردر الرئيسي» (customers.order_status.new — the case above falls through);
     // its message splits by the value of the order's products, no shipping (`val` — each line's own value, a special request's price first)
     // falls through
     case 'customers.order_new': {
@@ -1167,8 +1167,8 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[] } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').limit(500); // 0262: «أوردر جديد»'s value limit and second message
-  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0262; 0217: the customer's message
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').limit(500); // 0263: «أوردر جديد»'s value limit and second message
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0263; 0217: the customer's message
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // before 0212 (everyone in the roles); 0194: «لحظي»

@@ -51,5 +51,5 @@
 
 ## النشر
 
-`tools/deploy.md` §2.7.295: الدوال اللي جواها `cs-auto-run.ts` / `ar-run.ts` (`cs-auto` · `cs-wa` · `cs-whatsapp` · `cs-channel`) و
+`tools/deploy.md` §2.7.299: الدوال اللي جواها `cs-auto-run.ts` / `ar-run.ts` (`cs-auto` · `cs-wa` · `cs-whatsapp` · `cs-channel`) و
 `notify`، ثم الدمج (الصفحة). مفيش migration.

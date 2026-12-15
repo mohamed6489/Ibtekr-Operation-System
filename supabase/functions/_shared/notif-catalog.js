@@ -53,6 +53,8 @@
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     // Safwat 5 Dec («الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218): a return waiting for its inspection is «تحديث»'s
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
+    // Safwat 15 Dec (0263): «أوردر جديد» is a state of «حالة الأوردر الرئيسي» — not a type of its own
+    if (e === 'customers' && t === 'order_new') return ['customers', 'order_status', 'new'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -172,9 +174,12 @@
     // الفرعية › حالة الأوردر الفرعي»; the report's «العملاء» stays the customers' own data types (IBCustomerFilters.TYPES — `report`)
     // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — his message the moment his order
     // comes in (the engine reads the orders inserted since the last run; not a status move)
+    // Safwat 15 Dec («عايز نوع التنبيه تشيل اورد جديد منه و يبقي نوع التنبيه اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او
+    // تساوي 2000 رسالة و اقل من 2000 رسالة تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي» (`first` — before the system's
+    // own statuses), and on it alone the customer's message splits by the order's products' value (no shipping): `customer_min` and its
+    // second message `customer_tpl_low` (customerSplit). The type «أوردر جديد» moved there (moved = notif_rule_moved, 0263)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
-      { id: 'order_new', label: 'أوردر جديد', kind: 'event', alert: true, customer: true, states: [S('new', 'أوردر جديد')] },
-      { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
+      { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, first: [S('new', 'أوردر جديد')], states: [S('new', 'أوردر جديد'), S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
       { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
       { id: 'list', report: true, label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
       { id: 'chans', report: true, label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
@@ -307,7 +312,7 @@
     const t = typeOf(eid, tid); if (!t) return [];
     const dyn = t.dyn && lists && Array.isArray(lists[t.dyn]) && lists[t.dyn].length ? lists[t.dyn] : null;
     const k = { kind: t.kind || 'state' };
-    if (dyn) return (t.any ? [S('any', t.any, k)] : []).concat(dyn.map((n) => (Array.isArray(n) ? S(String(n[0]), String(n[1] == null ? n[0] : n[1]), k) : S(String(n), String(n), k))));
+    if (dyn) return (t.any ? [S('any', t.any, k)] : []).concat((t.first || []).map((s) => Object.assign({}, k, s)), dyn.map((n) => (Array.isArray(n) ? S(String(n[0]), String(n[1] == null ? n[0] : n[1]), k) : S(String(n), String(n), k))));
     return t.states.map((s) => Object.assign({ kind: t.kind || 'state' }, s));
   }
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;
@@ -369,6 +374,12 @@
       if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
       const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
       if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
+      if (customerSplit(r)) {
+        if (r.customer_min == null || r.customer_min === '') return 'اكتب حد القيمة (ج.م)';
+        const n = Number(r.customer_min); if (!Number.isFinite(n) || n < 1 || n > CUSTOMER_MIN_MAX) return 'حد القيمة رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
+        const cl = String(r.customer_tpl_low == null ? '' : r.customer_tpl_low); if (cl.length > CUSTOMER_MSG_MAX || /[<>]/.test(cl)) return 'رسالة العميل (أقل من الحد) لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+        if (customerForeign(cl)) return 'رسالة العميل (أقل من الحد) بمتغيراته هو بس — {' + customerForeign(cl) + '} مش منهم';
+      }
     }
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
     const mk = r.makers === true;
@@ -598,11 +609,17 @@
   const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
   const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ'];
   const CUSTOMER_MSG = Object.freeze({
-    order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر',
+    order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر', // «حالة الأوردر الرئيسي › أوردر جديد»
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
   const CUSTOMER_MSG_MAX = 600;
+  // «أوردر جديد» (Safwat 15 Dec): its message splits by the value of the order's products (no shipping) — `customer_min` (ج.م) and over
+  // = the message, under = `customer_tpl_low` (empty = the message itself); no limit saved = one message
+  const CUSTOMER_MIN_DEF = 2000; const CUSTOMER_MIN_MAX = 10000000;
+  const customerSplit = (r) => customerRule(r) && r.type === 'order_status' && r.state === 'new';
+  const customerLow = (rule, ent) => { if (!customerSplit(rule) || rule.customer_min == null || rule.customer_min === '') return false;
+    const min = Number(rule.customer_min); const v = Number(ent && ent.val); return Number.isFinite(min) && Number.isFinite(v) && v < min; };
   // his first name as he typed it at checkout — a name only: letters (any script, with their marks; a ' or - inside), up to 40; a word with
   // digits, dots, colons, slashes … (a link, a number) = none and its line goes — the message leaves from our own number to the order's phone
   const firstName = (s) => { const w = String(s == null ? '' : s).trim().split(/\s+/)[0] || ''; return w.length <= 40 && /^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(w) ? w : ''; };
@@ -612,12 +629,13 @@
     const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
     const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
     for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
-    const tpl = rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[rule && rule.type] || CUSTOMER_MSG.order_status);
+    const low = customerLow(rule, ent) && typeof rule.customer_tpl_low === 'string' && rule.customer_tpl_low.trim() ? rule.customer_tpl_low : '';
+    const tpl = low || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
     const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
     return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
   }
   /** The form's sample of the customer's message (منى, her order and its products). */
-  const customerSample = (rule, stateLabel) => customerText(rule, { ref: '183870', state: String(stateLabel || 'جاهز للشحن'), group: { g: 'customer', id: 'sample', name: 'منى أحمد' },
+  const customerSample = (rule, stateLabel, val) => customerText(rule, { ref: '183870', val: val == null ? 1250 : val, state: String(stateLabel || 'جاهز للشحن'), group: { g: 'customer', id: 'sample', name: 'منى أحمد' },
     x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'التاريخ': '05/12/2026' } }).body;
   /** A customer's message that names a variable not his ({المبتكر} …) — the first such name, else null. */
   const customerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!CUSTOMER_MSG_VARS.includes(m[1])) return m[1]; return null; };
@@ -720,7 +738,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

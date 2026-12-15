@@ -30,23 +30,31 @@ const SEED = () => ({
   acc_expenses: [{ id: '00000000-0000-4000-8000-0000000000e1', on_date: '2026-10-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: 'Canva', sub_ends: '2026-11-05' }],
   settings: [{ section: 'notif', data: { channels: { email: true, whatsapp: true }, quiet: { days: 'الجمعة', hours: 'من 11:00 م إلى 9:00 ص', waMax: 'رسالتان في اليوم' }, whatsappTemplate: 'ibtekr_alert', accAlerts: { payDay: 25, lead: 3 } } }],
 });
-function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, (a: any) => unknown>; maxRows?: number } = {}) {
-  const graph: any[] = []; const mails: any[] = [];
-  const db = fakeDb(opts.seed ?? SEED(), { rpc: {
+const hoursBefore = (iso: string, h: number) => new Date(Date.parse(iso) - h * 3600000).toISOString();
+const cairoDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+const USAGE_QUIET = (now: string) => ({ at: now, reset_at: null, requests: { service_role: 10500, authenticated: 4300, anon: 20 },
+  kept: { last: { at: hoursBefore(now, 24), svc: 10000, auth: 4000, anon: 20 }, days: [] }, backup: { at: hoursBefore(now, 8), ok: true, kind: 'daily', tag: 'daily-' + cairoDay(now), bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, cfg: null });
+function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean; graphStatus?: number; rpc?: Record<string, ((a: any) => unknown) | undefined>; github?: number | 'down'; fail?: (call: any) => any; maxRows?: number } = {}) {
+  const graph: any[] = []; const mails: any[] = []; const hub: any[] = [];
+  const db = fakeDb(opts.seed ?? SEED(), { rpc: <Record<string, (a: any) => unknown>>{
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
     cs_secret_get: ({ p_name }: any) => (opts.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     app_secret_env: () => (opts.resend !== false ? { RESEND_API_KEY: RESEND, RESEND_FROM: 'alerts@ibtekr.club' } : {}),
+    // 0258: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
+    usage_read: () => USAGE_QUIET(opts.now ?? NOW),
     ...(opts.rpc ?? {}),
-  }, maxRows: opts.maxRows });
+  }, maxRows: opts.maxRows, ...(opts.fail ? { fail: opts.fail } : {}) });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : null; const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
     if (url.startsWith('https://api.resend.com/emails')) { mails.push({ headers, body }); return new Response('{"id":"m1"}', { status: 200, headers: { 'content-type': 'application/json' } }); }
     if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, headers, body }); return new Response(opts.graphStatus && opts.graphStatus !== 200 ? '{"error":{"code":131047}}' : '{"messages":[{"id":"wamid.1"}]}', { status: opts.graphStatus ?? 200, headers: { 'content-type': 'application/json' } }); }
+    // decision 16: GitHub's «create a workflow dispatch event» — 204 with no body when it takes the request
+    if (url.startsWith('https://api.github.com/')) { hub.push({ url, method: init.method, headers, body }); if (opts.github === 'down') throw new TypeError('network down'); const st = opts.github ?? 204; return st === 204 ? new Response(null, { status: 204 }) : new Response('{"message":"no"}', { status: st, headers: { 'content-type': 'application/json' } }); }
     return new Response('{}', { status: 404 });
   };
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin' } });
   const deps = { env: { SUPABASE_URL: 'https://x' }, db, now: () => opts.now ?? NOW, fetch: fetchFn as unknown as typeof fetch, userDb, userId: async (jwt: string) => (jwt === 'jwt-admin' ? ADMIN : jwt === 'jwt-member' ? CS : null) };
-  return { db, deps, graph, mails };
+  return { db, deps, graph, mails, hub };
 }
 async function cron(deps: any, secret = 'sync-secret-ok', body: any = { action: 'tick' }) {
   const res = await handler(new Request('http://x/notify', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-secret': secret }, body: JSON.stringify(body) }), deps);
@@ -365,6 +373,177 @@ Deno.test('the developer\'s check: OpenAI\'s and Gemini\'s served models — the
   const rc = await cron(c.deps);
   assertEquals(c.dev(), []); assertEquals(c.clears[0].p_keep, ['dev:model:new:openai:gpt-old']);
   assertEquals((rc.body as any).dev.unread_sources, ['dev:model:new:openai:', 'dev:model:gone:openai:']);
+});
+
+// Safwat 14 Dec (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the same check reads usage_read() once —
+// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0258 says nothing
+Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0258', async () => {
+  const mk = (usage: ((a: any) => unknown) | undefined) => {
+    const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
+    (seed as any).ai_agent_notes = [{ agent: 'dev', ref: 'dev:usage:budget' }, { agent: 'dev', ref: 'dev:backup:stale' }];
+    const notes: any[] = []; const clears: any[] = [];
+    const { deps, db } = setup({ seed, rpc: { usage_read: usage, dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) } });
+    const rpc = deps.db.rpc.bind(deps.db);
+    (deps.db as any).rpc = (name: string, args: any) => {
+      if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); }
+      if (name === 'ai_agent_note_clear') { clears.push(args); return Promise.resolve({ data: 0, error: null }); }
+      return rpc(name, args);
+    };
+    const dev = () => notes.filter((x) => x.p_agent === 'dev').map((x) => [x.p_kind, x.p_ref]);
+    const kept = () => db.rows('sync_state').find((r: any) => r.key === 'usage_meter')?.value;
+    return { deps, db, notes, clears, dev, kept };
+  };
+  // a quiet day and last night's backup: yesterday's two notes go, the day is kept
+  const a = mk(() => USAGE_QUIET(NOW));
+  const ra = await cron(a.deps);
+  assertEquals(a.dev(), []); assertEquals(a.clears[0].p_keep, []); assertEquals((ra.body as any).dev.unread_sources, []);
+  assertEquals(a.kept().days, [{ d: '2026-11-08', at: NOW, h: 24, svc: 500, auth: 300, anon: 0, bk: 41000000 }], 'the requests since yesterday\'s reading, and what last night\'s backup pulled');
+  assertEquals(a.kept().last.svc, 10500);
+  // 85 thousand requests in the day and no backup ever: a problem each, with what the owner or the session does next
+  const b = mk(() => ({ ...USAGE_QUIET(NOW), requests: { service_role: 74000, authenticated: 25000, anon: 20 }, backup: null }));
+  await cron(b.deps);
+  assertEquals(b.dev(), [['problem', 'dev:backup:none'], ['problem', 'dev:usage:budget']]);
+  const u = b.notes.find((x) => x.p_ref === 'dev:usage:budget');
+  assert(/^البيانات الطالعة هتعدّي حد الباقة/.test(u.p_title), u.p_title); assert(/السيستم عمل 85 ألف طلب/.test(u.p_body)); assert(/service_role 64000\/day/.test(u.p_body));
+  assert(/السرّين/.test(b.notes.find((x) => x.p_ref === 'dev:backup:none').p_body));
+  assertEquals(b.clears[0].p_keep, ['dev:backup:none', 'dev:usage:budget']);
+  // the first reading ever, the statistics' reset time unknown: only kept — nothing to compare with, so yesterday's usage note is not touched
+  const c = mk(() => ({ ...USAGE_QUIET(NOW), kept: null }));
+  const rc = await cron(c.deps);
+  assertEquals(c.dev(), []); assertEquals(c.kept(), { last: { at: NOW, svc: 10500, auth: 4300, anon: 20 }, days: [] });
+  assertEquals(c.clears[0].p_keep, ['dev:usage:budget']); assertEquals((rc.body as any).dev.unread_sources, ['dev:usage:']);
+  // … with the reset time it is a measurement at once: the requests since the reset
+  const c2 = mk(() => ({ ...USAGE_QUIET(NOW), kept: null, reset_at: hoursBefore(NOW, 48), requests: { service_role: 128000, authenticated: 40000, anon: 0 } }));
+  await cron(c2.deps);
+  assertEquals(c2.kept().days, [{ d: '2026-11-08', at: NOW, h: 48, svc: 128000, auth: 40000, anon: 0, bk: 41000000 }]);
+  assertEquals(c2.dev(), [['problem', 'dev:usage:budget']]); assert(/السيستم بيعمل 84 ألف طلب لقاعدة البيانات في اليوم — متوسط آخر 2 يوم/.test(c2.notes[0].p_body), c2.notes[0].p_body);
+  // the counters unreadable (no pg_stat_statements): nothing kept, the usage note stays; the backup's beat is still read
+  const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
+  await cron(d.deps);
+  assertEquals([d.dev(), d.kept(), d.clears[0].p_keep], [[], undefined, ['dev:usage:budget']]);
+  // before 0258 the function is missing: both sources unread, both notes stay, nothing written
+  const e = mk(undefined);
+  const re = await cron(e.deps);
+  assertEquals([e.dev(), e.kept()], [[], undefined]); assertEquals(e.clears[0].p_keep, ['dev:usage:budget', 'dev:backup:stale']);
+  assertEquals((re.body as any).dev.unread_sources, ['dev:backup:', 'dev:usage:']);
+});
+
+// usage plan decisions 15–16 (15 Dec 2026): GitHub's scheduler started none of the backup's runs in the private backups repository, so
+// the tick asks for the night's backup itself. _shared/backup-start.js holds the rules (their own tests); here: the request that
+// goes out, what is kept of it, and what the developer's check then says.
+const GH_KEY = 'github_pat_' + 'T1e2S3t4K5e6Y7a8B9c0_D1e2F3g4';
+const GH_LINK = (more: any = {}) => ({ app_secret_get: ({ p_name }: any) => (p_name === 'github' ? JSON.stringify({ key: GH_KEY, repo: 'some-owner/ops-backups', ...more }) : null) });
+const beatRow = (tag: string, at: string) => ({ key: 'db_backup', value: { at, ok: true, kind: 'daily', tag, bytes: 4000000, raw_bytes: 34000000, fail_at: null, fail_step: null }, updated_at: at });
+const NIGHT = '2026-12-16T00:15:00.000Z'; // 02:15 in Cairo, 16 Dec
+const startOf = (db: any) => db.rows('sync_state').find((r: any) => r.key === 'backup_start')?.value;
+
+Deno.test('decision 16 — the night\'s backup is asked for from here: in Cairo\'s night hours, with the saved key and repository, only while that night\'s backup is not made, and again after the gap', async () => {
+  const seed = SEED(); (seed as any).sync_state = [beatRow('daily-2026-12-15', '2026-12-15T01:42:13.000Z')];
+  let now = NIGHT;
+  const { deps, db, hub } = setup({ seed, rpc: GH_LINK() }); (deps as any).now = () => now;
+  const r1 = await cron(deps);
+  assertEquals(r1.res.status, 200); assertEquals((r1.body as any).backup, { status: 'started' });
+  assertEquals(hub.length, 1);
+  assertEquals(hub[0].url, 'https://api.github.com/repos/some-owner/ops-backups/actions/workflows/backup.yml/dispatches'); assertEquals(hub[0].method, 'POST');
+  assertEquals(hub[0].body, { ref: 'main', inputs: { auto: 'true' } }); assertEquals(hub[0].headers.Authorization, 'Bearer ' + GH_KEY);
+  assertEquals(startOf(db), { day: '2026-12-16', tries: 1, last_at: NIGHT, status: 'started', http: 204 });
+  // the run is going: the next ticks ask nothing, and say nothing
+  now = '2026-12-16T00:30:00.000Z'; const r2 = await cron(deps); assertEquals(hub.length, 1); assertFalse('backup' in (r2.body as any));
+  now = '2026-12-16T01:00:00.000Z'; await cron(deps); assertEquals(hub.length, 1);
+  // an hour on and still no backup: asked again
+  now = '2026-12-16T01:15:00.000Z'; await cron(deps); assertEquals(hub.length, 2); assertEquals(startOf(db).tries, 2);
+  // the backup is made (the script's own beat): nothing more that night, the count stays
+  await deps.db.from('sync_state').upsert(beatRow('daily-2026-12-16', '2026-12-16T01:19:00.000Z'), { onConflict: 'key' });
+  now = '2026-12-16T02:15:00.000Z'; await cron(deps); now = '2026-12-16T03:15:00.000Z'; await cron(deps);
+  assertEquals(hub.length, 2); assertEquals(startOf(db).tries, 2);
+  // the next night starts again
+  now = '2026-12-17T00:15:00.000Z'; await cron(deps); assertEquals(hub.length, 3);
+  assertEquals(startOf(db), { day: '2026-12-17', tries: 1, last_at: now, status: 'started', http: 204 });
+});
+
+Deno.test('decision 16 — outside the night hours nothing is read or asked; a dry run asks nothing; no key or no repository saved, and whatever GitHub refuses, is kept as a word — never the key; a tick that cannot keep the try does not ask', async () => {
+  // 10:00 Cairo: not the hours — the state is not even read
+  const day = setup({ seed: { ...SEED(), sync_state: [beatRow('daily-2026-11-07', '2026-11-07T00:20:00.000Z')] }, rpc: GH_LINK() });
+  await cron(day.deps);
+  assertEquals(day.hub.length, 0); assertEquals(startOf(day.db), undefined);
+  assertFalse(day.db.calls.some((c: any) => c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((f: any) => f[0] === 'in')));
+  assertFalse(day.db.calls.some((c: any) => c.op === 'rpc' && c.name === 'app_secret_get'));
+  // the admin's dry run in the night: nothing asked, nothing kept
+  const dry = setup({ now: NIGHT, rpc: GH_LINK() });
+  assertEquals((await call(dry.deps, { action: 'tick', dry: true })).res.status, 200); assertEquals(dry.hub.length, 0); assertEquals(startOf(dry.db), undefined);
+  // nothing saved (or no Vault at all), or a key without its repository: a word, no request — and the key is not asked for again at the next tick
+  for (const [rpc, word] of [[{ app_secret_get: () => null }, 'no_key'], [{}, 'no_key'], [GH_LINK({ repo: '' }), 'no_repo'], [GH_LINK({ repo: 'not-a-repo' }), 'no_repo']] as [any, string][]) {
+    let now = NIGHT; const t = setup({ rpc }); (t.deps as any).now = () => now;
+    const r = await cron(t.deps);
+    assertEquals((r.body as any).backup, { status: word }); assertEquals(t.hub.length, 0);
+    assertEquals(startOf(t.db), { day: '2026-12-16', tries: 1, last_at: NIGHT, status: word });
+    now = '2026-12-16T00:30:00.000Z'; await cron(t.deps);
+    assertEquals(t.db.calls.filter((c: any) => c.op === 'rpc' && c.name === 'app_secret_get').length, 1, word);
+    assertEquals(startOf(t.db).tries, 1);
+  }
+  // what GitHub answers is a word and its status; the tick goes on
+  for (const [github, word, http] of [[401, 'bad_key', 401], [403, 'forbidden', 403], [404, 'not_found', 404], [422, 'refused', 422], [500, 'failed', 500], ['down', 'failed', undefined]] as [any, string, number | undefined][]) {
+    const t = setup({ now: NIGHT, rpc: GH_LINK(), github }); const r = await cron(t.deps);
+    assertEquals(r.res.status, 200, word); assertEquals((r.body as any).backup, { status: word }); assertEquals(t.hub.length, 1);
+    assertEquals(startOf(t.db), { day: '2026-12-16', tries: 1, last_at: NIGHT, status: word, ...(http ? { http } : {}) });
+    // the key is in the request's header and nowhere the system keeps or answers anything
+    assertFalse(JSON.stringify(t.db.calls).includes(GH_KEY)); assertFalse(JSON.stringify(t.db.rows('sync_state')).includes(GH_KEY)); assertFalse(JSON.stringify(r.body).includes(GH_KEY));
+  }
+  // the try could not be kept (the database refused the write): nothing is asked — else every tick of a bad night would ask again
+  const stuck = setup({ now: NIGHT, rpc: GH_LINK(), fail: (c: any) => (c.table === 'sync_state' && c.op === 'upsert' && c.rows?.[0]?.key === 'backup_start' ? { code: '57014', message: 'canceling statement due to statement timeout' } : null) });
+  const rs = await cron(stuck.deps); assertEquals(rs.res.status, 200); assertEquals(stuck.hub.length, 0); assertFalse('backup' in (rs.body as any));
+  // … and the state unread = nothing asked on a guess
+  const blind = setup({ now: NIGHT, rpc: GH_LINK(), fail: (c: any) => (c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((f: any) => f[0] === 'in') ? { code: '57014', message: 'canceling statement due to statement timeout' } : null) });
+  const rb = await cron(blind.deps); assertEquals(rb.res.status, 200); assertEquals(blind.hub.length, 0); assertEquals(startOf(blind.db), undefined);
+});
+
+Deno.test('decision 16 — the developer\'s check tells the morning after: a night without its backup, with what the system\'s own request came to; made = nothing', async () => {
+  const mk = (tag: string, start: any) => {
+    const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
+    (seed as any).sync_state = start ? [{ key: 'backup_start', value: start, updated_at: NOW }] : [];
+    const notes: any[] = [];
+    const { deps } = setup({ seed, rpc: { usage_read: () => ({ ...USAGE_QUIET(NOW), backup: { ...USAGE_QUIET(NOW).backup, tag } }), dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) } });
+    const rpc = deps.db.rpc.bind(deps.db);
+    (deps.db as any).rpc = (name: string, args: any) => {
+      if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); }
+      if (name === 'ai_agent_note_clear') return Promise.resolve({ data: 0, error: null });
+      return rpc(name, args);
+    };
+    return { deps, notes };
+  };
+  // 10:00 Cairo on 8 Nov: the night's hours are over. Yesterday's backup is still fresh, tonight's is not there
+  const refused = mk('daily-2026-11-07', { day: '2026-11-08', tries: 4, last_at: '2026-11-08T03:15:00.000Z', status: 'bad_key', http: 401 });
+  await cron(refused.deps);
+  assertEquals(refused.notes.map((x) => [x.p_kind, x.p_ref]), [['alert', 'dev:backup:start']]);
+  assert(/رفض المفتاح/.test(refused.notes[0].p_body)); assert(/الإعدادات › الربط بالمنصات › GitHub/.test(refused.notes[0].p_body)); assert(/السيستم طلبها 4 مرات الليلة/.test(refused.notes[0].p_body));
+  assertFalse(/github_pat_/.test(JSON.stringify(refused.notes)));
+  // the system never asked (no key was ever linked)
+  const never = mk('daily-2026-11-07', null); await cron(never.deps);
+  assertEquals(never.notes.map((x) => x.p_ref), ['dev:backup:start']); assert(/اربط مفتاح GitHub/.test(never.notes[0].p_body));
+  // tonight's backup is there: nothing to say, whatever the request came to
+  const made = mk('daily-2026-11-08', { day: '2026-11-08', tries: 1, last_at: '2026-11-08T00:15:00.000Z', status: 'started', http: 204 }); await cron(made.deps);
+  assertEquals(made.notes, []);
+});
+
+Deno.test('decision 16 — «backup_start»: the admin (or the scheduler\'s secret) asks for the run now, whatever the hour and the tries — its word back at once; a member is refused', async () => {
+  // 10:00 Cairo: outside the night's hours — the way to prove a key just linked
+  const { deps, db, hub } = setup({ rpc: GH_LINK() });
+  const r = await call(deps, { action: 'backup_start' });
+  assertEquals(r.res.status, 200); assertEquals(r.body, { result: 'ok', backup: { status: 'started' } }); assertEquals(hub.length, 1);
+  assertEquals(hub[0].body, { ref: 'main', inputs: { auto: 'true' } }, 'the run it starts still skips a backup already made');
+  assertEquals(startOf(db), { day: '2026-11-08', tries: 1, last_at: NOW, status: 'started', http: 204 });
+  assertEquals(db.rows('alerts').length, 0, 'not a tick: nothing else runs');
+  // again at once: no gap for a request somebody asks for
+  await call(deps, { action: 'backup_start' }); assertEquals(hub.length, 2); assertEquals(startOf(db).tries, 2);
+  // the scheduler's secret may too; a member, or a wrong secret, may not
+  assertEquals((await cron(deps, 'sync-secret-ok', { action: 'backup_start' })).body.backup, { status: 'started' }); assertEquals(hub.length, 3);
+  assertEquals((await call(deps, { action: 'backup_start' }, 'jwt-member')).res.status, 401);
+  assertEquals((await cron(deps, 'not-the-secret', { action: 'backup_start' })).res.status, 401); assertEquals(hub.length, 3);
+  // what is wrong is said at once
+  const bad = setup({ rpc: GH_LINK(), github: 403 }); assertEquals((await call(bad.deps, { action: 'backup_start' })).body.backup, { status: 'forbidden' });
+  const none = setup({}); assertEquals((await call(none.deps, { action: 'backup_start' })).body.backup, { status: 'no_key' }); assertEquals(none.hub.length, 0);
+  const blind = setup({ rpc: GH_LINK(), fail: (c: any) => (c.table === 'sync_state' && c.op === 'select' ? { code: '57014', message: 'canceling statement due to statement timeout' } : null) });
+  assertEquals((await call(blind.deps, { action: 'backup_start' })).body.backup, { status: 'unread' }); assertEquals(blind.hub.length, 0);
 });
 
 Deno.test('the owner 18 Nov — the clean-up every 48 hours (0132): the files through Storage first, then the rows whose files went; not again before 48 hours', async () => {
@@ -1377,6 +1556,19 @@ Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since t
     ['cancelled', { created_at: '2026-11-08T07:55:00Z', status: 'ملغي' }]] as [string, any][]) {
     const n = cuSetup(NEW, (seed) => { Object.assign(seed.orders[seed.orders.length - 1], x); });
     await cron(n.deps); assertEquals(n.db.rows('notif_ext_out').length, 0, label);
+  }
+});
+
+Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {
+  const R = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_min: 2000, customer_tpl: 'أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}', customer_tpl_low: 'أهلًا {العميل} — أوردرك {رقم_الأوردر}' };
+  const lines = (seed: any, totals: number[]) => { const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
+    seed.order_items = seed.order_items.filter((x: any) => String(x.order_id) !== String(o.id)).concat(totals.map((t, i) => ({ id: 9000 + i, order_id: o.id, name: 'منتج ' + i, qty: 1, total: t, status: i === 2 ? 'ملغي' : 'مؤكد', removed: false }))); };
+  for (const [label, totals, text] of [['under the limit', [900, 600], 'أهلًا منى — أوردرك 2401'], ['the limit itself', [1200, 800], 'أهلًا منى — أوردرك الكبير 2401'],
+    ['a cancelled line does not count', [1200, 700, 5000], 'أهلًا منى — أوردرك 2401']] as [string, number[], string][]) {
+    const s = cuSetup(R, (seed) => lines(seed, totals));
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals(s.db.rows('notif_ext_out').map((x: any) => x.entity_id), ['cus:o:2401:new'], label);
+    assertEquals(s.db.rows('cs_messages')[0].text, text, label);
   }
 });
 

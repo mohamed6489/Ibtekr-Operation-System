@@ -15,15 +15,20 @@
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
 //     rules   (the admin) → the assistants' own rules as they stand this moment: every assistant's rules in force, the number each
 //             counts now and whether it holds (the settings card under «المساعدين») — read only, nothing written.
+//     backup_start (the admin; or the scheduler's secret) → asks GitHub to start the backup's run now, whatever the hour — its word back.
 //   The tick also runs the assistants' own rules (the owner 22 Nov — 0150, _shared/agent-rules.js on the numbers of
 //   _shared/agent-facts.js): a rule that holds is a note of its assistant in the bell (ref «rule:<assistant>:<rule>»), a rule that
 //   stopped holding takes its note, and the numbers are kept in ai_agent_state for the assistants' chats (ai_agent_facts()).
 //   The same tick, once every 48 hours, runs the automatic clean-up (the owner 18 Nov — 0132, _shared/cleanup.js): the old logs, the
 //   expired links, the read alerts, the deleted chats and the old files go; sync_state «cleanup» keeps the last run's counts.
+//   And in Cairo's night hours the tick asks GitHub to start the database's backup (usage plan decision 16 — 15 Dec 2026,
+//   _shared/backup-start.js): GitHub's own schedule never started it in the private backups repository, so the request goes from
+//   here with the key of «الربط بالمنصات › GitHub», only while that night's backup is not made; sync_state «backup_start» keeps
+//   what each try came to, as a word.
 // Nothing here logs a token, a phone number, an e-mail address or a message text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0';
-import { vaultEnv } from '../_shared/secrets.js';
+import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { emailHtml, waText } from '../_shared/notify.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
@@ -35,6 +40,8 @@ import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old o
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
 import { DEV_PREFIX, devDue, devNotes } from '../_shared/dev-check.js';
+import { usageCfg, usageStep, usageView } from '../_shared/usage-meter.js';
+import { START_SECRET, START_STATE, inWindow, linkOf, startBegin, startEnd, startPlan, startRequest, startResult } from '../_shared/backup-start.js';
 import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
 import { CLEANUP_LIMIT, MEDIA_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
@@ -264,10 +271,54 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
   return counts;
 }
 
+// ---------------------------------------------------------------- the night's backup (usage plan decisions 15–16 — 15 Dec 2026)
+
+// GitHub's scheduler started none of the backup's runs in the private backups repository (six slots the first night, while every
+// run asked for through the API started at once), so the night's backup is asked for from here: the same «Run workflow» request, with
+// the key and the repository the admin saved in «الإعدادات › الربط بالمنصات › GitHub». _shared/backup-start.js holds the rules —
+// Cairo's quiet hours, only while that day's backup is not made, a few tries a gap apart; the workflow itself skips a backup already
+// made. A try is kept before the request goes out (a tick that cannot write does not ask) and then with what GitHub answered: a word
+// and the HTTP status in sync_state «backup_start» — never the key, never a text. Outside the hours this reads nothing.
+// force (the action «backup_start» — the admin, or the scheduler's secret): ask now whatever the hour and the tries — the way to
+// prove a key just linked, end to end; the run it starts still skips a backup already made (auto).
+async function backupStart(deps: Deps, ctx: Ctx, opts: { force?: boolean } = {}): Promise<Json | null> {
+  if (!opts.force && !inWindow(ctx.cairo.time)) return null;
+  const read = await deps.db.from('sync_state').select('key, value').in('key', ['db_backup', START_STATE]);
+  if (read.error) return null; // the state unread: nothing is asked on a guess
+  const of = (k: string): Json | null => { const r = rows(read).find((x) => x.key === k); return r && isObj(r.value) ? r.value : null; };
+  const kept = of(START_STATE);
+  if (!opts.force && !startPlan(ctx.cairo, ctx.nowMs, of('db_backup'), kept).go) return null;
+  const keep = (value: Json) => deps.db.from('sync_state').upsert({ key: START_STATE, value, updated_at: ctx.now }, { onConflict: 'key' });
+  const begun = startBegin(kept, ctx.cairo.day, ctx.now) as Json;
+  const link = linkOf(await secretOf(deps.db, START_SECRET)) as { key?: string; repo?: string; error?: string };
+  if (link.error) { await keep(startEnd(begun, link.error)); return { status: link.error }; } // no key or no repository saved: said once a gap, nothing asked
+  const held = await keep(begun); if (held.error) return null;
+  const rq = startRequest(link) as { url: string; method: string; headers: Record<string, string>; body: string };
+  let status = 'failed'; let http: number | undefined;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10_000);
+  try {
+    const res = await (deps.fetch ?? fetch)(rq.url, { method: rq.method, headers: rq.headers, body: rq.body, signal: ctl.signal });
+    http = res.status; status = startResult(res.status);
+    try { await res.body?.cancel(); } catch { /* nothing to read */ }
+  } catch { status = 'failed'; } finally { clearTimeout(timer); }
+  await keep(startEnd(begun, status, http));
+  return { status };
+}
+
+// «backup_start»: the request for the backup's run, now — its word back (started · no_key · no_repo · bad_key · forbidden · not_found ·
+// refused · failed), or «unread» when the state could not be read or the try could not be kept
+async function backupNow(deps: Deps): Promise<Response> {
+  const now = deps.now(); const nowMs = Date.parse(now);
+  const got = await backupStart(deps, { now, nowMs, cairo: cairoParts(nowMs) } as Ctx, { force: true });
+  return json(200, { result: 'ok', backup: got ?? { status: 'unread' } });
+}
+
 // ---------------------------------------------------------------- the tick
 
 export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Response> {
   const ctx = await context(deps);
+  // usage plan decision 16 (15 Dec): the night's backup is asked for from here, before anything below can fail (a dry run asks nothing)
+  const backup = opts.dry ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
   // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
@@ -302,7 +353,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -511,7 +562,7 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     }
     return { seen, lists };
   };
-  const [crashes, sync, cron, checks, channels, ads, models, other] = await Promise.all([
+  const [crashes, sync, cron, checks, channels, ads, models, other, meter] = await Promise.all([
     got(deps.db.from('activity_log').select('at, actor, new_value').eq('action', 'app.crash').gte('at', since).limit(LIMIT)),
     got(deps.db.from('woo_sync_log').select('at, kind, direction, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(LIMIT)),
     got(deps.db.rpc('dev_cron_health', { p_hours: 24 })),
@@ -519,10 +570,24 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     got(deps.db.from('cs_channels').select('id, name, kind, status')),
     got(deps.db.from('mkt_ad_objects').select('platform, id, name, status, meta').eq('kind', 'account').limit(50)),
     served(), others(),
+    // 0258 (Safwat 14 Dec): the requests PostgREST served each role so far, what was kept yesterday, the backup's beat and the plan's
+    // limits — one read; before the migration the function is missing = both sources unread, their notes stay
+    got(deps.db.rpc('usage_read')),
   ]);
+  // decision 16: what the system's own request for last night's backup came to (a word) — a row not there = it never asked; unread = null
+  let start: Json | null = null;
+  try { const r = await deps.db.from('sync_state').select('value').eq('key', START_STATE).maybeSingle(); if (!r.error) start = isObj(r.data) && isObj(r.data.value) ? r.data.value : {}; } catch { start = null; }
+  // the day's requests = this reading less the one kept (usage-meter.js); the new reading is kept for tomorrow
+  let usage: Json | null = null; let backup: Json | null = null;
+  if (isObj(meter)) {
+    const step = usageStep(isObj(meter.kept) ? meter.kept : null, meter, ctx.cairo.day) as unknown as { value: Json; write: boolean; blind: boolean };
+    if (step.write) await deps.db.from('sync_state').upsert({ key: 'usage_meter', value: step.value, updated_at: ctx.now }, { onConflict: 'key' });
+    usage = step.blind ? null : (usageView(step.value, usageCfg(meter.cfg), ctx.cairo.day) as unknown as Json | null);
+    backup = isObj(meter.backup) ? meter.backup : {};
+  }
   const byKind: Record<string, Json> = {}; for (const r of Array.isArray(checks) ? checks as Json[] : []) byKind[String(r.kind)] = r;
   const r = devNotes({ now: ctx.nowMs, crashes: Array.isArray(crashes) ? crashes : null, sync: Array.isArray(sync) ? sync : null, cron: isObj(cron) ? cron : null,
-    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
+    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists, backup, usage, start, day: ctx.cairo.day }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
   // a company's first read becomes its baseline (text model ids only — nothing else is kept)
   const first: Json = {};
   for (const p of OTHER_PROVIDERS as readonly string[]) { const o = other.lists[p]; if (Array.isArray(o.served) && o.served.length && !Array.isArray(o.baseline)) { const b = otherNews(p, o.served, null).baseline; if (Array.isArray(b) && b.length) first[p] = b; } }
@@ -618,12 +683,12 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const args: Json = isObj(parsed) ? parsed : {}; const action = typeof args.action === 'string' ? args.action : '';
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
-    if (action !== 'tick' || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return await tick(deps); } catch (e) { console.error('notify tick: ' + quiet(e)); return json(500, { error: 'failed' }); }
+    if ((action !== 'tick' && action !== 'backup_start') || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
+    try { return action === 'backup_start' ? await backupNow(deps) : await tick(deps); } catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const admin = await adminOf(req, deps); if (!admin) return json(401, { error: 'unauthorized' });
-  if (action !== 'tick' && action !== 'status' && action !== 'rules') return json(400, { error: 'unknown_action' });
-  try { return action === 'status' ? await status(deps) : action === 'rules' ? await rulesStatus(deps) : await tick(deps, { dry: args.dry === true }); }
+  if (action !== 'tick' && action !== 'status' && action !== 'rules' && action !== 'backup_start') return json(400, { error: 'unknown_action' });
+  try { return action === 'status' ? await status(deps) : action === 'rules' ? await rulesStatus(deps) : action === 'backup_start' ? await backupNow(deps) : await tick(deps, { dry: args.dry === true }); }
   catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
 }
 

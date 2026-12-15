@@ -195,12 +195,14 @@ async function mapView(deps: Deps, who: { id: string }, args: Json) {
   const tokens = await vaultJson(deps, 'magnific_secret_get', 'magnific_mcp_tokens');
   const nowMs = Date.parse(deps.now()); const sinceRaw = typeof args.since === 'string' ? Date.parse(args.since) : NaN;
   const since = new Date(Number.isFinite(sinceRaw) && sinceRaw > nowMs - 2 * 86400000 && sinceRaw <= nowMs ? sinceRaw : nowMs - 86400000).toISOString();
-  const [chs, checks, ev, sync, ai] = await Promise.all([
+  const [chs, checks, ev, sync, ai, bks] = await Promise.all([
     deps.db.from('cs_channels').select('id, status, kind, audience, name'), // 0214: each WhatsApp number's role and name (no phone, no secret)
     deps.db.from('site_checks').select('kind, data, checked_at').in('kind', ['wp_updates', 'pagespeed', 'pixel']),
     deps.db.from('activity_log').select('id, at, action').gte('at', since).order('at', { ascending: false }).limit(1000),
     deps.db.from('woo_sync_log').select('result, at').eq('direction', 'in').gte('at', new Date(nowMs - 3600000).toISOString()).order('at', { ascending: false }).limit(3),
     deps.db.from('settings').select('data').eq('section', 'ai').maybeSingle(),
+    // usage plan decision 16 (15 Dec): the nightly backup's own beat and what the system's last request for it came to
+    deps.db.from('sync_state').select('key, value').in('key', ['db_backup', 'backup_start']),
   ]);
   const integ = await deps.db.from('settings').select('data').eq('section', 'integrations').maybeSingle();
   const paused = isObj(integ.data?.data) && isObj(integ.data.data.paused) ? integ.data.data.paused : {};
@@ -215,8 +217,15 @@ async function mapView(deps: Deps, who: { id: string }, args: Json) {
     if (r.kind === 'pixel') return { kind: r.kind, checked_at: r.checked_at, data: { ok: d.ok !== false } };
     return null;
   };
+  // the backup as the map draws it: when the last good one was made, whether a run failed since, and the request's word — times and
+  // a word, nothing else of the beat (null = not read)
+  const when = (v: unknown) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
+  const bkOf = (k: string): Json | null => { const r = (Array.isArray(bks.data) ? bks.data as Json[] : []).find((x) => isObj(x) && x.key === k); return r && isObj(r.value) ? r.value : null; };
+  const beat = bkOf('db_backup'); const asked = bkOf('backup_start');
+  const backup = bks.error || !Array.isArray(bks.data) ? null
+    : { at: beat && beat.ok === true ? when(beat.at) : null, fail_at: beat ? when(beat.fail_at) : null, start: asked ? { day: str(asked.day, 10), status: str(asked.status, 12).replace(/[^a-z_]/g, '') } : null };
   return json(200, { links, ads, bridge: { linked: !!(tokens && typeof tokens.access_token === 'string') }, channels: chs.data ?? [], checks: (checks.data ?? []).filter(isObj).map(slim).filter(Boolean),
-    events: ev.data ?? [], sync: sync.data ?? [], paused, providers: isObj(aiRow.providers) ? aiRow.providers : {}, now: deps.now() });
+    events: ev.data ?? [], sync: sync.data ?? [], paused, providers: isObj(aiRow.providers) ? aiRow.providers : {}, backup, now: deps.now() });
 }
 
 async function secretSetAction(deps: Deps, admin: string, args: Json) {

@@ -45,7 +45,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 27); // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 34); // + 7 social cards (Safwat 15 Dec) // − ElevenLabs (Safwat 7 Dec) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
@@ -147,3 +147,23 @@ test('ز2: Gemini\'s test names the Veo models on the key (their ids kept); fal.
   assert.equal(bill.ok(401, {}), null);
   assert.deepEqual(probesOf('higgsfield', { key: 'k' })[0].ok(200, { usd: '0.25' }), { account: 'Seedance 2.5 · مقطع 5 ث 720p: $0.25 · الرصيد على console.higgsfield.ai' });
 });
+
+// usage plan decision 16 (15 Dec 2026): GitHub's scheduler started none of the backup's runs, so the system starts the nightly backup
+// itself with the key of this card — a fine-grained token on the backups repository, saved with the repository's name
+test('GitHub\'s card: the key and the backups repository beside it; its test says whose key it is and that the key sees the backup\'s workflow there — two reads, the second optional, nothing started', () => {
+  const KEY = 'github_pat_' + 'a'.repeat(30);
+  const ok = parseSecret('github', { key: KEY, repo: 'some-owner/ops-backups' }, null); assert.ok(ok.link); assert.equal(linkReady('github', ok.link), true);
+  assert.equal(linkReady('github', parseSecret('github', { key: KEY }, null).link), true, 'the repository is optional for the link itself — the night\'s request says no_repo without it');
+  assert.equal(parseSecret('github', { key: 'not-a-key' }, null).error, 'invalid');
+  assert.equal(parseSecret('github', { key: 'ghp_' + 'a'.repeat(36) }, null).error, 'invalid', 'a classic token cannot be held to one repository: a fine-grained one only');
+  const [user, backup] = probesOf('github', ok.link);
+  assert.equal(user.url, 'https://api.github.com/user'); assert.equal(user.headers.Authorization, 'Bearer ' + KEY); assert.equal(user.opt, undefined);
+  assert.equal(backup.url, 'https://api.github.com/repos/some-owner/ops-backups/actions/workflows/backup.yml'); assert.equal(backup.opt, true); assert.match(backup.fail, /المفتاح مش شايف ملف النسخة/);
+  assert.match(backup.ok(200, { state: 'active' }).account, /المفتاح شايف ملف النسخة/); assert.match(backup.ok(200, { state: 'disabled_manually' }).account, /موقوف على GitHub/);
+  assert.equal(backup.ok(404, { message: 'Not Found' }), null); assert.equal(backup.ok(403, {}), null);
+  for (const p of probesOf('github', ok.link)) assert.equal(p.method, 'GET', 'a test never starts anything');
+  // no repository saved, or text that is not owner/name: the key's own read only — the address never leaves /repos/<owner>/<name>/
+  for (const repo of [undefined, '', 'a/..', 'a/.', 'a/b/c', '../a/b']) assert.equal(probesOf('github', { key: KEY, repo }).length, 1, String(repo));
+  const card = CARDS.find((c) => c.id === 'github'); assert.deepEqual([card.secret, card.used, card.kind], ['github', true, 'site']); assert.match(card.name, /^GitHub/);
+});
+

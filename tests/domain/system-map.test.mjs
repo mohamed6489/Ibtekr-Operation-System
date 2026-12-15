@@ -6,11 +6,11 @@ const M = globalThis.IbtekrSysMap;
 const NOW = Date.parse('2026-11-24T12:00:00Z');
 const by = (sys, id) => sys.find((s) => s.id === id);
 
-test('nothing linked: every group says so; the server and the tools are on; the code is watched from GitHub', () => {
+test('nothing linked: every group says so; the server and the tools are on; GitHub — the nightly backup\'s key — is not linked', () => {
   const sys = M.systemsOf({ now: NOW });
   assert.equal(sys.length, 12); // + the trends' free sources (0175)
   assert.equal(by(sys, 'site').state, 'unlinked'); assert.equal(by(sys, 'text').state, 'unlinked'); assert.equal(by(sys, 'mail').state, 'unlinked');
-  assert.equal(by(sys, 'core').state, 'on'); assert.equal(by(sys, 'tools').state, 'on'); assert.equal(by(sys, 'code').state, 'idle');
+  assert.equal(by(sys, 'core').state, 'on'); assert.equal(by(sys, 'tools').state, 'on'); assert.equal(by(sys, 'code').state, 'unlinked');
   assert.match(M.coreLine(sys), /مش مربوطين/);
 });
 test('a linked key is on, a failed test is a problem, a pause in force is paused (an old one is not)', () => {
@@ -78,3 +78,29 @@ test('0214 / 0215 — the WhatsApp numbers: the makers\' number on Meta or by QR
   const moved = by(M.systemsOf({ now: NOW, channels: [{ id: 'wa2', status: 'disconnected', kind: 'qr', audience: 'customers', name: 'واتساب 2 · العملاء' }] }), 'meta');
   assert.equal(moved.parts[4].name, 'واتساب 2 · العملاء'); assert.match(moved.parts[4].role, /العملاء/); assert.deepEqual(moved.pauseKeys, ['meta', 'wa1']);
 });
+
+// usage plan decision 16 (15 Dec 2026): GitHub's own schedule never started the backup, so the system starts it every night with the
+// key of «الربط بالمنصات › GitHub» — the map's GitHub group says the backup's real state: the key, then the backup's own beat
+test('GitHub — the nightly backup: not linked without the key; on with a fresh backup; a problem when the last good one is older than a day and a half, none was ever made, or the last run failed — with what the request came to', () => {
+  const key = { github: { ready: true } }; const ago = (h) => new Date(NOW - h * 3600000).toISOString();
+  const node = (o) => by(M.systemsOf({ now: NOW, ...o }), 'code');
+  assert.equal(node({ backup: { at: ago(8), fail_at: null, start: null } }).state, 'unlinked', 'a backup made by hand does not link the key');
+  // the key alone (an older server that does not send the beat): linked = on
+  assert.equal(node({ links: key }).state, 'on'); assert.equal(node({ links: key, backup: null }).state, 'on');
+  const fresh = node({ links: key, backup: { at: ago(8), fail_at: null, start: { day: '2026-11-24', status: 'started' } } });
+  assert.equal(fresh.state, 'on'); assert.equal(fresh.err, ''); assert.equal(fresh.locked, true); assert.match(fresh.name, /النسخة الاحتياطية/);
+  assert.equal(fresh.parts[0].name, 'النسخة الاحتياطية'); assert.equal(fresh.parts[0].state, 'on'); assert.match(fresh.parts[0].role, /آخر نسخة ناجحة من 8 ساعات/);
+  assert.deepEqual(fresh.parts.slice(1).map((p) => p.state), ['idle', 'idle'], 'the code itself is watched from GitHub');
+  assert.equal(node({ links: key, backup: { at: ago(35), fail_at: null, start: null } }).state, 'on', 'a day and a half is the line');
+  const late = node({ links: key, backup: { at: ago(60), fail_at: null, start: { day: '2026-11-24', status: 'bad_key' } } });
+  assert.equal(late.state, 'err'); assert.match(late.err, /آخر نسخة احتياطية ناجحة من 3 يوم — GitHub رفض المفتاح/); assert.equal(late.parts[0].state, 'err'); assert.equal(late.parts[0].err, late.err);
+  assert.match(node({ links: key, backup: { at: ago(40), fail_at: null, start: { day: '2026-11-24', status: 'started' } } }).err, /^آخر نسخة احتياطية ناجحة من 40 ساعة$/, 'a request GitHub took adds nothing to say');
+  const never = node({ links: key, backup: { at: null, fail_at: null, start: null } }); assert.equal(never.state, 'err'); assert.match(never.err, /مفيش ولا نسخة احتياطية ناجحة/);
+  const failed = node({ links: key, backup: { at: ago(30), fail_at: ago(6), start: { day: '2026-11-24', status: 'started' } } }); assert.equal(failed.state, 'err'); assert.match(failed.err, /آخر محاولة للنسخة الاحتياطية فشلت/);
+  assert.equal(node({ links: key, backup: { at: ago(6), fail_at: ago(30), start: null } }).state, 'on', 'a failure before the last good backup is history');
+  // a word that is not one of ours is not printed; the key's own failed test is a problem by itself
+  assert.doesNotMatch(node({ links: key, backup: { at: ago(60), fail_at: null, start: { day: 'x', status: '<b>' } } }).err, /[<>]/);
+  assert.equal(node({ links: { github: { ready: true, test: { ok: false } } }, backup: { at: ago(8), fail_at: null, start: null } }).state, 'err');
+  assert.match(M.coreLine(M.systemsOf({ now: NOW, links: key, backup: { at: ago(60), fail_at: null, start: null } })), /محتاجين نظرة/);
+});
+

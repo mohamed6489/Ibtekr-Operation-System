@@ -400,6 +400,44 @@ export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'o
 export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
 export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
 
+// the shipping plan's decisions 29 and 30 (Safwat 15 Dec):
+// · TERMINABLE — a Bosta shipment the courier has not taken yet («Created» / «Pickup requested»), the only ones Bosta's own terminate
+//   (DELETE deliveries/business/{trackingNumber}/terminate — docs.bosta.co/api/api.yaml) is asked for; a cancelled order's shipment there
+//   is terminated by the 30-minute pull after CANCEL_GRACE_MS (a cancel undone in a few minutes never reaches Bosta)
+// · SHIP_ON / SHIP_FROM — an order still «جاري التنفيذ» / «جاهز للشحن» whose shipment reached «مستني المندوب» or any stage after it
+//   (not delivered or back yet) becomes «قيد الشحن» by the same pull (shipPlan); an order with pieces gathered in the hub never does — its
+//   pieces leave the stock only from the orders page (block 16 shipOut), so the tab offers it there instead
+export const TERMINABLE = Object.freeze(['label', 'waiting']);
+export const terminable = (stage) => TERMINABLE.includes(stage);
+export const CANCEL_GRACE_MS = 15 * 60000;
+export const SHIP_ON = Object.freeze(['waiting', 'picked', 'transit', 'out', 'failed']);
+export const SHIP_FROM = Object.freeze(['جاري التنفيذ', 'جاهز للشحن']);
+// rows: the open tracking rows; orders: { id, status, archived_at, deleted_at }; hub: the order ids with pieces in the hub → the ids to move
+export function shipPlan(rows, orders, hub) {
+  const held = new Set((hub || []).map(String));
+  const by = new Map((orders || []).map((o) => [String(o.id), o]));
+  const out = [];
+  for (const r of rows || []) {
+    if (!r || r.finished_at || !SHIP_ON.includes(r.stage)) continue;
+    const o = by.get(String(r.order_id));
+    if (!o || o.deleted_at || o.archived_at || !SHIP_FROM.includes(o.status) || held.has(String(o.id))) continue;
+    if (!out.includes(Number(o.id))) out.push(Number(o.id));
+  }
+  return out;
+}
+// rows: open Bosta rows; orders: { id, status }; cancelledAt: { [order id]: the last «ملغي» ISO time } → the rows whose shipment to stop
+export function terminatePlan(rows, orders, cancelledAt, now) {
+  const by = new Map((orders || []).map((o) => [String(o.id), o]));
+  const t = Date.parse(now);
+  return (rows || []).filter((r) => {
+    if (!r || r.finished_at || r.company !== 'bosta' || !terminable(r.stage) || !r.tracking) return false;
+    const o = by.get(String(r.order_id));
+    if (!o || o.status !== 'ملغي') return false;
+    const at = cancelledAt && cancelledAt[String(r.order_id)];
+    return !at || t - Date.parse(at) >= CANCEL_GRACE_MS;
+  });
+}
+
 // the woocommerce-data answer for many deliveries (the plugin's read): { <delivery id>: { tracking, state } }
 export function statesOf(data) {
   const list = isObj(data) && Array.isArray(data.data) ? data.data : [];

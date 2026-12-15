@@ -4177,6 +4177,62 @@ Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from 
   assertEquals([r2.body.money.result, r2.body.money.reason], ['error', 'bad_key']);
 });
 
+// the shipping plan's decisions 29 and 30 (Safwat 15 Dec)
+Deno.test('bosta_terminate (decision 29): a person stops the shipments the courier has not taken; a taken one is «picked», nothing sent; the cron never', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 961, company: 'bosta', delivery_id: 'dT1', tracking: '7961', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 962, company: 'bosta', delivery_id: 'dT2', tracking: '7962', stage: 'transit', carrier_state: 'In transit', finished_at: null, checked_at: null },
+  ];
+  const routes = { 'DELETE /api/v2/deliveries/business/7961/terminate': { status: 200, body: { success: true, message: 'Delivery has been terminated successfully.' } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dT1', trackingNumber: 7961, state: { value: 'Terminated' } }] } } };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'bosta_terminate', ids: [961] })).res.status, 401, 'never by the sync secret');
+  const r = await call(deps, { action: 'bosta_terminate', ids: [961, 962, 963] }, { jwt: 'jwt-ops' });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.body.results.map((x: any) => [x.id, x.result]).sort(), [[961, 'stopped'], [962, 'picked'], [963, 'missing']]);
+  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/deliveries/business/7961/terminate']);
+  const t = db.rows('order_tracking').find((x) => x.order_id === 961);
+  assertEquals([t.stage, t.carrier_state, typeof t.finished_at], ['cancelled', 'Terminated', 'string'], 'the row moves from Bosta\'s own read');
+});
+
+Deno.test('bosta_track (decisions 29 / 30): a cancelled order\'s untaken shipment stopped after the grace; an open order with its shipment on the way → «قيد الشحن»; the hub\'s order left', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 971, company: 'bosta', delivery_id: 'dS1', tracking: '7971', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 972, company: 'bosta', delivery_id: 'dS2', tracking: '7972', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 973, company: 'bosta', delivery_id: 'dS3', tracking: '7973', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 974, company: 'bosta', delivery_id: 'dS4', tracking: '7974', stage: 'transit', carrier_state: 'In transit', finished_at: null, checked_at: null },
+    { order_id: 975, company: 'uber', delivery_id: null, tracking: null, stage: 'out', carrier_state: null, finished_at: null, checked_at: null },
+    { order_id: 976, company: 'bosta', delivery_id: 'dS6', tracking: '7976', stage: 'label', carrier_state: 'Created', finished_at: null, checked_at: null },
+  ];
+  const states = { data: rows.filter((r) => r.delivery_id).map((r) => ({ _id: r.delivery_id, trackingNumber: Number(r.tracking), state: { value: r.carrier_state } })) };
+  const long = new Date(Date.parse(NOW) - 3600000).toISOString(), just = new Date(Date.parse(NOW) - 60000).toISOString();
+  const orders = [
+    { id: 971, number: '971', customer_name: 'عميل', status: 'ملغي', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+    { id: 972, number: '972', customer_name: 'عميل', status: 'ملغي', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+    { id: 973, number: '973', customer_name: 'عميل', status: 'جاري التنفيذ', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+    { id: 974, number: '974', customer_name: 'عميل', status: 'جاهز للشحن', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+    { id: 975, number: '975', customer_name: 'عميل', status: 'جاري التنفيذ', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+    { id: 976, number: '976', customer_name: 'عميل', status: 'جاري التنفيذ', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null },
+  ];
+  const routes = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: states },
+    'DELETE /api/v2/deliveries/business/7971/terminate': { status: 200, body: { success: true } } };
+  const { db, woo, deps } = setup({ seed: { orders, order_tracking: rows, order_tracking_events: [],
+    order_events: [{ order_id: 971, kind: 'status', new_value: 'ملغي', at: long }, { order_id: 972, kind: 'status', new_value: 'ملغي', at: just }],
+    inv_lots: [{ id: 'L1', order_id: 974, reason: 'تجميع أوردر', closed_at: null }], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.res.status, 200);
+  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/deliveries/business/7971/terminate'], 'cancelled a minute ago = not yet');
+  assertEquals(r.body.stopped.counts.stopped, 1);
+  assertEquals([db.row('orders', 973).status, db.row('orders', 975).status], ['قيد الشحن', 'قيد الشحن'], 'Bosta waiting and a manual company out');
+  assertEquals(db.row('orders', 974).status, 'جاهز للشحن', 'pieces in the hub = left for the orders page');
+  assertEquals(db.row('orders', 976).status, 'جاري التنفيذ', '«Created» is not with the courier yet');
+  assertEquals([r.body.shipped.counts.shipped, r.body.shipped.counts.held], [2, 1]);
+});
+
 Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook URL with the token of 0236 — never the sync secret; none before 0236', async () => {
   const KEY = 'bk_' + 'x'.repeat(30); const TOKEN = 'c'.repeat(64);
   const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };

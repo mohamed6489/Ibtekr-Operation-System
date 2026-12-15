@@ -1559,6 +1559,19 @@ Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since t
   }
 });
 
+Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {
+  const R = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_min: 2000, customer_tpl: 'أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}', customer_tpl_low: 'أهلًا {العميل} — أوردرك {رقم_الأوردر}' };
+  const lines = (seed: any, totals: number[]) => { const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
+    seed.order_items = seed.order_items.filter((x: any) => String(x.order_id) !== String(o.id)).concat(totals.map((t, i) => ({ id: 9000 + i, order_id: o.id, name: 'منتج ' + i, qty: 1, total: t, status: i === 2 ? 'ملغي' : 'مؤكد', removed: false }))); };
+  for (const [label, totals, text] of [['under the limit', [900, 600], 'أهلًا منى — أوردرك 2401'], ['the limit itself', [1200, 800], 'أهلًا منى — أوردرك الكبير 2401'],
+    ['a cancelled line does not count', [1200, 700, 5000], 'أهلًا منى — أوردرك 2401']] as [string, number[], string][]) {
+    const s = cuSetup(R, (seed) => lines(seed, totals));
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals(s.db.rows('notif_ext_out').map((x: any) => x.entity_id), ['cus:o:2401:new'], label);
+    assertEquals(s.db.rows('cs_messages')[0].text, text, label);
+  }
+});
+
 Deno.test('0217 «العملاء»: closed doors — no customers\' number linked plans nothing; the auto-reply\'s «no» is his (opted_out); a guest order has no e-mail, an account\'s gets the order\'s own address', async () => {
   for (const [label, more] of [
     ['the customers\' number not linked', (seed: any) => { seed.cs_channels[0].status = 'disconnected'; }],

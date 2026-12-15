@@ -3824,7 +3824,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 
 طبّق `0256_mkt_notify_table.sql` (دالة واحدة `mkt_notify` بـ `create or replace` — بتتعاد عادي): إشارة «changed» على «marketing» بقت `{ at, t }` و`t` اسم الجدول بس. الصفحة تقدر تتدمج قبل الـ migration أو بعده: إشارة من غير `t` بتقرا كله زي قبل. **ماتطبّقوش والداتابيز مخنوق** (اسأل `select now()` مرة الأول). التأكيد: `select prosrc ~ 'tg_table_name' from pg_proc where proname = 'mkt_notify';` = `true`، وعلى الموقع: صفحة التسويق مفتوحة وكامبين بيتحفظ → في الـ Network بتتقري `mkt_campaigns` بس (من غير `mkt_posts` ولا `mkt_templates`)، والقوالب لسه بتتحدّث لما قالب يتضاف.
 
-#### 2.7.289 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–13؛ `0257` و`0258`)
+#### 2.7.289 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–14؛ `0257` و`0258`)
 
 **`0257_media_purge_once.sql` مايتطبّقش على الحي** — اتطبّق هناك باسم «0253_media_purge_once» يوم 14 ديسمبر (الأرقام 0253–0255 راحت لتعديلات تانية في نفس اليوم) وعلامته في `sync_state` «media_purge_once»؛ الملف دلوقتي بيشتغل مرة واحدة ولو اتطبّق تاني مابيختارش حاجة.
 
@@ -3839,6 +3839,6 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **صفوت:** ريبو جديد **خاص** باسم `ibtekr-backups` على حسابه، وتطبيق Claude ليه صلاحية عليه.
 2. **الجلسة:** `bash tools/backup/sync.sh <مسار ريبو النسخ>` (السكريبت وقراراته ودليل الاسترجاع والـ workflow والـ README + `SOURCE.json`) وcommit هناك. **وبعد أي تعديل في `tools/backup` نفس الخطوة تاني** — الـ workflow بيشغّل نسخته هو بس، مش ريبو السيستم.
 3. **صفوت:** سرّين في الريبو ده › Settings › Secrets and variables › Actions — `SUPABASE_DB_URL` (لينك الـ Session pooler بالباسورد — §2.1) و`BACKUP_PASSPHRASE` (16 حرف أو أكتر، ونسخة منها برّه GitHub).
-4. **أول نسخة:** Actions › Backup › «Run workflow» (وبعدها لوحدها كل ليلة 02:17 بتوقيت القاهرة). **اتعملت 14 ديسمبر 19:18 UTC** — release «daily-2026-12-14» (4.0 ميجا متشفّرة · 186 جدول · 53,857 صف) ونبضتها في `sync_state` «db_backup».
+4. **أول نسخة:** Actions › Backup › «Run workflow» (وبعدها لوحدها كل ليلة — تلات مواعيد: 02:17 و04:53 و07:41 بتوقيت القاهرة، وأول واحد يشتغل هو اللي بيعمل النسخة — القرار 14). **اتعملت 14 ديسمبر 19:18 UTC** — release «daily-2026-12-14» (4.0 ميجا متشفّرة · 186 جدول · 53,857 صف) ونبضتها في `sync_state` «db_backup». **أول ليلة (15 ديسمبر):** ميعاد 00:17 UTC GitHub ماشغّلوش — النسخة اتعملت بالإيد 01:38 UTC («daily-2026-12-15» — 4.05 ميجا · 187 جدول · 54,354 صف).
 5. **اتأكد:** release باسم `daily-<اليوم>` فيه ملف `.tar.gz.gpg`، و`select value from sync_state where key = 'db_backup'` فيه `ok: true` و`rows` و`raw_bytes`. الاسترجاع: `tools/backup/README.md`.
 6. **الرجوع:** وقّف الـ workflow من Actions (Disable workflow) — مفيش حاجة في السيستم بتعتمد عليه غير التنبيه.

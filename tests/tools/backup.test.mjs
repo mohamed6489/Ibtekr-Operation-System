@@ -122,6 +122,17 @@ test('the workflow the private repository runs: its own copy of the script only,
   const wf = readFileSync(join(ROOT, 'tools/backup/repo/backup.yml'), 'utf8');
   assert.match(wf, /^name: Backup$/m);
   assert.match(wf, /^ {4}- cron: '17 0 \* \* \*'/m, 'nightly, in Cairo\'s quiet hours');
+  // GitHub may start a scheduled run late or never (15 Dec 2026): several slots a night, every one on the same Cairo day (winter and
+  // summer time), none on the hour, all before the developer's daily check (07:00 UTC) — and only a scheduled slot may skip
+  const slots = [...wf.matchAll(/^ {4}- cron: '(\d+) (\d+) \* \* \*'/gm)].map((m) => [Number(m[2]), Number(m[1])]);
+  assert.deepEqual(slots, [[0, 17], [2, 53], [5, 41]]);
+  assert.equal((wf.match(/- cron:/g) || []).length, slots.length, 'every slot is a plain «minute hour * * *»');
+  for (const date of ['2026-12-15', '2026-07-15']) {
+    const days = slots.map(([h, m]) => cairoDay(new Date(date + 'T' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':00Z')));
+    assert.deepEqual([...new Set(days)], [date], 'one Cairo day, so one tag, for all the slots of a night (' + date + ')');
+  }
+  for (const [h, m] of slots) { assert.ok(h < 7, 'before the daily check reads the beat'); assert.ok(m >= 10 && m <= 55, 'off the hour, when GitHub is busiest'); }
+  assert.match(wf, /^ {10}BACKUP_SKIP_DONE: \$\{\{ github\.event_name == 'schedule' && '1' \|\| '' \}\}/m, 'a slot skips a backup already made; a run by hand never does');
   assert.match(wf, /^permissions:\n {2}contents: write/m); assert.ok(!/^ {2}(actions|id-token|packages|pull-requests): write/m.test(wf), 'nothing but the releases');
   assert.match(wf, /^concurrency:\n {2}group: backup\n {2}cancel-in-progress: false/m);
   // no code from another repository runs with the secrets: the checkout is this repository's own, and nobody may name a ref
@@ -180,11 +191,15 @@ const PASS = 'correct horse battery staple 42';
 const URL_ = 'postgresql://postgres.ref:S3cretPw@pooler.example.com:5432/postgres';
 const copy = (t, n) => ['COPY "' + t.split('.')[0] + '"."' + t.split('.')[1] + '" ("id") FROM stdin;', ...Array.from({ length: n }, (_, i) => String(i + 1)), '\\.'].join('\n');
 
-function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url = URL_, more = {} } = {}) {
+// have: what the releases answer about today's tag (the count of its uploaded files; undefined = no such release);
+// told: what the system's beat answers («t» = it names today's tag as made; undefined = the database gave no answer)
+function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url = URL_, more = {}, have, told } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ib-backup-')); const bin = join(dir, 'bin'); const log = join(dir, 'log'); mkdirSync(bin); mkdirSync(log);
   writeFileSync(join(dir, 'data.sql'), 'SET session_replication_role = replica;\n' + MUST.map((t) => copy(t, rows)).join('\n') + '\nRESET ALL;\n');
   writeFileSync(join(dir, 'counts.json'), JSON.stringify(Object.fromEntries(MUST.map((t) => [t, live]))) + '\n');
   writeFileSync(join(dir, 'tags'), tags.join('\n') + (tags.length ? '\n' : ''));
+  if (have !== undefined) writeFileSync(join(dir, 'have'), have + '\n');
+  if (told !== undefined) writeFileSync(join(dir, 'told'), told + '\n');
   const stub = (name, body) => { writeFileSync(join(bin, name), '#!/usr/bin/env bash\n' + body); chmodSync(join(bin, name), 0o755); };
   stub('supabase', [
     'if [ "${1:-}" = "--version" ]; then echo 9.9.9; exit 0; fi',
@@ -199,17 +214,18 @@ function run({ rows = 40, live = 40, tags = [], kind = 'daily', pass = PASS, url
     '  extras.sql) echo "create policy p on storage.objects as permissive for select to public using (true);";;',
     '  counts.sql) cat "$STUB/counts.json";;',
     '  beat.sql) printf "%s\\n" "$vars" >> "$STUB/log/beat";;',
+    '  done.sql) printf "%s\\n" "$vars" >> "$STUB/log/asked"; if [ -f "$STUB/told" ]; then cat "$STUB/told"; else exit 2; fi;;',
     'esac', ''].join('\n'));
   stub('gh', [
     'printf "%s\\n" "$*" >> "$STUB/log/gh"',
-    'if [ "$1 $2" = "release view" ]; then exit 1; fi',
-    'if [ "$1 $2" = "release create" ]; then cp "$4" "$STUB/log/asset.gpg"; exit 0; fi',
+    'if [ "$1 $2" = "release view" ]; then [ -f "$STUB/have" ] || exit 1; case " $* " in *" --json assets "*) cat "$STUB/have";; esac; exit 0; fi',
+    'if [ "$1 $2" = "release create" ] || [ "$1 $2" = "release upload" ]; then cp "$4" "$STUB/log/asset.gpg"; exit 0; fi',
     'if [ "$1 $2" = "release list" ]; then cat "$STUB/tags"; exit 0; fi',
     'exit 0', ''].join('\n'));
   const env = { PATH: bin + ':' + process.env.PATH, HOME: dir, TMPDIR: tmpdir(), STUB: dir, DATABASE_URL: url, BACKUP_PASSPHRASE: pass, BACKUP_REPO: 'owner/backups', GH_TOKEN: 'ghs_token_value', BACKUP_KIND: kind, ...more };
   const r = spawnSync('bash', [join(ROOT, 'tools/backup/backup.sh')], { env, encoding: 'utf8', cwd: ROOT });
   const read = (f) => (existsSync(join(log, f)) ? readFileSync(join(log, f), 'utf8') : '');
-  return { r, dir, gh: read('gh'), beat: read('beat'), exclude: read('exclude'), links: read('links').split('\n').filter(Boolean), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { r, dir, gh: read('gh'), beat: read('beat'), asked: read('asked'), exclude: read('exclude'), links: read('links').split('\n').filter(Boolean), asset: join(log, 'asset.gpg'), out: r.stdout + r.stderr, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('a run: the dump is checked, packed, encrypted, opened back, uploaded, the old releases go and the beat is written', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
@@ -247,6 +263,60 @@ test('a run: a dump that lost rows is never uploaded, and the beat says where it
     assert.ok(!/beat=/.test(x.beat), 'no good beat');
     assert.match(x.out, /FAILED at «check»/);
   } finally { x.done(); }
+});
+
+// The workflow has several slots a night (GitHub may start one late, or never) and hands each BACKUP_SKIP_DONE=1
+test('a scheduled slot: today\'s backup already made — in the releases and in the system\'s beat — is left alone', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+  const today = cairoDay();
+  const x = run({ more: { BACKUP_SKIP_DONE: '1' }, have: '1', told: 't' });
+  try {
+    assert.equal(x.r.status, 0, x.out);
+    assert.match(x.out, new RegExp('backup: daily-' + today + ' is already made'));
+    assert.equal(x.exclude, '', 'nothing was dumped');
+    assert.deepEqual(x.gh.split('\n').filter(Boolean).map((l) => l.split(' ').slice(0, 3).join(' ')), ['release view daily-' + today], 'the releases were asked once, nothing was uploaded or removed');
+    assert.match(x.gh, / --json assets /, 'asked for the release\'s uploaded files, not just whether its name exists');
+    assert.match(x.asked, new RegExp('tag=daily-' + today + '\\b'), 'the beat was asked about today\'s tag');
+    assert.equal(x.beat, '', 'the beat is not rewritten — and no failure is recorded');
+    assert.ok(!/FAILED/.test(x.out));
+    for (const secret of [PASS, 'S3cretPw', URL_, 'ghs_token_value']) assert.ok(!x.out.includes(secret), 'no secret in the output');
+    assert.deepEqual(readdirSync(tmpdir()).filter((n) => n.startsWith('ib-backup-work-')), [], 'nothing left behind');
+  } finally { x.done(); }
+});
+
+test('a scheduled slot makes the backup whenever either answer is missing, unreadable or says no — one too many, never one too few', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+  const today = cairoDay();
+  const cases = [
+    ['no release yet', {}, 'create'],
+    ['no release yet, though the beat names the tag', { told: 't' }, 'create'],
+    ['the release is there but the system was never told', { have: '1', told: 'f' }, 'upload'],
+    ['the release is there but the database gave no answer', { have: '1' }, 'upload'],
+    ['a release with no uploaded file', { have: '0', told: 't' }, 'upload'],
+    ['an answer that is not a count', { have: 'true', told: 't' }, 'upload'],
+    ['an answer that is not «t»', { have: '1', told: 'true' }, 'upload'],
+  ];
+  for (const [why, answers, how] of cases) {
+    const x = run({ more: { BACKUP_SKIP_DONE: '1' }, ...answers });
+    try {
+      assert.equal(x.r.status, 0, why + '\n' + x.out);
+      assert.ok(!/already made/.test(x.out), why);
+      assert.match(x.gh, new RegExp('^release ' + how + ' daily-' + today + ' ', 'm'), why + ': the archive goes up');
+      assert.match(x.beat, /beat=\{[\s\S]*"ok": true/, why + ': and the beat says so');
+      assert.ok(existsSync(x.asset), why);
+    } finally { x.done(); }
+  }
+});
+
+test('a run by hand always makes a fresh backup, even when today\'s is already there', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {
+  const today = cairoDay();
+  for (const more of [{}, { BACKUP_SKIP_DONE: '' }, { BACKUP_SKIP_DONE: '0' }, { BACKUP_SKIP_DONE: 'true' }]) {
+    const x = run({ more, have: '1', told: 't' });
+    try {
+      assert.equal(x.r.status, 0, x.out);
+      assert.equal(x.asked, '', 'the skip was not even asked about');
+      assert.match(x.gh, new RegExp('^release upload daily-' + today + ' \\S+\\.gpg --repo owner/backups --clobber$', 'm'), 'it replaces today\'s file');
+      assert.match(x.beat, /beat=\{[\s\S]*"ok": true/);
+    } finally { x.done(); }
+  }
 });
 
 test('a run: a short passphrase is refused before anything is read', { skip: !TOOLS && 'needs bash, gpg, jq and tar' }, () => {

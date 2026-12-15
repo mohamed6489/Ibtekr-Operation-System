@@ -11,8 +11,13 @@
 name: Backup
 
 on:
+  # GitHub starts a scheduled run when it has room: minutes or hours late, and now and then not at all (the first night, 15 Dec
+  # 2026, none started). So three slots in Cairo's quiet hours, all on the same Cairo day — the first that runs makes the backup,
+  # and a later one that finds it made does nothing (BACKUP_SKIP_DONE below).
   schedule:
-    - cron: '17 0 * * *' # 02:17 in Cairo (03:17 in summer time) — the quiet hours
+    - cron: '17 0 * * *' # 02:17 in Cairo (03:17 in summer time)
+    - cron: '53 2 * * *' # 04:53
+    - cron: '41 5 * * *' # 07:41 — the last chance before the team's day
   workflow_dispatch:
     inputs:
       kind:
@@ -50,5 +55,6 @@ jobs:
           BACKUP_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           BACKUP_KIND: ${{ inputs.kind }}
+          BACKUP_SKIP_DONE: ${{ github.event_name == 'schedule' && '1' || '' }} # a slot skips a backup already made; «Run workflow» never does
           DO_NOT_TRACK: '1'
         run: bash tools/backup/backup.sh

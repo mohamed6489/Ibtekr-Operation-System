@@ -167,7 +167,7 @@ test('phase 2b\'s «إزاي…»: the quick filters, the archive, a follow-up s
   for (const id of ids.filter((x) => x !== 'add.wa')) assert.equal(TS.needOf(id), '', id);
   assert.equal(TS.needOf('add.wa'), 'admin');
   globalThis.IBDirectory = { me: () => ({ role_id: 'admin', status: 'active' }) };
-  assert.deepEqual([TS.placeOf('add.wa').sec, TS.placeOf('add.wa').sub], ['integrations', 'social']);
+  assert.deepEqual([TS.placeOf('add.wa').sec, TS.placeOf('add.wa').sub], ['integrations', 'wa']);
   delete globalThis.IBDirectory;
   // the archive's ticks are the orders page's own (its shadow root): a pick of them, then the bar's button and its confirm
   const arch = TS.get('ord.archive').steps; assert.ok(arch.some((s) => s.pick && s.boxes === 'button.ocb[data-osel]')); assert.ok(arch[arch.length - 1].form);

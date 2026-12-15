@@ -218,6 +218,10 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     await wait(gapOf(s, (deps.rand ?? Math.random)()));
     const { data: answered } = await db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').gt('created_at', now).limit(1);
     if (Array.isArray(answered) && answered.length) return await log(d.what, 'skipped', 'answered', itemId, meta);
+    // … or closed the chat in those seconds (15 Dec — 2026-12-15-autoreply-switch.md decision 2): the team finished it, and the
+    // reply would open it again (sendAuto opens a closed chat it writes on)
+    const { data: after } = await db.from('cs_conversations').select('status').eq('id', conv.id).maybeSingle();
+    if (isObj(after) && after.status === 'اتحلت') return await log(d.what, 'skipped', 'answered', itemId, meta);
   }
   let result = 'sent'; let fail: string | null = null; const msgs: string[] = [];
   for (const m of d.say.slice(0, Math.max(1, Number(s.maxChain) || 3))) {

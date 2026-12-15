@@ -10,7 +10,8 @@
 # A step that fails stops everything before the upload, and writes «fail_at» / «fail_step» beside the last good beat.
 #
 # Needs: DATABASE_URL (the Session-pooler connection string), BACKUP_PASSPHRASE (16 characters or more), BACKUP_REPO (owner/name of
-# the private repository), GH_TOKEN (may write its releases); BACKUP_KIND (daily | weekly | monthly) is optional. On the PATH:
+# the private repository), GH_TOKEN (may write its releases); BACKUP_KIND (daily | weekly | monthly) and BACKUP_SKIP_DONE (1 = do
+# nothing when today's backup is already made — the workflow's scheduled slots) are optional. On the PATH:
 # supabase, psql, gpg, gh, jq, tar, node. Neither the URL nor the passphrase is ever written to the log or passed as an argument of
 # gpg (under GitHub Actions the rewritten link reaches the runner once, as «::add-mask::» lines — the way to have it masked).
 set -euo pipefail
@@ -62,6 +63,18 @@ trap finish EXIT
 
 day="$(plan day)"; kind="$(plan kind "$day" "${BACKUP_KIND:-}")"; tag="$kind-$day"; exclude="$(plan exclude)"
 say "$tag"
+
+# GitHub may start a scheduled run hours late, or never (15 Dec 2026: the first night's run did not start), so the workflow has
+# several slots a night and hands each BACKUP_SKIP_DONE=1: a slot that finds today's backup in the releases AND the system's beat
+# saying so does nothing. Either answer missing — or unreadable — and the backup is made (again): one too many, never one too few.
+# «Run workflow» never sets it: a run asked for by hand always makes a fresh backup.
+if [ "${BACKUP_SKIP_DONE:-}" = 1 ]; then
+  have="$(gh release view "$tag" --repo "$BACKUP_REPO" --json assets --jq '[.assets[] | select(.state == "uploaded" and .size > 0)] | length' 2>/dev/null || true)"
+  case "$have" in ''|*[!0-9]*) have=0 ;; esac
+  printf '%s\n' "select coalesce((select (value ->> 'tag') = :'tag' and (value ->> 'ok') = 'true' from public.sync_state where key = 'db_backup'), false);" > "$work/done.sql"
+  told="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qAt -v tag="$tag" -f "$work/done.sql" 2>/dev/null || true)"
+  if [ "$have" -ge 1 ] && [ "$told" = t ]; then done_ok=1; say "$tag is already made (in the releases, and the system's beat says so) — nothing to do"; exit 0; fi
+fi
 
 step="dump"
 supabase db dump --db-url "$DATABASE_URL" -f "$work/roles.sql" --role-only

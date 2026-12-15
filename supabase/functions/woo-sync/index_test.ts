@@ -4227,10 +4227,11 @@ Deno.test('bosta_track (decisions 29 / 30): a cancelled order\'s untaken shipmen
   assertEquals(r.res.status, 200);
   assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/deliveries/business/7971/terminate'], 'cancelled a minute ago = not yet');
   assertEquals(r.body.stopped.counts.stopped, 1);
-  assertEquals([db.row('orders', 973).status, db.row('orders', 975).status], ['قيد الشحن', 'قيد الشحن'], 'Bosta waiting and a manual company out');
+  assertEquals(db.row('orders', 973).status, 'جاري التنفيذ', 'Bosta «Pickup requested» = not with the courier yet (decision 33)');
+  assertEquals(db.row('orders', 975).status, 'قيد الشحن', 'a manual company out');
   assertEquals(db.row('orders', 974).status, 'جاهز للشحن', 'pieces in the hub = left for the orders page');
   assertEquals(db.row('orders', 976).status, 'جاري التنفيذ', '«Created» is not with the courier yet');
-  assertEquals([r.body.shipped.counts.shipped, r.body.shipped.counts.held], [2, 1]);
+  assertEquals([r.body.shipped.counts.shipped, r.body.shipped.counts.held], [1, 1]);
 });
 
 Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook URL with the token of 0236 — never the sync secret; none before 0236', async () => {

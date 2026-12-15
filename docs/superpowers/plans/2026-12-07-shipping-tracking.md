@@ -189,3 +189,12 @@
 - **الكتل:** 29 — `bulkBosta` / `bostaResult` (القرار 28).
 - **الكود:** `_shared/bosta.js` (`TERMINABLE` · `terminable` · `CANCEL_GRACE_MS` · `SHIP_ON` · `SHIP_FROM` · `shipPlan` · `terminatePlan`)، woo-sync (`bosta_terminate` · `autoTerminate` · `autoShip` في `bostaTrack`)، `app/js/adapter/tracking.js` (`stageDay` · `canTerminate` · `shipDue` · `terminate`)، `app/js/pages/tracking.js`، `app/js/pages/ship-popup.js`.
 - **الاختبار:** `tests/functions/bosta.test.mjs` (القراران 29 و30)، Deno woo-sync («bosta_terminate (decision 29)» · «bosta_track (decisions 29 / 30)»)، `tests/adapter/tracking.test.mjs`، `tests/e2e/tracking.spec.mjs` («decisions 29–32»)، `tests/e2e/orders.spec.mjs` (بوب أب الطباعة).
+
+## «قيد الشحن» من استلام المندوب، مش من «مستني المندوب» (القرار 33 — صفوت 15 ديسمبر)
+
+- **الطلب:** «فيه اوردارات جت النهاردة و جت قيد الشحن علطول صلحها ممكن و ظبطهم و راجع الحالات ان الدنيا تمام».
+- **اللي حصل:** سحب بوسطة كل 30 دقيقة (القرار 30) كان بيحوّل الأوردر «قيد الشحن» أول ما شحنته توصل «مستني المندوب». وبوسطة بتحط الشحنة هناك («Pickup requested») أول ما تتبعت لها. فأوردرات النهارده، ومنها «غير مؤكد»، اتقلبت «قيد الشحن» هنا وعلى الموقع (`in-shipping`) الساعة 3:37 و4:08 العصر. وكل ما حد من الفريق رجّعها، السحب اللي بعده قلبها تاني.
+- **القرار 33:** الأوردر بيبقى «قيد الشحن» من السحب لما المندوب يستلم الشحنة فعلًا أو بعدها: `SHIP_ON` = picked · transit · out · failed، من غير «مستني المندوب». الكود في `_shared/bosta.js` واستعلام `autoShip` في woo-sync (`SHIP_ON` نفسه) ونسخة الصفحة (`IBTracking.shipDue`)، وشارة «لسه مش قيد الشحن» بتقول «المندوب استلم الشحنة». الأوردر اللي شحنته لسه «مستني المندوب» بيفضل زي ما هو، وتحويله «قيد الشحن» بالإيد زي ما هو.
+- **الداتا:** 7 أوردرات السحب قلبها وشحناتها كلها لسه «Pickup requested» رجعت «جاري التنفيذ» هنا وعلى الموقع، بـ `push_status` بتاع woo-sync وسطر `order.status` في سجل النشاط لكل واحد: 183810 · 184271 · 184280 · 184281 · 184288 · 184289 · 184291 (الأخير بأوردريه الفرعيين).
+- **الاختبار:** `tests/functions/bosta.test.mjs` (`shipPlan`)، `tests/adapter/tracking.test.mjs` (`shipDue`)، Deno woo-sync («bosta_track (decisions 29 / 30)»)، و`tests/e2e/tracking.spec.mjs` («decisions 29–32» — شحنة «مستني المندوب» من غير شارة).
+- **النشر:** `tools/deploy.md` §2.7.300.

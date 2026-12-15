@@ -1291,7 +1291,7 @@
   // the messages no keyword caught (the last 7 days) and what happened to each: the assistant understood · sent to the team · the outside assistant
   // [the message, the channel, when, who answered it, what the system learnt from it (+ the team's answer)] — Safwat 5 Dec
   const UNM = { customers: [], makers: [], team: [] }; // «اللي مالوش رد» — ar_learned (the engine's from phase 3), by hydrate()
-  const UNM_HOW = { ai: ['brand', 'المساعد رد'], human: ['orange', 'اتحوّلت للفريق'], ext: ['gold', 'المساعد الخارجي رد'], menu: ['neutral', 'اتسأل بالاختيارات'], mgr: ['orange', 'اتبعت لمدير دوره'] };
+  const UNM_HOW = { pick: ['brand', 'اختار من «قصدك»'], ai: ['brand', 'المساعد رد'], human: ['orange', 'اتحوّلت للفريق'], ext: ['gold', 'المساعد الخارجي رد'], menu: ['neutral', 'اتسأل بالاختيارات'], mgr: ['orange', 'اتبعت لمدير دوره'] };
   const TEAM = {
     who: [['الإدارة', 'all'], ['العمليات والشحن', 'all'], ['خدمة العملاء', 'manager'], ['متابعة المبتكرين', 'all']],
     agents: [{ n: 'المدير العام', d: 'بيفهم السؤال ويحوّله للمساعد المختص', on: true, fixed: true }, { n: 'التشغيل الذكي', d: 'الأوردرات والمبتكرين والمخزن', on: true }, { n: 'خدمة العملاء الذكية', d: 'العملاء والمحادثات', on: true }, { n: 'خدمة المبتكرين الذكية', d: 'المبتكرين وحساباتهم', on: true }, { n: 'المحاسب الذكي', d: 'المصروفات والمبيعات', on: true }, { n: 'الموارد البشرية الذكية', d: 'الحضور والطلبات والأعضاء', on: true }, { n: 'المبرمج الذكي', d: 'الأعطال والموقع والإعدادات', on: false }, { n: 'الميديا باير', d: 'الإعلانات والحملات', on: true }],
@@ -1446,7 +1446,7 @@
   // approval asked of the team · hold = held (the hours, the gap, the day's cap, the master switch off); result sent · queued · held ·
   // skipped · failed; lang 'en' = answered in English; code = why (RUN_WHY)
   const SENT = (x) => (x.result === 'sent' || x.result === 'queued') && x.what !== 'approval' && x.what !== 'hold';
-  const RUN_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+  const RUN_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
   const runsOn = (day) => (AR() ? AR().runs() : []).filter((x) => dayOf(x.at) === day);
   const dayBefore = (day) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
   const mins = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' د'; };

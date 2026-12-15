@@ -147,3 +147,32 @@ test('phase 5: a request — the details, «تأكيد», then the approval or t
   // the handoff word while the details are asked: the team, not the details
   assert.equal(run('customers', 'عايز اكلم حد', { requests: R, state: a.state }).what, 'handoff');
 });
+
+test('0260 (decision 5): nothing matched — «قصدك:» from this audience\'s replies by shared words, once; the pick routes and is learnt; «لأ» = the menu', () => {
+  const m = run('customers', 'الاوردر فين', { state: { seen: true } });
+  assert.equal(m.what, 'menu'); assert.equal(m.code, 'meaning'); assert.match(m.say[0].tpl, /^قصدك/);
+  const tos = m.say[0].choices.map((c) => c.to); assert.ok(tos.length >= 2 && tos.length <= 4, tos.join()); assert.equal(tos[tos.length - 1], 'mean:no');
+  const names = m.say[0].choices.slice(0, -1).map((c) => c.label); assert.ok(names.includes('حالة الأوردر'), names.join(' · '));
+  assert.ok(m.say[0].choices.every((c) => c.to === 'mean:no' || ITEMS.find((r) => 'mean:' + r.id === c.to && r.to === 'customers' && !r.gen && !r.first)), 'its own audience only, no general / welcome');
+  assert.equal(m.learn, null, 'an offer is not learnt'); assert.equal(m.state.meant, true);
+  // the pick by its number: that reply, and learnt with what he said
+  const i = names.indexOf('حالة الأوردر') + 1;
+  const p = run('customers', String(i), { state: m.state });
+  assert.equal(p.item.name, 'حالة الأوردر'); assert.equal(p.learn.how, 'pick'); assert.equal(p.learn.message, 'الاوردر فين'); assert.equal(p.learn.item, p.item.id);
+  // «لأ، حاجة تانية» → the general menu, learnt as before
+  const no = run('customers', String(m.say[0].choices.length), { state: m.state });
+  assert.equal(no.code, 'not_understood'); assert.equal(no.learn.how, 'menu'); assert.equal(no.learn.message, 'الاوردر فين');
+  // something else typed after it → no second offer: the menu
+  const again = run('customers', 'الاوردر فين برضه', { state: m.state }); assert.equal(again.code, 'not_understood');
+  // never in English, never twice in a row
+  assert.notEqual(run('customers', 'where is my order man', { state: { seen: true } }).code, 'meaning');
+});
+
+test('0260: a phrase learnt for this audience routes to its reply when nothing else matched; another audience\'s or a gone reply\'s does not', () => {
+  const mat = ITEMS.find((r) => r.to === 'customers' && r.name === 'حالة الأوردر');
+  const r = run('customers', 'هو الاوردر فين يا فندم', { state: { seen: true }, learned: [{ phrase: 'الاوردر فين', item: mat.id }] });
+  assert.equal(r.item && r.item.id, mat.id); assert.notEqual(r.code, 'meaning');
+  const other = run('makers', 'الاوردر فين', { state: { seen: true }, learned: [{ phrase: 'الاوردر فين', item: mat.id }] });
+  assert.ok(!other.item || other.item.id !== mat.id);
+  const gone = run('customers', 'الاوردر فين', { state: { seen: true }, learned: [{ phrase: 'الاوردر فين', item: 'nope' }] }); assert.equal(gone.code, 'meaning');
+});

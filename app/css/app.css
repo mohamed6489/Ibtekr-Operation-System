@@ -3283,3 +3283,11 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .ap-composer textarea{flex:1;min-width:0;resize:vertical;min-height:44px}
 .ap-note.warn{color:var(--color-warning-base);margin-top:8px}
 @media (max-width:767px){.ap-chat-log{max-height:44vh}.ap-composer textarea{font-size:16px}}
+
+/* «اللي اتعلّمه المساعدين» (Safwat 15 Dec — 2026-12-15-assistants-consent-learning.md decision 5) */
+.bs-pair { display: grid; gap: var(--space-4, 16px); }
+.bw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bw-row { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--color-border-subtle, #e8dcc6); border-radius: 8px; background: var(--color-bg-base, #fff7ef); }
+.bw-say { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.bw-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bw-act select { min-width: 0; flex: 1 1 200px; max-width: 320px; }

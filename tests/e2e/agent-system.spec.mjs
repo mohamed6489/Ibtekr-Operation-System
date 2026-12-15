@@ -83,6 +83,26 @@ test('what the system does not take goes to the outside AI at once — no card, 
   await expect.poll(() => mock.activity.filter((a) => a.action === 'mkt.agent.share').map((a) => a.new_value)).toEqual(['stock · claude · orders, vendors']);
 });
 
+// Safwat 15 Dec («اي بيانات حساسة انت متشوفهاش الا لما السيستم يسال علي موافقتي زي الحسابات»): the money, the team and the customers
+// wait for the member's «وافق» on a card in the chat — the rest goes at once with them; «لأ» sends nothing more
+test('sensitive data waits for «وافق»: a card names it, «وافق» sends the same message with it, «لأ» sends nothing; the normal kinds go along without asking', async ({ page }) => {
+  mock.mkt.agentAnswer = () => ({ text: 'المبيعات كويسة الشهر ده.', reads: ['orders', 'sales'] });
+  await openAi(page, 'المحاسب');
+  await send(page, 'حلل المبيعات والأوردرات');
+  const card = pg(page).locator('[data-ib-ask]').last();
+  await expect(card).toContainText('محتاج يشوف: المبيعات'); await expect(card).toContainText('بيانات حساسة');
+  expect(asks().map((a) => a.share)).toEqual([[]]); // nothing read yet
+  await card.locator('[data-ib-ask-opt="وافق"]').click();
+  await expect(lastAns(page)).toContainText('المبيعات كويسة الشهر ده.');
+  await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات · المبيعات');
+  expect(asks().map((a) => a.share)).toEqual([[], ['orders', 'sales']]);
+  await expect(pg(page).locator('.mk-msg.user')).toHaveText(['حلل المبيعات والأوردرات']); // the question once
+  // «لأ»: nothing more goes out, the chat says so
+  await send(page, 'حلل المبيعات تاني');
+  await pg(page).locator('[data-ib-ask]').last().locator('[data-ib-ask-opt="لأ"]').click();
+  await expect(lastAns(page)).toContainText('مابعتّش «المبيعات»'); expect(asks().length).toBe(3); expect(asks().at(-1).share).toEqual([]);
+});
+
 test('the assistant\'s own outside AI (its settings) answers — the other linked company is not called', async ({ page }) => {
   mock.settings.push({ section: 'ai', data: { agents: { stock: { brain: { provider: 'openai', model: 'gpt-5.2-mini' } } } } });
   mock.mkt.agentAnswer = () => ({ text: 'التأخير سببه مبتكر واحد.', reads: ['orders'] });

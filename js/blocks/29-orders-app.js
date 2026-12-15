@@ -658,15 +658,17 @@ function bulkBosta(ids){var all=ids.map(function(id){return OM[id]}).filter(Bool
   Promise.resolve(ret&&ret.wait).then(function(){return ws.sendBosta(L.map(function(o){return o.id}),ret&&ret.value()?{returnTo:ret.value()}:undefined)}).then(function(r){running=false;
    if(!r||!r.ok){busy(ok,0);toast(r&&r.reason==='no_key'?'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»':r&&r.reason==='no_return_address'?'عنوان المرتجع ده ناقص على بوسطة — اختار عنوان تاني':r&&r.reason==='forbidden'?'مالكش صلاحية تبعت لبوسطة':'معرفناش نبعت — جرّب تاني');return}
    close();SEL={};draw(1);if(ret&&ret.after)ret.after(r);var res=r.results||[],sent=res.filter(function(x){return x.result==='ok'}),bad=res.filter(function(x){return x.result==='error'||x.result==='missing'});
-   if(!bad.length){toast('اتبعت '+sent.length+' أوردر لبوسطة');return}
-   bostaResult(sent.length,bad)},function(){running=false;busy(ok,0);toast('معرفناش نبعت — جرّب تاني')})})}
-function bostaResult(n,bad){var w=document.createElement('div');w.id='cscrim';
- w.innerHTML='<div id="cdlg" role="dialog" aria-modal="true" aria-labelledby="cdt" data-bosta-result><div class="ch"><h2 id="cdt">اتبعت '+n+' · ماتبعتش '+bad.length+'</h2><button type="button" class="ibtn" data-cc aria-label="إغلاق">'+ic('xx')+'</button></div>'
-  +'<div class="cb"><ul class="dlist">'+bad.map(function(x){return'<li data-bosta-fail="'+esc(String(x.id))+'"><b>IB-'+esc(String(x.id))+'</b> · '+esc(BOSTA_WHY[x.reason||x.result]||'ماتبعتش')+(x.message?' — '+esc(x.message):'')+'</li>'}).join('')+'</ul></div>'
-  +'<div class="cf"><button type="button" class="btn" data-cc>تمام</button></div></div>';
- R.appendChild(w);var prev=R.activeElement;w.querySelector('[data-cc]').focus();
+   /* the shipping plan's decision 28 (Safwat 15 Dec): what went to Bosta, then its waybills printed in one PDF from the popup */bostaResult(sent.map(function(x){return x.id}),bad)},function(){running=false;busy(ok,0);toast('معرفناش نبعت — جرّب تاني')})})}
+function bostaResult(sent,bad){var n=sent.length,w=document.createElement('div');w.id='cscrim';
+ w.innerHTML='<div id="cdlg" role="dialog" aria-modal="true" aria-labelledby="cdt" data-bosta-result><div class="ch"><h2 id="cdt">'+(n?'اتبعت '+n+' أوردر لبوسطة':'ماتبعتش ولا أوردر')+(bad.length&&n?' · ماتبعتش '+bad.length:'')+'</h2><button type="button" class="ibtn" data-cc aria-label="إغلاق">'+ic('xx')+'</button></div>'
+  +'<div class="cb">'+(n?'<div class="nt" data-bosta-sent>'+sent.map(function(id){return'<b>IB-'+esc(String(id))+'</b>'}).join('، ')+'<br>'+(n>1?'البوليصات جاهزة على بوسطة — اطبعهم مع بعض في ملف واحد.':'البوليصة جاهزة على بوسطة — اطبعها دلوقتي.')+'</div>':'')
+  +(bad.length?'<ul class="dlist">'+bad.map(function(x){return'<li data-bosta-fail="'+esc(String(x.id))+'"><b>IB-'+esc(String(x.id))+'</b> · '+esc(BOSTA_WHY[x.reason||x.result]||'ماتبعتش')+(x.message?' — '+esc(x.message):'')+'</li>'}).join('')+'</ul>':'')+'</div>'
+  +'<div class="cf">'+(n?'<button type="button" class="btn pri" data-bosta-print>'+(n>1?'اطبع البوليصات ('+n+')':'اطبع البوليصة')+'</button>':'')+'<button type="button" class="btn" data-cc>'+(n?'بعدين':'تمام')+'</button></div></div>';
+ R.appendChild(w);var prev=R.activeElement;(w.querySelector('[data-bosta-print]')||w.querySelector('[data-cc]')).focus();
  function close(){w.remove();R.removeEventListener('keydown',keys,true);if(prev&&prev.focus&&prev.isConnected)prev.focus()}
- var keys=dlgKeys(w,close);R.addEventListener('keydown',keys,true);w.addEventListener('mousedown',function(e){if(e.target===w)close()});w.addEventListener('click',function(e){if(e.target.closest('[data-cc]'))close()})}
+ var keys=dlgKeys(w,close);R.addEventListener('keydown',keys,true);w.addEventListener('mousedown',function(e){if(e.target===w)close()});
+ w.addEventListener('click',function(e){if(e.target.closest('[data-cc]')){close();return}if(!e.target.closest('[data-bosta-print]'))return;
+  /* the print tab opens on this click (IBBosta.print) — the popup closes, the PDF comes */if(!window.IBBosta||!window.IBBosta.print){toast('البوليصة لسه بتحمّل — جرّب كمان شوية');return}close();window.IBBosta.print({ids:sent.map(Number)})})}
 // decision 53: the bulk status — every status, order by order through the same path as one order (its popups: the rating for «مكتمل», the reason for «ملغي» / «استرجاع»); «ليس الآن» leaves that order and goes to the next
 function bulkStatus(ids,v){var L=ids.map(function(id){return OM[id]}).filter(function(o){return o&&SV(o)!==v});SEL={};draw(1);
  if(!L.length){toast('مفيش أوردر اتغير — كلهم «'+v+'» أصلًا');return}var i=0,n=0;

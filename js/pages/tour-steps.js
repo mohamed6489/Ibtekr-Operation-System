@@ -590,7 +590,7 @@
       FORM('اختار العنصر (الأوردرات · المبتكرين · العملاء …) ونوع البيانات والوضع — الاسم بيتكتب لوحده — والشكل ومين يشوفه، واضغط «حفظ التقرير».')] },
     // a WhatsApp number (2026-12-03-wa-numbers.md / 2026-12-05-wa-three-kinds.md) — the admin's, in «الربط بالمنصات»
     'add.wa': { title: 'إزاي أضيف رقم واتساب', done: 'اتضاف الرقم ✓ — «ربط دلوقتي» بيفتح صفحة الربط على Meta، أو «ربط» على كارته بعدين (Meta أو QR).', steps: INTEG.concat([
-      S('افتح تاب «وسائل التواصل والرسايل».', () => one('[data-itabs] [role="tab"]', 'وسائل التواصل'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
+      S('افتح تاب «واتساب».', () => one('[data-itabs] [role="tab"]', 'واتساب'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
       S('اضغط «+ رقم واتساب».', () => one('#pg-settings [data-wa-add]'), { prefer: 'below' }),
       FORM('اختار الرقم ده لمين (العملاء · المبتكرين · الفريق) واكتب اسمه لو عايز — واضغط «إضافة الرقم».', { box: waAddBox })]) },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
@@ -610,7 +610,7 @@
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
   const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.images': 'img', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
-    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'social' };
+    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'wa' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
   // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours

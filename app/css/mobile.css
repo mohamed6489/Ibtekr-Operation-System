@@ -837,3 +837,13 @@
 /* Safwat 7 Dec review: the «اطلع لأول الصفحة» circle sat on the wizard's foot (its «متابعة …» button) — lifted above it while a foot shows */
 @media (max-width:767px){ body:has(main:not([hidden]) .wiz-foot) .to-top{bottom:calc(64px + 84px + env(safe-area-inset-bottom,0px))} }
 @media (min-width:768px) and (max-width:1023px){ body:has(main:not([hidden]) .wiz-foot) .to-top{bottom:calc(20px + 84px + env(safe-area-inset-bottom,0px))} }
+
+/* ---------- 50. The chat popup on a phone (2026-12-15-chat-popup.md): the whole screen, the chat in the popup (not §17's fixed chat),
+   the reply box at the bottom ---------- */
+@media (max-width:767px){
+  .scrim:has(>.modal.cs-pop-m){padding:0!important;align-items:stretch}
+  .modal.cs-pop-m{width:100%!important;max-width:100%!important;height:100dvh;max-height:100dvh!important;border-radius:0}
+  .modal.cs-pop-m>.modal-b{flex:1 1 auto;display:flex}
+  .cs-inbox.cs-pop{height:auto;flex:1 1 auto}
+  .cs-pop-m .cs-inbox.show-chat .cs-chat{position:static;inset:auto;z-index:auto;height:auto;min-height:0}
+}

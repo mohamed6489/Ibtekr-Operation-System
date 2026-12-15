@@ -63,7 +63,7 @@ export const TOTP_SECRET = 'MOCKTOTPSECRETAAAAAAAAAA'; // the base32 key a mocke
 // GoTrue answers the QR as raw SVG markup (supabase-js prefixes `data:image/svg+xml;utf-8,`); the '#' must survive as an <img>
 export const QR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM2 2h2v2H2z" fill="#000"/></svg>';
 const ANON_KEY = 'mock-anon-key';
-const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']; // 0143 — the five real accounts
+const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']; // 0143 — the five real accounts
 
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const T0 = '2026-10-22T00:00:00Z';
@@ -1112,6 +1112,38 @@ export async function installSupabaseMock(page, opts = {}) {
         if (mine) { mine.external_id = ph; if (mine.status === 'اتحلت') { mine.status = 'مستنية العميل'; mine.closed_at = null; mine.closed_by = null; } mine.updated_at = nowS; mock.csWrites.push({ table: 'cs_conversations', op: 'open_number', id: mine.id, channel: chRow.id, external_id: ph, took: true }); return json(200, mine.id); }
         csSeq += 1; const rec = { id: 'cc000000-0000-4000-8000-' + String(csSeq).padStart(12, '0'), seg: chRow.audience, platform: 'whatsapp', channel: chRow.id, customer_id: customerId, vendor_id: vendorId, member_id: memberId, handle: null, external_id: ph, status: 'مستنية العميل', assignee: u.id, outcome: null, tags: [], last_in_at: null, last_out_at: null, waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: u.id, created_at: nowS, updated_at: nowS };
         L.push(rec); mock.csWrites.push({ table: 'cs_conversations', op: 'open_number', id: rec.id, channel: chRow.id, external_id: ph, seg: rec.seg, vendor_id: vendorId, customer_id: customerId, member_id: memberId });
+        return json(200, rec.id);
+      }
+      // cs_conv_open_for (0261 — the chat popup): the order's customer / the maker on WhatsApp — his thread on a number of his kind
+      // (a linked one first), else the home number's thread of his phone, else a new one there; mock.csWrites keeps each
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_conv_open_for') {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (!(isAdmin(u) || hasPerm(u, 'cs.reply') === 'F')) return refuse(403, '42501', 'forbidden');
+        const view = isAdmin(u) ? 'F' : hasPerm(u, 'cs.view'); if (view === 'N') return refuse(403, '42501', 'forbidden');
+        let aud; let ph = null; let customerId = null; let vendorId = null;
+        if (b.p_kind === 'order') {
+          if (!isAdmin(u) && hasPerm(u, 'orders.view') === 'N') return refuse(403, '42501', 'forbidden');
+          if (!/^\d{1,12}$/.test(String(b.p_ref || ''))) return refuse(400, '22023', 'invalid: ref');
+          const o = mock.orders.find((x) => String(x.id) === String(b.p_ref) && !x.deleted_at); if (!o) return refuse(400, 'P0002', 'not found');
+          aud = 'customers'; ph = o.customer_phone ? normPhone(o.customer_phone) : null;
+          const cu = ph ? mock.cs.customers.find((x) => x.phone === ph) : null; customerId = cu ? cu.merged_into || cu.id : null;
+        } else if (b.p_kind === 'vendor') {
+          if (!isAdmin(u) && hasPerm(u, 'vendors.view') === 'N') return refuse(403, '42501', 'forbidden');
+          const v = mock.vendors.find((x) => x.id === b.p_ref); if (!v) return refuse(400, 'P0002', 'not found');
+          aud = 'vendors'; vendorId = v.id; ph = v.phone ? normPhone(v.phone) : null;
+        } else return refuse(400, '22023', 'invalid: kind');
+        const chans = mock.cs.channels.filter((x) => /^wa[1-9][0-9]?$/.test(x.id) && x.audience === aud); const anyLive = chans.some((x) => x.status === 'connected');
+        const L = mock.cs.conversations; const nowS = new Date().toISOString();
+        const mine = L.filter((x) => x.seg === aud && chans.some((ch) => ch.id === x.channel && (ch.status === 'connected' || !anyLive)) && ((customerId && x.customer_id === customerId) || (vendorId && x.vendor_id === vendorId)))
+          .sort((a, z) => String(z.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+        if (mine) { if (view !== 'F' && mine.assignee !== u.id) return refuse(400, '22023', 'invalid: assigned'); return json(200, mine.id); }
+        const home = chans.slice().sort((a, z) => (a.status === 'connected' ? 0 : 1) - (z.status === 'connected' ? 0 : 1) || (a.id === (aud === 'vendors' ? 'wa2' : 'wa1') ? -1 : z.id === (aud === 'vendors' ? 'wa2' : 'wa1') ? 1 : a.id.localeCompare(z.id)))[0];
+        if (!home) return refuse(400, '22023', 'invalid: channel');
+        if (!ph || !/^(01[0125]\d{8}|[1-9]\d{7,14})$/.test(ph)) return refuse(400, '22023', 'invalid: phone');
+        const had = L.find((x) => x.channel === home.id && x.external_id === ph);
+        if (had) { if (view !== 'F' && had.assignee !== u.id) return refuse(400, '22023', 'invalid: assigned'); if (customerId && !had.customer_id) had.customer_id = customerId; if (vendorId && !had.vendor_id) had.vendor_id = vendorId; return json(200, had.id); }
+        csSeq += 1; const rec = { id: 'cc000000-0000-4000-8000-' + String(csSeq).padStart(12, '0'), seg: aud, platform: 'whatsapp', channel: home.id, customer_id: customerId, vendor_id: vendorId, member_id: null, handle: null, external_id: ph, status: 'مستنية العميل', assignee: u.id, outcome: null, tags: [], last_in_at: null, last_out_at: null, waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: u.id, created_at: nowS, updated_at: nowS };
+        L.push(rec); mock.csWrites.push({ table: 'cs_conversations', op: 'open_for', id: rec.id, kind: b.p_kind, channel: home.id, seg: aud, customer_id: customerId, vendor_id: vendorId });
         return json(200, rec.id);
       }
       // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old

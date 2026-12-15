@@ -7,7 +7,8 @@
   'use strict';
   const K = () => window.IBKit; const U = () => window.IBUI; const O = () => window.IBOrders;
   const perm = (k) => { const D = window.IBDirectory; return D && D.perm ? D.perm(k) : 'N'; };
-  const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
+  // the deposit goes into the bank, the e-wallet or InstaPay only (Safwat 15 Dec — 0262); older deposits keep their account
+  const ACCOUNTS = ['حساب البنك', 'محفظة إلكترونية', 'حساب انستاباي'];
   const toast = (m, t) => { if (K() && K().toast) K().toast(m, t); };
   const FAIL = { forbidden: 'مش مسموح لك تغيّر العربون', archived: 'الأوردر في الأرشيف — للعرض بس', missing: 'الأوردر مش موجود',
     not_ready: 'الخاصية دي لسه بتتجهز على السيرفر', network: 'معرفناش نحفظ — جرّب تاني' };

@@ -13,8 +13,8 @@ test('liveSeed (phase 4): the makers with Dokan\'s balance, the sales per maker 
   assert.deepEqual(plain(s.sales.map((r) => [r.label, r.orders, r.sales, r.share, r.pct])), [['مكتملة', 2, 1300, 320, '24.6%'], ['تحت التنفيذ (دلوقتي)', 1, 500, 100, '20.0%'], ['معلق (دلوقتي)', 0, 0, 0, '0.0%'], ['مرتجع', 0, 0, 0, '0.0%'], ['ملغي', 0, 0, 0, '0.0%'], ['فشل', 0, 0, 0, '0.0%']]);
   assert.deepEqual(plain(s.salesTotal), { label: 'إجمالي الفترة', orders: 2, sales: 1300, share: 320, pct: '24.6%' }); // «تحت التنفيذ» is now, not the period's
   assert.equal(s.inProgressShare, 100);
-  assert.deepEqual(plain(Object.values(s.accounts)), [0, 0, 0, 0, 0]);
-  assert.deepEqual(Object.keys(s.accounts).slice(-1), ['أوبريشن']); // 0141: the fifth account (the owner 19 Nov)
+  assert.deepEqual(plain(Object.values(s.accounts)), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(Object.keys(s.accounts).slice(-2), ['حساب انستاباي', 'أوبريشن']); // 0141: «أوبريشن» (the owner 19 Nov); 0262: «حساب انستاباي» (Safwat 15 Dec)
   assert.deepEqual(plain(s.expenseSeed), {});
 });
 

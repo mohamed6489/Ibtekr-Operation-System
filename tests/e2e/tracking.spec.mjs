@@ -287,3 +287,63 @@ test('decision 27: «تالفة» — its own card and stage name; ⋮ «غيّ�
   await expect(trk(page).locator('[data-trk-row="180686"]')).toHaveCount(0);
   await expect.poll(() => mock.patches.find((p) => p.id === 180686)).toMatchObject({ table: 'orders', id: 180686, status: 'فشل' });
 });
+
+// the shipping plan's decisions 29–32 (Safwat 15 Dec): «في المرحلة دي» = the days and the day; ⋮ «الغي الشحنة على بوسطة» before the
+// courier takes it and «حوّله لقيد الشحن» for an order still before it; a checkbox on each row and the selection bar — the orders'
+// status one by one, Bosta's waybills, stopping on Bosta, the stage of the manual shipments (a Bosta row is left, said so)
+const UBER = { id: 'cuber', name: 'أوبر', kind: 'manual', logo: null, track_url: null, account: 'محفظة إلكترونية', active: true, builtin: false, sort: 1 };
+const BOSTA_CO = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
+test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشحن», the selection bar\'s actions', async ({ page }) => {
+  await start(page, { shippingCompanies: [BOSTA_CO, UBER], tracking: [
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: daysAgo(2), started_at: daysAgo(2) },
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'out', carrier_state: 'Out for delivery', stage_at: now(), started_at: daysAgo(2) },
+    { order_id: 180656, company: 'cuber', tracking: null, stage: 'waiting', stage_at: now(), started_at: now() },
+  ] });
+  mock.bostaKey = true;
+  await page.locator('#orders [data-otab="trk"]').click();
+  const row = (id) => trk(page).locator('[data-trk-row="' + id + '"]');
+  await expect(row(181668).locator('[data-trk-day]')).not.toHaveText('');
+  await expect(row(181668)).toContainText('من يومين');
+  // both Bosta orders are «جاري التنفيذ» with the courier coming / out: «لسه مش قيد الشحن»; the manual one is «معلّق» — no
+  await expect(row(181668).locator('[data-trk-shipdue]')).toBeVisible();
+  await expect(row(180686).locator('[data-trk-shipdue]')).toBeVisible();
+  await expect(row(180656).locator('[data-trk-shipdue]')).toHaveCount(0);
+  // ⋮ «الغي الشحنة على بوسطة» — waiting for the courier only (the one out for delivery has none)
+  await row(180686).locator('.act-col button').click();
+  await expect(page.getByRole('menuitem', { name: 'الغي الشحنة على بوسطة' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'حوّله لقيد الشحن' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await row(181668).locator('.act-col button').click();
+  await page.getByRole('menuitem', { name: 'الغي الشحنة على بوسطة' }).click();
+  const stop = page.locator('[data-trk-stop-modal]');
+  await expect(stop).toContainText('IB-181668');
+  await stop.locator('[data-trk-stop-ok]').click();
+  await expect.poll(() => mock.stopCalls || []).toEqual([[181668]]);
+  await expect(page.locator('.busy-pill').last()).toContainText('اتلغت 1 شحنة على بوسطة');
+  await expect(row(181668).locator('td.trk-stage-cell')).toContainText('اتلغت');
+  // the selection bar: «غيّر المرحلة» takes the manual one, a Bosta one is left and said
+  await row(180656).locator('[data-bulk-box]').click();
+  await row(180686).locator('[data-bulk-box]').click();
+  const bar = trk(page).locator('[data-bulk="trk"]');
+  await expect(bar).toContainText('محدد 2 شحنة');
+  await bar.locator('[data-bulk-act="stage"]').click();
+  const form = page.locator('.modal[role=dialog]', { hasText: 'مرحلة 1 شحنة' });
+  await expect(form).toContainText('1 على بوسطة اتسابوا');
+  await form.locator('#stage').click();
+  await page.getByRole('option', { name: 'في الطريق', exact: true }).click();
+  await form.getByRole('button', { name: 'حفظ' }).click();
+  await expect(row(180656).locator('td.trk-stage-cell')).toContainText('في الطريق');
+  // «حوّلهم لقيد الشحن»: the order the bar fits gets the orders page's own confirm
+  await row(180686).locator('[data-bulk-box]').click();
+  await bar.locator('[data-bulk-act="ship"]').click();
+  const ok = page.locator('.modal[role=dialog]', { hasText: 'تحديث الأوردر IB-180686' });
+  await ok.locator('[data-st-ok]').click();
+  await expect.poll(() => mock.patches.find((p) => p.id === 180686)).toMatchObject({ table: 'orders', id: 180686, status: 'قيد الشحن' });
+  await expect(row(180686).locator('[data-trk-shipdue]')).toHaveCount(0);
+  // «اطبع بوليصات بوسطة»: Bosta's PDF of the Bosta rows picked
+  await row(180686).locator('[data-bulk-box]').click();
+  const pop = page.waitForEvent('popup');
+  await bar.locator('[data-bulk-act="print"]').click();
+  await pop;
+  await expect.poll(() => (mock.awbCalls || []).length).toBe(1);
+});

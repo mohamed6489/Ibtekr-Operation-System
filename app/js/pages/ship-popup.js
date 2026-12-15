@@ -64,6 +64,9 @@
 
   // info: { leg: 'warehouse' | 'customer', order: { id, name, trk }, line: { itemId, vendorId, vendor, prod, sid } | null, onDone }
   function ask(info) {
+    // the shipping plan's decision 30 (Safwat 15 Dec): an order whose customer shipment is open in «التتبع» already (Bosta's, a manual
+    // one) is shipped there — «قيد الشحن» asks nothing more (the tab's selection bar turns several at once)
+    if (info.leg === 'customer') { const T = window.IBTracking; const r = T && T.of ? T.of(info.order.id) : null; if (r && !T.done(r)) return; }
     const k = info.leg + ':' + info.order.id + ':' + ((info.line && info.line.itemId) || '');
     if (asking.has(k) || !K() || !K().form) return; asking.add(k);
     if (open) { queue.push(info); return; }

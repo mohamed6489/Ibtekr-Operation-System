@@ -339,7 +339,7 @@ export function morningAfter(s: Json, nowMs: number): string {
 }
 /**
  * the held replies whose morning came (cs-auto's tick, every 5 minutes): the switch still on for the conversation's people and its number,
- * the conversation not moved on since (any message in or out after it = dropped, `stale`), a Meta number still inside its 24 hours, and
+ * the conversation not moved on since (any message in or out after it, or closed by the team = dropped, `stale`), a Meta number still inside its 24 hours, and
  * the cap not reached again (else one more day). Sent = the run is `sent` / `queued` at its sending moment (so today's cap counts it).
  */
 export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: number; later: number }> {
@@ -362,8 +362,11 @@ export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: nu
     };
     const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(r.aud));
     if (!live || (r.aud !== 'team' && chanOf(s, r.channel).on === false)) { await drop('off'); continue; }
-    const { data: c } = await db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
+    const { data: c } = await db.from('cs_conversations').select('id, channel, status, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
     if (!isObj(c) || !ids.length) { await drop('lost'); continue; }
+    // closed by the team since it was held = it moved on too (Safwat 15 Dec — 2026-12-15-autoreply-switch.md decision 2): yesterday's
+    // fixed reply does not open a chat the team finished. (On a QR number it could not go anyway: the bridge takes the open chats' rows)
+    if (c.status === 'اتحلت') { await drop('stale'); continue; }
     // the same gates arInbound used, read again at the sending moment: the person still the number's one (partyOk), and a customer
     // not blocked / merged / turned the automatic messages off since
     if (!(await partyOk(deps, String(r.aud ?? ''), c))) { await drop('party'); continue; }

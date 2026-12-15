@@ -814,3 +814,22 @@ Deno.test('30 Nov — dms_pull: one run at a time — a run notes its start befo
   assertEquals(sawRun, NOW);
   assertFalse('run' in stateOf(down.db));
 });
+
+// ---------------------------------------------------------------- 15 Dec: a run of messages = one reply (docs/superpowers/plans/2026-12-15-autoreply-burst.md)
+Deno.test('«الرد الآلي» on Messenger: a second message while the first one waits — one reply for the two, the first run gives its turn (`newer`)', async () => {
+  const sends: any[] = [];
+  const s = setup({ vault: linked(), routes: { 'POST me/messages': (c) => { sends.push(c.body); return { body: { recipient_id: '900', message_id: 'm_auto' + sends.length } }; } },
+    seed: { cs_channels: CHANNELS.map((c) => (c.id === 'messenger' ? { ...c, status: 'connected' } : c)),
+      settings: [{ section: 'ar', data: { live: true, liveFor: [], from: '00:00', to: '00:00', gapMin: 20, gapMax: 60, silenceH: 2, unk: { text: 'الفريق هيتواصل معاك', to: { customers: ['cs', 'all'] } } } }, { section: 'cs', data: { auto: {} } }],
+      ar_items: [
+        { id: '00000000-0000-4000-8000-00000000a7e1', aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['السلام عليكم'], keysEn: [], text: 'أهلًا بحضرتك 👋', textEn: '', first: true, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } },
+        { id: '00000000-0000-4000-8000-00000000a7e2', aud: 'customers', kind: 'reply', name: 'مواعيد الشغل', active: true, spec: { keys: ['مواعيدكم'], keysEn: [], text: 'من 9 الصبح لـ 10 بالليل.', textEn: '', first: false, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } }] } });
+  const waits: number[] = []; let again = true; const at = Date.parse(NOW) - 60_000;
+  const deps: any = { ...s.deps, rand: () => 0.5, sleep: async (ms: number) => { waits.push(ms);
+    if (again) { again = false; await deliver(deps, page(msgEvent('900', 'm_run2', 'مواعيدكم', at + 9000))); } } };
+  await deliver(deps, page(msgEvent('900', 'm_run1', 'السلام عليكم', at)));
+  assertEquals(waits, [40_000, 40_000], 'the page\'s DMs wait between gapMin and gapMax, like a Meta number');
+  assertEquals(sends.length, 1, 'one automatic message for the two');
+  assertEquals(sends[0].message.text, 'من 9 الصبح لـ 10 بالليل.');
+  assertEquals(s.db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'sent', null], ['hold', 'skipped', 'newer']]);
+});

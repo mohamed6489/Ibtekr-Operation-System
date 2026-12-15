@@ -28,6 +28,7 @@ test('«العقل الذكي»: the admin\'s button on «الذكاء الاص�
   await expect(page.locator('.sidebar .nav-item[data-page="ai"]')).toHaveAttribute('aria-current', 'page');
   await expect(pg.locator('[data-sm-node]')).toHaveCount(12); // + the trends' free sources (0175)
   await expect(pg.locator('[data-sm-node="core"]')).toHaveAttribute('data-state', 'on');
+  await expect(pg.locator('[data-sm-node="code"]')).toHaveAttribute('data-state', 'unlinked'); // GitHub = the nightly backup's key, not linked here
   await expect(pg.locator('[data-sm-k="on"]')).toContainText('من 12');
   // the full list: every group's parts, the site's known plugins first
   await expect(pg.locator('[data-sm-rows] tr', { hasText: 'Dokan' })).toHaveCount(1);
@@ -74,3 +75,30 @@ test('«العقل الذكي» for the whole team (Safwat 24 Nov — «يظهر
   expect(mock.st.calls.filter((c) => c.fn === 'settings-admin').map((c) => c.action)).toEqual(expect.arrayContaining(['map']));
   expect(mock.st.calls.some((c) => c.fn === 'settings-admin' && c.action === 'status')).toBe(false);
 });
+
+// usage plan decision 16 (2026-12-14-usage-architecture.md — 15 Dec): GitHub's scheduler never started the nightly backup, so the system
+// starts it with the key of «الربط بالمنصات › GitHub»; the map's GitHub group says the backup's real state — the key, then the backup's
+// own beat and what the last request for it came to (settings-admin «map» → backup)
+for (const [name, hours, status, state, says] of [
+  ['a fresh backup = on', 8, 'started', 'on', 'آخر نسخة ناجحة من 8 ساعات'],
+  ['the last good backup older than a day and a half = a problem, with what the request came to', 60, 'bad_key', 'err', 'آخر نسخة احتياطية ناجحة من 3 يوم — GitHub رفض المفتاح'],
+]) {
+  test('«العقل الذكي»: GitHub is the nightly backup the system starts — ' + name, async ({ page }) => {
+    mock.st.vault.github = JSON.stringify({ key: 'github_pat_' + 'a1B2c3D4e5'.repeat(3), repo: 'some-owner/ops-backups' });
+    mock.st.backup = { at: new Date(Date.now() - hours * 3600000).toISOString(), fail_at: null, start: { day: '2026-12-15', status } };
+    await signIn(page);
+    await page.evaluate(() => { location.hash = 'ai'; });
+    await page.locator('#pg-ai [data-ai-brain]').click();
+    const pg = page.locator('#pg-brain [data-sysmap]');
+    const node = pg.locator('[data-sm-node="code"]');
+    await expect(node).toHaveAttribute('data-state', state);
+    await node.click();
+    const sh = page.locator('[data-sm-sheet="code"]');
+    await expect(sh).toContainText('النسخة الاحتياطية والكود');
+    await expect(sh).toContainText(says);
+    await expect(sh).toContainText('السيستم بيطلب تشغيلها كل ليلة بمفتاح كارت «GitHub»');
+    await expect(sh.locator('[data-act="ask-pause"], [data-act="link"]')).toHaveCount(0); // its key is the settings card's; nothing is paused from here
+    expect(JSON.stringify(await page.evaluate(() => document.querySelector('[data-sm-sheet="code"]').textContent))).not.toContain('github_pat_');
+  });
+}
+

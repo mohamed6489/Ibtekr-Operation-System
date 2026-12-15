@@ -212,6 +212,12 @@ Deno.test('map («العقل الذكي» — Safwat 24 Nov «يظهر لكل ا
   assertEquals(body.paused, { resend: '2099-01-01T00:00:00Z' });
   assertEquals(Object.keys(body.ads).sort(), ['google', 'meta', 'tiktok']); assertEquals(body.bridge, { linked: false });
   assertEquals(body.events.map((e: any) => Object.keys(e).sort()), [['action', 'at', 'id']]);
+  // usage plan decision 16: the nightly backup — nothing kept yet = no backup, no request (read, so not null)
+  assertEquals(body.backup, { at: null, fail_at: null, start: null });
+  await db.from('sync_state').upsert([{ key: 'db_backup', value: { at: '2026-11-07T00:20:00Z', ok: true, kind: 'daily', tag: 'daily-2026-11-07', bytes: 4000000, raw_bytes: 34000000, rows: 54000, sha256: 'abc', script: 'b78b6710d493', fail_at: '2026-11-08T00:21:00Z', fail_step: 'dump' }, updated_at: NOW },
+    { key: 'backup_start', value: { day: '2026-11-08', tries: 2, last_at: '2026-11-08T01:15:00.000Z', status: 'bad_key', http: 401 }, updated_at: NOW }], { onConflict: 'key' });
+  const withBackup = (await call(deps, { action: 'map' }, 'jwt-member')).body.backup;
+  assertEquals(withBackup, { at: '2026-11-07T00:20:00.000Z', fail_at: '2026-11-08T00:21:00.000Z', start: { day: '2026-11-08', status: 'bad_key' } }, 'two times and a word — nothing else of the beat');
   const txt = JSON.stringify(body);
   assert(!txt.includes(OPENAI_KEY.slice(-4)) && !txt.includes(ADMIN) && !txt.includes('مكتمل'), 'no tail, no actor, no value');
   await db.from('profiles').update({ status: 'suspended' }).eq('id', MEMBER);

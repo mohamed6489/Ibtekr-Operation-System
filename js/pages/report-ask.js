@@ -431,7 +431,8 @@
           h('tbody', null, idx.map((i) => h('tr', null, r.rows[i].map((c) => h('td', null, cell(c)))))),
           sums.length ? h('tfoot', null, h('tr', { class: 'total', 'data-rq-total': '' }, r.headers.map((c, col) => { const t = sums.find((z) => z[0] === col); return h('td', null, t ? cell(t[1]) : col === 0 ? 'إجمالي النتايج' : ''); }))) : null))
           : r && r.rows.length ? h('p', { class: 't-small help', 'data-rq-empty': '' }, 'مفيش صفوف بالفلتر ده — غيّر الفترة أو الفلتر أو امسحهم.')
-            : h('p', { class: 't-small help', 'data-rq-empty': '' }, 'مفيش صفوف تقدر تشوفها هنا دلوقتي — ممكن الصفحة لسه بتتحمّل أو مش من صلاحياتك.')].filter(Boolean));
+            // Safwat 15 Dec («فيه طلبات سحب و الرد الالي مش شايفها»): nothing in it now says so plainly — «— الآن» on the item's own name
+            : h('p', { class: 't-small help', 'data-rq-empty': '' }, 'مفيش ' + (x ? '«' + x.label.split(' › ').pop() + '»' : 'حاجة') + ' دلوقتي' + (x && x.items.length ? ' لـ ' + x.items.join('، ') : '') + '. لو متوقع تلاقي حاجة هنا، ممكن تكون مش من صلاحياتك.')].filter(Boolean));
       const tbl = box.querySelector('[data-rq-tbl]'); if (tbl && x && k && k.applyColumnPrefs) k.applyColumnPrefs(colKey(x), tbl); // the member's columns
       if (m) m.setFooter(...foot());
     };

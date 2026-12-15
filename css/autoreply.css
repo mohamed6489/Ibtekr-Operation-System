@@ -828,3 +828,9 @@ button.ar-wa-b:disabled{opacity:.5;cursor:default}
   .ars-rules-row>[data-l]::before{content:attr(data-l);font-size:12px;color:var(--color-text-secondary)}
   .ars-rule-in .input{height:44px;width:100%;font-size:16px}
 }
+
+/* the switches (Safwat 15 Dec — «اقدر اوقفه و اشغله زي ما انا عايز»): one for each of العملاء · المبتكرين · الفريق under the master one */
+.ars-live-auds{margin-inline-start:16px;padding-inline-start:16px;border-inline-start:2px solid var(--color-brand-subtle-bg,#efe3cb)}
+.ars-live-auds>.ar-p{margin:12px 0 0}
+.ars-live-auds>.sw-row:last-child{border-bottom:0}
+@media (max-width:767px){.ars-live-auds{margin-inline-start:0;padding-inline-start:12px}.ars-live-auds .sw{flex:none}}

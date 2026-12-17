@@ -1140,7 +1140,10 @@
         if (pins.length >= 10) { K.toast('10 تعليقات بالكتير', 'warning'); return; }
         const x = Math.round((e.clientX - r.left) / r.width * 100), y = Math.round((e.clientY - r.top) / r.height * 100);
         pins.push({ x: Math.max(2, Math.min(98, x)), y: Math.max(2, Math.min(98, y)), text: '' }); draw();
-        setTimeout(() => { const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus(); }, 0);
+        // the new point's box takes the focus in the click itself (draw() has put it in the popup already): it came from a 0 ms timer,
+        // and a timer that fires late (a busy machine) took the focus from the field the member had gone on to — what was typed in
+        // «تعديل عام» went into the point's box (CI 1 Dec, studio-flow «flow 1»: the edit sent with no general change)
+        const f = document.getElementById('fl-pin-t-' + (pins.length - 1)); if (f) f.focus();
       });
       const list = pins.length ? h('div', { class: 'fl-pins', 'data-pins': String(pins.length) }, pins.map((x, i) => h('div', { class: 'fl-pin-row' }, h('span', { class: 'fl-pin sm', 'aria-hidden': 'true' }, String(i + 1)),
         (() => { const inp = h('input', { type: 'text', class: 'input', id: 'fl-pin-t-' + i, value: x.text, maxlength: 200, placeholder: 'عايز إيه يتعدل هنا؟', 'aria-label': 'تعليق ' + (i + 1) }); inp.addEventListener('input', () => { x.text = inp.value; }); return inp; })(),

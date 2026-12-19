@@ -598,6 +598,7 @@ test('flow 2: the screenshots and the photos show small side by side, each row w
 });
 
 test('flow 3 «صور وعايز شيت» Variable: two colors × two products → the empty template with the reference picture in its cell → «حفظ كمسودة», the two copies to download, the share popup (comments 36–38)', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   await signIn(page, ADMIN);
   await choose(page, 'صور وعايز شيت', 'Variable');
   await page.locator('#fl-k-colors').click(); await page.getByRole('option', { name: '2 ألوان' }).click();

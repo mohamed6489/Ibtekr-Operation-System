@@ -464,6 +464,9 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
   // Meta's JavaScript SDK, faked: FB.login records its options, posts no session info (another origin's message is refused anyway) and answers a code
   await page.route('https://connect.facebook.net/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: "window.FB = { init: function (o) { window.__fbInit = o; }, login: function (cb, o) { window.__fbLogin = o; window.postMessage(JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '999' } }), '*'); cb({ authResponse: { code: 'code-123456' } }); } }; setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);" }));
   await fromSettings(page, 'data-integ-connect', 'wa');
+  // WhatsApp 1 asks Meta or QR at link time like every number (Safwat 19 Dec — 2026-12-19-wa1-qr.md): Meta, the kind it has, is picked
+  await expect(page.locator('.modal').last()).toContainText('هتربطه إزاي؟');
+  await page.locator('.modal').last().getByRole('button', { name: 'كمّل' }).click();
   await expect(page).toHaveURL(/wa-connect\.html$/);
   await expect(page.locator('#wc-go')).toBeEnabled();
   expect(await page.evaluate(() => window.__fbInit.appId)).toBe('1234567890');
@@ -497,7 +500,7 @@ test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp
   await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
   const card = page.locator('#pg-settings [data-integ="wa"]');
   await expect(card).toContainText('غير متصل');
-  await expect(card).toContainText('دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك');
+  await expect(card).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR'); // any number asks at link time — WhatsApp 1 too (2026-12-19-wa1-qr.md)
   await expect(card.locator('[data-integ-connect="wa"]')).toBeVisible();
   mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
   await page.locator('#pg-settings [data-integ-refresh]').click();
@@ -672,6 +675,36 @@ test('phase 13 T3: an attachment goes out on WhatsApp 1 through the channel (the
   await expect(page.locator('.toast.show')).toContainText('اتربطت المحادثة');
   expect(mock.cs.conversations.find((c) => c.handle === 'Noha H').customer_id).toBe(youssef.id);
   expect(mock.csWrites.some((w) => w.op === 'link' && w.customer_id === youssef.id)).toBe(true);
+});
+
+// Safwat 19 Dec (the customers' number by QR — docs/superpowers/plans/2026-12-19-wa1-qr.md decision 9): a number linked by QR sends
+// text only (the bridge), so an attachment from the chat would stay here while the customer got «📎 name» alone. It is refused with
+// the reason before anything is uploaded or queued, and the words in the box stay for the member to send as text
+test('an attachment on a WhatsApp number linked by QR is refused with the reason — nothing uploaded, nothing queued; the text still goes out', async ({ page }) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } });
+  Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'qr', status: 'connected', number: '01040353675', since: new Date().toISOString() });
+  const conv = mock.cs.conversations.find((c) => c.channel === 'wa1'); conv.external_id = '01200007052'; conv.last_in_at = new Date().toISOString();
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  await expect(P.locator('.cs-ch .who b')).toHaveText('سلوى زيتوني');
+  const before = mock.cs.messages.length;
+  await P.locator('#cs-ta').fill('شوفي الصورة دي');
+  // «مرفق» says why before a file is picked (no file dialog opens) …
+  let asked = false; page.on('filechooser', () => { asked = true; });
+  await P.locator('[data-cmp-tool="مرفق"]').click();
+  await expect(page.locator('.toast.show')).toContainText('الرقم ده مربوط بالـ QR — الصور والملفات لسه مابتتبعتش منه من السيستم');
+  expect(asked).toBe(false);
+  await expect(page.locator('.toast.show')).toHaveCount(0, { timeout: 15000 });
+  // … and a file that reaches the adapter any other way is refused there too, before the upload
+  await P.locator('[data-cmp-file]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.locator('.toast.show')).toContainText('الرقم ده مربوط بالـ QR — الصور والملفات لسه مابتتبعتش منه من السيستم');
+  expect(mock.csMedia.size).toBe(0);
+  expect(mock.cs.messages.length).toBe(before);
+  await expect(P.locator('#cs-ta')).toHaveValue('شوفي الصورة دي');
+  // the words alone: queued for the bridge as before
+  await P.locator('#cs-ta').press('Enter');
+  await expect.poll(() => { const x = mock.cs.messages.find((y) => y.conversation_id === conv.id && y.text === 'شوفي الصورة دي'); return x ? [x.kind, x.delivery, !!(x.meta && x.meta.media)] : null; }).toEqual(['out', 'queued', false]);
 });
 
 // phase 13 decision 64: the customers table's mood picker and channel buttons are styled (no browser button box)

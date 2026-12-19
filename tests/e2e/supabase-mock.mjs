@@ -2657,7 +2657,9 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, { result: 'ok', linked: true, number: { display: W.number, name: 'Ibtekr' }, sync: { contacts: 'requested', history: 'requested' }, channel: chan() });
       }
       if (action === 'sync') { if (!W.linked) return json(503, { error: 'not_linked' }); return json(200, { result: 'ok', type: b.type }); }
-      if (action === 'disconnect') { W.linked = false; W.number = null; Object.assign(c1, { status: 'disconnected', number: null, since: null, meta: {}, updated_at: now }); return json(200, { result: 'ok', linked: false, channel: chan() }); }
+      if (action === 'disconnect') {
+        if (c1.kind !== 'meta') return json(409, { error: 'not_meta' }); // a number by QR is unlinked on the bridge (cs-wa wa_logout) — the server's own answer
+        W.linked = false; W.number = null; Object.assign(c1, { status: 'disconnected', number: null, since: null, meta: {}, updated_at: now }); return json(200, { result: 'ok', linked: false, channel: chan() }); }
       // phase 13 T3: a customer's WhatsApp media fetched from Meta once (the mock: signed at once), or our own attachment signed
       if (action === 'media_url') {
         if (!canView) return json(401, { error: 'unauthorized' });

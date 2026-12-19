@@ -149,7 +149,7 @@ test('decision 22: Uber, inDrive, our courier and «تطبيق آخر» with its
   await page.locator('#orders #mpop [data-ma="shipwith"]').click();
   await dlg(page).locator('#company').click();
   const opts = page.locator('[role=listbox] [role=option]');
-  await expect(opts).toHaveText(['أوبر', 'إن درايف', 'مندوب ابتكر', 'تطبيق آخر (اكتب اسمه)']);
+  await expect(opts).toHaveText(['بوسطة (بيك أب من المبتكر)', 'أوبر', 'إن درايف', 'مندوب ابتكر', 'تطبيق آخر (اكتب اسمه)']);
   await opts.filter({ hasText: 'تطبيق آخر' }).click();
   await expect(dlg(page).locator('#app')).toBeVisible();
   await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
@@ -179,8 +179,8 @@ test('decision 22: no manual company on — «شحن مع…» still opens on «
   await page.locator('#orders .card[data-o="181668"] [data-more="o:181668"]').click();
   await page.locator('#orders #mpop [data-ma="shipwith"]').click();
   await dlg(page).locator('#company').click();
-  await expect(page.locator('[role=listbox] [role=option]')).toHaveText(['تطبيق آخر (اكتب اسمه)']);
-  await page.locator('[role=listbox] [role=option]').first().click();
+  await expect(page.locator('[role=listbox] [role=option]')).toHaveText(['بوسطة (بيك أب من المبتكر)', 'تطبيق آخر (اكتب اسمه)']);
+  await page.locator('[role=listbox] [role=option]', { hasText: 'تطبيق آخر' }).click();
   await dlg(page).locator('#app').fill('بوسطة');
   await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
   await expect(page.getByText('الاسم ده لشركة موقوفة أو لبوسطة', { exact: false }).first()).toBeVisible();

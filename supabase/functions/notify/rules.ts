@@ -569,6 +569,21 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + (info.from ? String(info.from) : 'من الأول') + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
         entity: 'bosta-cashout/' + at.week, x: { 'المبلغ': money(Number(info.amount)) } }];
     }
+    // 0268 (ship-money-pickup ب5 — decision 13): an order its maker's courier collected left «مكتمل» after the automatic Dokan request
+    // (the collection settled) — one alert an order × maker: the order, the maker, the collection and what the request took. Nothing undone.
+    case 'accounts.collect': {
+      const ev = (await eventsSince(db, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);
+      if (!ev.length) return [];
+      const ids = [...new Set(ev.map((e) => Number(e.order_id)))];
+      const mv = rows(await db.from('acc_vendor_moves').select('id, vendor_id, order_id, amount, settled_by').eq('kind', 'تحصيل المبتكر').is('voided_at', null).not('settled_by', 'is', null).in('order_id', ids).limit(300));
+      if (!mv.length) return [];
+      const W = new Map(rows(await db.from('dokan_withdrawals').select('id, amount').in('id', mv.map((m) => m.settled_by)).limit(300)).map((w) => [String(w.id), Number(w.amount) || 0]));
+      const V = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(mv.map((m) => m.vendor_id))]).limit(300)).map((v) => [String(v.id), v]));
+      return mv.map((m) => { const v = V.get(String(m.vendor_id)); const took = W.get(String(m.settled_by)) ?? 0; const label = 'IB-' + String(m.order_id);
+        return { id: 'cback:' + m.order_id + ':' + m.vendor_id, name: label, ref: label, state: 'أوردر رجع من مكتمل بعد خصم المبتكر',
+          line: label + ' رجع من «مكتمل» — ' + (v ? String(v.name) : 'المبتكر') + ' حصّل ' + money(Number(m.amount)) + ' وطلب Dokan التلقائي خد ' + money(took) + ' — صلّح الحساب بالإيد',
+          entity: 'orders/' + String(m.order_id), group: ven(v, m.vendor_id), x: { 'المبلغ': money(Number(m.amount)) } }; });
+    }
     case 'accounts.summary': {
       const [ex, am] = await Promise.all([
         db.from('acc_expenses').select('direction, amount').eq('on_date', today).is('voided_at', null).limit(5000),

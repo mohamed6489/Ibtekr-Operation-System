@@ -166,7 +166,7 @@ import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } fr
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { isLegacy } from '../_shared/legacy.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
@@ -191,7 +191,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -226,7 +226,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
     if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
-    if (action === 'bosta_send' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
+    if (action === 'bosta_send' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
     return !error && data === true ? 'system' : null;
   }
@@ -243,7 +243,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'bosta_probe' || action === 'bosta_track') return (await admin()) ? 'member' : null; // read only, shapes only (shipping plan task 1) — the admin or the sync secret
   if (action === 'bosta_zones') { const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'order_address') { const has = async (key: string) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || data === 'P'); }; if (!(await admin()) && !(await has('orders.edit'))) return null; return (await has('orders.view')) ? 'member' : null; } // the address rule of the orders guard (0007): orders.edit ≠ N
-  if (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // 0144: the waybill carries the customer's whole phone, so it prints for those who ship (above, with bosta_send); the cash due goes
   // to Bosta for anyone who sees the orders (the server pushes only what its trigger marked — never an amount from the page)
   if (action === 'bosta_cod') { if (await admin()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
@@ -1678,6 +1678,103 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
   return { amount: n(s.amount), consumed: n(s.consumed), cash: n(s.cash), carry_out: n(s.carry_out), moves: n(s.moves) };
 }
 
+// 0268 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): an order the maker's own courier collected turned «مكتمل» → Dokan credited the
+// maker's part of it; the system asks Dokan for exactly that part (his earning on that order in his own statement — the sub-order he
+// has, else the order) as an internal request and approves it at once (the first money write on Dokan with no person — Safwat's
+// choice, for «تحصيل المبتكر» only), then settles this collection move alone (acc_settle_collect: no cash — the money is with him;
+// Ibtekr's share stays on him as a carry). Once an order × maker (the move settles); a failure is logged with its reason and tried again
+// an hour later (sync_state «maker_collect»). WOO_PUSH_ENABLED gates every call to Dokan.
+export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
+const COLLECT_RETRY_MS = 3_600_000;
+export function collectEarning(rows: Json[], ref: number) {
+  let earning = 0;
+  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.credit) ?? 0) - (numOrNull(r.debit) ?? 0);
+  return Math.floor(Math.round(earning * 100)) / 100;
+}
+async function collectRun(run: Run) {
+  const counts = { due: 0, settled: 0, failed: 0, waiting: 0 };
+  if (!pushEnabled(run.env)) return { result: 'skipped', reason: 'push_disabled', counts };
+  const { data, error } = await run.db.rpc('maker_collect_due', { p_limit: 5 });
+  if (error) return { result: error.code === '42883' || error.code === 'PGRST202' ? 'skipped' : 'error', reason: 'read', counts };
+  const due = (Array.isArray(data) ? data : []).filter(isObj); counts.due = due.length;
+  if (!due.length) return { result: 'ok', counts };
+  const state = await getState(run.db, 'maker_collect'); const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
+  const nowMs = Date.parse(run.now()); const woo = run.woo();
+  const entry = (id: unknown) => ({ kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'collect:' + String(id), action: 'collect_withdraw' });
+  // tried[move] = { at, wd }: the last try, and the Dokan request it already made — a retry resumes that request (approve / settle),
+  // it never asks Dokan for a second one (security review 19 Dec: a settle that failed after the approval must not withdraw twice)
+  const recOf = (id: unknown) => { const r = tried[String(id)]; return isObj(r) ? r : { at: r ?? null, wd: null }; };
+  const fail = async (m: Json, reason: string, extra: Json = {}) => {
+    counts.failed++; tried[String(m.move_id)] = { at: run.now(), wd: recOf(m.move_id).wd ?? null };
+    await logSync(run.db, { ...entry(m.move_id), result: 'error', detail: { reason, order: m.order_id, ...extra } });
+  };
+  for (const m of due) {
+    const rec = recOf(m.move_id);
+    const last = Date.parse(String(rec.at ?? ''));
+    if (Number.isFinite(last) && nowMs - last < COLLECT_RETRY_MS) { counts.waiting++; continue; }
+    const store = wooId(m.woo_vendor_id); const ref = wooId(m.sub_id);
+    if (store === null || ref === null) { await fail(m, 'no_store'); continue; }
+    try {
+      let wd = wooId(rec.wd); let amount = 0;
+      if (wd !== null) {
+        // resume the request this move already made
+        const cur = (await woo.get(`dokan/v1/withdraw/${wd}`)).data as Json;
+        const st = strOrNull(isObj(cur) ? cur.status : null, 20);
+        if (st === 'cancelled' || !isObj(cur)) { tried[String(m.move_id)] = { at: run.now(), wd: null }; await fail(m, 'request_cancelled', { id: wd }); continue; }
+        amount = Number(cur.amount) || 0;
+      } else {
+        const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
+        if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
+        const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const rows: Json[] = [];
+        await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
+        const earning = collectEarning(rows, ref);
+        if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
+        // never more than the maker collected: what Dokan owes him beyond it stays in his balance, paid the usual way (security review)
+        amount = Math.round(Math.min(earning, Number(m.amount) || 0) * 100) / 100;
+        if (!(amount > 0)) { await fail(m, 'no_amount'); continue; }
+        const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
+        const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
+        if (balance === null || balance < amount) { await fail(m, 'balance', { balance }); continue; }
+        let created: Json;
+        try { created = (await woo.post('dokan/v1/withdraw', { user_id: store, amount, method: 'bank', note: COLLECT_NOTE })).data as Json; }
+        catch (e) {
+          if (e instanceof WooError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
+            const code = (/"code"\s*:\s*"([a-z0-9_]{1,60})"/i.exec(String(e.message)) ?? [])[1] ?? String(e.status);
+            await fail(m, 'refused', { code }); continue;
+          }
+          throw e;
+        }
+        const row = isObj(created) ? mapWithdrawal(created, () => String(m.vendor_id)) : null;
+        if (!row) { await fail(m, 'no_answer'); continue; }
+        wd = Number(row.id);
+        tried[String(m.move_id)] = { at: run.now(), wd }; // kept before anything else can fail
+        await setState(run.db, 'maker_collect', { tried, last_run: run.now() }, run.now());
+        await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
+        await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', wd);
+      }
+      let status = 'approved';
+      const { data: mine } = await run.db.from('dokan_withdrawals').select('status').eq('id', wd).maybeSingle();
+      if (!isObj(mine) || mine.status !== 'approved') {
+        const after = (await woo.put(`dokan/v1/withdraw/${wd}`, { status: 'approved' })).data;
+        status = strOrNull(isObj(after) ? after.status : null, 20) ?? 'approved';
+        await run.db.from('dokan_withdrawals').update({ status, synced_at: run.now() }).eq('id', wd);
+      }
+      if (status !== 'approved') { await fail(m, 'not_approved', { id: wd, status }); continue; }
+      const { error: se } = await run.db.rpc('acc_settle_collect', { p_withdraw: wd, p_move: m.move_id });
+      if (se) { await fail(m, 'settle', { id: wd, code: se.code ?? null }); continue; }
+      delete tried[String(m.move_id)]; counts.settled++;
+      await readBalances(run, [{ id: m.vendor_id, woo_vendor_id: store }], run.now());
+      await logSync(run.db, { ...entry(m.move_id), entity_id: String(wd), result: 'ok', detail: { order: m.order_id, amount } });
+    } catch (e) {
+      await fail(m, 'unreachable');
+    }
+  }
+  await setState(run.db, 'maker_collect', { tried, last_run: run.now() }, run.now());
+  return { result: 'ok', counts };
+}
+
 async function pullAccounts(run: Run) {
   const makers = await makersWithStore(run);
   const now = run.now();
@@ -1691,7 +1788,9 @@ async function pullAccounts(run: Run) {
   const b = await readBalances(run, batch.concat(makers.filter((v) => w.settledMakers.has(String(v.id)) && !inBatch.has(String(v.id)))), now);
   const next = offset + batch.length >= makers.length ? 0 : offset + batch.length;
   await setState(run.db, 'accounts', { offset: next, last_run: now, makers: makers.length }, now);
-  return { withdrawals: w.withdrawals, skipped: w.skipped, settled: w.settled, pages: w.pages, done: w.done, balances: b.balances, missing: b.missing, failed: b.failed, failed_rows: w.failedRows + b.failedRows, offset, next };
+  let collect: Json = null as unknown as Json; // 0268 (ب4): the collections of completed orders → internal Dokan requests
+  try { collect = await collectRun(run) as Json; } catch { collect = { result: 'error' }; }
+  return { collect, withdrawals: w.withdrawals, skipped: w.skipped, settled: w.settled, pages: w.pages, done: w.done, balances: b.balances, missing: b.missing, failed: b.failed, failed_rows: w.failedRows + b.failedRows, offset, next };
 }
 
 // phase 12 T7: the visitor's abandoned carts — the site's snippet over CartFlows' table, mirrored on cart_id (no contents, no address)
@@ -2747,7 +2846,7 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
   let stopped: Json = { result: 'skipped' }, shipped: Json = { result: 'skipped' }, pickup: Json = { result: 'skipped' };
   if (r.result === 'ok' && !only) {
     // decision 36 (Safwat 19 Dec): «اتسجّلت — لسه مفيش بيك أب» vs «مستني المندوب» by Bosta's open pickup requests (read only)
-    try { pickup = await pickupRun(run.db, { page: (n) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/pickups/search?page=' + n + '&limit=50', undefined) }, { now: run.now() }) as Json; }
+    try { pickup = await pickupRun(run.db, { page: (n) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/pickups/search?page=' + n + '&limit=50', undefined) }, { now: run.now(), shipped: async (ids) => { for (const id of ids) await pushStatus(run, { order_id: id, status: 'قيد الشحن' }); } }) as Json; }
     catch { pickup = { result: 'error' }; }
     try { stopped = await autoTerminate(run, fetchFn, key, readWorked(r)); } catch { stopped = { result: 'error' }; }
     try { shipped = await autoShip(run); } catch { shipped = { result: 'error' }; }
@@ -2811,7 +2910,7 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
   if (!ids.length) return json(400, { error: 'bad_request' });
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(409, { error: 'no_key' });
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).in('order_id', ids).eq('company', 'bosta').is('finished_at', null);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).in('order_id', ids).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null);
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   const out = new Set(await shippedOut(run, rows.filter((r) => terminable(r.stage))));
@@ -2838,7 +2937,7 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
 // «bosta_terminate_tried») are no longer read.
 const STOP_MEM = 'bosta_stop';
 async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk = false) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = ((data ?? []) as Json[]).filter((r) => r.tracking);
   const was = await getState(run.db, STOP_MEM);
@@ -2878,7 +2977,7 @@ async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk
 // (only while it is still the status we read) and on the site the page's own way (pushStatus — WOO_PUSH_ENABLED, the sub-orders of a
 // multi-maker order); an order with pieces gathered in the hub is left (shipPlan) — 20 a run
 async function autoShip(run: Run) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('vendor_id', null).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300); // 0268: a maker's part never moves the whole order
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   if (!rows.length) return { result: 'ok', counts: { shipped: 0, held: 0 } };
@@ -3056,6 +3155,41 @@ async function bostaLocationsAction(run: Run, fetchFn: typeof fetch) {
   return json(200, { action: 'bosta_locations', result: 'ok', locations: list, warehouse: wh ? wh.id : '', receiver: cfg.receiver || (wh?.contact ?? ''), phone: cfg.phone || (wh?.phone ?? '') });
 }
 
+// bosta_location_add { name, first, last, phone, address, state, district, building?, floor?, apartment? } — ship-money-pickup ج3
+// (decision 23): a maker with no pickup location on Bosta; a person only (the pickup's own right). Bosta's own spec first: a field
+// missing or wrong = 409 missing + field and nothing sent; the governorate and area from Bosta's own list; then the list is read again
+// and the new location comes back. The log holds the outcome only — never the address or the phone.
+async function bostaLocationAdd(run: Run, args: Json, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  const inp = locationInputOf(args) as Json;
+  if (inp.missing) return json(409, { error: 'missing', field: inp.missing });
+  const i = inp.ok as Json;
+  let z: Json; try { z = await bostaZones(run, fetchFn); } catch { return json(502, { error: 'unreachable' }); }
+  if (z.error) return json(502, { error: 'zones' });
+  const city = (z.zones as Json[]).find((c) => c.code === i.state);
+  if (!city) return json(409, { error: 'missing', field: 'state' });
+  if (!(city.areas as Json[]).some((a) => a.id === i.district)) return json(409, { error: 'missing', field: 'district' });
+  let x: { status: number; body: unknown };
+  try { x = await bostaCall(fetchFn, key, 'POST', BOSTA_API + '/pickup-locations', locationBodyOf(i, String(city.en || city.name))); }
+  catch { return json(502, { error: 'unreachable' }); }
+  const entry = { kind: 'push', direction: 'out', entity: 'bosta_location', entity_id: null, action: 'bosta_location_add' };
+  if (x.status === 401 || x.status === 403) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'bad_key' } }); return json(409, { error: 'bad_key' }); }
+  if (x.status < 200 || x.status >= 300) {
+    const msg = isObj(x.body) && typeof x.body.message === 'string' ? x.body.message.replace(/[<>]/g, '').slice(0, 200) : null;
+    await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'refused', status: x.status } });
+    return json(502, { error: 'refused', message: msg });
+  }
+  const d = isObj(x.body) && isObj(x.body.data) ? x.body.data : {};
+  const made = ['_id', 'id', 'pickupId', 'locationId'].map((k) => d[k]).find((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)) ?? null;
+  // read the list again (decision 23): the location as Bosta has it now
+  let list: Json[] = [];
+  try { const r = await bostaLocations(fetchFn, key) as Json; if (!r.error) list = r.list as Json[]; } catch { /* the id is enough */ }
+  const loc = list.find((l) => l.id === made) ?? list.find((l) => String(l.name ?? '').trim() === i.name) ?? null;
+  await logSync(run.db, { ...entry, entity_id: loc ? String(loc.id) : made, result: 'ok', detail: { found: !!loc } });
+  return json(200, { action: 'bosta_location_add', result: 'ok', id: loc ? loc.id : made, location: loc, locations: list });
+}
+
 // bosta_pickup { vendor_id?, location, date, slot, receiver, phone, warehouse: [{ note, parcels }], orders: [numbers] } — a maker pickup
 // (0144; several waybills — 0145, the owner 19 Nov): a bosta_pickups row, then the waybills from the maker's location — each warehouse
 // row a delivery to the warehouse (the settings' «bosta».warehouse, else Bosta's default location) to the receiver with its note
@@ -3084,6 +3218,15 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   const cfg = await bostaSettings(run.db);
   const wh = list.find((l) => l.id === cfg.warehouse) ?? list.find((l) => l.isDefault) ?? null;
   if (input.rows.length && !wh) return json(409, { error: 'no_warehouse' });
+  // phase د (decisions 24–26): «من المخزن» — the courier comes to the warehouse; its waybills go to the customers only (no row to the
+  // warehouse); the pickup row says so (source, 0269) and the pull ships its pieces out when the courier took it (د2)
+  const fromWh = args.from === 'warehouse';
+  if (fromWh) {
+    if (!wh) return json(409, { error: 'no_warehouse' });
+    if (loc.id !== wh.id) return json(400, { error: 'bad_request', field: 'location' });
+    if (input.rows.length) return json(400, { error: 'bad_request', field: 'warehouse' });
+    if (!input.orders.length) return json(400, { error: 'bad_request', field: 'orders' });
+  }
   if (input.rows.length && wh && wh.id === loc.id) return json(400, { error: 'bad_request', field: 'location' });
   let vendorId: string | null = null; let vendorName = loc.name as string;
   if (typeof args.vendor_id === 'string' && /^[0-9a-f-]{36}$/i.test(args.vendor_id)) {
@@ -3091,9 +3234,17 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
     if (v) { vendorId = v.id; vendorName = v.name ?? vendorName; }
   }
   const first = input.rows[0] as Json | undefined;
-  const { data: row, error: ierr } = await run.db.from('bosta_pickups').insert({ vendor_id: vendorId, vendor_name: String(vendorName).slice(0, 80), location_id: loc.id, location_name: String(loc.name).slice(0, 80), scheduled_date: input.date, slot: input.slot, receiver_name: input.rows.length ? input.receiver : null, note: first?.note || null, parcels: first?.parcels ?? 1, created_by: by }).select('id').single();
+  const { data: row, error: ierr } = await run.db.from('bosta_pickups').insert({ vendor_id: vendorId, vendor_name: String(vendorName).slice(0, 80), location_id: loc.id, location_name: String(loc.name).slice(0, 80), scheduled_date: input.date, slot: input.slot, receiver_name: input.rows.length ? input.receiver : null, note: first?.note || null, parcels: first?.parcels ?? 1, created_by: by, ...(fromWh ? { source: 'warehouse' } : {}) }).select('id').single();
   if (ierr || !row) throw new Error(`bosta_pickups insert failed (${ierr?.code ?? 'error'})`);
   const pid = Number(row.id);
+  // ship-money-pickup ج4 (0269): the maker's own products this pickup carries — their status follows the courier's pickup (pickupRun);
+  // only lines of this maker are kept (never another maker's), and before 0269 nothing is kept (the column is unknown)
+  const want = (Array.isArray(args.lines) ? args.lines : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300);
+  if (vendorId && want.length && !fromWh) {
+    const { data: mine } = await run.db.from('order_items').select('id').in('id', want).eq('vendor_id', vendorId);
+    const ids = (mine ?? []).map((x: Json) => Number(x.id));
+    if (ids.length) await run.db.from('bosta_pickups').update({ item_ids: ids }).eq('id', pid);
+  }
   const made: Json[] = [];
   const create = async (body: Json): Promise<Json> => {
     try {
@@ -3959,6 +4110,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'bosta_cod') return await bostaCod(run, args, deps.fetch);
     if (action === 'bosta_awb') return await bostaAwb(run, args, deps.fetch);
     if (action === 'bosta_locations') return await bostaLocationsAction(run, deps.fetch);
+    if (action === 'bosta_location_add') return await bostaLocationAdd(run, args, deps.fetch);
     if (action === 'bosta_zones') return await bostaZonesAction(run, deps.fetch);
     if (action === 'bosta_probe') return await bostaProbe(run, args, deps.fetch);
     if (action === 'bosta_track') return await bostaTrack(run, args, deps.fetch);

@@ -176,3 +176,29 @@ test('0260: a phrase learnt for this audience routes to its reply when nothing e
   assert.ok(!other.item || other.item.id !== mat.id);
   const gone = run('customers', 'الاوردر فين', { state: { seen: true }, learned: [{ phrase: 'الاوردر فين', item: 'nope' }] }); assert.equal(gone.code, 'meaning');
 });
+
+// Safwat 15 Dec (docs/superpowers/plans/2026-12-15-autoreply-burst.md decision 3): a run of messages is read as one text — and one of
+// them on its own may be the pick of the choices he was sent («3», then what he means in the next message)
+test('a run of messages (`parts`): a number or a choice typed on its own among them is the pick; without one, the joined text decides', () => {
+  const w = run('customers', 'صباح الخير'); const choices = w.say[0].choices; assert.ok(choices.length >= 2);
+  const alone = run('customers', '2', { state: w.state });
+  // «2», then a line that is nothing the system knows: joined they are no pick — each read alone, «2» is
+  const joined = run('customers', '2\nيعني محتاجه افهم الموضوع', { state: w.state });
+  assert.notEqual(joined.what + ':' + joined.code, alone.what + ':' + alone.code, 'the joined text alone is not the pick');
+  const both = run('customers', '2\nيعني محتاجه افهم الموضوع', { state: w.state, parts: ['2', 'يعني محتاجه افهم الموضوع'] });
+  assert.equal(both.what, alone.what); assert.equal(both.code, alone.code); assert.deepEqual(both.item && both.item.id, alone.item && alone.item.id);
+  // the pick may be the later message too — the first of them that picks wins
+  const after = run('customers', 'طيب\n1', { state: w.state, parts: ['طيب', '1'] }); const one = run('customers', '1', { state: w.state });
+  assert.equal(after.what, one.what); assert.equal(after.code, one.code);
+  // a request waiting for «تأكيد»: «تأكيد» as its own message among others confirms it
+  const R = ['customers', 'makers', 'team'];
+  const a = run('customers', 'عايز الغي الاوردر', { requests: R }); const b = run('customers', 'غيرت رأيي ومش محتاجه', { requests: R, state: a.state });
+  const c = run('customers', 'تأكيد\nشكرا جدا', { requests: R, state: b.state, parts: ['تأكيد', 'شكرا جدا'] });
+  assert.equal(c.what, 'req'); assert.equal(c.code, 'approval');
+  // no choices waiting: the parts change nothing — the joined text is matched as one message
+  const p = run('customers', 'السلام عليكم\nبكام الكرسي ده', { state: { seen: true }, parts: ['السلام عليكم', 'بكام الكرسي ده'] });
+  const q = run('customers', 'السلام عليكم بكام الكرسي ده', { state: { seen: true } });
+  assert.equal(p.what, q.what); assert.equal(p.item.name, 'سعر المنتج'); assert.equal(q.item.name, 'سعر المنتج');
+  // one message (no parts, or one part): exactly as before
+  assert.deepEqual(run('customers', '2', { state: w.state, parts: ['2'] }).item, alone.item);
+});

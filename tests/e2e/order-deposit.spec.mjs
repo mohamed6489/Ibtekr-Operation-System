@@ -40,8 +40,8 @@ test('decision 4 — «قيمة العربون» opens «عربون IB-…»: am
   await expect(page.locator('#orders [data-depop="180686"]').first()).toHaveValue(/500/);
 });
 
-// Safwat 15 Dec (0262): the deposit goes into «حساب البنك · محفظة إلكترونية · حساب انستاباي» only — no Bosta, PayMob or operations.
-test('0262 — the deposit account list is the bank, the e-wallet and InstaPay only; InstaPay is sent as picked', async ({ page }) => {
+// Safwat 15 Dec (0262) and 19 Dec (0265 — InstaPay is the bank account): the deposit goes into «حساب البنك · محفظة إلكترونية» only.
+test('0265 — the deposit account list is the bank and the e-wallet only; the e-wallet is sent as picked', async ({ page }) => {
   await openOrders(page, 'admin.dev@ibtekr.local');
   await page.locator('#orders [data-depop="180686"]').first().click();
   const m = page.locator('.modal').filter({ hasText: 'عربون IB-180686' });
@@ -49,10 +49,10 @@ test('0262 — the deposit account list is the bank, the e-wallet and InstaPay o
   await m.locator('#amount').fill('400');
   await m.locator('#account').click();
   const list = m.getByRole('listbox');
-  await expect(list.getByRole('option')).toHaveText(['حساب البنك', 'محفظة إلكترونية', 'حساب انستاباي']);
-  await list.getByRole('option', { name: 'حساب انستاباي' }).click();
+  await expect(list.getByRole('option')).toHaveText(['حساب البنك', 'محفظة إلكترونية']);
+  await list.getByRole('option', { name: 'محفظة إلكترونية' }).click();
   await m.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(m).toHaveCount(0);
   await expect.poll(() => (mock.depositCalls || []).length).toBe(1);
-  expect(mock.depositCalls[0].p_account).toBe('حساب انستاباي');
+  expect(mock.depositCalls[0].p_account).toBe('محفظة إلكترونية');
 });

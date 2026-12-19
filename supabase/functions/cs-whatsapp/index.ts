@@ -271,7 +271,7 @@ async function onIn(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await setStatus(deps, conv.id, next);
   // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3): every number — the customers', the makers' and the team's — by its conversation
-  await arInboundSafe(deps, { conversationId: conv.id, channel: ch.id, text: String(ev.text ?? '') });
+  await arInboundSafe(deps, { conversationId: conv.id, channel: ch.id, text: String(ev.text ?? ''), messageId: ev.id ? String(ev.id) : null });
   if (party.seg !== 'customers') { bump(s, 'messages'); return; } // a makers' / team's number: no campaigns
   const customerId = party.customerId;
   if (isOptOut(ev.text)) { // «إيقاف»: no more campaigns for this customer

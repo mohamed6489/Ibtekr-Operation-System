@@ -211,4 +211,4 @@
 - **الداتا:** الشحنات الستة بتتقفل «اتلغت» لوحدها في أول سحب بعد النشر (قراية بس). مفيش إلغاء بيتطلب عليها تاني ومفيش أي كتابة جديدة على بوسطة.
 - **الكود:** `_shared/bosta.js` (`GONE_CODE` · `GONE_WORD` · `goneOf` · `oneStateOf` · `bostaCodeOf` · `stopWordOf` · `wentOut` · `STOP_TRIES` · `stopDue` · `stopRemember` · `stopPrune` · `terminatePlan(…, past)` · `trackStep`)، `_shared/bosta-track.ts` (`one` · `GONE_MAX` · `counts.gone`)، woo-sync (`terminateOn` · `stopMany` · `shippedOut` · `bosta_terminate` · `autoTerminate`)، bosta-hook (`one`)، notify (`faultsSince` — `stop` · `unreachable`)، `_shared/dev-check.js` (`BOSTA_WHY` وكود بوسطة في سطر «للجلسة»).
 - **الاختبار:** `tests/functions/bosta.test.mjs` («decision 34» — 3)، Deno woo-sync («bosta_terminate (decisions 29 / 34)» · «bosta_track (decision 34)» — 2)، Deno bosta-hook، Deno notify («faults: Bosta's own»)، `tests/functions/dev-check.test.mjs`.
-- **النشر:** `tools/deploy.md` §2.7.305.
+- **النشر:** `tools/deploy.md` §2.7.306.

@@ -219,7 +219,8 @@
   }
   // task 6 (decision 13 — 0240): Bosta's Wednesday transfer — the week's numbers and «حولت» (one transfer from «حساب بوسطة», once a week)
   const CASH_ACCOUNTS = ['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
-  const weekOk = (w) => /^\d{4}-\d{2}-\d{2}$/.test(String(w || '')) && new Date(String(w) + 'T00:00:00Z').getUTCDay() === 3;
+  // 0267 (Safwat 15 Dec — ship-money-pickup decisions 1–6): a transfer is for the day its reminder starts — any day (daily) or a Wednesday (weekly)
+  const weekOk = (w) => /^\d{4}-\d{2}-\d{2}$/.test(String(w || '')) && !Number.isNaN(Date.parse(String(w) + 'T00:00:00Z'));
   async function cashoutInfo(week) { if (!weekOk(week)) return { ok: false, reason: 'invalid', field: 'week' }; const r = await call('bosta_cashout_info', { p_week: String(week) }); return r.ok ? Object.assign({ ok: true }, r.data || {}) : r; }
   function cashoutCheck(f) {
     const e = {}; const a = num(f.amount);
@@ -232,6 +233,17 @@
     const e = cashoutCheck(f); if (Object.keys(e).length) return { ok: false, reason: 'invalid', field: Object.keys(e)[0] };
     const r = await call('bosta_cashout_set', { p_week: String(week), p_amount: num(f.amount), p_account: f.account });
     return r.ok ? Object.assign({ ok: true }, r.data || {}) : r;
+  }
+  // the opening transfer (decision 5): the whole «حساب بوسطة» balance → the account, once, the admin; and whether any transfer is recorded
+  async function cashoutOpen(account) {
+    if (!CASH_ACCOUNTS.includes(account)) return { ok: false, reason: 'invalid', field: 'account' };
+    const r = await call('bosta_cashout_open', { p_account: account });
+    if (r.ok) { if (window.IBAccounts && window.IBAccounts.load) { try { window.IBAccounts.load({ quiet: true }); } catch (e) { /* the live signal */ } } return Object.assign({ ok: true }, r.data || {}); }
+    return r;
+  }
+  async function cashoutCount() {
+    const cl = c(); if (!cl) return null;
+    try { const { count, error } = await cl.from('bosta_cashouts').select('week', { count: 'exact', head: true }); return error ? null : (count || 0); } catch (e) { return null; }
   }
   const STAGE_KEYS = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
 
@@ -291,5 +303,5 @@
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
-    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
+    cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

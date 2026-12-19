@@ -3995,3 +3995,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. طبّق `0265_instapay_gone.sql` على الحي **قبل الدمج** (الصفحة من غير الحساب وحركاته لسه عليه = رصيده يختفي من «الحساب الفعلي»): بينقل كل حركة على «حساب انستاباي» لـ «حساب البنك» ويشيله من كل قيد ودالة. اتأكد: `select count(*) from acc_account_moves where account = 'حساب انستاباي'` = 0، ومفيش قيد ولا دالة فيها اسمه (`rls_instapay_gone` على الحي).
 2. الدمج، وبعده «Deploy functions» من `main` لـ `woo-sync` (حساب موافقة طلب السحب) ثم `ai-content` (المساعد) ثم `cs-auto` و`cs-wa` و`cs-whatsapp` و`cs-channel` (استفسار «الحساب الفعلي» في الرد الآلي — «انستاباي» بيرد برصيد البنك).
 
+#### 2.7.313 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0267`)
+
+1. ادمج الـ PR في `main`.
+2. **الـ migration** `0267_bosta_cashout_period.sql` على الحي (بيتعاد من غير ضرر؛ مابيسمّيش أي حساب).
+3. انشر `notify` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+4. اتأكد (قراية بس): `select public.bosta_cashout_info((now() at time zone 'Africa/Cairo')::date);` بعميل الخدمة = فيه `net` و`carry` و`from`.
+5. **التحويل الافتتاحي (أ2):** صفوت من «الإعدادات › الربط بالمنصات › شركات الشحن › بوسطة» ← «حوّل رصيد بوسطة الحالي لحساب البنك». قبل وبعد: `select round(sum(case when direction = 'deposit' then amount else -amount end), 2) from acc_account_moves where account = 'حساب بوسطة' and voided_at is null;` (بعدها 0) و`select * from bosta_cashouts;` (صف واحد `expected = amount`).
+6. **الرجوع:** النظام يرجع أسبوعي من الكارت؛ التحويل الافتتاحي بيتلغي من «الحسابات» (الحركة) و`delete from bosta_cashouts where week = '<اليوم>';`.
+

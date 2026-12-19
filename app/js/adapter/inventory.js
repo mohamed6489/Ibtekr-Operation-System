@@ -280,6 +280,15 @@
       log('inventory.count.start', zone + ' · ' + keys.length, String(d.id)); return { ok: true, id: d.id };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // hub-adjust decision 4 (Safwat 19 Dec): a piece found during an open count («+ قطعة») joins the count as a line of its own — the
+  // server stamps «في السيستم» from the moves when the line is made (the piece's «in» move came first), the counted figure is what was typed
+  async function addCountLine(countId, key, counted, note) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().edit) return { ok: false, reason: 'forbidden' };
+    const v = Math.trunc(num(counted)); if (!UUID.test(String(key)) || !(v >= 0)) return { ok: false, reason: 'invalid' };
+    try { const { error } = await cl.from('inv_count_lines').insert({ count_id: countId, lot_id: key, system: 0, counted: v, note: note ? String(note).slice(0, 300) : null }); return error ? fail(error) : { ok: true }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
   async function countLine(countId, key, counted, note) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().edit) return { ok: false, reason: 'forbidden' };
@@ -351,6 +360,6 @@
     return { sku: k, name: String(r.name || ''), vendorId: r.vendor_id || null, vendor: v && v.name ? v.name : '' };
   }
   window.IBInventory = { load, clear, media: mediaOf, skuInfo, state: () => st, can, today, cairo, newKey, settings: () => Object.assign({}, data.settings), DEFAULTS, PLACES, RETURN_DEFAULTS, loadSettings,
-    addLot, addMove, updateLot, consolidate, addToConsolidation, closeConsolidation, startCount, countLine, saveCount, pauseCount, approveCount, saveSettings, countId: () => (countRow ? countRow.id : null),
+    addLot, addMove, updateLot, consolidate, addToConsolidation, closeConsolidation, startCount, countLine, addCountLine, saveCount, pauseCount, approveCount, saveSettings, countId: () => (countRow ? countRow.id : null),
     _test: { toStock, toMove, toReturn, lotRow, moveRow, locCode, modeIn, modeOut } };
 })();

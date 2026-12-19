@@ -171,18 +171,50 @@
       h('p', { class: 't-small help', style: 'margin:0' }, 'كل قطعة في المخزن ليها «سبب» و«حالة». السبب: تجميع أوردر · مرتجع · تصوير · متاح للبيع. منتجات التصوير ممكن بعد التصوير ترجع للمبتكر أو تتحوّل «متاح للبيع». السحب من المخزن بيبقى من الأوردر («اسحب من المخزن») على «متاح للبيع» بس، وتلقائي لو «السحب التلقائي» شغّال من الإعدادات. الكمية بتتحسب من الحركات.'),
       h('div', { class: 'legend t-small' }, h('b', null, 'الحالات:'), STATUSES.map((x) => K.Tag(STATUS_TONE[x], LBI('lot', x))))], [stockFilterMenu(all), stockSortMenu()], { cls: 'own-filter', noun: ['صنف', 'الأصناف'], count: [list.length, all.length], total: sumQ(list, 'onHand') + ' قطعة في المخزن' })]; // the kit's line (2026-11-13-table-head.md): «اليوم … · N من M صنف · … قطعة في المخزن»
   }
+  // hub-adjust decisions 1–2 (Safwat 19 Dec — «اعدل الكمية … حتى لو محجوز و يعرفني انه ده محجوز لانهي اوردر و اقدر افك الحجز»):
+  // the open holds on a lot — each order's reserves less what was released (same order and note) and what shipped for it
+  function holdsOf(key) {
+    const mv = S.ledger.filter((m) => m.key === key); const by = new Map();
+    mv.forEach((m) => { if (!['reserve', 'release', 'ship'].includes(m.type) || !m.ref) return; const k = m.ref; const x = by.get(k) || { ref: k, qty: 0, notes: [] };
+      if (m.type === 'reserve') { x.qty += Number(m.qty) || 0; x.notes.push(m.note || ''); } else x.qty -= Number(m.qty) || 0; by.set(k, x); });
+    return [...by.values()].filter((x) => x.qty > 0).map((x) => Object.assign(x, { note: x.notes[x.notes.length - 1] || '', order: String(x.ref).replace(/^IB-/i, '') }));
+  }
+  const holdText = (hs) => hs.map((x) => x.ref + (x.qty > 1 ? ' (' + x.qty + ')' : '')).join('، ');
+  // the order's line a hold took: the automatic one says it («سطر #<line>»); the team's «اسحب من المخزن» names the sub-order
+  // («· #<sub>») — its line with this SKU, pulled
+  function holdLine(sku, x) {
+    const m = /سطر #(\d+)/.exec(String(x.note)); if (m) return m[1];
+    const sid = (/· #(\d+)\s*$/.exec(String(x.note)) || [])[1]; const OA = window.OrdersApp; const o = OA && OA.get ? OA.get(x.order) : null;
+    const line = o && o.subs ? o.subs.find((l) => l.sku === sku && (!sid || String(l.sid) === sid) && l.pulled && l.itemId) : null; return line ? String(line.itemId) : null;
+  }
+  // one hold given back: a release move with the hold's own note (the server's auto-release does the same), the lot «متاح» again,
+  // and the order's line un-pulled — back to waiting for the maker's notice like any line
+  function releaseHold(s, x) {
+    move({ key: s.key, type: 'release', qty: x.qty, label: 'فك حجز', reason: 'متاح للبيع', ref: x.ref, note: x.note });
+    const it = S.stock.find((y) => y.key === s.key); if (it && it.status === 'محجوز لأوردر') { it.status = 'متاح'; patchLot(s.key, { status: 'متاح' }, 'inventory.release'); }
+    const line = holdLine(s.sku, x); const W = window.IBOrders;
+    K.logEvent('stock.release', s.sku + ' ← ' + x.ref);
+    if (!line || !W || !W.setPulled) return Promise.resolve({ ok: false, line: false });
+    return Promise.resolve(W.setPulled(line, false)).then((r) => ({ ok: !!(r && r.ok), line: true }), () => ({ ok: false, line: true }));
+  }
+  const releasedNote = (rs, hs) => (rs.every((r) => r.ok) ? 'اتفك الحجز من ' + holdText(hs) + ' — المنتج في الأوردر بيستنى تبليغ المبتكر.'
+    : 'اتفك الحجز من ' + holdText(hs) + '، بس المنتج في الأوردر لسه متعلّم «مخزن ابتكر» — افتح الأوردر وشيل السحب من قايمة المنتج.');
+  function unhold(s, x) {
+    K.confirm({ title: 'فك الحجز — ' + x.ref, okLabel: 'فك الحجز', text: s.name + ' محجوز لأوردر ' + x.ref + (x.qty > 1 ? ' (' + x.qty + ' قطع)' : '') + '. القطعة هتفضل في المخزن وترجع «متاح للبيع»، والمنتج في الأوردر يرجع يستنى تبليغ المبتكر عادي.',
+      onOk: () => releaseHold(s, x).then((r) => { K.toast(releasedNote([r], [x]), r.ok ? 'success' : 'warning'); rerender(); }) });
+  }
   function actionsFor(s) {
     return [{ label: 'تفاصيل المنتج', icon: 'box', run: () => details(s) },
       !canEdit() ? null : s.status === 'مستني تصوير' ? { label: 'علّم إنه اتصور', icon: 'check', run: () => setStatus(s, 'اتصور', 'اتصور — مستني قرار') } : null,
       canEdit() && s.status === 'اتصور' ? { label: 'قرار بعد التصوير', icon: 'check', run: () => photoDecision(s) } : null,
       canEdit() && s.status === 'بانتظار الفحص' ? { label: 'فحص مرتجع', icon: 'check', run: () => inspect(s) } : null,
       s.reason === 'تجميع أوردر' ? { label: 'فتح التجميع', icon: 'truck', run: () => { st.tab = 'consolidate'; R(); } } : null,
-      canApprove() ? { label: 'تسوية كمية', icon: 'sliders', run: () => adjust(s) } : null].filter(Boolean);
+      canApprove() ? { label: 'تسوية كمية', icon: 'sliders', run: () => adjust(s) } : null].concat(canEdit() && s.reserved > 0 ? holdsOf(s.key).map((x) => ({ label: 'فك الحجز — ' + x.ref, icon: 'undo', run: () => unhold(s, x) })) : []).filter(Boolean);
   }
   function setStatus(s, status, msg) { const it = S.stock.find((x) => x.key === s.key); it.status = status; patchLot(s.key, { status }, 'inventory.status'); K.logEvent('stock.status', s.name + ' → ' + status); K.toast(msg || 'اتغيرت الحالة', 'success'); rerender(); }
   const move = (m) => { const row = Object.assign({ at: TODAY + ' ' + K.clockNow(), by: K.member(K.ME).name, note: '' }, m); S.ledger.unshift(row); if (live()) saved(A().addMove(row)); return row; };
   // a new lot and its first move in one write (the lot first: a move needs it)
-  const newLot = (lot, m) => { S.stock.unshift(lot); const row = Object.assign({ at: TODAY + ' ' + K.clockNow(), by: K.member(K.ME).name, note: '' }, m, { key: lot.key }); S.ledger.unshift(row); if (live()) saved(A().addLot(lot, row)).then((r) => { if (r.ok) reload(); }); return lot; };
+  const newLot = (lot, m, after) => { S.stock.unshift(lot); const row = Object.assign({ at: TODAY + ' ' + K.clockNow(), by: K.member(K.ME).name, note: '' }, m, { key: lot.key }); S.ledger.unshift(row); if (live()) saved(A().addLot(lot, row)).then((r) => { if (r.ok) Promise.resolve(after ? after(r.key || lot.key) : null).then(() => reload()); }); else if (after) after(lot.key); return lot; };
 
   // ---------- تجميع أوردرات ----------
   function consTab() {
@@ -342,7 +374,7 @@
     const search = h('input', { class: 'input', type: 'search', placeholder: 'ابحث بالمنتج أو الـ SKU أو المكان', 'aria-label': 'بحث في الجرد', 'data-count-q': '' });
     search.addEventListener('input', () => { q = search.value.trim(); drawRows(); });
     const progEl = h('div', { class: 'count-prog' });
-    top.append(progEl, h('div', { class: 'cnt-tools' }, search, canEdit() ? Button({ label: '+ قطعة', attrs: { 'data-count-add': '' }, onClick: () => receiveManual() }) : null));
+    top.append(progEl, h('div', { class: 'cnt-tools' }, search, canEdit() ? Button({ label: '+ قطعة', attrs: { 'data-count-add': '' }, onClick: () => receiveManual({ count: cur() }) }) : null));
     function drawTop() {
       const c = cur(); if (!c) return; const done = (c.base || 0) + c.lines.filter((l) => typed(l) !== '').length; const diffs = c.lines.filter((l) => typed(l) !== '' && Number(typed(l)) !== l.system).length; const n = changed().length;
       progEl.replaceChildren(h('b', null, 'التقدّم'), h('span', { 'data-count-done': '' }, done + ' من ' + c.total + ' منتج اتعدّوا · ' + diffs + ' فروق لحد دلوقتي' + (n ? ' · ' + n + ' لسه ماتحفظوش' : '')), U.ProgressBar('brand', c.total ? done / c.total : 0));
@@ -431,6 +463,13 @@
   const REMOVE_REASONS = ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن', 'أخرى'];
   const removeReasons = () => { const S0 = window.IBSettings; const L = S0 && S0.listOf ? S0.listOf('invRemove') : []; return L.length ? L : REMOVE_REASONS; }; // settings-lists-2: «أخرى» last, from the settings
   const removedOf = (l) => /^اتشال /.test(String(l.note || ''));
+  // hub-adjust decision 4 (Safwat 19 Dec — «اضيف للمخزن حاجة دخلت المخزن و نسيت ادخلها تبقي من ضمن الجرد»): the piece «+ قطعة» found
+  // is a line of the count — counted as typed, «اتضاف في الجرد» in its note, «في السيستم» the server's (after its «in» move: no difference)
+  const ADDED_NOTE = 'اتضاف في الجرد';
+  function addToCount(c, key, it, qty) {
+    if (live() && c.dbId) return saved(A().addCountLine(c.dbId, key, qty, ADDED_NOTE), 'القطعة اتضافت للجرد').then(() => RC());
+    if (!c.lines.some((l) => l.key === key)) c.lines.push(Object.assign({ key, system: qty, counted: String(qty), note: ADDED_NOTE }, it)); RC(); return null;
+  }
   function countLineMenu(c, l) {
     const lot = () => S.stock.find((x) => x.key === l.key) || null;
     return K.RowMenu([
@@ -613,7 +652,8 @@
       f._owner = r.vendor || ''; set('_sku', k, true);
     }), 350);
   }
-  function receiveManual() {
+  function receiveManual(opts) {
+    const inCount = opts && opts.count ? opts.count : null; // hub-adjust decision 4: from an open count, the piece becomes one of its lines
     K.form({ title: 'استلام في المخزن', wide: true, values: { qty: '1', loc: '', mode: 'أمانة' }, note: U.InlineNote({ children: 'السبب مطلوب — هو اللي بيحدد الحالة والخطوة الجاية.' }),
       fields: (f, e, set) => [K.two(K.field.text('name', 'المنتج', f, e, set, { required: true }), K.field.text('sku', 'SKU', f, e, set, { required: true, help: f._owner ? 'المنتج ده على الموقع بتاع «' + f._owner + '»' : undefined, onInput: (v) => { set('sku', v); skuFill(v, f, set); } })), K.two(K.field.select('vendor', 'المبتكر', makerNames(), f, e, set, { required: true }), K.field.text('qty', 'الكمية', f, e, set, { required: true, inputmode: 'numeric' })),
         K.Radios({ label: 'سبب الاستلام *', value: f.reason, onChange: (v) => set('reason', v, true), options: O.REASONS.map((r) => ({ value: r, label: LBI('lotReason', r), hint: REASON_HINT()[r] })) }), e.reason ? h('div', { class: 'err-msg', role: 'alert' }, e.reason) : null,
@@ -628,15 +668,28 @@
       submitLabel: 'استلام', submit: (f, m0) => { if (f._owner && f.vendor && f.vendor !== f._owner && f._okVendor !== f.vendor) { K.confirm({ title: 'المبتكر مختلف', text: 'المنتج ده بتاع «' + f._owner + '» — متأكد إنك عايز تسجّله على «' + f.vendor + '»؟', okLabel: 'أيوه، سجّله على «' + f.vendor + '»', onOk: () => { f._okVendor = f.vendor; const b = m0 && m0.el && [...m0.el.querySelectorAll('.modal-f button')].pop(); if (b) b.click(); } }); return false; }
         const status = O.STATUS_BY_REASON[f.reason][0]; const key = newKey(); const ref = f.order ? (f.reason === 'مرتجع' ? '#' : 'IB-') + O.toLatin(f.order) : null;
         newLot({ key, sku: f.sku.trim(), name: f.name.trim(), vendor: f.vendor, reason: f.reason, status, ref, order: f.reason === 'تجميع أوردر' ? O.toLatin(f.order) : null, since: TODAY, loc: f.loc || null, cost: 0, mode: f.reason === 'متاح للبيع' ? f.mode : undefined, condition: f.reason === 'مرتجع' ? f.condition : undefined, conditionNote: f.reason === 'مرتجع' ? (f.conditionNote || '') : undefined, note: f.reason === 'مرتجع' ? 'استلام يدوي' : '' },
-          { type: 'in', qty: Number(O.toLatin(f.qty)), label: 'دخول — ' + (f.reason === 'متاح للبيع' ? 'للبيع' : f.reason === 'تجميع أوردر' ? 'تجميع' : f.reason), reason: f.reason, ref: ref || '—' });
+          { type: 'in', qty: Number(O.toLatin(f.qty)), label: 'دخول — ' + (f.reason === 'متاح للبيع' ? 'للبيع' : f.reason === 'تجميع أوردر' ? 'تجميع' : f.reason), reason: f.reason, ref: ref || '—' },
+          inCount ? (k) => addToCount(inCount, k, { name: f.name.trim(), sku: f.sku.trim(), loc: f.loc || null }, Number(O.toLatin(f.qty))) : null);
         if (f.reason === 'مرتجع') S.returns.unshift({ name: f.name.trim(), vendor: f.vendor, mode: 'أمانة', sub: ref, type: 'مرتجع للمخزن', reason: 'استلام يدوي · ' + (O.RETURN_CONDITIONS.find((c) => c.value === f.condition) || {}).label, condition: f.condition, conditionNote: f.conditionNote || '', at: 'النهارده', status: 'بانتظار الفحص', effect: '+ ' + f.qty + ' بعد الفحص', key });
         K.logEvent('stock.receive', f.sku + ' × ' + f.qty + ' (' + f.reason + ')'); K.toast('اتسجل الاستلام', 'success'); rerender(); } });
   }
   function adjust(s) {
-    K.form({ title: 'تسوية كمية — ' + s.name, values: { qty: String(s.onHand) }, note: U.InlineNote({ children: 'الكمية في السيستم دلوقتي: ' + s.onHand + ' (محجوز ' + s.reserved + ')' }),
-      fields: (f, e, set) => [K.field.text('qty', 'الكمية الفعلية', f, e, set, { required: true, inputmode: 'numeric' }), K.field.select('why', 'السبب', ['جرد', 'تالف', 'ضايع', 'خطأ تسجيل', 'نقل مكان'], f, e, set, { required: true }), K.field.area('note', 'ملاحظة', f, e, set)],
-      validate: (f) => { const e = K.req(f, ['qty', 'why']); if (f.qty !== '' && !(Number(O.toLatin(f.qty)) >= 0)) e.qty = 'رقم 0 أو أكتر'; else if (Number(O.toLatin(f.qty)) < s.reserved) e.qty = 'مينفعش أقل من المحجوز (' + s.reserved + ')'; return e; },
-      submitLabel: 'حفظ التسوية', submit: (f) => { const d = Number(O.toLatin(f.qty)) - s.onHand; if (d) move({ key: s.key, type: 'adjust', qty: d, label: f.why === 'تالف' ? 'تالف' : 'تسوية', reason: f.why, ref: '—', note: f.note || '' }); K.logEvent('stock.adjust', s.name + ' ' + d); K.toast(d ? 'اتسجلت تسوية ' + (d > 0 ? '+' : '') + d : 'مفيش فرق'); rerender(); } });
+    // hub-adjust decision 1 (Safwat 19 Dec): any figure from 0 — under what is held, the holds that no longer fit are released (the
+    // newest first) after a «تأكيد» that names their orders, and their lines go back to waiting for the maker's notice
+    const hs = s.reserved > 0 ? holdsOf(s.key) : [];
+    const head = 'الكمية في السيستم دلوقتي: ' + s.onHand + (s.reserved ? ' (محجوز ' + s.reserved + (hs.length ? ' لأوردر ' + holdText(hs) : '') + ')' : '');
+    K.form({ title: 'تسوية كمية — ' + s.name, values: { qty: String(s.onHand) }, note: U.InlineNote({ children: head }),
+      fields: (f, e, set) => [K.field.text('qty', 'الكمية الفعلية', f, e, set, { required: true, inputmode: 'numeric', help: s.reserved ? 'لو الكمية أقل من المحجوز (' + s.reserved + ') الحجز بيتفك من الأوردر بعد ما تأكّد.' : undefined }), K.field.select('why', 'السبب', ['جرد', 'تالف', 'ضايع', 'خطأ تسجيل', 'نقل مكان'], f, e, set, { required: true }), K.field.area('note', 'ملاحظة', f, e, set)],
+      validate: (f) => { const e = K.req(f, ['qty', 'why']); if (f.qty !== '' && !(Number(O.toLatin(f.qty)) >= 0)) e.qty = 'رقم 0 أو أكتر'; return e; },
+      submitLabel: 'حفظ التسوية', submit: (f) => {
+        const n = Number(O.toLatin(f.qty)); const d = n - s.onHand;
+        const go = (rel) => { const done = () => { if (d) move({ key: s.key, type: 'adjust', qty: d, label: f.why === 'تالف' ? 'تالف' : 'تسوية', reason: f.why, ref: '—', note: f.note || '' }); K.logEvent('stock.adjust', s.name + ' ' + d); rerender(); };
+          if (!rel.length) { done(); K.toast(d ? 'اتسجلت تسوية ' + (d > 0 ? '+' : '') + d : 'مفيش فرق'); return; }
+          Promise.all(rel.map((x) => releaseHold(s, x))).then((rs) => { done(); K.toast((d ? 'اتسجلت تسوية ' + (d > 0 ? '+' : '') + d + ' · ' : '') + releasedNote(rs, rel), rs.every((r) => r.ok) ? 'success' : 'warning'); }); };
+        if (n >= s.reserved) return go([]);
+        const rel = []; let held = s.reserved; for (const x of hs) { if (held <= n) break; rel.push(x); held -= x.qty; }
+        K.confirm({ title: 'الكمية أقل من المحجوز', okLabel: 'فك الحجز واحفظ', text: 'المحجوز ' + s.reserved + ' والكمية الجديدة ' + n + ' — الحجز هيتفك من ' + holdText(rel) + '، والمنتج في الأوردر يرجع يستنى تبليغ المبتكر عادي.', onOk: () => go(rel) });
+      } });
   }
   // comments decision 29 (the owner 15 Nov — «ظبط ال ui بتاع البوب اب ده يبقي بشكل احترافي و منظم»): the piece's popup in order — its
   // head (the photo, the name, the SKU, why it is here and its state, its page on the site), the three quantities as boxes, what

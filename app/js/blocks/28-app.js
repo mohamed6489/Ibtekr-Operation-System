@@ -3370,7 +3370,7 @@
           const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
           const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close(), true) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
           let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
-          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id)); draw(); } });
+          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => { const on = t.id === 'tab-' + id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }); draw(); } });
           draw(); const title = 'فاتورة المبتكر — ' + v.name;
           const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
           const head = h('div', { class: 'inv-head' }, h('b', null, v.name), h('span', null, sub));

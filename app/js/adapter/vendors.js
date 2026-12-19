@@ -1034,7 +1034,7 @@
   function statsOf(id) { const v = vendors.get(String(id)); if (!v) return null; const { rows, full } = statsSrc(); return statsFor(v, rows, full); }
   function statsFor(v, rows, full) {
     {
-      const mine = []; let noRate = 0; const by = Object.fromEntries(['c', 'p', 'r', 'x', 'f'].map((k) => [k, { n: 0, sales: 0, earned: 0 }]));
+      const mine = []; let noRate = 0; let allEarned = 0; const by = Object.fromEntries(['c', 'p', 'r', 'x', 'f'].map((k) => [k, { n: 0, sales: 0, earned: 0 }]));
       for (const r of rows) {
         // decision 4 (phase 3.2): a sub with its store's uuid belongs to whoever owned the store's brand on the order's date; a sub without
         // one (not on the live data) is matched by name as before. An order the adapter knows with no line of his is skipped.
@@ -1045,6 +1045,7 @@
         // first order (= all of them): a completed order dated before he joined is not his due
         const back = !!(o && o.back && CUT.includes(r.status)); const k = kindOf(r.status, back); const day = o && o.date ? String(o.date).slice(0, 10) : '';
         if (!(k === 'c' && v.joinedSite && day && day < v.joinedSite)) { by[k].n += 1; by[k].sales += sales; by[k].earned += share; }
+        if (k === 'c') allEarned += share; // Safwat 19 Dec (decision 7): «منذ البداية» = every completed order, no join-date cut
         // phase 13 decision 52: a maker's order is as late as his own lines (the sub-order rule: notify date + making days), not the order
         const ld = new Map((r.lines || []).map((x) => [Number(x.n), x.delivery])); const dl = lines.map((s) => ld.get(Number(s.n))).filter(Boolean);
         const delivery = dl.length ? (dl.includes('late') ? 'late' : dl.includes('risk') ? 'risk' : 'ok') : r.delivery;
@@ -1055,7 +1056,7 @@
       const firstDay = mine.reduce((m, r) => { const o = full.get(String(r.id)); const d = o && o.date ? String(o.date).slice(0, 10) : ''; return d && (!m || d < m) ? d : m; }, '');
       return { since: v.joinedSite || firstDay || null, sinceFrom: v.joinedSite ? 'site' : firstDay ? 'order' : null, orders: mine, open: open.length, late: open.filter((r) => r.delivery !== 'ok').length, lateOnly: open.filter((r) => r.delivery === 'late').length, risk: open.filter((r) => r.delivery === 'risk').length, done: by.c.n, lastAge: mine.length ? Math.min(...mine.map((r) => Number(r.ageDays) || 0)) : null,
         sales: r2(by.c.sales), earned, ibtekrShare: r2(by.c.sales - by.c.earned), pending: r2(by.p.earned), pendingSales: r2(by.p.sales), noRate,
-        openingBalance: v.openingBalance, balance: r2(v.openingBalance + earned), deposits: 0, transport: { total: 0, trips: 0, last: null }, tickets: window.IBTickets && window.IBTickets.forVendor ? window.IBTickets.forVendor(v.id) : [], seed: null, // phase 8: the open tickets on the maker
+        openingBalance: v.openingBalance, balance: r2(v.openingBalance + earned), balanceAll: r2(v.openingBalance + allEarned), deposits: 0, transport: { total: 0, trips: 0, last: null }, tickets: window.IBTickets && window.IBTickets.forVendor ? window.IBTickets.forVendor(v.id) : [], seed: null, // phase 8: the open tickets on the maker
         byStatus: Object.fromEntries(Object.keys(by).map((k) => [k, [by[k].n, r2(by[k].sales), r2(by[k].earned)]])) };
     }
   }

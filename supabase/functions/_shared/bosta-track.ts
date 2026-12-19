@@ -4,13 +4,17 @@
 // bosta-hook (Bosta's call — a nudge: the state always comes from this read, never from the call). Nothing about a customer is read or
 // written; the answer gives counts and Bosta's words only.
 // deno-lint-ignore-file no-explicit-any
-import { BOSTA_MAX, moneyOf, stageOf, statesOf, trackStep } from './bosta.js';
+import { BOSTA_MAX, GONE_WORD, goneOf, moneyOf, oneStateOf, stageOf, statesOf, trackStep } from './bosta.js';
 
 const known = (w: string) => stageOf(w) !== null || w.toLowerCase() === 'archived';
 type Read = (ids: string[]) => Promise<{ status: number; body: unknown }>;
+type ReadOne = (id: string) => Promise<{ status: number; body: unknown }>;
 export type TrackOnly = { ids?: string[]; tracking?: string[] };
+// decision 34 (19 Dec): a delivery the read drops is asked by its own GET (one: deliveries/business/{trackingNumber}) — «Delivery not
+// found» = gone at Bosta (terminated) → Terminated, «اتلغت», finished; a state there moves the row as the read would. GONE_MAX a run.
+export const GONE_MAX = 10;
 
-export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'hook'; now: string; only?: TrackOnly; limit?: number }) {
+export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'hook'; now: string; only?: TrackOnly; limit?: number; one?: ReadOne }) {
   const cols = 'order_id, delivery_id, tracking, stage, carrier_state, finished_at';
   const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('finished_at', null);
   const found: any[] = [];
@@ -31,9 +35,22 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
   }
   const data = found;
   const rows = data.filter((r) => typeof r.delivery_id === 'string');
-  const counts = { read: 0, moved: 0, finished: 0, missing: 0, no_delivery: data.length - rows.length };
+  const counts = { read: 0, moved: 0, finished: 0, missing: 0, gone: 0, no_delivery: data.length - rows.length };
   const unknown = new Set<string>();
   let refused: number | null = null;
+  const step = async (r: any, word: string) => {
+    const s = trackStep(r, word) as { stage: string | null; carrier_state: string; finished: boolean } | null;
+    if (!s) { await db.from('order_tracking').update({ checked_at: opts.now }).eq('order_id', r.order_id); return; }
+    if (!known(s.carrier_state)) unknown.add(s.carrier_state);
+    const patch: Record<string, unknown> = { carrier_state: s.carrier_state, checked_at: opts.now, updated_at: opts.now };
+    if (s.stage !== r.stage) { patch.stage = s.stage; patch.stage_at = opts.now; }
+    if (s.finished && !r.finished_at) { patch.finished_at = opts.now; counts.finished++; }
+    const { error: e1 } = await db.from('order_tracking').update(patch).eq('order_id', r.order_id).is('finished_at', null);
+    if (e1) throw new Error(`tracking write failed (${e1.code ?? 'error'})`);
+    await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: s.stage, carrier_state: s.carrier_state, source: opts.source, at: opts.now });
+    counts.moved++;
+  };
+  const dropped: any[] = [];
   for (let i = 0; i < rows.length; i += BOSTA_MAX) {
     const part = rows.slice(i, i + BOSTA_MAX);
     const x = await read(part.map((r) => r.delivery_id));
@@ -42,18 +59,21 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
     const states = statesOf(x.body) as Record<string, { tracking: string | null; state: string | null }>;
     for (const r of part) {
       const a = states[r.delivery_id];
-      if (!a || !a.state) { counts.missing++; continue; }
+      if (!a || !a.state) { counts.missing++; dropped.push(r); continue; }
       counts.read++;
-      const step = trackStep(r, a.state) as { stage: string | null; carrier_state: string; finished: boolean } | null;
-      if (!step) { await db.from('order_tracking').update({ checked_at: opts.now }).eq('order_id', r.order_id); continue; }
-      if (!known(step.carrier_state)) unknown.add(step.carrier_state);
-      const patch: Record<string, unknown> = { carrier_state: step.carrier_state, checked_at: opts.now, updated_at: opts.now };
-      if (step.stage !== r.stage) { patch.stage = step.stage; patch.stage_at = opts.now; }
-      if (step.finished && !r.finished_at) { patch.finished_at = opts.now; counts.finished++; }
-      const { error: e1 } = await db.from('order_tracking').update(patch).eq('order_id', r.order_id).is('finished_at', null);
-      if (e1) throw new Error(`tracking write failed (${e1.code ?? 'error'})`);
-      await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: step.stage, carrier_state: step.carrier_state, source: opts.source, at: opts.now });
-      counts.moved++;
+      await step(r, a.state);
+    }
+  }
+  // the read worked with this key, so an answer of the GET is about that one delivery — a refusal there leaves the row as it was
+  if (!refused && opts.one) {
+    for (const r of dropped.slice(0, GONE_MAX)) {
+      const id = typeof r.tracking === 'string' && /^[0-9A-Za-z-]{1,40}$/.test(r.tracking) ? r.tracking : r.delivery_id;
+      let x: { status: number; body: unknown };
+      try { x = await opts.one(String(id)); } catch { continue; }
+      const word = goneOf(x.status, x.body) ? GONE_WORD : x.status >= 200 && x.status < 300 ? oneStateOf(x.body) as string | null : null;
+      if (!word) continue;
+      counts.missing--; counts.read++; if (word === GONE_WORD) counts.gone++;
+      await step(r, word);
     }
   }
   return { result: refused ? 'error' : 'ok', ...(refused ? { reason: refused === 401 || refused === 403 ? 'bad_key' : 'refused' } : {}), counts, unknown: [...unknown].slice(0, 20) };
@@ -62,7 +82,6 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
 // task 5 (decision 12 — Safwat 12 Dec: «إيداع بالصافي بس», «من النهارده وجاي»): the delivered Bosta shipments whose money is not
 // recorded yet (tracking_bosta_due — 0239) → one GET of each delivery (Bosta's own collection and fees, moneyOf) → its net in «حساب بوسطة»
 // (tracking_bosta_money). A shipment Bosta does not answer for waits for the next pull; a refused key stops the run. Counts only back.
-type ReadOne = (id: string) => Promise<{ status: number; body: unknown }>;
 export async function moneyRun(db: any, readOne: ReadOne, opts: { limit?: number } = {}) {
   const counts = { due: 0, recorded: 0, waiting: 0, skipped: 0 };
   const { data, error } = await db.rpc('tracking_bosta_due', { p_limit: opts.limit ?? 10 });

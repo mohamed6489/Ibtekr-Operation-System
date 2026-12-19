@@ -34,8 +34,14 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     let b: unknown = null; try { b = await r.json(); } catch { b = null; }
     return { status: r.status, body: b };
   };
+  // decision 34: a delivery the read drops is asked by its own GET — «Delivery not found» = terminated at Bosta
+  const one = async (id: string) => {
+    const r = await deps.fetch(BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), { method: 'GET', headers: { 'Content-Type': 'application/json', authorization: key, 'X-Requested-By': 'WooCommerce' }, signal: AbortSignal.timeout(BOSTA_MS) });
+    let b: unknown = null; try { b = await r.json(); } catch { b = null; }
+    return { status: r.status, body: b };
+  };
   try {
-    const r = await trackRun(deps.db, read, { source: 'hook', now: deps.now(), only }) as any;
+    const r = await trackRun(deps.db, read, { source: 'hook', now: deps.now(), only, one }) as any;
     if (r.counts.moved || r.reason) await logSync(deps.db, { kind: 'webhook', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_hook', result: r.result, detail: { ...r.counts, ...(r.reason ? { reason: r.reason } : {}) } });
     return json(200, { result: r.result, moved: r.counts.moved });
   } catch {

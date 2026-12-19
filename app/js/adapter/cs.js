@@ -481,6 +481,23 @@
       return { ok: true, conv: conv(v.id) || v };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // 0261 (Safwat 15 Dec — the chat popup, 2026-12-15-chat-popup.md decision 2): the order's customer / the maker on WhatsApp from the
+  // system — his thread on a number of his kind, else a new one on its home number; the server reads the phone (the page never holds
+  // it). Nothing is sent. kind: 'order' (the order's id) · 'vendor' (the maker's uuid)
+  const OPEN_FOR_WHY = { 'invalid: phone': 'مفيش رقم موبايل صالح عشان نفتح محادثة واتساب.', 'invalid: channel': 'مفيش رقم واتساب مربوط للنوع ده — الأدمن بيربطه من «الإعدادات › الربط بالمنصات».',
+    'invalid: assigned': 'المحادثة دي مع زميل تاني — صلاحيتك «محادثاتي» بس.', 'not found': 'مش لاقي الأوردر / المبتكر ده.' };
+  async function openFor(kind, ref) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().reply || can().view === 'N') return { ok: false, reason: 'forbidden' };
+    if ((kind !== 'order' && kind !== 'vendor') || !ref) return { ok: false, reason: 'invalid' };
+    try {
+      const { data: id, error } = await cl.rpc('cs_conv_open_for', { p_kind: kind, p_ref: String(ref) });
+      if (error) { const why = OPEN_FOR_WHY[String(error.message || '').trim()]; return why ? { ok: false, reason: 'invalid', message: why } : fail(error); }
+      const v = id ? (conv(String(id)) || await refreshConv(String(id))) : null; if (!v) return { ok: false, reason: 'forbidden' };
+      emit({ conv: v.id });
+      return { ok: true, conv: conv(v.id) || v };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   // close with an outcome; the customer's mood and the team's rating of the customer (cs_team_ratings) ride along
   async function close(convId, { outcome, mood, rating, note: text } = {}) {
     const v = conv(convId); if (!v) return { ok: false, reason: 'notfound' };
@@ -1287,7 +1304,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

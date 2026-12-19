@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm
 // is 0237's, the tracking link puts the number in {tracking}, the stages' shown names come from «القوائم والحالات», and the server's
 // refusals come back as words (Bosta is never deleted, a company with shipments neither).
 const src = readFileSync(new URL('../../app/js/adapter/shipping.js', import.meta.url), 'utf8');
-const mig = readFileSync(new URL('../../supabase/migrations/0237_shipping_companies.sql', import.meta.url), 'utf8');
+const mig = readFileSync(new URL('../../supabase/migrations/0237_shipping_companies.sql', import.meta.url), 'utf8')
+  + readFileSync(new URL('../../supabase/migrations/0262_instapay_account.sql', import.meta.url), 'utf8'); // 0262 adds «حساب انستاباي»
 const settings = readFileSync(new URL('../../app/js/adapter/settings.js', import.meta.url), 'utf8');
 const block17 = readFileSync(new URL('../../app/js/blocks/17-page-settings.js', import.meta.url), 'utf8');
 const bosta = readFileSync(new URL('../../supabase/functions/_shared/bosta.js', import.meta.url), 'utf8');
@@ -46,7 +47,7 @@ test('the page check = 0237: name 2–40 with no <>, https link, one of the five
   assert.equal(S.check({ name: 'شركة', logo: 'data:image/svg+xml;base64,PHN2Zz4=' }), 'logo');
   assert.equal(S.check({ name: ' بوسطة ' }), 'exists'); assert.equal(S.check({ id: 'bosta', name: 'بوسطة' }), null);
   assert.equal(S.check({ name: 'أوبر', trackUrl: 'https://x.com/{tracking}', account: 'أوبريشن', logo: 'data:image/png;base64,AAAA' }), null);
-  // the same five accounts as the migration's check
+  // the same accounts as the migrations' check (0237 + 0262)
   for (const a of S.ACCOUNTS) assert.ok(mig.includes("'" + a + "'"), a);
 });
 

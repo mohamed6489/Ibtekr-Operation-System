@@ -24,7 +24,7 @@ async function signIn(page) {
 }
 async function social(page) {
   await page.evaluate(() => { location.hash = 'settings-integrations'; });
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
 }
 const fbStub = (page) => page.route('https://connect.facebook.net/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.FB = { init: function () {}, login: function () {} }; setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);' }));
 
@@ -75,7 +75,7 @@ test('0214: a card per number after WhatsApp 1 — «+ رقم واتساب» add
   // back in the settings: connected, its number, «إلغاء الربط» / «إيقاف مؤقت», no «حذف الرقم»
   await page.goto('/#settings-integrations');
   await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
-  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
   await expect(c4).toContainText('متصل · +20 10 00000004');
   await expect(c4.locator('[data-wa-unlink="wa4"]')).toBeVisible();
   await expect(c4.locator('[data-integ-pause="wa:wa4"]')).toBeVisible();

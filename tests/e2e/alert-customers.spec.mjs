@@ -55,7 +55,7 @@ test('a new alert on «العملاء»: its three types, the customer in place 
   await pick(page, form, 'nr-el', 'العملاء');
   // the element's alert types only (the reports' data types are not an alert's)
   await form.locator('#nr-type').click();
-  await expect(page.getByRole('option')).toHaveText(['أوردر جديد', 'حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']);
+  await expect(page.getByRole('option')).toHaveText(['حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']); // «أوردر جديد» is a state of the first (0263)
   await page.getByRole('option', { name: 'حالة الأوردر الفرعي', exact: true }).click();
   await pick(page, form, 'nr-state', 'جاهز للشحن من المبتكر للعميل');
   await expect(form.locator('[data-nr-cu-note]')).toContainText('رسالة للعميل صاحب الأوردر نفسه');
@@ -119,4 +119,41 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
   await expect(f2.locator('[data-nr-roles]')).toBeVisible();
   await expect(box(f2, 'الجرس')).toHaveAttribute('aria-checked', 'true');
   await expect(f2.locator('[data-nr-customer-msg]')).toHaveCount(0);
+});
+
+// Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة
+// تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي»; on it a value limit (2000 to start) and a second message; the side shows both
+test('«حالة الأوردر الرئيسي › أوردر جديد»: the value limit at 2000, the second message under it, the side showing both; saved with them — another state has neither', async ({ page }) => {
+  await signIn(page);
+  await page.locator('[data-nr-add="' + S1 + '"]').click();
+  const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
+  await form.locator('#nr-name').fill('تأكيد أوردر جديد');
+  await pick(page, form, 'nr-el', 'العملاء');
+  await pick(page, form, 'nr-type', 'حالة الأوردر الرئيسي');
+  await form.locator('#nr-state').click();
+  await expect(page.getByRole('option').first()).toHaveText('أوردر جديد');
+  await page.getByRole('option', { name: 'أوردر جديد', exact: true }).click();
+  await expect(form.locator('#nr-cmin')).toHaveValue('2000');
+  await expect(sum(form, 'min')).toHaveText('2,000 ج.م (المنتجات من غير الشحن)');
+  await expect(form.locator('[data-nr-cu-hi]')).toHaveText('لما قيمة المنتجات 2,000 ج.م أو أكتر');
+  await expect(form.locator('[data-nr-side-cu-low] [data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 2,000 ج.م');
+  await form.locator('#nr-ctpl').fill('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
+  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك الكبير 183870');
+  await expect(form.locator('[data-nr-side-cu-low] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
+  await form.locator('#nr-cmin').fill('3500');
+  await expect(sum(form, 'min')).toHaveText('3,500 ج.م (المنتجات من غير الشحن)');
+  await expect(form.locator('[data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 3,500 ج.م');
+  await form.locator('#nr-ctpl-low').fill('من {المبتكر}');
+  await box(form, 'الواتساب (رقم العملاء)').click();
+  await form.locator('[data-nr-save]').click();
+  await expect(form.locator('.nr-foot-err')).toContainText('{المبتكر} مش منهم');
+  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await form.locator('[data-nr-save]').click();
+  await expect(form).toHaveCount(0);
+  const r = mock.notif.rules.find((x) => x.name === 'تأكيد أوردر جديد');
+  expect([r.type, r.state, r.customer_min, r.customer_tpl_low]).toEqual(['order_status', 'new', 3500, 'أهلًا {العميل} — أوردرك {رقم_الأوردر}']);
+  // another state of the type: no limit, no second message
+  const f2 = await edit(page, 'cu1');
+  await expect(f2.locator('#nr-cmin')).toHaveCount(0); await expect(f2.locator('#nr-ctpl-low')).toHaveCount(0);
 });

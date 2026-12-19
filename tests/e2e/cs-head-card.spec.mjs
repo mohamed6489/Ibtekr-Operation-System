@@ -64,23 +64,23 @@ test('the bell: a new-messages alert shows the name, old customer or not registe
   await expect(cm.locator('[data-ntf-facts]')).toHaveCount(0);
 });
 
-test('the alert popup: the conversation as a chat — the reply box under the messages sends through customer service and the new message shows at once', async ({ page }) => {
+// Safwat 15 Dec (2026-12-15-chat-popup.md decision 3): a message alert opens customer service's own chat in a popup — the messages, the
+// composer (a note here: the mock's numbers are not linked) — over the page
+test('the message alert opens the chat popup: its messages and customer service\'s composer, over the page', async ({ page }) => {
   await signIn(page, 'dashboard');
   await page.locator('.notif-btn').click();
   await page.locator('.menu.notif [data-ntf-conv="' + CONV + '"]').click();
-  const m = page.locator('.modal').last();
-  const log = m.locator('[data-ap-chat-log]'); await expect(log).toBeVisible();
-  await expect(log.locator('[data-ap-msg=in]')).toHaveText([/لو سمحت الأوردر 181668 اتأخر ليه؟/]);
-  await expect(m.locator('[data-ap-act=reply]')).toHaveCount(0); // no second screen — the box is right there
-  await m.locator('#ap-reply').fill('هنراجع مع المبتكر ونرد عليك حالًا');
-  await m.locator('#ap-reply').press('Enter');
-  await expect(log.locator('[data-ap-msg=out]').last()).toContainText('هنراجع مع المبتكر ونرد عليك حالًا');
-  await expect(m.locator('#ap-reply')).toHaveValue('');
-  await expect.poll(() => mock.csWrites.some((w) => w.table === 'cs_messages' && w.op === 'insert' && w.kind === 'out')).toBe(true);
+  const m = page.locator('.modal[data-chat-popup="' + CONV + '"]'); await expect(m).toBeVisible();
+  await expect(m.locator('.cs-msgs')).toContainText('لو سمحت الأوردر 181668 اتأخر ليه؟');
+  await m.locator('.cmp-tab.note').click();
+  await m.locator('#cs-ta').fill('هنراجع مع المبتكر ونرد عليه');
+  await m.locator('[data-cmp-send]').click();
+  await expect(m.locator('.cs-msgs')).toContainText('هنراجع مع المبتكر ونرد عليه');
+  await expect(page).toHaveURL(/#dashboard/);
 });
 
 // Safwat 14 Dec (decision 4): «تنبيهات رسايل … للمبتكرين يبان اسم المبتكر و حالة اوردراته و حسابه زي نبذه عنوا و الرسالة اللي باعتها»
-test('the bell: a maker\'s message shows his name, account status, his orders and his account in short — and the popup opens his late orders', async ({ page }) => {
+test('the bell: a maker\'s message shows his name, account status, his orders and his account in short — and opens his chat with his file', async ({ page }) => {
   await signIn(page, 'dashboard');
   await page.waitForFunction(() => window.IBMakerMoney && window.IBVendors && window.IBVendors.statsOf);
   await page.locator('.notif-btn').click();
@@ -92,10 +92,7 @@ test('the bell: a maker\'s message shows his name, account status, his orders an
   await expect(card.locator('[data-ntf-orders]')).toContainText('الأوردرات');
   await expect(card.locator('[data-ntf-acct]')).toContainText('الصافي');
   await expect(card).not.toContainText(/01\d{9}/); // never a phone
-  await card.click();
-  const m = page.locator('.modal').last();
-  await expect(m.locator('[data-ap-chat-log]')).toBeVisible();
-  await expect(m.locator('[data-ap-act=maker]')).toBeVisible();
-  await m.locator('[data-ap-act=maker-late]').click();
-  await expect(m.locator('[data-ap-late], .ap-note').first()).toBeVisible();
+  await card.click(); // 2026-12-15-chat-popup.md: his chat in the popup, his file beside it
+  const m = page.locator('.modal[data-chat-popup="' + MAKER_CONV + '"]'); await expect(m).toBeVisible();
+  await expect(m.locator('.cs-panel')).toContainText('Art Craft');
 });

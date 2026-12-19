@@ -35,6 +35,8 @@ export type Ent = { id: string; name?: string; ref?: string; state?: string; lin
   nums?: string[]; sm?: string;
   // the system's variables' values (2026-12-05-alert-vars.md) — and a customer's message's (0217)
   x?: Record<string, string>;
+  // «أوردر جديد» (0263): the order's products' value, no shipping — which of the customer's two messages
+  val?: number;
   // what the element's variables are read by (phase 6 — withExtras): a request's id, a product's id or SKU; a maker / a member by `group`
   xk?: { t?: string; p?: string; sku?: string } };
 // an order's alert (customer service — Safwat 25 Nov): its status, its delay, its sub-orders and the makers behind the delay
@@ -413,19 +415,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // product of it) moved into the state since the last run, read from the orders' own status log (never the activity log); still in it
     // now, not deleted, from LIVE_FROM. An entity per order × status (a product's: per sub-order × status) — its `group` the order (g
     // 'customer'), `x` his message's values; no phone, no address, no e-mail (read when the message goes out — index.ts)
-    // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — an order that came in since
-    // the last run (our row's own insert time), from LIVE_FROM, not deleted, not cancelled / failed / refunded by now: one entity per order
-    case 'customers.order_new': {
-      const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
-        .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
-      if (!O.length) return [];
-      const all = rows(await db.from('order_items').select('id, order_id, name, qty, status').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
-      const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
-      return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
-        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
-        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states), ...dayExtras(today) } as Record<string, string> } as Ent));
-    }
-    case 'customers.order_status': case 'customers.sub_status': {
+    case 'customers.order_status': case 'customers.sub_status': if (!(ty === 'order_status' && st === 'new')) {
       const main = ty === 'order_status';
       const E = await eventsSince(db, [main ? 'status' : 'item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>();
@@ -447,6 +437,23 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const by = new Map<string, Json[]>();
       for (const x of lines) { if (!O.has(String(x.order_id))) continue; const k = String(x.order_id) + ':' + String(x.sub_order_id ?? 'v' + String(x.vendor_id ?? '')); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
       return [...by.entries()].map(([k, L]) => ent(O.get(k.split(':')[0]) as Json, 'cus:s:' + k + ':' + st, L));
+    }
+    // «أوردر جديد» of «حالة الأوردر الرئيسي» (Safwat 15 Dec, 0263) goes on to the new orders right under
+    // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — an order that came in since
+    // the last run (our row's own insert time), from LIVE_FROM, not deleted, not cancelled / failed / refunded by now: one entity per order
+    // Safwat 15 Dec (0263): it is the first state of «حالة الأوردر الرئيسي» (customers.order_status.new — the case above falls through);
+    // its message splits by the value of the order's products, no shipping (`val` — each line's own value, a special request's price first)
+    // falls through
+    case 'customers.order_new': {
+      const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
+        .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
+      if (!O.length) return [];
+      const all = rows(await db.from('order_items').select('id, order_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
+      const valOf = (id: unknown) => all.filter((x) => String(x.order_id) === String(id) && String(x.status) !== 'ملغي').reduce((n, x) => n + (Number(x.special_total ?? x.total) || 0), 0);
+      return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
+        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
+        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states), ...dayExtras(today) } as Record<string, string> } as Ent));
     }
     // ---- the sub-orders (a maker's lines in an order)
     case 'subs.status': {
@@ -945,7 +952,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'autoreply.sending': {
       // the engine's log (ar_runs — the contract of the plan): held = «held» with no later row for the same conversation and reply,
       // its code why (hours · cap · gap); failed = «failed» and its short code; «handoff» / «ext» = what happened in the conversation
-      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', need_maker: 'سأل على اسم المبتكر', sheet_no: 'قال مش محتاج شيت', sheet_fail: 'الشيت ماتعملش', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', party: 'الرقم مش لشخص واحد بس (مااتردّش)', req_limit: 'وصل لحد الطلبات في اليوم', repeat: 'نفس الرد اتبعتله من شوية', nothing: 'جاوب إن مفيش حاجة', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم', chan_off: 'الرقم مقفول عليه الرد الآلي', answered: 'حد من الفريق رد قبله', stale: 'المحادثة اتحركت قبل ما الرد المستني يطلع', lost: 'المحادثة أو الرسالة المستنية اتشالت' };
+      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', need_maker: 'سأل على اسم المبتكر', sheet_no: 'قال مش محتاج شيت', sheet_fail: 'الشيت ماتعملش', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', party: 'الرقم مش لشخص واحد بس (مااتردّش)', req_limit: 'وصل لحد الطلبات في اليوم', repeat: 'نفس الرد اتبعتله من شوية', nothing: 'جاوب إن مفيش حاجة', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم', chan_off: 'الرقم مقفول عليه الرد الآلي', answered: 'حد من الفريق رد قبله', newer: 'كتب تاني — الرد على كلامه كله مرة واحدة', stale: 'المحادثة اتحركت قبل ما الرد المستني يطلع', lost: 'المحادثة أو الرسالة المستنية اتشالت' };
       const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
       const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
       const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };
@@ -1160,7 +1167,8 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[] } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // 0217: the customer's message
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').limit(500); // 0263: «أوردر جديد»'s value limit and second message
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0263; 0217: the customer's message
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // before 0212 (everyone in the roles); 0194: «لحظي»

@@ -33,7 +33,20 @@ const REQUESTS = ['customers', 'makers', 'team'];
 // the person's own names a text may hold — always filled when it goes out
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 
-export type ArInbound = { conversationId: string; channel: string; text: string };
+// `messageId`: the message's own id on its channel (cs_messages.external_id) — with it the run knows its message among the person's others
+export type ArInbound = { conversationId: string; channel: string; text: string; messageId?: string | null };
+
+// ---------------------------------------------------------------- a run of messages = one reply (Safwat 15 Dec —
+// docs/superpowers/plans/2026-12-15-autoreply-burst.md decisions 1–4)
+// how far back one reply reads what the person wrote, and how many of his messages at most
+const RUN_BACK_MS = 10 * 60_000; const RUN_MAX = 8;
+type Spot = { at: string; id: string };
+const spotOf = (r: Json): Spot => ({ at: String(r.created_at ?? ''), id: String(r.id ?? '') });
+// a message's place in its conversation: its time, then its id (two messages of the same second keep one order for every run)
+const later = (a: Spot, b: Spot) => { const x = Date.parse(a.at) || 0; const y = Date.parse(b.at) || 0; return x > y || (x === y && a.id > b.id); };
+/** the wait before a run decides (the live road): a QR number waits the gap's lower end — its bridge then types the reply on its
+ *  own —, a Meta number and the page's DMs a time between «الإرسال»'s gapMin and gapMax (20–60 s by default) */
+export function settleOf(s: Json, bridge: boolean, rand: number): number { return gapOf(s, bridge ? 0 : rand); }
 
 // an ar_items row as the engine reads it (the page's shape: spec spread, the row's own fields over it)
 const itemOf = (r: Json) => ({ ...(isObj(r.spec) ? r.spec : {}), id: String(r.id), to: r.aud, kind: r.kind, name: String(r.name ?? ''), on: r.active !== false });
@@ -44,14 +57,46 @@ function fill(tpl: string, v: Json): string {
 const withChoices = (text: string, choices: Json[], en: boolean) => (choices.length ? text + '\n\n' + choices.map((c, i) => (i + 1) + ') ' + String(en && c.labelEn ? c.labelEn : c.label)).join('\n') : text);
 
 export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: string; result: string; code: string | null }> {
-  const db = deps.db; const now = deps.now(); const nowMs = Date.parse(now);
-  const { data: conv } = await db.from('cs_conversations').select('id, seg, channel, status, customer_id, vendor_id, member_id, external_id, last_in_at').eq('id', ev.conversationId).maybeSingle();
+  const db = deps.db; const start = deps.now(); let now = start; let nowMs = Date.parse(now);
+  const convOf = async (): Promise<unknown> => (await db.from('cs_conversations').select('id, seg, channel, status, customer_id, vendor_id, member_id, external_id, last_in_at').eq('id', ev.conversationId).maybeSingle()).data;
+  let conv: any = await convOf();
   if (!isObj(conv)) return { what: 'none', result: 'skipped', code: 'no_conversation' };
   const aud = AUD[String(conv.seg)]; if (!aud) return { what: 'none', result: 'skipped', code: 'seg' }; // the comments: never
   const { data: srow } = await db.from('settings').select('data').eq('section', 'ar').maybeSingle();
   // the switch: on for everybody (`live`), or for some of the three only (`liveFor` — Safwat 6 Dec «عايز اشغله علي المبتكرين بس الاول»:
   // the makers on their own numbers first; a customer's or a member's message stays logged-only till the master switch)
   const s: Json = isObj(srow?.data) ? srow.data : {}; const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(aud));
+  const base = { aud, channel: String(conv.channel ?? ''), conversation_id: conv.id };
+  const log = async (what: string, result: string, code: string | null, item: string | null, meta: Json = {}) => {
+    const { error } = await db.from('ar_runs').insert({ ...base, item_id: item, what, result, code, meta, at: now });
+    if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
+    return { what, result, code };
+  };
+  // One reply for a run of messages (Safwat 15 Dec — the first live customer wrote four messages in forty seconds and got six automatic
+  // ones in a mixed order: each message decided at once, then waited its own 20–60 s). The person may still be writing — on the live
+  // road the run waits first, and a newer message of his in those seconds takes the turn (this one ends, `newer`); the one left reads
+  // the conversation as it is then and answers all he wrote since the last decision as one message, sent at once.
+  const mine: Json | null = live && ev.messageId
+    ? rows(await db.from('cs_messages').select('id, kind, text, created_at').eq('conversation_id', conv.id).eq('external_id', String(ev.messageId)).limit(1))[0] ?? null : null;
+  const settle = (deps as any).arWait as ((ms: number) => Promise<void>) | undefined;
+  if (live && settle && !(aud !== 'team' && chanOf(s, conv.channel).on === false)) {
+    const ms = settleOf(s, onBridge(await numbersOf(deps), conv.channel), (deps.rand ?? Math.random)());
+    if (ms > 0) await settle(ms);
+    now = deps.now(); nowMs = Date.parse(now);
+    if (isObj(mine)) {
+      const me = spotOf(mine);
+      const since = rows(await db.from('cs_messages').select('id, created_at').eq('conversation_id', conv.id).eq('kind', 'in').gte('created_at', me.at).order('created_at', { ascending: false }).limit(50));
+      if (since.some((r) => String(r.id) !== me.id && later(spotOf(r), me))) return await log('hold', 'skipped', 'newer', null);
+    }
+    // a member of the team answered in those seconds, or closed the chat (15 Dec — 2026-12-15-autoreply-switch.md decision 2): his
+    // answer wins — nothing is decided, kept or asked of the team for this message
+    const { data: answered } = await db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').gt('created_at', start).limit(1);
+    if (Array.isArray(answered) && answered.length) return await log('hold', 'skipped', 'answered', null);
+    const fresh = await convOf();
+    if (!isObj(fresh)) return { what: 'none', result: 'skipped', code: 'no_conversation' };
+    if (fresh.status === 'اتحلت') return await log('hold', 'skipped', 'answered', null);
+    conv = fresh;
+  }
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
   // the phrases learned from «قصدك» picks (0260 — decision 5): the reply each one means, read with the message when nothing matched
   const learned = rows(await db.from('ai_phrases').select('phrase, meaning').eq('aud', aud).eq('status', 'learned').not('meaning', 'is', null).limit(1000))
@@ -68,29 +113,38 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // phase 7 (the security review — decision 43): the person is the thread's number now, read again on every message — exactly one
   // member / maker on it, and the one on the thread. A number two makers share, a phone moved to someone else since, or a customer's
   // thread moved to another customer: nothing of anyone's own is answered (the team reads the message as any other)
-  if (!(await partyOk(deps, aud, conv))) {
-    const { error } = await db.from('ar_runs').insert({ aud, channel: String(conv.channel ?? ''), conversation_id: conv.id, item_id: null, what: 'scope', result: 'skipped', code: 'party', meta: {}, at: now });
-    if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
-    return { what: 'scope', result: 'skipped', code: 'party' };
+  if (!(await partyOk(deps, aud, conv))) return await log('scope', 'skipped', 'party', null);
+  // the flags the engine left (the switch on)
+  const kept: Json | null = live && isObj(strow?.flags) ? strow.flags : null;
+  // what the person wrote: this message — and, with its id, every message of his before it that no decision read yet (back to the last
+  // reply or member's message, ten minutes and eight messages at most), in their order, as one text
+  let said = String(ev.text ?? ''); let parts: string[] = []; let spot: Spot | null = null; let ran = 1;
+  if (isObj(mine)) {
+    const me = spotOf(mine); spot = me;
+    const upTo: Spot | null = kept && isObj(kept.upTo) ? { at: String(kept.upTo.at ?? ''), id: String(kept.upTo.id ?? '') } : null;
+    const from = new Date((Date.parse(me.at) || nowMs) - RUN_BACK_MS).toISOString();
+    const L = rows(await db.from('cs_messages').select('id, kind, text, created_at').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).gte('created_at', from).lte('created_at', me.at).order('created_at', { ascending: false }).limit(100))
+      .map((r) => ({ r, p: spotOf(r) })).filter((x) => x.p.id === me.id || later(me, x.p)).sort((a, b) => (later(a.p, b.p) ? -1 : 1)); // the newest first — this message on top
+    const run: string[] = [];
+    if (L.length && L[0].p.id === me.id) for (const x of L) {
+      if (x.r.kind !== 'in' || (upTo && !later(x.p, upTo)) || run.length >= RUN_MAX) break;
+      run.unshift(String(x.r.text ?? '').trim());
+    }
+    // (a message with no words — a picture — among them adds nothing; the one with the words is still read)
+    if (run.length > 1) { ran = run.length; parts = run.filter(Boolean); said = parts.join('\n'); }
   }
-  // the flags the engine left (the switch on); none yet = a conversation that had a message before this one is not on its first
-  const before = async () => rows(await db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).limit(2)).length > 1;
-  const flags: Json = live && isObj(strow?.flags) ? strow.flags : { seen: await before() };
+  // no flags yet = a conversation that had a message before this run of his is not on its first
+  const before = async () => rows(await db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).limit(ran + 1)).length > ran;
+  const flags: Json = kept ?? { seen: await before() };
   const open = conv.status !== 'اتحلت';
-  const base = { aud, channel: String(conv.channel ?? ''), conversation_id: conv.id };
-  const log = async (what: string, result: string, code: string | null, item: string | null, meta: Json = {}) => {
-    const { error } = await db.from('ar_runs').insert({ ...base, item_id: item, what, result, code, meta, at: now });
-    if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
-    return { what, result, code };
-  };
 
   let d: Json;
   if (aud === 'team' && !(isObj(member) && member.status === 'active')) {
     // a number nobody of the team has: once, «الرقم ده لفريق إبتكر بس» — no item, no handoff, nothing learnt
-    const en = (globalThis as any).IBArMatch.isEn(ev.text);
+    const en = (globalThis as any).IBArMatch.isEn(said);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: said, parts, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
   }
   const pick = d.learn && d.learn.how === 'pick' && d.learn.item ? { message: String(d.learn.message ?? ''), item: String(d.learn.item) } : null;
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
@@ -98,7 +152,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   let sheetFile: { title: string; rows: unknown[][] } | null = null;
   if (d.what === 'sheet' && isObj(d.ask)) {
     // «محتاج المعلومات دي في شيت؟» — «أيوه» (4c2 — decision 29): the same answer read again, its rows as a file
-    const en = M_EN(ev.text); let a: any = null;
+    const en = M_EN(said); let a: any = null;
     try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: '', en, today: c.day, customerId: null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
       memberId: isObj(member) ? String(member.id) : null, tpl: String(d.item?.text ?? ''), nowIso: now, state: d.state, settings: s, sheet: true }); } catch (e) { console.error('ar sheet: ' + quiet(e)); a = null; }
     const L = en ? 1 : 0;
@@ -110,7 +164,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (d.what === 'ask' && isObj(d.ask)) {
     const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
     let a: any = null;
-    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: ev.text, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
+    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: said, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
       memberId: isObj(member) ? String(member.id) : null, tpl: String(d.say[0]?.tpl ?? ''), nowIso: now, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
     const back = (code: string) => ({ ...d.fallback, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
     if (a && isObj(a.vars)) {
@@ -164,6 +218,8 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (recent.length) return await log(d.what, 'skipped', 'repeat', itemId, meta);
   }
 
+  // … and how far this decision read (`upTo`): the next run's text starts after it
+  if (spot) d = { ...d, state: { ...d.state, upTo: spot } };
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
   if (d.learn && d.learn.message && d.learn.how !== 'pick') {
     const { data: had } = await db.from('ar_learned').select('id').eq('aud', aud).eq('status', 'pending').eq('message', d.learn.message).limit(1);
@@ -211,14 +267,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const links = await linksOf(deps, nums);
   const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
   const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };
-  // phase 8 prep: a WhatsApp number on Meta waits 20–60 s before its reply («الإرسال» — gapMin / gapMax; the QR numbers' bridge paces
-  // its own) — only on the live road (arInboundSafe hands the wait, in the background); a member of the team who answered meanwhile wins
-  const wait = (deps as any).arWait as ((ms: number) => Promise<void>) | undefined;
-  if (!hold && wait && isWa(conv.channel) && !onBridge(nums, conv.channel)) {
-    await wait(gapOf(s, (deps.rand ?? Math.random)()));
-    const { data: answered } = await db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').gt('created_at', now).limit(1);
-    if (Array.isArray(answered) && answered.length) return await log(d.what, 'skipped', 'answered', itemId, meta);
-  }
+  // (the wait of «الإرسال» — gapMin / gapMax — came first, before the decision: the reply goes at once, on what the conversation is now)
   let result = 'sent'; let fail: string | null = null; const msgs: string[] = [];
   for (const m of d.say.slice(0, Math.max(1, Number(s.maxChain) || 3))) {
     const text = withChoices(fill(m.tpl, vars), Array.isArray(m.choices) ? m.choices : [], !!m.en); if (!text) continue;
@@ -311,8 +360,8 @@ export async function reqTicket(deps: Deps, t: { aud: string; team: string; titl
   return Number(data.id);
 }
 
-// the inbound hook never breaks a webhook: an error is a code on the console only. Phase 8 prep: the reply's wait on a Meta number (20–60 s)
-// runs after the webhook answered — EdgeRuntime.waitUntil where there is one (the tests, without it, run it in line)
+// the inbound hook never breaks a webhook: an error is a code on the console only. The run's wait («الإرسال» — settleOf: every channel,
+// 15 Dec) runs after the webhook answered — EdgeRuntime.waitUntil where there is one (the tests, without it, run it in line)
 export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {
   const run = (async () => {
     try { await arInbound({ ...deps, arWait: deps.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))) } as Deps, ev); }
@@ -339,7 +388,7 @@ export function morningAfter(s: Json, nowMs: number): string {
 }
 /**
  * the held replies whose morning came (cs-auto's tick, every 5 minutes): the switch still on for the conversation's people and its number,
- * the conversation not moved on since (any message in or out after it = dropped, `stale`), a Meta number still inside its 24 hours, and
+ * the conversation not moved on since (any message in or out after it, or closed by the team = dropped, `stale`), a Meta number still inside its 24 hours, and
  * the cap not reached again (else one more day). Sent = the run is `sent` / `queued` at its sending moment (so today's cap counts it).
  */
 export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: number; later: number }> {
@@ -362,8 +411,11 @@ export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: nu
     };
     const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(r.aud));
     if (!live || (r.aud !== 'team' && chanOf(s, r.channel).on === false)) { await drop('off'); continue; }
-    const { data: c } = await db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
+    const { data: c } = await db.from('cs_conversations').select('id, channel, status, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
     if (!isObj(c) || !ids.length) { await drop('lost'); continue; }
+    // closed by the team since it was held = it moved on too (Safwat 15 Dec — 2026-12-15-autoreply-switch.md decision 2): yesterday's
+    // fixed reply does not open a chat the team finished. (On a QR number it could not go anyway: the bridge takes the open chats' rows)
+    if (c.status === 'اتحلت') { await drop('stale'); continue; }
     // the same gates arInbound used, read again at the sending moment: the person still the number's one (partyOk), and a customer
     // not blocked / merged / turned the automatic messages off since
     if (!(await partyOk(deps, String(r.aud ?? ''), c))) { await drop('party'); continue; }

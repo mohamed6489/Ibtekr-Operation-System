@@ -104,9 +104,12 @@
   // list and of the customer's file is taken before the redraw and put back in the same task: a chat at its end stays at its end, one
   // read higher up stays where it was (a message of ours takes it to its end), and a conversation just opened starts at its end
   let logKeep = null;
+  let api0 = null; // the page's api (chatPopup opens the inbox's own conversation through it on the inbox itself)
+  let pop = null; // 2026-12-15-chat-popup.md: the chat popup over any page ({ id, m, was }) — R() draws it too
   const csBox = (sel) => { const m = document.getElementById('pg-cs'); return m ? m.querySelector(sel) : null; };
   const logPlace = (log, k) => { const stay = k && k.id === log.dataset.conv && !k.end && k.mine === log.dataset.mine; log.scrollTop = stay ? k.top : log.scrollHeight; };
   const R = () => {
+    if (pop) popDraw(); // 2026-12-15-chat-popup.md decision 1: the chat popup draws with the same pieces
     if (window.IBPages.current !== 'cs') return;
     const old = csBox('.cs-chat > .cs-msgs'); const list = csBox('.cs-items'); const file = csBox('.cs-panel');
     const keep = old ? { id: old.dataset.conv, mine: old.dataset.mine, top: old.scrollTop, end: old.scrollHeight - old.scrollTop - old.clientHeight < 80 } : null;
@@ -128,7 +131,7 @@
   // conversation's id: another conversation, «رجوع للقائمة» or one opened from outside = closed). From 1280px it is the column it always
   // was (st.panel). A one-column screen (up to 1023px) shows the chat only while it is open (st.mobileChat), and the sheet with it.
   const mq = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
-  const sheetOn = () => mq('(max-width:1279px)');
+  const sheetOn = () => mq(pop ? '(max-width:1023px)' : '(max-width:1279px)');
   const sheetOpen = (c) => !!c && st.panelSheet === c.id && (st.mobileChat || !mq('(max-width:1023px)'));
   // decision 3: an action of the file that puts a ready reply in the box closes the sheet, so the reply is in sight to send
   const replyReady = () => { st.panelSheet = null; };
@@ -623,7 +626,8 @@
         h('span', { class: 'grow' }), h('span', { class: 't-small hint' }, note ? 'Ctrl+Enter للحفظ' : 'Enter إرسال'),
         Button({ type: note ? 'default' : 'primary', label: note ? 'حفظ الملاحظة' : 'إرسال', icon: note ? null : 'send', disabled: !reply || (!note && !live), attrs: { 'data-cmp-send': '' }, onClick: () => send(c, ta.value) })));
   }
-  const focusComposer = () => setTimeout(() => { const t = document.getElementById('cs-ta'); if (t) t.focus(); });
+  const taEl = () => (pop && pop.m.el.isConnected && pop.m.el.querySelector('#cs-ta')) || document.getElementById('cs-ta');
+  const focusComposer = () => setTimeout(() => { const t = taEl(); if (t) t.focus(); });
   function fillFor(c, text) {
     const cu = c.who && c.seg !== 'vendors' ? C(c.who) : null; const o = cu && cu.orderList[0];
     const vars = { 'اسم_العميل': cu ? cu.name.split(' ')[0] : '', 'رقم_الأوردر': o ? o[0] : '', 'الإجمالي': o ? (o[2].split(' · ')[0] || '') : '', 'رابط_التتبع': o ? 'bosta.co/t/' + o[0] : '', 'اسم_المبتكر': c.seg === 'vendors' ? whoName(c) : '' };
@@ -649,7 +653,7 @@
     text = String(text || '').trim(); if (!text) { focusComposer(); return Promise.resolve(); }
     const note = st.mode === 'note';
     if (!note && !connected(c)) { K.toast('القناة مش متصلة — الرسالة مش هتوصل. سيبها ملاحظة داخلية أو استنى ربط القناة.', 'error'); return Promise.resolve(); }
-    st.draft = ''; const box = document.getElementById('cs-ta'); if (box) { box.value = ''; box.style.height = ''; } focusComposer();
+    st.draft = ''; const box = taEl(); if (box) { box.value = ''; box.style.height = ''; } focusComposer();
     const back = () => { if (!st.draft) { st.draft = text; R(); focusComposer(); } };
     return quietly(async () => {
       if (note) { const r = await A().note(c.id, text); if (!done(r)) { back(); return; } if (text.match(/@\S+/g)) K.toast('الملاحظة اتحفظت — الإشعارات للمنشن مع ربط القنوات'); return; }
@@ -877,10 +881,43 @@
     note: U.InlineNote({ children: 'الموبايل ' + (cu.phone || '—') + ' ثابت — هو اللي بيربط العميل بأوردراته. لو العميل غيّر رقمه ضيفه كعميل جديد وادمجهم.' }),
     fields: (f, e, set) => [K.two(K.field.text('name', 'الاسم', f, e, set, { required: true }), K.field.text('ig', 'إنستجرام', f, e, set)), K.two(K.field.text('city', 'المدينة / المنطقة', f, e, set), K.field.text('province', 'المحافظة', f, e, set)), K.field.area('address', 'العنوان الأساسي', f, e, set), K.field.area('address2', 'عنوان تاني', f, e, set), K.field.text('source', 'جه منين', f, e, set)],
     validate: (f) => K.req(f, ['name']), submit: async (f) => { const r = await A().updateCustomer(cu.id, f); if (done(r, 'اتحفظ')) R(); } }); }
+  function panelFor(c) { return !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.seg === 'team' ? TeamPanel(c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(c.handle || '؟'), h('div', null, h('b', null, c.handle || '—'), h('div', { class: 't-small' }, (c.seg === 'comments' ? 'كاتب تعليق' : 'حساب') + ' · مش مربوط بعميل')))), psec('users', 'الحساب', null, h('div', { class: 't-small' }, 'اربطه بعميل عندنا عشان تشوف أوردراته وأرقامه هنا.'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));}
+  // Safwat 15 Dec (docs/superpowers/plans/2026-12-15-chat-popup.md decision 1 — «بدل ما يخدني برا يفتحلي بواب شات … شبة ده بحيث المستخدم
+  // يعرف بيكلم مين وبيانتوا ايه و يقدر يدي للشات حالة ويشوف تفاصيل العميل»): the conversation in a popup over the page the member is
+  // on — the inbox's own chat (ChatCol: the head with the status, the assignee and «إنهاء المحادثة», the messages, the composer with its
+  // template / quick replies / attachment) and its file beside it (panelFor — the customer's, the maker's or the member's). Every action
+  // inside it is the inbox's; R() draws it again on every change and live signal. The page's state (the inbox's open conversation, its
+  // draft) comes back as it was when the popup closes. On the customer-service page itself the conversation opens in the inbox.
+  function popDraw() {
+    if (!pop || !pop.m || !pop.m.el.isConnected) { pop = null; return; }
+    const c = S.convs.find((x) => x.id === pop.id);
+    const box = pop.m.el; const old = box.querySelector('.cs-chat > .cs-msgs'); const file = box.querySelector('.cs-panel');
+    const keep = old ? { id: old.dataset.conv, mine: old.dataset.mine, top: old.scrollTop, end: old.scrollHeight - old.scrollTop - old.clientHeight < 80 } : null;
+    const at = file ? file.scrollTop : 0;
+    if (!c) { pop.m.setBody(h('div', { class: 'cs-pop-empty' }, K.Empty('المحادثة دي مش ظاهرة دلوقتي', 'ممكن تكون اتقفلت أو مش من محادثاتك.'))); return; }
+    const sheet = sheetOn(); const open = sheet ? sheetOpen(c) : st.panel !== false;
+    const panel = open ? panelFor(c) : null; if (panel && sheet) sheetDress(panel, c);
+    logKeep = keep;
+    try { pop.m.setBody(h('div', { class: 'cs-inbox cs-pop show-chat' + (open || sheet ? '' : ' no-panel'), 'data-cs-pop': c.id, 'data-panel': open ? 'open' : 'closed', 'data-sheet': sheet ? (open ? 'open' : 'closed') : null }, ChatCol(c), panel)); } finally { logKeep = null; }
+    const log = box.querySelector('.cs-chat > .cs-msgs'); if (log) logPlace(log, keep);
+    const file2 = box.querySelector('.cs-panel'); if (file2 && at) file2.scrollTop = at;
+  }
+  function chatPopup(id) {
+    const c = S.convs.find((x) => x.id === id); if (!c) return false;
+    if (window.IBPages.current === 'cs' && st.tab === 'inbox') { api0.openConversation(id); return true; } // the inbox is the page: there
+    if (pop && pop.m) pop.m.close();
+    const was = { seg: st.seg, sel: Object.assign({}, st.sel), draft: st.draft, mode: st.mode, panelSheet: st.panelSheet, mobileChat: st.mobileChat };
+    st.seg = c.seg; st.sel[c.seg] = c.id; st.draft = ''; st.mode = 'reply'; st.panelSheet = null; st.mobileChat = true;
+    if (c.unread) { c.unread = 0; if (can().reply) A().setUnread(c.id, 0); }
+    const m = U.Modal({ title: 'المحادثة مع ' + whoName(c), body: [], footer: [], onClose: () => { if (!pop || pop.m !== m) return; const w = pop.was; pop = null; Object.assign(st, { seg: w.seg, sel: w.sel, draft: w.draft, mode: w.mode, panelSheet: w.panelSheet, mobileChat: w.mobileChat }); } });
+    m.el.classList.add('cs-pop-m'); m.el.setAttribute('data-chat-popup', c.id); const scrim = m.el.closest('.scrim'); if (scrim) scrim.classList.add('cs-pop-scrim');
+    pop = { id, m, was }; popDraw(); focusComposer();
+    return true;
+  }
   function Inbox() {
     const c = conv() || filtered()[0]; if (c && !conv()) st.sel[st.seg] = c.id;
     const sheet = sheetOn(); const open = sheet ? sheetOpen(c) : st.panel !== false; // decision 1: under 1280px the file is a sheet
-    const panel = !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.seg === 'team' ? TeamPanel(c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(c.handle || '؟'), h('div', null, h('b', null, c.handle || '—'), h('div', { class: 't-small' }, (c.seg === 'comments' ? 'كاتب تعليق' : 'حساب') + ' · مش مربوط بعميل')))), psec('users', 'الحساب', null, h('div', { class: 't-small' }, 'اربطه بعميل عندنا عشان تشوف أوردراته وأرقامه هنا.'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));
+    const panel = panelFor(c);
     if (open && panel && sheet) sheetDress(panel, c);
     // «no-panel» from 1280px only: under it cs.css's two-column rule for it beat the one-column layout of a tablet
     return h('div', { class: 'cs-inbox' + (st.mobileChat ? ' show-chat' : '') + (open || sheet ? '' : ' no-panel'), 'data-panel': open ? 'open' : 'closed', 'data-sheet': sheet ? (open ? 'open' : 'closed') : null }, ListCol(), ChatCol(c), open ? panel : null);
@@ -1495,7 +1532,7 @@
         c.status === 'connected' && c.since ? h('div', { class: 't-small help' }, 'متصلة من ' + A().timeLabel(Date.parse(c.since))) : null,
         h('div', { class: 'acts-inline start' }, c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // 0216: any number by QR waits on the QR switch
           // owner batch 2 decision 12: Meta (Messenger / Instagram / WhatsApp 1) links, unlinks and pauses from «الإعدادات › الربط بالمنصات»
-          : c.kind === 'meta' ? (admin ? Button({ size: 'sm', type: c.status === 'connected' ? 'text' : 'default', label: 'الربط من الإعدادات', attrs: { 'data-chan-settings': id }, onClick: () => toSettings('social') }) : null)
+          : c.kind === 'meta' ? (admin ? Button({ size: 'sm', type: c.status === 'connected' ? 'text' : 'default', label: 'الربط من الإعدادات', attrs: { 'data-chan-settings': id }, onClick: () => toSettings(id.startsWith('wa') ? 'wa' : 'social') }) : null)
           : c.status === 'connected' ? (c.kind === 'qr' ? Button({ size: 'sm', label: 'فصل الرقم', disabled: !admin, attrs: { 'data-chan-disconnect': id }, onClick: () => waDisconnect(id, c) }) : null) : Button({ type: 'primary', size: 'sm', label: 'ربط', disabled: !admin, attrs: { 'data-chan-connect': id }, onClick: () => connect(id, c) }))))),
       // phase 13 T1 (decision 3): the live switches of phase 6 decision 24 — the admin flips them here instead of SQL; both off by default
       admin ? K.Section('مفاتيح الإرسال (الأدمن)', [['campaigns', 'إرسال الحملات', 'الحملات المجدولة بتتبعت فعلًا (واتساب 1 بقالب Meta معتمد عبر cs-whatsapp، وأرقام الـ QR عبر الجسر). متوقف = الجدولة بتقول «قريبًا» ومفيش رسالة بتخرج.'], ['wa', 'ربط واتساب بالـ QR', 'زرار «ربط» بالـ QR لأي رقم واتساب من الجسر على السيرفر — محتاج الجسر شغال (tools/deploy.md §2.7.17).']].map(([key, t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help' }, d)),
@@ -1702,9 +1739,9 @@
   function liveRedraw(notify) {
     const ta = document.activeElement && document.activeElement.id === 'cs-ta' ? document.activeElement : null; const pos = ta ? [ta.selectionStart, ta.selectionEnd] : null;
     R();
-    if (pos) { const n = document.getElementById('cs-ta'); if (n) { n.focus(); try { n.setSelectionRange(pos[0], pos[1]); } catch (e) { /* not a text field */ } } }
+    if (pos) { const n = taEl(); if (n) { n.focus(); try { n.setSelectionRange(pos[0], pos[1]); } catch (e) { /* not a text field */ } } }
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
-    api: { notifSection, state: st, data: S, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
+    api: api0 = { notifSection, state: st, data: S, /* 2026-12-15-chat-popup.md: the conversation in a popup over any page */ chatPopup, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
 })();

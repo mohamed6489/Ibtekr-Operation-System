@@ -344,22 +344,27 @@
     const K = root.IBKit; const id = (k) => (idp || 'cf') + '-' + k; const said = (k) => { mark(); if (typeof onInput === 'function') onInput(k); };
     const pick = (k) => K.MultiPick({ id: id(k), label: LABEL[k], field: true, placeholder: 'الكل', options: PICKS[k].map((x) => (k === 'moods' ? [x[0], moodLabel(x[0])] : x.slice())), value: arr(f[k]).filter((v) => PICKS[k].some((x) => x[0] === v)), onChange: (v) => { f[k] = v; if (redraw) redraw(k); } });
     const setOp = (k, op, v) => { const rest = arr(f[k]).filter((x) => opOf(x)[0] !== op); f[k] = v === '' ? rest : rest.concat([op + ':' + v]); };
-    const num = (k) => h('div', { class: 'field cf-span', 'data-cf-key': k }, h('span', { class: 'flabel' }, LABEL[k]), h('div', { class: 'cf-two' }, NUM_OPS.map(([op, lab]) => { const el = h('input', { id: id(k) + '-' + op, class: 'input', type: 'text', inputmode: k === 'total' ? 'decimal' : 'numeric', dir: 'ltr', autocomplete: 'off', placeholder: lab, 'aria-label': LABEL[k] + ' — ' + lab, value: valOf(f[k], op), 'data-cf-num': k + ':' + op });
-      el.addEventListener('input', () => { setOp(k, op, el.value.trim()); said(k); }); return el; })), h('div', { class: 'help' }, k === 'orders' ? 'من غير الملغي والمرتجع' : 'بالجنيه'));
-    const days = (k) => { const b = h('input', { id: id(k) + '-before', class: 'input', type: 'text', inputmode: 'numeric', dir: 'ltr', autocomplete: 'off', placeholder: 'عدد الأيام', 'aria-label': LABEL[k] + ' — عدد الأيام قبل', value: valOf(f[k], 'before'), 'data-cf-num': k + ':before' });
+    // each number's two: «أكبر من» / «أصغر من» named beside its own box — not a placeholder that goes once typed
+    const num = (k) => h('div', { class: 'field cf-span', 'data-cf-key': k }, h('span', { class: 'flabel' }, LABEL[k]), h('div', { class: 'cf-two cf-ops' }, NUM_OPS.map(([op, lab]) => { const el = h('input', { id: id(k) + '-' + op, class: 'input', type: 'text', inputmode: k === 'total' ? 'decimal' : 'numeric', dir: 'ltr', autocomplete: 'off', placeholder: '—', 'aria-label': LABEL[k] + ' — ' + lab, value: valOf(f[k], op), 'data-cf-num': k + ':' + op });
+      el.addEventListener('input', () => { setOp(k, op, el.value.trim()); said(k); }); return h('label', { class: 'cf-op', for: id(k) + '-' + op }, h('span', { class: 'cf-op-l' }, lab), el); })), h('div', { class: 'help' }, k === 'orders' ? 'أوردراته من غير الملغي والمرتجع' : 'بالجنيه'));
+    const days = (k) => { const b = h('input', { id: id(k) + '-before', class: 'input', type: 'text', inputmode: 'numeric', dir: 'ltr', autocomplete: 'off', placeholder: '—', 'aria-label': LABEL[k] + ' — عدد الأيام قبل', value: valOf(f[k], 'before'), 'data-cf-num': k + ':before' });
       b.addEventListener('input', () => { setOp(k, 'before', b.value.trim()); said(k); });
       return h('div', { class: 'field cf-days', 'data-cf-key': k }, h('span', { class: 'flabel' }, LABEL[k]),
-        h('label', { class: 'cf-two' }, h('span', { class: 't-small help' }, 'عدد الأيام قبل'), b, h('span', { class: 't-small help', 'aria-hidden': 'true' }, 'يوم أو أكتر')),
+        h('label', { class: 'cf-two cf-ops cf-ago', for: id(k) + '-before' }, h('span', { class: 'cf-op-l' }, 'من'), b, h('span', { class: 'cf-op-u' }, 'يوم أو أكتر')),
+        h('div', { class: 'cf-or', 'aria-hidden': 'true' }, h('span', null, 'أو')),
         withinField(id(k) + '-within', valOf(f[k], 'within'), 'خلال مدة محددة', (v) => { setOp(k, 'within', v); said(k); }, () => { if (redraw) redraw(k); })); };
     const errEl = h('div', { class: 'err-msg', role: 'alert', 'data-cf-err': '', hidden: true });
-    function mark() { const e = error(f); errEl.hidden = !e; errEl.textContent = e || ''; }
-    const wrap = h('div', { class: 'cf-fields', 'data-cf-fields': '' },
-      h('div', { class: 'row cols3' }, pick('chans'), pick('moods'), pick('stages')),
-      h('div', { class: 'row cols2' }, num('total'), num('orders')),
-      h('div', { class: 'row cols2' }, pick('stars'), pick('team')),
-      h('div', { class: 'row cols2' }, days('last_order'), days('last_active')),
-      h('div', { class: 'row cols2' }, pick('pay'), pick('confirm')),
-      errEl);
+    // five small titled groups — who the customer is, buying, ratings, activity, paying — each with how many of its conditions are on
+    const SECS = [['who', 'users', 'العميل', ['chans', 'moods', 'stages'], 3], ['buy', 'wallet', 'الشراء', ['total', 'orders'], 2], ['rate', 'star', 'التقييم', ['stars', 'team'], 2],
+      ['when', 'clock', 'النشاط', ['last_order', 'last_active'], 2], ['pay', 'check', 'الدفع والتأكيد', ['pay', 'confirm'], 2]];
+    const badges = {};
+    const ctl = (k) => (kindOf(k) === 'pick' ? pick(k) : kindOf(k) === 'num' ? num(k) : days(k));
+    const sec = ([key, icon, title, ks, n]) => { badges[key] = { el: h('span', { class: 'cf-sec-n', 'data-cf-sec-n': key, hidden: true }), ks };
+      return h('section', { class: 'cf-sec', 'data-cf-sec': key, 'aria-label': title }, h('header', { class: 'cf-sec-h' }, h('span', { class: 'cf-sec-ic', 'aria-hidden': 'true' }, root.IBUI.Icon(icon, 'sm')), h('b', null, title), badges[key].el),
+        h('div', { class: 'cf-sec-b row cols' + n }, ks.map(ctl))); };
+    function mark() { const e = error(f); errEl.hidden = !e; errEl.textContent = e || '';
+      const c = clean(f); Object.keys(badges).forEach((key) => { const b = badges[key]; const on = b.ks.filter((k) => c[k].length).length; b.el.hidden = !on; b.el.textContent = on ? (on === 1 ? 'شرط' : on === 2 ? 'شرطين' : on + ' شروط') : ''; }); }
+    const wrap = h('div', { class: 'cf-fields', 'data-cf-fields': '' }, SECS.map(sec), errEl);
     mark();
     return wrap;
   }

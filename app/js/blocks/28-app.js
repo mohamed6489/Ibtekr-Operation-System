@@ -2910,13 +2910,64 @@
   const briefTiles = (b, fmt) => [{ key: 'dokan', label: 'رصيد Dokan', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { key: 'deposits', label: 'العرابين', value: fmt(b.deposits) + ' ج.م' },
     { key: 'transport', label: 'المواصلات', value: fmt(b.transport) + ' ج.م' }, { key: 'corrections', label: 'إيداع خارجي', value: fmt(b.corrections) + ' ج.م' }, { key: 'net', label: 'صافي الرصيد', value: fmt(b.balance) + ' ج.م' }];
   const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
+  // Safwat 19 Dec (wd-menu decisions 1–3): the orders a withdrawal pays for. Dokan never says which, so by date — the orders that
+  // became «مكتمل» after the maker's previous approved withdrawal (its day, as «حسابات المبتكرين» counts them — sinceOf) up to this
+  // request's day (a request still waiting: today); «تسوية دلوقتي» = since his last approved one up to today (req null)
+  function wdWindow(vid, req) {
+    const day = (w) => String(w.at).slice(0, 10); const ws = AC() && vid ? AC().withdrawals().filter((w) => w.vendorId === vid && (w.status === 'approved' || w.status === 'paid') && w.at) : [];
+    const own = req ? (req.wid != null ? req.wid : req.id) : null; const at = req && req.at ? String(req.at) : '';
+    const to = req && req.status !== 'pending' && at ? at.slice(0, 10) : TODAY;
+    const prev = ws.filter((w) => !req || (w.id !== own && (!at || String(w.at) < at))).map(day).filter((d) => d <= to).sort();
+    return { from: prev.length ? prev[prev.length - 1] : '2020-01-01', to, start: !prev.length };
+  }
+  // the window's completed orders of the maker (accounts_sales_orders — the same server rule as the sales page) and their lines from
+  // his whole history (IBOrders.makerHistory) with his share = the line − Ibtekr's rate − the fee. null while reading, false on a failure.
+  function wdOrders(name, win, hist) {
+    if (!AC() || !AC().salesOrders) return false; const rs = AC().salesOrders(win.from, win.to, 'completed');
+    if (!rs) return AC().salesOrdersFailed && AC().salesOrdersFailed(win.from, win.to, 'completed') ? false : null;
+    const v = vstore.findByName(name); const ns = new Set((v && vstore.namesOf ? vstore.namesOf(v.id) : [name]).map((x) => VD.norm(x)));
+    const orders = rs.filter((r) => !r.deleted && r.changed >= win.from && r.changed <= win.to && (r.makers || []).some((x) => ns.has(VD.norm(x))));
+    if (!orders.length) return { orders, lines: [] }; if (!hist.rows) return hist.failed ? false : { orders, lines: null }; // lines: null = his history still reading
+    const meta = new Map(orders.map((r) => [String(r.id), r]));
+    const lines = hist.rows.filter((r) => meta.has(String(r.oid))).map((r) => ({ oid: r.oid, sid: r.sid, prod: r.prod, sku: r.sku, tot: Number(r.tot) || 0, day: meta.get(String(r.oid)).changed,
+      mine: r.rate == null ? null : D.round2(r.tot - (r.tot * r.rate) / 100 - (Number(r.fee) || 0)) }));
+    return { orders, lines };
+  }
   function openAccountBrief(name, opts) {
     const K = window.IBKit; const fmt = (n) => D.formatMoney(n); const settle = !!(opts && opts.settle); let m = null;
     // the request's box: '' = what Dokan has now · 'ask' = «وافق دلوقتي؟» · busy = a call is running · res = the last call's answer
     // the owner 18 Nov: 'reject' = «رفض طلب السحب» with its reason (note) — opened from ⋮ with opts.reject
     // agent-chat-flows decision 7: opts.approve (from the chat's «موافقة على طلب سحب») opens straight on «توافق عليه دلوقتي؟» — drawn only for a pending request and the right
     const flow = { step: opts && opts.reject ? 'reject' : opts && opts.approve ? 'ask' : '', busy: '', made: null, res: null, note: '', amt: '', amtNum: 0 };
-    const title = (settle ? 'تقفيل حساب — ' : 'تقرير مختصر — ') + name;
+    const wdReq = opts && opts.wd ? opts.wd : null; const mode = wdReq ? 'wd' : settle ? 'settle' : '';
+    const title = wdReq ? 'طلب السحب رقم ' + String(wdReq.id).replace('#', '') + ' — ' + name : (settle ? 'تقفيل حساب — ' : 'تقرير مختصر — ') + name;
+    // wd-menu decisions 1–2: «طلب السحب» and «تسوية دلوقتي» show the orders of their window (wdWindow) instead of the screen's orders
+    const win = mode ? wdWindow(makerId(name), wdReq) : null; const hist = { rows: null, failed: false, asked: false };
+    const perOf = () => { if (!win) return null; const r = wdOrders(name, win, hist);
+      if (r && r.orders.length && !hist.rows && !hist.asked) { hist.asked = true; const vid = makerId(name); const H = window.IBOrders && window.IBOrders.makerHistory;
+        if (!H || !vid) hist.failed = true; else H(vid).then((x) => { if (x && x.ok) hist.rows = x.rows; else hist.failed = true; draw(); }, () => { hist.failed = true; draw(); }); }
+      return r; };
+    const winText = () => (win.start ? 'من أول ما بدأ معانا (مفيش طلب سحب اتوافق عليه قبله)' : 'من ' + D.formatDateNumeric(win.from) + ' (آخر طلب سحب اتوافق عليه قبله)') + ' لحد ' + D.formatDateNumeric(win.to) + (mode === 'wd' && wdReq.status === 'pending' ? ' (النهارده — الطلب لسه مستني)' : '');
+    function perSection() {
+      const r = perOf(); const lead = mode === 'wd' ? 'أوردرات طلب السحب ده' : 'الأوردرات اللي لسه ماتحاسبش عليها';
+      const head = h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, lead), h('span', { class: 't-small' }, 'اضغط على أي أوردر يفتحه'));
+      const why = h('p', { class: 't-small vb-scope', 'data-vb-window': mode }, Icon('calendar', 'sm'), h('span', null, num((mode === 'wd' ? 'Dokan مابيقولش الطلب على أنهي أوردرات — دي الأوردرات اللي اتكمّلت ' : 'الأوردرات اللي اتكمّلت ') + winText() + '.')));
+      if (r === null || (r && r.lines === null)) return [head, why, U.InlineNote({ children: 'بنحمّل الأوردرات…' })];
+      if (r === false) return [head, why, U.InlineNote({ kind: 'warning', children: 'مقدرناش نقرا الأوردرات دلوقتي — اقفل البوب أب وافتحه تاني.' })];
+      if (!r.lines.length) return [head, why, U.EmptyState('مفيش أوردرات', mode === 'wd' ? 'مفيش أوردرات اتكمّلت للمبتكر في المدة دي.' : 'مفيش أوردرات اتكمّلت للمبتكر من آخر طلب سحب اتوافق عليه.')];
+      const share$ = r.lines.some((x) => x.mine != null); const HD = ['المنتج', 'رقم الأوردر', 'اتكمّل يوم', 'القيمة (ج.م)'].concat(share$ ? ['حق المبتكر (ج.م)'] : []);
+      const tot = r.lines.reduce((t, x) => t + x.tot, 0); const mine = r.lines.reduce((t, x) => t + (x.mine || 0), 0);
+      return [head, why, h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-period': mode }, h('thead', null, h('tr', null, HD.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, r.lines.map((x) => { const tr = h('tr', { class: 'dt-click', tabindex: '0', role: 'button' }, h('td', { 'data-l': HD[0] }, prodThumb(x.sku, x.prod)), h('td', { 'data-l': HD[1], class: 'nw' }, h('span', { class: 'vr-oid' }, h('bdi', { dir: 'ltr' }, '#' + (x.sid || x.oid)))),
+            h('td', { 'data-l': HD[2], class: 'nw' }, x.day ? D.formatDateNumeric(x.day) : '—'), h('td', { 'data-l': HD[3], class: 'nw' }, num(fmt(x.tot))), share$ ? h('td', { 'data-l': HD[4], class: 'nw' }, x.mine == null ? '—' : num(fmt(x.mine))) : null);
+          const go = () => peekOrder(x.oid); tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); return tr; })
+          .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(r.orders.length + ' أوردر')), h('td', { class: 'dt-empty' }, ''), h('td', { class: 'nw' }, num(fmt(tot))), share$ ? h('td', { class: 'nw' }, num(fmt(mine))) : null)]))))];
+    }
+    const perSpec = (b) => { const r = perOf(); const v = vstore.findByName(name); const ls = r && r.lines ? r.lines : [];
+      return { title, name: (mode === 'wd' ? 'طلب سحب ' + wdReq.id + ' ' : 'تقفيل حساب ') + name, phone: v && v.phone, email: v && v.email, sub: winText(), summary: briefTiles(b, fmt).map((t) => ({ label: t.label, value: t.value })),
+        headers: ['المنتج', 'رقم الأوردر', 'اتكمّل يوم', 'القيمة (ج.م)', 'حق المبتكر (ج.م)'], rows: ls.map((x) => [{ text: x.prod, img: prodImage(x.sku) }, '#' + (x.sid || x.oid), x.day ? D.formatDateNumeric(x.day) : '—', { text: fmt(x.tot), n: x.tot }, x.mine == null ? '—' : { text: fmt(x.mine), n: x.mine }]),
+        total: ls.length ? ['الإجمالي', (r ? r.orders.length : 0) + ' أوردر', '', { text: fmt(ls.reduce((t, x) => t + x.tot, 0)), n: ls.reduce((t, x) => t + x.tot, 0) }, { text: fmt(ls.reduce((t, x) => t + (x.mine || 0), 0)), n: ls.reduce((t, x) => t + (x.mine || 0), 0) }] : null,
+        empty: 'مفيش أوردرات في المدة دي.', note: 'حق المبتكر = قيمة المنتج ناقص عمولة إبتكر عليه.' + (mode === 'wd' ? ' Dokan مابيقولش الطلب على أنهي أوردرات — دي اللي اتكمّلت في المدة دي.' : '') }; };
     const setOf = (wid) => (AC() && AC().settlements ? AC().settlements().find((x) => x.withdrawId === wid) : null);
     const openMoves = () => store.vendorMoves.filter((x) => x.vendor === name && x.settledBy == null).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : (x.id || 0) - (y.id || 0)));
     const reqOf = (b) => b.request || (flow.made ? { id: '#' + flow.made.id, wid: flow.made.id, amount: flow.made.amount, status: 'pending' } : null);
@@ -3053,22 +3104,26 @@
       if (m && !document.body.contains(m.el)) return;
       const b = vendorBriefData(name); const extra = briefExtra(b, fmt); const rz = reasonsOf(b.rows); const HD = HEAD.concat(rz.on ? [REASON_HEAD] : []);
       const body = [
-        h('p', { class: 't-small vb-sub' }, num(b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ') بقيمة ' + fmt(b.value) + ' ج.م')),
+        mode ? null : h('p', { class: 't-small vb-sub' }, num(b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ') بقيمة ' + fmt(b.value) + ' ج.م')),
         h('div', { class: 'vb-tiles', 'data-vb-tiles': '' }, briefTiles(b, fmt).map((t) => h('div', { class: 'vb-tile' + (t.key === 'net' ? ' net' : ''), 'data-vb-tile': t.key }, h('span', { class: 't-small' }, t.label), h('b', null, num(t.value))))),
         extra ? h('p', { class: 't-small vb-extra', 'data-vb-extra': '' }, num('وكمان: ' + extra + ' — متحسوبين في الصافي.')) : null,
         reqBox(b), movesBox(b),
-        h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'الأوردرات'), h('span', { class: 't-small' }, 'اضغط على أي أوردر يفتحه')),
+        ...(mode ? perSection() : [h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'الأوردرات'), h('span', { class: 't-small' }, 'اضغط على أي أوردر يفتحه')),
         b.rows.length ? h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-table': '' }, h('thead', null, h('tr', null, HD.map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', null, b.rows.map((x, i) => { const tr = h('tr', { class: 'dt-click', tabindex: '0', role: 'button' }, h('td', { 'data-l': HEAD[0] }, prodThumb(x.sku, x.prod)), h('td', { 'data-l': HEAD[1], class: 'nw' }, h('span', { class: 'vr-oid' }, h('bdi', { dir: 'ltr' }, oidText(x)))),
               h('td', { 'data-l': HEAD[2], class: 'nw' }, num(fmt(x.tot))), h('td', { 'data-l': HEAD[3], class: 'nw' }, x.status), rz.on ? h('td', { 'data-l': REASON_HEAD, class: 'vb-reason', 'data-vb-reason': '' }, rz.rs[i] || '—') : null);
             const go = () => peekOrder(x.oid); tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); return tr; })
-            .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(b.orders + ' أوردر')), h('td', { class: 'nw' }, num(fmt(b.value))), h('td', { class: 'dt-empty' }, ''), rz.on ? h('td', { class: 'dt-empty' }, '') : null)])))) : U.EmptyState('مفيش بيانات', 'مفيش أوردرات مكتملة أو ملغية للمبتكر ده.'),
+            .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(b.orders + ' أوردر')), h('td', { class: 'nw' }, num(fmt(b.value))), h('td', { class: 'dt-empty' }, ''), rz.on ? h('td', { class: 'dt-empty' }, '') : null)])))) : U.EmptyState('مفيش بيانات', 'مفيش أوردرات مكتملة أو ملغية للمبتكر ده.')]),
         h('p', { class: 't-small vb-foot' }, 'العرابين والمواصلات وأي «سحب» متخصومين من الرصيد (إبتكر دفعتهم للمبتكر أو بدله). Dokan مابيعرفهمش، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بيتصفّوا منه.'),
       ].filter(Boolean);
-      const foot = [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-vb-share': '' }, onClick: () => window.IBShare.open(spec(vendorBriefData(name))) }),
+      const foot = [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-vb-share': '' }, onClick: () => window.IBShare.open(mode ? perSpec(vendorBriefData(name)) : spec(vendorBriefData(name))) }),
         Button({ label: 'التقرير الكامل', attrs: { 'data-vb-full': '', title: 'كل أوردرات المبتكر من أول ما بدأ معانا' }, onClick: () => { m.close(); openVendorReport(name); } }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })];
       if (!m) { m = U.Modal({ title, body, footer: foot, share: false, onClose: () => document.removeEventListener('ib:accounts', draw) }); m.el.classList.add('wide', 'vb-modal'); m.el.dataset.details = 'تقرير مختصر ' + name; m.el.dataset.share = '1'; m.el.dataset.vbModal = settle ? 'settle' : 'brief'; }
-      else { m.setBody(...body); m.setFooter(...foot); }
+      else { // the orders read later redraw the popup: a member typing the amount keeps his box and his place in it
+        const a = document.activeElement; const at = a && a.id === 'vb-amount' && m.el.contains(a) ? [a.selectionStart, a.selectionEnd] : null;
+        m.setBody(...body); m.setFooter(...foot);
+        const n = at && m.el.querySelector('#vb-amount'); if (n) { n.focus(); try { n.setSelectionRange(at[0], at[1]); } catch (e) { /* a box without a caret */ } }
+      }
     }
     draw();
     document.addEventListener('ib:accounts', draw); // the request and the balances follow Dokan's mirror while the popup is open
@@ -3093,20 +3148,40 @@
   }
   // كشف حساب المبتكر من Dokan للفترة المحددة (phase 4, decision 6): بيتجاب وقت الفتح ومابيتخزنش
   const STATEMENT_TYPES = { opening_balance: 'رصيد افتتاحي', dokan_orders: 'أوردر', dokan_withdraw: 'سحب', dokan_refund: 'مرتجع' };
+  // wd-menu decision 3 (Safwat 19 Dec): «كشف حساب Dokan» = his balance on Dokan now and every withdrawal request with its status (the
+  // mirror — read-only), then the statement for the page's period under them (read at open, never stored)
   function openStatement(name, vendorId) {
-    const from = state.range.from, to = state.range.to; const fmt = (n) => D.formatMoney(n);
-    const K = window.IBKit; const pill = K && K.busy ? K.busy('بنجيب كشف حساب ' + name + ' من Dokan…') : null;
-    AC().statement(vendorId, from, to).then((r) => {
-      if (!r.ok) { busyNote(pill)({ kind: 'error', text: 'مقدرناش نجيب كشف الحساب من Dokan دلوقتي — جرّب تاني.' }); render(); return; }
-      if (pill) pill.close();
-      const rows = r.rows.map((x) => [num(x.date ? D.formatDateNumeric(String(x.date).slice(0, 10)) : '—'), STATEMENT_TYPES[x.type] || x.type || '—', x.title || '—', num(fmt(x.debit)), num(fmt(x.credit)), x.balance == null ? '—' : num(fmt(x.balance))]);
-      const debit = r.rows.reduce((t, x) => t + (Number(x.debit) || 0), 0), credit = r.rows.reduce((t, x) => t + (Number(x.credit) || 0), 0);
-      const last = r.rows.length ? r.rows[r.rows.length - 1].balance : null;
-      U.DetailsModal({ title: 'كشف حساب Dokan — ' + name, sub: D.rangeLabel(from, to) + ' · ' + r.rows.length + ' حركة' + (r.done === false ? ' (أول 1000 بس)' : ''),
-        summary: [{ label: 'مدين', value: fmt(debit) + ' ج.م' }, { label: 'دائن', value: fmt(credit) + ' ج.م' }, { label: 'الرصيد آخر الفترة', value: last == null ? '—' : fmt(last) + ' ج.م' }],
-        headers: ['التاريخ', 'النوع', 'البيان', 'مدين', 'دائن', 'الرصيد'], rows, empty: r.noStore ? 'المبتكر ده مالوش متجر على Dokan.' : 'مفيش حركات على Dokan في الفترة دي.',
-        source: 'Dokan ← كشف حساب المبتكر (قراءة بس، مابيتخزنش)' }, { label: 'كشف حساب ' + name });
-    });
+    const from = state.range.from, to = state.range.to; const fmt = (n) => D.formatMoney(n); const b = vendorBriefData(name);
+    const wds = (AC() ? AC().withdrawals() : []).filter((w) => w.vendorId === vendorId).sort((x, y) => (String(x.at || '') < String(y.at || '') ? 1 : -1));
+    const day = (w) => (w.at ? D.formatDateNumeric(String(w.at).slice(0, 10)) : '—'); const tone = (st) => (st === 'pending' ? 'orange' : st === 'approved' || st === 'paid' ? 'success' : st === 'cancelled' || st === 'rejected' ? 'error' : 'neutral');
+    const paid = wds.filter((w) => w.status === 'approved' || w.status === 'paid').reduce((t, w) => t + (Number(w.amount) || 0), 0); const waiting = wds.filter((w) => w.status === 'pending');
+    const tiles = [{ k: 'bal', label: 'رصيده على Dokan دلوقتي', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { k: 'n', label: 'طلبات السحب', value: String(wds.length) },
+      { k: 'wait', label: 'مستني الموافقة', value: waiting.length ? fmt(waiting.reduce((t, w) => t + (Number(w.amount) || 0), 0)) + ' ج.م' : '—' }, { k: 'paid', label: 'اتدفع له', value: fmt(paid) + ' ج.م' }];
+    const st = { r: null, failed: false }; let m = null;
+    const wdTable = () => (wds.length ? h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-st-wds': '' }, h('thead', null, h('tr', null, ['رقم الطلب', 'التاريخ', 'المبلغ (ج.م)', 'الحالة', 'اتعمل من'].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, wds.map((w) => { const tr = h('tr', { class: 'dt-click', tabindex: '0', role: 'button', 'data-st-wd': w.status }, h('td', { 'data-l': 'رقم الطلب', class: 'nw' }, h('bdi', { dir: 'ltr' }, '#' + w.id)), h('td', { 'data-l': 'التاريخ', class: 'nw' }, day(w)),
+          h('td', { 'data-l': 'المبلغ (ج.م)', class: 'nw' }, num(fmt(w.amount))), h('td', { 'data-l': 'الحالة' }, h('span', { class: 'tg tg-' + tone(w.status) }, VD.wdLabel(w.status))), h('td', { 'data-l': 'اتعمل من' }, w.internal ? 'السيستم (تسوية)' : 'المبتكر'));
+        const go = () => { m.close(); openAccountBrief(name, { wd: Object.assign({}, w, { id: '#' + w.id, wid: w.id }) }); }; tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); return tr; }))))
+      : U.EmptyState('مفيش طلبات سحب', 'مفيش طلبات سحب اتعملت للمبتكر ده على Dokan.'));
+    const stTable = () => { if (st.failed) return U.InlineNote({ kind: 'warning', children: 'مقدرناش نجيب كشف الحساب من Dokan دلوقتي — جرّب تاني.' }); if (!st.r) return U.InlineNote({ children: 'بنجيب كشف الحساب من Dokan…' });
+      if (st.r.noStore) return U.EmptyState('مالوش متجر', 'المبتكر ده مالوش متجر على Dokan.'); if (!st.r.rows.length) return U.EmptyState('مفيش حركات', 'مفيش حركات على Dokan في الفترة دي.');
+      return h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-st-rows': '' }, h('thead', null, h('tr', null, ['التاريخ', 'النوع', 'البيان', 'مدين', 'دائن', 'الرصيد'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, st.r.rows.map((x) => h('tr', null, h('td', { 'data-l': 'التاريخ', class: 'nw' }, x.date ? D.formatDateNumeric(String(x.date).slice(0, 10)) : '—'), h('td', { 'data-l': 'النوع' }, STATEMENT_TYPES[x.type] || x.type || '—'), h('td', { 'data-l': 'البيان' }, x.title || '—'),
+          h('td', { 'data-l': 'مدين', class: 'nw' }, num(fmt(x.debit))), h('td', { 'data-l': 'دائن', class: 'nw' }, num(fmt(x.credit))), h('td', { 'data-l': 'الرصيد', class: 'nw' }, x.balance == null ? '—' : num(fmt(x.balance))))))));
+    };
+    const spec = () => { const v = vstore.findByName(name); return { title: 'كشف حساب Dokan — ' + name, name: 'كشف حساب ' + name, phone: v && v.phone, email: v && v.email, sub: 'رصيده دلوقتي وطلبات السحب كلها', summary: tiles.map((t) => ({ label: t.label, value: t.value })),
+      headers: ['رقم الطلب', 'التاريخ', 'المبلغ (ج.م)', 'الحالة', 'اتعمل من'], rows: wds.map((w) => ['#' + w.id, day(w), { text: fmt(w.amount), n: Number(w.amount) || 0 }, VD.wdLabel(w.status), w.internal ? 'السيستم (تسوية)' : 'المبتكر']), empty: 'مفيش طلبات سحب.', note: 'من Dokan (قراءة بس).' }; };
+    function draw() {
+      if (m && !document.body.contains(m.el)) return;
+      const body = [h('div', { class: 'vb-tiles', 'data-st-tiles': '' }, tiles.map((t) => h('div', { class: 'vb-tile' + (t.k === 'bal' ? ' net' : ''), 'data-st-tile': t.k }, h('span', { class: 't-small' }, t.label), h('b', null, num(t.value))))),
+        h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'طلبات السحب'), h('span', { class: 't-small' }, 'اضغط على أي طلب يفتح أوردراته')), wdTable(),
+        h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'كشف الحركات'), h('span', { class: 't-small' }, D.rangeLabel(from, to) + (st.r && st.r.rows ? ' · ' + st.r.rows.length + ' حركة' + (st.r.done === false ? ' (أول 1000 بس)' : '') : ''))), stTable(),
+        h('p', { class: 't-small vb-foot' }, 'من Dokan — قراءة بس ومابيتخزنش.')];
+      const foot = [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-st-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })];
+      if (!m) { m = U.Modal({ title: 'كشف حساب Dokan — ' + name, body, footer: foot, share: false }); m.el.classList.add('wide', 'vb-modal'); m.el.dataset.statement = name; } else { m.setBody(...body); m.setFooter(...foot); }
+    }
+    draw();
+    AC().statement(vendorId, from, to).then((r) => { if (r && r.ok) st.r = r; else st.failed = true; draw(); }, () => { st.failed = true; draw(); });
   }
   // أعمدة جدول حسابات المبتكرين — الإظهار/الإخفاء والترتيب بقوا من زرار «أعمدة الجدول» العام (kit: withColumns، phase 4.1)
   // 0078 (the owner, 11 Nov): «الرصيد دلوقتي» = the balance now, no period — each row chains to the net: رصيد Dokan − العرابين −
@@ -3204,16 +3279,17 @@
           const tone = st === 'pending' ? 'orange' : st === 'approved' || st === 'paid' ? 'success' : st === 'cancelled' || st === 'rejected' ? 'error' : 'neutral';
           return h('span', { class: 'wd-pair' }, h('button', { type: 'button', class: 'tg tg-' + tone + ' wd-cell', 'data-wd': v.name, 'data-wd-status': st,
             'aria-label': 'طلب سحب ' + v.name + ': ' + (r ? VD.wdLabel(st) : 'لا يوجد'), title: r ? 'طلب #' + r.id + ' · ' + fmt(r.amount) + ' ج.م' + (x ? ' · اتحوّل للمبتكر ' + fmt(x.cash) + ' ج.م' : '') : '',
-            onClick: (e) => { e.stopPropagation(); if (!r || st === 'pending') openAccountBrief(v.name); else lastWdPopup(v.name, r); } }, r ? VD.wdLabel(st) : 'لا يوجد'),
+            onClick: (e) => { e.stopPropagation(); if (!r) openAccountBrief(v.name); else if (st === 'pending') openAccountBrief(v.name, { wd: Object.assign({}, r, { id: '#' + r.id, wid: r.id }) }); else lastWdPopup(v.name, r); } }, r ? VD.wdLabel(st) : 'لا يوجد'),
             r && r.internal ? h('span', { class: 'tg tg-info wd-internal', 'data-wd-internal': '', title: 'الطلب ده اتعمل من السيستم (تسوية) مش من المبتكر' }, 'داخلي — اتعمل من السيستم') : null); };
         const wdAmt = (v) => { const r = lastOf(v); if (!r) return h('span', { class: 'help' }, '—'); const x = r.status === 'approved' ? setOf(r.id) : null;
           return h('span', { 'data-wd-amt': v.name }, money(x ? x.cash : r.amount)); };
         const rowMenu = (v) => { const r = wdOf(v.name); const KK = window.IBKit; const b = { vendorId: makerId(v.name), hasStore: !!((vstore.findByName(v.name) || {}).wooVendorId), request: r };
           const openFile = () => { const vv = vstore.findByName(v.name); if (vv) openVendor(vv.id, { inPlace: true }); else { setNote({ kind: 'warning', text: 'المبتكر ده مش مسجّل في صفحة المبتكرين.' }); render(); } };
-          return KK.RowMenu([{ label: 'تقرير المبتكر', icon: 'chart', run: () => openAccountBrief(v.name) },
+          // wd-menu decision 4 (Safwat 19 Dec): each item opens its own thing — «تقرير المبتكر» = the full report since he started
+          return KK.RowMenu([{ label: 'تقرير المبتكر', icon: 'chart', run: () => openVendorReport(v.name) },
             { label: 'إصدار فاتورة للمبتكر', icon: 'file', run: () => invoice(v) },
-            r ? { label: 'طلب السحب (' + VD.wdLabel(r.status) + ')', icon: 'download', run: () => openAccountBrief(v.name) } : null,
-            r && r.status === 'pending' && AC() && AC().can().approve && AC().rejectWithdraw ? { label: 'رفض طلب السحب', icon: 'close', run: () => openAccountBrief(v.name, { reject: true }) } : null,
+            r ? { label: 'طلب السحب (' + VD.wdLabel(r.status) + ')', icon: 'download', run: () => openAccountBrief(v.name, { wd: r }) } : null,
+            r && r.status === 'pending' && AC() && AC().can().approve && AC().rejectWithdraw ? { label: 'رفض طلب السحب', icon: 'close', run: () => openAccountBrief(v.name, { reject: true, wd: r }) } : null,
             canSettle(b) ? { label: 'تسوية دلوقتي (تقفيل الحساب)', icon: 'wallet', run: () => openSettle(v.name) } : null,
             makerId(v.name) ? { label: 'كشف حساب Dokan', icon: 'file', run: () => openStatement(v.name, makerId(v.name)) } : null,
             { label: 'افتح ملف المبتكر', icon: 'users', run: openFile }].filter(Boolean), 'إجراءات ' + v.name);

@@ -154,7 +154,8 @@
   const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : aud === 'team' ? '' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
   const AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
   const chanUse = (id, c) => (isWaCh(id) ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : c.aud === 'team' ? 'الاستخدام: تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
-  const chanWho = (id, c) => CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : '');
+  // a number turned to QR is not «ربط رسمي من Meta» — WhatsApp 1 too, now that it links by QR (Safwat 19 Dec; 2026-12-19-wa1-qr.md decision 6)
+  const chanWho = (id, c) => (isWaCh(id) && id !== 'wa2' && c && c.kind === 'qr' ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · بالـ QR من موبايل الرقم' : CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : ''));
   // 0215: the team's threads are the admin's only and none of the customer service's numbers (the reports, the overview, the auto-reply's)
   const csConvs = () => S.convs.filter((c) => c.seg !== 'team');
   const chanKey = (c) => c.channel || (c.seg === 'vendors' ? 'wa2' : c.platform === 'whatsapp' ? 'wa1' : c.platform === 'facebook' ? 'messenger' : c.platform);
@@ -610,7 +611,9 @@
     // server that can transcode (the browser records WebM, Meta takes AAC / OGG-Opus) — no button for it
     const fileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,application/pdf', hidden: true, 'data-cmp-file': '', 'aria-label': 'مرفق' });
     fileIn.addEventListener('change', async () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (!f) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل.', 'error'); return; } const r = await A().sendMedia(c.id, f, ta.value); if (!done(r, 'اتبعت المرفق')) return; const next = CS.nextStatus(c.status, 'out'); if (next !== c.status) await A().setStatus(c.id, next); st.draft = ''; R(); focusComposer(); });
-    const pickMedia = () => { if (!reply) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل. استنى ربط القناة.', 'error'); return; } fileIn.click(); };
+    const pickMedia = () => { if (!reply) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل. استنى ربط القناة.', 'error'); return; }
+      const why = A().mediaWhy ? A().mediaWhy(c.id) : ''; if (why) { K.toast(why, 'error'); return; } // 2026-12-19-wa1-qr.md decision 9: a number by QR sends text only — said before a file is picked
+      fileIn.click(); };
     // phase 6.5: «/» in the box lists the quick replies and the templates with a key (block 19 quickReplies); a pick fills the box with the variables filled
     const slash = h('div', { class: 'cs-slash', id: 'cs-slash', role: 'listbox', 'aria-label': 'ردود سريعة', hidden: true });
     const drawSlash = () => { const q = note ? '' : ta.value; const list = q[0] === '/' && !/\s/.test(q) ? CS.quickReplies(A().quickList ? A().quickList() : [], q).slice(0, 8) : []; slash.hidden = !list.length; slash.replaceChildren(...list.map((x) => h('button', { type: 'button', class: 'cs-slash-it', role: 'option', 'data-slash': x.key, onClick: () => { st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 't-small' }, x.label)))); };
@@ -1507,7 +1510,7 @@
     const meta = st.meta && st.meta.ok ? st.meta : null;
     // قرار 26: واتساب 1 على Meta (Cloud API) — حالته من cs-whatsapp (والأدمن: الإعداد والرقم وسحب المحادثات القديمة)
     if (st.wa === null && can().view !== 'N' && A().waCloudStatus && ch.wa1 && ch.wa1.kind === 'meta') { st.wa = false; A().waCloudStatus().then((r) => { st.wa = r && r.ok ? r : { ok: false }; if (st.tab === 'channels') R(); }); }
-    const wa = st.wa && st.wa.ok ? st.wa : null;
+    const wa = st.wa && st.wa.ok && ch.wa1 && ch.wa1.kind === 'meta' ? st.wa : null; // 2026-12-19-wa1-qr.md decision 6: Meta's section only while the number is on Meta (turned to QR in this visit, the page still held what it had read)
     const page = meta && meta.page ? meta.page : null;
     const anyMeta = ['messenger', 'instagram'].some((k) => ch[k] && ch[k].status === 'connected');
     const toSettings = (tab) => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations(tab); else location.hash = '#settings-integrations'; };

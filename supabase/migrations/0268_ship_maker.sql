@@ -1,4 +1,4 @@
--- 0267 — «شحن مع… › المبتكر» and its collection (Safwat 15 / 19 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md phase ب,
+-- 0268 — «شحن مع… › المبتكر» and its collection (Safwat 15 / 19 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md phase ب,
 -- decisions 7–17, tasks ب1–ب3). Re-runnable.
 --   ب1 · an order may have more than one shipment: order_tracking keys by a shipment id; vendor_id null = the whole order (every shipment
 --        so far, and Bosta's), set = one maker's own products of a group order (decision 8). One whole shipment per order and one open

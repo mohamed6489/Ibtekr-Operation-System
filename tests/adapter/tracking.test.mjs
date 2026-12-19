@@ -231,8 +231,8 @@ test('decision 29: a Bosta shipment the courier has not taken can be stopped; de
   assert.equal(T.shipDue(r({ stage: 'delivered', finished_at: 'x' })), false);
 });
 
-// 0267 (ship-money-pickup ب1 / ب2): a maker's part of a group order is its own row («order~maker»); the order's own shipment is the whole one
-test('0267: a part row has its own key; of() is the whole shipment, allOf() every one; makerCheck', async () => {
+// 0268 (ship-money-pickup ب1 / ب2): a maker's part of a group order is its own row («order~maker»); the order's own shipment is the whole one
+test('0268: a part row has its own key; of() is the whole shipment, allOf() every one; makerCheck', async () => {
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002';
   const now = new Date().toISOString();
   const { T } = load({ rows: [

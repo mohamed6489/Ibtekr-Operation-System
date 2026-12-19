@@ -569,7 +569,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + (info.from ? String(info.from) : 'من الأول') + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
         entity: 'bosta-cashout/' + at.week, x: { 'المبلغ': money(Number(info.amount)) } }];
     }
-    // 0267 (ship-money-pickup ب5 — decision 13): an order its maker's courier collected left «مكتمل» after the automatic Dokan request
+    // 0268 (ship-money-pickup ب5 — decision 13): an order its maker's courier collected left «مكتمل» after the automatic Dokan request
     // (the collection settled) — one alert an order × maker: the order, the maker, the collection and what the request took. Nothing undone.
     case 'accounts.collect': {
       const ev = (await eventsSince(db, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);

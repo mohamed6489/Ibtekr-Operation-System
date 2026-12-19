@@ -16,7 +16,7 @@ export const GONE_MAX = 10;
 
 export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'hook'; now: string; only?: TrackOnly; limit?: number; one?: ReadOne }) {
   const cols = 'order_id, delivery_id, tracking, stage, carrier_state, finished_at';
-  const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null); // 0267: the whole shipment (a part is a maker's)
+  const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null); // 0268: the whole shipment (a part is a maker's)
   const found: any[] = [];
   const only = opts.only;
   if (only) {

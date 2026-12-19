@@ -34,7 +34,7 @@
   const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
   const stageTag = (r) => { const t = K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)); t.classList.add('trk-tag'); return t; };
   const openOrder = (id) => { const O = window.OrdersApp; if (O && O.details) O.details(String(id)); };
-  // 0267: the maker of a part, and how the customer pays a maker's courier (decisions 9–11)
+  // 0268: the maker of a part, and how the customer pays a maker's courier (decisions 9–11)
   const makerName = (id) => { const V = window.IBVendors; const v = V && V.store && V.store.get ? quiet(() => V.store.get(String(id))) : null; return (v && v.name) || 'مبتكر'; };
   const payText = (r) => { const p = (T().PAYS || []).find((x) => x.id === r.pay); const a = Number(r.pay_amount) || 0;
     return (p ? p.label : r.pay) + (a > 0 ? ' — ' + a.toLocaleString('en-US') + ' ج.م' : ''); };
@@ -53,7 +53,7 @@
     const stuck = T().stuck(r, now); const rv = T().reviewOf ? T().reviewOf(r) : null;
     const td = (l, ...kids) => h('td', { 'data-l': l }, ...kids); // the column's name on each cell: the table is a stack of cards under 1024px
     const day = T().stageDay(r);
-    // 0267 (ship-money-pickup ب1): a maker's part of a group order is its own row (key «order~maker») with the maker's name under the number
+    // 0268 (ship-money-pickup ب1): a maker's part of a group order is its own row (key «order~maker») with the maker's name under the number
     const part = r.vendor_id ? makerName(r.vendor_id) : '';
     return h('tr', { 'data-trk-row': r.key || r.order_id, class: stuck || r.stage === 'failed' || rv ? 'trk-problem' : null },
       h('td', { class: 'sel-col', 'data-l': '' }, B.box(r.key || r.order_id, 'IB-' + r.order_id + (part ? ' — ' + part : ''))),
@@ -157,7 +157,7 @@
     step();
   }
   function bulkActions(rows) {
-    // the selection is by row key (0267: a maker's part «order~maker»); the order actions take the orders, the stage takes the rows
+    // the selection is by row key (0268: a maker's part «order~maker»); the order actions take the orders, the stage takes the rows
     const by = (ids, fn) => [...new Set(ids.map((id) => rows.find((r) => (r.key || r.order_id) === String(id))).filter(Boolean).filter(fn).map((r) => r.order_id))];
     const byRow = (ids, fn) => ids.map((id) => rows.find((r) => (r.key || r.order_id) === String(id))).filter(Boolean).filter(fn);
     const skipNote = (all, fit, what) => (all.length > fit.length ? ' (' + (all.length - fit.length) + ' مش ' + what + ' — اتسابوا)' : '');
@@ -225,7 +225,7 @@
   // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
   function moneyDue(r, c) {
     const M = window.IBShipManual;
-    if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || r.company === 'maker' || r.vendor_id || !M) return null; // 0267: the maker's money was said at «شحن مع…»
+    if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || r.company === 'maker' || r.vendor_id || !M) return null; // 0268: the maker's money was said at «شحن مع…»
     return M.canMoney() ? h('button', { type: 'button', class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id, onClick: () => M.money(r.order_id) }, 'فلوسها لسه — سجّلها')
       : h('span', { class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id }, 'فلوسها لسه');
   }

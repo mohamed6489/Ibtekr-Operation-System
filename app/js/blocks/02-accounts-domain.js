@@ -17,7 +17,7 @@
   const PAYOUT_TYPE = 'تحويل مستحقات';
   // phase 4.1 (plan decision 1): no «تحويل مستحقات» move is recorded here — Dokan lowers the balance itself when a request is approved
   const VENDOR_TYPES = Object.freeze(['مواصلات', 'عربون', 'أخرى']);
-  const COLLECT = 'تحصيل المبتكر'; // 0267: written by the server with the shipment only — not a type a member picks
+  const COLLECT = 'تحصيل المبتكر'; // 0268: written by the server with the shipment only — not a type a member picks
   const CORRECTION = 'أخرى'; // 0078: a «إيداع» is a correction: this kind, its title in typeName
   const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']); // «أوبريشن» — the owner 19 Nov (0141)
   const OTHER = 'آخر';
@@ -325,7 +325,7 @@
     if (direction === 'deposit') return { ...v, corrections: round2((v.corrections || 0) + amount), balance: round2(v.balance + amount) };
     if (type === 'عربون') return { ...v, deposits: round2((v.deposits || 0) + amount), balance: round2(v.balance - amount) };
     if (type === 'مواصلات') return { ...v, transport: round2((v.transport || 0) + amount), balance: round2(v.balance - amount) };
-    // 0267 (ship-money-pickup ب3 — Safwat 15 Dec, decision 14): «تحصيل المبتكر» — what his own courier collected from the customer; deducted
+    // 0268 (ship-money-pickup ب3 — Safwat 15 Dec, decision 14): «تحصيل المبتكر» — what his own courier collected from the customer; deducted
     // like a deposit he holds until a settlement takes it (the automatic Dokan request on «مكتمل» — ب4)
     if (type === COLLECT) return { ...v, collect: round2((v.collect || 0) + amount), balance: round2(v.balance - amount) };
     return { ...v, other: round2((v.other || 0) + amount), balance: round2(v.balance - amount) };

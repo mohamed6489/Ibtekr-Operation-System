@@ -4558,10 +4558,10 @@ Deno.test('bosta_track (19 Dec — «وسّع القراية»): every pickup pa
   assertEquals([b.stage(961), b.stage(962)], ['waiting', 'waiting']);
 });
 
-// 0267 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): «مكتمل» → the maker's part of the order from his Dokan statement as an internal
+// 0268 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): «مكتمل» → the maker's part of the order from his Dokan statement as an internal
 // request, approved at once, and that collection move alone settled (acc_settle_collect); once; nothing without WOO_PUSH_ENABLED; a
 // failure waits an hour
-Deno.test('accounts (0267 ب4): a completed order the maker\'s courier collected → an internal Dokan request for his part, approved, settled once', async () => {
+Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected → an internal Dokan request for his part, approved, settled once', async () => {
   const due = [{ move_id: 501, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7001, amount: 1000, sub_id: 7002, placed_at: '2026-10-20T10:00:00Z' }];
   let settled: any[] = []; let dueNow = due;
   const posted: any[] = []; const puts: any[] = [];
@@ -4588,7 +4588,7 @@ Deno.test('accounts (0267 ب4): a completed order the maker\'s courier collected
   await call(on.deps, { action: 'accounts' }); assertEquals(posted.length, 1);
 });
 
-Deno.test('accounts (0267 ب4): Dokan has not credited the order yet / a pending request → logged with the reason, tried again only after an hour', async () => {
+Deno.test('accounts (0268 ب4): Dokan has not credited the order yet / a pending request → logged with the reason, tried again only after an hour', async () => {
   const due = [{ move_id: 502, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7101, amount: 500, sub_id: 7102, placed_at: '2026-10-20T10:00:00Z' }];
   let reads = 0;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
@@ -4609,7 +4609,7 @@ Deno.test('accounts (0267 ب4): Dokan has not credited the order yet / a pending
 
 // security review (19 Dec): the request is the least of Dokan's earning and what the maker collected; a request already made for the
 // move is resumed (approved / settled) on the next try — never a second POST
-Deno.test('accounts (0267 ب4): never more than the maker collected, and a retry resumes its own request instead of asking Dokan again', async () => {
+Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry resumes its own request instead of asking Dokan again', async () => {
   const due = [{ move_id: 503, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7201, amount: 500, sub_id: 7202, placed_at: '2026-10-20T10:00:00Z' }];
   const posted: any[] = []; const settled: any[] = []; let settleFails = true;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
@@ -4631,9 +4631,9 @@ Deno.test('accounts (0267 ب4): never more than the maker collected, and a retry
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
 
-// ship-money-pickup ج4 (0268): Bosta's courier picked up our maker pickup → its products move once: a one-maker order's to «تم الشحن للعميل»,
+// ship-money-pickup ج4 (0269): Bosta's courier picked up our maker pickup → its products move once: a one-maker order's to «تم الشحن للعميل»,
 // a group order's to «تم الشحن للمخزن»; another maker's line and a cancelled one stay; not again on the next pull; even with no open shipment
-Deno.test('bosta_track (0268 ج4): a picked-up maker pickup moves its lines once — one maker to the customer, a group order to the warehouse', async () => {
+Deno.test('bosta_track (0269 ج4): a picked-up maker pickup moves its lines once — one maker to the customer, a group order to the warehouse', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
     'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [

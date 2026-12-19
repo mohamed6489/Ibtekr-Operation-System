@@ -77,7 +77,7 @@ async function orderFacts(deps: Deps, o: Json, q: AskQuery): Promise<Json> {
   }
   // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): his order's own shipment — its stage, company, tracking number and link
   // (order_tracking; the tracking link only from the company's own page — IBShipping.linkOf's rule)
-  const t = (await db.from('order_tracking').select('company, tracking, link, stage, stage_at, started_at').eq('order_id', o.id).is('vendor_id', null).maybeSingle()).data; // 0267: the whole shipment
+  const t = (await db.from('order_tracking').select('company, tracking, link, stage, stage_at, started_at').eq('order_id', o.id).is('vendor_id', null).maybeSingle()).data; // 0268: the whole shipment
   let ship: Json | null = null;
   if (isObj(t)) { const co = (await db.from('shipping_companies').select('name, track_url').eq('id', String(t.company ?? '')).maybeSingle()).data;
     const trk = String(t.tracking ?? '').trim(); const url = isObj(co) ? String(co.track_url ?? '') : '';

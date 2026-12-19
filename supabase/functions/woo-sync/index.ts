@@ -1678,7 +1678,7 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
   return { amount: n(s.amount), consumed: n(s.consumed), cash: n(s.cash), carry_out: n(s.carry_out), moves: n(s.moves) };
 }
 
-// 0267 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): an order the maker's own courier collected turned «مكتمل» → Dokan credited the
+// 0268 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): an order the maker's own courier collected turned «مكتمل» → Dokan credited the
 // maker's part of it; the system asks Dokan for exactly that part (his earning on that order in his own statement — the sub-order he
 // has, else the order) as an internal request and approves it at once (the first money write on Dokan with no person — Safwat's
 // choice, for «تحصيل المبتكر» only), then settles this collection move alone (acc_settle_collect: no cash — the money is with him;
@@ -1788,7 +1788,7 @@ async function pullAccounts(run: Run) {
   const b = await readBalances(run, batch.concat(makers.filter((v) => w.settledMakers.has(String(v.id)) && !inBatch.has(String(v.id)))), now);
   const next = offset + batch.length >= makers.length ? 0 : offset + batch.length;
   await setState(run.db, 'accounts', { offset: next, last_run: now, makers: makers.length }, now);
-  let collect: Json = null as unknown as Json; // 0267 (ب4): the collections of completed orders → internal Dokan requests
+  let collect: Json = null as unknown as Json; // 0268 (ب4): the collections of completed orders → internal Dokan requests
   try { collect = await collectRun(run) as Json; } catch { collect = { result: 'error' }; }
   return { collect, withdrawals: w.withdrawals, skipped: w.skipped, settled: w.settled, pages: w.pages, done: w.done, balances: b.balances, missing: b.missing, failed: b.failed, failed_rows: w.failedRows + b.failedRows, offset, next };
 }
@@ -2977,7 +2977,7 @@ async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk
 // (only while it is still the status we read) and on the site the page's own way (pushStatus — WOO_PUSH_ENABLED, the sub-orders of a
 // multi-maker order); an order with pieces gathered in the hub is left (shipPlan) — 20 a run
 async function autoShip(run: Run) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('vendor_id', null).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300); // 0267: a maker's part never moves the whole order
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('vendor_id', null).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300); // 0268: a maker's part never moves the whole order
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   if (!rows.length) return { result: 'ok', counts: { shipped: 0, held: 0 } };
@@ -3219,7 +3219,7 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   const wh = list.find((l) => l.id === cfg.warehouse) ?? list.find((l) => l.isDefault) ?? null;
   if (input.rows.length && !wh) return json(409, { error: 'no_warehouse' });
   // phase د (decisions 24–26): «من المخزن» — the courier comes to the warehouse; its waybills go to the customers only (no row to the
-  // warehouse); the pickup row says so (source, 0268) and the pull ships its pieces out when the courier took it (د2)
+  // warehouse); the pickup row says so (source, 0269) and the pull ships its pieces out when the courier took it (د2)
   const fromWh = args.from === 'warehouse';
   if (fromWh) {
     if (!wh) return json(409, { error: 'no_warehouse' });
@@ -3237,8 +3237,8 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   const { data: row, error: ierr } = await run.db.from('bosta_pickups').insert({ vendor_id: vendorId, vendor_name: String(vendorName).slice(0, 80), location_id: loc.id, location_name: String(loc.name).slice(0, 80), scheduled_date: input.date, slot: input.slot, receiver_name: input.rows.length ? input.receiver : null, note: first?.note || null, parcels: first?.parcels ?? 1, created_by: by, ...(fromWh ? { source: 'warehouse' } : {}) }).select('id').single();
   if (ierr || !row) throw new Error(`bosta_pickups insert failed (${ierr?.code ?? 'error'})`);
   const pid = Number(row.id);
-  // ship-money-pickup ج4 (0268): the maker's own products this pickup carries — their status follows the courier's pickup (pickupRun);
-  // only lines of this maker are kept (never another maker's), and before 0268 nothing is kept (the column is unknown)
+  // ship-money-pickup ج4 (0269): the maker's own products this pickup carries — their status follows the courier's pickup (pickupRun);
+  // only lines of this maker are kept (never another maker's), and before 0269 nothing is kept (the column is unknown)
   const want = (Array.isArray(args.lines) ? args.lines : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300);
   if (vendorId && want.length && !fromWh) {
     const { data: mine } = await run.db.from('order_items').select('id').in('id', want).eq('vendor_id', vendorId);

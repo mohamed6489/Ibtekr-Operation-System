@@ -2899,7 +2899,7 @@
   // under them when they are not zero, so the net still adds up
   const briefTiles = (b, fmt) => [{ key: 'dokan', label: 'رصيد Dokan', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { key: 'deposits', label: 'العرابين', value: fmt(b.deposits) + ' ج.م' },
     { key: 'transport', label: 'المواصلات', value: fmt(b.transport) + ' ج.م' }, { key: 'corrections', label: 'إيداع خارجي', value: fmt(b.corrections) + ' ج.م' }, { key: 'net', label: 'صافي الرصيد', value: fmt(b.balance) + ' ج.م' }];
-  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0267 (ب6): the courier's collection
+  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
   function openAccountBrief(name, opts) {
     const K = window.IBKit; const fmt = (n) => D.formatMoney(n); const settle = !!(opts && opts.settle); let m = null;
     // the request's box: '' = what Dokan has now · 'ask' = «وافق دلوقتي؟» · busy = a call is running · res = the last call's answer
@@ -3296,7 +3296,7 @@
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },
           onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAccountBrief(v.name); } } }, v.name)),
           pct: (v) => num(v.pct), dokan: (v) => (v.dokanBalance == null ? '—' : money(v.dokanBalance)), dep: (v) => money(v.deposits), tr: (v) => money(v.transport || 0),
-          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0), col: (v) => money(v.collect || 0), // 0267 (ب3)
+          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0), col: (v) => money(v.collect || 0), // 0268 (ب3)
           // the meeting 23 Nov #39: the lost pieces' value — shown only (out of the net); it opens his «مفقود» tab
           lost: (v) => { const n = accLost(makerId(v.name), PR); return n ? h('button', { type: 'button', class: 'link-btn', 'data-vlost': v.name, title: 'للعرض بس — مش داخل في الصافي', onClick: (e) => { e.stopPropagation(); openVendor(makerId(v.name), { inPlace: state.page !== 'vendors', tab: 'lost' }); } }, money(n)) : '—'; },
           cdone: setCell('completed'), ccan: setCell('cancelled'), cret: setCell('refunded'),
@@ -3362,7 +3362,7 @@
   // (settled — an approved withdraw request deducted it), «مخصوم مؤقتًا من ‹الحساب›» (his balance does not cover it now — it is in the
   // expenses by recNow), «هيتخصم في التسوية الجاية» (covered, not settled yet). The old sheet rows (acc_expenses.recovered_at — 0250) are
   // «مسترد» and left the expenses. Nothing here moves an account: the account is the one the member picked when he recorded it.
-  const REC_KINDS = ['عربون', 'مواصلات', 'أخرى', 'تحصيل المبتكر']; // 0267 (ب3 — decision 15): the maker's courier's collection too
+  const REC_KINDS = ['عربون', 'مواصلات', 'أخرى', 'تحصيل المبتكر']; // 0268 (ب3 — decision 15): the maker's courier's collection too
   function recoveredRows() {
     const short = new Set(recNow().rows.map((r) => r.id));
     const moves = store.vendorMoves.filter((m) => m.direction === 'withdraw' && REC_KINDS.includes(m.type)).map((m) => {

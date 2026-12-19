@@ -1910,7 +1910,7 @@ Deno.test('rules: Bosta\'s daily transfer (0267 — settings «bosta».cashout =
   assertEquals(asked, ['2026-12-19']);
 });
 
-Deno.test('rules: an order the maker\'s courier collected left «مكتمل» after the automatic Dokan request (0267 ب5) → one alert to the accounts, named', async () => {
+Deno.test('rules: an order the maker\'s courier collected left «مكتمل» after the automatic Dokan request (0268 ب5) → one alert to the accounts, named', async () => {
   const s = withRules([rule('r-cback', { name: 'رجع من مكتمل', element: 'accounts', type: 'collect', state: 'back', instant: true, roles: ['admin', 'accounts'] })], (seed) => {
     seed.order_events = [{ id: 1, at: '2026-11-08T07:50:00Z', order_id: 7001, item_id: null, kind: 'status', old_value: 'مكتمل', new_value: 'استرجاع' },
       { id: 2, at: '2026-11-08T07:51:00Z', order_id: 7002, item_id: null, kind: 'status', old_value: 'مكتمل', new_value: 'ملغي' }];

@@ -6,7 +6,7 @@
 // phone or an address. The «orders» live signal (0236's triggers, by order id) reads the rows again.
 (function () {
   'use strict';
-  // 0267 (ship-money-pickup ب1): a shipment is the whole order (vendor_id null — every shipment before, and Bosta's) or one maker's part of a
+  // 0268 (ship-money-pickup ب1): a shipment is the whole order (vendor_id null — every shipment before, and Bosta's) or one maker's part of a
   // group order; `key` = the order, or «order~maker» for a part — the row's own id in the tab
   const COLS = 'order_id, vendor_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at, pay, pay_amount';
   const COLS_OLD = 'order_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at';
@@ -116,7 +116,7 @@
         const from = addDays(weekStart(), -1); // a day before (Cairo is ahead of UTC); the exact day is checked here
         const q = (cols) => cl.from('order_tracking').select(cols).or('finished_at.is.null,finished_at.gte.' + from + 'T00:00:00Z').order('stage_at', { ascending: false }).limit(2000);
         let { data, error } = await q(COLS);
-        if (error && /vendor_id|pay/.test(String(error.message || ''))) ({ data, error } = await q(COLS_OLD)); // before 0267
+        if (error && /vendor_id|pay/.test(String(error.message || ''))) ({ data, error } = await q(COLS_OLD)); // before 0268
         if (error) { if (st !== 'ready') st = 'error'; } else { const ws = weekStart(); rows = (data || []).map(shape).filter((r) => keep(r, ws)); st = 'ready'; await readNames(cl); await readMoney(cl); }
       } catch (e) { if (st !== 'ready') st = 'error'; }
       loading = null; emit(); return rows;
@@ -205,12 +205,12 @@
     if (!STAGE_KEYS.includes(stage)) return { ok: false, reason: 'invalid', field: 'stage' };
     if (!noteOk(note)) return { ok: false, reason: 'invalid', field: 'note' };
     const args = { p_order: Number(orderId), p_stage: stage, p_note: String(note || '').trim() || null };
-    if (vendorId && UUID.test(String(vendorId))) args.p_vendor = String(vendorId); // 0267: a maker's part
+    if (vendorId && UUID.test(String(vendorId))) args.p_vendor = String(vendorId); // 0268: a maker's part
     const r = await call('tracking_stage_set', args);
     if (r.ok) { load(); return Object.assign({ ok: true }, r.data || {}); }
     return r;
   }
-  // 0267 (ب2 — decisions 7–12): «شحن مع… › المبتكر» — the maker (one of the order's live lines; a group order ships his products only),
+  // 0268 (ب2 — decisions 7–12): «شحن مع… › المبتكر» — the maker (one of the order's live lines; a group order ships his products only),
   // how the customer pays and the amount (the order's total − its deposit by default; «paid» = 0). The server writes the shipment and its
   // money in one go: instapay / wallet = a customer deposit in «حساب البنك» / «محفظة إلكترونية» · maker = «تحصيل المبتكر» on him.
   const PAYS = Object.freeze([
@@ -306,7 +306,7 @@
     try {
       const { data, error } = await cl.from('order_tracking_events').select('*').eq('order_id', Number(orderId)).order('at', { ascending: true }).limit(300);
       if (error) return Object.assign({ ok: false }, reasonOf(error));
-      const mine = (data || []).filter((e) => (e.vendor_id || null) === (r && r.vendor_id ? r.vendor_id : null)); // 0267: this shipment's own steps
+      const mine = (data || []).filter((e) => (e.vendor_id || null) === (r && r.vendor_id ? r.vendor_id : null)); // 0268: this shipment's own steps
       return { ok: true, steps: steps(mine, r && r.started_at) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
@@ -336,7 +336,7 @@
   }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId) && !r.vendor_id) || rows.find((r) => r.order_id === String(orderId)) || null;
-  // 0267: every shipment of an order (the whole one first), and a row by its key
+  // 0268: every shipment of an order (the whole one first), and a row by its key
   const allOf = (orderId) => rows.filter((r) => r.order_id === String(orderId)).sort((a, b) => (a.vendor_id ? 1 : 0) - (b.vendor_id ? 1 : 0));
   const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,

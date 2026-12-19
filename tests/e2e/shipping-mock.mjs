@@ -67,7 +67,7 @@ export function shippingRoute(c) {
     const F = (k) => isAdmin(u) || hasPerm(u, k) === 'F';
     const STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
     const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
-    // 0267 (ب2): «مندوب المبتكر» — the order's makers come from opts.trackMakers { [order]: { makers: [vendor ids], left } }; a group
+    // 0268 (ب2): «مندوب المبتكر» — the order's makers come from opts.trackMakers { [order]: { makers: [vendor ids], left } }; a group
     // order's maker ships a part (vendor_id set); the money: instapay / wallet a deposit row, maker a «تحصيل المبتكر» row, paid nothing
     if (trk[1] === 'tracking_maker_open') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');

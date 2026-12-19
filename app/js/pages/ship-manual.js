@@ -23,7 +23,7 @@
     carrier: 'مرحلة بوسطة بتيجي من بوسطة', bearer: 'مين اتحمّل الشحن؟', cost: 'تكلفة الشحن مش صحيحة', collected: 'المبلغ المحصّل مش صحيح', account: 'الحساب مش صحيح', recorded: 'اتسجّلت قبل كده' };
   const failMsg = (r) => (r.reason === 'invalid' ? FIELD[r.field] || 'البيانات ناقصة' : FAIL[r.reason] || FAIL.error);
   const manualCos = () => (S() ? S().list().filter((c) => c.kind === 'manual' && c.active) : []);
-  // 0267 (ship-money-pickup ب2 — decisions 7–12): «مندوب المبتكر» (the seeded company `maker`) — the order's makers from its live lines
+  // 0268 (ship-money-pickup ب2 — decisions 7–12): «مندوب المبتكر» (the seeded company `maker`) — the order's makers from its live lines
   // (IBOrders — the page's own order), the amount left to pay (total − deposit), and each maker's own products' value (a group order's part)
   const MAKER = 'maker';
   // ship-money-pickup ج2 (decisions 18–21): «بوسطة» = the maker's pickup — the picked orders split by IBPickupPlan for one maker
@@ -139,7 +139,7 @@
     return e;
   }
 
-  // pre: { stage, note } — the assistant's chat steps fill it (task 8); the member's «حفظ» writes. vendorId = a maker's part (0267)
+  // pre: { stage, note } — the assistant's chat steps fill it (task 8); the member's «حفظ» writes. vendorId = a maker's part (0268)
   function stage(orderId, pre, vendorId) {
     const key = T() && T().keyOf ? T().keyOf(orderId, vendorId || null) : String(orderId);
     const r = T() && T().list().find((x) => (x.key || x.order_id) === key); const p = pre && typeof pre === 'object' ? pre : {};

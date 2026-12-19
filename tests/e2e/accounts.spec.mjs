@@ -1019,9 +1019,11 @@ test('makers: completed / cancelled / returned counts since the last approved wi
   await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
   await expect(inv.locator('[data-settle="completed"] thead th')).not.toContainText(['القيمة']);
   await expect(inv.locator('[data-share]')).toBeVisible();
-// 0267 (ship-money-pickup ب3 — decisions 14, 15): «تحصيل المبتكر» — its own column in «حسابات المبتكرين» (and the total row), deducted from
+});
+
+// 0268 (ship-money-pickup ب3 — decisions 14, 15): «تحصيل المبتكر» — its own column in «حسابات المبتكرين» (and the total row), deducted from
 // the net; its rows in «مصاريف مستردة» with their state and in the totals
-test('0267: «تحصيل المبتكر» is a column of «حسابات المبتكرين» (total row too) and a row of «مصاريف مستردة»', async ({ page }) => {
+test('0268: «تحصيل المبتكر» is a column of «حسابات المبتكرين» (total row too) and a row of «مصاريف مستردة»', async ({ page }) => {
   mock.acc.dokan_balances.push({ vendor_id: V2, woo_vendor_id: 44, balance: 700, earning: 700, sales: 700, orders: 1, synced_at: '2026-11-11T10:00:00Z' });
   const d = cairo();
   mock.acc.acc_vendor_moves.push(mvRow(95, V2, d, 'withdraw', 'تحصيل المبتكر', 1000, { order_id: 181668, note: 'مندوبه حصّل أوردر IB-181668' }));

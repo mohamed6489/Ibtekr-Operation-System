@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
-// 0267 (ship-money-pickup phase ب — Safwat 15 / 19 Dec, decisions 7–17): «شحن مع… › مندوب المبتكر» — the maker filled from the order, a
+// 0268 (ship-money-pickup phase ب — Safwat 15 / 19 Dec, decisions 7–17): «شحن مع… › مندوب المبتكر» — the maker filled from the order, a
 // group order asks first and ships one maker's products as its own shipment; how the customer pays (instapay · wallet · the maker's
 // courier · paid) with the amount; «اتسلّمت» on it asks no money. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';

@@ -18,7 +18,7 @@ export async function pickupRun(db: any, reads: { page: (n: number) => ReturnTyp
   if (error) return { result: 'error', reason: 'read', counts };
   const rows = (data ?? []) as any[];
   counts.rows = rows.length;
-  // our own «بيك أب» rows (before 0268: without the lines — ج4 then has nothing to move)
+  // our own «بيك أب» rows (before 0269: without the lines — ج4 then has nothing to move)
   let ours = await db.from('bosta_pickups').select('id, location_id, pickup_id, delivery_id, deliveries, item_ids, lines_done_at, source').order('created_at', { ascending: false }).limit(300);
   if (ours.error && ['42703', 'PGRST204'].includes(ours.error.code)) ours = await db.from('bosta_pickups').select('id, location_id, pickup_id, delivery_id, deliveries').order('created_at', { ascending: false }).limit(300);
   if (ours.error) return { result: 'error', reason: 'read', counts };

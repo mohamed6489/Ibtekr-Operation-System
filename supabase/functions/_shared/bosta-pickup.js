@@ -75,7 +75,7 @@ export function pickupPlan(rows, pickups, makerLocs, ours) {
   return out;
 }
 
-// ship-money-pickup ج4 (Safwat 15 / 19 Dec — decision 22, 0268): when Bosta's courier picked up a maker's pickup, the products it carries
+// ship-money-pickup ج4 (Safwat 15 / 19 Dec — decision 22, 0269): when Bosta's courier picked up a maker's pickup, the products it carries
 // (bosta_pickups.item_ids — the maker's own lines) move once: a one-maker order's to «تم الشحن للعميل» (the waybill goes to the customer),
 // a group order's to «تم الشحن للمخزن» (it comes to the warehouse first). Only a line still before shipping moves — a cancelled one, one
 // shipped or in the warehouse already, or a team-added status stays as it is.

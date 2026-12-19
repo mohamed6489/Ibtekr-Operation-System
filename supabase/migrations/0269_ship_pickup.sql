@@ -1,4 +1,4 @@
--- 0268 — «شحن مع… › بوسطة» = the maker's pickup (Safwat 15 / 19 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md phase ج,
+-- 0269 — «شحن مع… › بوسطة» = the maker's pickup (Safwat 15 / 19 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md phase ج,
 -- decisions 18–23, task ج4) and from the warehouse to the customer (phase د, decisions 24–27). Re-runnable.
 --   · bosta_pickups.item_ids — the maker's products a pickup carries (woo-sync bosta_pickup keeps his own lines only); when Bosta's
 --     pickup is picked up (the 30-minute pull reads it — pickupRun) they move once: a one-maker order's to «تم الشحن للعميل», a group

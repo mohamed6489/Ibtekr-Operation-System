@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { loadUmd } from '../helpers/load-umd.mjs';
-// 0267 (ship-money-pickup ب3 / ب5 — Safwat 15 Dec, decision 11): «تحصيل المبتكر» — the maker's courier collected the order's money; it is
+// 0268 (ship-money-pickup ب3 / ب5 — Safwat 15 Dec, decision 11): «تحصيل المبتكر» — the maker's courier collected the order's money; it is
 // deducted from his net like a deposit he holds. Safwat's example: an order of 1,000, Ibtekr's share 30%, the courier collected 1,000.
 const D = loadUmd(new URL('../../app/js/blocks/02-accounts-domain.js', import.meta.url));
 

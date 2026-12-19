@@ -578,9 +578,20 @@
         if (error.code === '22023') return Object.assign(fail('invalid'), { field: (/invalid: (\w+)/.exec(m) || [])[1] || 'amount' });
         return fail('network');
       }
-      refetch(String(orderId));
+      try { await refetch(String(orderId)); } catch (e) { /* the row reads again on the next signal */ }
       if (window.IBAccounts && window.IBAccounts.load) quiet(() => window.IBAccounts.load({ quiet: true }));
       return { ok: true, moveId: data && data.move_id != null ? Number(data.move_id) : null };
+    } catch (e) { return fail('network'); }
+  }
+  // the order's live «عربون عميل» move, if any (Safwat 19 Dec — «سيبوا متاكد علي طول و ضفوا لحساب البنك»: an old deposit with no move goes
+  // into the bank once when the order turns «مؤكد بعربون»; one that has a move keeps its account). { ok, id } — id null = none; the read
+  // is the member's own (accounts.view RLS), so a member who cannot see the move gets ok:false and nothing is written.
+  async function depositMove(orderId) {
+    const cl = c(); if (!cl) return fail('network');
+    try {
+      const { data, error } = await cl.from('acc_account_moves').select('id').eq('order_id', Number(orderId)).is('voided_at', null).limit(1);
+      if (error) return fail('network');
+      return { ok: true, id: data && data[0] ? Number(data[0].id) : null };
     } catch (e) { return fail('network'); }
   }
   // the maker's products for «+ إضافة منتج» — the mirror (0021: orders.view reads it), not the Arabic translations, not in the trash,
@@ -934,7 +945,7 @@
   // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
-  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder),
+  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,

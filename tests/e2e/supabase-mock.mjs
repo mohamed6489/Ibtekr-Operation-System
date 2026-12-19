@@ -1580,8 +1580,21 @@ export async function installSupabaseMock(page, opts = {}) {
           const held = Math.max(ms.reduce((n, m) => n + (m.type === 'reserve' ? m.qty : ['release', 'ship'].includes(m.type) ? -m.qty : 0), 0), 0);
           const r = at(l.sku); const free = Math.max(on - held, 0); if (l.mode === 'ملك ابتكر') r.hub_mine += free; else r.hub_trust += free; r.hub_held += held;
         }
-        for (const x of mock.productStock || []) Object.assign(at(x.sku), { maker_ready: x.maker_ready, site_sync: !!x.site_sync, when_out: x.when_out || 'demand' });
-        return json(200, [...by.values()].filter((r) => r.hub_mine + r.hub_trust + r.hub_held + r.maker_ready > 0 || r.site_sync));
+        for (const x of mock.productStock || []) Object.assign(at(x.sku), { maker_ready: x.maker_ready, site_sync: !!x.site_sync, when_out: x.when_out || 'demand',
+          hub_pending: x.hub_pending || 0, product_id: x.product_id || null, variation_id: x.variation_id || null, pushed: x.pushed || null, pushed_at: x.pushed_at || null, push_error: x.push_error || null });
+        return json(200, [...by.values()].map((r) => ({ hub_pending: 0, product_id: null, variation_id: null, pushed: null, pushed_at: null, push_error: null, ...r }))
+          .filter((r) => r.hub_mine + r.hub_trust + r.hub_held + r.maker_ready > 0 || r.site_sync || r.pushed));
+      }
+      // product_stock_sync_set (0273 — product stock stage 2): one product's SKUs speak on the site or stop (mock.stockSync records the calls)
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_sync_set') {
+        const b = body(); if (!(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const items = Array.isArray(b.p_items) ? b.p_items : [];
+        if (!items.length || typeof b.p_sync !== 'boolean' || !(b.p_when == null || ['demand', 'out'].includes(b.p_when))) return json(400, { code: '22023', details: null, hint: null, message: 'invalid' });
+        mock.productStock = mock.productStock || [];
+        for (const it of items) { let r = mock.productStock.find((x) => x.sku === it.sku); if (!r) { r = { sku: it.sku, maker_ready: 0, site_sync: false, when_out: 'demand' }; mock.productStock.push(r); }
+          Object.assign(r, { site_sync: b.p_sync, when_out: b.p_when || r.when_out, product_id: b.p_product, variation_id: it.variation_id || null }); }
+        (mock.stockSync = mock.stockSync || []).push({ product: b.p_product, items, sync: b.p_sync, when: b.p_when });
+        return json(200, items.length);
       }
       if (method === 'POST' && path === '/rest/v1/rpc/product_stock_set') {
         const b = body(); if (!(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
@@ -3045,6 +3058,19 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
         (mock.brandSiteCalls = mock.brandSiteCalls || []).push({ brand_id: br.id, name: br.name, image: !!b.image, by: u.email });
         return json(200, { action, result: 'ok', brand: 700 + mock.brandSiteCalls.length, made: true, image: b.image ? 'ok' : 'none', attr: 'ok' });
+      }
+      // stock_push (0273): the server writes the due SKUs on the site — here every SKU named that speaks gets «written» (pushed = its figure)
+      if (action === 'stock_push') {
+        if (!u || !(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(401, { error: 'unauthorized' });
+        (mock.stockPushes = mock.stockPushes || []).push({ skus: b.skus || null });
+        if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
+        let pushed = 0;
+        for (const r of mock.productStock || []) {
+          if (b.skus && !b.skus.includes(r.sku)) continue;
+          if (r.site_sync) { r.pushed = { manage_stock: true, stock_quantity: r.maker_ready || 0, backorders: 'yes' }; r.pushed_at = new Date().toISOString(); pushed += 1; }
+          else if (r.pushed) { r.pushed = null; r.pushed_at = null; }
+        }
+        return json(200, { action, result: 'ok', counts: { pushed, restored: 0, waiting: 0, failed: 0 }, failed: [] });
       }
       if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')

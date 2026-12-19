@@ -26,6 +26,10 @@
   // 0267 (ship-money-pickup ب2 — decisions 7–12): «مندوب المبتكر» (the seeded company `maker`) — the order's makers from its live lines
   // (IBOrders — the page's own order), the amount left to pay (total − deposit), and each maker's own products' value (a group order's part)
   const MAKER = 'maker';
+  // ship-money-pickup ج2 (decisions 18–21): «بوسطة» = the maker's pickup — the picked orders split by IBPickupPlan for one maker
+  const BOSTA = '__bosta';
+  const ordersOf = (ids) => { const O = window.IBOrders; const D = O && O.data ? O.data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []);
+    return ids.map((id) => L.find((x) => String(x.id) === String(id))).filter(Boolean); };
   function orderMakers(orderId) {
     const O = window.IBOrders; const D = O && O.data ? O.data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []);
     const o = L.find((x) => String(x.id) === String(orderId)) || null;
@@ -47,7 +51,7 @@
       // decision 22 (Safwat 14 Dec — 0253): the manual companies that are on (أوبر · إن درايف · مندوب ابتكر seeded) + «تطبيق آخر»: the
       // member types the app's name and the server uses the company with that name or adds it — so the popup is never empty
       const cos = manualCos();
-      const opts = cos.map((c) => ({ value: c.id, label: c.name })).concat([{ value: OTHER, label: 'تطبيق آخر (اكتب اسمه)' }]);
+      const opts = (window.IBBosta && window.IBPickupPlan ? [{ value: BOSTA, label: 'بوسطة (بيك أب من المبتكر)' }] : []).concat(cos.map((c) => ({ value: c.id, label: c.name })), [{ value: OTHER, label: 'تطبيق آخر (اكتب اسمه)' }]);
       K().form({ title: ask ? 'شحن مع…' : list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
         values: { orders: '', company: cos.length === 1 ? cos[0].id : '', app: '', note: '', vendor: '', group: '', pay: '', amount: '' },
         note: U().InlineNote({ children: 'الأوردر بيدخل تاب «التتبع» على «' + stageName('waiting') + '»، والمرحلة بتتغيّر من هناك. الموقع وحالة الأوردر مابيتغيّروش.' }),
@@ -55,16 +59,24 @@
           ask ? K().field.text('orders', 'أرقام الأوردرات', f, e, set, { required: true, placeholder: 'مثلًا 181668، 180686', help: 'اكتب الأرقام بمسافة أو فاصلة بينهم', attrs: { 'data-sm-orders': '', inputmode: 'numeric' } }) : null,
           K().field.select('company', 'شحن مع', opts, f, e, set, { required: true, placeholder: 'اختار الشركة أو التطبيق', attrs: { 'data-sm-company': '' } }),
           f.company === MAKER ? makerFields(list, f, e, set) : null,
+          f.company === BOSTA ? bostaFields(ask ? parseIds(f.orders) : list, f, e, set) : null,
           f.company === OTHER ? K().field.text('app', 'اسم التطبيق أو الشركة', f, e, set, { required: true, placeholder: 'مثلًا Bolt أو DiDi', help: 'بيتضاف لـ «شركات الشحن» ويبقى في القايمة المرة الجاية', attrs: { 'data-sm-app': '' } }) : null,
           K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { help: 'اسم المندوب أو أي حاجة — 300 حرف بالكتير' }),
         ],
         validate: (f) => { const e = {}; if (ask) { const n = parseIds(f.orders).length; if (!n) e.orders = 'اكتب رقم أوردر واحد على الأقل'; else if (n > 200) e.orders = FIELD.orders; }
           if (!f.company) e.company = 'اختار الشركة'; else if (f.company === OTHER && !T().appOk(f.app)) e.app = 'اكتب اسم التطبيق — من 2 لـ 40 حرف من غير < >';
           if (f.company === MAKER) Object.assign(e, makerErrors(ask ? parseIds(f.orders) : list, f));
+          if (f.company === BOSTA) { const mk = window.IBPickupPlan.makersOf(ordersOf(ask ? parseIds(f.orders) : list)); if (!mk.length) e.company = 'مفيش منتجات مبتكر تتشحن في المحدد'; else if (mk.length > 1 && !mk.some((x) => x.id === f.vendor)) e.vendor = 'اختار المبتكر'; }
           if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
         submitLabel: 'ابدأ الشحن', cancelLabel: 'إلغاء',
         submit: (f, m) => {
           if (m._busy) return false; m._busy = true;
+          if (f.company === BOSTA) { // the pickup popup filled — the member asks for the courier there
+            const ords = ordersOf(ask ? parseIds(f.orders) : list); const mk = window.IBPickupPlan.makersOf(ords); const v = mk.length === 1 ? mk[0] : mk.find((x) => x.id === f.vendor);
+            m._busy = false; m.close();
+            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id) });
+            return false;
+          }
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
           if (f.company === MAKER) { // one order, the maker's own courier and how the customer pays (one write on the server)
             const oid = (ask ? parseIds(f.orders) : list)[0]; const mk = orderMakers(oid);
@@ -110,6 +122,14 @@
         onChange: (v) => { set('pay', v, true); } }),
       pay ? U().h('p', { class: 't-small help', 'data-sm-pay-note': pay.id }, pay.note) : null,
       f.pay && f.pay !== 'paid' ? K().field.text('amount', 'المبلغ (ج.م)', f, e, set, { required: true, inputmode: 'decimal', help: 'الباقي على الأوردر ' + mk.left.toLocaleString('en-US') + ' ج.م (الإجمالي ناقص العربون)', attrs: { 'data-sm-amount': '' } }) : null);
+  }
+  // ج2: the makers of the picked orders — one is taken, more = pick one (the others stay for their own pickup)
+  function bostaFields(list, f, e, set) {
+    const mk = window.IBPickupPlan.makersOf(ordersOf(list));
+    if (!mk.length) return U().h('p', { class: 't-small help', 'data-sm-bosta-none': '' }, 'مفيش منتجات مبتكر تتشحن في المحدد (ملغية أو في المخزن أو اتشحنت).');
+    if (mk.length === 1) return U().h('p', { class: 't-small', 'data-sm-bosta-maker': mk[0].id }, 'بيك أب من «' + mk[0].name + '» — هتكمّل في بوب أب البيك أب.');
+    return U().h('div', { 'data-sm-bosta': '' }, K().field.select('vendor', 'المبتكر (المحدد فيه ' + mk.length + ' مبتكرين — البيك أب لواحد في المرة)', mk.map((v) => ({ value: v.id, label: v.name })), f, e, set, { required: true, attrs: { 'data-sm-bosta-vendor': '' } }),
+      U().h('p', { class: 't-small help' }, 'منتجات المبتكر ده بس هتدخل البيك أب، والباقي يفضل متحدد.'));
   }
   function makerErrors(list, f) {
     if (list.length !== 1) return { company: 'مندوب المبتكر لأوردر واحد في المرة' };

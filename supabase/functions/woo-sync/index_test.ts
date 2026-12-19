@@ -4630,3 +4630,81 @@ Deno.test('accounts (0267 ب4): never more than the maker collected, and a retry
   await call({ ...s.deps, now: () => new Date(Date.parse(s.deps.now()) + 2 * 3_600_000).toISOString() }, { action: 'accounts' });
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
+
+// ship-money-pickup ج4 (0268): Bosta's courier picked up our maker pickup → its products move once: a one-maker order's to «تم الشحن للعميل»,
+// a group order's to «تم الشحن للمخزن»; another maker's line and a cancelled one stay; not again on the next pull; even with no open shipment
+Deno.test('bosta_track (0268 ج4): a picked-up maker pickup moves its lines once — one maker to the customer, a group order to the warehouse', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [
+      { _id: '070000000077', businessLocationId: 'MAKERLOC', state: 'Picked up', scheduledDate: '12/18/2026, 00:00:00' }] } } } };
+  const A = vendorId(44), B = vendorId(2376);
+  const items = [
+    { id: 11, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 961, vendor_id: A, status: 'مؤكد', removed: false }, // alone in its order → to the customer
+    { id: 12, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 962, vendor_id: A, status: 'قيد التنفيذ', removed: false }, // a group order → to the warehouse
+    { id: 13, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 962, vendor_id: B, status: 'مؤكد', removed: false }, // another maker: stays
+    { id: 14, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 961, vendor_id: A, status: 'ملغي', removed: false }, // cancelled: stays
+  ];
+  const ours = [{ id: 7, location_id: 'MAKERLOC', pickup_id: '070000000077', state: 'sent', parcels: 1, created_at: NOW, deliveries: [], item_ids: [11, 12, 14], lines_done_at: null }];
+  const { db, deps } = setup({ seed: { order_tracking: [], order_tracking_events: [], bosta_pickups: ours, order_items: items, orders: [{ id: 961, number: '961', status: 'جاري التنفيذ' }, { id: 962, number: '962', status: 'جاري التنفيذ' }], inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.body.pickup.counts.lines, 2);
+  const st = (id: number) => db.rows('order_items').find((x: any) => x.id === id).status;
+  assertEquals([st(11), st(12), st(13), st(14)], ['تم الشحن للعميل', 'تم الشحن للمخزن', 'مؤكد', 'ملغي']);
+  assert(db.rows('bosta_pickups')[0].lines_done_at);
+  // once: a line set back by hand is not moved again
+  await db.from('order_items').update({ status: 'مؤكد' }).eq('id', 11);
+  const r2 = await call(deps, { action: 'bosta_track' });
+  assertEquals([r2.body.pickup.counts?.lines ?? 0, st(11)], [0, 'مؤكد']);
+});
+
+// ship-money-pickup ج3 (decision 23): the maker's pickup location added on Bosta — the body in the shape of Bosta's own spec, a field
+// missing = 409 with nothing sent, the list read again for the new one; a person only
+Deno.test('bosta_location_add (ج3): Bosta\'s spec shape; a missing field = 409 with nothing sent; the list read again', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
+    { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', zoneName: 'East', zoneOtherName: 'شرق', dropOffAvailability: true }] }] };
+  let listed: any[] = [{ _id: 'OLD1', locationName: 'مخزن', isDefault: true, address: { firstLine: 'x' } }];
+  const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
+    'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
+    'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEW1', locationName: c.body.locationName, address: c.body.address }]; return { status: 200, body: { success: true, data: { pickupId: 'NEW1' } } }; } };
+  const { woo, deps } = setup({ routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const a = { action: 'bosta_location_add', name: 'ورشة أنتيكيانو', first: 'محمد', last: 'علي', phone: '01012345678', address: '12 شارع النصر الدور التاني', state: 'EG-01', district: 'dNasr', floor: '2' };
+  assertEquals((await call(deps, a)).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { ...a, phone: '123' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'phone' });
+  assertEquals((await call(deps, { ...a, address: 'قصير' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'address' });
+  assertEquals((await call(deps, { ...a, district: 'dNone' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'district' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').length, 0, 'nothing sent before every field is right');
+  const { body } = await call(deps, a, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.id], ['ok', 'NEW1']);
+  const sent = woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').map((c) => c.body);
+  assertEquals(sent, [{ locationName: 'ورشة أنتيكيانو', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { city: 'Cairo', districtId: 'dNasr', firstLine: '12 شارع النصر الدور التاني', floor: '2' } }]);
+  assert(body.locations.some((l: any) => l.id === 'NEW1'));
+});
+
+// phase د (decisions 24–27): «من المخزن» — the courier comes to the warehouse, the waybills go to the customers only; the row says so
+// (source warehouse); when Bosta says the pickup was picked up, the pull hands it to bosta_warehouse_shipped once
+Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier took it (د2)', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PKW' } } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [{ _id: 'PKW', businessLocationId: 'WH1', state: 'Picked up', scheduledDate: '10/26/2026, 00:00:00' }] } } } };
+  const calls: any[] = [];
+  const orders = [{ id: 801, number: '801', status: 'جاري التنفيذ', customer_name: 'منى', bosta_delivery: 'dE1', bosta_tracking: '7801', deleted_at: null, placed_at: '2026-10-20T10:00:00Z' }];
+  const { db, woo, deps } = setup({ seed: { orders, order_tracking: [], order_tracking_events: [], inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), bosta_warehouse_shipped: (a: any) => { calls.push(a); return []; } } });
+  const base = { action: 'bosta_pickup', from: 'warehouse', location: 'WH1', date: '2026-10-26', slot: '10:00 to 13:00', warehouse: [], orders: '801' };
+  assertEquals((await call(deps, { ...base, location: 'ZAAN' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'location' }, 'from the warehouse = the warehouse');
+  assertEquals((await call(deps, { ...base, warehouse: [{ note: 'x', parcels: 1 }], receiver: 'محمد', phone: '01102189189' }, { jwt: 'jwt-ops' })).body.field, 'warehouse', 'no row to the warehouse');
+  const { body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.pickup, body.deliveries[0].existing], ['ok', 'PKW', true]);
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v0/pickups').map((c) => c.body.businessLocationId), ['WH1']);
+  const row = db.rows('bosta_pickups').at(-1);
+  assertEquals([row.source, row.vendor_id, row.pickup_id], ['warehouse', null, 'PKW']);
+  // the pull: the courier took it → handed over once
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.pickup.counts.warehouse, calls.map((c) => c.p_pickup)], [1, [row.id]]);
+});

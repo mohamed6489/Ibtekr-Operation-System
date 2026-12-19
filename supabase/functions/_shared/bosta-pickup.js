@@ -74,3 +74,44 @@ export function pickupPlan(rows, pickups, makerLocs, ours) {
   }
   return out;
 }
+
+// ship-money-pickup ج4 (Safwat 15 / 19 Dec — decision 22, 0268): when Bosta's courier picked up a maker's pickup, the products it carries
+// (bosta_pickups.item_ids — the maker's own lines) move once: a one-maker order's to «تم الشحن للعميل» (the waybill goes to the customer),
+// a group order's to «تم الشحن للمخزن» (it comes to the warehouse first). Only a line still before shipping moves — a cancelled one, one
+// shipped or in the warehouse already, or a team-added status stays as it is.
+export const LINE_MOVABLE = Object.freeze(['', 'غير مؤكد', 'مؤكد', 'قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للمخزن']);
+export const pickedUp = (state) => fold(state) === 'picked up';
+// our rows whose pickup Bosta says is picked up, lines not moved yet → [{ id, item_ids }]
+export function linesDue(rows, pickups) {
+  const got = (Array.isArray(pickups) ? pickups : []).filter((p) => isObj(p) && pickedUp(p.state));
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || r.lines_done_at || r.source === 'warehouse' || typeof r.pickup_id !== 'string' || !ID.test(r.pickup_id)) continue;
+    const ids = (Array.isArray(r.item_ids) ? r.item_ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    if (!ids.length || !got.some((p) => p.id === r.pickup_id || p.puid === r.pickup_id)) continue;
+    out.push({ id: r.id, item_ids: ids });
+  }
+  return out;
+}
+// the pickup's lines + every live line of their orders → [{ id, status }] to write
+export function linePlan(ids, lines) {
+  const all = (Array.isArray(lines) ? lines : []).filter((l) => isObj(l) && !l.removed && !l.dropped_at);
+  const makers = new Map();
+  for (const l of all) {
+    if (l.status === 'ملغي' || !l.vendor_id) continue;
+    const s = makers.get(l.order_id) ?? new Set(); s.add(l.vendor_id); makers.set(l.order_id, s);
+  }
+  const want = new Set((Array.isArray(ids) ? ids : []).map(Number));
+  const out = [];
+  for (const l of all) {
+    if (!want.has(Number(l.id)) || !LINE_MOVABLE.includes(l.status ?? '')) continue;
+    out.push({ id: Number(l.id), status: (makers.get(l.order_id)?.size ?? 1) > 1 ? 'تم الشحن للمخزن' : 'تم الشحن للعميل' });
+  }
+  return out;
+}
+// د2 (decision 27): our warehouse pickups Bosta says are picked up, not handled yet → [row ids] (bosta_warehouse_shipped does the rest)
+export function warehouseDue(rows, pickups) {
+  const got = (Array.isArray(pickups) ? pickups : []).filter((p) => isObj(p) && pickedUp(p.state));
+  return (Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && r.source === 'warehouse' && !r.lines_done_at && typeof r.pickup_id === 'string' && ID.test(r.pickup_id)
+    && got.some((p) => p.id === r.pickup_id || p.puid === r.pickup_id)).map((r) => r.id);
+}

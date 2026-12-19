@@ -648,8 +648,8 @@ Deno.test('«الرد الآلي» on a QR number: a second message while the fi
   assertEquals(db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'queued', null], ['hold', 'skipped', 'newer']]);
 });
 
-// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0271, 2026-12-19-chat-delete.md)
-// the server's functions of 0271, played on the fake database: gone = the row becomes a hidden trace; the others record their call
+// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0272, 2026-12-19-chat-delete.md)
+// the server's functions of 0272, played on the fake database: gone = the row becomes a hidden trace; the others record their call
 function withDelete(seed: Record<string, any[]>) {
   const said: any[] = [];
   const box: any = {};
@@ -750,7 +750,7 @@ Deno.test('19 Dec «لو مسحتها من الموبايل تتمسح من ال
   const down = withDelete(seed()); (down.deps.db as any).rpc = async () => ({ data: null, error: { code: '57P01', message: 'down' } });
   assertEquals((await bridge(down.deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000006', scope: 'me' }] })).res.status, 500);
 });
-Deno.test('19 Dec: before 0271 (the functions are not on the database yet) the bridge\'s «deleted» and «revoked» are answered «not_ready» — never a 500 it would tell again and again, holding the number\'s incoming line', async () => {
+Deno.test('19 Dec: before 0272 (the functions are not on the database yet) the bridge\'s «deleted» and «revoked» are answered «not_ready» — never a 500 it would tell again and again, holding the number\'s incoming line', async () => {
   const seed = () => ({ ...DSEED(), cs_messages: [
     { id: dm(1), conversation_id: DK1, kind: 'in', text: 'رسالة العميل', external_id: 'IN0000000001', created_at: ago(3600e3) },
     { id: dm(2), conversation_id: DK1, kind: 'out', text: 'رد مننا', delivery: 'read', external_id: 'OUT000000002', created_at: ago(3000e3), revoke_state: 'queued', revoke_at: ago(60e3) },

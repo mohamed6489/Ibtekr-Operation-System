@@ -191,7 +191,7 @@
     [/^accounts\.withdraw/, 'site', 'طلب سحب على Dokan'], [/bosta/, 'ship', 'حركة على بوسطة'],
     [/^mkt\.campaign\.image|^mkt\.ai\.image|^mkt\.agent\.image/, 'image', 'صورة كامبين اتولّدت'], [/^mkt\.video/, 'video', 'فيديو كامبين بيتعمل'],
     [/^mkt\.ai\.|^mkt\.agent\.|^assistant\./, 'text', 'مساعد رد أو كتب'], [/^mkt\.ads\.|^mkt\.buyer\./, 'ads', 'أرقام أو قرار إعلانات'],
-    [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.rivals\./, 'trends', 'إعلانات المنافسين اتقرت من مكتبة ميتا'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\.message\.delete/, 'meta', 'رسالة اتمسحت من الشات'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'], // 0271: a message deleted from the chat
+    [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.rivals\./, 'trends', 'إعلانات المنافسين اتقرت من مكتبة ميتا'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\.message\.delete/, 'meta', 'رسالة اتمسحت من الشات'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'], // 0272: a message deleted from the chat
     [/^share\.email|^hr\.member\.invite/, 'mail', 'إيميل اتبعت'], [/^settings\.integration/, 'core', 'ربط اتعدّل في الإعدادات'],
     [/^ai\.agent\.access/, 'core', 'صلاحية مساعد اتغيّرت'], // 0185: «صلاحية الطلبات الذكية» — the roles × levels of an assistant
   ];

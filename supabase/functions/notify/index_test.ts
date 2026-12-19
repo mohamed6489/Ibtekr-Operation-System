@@ -588,7 +588,7 @@ Deno.test('Safwat 7 Dec — the chats\' incoming files go after 3 days (0234): t
   assertEquals(asked, 1, 'not again before an hour');
 });
 
-Deno.test('19 Dec (0271): the files the deleted messages left go in the same hourly run, first — a member\'s own attachment too, by the traces\' names only; a name of no known shape never', async () => {
+Deno.test('19 Dec (0272): the files the deleted messages left go in the same hourly run, first — a member\'s own attachment too, by the traces\' names only; a name of no known shape never', async () => {
   const { db, deps } = setup();
   const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg';
   const GONE = 'inbound/c7000000-0000-4000-8000-000000000a05.ogg'; const MINE = '00000000-0000-4000-8000-000000000001/ab12cd34-file.pdf';

@@ -906,3 +906,26 @@ test('7 Dec: a live reload is one redraw and the chat keeps its place (no jump t
   await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
 });
 
+
+test('19 Dec: the campaign picker filters with the customers page «فلتر», chips and a tidy row each', async ({ page }) => {
+  await signIn(page, ADMIN, '#cs-campaigns');
+  await page.getByRole('button', { name: 'حملة جديدة' }).first().click();
+  await pg(page).getByText('فلاتر من العملاء', { exact: true }).first().click();
+  await page.locator('[data-pick-open]').click();
+  const m = page.locator('.modal').last();
+  await expect(m.locator('[data-camp-picker]')).toBeVisible();
+  const all = Number(await m.locator('[data-cpk-count]').getAttribute('data-cpk-count'));
+  await m.locator('[data-fm-btn="cust-camp"]').click();
+  const menu = page.locator('[data-fm-menu="cust-camp"]');
+  await expect(menu.locator('[data-fm-tab] .fm-tl')).toHaveText(['القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد']);
+  await menu.locator('[data-fm-tab]').filter({ hasText: 'تقييم العميل' }).click();
+  await menu.locator('[data-fm^="moods:"]').filter({ hasText: 'متوسط' }).first().click();
+  await menu.locator('[data-fm-apply]').click();
+  await expect(m.locator('[data-af-chip]')).toHaveCount(1);
+  const n = Number(await m.locator('[data-cpk-count]').getAttribute('data-cpk-count'));
+  expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(all);
+  await m.locator('[data-cpk-row]').first().click();
+  await expect(m.locator('[data-cpk-picked]')).toHaveAttribute('data-cpk-picked', '1');
+  await m.locator('[data-cpk-ok]').click();
+  await expect(pg(page).locator('[data-picked-count]')).toContainText('1 عميل مختار');
+});

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
 // Safwat 19 Dec — «ضيف مسح الرسايل من الشات اني احدد رسالة و امسحها و لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة
-// من الجميع لو لسة في الوقت المسموح» (docs/superpowers/plans/2026-12-19-chat-delete.md — 0271): each message's ⋮ for the admin and
+// من الجميع لو لسة في الوقت المسموح» (docs/superpowers/plans/2026-12-19-chat-delete.md — 0272): each message's ⋮ for the admin and
 // cs.manage, «مسح من السيستم», «مسح لدى الجميع» on a QR number inside two days, the ticks and their bar, the marks, the chat popup,
 // and the phone and tablet sizes.
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
@@ -173,7 +173,7 @@ test('a number on Meta, Messenger: «مسح من السيستم» only — «م�
   await page.getByRole('dialog').getByRole('button', { name: 'مسح من السيستم' }).click();
   await expect(page.locator('.toast.show')).toContainText('الرسالة بتتبعت دلوقتي — جرّب بعد دقيقتين');
   await expect(row(log, K(78))).toHaveCount(1);
-  // before 0271 the page says so and nothing breaks
+  // before 0272 the page says so and nothing breaks
   mock.csDeleteMissing = true;
   const m4 = await menuOf(page, log, K(13)); await m4.getByRole('menuitem', { name: /مسح من السيستم/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'مسح من السيستم' }).click();

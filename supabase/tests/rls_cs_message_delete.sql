@@ -1,4 +1,4 @@
--- Tests for 0271 (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-chat-delete.md): deleting a chat message.
+-- Tests for 0272 (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-chat-delete.md): deleting a chat message.
 --   * cs_messages_delete is the admin's and cs.manage = F's, on a conversation he sees — never a comments thread, an event, a team
 --     thread that is not his to see; anything else is «missing»;
 --   * «system»: the message is gone for every member (a hidden trace keeps its platform id from being stored again; a row no
@@ -9,7 +9,7 @@
 --   * the files: only a message's own go to the trash (never a path a row merely names, never a file another message still shows);
 --     the clean-up takes the traces' files first, and a trace with nothing left to remember goes;
 --   * cs_messages_gone / cs_message_own_files / the clean-up are the server's only.
--- Depends on 0001 … 0271. One transaction, rolled back; NOTICE 'rls_cs_message_delete: ok' only if every case passed. Live-safe:
+-- Depends on 0001 … 0272. One transaction, rolled back; NOTICE 'rls_cs_message_delete: ok' only if every case passed. Live-safe:
 -- made-up members, numbers, conversations and messages (the storage part runs on a plain local Postgres only).
 
 begin;

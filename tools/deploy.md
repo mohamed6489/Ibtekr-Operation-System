@@ -3969,6 +3969,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - على محادثة حقيقية: محادثة السيستم حوّلها للفريق (`ar_runs` `hold` / `handed`) ← «إنهاء المحادثة» ← الرسالة اللي بعدها بيترد عليها.
 4. **الرجوع:** `drop trigger cs_conversations_ar_close on public.cs_conversations; drop function public.ar_states_on_close();` — العلامات اللي اتصفّرت مابترجعش (محادثات اتقفلت).
 
+#### 2.7.309 تاب «التتبع» منطقي لمدير العمليات (صفوت 19 ديسمبر — القرار 36 في `docs/superpowers/plans/2026-12-07-shipping-tracking.md`؛ مفيش migration)
+1. ادمج الـ PR في `main`.
+2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304). السحب بتاع بوسطة (كل 30 دقيقة) بيقرا `GET pickups/search` (قراية بس) وبيحط شحنة «Pickup requested» على «لسه مفيش بيك أب» أو «مستني المندوب»؛ لو بوسطة رفضت القراية مفيش حاجة بتتغيّر — سطر `woo_sync_log` `bosta_track` فيه `pickup: { result, reason?, rows, label, waiting, pickups }`.
+3. اتأكد بعد أول سحب (قراية بس): `select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;` و`detail->'pickup'` في آخر سطر `bosta_track`.
+4. الصفحة بتتنشر مع الدمج (الكروت · «مرتجع» · «محتاج مراجعة»)، والأسماء الجديدة في `ar-answer` / `ar-team` / `notif-catalog` بتوصل مع نشر `cs-auto` و`notify` و`ai-content` الجاي (أسامي بس).
+
 #### 2.7.310 «واتساب 1» (رقم العملاء) بيسأل «Meta ولا QR» زي أي رقم (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-wa1-qr.md`؛ مافيش migration)
 
 1. **الدمج بس** — الواجهة (الكتلتين 17 و20). مفيش migration ولا «Deploy functions» ولا تحديث للجسر: السيرفر والجسر بيشغّلوا أي رقم نوعه «qr».

@@ -3231,7 +3231,7 @@ select.ap-sel{min-height:32px}
 .trk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .trk-due{margin-inline-start:6px;border:1px solid currentColor;cursor:pointer;font:inherit;font-size:12px}
 button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
-@media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-stage-cell:not(:has(.trk-money,.trk-due)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}
+@media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-stage-cell:not(:has(.trk-money,.trk-due,.trk-review,.trk-cancelled)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}
 /* decision 20 (Safwat 12 Dec): «سجل الشحنة» — the shipment's stages, the newest on top */
 .trk-hist-modal{max-width:560px}
 .trk-hist-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
@@ -3291,3 +3291,6 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .bw-say { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .bw-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bw-act select { min-width: 0; flex: 1 1 200px; max-width: 320px; }
+
+/* shipping plan decision 36: «محتاج مراجعة» and why under the stage */
+.trk-root .trk-review-why{display:block;margin-top:4px;color:var(--color-text-secondary,#5c5c5c);max-width:320px;white-space:normal}

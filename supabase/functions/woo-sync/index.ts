@@ -165,6 +165,7 @@ import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js'
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
+import { pickupRun } from '../_shared/bosta-pickup.ts';
 import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { isLegacy } from '../_shared/legacy.js';
@@ -2743,13 +2744,16 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
   }
   // decisions 29 and 30 (Safwat 15 Dec): a cancelled order's shipment the courier has not taken is stopped on Bosta, and an order whose
   // shipment is with the courier becomes «قيد الشحن» — the pull only (never a member's narrow read), each its own try
-  let stopped: Json = { result: 'skipped' }, shipped: Json = { result: 'skipped' };
+  let stopped: Json = { result: 'skipped' }, shipped: Json = { result: 'skipped' }, pickup: Json = { result: 'skipped' };
   if (r.result === 'ok' && !only) {
+    // decision 36 (Safwat 19 Dec): «اتسجّلت — لسه مفيش بيك أب» vs «مستني المندوب» by Bosta's open pickup requests (read only)
+    try { pickup = await pickupRun(run.db, { page: (n) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/pickups/search?page=' + n + '&limit=50', undefined) }, { now: run.now() }) as Json; }
+    catch { pickup = { result: 'error' }; }
     try { stopped = await autoTerminate(run, fetchFn, key, readWorked(r)); } catch { stopped = { result: 'error' }; }
     try { shipped = await autoShip(run); } catch { shipped = { result: 'error' }; }
   }
-  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) } } });
-  return json(200, { action: 'bosta_track', ...r, money, stopped, shipped });
+  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) }, pickup: { result: pickup.result, ...(pickup.reason ? { reason: pickup.reason } : {}), ...((pickup.counts as Json) ?? {}) } } });
+  return json(200, { action: 'bosta_track', ...r, money, stopped, shipped, pickup });
 }
 
 // ---- decision 29: a Bosta shipment stopped (Bosta's own terminate — DELETE deliveries/business/{trackingNumber}/terminate) ----

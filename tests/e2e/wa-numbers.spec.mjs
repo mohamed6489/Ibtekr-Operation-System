@@ -149,6 +149,10 @@ test('0214: «خدمة العملاء» — a customers\' number added on Meta s
   await expect(sh).toContainText('واتساب الفرع');
   await expect(sh).toContainText('واتساب العملاء — رقم تاني');
   await expect(sh).toContainText('واتساب المبتكرين');
+  // a number turned to QR is no «ربط رسمي من Meta» in «القنوات» (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-wa1-qr.md decision 6)
+  await page.evaluate(async () => { await window.IBCS.waNumberKind('wa4', 'qr'); location.hash = 'cs-channels'; });
+  await expect(card).toContainText('رقم العملاء · بالـ QR من موبايل الرقم');
+  await expect(card).not.toContainText('ربط رسمي من Meta');
 });
 
 test('0216: «ربط» on any number asks Meta or QR — QR turns the number to the bridge (cs_wa_number_kind) and shows its QR; linked, the card says so', async ({ page }) => {
@@ -280,4 +284,69 @@ test('0219: «تحميل المحادثات القديمة» on a QR number — 
   mock.wa.states.wa2.history = { days: 30, state: 'loading', count: 5, chats: 1 };
   const r = await page.evaluate(async () => { const x = await window.IBCS.waHistory('wa2', 7); return x.ok ? 'ok' : x.message; });
   expect(r).toContain('فيه تحميل شغّال');
+});
+
+// Safwat 19 Dec («عايز اخلي العملاء يبقي بال QR» → «انقل واتساب 1 للـ QR»; docs/superpowers/plans/2026-12-19-wa1-qr.md): WhatsApp 1's
+// card asks Meta or QR at link time like every number. The journey he makes on live: linked on Meta → «إلغاء الربط» (Meta's — it
+// says the next link asks again) → «ربط» → the same-phone warning with the number's conversations → «بالـ QR» turns wa1 to the
+// bridge and shows its QR → linked: the card says so by QR, with no «إيقاف مؤقت» (the pause holds Meta's key back) and no «تحميل
+// المحادثات القديمة» (Meta's messages would come twice), and its «إلغاء الربط» ends the bridge's session — never Meta's unlink
+test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup warns about the same phone with the conversations\' count, QR turns wa1 to the bridge and shows its QR; linked by QR the card says it and «إلغاء الربط» ends the bridge\'s session', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } }); // «ربط واتساب بالـ QR» on
+  Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'meta', status: 'connected', number: '+20 10 40353675', meta: { waba_id: '1', phone_id: '7' } });
+  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>';
+  let polls = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: (W) => {
+    const row = mock.cs.channels.find((c) => c.id === 'wa1'); if (row.kind !== 'qr') return; // the bridge runs a number once it is turned to QR
+    polls += 1;
+    if (polls === 2) W.states.wa1 = { status: 'qr', qr_svg: svg };
+    if (polls >= 4 && !W.logout) { W.states.wa1 = { status: 'connected', phone: '01040353675' }; row.status = 'connected'; row.number = '01040353675'; }
+  } };
+  await signIn(page);
+  await social(page);
+  const S = page.locator('#pg-settings'); const card = S.locator('[data-integ="wa"]');
+  const had = await page.evaluate(() => window.IBCS.data.convs.filter((v) => v.channel === 'wa1').length);
+  expect(had).toBeGreaterThan(0);
+  // on Meta: connected with its number, the tag says Meta, and «إيقاف مؤقت» is its own
+  await expect(card).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(card).toContainText('ربط: Meta (رسمي)');
+  await expect(card.locator('[data-integ-pause="wa"]')).toBeVisible();
+  // «إلغاء الربط» is Meta's, and says the next link asks again
+  await card.locator('[data-integ-unlink="wa"]').click();
+  const u = page.locator('.modal').last();
+  await expect(u).toContainText('والربط الجاي بيسألك تاني: Meta ولا QR');
+  await u.getByRole('button', { name: 'إلغاء الربط' }).click();
+  await expect(card).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR');
+  expect(mock.waCloud.calls).toContain('disconnect');
+  // «ربط»: the choice — Meta first (the kind it has) — and the number's conversations with the same-phone warning
+  await card.locator('[data-integ-connect="wa"]').click();
+  const f = page.locator('.modal').last();
+  await expect(f).toContainText('هتربطه إزاي؟');
+  await expect(f.getByRole('radio', { name: /^على Meta/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('على الرقم ده ' + had + ' محادثة في السيستم');
+  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('بتتمسح نهائي');
+  await f.getByText('بالـ QR', { exact: true }).click();
+  await expect(f.getByRole('radio', { name: /^بالـ QR/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(f.locator('[data-wa-same="wa1"]')).toBeVisible(); // the warning stays with the pick
+  await f.getByRole('button', { name: 'كمّل' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_kind').map((w) => [w.id, w.kind])).toEqual([['wa1', 'qr']]);
+  const qr = page.locator('[data-wa-qr="wa1"]');
+  await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
+  // linked by QR: the card says so, the tag is QR, no pause, no old-conversations button — and the conversations are all there
+  await S.locator('[data-integ-refresh]').click();
+  await expect(card).toContainText('واتساب 1 متصل · 01040353675 · بالـ QR');
+  await expect(card).toContainText('ربط: QR');
+  await expect(card.locator('[data-integ-pause="wa"]')).toHaveCount(0);
+  await expect(card.locator('[data-wa-history]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.IBCS.data.convs.filter((v) => v.channel === 'wa1').length)).toBe(had);
+  // «إلغاء الربط» now ends the bridge's session (wa_logout) — Meta's unlink is not asked again (the server would answer not_meta)
+  const before = mock.waCloud.calls.filter((x) => x === 'disconnect').length;
+  await card.locator('[data-integ-unlink="wa"]').click();
+  const q = page.locator('.modal').last();
+  await expect(q).toContainText('زي «تسجيل الخروج» من الأجهزة المرتبطة');
+  await q.getByRole('button', { name: 'فصل', exact: true }).click();
+  await expect.poll(() => mock.wa.logout).toBe('wa1');
+  expect(mock.waCloud.calls.filter((x) => x === 'disconnect').length).toBe(before);
 });

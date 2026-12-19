@@ -3968,3 +3968,17 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - `select count(*) from ar_states s join cs_conversations c on c.id = s.conversation_id where c.status = 'اتحلت' and (s.flags -> 'handed' = 'true'::jsonb or s.flags -> 'menu' = 'true'::jsonb);` = 0.
    - على محادثة حقيقية: محادثة السيستم حوّلها للفريق (`ar_runs` `hold` / `handed`) ← «إنهاء المحادثة» ← الرسالة اللي بعدها بيترد عليها.
 4. **الرجوع:** `drop trigger cs_conversations_ar_close on public.cs_conversations; drop function public.ar_states_on_close();` — العلامات اللي اتصفّرت مابترجعش (محادثات اتقفلت).
+
+#### 2.7.310 «واتساب 1» (رقم العملاء) بيسأل «Meta ولا QR» زي أي رقم (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-wa1-qr.md`؛ مافيش migration)
+
+1. **الدمج بس** — الواجهة (الكتلتين 17 و20). مفيش migration ولا «Deploy functions» ولا تحديث للجسر: السيرفر والجسر بيشغّلوا أي رقم نوعه «qr».
+2. **نقل واتساب 1 للـ QR بإيد صفوت** (الجلسة مابتفكش ولا بتربط رقم) — في وقت هادي:
+   - «الإعدادات › الربط بالمنصات › واتساب» ← كارت واتساب 1 ← «إلغاء الربط». من هنا لحد ما الـ QR يتمسح الرسايل بتوصل الموبايل بس.
+   - «ربط» ← «بالـ QR» ← «كمّل» ← امسح الـ QR **من موبايل رقم العملاء نفسه**. موبايل رقم تاني = محادثات واتساب 1 بتتمسح نهائي (`0227`).
+   - مفتاح «ربط واتساب بالـ QR» في «خدمة العملاء › القنوات › مفاتيح الإرسال» لازم يكون شغّال (على الحي شغّال).
+3. **اتأكد (قراية بس):**
+   - `select id, kind, status from cs_channels where id = 'wa1';` = `qr` / `connected`.
+   - `select count(*) from cs_conversations where channel = 'wa1';` = نفس العدد اللي قبل النقل.
+   - `select count(*) from activity_log where action = 'cs.channel.number' and entity_id = 'wa1' and new_value::text like '%cleared%' and at > now() - interval '1 hour';` = 0 (مفيش محادثات اتمسحت).
+   - رسالة من رقم عميل قديم بتدخل محادثته القديمة (مش محادثة جديدة).
+4. **الرجوع لـ Meta:** «إلغاء الربط» (فصل جلسة الجسر) ← «ربط» ← «على Meta» بتوكن الـ System User (§2.7.18). المحادثات بتفضل؛ Meta مابتبعتش المحادثات القديمة تاني.

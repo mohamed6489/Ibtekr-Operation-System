@@ -328,8 +328,8 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
   const f = page.locator('.modal').last();
   await expect(f).toContainText('هتربطه إزاي؟');
   await expect(f.getByRole('radio', { name: /^على Meta/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('على الرقم ده ' + had + ' محادثة في السيستم');
-  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('بتتمسح نهائي');
+  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('على الرقم ده ' + had + ' محادثة في صندوق الرسايل');
+  await expect(f.locator('[data-wa-same="wa1"]')).toContainText('محادثات الرقم كلها بتتمسح نهائي');
   await f.getByText('بالـ QR', { exact: true }).click();
   await expect(f.getByRole('radio', { name: /^بالـ QR/ })).toHaveAttribute('aria-checked', 'true');
   await expect(f.locator('[data-wa-same="wa1"]')).toBeVisible(); // the warning stays with the pick

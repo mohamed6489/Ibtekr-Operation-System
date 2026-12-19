@@ -2280,8 +2280,9 @@
   function waLink(p) {
     const ch = p.waCh;
     // 2026-12-19-wa1-qr.md decision 3: a number that has conversations says so — by 0227 another phone linked in its place deletes them
+    // (the count is the inbox's: the open ones and the last 90 days — every thread of the number goes, the older ones too)
     const had = () => { const A = csA(); return A && A.data && Array.isArray(A.data.convs) ? A.data.convs.filter((v) => v && v.channel === ch).length : 0; };
-    const same = () => { const n = had(); return n ? h('div', { 'data-wa-same': ch }, U.InlineNote({ kind: 'warning', children: 'على الرقم ده ' + n + ' محادثة في السيستم — اربط نفس الرقم (بالـ QR: امسحه من موبايل الرقم نفسه). لو اتربط رقم تاني مكانه، المحادثات دي بتتمسح نهائي.' })) : null; };
+    const same = () => { const n = had(); return n ? h('div', { 'data-wa-same': ch }, U.InlineNote({ kind: 'warning', children: 'على الرقم ده ' + n + ' محادثة في صندوق الرسايل — اربط نفس الرقم (بالـ QR: امسحه من موبايل الرقم نفسه). لو اتربط رقم تاني مكانه، محادثات الرقم كلها بتتمسح نهائي.' })) : null; };
     K.form({ title: 'ربط ' + p.name, values: { how: p.waKind === 'qr' ? 'qr' : 'meta' },
       note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
       fields: (f, e, set) => [same(), K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v, true), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],

@@ -4325,6 +4325,30 @@ Deno.test('bosta_track (decisions 29 / 30): a cancelled order\'s untaken shipmen
   assertEquals([r.body.shipped.counts.shipped, r.body.shipped.counts.held], [1, 1]);
 });
 
+Deno.test('bosta_track (Safwat 19 Dec): a shipment asked to stop once is never asked again — stopped or refused — while Bosta still reads «Pickup requested»; unreachable is asked again', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [971, 972, 973].map((n) => ({ order_id: n, company: 'bosta', delivery_id: 'dT' + n, tracking: '8' + n, stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null }));
+  const states = { data: rows.map((r) => ({ _id: r.delivery_id, trackingNumber: Number(r.tracking), state: { value: 'Pickup requested' } })) };
+  const long = new Date(Date.parse(NOW) - 3600000).toISOString();
+  const orders = rows.map((r) => ({ id: r.order_id, number: String(r.order_id), customer_name: 'عميل', status: 'ملغي', placed_at: '2026-12-01T10:00:00Z', deleted_at: null, archived_at: null }));
+  const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: states },
+    'DELETE /api/v2/deliveries/business/8971/terminate': { status: 200, body: { success: true } },
+    'DELETE /api/v2/deliveries/business/8972/terminate': { status: 400, body: { success: false } },
+    'DELETE /api/v2/deliveries/business/8973/terminate': { error: new TypeError('unreachable') } };
+  const { db, woo, deps } = setup({ seed: { orders, order_tracking: rows, order_tracking_events: [],
+    order_events: rows.map((r) => ({ order_id: r.order_id, kind: 'status', new_value: 'ملغي', at: long })), inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const del = () => woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path.split('/')[5]);
+  await call(deps, { action: 'bosta_track' });
+  assertEquals(del(), ['8971', '8972', '8973']);
+  assertEquals(db.rows('order_tracking').find((x: any) => x.order_id === 971).stage, 'waiting', 'the row stays Bosta\'s word — never closed from here');
+  routes['DELETE /api/v2/deliveries/business/8973/terminate'] = { status: 200, body: { success: true } };
+  await call(deps, { action: 'bosta_track' });
+  assertEquals(del(), ['8971', '8972', '8973', '8973'], 'stopped / refused once = never again; unreachable = asked again');
+  await call(deps, { action: 'bosta_track' });
+  assertEquals(del().length, 4);
+});
+
 Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook URL with the token of 0236 — never the sync secret; none before 0236', async () => {
   const KEY = 'bk_' + 'x'.repeat(30); const TOKEN = 'c'.repeat(64);
   const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };

@@ -2806,6 +2806,8 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
 
 // the pull's part of decision 29: a cancelled order (base «ملغي») whose Bosta shipment is still terminable, cancelled at least
 // CANCEL_GRACE_MS ago (its last «ملغي» in order_events) — 10 a run
+const BOSTA_TRIED = 'bosta_terminate_tried';
+const TRIED_KEEP_MS = 60 * 24 * 3600 * 1000;
 async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string) {
   const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);
   if (error) throw new Error(`order_tracking: ${error.message}`);
@@ -2819,9 +2821,17 @@ async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string) {
   const at: Record<string, string> = {};
   const { data: ev } = await run.db.from('order_events').select('order_id, at, new_value').in('order_id', cancelled).eq('kind', 'status').order('at', { ascending: false }).limit(500);
   for (const e of (ev ?? []) as Json[]) { const k = String(e.order_id); if (!at[k] && e.new_value === 'ملغي') at[k] = String(e.at); }
-  const go = (terminatePlan(rows, os ?? [], at, run.now()) as Json[]).slice(0, 10);
+  // Safwat 19 Dec: a shipment the pull asked Bosta to stop once (stopped or refused) is never asked again — Bosta's read can keep saying
+  // «Pickup requested» after its own terminate, and the row stays Bosta's word (never closed from here); a person can still stop it from
+  // the tracking tab. Bosta unreachable = asked again next run. The marks: tracking numbers and a time, 60 days.
+  const tried = await getState(run.db, BOSTA_TRIED); const marks: Record<string, string> = isObj(tried.t) ? { ...(tried.t as Record<string, string>) } : {};
+  const go = (terminatePlan(rows, os ?? [], at, run.now()) as Json[]).filter((r) => !marks[String(r.tracking)]).slice(0, 10);
   if (!go.length) return { result: 'ok', counts: { stopped: 0 } };
   const x = await stopMany(run, fetchFn, key, go);
+  const cut = Date.parse(run.now()) - TRIED_KEEP_MS;
+  for (const k of Object.keys(marks)) if (!(Date.parse(marks[k]) >= cut)) delete marks[k];
+  for (const r of x.results) if (r.result === 'stopped' || r.result === 'refused') { const g = go.find((y) => Number(y.order_id) === Number(r.id)); if (g) marks[String(g.tracking)] = run.now(); }
+  await setState(run.db, BOSTA_TRIED, { t: marks }, run.now());
   await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_terminate', result: x.badKey ? 'error' : 'ok', detail: { ...x.counts, ids: go.map((r) => Number(r.order_id)), by: 'auto', ...(x.badKey ? { reason: 'bad_key' } : {}) } });
   return { result: x.badKey ? 'error' : 'ok', counts: x.counts };
 }

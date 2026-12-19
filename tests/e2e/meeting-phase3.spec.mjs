@@ -81,7 +81,7 @@ test('[#25 #24] the overview: four tables on the page\'s period — the top sale
   await expect(page.locator('#vendors [data-ov-period] .date-field')).toBeVisible();
   await expect(page.locator('#vendors [data-ov-table="contracts"] tbody tr')).toHaveCount(1);
   await expect(page.locator('#vendors [data-ov-table="contracts"]')).toContainText('Antikiano');
-  await expect(page.locator('#vendors .kpi[aria-label="إجمالي مستحقات المبتكرين — الآن"]')).toContainText('من الأوردرات المكتملة من تاريخ انضمام كل مبتكر');
+  await expect(page.locator('#vendors .kpi[aria-label="إجمالي مستحقات المبتكرين — منذ البداية"]')).toContainText('من كل الأوردرات المكتملة من أول السيستم'); // decision 7 (19 Dec)
   await expect(page.locator('#vendors')).not.toContainText('1 أكتوبر');
   // a maker's name in a table opens his file
   await page.locator('#vendors [data-ov-table="contracts"] [data-ov-maker="Antikiano"]').click();

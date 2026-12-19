@@ -88,3 +88,31 @@ test('the filter: a pick of a repeating column keeps its rows; the total adds up
   await tools.locator('[data-dt-clear]').click(); await expect.poll(() => firstCol(sheet)).toEqual(['Art Craft', 'Bian eg', 'sala', 'Glody']);
   await expect.poll(total).toEqual(['الإجمالي', '', '', '10', '40%', '4,500.50']); await expect(tools.locator('[data-dt-filter]')).toContainText('فلتر');
 });
+
+// Safwat 19 Dec (confirmed-word decision 7): the makers with «مؤكد جديد» products as a short report, the dues «منذ البداية», and the same
+// products in the maker's chat panel — «ابعت في الشات» puts their list in the reply box (nothing is sent by itself)
+test('Safwat 19 Dec — «مؤكد جديد» makers card, dues from the start, and the maker chat panel sends the list to the reply box', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, 'makers'); await expect(item(page, 'عندهم منتجات «مؤكد جديد» — الآن')).toBeVisible();
+  await expect(item(page, 'إجمالي مستحقات المبتكرين — منذ البداية')).toBeVisible();
+  await item(page, 'عندهم منتجات «مؤكد جديد» — الآن').locator('.kpi-details').click();
+  const sheet = page.locator('.scrim.sr-side > .modal[data-details]'); await expect(sheet).toBeVisible();
+  expect(await heads(sheet)).toEqual(['المبتكر', 'منتجات «مؤكد جديد»', 'في أوردرات', 'القيمة', 'أقدمها']);
+  await sheet.locator('[data-nw-open]').first().click();
+  const pop = page.locator('.modal[data-mlines="new"]'); await expect(pop).toBeVisible();
+  await expect(pop.locator('tbody tr')).not.toHaveCount(0); await expect(pop.locator('[data-mlines-send]')).toHaveCount(0); // no chat here
+  await pop.locator('.btn-text', { hasText: 'إغلاق' }).click(); await page.keyboard.press('Escape');
+  // the maker's chat: his panel shows the products and sends their list to the reply box
+  const vid = await page.evaluate(() => (window.IBVendors.store.all().find((v) => window.IBMakerLines.of(v.id, 'new').length) || {}).id);
+  expect(vid).toBeTruthy();
+  const name = await page.evaluate((id) => window.IBVendors.store.get(id).name, vid);
+  mock.cs.conversations.push({ id: 'c0000000-0000-4000-8000-0000000002f9', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', customer_id: null, vendor_id: vid, handle: null, external_id: null, status: 'مستنية ردنا', assignee: null, outcome: null, tags: [], last_in_at: new Date().toISOString(), last_out_at: null, waiting_since: new Date().toISOString(), unread: 1, snoozed_until: null, closed_at: null, closed_by: null, created_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await page.evaluate(async () => { await window.IBCS.load(); location.hash = 'cs-inbox'; });
+  const P = page.locator('#pg-cs');
+  await P.locator('.seg-b', { hasText: 'المبتكرين' }).click();
+  await P.locator('.cs-list .cv').filter({ hasText: name }).first().click();
+  const row = P.locator('[data-new-conf]'); await expect(row).toBeVisible();
+  await row.click(); const pop2 = page.locator('.modal[data-mlines="new"]'); await expect(pop2.locator('[data-mlines-send]')).toBeVisible();
+  await pop2.locator('[data-mlines-send]').click(); await expect(pop2).toHaveCount(0);
+  await expect(P.locator('textarea').first()).toHaveValue(/مؤكد جديد/);
+});

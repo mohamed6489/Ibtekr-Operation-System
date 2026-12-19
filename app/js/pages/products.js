@@ -705,7 +705,10 @@
     if (ups.length === 1 && l.length === 1) { const { id, ...f } = ups[0]; return PR().save(id, { fields: f }).then((r) => Object.assign({ failedIds: [] }, r)); }
     return PR().batch(ups, onProgress);
   };
-  function toDraft(l) { K.confirm({ title: 'تحويل ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' لمسودة؟', text: names(l) + ' هيختفوا من الموقع لحد ما تنشرهم تاني. الأوردرات القديمة مش هتتأثر.', okLabel: 'حوّل لمسودة', onOk: () => write((pg) => batch(l, { status: 'draft' }, pg), 'اتحولوا لمسودة على الموقع', null, l.length) }); }
+  // Safwat 19 Dec (confirmed-word decision 10): products of one maker to draft / back on the shop → ask to set his follow-up label
+  const oneMakerOf = (l) => { const ids = [...new Set(l.map((p) => p.vendorId).filter(Boolean).map(String))]; return ids.length === 1 && l.every((p) => p.vendorId) ? ids[0] : null; };
+  const followUp = (l, kind) => { const vid = oneMakerOf(l); if (vid && window.IBMakerLabels && window.IBMakerLabels.askAfter) setTimeout(() => window.IBMakerLabels.askAfter(vid, kind), 0); };
+  function toDraft(l) { K.confirm({ title: 'تحويل ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' لمسودة؟', text: names(l) + ' هيختفوا من الموقع لحد ما تنشرهم تاني. الأوردرات القديمة مش هتتأثر.', okLabel: 'حوّل لمسودة', onOk: async () => { if (await write((pg) => batch(l, { status: 'draft' }, pg), 'اتحولوا لمسودة على الموقع', null, l.length)) followUp(l, 'paused'); } }); }
   // comments decision 59 (the owner 15 Nov — «اضافة حالة pending review … في التعديل الجماعي — سميها تحويل لفي انتظار المراجعة»): the
   // products that are not there already go to WooCommerce's «pending» (off the shop until someone publishes them)
   function toPending(l) {
@@ -714,7 +717,7 @@
     K.confirm({ title: 'تحويل ' + (go.length === 1 ? 'المنتج' : go.length + ' منتجات') + ' لـ «في انتظار المراجعة»؟', text: names(go) + (go.some((p) => p.wooStatus === 'publish') ? ' — المنشور منهم هيختفي من الموقع لحد ما يتراجع ويتنشر تاني.' : ' — هيفضلوا مش ظاهرين على الموقع لحد ما يتراجعوا ويتنشروا.'),
       okLabel: 'حوّل لفي انتظار المراجعة', onOk: () => write((pg) => batch(go, { status: 'pending' }, pg), 'اتحوّلوا لـ «في انتظار المراجعة»', null, go.length) });
   }
-  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: () => write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length) }); }
+  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
   function toTrash(l) {
     K.confirm({ title: 'مسح ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + '؟', text: 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجعهم خلال ' + PD.TRASH_DAYS + ' يوم.', body: h('p', { class: 't-small help', style: 'margin:0' }, names(l)), okLabel: 'انقل للمهملات', okType: 'danger',
       onOk: () => write((pg) => PR().trashIds(l.map((p) => p.id), pg), 'اتنقلوا للمهملات', null, l.length) });

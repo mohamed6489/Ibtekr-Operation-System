@@ -748,6 +748,8 @@ test('5.5: the drawer\'s «المنتجات» tab lists his products from the mi
   await modal(page).getByRole('button', { name: 'انشر' }).click();
   await expect.poll(() => (mock.productWrites || []).filter((w) => w.action === 'product_save').map((w) => [w.id, w.fields.status])).toEqual([[9003, 'publish']]);
   await expect(drawer(page).locator('[data-vprod="9003"]')).not.toContainText('مسودة'); // the mirror row came back published
+  const ask = page.locator('.modal', { hasText: 'حالة المتابعة' }); await expect(ask).toBeVisible(); // decision 10
+  await ask.getByRole('button', { name: 'لأ، سيبها' }).click(); await expect(ask).toHaveCount(0);
   await drawer(page).locator('[data-vgo="products"]').click();
   await expect(page.locator('#pg-products')).toBeVisible();
   expect(await page.evaluate(() => window.IBPages.all().products.api.st.f.vendor)).toEqual(['Antikiano']); // B3: the filters hold several picks

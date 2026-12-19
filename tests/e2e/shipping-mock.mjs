@@ -1,7 +1,7 @@
 import { cairoDay } from './cairo.mjs';
 // The e2e mock for the shipping companies (0237 — the shipping plan task 2): the table shipping_companies (read by members who see
 // orders or accounts) and the admin's RPCs shipping_company_save / _delete / _order, with the same rules as the migration.
-const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن'];
+const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
 const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/; const URL_RE = /^https:\/\/[^\s<>"']+$/;
 const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
 
@@ -156,7 +156,7 @@ export function shippingRoute(c) {
     if (!(isAdmin(u) || hasPerm(u, 'accounts.add') === 'F')) return no(403, '42501', 'not allowed');
     if (rec) return no(409, '23505', 'invalid: recorded');
     if (!(Number(b.p_amount) > 0)) return no(400, '22023', 'invalid: amount');
-    if (!['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن'].includes(b.p_account)) return no(400, '22023', 'invalid: account');
+    if (!['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'].includes(b.p_account)) return no(400, '22023', 'invalid: account');
     S.cash.push({ week: b.p_week, amount: Number(b.p_amount), account: b.p_account, at: new Date().toISOString() });
     return json(200, { week: b.p_week, move: 7000 + S.cash.length });
   }

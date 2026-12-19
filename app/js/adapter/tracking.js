@@ -252,7 +252,7 @@
     return r;
   }
   // task 6 (decision 13 — 0240): Bosta's Wednesday transfer — the week's numbers and «حولت» (one transfer from «حساب بوسطة», once a week)
-  const CASH_ACCOUNTS = ['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن'];
+  const CASH_ACCOUNTS = ['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
   // 0267 (Safwat 15 Dec — ship-money-pickup decisions 1–6): a transfer is for the day its reminder starts — any day (daily) or a Wednesday (weekly)
   const weekOk = (w) => /^\d{4}-\d{2}-\d{2}$/.test(String(w || '')) && !Number.isNaN(Date.parse(String(w) + 'T00:00:00Z'));
   async function cashoutInfo(week) { if (!weekOk(week)) return { ok: false, reason: 'invalid', field: 'week' }; const r = await call('bosta_cashout_info', { p_week: String(week) }); return r.ok ? Object.assign({ ok: true }, r.data || {}) : r; }

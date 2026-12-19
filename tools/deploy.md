@@ -3991,6 +3991,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - **القياس بعد يومين شغل:** `select sum(s.calls) from extensions.pg_stat_statements s join pg_roles r on r.oid = s.userid where r.rolname = 'authenticated' and s.query like '%hr_team%';` — خد الرقم قبل الدمج وبعده بيومين: الزيادة في اليوم عشرات (كانت ≈ 320)، وسجّل الرقمين في الخطة.
 4. **الرجوع:** الواجهة — revert للدمج (التحميل كل دقيقة بيرجع). التريجرات تتساب (ضررها قراية زيادة بس)؛ ولو لازم: `drop trigger <الجدول>_notify on public.<الجدول>;` للجداول اللي اتضافت، و`profiles_hr_notify` / `roles_hr_notify` / `settings_hr_notify` / `settings_hr_gone_notify`.
 
+#### 2.7.312 «حساب انستاباي» اتشال — هو هو حساب البنك (صفوت 19 ديسمبر — القرار 4 في `docs/superpowers/plans/2026-12-15-instapay.md`؛ `0265`)
+1. طبّق `0265_instapay_gone.sql` على الحي **قبل الدمج** (الصفحة من غير الحساب وحركاته لسه عليه = رصيده يختفي من «الحساب الفعلي»): بينقل كل حركة على «حساب انستاباي» لـ «حساب البنك» ويشيله من كل قيد ودالة. اتأكد: `select count(*) from acc_account_moves where account = 'حساب انستاباي'` = 0، ومفيش قيد ولا دالة فيها اسمه (`rls_instapay_gone` على الحي).
+2. الدمج، وبعده «Deploy functions» من `main` لـ `woo-sync` (حساب موافقة طلب السحب) ثم `ai-content` (المساعد) ثم `cs-auto` و`cs-wa` و`cs-whatsapp` و`cs-channel` (استفسار «الحساب الفعلي» في الرد الآلي — «انستاباي» بيرد برصيد البنك).
+
 #### 2.7.313 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0267`)
 
 1. ادمج الـ PR في `main`.

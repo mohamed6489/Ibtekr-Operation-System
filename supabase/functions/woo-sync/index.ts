@@ -1892,7 +1892,7 @@ async function withdrawApprove(run: Run, args: Json, by: string | null = null) {
 
 // one account move per approved request (withdraw_id, unique while live): the cash after the settlement (the whole request when
 // nothing settled), from one of the five accounts, the maker as its beneficiary — never when no account was named or nothing is paid
-const MONEY_ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن'];
+const MONEY_ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
 async function withdrawTransfer(run: Run, row: Json, account: unknown, settlement: { cash: number } | null, by: string | null) {
   if (typeof account !== 'string' || !MONEY_ACCOUNTS.includes(account)) return null;
   const cash = Math.round((settlement ? settlement.cash : Number(row.amount) || 0) * 100) / 100;

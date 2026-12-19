@@ -63,7 +63,7 @@ export const TOTP_SECRET = 'MOCKTOTPSECRETAAAAAAAAAA'; // the base32 key a mocke
 // GoTrue answers the QR as raw SVG markup (supabase-js prefixes `data:image/svg+xml;utf-8,`); the '#' must survive as an <img>
 export const QR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM2 2h2v2H2z" fill="#000"/></svg>';
 const ANON_KEY = 'mock-anon-key';
-const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']; // 0143 — the five real accounts
+const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']; // 0143 — the five real accounts
 
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const T0 = '2026-10-22T00:00:00Z';
@@ -2209,7 +2209,7 @@ export async function installSupabaseMock(page, opts = {}) {
       if (!key.startsWith(u.id + '/') || !(isAdmin(u) || hasPerm(u, 'cs.reply') === 'F')) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
       let type = hd['content-type'] || ''; let bytes = req.postDataBuffer() || Buffer.alloc(0);
       if (/^multipart\/form-data/.test(type)) { const raw = bytes.toString('latin1'); const m = /Content-Type:\s*([^\r\n]+)\r\n\r\n/i.exec(raw); type = m ? m[1].trim() : ''; if (m) { const start = m.index + m[0].length; const end = raw.indexOf('\r\n--', start); bytes = bytes.subarray(start, end < 0 ? undefined : end); } }
-      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
       if (bytes.length > 10485760) return json(413, { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' });
       if (mock.csMedia.has(key)) return json(409, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
       mock.csMedia.set(key, { type, size: bytes.length, by: u.id });

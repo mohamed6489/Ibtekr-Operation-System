@@ -19,7 +19,7 @@
   const VENDOR_TYPES = Object.freeze(['مواصلات', 'عربون', 'أخرى']);
   const COLLECT = 'تحصيل المبتكر'; // 0268: written by the server with the shipment only — not a type a member picks
   const CORRECTION = 'أخرى'; // 0078: a «إيداع» is a correction: this kind, its title in typeName
-  const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']); // «أوبريشن» — the owner 19 Nov (0141)
+  const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']); // «أوبريشن» — the owner 19 Nov (0141)
   const OTHER = 'آخر';
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const MAX_AMOUNT = 1e9;

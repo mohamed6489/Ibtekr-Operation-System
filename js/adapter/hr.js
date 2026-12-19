@@ -1020,7 +1020,7 @@
   // The usage plan, step 4, decision 17 (Safwat 19 Dec: «صلّح الموارد البشرية»). Everything here used to be read again every minute by
   // every open tab — 27 requests a minute, 38% of all the pages' requests 6–19 Dec — for rows that change a few times a day; and that
   // reload was what carried a change of thirteen HR tables to the other members. Now every table the page reads says «changed» on the
-  // private topic «hr» (0046; 0265: the rest of the hr_ tables, profiles, roles and the settings row «hr»), and everything is read
+  // private topic «hr» (0046; 0266: the rest of the hr_ tables, profiles, roles and the settings row «hr»), and everything is read
   // again only for a reason:
   //  - «changed» came — a burst is one read, and a signal that comes while a read runs is read after it;
   //  - the line came back after a cut (a signal may have been missed);

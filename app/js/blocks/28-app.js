@@ -5130,6 +5130,9 @@
 
   // ----- vendor drawer (Figma: Drawer / Vendor, Tab=Info | Orders) -----
   let vdrawer = null; let vtab = 'info'; const shown = new Set(); let lastShare = null; window.__vLastShare = () => lastShare; let vpQ = '';
+  // Safwat 19 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 2): the maker's products by category (a chips strip, «الكل» first), a filter
+  // (status · price from / to · category) and a sort (newest / oldest · price high / low)
+  let vpCat = 'all'; let vpF = { status: '', min: '', max: '', cat: '' }; let vpSort = 'new'; let vpOpenF = false;
   let pwShown = null; // the temporary password revealed in the open drawer (decision 9 b) — forgotten when it closes
   // inPlace (owner 27 Oct): يفتح درج ملف المبتكر وانت مكانك — من غير ما ينقلك لصفحة المبتكرين
   function openVendor(id, opts) {
@@ -5597,7 +5600,7 @@
         h('div', { class: 'row1' }, h('div', { class: 'vdrawer-id' }, vstore.canPhoto && vstore.canPhoto() ? h('button', { type: 'button', class: 'vlogo-edit', title: 'تغيير الصورة', 'aria-label': 'تغيير صورة ' + v.name, 'data-v-photo-edit': '', onClick: () => makerPhoto(v) }, vendorLogo(v), h('span', { class: 'vlogo-cam' }, 'تغيير')) : vendorLogo(v), h('div', { class: 'names' }, h('div', { class: 'name-row' }, h('h2', { class: 't-h4' }, v.name), MLB() ? MLB().control(v, { onAccount: (stt) => act(() => vstore.update(id, { status: stt }, vstore.actor()), 'اتغيرت الحالة.'), done: () => draw() }) : U.VendorStatus(v.status), siteOffTag(v)), h('span', { class: 't-small' }, num((v.category || 'بدون فئة') + ' · نسبة إبتكر ' + (canRate && v.rate != null ? v.rate + '%' : '—') + ' · مبتكر من ' + D.formatDateLong(v.joinedAt) + (v.wooVendorId ? ' · متجر #' + v.wooVendorId : ' · بدون متجر على الموقع'))), MLB() ? MLB().noteLine(v) : null, missingTag())),
           // the owner 16 Nov (decision 4): the store comes with «إضافة المبتكر»; here only after a failed try
           h('div', { class: 'actions' }, !v.wooVendorId && v.storeError && vstore.canStore && vstore.canStore() ? Button({ type: 'brand', size: 'sm', icon: 'refresh', label: 'جرّب عمل المتجر تاني', attrs: { 'data-make-store': '' }, onClick: () => storePopup(v) }) : null, moreMenu(v), IconButton({ icon: 'close', label: 'إغلاق', onClick: () => vdrawer.close() }))),
-        U.Tabs({ items: [{ id: 'info', label: 'معلومات المبتكر' }, { id: 'products', label: 'المنتجات' }, { id: 'orders', label: 'الأوردرات' }, { id: 'accounts', label: 'الحسابات' }].concat(window.IBLostUI && window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('inventory.view') !== 'N' ? [{ id: 'lost', label: 'مفقودات' }] : []), active: vtab, onChange: (t) => { vtab = t; if (t === 'products') { vpQ = ''; const a = PAPI(); if (a) a.ensure(); } draw(); } }));
+        U.Tabs({ items: [{ id: 'info', label: 'معلومات المبتكر' }, { id: 'products', label: 'المنتجات' }, { id: 'orders', label: 'الأوردرات' }, { id: 'accounts', label: 'الحسابات' }].concat(window.IBLostUI && window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('inventory.view') !== 'N' ? [{ id: 'lost', label: 'مفقودات' }] : []), active: vtab, onChange: (t) => { vtab = t; if (t === 'products') { vpQ = ''; vpCat = 'all'; vpF = { status: '', min: '', max: '', cat: '' }; vpSort = 'new'; vpOpenF = false; const a = PAPI(); if (a) a.ensure(); } draw(); } }));
       let body;
         const copy = (val, label) => copyText(val, label);
         // decision 10: «عرض / تحميل» = a signed URL (60 s) from the private bucket, opened in a new tab
@@ -5645,7 +5648,15 @@
       } else if (vtab === 'products') {
         // phase 5.5 decision 3 (owner 31 Oct): his products from the mirror — search by name or SKU · copy the site link · a multi-select with the products page's actions
         const a = PAPI(); const KK = window.IBKit; const ALL = a && a.ready() ? a.makerItems([v.id]) : []; const m0 = (x) => num(D.formatMoney(x).replace(/\.00$/, ''));
-        const q = vpQ.trim().toLowerCase(); const L = q ? ALL.filter((p) => (p.nameEn + ' ' + (p.nameAr || '') + ' ' + p.sku).toLowerCase().includes(q)) : ALL;
+        const mainsOf = (p) => { const m = [...new Set((p.cats || []).filter((c) => !/^uncategori[sz]ed$/i.test(String(c).split(' › ').pop())).map((c) => String(c).split(' › ')[0]))]; return m.length ? m : ['من غير قسم']; };
+        const catN = new Map(); ALL.forEach((p) => mainsOf(p).forEach((c) => catN.set(c, (catN.get(c) || 0) + 1)));
+        const CATS = [...catN.keys()].sort((x, y) => catN.get(y) - catN.get(x) || x.localeCompare(y)); if (vpCat !== 'all' && !catN.has(vpCat)) vpCat = 'all';
+        const STATUSES = [...new Set(ALL.map((p) => p.status).filter(Boolean))];
+        const q = vpQ.trim().toLowerCase(); const mn = vpF.min === '' ? null : Number(vpF.min); const mx = vpF.max === '' ? null : Number(vpF.max);
+        const L = ALL.filter((p) => (!q || (p.nameEn + ' ' + (p.nameAr || '') + ' ' + p.sku).toLowerCase().includes(q)) && (vpCat === 'all' || mainsOf(p).includes(vpCat))
+          && (!vpF.status || p.status === vpF.status) && (!vpF.cat || mainsOf(p).includes(vpF.cat)) && (mn == null || (p.sale != null && p.sale >= mn)) && (mx == null || (p.sale != null && p.sale <= mx)))
+          .sort((x, y) => (vpSort === 'old' ? Number(x.id) - Number(y.id) : vpSort === 'hi' ? (y.sale || 0) - (x.sale || 0) : vpSort === 'lo' ? (x.sale == null ? Infinity : x.sale) - (y.sale == null ? Infinity : y.sale) : Number(y.id) - Number(x.id)));
+        const fN = ['status', 'cat'].filter((k) => vpF[k]).length + (vpF.min !== '' || vpF.max !== '' ? 1 : 0); const narrowed = q || vpCat !== 'all' || fN;
         const PB = KK.Bulk({ key: 'vprods:' + v.id, ids: L.map((p) => p.id), noun: 'منتج', render: draw, actions: !a ? [] : [
           { id: 'price', label: 'تعديل السعر', icon: 'edit', run: (ids, done) => { a.bulkPrice(ALL.filter((p) => ids.includes(String(p.id)))); done(); } },
           { id: 'link', label: 'نسخ الروابط', icon: 'link', run: (ids, done) => { a.copyLinks(ALL.filter((p) => ids.includes(String(p.id)))); done(); } },
@@ -5659,13 +5670,27 @@
           KK.RowMenu([{ label: 'تعديل المنتج', icon: 'edit', run: () => { vdrawer.close(); go('products'); a.openEdit(p.id); } }, p.permalink ? { label: 'نسخ رابط المنتج', icon: 'link', run: () => a.copyLinks([p]) } : null, p.status === 'منشور' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => a.toDraft([p]) } : { label: 'نشر على الموقع', icon: 'eye', run: () => a.publish([p]) }, { label: 'مسح', icon: 'trash', danger: true, run: () => a.toTrash([p]) }], 'إجراءات ' + (p.nameEn || p.nameAr)));
         const srch = h('input', { type: 'search', placeholder: 'ابحث بالاسم أو الـ SKU', 'aria-label': 'بحث في منتجات المبتكر', value: vpQ, 'data-vp-search': '' });
         srch.addEventListener('input', () => { vpQ = srch.value; const pos = srch.selectionStart; draw(); const n = document.querySelector('[data-vp-search]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* type=search */ } } });
+        const catChip = (key, label, n) => h('button', { type: 'button', class: 'vp-cat' + (vpCat === key ? ' on' : ''), role: 'tab', 'aria-selected': String(vpCat === key), 'data-vp-cat': key, onClick: () => { vpCat = key; draw(); } }, h('span', null, label), h('span', { class: 'vp-cat-n' }, num(String(n))));
+        const cats = ALL.length && CATS.length ? h('div', { class: 'vp-cats', role: 'tablist', 'aria-label': 'أقسام منتجات المبتكر', 'data-vp-cats': '' }, [catChip('all', 'الكل', ALL.length)].concat(CATS.map((c) => catChip(c, c, catN.get(c))))) : null;
+        const sel = (attrs, opts, val, on) => { const el = h('select', Object.assign({ class: 'input' }, attrs), opts.map(([v, t]) => h('option', { value: v, selected: v === val ? '' : null }, t))); el.addEventListener('change', () => on(el.value)); return el; };
+        const SORTS = [['new', 'الأحدث الأول'], ['old', 'الأقدم الأول'], ['hi', 'السعر: الأعلى الأول'], ['lo', 'السعر: الأقل الأول']];
+        const priceIn = (key, ph) => { const el = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', dir: 'ltr', placeholder: ph, value: vpF[key], 'aria-label': ph, 'data-vp-price': key }); el.addEventListener('change', () => { vpF = Object.assign({}, vpF, { [key]: el.value.trim() }); draw(); }); return el; };
+        const filterPanel = vpOpenF ? h('div', { class: 'vp-filter', 'data-vp-filter': '' },
+          h('label', { class: 'vp-f' }, h('span', null, 'الحالة'), sel({ 'data-vp-f': 'status', 'aria-label': 'الحالة' }, [['', 'كل الحالات']].concat(STATUSES.map((x) => [x, x])), vpF.status, (v) => { vpF = Object.assign({}, vpF, { status: v }); draw(); })),
+          h('div', { class: 'vp-f' }, h('span', null, 'سعر البيع (ج.م)'), h('div', { class: 'vp-range' }, priceIn('min', 'أكتر من'), h('span', { class: 'help' }, '—'), priceIn('max', 'أقل من'))),
+          h('label', { class: 'vp-f' }, h('span', null, 'القسم'), sel({ 'data-vp-f': 'cat', 'aria-label': 'القسم' }, [['', 'كل الأقسام']].concat(CATS.map((x) => [x, x + ' (' + catN.get(x) + ')'])), vpF.cat, (v) => { vpF = Object.assign({}, vpF, { cat: v }); draw(); })),
+          fN ? Button({ type: 'text', size: 'sm', label: 'مسح الفلتر', attrs: { 'data-vp-clear': '' }, onClick: () => { vpF = { status: '', min: '', max: '', cat: '' }; draw(); } }) : null) : null;
+        const fBtn = Button({ size: 'sm', icon: 'filter', label: 'فلتر' + (fN ? ' (' + fN + ')' : ''), attrs: { 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), class: fN ? 'is-on' : null }, onClick: () => { vpOpenF = !vpOpenF; draw(); } });
+        const sortSel = h('label', { class: 'vp-sort' }, Icon('sliders', 'sm'), sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'vtab-go' }, Button({ icon: 'external', label: 'الذهاب لصفحة المنتجات', attrs: { 'data-vgo': 'products' }, onClick: () => goMakerProducts(v) })),
-          section('منتجات المبتكر · ' + (q ? L.length + ' من ' + ALL.length : ALL.length), null,
+          section('منتجات المبتكر · ' + (narrowed ? L.length + ' من ' + ALL.length : ALL.length), null,
             !a ? U.InlineNote({ kind: 'warning', children: 'صفحة المنتجات مش متاحة.' }) : !a.ready() ? U.InlineNote({ children: 'بنحمّل المنتجات من المرآة…' }) : null,
-            ALL.length ? h('div', { class: 'vp-tools' }, h('label', { class: 'search-field' }, Icon('search', 'sm'), srch), L.length ? h('span', { class: 'vp-all' }, PB.head(), h('span', { class: 't-small' }, 'حدد الكل')) : null) : null,
+            cats,
+            ALL.length ? h('div', { class: 'vp-tools' }, h('label', { class: 'search-field' }, Icon('search', 'sm'), srch), fBtn, sortSel, L.length ? h('span', { class: 'vp-all' }, PB.head(), h('span', { class: 't-small' }, 'حدد الكل')) : null) : null,
+            filterPanel,
             PB.bar(),
-            L.length ? h('div', { class: 'vprod-list', 'data-vprods': '' }, L.map(row)) : ALL.length ? U.EmptyState('مفيش منتج بالاسم أو الـ SKU ده', 'جرّب جزء من الاسم أو الـ SKU.') : a && a.ready() ? U.EmptyState('مفيش منتجات للمبتكر ده', 'المنتجات بتتضاف من استوديو المنتجات، أو بتتنقل له من صفحة المنتجات.') : null));
+            L.length ? h('div', { class: 'vprod-list', 'data-vprods': '' }, L.map(row)) : ALL.length ? U.EmptyState('مفيش منتجات بالبحث أو الفلتر ده', 'غيّر القسم أو الفلتر أو جرّب جزء من الاسم أو الـ SKU.') : a && a.ready() ? U.EmptyState('مفيش منتجات للمبتكر ده', 'المنتجات بتتضاف من استوديو المنتجات، أو بتتنقل له من صفحة المنتجات.') : null));
       } else if (vtab === 'lost' && window.IBLostUI) { // the meeting 23 Nov #39: the maker's «مفقودات» (shown only) and «فقد» → the decision
         body = window.IBLostUI.vendorSection(v, () => { if (vredraw === draw) draw(); });
       } else if (vtab === 'orders') {

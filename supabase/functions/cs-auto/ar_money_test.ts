@@ -109,7 +109,7 @@ Deno.test('4c2: the payroll for sensitive.salaries = F only — its state, pay d
 Deno.test('4c2: an account — named, else which one (the six — 0262 adds InstaPay); its balance by its moves; the custody and the summary (our own transfers out)', async () => {
   const { deps, sent } = setup();
   const c = await ask(deps, 'فلوسنا كام'); assertEquals(c.code, 'choose_mode');
-  assertMatch(sent()[0], /^تقصد أنهي؟\n\n1\) حساب البنك\n2\) حساب بوسطة\n3\) حساب باي موب\n4\) المحفظة الإلكترونية\n5\) حساب انستاباي\n6\) عهدة التشغيل \(أوبريشن\)$/);
+  assertMatch(sent()[0], /^تقصد أنهي؟\n\n1\) حساب البنك\n2\) حساب بوسطة\n3\) حساب باي موب\n4\) المحفظة الإلكترونية\n5\) عهدة التشغيل \(أوبريشن\)$/);
   await ask(deps, '1'); assertEquals(sent()[1], 'رصيد «حساب البنك» دلوقتي 7,000 ج.م.');
   const k = setup(); await ask(k.deps, 'العهده');
   assertEquals(k.sent()[0], 'رصيد عهدة التشغيل 2,550 ج.م — آخر حركة: سحب 450 ج.م يوم 4 ديسمبر.');

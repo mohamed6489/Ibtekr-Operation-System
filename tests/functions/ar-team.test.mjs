@@ -75,7 +75,7 @@ test('4c2 money: the account a message names, a maker by his name, the net of mo
   assert.equal(T.teamModeIn(acc, 'رصيد البنك كام'), 'حساب البنك');
   assert.equal(T.teamModeIn(acc, 'العهدة فيها كام'), 'أوبريشن');
   assert.equal(T.teamModeIn(acc, 'فلوسنا كام'), '', 'no account named = which one? (choices)');
-  assert.deepEqual(T.ACCOUNTS, ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']);
+  assert.deepEqual(T.ACCOUNTS, ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']);
   assert.equal(T.makerIn([{ id: 1, name: 'Art' }, { id: 2, name: 'Art Craft' }], 'رصيد art craft كام').id, 2, 'the longest name said');
   assert.equal(T.makerIn([{ id: 1, name: 'هدى' }], 'رصيد مبتكر'), null);
   assert.equal(T.netOf([{ direction: 'deposit', amount: 500 }, { direction: 'withdraw', amount: 120 }]), 380);

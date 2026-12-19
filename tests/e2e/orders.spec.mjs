@@ -218,6 +218,20 @@ test('a forbidden status change reverts', async ({ page }) => {
   expect(mock.pushes).toEqual([]);
 });
 
+test('Safwat 19 Dec — «مؤكد جديد» under the delay badge while every live product is still «مؤكد جديد», and a builder field for it', async ({ page }) => {
+  await openOrders(page);
+  const chip = card(page, '181668').locator('[data-newconf]');
+  await expect(chip).toHaveCount(0); // 5001 is still «غير مؤكد»
+  await page.locator('#orders select[data-ss="5001"]').selectOption('مؤكد');
+  await expect(chip).toHaveText('مؤكد جديد');
+  await expect(card(page, '181668').locator('.bdw [data-newconf]')).toHaveCount(1); // inside the delay badge's cell
+  const ids = (fb) => page.evaluate((f) => window.OrdersApp.query({ fb: f }, 50).rows.map((o) => String(o.id)), fb);
+  expect(await ids({ op: 'and', items: [{ f: 'nc', op: 'eq', v: 'أيوه' }] })).toEqual(['181668']);
+  await page.locator('#orders select[data-ss="5002"]').selectOption('قيد التنفيذ');
+  await expect(chip).toHaveCount(0); // one product moved on
+  expect(await ids({ op: 'and', items: [{ f: 'nc', op: 'eq', v: 'أيوه' }] })).toEqual([]);
+});
+
 test('masked phone for a role without sensitive.customer_phone', async ({ page }) => {
   await openOrders(page, ACCOUNTS);
   const band = card(page, '181668').locator('.band');

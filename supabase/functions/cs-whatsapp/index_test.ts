@@ -528,3 +528,24 @@ Deno.test('0215: a team number on Meta — a member writes by the phone on his p
   assertEquals([wrong.res.status, wrong.body.error, g.calls.length], [409, 'wrong_number', 1]);
   assertEquals([s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').delivery, s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').meta.error], ['failed', 'wrong_number']);
 });
+
+// ---------------------------------------------------------------- 15 Dec: a run of messages = one reply (docs/superpowers/plans/2026-12-15-autoreply-burst.md)
+Deno.test('«الرد الآلي» on the webhook: a second message while the first one waits — one reply for the two, the first run gives its turn (`newer`)', async () => {
+  const sends: any[] = [];
+  const s = setup({ vault: linked(), routes: { [`POST ${PHONE_ID}/messages`]: (c: any) => { sends.push(c.body); return { body: { messages: [{ id: 'wamid.AUTO' + sends.length }] } }; } },
+    seed: { cs_channels: CHANNELS.map((c) => (c.id === 'wa1' ? { ...c, status: 'connected', meta: { waba_id: WABA, phone_id: PHONE_ID } } : c)),
+      settings: [{ section: 'ar', data: { live: true, liveFor: [], from: '00:00', to: '00:00', gapMin: 20, gapMax: 60, silenceH: 2, unk: { text: 'الفريق هيتواصل معاك', to: { customers: ['cs', 'all'] } } } }, { section: 'cs', data: { auto: { daily: { wa1: 250 } } } }],
+      ar_items: [
+        { id: '00000000-0000-4000-8000-00000000a7e1', aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['السلام عليكم'], keysEn: [], text: 'أهلًا بحضرتك 👋', textEn: '', first: true, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } },
+        { id: '00000000-0000-4000-8000-00000000a7e2', aud: 'customers', kind: 'reply', name: 'مواعيد الشغل', active: true, spec: { keys: ['مواعيدكم'], keysEn: [], text: 'من 9 الصبح لـ 10 بالليل.', textEn: '', first: false, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } }] } });
+  const waits: number[] = []; let again = true;
+  // the wait as the live road hands it (deps.sleep): in the first one's seconds the customer writes again
+  const deps: any = { ...s.deps, rand: () => 0, sleep: async (ms: number) => { waits.push(ms);
+    if (again) { again = false; await deliver(deps, wa('messages', { messages: [msg('201012345678', 'wamid.B', 'مواعيدكم', '1762250010')] })); } } };
+  await deliver(deps, wa('messages', { contacts: [{ wa_id: '201012345678', profile: { name: 'منى' } }], messages: [msg('201012345678', 'wamid.A', 'السلام عليكم', '1762250000')] }));
+  assertEquals(waits, [20_000, 20_000]);
+  assertEquals(sends.length, 1, 'one automatic message for the two');
+  assertEquals(sends[0].text.body, 'من 9 الصبح لـ 10 بالليل.');
+  assertEquals(s.db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'sent', null], ['hold', 'skipped', 'newer']]);
+  assertEquals(s.db.rows('cs_messages').filter((m: any) => m.kind === 'auto').length, 1);
+});

@@ -230,7 +230,7 @@ test('disable at aal2 clears twofa and removes the factor', async ({ page }) => 
 test('an admin on a member\'s security tab sees the state, not the buttons (they act on the signed-in account)', async ({ page }) => {
   await signIn(page, 'admin.dev@ibtekr.local');
   await page.evaluate(() => { location.hash = 'member-M03'; });
-  await page.getByRole('tab', { name: 'بيانات الحساب' }).click();
+  await page.getByRole('tab', { name: 'بيانات العضو' }).click();
   await expect(heading(page)).toBeVisible();
   await expect(section(page)).toContainText('مفعّل — تطبيق Authenticator');
   await expect(section(page).getByRole('button', { name: 'إيقاف', exact: true })).toHaveCount(0);

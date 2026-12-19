@@ -203,6 +203,13 @@ async function onMedia(deps: Deps, b: Json) {
   if (error) fail('cs_messages', error);
   return json(200, { result: 'ok', type });
 }
+const ANSWERED = 'مستنية العميل'; // the thread's status once we wrote last
+// did the person write at that moment or after it (WhatsApp's own times, to the second)? A read that failed counts as «yes»: the
+// thread is not moved on what is not known (the reply's row is kept either way — a 500 here would only have the bridge tell it again)
+async function wroteSince(deps: Deps, convId: string, at: string): Promise<boolean> {
+  const { data, error } = await deps.db.from('cs_messages').select('id').eq('conversation_id', convId).eq('kind', 'in').gte('created_at', at).limit(1);
+  return !!error || (Array.isArray(data) && data.length > 0);
+}
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
@@ -211,20 +218,22 @@ async function onInbound(deps: Deps, b: Json) {
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
   const aud = await audienceOf(deps, ev.channel);
   const who = ev.fromMe ? null : ev.name; // the person's WhatsApp name — all a hidden id shows of him
+  // a thread our own phone starts (we wrote first to a number with none) is answered from its first row — nobody waits for us there
+  const ours = ev.fromMe ? { status: ANSWERED, at: deps.now() } : undefined;
   if (!ev.phone) { // a hidden id (no phone reaches a linked device): the id's own thread on the number's side — no customer, maker or member is guessed
-    conv = await conversation(deps, { seg: aud, platform: 'whatsapp', channel: ev.channel, external_id: ev.hidden, handle: who });
+    conv = await conversation(deps, { seg: aud, platform: 'whatsapp', channel: ev.channel, external_id: ev.hidden, handle: who }, ours);
     if (who) await deps.db.from('cs_conversations').update({ handle: who }).eq('id', conv.id).is('handle', null);
   } else if (aud === 'customers') { // a customers' number by QR
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
-    conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
+    conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null }, ours);
     await deps.db.from('cs_conversations').update({ customer_id: customerId }).eq('id', conv.id).is('customer_id', null); // a thread a member opened by the number (0220): its customer since
   } else if (aud === 'team') { // a team's number (0215): the member by the number, else the number's own thread — the admin's to read
     const memberId = await memberByPhone(deps, ev.phone);
-    conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ev.phone, handle: memberId || ev.fromMe ? null : ev.name });
+    conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ev.phone, handle: memberId || ev.fromMe ? null : ev.name }, ours);
     if (memberId) await deps.db.from('cs_conversations').update({ member_id: memberId }).eq('id', conv.id).is('member_id', null); // registered since: the thread takes its member
   } else { // the makers' number: the maker by the number, else the number's own thread (0214 — Safwat «تظهر برقمه»)
     const vendorId = await vendorByPhone(deps, ev.phone);
-    conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ev.phone, handle: vendorId || ev.fromMe ? null : ev.name });
+    conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ev.phone, handle: vendorId || ev.fromMe ? null : ev.name }, ours);
     if (vendorId) await deps.db.from('cs_conversations').update({ vendor_id: vendorId }).eq('id', conv.id).is('vendor_id', null); // registered since: the thread takes its maker
   }
   // Another copy of a message this thread already has (Safwat 7 Dec «الصورة اتكررت مرتين و انا بعتها مرة واحدة» — WhatsApp sends
@@ -239,10 +248,20 @@ async function onInbound(deps: Deps, b: Json) {
       && first.text === ev.text && gap >= -COPY_SKEW_MS && gap <= COPY_MS) return json(200, { result: 'ok', kind: 'copy', id: ev.of });
   }
   if (ev.fromMe) { // sent from the phone itself, or the echo of our own send: our claimed row with that text takes the id
-    const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('claimed_at', 'is', null).limit(1);
+    // (an automatic row too — 19 Dec: its echo can come before its «sent»; taken here it is no second row and no reply of a person)
+    const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['out', 'auto']).eq('text', ev.text).is('external_id', null).not('claimed_at', 'is', null).limit(1);
     if (Array.isArray(mine) && isObj(mine[0])) { await deps.db.from('cs_messages').update({ external_id: ev.id, delivery: 'sent' }).eq('id', mine[0].id); return json(200, { result: 'ok', kind: 'own' }); }
     const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.id, delivery: 'sent', meta: { echo: true, ...kindMeta(ev) }, created_at: at });
-    if (error && error.code !== '23505') fail('cs_messages', error);
+    if (error?.code === '23505') return json(200, { result: 'ok', kind: 'echo' }); // known already (our own send after its «sent», or told twice): nothing moves
+    if (error) fail('cs_messages', error);
+    // Safwat 19 Dec «اعمل التصليحين» (2026-12-19-wa1-qr.md decision 10 — the customers' number moved to the QR and the team answers
+    // from the phone): a reply written on the phone answers the thread as one from the system does, and as a Meta number's echo
+    // does (cs-whatsapp onEcho) — it was left «مستنية ردنا», so the inbox's list of the unanswered grew with answered chats. Not a
+    // closed thread, and not while the customer's own message is as new as the reply or newer (an old reply told late — the
+    // bridge back after a break): his message still waits for us
+    if (!conv.fresh && conv.status !== ANSWERED && conv.status !== 'اتحلت' && !(await wroteSince(deps, conv.id, at))) {
+      await deps.db.from('cs_conversations').update({ status: ANSWERED, snoozed_until: null, updated_at: deps.now() }).eq('id', conv.id).in('status', ['جديدة', 'مستنية ردنا', 'مؤجلة']);
+    }
     return json(200, { result: 'ok', kind: 'echo' });
   }
   const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: kindMeta(ev), created_at: at });

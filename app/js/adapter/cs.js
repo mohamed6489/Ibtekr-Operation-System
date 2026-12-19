@@ -814,11 +814,17 @@
     const stem = base.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'file'; return ext ? stem + '.' + ext.toLowerCase() : stem; };
   const rand = () => (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID().slice(0, 8) : Math.random().toString(16).slice(2, 10));
   // the member's file → the private bucket (their own folder) → an out row with meta.media → the channel sends it by a signed link
+  // why a file cannot go out on this conversation ('' = it can). A number linked by QR sends text only (the bridge —
+  // services/wa-bridge): the file would stay here while the person got «📎 name» alone, so the chat says so instead (Safwat 19 Dec,
+  // the customers' number by QR — docs/superpowers/plans/2026-12-19-wa1-qr.md decision 9)
+  const mediaWhy = (convId) => { const v = conv(convId); const ch = v ? data.channels[v.channel] : null;
+    return ch && isWaId(v.channel) && ch.kind === 'qr' ? 'الرقم ده مربوط بالـ QR — الصور والملفات لسه مابتتبعتش منه من السيستم. ابعتها من واتساب على الموبايل، والكلام من هنا عادي.' : ''; };
   async function sendMedia(convId, file, caption) {
     const cl = c(); const uid = me() && me().id; if (!cl || !uid) return { ok: false, reason: 'network' };
     if (!can().reply) return { ok: false, reason: 'forbidden' };
     if (!file || typeof file.size !== 'number' || !MEDIA_MIME.includes(file.type)) return { ok: false, reason: 'invalid', field: 'type', message: 'المرفقات صور (PNG / JPG / WebP / GIF) أو PDF بس' };
     if (file.size > MEDIA_MAX) return { ok: false, reason: 'invalid', field: 'size', message: 'الملف أكبر من 10 ميجا' };
+    const why = mediaWhy(convId); if (why) return { ok: false, reason: 'invalid', field: 'channel', message: why }; // before anything is uploaded or queued
     const path = uid + '/' + rand() + '-' + safeName(file.name);
     try { const { error } = await cl.storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type, upsert: false }); if (error) return { ok: false, reason: 'network', message: 'تعذّر رفع الملف — جرّب تاني' }; }
     catch (e) { return { ok: false, reason: 'network', message: 'تعذّر رفع الملف — جرّب تاني' }; }
@@ -1305,7 +1311,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

@@ -287,6 +287,75 @@ test('terminatePlan: a cancelled order\'s Bosta shipment the courier has not tak
   assert.deepEqual(terminatePlan(rows, orders, {}, now).map((r) => r.order_id), [1, 2], 'no «ملغي» event = an old cancel');
 });
 
+// decision 35 (19 Dec): the stops of decision 29 on live — a terminated delivery leaves Bosta's read and its own GET answers «Delivery not
+// found»; a refused stop is asked once, an unanswered one STOP_TRIES runs; a shipment past «مستني المندوب» is never stopped
+test('decision 35: Bosta\'s answers read — a stop (stopped / refused / forbidden / unreachable), «Delivery not found», one delivery\'s state', () => {
+  const { stopWordOf, bostaCodeOf, goneOf, oneStateOf, GONE_CODE, GONE_WORD, stageOf } = B;
+  assert.equal(stopWordOf(200, { success: true, message: 'Delivery has been terminated successfully.' }), 'stopped');
+  assert.equal(stopWordOf(200, null), 'stopped', 'a 2xx without a body');
+  assert.equal(stopWordOf(200, { success: false }), 'refused');
+  assert.deepEqual([400, 404, 409, 422].map((s) => stopWordOf(s, {})), ['refused', 'refused', 'refused', 'refused']);
+  assert.deepEqual([401, 403].map((s) => stopWordOf(s, {})), ['forbidden', 'forbidden'], 'the key — or this one shipment: the caller checks');
+  assert.deepEqual([0, 408, 429, 500, 503].map((s) => stopWordOf(s, null)), ['unreachable', 'unreachable', 'unreachable', 'unreachable', 'unreachable']);
+  assert.equal(bostaCodeOf({ errorCode: 1066 }), '1066', 'a number, the way Bosta answers it');
+  assert.equal(bostaCodeOf({ errorCode: '1008' }), '1008', 'a string, the way the spec writes it');
+  assert.equal(bostaCodeOf({ errorCode: 'x<1>' }), null); assert.equal(bostaCodeOf(null), null);
+  assert.equal(GONE_CODE, '1066');
+  assert.equal(goneOf(400, { success: false, message: 'Delivery not found', errorCode: 1066 }), true, 'as Bosta answers it (the spec says 404)');
+  assert.equal(goneOf(404, { errorCode: '1066' }), true);
+  assert.equal(goneOf(400, { errorCode: 1007 }), false); assert.equal(goneOf(500, { errorCode: 1066 }), false); assert.equal(goneOf(200, { errorCode: 1066 }), false);
+  assert.equal(oneStateOf({ success: true, data: { state: { code: 41, value: '  Picked   up ' }, receiver: { phone: '01001234567' } } }), 'Picked up');
+  assert.equal(oneStateOf({ data: {} }), null); assert.equal(oneStateOf({ success: false, errorCode: 1066 }), null);
+  assert.equal(stageOf(GONE_WORD), 'cancelled', 'Terminated = «اتلغت»');
+});
+
+test('decision 35: a shipment past «مستني المندوب» is never stopped, and its stage never goes back to it', () => {
+  const { wentOut, terminatePlan, trackStep } = B;
+  const rows = [{ order_id: 1, started_at: '2026-12-07T17:05:00Z' }, { order_id: 2, started_at: '2026-12-15T10:00:00Z' }, { order_id: 3, started_at: '2026-12-15T10:00:00Z' }];
+  const events = [
+    { order_id: 1, stage: 'waiting', at: '2026-12-07T17:05:00Z' }, { order_id: 1, stage: 'transit', at: '2026-12-15T16:34:00Z' }, { order_id: 1, stage: 'waiting', at: '2026-12-15T20:59:00Z' },
+    { order_id: 2, stage: 'picked', at: '2026-12-14T09:00:00Z' }, // an earlier shipment of the order — before this one started
+    { order_id: 2, stage: 'waiting', at: '2026-12-15T10:00:00Z' }, { order_id: 3, stage: null, at: '2026-12-16T10:00:00Z' }, { order_id: 9, stage: 'out', at: '2026-12-16T10:00:00Z' },
+  ];
+  assert.deepEqual(wentOut(rows, events), [1], 'the trip back of 183872; an earlier shipment and an unknown word say nothing');
+  const open = [1, 2].map((id) => ({ order_id: id, company: 'bosta', stage: 'waiting', tracking: '7' + id, finished_at: null }));
+  const orders = [1, 2].map((id) => ({ id, status: 'ملغي' }));
+  assert.deepEqual(terminatePlan(open, orders, {}, '2026-12-16T12:00:00Z', [1]).map((r) => r.order_id), [2]);
+  assert.deepEqual(terminatePlan(open, orders, {}, '2026-12-16T12:00:00Z').map((r) => r.order_id), [1, 2], 'no past = as before');
+  // the stage: «Route Assigned» after the hub keeps «في الطريق», the word kept; «Pickup requested» before the courier stays as it was
+  assert.deepEqual(trackStep({ stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null }, 'Route Assigned'), { stage: 'transit', carrier_state: 'Route Assigned', finished: false });
+  assert.deepEqual(trackStep({ stage: 'failed', carrier_state: 'Exception', finished_at: null }, 'Pickup requested'), { stage: 'failed', carrier_state: 'Pickup requested', finished: false });
+  assert.deepEqual(trackStep({ stage: 'label', carrier_state: 'Created', finished_at: null }, 'Route Assigned'), { stage: 'waiting', carrier_state: 'Route Assigned', finished: false });
+  assert.deepEqual(trackStep({ stage: 'transit', carrier_state: 'In transit', finished_at: null }, 'Out for delivery'), { stage: 'out', carrier_state: 'Out for delivery', finished: false }, 'forward words move on');
+  assert.deepEqual(trackStep({ stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null }, 'Terminated'), { stage: 'cancelled', carrier_state: 'Terminated', finished: true });
+});
+
+test('decision 35: the pull\'s memory of a stop — by order (no tracking number), a stop or a refusal once (decision 34), no answer STOP_TRIES runs; asked again after a new cancel or for another shipment', () => {
+  const { stopDue, stopRemember, stopPrune, STOP_TRIES, STOP_KEEP_MS } = B;
+  assert.equal(STOP_TRIES, 3);
+  const t1 = '2026-12-19T10:00:00.000Z', t2 = '2026-12-19T10:30:00.000Z', t3 = '2026-12-19T11:00:00.000Z', S1 = '2026-12-07T17:05:22+00:00', S2 = '2026-12-18T09:00:00+00:00';
+  let mem = {};
+  assert.equal(stopDue(mem, 991, null, S1), true, 'never asked');
+  mem = stopRemember(mem, 991, 'refused', '1234', t1, S1);
+  assert.deepEqual(mem['991'], { n: 1, at: t1, last: 'refused', code: '1234', s: S1, done: true });
+  assert.equal(stopDue(mem, 991, '2026-12-19T09:00:00Z', S1), false, 'Bosta\'s «no» is the same next time');
+  assert.equal(stopDue(mem, 991, '2026-12-19T10:10:00Z', S1), true, 'the order cancelled again since');
+  assert.equal(stopDue(mem, 991, '2026-12-19T09:00:00Z', S2), true, 'another shipment of the order');
+  assert.equal(stopRemember(mem, 991, 'unreachable', null, t2, S2)['991'].n, 1, 'another shipment counts from one');
+  for (const at of [t1, t2]) mem = stopRemember(mem, 992, 'unreachable', null, at, S1);
+  assert.deepEqual([mem['992'].n, mem['992'].done, stopDue(mem, 992, null, S1)], [2, false, true]);
+  mem = stopRemember(mem, 992, 'unreachable', null, t3, S1);
+  assert.deepEqual([mem['992'].n, mem['992'].last, mem['992'].done, stopDue(mem, 992, null, S1)], [3, 'unreachable', true, false]);
+  mem = stopRemember(mem, 997, 'stopped', null, t3, S1);
+  assert.deepEqual(mem['997'], { n: 1, at: t3, last: 'stopped', s: S1, done: true });
+  assert.equal(stopDue(mem, 997, '2026-12-19T09:00:00Z', S1), false, 'stopped once = never asked again, even while Bosta still reads «Pickup requested» (decision 34)');
+  assert.equal(stopDue(mem, 997, '2026-12-19T11:30:00Z', S1), true, 'cancelled again after the stop');
+  assert.equal(JSON.stringify(stopRemember({}, 993, 'refused', null, t1)['993']), JSON.stringify({ n: 1, at: t1, last: 'refused', done: true }), 'no code, no start, no key');
+  const old = new Date(Date.parse(t3) - STOP_KEEP_MS - 1).toISOString();
+  const pruned = stopPrune({ 991: mem['991'], 994: { n: 1, at: t1, done: true }, 995: { n: 1, at: old, done: true }, 996: 'x' }, ['991', '995', '996'], t3);
+  assert.deepEqual(Object.keys(pruned), ['991'], 'an order no longer open, a 30-day-old memory and a bad entry go');
+});
+
 test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the shipment picked up by the courier or after → «قيد الشحن»; «مستني المندوب» (decision 33), the hub\'s, a «Created» one, a done one left', async () => {
   const { shipPlan, SHIP_ON, SHIP_FROM } = B;
   assert.deepEqual([...SHIP_ON], ['picked', 'transit', 'out', 'failed']);

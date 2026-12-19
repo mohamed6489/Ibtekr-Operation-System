@@ -4269,23 +4269,111 @@ Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from 
 });
 
 // the shipping plan's decisions 29 and 30 (Safwat 15 Dec)
-Deno.test('bosta_terminate (decision 29): a person stops the shipments the courier has not taken; a taken one is «picked», nothing sent; the cron never', async () => {
+Deno.test('bosta_terminate (decisions 29 / 35): a person stops the shipments the courier has not taken; a taken one (or one on its trip back) is «picked», nothing sent; a 403 with a working key is that shipment\'s refusal; the cron never', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const rows = [
-    { order_id: 961, company: 'bosta', delivery_id: 'dT1', tracking: '7961', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
-    { order_id: 962, company: 'bosta', delivery_id: 'dT2', tracking: '7962', stage: 'transit', carrier_state: 'In transit', finished_at: null, checked_at: null },
+    { order_id: 961, company: 'bosta', delivery_id: 'dT1', tracking: '7961', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    { order_id: 962, company: 'bosta', delivery_id: 'dT2', tracking: '7962', stage: 'transit', carrier_state: 'In transit', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    // 183872 on live: cancelled in transit, its trip back «Route Assigned» → «مستني المندوب» before decision 35 — Bosta answered the stop 403
+    { order_id: 964, company: 'bosta', delivery_id: 'dT4', tracking: '7964', stage: 'waiting', carrier_state: 'Route Assigned', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    { order_id: 965, company: 'bosta', delivery_id: 'dT5', tracking: '7965', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
   ];
+  const events = [{ order_id: 964, stage: 'transit', carrier_state: 'Received at warehouse', source: 'pull', at: '2026-10-24T16:34:00Z' }, { order_id: 964, stage: 'waiting', carrier_state: 'Route Assigned', source: 'pull', at: '2026-10-24T20:59:00Z' }];
+  // the terminated delivery leaves Bosta's read and its own GET answers «Delivery not found» (live, 15–19 Dec)
   const routes = { 'DELETE /api/v2/deliveries/business/7961/terminate': { status: 200, body: { success: true, message: 'Delivery has been terminated successfully.' } },
-    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dT1', trackingNumber: 7961, state: { value: 'Terminated' } }] } } };
-  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    'DELETE /api/v2/deliveries/business/7965/terminate': { status: 403, body: { success: false, message: 'Access to the requested resource is forbidden', errorCode: 1008 } },
+    'GET /api/v2/pickup-locations': { status: 200, body: { success: true, data: [] } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/deliveries/business/7961': { status: 400, body: { success: false, message: 'Delivery not found', errorCode: 1066 } } };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: events }, routes,
     rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
   assertEquals((await call(deps, { action: 'bosta_terminate', ids: [961] })).res.status, 401, 'never by the sync secret');
-  const r = await call(deps, { action: 'bosta_terminate', ids: [961, 962, 963] }, { jwt: 'jwt-ops' });
+  const r = await call(deps, { action: 'bosta_terminate', ids: [961, 962, 963, 964, 965] }, { jwt: 'jwt-ops' });
   assertEquals(r.res.status, 200);
-  assertEquals(r.body.results.map((x: any) => [x.id, x.result]).sort(), [[961, 'stopped'], [962, 'picked'], [963, 'missing']]);
-  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/deliveries/business/7961/terminate']);
+  assertEquals(r.body.results.map((x: any) => [x.id, x.result]).sort(), [[961, 'stopped'], [962, 'picked'], [963, 'missing'], [964, 'picked'], [965, 'refused']]);
+  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/deliveries/business/7961/terminate', '/api/v2/deliveries/business/7965/terminate'], 'the trip back never asked');
   const t = db.rows('order_tracking').find((x) => x.order_id === 961);
-  assertEquals([t.stage, t.carrier_state, typeof t.finished_at], ['cancelled', 'Terminated', 'string'], 'the row moves from Bosta\'s own read');
+  assertEquals([t.stage, t.carrier_state, typeof t.finished_at], ['cancelled', 'Terminated', 'string'], 'Bosta\'s own GET: «Delivery not found» → «اتلغت»');
+  assertEquals(db.rows('order_tracking').find((x) => x.order_id === 965).finished_at, null);
+  const log = db.rows('woo_sync_log').filter((x) => x.action === 'bosta_terminate').at(-1);
+  assertEquals([log.result, log.detail.reason, log.detail.refusals], ['ok', undefined, [{ id: 965, status: 403, code: '1008' }]], 'a 403 with a key that reads = that shipment, never «bad key»');
+  assertEquals(JSON.stringify(log.detail).includes('forbidden'), false, 'Bosta\'s message never logged');
+  // the same 403 while the key itself is refused too → the key (409 bad_key), nothing after it asked
+  const bad = setup({ seed: { order_tracking: rows.slice(3), order_tracking_events: [] }, routes: { ...routes, 'GET /api/v2/pickup-locations': { status: 401, body: { success: false, errorCode: 1007 } } },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r2 = await call(bad.deps, { action: 'bosta_terminate', ids: [965] }, { jwt: 'jwt-ops' });
+  assertEquals([r2.res.status, r2.body.error], [409, 'bad_key']);
+});
+
+// decision 35 (19 Dec): live had six cancelled orders' shipments stopped on Bosta on the first ask, then left «مستني المندوب» and asked again
+// every 30 minutes for days — Bosta drops a terminated delivery from the plugin's read, and its own GET answers «Delivery not found»
+Deno.test('bosta_track (decision 35): a delivery the read drops is asked by its own GET — «Delivery not found» → «اتلغت» finished; a state moves it; no answer leaves it; «Route Assigned» after the hub keeps «في الطريق»', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 981, company: 'bosta', delivery_id: 'dG1', tracking: '7981', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    { order_id: 982, company: 'bosta', delivery_id: 'dG2', tracking: '7982', stage: 'transit', carrier_state: 'In transit', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    { order_id: 983, company: 'bosta', delivery_id: 'dG3', tracking: '7983', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+    { order_id: 984, company: 'bosta', delivery_id: 'dG4', tracking: '7984', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' },
+  ];
+  const routes = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dG4', trackingNumber: 7984, state: { value: 'Route Assigned' } }] } },
+    'GET /api/v2/deliveries/business/7981': { status: 400, body: { success: false, message: 'Delivery not found', errorCode: 1066 } },
+    'GET /api/v2/deliveries/business/7982': { status: 200, body: { success: true, data: { state: { code: 41, value: 'Out for delivery' }, receiver: { phone: '01001234567', fullName: 'سارة علي' } } } },
+    'GET /api/v2/deliveries/business/7983': { status: 503, body: null },
+  };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.result, r.body.counts.read, r.body.counts.missing, r.body.counts.gone, r.body.counts.moved, r.body.counts.finished], ['ok', 3, 1, 1, 3, 1]);
+  const by = (id: number) => db.rows('order_tracking').find((x) => x.order_id === id);
+  assertEquals([by(981).stage, by(981).carrier_state, typeof by(981).finished_at], ['cancelled', 'Terminated', 'string']);
+  assertEquals([by(982).stage, by(982).carrier_state], ['out', 'Out for delivery']);
+  assertEquals([by(983).stage, by(983).finished_at], ['waiting', null], 'Bosta silent = left for the next pull');
+  assertEquals([by(984).stage, by(984).carrier_state], ['transit', 'Route Assigned'], 'never back to «مستني المندوب»');
+  assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.carrier_state, e.source]).sort(), [[981, 'cancelled', 'Terminated', 'pull'], [982, 'out', 'Out for delivery', 'pull'], [984, 'transit', 'Route Assigned', 'pull']]);
+  assertEquals(woo.calls.filter((c) => c.method === 'GET').map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
+  assertEquals(JSON.stringify(r.body).includes('0100') || JSON.stringify(db.rows('woo_sync_log')).includes('سارة'), false, 'nothing about the customer kept');
+});
+
+Deno.test('bosta_track (decision 35): the pull\'s stop — Bosta\'s «no» asked once and given up (one fault), no answer three runs then given up, a 403 while the read works is no bad key; never asked again', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const long = new Date(Date.parse(NOW) - 3600000).toISOString();
+  const rows = [991, 992, 993].map((id) => ({ order_id: id, company: 'bosta', delivery_id: 'dK' + id, tracking: '7' + id, stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, started_at: '2026-10-20T10:00:00Z' }));
+  const orders = [991, 992, 993].map((id) => ({ id, number: String(id), customer_name: 'عميل', status: 'ملغي', placed_at: '2026-10-20T10:00:00Z', deleted_at: null, archived_at: null }));
+  const routes = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: rows.map((r) => ({ _id: r.delivery_id, trackingNumber: Number(r.tracking), state: { value: 'Pickup requested' } })) } },
+    'DELETE /api/v2/deliveries/business/7991/terminate': { status: 400, body: { success: false, message: 'Delivery can not be terminated', errorCode: 1234 } },
+    'DELETE /api/v2/deliveries/business/7992/terminate': { status: 503, body: null },
+    'DELETE /api/v2/deliveries/business/7993/terminate': { status: 403, body: { success: false, errorCode: 1008 } },
+  };
+  const { db, woo, deps } = setup({ seed: { orders, order_tracking: rows, order_tracking_events: [], order_events: [991, 992, 993].map((id) => ({ order_id: id, kind: 'status', new_value: 'ملغي', at: long })) }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const stops = () => woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path.split('/')[5]);
+  const logs = () => db.rows('woo_sync_log').filter((x) => x.action === 'bosta_terminate');
+  const r1 = await call(deps, { action: 'bosta_track' });
+  assertEquals(r1.res.status, 200);
+  assertEquals(stops(), ['7991', '7992', '7993']);
+  assertEquals(woo.calls.some((c) => c.path === '/api/v2/pickup-locations'), false, 'the read worked with the key this run — no extra check');
+  let l = logs().at(-1);
+  assertEquals([l.result, l.detail.reason, l.detail.gave_up, l.detail.refused, l.detail.unreachable], ['error', 'stop_refused', [991, 993], 2, 1]);
+  assertEquals(l.detail.refusals, [{ id: 991, status: 400, code: '1234' }, { id: 992, status: 503 }, { id: 993, status: 403, code: '1008' }]);
+  assertEquals(JSON.stringify(l.detail).includes('terminated'), false, 'Bosta\'s message never logged');
+  const mem = () => db.row('sync_state', 'bosta_stop', 'key').value;
+  assertEquals([mem()['991'].done, mem()['992'].n, mem()['992'].done, mem()['993'].done, mem()['991'].s], [true, 1, false, true, '2026-10-20T10:00:00Z']);
+  assertEquals(JSON.stringify(mem()).includes('7991'), false, 'no tracking number kept');
+  assertEquals(db.rows('sync_state').some((x) => x.key === 'bosta_bad_key' && x.value?.digest), false, 'no «bad key»');
+  await call(deps, { action: 'bosta_track' });
+  assertEquals(stops().slice(3), ['7992'], 'the refused ones are never asked again');
+  l = logs().at(-1);
+  assertEquals([l.result, l.detail.reason, l.detail.gave_up], ['error', 'unreachable', undefined], 'Bosta silent, asked again later');
+  await call(deps, { action: 'bosta_track' });
+  assertEquals(stops().slice(4), ['7992']);
+  l = logs().at(-1);
+  assertEquals([l.result, l.detail.reason, l.detail.gave_up], ['error', 'stop_refused', [992]], 'the third silence gives it up');
+  const n = logs().length;
+  await call(deps, { action: 'bosta_track' });
+  assertEquals([stops().length, logs().length], [5, n], 'nothing more asked, nothing more logged');
 });
 
 Deno.test('bosta_track (decisions 29 / 30): a cancelled order\'s untaken shipment stopped after the grace; an open order with its shipment on the way → «قيد الشحن»; the hub\'s order left', async () => {

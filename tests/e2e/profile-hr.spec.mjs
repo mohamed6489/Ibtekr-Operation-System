@@ -121,6 +121,10 @@ test('the admin on a member\'s file: the job and pay card, «تعديل» writes
   await job.getByRole('button', { name: 'تعديل' }).click();
   const f = modal(page, 'تعديل الوظيفة — سارة أحمد');
   await expect(f.locator('#salary')).toHaveCount(0);
+  // decision 12 (19 Dec): the title, the main role and its level are edited here too, in their own section
+  await expect(f.locator('[data-jf-sec="المسمى والدور"]')).toBeVisible(); await expect(f.locator('#role')).toBeVisible(); await expect(f.locator('#level')).toBeVisible();
+  await expect(f).not.toContainText('بيتغيروا من صفحة الإعدادات');
+  await f.locator('#title').fill('مسؤولة الشحن');
   await f.locator('#s0').fill('10:00'); await f.locator('#s1').fill('18:00');
   await f.getByRole('button', { name: 'حفظ' }).click();
   await expect(f).toBeHidden();
@@ -129,6 +133,7 @@ test('the admin on a member\'s file: the job and pay card, «تعديل» writes
   await fp.locator('#salary').fill('13000'); await fp.getByRole('button', { name: 'حفظ' }).click(); await expect(fp).toBeHidden();
   expect(mock.hr.pay.find((r) => r.member_id === OPS_ID)).toMatchObject({ salary: 13000, holdback: 1500, allowances: 500 });
   expect(mock.hr.members.find((r) => r.member_id === OPS_ID)).toMatchObject({ shift_start: '10:00', shift_end: '18:00' });
+  expect((mock.profiles.find((r) => r.id === OPS_ID) || {}).title).toBe('مسؤولة الشحن');
   await expect(P(page).locator('[data-job-card]')).toContainText('10:00 ص – 6:00 م');
   const notes = P(page).locator('.card', { hasText: 'ملاحظات داخلية' }).locator('textarea');
   await notes.fill('ممتازة في الشحن'); await notes.press('Tab');

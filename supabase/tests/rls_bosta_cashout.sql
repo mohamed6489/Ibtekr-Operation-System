@@ -28,7 +28,7 @@ insert into public.order_tracking (order_id, company, delivery_id, stage, starte
   (924001, 'bosta', 'dC240a', 'delivered', '2025-12-28', '2025-12-31 10:00+02'),
   (924002, 'bosta', 'dC240b', 'delivered', '2026-01-02', '2026-01-06 10:00+02'),
   (924003, 'bosta', 'dC240c', 'delivered', '2026-01-03', '2026-01-07 10:00+02')
-on conflict (order_id) do update set company = excluded.company, stage = excluded.stage, started_at = excluded.started_at, finished_at = excluded.finished_at;
+on conflict (order_id) where vendor_id is null do update set company = excluded.company, stage = excluded.stage, started_at = excluded.started_at, finished_at = excluded.finished_at;
 insert into public.order_tracking_money (order_id, started_at, company, collected, cost, bearer, account, move_id) values
   (924001, '2025-12-28', 'bosta', 1000, 100, 'ibtekr', 'حساب بوسطة', 924001),
   (924002, '2026-01-02', 'bosta', 500, 100, 'ibtekr', 'حساب بوسطة', 924002),

@@ -427,7 +427,7 @@ Deno.test('accounts: every withdraw request (status=all) → dokan_withdrawals w
   const { db, woo, deps } = setup({ routes });
   const { res, body } = await call(deps, { action: 'accounts' });
   assertEquals(res.status, 200);
-  assertEquals(body.counts, { withdrawals: 3, skipped: 1, settled: 0, pages: 1, done: true, balances: 1, missing: 1, failed: 0, failed_rows: 0, offset: 0, next: 0 }); // 0078: an approved request from before 11 Nov settles nothing
+  assertEquals(body.counts, { collect: { result: 'skipped', reason: 'push_disabled', counts: { due: 0, settled: 0, failed: 0, waiting: 0 } }, withdrawals: 3, skipped: 1, settled: 0, pages: 1, done: true, balances: 1, missing: 1, failed: 0, failed_rows: 0, offset: 0, next: 0 }); // 0078: an approved request from before 11 Nov settles nothing
   assertEquals(db.rows('dokan_withdrawals').map((r: any) => [r.id, r.woo_vendor_id, r.vendor_id, r.amount, r.charge, r.receivable, r.status, r.method, r.requested_at]),
     [[7, 44, vendorId(44), 1500, 15, 1485, 'pending', 'bank', '2026-10-20 14:05:00'], [8, 2376, vendorId(2376), 1500, 15, 1485, 'approved', 'bank', '2026-10-20 14:05:00'], [9, 999, null, 1500, 15, 1485, 'cancelled', 'bank', '2026-10-20 14:05:00']]);
   assertEquals(db.rows('dokan_balances').map((r: any) => [r.vendor_id, r.woo_vendor_id, r.balance, r.earning, r.sales, r.orders]), [[vendorId(44), 44, 2500.5, 9000, 11000, 12]]);
@@ -4556,4 +4556,155 @@ Deno.test('bosta_track (19 Dec — «وسّع القراية»): every pickup pa
   const b = await run(100000, 100000);
   assertEquals([b.pages.length, b.r.body.pickup.counts.partial, b.r.body.pickup.counts.label], [40, true, 0]);
   assertEquals([b.stage(961), b.stage(962)], ['waiting', 'waiting']);
+});
+
+// 0268 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): «مكتمل» → the maker's part of the order from his Dokan statement as an internal
+// request, approved at once, and that collection move alone settled (acc_settle_collect); once; nothing without WOO_PUSH_ENABLED; a
+// failure waits an hour
+Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected → an internal Dokan request for his part, approved, settled once', async () => {
+  const due = [{ move_id: 501, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7001, amount: 1000, sub_id: 7002, placed_at: '2026-10-20T10:00:00Z' }];
+  let settled: any[] = []; let dueNow = due;
+  const posted: any[] = []; const puts: any[] = [];
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', credit: 700, debit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', credit: 99, debit: 0 }]),
+    'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
+    'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
+  const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
+  // the push off: nothing at all
+  const off = setup({ routes, rpc });
+  const r0 = await call(off.deps, { action: 'accounts' });
+  assertEquals([r0.body.counts.collect.result, r0.body.counts.collect.reason, posted.length], ['skipped', 'push_disabled', 0]);
+  // on: the 700 of order 7002 (the other row is another order), approved, settled with the move
+  const on = setup({ routes, rpc, env: PUSH_ON });
+  const r1 = await call(on.deps, { action: 'accounts' });
+  assertEquals(r1.body.counts.collect.counts.settled, 1);
+  assertEquals(posted, [{ user_id: 44, amount: 700, method: 'bank', note: 'تحصيل مندوب المبتكر من سيستم إبتكر' }]);
+  assertEquals(puts, [{ status: 'approved' }]);
+  assertEquals(settled, [{ p_withdraw: 9901, p_move: 501 }]);
+  const w = on.db.rows('dokan_withdrawals').find((x: any) => x.id === 9901);
+  assertEquals([w.status, w.internal], ['approved', true]);
+  // the next hour: nothing due → no second request
+  await call(on.deps, { action: 'accounts' }); assertEquals(posted.length, 1);
+});
+
+Deno.test('accounts (0268 ب4): Dokan has not credited the order yet / a pending request → logged with the reason, tried again only after an hour', async () => {
+  const due = [{ move_id: 502, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7101, amount: 500, sub_id: 7102, placed_at: '2026-10-20T10:00:00Z' }];
+  let reads = 0;
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page([]); } };
+  const s = setup({ routes, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
+  const r = await call(s.deps, { action: 'accounts' });
+  assertEquals(r.body.counts.collect.counts.failed, 1);
+  const log = s.db.rows('woo_sync_log').filter((x: any) => x.action === 'collect_withdraw');
+  assertEquals(log.map((x: any) => [x.result, x.detail.reason]), [['error', 'no_earning']]);
+  await call(s.deps, { action: 'accounts' }); // the same hour: waits
+  assertEquals(reads, 1);
+  // a pending request of the maker: refused before any read
+  const p = setup({ routes, seed: { dokan_withdrawals: [{ id: 1, woo_vendor_id: 44, vendor_id: vendorId(44), amount: 50, status: 'pending' }] }, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
+  await call(p.deps, { action: 'accounts' });
+  assertEquals(p.db.rows('woo_sync_log').filter((x: any) => x.action === 'collect_withdraw').map((x: any) => x.detail.reason), ['pending_exists']);
+});
+
+// security review (19 Dec): the request is the least of Dokan's earning and what the maker collected; a request already made for the
+// move is resumed (approved / settled) on the next try — never a second POST
+Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry resumes its own request instead of asking Dokan again', async () => {
+  const due = [{ move_id: 503, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7201, amount: 500, sub_id: 7202, placed_at: '2026-10-20T10:00:00Z' }];
+  const posted: any[] = []; const settled: any[] = []; let settleFails = true;
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', credit: 700, debit: 0 }]),
+    'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
+    'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
+    'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
+  const rpc = { maker_collect_due: () => due,
+    acc_settle_collect: (a: any) => { if (settleFails) throw Object.assign(new Error('x'), { code: '40001' }); settled.push(a); return { withdraw_id: a.p_withdraw }; } };
+  const s = setup({ routes, rpc, env: PUSH_ON });
+  await call(s.deps, { action: 'accounts' });
+  assertEquals(posted.map((x) => x.amount), [500]); // 500 collected, not the 700 earned
+  const st = s.db.rows('sync_state').find((x: any) => x.key === 'maker_collect');
+  assertEquals(st.value.tried['503'].wd, 9902);
+  // the next try (an hour on): the same request, approved already → settled, no new POST
+  settleFails = false;
+  await call({ ...s.deps, now: () => new Date(Date.parse(s.deps.now()) + 2 * 3_600_000).toISOString() }, { action: 'accounts' });
+  assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
+});
+
+// ship-money-pickup ج4 (0269): Bosta's courier picked up our maker pickup → its products move once: a one-maker order's to «تم الشحن للعميل»,
+// a group order's to «تم الشحن للمخزن»; another maker's line and a cancelled one stay; not again on the next pull; even with no open shipment
+Deno.test('bosta_track (0269 ج4): a picked-up maker pickup moves its lines once — one maker to the customer, a group order to the warehouse', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [
+      { _id: '070000000077', businessLocationId: 'MAKERLOC', state: 'Picked up', scheduledDate: '12/18/2026, 00:00:00' }] } } } };
+  const A = vendorId(44), B = vendorId(2376);
+  const items = [
+    { id: 11, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 961, vendor_id: A, status: 'مؤكد', removed: false }, // alone in its order → to the customer
+    { id: 12, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 962, vendor_id: A, status: 'قيد التنفيذ', removed: false }, // a group order → to the warehouse
+    { id: 13, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 962, vendor_id: B, status: 'مؤكد', removed: false }, // another maker: stays
+    { id: 14, name: 'منتج', qty: 1, total: 100, pulled: false, order_id: 961, vendor_id: A, status: 'ملغي', removed: false }, // cancelled: stays
+  ];
+  const ours = [{ id: 7, location_id: 'MAKERLOC', pickup_id: '070000000077', state: 'sent', parcels: 1, created_at: NOW, deliveries: [], item_ids: [11, 12, 14], lines_done_at: null }];
+  const { db, deps } = setup({ seed: { order_tracking: [], order_tracking_events: [], bosta_pickups: ours, order_items: items, orders: [{ id: 961, number: '961', status: 'جاري التنفيذ' }, { id: 962, number: '962', status: 'جاري التنفيذ' }], inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.body.pickup.counts.lines, 2);
+  const st = (id: number) => db.rows('order_items').find((x: any) => x.id === id).status;
+  assertEquals([st(11), st(12), st(13), st(14)], ['تم الشحن للعميل', 'تم الشحن للمخزن', 'مؤكد', 'ملغي']);
+  assert(db.rows('bosta_pickups')[0].lines_done_at);
+  // once: a line set back by hand is not moved again
+  await db.from('order_items').update({ status: 'مؤكد' }).eq('id', 11);
+  const r2 = await call(deps, { action: 'bosta_track' });
+  assertEquals([r2.body.pickup.counts?.lines ?? 0, st(11)], [0, 'مؤكد']);
+});
+
+// ship-money-pickup ج3 (decision 23): the maker's pickup location added on Bosta — the body in the shape of Bosta's own spec, a field
+// missing = 409 with nothing sent, the list read again for the new one; a person only
+Deno.test('bosta_location_add (ج3): Bosta\'s spec shape; a missing field = 409 with nothing sent; the list read again', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
+    { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', zoneName: 'East', zoneOtherName: 'شرق', dropOffAvailability: true }] }] };
+  let listed: any[] = [{ _id: 'OLD1', locationName: 'مخزن', isDefault: true, address: { firstLine: 'x' } }];
+  const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
+    'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
+    'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEW1', locationName: c.body.locationName, address: c.body.address }]; return { status: 200, body: { success: true, data: { pickupId: 'NEW1' } } }; } };
+  const { woo, deps } = setup({ routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const a = { action: 'bosta_location_add', name: 'ورشة أنتيكيانو', first: 'محمد', last: 'علي', phone: '01012345678', address: '12 شارع النصر الدور التاني', state: 'EG-01', district: 'dNasr', floor: '2' };
+  assertEquals((await call(deps, a)).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { ...a, phone: '123' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'phone' });
+  assertEquals((await call(deps, { ...a, address: 'قصير' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'address' });
+  assertEquals((await call(deps, { ...a, district: 'dNone' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'district' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').length, 0, 'nothing sent before every field is right');
+  const { body } = await call(deps, a, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.id], ['ok', 'NEW1']);
+  const sent = woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').map((c) => c.body);
+  assertEquals(sent, [{ locationName: 'ورشة أنتيكيانو', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { city: 'Cairo', districtId: 'dNasr', firstLine: '12 شارع النصر الدور التاني', floor: '2' } }]);
+  assert(body.locations.some((l: any) => l.id === 'NEW1'));
+});
+
+// phase د (decisions 24–27): «من المخزن» — the courier comes to the warehouse, the waybills go to the customers only; the row says so
+// (source warehouse); when Bosta says the pickup was picked up, the pull hands it to bosta_warehouse_shipped once
+Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier took it (د2)', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PKW' } } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [{ _id: 'PKW', businessLocationId: 'WH1', state: 'Picked up', scheduledDate: '10/26/2026, 00:00:00' }] } } } };
+  const calls: any[] = [];
+  const orders = [{ id: 801, number: '801', status: 'جاري التنفيذ', customer_name: 'منى', bosta_delivery: 'dE1', bosta_tracking: '7801', deleted_at: null, placed_at: '2026-10-20T10:00:00Z' }];
+  const { db, woo, deps } = setup({ seed: { orders, order_tracking: [], order_tracking_events: [], inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), bosta_warehouse_shipped: (a: any) => { calls.push(a); return []; } } });
+  const base = { action: 'bosta_pickup', from: 'warehouse', location: 'WH1', date: '2026-10-26', slot: '10:00 to 13:00', warehouse: [], orders: '801' };
+  assertEquals((await call(deps, { ...base, location: 'ZAAN' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'location' }, 'from the warehouse = the warehouse');
+  assertEquals((await call(deps, { ...base, warehouse: [{ note: 'x', parcels: 1 }], receiver: 'محمد', phone: '01102189189' }, { jwt: 'jwt-ops' })).body.field, 'warehouse', 'no row to the warehouse');
+  const { body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.pickup, body.deliveries[0].existing], ['ok', 'PKW', true]);
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v0/pickups').map((c) => c.body.businessLocationId), ['WH1']);
+  const row = db.rows('bosta_pickups').at(-1);
+  assertEquals([row.source, row.vendor_id, row.pickup_id], ['warehouse', null, 'PKW']);
+  // the pull: the courier took it → handed over once
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.pickup.counts.warehouse, calls.map((c) => c.p_pickup)], [1, [row.id]]);
 });

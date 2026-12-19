@@ -153,7 +153,61 @@
   }
   const SLOTS = [{ value: '10:00 to 13:00', label: '10 الصبح – 1 الضهر' }, { value: '13:00 to 16:00', label: '1 الضهر – 4 العصر' }];
 
-  async function pickup({ vendorId, vendorName } = {}) {
+  // ship-money-pickup ج2: `plan` (IBPickupPlan.plan) fills it from «شحن مع… › بوسطة» — the warehouse waybill (the group orders' numbers
+  // and cartons) and the one-maker orders to their customers; its `lines` go with the request (the products whose status follows the
+  // courier's pickup — ج4)
+  // ship-money-pickup ج3 (decision 23): a maker with no pickup location on Bosta — a popup filled from his page (the name, the contact,
+  // the phone, the street), the governorate and area from Bosta's own list; what was missing on his page is written there too (and on
+  // Dokan with it — IBVendors.store.update); then the location comes back for the pickup
+  const LOC_FIELD = { name: 'اكتب اسم العنوان', first: 'اكتب الاسم الأول', last: 'اكتب اسم العيلة', phone: 'رقم موبايل مصري صحيح', address: 'العنوان أطول من 5 حروف ومن غير < >', state: 'اختار المحافظة', district: 'اختار المنطقة', building: 'من غير < >', floor: 'من غير < >', apartment: 'من غير < >' };
+  async function addLocation(vendorId, vendorName, done) {
+    const VS = window.IBVendors && window.IBVendors.store; let v = null; try { v = VS && vendorId ? VS.get(vendorId) : null; } catch (_) { v = null; }
+    const parts = (v && v.addressParts) || {}; const who = String((v && v.contactName) || vendorName || '').trim().split(/\s+/);
+    const zb = K.busy('بنجيب محافظات بوسطة…'); const z = await O().bostaZones();
+    if (!z || !z.ok) { zb.fail(WHY[z && z.reason] || 'معرفناش نقرا محافظات بوسطة'); return; }
+    zb.close();
+    const zones = z.zones || [];
+    K.form({ title: 'عنوان ' + (vendorName || 'المبتكر') + ' على بوسطة', submitLabel: 'ضيفه على بوسطة', cancelLabel: 'إلغاء',
+      values: { name: String(vendorName || '').slice(0, 60), first: who[0] || '', last: who.slice(1).join(' ') || who[0] || '', phone: String((v && v.phone) || ''), address: [parts.street_1, parts.street_2].filter(Boolean).join(' — '), state: '', district: '', building: '', floor: '', apartment: '' },
+      note: h('p', { class: 't-small', style: 'margin:0 0 8px', 'data-bp-loc-note': '' }, 'متملّي من صفحة المبتكر. الناقص اللي هتكتبه هنا بيتحفظ في صفحته وعلى الموقع كمان.'),
+      fields: (f, e, set) => {
+        const city = zones.find((c) => c.code === f.state);
+        return [
+          K.field.text('name', 'اسم العنوان على بوسطة', f, e, set, { required: true }),
+          K.two(K.field.text('first', 'الاسم الأول', f, e, set, { required: true }), K.field.text('last', 'اسم العيلة', f, e, set, { required: true })),
+          K.field.text('phone', 'الموبايل', f, e, set, { required: true, dir: 'ltr', inputmode: 'tel' }),
+          K.field.text('address', 'العنوان (الشارع والتفاصيل)', f, e, set, { required: true }),
+          K.two(K.field.select('state', 'المحافظة', [{ value: '', label: '— اختار —' }].concat(zones.map((c) => ({ value: c.code, label: c.name }))), f, e, (k, val) => { f.district = ''; set(k, val, true); }),
+            K.field.select('district', 'المنطقة', [{ value: '', label: '— اختار —' }].concat(city ? city.areas.map((a) => ({ value: a.id, label: a.name })) : []), f, e, set)),
+          K.two(K.field.text('building', 'رقم العمارة (اختياري)', f, e, set), K.field.text('floor', 'الدور (اختياري)', f, e, set)),
+          K.field.text('apartment', 'الشقة (اختياري)', f, e, set),
+        ];
+      },
+      validate: (f) => { const er = {};
+        if (String(f.name || '').trim().length < 2) er.name = LOC_FIELD.name; if (!String(f.first || '').trim()) er.first = LOC_FIELD.first; if (!String(f.last || '').trim()) er.last = LOC_FIELD.last;
+        if (!/^01[0125][0-9]{8}$/.test(String(f.phone || '').replace(/[\s-]/g, '').replace(/^\+?20/, '0'))) er.phone = LOC_FIELD.phone;
+        if (String(f.address || '').trim().length <= 5 || /[<>]/.test(f.address)) er.address = LOC_FIELD.address;
+        if (!f.state) er.state = LOC_FIELD.state; if (!f.district) er.district = LOC_FIELD.district; return er; },
+      submit: async (f, m) => {
+        if (m._busy) return false; m._busy = true;
+        const b = K.busy('بنضيف العنوان على بوسطة…');
+        const res = await O().bostaLocationAdd(f); m._busy = false;
+        if (!res || !res.ok) { b.fail(res && res.field ? LOC_FIELD[res.field] || WHY.invalid : WHY[res && res.reason] || (res && res.message) || 'بوسطة رفضت العنوان'); return false; }
+        b.close(); m.close();
+        // what his page did not have: kept there (and on Dokan with it)
+        if (v && VS && VS.canEdit && VS.canEdit()) {
+          const patch = {};
+          if (!parts.street_1) patch.addressParts = Object.assign({}, parts, { street_1: String(f.address).trim() });
+          if (!v.phone) patch.phone = String(f.phone).trim();
+          if (Object.keys(patch).length) { try { VS.update(vendorId, patch); } catch (_) { /* his page keeps what it had */ } }
+        }
+        const loc = res.location || (res.locations || []).find((l) => l.id === res.id) || { id: res.id, name: String(f.name).trim() };
+        K.toast('العنوان اتضاف على بوسطة', 'success');
+        if (loc.id) done(loc);
+      } });
+  }
+
+  async function pickup({ vendorId, vendorName, plan, from } = {}) {
     const b = K.busy('بنجيب عناوين بوسطة…');
     const [r, past] = await Promise.all([O().bostaLocations(), vendorId ? O().bostaPickups(vendorId) : Promise.resolve([])]);
     if (!r || !r.ok) { b.fail(WHY[r && r.reason] || 'معرفناش نقرا عناوين بوسطة'); return; }
@@ -163,10 +217,13 @@
     // the maker's location: his last pickup, else his name in Bosta's location names
     const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
-    const start = { ret: retStart(r), location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '', n: 1, wn0: '', wp0: '1', orders: '', ordersDraft: '' };
+    const P = plan && typeof plan === 'object' ? plan : null; const wh = P && P.toWarehouse && P.toWarehouse.orders.length;
+    const start = { ret: retStart(r), location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
+      from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
     const label = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
     const whOf = (id) => locs.find((l) => l.id === id);
     const allOrders = (f) => String(f.orders || '') + ' ' + String(f.ordersDraft || '');
+    const whSuggest = () => { const D = O().data ? O().data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []); return window.IBPickupPlan ? window.IBPickupPlan.warehouseSuggest(L) : []; };
     const ids = (t) => [...new Set((String(t || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []))];
     // 0145 (the owner 19 Nov): several waybills in one pickup — rows to the warehouse (cash 0, a note: the order numbers coming, and the
     // cartons) and orders typed by their numbers that go to their customers straight from the maker
@@ -176,6 +233,24 @@
       title: 'بيك أب من ' + (vendorName || 'المبتكر') + ' (بوسطة)', values: start, submitLabel: 'اطلب البيك أب', wide: true,
       note: (f) => h('p', { class: 't-small', style: 'margin:0 0 8px', 'data-bp-note': '' }, 'المندوب بيروح للمبتكر مرة واحدة ويستلم كل البوليصات: اللي جاية المخزن (التحصيل 0)' + (whOf(f.warehouse) ? ' على ' + label(whOf(f.warehouse)) : '') + '، واللي رايحة للعميل على طول (التحصيل = الإجمالي − العربون). وبعدها بتطبعهم كلهم مرة واحدة.'),
       fields: (f, e, set) => {
+        // phase د (decisions 24–26): two tabs — from the maker / from the warehouse (the courier comes to the warehouse; waybills to the
+        // customers only, the orders whose products are in the warehouse suggested, «ناقص N» on the ones not all there)
+        const tabs = h('div', { class: 'chips', role: 'tablist', 'data-bp-from': f.from, style: 'display:flex;gap:8px;margin:0 0 8px' },
+          ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
+            onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = ''; } else if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } set('from', k, true); } }, t)));
+        if (f.from === 'warehouse') {
+          const tags = ids(allOrders(f)); const sug = whSuggest().filter((x) => !tags.includes(x.id)).slice(0, 30);
+          return [tabs,
+            h('p', { class: 't-small', 'data-bp-wh-at': '' }, 'المندوب بيستلم من المخزن: ' + (whOf(f.warehouse) ? label(whOf(f.warehouse)) : '— مفيش مخزن على بوسطة —')),
+            dayField(f, e, set), kindsField(f, set),
+            h('h4', { class: 't-h4', style: 'margin:12px 0 4px' }, 'بوليصات للعملاء من المخزن'),
+            ordersField(f, e, set, null, ids),
+            sug.length ? h('div', { 'data-bp-wh-sugs': '', style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px' }, h('span', { class: 't-small', style: 'width:100%' }, 'اقتراحات — منتجاتهم في المخزن:'),
+              ...sug.map((x) => h('button', { type: 'button', class: 'chip', 'data-bp-wh-sug': x.id, onClick: () => set('orders', tags.concat(x.id).join(' '), true) }, h('span', { dir: 'ltr' }, x.id),
+                x.missing ? h('span', { class: 't-small', 'data-bp-wh-missing': String(x.missing), style: 'color:var(--color-text-danger);margin-inline-start:6px' }, 'ناقص ' + x.missing) : null))) : h('p', { class: 't-small help', 'data-bp-wh-none': '' }, 'مفيش أوردرات منتجاتها في المخزن ومستنية بوسطة.'),
+            ids(allOrders(f)).length ? h('div', { 'data-bp-ret': '' }, K.field.select('ret', 'عنوان المرتجع', retOptions(r), f, e, set)) : null,
+          ].filter(Boolean);
+        }
         const rows = [];
         for (let i = 0; i < f.n; i += 1) {
           rows.push(h('div', { class: 'row', 'data-bp-row': String(i), style: 'display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:end' },
@@ -184,7 +259,9 @@
             U.Button({ label: 'شيل', type: 'text', onClick: () => drop(f, i, set) })));
         }
         return [
+          tabs,
           K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).map((l) => ({ value: l.id, label: label(l) }))), f, e, set),
+          f.location ? null : U.Button({ label: '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => addLocation(vendorId, vendorName, (loc) => { locs.push(loc); set('location', loc.id, true); }) }),
           admin ? K.field.select('warehouse', 'المخزن (اللي بوليصات المخزن رايحاله)', locs.map((l) => ({ value: l.id, label: label(l) })), f, e, (k, v) => set(k, v, true)) : null,
           dayField(f, e, set),
           kindsField(f, set),
@@ -201,6 +278,12 @@
       },
       validate: (f) => {
         const er = {};
+        if (f.from === 'warehouse') {
+          if (!whOf(f.warehouse)) er.orders = WHY.no_warehouse;
+          if (!pickDays().some((d) => d.value === f.date)) er.date = FIELD.date;
+          const n = ids(allOrders(f)).length; if (!n) er.orders = 'اختار أوردر واحد على الأقل'; else if (n > 30) er.orders = '30 أوردر بالكتير في البيك أب';
+          return er;
+        }
         if (!f.location) er.location = FIELD.location;
         rowsOf(f).forEach((rw, i) => {
           const n = Number(rw.parcels); if (!(Number.isInteger(n) && n >= 1 && n <= 99)) er['wp' + i] = FIELD.parcels;
@@ -218,12 +301,19 @@
       submit: (f, m) => {
         m._busy = true;
         (async () => {
+          if (f.from === 'warehouse') {
+            const bw = K.busy('بنعمل البوليصات ونطلب مندوب المخزن…');
+            const rw = await O().bostaPickup({ from: 'warehouse', returnTo: f.ret || null, location: f.warehouse, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big), warehouse: [], orders: ids(allOrders(f)).join(' ') });
+            m._busy = false;
+            if (!rw || (!rw.ok && !rw.partial && !(rw.deliveries && rw.deliveries.length))) { bw.fail(rw && rw.field ? FIELD[rw.field] || WHY.invalid : WHY[rw && rw.reason] || (rw && rw.message) || 'بوسطة رفضت الطلب'); return; }
+            bw.close(); m.close(); done(rw, 'المخزن'); retAfter(rw); return;
+          }
           if (admin && f.n && (f.asDefault || f.warehouse !== r.warehouse)) {
             const sv = await S().save('bosta', { warehouse: f.warehouse, receiver: f.asDefault ? String(f.receiver).trim() : r.receiver, phone: f.asDefault ? String(f.phone).trim() : r.phone });
             if (sv && sv.ok === false) { m._busy = false; K.toast('معرفناش نحفظ المخزن — جرّب تاني', 'error'); return; }
           }
           const bb = K.busy('بنعمل البوليصات ونطلب المندوب…');
-          const res = await O().bostaPickup({ vendorId, returnTo: f.ret || null, location: f.location, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big), receiver: String(f.receiver || '').trim(), phone: String(f.phone || '').trim(), warehouse: rowsOf(f).map((rw) => ({ note: rw.note, parcels: Number(rw.parcels) })), orders: ids(allOrders(f)).join(' ') });
+          const res = await O().bostaPickup({ vendorId, lines: P ? P.lines : [], returnTo: f.ret || null, location: f.location, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big), receiver: String(f.receiver || '').trim(), phone: String(f.phone || '').trim(), warehouse: rowsOf(f).map((rw) => ({ note: rw.note, parcels: Number(rw.parcels) })), orders: ids(allOrders(f)).join(' ') });
           m._busy = false;
           if (!res || (!res.ok && !res.partial && !(res.deliveries && res.deliveries.length))) { bb.fail(res && res.field ? FIELD[res.field] || WHY.invalid : WHY[res && res.reason] || (res && res.message) || 'بوسطة رفضت الطلب'); return; }
           bb.close(); m.close(); done(res, vendorName); retAfter(res);

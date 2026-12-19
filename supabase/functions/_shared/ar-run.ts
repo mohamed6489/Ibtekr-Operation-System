@@ -136,6 +136,8 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // no flags yet = a conversation that had a message before this run of his is not on its first
   const before = async () => rows(await db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).limit(ran + 1)).length > ran;
   const flags: Json = kept ?? { seen: await before() };
+  // (true on every live road: the message that starts this run opened the chat again before it was read here. A chat the team closed
+  // starts over all the same — 0264's trigger clears those flags at the closing itself, 2026-12-19-autoreply-close.md)
   const open = conv.status !== 'اتحلت';
 
   let d: Json;

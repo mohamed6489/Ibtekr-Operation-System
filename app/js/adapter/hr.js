@@ -1065,7 +1065,11 @@
   function connect() {
     const cl = c(); if (live || !cl || !myUid()) return;
     try {
-      const mine = cl.channel('hr', { config: { private: true } }).on('broadcast', { event: 'changed' }, want) // 0046: active members receive, nobody sends
+      const mine = cl.channel('hr', { config: { private: true } });
+      // supabase-js hands back the channel it still holds for a topic — one that is still leaving, and a second subscribe() on that
+      // one does nothing: not a line. The watch asks again when it is gone.
+      if (mine && mine.state && mine.state !== 'closed') return;
+      mine.on('broadcast', { event: 'changed' }, want) // 0046: active members receive, nobody sends
         .on('broadcast', { event: 'tasks' }, onTasks); // 0048: a task changed — the tasks alone
       live = mine;
       mine.subscribe((status) => {

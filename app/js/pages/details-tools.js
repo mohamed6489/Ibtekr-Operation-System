@@ -4,7 +4,7 @@
    The details popup of a number card (IBUI.DetailsModal — block 10: every card of «التقارير المختصرة» and its own «التفاصيل») draws its
    table through mount(): above the table one row like the report popup's (IBReportAsk.result) —
    - «ابحث في التفاصيل»: any cell, Arabic letters folded (أ/إ/آ = ا · ة = ه · ى = ي);
-   - «فلتر»: a pick list for each column whose values repeat (2–30 values, not a name a row, a date, a number or an amount);
+   - «فلتر»: the kit's FilterMenu — a tab for each column whose values repeat (2–30 values, not a name a row, a date, a number or an amount);
    - «الأعمدة»: the system's own «أعمدة الجدول» (IBKit.customizeColumns — order / show / hide, the first column fixed) kept for the member
      per popup (user_prefs «table.cols», key «dt:‹the popup's title without its numbers›»);
    - «مسح الفلاتر» while a search or a pick is on.
@@ -62,34 +62,35 @@
   function mount(s, o) {
     const U = w && w.IBUI; const K = w && w.IBKit; const h = U.h; const { Button, Icon } = U; const opt = o || {};
     const headers = arr(s.headers); const rows = arr(s.rows); const key = keyOf(opt.key || s.title); const name = String(opt.key || s.title || 'التفاصيل').replace(/[\d٠-٩,.٬]+/g, '').replace(/[—–-]\s*$/g, '').trim();
-    const cols = filterCols(headers, rows); const view = { q: '', picks: {}, open: false };
-    const tblBox = h('div', { 'data-dt-tbl-box': '' }); const filBox = h('div', { 'data-dt-filters-box': '' }); const line = h('p', { class: 't-small help', 'data-dt-line': '', hidden: true });
+    const cols = filterCols(headers, rows); const view = { q: '', picks: {} };
+    const tblBox = h('div', { 'data-dt-tbl-box': '' }); const fBox = h('span', { 'data-dt-filter-box': '' }); const line = h('p', { class: 't-small help', 'data-dt-line': '', hidden: true });
     const picked = () => Object.keys(view.picks).filter((c) => arr(view.picks[c]).length).length;
-    let fBtn = null; let clr = null; let idx = rows.map((r, i) => i);
+    let clr = null; let idx = rows.map((r, i) => i);
     const tbl = () => tblBox.querySelector('table');
     const drawTable = () => {
       idx = keep(rows, view);
       if (idx.length) { tblBox.replaceChildren(opt.table(idx, totalOf(s.total, rows, idx))); const t = tbl(); if (t && K && K.applyColumnPrefs) K.applyColumnPrefs(key, t); }
       else tblBox.replaceChildren(h('p', { class: 't-small help', 'data-dt-empty': '' }, 'مفيش صفوف بالفلتر ده — غيّر البحث أو الفلتر أو امسحهم.'));
-      const n = picked(); line.hidden = idx.length === rows.length; line.textContent = idx.length + ' من ' + rows.length + (rows.length === 1 ? ' صف' : ' صفوف');
-      if (fBtn) { const on = !!(view.open || n); fBtn.querySelector('[data-dt-flabel]').textContent = 'فلتر' + (n ? ' (' + n + ')' : '');
-        fBtn.classList.toggle('btn-primary', on); fBtn.classList.toggle('btn-default', !on); fBtn.setAttribute('aria-expanded', String(view.open)); }
-      if (clr) clr.hidden = !(n || view.q);
+      line.hidden = idx.length === rows.length; line.textContent = idx.length + ' من ' + rows.length + (rows.length === 1 ? ' صف' : ' صفوف');
+      if (clr) clr.hidden = !(picked() || view.q);
     };
-    const drawFilters = () => {
-      if (!view.open || !cols.length || !K || !K.MultiPick) { filBox.replaceChildren(); return; }
-      filBox.replaceChildren(h('div', { class: 'rq-filters', 'data-dt-filters': '' }, cols.map((c) => K.MultiPick({ id: 'dt-f-' + c.col, label: c.label, field: true, search: c.options.length > 8,
-        placeholder: 'الكل', options: c.options.map((x) => [x, x]), value: arr(view.picks[c.col]), onChange: (val) => { view.picks[c.col] = val; drawTable(); } }))));
+    // Safwat 19 Dec («عايز الفلتر يشتغل زي بقيت الفلاتر»): the kit's own «فلتر» (IBKit.FilterMenu) — one button, the columns as tabs, ticks,
+    // «مسح» and «اعرض N صف» — like every table's filter (was a row of drop-downs under the tools)
+    const drawFilter = () => {
+      if (!cols.length || !K || !K.FilterMenu) { fBox.replaceChildren(); return; }
+      const fm = K.FilterMenu({ id: key, label: 'فلتر ' + name, groups: cols.map((c) => ({ key: String(c.col), label: c.label, options: c.options.map((x) => [x, x]) })), value: view.picks,
+        noun: 'صف', count: (d) => keep(rows, { q: view.q, picks: d }).length, onApply: (d) => { view.picks = d; drawFilter(); drawTable(); } });
+      const b = fm.querySelector('[data-fm-btn]'); if (b) b.setAttribute('data-dt-filter', '');
+      fBox.replaceChildren(fm);
     };
     const search = rows.length >= 2 ? h('label', { class: 'rq-search' }, Icon('search', 'sm'), h('input', { class: 'input', type: 'search', placeholder: 'ابحث في التفاصيل', 'aria-label': 'ابحث في ' + name, 'data-dt-q': '',
       onInput: (e) => { view.q = e.target.value; drawTable(); } })) : null;
-    if (cols.length) fBtn = Button({ size: 'sm', icon: 'filter', label: h('span', { 'data-dt-flabel': '' }, 'فلتر'), attrs: { 'data-dt-filter': '', 'aria-expanded': 'false' }, onClick: () => { view.open = !view.open; drawFilters(); drawTable(); } });
     const colsBtn = headers.length > 1 && K && K.customizeColumns ? Button({ size: 'sm', icon: 'sliders', label: 'الأعمدة', attrs: { 'data-dt-cols': '', title: 'رتّب الأعمدة وأظهر أو اخفي اللي عايزه' },
       onClick: () => K.customizeColumns(key, name, tbl(), () => drawTable()) }) : null;
-    clr = Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-dt-clear': '' }, onClick: () => { view.q = ''; view.picks = {}; const q = el.querySelector('[data-dt-q]'); if (q) q.value = ''; drawFilters(); drawTable(); } });
-    const tools = search || fBtn || colsBtn ? h('div', { class: 'rq-tools dt-tools', 'data-dt-tools': '' }, search, fBtn, colsBtn, clr) : null;
-    const el = h('div', { class: 'dt-tbl', 'data-dt': key }, tools, filBox, line, tblBox);
-    drawTable();
+    clr = Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-dt-clear': '' }, onClick: () => { view.q = ''; view.picks = {}; const q = el.querySelector('[data-dt-q]'); if (q) q.value = ''; drawFilter(); drawTable(); } });
+    const tools = search || cols.length || colsBtn ? h('div', { class: 'rq-tools dt-tools', 'data-dt-tools': '' }, search, cols.length ? fBox : null, colsBtn, clr) : null;
+    const el = h('div', { class: 'dt-tbl', 'data-dt': key }, tools, line, tblBox);
+    drawFilter(); drawTable();
     /** What is shown now: the rows' indexes, the columns in their order on the screen (hidden ones out), the total over them. */
     const shown = () => { const t = tbl(); const ths = t ? [...t.querySelectorAll(':scope > thead > tr > th')] : [];
       const order = ths.filter((th) => !th.hidden).map((th) => Number(th.getAttribute('data-col'))).filter((n) => Number.isInteger(n) && n >= 0 && n < headers.length);

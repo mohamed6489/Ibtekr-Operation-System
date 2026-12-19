@@ -53,3 +53,11 @@ test('the plan: only open rows at label / waiting with a first word; the changed
   assert.deepEqual(pickupPlan(rows, pickups, new Set(), {}), [{ order_id: 2, stage: 'label' }, { order_id: 3, stage: 'waiting' }]);
   assert.deepEqual(pickupPlan(rows, [], new Set(), {}).map((x) => x.order_id), [1, 2]); // no open pickup: both «Pickup requested» rows go to «label»
 });
+
+test('pickupTotal: Bosta\'s data.total, or null when it does not say', async () => {
+  const { pickupTotal } = await import('../../supabase/functions/_shared/bosta-pickup.js');
+  assert.equal(pickupTotal({ data: { total: 12, list: [] } }), 12);
+  assert.equal(pickupTotal({ data: { list: [] } }), null);
+  assert.equal(pickupTotal({ data: { total: 'x' } }), null);
+  assert.equal(pickupTotal(null), null);
+});

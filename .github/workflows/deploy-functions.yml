@@ -7,6 +7,10 @@ name: Deploy functions
 # names the bundled files and the new version. The action is Supabase's own, on its major tag like the other official
 # actions here (actions/checkout@v4, denoland/setup-deno@v2); the CLI version stays `latest` so the bundle matches the
 # current Edge Runtime — pin it (version: x.y.z) if a release ever breaks a deploy.
+# The guard (tools/deploy-guard.mjs, §2.7.304): every deploy that changed the live version is recorded as a GitHub
+# deployment («edge-functions», task deploy:<function>), and a run stops before deploying when the live version holds
+# work this ref lacks — a branch whose pull request isn't merged into it, main work a branch is behind on, or a bundle
+# deployed another way since the record. `force` turns the stop into a warning.
 on:
   workflow_dispatch:
     inputs:
@@ -16,14 +20,30 @@ on:
         options: [woo-sync, woo-webhook, ai-content, ai-images, cs-channel, cs-wa, cs-whatsapp, team-admin, mkt-publish, mkt-ads, settings-admin, notify, cs-auto, portal, share-mail, bosta-hook, all]
         default: woo-sync
         required: true
+      force:
+        description: 'deploy even if the live version holds work this ref lacks (the guard only warns)'
+        type: boolean
+        default: false
 permissions:
   contents: read
+  deployments: write
+  pull-requests: read
 concurrency: deploy-functions
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: fsynculhaupcktzkfkdd
+      ALL_FUNCTIONS: woo-sync woo-webhook ai-content ai-images cs-channel cs-wa cs-whatsapp team-admin mkt-publish mkt-ads settings-admin notify cs-auto portal share-mail bosta-hook
     steps:
       - uses: actions/checkout@v4
+      - name: guard
+        run: node tools/deploy-guard.mjs check
+        env:
+          FN: ${{ inputs.function }}
+          FORCE: ${{ inputs.force }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       - uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -31,12 +51,16 @@ jobs:
         run: |
           set -euo pipefail
           : "${SUPABASE_ACCESS_TOKEN:?the repository secret SUPABASE_ACCESS_TOKEN is not set (tools/deploy.md §2.7.1)}"
-          if [ "$FN" = all ]; then list="woo-sync woo-webhook ai-content ai-images cs-channel cs-wa cs-whatsapp team-admin mkt-publish mkt-ads settings-admin notify cs-auto portal share-mail bosta-hook"; else list="$FN"; fi
+          if [ "$FN" = all ]; then list="$ALL_FUNCTIONS"; else list="$FN"; fi
           for f in $list; do
             echo "::group::deploy $f"
-            supabase functions deploy "$f" --project-ref fsynculhaupcktzkfkdd --yes
+            rc=0
+            supabase functions deploy "$f" --project-ref "$PROJECT_REF" --yes || rc=$?
+            node tools/deploy-guard.mjs record "$f" "$rc" || true
             echo "::endgroup::"
+            if [ "$rc" != 0 ]; then exit "$rc"; fi
           done
         env:
           FN: ${{ inputs.function }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}

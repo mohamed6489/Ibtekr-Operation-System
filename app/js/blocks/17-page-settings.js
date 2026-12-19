@@ -3332,6 +3332,7 @@
     ship: ['مراحل الشحن', 'مرحلة شحنة العميل في تاب «التتبع» في الأوردرات — بوسطة بتتسحب لوحدها والشركات اليدوية بإيد الفريق'] }; // shipping plan decision 6
   const DEF_SHOWN = { ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' }, ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
+    sub: { 'مؤكد': 'مؤكد جديد' }, // Safwat 19 Dec: the product status «مؤكد» shows as «مؤكد جديد» (= IBSettings' SHOWN_DEF; the value stays)
     mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' }, // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
     ship: { label: 'اتعملت البوليصة', waiting: 'مستني المندوب', picked: 'اتستلمت منا', transit: 'في الطريق', out: 'خرجت للتوصيل', delivered: 'اتسلّمت للعميل', failed: 'محاولة فاشلة / مؤجل', returning: 'مرتجع في الطريق', returned: 'رجعتلنا', lost: 'ضاعت', damaged: 'تالفة', cancelled: 'اتلغت' }, expense: { 'المصروفات': 'المصاريف' } }; // Safwat 2 Dec — and the shipping stages (shipping plan decision 6, = IBSettings' SHOWN_DEF): the kind inside «المصروفات» shows as «المصاريف» (= IBSettings' SHOWN_DEF)
   function labelSec(kind) {

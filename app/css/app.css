@@ -3349,10 +3349,9 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .vp-cat:focus-visible{outline:2px solid var(--color-text-gold,#E6BA65);outline-offset:2px}
 .vp-tools{align-items:center}
 .vp-tools .search-field{flex:1 1 240px;min-width:0}
-.vp-tools .btn.is-on{border-color:var(--color-brand-default);color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb)}
-.vp-sort{display:inline-flex;align-items:center;gap:8px;height:36px;padding-inline:12px 4px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,8px);background:var(--color-bg-base)}
-.vp-sort-w{font-size:13px;color:var(--color-text-secondary);white-space:nowrap}
-.vp-sort select.input{height:32px;min-width:160px;border:0;background-color:transparent;padding-inline-start:0;font-weight:600}
+.vp-tools .select[data-vp-fbtn]{width:auto;flex:none;height:36px;gap:8px}
+.vp-sort{display:inline-flex;align-items:center}
+.vp-sort select.input{height:36px;min-width:210px;width:auto}
 /* the panel (price-cats.md decision 3): a head with «مسح الفلتر», three fields in a row, the price box says «من / لحد … ج.م» */
 .vp-filter{display:flex;flex-direction:column;gap:12px;padding:14px 16px 16px;margin:2px 0 8px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-tint)}
 .vp-f-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}.vp-f-head b{font-size:14px}

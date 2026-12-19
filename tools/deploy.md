@@ -3958,3 +3958,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
   - سطر `bosta_track` في `woo_sync_log` فيه `gone` 6 و`missing` 0.
   - صفوف `order_tracking` للأوردرات 183870 · 184291 · 182169 · 183541 · 183700 · 183795 على `cancelled` / `Terminated` و`finished_at` مكتوب.
   - مفيش سطر `bosta_terminate` جديد.
+
+#### 2.7.308 «الرد الآلي» — قفل المحادثة بيرجّعها للرد الآلي (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-autoreply-close.md`؛ `0264`)
+
+1. **الـ migration** `0264_ar_close_resets.sql` على الحي (دالة وتريجر على `cs_conversations` وتصفير لمرة واحدة؛ بيتعاد من غير ضرر) — قبل الدمج أو بعده، مالوش علاقة بالواجهة ولا بالدوال. قبلها اتأكد إن الرقم لسه فاضي على `main` وعلى الحي: `select version, name from supabase_migrations.schema_migrations order by version desc limit 5;`.
+2. **الدمج** — من غير «Deploy functions»: التغيير في `_shared/ar-run.ts` تعليق بس.
+3. **اتأكد (قراية بس):**
+   - `select tgname, tgenabled from pg_trigger where tgrelid = 'public.cs_conversations'::regclass and tgname = 'cs_conversations_ar_close';` = صف واحد `O`.
+   - `select count(*) from ar_states s join cs_conversations c on c.id = s.conversation_id where c.status = 'اتحلت' and (s.flags -> 'handed' = 'true'::jsonb or s.flags -> 'menu' = 'true'::jsonb);` = 0.
+   - على محادثة حقيقية: محادثة السيستم حوّلها للفريق (`ar_runs` `hold` / `handed`) ← «إنهاء المحادثة» ← الرسالة اللي بعدها بيترد عليها.
+4. **الرجوع:** `drop trigger cs_conversations_ar_close on public.cs_conversations; drop function public.ar_states_on_close();` — العلامات اللي اتصفّرت مابترجعش (محادثات اتقفلت).

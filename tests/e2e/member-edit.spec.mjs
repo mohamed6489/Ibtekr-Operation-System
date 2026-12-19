@@ -26,15 +26,16 @@ async function openMember(page, email, code) {
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.locator('#root')).toBeVisible();
   await page.evaluate((x) => { location.hash = x; }, '#member-' + code);
+  await page.locator('#pg-profile').getByRole('tab', { name: 'بيانات العضو' }).click(); // decision 9 (19 Dec): the member's data cards live there
 }
 const modal = (page, text) => page.locator('.modal[role=dialog]', { hasText: text });
 
 test('the direct manager edits his report: the name, the mobile and the title (the email read only); custom permissions offered up to his own', async ({ page }) => {
   await openMember(page, OPS, 'M05');
   const card = page.locator('[data-member-card]'); await expect(card).toBeVisible();
-  await expect(card).toContainText('هدى سمير'); await expect(card).toContainText('انت المدير المباشر');
+  await expect(page.locator('#pg-profile')).toContainText('هدى سمير'); await expect(card).toContainText('انت المدير المباشر');
   // the data
-  await card.locator('[data-member-info]').click();
+  await page.locator('[data-member-info]').click();
   const d = modal(page, 'تعديل بيانات'); await expect(d).toBeVisible();
   await expect(d.locator('#email')).toBeDisabled();
   await d.locator('#name').fill('هدى سمير محمود'); await d.locator('#phone').fill('01000000055'); await d.locator('#title').fill('متابعة المبتكرين');
@@ -45,7 +46,7 @@ test('the direct manager edits his report: the name, the mobile and the title (t
   expect(mock.activityRows.some((r) => r.action === 'hr.member.info' && r.entity_id === VF_ID)).toBe(true);
   expect(mock.hr.calls.filter((c) => c.action === 'member_email')).toEqual([]); // the email is the admin's
   // the access: a permission سارة lacks offers no «مسموح»; one she has is handed over
-  await card.locator('[data-member-access]').click();
+  await page.locator('[data-member-access]').click();
   const a = modal(page, 'الدور والصلاحيات'); await expect(a).toBeVisible();
   await a.locator('#ma-accounts-approve').click();
   await expect(page.locator('[role=listbox] [role=option]', { hasText: 'مسموح' }).filter({ hasNotText: 'غير' })).toHaveCount(0);
@@ -59,7 +60,7 @@ test('the direct manager edits his report: the name, the mobile and the title (t
 test('a member who is not his report has no card; the admin changes the login email too', async ({ page }) => {
   await openMember(page, ADMIN, 'M05');
   const card = page.locator('[data-member-card]'); await expect(card).toBeVisible();
-  await card.locator('[data-member-info]').click();
+  await page.locator('[data-member-info]').click();
   const d = modal(page, 'تعديل بيانات'); await expect(d.locator('#email')).toBeEnabled();
   await d.locator('#email').fill('huda.new@ibtekr.local');
   await d.getByRole('button', { name: 'حفظ', exact: true }).click();
@@ -73,5 +74,6 @@ test('the manager on someone else\'s report: no edit card', async ({ page }) => 
   await expect(page.locator('#pg-profile .prof-head')).toBeVisible();
   await expect(page.locator('[data-member-card]')).toHaveCount(0);
   await page.evaluate(() => { location.hash = '#member-M05'; }); // her own report has it
+  await page.locator('#pg-profile').getByRole('tab', { name: 'بيانات العضو' }).click();
   await expect(page.locator('[data-member-card]')).toBeVisible();
 });

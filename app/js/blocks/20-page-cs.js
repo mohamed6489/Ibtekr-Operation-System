@@ -1496,7 +1496,7 @@
     const meta = st.meta && st.meta.ok ? st.meta : null;
     // قرار 26: واتساب 1 على Meta (Cloud API) — حالته من cs-whatsapp (والأدمن: الإعداد والرقم وسحب المحادثات القديمة)
     if (st.wa === null && can().view !== 'N' && A().waCloudStatus && ch.wa1 && ch.wa1.kind === 'meta') { st.wa = false; A().waCloudStatus().then((r) => { st.wa = r && r.ok ? r : { ok: false }; if (st.tab === 'channels') R(); }); }
-    const wa = st.wa && st.wa.ok ? st.wa : null;
+    const wa = st.wa && st.wa.ok && ch.wa1 && ch.wa1.kind === 'meta' ? st.wa : null; // 2026-12-19-wa1-qr.md decision 6: Meta's section only while the number is on Meta (turned to QR in this visit, the page still held what it had read)
     const page = meta && meta.page ? meta.page : null;
     const anyMeta = ['messenger', 'instagram'].some((k) => ch[k] && ch[k].status === 'connected');
     const toSettings = (tab) => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations(tab); else location.hash = '#settings-integrations'; };

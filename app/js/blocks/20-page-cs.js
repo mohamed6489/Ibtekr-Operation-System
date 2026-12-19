@@ -917,12 +917,14 @@
     const log = box.querySelector('.cs-chat > .cs-msgs'); if (log) logPlace(log, keep);
     const file2 = box.querySelector('.cs-panel'); if (file2 && at) file2.scrollTop = at;
   }
-  function chatPopup(id) {
+  // opt.draft: a text that waits in the box (a shared report's link — 2026-12-19-share-chat.md decision 2); the member sends it
+  function chatPopup(id, opt) {
     const c = S.convs.find((x) => x.id === id); if (!c) return false;
-    if (window.IBPages.current === 'cs' && st.tab === 'inbox') { api0.openConversation(id); return true; } // the inbox is the page: there
+    const draft = opt && typeof opt.draft === 'string' ? opt.draft : '';
+    if (window.IBPages.current === 'cs' && st.tab === 'inbox') { api0.openConversation(id, draft); return true; } // the inbox is the page: there
     if (pop && pop.m) pop.m.close();
     const was = { seg: st.seg, sel: Object.assign({}, st.sel), draft: st.draft, mode: st.mode, panelSheet: st.panelSheet, mobileChat: st.mobileChat };
-    st.seg = c.seg; st.sel[c.seg] = c.id; st.draft = ''; st.mode = 'reply'; st.panelSheet = null; st.mobileChat = true;
+    st.seg = c.seg; st.sel[c.seg] = c.id; st.draft = draft; st.mode = 'reply'; st.panelSheet = null; st.mobileChat = true;
     if (c.unread) { c.unread = 0; if (can().reply) A().setUnread(c.id, 0); }
     const m = U.Modal({ title: 'المحادثة مع ' + whoName(c), body: [], footer: [], onClose: () => { if (!pop || pop.m !== m) return; const w = pop.was; pop = null; Object.assign(st, { seg: w.seg, sel: w.sel, draft: w.draft, mode: w.mode, panelSheet: w.panelSheet, mobileChat: w.mobileChat }); } });
     m.el.classList.add('cs-pop-m'); m.el.setAttribute('data-chat-popup', c.id); const scrim = m.el.closest('.scrim'); if (scrim) scrim.classList.add('cs-pop-scrim');

@@ -1057,13 +1057,21 @@
   function vendorLateSpec(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
-    return { title, name: title, sub: cnt.n + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+    return { title, name: title, sub: cnt.n + ' أوردر', phone: v && v.phone, email: v && v.email, to: v ? { vendor: v.id } : null, text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
       onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) };
   }
   // a page's name for a link (the side menu's own, else the hash)
   function pageLabelOf(hash) { const k = String(hash || '').split(/[-/]/)[0]; const n = NAV.find((x) => x[2] === k); return n ? n[1] : k === 'settings' ? 'الإعدادات' : k === 'ai' ? 'الذكاء الاصطناعي' : 'الصفحة'; }
+  // the orders reports' one shape (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-share-chat.md decision 1: «تقرير الاوردرات يبقا منظم و
+  // احترافي و يكون البوباب علي قدوا»): the numbers as cards on top (tone late / risk / brand), the table under them, the popup as wide as
+  // its table (.ord-rep) and never wider than the screen
+  function ordReport(kpis, table, empty) {
+    const cards = h('div', { class: 'ord-kpis', 'data-ord-kpis': '' }, kpis.filter(Boolean).map((k) => h('div', { class: 'ord-kpi' + (k.tone ? ' tone-' + k.tone : '') }, h('span', null, k.label), h('b', null, num(String(k.value))))));
+    return h('div', { class: 'ord-body' }, cards, table ? h('div', { class: 'ord-table' }, table) : empty);
+  }
+  const ordModal = (m, key, val) => { m.el.classList.add('ord-rep'); m.el.dataset.share = '1'; m.el.dataset[key] = val; };
   function openVendorLate(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     // kind: 'risk' | 'late' | 'all' (both — owner 22 Oct, from the «قابلة للتأخير / متأخرة» details rows); aliases too
@@ -1083,16 +1091,16 @@
         h('td', { 'data-l': 'تاريخ تبليغ المبتكر' }, r.exp ? D.formatDateNumeric(r.exp) : 'أضف تاريخ الإبلاغ'),
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم')))));
     const subText = String(cnt.n) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
-    const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText + (v && v.phone ? ' · الموبايل ' + v.phone : ''));
-    const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, sub, h('div', { style: 'overflow-x:auto' }, table));
+    const body = ordReport([{ label: 'الأوردرات', value: cnt.n }, kind !== 'risk' ? { label: 'متأخر', value: lateN, tone: 'late' } : null, kind !== 'late' ? { label: 'قابل للتأخير', value: riskN, tone: 'risk' } : null,
+      { label: 'المنتجات', value: rows.length }, { label: 'أقدمها', value: oldest + ' يوم' }], rows.length ? table : null, U.EmptyState('مفيش أوردرات هنا', 'مفيش أوردرات للمبتكر ده في الحالة دي.'));
     // «مشاركة» (comments decision 30): the one share popup — the table as an Excel / PDF file by WhatsApp / e-mail / download
-    const shareSpec = () => ({ title, name: title, sub: subText, phone: v && v.phone, email: v && v.email,
+    const shareSpec = () => ({ title, name: title, sub: subText, phone: v && v.phone, email: v && v.email, to: v ? { vendor: v.id } : null,
       text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
       onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) });
     m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
-    m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.vlate = kind;
+    ordModal(m, 'vlate', kind);
   }
   // Safwat 19 Dec (docs/superpowers/plans/2026-12-19-confirmed-word.md decision 6): the products in a maker's open orders — kind 'open' (every
   // live product) or 'new' (the ones still «مؤكد» = «مؤكد جديد») — one row a product with its photo, like his late orders' popup
@@ -1118,9 +1126,11 @@
         h('td', { 'data-l': 'حالة التأخير' }, r.delivery ? U.DelayBadge(r.delivery) : '—'),
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم'),
         h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))))));
-    const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText),
-      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', opt && opt.empty ? opt.empty : kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
-    const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email,
+    const lateN = rows.filter((r) => r.delivery === 'late').length;
+    const body = ordReport([{ label: 'الأوردرات', value: nOrders }, { label: 'المنتجات', value: rows.length }, lateN ? { label: 'متأخر', value: lateN, tone: 'late' } : null,
+      { label: 'القيمة (ج.م)', value: D.formatMoney(tot), tone: 'brand' }, rows.length ? { label: 'أقدمها', value: Math.max(...rows.map((r) => r.age)) + ' يوم' } : null],
+      rows.length ? table : null, U.EmptyState('مفيش منتجات هنا', opt && opt.empty ? opt.empty : kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
+    const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email, to: { vendor: v.id },
       headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'],
       rows: rows.map((r) => ['IB-' + r.id, r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, LBs(r.ss), ({ late: 'متأخر', risk: 'قابل للتأخير', ok: 'غير متأخر' }[r.delivery] || '—'), r.age + ' يوم', { text: D.formatMoney(r.tot), n: r.tot }]),
       total: ['الإجمالي', '', '', '', '', '', '', '', { text: D.formatMoney(tot), n: tot }] });
@@ -1128,7 +1138,7 @@
     const chatText = () => [kind === 'new' ? 'المنتجات اللي لسه «' + LBs('مؤكد') + '» عندك:' : 'المنتجات المفتوحة عندك:'].concat(rows.map((r) => '• أوردر ' + r.sid + ' — ' + r.prod + ' × ' + r.qty)).join('\n');
     const send = opt && opt.onSend ? Button({ type: 'primary', icon: 'send', label: 'ابعت في الشات', disabled: !rows.length, attrs: { 'data-mlines-send': '' }, onClick: () => { m.close(); opt.onSend(chatText()); } }) : null;
     m = U.Modal({ title, body, share: false, footer: [send, Button({ type: send ? 'default' : 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })].filter(Boolean) });
-    m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.mlines = kind;
+    ordModal(m, 'mlines', kind);
   }
   // the maker's lines for other pages (block 20's maker panel): his open orders from the same stats, by kind
   window.IBMakerLines = { of(id, kind) { const v = vstore.get(id); if (!v) return []; return makerLines(v, kind, VD.ordersByKind((vendorStats()[v.id] || {}).orders || [], 'inProgress')); },
@@ -5369,7 +5379,6 @@
       const rows = VD.ordersByKind(all, kind).slice().sort((a, b) => (delay || kind === 'inProgress' ? b.ageDays - a.ageDays : a.ageDays - b.ageDays));
       const tot = rows.reduce((x, o) => x + o.total, 0); const hisShare = rows.reduce((x, o) => x + (o.share || 0), 0); let m = null; // decision 4: his share per line
       const title = ({ risk: 'أوردرات قابلة للتأخير', late: 'أوردرات متأخرة', onTime: 'أوردرات غير متأخرة' }[kind] || VD.ORDER_KINDS[kind]) + ' — ' + v.name;
-      const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, num(rows.length + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م · حصته ' + D.formatMoney(hisShare) + ' ج.م' + (rows.length && (delay || kind === 'inProgress') ? ' · أقدمها ' + Math.max(...rows.map((o) => o.ageDays)) + ' يوم' : '') + (delay ? ' · بيتحسب على مدة التصنيع من ' + ({ order: 'تاريخ الأوردر', notify: 'تاريخ تبليغ المبتكر' }[((window.IBSettings && window.IBSettings.delayRules) ? window.IBSettings.delayRules() : {}).start] || 'تاريخ تأكيد الأوردر') + ' (الإعدادات › المبتكرين)' : '')));
       const open = (o) => !(o.status === 'مكتمل' || ['ملغي', 'استرجاع', 'فشل', 'مرتجع', 'مسترد', 'ملغي / مرتجع'].includes(o.status)); // 1 Dec: the system's own «استرجاع» / «فشل» are closed too
       const table = h('table', { class: 'vlo-table' },
         h('thead', null, h('tr', null, ['رقم الأوردر', 'العميل', 'التاريخ', 'الحالة', 'حالة التأخير', 'عمر الأوردر', 'الإجمالي', 'حصته'].map((x) => h('th', { scope: 'col' }, x)))),
@@ -5382,10 +5391,12 @@
           h('td', { 'data-l': 'عمر الأوردر' }, num(o.ageDays + ' يوم')),
           h('td', { 'data-l': 'الإجمالي' }, num(D.formatMoney(o.total))),
           h('td', { 'data-l': 'حصته' }, num(D.formatMoney(o.share || 0)))))));
-      const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, sub, rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش أوردرات هنا', delay ? 'مفيش أوردرات مفتوحة في الحالة دي للمبتكر ده.' : 'مفيش أوردرات في الحالة دي للمبتكر ده.'));
+      const lateN = rows.filter((o) => open(o) && o.delivery === 'late').length; const riskN = rows.filter((o) => open(o) && o.delivery === 'risk').length;
+      const body = ordReport([{ label: 'الأوردرات', value: rows.length }, lateN ? { label: 'متأخر', value: lateN, tone: 'late' } : null, riskN ? { label: 'قابل للتأخير', value: riskN, tone: 'risk' } : null,
+        { label: 'القيمة (ج.م)', value: D.formatMoney(tot) }, { label: 'حصته (ج.م)', value: D.formatMoney(hisShare), tone: 'brand' }], rows.length ? table : null, U.EmptyState('مفيش أوردرات هنا', delay ? 'مفيش أوردرات مفتوحة في الحالة دي للمبتكر ده.' : 'مفيش أوردرات في الحالة دي للمبتكر ده.'));
       // «مشاركة» (comments decision 30): the one share popup — the orders as an Excel / PDF file by WhatsApp / e-mail / download
       const subText = num(rows.length + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م · حصته ' + D.formatMoney(hisShare) + ' ج.م');
-      const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email,
+      const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email, to: { vendor: v.id },
         text: VD.shareText(title, rows) + (brandNote(v) ? '\n' + brandNote(v) : ''),
         headers: ['رقم الأوردر', 'العميل', 'التاريخ', 'الحالة', 'حالة التأخير', 'عمر الأوردر', 'الإجمالي', 'حصته'],
         rows: rows.map((o) => ['IB-' + o.id, o.customer, D.formatDateNumeric(R.orderDate(o, VTODAY())), o.status, open(o) ? ({ late: 'متأخر', risk: 'قابل للتأخير' }[o.delivery] || 'غير متأخر') : '—', o.ageDays + ' يوم',
@@ -5393,7 +5404,7 @@
         total: ['الإجمالي', '', '', '', '', '', { text: D.formatMoney(tot), n: tot }, { text: D.formatMoney(hisShare), n: hisShare }],
         onDone: (x) => { lastShare = { via: x.via, type: x.type }; log.append({ action: 'vendor.share', actor: ME.name, newValue: v.id + ' · ' + kind + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }); } });
       m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ label: 'فتح في الأوردرات', onClick: () => { m.close(); vdrawer.close(); showOrders({ vendor: v.name }); } }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
-      m.el.classList.add('wide'); m.el.dataset.vorders = kind; m.el.dataset.share = '1';
+      ordModal(m, 'vorders', kind);
     }
     // ----- brands (phase 3.2, decision 5 a / b): «البراندات» after the agreement — the brands the maker holds today (name, code, aliases,
     // «متجر على الموقع», the rate column with sensitive.commission, since / «مؤقت لحد»), the «كان عنده» lines, «إضافة براند» and the ⋮ menu

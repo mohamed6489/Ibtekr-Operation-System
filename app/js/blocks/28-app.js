@@ -1099,13 +1099,13 @@
   function makerLines(v, kind, orders) {
     const ns = new Set([v.name].concat(v.aliases || [])); const out = [];
     for (const r of orders) { const o = OA() && OA().get ? OA().get(r.id) : null; if (!o) continue;
-      for (const s of o.subs || []) { if (!ns.has(s.vendor) || s.ss === 'ملغي' || (kind === 'new' && s.ss !== 'مؤكد')) continue;
+      for (const s of o.subs || []) { if (!ns.has(s.vendor) || (s.ss === 'ملغي' && kind !== 'any') || (kind === 'new' && s.ss !== 'مؤكد')) continue;
         out.push({ id: o.id, sid: s.sid, n: s.n, name: o.name, prod: s.prod, qty: s.qty, sku: s.sku, ss: s.ss, tot: Number(s.tot) || 0, age: o.age, delivery: s.open ? s.delivery : '' }); } }
     return out.sort((a, b) => b.age - a.age);
   }
   function openMakerLines(v, kind, orders, opt) {
-    const rows = makerLines(v, kind, orders); let m = null; const LBs = (x) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', x) : x) || '—';
-    const title = (kind === 'new' ? 'منتجات «' + LBs('مؤكد') + '» — ' : 'الأوردرات المفتوحة — ') + v.name;
+    const rows = (opt && opt.rows) || makerLines(v, kind, orders); let m = null; const LBs = (x) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', x) : x) || '—';
+    const title = (opt && opt.title) || ((kind === 'new' ? 'منتجات «' + LBs('مؤكد') + '» — ' : 'الأوردرات المفتوحة — ') + v.name);
     const nOrders = new Set(rows.map((r) => r.id)).size; const tot = rows.reduce((x, r) => x + r.tot, 0);
     const subText = rows.length + ' منتج في ' + nOrders + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م' + (rows.length ? ' · أقدمها ' + Math.max(...rows.map((r) => r.age)) + ' يوم' : '');
     const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'];
@@ -1119,7 +1119,7 @@
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم'),
         h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))))));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText),
-      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
+      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', opt && opt.empty ? opt.empty : kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
     const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email,
       headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'],
       rows: rows.map((r) => ['IB-' + r.id, r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, LBs(r.ss), ({ late: 'متأخر', risk: 'قابل للتأخير', ok: 'غير متأخر' }[r.delivery] || '—'), r.age + ' يوم', { text: D.formatMoney(r.tot), n: r.tot }]),
@@ -3104,7 +3104,7 @@
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
   const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
-    ['bal', 'الصافي'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
+    ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
     const c = AC().withdrawals().filter((w) => w.vendorId === id && w.status !== 'rejected' && w.status !== 'cancelled' && w.at).map((w) => ({ date: String(w.at).slice(0, 10), id: w.id, status: w.status, amount: w.amount })).sort((p, q) => (p.date < q.date ? 1 : p.date > q.date ? -1 : Number(q.id) - Number(p.id)));
@@ -3201,12 +3201,77 @@
         const rowMenu = (v) => { const r = wdOf(v.name); const KK = window.IBKit; const b = { vendorId: makerId(v.name), hasStore: !!((vstore.findByName(v.name) || {}).wooVendorId), request: r };
           const openFile = () => { const vv = vstore.findByName(v.name); if (vv) openVendor(vv.id, { inPlace: true }); else { setNote({ kind: 'warning', text: 'المبتكر ده مش مسجّل في صفحة المبتكرين.' }); render(); } };
           return KK.RowMenu([{ label: 'تقرير المبتكر', icon: 'chart', run: () => openAccountBrief(v.name) },
+            { label: 'إصدار فاتورة للمبتكر', icon: 'file', run: () => invoice(v) },
             r ? { label: 'طلب السحب (' + VD.wdLabel(r.status) + ')', icon: 'download', run: () => openAccountBrief(v.name) } : null,
             r && r.status === 'pending' && AC() && AC().can().approve && AC().rejectWithdraw ? { label: 'رفض طلب السحب', icon: 'close', run: () => openAccountBrief(v.name, { reject: true }) } : null,
             canSettle(b) ? { label: 'تسوية دلوقتي (تقفيل الحساب)', icon: 'wallet', run: () => openSettle(v.name) } : null,
             makerId(v.name) ? { label: 'كشف حساب Dokan', icon: 'file', run: () => openStatement(v.name, makerId(v.name)) } : null,
             { label: 'افتح ملف المبتكر', icon: 'users', run: openFile }].filter(Boolean), 'إجراءات ' + v.name);
         };
+        // Safwat 19 Dec (confirmed-word decision 8, «أ»): what the maker is settled on — the orders that became «مكتمل» / «ملغي» / «مرتجع»
+        // since his last approved withdrawal (his Dokan balance since then), by the day they changed (accounts_sales_orders — the
+        // same server rule as the sales page); each count opens those orders with photos; ⋮ «إصدار فاتورة للمبتكر» sums them up
+        const accHist = {}; // one history read per maker while the tab is drawn
+        const setGroups = [['completed', 'cdone', 'مكتملة'], ['cancelled', 'ccan', 'ملغية'], ['refunded', 'cret', 'مرتجعة']];
+        const sinceOf = (v) => { const id = makerId(v.name); const ws = id && AC() ? AC().withdrawals().filter((w) => w.vendorId === id && (w.status === 'approved' || w.status === 'paid') && w.at).map((w) => String(w.at).slice(0, 10)).sort() : [];
+          if (ws.length) return { day: ws[ws.length - 1], from: 'wd' }; return { day: '2020-01-01', from: 'start' }; }; // no approved withdrawal yet = every order since the start (decision 7)
+        const sinceTxt = (v) => { const x = sinceOf(v); return x.from === 'wd' ? 'من ' + D.formatDateNumeric(x.day) + ' (آخر طلب سحب اتوافق عليه)' : 'من البداية (مفيش طلب سحب اتوافق عليه)'; };
+        const setFrom = (() => { const days = list.map((v) => sinceOf(v).day).sort(); const lo = days[0] || TODAY; const min = D.addDays ? D.addDays(TODAY, -3600) : lo; return lo < min ? min : lo; })();
+        const setRows = (group) => (AC() && AC().salesOrders ? AC().salesOrders(setFrom, TODAY, group) : null);
+        const grpOf = (v, group) => { const rs = setRows(group); if (!rs) return null; const s0 = sinceOf(v).day; const ns = new Set([v.name].concat(((vstore.findByName(v.name) || {}).aliases) || []));
+          const st = (vendorStats()[makerId(v.name)] || {}); const mine = new Map((st.orders || []).map((r) => [String(r.id), r]));
+          return rs.filter((r) => !r.deleted && r.changed >= s0 && r.makers.some((x) => ns.has(x))).map((r) => { const o = mine.get(String(r.id)) || {}; return { id: r.id, number: r.number, changed: r.changed, customer: r.customer, sales: Number(o.sales) || 0, share: Number(o.share) || 0 }; }); };
+        // the lines and values come from his whole history (IBOrders.makerHistory — any date, like «التقرير الكامل»): an order completed since
+        // his last withdrawal can be older than the orders the page holds; his share = the line − Ibtekr's rate − the fixed fee on it
+        const histOf = (id) => { const H = window.IBOrders && window.IBOrders.makerHistory; if (!H || !id) return Promise.resolve([]); accHist[id] = accHist[id] || H(id).then((r) => (r && r.ok ? r.rows : []), () => []); return accHist[id]; };
+        const histLines = async (v, ids) => { const want = new Set(ids.map(String)); const rows = await histOf(makerId(v.name)); return rows.filter((r) => want.has(String(r.oid))).map((r) => ({ id: r.oid, sid: r.sid, n: 0, name: '', prod: r.prod, qty: 1, sku: r.sku, ss: r.status, tot: r.tot, age: 0, delivery: '',
+          mine: r.rate == null ? null : D.round2(r.tot - (r.tot * r.rate) / 100 - (Number(r.fee) || 0)) })); };
+        // one table for the settlement's orders (the counts' popups and the invoice's second tab): the order, the customer, the product with
+        // its photo, the day it became this status, the value and his share
+        const dayHead = { completed: 'اتكمّل يوم', cancelled: 'اتلغى يوم', refunded: 'رجع يوم' };
+        const settleTable = (lines, meta, group, close) => { const share$ = lines.some((r) => r.mine != null);
+          const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', dayHead[group], 'القيمة'].concat(share$ ? ['حق المبتكر'] : []);
+          return h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table', 'data-settle': group }, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))),
+            h('tbody', null, lines.map((r) => { const x = meta.get(String(r.id)) || {}; return h('tr', null, ...[
+              h('td', { 'data-l': 'رقم الأوردر' }, h('button', { type: 'button', class: 'vlo-link', onClick: () => { close(); OA().details(r.id, 'subs'); } }, 'IB-' + r.id, Icon('external', 'sm'))),
+              h('td', { 'data-l': 'العميل' }, x.customer || '—'),
+              h('td', { 'data-l': 'المنتج · SKU' }, h('div', { class: 'vlo-prod' }, h('span', { class: 'th' }, OA().thumb(r.sku) ? h('img', { src: OA().thumb(r.sku), alt: '' }) : Icon('box', 'sm')), h('span', { class: 'tx' }, h('span', null, r.prod), h('small', null, r.sku || '—')))),
+              h('td', { 'data-l': dayHead[group] }, x.changed ? D.formatDateNumeric(x.changed) : '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))].concat(share$ ? [h('td', { 'data-l': 'حق المبتكر' }, r.mine == null ? '—' : D.formatMoney(r.mine))] : [])); })),
+            h('tfoot', null, h('tr', { class: 'total' }, ...[h('td', null, 'الإجمالي'), h('td'), h('td', null, lines.length + ' منتج'), h('td'), h('td', null, D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)))].concat(share$ ? [h('td', null, D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)))] : [])))));
+        };
+        const settleShare = (title, sub, lines, meta, group, vv, summary) => ({ title, name: title, sub, phone: vv && vv.phone, email: vv && vv.email, summary,
+          headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', dayHead[group], 'القيمة', 'حق المبتكر'],
+          rows: lines.map((r) => { const x = meta.get(String(r.id)) || {}; return ['IB-' + r.id, x.customer || '—', { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', x.changed ? D.formatDateNumeric(x.changed) : '—', { text: D.formatMoney(r.tot), n: r.tot }, r.mine == null ? '—' : { text: D.formatMoney(r.mine), n: r.mine }]; }),
+          total: ['الإجمالي', '', '', '', '', { text: D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)), n: lines.reduce((t, r) => t + r.tot, 0) }, { text: D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)), n: lines.reduce((t, r) => t + (r.mine || 0), 0) }] });
+        const openSettleOrders = async (v, group, l) => { const vv = vstore.findByName(v.name); const lines = await histLines(v, l.map((x) => x.id)); const meta = new Map(l.map((x) => [String(x.id), x]));
+          const title = setTitle[group] + ' — ' + v.name; const sub = l.length + ' أوردر · ' + lines.length + ' منتج · بقيمة ' + D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)) + ' ج.م · ' + sinceTxt(v); let m = null;
+          const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub),
+            lines.length ? settleTable(lines, meta, group, () => m.close()) : U.EmptyState('مفيش منتجات ظاهرة', 'منتجات الأوردرات دي مش ظاهرة دلوقتي — اعمل رفريش وجرّب تاني.'));
+          m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !lines.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(settleShare(title, sub, lines, meta, group, vv)) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+          m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.mlines = group; };
+        const setTitle = { completed: 'الأوردرات المكتملة', cancelled: 'الأوردرات الملغية', refunded: 'الأوردرات المرتجعة' };
+        const setCell = (group) => (v) => { const l = grpOf(v, group); if (!l) return h('span', { class: 'help' }, '…'); if (!l.length) return h('span', { class: 'help' }, '0');
+          const vv = vstore.findByName(v.name); return h('button', { type: 'button', class: 'vlo-link', 'data-vset': group, 'data-vset-maker': v.name, title: sinceTxt(v),
+            onClick: (e) => { e.stopPropagation(); openSettleOrders(v, group, l); } }, num(String(l.length))); };
+        const invoice = async (v) => {
+          const vv = vstore.findByName(v.name); const g = Object.fromEntries(setGroups.map(([k]) => [k, grpOf(v, k) || []]));
+          const all = await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id)); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
+          const tot = (l) => D.round2(l.reduce((x, r) => x + (r.tot || 0), 0)); const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0));
+          const since = sinceOf(v); const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY); void since;
+          const neg = (x) => (Number(x) ? -Math.abs(Number(x)) : 0);
+          const rowsK = [['الأوردرات المكتملة', g.completed.length + ' أوردر', tot(byG('completed'))], ['حق المبتكر من المكتمل', '', mineOf(byG('completed'))], ['الأوردرات الملغية', g.cancelled.length + ' أوردر', tot(byG('cancelled'))], ['الأوردرات المرتجعة', g.refunded.length + ' أوردر', tot(byG('refunded'))],
+            ['العرابين', '', neg(v.deposits)], ['المواصلات', '', neg(v.transport)], ['إيداع خارجي', '', Number(v.corrections) || 0], ['الصافي دلوقتي', '', Number(v.balance) || 0]];
+          const sumTable = h('table', { class: 'vlo-table inv-sum', 'data-inv-sum': '' }, h('thead', null, h('tr', null, ['البند', 'العدد', 'القيمة (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))),
+            h('tbody', null, rowsK.map(([a, b, c], i) => h('tr', { class: i === rowsK.length - 1 ? 'inv-net' : '' }, h('td', { 'data-l': 'البند' }, a), h('td', { 'data-l': 'العدد' }, b || '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(c))))));
+          const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
+          const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close()) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
+          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
+          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id)); draw(); } });
+          draw(); const title = 'فاتورة المبتكر — ' + v.name;
+          const spec = () => settleShare(title, sub, lines, done, 'completed', vv, rowsK.map(([a, b, c]) => ({ label: a + (b ? ' (' + b + ')' : ''), value: D.formatMoney(c) + ' ج.م' })));
+          m = U.Modal({ title, body: h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub), tabs, pane), share: false,
+            footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+          m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.invoice = v.name; };
         // زرار «تقرير» اتشال من الخانة (owner 27 Oct) — الاسم نفسه بيفتح التقرير، وكمان من ⋯ › «تقرير المبتكر»
         const CELL = { name: (v) => h('span', { class: 'vname-cell' }, h('span', { class: 'vname-link', role: 'button', tabindex: '0', dir: 'auto', 'aria-label': 'تقرير ' + v.name, 'data-vreport': v.name,
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },
@@ -3215,12 +3280,14 @@
           oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0),
           // the meeting 23 Nov #39: the lost pieces' value — shown only (out of the net); it opens his «مفقود» tab
           lost: (v) => { const n = accLost(makerId(v.name), PR); return n ? h('button', { type: 'button', class: 'link-btn', 'data-vlost': v.name, title: 'للعرض بس — مش داخل في الصافي', onClick: (e) => { e.stopPropagation(); openVendor(makerId(v.name), { inPlace: state.page !== 'vendors', tab: 'lost' }); } }, money(n)) : '—'; },
+          cdone: setCell('completed'), ccan: setCell('cancelled'), cret: setCell('refunded'),
           wd: wdTag, wdamt: wdAmt, last: lastCell, bal: (v) => h('b', { 'data-vbal': v.name }, bal(v.balance)), act: rowMenu };
         // filtered (decision 13): the total row is the shown makers' own sum
         const sT = wdFiltered ? D.vendorSummary(sorted) : s;
         const TOT = { name: 'الإجمالي', pct: '—', dokan: money(D.round2(sorted.reduce((t, v) => t + (v.dokanBalance || 0), 0))), dep: money(sT.deposits), tr: money(sT.transport), oth: money(sT.other), cor: money(sT.corrections), carry: money(sT.carry),
           lost: LOST() ? money(sorted.reduce((t, v) => t + accLost(makerId(v.name), PR), 0)) : '—',
-          wd: h('span', null, num(String(sorted.filter((v) => { const r = lastOf(v); return r && r.status === 'pending'; }).length)), ' طلب جديد'), wdamt: '', last: '', bal: bal(sT.net), act: '' };
+          wd: h('span', null, num(String(sorted.filter((v) => { const r = lastOf(v); return r && r.status === 'pending'; }).length)), ' طلب جديد'), wdamt: '', last: '', bal: bal(sT.net), act: '' ,
+          ...Object.fromEntries(setGroups.map(([g, k]) => [k, (() => { const t = sorted.reduce((x, v) => { const l = grpOf(v, g); return l ? x + l.length : x; }, 0); return num(String(t)); })()])) };
         const some = (k) => list.some((v) => v[k]);
         if (LOST() && LOST().state() === 'idle') LOST().ensure().then(() => { if (state.vtab === 'accounts' || state.tab === 'vendors') rerender(); });
         const cols = VCOLS.filter(([k]) => (k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));

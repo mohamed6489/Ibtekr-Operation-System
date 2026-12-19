@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -82,6 +82,22 @@ test('the outbox: on any number of the bridge one automatic message a call, the 
   // held all night for the hours (or a day for the cap), let go this morning: fresh from the moment it was queued
   const held = [{ id: 'h1', kind: 'auto', created_at: at(20 * 60), claimed_at: null, meta: { auto: true, queued_at: at(2) } }];
   assert.deepEqual(outboxPlan(held, { nowMs: now }).take.map((m) => m.id), ['h1']);
+  // Safwat 19 Dec (the customers' number moved from Meta to the QR — 2026-12-19-wa1-qr.md decision 11): a member's reply that sat
+  // queued more than 12 hours (its send on Meta never ran, or the bridge was down for a day) never goes out by itself — the age
+  // from when it was written, whatever its meta says; a reply of the last hours still goes, before and after the automatic ones
+  const ids = (L) => L.map((m) => m.id);
+  const late = [
+    { id: 'o17', kind: 'out', created_at: at(17 * 24 * 60), claimed_at: null },
+    { id: 'o13', kind: 'out', created_at: at(13 * 60), claimed_at: null, meta: { queued_at: at(1) } },
+    { id: 'o11', kind: 'out', created_at: at(11 * 60), claimed_at: null },
+    { id: 'a5', kind: 'auto', created_at: at(3), claimed_at: null },
+    { id: 'o2', kind: 'out', created_at: at(2), claimed_at: null },
+  ];
+  const lp = outboxPlan(late, { nowMs: now });
+  assert.deepEqual([ids(lp.take), ids(lp.stale)], [['o11', 'a5', 'o2'], ['o17', 'o13']]);
+  assert.equal(STALE_OUT_MS, 12 * 3600 * 1000);
+  // an old reply the bridge holds right now (claimed a minute ago) is its own for the two minutes, as any claimed row
+  assert.deepEqual(outboxPlan([{ id: 'o14', kind: 'out', created_at: at(14 * 60), claimed_at: at(1) }], { nowMs: now }), { take: [], stale: [] });
 });
 
 test('down_since: set when a linked number leaves «connected», kept while down, cleared when it is back', () => {

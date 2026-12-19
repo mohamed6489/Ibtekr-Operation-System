@@ -1,4 +1,4 @@
--- 0265_hr_signals — the usage plan, step 4, decision 17 (Safwat 19 Dec: «صلّح الموارد البشرية»;
+-- 0266_hr_signals — the usage plan, step 4, decision 17 (Safwat 19 Dec: «صلّح الموارد البشرية»;
 -- docs/superpowers/plans/2026-12-14-usage-architecture.md).
 --
 -- The HR adapter read all of HR again every minute in every open tab (27 requests a minute — 38% of the pages' requests 6–19 Dec),

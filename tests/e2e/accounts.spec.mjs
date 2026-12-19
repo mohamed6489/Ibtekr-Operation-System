@@ -996,3 +996,23 @@ test('Safwat 13 Dec: «مصاريف مستردة» tab — each maker move with 
   await expect(card.locator('tfoot tr.total')).toContainText('الإجمالي'); await expect(card.locator('tfoot tr.total')).toContainText('1,530.00');
   await expect(card).toContainText('1,530.00 ج.م'); await expect(card).not.toContainText('[object');
 });
+
+// Safwat 19 Dec (confirmed-word decision 8, «أ»): what each maker is settled on — completed / cancelled / returned since his last approved
+// withdrawal, each count opens its orders with photos; ⋮ «إصدار فاتورة للمبتكر» = a summary tab and the completed orders tab, shareable
+test('makers: completed / cancelled / returned counts since the last approved withdrawal, and «إصدار فاتورة للمبتكر»', async ({ page }) => {
+  await openAccounts(page);
+  await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2020-01-01', to: '2030-12-31' }));
+  await tab(page, 'حسابات المبتكرين').click();
+  const table = main(page).locator('table.vendors-table');
+  await expect(table.locator('thead th')).toContainText(['أوردرات مكتملة', 'أوردرات ملغية', 'أوردرات مرتجعة']);
+  const art = table.locator('tbody tr', { hasText: 'Art Craft' });
+  await expect(art.locator('td').filter({ hasText: '…' })).toHaveCount(0);
+  const btn = table.locator('[data-vset]').first();
+  if (await btn.count()) { await btn.click(); const sp = page.locator('.modal[data-mlines="completed"]'); await expect(sp).toBeVisible(); await expect(sp.locator('[data-settle="completed"] tbody tr')).not.toHaveCount(0); await sp.locator('.btn-text', { hasText: 'إغلاق' }).click(); }
+  await art.locator('.act-col button, td:last-child button').last().click();
+  await page.getByRole('menuitem', { name: 'إصدار فاتورة للمبتكر' }).click();
+  const inv = page.locator('.modal[data-invoice="Art Craft"]'); await expect(inv).toBeVisible();
+  await expect(inv.locator('[data-inv-sum]')).toContainText('الأوردرات المكتملة'); await expect(inv.locator('[data-inv-sum]')).toContainText('الصافي دلوقتي');
+  await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
+  await expect(inv.locator('[data-share]')).toBeVisible();
+});

@@ -3294,3 +3294,6 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 
 /* shipping plan decision 36: «محتاج مراجعة» and why under the stage */
 .trk-root .trk-review-why{display:block;margin-top:4px;color:var(--color-text-secondary,#5c5c5c);max-width:320px;white-space:normal}
+
+/* Safwat 19 Dec (confirmed-word decision 6): a maker's products popup from «المبتكرين النشطين» — seven columns, the wide popup at its full width */
+.modal.wide[data-mlines]{max-width:min(1040px, calc(100vw - 32px))}

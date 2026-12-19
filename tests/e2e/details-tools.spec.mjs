@@ -42,8 +42,24 @@ test('a short report\'s details: «ابحث في التفاصيل» · «فلت�
   await page.keyboard.press('Escape'); await expect(page.locator('.scrim')).toHaveCount(0);
   await item(page, 'مبتكرين نشطين').locator('.kpi-details').click(); await expect(sheet).toBeVisible();
   await expect.poll(() => heads(sheet)).not.toContain('النسبة');
-  // a row still opens the maker's file
-  await rows(sheet).first().click(); await expect(page.locator('.scrim.sr-side')).toHaveCount(0);
+  // Safwat 19 Dec: the maker's name opens his file
+  await rows(sheet).first().locator('[data-am-name]').click(); await expect(page.locator('.scrim.sr-side')).toHaveCount(0);
+});
+
+test('Safwat 19 Dec — «المبتكرين النشطين»: each cell opens its own thing; «مؤكد جديد» products; totals of the open orders', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, 'makers'); await expect(item(page, 'مبتكرين نشطين')).toBeVisible();
+  await item(page, 'مبتكرين نشطين').locator('.kpi-details').click();
+  const sheet = page.locator('.scrim.sr-side > .modal[data-details]'); await expect(sheet).toBeVisible();
+  expect(await heads(sheet)).toEqual(['المبتكر', 'النسبة', 'أوردرات مفتوحة', 'منتجات «مؤكد جديد»', 'قابل للتأخير', 'إجمالي الأوردرات', 'نسبة ابتكر']);
+  // the open-orders number opens his products (a photo each) over the list
+  const btn = sheet.locator('[data-am-open]').first(); const n = Number(await btn.textContent()); expect(n).toBeGreaterThan(0);
+  await btn.click(); const pop = page.locator('.modal[data-mlines="open"]'); await expect(pop).toBeVisible();
+  await expect(pop.locator('tbody tr').first().locator('.vlo-prod')).toBeVisible(); await expect(sheet).toBeVisible();
+  await pop.locator('.btn-text', { hasText: 'إغلاق' }).click();
+  await sheet.locator('[data-am-new]').first().click(); await expect(page.locator('.modal[data-mlines="new"]')).toBeVisible();
+  await page.locator('.modal[data-mlines="new"] .btn-text', { hasText: 'إغلاق' }).click();
+  await sheet.locator('[data-am-late]').first().click(); await expect(page.locator('.modal[data-vlate="all"]')).toBeVisible();
 });
 
 // the filter and the total on any details popup: a column whose values repeat filters, the amounts add up again, «مشاركة» takes what shows
@@ -56,9 +72,10 @@ test('the filter: a pick of a repeating column keeps its rows; the total adds up
       total: ['الإجمالي', '', '', 10, '40%', '4,500.50'] }, { label: 'مبيعات الفترة' }); });
   const sheet = page.locator('.modal[data-details]'); await expect(sheet).toBeVisible();
   const tools = sheet.locator('[data-dt-tools]');
-  await tools.locator('[data-dt-filter]').click(); const box = sheet.locator('[data-dt-filters]'); await expect(box).toBeVisible();
-  await expect(box.locator('[data-mp-btn]')).toHaveCount(3); // القسم · الحالة · النسبة (not the maker — a name a row; not the counts and the amounts)
-  await box.locator('[data-mp-btn]').nth(0).click(); await page.locator('[data-mp-menu] [data-mp-opt]', { hasText: 'ديكور' }).click(); await page.keyboard.press('Escape');
+  // Safwat 19 Dec: the kit's own «فلتر» — one button, the columns as tabs, ticks and «اعرض N صف»
+  await tools.locator('[data-dt-filter]').click(); const box = page.locator('[data-fm-tab]').first().locator('xpath=ancestor::*[.//*[@data-fm-apply]][1]'); await expect(box).toBeVisible();
+  await expect(box.locator('[data-fm-tab]')).toHaveCount(3); // القسم · الحالة · النسبة (not the maker — a name a row; not the counts and the amounts)
+  await box.locator('[data-fm="1:ديكور"]').click(); await expect(box.locator('[data-fm-apply]')).toHaveText('اعرض 3 صف'); await box.locator('[data-fm-apply]').click();
   await expect(tools.locator('[data-dt-filter]')).toContainText('فلتر (1)');
   await expect.poll(() => firstCol(sheet)).toEqual(['Art Craft', 'sala', 'Glody']); await expect(sheet.locator('[data-dt-line]')).toHaveText('3 من 4 صفوف');
   const total = () => sheet.locator('.dt-table tr.dt-total td').evaluateAll((l) => l.filter((x) => !x.hidden).map((x) => x.textContent.trim()));

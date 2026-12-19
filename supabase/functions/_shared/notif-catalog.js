@@ -108,7 +108,7 @@
     // `maker` (Safwat 3 Dec — «المبتكرين» في المستلم, docs/superpowers/plans/2026-12-03-maker-recipients.md): an alert about one maker —
     // its sub-order, his money move, a piece of his lost, the element «المبتكرين» — can go to that maker himself (makerOwned)
     { id: 'subs', label: 'الأوردرات الفرعية', perm: 'orders.view', maker: true, types: [
-      { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
+      { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد جديد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر فرعي جديد'), S('edit', 'تعديل أوردر فرعي'), S('delete', 'حذف أوردر فرعي')] }] },
     // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «التفاصيل» · «تحديث» · «الكمية المتوفرة»; «المرتجعات» is no
@@ -180,7 +180,7 @@
     // second message `customer_tpl_low` (customerSplit). The type «أوردر جديد» moved there (moved = notif_rule_moved, 0263)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
       { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, first: [S('new', 'أوردر جديد')], states: [S('new', 'أوردر جديد'), S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
-      { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
+      { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد جديد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
       { id: 'list', report: true, label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
       { id: 'chans', report: true, label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
       { id: 'moods', report: true, label: 'تقييم العميل', dyn: 'mood', kind: 'state', states: [S('سعيد', 'جيد'), S('متوسط', 'متوسط'), S('متضايق', 'غير جيد')] },

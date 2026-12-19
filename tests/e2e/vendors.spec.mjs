@@ -925,5 +925,10 @@ test('Safwat 19 Dec — the maker\'s products: categories strip with «الكل�
   await f.locator('[data-vp-price="min"]').fill('99999999'); await f.locator('[data-vp-price="min"]').press('Enter');
   await expect(prows).toHaveCount(0); await expect(drawer(page).locator('[data-vp-fbtn]')).toContainText('فلتر (1)');
   if (process.env.SHOT) await drawer(page).screenshot({ path: process.env.SHOT + '/vp-tab.png' });
-  await drawer(page).locator('[data-vp-clear]').click(); await expect(prows).toHaveCount(2);
+  await expect(f.locator('[data-vp-clear]')).toBeVisible();
+  // decision 3: the panel closed shows what is on as pills — × takes it off
+  await drawer(page).locator('[data-vp-fbtn]').click(); await expect(f).toHaveCount(0);
+  const pill = drawer(page).locator('[data-vp-pill="price"]'); await expect(pill).toContainText('أكتر من'); await expect(pill).not.toContainText('object');
+  if (process.env.SHOT) await drawer(page).screenshot({ path: process.env.SHOT + '/vp-tab-pills.png' });
+  await pill.locator('button').click(); await expect(prows).toHaveCount(2);
 });

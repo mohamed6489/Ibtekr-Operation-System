@@ -42,14 +42,20 @@ begin
   end loop;
 end $$;
 
--- 2. the team's rows
-drop trigger if exists profiles_hr_notify on public.profiles;
-create trigger profiles_hr_notify after insert or update or delete on public.profiles for each statement execute function public.hr_notify();
-drop trigger if exists roles_hr_notify on public.roles;
-create trigger roles_hr_notify after insert or update or delete on public.roles for each statement execute function public.hr_notify();
-
--- 3. the settings row «hr» alone (the other sections are written many times a day by the server and are not HR's)
-drop trigger if exists settings_hr_notify on public.settings;
-create trigger settings_hr_notify after insert or update on public.settings for each row when (new.section = 'hr') execute function public.hr_notify();
-drop trigger if exists settings_hr_gone_notify on public.settings;
-create trigger settings_hr_gone_notify after delete on public.settings for each row when (old.section = 'hr') execute function public.hr_notify();
+-- 2. the team's rows, and 3. the settings row «hr» alone (the other sections are written many times a day by the server and are
+-- not HR's). Each is created when it is missing — nothing is dropped, so a second run changes nothing.
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.profiles'::regclass and tgname = 'profiles_hr_notify') then
+    create trigger profiles_hr_notify after insert or update or delete on public.profiles for each statement execute function public.hr_notify();
+  end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.roles'::regclass and tgname = 'roles_hr_notify') then
+    create trigger roles_hr_notify after insert or update or delete on public.roles for each statement execute function public.hr_notify();
+  end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.settings'::regclass and tgname = 'settings_hr_notify') then
+    create trigger settings_hr_notify after insert or update on public.settings for each row when (new.section = 'hr') execute function public.hr_notify();
+  end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.settings'::regclass and tgname = 'settings_hr_gone_notify') then
+    create trigger settings_hr_gone_notify after delete on public.settings for each row when (old.section = 'hr') execute function public.hr_notify();
+  end if;
+end $$;

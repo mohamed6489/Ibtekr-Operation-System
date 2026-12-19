@@ -100,3 +100,43 @@ test('a member without products.edit sees the figures and no maker field', async
   await expect(page.locator('#pg-products [data-real-stock]')).toHaveAttribute('data-real-stock', 'hub');
   await expect(page.locator('#e-mk')).toHaveCount(0);
 });
+
+// Stage 2 (0273): «المخزون ده يسمع على الموقع» per product — on after a confirm (the figure is the server's: product_stock_sync_set, then
+// woo-sync stock_push for those SKUs), «لما يخلص» = back to on-demand or «نفد»; the site's stock card is locked while it speaks; off puts
+// the site back. A Variable product has the maker's ready pieces per variation.
+test('stage 2: the switch on a Simple product — confirm, the push for its SKU, «لما يخلص», the site card locked, off', async ({ page }) => {
+  await openProducts(page);
+  await page.goto('/#products-edit-9004-price');
+  const box = page.locator('#pg-products [data-site-sync]');
+  await expect(box).toHaveAttribute('data-site-sync', 'off');
+  await page.locator('#e-ssync').click({ force: true });
+  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  await expect.poll(() => mock.stockSync).toEqual([{ product: 9004, items: [{ sku: MIRROR, variation_id: null }], sync: true, when: 'demand' }]);
+  await expect.poll(() => mock.stockPushes).toEqual([{ skus: [MIRROR] }]);
+  await expect(box).toHaveAttribute('data-site-sync', 'on');
+  await expect(box).toContainText('على الموقع');
+  await expect(page.locator('#pg-products')).toContainText('المخزون ده بيسمع على الموقع من «الجاهز فعلًا»');
+  await expect(page.locator('#e-dem')).toHaveCount(0); // the site's own stock fields are not editable while it speaks
+  await box.locator('[data-when="out"]').click();
+  await expect.poll(() => mock.stockSync.at(-1)).toEqual({ product: 9004, items: [{ sku: MIRROR, variation_id: null }], sync: true, when: 'out' });
+  await expect(box.locator('[data-when="out"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#e-ssync').click({ force: true }); // off: no confirm
+  await expect.poll(() => mock.stockSync.at(-1).sync).toBe(false);
+  await expect(box).toHaveAttribute('data-site-sync', 'off');
+  await expect(page.locator('#e-dem')).toHaveCount(1);
+});
+
+test('stage 2: a Variable product — the maker\'s ready pieces per variation, the switch with each variation\'s id', async ({ page }) => {
+  await openProducts(page);
+  await page.goto('/#products-edit-9002-price');
+  const vars = page.locator('#pg-products [data-mk-vars]');
+  await expect(vars).toContainText(CURTAIN + '-R');
+  await page.locator('#e-mkv0').fill('4');
+  await vars.locator('[data-mk-save]').click();
+  await expect.poll(() => mock.stockSets).toEqual([{ skus: [CURTAIN + '-R'], maker: 4 }]);
+  await page.locator('#e-ssync').click({ force: true });
+  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  await expect.poll(() => mock.stockSync).toEqual([{ product: 9002, items: [{ sku: CURTAIN + '-R', variation_id: 9901 }], sync: true, when: 'demand' }]);
+  await page.getByRole('tab', { name: 'المتغيرات' }).click();
+  await expect(page.locator('#pg-products [data-vv-synced]')).toHaveCount(1); // the variation's stock is set from «الجاهز فعلًا»
+});

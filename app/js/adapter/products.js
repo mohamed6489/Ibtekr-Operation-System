@@ -416,14 +416,18 @@
     try {
       const { data, error } = await cl.rpc('product_stock_list'); if (g !== stockAsk) return;
       if (error || !Array.isArray(data)) { stockOk = false; return; }
-      ownMap = null; stockMap = new Map(data.map((r) => [String(r.sku), { mine: num(r.hub_mine) || 0, trust: num(r.hub_trust) || 0, held: num(r.hub_held) || 0, maker: num(r.maker_ready) || 0, sync: !!r.site_sync, whenOut: r.when_out === 'out' ? 'out' : 'demand' }]));
+      // stage 2 (0273): a hub piece a new order took but nobody pulled yet (hub_pending) is held already — off the «أمانة» first
+      ownMap = null; stockMap = new Map(data.map((r) => { let mine = num(r.hub_mine) || 0; let trust = num(r.hub_trust) || 0; const pend = Math.max(num(r.hub_pending) || 0, 0);
+        const off = Math.min(pend, trust + mine); const t = Math.min(off, trust); trust -= t; mine -= off - t;
+        return [String(r.sku), { mine, trust, held: (num(r.hub_held) || 0) + off, maker: num(r.maker_ready) || 0, sync: !!r.site_sync, whenOut: r.when_out === 'out' ? 'out' : 'demand',
+          productId: num(r.product_id), variationId: num(r.variation_id), pushed: r.pushed && typeof r.pushed === 'object' ? r.pushed : null, pushedAt: r.pushed_at || null, pushError: r.push_error || null }]; }));
       stockOk = true; emit({ stock: true });
     } catch (e) { stockOk = false; }
   }
   // one SKU's stock: { mine, trust, hub (= mine + trust), held, maker, total (ready anywhere), sync, whenOut, kind }
   // kind: 'hub' (pieces with us) · 'maker' (only at the maker) · 'demand' (made to order)
   function stockOf(sku) {
-    const x = stockMap.get(String(sku || '').trim()) || { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand' };
+    const x = stockMap.get(String(sku || '').trim()) || { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand', pushed: null, pushedAt: null, pushError: null };
     const hub = x.mine + x.trust; return Object.assign({}, x, { hub, total: hub + x.maker, kind: hub > 0 ? 'hub' : x.maker > 0 ? 'maker' : 'demand' });
   }
   // a product's stock = its own SKU plus every SKU under it («<SKU>-…» — a Variable product's variations carry the parent's SKU and
@@ -438,8 +442,11 @@
   }
   function stockFor(p) {
     const skus = p ? owners().get(Number(p.id)) || [] : [];
-    const sum = { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand' };
-    skus.forEach((k) => { const x = stockMap.get(k); sum.mine += x.mine; sum.trust += x.trust; sum.held += x.held; sum.maker += x.maker; if (k === p.sku) { sum.sync = x.sync; sum.whenOut = x.whenOut; } });
+    const sum = { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand', pushError: null, pushedAt: null, waiting: false, site: null };
+    // stage 2: the site side over the product's SKUs — on when any speaks; the last write; a failure; one still waiting to go out
+    skus.forEach((k) => { const x = stockMap.get(k); sum.mine += x.mine; sum.trust += x.trust; sum.held += x.held; sum.maker += x.maker;
+      if (x.sync) { sum.sync = true; sum.whenOut = x.whenOut; if (!x.pushed) sum.waiting = true; else if (x.pushed.manage_stock) sum.site = (sum.site || 0) + (Number(x.pushed.stock_quantity) || 0); }
+      if (x.pushError) sum.pushError = x.pushError; if (x.pushedAt && (!sum.pushedAt || x.pushedAt > sum.pushedAt)) sum.pushedAt = x.pushedAt; });
     const hub = sum.mine + sum.trust; return Object.assign(sum, { hub, total: hub + sum.maker, kind: hub > 0 ? 'hub' : sum.maker > 0 ? 'maker' : 'demand', skus });
   }
   // the maker's ready pieces of one or more SKUs (a Variable product's variations together) — products.edit F or the admin (0271)
@@ -450,12 +457,30 @@
     try {
       const { error } = await cl.rpc('product_stock_set', { p_skus: list, p_maker: n, p_sync: null, p_when: null });
       if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid' };
-      logged('product.stock.maker', [], [list.length + ' SKU']); await loadStock(); return { ok: true };
+      logged('product.stock.maker', [], [list.length + ' SKU']); await loadStock(); await pushStock(list); return { ok: true };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
+  // stage 2 (0273): the real stock speaks on the site or stops — one product's SKUs (a Simple product's own; a Variable product's
+  // variations, each with its variation id) — products.edit F or the admin; then woo-sync writes those SKUs now (the figure is the
+  // server's). The write failing leaves the switch on: the 5-minute cron tries again.
+  async function setSiteSync(productId, items, on, when) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const list = (items || []).map((x) => ({ sku: String((x && x.sku) || '').trim(), variation_id: x && x.variationId ? Number(x.variationId) : null })).filter((x) => x.sku);
+    if (!list.length || !(Number(productId) > 0)) return { ok: false, reason: 'invalid' };
+    try {
+      const { error } = await cl.rpc('product_stock_sync_set', { p_product: Number(productId), p_items: list, p_sync: !!on, p_when: when === 'out' ? 'out' : 'demand' });
+      if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid' };
+      logged('product.stock.site', [Number(productId)], [on ? 'on' : 'off', when === 'out' ? 'out' : 'demand']);
+      const r = await invoke({ action: 'stock_push', skus: list.map((x) => x.sku) });
+      await loadStock();
+      return { ok: true, push: r.ok ? (r.body && r.body.result === 'skipped' ? 'off' : (r.body && r.body.counts && r.body.counts.failed ? 'failed' : 'ok')) : 'failed' };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // after the maker's pieces change, the site follows (only the SKUs that speak — the server skips the rest)
+  async function pushStock(skus) { const l = (skus || []).filter((k) => stockOf(k).sync); if (!l.length) return null; const r = await invoke({ action: 'stock_push', skus: l }); await loadStock(); return r; }
   if (typeof document.addEventListener === 'function') document.addEventListener('ib:inventory', () => { if (st === 'ready') loadStock(); });
   window.IBProducts = {
-    load, ensure, refresh, clear, state: () => st, list, stockOf, stockFor, stockReady: () => stockOk, setMakerStock, loadStock, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
+    load, ensure, refresh, clear, state: () => st, list, stockOf, stockFor, stockReady: () => stockOk, setMakerStock, setSiteSync, pushStock, loadStock, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
     categoryEn,
     categories: () => [...cats.values()].map((x) => ({ id: Number(x.id), name: x.name, parentId: x.parent_id ? Number(x.parent_id) : null, path: catPath(x.id), slug: x.slug || '', image: /^https:\/\//.test(x.image_url || '') ? x.image_url : null, order: Number(x.menu_order) > 0 ? Number(x.menu_order) : 0, arId: Number(x.ar_id) > 0 ? Number(x.ar_id) : null })).sort((a, b) => a.path.localeCompare(b.path)),
     // comments decision 56: the categories can be ordered from the page (the mirror keeps the site's order); a parent's children in

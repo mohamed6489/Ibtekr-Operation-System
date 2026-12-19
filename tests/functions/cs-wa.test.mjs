@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -203,4 +203,66 @@ test('another copy of a message (the HD one — bridge 1.2.3): «of» is a clean
   const data = 'A'.repeat(32);
   assert.equal(parseMedia({ channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data, replace: true }).replace, true);
   for (const v of [undefined, 'true', 1, {}]) assert.equal(parseMedia({ channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data, replace: v }).replace, false);
+});
+
+// Deleting a message (Safwat 19 Dec «ضيف مسح الرسايل من الشات … و لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من
+// الجميع لو لسة في الوقت المسموح» — 0272, docs/superpowers/plans/2026-12-19-chat-delete.md)
+test('19 Dec: the phone\'s deletions the bridge reports — checked, at most DELETED_MAX, each once', () => {
+  assert.equal(parseDeleted(null), null);
+  assert.equal(parseDeleted({ channel: 'messenger', items: [{ id: 'ABCD1234', scope: 'me' }] }), null, 'a number on the bridge only');
+  assert.equal(parseDeleted({ channel: 'wa1', items: 'ABCD1234' }), null);
+  assert.equal(parseDeleted({ channel: 'wa1', items: [] }), null, 'nothing to say');
+  assert.equal(parseDeleted({ channel: 'wa1', items: [{ id: 'x y', scope: 'me' }, { id: 'ABCD1234', scope: 'all' }, { id: 'ABCD1234', scope: 'everyone' }, null, 'ABCD1234'] }), null,
+    'an id that is none, a scope that is none, «everyone» with nobody named: nothing is left');
+  const p = parseDeleted({ channel: 'wa2', items: [
+    { id: 'ABCD1234', scope: 'everyone', by: 'them', text: 'never read' }, { id: 'ABCD1234', scope: 'everyone', by: 'them' },
+    { id: 'EFGH5678', scope: 'everyone', by: 'us' }, { id: 'IJKL9012', scope: 'me', by: 'them' }] });
+  assert.deepEqual(p, { channel: 'wa2', items: [{ id: 'ABCD1234', scope: 'everyone', by: 'them' }, { id: 'EFGH5678', scope: 'everyone', by: 'us' }, { id: 'IJKL9012', scope: 'me', by: null }] });
+  const many = parseDeleted({ channel: 'wa1', items: Array.from({ length: 80 }, (_, i) => ({ id: 'MSG' + String(i).padStart(5, '0'), scope: 'me' })) });
+  assert.equal(many.items.length, DELETED_MAX);
+  assert.equal(DELETED_MAX, 50);
+});
+test('19 Dec: what a deletion on the phone does here — the person\'s own delete is a mark, ours and «for me» are gone', () => {
+  const rows = [
+    { id: 'r-in', kind: 'in', external_id: 'IN000001', meta: {} },
+    { id: 'r-in2', kind: 'in', external_id: 'IN000002', meta: { revoked: 'them' } },
+    { id: 'r-out', kind: 'out', external_id: 'OUT00001', meta: {} },
+    { id: 'r-auto', kind: 'auto', external_id: 'AUTO0001', meta: {} },
+    { id: 'r-gone', kind: 'gone', external_id: 'GONE0001', meta: {} },
+    { id: 'r-event', kind: 'event', external_id: 'EVNT0001', meta: {} },
+  ];
+  const plan = (items) => deletedPlan(rows, items);
+  // the person deleted his own message for everyone: it stays, marked — once
+  assert.deepEqual(plan([{ id: 'IN000001', scope: 'everyone', by: 'them' }]), { gone: [], marked: ['r-in'] });
+  assert.deepEqual(plan([{ id: 'IN000002', scope: 'everyone', by: 'them' }]), { gone: [], marked: [] }, 'marked already');
+  // «by them» never touches a row of ours, «by us» never a row of theirs
+  assert.deepEqual(plan([{ id: 'OUT00001', scope: 'everyone', by: 'them' }, { id: 'IN000001', scope: 'everyone', by: 'us' }]), { gone: [], marked: [] });
+  // we deleted our own message for everyone from the phone: gone here too (a reply, an automatic message)
+  assert.deepEqual(plan([{ id: 'OUT00001', scope: 'everyone', by: 'us' }, { id: 'AUTO0001', scope: 'everyone', by: 'us' }]), { gone: ['r-out', 'r-auto'], marked: [] });
+  // deleted on the phone for us only: gone, whoever wrote it
+  assert.deepEqual(plan([{ id: 'IN000001', scope: 'me', by: null }, { id: 'OUT00001', scope: 'me', by: null }]), { gone: ['r-in', 'r-out'], marked: [] });
+  // a message that is not here, a trace, an event: nothing
+  assert.deepEqual(plan([{ id: 'NOPE0001', scope: 'me', by: null }, { id: 'GONE0001', scope: 'me', by: null }, { id: 'EVNT0001', scope: 'me', by: null }]), { gone: [], marked: [] });
+  // marked by him and deleted by us in one report: gone wins
+  assert.deepEqual(plan([{ id: 'IN000001', scope: 'everyone', by: 'them' }, { id: 'IN000001', scope: 'me', by: null }]), { gone: ['r-in'], marked: [] });
+  assert.deepEqual(deletedPlan(null, null), { gone: [], marked: [] });
+});
+test('19 Dec: the revokes a member asked — handed to the bridge inside the wait and WhatsApp\'s window, failed with a code otherwise', () => {
+  const now = Date.parse('2026-12-19T12:00:00Z'); const ago = (ms) => new Date(now - ms).toISOString();
+  assert.equal(REVOKE_WINDOW_MS, 48 * 3600e3, 'two days — 0272 cs_revoke_hours()');
+  assert.equal(REVOKE_WAIT_MS, 20 * 60e3, 'twenty minutes — 0272 «pending»');
+  const rows = [
+    { id: 'ok', kind: 'out', external_id: '3EB0AAAA1111', created_at: ago(3600e3), revoke_at: ago(5e3) },
+    { id: 'auto', kind: 'auto', external_id: '3EB0AAAA2222', created_at: ago(47 * 3600e3), revoke_at: ago(19 * 60e3) },
+    { id: 'slow', kind: 'out', external_id: '3EB0AAAA3333', created_at: ago(3600e3), revoke_at: ago(21 * 60e3) },
+    { id: 'late', kind: 'out', external_id: '3EB0AAAA4444', created_at: ago(49 * 3600e3), revoke_at: ago(5e3) },
+    { id: 'meta', kind: 'out', external_id: 'wamid.HBgMMjAxMDAwMDAwMDAw', created_at: ago(3600e3), revoke_at: ago(5e3) },
+    { id: 'none', kind: 'out', external_id: null, created_at: ago(3600e3), revoke_at: ago(5e3) },
+    { id: 'when', kind: 'out', external_id: '3EB0AAAA5555', created_at: ago(3600e3), revoke_at: null },
+    null,
+  ];
+  const p = revokePlan(rows, { nowMs: now });
+  assert.deepEqual(p.take.map((m) => m.id), ['ok', 'auto']);
+  assert.deepEqual(p.failed, [{ id: 'slow', code: 'timeout' }, { id: 'late', code: 'late' }, { id: 'meta', code: 'no_id' }, { id: 'none', code: 'no_id' }, { id: 'when', code: 'timeout' }]);
+  assert.deepEqual(revokePlan(null, { nowMs: now }), { take: [], failed: [] });
 });

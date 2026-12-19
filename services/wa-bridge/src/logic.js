@@ -159,6 +159,50 @@ export function historyDone({ wanted, armed, busy, linkedAt, lastAt, now }) {
   if (!wanted || !armed || busy || !linkedAt) return false;
   return lastAt ? now - lastAt > 180000 : now - linkedAt > 600000;
 }
+// Deleting a message (Safwat 19 Dec «لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من الجميع» — bridge 1.4.0):
+//   the phone → the server: what was deleted on the phone goes to cs-wa «deleted» by WhatsApp's own ids — a message deleted for
+//     everyone (Baileys «messages.update» with the REVOKE stub on the deleted message's id; the key's fromMe = who deleted — in a
+//     chat of two, only a message's writer deletes it for everyone), and one deleted «for me» («messages.delete» { keys } — the
+//     phone's own app-state action). A whole chat cleared or deleted on the phone ({ jid, all }) is no message's delete: the
+//     conversation in the inbox is not wiped by it;
+//   the server → the phone: «outbox» hands the revokes a member asked beside the replies; each is sent as Baileys' own delete of
+//     our message's key, and cs-wa «revoked» is told how it ended.
+// A chat of two only (a phone id or a hidden one) — never a group or a broadcast. No text is read for any of it.
+const REVOKE = [1, 'REVOKE']; // WAProto WebMessageInfo.StubType.REVOKE
+const waId = (v) => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{4,200}$/.test(v) ? v : null);
+const chatOfTwo = (jid) => pnOf(jid) !== null || lidOf(jid) !== null;
+/** Baileys «messages.update» → the messages deleted for everyone: [{ id, scope: 'everyone', by: 'us' | 'them' }] */
+export function revokedOf(updates) {
+  const out = [];
+  for (const x of Array.isArray(updates) ? updates : []) {
+    if (!isObj(x) || !isObj(x.key) || !isObj(x.update)) continue;
+    if (!REVOKE.includes(x.update.messageStubType) || x.update.message != null) continue;
+    const id = waId(x.key.id); if (!id || !chatOfTwo(x.key.remoteJid)) continue;
+    out.push({ id, scope: 'everyone', by: x.key.fromMe === true ? 'us' : 'them' });
+  }
+  return out;
+}
+/** Baileys «messages.delete» → the messages deleted on the phone for us only: [{ id, scope: 'me' }] ({ jid, all } = nothing) */
+export function deletedOf(d) {
+  const out = [];
+  for (const k of isObj(d) && Array.isArray(d.keys) ? d.keys : []) {
+    const id = isObj(k) ? waId(k.id) : null; if (!id || !chatOfTwo(k.remoteJid)) continue;
+    out.push({ id, scope: 'me' });
+  }
+  return out;
+}
+/** WhatsApp's first sync after a new link replays every «delete for me» the phone ever made — Baileys emits messages.delete for
+ *  each, with no date. Told to cs-wa, messages deleted on the phone long before would vanish from the system at the next re-link
+ *  (the old conversations' download asks for one). So a «for me» deletion that comes inside FRESH_LINK_MS of the QR's scan is one
+ *  of those and is not told; a session that only reconnected (linkedNew empty) tells what was deleted while it was away. */
+export const FRESH_LINK_MS = 10 * 60 * 1000;
+export const replayedAtLink = (linkedNew, nowMs) => !!linkedNew && nowMs - linkedNew < FRESH_LINK_MS;
+/** a revoke cs-wa handed ({ jid, wa_id }) → the key of our own message to delete for everyone, or null (a bad id, not a chat of two) */
+export function revokeKey(r) {
+  const id = isObj(r) ? waId(r.wa_id) : null;
+  if (!id || !chatOfTwo(r.jid)) return null;
+  return { remoteJid: String(r.jid), fromMe: true, id };
+}
 // Baileys' message status (2 server ack, 3 delivered, 4 read, 5 played) → ours
 export const receiptOf = (status) => (status >= 4 ? 'read' : status === 3 ? 'delivered' : null);
 // the linked number of the session (sock.user.id = '2010…:12@s.whatsapp.net')

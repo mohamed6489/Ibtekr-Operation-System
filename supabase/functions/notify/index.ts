@@ -43,7 +43,7 @@ import { DEV_PREFIX, devDue, devNotes } from '../_shared/dev-check.js';
 import { usageCfg, usageStep, usageView } from '../_shared/usage-meter.js';
 import { START_SECRET, START_STATE, inWindow, linkOf, startBegin, startEnd, startPlan, startRequest, startResult } from '../_shared/backup-start.js';
 import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
-import { CLEANUP_LIMIT, MEDIA_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../_shared/cleanup.js';
+import { CLEANUP_LIMIT, MEDIA_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames, trashNames } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
 import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
@@ -641,7 +641,11 @@ async function mediaExpire(deps: Deps, ctx: Ctx): Promise<Json | null> {
   if (!mediaDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
   const { data, error } = await deps.db.rpc('cs_media_expired', { p_limit: MEDIA_LIMIT });
   if (error) return null; // 0234 not applied yet
-  const names = mediaNames(data) as string[];
+  // what the deleted messages left (Safwat 19 Dec — 0272): the files their hidden traces name, first. Before 0272 the function is
+  // not there, and the run is as it was
+  let left: string[] = [];
+  try { const t = await deps.db.rpc('cs_media_trash', { p_limit: MEDIA_LIMIT }); if (!t.error) left = trashNames(t.data) as string[]; } catch { /* the next hour */ }
+  const names = [...new Set([...left, ...(mediaNames(data) as string[])])];
   const removed: string[] = []; let failed = 0;
   for (const part of chunks(names)) {
     try {
@@ -655,7 +659,8 @@ async function mediaExpire(deps: Deps, ctx: Ctx): Promise<Json | null> {
     if (de) throw new Error('db cs_media_expired_done ' + (de.code ?? ''));
     cleared = Number(n) || 0;
   }
-  const value = { last_at: ctx.now, more: names.length >= MEDIA_LIMIT && failed === 0, files: removed.length, files_failed: failed, messages: cleared };
+  const trash = left.filter((n) => removed.includes(n)).length;
+  const value = { last_at: ctx.now, more: names.length >= MEDIA_LIMIT && failed === 0, files: removed.length, files_failed: failed, messages: cleared, ...(trash ? { trash } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'cs_media_expire', value, updated_at: ctx.now }, { onConflict: 'key' });
   return names.length ? value : null;
 }

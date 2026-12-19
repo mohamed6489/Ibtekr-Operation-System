@@ -48,6 +48,8 @@ test('Meta and the ads from the channels and the accounts; today\'s events count
   assert.deepEqual(M.eventOf('mkt.rivals.ads'), { sys: 'trends', text: 'إعلانات المنافسين اتقرت من مكتبة ميتا', out: false }); // 0191: read through SerpApi — the trends' sources, not our own ads
   assert.deepEqual(M.eventOf('product.prices.scan'), { sys: 'trends', text: 'أسعار المنافسين اتقرت بجوجل لينس', out: false }); // 0192: a read through SerpApi — nothing of a product is written on the site
   assert.equal(M.eventOf('product.update').sys, 'site');
+  // 0272: a chat message deleted is customer service's own move — nothing was sent out by it («cs.message.delete»; `cs.msg…` is a message sent)
+  assert.deepEqual(M.eventOf('cs.message.delete'), { sys: 'meta', text: 'رسالة اتمسحت من الشات', out: false });
 });
 
 test('the trends\' free sources (0175): YouTube and SerpApi as one group — unlinked until a key is added, on when one is, paused by its card', () => {

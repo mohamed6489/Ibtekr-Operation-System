@@ -517,7 +517,8 @@
     // the «[صورة]» the server keeps for a message of attachments only stays out when every attachment shows (decision 1)
     const hideText = !!(m.media && /^📎/.test(m.text || '')) || !!((m.inMedia || (m.mediaId && /^(image|audio)\//.test(m.mime))) && /^\s*\[[^\]\n]{1,30}\]\s*$/.test(m.text || '')) || (m.attachments && m.attachments.length && m.attachments.some(isPic) && m.attachments.every((a) => a.url) && /^(\s*\[[^\]\n]{1,30}\]\s*)+$/.test(m.text || ''));
     const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? (live ? null : ['في الطابور — هتتبعت لما القناة تتربط', '']) : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
-    return h('div', { class: 'brow ' + side }, h('div', { class: 'bub b-' + kind },
+    // the row names its message (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-chat-delete.md: IBCsDelete finds it by that)
+    return h('div', { class: 'brow ' + side, 'data-mid': m.id != null ? String(m.id) : null }, h('div', { class: 'bub b-' + kind },
       m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
       att, hideText ? null : body, h('div', { class: 'meta t-small' }, m.author ? h('span', null, m.author) : null, h('span', null, m.time), dl ? h('span', { class: dl[1] }, dl[0]) : null)));
   }
@@ -565,12 +566,15 @@
       : lvl !== 'none' ? h('div', { class: 'cs-bar ' + (lvl === 'late' ? 'err' : 'warn'), role: 'status' }, Icon('clock', 'sm'), 'مستنية ردنا من ' + c.waiting + ' دقيقة — الهدف أول رد خلال ' + CS.SLA.late + ' دقيقة') : null;
     const shown = shownMsgs(c.msgs); const mine = [...shown].reverse().find((m) => m.t === 'out' || m.t === 'note');
     const log = h('div', { class: 'cs-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'المحادثة', tabindex: '0', 'data-conv': c.id, 'data-mine': mine ? String(mine.id) : '' }, (A() ? A().withDays(shown) : shown).map((m) => Bubble(m, connected(c))));
+    // deleting a message (Safwat 19 Dec — the same plan): the marks, each message's ⋮ or tick, and the bar of the ticked ones —
+    // app/js/pages/cs-delete.js; here and in the chat popup alike (R draws both)
+    const delBar = window.IBCsDelete ? window.IBCsDelete.dress(log, c, R) : null;
     const keep = logKeep; setTimeout(() => { if (log.isConnected) logPlace(log, keep); });
     // a file still on its way: one redraw when its wait is over (its text shows then), unless a signal redraws first
     if (fileWaitT) { clearTimeout(fileWaitT); fileWaitT = null; }
     const left = c.msgs.map((m) => fileLeft(m, Date.now())).filter(Boolean);
     if (left.length) fileWaitT = setTimeout(() => { fileWaitT = null; liveRedraw(false); }, Math.min(...left) + 300);
-    return h('section', { class: 'cs-chat', 'aria-label': 'المحادثة مع ' + whoName(c) }, h('div', { class: 'back-m' }, Button({ type: 'text', size: 'sm', icon: 'chevR', label: 'رجوع للقائمة', onClick: () => { st.mobileChat = false; st.panelSheet = null; R(); } })), head, PostCard(c), bar, log, Composer(c));
+    return h('section', { class: 'cs-chat', 'aria-label': 'المحادثة مع ' + whoName(c) }, h('div', { class: 'back-m' }, Button({ type: 'text', size: 'sm', icon: 'chevR', label: 'رجوع للقائمة', onClick: () => { st.mobileChat = false; st.panelSheet = null; R(); } })), head, PostCard(c), bar, log, delBar, Composer(c));
   }
   // تقرير حجم شغل الموظف قبل التحويل (owner 1 Nov)
   function workload(name) {

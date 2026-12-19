@@ -186,3 +186,17 @@ test('decision 22: no manual company on — «شحن مع…» still opens on «
   await expect(page.getByText('الاسم ده لشركة موقوفة أو لبوسطة', { exact: false }).first()).toBeVisible();
   expect(mock.ship.track.some((r) => Number(r.order_id) === 181668)).toBe(false);
 });
+
+// 0267 (ship-money-pickup decisions 2 and 6): a daily period with no transfer before («من الأول»), and what the last transfer left behind
+test('Bosta\'s transfer by period: «من الأول» with no transfer before, the carry from the last one in the amount to transfer', async ({ page }) => {
+  await start(page, { bostaWeek: { from: null, to: '2026-12-18', net: 900, carry: 50, amount: 950, shipments: 2 } });
+  const alert = { id: 'a-cash2', title: 'بوسطة حولت — 2026-12-19', body: 'بوسطة حولت 950 ج.م', entity: 'bosta-cashout/2026-12-19', at: now() };
+  await page.evaluate((a) => window.IBAlertPopup.open(a, {}), alert);
+  const box = page.locator('[data-alert-popup="a-cash2"] [data-ap-cash="2026-12-19"]');
+  await expect(box).toContainText('من الأول'); await expect(box).toContainText('فاضل من التحويل اللي فات'); await expect(box).toContainText('950 ج.م');
+  await page.locator('[data-alert-popup="a-cash2"] [data-ap-act="cashout"]:not([disabled])').click();
+  const form = dlg(page); await expect(form.locator('#amount')).toHaveValue('950');
+  await form.getByRole('button', { name: 'حولت', exact: true }).click();
+  await expect.poll(() => mock.ship.cash.length).toBe(1);
+  expect(mock.ship.cash[0]).toMatchObject({ week: '2026-12-19', amount: 950 });
+});

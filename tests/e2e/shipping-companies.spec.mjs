@@ -84,3 +84,20 @@ test('«مراحل الشحن» in «القوائم والحالات › الأ�
   const box = page.locator('[data-lists]');
   for (const w of ['لسه مفيش بيك أب', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
 });
+
+// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5): Bosta's card — «نظام التحويل» weekly / daily saved on its own in settings
+// «bosta».cashout, and the opening transfer of the whole balance while no transfer is recorded (once)
+test('Bosta\'s card: «نظام التحويل» weekly → daily saves settings «bosta».cashout; the opening transfer once, then gone', async ({ page }) => {
+  await start(page, { bostaBalance: 8008.77 });
+  const b = card(page, 'bosta');
+  await expect(b.locator('[data-bosta-cash="weekly"]')).toBeVisible();
+  await b.locator('#bosta-cashout-mode').click();
+  await page.locator('[role=listbox] [role=option]', { hasText: 'يومي' }).click();
+  await expect(b.locator('[data-bosta-cash="daily"]')).toBeVisible();
+  await expect.poll(() => (mock.settings || []).find((r) => r.section === 'bosta')?.data?.cashout).toBe('daily');
+  await b.locator('[data-bosta-open]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'حوّل', exact: true }).click();
+  await expect.poll(() => mock.ship.cash.length).toBe(1);
+  expect(mock.ship.cash[0]).toMatchObject({ amount: 8008.77, account: 'حساب البنك', opening: true });
+  await expect(b.locator('[data-bosta-open]')).toHaveCount(0);
+});

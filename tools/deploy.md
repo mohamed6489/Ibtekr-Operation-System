@@ -3990,3 +3990,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - الإشارات بتتبعت: `select inserted_at::date, count(*) from realtime.messages where topic = 'hr' and event = 'changed' group by 1 order by 1 desc limit 4;`.
    - **القياس بعد يومين شغل:** `select sum(s.calls) from extensions.pg_stat_statements s join pg_roles r on r.oid = s.userid where r.rolname = 'authenticated' and s.query like '%hr_team%';` — خد الرقم قبل الدمج وبعده بيومين: الزيادة في اليوم عشرات (كانت ≈ 320)، وسجّل الرقمين في الخطة.
 4. **الرجوع:** الواجهة — revert للدمج (التحميل كل دقيقة بيرجع). التريجرات تتساب (ضررها قراية زيادة بس)؛ ولو لازم: `drop trigger <الجدول>_notify on public.<الجدول>;` للجداول اللي اتضافت، و`profiles_hr_notify` / `roles_hr_notify` / `settings_hr_notify` / `settings_hr_gone_notify`.
+
+#### 2.7.313 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0267`)
+
+1. ادمج الـ PR في `main`.
+2. **الـ migration** `0267_bosta_cashout_period.sql` على الحي (بيتعاد من غير ضرر؛ مابيسمّيش أي حساب).
+3. انشر `notify` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+4. اتأكد (قراية بس): `select public.bosta_cashout_info((now() at time zone 'Africa/Cairo')::date);` بعميل الخدمة = فيه `net` و`carry` و`from`.
+5. **التحويل الافتتاحي (أ2):** صفوت من «الإعدادات › الربط بالمنصات › شركات الشحن › بوسطة» ← «حوّل رصيد بوسطة الحالي لحساب البنك». قبل وبعد: `select round(sum(case when direction = 'deposit' then amount else -amount end), 2) from acc_account_moves where account = 'حساب بوسطة' and voided_at is null;` (بعدها 0) و`select * from bosta_cashouts;` (صف واحد `expected = amount`).
+6. **الرجوع:** النظام يرجع أسبوعي من الكارت؛ التحويل الافتتاحي بيتلغي من «الحسابات» (الحركة) و`delete from bosta_cashouts where week = '<اليوم>';`.
+

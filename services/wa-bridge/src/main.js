@@ -30,7 +30,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, revokedOf, deletedOf, revokeKey, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
+import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -77,7 +77,7 @@ function startChannel(channel) {
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder(); st.queue = queue;
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
-  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0, deleted: 0, revoked: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
+  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0, deleted: 0, revoked: 0, replayed: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
   const hist = { days: null, armed: false, busy: 0, linkedAt: 0, lastAt: 0, sent: 0 };
   const say = async (status, extra = {}) => {
@@ -130,6 +130,7 @@ function startChannel(channel) {
       if (u.connection === 'connecting') await say('connecting');
       if (u.qr) { st.fails = 0; const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await say('qr', { qr_svg: svg }); } // WhatsApp was reached: the next QR comes 3 s after this one runs out
       if (u.isNewLogin && hist.days) hist.armed = true; // the QR was scanned while the old conversations are wanted: they come next
+      if (u.isNewLogin) st.linkedNew = Date.now(); // …and WhatsApp's first sync replays the phone's old «delete for me» (below)
       if (u.connection === 'open') {
         st.open = true; st.fails = 0; hist.linkedAt = Date.now(); hist.lastAt = 0;
         const cmd = await say('connected', { phone: phoneOfUser(sock.user && sock.user.id) });
@@ -216,7 +217,13 @@ function startChannel(channel) {
       for (const [status, ids] of Object.entries(by)) if (ids.length) { try { await call('receipt', { channel, ids: ids.slice(0, 100), status }); } catch { /* the next receipt will do */ } }
       const gone = revokedOf(updates); if (gone.length) tellDeleted(gone); // deleted for everyone — by us (from the phone), or by the person
     });
-    sock.ev.on('messages.delete', (d) => { const gone = deletedOf(d); if (gone.length) tellDeleted(gone); }); // deleted on the phone, for us only
+    // deleted on the phone, for us only — but not the old ones WhatsApp's first sync replays right after a new link (no date comes
+    // with them: told, messages deleted on the phone long ago would vanish from the system at every re-link)
+    sock.ev.on('messages.delete', (d) => {
+      const gone = deletedOf(d); if (!gone.length) return;
+      if (replayedAtLink(st.linkedNew, Date.now())) { seen.replayed += gone.length; return; }
+      tellDeleted(gone);
+    });
   }
 
   // the inbox's queued replies while linked: at the database's poke on a proven line (and once a minute); every 3 s without one
@@ -287,7 +294,7 @@ function startChannel(channel) {
         try { await call('history', { channel, items: [], done: true }); log.info({ channel, messages: hist.sent }, 'old conversations sent'); } catch (e) { log.warn({ channel, status: e.status }, 'history end not said'); }
         hist.days = null; hist.armed = false;
       }
-      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · tries again · files kept · files not kept · deleted on the phone · deleted for everyone from the inbox)'); }
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · tries again · files kept · files not kept · deleted on the phone · deleted for everyone from the inbox · old phone deletions a new link replayed, left alone)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

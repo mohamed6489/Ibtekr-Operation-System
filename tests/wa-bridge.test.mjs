@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { revokedOf, deletedOf, revokeKey, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
+import { revokedOf, deletedOf, revokeKey, replayedAtLink, FRESH_LINK_MS, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -526,4 +526,22 @@ test('19 Dec: the bridge says its version 1.4.0, and main.js listens for both de
   assert.match(main, /call\('revoked', \{ id: r\.id, ok: true \}\)/);
   assert.match(main, /call\('revoked', \{ id: r\.id, ok: false/);
   assert.match(main, /delete: key/, 'Baileys\' own «delete for everyone»');
+});
+// WhatsApp's first sync after a new link replays every «delete for me» the phone ever made (Baileys' processSyncAction emits
+// messages.delete for each, with no date): told to cs-wa, messages deleted on the phone long before this would vanish from the
+// system at the next re-link. They are not told for the first minutes after the QR was scanned.
+test('19 Dec: «delete for me» right after a new link is the phone\'s old ones replayed — not told for the first ten minutes; later ones, and a session that only reconnected, are', () => {
+  const t0 = Date.parse('2026-12-19T10:00:00Z');
+  assert.equal(FRESH_LINK_MS, 10 * 60 * 1000);
+  assert.equal(replayedAtLink(t0, t0 + 1000), true);
+  assert.equal(replayedAtLink(t0, t0 + FRESH_LINK_MS - 1), true);
+  assert.equal(replayedAtLink(t0, t0 + FRESH_LINK_MS), false);
+  assert.equal(replayedAtLink(0, t0), false, 'an old session that reconnected: what was deleted while it was away is told');
+  assert.equal(replayedAtLink(null, t0), false); assert.equal(replayedAtLink(undefined, t0), false);
+  assert.equal(replayedAtLink(t0, t0 - 5000), true, 'a clock that stepped back is still «just linked»');
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /if \(u\.isNewLogin\) st\.linkedNew = Date\.now\(\)/, 'the scan itself marks the link — not a reconnect');
+  assert.match(main, /replayedAtLink\(st\.linkedNew, Date\.now\(\)\)/, 'asked before a «for me» deletion is told');
+  // a «delete for everyone» is a message of its own, never replayed by the first sync: told at once, new link or not
+  assert.doesNotMatch(main.split("sock.ev.on('messages.update'")[1].split("sock.ev.on('messages.delete'")[0], /replayedAtLink/);
 });

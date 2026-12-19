@@ -191,6 +191,12 @@ export function deletedOf(d) {
   }
   return out;
 }
+/** WhatsApp's first sync after a new link replays every «delete for me» the phone ever made — Baileys emits messages.delete for
+ *  each, with no date. Told to cs-wa, messages deleted on the phone long before would vanish from the system at the next re-link
+ *  (the old conversations' download asks for one). So a «for me» deletion that comes inside FRESH_LINK_MS of the QR's scan is one
+ *  of those and is not told; a session that only reconnected (linkedNew empty) tells what was deleted while it was away. */
+export const FRESH_LINK_MS = 10 * 60 * 1000;
+export const replayedAtLink = (linkedNew, nowMs) => !!linkedNew && nowMs - linkedNew < FRESH_LINK_MS;
 /** a revoke cs-wa handed ({ jid, wa_id }) → the key of our own message to delete for everyone, or null (a bad id, not a chat of two) */
 export function revokeKey(r) {
   const id = isObj(r) ? waId(r.wa_id) : null;

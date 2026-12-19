@@ -329,7 +329,9 @@ test('comment 11 — «تقفيل حساب» is the short report\'s own popup; �
   await expect(m.locator('.modal-h h2')).toHaveText('تقفيل حساب — Antikiano');
   // the same popup as the short report: the five numbers, the orders, the three buttons
   await expect(m.locator('[data-vb-tile] > span')).toHaveText(['رصيد Dokan', 'العرابين', 'المواصلات', 'إيداع خارجي', 'صافي الرصيد']);
-  await expect(m.locator('[data-vb-table]')).toBeVisible();
+  // wd-menu decision 2 (Safwat 19 Dec): «تسوية دلوقتي» lists the orders he has not been settled on yet (since his last approved withdrawal)
+  await expect(m.locator('[data-vb-window="settle"]')).toContainText('اتكمّلت');
+  await expect(m.locator('[data-vb-window="settle"]')).toBeVisible();
   await expect(m.locator('.modal-f button')).toHaveText(['مشاركة', 'التقرير الكامل', 'إغلاق']);
   await expect(m.locator('[data-vb-req]')).toHaveAttribute('data-vb-req', 'settle');
   // the owner 22 Nov: the amount is typed — empty keeps the button shut; over the Dokan balance (25,000) too, with the reason

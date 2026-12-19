@@ -4,7 +4,8 @@
    The details popup of a number card (IBUI.DetailsModal — block 10: every card of «التقارير المختصرة» and its own «التفاصيل») draws its
    table through mount(): above the table one row like the report popup's (IBReportAsk.result) —
    - «ابحث في التفاصيل»: any cell, Arabic letters folded (أ/إ/آ = ا · ة = ه · ى = ي);
-   - «فلتر»: the kit's FilterMenu — a tab for each column whose values repeat (2–30 values, not a name a row, a date, a number or an amount);
+   - «فلتر»: the kit's FilterMenu — a tab for each column whose values repeat (2–30 values, not a name a row, a date, a number or an amount),
+     and a «من / لحد» tab for each number / amount column (Safwat 19 Dec «فلتر المبتكرين مش جايب غير النسبة» — the numbers had no filter);
    - «الأعمدة»: the system's own «أعمدة الجدول» (IBKit.customizeColumns — order / show / hide, the first column fixed) kept for the member
      per popup (user_prefs «table.cols», key «dt:‹the popup's title without its numbers›»);
    - «مسح الفلاتر» while a search or a pick is on.
@@ -26,6 +27,16 @@
     const v = s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/ج\.م|جنيه|,|٬|\s/g, ''); return /^-?\d+(\.\d+)?$/.test(v) ? parseFloat(v) : null; };
   const isNum = (c) => typeof c === 'number' || numOf(c) !== null;
   /** The columns a pick list filters: values that repeat — 2 to 30 of them, fewer than the rows; not a date / a number / an amount column. */
+  const NUM_SKIP = /تاريخ|يوم|اليوم|الرقم|رقم|التليفون|الموبايل|الإيميل/;
+  /** The number / amount columns a «من / لحد» filters: a number in every row (a «—» row is left out of it) and two values at least. */
+  function numCols(headers, rows) {
+    const H = arr(headers); const R = arr(rows); if (R.length < 2) return [];
+    return H.map((label, col) => ({ col, label: textOf(label), num: true })).filter(({ col, label }) => {
+      if (!label || NUM_SKIP.test(label) || col === 0) return false;
+      const vals = R.map((r) => arr(r)[col]).filter((c) => { const t = textOf(c); return t && t !== '—'; });
+      return vals.length >= 2 && vals.every(isNum) && new Set(vals.map(numOf)).size >= 2;
+    });
+  }
   function filterCols(headers, rows) {
     const H = arr(headers); const R = arr(rows); if (R.length < 2) return [];
     return H.map((label, col) => ({ col, label: textOf(label) })).filter(({ col, label }) => {
@@ -40,7 +51,11 @@
     const v = view || {}; const q = fold(v.q || ''); const picks = v.picks || {}; const out = [];
     arr(rows).forEach((r, i) => {
       if (q && !arr(r).some((c) => fold(textOf(c)).includes(q))) return;
-      for (const col of Object.keys(picks)) { const want = arr(picks[col]); if (want.length && !want.includes(textOf(arr(r)[col]))) return; }
+      for (const col of Object.keys(picks)) { const want = arr(picks[col]); if (!want.length) continue;
+        if (v.nums && v.nums.has(String(col))) { const n = numOf(arr(r)[col]); const lo = want[0] === '' || want[0] == null ? null : Number(want[0]); const hi = want[1] === '' || want[1] == null ? null : Number(want[1]);
+          if ((lo != null && Number.isFinite(lo)) || (hi != null && Number.isFinite(hi))) { if (n == null) return; if (lo != null && Number.isFinite(lo) && n < lo) return; if (hi != null && Number.isFinite(hi) && n > hi) return; }
+          continue; }
+        if (!want.includes(textOf(arr(r)[col]))) return; }
       out.push(i);
     });
     return out;
@@ -62,9 +77,9 @@
   function mount(s, o) {
     const U = w && w.IBUI; const K = w && w.IBKit; const h = U.h; const { Button, Icon } = U; const opt = o || {};
     const headers = arr(s.headers); const rows = arr(s.rows); const key = keyOf(opt.key || s.title); const name = String(opt.key || s.title || 'التفاصيل').replace(/[\d٠-٩,.٬]+/g, '').replace(/[—–-]\s*$/g, '').trim();
-    const cols = filterCols(headers, rows); const view = { q: '', picks: {} };
+    const cols = filterCols(headers, rows).concat(numCols(headers, rows)).sort((a, b) => a.col - b.col); const view = { q: '', picks: {}, nums: new Set(cols.filter((c) => c.num).map((c) => String(c.col))) };
     const tblBox = h('div', { 'data-dt-tbl-box': '' }); const fBox = h('span', { 'data-dt-filter-box': '' }); const line = h('p', { class: 't-small help', 'data-dt-line': '', hidden: true });
-    const picked = () => Object.keys(view.picks).filter((c) => arr(view.picks[c]).length).length;
+    const picked = () => Object.keys(view.picks).filter((c) => arr(view.picks[c]).some((x) => x !== '' && x != null)).length;
     let clr = null; let idx = rows.map((r, i) => i);
     const tbl = () => tblBox.querySelector('table');
     const drawTable = () => {
@@ -78,8 +93,8 @@
     // «مسح» and «اعرض N صف» — like every table's filter (was a row of drop-downs under the tools)
     const drawFilter = () => {
       if (!cols.length || !K || !K.FilterMenu) { fBox.replaceChildren(); return; }
-      const fm = K.FilterMenu({ id: key, label: 'فلتر ' + name, groups: cols.map((c) => ({ key: String(c.col), label: c.label, options: c.options.map((x) => [x, x]) })), value: view.picks,
-        noun: 'صف', count: (d) => keep(rows, { q: view.q, picks: d }).length, onApply: (d) => { view.picks = d; drawFilter(); drawTable(); } });
+      const fm = K.FilterMenu({ id: key, label: 'فلتر ' + name, groups: cols.map((c) => (c.num ? { key: String(c.col), label: c.label, span: true, labels: ['من', 'لحد'] } : { key: String(c.col), label: c.label, options: c.options.map((x) => [x, x]) })), value: view.picks,
+        noun: 'صف', count: (d) => keep(rows, { q: view.q, picks: d, nums: view.nums }).length, onApply: (d) => { view.picks = d; drawFilter(); drawTable(); } });
       const b = fm.querySelector('[data-fm-btn]'); if (b) b.setAttribute('data-dt-filter', '');
       fBox.replaceChildren(fm);
     };
@@ -97,5 +112,5 @@
       return { idx: idx.slice(), cols: order.length ? order : headers.map((x, i) => i), total: totalOf(s.total, rows, idx) }; };
     return { el, shown, view };
   }
-  return Object.freeze({ textOf, numOf, filterCols, keep, totalOf, keyOf, mount, FILTER_MAX });
+  return Object.freeze({ textOf, numOf, filterCols, numCols, keep, totalOf, keyOf, mount, FILTER_MAX });
 });

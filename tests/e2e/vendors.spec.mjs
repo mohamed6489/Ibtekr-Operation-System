@@ -918,7 +918,7 @@ test('Safwat 19 Dec — the maker\'s products: categories strip with «الكل�
   const newFirst = await prows.first().getAttribute('data-vprod');
   await drawer(page).locator('select[data-vp-sort]').selectOption('old');
   await expect(prows.first()).not.toHaveAttribute('data-vprod', newFirst);
-  await expect(drawer(page).locator('select[data-vp-sort] option')).toHaveText(['الأحدث الأول', 'الأقدم الأول', 'السعر: الأعلى الأول', 'السعر: الأقل الأول']);
+  await expect(drawer(page).locator('select[data-vp-sort] option')).toHaveText(['ترتيب: الأحدث الأول', 'ترتيب: الأقدم الأول', 'ترتيب: السعر الأعلى الأول', 'ترتيب: السعر الأقل الأول']);
   // the filter: a price above everything leaves nothing, «مسح الفلتر» brings them back
   await drawer(page).locator('[data-vp-fbtn]').click();
   const f = drawer(page).locator('[data-vp-filter]'); await expect(f).toBeVisible();

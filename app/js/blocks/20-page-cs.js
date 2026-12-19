@@ -955,13 +955,7 @@
     const q = String(f.q || '').trim().toLowerCase();
     return S.customers.filter((cu) => (!q || (cu.name + ' ' + cu.phone + ' ' + (cu.ig || '') + ' ' + (cu.orderList || []).map((o) => o[0]).join(' ')).toLowerCase().includes(q)) && (!f.stage || moodOf(cu) === f.stage) && (!f.tag || cu.tags.includes(f.tag)) && (!f.rating || ((ratingOf(cu) || { stars: 0 }).stars >= Number(f.rating))) && (!f.prov || cu.province === f.prov) && (!f.chan || cu.channels.includes(f.chan)) && (!f.problems || cu.lateOpen || cu.openComplaints) && (!(f.provs || []).length || f.provs.includes(cu.province)) && (!CFx() || CFx().match(cu, sharedOf(f), today())));
   }
-  const filterDesc = (f) => [f.q ? 'بحث «' + f.q + '»' : '', f.stage ? 'الحالة: ' + f.stage : '', f.tag ? 'التاج: ' + f.tag : '', f.rating ? 'التقييم ' + f.rating + '+' : '', f.prov ? 'المحافظة: ' + f.prov : '', f.chan ? 'القناة: ' + (PL[f.chan] ? PL[f.chan][0] : f.chan) : '', f.problems ? 'عندهم مشكلة' : ''].filter(Boolean).join(' · ');
-  function filtersBar(f, onChange, idp) {
-    const all = S.customers;
-    const sel = (id, label, opts, key) => U.Select({ id: idp + id, label: null, options: [{ value: '', label: label + ': الكل' }].concat(opts.map((o) => (typeof o === 'string' ? { value: o, label: label + ': ' + o } : o))), value: f[key], onChange: (v) => { f[key] = v; onChange(); } });
-    const q = h('input', { type: 'search', value: f.q || '', placeholder: 'ابحث بالاسم أو الرقم أو الحساب', 'aria-label': 'بحث في العملاء' }); q.addEventListener('change', () => { f.q = q.value; onChange(); });
-    return [h('label', { class: 'search search-field' }, Icon('search', 'sm'), q), sel('stage', 'تقييم العميل', MOODS.map((x) => ({ value: x[0], label: 'تقييم العميل: ' + LBC('mood', x[0]) })), 'stage'), sel('tag', 'التاج', [...new Set(all.flatMap((x) => x.tags))], 'tag'), sel('rate', 'التقييم', [{ value: '4', label: 'التقييم: 4+' }, { value: '3', label: 'التقييم: 3+' }], 'rating'), sel('prov', 'المحافظة', [...new Set(all.map((x) => x.province).filter((x) => x && x !== '—'))], 'prov'), sel('chan', 'القناة', [{ value: 'whatsapp', label: 'القناة: واتساب' }, { value: 'messenger', label: 'القناة: ماسنجر' }, { value: 'instagram', label: 'القناة: إنستجرام' }, { value: 'tiktok', label: 'القناة: تيك توك' }], 'chan'), K.Checkbox({ label: 'عندهم مشكلة بس', checked: !!f.problems, onChange: (v) => { f.problems = v; onChange(); } })];
-  }
+  const filterDesc = (f) => [f.q ? 'بحث «' + f.q + '»' : '', f.stage ? 'الحالة: ' + f.stage : '', f.tag ? 'التاج: ' + f.tag : '', f.rating ? 'التقييم ' + f.rating + '+' : '', f.prov ? 'المحافظة: ' + f.prov : '', f.chan ? 'القناة: ' + (PL[f.chan] ? PL[f.chan][0] : f.chan) : '', f.problems ? 'عندهم مشكلة' : ''].concat(CFx() ? CFx().describe(sharedOf(f)) : []).filter(Boolean).join(' · ');
   const CUST_SORTS = [['recent', 'آخر تعامل: الأحدث للأقدم'], ['oldest', 'آخر تعامل: الأقدم للأحدث'], ['rating_desc', 'التقييم: الأعلى للأقل'], ['rating_asc', 'التقييم: الأقل للأعلى'], ['orders_desc', 'مرات الشراء: الأكتر للأقل'], ['orders_asc', 'مرات الشراء: الأقل للأكتر']];
   const lastAct = (cu) => (cu.lastActive ? Date.parse(cu.lastActive) || 0 : 0);
   const rateV = (cu) => { const r = ratingOf(cu); return r ? r.value : -1; };
@@ -973,9 +967,9 @@
   // a list of choices counts each one picked, a typed filter (the numbers, the days) once
   const custFilterCount = (f) => (f.rating ? 1 : 0) + (f.provs || []).length + (f.problems ? 1 : 0) + CF_KEYS().reduce((n, k) => n + (CFx().kindOf(k) === 'pick' ? (f[k] || []).length : (f[k] || []).length ? 1 : 0), 0);
   const CUST_CLEAR = () => Object.assign({ q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, provs: [] }, CFx() ? CFx().blank() : {});
-  function custChips(f, rows) {
-    const n = (patch) => matchFilters(Object.assign(CUST_CLEAR(), patch)).length; const chips = [];
-    const ch = (key, label, patch, reset) => chips.push({ key, label, count: n(patch), remove: () => { reset(); f.page = 1; R(); } });
+  function custChips(f, rows, redraw) {
+    const RR = redraw || R; const n = (patch) => matchFilters(Object.assign(CUST_CLEAR(), patch)).length; const chips = [];
+    const ch = (key, label, patch, reset) => chips.push({ key, label, count: n(patch), remove: () => { reset(); f.page = 1; RR(); } });
     if (f.q) ch('q', 'بحث: ' + f.q, { q: f.q }, () => { f.q = ''; });
     if (f.rating) ch('rating', 'التقييم: ' + f.rating + ' نجوم وأكتر', { rating: f.rating }, () => { f.rating = ''; });
     (f.provs || []).forEach((v) => ch('prov:' + v, 'المحافظة: ' + provName(v), { provs: [v] }, () => { f.provs = f.provs.filter((x) => x !== v); }));
@@ -985,12 +979,12 @@
       if (F0.kindOf(k) === 'pick') l.forEach((v) => ch(k + ':' + v, F0.LABEL[k] + ': ' + F0.stateLabel(k, v), { [k]: [v] }, () => { f[k] = f[k].filter((x) => x !== v); }));
       else { const d = F0.describe({ [k]: l })[0]; if (d) ch(k, d, { [k]: l }, () => { f[k] = []; }); } });
     if (f.problems) ch('problems', 'عندهم مشكلة', { problems: true }, () => { f.problems = false; });
-    return K.ActiveFilters({ id: 'customers', chips, total: rows.length, noun: 'عميل', onClear: () => { Object.assign(f, CUST_CLEAR()); f.page = 1; R(); } });
+    return K.ActiveFilters({ id: 'customers', chips, total: rows.length, noun: 'عميل', onClear: () => { Object.assign(f, CUST_CLEAR()); f.page = 1; RR(); } });
   }
   // the kit's «فلتر» button (the owner 12 Nov — back from B5's row). The meeting of 23 Nov [#1]: on «عملاء إبتكر» the groups are the
   // table's columns (القنوات · الحالة · الأوردرات · إجمالي الشراء · آخر أوردر · التقييم · تقييم الفريق · آخر نشاط); the segment picker
   // (seg) keeps its audience criteria (المحافظة, «عندهم مشكلة», the rating threshold) — it picks people, it is not a table's filter
-  function custFilterMenu(f, onApply, seg) {
+  function custFilterMenu(f, onApply, seg, idk) {
     const F0 = CFx(); const SH = F0 ? F0.groups() : [];
     const provs = [...new Set(S.customers.map((x) => x.province).filter((x) => x && x !== '—'))];
     // the shared ones in the table's order (القنوات · تقييم العميل · الحالة · عدد الأوردرات · إجمالي الشراء · آخر أوردر · التقييم · تقييم الفريق ·
@@ -999,7 +993,7 @@
     const raw = (d) => (F0 ? F0.fromMenu(d) : {});
     const toF = (d) => { const o = F0 ? F0.clean(raw(d)) : {}; if (seg) { o.provs = (d.provs || []).slice(); o.problems = (d.problems || []).length > 0; o.rating = ''; } return o; };
     const value = F0 ? F0.toMenu(sharedOf(f)) : {}; if (seg) { value.provs = f.provs || []; value.problems = f.problems ? ['1'] : []; }
-    const el = K.FilterMenu({ id: seg ? 'cust-seg' : 'cust', label: 'فلتر العملاء', noun: 'عميل', groups, value,
+    const el = K.FilterMenu({ id: idk ? 'cust-' + idk : seg ? 'cust-seg' : 'cust', label: 'فلتر العملاء', noun: 'عميل', groups, value,
       count: (d) => matchFilters(Object.assign({}, f, toF(d))).length,
       onApply: (d) => { const bad = F0 ? F0.error(raw(d)) : null; if (bad) K.toast(bad, 'error');
         Object.assign(f, toF(d)); f.page = 1; if (f.picked) f.picked.clear(); if (onApply) onApply(); else R(); } });
@@ -1364,14 +1358,27 @@
     if (w.src === 'filters') return 'عملاء مختارين' + (w.pickDesc ? ' (' + w.pickDesc + ')' : '');
     return 'شيت ' + (w.file && w.file.name ? '«' + w.file.name + '»' : '') + (w.file && w.file.newRows && w.file.newRows.length ? ' · ' + w.file.newRows.length + ' رقم جديد ' + (w.fileSave === 'db' ? 'هيتسجلوا في العملاء' : 'للحملة دي بس') : '');
   }
+  // Safwat 19 Dec: the campaign's customers are picked with the customers page's own «فلتر» (the 11 shared filters), a search, the
+  // filters as chips, and one tidy row per customer (checkbox · avatar · name over phone · rating · customer rating)
   function pickForCampaign(w) {
-    const f = { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false }; const chosen = new Set(w.picked || []); let m = null;
+    const f = Object.assign(CUST_CLEAR(), { page: 1 }); const chosen = new Set(w.picked || []); let m = null; let t = null;
     const draw = () => {
-      const rows = matchFilters(f); const allOn = rows.length && rows.every((cu) => chosen.has(cu.id));
-      m.setBody(h('div', { class: 'stack', 'data-camp-picker': '' }, h('div', { class: 'toolbar wrap' }, ...filtersBar(f, draw, 'cpk-')),
-        h('div', { class: 'row-f' }, h('b', null, rows.length + ' عميل بالفلاتر دي'), h('span', { class: 'grow' }), Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + rows.length + ')', attrs: { 'data-cpk-all': '' }, onClick: () => { rows.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } })),
-        rows.length ? h('div', { class: 'pick-list' }, rows.map((cu) => { const r = ratingOf(cu); return h('label', { class: 'pick-row' }, K.Checkbox({ small: true, label: '', checked: chosen.has(cu.id), onChange: (v) => { v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }), U.Avatar(cuName(cu)), h('span', null, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')), h('span', { class: 'grow' }), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu))); }))
-          : K.Empty('مفيش عملاء بالفلاتر دي', 'غيّر الفلاتر.')));
+      const rows = matchFilters(f); const allOn = rows.length && rows.every((cu) => chosen.has(cu.id)); const nf = custFilterCount(f) || !!f.q;
+      const srch = h('input', { type: 'search', id: 'cpk-q', value: f.q || '', placeholder: 'ابحث بالاسم أو رقم التليفون أو رقم الأوردر', 'aria-label': 'بحث في العملاء', autocomplete: 'off' });
+      srch.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { const pos = srch.selectionStart; f.q = srch.value; draw(); const n = document.getElementById('cpk-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* */ } } }, 200); });
+      m.setBody(h('div', { class: 'stack cpk', 'data-camp-picker': '' },
+        h('div', { class: 'cpk-bar', 'data-cpk-filters': '' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), srch), custFilterMenu(f, draw, false, 'camp')),
+        nf ? custChips(f, rows, draw) : null,
+        h('div', { class: 'cpk-sum' }, h('span', null, h('b', { 'data-cpk-count': String(rows.length) }, rows.length.toLocaleString('en-US')), ' عميل ' + (nf ? 'بالبحث والفلتر' : 'في صفحة العملاء')),
+          h('span', { class: 'cpk-dot', 'aria-hidden': 'true' }, '·'), h('span', { 'data-cpk-picked': String(chosen.size) }, h('b', null, String(chosen.size)), ' متحددين'), h('span', { class: 'grow' }),
+          rows.length ? Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + rows.length + ')', attrs: { 'data-cpk-all': '' }, onClick: () => { rows.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } }) : null,
+          chosen.size ? Button({ size: 'sm', type: 'text', label: 'شيل التحديد', attrs: { 'data-cpk-none': '' }, onClick: () => { chosen.clear(); draw(); } }) : null),
+        rows.length ? h('div', { class: 'cpk-list', role: 'group', 'aria-label': 'العملاء' }, rows.map((cu) => { const r = ratingOf(cu); const on = chosen.has(cu.id);
+          return h('label', { class: 'cpk-row' + (on ? ' on' : ''), 'data-cpk-row': cu.id },
+            K.Checkbox({ small: true, label: '', checked: on, onChange: (v) => { v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
+            U.Avatar(cuName(cu)), h('span', { class: 'cpk-who' }, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')),
+            h('span', { class: 'cpk-meta' }, r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu)))); }))
+          : K.Empty('مفيش عملاء بالبحث أو الفلتر ده', 'غيّر البحث أو امسح الفلاتر.')));
       m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'حفظ (' + chosen.size + ' عميل)', disabled: !chosen.size, attrs: { 'data-cpk-ok': '' }, onClick: () => { w.picked = [...chosen]; w.pickDesc = filterDesc(f) || 'اختيار يدوي'; delete w.errs.src; m.close(); R(); } }));
     };
     m = U.Modal({ title: 'اختار عملاء الحملة من صفحة العملاء', body: [], footer: [] }); m.el.classList.add('wide'); draw();

@@ -427,17 +427,95 @@ export function shipPlan(rows, orders, hub) {
   }
   return out;
 }
-// rows: open Bosta rows; orders: { id, status }; cancelledAt: { [order id]: the last «ملغي» ISO time } → the rows whose shipment to stop
-export function terminatePlan(rows, orders, cancelledAt, now) {
+// rows: open Bosta rows; orders: { id, status }; cancelledAt: { [order id]: the last «ملغي» ISO time }; past: the order ids whose
+// shipment went past «مستني المندوب» (wentOut — never stopped) → the rows whose shipment to stop
+export function terminatePlan(rows, orders, cancelledAt, now, past) {
   const by = new Map((orders || []).map((o) => [String(o.id), o]));
+  const out = new Set((past || []).map(String));
   const t = Date.parse(now);
   return (rows || []).filter((r) => {
-    if (!r || r.finished_at || r.company !== 'bosta' || !terminable(r.stage) || !r.tracking) return false;
+    if (!r || r.finished_at || r.company !== 'bosta' || !terminable(r.stage) || !r.tracking || out.has(String(r.order_id))) return false;
     const o = by.get(String(r.order_id));
     if (!o || o.status !== 'ملغي') return false;
     const at = cancelledAt && cancelledAt[String(r.order_id)];
     return !at || t - Date.parse(at) >= CANCEL_GRACE_MS;
   });
+}
+
+// ---- decision 35 (19 Dec — the stops of decision 29 on live, 15–19 Dec): what Bosta does with a terminated shipment and a refused stop ----
+// · A terminated delivery leaves Bosta's business API: the plugin's read (woocommerce-data) drops it and its own GET answers «Delivery not
+//   found» (400, errorCode 1066 — the spec says 404). So a delivery missing from the read whose GET says that is gone at Bosta: its row
+//   takes Bosta's word for it, Terminated → «اتلغت», finished (trackRun) — never left «مستني المندوب» with the pull stopping it again.
+// · Bosta's answer to a stop (stopWordOf): stopped · refused (its own «no», a 4xx — the same next time) · forbidden (401 / 403 — the key, or
+//   this one shipment: the caller reads the key once before it says «bad key») · unreachable (no answer, 408 / 429 / 5xx — asked again).
+// · The pull asks a refused shipment once and an unreachable one up to STOP_TRIES runs, then leaves it to a person — one fault
+//   (woo_sync_log error stop_refused) — and never asks it again unless the order is cancelled again or has another shipment; the memory is
+//   sync_state «bosta_stop» { [order id]: { n, at, last, code?, s (the shipment's started_at), done } } — no tracking number, counts and
+//   Bosta's numeric codes only (sync_state is read by whoever sees the settings).
+// · A shipment that went past «مستني المندوب» is never stopped (wentOut): Bosta's «Route Assigned» after the hub is its delivery route or its
+//   trip back (183872 — refused with a 403 that read as a bad key), and its row's stage never goes back to «مستني المندوب» (trackStep).
+export const GONE_CODE = '1066';
+export const GONE_WORD = 'Terminated';
+export const STOP_TRIES = 3;
+export const STOP_KEEP_MS = 30 * 86400000;
+// Bosta's own error code of an answer (digits only), or null
+export function bostaCodeOf(body) {
+  const c = isObj(body) && body.errorCode != null ? String(body.errorCode).trim() : '';
+  return /^\d{1,6}$/.test(c) ? c : null;
+}
+// GET deliveries/business/{trackingNumber} answered «Delivery not found»
+export function goneOf(status, body) {
+  return (status === 400 || status === 404) && bostaCodeOf(body) === GONE_CODE;
+}
+// the state word of one delivery's own GET — null when the answer has none
+export function oneStateOf(body) {
+  const d = isObj(body) && isObj(body.data) ? body.data : null;
+  const v = d && isObj(d.state) && typeof d.state.value === 'string' ? d.state.value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return v || null;
+}
+// Bosta's answer to DELETE deliveries/business/{trackingNumber}/terminate
+export function stopWordOf(status, body) {
+  if (status >= 200 && status < 300) return isObj(body) && body.success === false ? 'refused' : 'stopped';
+  if (status === 401 || status === 403) return 'forbidden';
+  if (!status || status === 408 || status === 429 || status >= 500) return 'unreachable';
+  return 'refused';
+}
+// rows: { order_id, started_at }; events: order_tracking_events { order_id, stage, at } → the order ids whose current shipment (its events
+// since started_at) reached a stage past «مستني المندوب»
+export function wentOut(rows, events) {
+  const start = new Map((rows || []).filter((r) => r && r.order_id != null).map((r) => [String(r.order_id), Date.parse(r.started_at || '') || 0]));
+  const out = new Set();
+  for (const e of events || []) {
+    if (!e || !e.stage || terminable(e.stage)) continue;
+    const k = String(e.order_id); const at = Date.parse(e.at || '');
+    if (start.has(k) && Number.isFinite(at) && at >= start.get(k)) out.add(Number(e.order_id));
+  }
+  return [...out];
+}
+// the pull asks a shipment again only while its memory allows: none yet, not given up, another shipment of the order (started), or the
+// order cancelled again since the last ask
+export function stopDue(mem, id, cancelledAt, started) {
+  const m = isObj(mem) ? mem[String(id)] : null;
+  if (!isObj(m)) return true;
+  if (started && m.s && m.s !== started) return true;
+  if (cancelledAt && Date.parse(cancelledAt) > Date.parse(m.at || '')) return true;
+  return !m.done;
+}
+// the memory after one ask (decisions 34 / 35): stopped or refused → never asked again (Bosta may still read «Pickup requested» after
+// its own stop); unreachable → given up on its STOP_TRIES-th ask. A new shipment of the order, or a new cancel, starts again from one
+export function stopRemember(mem, id, word, code, now, started) {
+  const next = { ...(isObj(mem) ? mem : {}) }; const k = String(id);
+  const was = isObj(next[k]) && (!started || !next[k].s || next[k].s === started) ? next[k] : {};
+  const n = (Number(was.n) || 0) + 1; const unsure = word === 'unreachable';
+  const last = word === 'stopped' ? 'stopped' : unsure ? 'unreachable' : 'refused';
+  next[k] = { n, at: now, last, ...(code ? { code } : {}), ...(started ? { s: started } : {}), done: !unsure || n >= STOP_TRIES };
+  return next;
+}
+// the memory of the orders whose shipment is still open at a stage the pull may stop, none older than STOP_KEEP_MS
+export function stopPrune(mem, open, now) {
+  const keep = new Set((open || []).map(String)); const t = Date.parse(now); const out = {};
+  for (const [k, v] of Object.entries(isObj(mem) ? mem : {})) if (keep.has(k) && isObj(v) && t - Date.parse(v.at || '') < STOP_KEEP_MS) out[k] = v;
+  return out;
 }
 
 // the woocommerce-data answer for many deliveries (the plugin's read): { <delivery id>: { tracking, state } }
@@ -453,14 +531,17 @@ export function statesOf(data) {
 }
 
 // what changes on a tracking row from Bosta's word: null = nothing; else { stage, carrier_state, finished } — a finished row stays
-// finished (Bosta archiving a delivered shipment never re-opens it), and an unknown word keeps the last stage we knew.
+// finished (Bosta archiving a delivered shipment never re-opens it), and an unknown word keeps the last stage we knew. Decision 34: a
+// shipment past «مستني المندوب» never goes back to it — Bosta's «Route Assigned» / «Pickup requested» then is its next leg (the delivery
+// route from the hub, or its trip back), so the stage stays and the word is kept.
 export function trackStep(row, word) {
   if (!isObj(row) || typeof word !== 'string' || !word.trim()) return null;
   const w = word.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (row.carrier_state === w) return null;
   const known = stageOf(w);
   if (w.toLowerCase() === 'archived') return { stage: row.stage ?? null, carrier_state: w, finished: !!row.finished_at };
-  const stage = known ?? row.stage ?? null;
+  let stage = known ?? row.stage ?? null;
+  if (terminable(stage) && row.stage && !terminable(row.stage)) stage = row.stage;
   return { stage, carrier_state: w, finished: !!row.finished_at || STAGE_DONE.includes(stage) };
 }
 

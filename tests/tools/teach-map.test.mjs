@@ -56,7 +56,7 @@ test('the question: a place or a meaning with a name from the map; «الصفح�
   assert.deepEqual(path('فين كشف المرتبات؟'), ['الموارد البشرية', 'المرتبات', 'مرتبات الشهر']);
   assert.deepEqual(path('يعني إيه العائد الحقيقي'), ['التسويق', 'نظرة عامة', 'العائد الحقيقي (MER)']); // the page's own first, the reports page's copy after
   assert.deepEqual(path('الجرس بيعمل إيه'), ['الشريط اللي فوق', 'الجرس']);
-  assert.deepEqual(path('فين التحقق بخطوتين'), ['ملفي', 'بيانات الحساب', 'التحقق بخطوتين']);
+  assert.deepEqual(path('فين التحقق بخطوتين'), ['ملفي', 'بيانات العضو', 'التحقق بخطوتين']);
   assert.deepEqual(path('اشرحلي تقارير الطلبات'), ['التقارير', 'تقارير الطلبات']);
   assert.equal(at('يعني ايه قابل للتأخير'), 'g:' + M._key('قابل للتأخير'));
   assert.equal(at('what is MER'), at('إيه هو MER'));
@@ -71,7 +71,7 @@ test('the question: a place or a meaning with a name from the map; «الصفح�
   for (const q of ['كام أوردر متأخر؟', 'قد إيه المبيعات النهارده', 'فين أوردر 183754', 'الجو حلو النهارده', 'العائد الحقيقي', 'how many orders']) assert.equal(M.detect(q), null, q);
   // the question is about the name and nothing else — a question about the data now stays the engine's and the assistants'
   for (const q of ['فين الحملات اللي شغالة', 'فين الأوردرات المتأخرة النهارده', 'فين طلبات السحب بتاعة فاطمة وأحمد']) assert.equal(M.detect(q), null, q);
-  assert.deepEqual(path('ممكن تقولي فين التحقق بخطوتين بتاعي؟'), ['ملفي', 'بيانات الحساب', 'التحقق بخطوتين']);
+  assert.deepEqual(path('ممكن تقولي فين التحقق بخطوتين بتاعي؟'), ['ملفي', 'بيانات العضو', 'التحقق بخطوتين']);
   assert.deepEqual(path('where is the bell'), ['الشريط اللي فوق', 'الجرس']);
 });
 
@@ -82,7 +82,7 @@ test('«وريني على الشاشة»: the page from the menu (or «ملفي�
   assert.equal(q[0], 'افتح «الموارد البشرية» من القايمة.'); assert.equal(q[1], 'افتح تاب «التقييمات».'); assert.equal(q[2], 'افتح «التقييم الربع سنوي».');
   assert.match(q[3], /^«التقييم الربع سنوي»: /);
   const p = steps(one('التحقق بخطوتين', 'profile'));
-  assert.equal(p[0], 'افتح قايمة حسابك من فوق.'); assert.equal(p[1], 'اختار «ملفي».'); assert.equal(p[2], 'افتح تاب «بيانات الحساب».');
+  assert.equal(p[0], 'افتح قايمة حسابك من فوق.'); assert.equal(p[1], 'اختار «ملفي».'); assert.equal(p[2], 'افتح تاب «بيانات العضو».');
   const b = steps(one('الجرس', 'header')); assert.equal(b.length, 1); assert.match(b[0], /^«الجرس»: /); // the bar is on every page
   const r = steps(M.named('تقارير الطلبات').find((e) => e.kind === 'tab').id + '/all'); // «اشرحلي التاب كله» — card by card
   assert.equal(r[0], 'افتح «التقارير» من القايمة.'); assert.ok(r.length > 10);

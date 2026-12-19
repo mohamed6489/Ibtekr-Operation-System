@@ -7,7 +7,7 @@
   // decision 38: «الإنجازات» and «التفضيلات» removed; decision 39: «بيانات الحساب» (the old «الحساب والأمان», id kept for #profile-security)
   // right after «نظرة عامة», with the documents («مستندات وعقود») inside it
   // the owner 11 Nov: «طلباتي» (the team requests I opened) right after «مهامي»
-  const TABS = [['overview', 'نظرة عامة'], ['security', 'بيانات الحساب'], ['tasks', 'مهامي'], ['requests', 'طلباتي'], ['hours', 'ساعات العمل'], ['performance', 'أدائي'], ['salary', 'مرتبي'], ['alerts', 'تنبيهاتي']];
+  const TABS = [['overview', 'نظرة عامة'], ['security', 'بيانات العضو'], ['tasks', 'مهامي'], ['requests', 'طلباتي'], ['hours', 'ساعات العمل'], ['performance', 'أدائي'], ['salary', 'مرتبي'], ['alerts', 'تنبيهاتي']];
   const st = { tab: 'overview', who: null, taskSub: 'today', showPay: false, newTask: '', notes: {}, bank: {}, bankShown: {}, perfQ: null, slips: {} };
   const rerender = () => window.IBPages.render('profile');
   // decision 30: «me» is null — never K.ME captured before the sign-in (an earlier hash ran with the default M01, so an admin saw M01)
@@ -66,7 +66,7 @@
     const tabs = K.MainTabs({ items: TABS.map(([id]) => ({ id, label: label(id) })), active: st.tab, onChange: (id) => { st.tab = id; setHash(); rerender(); }, label: 'أقسام الملف' });
     const body = h('div', { class: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + st.tab }, ...tab(m));
     if (st.tab === 'overview' && !ad && m.id === K.ME) setTimeout(() => K.applyPanelPrefs('profile:overview', body), 0); // decision 27
-    return [ad ? U.InlineNote({ kind: 'warning', children: 'بتشوف ملف ' + m.name + (can().admin ? ' كأدمن' : '') + ' — الكروت البيج ظاهرة ليك بس.' }) : null, head, tabs, body];
+    return [ad ? U.InlineNote({ kind: 'warning', children: 'بتشوف ملف ' + m.name + (can().admin ? ' كأدمن' : '') + ' — بياناته والوظيفة والمرتب والصلاحيات في تاب «بيانات العضو».' }) : null, head, tabs, body];
   }
   const setHash = () => { try { history.replaceState(null, '', isAdminView() ? '#member-' + st.who : '#profile' + (st.tab === 'overview' ? '' : '-' + st.tab)); } catch (e) { /* */ } };
 
@@ -145,24 +145,8 @@
       // decision 27 (the owner, 10 Nov — «إضافة زرار تخصيص اللوحة… وإمكانية إظهار عدد التنبيهات أو الطلبات»): my alerts and my open requests,
       // and «تخصيص اللوحة» to hide / order every card (user_prefs panel.prefs «profile:overview»)
       own ? h('div', { class: 'cards' }, tile('التنبيهات', ntfCount, ntfCount ? 'من الجرس — اضغط تشوفها' : 'مفيش تنبيهات دلوقتي', 'alerts'), tile('طلباتي المفتوحة', tkOpen, 'من ' + tkMine.length + ' طلب', reqGo, () => { st.reqTab = 'mine'; })) : null,
-      isAdminView() ? adminCards(m) : own && can().salaries ? adminCards(m, true) : null];
+      null]; // Safwat 19 Dec (confirmed-word decision 9): the member's data cards moved to «بيانات العضو» (security(m))
   }
-  // the beige cards when another member's file is open: each by what the viewer may do (the server decides again)
-  // the owner 19 Nov — «ليه ماليش مرتب عايز اقدر اضيف مرتب عادي لاي حد ف الفريق حتي نفسي»: on his own file the salaries' holder (sensitive.salaries
-  // F) gets «الوظيفة والمرتب» alone — the pay only (hr_pay's policies let hr_salaries() write any row, his own too)
-  function adminCards(m, self) {
-    const c = can(); const kv = (k, v) => [k, v]; const ce = !self && canEdit(m);
-    const job = c.salaries || (!self && (c.edit || ce)) ? h('section', { class: 'card admin', 'data-job-card': '' }, h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, self ? 'مرتبي' : 'الوظيفة والمرتب'), Button({ size: 'sm', label: self ? 'تعديل المرتب' : 'تعديل', onClick: () => editJob(m, self) })),
-      K.Kv([kv('الوظيفة', m.title || '—'), kv('الدور', m.role || '—'), kv('المرتب', c.salaries ? K.money(m.salary || 0) + ' ج.م' : '••••'), kv('الحجز للبونص', c.salaries ? K.money(m.holdback || 0) + ' ج.م' : '••••'), kv('سعر اليوم والساعة', c.salaries && m.salary ? 'اليوم ' + K.money(O.rates(m.salary).daily) + ' · الساعة ' + K.money(O.rates(m.salary).hourly) : '—'), kv('الشيفت', m.shift.map((x) => (K.t12 ? K.t12(x) : x)).join(' – ')), kv('تاريخ التعيين', m.hire ? K.dlabel(m.hire) : '—'), kv('الإجازة السنوية', (m.leave || 0) + ' يوم')])) : null;
-    const notes = c.edit ? h('section', { class: 'card admin' }, h('h2', { class: 't-h5' }, 'ملاحظات داخلية'), (() => { const ta = h('textarea', { class: 'textarea', rows: 4, 'aria-label': 'ملاحظات داخلية', placeholder: 'مش ظاهرة للعضو' }); ta.value = m.hrNotes || '';
-      ta.addEventListener('change', () => { IH().memberUpdate(m.id, { notes: ta.value }).then((r) => K.toast(r.ok ? 'اتحفظت الملاحظة' : r.message || 'معرفناش نحفظها — جرّب تاني', r.ok ? 'success' : 'error')); }); return ta; })()) : null;
-    const quick = c.edit || c.salaries ? h('section', { class: 'card admin' }, h('h2', { class: 't-h5' }, 'إجراءات سريعة'), h('div', { class: 'quick' }, c.edit ? Button({ label: 'تسجيل حضور يدوي', icon: 'clock', onClick: () => HR().manualAtt(m) }) : null, c.edit ? Button({ label: 'رفع عقد', icon: 'attach', onClick: () => HR().uploadContract(m) }) : null, c.salaries ? Button({ label: 'قسيمة المرتب', icon: 'wallet', onClick: () => HR().payslipModal(m) }) : null)) : null;
-    const sec = c.admin ? h('section', { class: 'card admin' }, h('h2', { class: 't-h5' }, 'الأمان'), K.Kv([kv('الإيميل', m.email || '—'), kv('الموبايل', m.phone ? h('span', { dir: 'ltr' }, m.phone) : '—'), kv('التحقق بخطوتين', m.twofa ? 'مفعّل' : 'مش مفعّل')]),
-      h('div', { class: 'quick' }, Button({ size: 'sm', label: 'باسورد مؤقت جديد', onClick: () => HR().newPassword(m) })), h('div', { class: 't-small help' }, 'إيقاف الحساب والخروج من كل الأجهزة لعضو تاني مع صفحة الإعدادات — لحد وقتها من لوحة Supabase.')) : null;
-    if (self) return h('div', { class: 'admin-cards' }, job);
-    return h('div', { class: 'admin-cards' }, ce ? memberCard(m) : null, job, notes, quick, sec);
-  }
-
   // 0111 (the owner 16 Nov — «عايز امكانية للمدير المباشر او الادمن يقدر يعدل اي بيانات لاي فرد في الفريق و الصلاحيات»; his answers:
   // the pay stays the admin's, and a manager gives nothing above his own): the admin or the member's direct manager sees «بيانات العضو
   // والصلاحيات» on the member's file — «تعديل البيانات» (the name, the mobile, the email, the job title) and «الدور والصلاحيات» (the
@@ -176,16 +160,6 @@
   // what I may hand over: the admin anything; a manager up to his own (has_perm on my rows)
   const myRank = (key) => (can().admin ? 2 : RANK[window.IBDirectory && window.IBDirectory.perm ? window.IBDirectory.perm(key) : 'N'] || 0);
   const withinMe = (perms) => Object.entries(perms || {}).every(([k, v]) => (RANK[v] || 0) <= myRank(k));
-  function memberCard(m) {
-    const d = dirRow(m); const kv = (k, v) => [k, v]; const roleName = (id) => ((window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : []).find((r) => r.id === id) || {}).name || id;
-    const extras = (d.extraRoles || []).map(roleName); const own = d.customPerms && typeof d.customPerms === 'object' ? Object.keys(d.customPerms).length : 0;
-    return h('section', { class: 'card admin', 'data-member-card': '' }, h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'بيانات العضو والصلاحيات'),
-      h('div', { class: 'acts-inline' }, Button({ size: 'sm', label: 'تعديل البيانات', attrs: { 'data-member-info': '' }, onClick: () => editMember(m) }), Button({ size: 'sm', label: 'الدور والصلاحيات', attrs: { 'data-member-access': '' }, onClick: () => editAccess(m) }))),
-      K.Kv([kv('الاسم', d.name || '—'), kv('الموبايل', d.phone ? h('span', { dir: 'ltr' }, d.phone) : '—'), kv('الإيميل', d.email || '—'), kv('المسمى الوظيفي', d.title || '—'),
-        kv('الدور', (d.role || '—') + ' · ' + (LV_AR[d.level] || 'موظف')), kv('أدوار إضافية', extras.length ? extras.join('، ') : '—'), kv('صلاحيات مخصصة', own ? own + ' صلاحية' : 'حسب الدور'), kv('الحالة', d.status === 'suspended' ? 'موقوف' : 'نشط')]),
-      h('div', { class: 'quick' }, Button({ size: 'sm', label: 'ابعت إيميل الباسورد', attrs: { 'data-member-invite': '' }, onClick: () => IH().memberInvite(m.id).then((r) => K.toast(r.ok ? 'اتبعت لـ ' + (d.email || d.name) : r.message || 'معرفناش نبعته — جرّب تاني', r.ok ? 'success' : 'error')) })),
-      h('p', { class: 't-small help', style: 'margin:0' }, can().admin ? 'المرتب والحجز والبدلات من «تعديل» في كارت الوظيفة اللي تحت.' : 'انت المدير المباشر — تقدر تعدّل كل بياناته وصلاحياته لحد صلاحياتك انت؛ المرتب للأدمن بس.'));
-  }
   function editMember(m) {
     const d = dirRow(m); const admin = can().admin; // the login email is the admin's only (security review — 0111 team-admin)
     K.form({ title: 'تعديل بيانات ' + d.name, values: { name: d.name || '', phone: d.phone || '', email: d.email || '', title: d.title || '' },
@@ -486,15 +460,35 @@
     return [K.Section('مستندات وعقود', [U.ContractCard({ status: m.contract || 'missing', title: 'عقد العمل', sub, canManage: edit, onView: () => openDoc(contract), onDownload: () => openDoc(contract), onUpload: () => HR().uploadContract(m), onTemplate: () => K.toast('قالب العقد لسه مااترفعش — اطلبه من الأدمن', 'info') }),
       others.length ? U.Table({ headers: ['المستند', 'الملف', 'من', 'لحد', ''], rows: others.map((d) => [d.kind, h('span', { class: 'wrap' }, d.name), d.start ? K.dshort(d.start) : '—', d.end ? K.dshort(d.end) : '—', Button({ type: 'text', size: 'sm', label: 'عرض', onClick: () => openDoc(d) })]) }) : h('div', { class: 't-small help' }, 'مفيش مستندات تانية.')], edit ? [Button({ label: 'رفع مستند', icon: 'attach', onClick: () => HR().uploadContract(m) })] : null)];
   }
-  // ---------- بيانات الحساب (decision 39): البيانات الشخصية · الرقم السري · رقم الحساب البنكي · مستندات وعقود ----------
+  // ---------- بيانات العضو (Safwat 19 Dec — confirmed-word decision 9; was «بيانات الحساب», decision 39): one tab for the member's data, each
+  // card one subject — البيانات الشخصية · الوظيفة · الدور والصلاحيات · المرتب (separate from the job) · رقم الحساب البنكي · الرقم السري ·
+  // مستندات وعقود · ملاحظات داخلية — the same data and buttons as before (the overview's admin cards moved here), each where it belongs
   function security(m) {
-    const ad = isAdminView();
-    const personal = K.Section('البيانات الشخصية', K.Kv([['الاسم', m.name || '—'], ['الإيميل', m.email || '—'], ['الموبايل', m.phone ? h('span', { dir: 'ltr' }, m.phone) : '—'],
-      ['المسمى الوظيفي', m.title || '—'], ['الدور', m.role || '—'], ['المدير المباشر', m.manager ? HM(m.manager).name + (m.managerFixed ? '' : ' (مدير الدور)') : '—']]), ad ? null : [Button({ label: 'تعديل بياناتي', onClick: () => editInfo(m) })]);
+    const ad = isAdminView(); const c = can(); const ce = ad && canEdit(m); const own = !ad && m.id === K.ME; const d = ad ? dirRow(m) : m;
+    const mgrName = m.manager ? HM(m.manager).name + (m.managerFixed ? '' : ' (مدير الدور)') : '—';
+    const personal = K.Section('البيانات الشخصية', K.Kv([['الاسم', d.name || '—'], ['الموبايل', d.phone ? h('span', { dir: 'ltr' }, d.phone) : '—'], ['الإيميل', d.email || '—']]),
+      ad ? (ce ? [Button({ label: 'تعديل البيانات', attrs: { 'data-member-info': '' }, onClick: () => editMember(m) })] : null) : [Button({ label: 'تعديل بياناتي', onClick: () => editInfo(m) })]);
+    const jobEdit = ad && (c.edit || ce);
+    const job = K.Section('الوظيفة', K.Kv([['المسمى الوظيفي', d.title || '—'], ['المدير المباشر', mgrName], ['تاريخ التعيين', m.hire ? K.dlabel(m.hire) : '—'], ['الشيفت', (m.shift || []).map((x) => (K.t12 ? K.t12(x) : x)).join(' – ') || '—'], ['الإجازة السنوية', (m.leave || 0) + ' يوم']]),
+      jobEdit ? [Button({ label: 'تعديل', attrs: { 'data-job-edit': '' }, onClick: () => editJob(m, false, 'job') })] : null);
+    const roleNameOf = (id) => ((window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : []).find((r) => r.id === id) || {}).name || id;
+    const extras = (d.extraRoles || []).map(roleNameOf); const ownPerms = d.customPerms && typeof d.customPerms === 'object' ? Object.keys(d.customPerms).length : 0;
+    const roleKv = K.Kv([['الدور', (d.role || m.role || '—') + (d.level ? ' · ' + (LV_AR[d.level] || 'موظف') : '')], ['أدوار إضافية', extras.length ? extras.join('، ') : '—'], ['صلاحيات مخصصة', ownPerms ? ownPerms + ' صلاحية' : 'حسب الدور'], ['الحالة', d.status === 'suspended' ? 'موقوف' : 'نشط']]);
+    const role = K.Section('الدور والصلاحيات', ce && !c.admin ? [roleKv, h('p', { class: 't-small help', style: 'margin:0' }, 'انت المدير المباشر — تقدر تعدّل بياناته وصلاحياته لحد صلاحياتك انت؛ المرتب للأدمن بس.')] : roleKv,
+      ce ? [Button({ label: 'الدور والصلاحيات', attrs: { 'data-member-access': '' }, onClick: () => editAccess(m) })] : null);
+    const payOk = c.salaries; const payShow = payOk && (ad || own);
+    const pay = payShow ? K.Section('المرتب', K.Kv([['المرتب', K.money(m.salary || 0) + ' ج.م'], ['الحجز للبونص', K.money(m.holdback || 0) + ' ج.م'], ['البدلات الثابتة', K.money(m.allow || 0) + ' ج.م'],
+      ['سعر اليوم والساعة', m.salary ? 'اليوم ' + K.money(O.rates(m.salary).daily) + ' · الساعة ' + K.money(O.rates(m.salary).hourly) : '—']]),
+      [Button({ label: 'قسيمة المرتب', icon: 'wallet', onClick: () => HR().payslipModal(m) }), Button({ label: 'تعديل المرتب', attrs: { 'data-pay-edit': '' }, onClick: () => editJob(m, !ad, 'pay') })], { attrs: { 'data-pay-card': '' } }) : null;
     const pass = K.Section('الرقم السري', [ad ? null : h('div', { class: 'set-row' }, h('div', null, h('b', null, 'كلمة المرور'), h('div', { class: 't-small help' }, '8 حروف على الأقل فيها حرف ورقم')), Button({ type: 'primary', label: 'تغيير كلمة المرور', onClick: () => changePassword() })),
       h('div', { class: 'set-row' }, h('div', null, h('h3', { class: 't-label', style: 'margin:0' }, 'التحقق بخطوتين'), h('b', null, m.twofa ? 'مفعّل — تطبيق Authenticator' : 'مش مفعّل'), h('div', { class: 't-small help' }, ad ? 'العضو بيفعّله أو يوقفه من ملفه' : 'اختياري للكل · تطبيق Authenticator (واتساب وإيميل ' + SOON_2FA + ')')), ad ? null : m.twofa ? Button({ label: 'إيقاف', onClick: () => K.confirm({ title: 'إيقاف التحقق بخطوتين', text: 'حسابك هيبقى محمي بكلمة المرور بس.', okType: 'danger', okLabel: 'إيقاف', onOk: disable2fa }) }) : Button({ type: 'primary', label: 'تفعيل', onClick: () => enable2fa(m) })),
-      ad ? null : h('div', { class: 'set-row' }, h('div', null, h('b', null, 'الأجهزة'), h('div', { class: 't-small help' }, 'لو حاسس إن حد تاني داخل بحسابك: غيّر كلمة المرور أو اعمل خروج من كل الأجهزة — الجهاز ده بيفضل داخل.')), Button({ label: 'خروج من كل الأجهزة', onClick: () => window.IBShell.signOutAll() }))]);
-    return [personal, pass, bankSection(m)].concat(docs(m));
+      ad ? null : h('div', { class: 'set-row' }, h('div', null, h('b', null, 'الأجهزة'), h('div', { class: 't-small help' }, 'لو حاسس إن حد تاني داخل بحسابك: غيّر كلمة المرور أو اعمل خروج من كل الأجهزة — الجهاز ده بيفضل داخل.')), Button({ label: 'خروج من كل الأجهزة', onClick: () => window.IBShell.signOutAll() })),
+      ad && (ce || c.admin) ? h('div', { class: 'set-row' }, h('div', null, h('b', null, 'الدخول'), h('div', { class: 't-small help' }, 'إيميل يعمل منه باسورد جديد، أو باسورد مؤقت بيظهر مرة واحدة.')), h('div', { class: 'acts-inline' }, ce ? Button({ label: 'ابعت إيميل الباسورد', attrs: { 'data-member-invite': '' }, onClick: () => IH().memberInvite(m.id).then((r) => K.toast(r.ok ? 'اتبعت لـ ' + (d.email || d.name) : r.message || 'معرفناش نبعته — جرّب تاني', r.ok ? 'success' : 'error')) }) : null, c.admin ? Button({ label: 'باسورد مؤقت جديد', onClick: () => HR().newPassword(m) }) : null)) : null]);
+    const notes = ad && c.edit ? K.Section('ملاحظات داخلية', (() => { const ta = h('textarea', { class: 'textarea', rows: 4, 'aria-label': 'ملاحظات داخلية', placeholder: 'مش ظاهرة للعضو' }); ta.value = m.hrNotes || '';
+      ta.addEventListener('change', () => { IH().memberUpdate(m.id, { notes: ta.value }).then((r) => K.toast(r.ok ? 'اتحفظت الملاحظة' : r.message || 'معرفناش نحفظها — جرّب تاني', r.ok ? 'success' : 'error')); }); return ta; })(),
+      [Button({ label: 'تسجيل حضور يدوي', icon: 'clock', onClick: () => HR().manualAtt(m) })]) : null;
+    const mark = (el, k) => { if (el) el.setAttribute(k, ''); return el; }; mark(job, 'data-job-card'); if (ce) mark(role, 'data-member-card'); mark(pay, 'data-pay-card');
+    return [h('div', { class: 'admin-cards mem-cards', 'data-member-data': '' }, ...[personal, job, role, pay, bankSection(m), pass].concat(docs(m), [notes]).filter(Boolean))]; // two columns from 1024px, one under
   }
   // رقم الحساب البنكي (0072): the member types their own; it shows masked; «إظهار» = the full number from the server (mine, or an admin /
   // sensitive.salaries on a member's file — every reveal logged on the server, never the number)
@@ -511,7 +505,7 @@
     const C = bankOf(m); const b = C.bank; const shown = st.bankShown[m.id] || null;
     const reveal = () => { if (shown) { delete st.bankShown[m.id]; rerender(); return; } IH().bankReveal(m.id).then((r) => { if (!r.ok) { K.toast(r.message || 'معرفناش نكشف الرقم — جرّب تاني', 'error'); return; } st.bankShown[m.id] = r.bank; rerender(); }); };
     const body = C.status === 'loading' ? h('div', { class: 't-small help' }, 'بيحمّل…') : C.status === 'error' ? U.InlineNote({ kind: 'error', children: 'معرفناش نجيب الحساب البنكي — جرّب تاني كمان شوية.' })
-      : !b ? K.Empty(own ? 'لسه ماضفتش حسابك البنكي' : 'لسه ماضافش حسابه البنكي', own ? 'المرتب بيتحوّل عليه — ضيفه من «إضافة الحساب البنكي».' : 'العضو بيضيفه من «ملفي › بيانات الحساب».')
+      : !b ? K.Empty(own ? 'لسه ماضفتش حسابك البنكي' : 'لسه ماضافش حسابه البنكي', own ? 'المرتب بيتحوّل عليه — ضيفه من «إضافة الحساب البنكي».' : 'العضو بيضيفه من «ملفي › بيانات العضو».')
       : h('div', { 'data-bank': '' }, K.Kv([['البنك', b.bankName], ['اسم صاحب الحساب', b.holder], ['رقم الحساب', h('span', { dir: 'ltr', 'data-bank-number': '' }, shown ? shown.number : b.account)], ['IBAN', b.iban ? h('span', { dir: 'ltr' }, shown ? shown.iban : b.iban) : '—']]),
         h('div', { class: 't-small help' }, 'رقم الحساب مطموس — «إظهار» بيتسجل في سجل النشاط' + (b.at ? ' · آخر تعديل ' + K.dlabel(String(b.at).slice(0, 10)) : '')));
     const acts = [b ? Button({ label: shown ? 'إخفاء' : 'إظهار', attrs: { 'aria-pressed': String(!!shown), 'data-bank-reveal': '' }, onClick: reveal }) : null,
@@ -588,13 +582,14 @@
   }
   // the job and the pay (phase 10 T7): the shift, the hire date and the leave days through IBHR.memberUpdate (hr.edit F), the pay through
   // IBHR.payUpdate (sensitive.salaries F) — each part only for who may write it; the title and the role stay the settings page's
-  function editJob(m, self) {
+  function editJob(m, self, part) {
     const c0 = can(); const c = self ? { salaries: c0.salaries } : Object.assign({}, c0, { job: c0.edit || canEdit(m) }); const time = /^\d{1,2}:\d{2}$/;
+    if (part === 'job') c.salaries = false; if (part === 'pay') { c.job = false; c.edit = false; } // decision 9: the job card and the pay card edit their own fields
     // owner batch 14 Nov decision 16 (0092): «المدير المباشر» — his role's manager (automatic) or one set by hand (the admin / hr.edit F)
     const HRm = IH(); const auto = HRm && HRm.roleManager ? HRm.roleManager(m.roleId) : null; const autoName = auto ? ((K.store.members.find((x) => x.uid === auto) || {}).name || '') : '';
     const mgrOpts = [{ value: '', label: 'مدير الدور (تلقائي)' + (autoName ? ' — ' + autoName : ' — مفيش') }].concat(K.store.members.filter((x) => (!x.status || x.status === 'active') && x.id !== m.id).map((x) => ({ value: x.id, label: x.name })));
     const curMgr = m.managerFixed && m.manager ? m.manager : '';
-    K.form({ title: 'تعديل الوظيفة والمرتب — ' + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave) },
+    K.form({ title: (part === 'job' ? 'تعديل الوظيفة — ' : part === 'pay' ? 'تعديل المرتب — ' : 'تعديل الوظيفة والمرتب — ') + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave) },
       fields: (f, e, set) => [c.salaries ? K.two(K.field.text('salary', 'المرتب', f, e, set, { required: true, inputmode: 'decimal', suffix: 'ج.م' }), K.field.text('holdback', 'الحجز للبونص', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' })) : null,
         c.salaries ? K.field.text('allow', 'البدلات الثابتة', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' }) : null,
         c.job ? K.two(K.field.text('s0', 'بداية الشيفت', f, e, set, { required: true, placeholder: '09:00' }), K.field.text('s1', 'نهاية الشيفت', f, e, set, { required: true, placeholder: '17:00' })) : null,

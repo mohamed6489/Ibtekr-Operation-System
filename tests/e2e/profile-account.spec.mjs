@@ -26,14 +26,14 @@ test('decision 39: «بيانات الحساب» second, its four sections; the 
   mock = await installSupabaseMock(page, {});
   await open(page, OPS, 'profile');
   const tabs = P(page).getByRole('tab');
-  await expect(tabs.nth(0)).toHaveText('نظرة عامة'); await expect(tabs.nth(1)).toHaveText('بيانات الحساب');
+  await expect(tabs.nth(0)).toHaveText('نظرة عامة'); await expect(tabs.nth(1)).toHaveText('بيانات العضو');
   for (const t of ['الحساب والأمان', 'العقود والمستندات']) await expect(P(page).getByRole('tab', { name: t, exact: true })).toHaveCount(0);
   await tabs.nth(1).click();
-  for (const t of ['البيانات الشخصية', 'الرقم السري', 'رقم الحساب البنكي', 'مستندات وعقود']) await expect(P(page).locator('h2', { hasText: t })).toBeVisible();
+  for (const t of ['البيانات الشخصية', 'الوظيفة', 'الدور والصلاحيات', 'رقم الحساب البنكي', 'الرقم السري', 'مستندات وعقود']) await expect(P(page).locator('h2', { hasText: t })).toBeVisible();
   // decision 46: a section's header is green with beige text
   // polled: the tab can re-render once its data lands, and a detached header reads "" for both
   await expect.poll(() => sec(page, 'الرقم السري').locator('.sec-h').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector('h2')).color]).catch(() => [])).toEqual(['rgb(0, 86, 66)', 'rgb(255, 247, 239)']);
-  await expect(sec(page, 'البيانات الشخصية')).toContainText('سارة أحمد'); await expect(sec(page, 'البيانات الشخصية')).toContainText('مديرة العمليات');
+  await expect(sec(page, 'البيانات الشخصية')).toContainText('سارة أحمد'); await expect(sec(page, 'الوظيفة')).toContainText('مديرة العمليات'); // decision 9: the job title in «الوظيفة»
   await expect(sec(page, 'الرقم السري').getByRole('button', { name: 'تغيير كلمة المرور' })).toBeVisible();
   // no bank account yet → add one; a number with letters is refused in the form
   await expect(sec(page, 'رقم الحساب البنكي')).toContainText('لسه ماضفتش حسابك البنكي');
@@ -55,14 +55,14 @@ test('decision 39: «بيانات الحساب» second, its four sections; the 
   // the overview's «المستندات» card opens «بيانات الحساب»
   await P(page).getByRole('tab', { name: 'نظرة عامة' }).click();
   await P(page).locator('.sum-tile', { hasText: 'المستندات' }).click();
-  await expect(P(page).getByRole('tab', { name: 'بيانات الحساب' })).toHaveAttribute('aria-selected', 'true');
+  await expect(P(page).getByRole('tab', { name: 'بيانات العضو' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('decision 39: the admin sees a member\'s bank account masked on their file and reveals it (logged); another member gets nothing', async ({ page }) => {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
   mock = await installSupabaseMock(page, { hrBank: [{ member_id: OPS_ID, bank_name: 'بنك مصر', holder: 'سارة أحمد', account_number: '55556666777788', iban: null, updated_at: new Date().toISOString() }] });
   await open(page, ADMIN, 'member-M02');
-  await P(page).getByRole('tab', { name: 'بيانات الحساب' }).click();
+  await P(page).getByRole('tab', { name: 'بيانات العضو' }).click();
   await expect(P(page).locator('[data-bank-number]')).toHaveText('•••• 7788');
   await expect(P(page).locator('[data-bank-edit]')).toHaveCount(0); // the member types it, not the admin
   await expect(sec(page, 'الرقم السري').getByRole('button', { name: 'تغيير كلمة المرور' })).toHaveCount(0);

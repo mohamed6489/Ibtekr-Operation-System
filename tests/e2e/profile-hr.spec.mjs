@@ -80,7 +80,7 @@ test('«ملفي» from the server: my hours and overtime, a request cancelled, 
   expect(calls('hr_my_slips').length).toBeGreaterThan(0);
   expect(calls('hr_payroll_calc')).toEqual([]); // a member never computes the sheet
   await expect(P(page)).not.toContainText('40,000'); // the sheet's total stays the admin's
-  await tab(page, 'بيانات الحساب'); // decision 39: the documents are inside it
+  await tab(page, 'بيانات العضو'); // decision 39: the documents are inside it
   await page.evaluate(() => { window.__opened = []; window.open = (u, t, f) => { window.__opened.push([u, t, f]); return null; }; });
   await P(page).locator('.contract').getByRole('button', { name: 'عرض' }).click();
   await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(1);
@@ -115,25 +115,29 @@ test('«تغيير كلمة المرور»: a wrong current password changes not
 test('the admin on a member\'s file: the job and pay card, «تعديل» writes the shift (hr_members) and the pay (hr_pay), the notes, «باسورد مؤقت جديد» once', async ({ page }) => {
   await open(page, ADMIN, 'member-M02');
   await expect(P(page)).toContainText('بتشوف ملف سارة أحمد كأدمن');
-  const job = P(page).locator('.card.admin', { hasText: 'الوظيفة والمرتب' });
-  await expect(job).toContainText('12,000'); await expect(job).toContainText('9:00 ص – 5:00 م');
+  await tab(page, 'بيانات العضو'); // decision 9 (19 Dec): the job, the pay and the notes are cards of «بيانات العضو» — the pay apart from the job
+  const job = P(page).locator('[data-job-card]'); const pay = P(page).locator('[data-pay-card]');
+  await expect(pay).toContainText('12,000'); await expect(job).toContainText('9:00 ص – 5:00 م'); await expect(job).not.toContainText('12,000');
   await job.getByRole('button', { name: 'تعديل' }).click();
-  const f = modal(page, 'تعديل الوظيفة والمرتب — سارة أحمد');
-  await expect(f.locator('#salary')).toBeFocused();
-  await f.locator('#salary').fill('13000'); await f.locator('#s0').fill('10:00'); await f.locator('#s1').fill('18:00');
+  const f = modal(page, 'تعديل الوظيفة — سارة أحمد');
+  await expect(f.locator('#salary')).toHaveCount(0);
+  await f.locator('#s0').fill('10:00'); await f.locator('#s1').fill('18:00');
   await f.getByRole('button', { name: 'حفظ' }).click();
   await expect(f).toBeHidden();
+  await pay.getByRole('button', { name: 'تعديل المرتب' }).click();
+  const fp = modal(page, 'تعديل المرتب — سارة أحمد'); await expect(fp.locator('#s0')).toHaveCount(0);
+  await fp.locator('#salary').fill('13000'); await fp.getByRole('button', { name: 'حفظ' }).click(); await expect(fp).toBeHidden();
   expect(mock.hr.pay.find((r) => r.member_id === OPS_ID)).toMatchObject({ salary: 13000, holdback: 1500, allowances: 500 });
   expect(mock.hr.members.find((r) => r.member_id === OPS_ID)).toMatchObject({ shift_start: '10:00', shift_end: '18:00' });
-  await expect(P(page).locator('.card.admin', { hasText: 'الوظيفة والمرتب' })).toContainText('10:00 ص – 6:00 م');
-  const notes = P(page).locator('.card.admin', { hasText: 'ملاحظات داخلية' }).locator('textarea');
+  await expect(P(page).locator('[data-job-card]')).toContainText('10:00 ص – 6:00 م');
+  const notes = P(page).locator('.card', { hasText: 'ملاحظات داخلية' }).locator('textarea');
   await notes.fill('ممتازة في الشحن'); await notes.press('Tab');
   await expect.poll(() => (mock.hr.members.find((r) => r.member_id === OPS_ID) || {}).notes).toBe('ممتازة في الشحن');
   // the security review (5 Nov): the note goes through hr_member_note_set, and comes back through hr_member_notes after the reload
   expect(calls('hr_member_note_set').map((c) => [c.p_member, c.p_notes])).toEqual([[OPS_ID, 'ممتازة في الشحن']]);
   await expect.poll(() => calls('hr_member_notes').length).toBeGreaterThan(1);
   await expect(notes).toHaveValue('ممتازة في الشحن');
-  await P(page).locator('.card.admin', { hasText: 'الأمان' }).getByRole('button', { name: 'باسورد مؤقت جديد' }).click();
+  await P(page).locator('.card', { hasText: 'الرقم السري' }).getByRole('button', { name: 'باسورد مؤقت جديد' }).click();
   await page.locator('.modal[role=dialog]').getByRole('button', { name: 'اعمل باسورد جديد' }).click();
   await expect(page.locator('[data-temp-password]')).toHaveText('mock-temp-1');
   expect(mock.hr.calls.filter((c) => c.fn === 'team-admin').map((c) => c.action)).toEqual(['member_password']);
@@ -146,8 +150,8 @@ test('the admin on a member\'s file: the job and pay card, «تعديل» writes
 test('ops (hr.view P, no sensitive.salaries) on another member\'s file: no money, no beige cards', async ({ page }) => {
   await open(page, OPS, 'member-M03');
   await expect(P(page)).toContainText('بتشوف ملف محمد علي');
-  await expect(P(page).locator('.card.admin')).toHaveCount(0);
   await expect(P(page).locator('.sum-tile', { hasText: 'آخر مرتب' })).toContainText('المرتبات للأدمن بس');
+  await tab(page, 'بيانات العضو'); await expect(P(page).locator('[data-pay-card]')).toHaveCount(0); await expect(P(page).locator('[data-job-edit], [data-member-card]')).toHaveCount(0);
   await tab(page, 'المرتب');
   await expect(P(page)).toContainText('المرتبات للأدمن بس');
   await expect(P(page)).not.toContainText('9,000');
@@ -205,10 +209,11 @@ test('decision 22: «تعديل بياناتي» renames me and changes my passw
 // and writes his own pay (hr_pay) — the pay only, no shift / leave / manager; a member without sensitive.salaries has no such card
 test('«مرتبي» on my own file for the salaries\' holder: «تعديل المرتب» writes my hr_pay row', async ({ page }) => {
   await open(page, ADMIN, 'profile');
-  const card = P(page).locator('[data-job-card]');
-  await expect(card).toContainText('مرتبي');
+  await tab(page, 'بيانات العضو');
+  const card = P(page).locator('[data-pay-card]');
+  await expect(card).toContainText('المرتب');
   await card.getByRole('button', { name: 'تعديل المرتب' }).click();
-  const f = modal(page, 'تعديل الوظيفة والمرتب');
+  const f = modal(page, 'تعديل المرتب');
   await f.locator('#salary').fill('10000'); await f.locator('#holdback').fill('2000');
   await expect(f.locator('#s0')).toHaveCount(0); await expect(f.locator('#leave')).toHaveCount(0);
   await f.getByRole('button', { name: 'حفظ' }).click();
@@ -220,5 +225,5 @@ test('«مرتبي» on my own file for the salaries\' holder: «تعديل ال
 test('a member without sensitive.salaries: no «مرتبي» on «ملفي»', async ({ page }) => {
   await open(page, OPS, 'profile');
   await expect(P(page)).toBeVisible();
-  await expect(P(page).locator('[data-job-card]')).toHaveCount(0);
+  await tab(page, 'بيانات العضو'); await expect(P(page).locator('[data-job-card]')).toBeVisible(); await expect(P(page).locator('[data-pay-card]')).toHaveCount(0);
 });

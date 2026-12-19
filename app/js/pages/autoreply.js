@@ -2823,7 +2823,8 @@
               h('p', { class: 't-small help ar-p' }, 'لو محدش وافق في المهلة: ' + afterHint(null, AFTER_DEF) + '. ده اللي الجديد بيبدأ عليه — وكل رد أو طلب بيختار بتاعه من «الموافقة» (أكتر من حدث وأكتر من قناة). والفريق من «الطلبات» تحت.'))], null, { th: false }),
           K.Section('الافتراضي للفريق', [defRow('teamReq'), defRow('teamAsk'), defRow('scope')], null, { th: false })]; },
         behavior: () => [K.Section('الإرسال', [h('div', { class: 'nr-grid2' }, txt('ars-gap-min', 'الفاصل بين الرسايل — من (ثانية)', 'gapMin'), txt('ars-gap-max', 'لحد (ثانية)', 'gapMax')),
-            h('p', { class: 't-small help ar-p' }, 'فاصل عشوائي بين كل رسالتين على نفس الرقم — زي ما الإنسان بيكتب. والحد اليومي لكل رقم في «الأرقام والقنوات».')], null, { th: false }),
+            // 15 Dec (2026-12-15-autoreply-burst.md): the wait comes before the reply is decided — a run of messages gets one reply
+            h('p', { class: 't-small help ar-p' }, 'السيستم بيستنى الفاصل ده قبل ما يرد — زي ما الإنسان بيكتب. ولو الشخص كتب تاني في الثواني دي، بيستنى لما يخلّص ويرد مرة واحدة على كل اللي كتبه. والحد اليومي لكل رقم في «الأرقام والقنوات».')], null, { th: false }),
           K.Section('سلوك المحادثة', [h('div', { class: 'nr-grid2' }, txt('ars-silence', 'السيستم يسكت بعد رد الموظف (ساعات)', 'silenceH'), txt('ars-chain', 'أقصى ردود آلية ورا بعض من غير ما الشخص يكتب', 'maxChain')),
             h('div', { class: 'ar-handoff' }, h('b', null, 'كلمات «عايز أكلم حد»'), h('span', { class: 't-small help' }, 'أي واحدة منهم بتبعت رسالة التحويل والمحادثة لعضو الفريق المختص على طول.'), kw, kwIn)], null, { th: false }),
           convRulesSection(),

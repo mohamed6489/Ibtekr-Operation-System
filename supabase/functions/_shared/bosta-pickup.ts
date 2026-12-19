@@ -14,7 +14,7 @@ export const PICKUP_PAGES = 40;
 export async function pickupRun(db: any, reads: { page: (n: number) => ReturnType<Read> }, opts: { now: string }) {
   const counts = { rows: 0, label: 0, waiting: 0, pickups: 0, total: null as number | null, pages: 0, partial: false };
   const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, started_at, finished_at')
-    .eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(500);
+    .eq('company', 'bosta').is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']).limit(500);
   if (error) return { result: 'error', reason: 'read', counts };
   const rows = (data ?? []) as any[];
   counts.rows = rows.length;
@@ -45,7 +45,7 @@ export async function pickupRun(db: any, reads: { page: (n: number) => ReturnTyp
   const plan = (pickupPlan(rows, pickups, makerLocsOf(ourRows ?? []), oursOf(ourRows ?? [])) as { order_id: number; stage: string }[])
     .filter((p) => !counts.partial || p.stage === 'waiting');
   for (const p of plan) {
-    const { error: e1 } = await db.from('order_tracking').update({ stage: p.stage, stage_at: opts.now, updated_at: opts.now }).eq('order_id', p.order_id).is('finished_at', null).in('stage', ['label', 'waiting']);
+    const { error: e1 } = await db.from('order_tracking').update({ stage: p.stage, stage_at: opts.now, updated_at: opts.now }).eq('order_id', p.order_id).is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']);
     if (e1) throw new Error(`tracking write failed (${e1.code ?? 'error'})`);
     const row = rows.find((r) => r.order_id === p.order_id);
     await db.from('order_tracking_events').insert({ order_id: p.order_id, stage: p.stage, carrier_state: row?.carrier_state ?? null, source: 'pull', at: opts.now });

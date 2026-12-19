@@ -142,6 +142,9 @@
       // the shipping plan task 6 (Safwat 7 / 12 Dec, decision 13 — 0240): Bosta's Wednesday transfer — the net of the shipments delivered
       // Wednesday–Tuesday before it; 10 AM on the Wednesday and 6 PM every day until «حولت» is recorded (each a new entity, an event)
       { id: 'bosta', label: 'تحويل بوسطة', kind: 'event', states: [S('cashout', 'بوسطة حولت', { level: 'important' })] },
+      // 0267 (ship-money-pickup ب5 — Safwat 15 Dec, decision 13): an order the maker's courier collected went back from «مكتمل» after the
+      // automatic Dokan request — nothing undoes itself; the accounts fix it by hand (the order, the maker and the numbers in the alert)
+      { id: 'collect', label: 'تحصيل المبتكر', kind: 'event', states: [S('back', 'أوردر رجع من مكتمل بعد خصم المبتكر', { level: 'critical' })] },
       // Safwat 1 Dec [#3] (2026-12-01-dec1-requests.md 4.3): «مبيعات» — a report's data type only (`report: true` — never an alert): the
       // sales of the period by the order's status, counted by the accounts page's own function (accounts_sales, 0193)
       { id: 'sales', label: 'مبيعات', kind: 'state', report: true, states: [S('completed', 'مكتمل'), S('refunded', 'مرتجع'), S('cancelled', 'ملغي'), S('failed', 'فشل'),

@@ -34,6 +34,10 @@
   const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
   const stageTag = (r) => { const t = K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)); t.classList.add('trk-tag'); return t; };
   const openOrder = (id) => { const O = window.OrdersApp; if (O && O.details) O.details(String(id)); };
+  // 0267: the maker of a part, and how the customer pays a maker's courier (decisions 9–11)
+  const makerName = (id) => { const V = window.IBVendors; const v = V && V.store && V.store.get ? quiet(() => V.store.get(String(id))) : null; return (v && v.name) || 'مبتكر'; };
+  const payText = (r) => { const p = (T().PAYS || []).find((x) => x.id === r.pay); const a = Number(r.pay_amount) || 0;
+    return (p ? p.label : r.pay) + (a > 0 ? ' — ' + a.toLocaleString('en-US') + ' ج.م' : ''); };
 
   function cardEl(def, n, on) {
     const tile = U().KpiTile({ label: def.label, value: K().n0(n), note: def.note });
@@ -49,12 +53,16 @@
     const stuck = T().stuck(r, now); const rv = T().reviewOf ? T().reviewOf(r) : null;
     const td = (l, ...kids) => h('td', { 'data-l': l }, ...kids); // the column's name on each cell: the table is a stack of cards under 1024px
     const day = T().stageDay(r);
-    return h('tr', { 'data-trk-row': r.order_id, class: stuck || r.stage === 'failed' || rv ? 'trk-problem' : null },
-      h('td', { class: 'sel-col', 'data-l': '' }, B.box(r.order_id, 'IB-' + r.order_id)),
+    // 0267 (ship-money-pickup ب1): a maker's part of a group order is its own row (key «order~maker») with the maker's name under the number
+    const part = r.vendor_id ? makerName(r.vendor_id) : '';
+    return h('tr', { 'data-trk-row': r.key || r.order_id, class: stuck || r.stage === 'failed' || rv ? 'trk-problem' : null },
+      h('td', { class: 'sel-col', 'data-l': '' }, B.box(r.key || r.order_id, 'IB-' + r.order_id + (part ? ' — ' + part : ''))),
       td(HEAD[0], h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id)),
+        r.vendor_id ? h('span', { class: 'tg tg-neutral trk-part', 'data-trk-part': r.vendor_id, title: 'الأوردر جماعي — دي شحنة المبتكر ده بمنتجاته بس' }, 'منتجات ' + (part || 'مبتكر')) : null,
         h('span', { class: 'trk-mstage' }, stageTag(r))), // the card's head on a tablet / phone says the stage (its own cell hides there)
       td(HEAD[1], o && o.name ? o.name : '—'),
       td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
+        r.pay ? h('span', { class: 't-small trk-pay', 'data-trk-pay': r.pay }, payText(r)) : null,
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
       h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-gold trk-cancelled', 'data-trk-cancelled': '', title: 'الأوردر اتلغى بعد ما الشحنة طلعت مع المندوب — راجعة لينا، وبتتشال من هنا أول ما توصل' }, 'مرتجع') : null,
@@ -72,15 +80,15 @@
     const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }, statusItem(r)];
     // decision 36: the order and the shipment disagree — any of the order's statuses too (the member decides what happened)
     if (T().reviewOf && T().reviewOf(r) && !T().nextStatus(r.stage).general) items.push(perm('orders.status') === 'F' ? { label: 'غيّر حالة الأوردر', icon: 'edit', run: () => pickStatus(r.order_id, 'محتاج مراجعة') } : { label: 'غيّر حالة الأوردر', icon: 'edit', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
-    items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id) });
+    items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id, { vendor: r.vendor_id }) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
     const may = perm('orders.status') === 'F';
     if (T().shipDue(r)) items.push(may ? { label: 'حوّله لقيد الشحن', icon: 'truck', run: () => setOrder(r.order_id, 'قيد الشحن') } : { label: 'حوّله لقيد الشحن', icon: 'truck', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     if (T().canTerminate(r)) items.push(may ? { label: 'الغي الشحنة على بوسطة', icon: 'close', run: () => stopAsk([r.order_id]) } : { label: 'الغي الشحنة على بوسطة', icon: 'close', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     if (M && c.kind !== 'api' && r.company !== 'bosta') {
-      if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id) });
-      if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
+      if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id, null, r.vendor_id) });
+      if (r.stage === 'delivered' && !r.money && r.company !== 'maker' && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
     }
     return K().RowMenu(items, 'إجراءات الشحنة');
   }
@@ -149,7 +157,9 @@
     step();
   }
   function bulkActions(rows) {
-    const by = (ids, fn) => ids.map((id) => rows.find((r) => r.order_id === String(id))).filter(Boolean).filter(fn).map((r) => r.order_id);
+    // the selection is by row key (0267: a maker's part «order~maker»); the order actions take the orders, the stage takes the rows
+    const by = (ids, fn) => [...new Set(ids.map((id) => rows.find((r) => (r.key || r.order_id) === String(id))).filter(Boolean).filter(fn).map((r) => r.order_id))];
+    const byRow = (ids, fn) => ids.map((id) => rows.find((r) => (r.key || r.order_id) === String(id))).filter(Boolean).filter(fn);
     const skipNote = (all, fit, what) => (all.length > fit.length ? ' (' + (all.length - fit.length) + ' مش ' + what + ' — اتسابوا)' : '');
     const need = () => { if (perm('orders.status') === 'F') return true; toast('محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return false; };
     const statusAct = (id, label, icon, to, fit, what) => ({ id, label, icon, run: (sel, done) => {
@@ -171,9 +181,9 @@
         if (!ids.length) { toast('مفيش من المحدد شحنة بوسطة لسه المندوب ماخدهاش', 'error'); return; }
         stopAsk(ids, sel.length - ids.length, done); } },
       { id: 'stage', label: 'غيّر المرحلة', icon: 'edit', run: (sel, done) => {
-        if (!need()) return; const ids = by(sel, (r) => r.company !== 'bosta' && companyOf(r).kind !== 'api');
-        if (!ids.length) { toast('المرحلة بتتغيّر للشحن اليدوي بس — بوسطة بتحدّث نفسها', 'error'); return; }
-        stageMany(ids, sel.length - ids.length, done); } },
+        if (!need()) return; const picked = byRow(sel, (r) => r.company !== 'bosta' && companyOf(r).kind !== 'api');
+        if (!picked.length) { toast('المرحلة بتتغيّر للشحن اليدوي بس — بوسطة بتحدّث نفسها', 'error'); return; }
+        stageMany(picked, sel.length - picked.length, done); } },
     ];
   }
   // decision 29: stop Bosta shipments the courier has not taken — Bosta's own «إلغاء» (Terminated → «اتلغت»); the order's status stays
@@ -194,8 +204,8 @@
   const STOP_WHY = { bad_key: 'مفتاح بوسطة اترفض — راجعه في «الإعدادات › الربط بالمنصات › بوسطة»', no_key: 'مفتاح بوسطة مش متحط', forbidden: 'مالكش صلاحية على بوسطة', network: 'بوسطة مارديتش — جرّب تاني', invalid: 'مفيش شحنات' };
   const STOP_RES = { picked: 'المندوب خدها', missing: 'مالهاش شحنة مفتوحة على بوسطة', refused: 'بوسطة رفضت', unreachable: 'بوسطة مارديتش' };
   // decision 32: one stage for the manual shipments picked (Bosta's update themselves); a delivered one's money from its ⋮ after
-  function stageMany(ids, skipped, done) {
-    const name = (k) => (S() ? S().stageName(k) : k);
+  function stageMany(picked, skipped, done) {
+    const name = (k) => (S() ? S().stageName(k) : k); const ids = picked.map((r) => r.order_id);
     K().form({ title: 'مرحلة ' + ids.length + ' شحنة',
       note: U().InlineNote({ children: 'الشحنات: ' + ibs(ids) + (skipped ? ' — ' + skipped + ' على بوسطة اتسابوا (بوسطة بتحدّث نفسها)' : '') }),
       values: { stage: 'waiting', note: '' },
@@ -206,7 +216,7 @@
       submitLabel: 'حفظ', cancelLabel: 'إلغاء',
       submit: (f, m) => {
         if (m._busy) return false; m._busy = true;
-        (async () => { const bad = []; for (const id of ids) { const r = await T().stageSet(id, f.stage, f.note); if (!r.ok) bad.push(id); }
+        (async () => { const bad = []; for (const x of picked) { const r = await T().stageSet(x.order_id, f.stage, f.note, x.vendor_id); if (!r.ok) bad.push(x.order_id); }
           m._busy = false; m.close(); const n = ids.length - bad.length;
           toast((n ? n + ' شحنة بقت «' + name(f.stage) + '»' : 'مفيش شحنة اتغيّرت') + (bad.length ? ' — ماتغيّرتش: ' + ibs(bad) : ''), n ? 'success' : 'error'); if (done) done(); })();
         return false;
@@ -215,7 +225,7 @@
   // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
   function moneyDue(r, c) {
     const M = window.IBShipManual;
-    if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || !M) return null;
+    if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || r.company === 'maker' || r.vendor_id || !M) return null; // 0267: the maker's money was said at «شحن مع…»
     return M.canMoney() ? h('button', { type: 'button', class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id, onClick: () => M.money(r.order_id) }, 'فلوسها لسه — سجّلها')
       : h('span', { class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id }, 'فلوسها لسه');
   }
@@ -254,13 +264,13 @@
   }
   // opts.back (from the order's popup, which closes first — its layer sits above the kit's): «رجوع للأوردر» opens it again
   async function history(orderId, opts = {}) {
-    const r = T() && T().of(orderId); if (!r) { quiet(() => K().toast('الأوردر ده مالوش شحنة في التتبع')); return null; }
+    const r = T() && ((opts.vendor && T().byKey ? T().byKey(T().keyOf(orderId, opts.vendor)) : null) || T().of(orderId)); if (!r) { quiet(() => K().toast('الأوردر ده مالوش شحنة في التتبع')); return null; }
     let m = null;
     const foot = [opts.back ? U().Button({ type: 'default', label: 'رجوع للأوردر', attrs: { 'data-trk-back': '' }, onClick: () => { m.close(); openOrder(r.order_id); } }) : null,
       U().Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })].filter(Boolean);
-    m = U().Modal({ title: 'سجل الشحنة — IB-' + r.order_id, body: [K().Empty('بنحمّل سجل الشحنة…', 'لحظة واحدة')], footer: foot });
+    m = U().Modal({ title: 'سجل الشحنة — IB-' + r.order_id + (r.vendor_id ? ' — ' + makerName(r.vendor_id) : ''), body: [K().Empty('بنحمّل سجل الشحنة…', 'لحظة واحدة')], footer: foot });
     m.el.classList.add('trk-hist-modal'); m.el.setAttribute('data-trk-hist-modal', r.order_id);
-    const res = await T().history(r.order_id);
+    const res = await T().history(r.order_id, r.vendor_id);
     if (m.el.isConnected) m.setBody(...historyBody(r, res));
     return m;
   }
@@ -272,7 +282,7 @@
   function body() {
     const now = Date.now(); const all = T().sorted(T().list(), now); const n = T().counts(all, now);
     const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
-    const B = K().Bulk({ key: 'trk', ids: shown.map((r) => r.order_id), noun: 'شحنة', actions: bulkActions(shown), render });
+    const B = K().Bulk({ key: 'trk', ids: shown.map((r) => r.key || r.order_id), noun: 'شحنة', actions: bulkActions(shown), render });
     const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
     const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { class: 'sel-col' }, B.head()), HEAD.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now, B))));
     const def = T().CARDS.find((d) => d.id === card) || T().CARDS[0];

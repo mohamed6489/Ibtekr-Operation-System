@@ -17,6 +17,7 @@
   const PAYOUT_TYPE = 'تحويل مستحقات';
   // phase 4.1 (plan decision 1): no «تحويل مستحقات» move is recorded here — Dokan lowers the balance itself when a request is approved
   const VENDOR_TYPES = Object.freeze(['مواصلات', 'عربون', 'أخرى']);
+  const COLLECT = 'تحصيل المبتكر'; // 0267: written by the server with the shipment only — not a type a member picks
   const CORRECTION = 'أخرى'; // 0078: a «إيداع» is a correction: this kind, its title in typeName
   const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']); // «أوبريشن» — the owner 19 Nov (0141)
   const OTHER = 'آخر';
@@ -324,24 +325,27 @@
     if (direction === 'deposit') return { ...v, corrections: round2((v.corrections || 0) + amount), balance: round2(v.balance + amount) };
     if (type === 'عربون') return { ...v, deposits: round2((v.deposits || 0) + amount), balance: round2(v.balance - amount) };
     if (type === 'مواصلات') return { ...v, transport: round2((v.transport || 0) + amount), balance: round2(v.balance - amount) };
+    // 0267 (ship-money-pickup ب3 — Safwat 15 Dec, decision 14): «تحصيل المبتكر» — what his own courier collected from the customer; deducted
+    // like a deposit he holds until a settlement takes it (the automatic Dokan request on «مكتمل» — ب4)
+    if (type === COLLECT) return { ...v, collect: round2((v.collect || 0) + amount), balance: round2(v.balance - amount) };
     return { ...v, other: round2((v.other || 0) + amount), balance: round2(v.balance - amount) };
   }
   function vendorSummary(vs) {
-    let positive = 0, negative = 0, positiveCount = 0, negativeCount = 0, deposits = 0, transport = 0, other = 0, corrections = 0, carry = 0;
+    let positive = 0, negative = 0, positiveCount = 0, negativeCount = 0, deposits = 0, transport = 0, other = 0, corrections = 0, carry = 0, collect = 0;
     for (const v of vs) {
       if (v.balance > 0) { positive += v.balance; positiveCount++; }
       if (v.balance < 0) { negative += v.balance; negativeCount++; }
-      deposits += v.deposits || 0; transport += v.transport || 0; other += v.other || 0; corrections += v.corrections || 0; carry += v.carry || 0;
+      deposits += v.deposits || 0; transport += v.transport || 0; other += v.other || 0; corrections += v.corrections || 0; carry += v.carry || 0; collect += v.collect || 0;
     }
     return { count: vs.length, positive: round2(positive), positiveCount, negative: round2(negative), negativeCount, deposits: round2(deposits),
-      transport: round2(transport), other: round2(other), corrections: round2(corrections), carry: round2(carry), net: round2(positive + negative) };
+      transport: round2(transport), other: round2(other), corrections: round2(corrections), carry: round2(carry), collect: round2(collect), net: round2(positive + negative) };
   }
   // 0078: what a settlement left on the maker (his request was smaller than the deductions) — deducted like a move until the next
   function withCarry(list, carryById) {
     return list.map((v) => { const c = round2(Number((carryById || {})[v.id]) || 0); return { ...v, carry: c, balance: round2(v.balance - c) }; });
   }
   // the maker's open moves now: deductions − corrections + the carry (Dokan's balance − the net)
-  const openOf = (v) => round2((v.deposits || 0) + (v.transport || 0) + (v.other || 0) + (v.carry || 0) - (v.corrections || 0));
+  const openOf = (v) => round2((v.deposits || 0) + (v.transport || 0) + (v.other || 0) + (v.collect || 0) + (v.carry || 0) - (v.corrections || 0));
   // 0078: an approved request settles the open moves — the same rule as acc_settle_withdrawal: consumed = min(request, open) when
   // open > 0, else open (the credits are paid with it); what is left on the maker; the cash to transfer = request − consumed
   function settlePlan(amount, open) {
@@ -549,7 +553,7 @@
   }
 
   return Object.freeze({
-    LEDGER_STATUS, makerLedger, ledgerTotals, lifetimeLedger, openAt, balanceAtEnd, settlePlan, withCarry, openOf, CORRECTION,
+    LEDGER_STATUS, COLLECT, makerLedger, ledgerTotals, lifetimeLedger, openAt, balanceAtEnd, settlePlan, withCarry, openOf, CORRECTION,
     deductTransport, PAYOUT_TYPE,
     SALES_GROUPS, SALES_NOW, SALES_SLOT, SALES_PERIOD, liveSeed,
     get CATEGORIES() { return cats(); }, BASE_CATEGORIES: CATEGORIES, weekStartDow, VENDOR_TYPES, ACCOUNTS, OTHER, MAX_AMOUNT,

@@ -230,3 +230,26 @@ test('decision 29: a Bosta shipment the courier has not taken can be stopped; de
   assert.equal(T.shipDue(r({ order_id: '3', stage: 'out' })), true);
   assert.equal(T.shipDue(r({ stage: 'delivered', finished_at: 'x' })), false);
 });
+
+// 0267 (ship-money-pickup ب1 / ب2): a maker's part of a group order is its own row («order~maker»); the order's own shipment is the whole one
+test('0267: a part row has its own key; of() is the whole shipment, allOf() every one; makerCheck', async () => {
+  const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002';
+  const now = new Date().toISOString();
+  const { T } = load({ rows: [
+    { order_id: 5, vendor_id: V2, company: 'maker', stage: 'waiting', stage_at: now, started_at: now, pay: 'maker', pay_amount: 1200 },
+    { order_id: 5, vendor_id: null, company: 'bosta', stage: 'label', stage_at: now, started_at: now },
+    { order_id: 6, vendor_id: V1, company: 'maker', stage: 'waiting', stage_at: now, started_at: now, pay: 'paid', pay_amount: 0 },
+  ] });
+  await T.load();
+  assert.equal(T.keyOf(5, V2), '5~' + V2); assert.equal(T.keyOf(5, null), '5');
+  assert.equal(T.of('5').company, 'bosta', 'the whole shipment first');
+  assert.equal(T.of('6').vendor_id, V1, 'a part when there is no whole one');
+  assert.deepEqual([...T.allOf('5').map((r) => r.key)], ['5', '5~' + V2]);
+  assert.equal(T.byKey('5~' + V2).pay_amount, 1200);
+  assert.deepEqual(Object.keys(T.makerCheck({ vendor: V1, pay: 'maker', amount: '0' }, 1000)), ['amount']);
+  assert.deepEqual(Object.keys(T.makerCheck({ vendor: V1, pay: 'maker', amount: '1001' }, 1000)), ['amount']);
+  assert.deepEqual(Object.keys(T.makerCheck({ vendor: V1, pay: 'maker', amount: '1000' }, 1000)), []);
+  assert.deepEqual(Object.keys(T.makerCheck({ vendor: V1, pay: 'paid', amount: '' }, 1000)), []);
+  assert.deepEqual(Object.keys(T.makerCheck({ vendor: '', pay: 'x' }, 1000)).sort(), ['pay', 'vendor']);
+  assert.deepEqual([...T.PAYS.map((p) => p.id)], ['instapay', 'wallet', 'maker', 'paid']);
+});

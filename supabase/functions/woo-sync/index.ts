@@ -1678,6 +1678,80 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
   return { amount: n(s.amount), consumed: n(s.consumed), cash: n(s.cash), carry_out: n(s.carry_out), moves: n(s.moves) };
 }
 
+// 0267 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): an order the maker's own courier collected turned «مكتمل» → Dokan credited the
+// maker's part of it; the system asks Dokan for exactly that part (his earning on that order in his own statement — the sub-order he
+// has, else the order) as an internal request and approves it at once (the first money write on Dokan with no person — Safwat's
+// choice, for «تحصيل المبتكر» only), then settles this collection move alone (acc_settle_collect: no cash — the money is with him;
+// Ibtekr's share stays on him as a carry). Once an order × maker (the move settles); a failure is logged with its reason and tried again
+// an hour later (sync_state «maker_collect»). WOO_PUSH_ENABLED gates every call to Dokan.
+export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
+const COLLECT_RETRY_MS = 3_600_000;
+export function collectEarning(rows: Json[], ref: number) {
+  let earning = 0;
+  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.credit) ?? 0) - (numOrNull(r.debit) ?? 0);
+  return Math.floor(Math.round(earning * 100)) / 100;
+}
+async function collectRun(run: Run) {
+  const counts = { due: 0, settled: 0, failed: 0, waiting: 0 };
+  if (!pushEnabled(run.env)) return { result: 'skipped', reason: 'push_disabled', counts };
+  const { data, error } = await run.db.rpc('maker_collect_due', { p_limit: 5 });
+  if (error) return { result: error.code === '42883' || error.code === 'PGRST202' ? 'skipped' : 'error', reason: 'read', counts };
+  const due = (Array.isArray(data) ? data : []).filter(isObj); counts.due = due.length;
+  if (!due.length) return { result: 'ok', counts };
+  const state = await getState(run.db, 'maker_collect'); const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
+  const nowMs = Date.parse(run.now()); const woo = run.woo();
+  const entry = (id: unknown) => ({ kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'collect:' + String(id), action: 'collect_withdraw' });
+  const fail = async (m: Json, reason: string, extra: Json = {}) => {
+    counts.failed++; tried[String(m.move_id)] = run.now();
+    await logSync(run.db, { ...entry(m.move_id), result: 'error', detail: { reason, order: m.order_id, ...extra } });
+  };
+  for (const m of due) {
+    const last = Date.parse(String(tried[String(m.move_id)] ?? ''));
+    if (Number.isFinite(last) && nowMs - last < COLLECT_RETRY_MS) { counts.waiting++; continue; }
+    const store = wooId(m.woo_vendor_id); const ref = wooId(m.sub_id);
+    if (store === null || ref === null) { await fail(m, 'no_store'); continue; }
+    try {
+      const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
+      if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
+      const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+      const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+      const rows: Json[] = [];
+      await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
+      const earning = collectEarning(rows, ref);
+      if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
+      const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
+      const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
+      if (balance === null || balance < earning) { await fail(m, 'balance', { balance }); continue; }
+      let created: Json;
+      try { created = (await woo.post('dokan/v1/withdraw', { user_id: store, amount: earning, method: 'bank', note: COLLECT_NOTE })).data as Json; }
+      catch (e) {
+        if (e instanceof WooError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
+          const code = (/"code"\s*:\s*"([a-z0-9_]{1,60})"/i.exec(String(e.message)) ?? [])[1] ?? String(e.status);
+          await fail(m, 'refused', { code }); continue;
+        }
+        throw e;
+      }
+      const row = isObj(created) ? mapWithdrawal(created, () => String(m.vendor_id)) : null;
+      if (!row) { await fail(m, 'no_answer'); continue; }
+      await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
+      await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', row.id);
+      const after = (await woo.put(`dokan/v1/withdraw/${row.id}`, { status: 'approved' })).data;
+      const status = strOrNull(isObj(after) ? after.status : null, 20) ?? 'approved';
+      await run.db.from('dokan_withdrawals').update({ status, synced_at: run.now() }).eq('id', row.id);
+      if (status !== 'approved') { await fail(m, 'not_approved', { id: row.id, status }); continue; }
+      const { error: se } = await run.db.rpc('acc_settle_collect', { p_withdraw: row.id, p_move: m.move_id });
+      if (se) { await fail(m, 'settle', { id: row.id, code: se.code ?? null }); continue; }
+      delete tried[String(m.move_id)]; counts.settled++;
+      await readBalances(run, [{ id: m.vendor_id, woo_vendor_id: store }], run.now());
+      await logSync(run.db, { ...entry(m.move_id), entity_id: String(row.id), result: 'ok', detail: { order: m.order_id, amount: earning } });
+    } catch (e) {
+      await fail(m, 'unreachable');
+    }
+  }
+  await setState(run.db, 'maker_collect', { tried, last_run: run.now() }, run.now());
+  return { result: 'ok', counts };
+}
+
 async function pullAccounts(run: Run) {
   const makers = await makersWithStore(run);
   const now = run.now();
@@ -1691,7 +1765,9 @@ async function pullAccounts(run: Run) {
   const b = await readBalances(run, batch.concat(makers.filter((v) => w.settledMakers.has(String(v.id)) && !inBatch.has(String(v.id)))), now);
   const next = offset + batch.length >= makers.length ? 0 : offset + batch.length;
   await setState(run.db, 'accounts', { offset: next, last_run: now, makers: makers.length }, now);
-  return { withdrawals: w.withdrawals, skipped: w.skipped, settled: w.settled, pages: w.pages, done: w.done, balances: b.balances, missing: b.missing, failed: b.failed, failed_rows: w.failedRows + b.failedRows, offset, next };
+  let collect: Json = null as unknown as Json; // 0267 (ب4): the collections of completed orders → internal Dokan requests
+  try { collect = await collectRun(run) as Json; } catch { collect = { result: 'error' }; }
+  return { collect, withdrawals: w.withdrawals, skipped: w.skipped, settled: w.settled, pages: w.pages, done: w.done, balances: b.balances, missing: b.missing, failed: b.failed, failed_rows: w.failedRows + b.failedRows, offset, next };
 }
 
 // phase 12 T7: the visitor's abandoned carts — the site's snippet over CartFlows' table, mirrored on cart_id (no contents, no address)
@@ -2811,7 +2887,7 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
   if (!ids.length) return json(400, { error: 'bad_request' });
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(409, { error: 'no_key' });
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).in('order_id', ids).eq('company', 'bosta').is('finished_at', null);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).in('order_id', ids).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null);
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   const out = new Set(await shippedOut(run, rows.filter((r) => terminable(r.stage))));
@@ -2838,7 +2914,7 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
 // «bosta_terminate_tried») are no longer read.
 const STOP_MEM = 'bosta_stop';
 async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk = false) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = ((data ?? []) as Json[]).filter((r) => r.tracking);
   const was = await getState(run.db, STOP_MEM);
@@ -2878,7 +2954,7 @@ async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk
 // (only while it is still the status we read) and on the site the page's own way (pushStatus — WOO_PUSH_ENABLED, the sub-orders of a
 // multi-maker order); an order with pieces gathered in the hub is left (shipPlan) — 20 a run
 async function autoShip(run: Run) {
-  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300);
+  const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).is('vendor_id', null).is('finished_at', null).in('stage', [...SHIP_ON]).limit(300); // 0267: a maker's part never moves the whole order
   if (error) throw new Error(`order_tracking: ${error.message}`);
   const rows = (data ?? []) as Json[];
   if (!rows.length) return { result: 'ok', counts: { shipped: 0, held: 0 } };

@@ -427,7 +427,7 @@ Deno.test('accounts: every withdraw request (status=all) → dokan_withdrawals w
   const { db, woo, deps } = setup({ routes });
   const { res, body } = await call(deps, { action: 'accounts' });
   assertEquals(res.status, 200);
-  assertEquals(body.counts, { withdrawals: 3, skipped: 1, settled: 0, pages: 1, done: true, balances: 1, missing: 1, failed: 0, failed_rows: 0, offset: 0, next: 0 }); // 0078: an approved request from before 11 Nov settles nothing
+  assertEquals(body.counts, { collect: { result: 'skipped', reason: 'push_disabled', counts: { due: 0, settled: 0, failed: 0, waiting: 0 } }, withdrawals: 3, skipped: 1, settled: 0, pages: 1, done: true, balances: 1, missing: 1, failed: 0, failed_rows: 0, offset: 0, next: 0 }); // 0078: an approved request from before 11 Nov settles nothing
   assertEquals(db.rows('dokan_withdrawals').map((r: any) => [r.id, r.woo_vendor_id, r.vendor_id, r.amount, r.charge, r.receivable, r.status, r.method, r.requested_at]),
     [[7, 44, vendorId(44), 1500, 15, 1485, 'pending', 'bank', '2026-10-20 14:05:00'], [8, 2376, vendorId(2376), 1500, 15, 1485, 'approved', 'bank', '2026-10-20 14:05:00'], [9, 999, null, 1500, 15, 1485, 'cancelled', 'bank', '2026-10-20 14:05:00']]);
   assertEquals(db.rows('dokan_balances').map((r: any) => [r.vendor_id, r.woo_vendor_id, r.balance, r.earning, r.sales, r.orders]), [[vendorId(44), 44, 2500.5, 9000, 11000, 12]]);
@@ -4556,4 +4556,53 @@ Deno.test('bosta_track (19 Dec — «وسّع القراية»): every pickup pa
   const b = await run(100000, 100000);
   assertEquals([b.pages.length, b.r.body.pickup.counts.partial, b.r.body.pickup.counts.label], [40, true, 0]);
   assertEquals([b.stage(961), b.stage(962)], ['waiting', 'waiting']);
+});
+
+// 0267 (ship-money-pickup ب4 — Safwat 15 Dec, decision 11): «مكتمل» → the maker's part of the order from his Dokan statement as an internal
+// request, approved at once, and that collection move alone settled (acc_settle_collect); once; nothing without WOO_PUSH_ENABLED; a
+// failure waits an hour
+Deno.test('accounts (0267 ب4): a completed order the maker\'s courier collected → an internal Dokan request for his part, approved, settled once', async () => {
+  const due = [{ move_id: 501, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7001, amount: 1000, sub_id: 7002, placed_at: '2026-10-20T10:00:00Z' }];
+  let settled: any[] = []; let dueNow = due;
+  const posted: any[] = []; const puts: any[] = [];
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', credit: 700, debit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', credit: 99, debit: 0 }]),
+    'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
+    'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
+  const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
+  // the push off: nothing at all
+  const off = setup({ routes, rpc });
+  const r0 = await call(off.deps, { action: 'accounts' });
+  assertEquals([r0.body.counts.collect.result, r0.body.counts.collect.reason, posted.length], ['skipped', 'push_disabled', 0]);
+  // on: the 700 of order 7002 (the other row is another order), approved, settled with the move
+  const on = setup({ routes, rpc, env: PUSH_ON });
+  const r1 = await call(on.deps, { action: 'accounts' });
+  assertEquals(r1.body.counts.collect.counts.settled, 1);
+  assertEquals(posted, [{ user_id: 44, amount: 700, method: 'bank', note: 'تحصيل مندوب المبتكر من سيستم إبتكر' }]);
+  assertEquals(puts, [{ status: 'approved' }]);
+  assertEquals(settled, [{ p_withdraw: 9901, p_move: 501 }]);
+  const w = on.db.rows('dokan_withdrawals').find((x: any) => x.id === 9901);
+  assertEquals([w.status, w.internal], ['approved', true]);
+  // the next hour: nothing due → no second request
+  await call(on.deps, { action: 'accounts' }); assertEquals(posted.length, 1);
+});
+
+Deno.test('accounts (0267 ب4): Dokan has not credited the order yet / a pending request → logged with the reason, tried again only after an hour', async () => {
+  const due = [{ move_id: 502, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7101, amount: 500, sub_id: 7102, placed_at: '2026-10-20T10:00:00Z' }];
+  let reads = 0;
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page([]); } };
+  const s = setup({ routes, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
+  const r = await call(s.deps, { action: 'accounts' });
+  assertEquals(r.body.counts.collect.counts.failed, 1);
+  const log = s.db.rows('woo_sync_log').filter((x: any) => x.action === 'collect_withdraw');
+  assertEquals(log.map((x: any) => [x.result, x.detail.reason]), [['error', 'no_earning']]);
+  await call(s.deps, { action: 'accounts' }); // the same hour: waits
+  assertEquals(reads, 1);
+  // a pending request of the maker: refused before any read
+  const p = setup({ routes, seed: { dokan_withdrawals: [{ id: 1, woo_vendor_id: 44, vendor_id: vendorId(44), amount: 50, status: 'pending' }] }, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
+  await call(p.deps, { action: 'accounts' });
+  assertEquals(p.db.rows('woo_sync_log').filter((x: any) => x.action === 'collect_withdraw').map((x: any) => x.detail.reason), ['pending_exists']);
 });

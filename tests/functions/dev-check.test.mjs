@@ -74,7 +74,7 @@ test('Bosta: the key rejected = one note that says where the key goes; a refusal
   assert.deepEqual(r.notes.map((n) => n.title).sort(), ['بوسطة رفضت تعديل تحصيل والمفتاح ماتأكدش مرة واحدة', 'بوسطة رفضت طلبات من السيستم مرة واحدة', 'بوسطة رفضت طلبات من السيستم مرتين'].sort());
   assert.equal(new Set(r.notes.map((n) => n.ref)).size, 3, 'a note each');
   for (const n of r.notes) { assert.match(n.body, /دي حاجة تعملها إنت/); assert.doesNotMatch(n.body, /محتاج تعديل في الكود/); }
-  // decision 34 in the shipping plan (19 Dec): the pull's stops given up and Bosta silent — their own notes, Bosta's codes for the session
+  // decision 35 in the shipping plan (19 Dec): the pull's stops given up and Bosta silent — their own notes, Bosta's codes for the session
   r = run({ sync: [row(50, 'bosta_terminate', { refused: 1, unreachable: 0, ids: [691], gave_up: [691], refusals: [{ id: 691, status: 400, code: '1234' }], by: 'auto', reason: 'stop_refused' }),
     { at: ago(45), kind: 'sync', direction: 'in', entity: 'order', action: 'bosta_track', detail: { reason: 'unreachable' } }] });
   const stop = r.notes.find((n) => /إلغاء شحنات أوردرات ملغية/.test(n.title));

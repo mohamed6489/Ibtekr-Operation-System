@@ -10,7 +10,7 @@ const known = (w: string) => stageOf(w) !== null || w.toLowerCase() === 'archive
 type Read = (ids: string[]) => Promise<{ status: number; body: unknown }>;
 type ReadOne = (id: string) => Promise<{ status: number; body: unknown }>;
 export type TrackOnly = { ids?: string[]; tracking?: string[] };
-// decision 34 (19 Dec): a delivery the read drops is asked by its own GET (one: deliveries/business/{trackingNumber}) — «Delivery not
+// decision 35 (19 Dec): a delivery the read drops is asked by its own GET (one: deliveries/business/{trackingNumber}) — «Delivery not
 // found» = gone at Bosta (terminated) → Terminated, «اتلغت», finished; a state there moves the row as the read would. GONE_MAX a run.
 export const GONE_MAX = 10;
 

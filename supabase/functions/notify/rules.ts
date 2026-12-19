@@ -1058,7 +1058,7 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
     out.push({ id: 'fault:crash:' + first, name: 'خطأ على الشاشة', state: 'وجود عطل', n: C.length, line: C.length + ' خطأ على الشاشة عند ' + who.slice(0, 4).join('، ') + (who.length > 4 ? ' و' + (who.length - 4) + ' غيرهم' : '') + ' — سجل النشاط فيه مكانه', entity: 'settings-activity' }); }
   const isBosta = (x: Json) => /^bosta_/.test(String(x.action ?? ''));
   const S = rows(sync).filter((x) => !isBosta(x)); const B = rows(sync).filter(isBosta);
-  // decision 34 in the shipping plan (19 Dec): a stop of a cancelled order's shipment Bosta refused (or never answered STOP_TRIES runs) is
+  // decision 35 in the shipping plan (19 Dec): a stop of a cancelled order's shipment Bosta refused (or never answered STOP_TRIES runs) is
   // its own kind — the pull gave it up and a person stops it on Bosta — counted by the shipments given up, never by run; Bosta not
   // answering is no refusal
   const why = (x: Json) => { const r = isObj(x.detail) ? x.detail.reason : null; return r === 'bad_key' || r === 'unverified' || r === 'unreachable' ? String(r) : r === 'stop_refused' ? 'stop' : 'refused'; };

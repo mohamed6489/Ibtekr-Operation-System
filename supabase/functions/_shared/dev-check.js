@@ -126,7 +126,7 @@ const BOSTA_WHY = {
     cause: 'بوسطة كانت واقعة أو بطيئة وقت المحاولة.', fix: 'السيستم بيجرّب تاني لوحده كل 5 دقايق. لو فضلت كده دوس «اختبار» على كارت بوسطة.', where: 'الإعدادات › الربط بالمنصات › بوسطة' },
   refused: { title: 'بوسطة رفضت طلبات من السيستم', what: 'السيستم بعت لبوسطة (تعديل تحصيل أو بوليصة) وهي رفضت',
     cause: 'غالبًا المندوب استلم الشحنة خلاص، أو الشحنة اتقفلت على بوسطة.', fix: 'السبب مكتوب على رقم التتبع في الأوردر — لو التحصيل لازم يتغيّر عدّله من حساب بوسطة نفسه.', where: 'الأوردرات' },
-  // decision 34 in the shipping plan (19 Dec): the pull's stop of a cancelled order's shipment, given up after Bosta's «no» (or no answer
+  // decision 35 in the shipping plan (19 Dec): the pull's stop of a cancelled order's shipment, given up after Bosta's «no» (or no answer
   // three runs) — never asked again by the pull
   stop_refused: { title: 'بوسطة ماقبلتش إلغاء شحنات أوردرات ملغية', what: 'السيستم طلب من بوسطة تلغي شحنات أوردرات اتلغت والمندوب لسه ماخدهاش، وبوسطة رفضت أو ماردّتش 3 مرات — السيستم ساب الشحنات دي ومش هيطلب إلغاءها تاني',
     cause: 'رد بوسطة نفسها (الكود في التفاصيل التقنية) — الشحنة لسه على بوسطة والمندوب ممكن يعدّي عليها.', fix: 'ألغي الشحنات دي من لوحة بوسطة أو من ⋮ صفها في تاب «التتبع» — هي اللي أوردرها «ملغي» ولسه «مستني المندوب».', where: 'الأوردرات › التتبع' },
@@ -186,7 +186,7 @@ export function devNotes(input) {
       const k = [r.kind, r.direction, r.entity, r.action].map((v) => line(v, 30)).join('/') + (/^bosta_/.test(String(r.action || '')) ? '/' + (line(isObj(r.detail) ? r.detail.reason : '', 20) || 'refused') : '');
       const e = g.get(k) || { r, n: 0, first: r.at, last: r.at, err: '', codes: new Set() };
       e.n++; if (String(r.at) < String(e.first)) e.first = r.at; if (String(r.at) >= String(e.last)) { e.last = r.at; const d = isObj(r.detail) ? r.detail : {}; e.err = line(d.error || d.reason || d.code || '', 160); e.step = line(d.step, 30); }
-      // a refused Bosta stop: Bosta's status and numeric code (decision 34 — never its message)
+      // a refused Bosta stop: Bosta's status and numeric code (decision 35 — never its message)
       for (const f of isObj(r.detail) && Array.isArray(r.detail.refusals) ? r.detail.refusals.slice(0, 10) : []) if (isObj(f) && e.codes.size < 6) e.codes.add(String(Number(f.status) || 0) + (/^\d{1,6}$/.test(String(f.code ?? '')) ? '/' + f.code : ''));
       g.set(k, e);
     }

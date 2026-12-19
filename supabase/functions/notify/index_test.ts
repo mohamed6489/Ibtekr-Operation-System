@@ -1060,7 +1060,7 @@ Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it
       bosta(23, '2026-11-08T07:56:00Z', 'bosta_cod', { updated: 0, refused: 2, kept: 0, ids: [621, 623] }),
       bosta(24, '2026-11-08T07:57:00Z', 'bosta_send', { sent: 0, already: 0, failed: 1, ids: [640] }),
       bosta(25, '2026-11-08T07:58:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [631], reason: 'unverified' }),
-      // decision 34 in the shipping plan: stops the pull gave up (by shipments, never by run) and Bosta silent (no refusal)
+      // decision 35 in the shipping plan: stops the pull gave up (by shipments, never by run) and Bosta silent (no refusal)
       bosta(28, '2026-11-08T07:58:10Z', 'bosta_terminate', { stopped: 0, refused: 2, unreachable: 1, ids: [691, 692, 693], gave_up: [691, 693], refusals: [{ id: 691, status: 400, code: '1234' }], by: 'auto', reason: 'stop_refused' }),
       bosta(29, '2026-11-08T07:58:20Z', 'bosta_terminate', { stopped: 0, refused: 0, unreachable: 1, ids: [692], gave_up: [692], by: 'auto', reason: 'stop_refused' }),
       { id: 30, at: '2026-11-08T07:58:30Z', kind: 'sync', direction: 'in', entity: 'order', action: 'bosta_track', result: 'error', detail: { reason: 'unreachable' } },

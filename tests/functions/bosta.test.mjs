@@ -287,9 +287,9 @@ test('terminatePlan: a cancelled order\'s Bosta shipment the courier has not tak
   assert.deepEqual(terminatePlan(rows, orders, {}, now).map((r) => r.order_id), [1, 2], 'no «ملغي» event = an old cancel');
 });
 
-// decision 34 (19 Dec): the stops of decision 29 on live — a terminated delivery leaves Bosta's read and its own GET answers «Delivery not
+// decision 35 (19 Dec): the stops of decision 29 on live — a terminated delivery leaves Bosta's read and its own GET answers «Delivery not
 // found»; a refused stop is asked once, an unanswered one STOP_TRIES runs; a shipment past «مستني المندوب» is never stopped
-test('decision 34: Bosta\'s answers read — a stop (stopped / refused / forbidden / unreachable), «Delivery not found», one delivery\'s state', () => {
+test('decision 35: Bosta\'s answers read — a stop (stopped / refused / forbidden / unreachable), «Delivery not found», one delivery\'s state', () => {
   const { stopWordOf, bostaCodeOf, goneOf, oneStateOf, GONE_CODE, GONE_WORD, stageOf } = B;
   assert.equal(stopWordOf(200, { success: true, message: 'Delivery has been terminated successfully.' }), 'stopped');
   assert.equal(stopWordOf(200, null), 'stopped', 'a 2xx without a body');
@@ -309,7 +309,7 @@ test('decision 34: Bosta\'s answers read — a stop (stopped / refused / forbidd
   assert.equal(stageOf(GONE_WORD), 'cancelled', 'Terminated = «اتلغت»');
 });
 
-test('decision 34: a shipment past «مستني المندوب» is never stopped, and its stage never goes back to it', () => {
+test('decision 35: a shipment past «مستني المندوب» is never stopped, and its stage never goes back to it', () => {
   const { wentOut, terminatePlan, trackStep } = B;
   const rows = [{ order_id: 1, started_at: '2026-12-07T17:05:00Z' }, { order_id: 2, started_at: '2026-12-15T10:00:00Z' }, { order_id: 3, started_at: '2026-12-15T10:00:00Z' }];
   const events = [
@@ -330,7 +330,7 @@ test('decision 34: a shipment past «مستني المندوب» is never stoppe
   assert.deepEqual(trackStep({ stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null }, 'Terminated'), { stage: 'cancelled', carrier_state: 'Terminated', finished: true });
 });
 
-test('decision 34: the pull\'s memory of a stop — by order (no tracking number), a refusal once, no answer STOP_TRIES runs; a stopped one forgotten; asked again after a new cancel or for another shipment', () => {
+test('decision 35: the pull\'s memory of a stop — by order (no tracking number), a stop or a refusal once (decision 34), no answer STOP_TRIES runs; asked again after a new cancel or for another shipment', () => {
   const { stopDue, stopRemember, stopPrune, STOP_TRIES, STOP_KEEP_MS } = B;
   assert.equal(STOP_TRIES, 3);
   const t1 = '2026-12-19T10:00:00.000Z', t2 = '2026-12-19T10:30:00.000Z', t3 = '2026-12-19T11:00:00.000Z', S1 = '2026-12-07T17:05:22+00:00', S2 = '2026-12-18T09:00:00+00:00';
@@ -346,8 +346,10 @@ test('decision 34: the pull\'s memory of a stop — by order (no tracking number
   assert.deepEqual([mem['992'].n, mem['992'].done, stopDue(mem, 992, null, S1)], [2, false, true]);
   mem = stopRemember(mem, 992, 'unreachable', null, t3, S1);
   assert.deepEqual([mem['992'].n, mem['992'].last, mem['992'].done, stopDue(mem, 992, null, S1)], [3, 'unreachable', true, false]);
-  mem = stopRemember(mem, 992, 'stopped', null, t3, S1);
-  assert.equal('992' in mem, false, 'stopped = forgotten');
+  mem = stopRemember(mem, 997, 'stopped', null, t3, S1);
+  assert.deepEqual(mem['997'], { n: 1, at: t3, last: 'stopped', s: S1, done: true });
+  assert.equal(stopDue(mem, 997, '2026-12-19T09:00:00Z', S1), false, 'stopped once = never asked again, even while Bosta still reads «Pickup requested» (decision 34)');
+  assert.equal(stopDue(mem, 997, '2026-12-19T11:30:00Z', S1), true, 'cancelled again after the stop');
   assert.equal(JSON.stringify(stopRemember({}, 993, 'refused', null, t1)['993']), JSON.stringify({ n: 1, at: t1, last: 'refused', done: true }), 'no code, no start, no key');
   const old = new Date(Date.parse(t3) - STOP_KEEP_MS - 1).toISOString();
   const pruned = stopPrune({ 991: mem['991'], 994: { n: 1, at: t1, done: true }, 995: { n: 1, at: old, done: true }, 996: 'x' }, ['991', '995', '996'], t3);

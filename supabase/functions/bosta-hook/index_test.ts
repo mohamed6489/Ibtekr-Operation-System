@@ -41,7 +41,7 @@ Deno.test('bosta-hook: a delivery that is not ours (or no id at all) changes not
   assertEquals(woo.calls.length, 0); assertEquals(db.rows('order_tracking_events').length, 0);
 });
 
-// decision 34 (19 Dec): Bosta's call for a delivery it then drops from the read (terminated on Bosta's own page): its own GET says
+// decision 35 (19 Dec): Bosta's call for a delivery it then drops from the read (terminated on Bosta's own page): its own GET says
 // «Delivery not found» → «اتلغت», finished — from Bosta's answer to our key, never from the call
 Deno.test('bosta-hook: a delivery the read drops is asked by its own GET — «Delivery not found» = terminated', async () => {
   const { db, woo, deps } = setup({ data: [] }, { 'GET /api/v2/deliveries/business/7001': { status: 400, body: { success: false, message: 'Delivery not found', errorCode: 1066 } } });

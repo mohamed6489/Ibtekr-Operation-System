@@ -34,7 +34,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     let b: unknown = null; try { b = await r.json(); } catch { b = null; }
     return { status: r.status, body: b };
   };
-  // decision 34: a delivery the read drops is asked by its own GET — «Delivery not found» = terminated at Bosta
+  // decision 35: a delivery the read drops is asked by its own GET — «Delivery not found» = terminated at Bosta
   const one = async (id: string) => {
     const r = await deps.fetch(BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), { method: 'GET', headers: { 'Content-Type': 'application/json', authorization: key, 'X-Requested-By': 'WooCommerce' }, signal: AbortSignal.timeout(BOSTA_MS) });
     let b: unknown = null; try { b = await r.json(); } catch { b = null; }

@@ -2754,7 +2754,7 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
 
 // ---- decision 29: a Bosta shipment stopped (Bosta's own terminate — DELETE deliveries/business/{trackingNumber}/terminate) ----
 // Only a shipment the courier has not taken (terminable: «Created» / «Pickup requested» — Bosta refuses the rest) and that never went past
-// it (wentOut — decision 34); its row then moves on from Bosta's own read (trackRun, source «pull» — a terminated delivery leaves Bosta's
+// it (wentOut — decision 35); its row then moves on from Bosta's own read (trackRun, source «pull» — a terminated delivery leaves Bosta's
 // read, and its own GET answers «Delivery not found»: Terminated) — never from the answer. Nothing about the customer read or written.
 const bostaRead = (fetchFn: typeof fetch, key: string) => (ids: string[]) => bostaCall(fetchFn, key, 'POST', BOSTA_API + '/deliveries/woocommerce-data', { deliveriesIds: ids });
 const bostaOne = (fetchFn: typeof fetch, key: string) => (id: string) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined);
@@ -2789,7 +2789,7 @@ async function stopMany(run: Run, fetchFn: typeof fetch, key: string, rows: Json
   return { counts, results, badKey };
 }
 const TRACK_COLS = 'order_id, company, delivery_id, tracking, stage, carrier_state, finished_at, started_at';
-// the order ids whose current shipment went past «مستني المندوب» (its events since started_at) — never stopped (decision 34)
+// the order ids whose current shipment went past «مستني المندوب» (its events since started_at) — never stopped (decision 35)
 async function shippedOut(run: Run, rows: Json[]): Promise<number[]> {
   const ids = [...new Set(rows.map((r) => Number(r.order_id)))];
   if (!ids.length) return [];
@@ -2828,8 +2828,10 @@ async function bostaTerminate(run: Run, args: Json, fetchFn: typeof fetch) {
 }
 
 // the pull's part of decision 29: a cancelled order (base «ملغي») whose Bosta shipment is still terminable and never went past it,
-// cancelled at least CANCEL_GRACE_MS ago (its last «ملغي» in order_events) and still due by the pull's memory (decision 34: a refusal
-// once, no answer STOP_TRIES runs — then one fault for a person) — 10 a run
+// cancelled at least CANCEL_GRACE_MS ago (its last «ملغي» in order_events) and still due by the pull's memory (decisions 34 / 35: each
+// shipment is asked once — stopped or refused, never again; no answer STOP_TRIES runs — and a refusal or no answer is one fault for a
+// person) — 10 a run. The memory is by order and shipment start, no tracking number; decision 34's marks (sync_state
+// «bosta_terminate_tried») are no longer read.
 const STOP_MEM = 'bosta_stop';
 async function autoTerminate(run: Run, fetchFn: typeof fetch, key: string, keyOk = false) {
   const { data, error } = await run.db.from('order_tracking').select(TRACK_COLS).eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(200);

@@ -442,7 +442,7 @@ export function terminatePlan(rows, orders, cancelledAt, now, past) {
   });
 }
 
-// ---- decision 34 (19 Dec — the stops of decision 29 on live, 15–19 Dec): what Bosta does with a terminated shipment and a refused stop ----
+// ---- decision 35 (19 Dec — the stops of decision 29 on live, 15–19 Dec): what Bosta does with a terminated shipment and a refused stop ----
 // · A terminated delivery leaves Bosta's business API: the plugin's read (woocommerce-data) drops it and its own GET answers «Delivery not
 //   found» (400, errorCode 1066 — the spec says 404). So a delivery missing from the read whose GET says that is gone at Bosta: its row
 //   takes Bosta's word for it, Terminated → «اتلغت», finished (trackRun) — never left «مستني المندوب» with the pull stopping it again.
@@ -501,14 +501,14 @@ export function stopDue(mem, id, cancelledAt, started) {
   if (cancelledAt && Date.parse(cancelledAt) > Date.parse(m.at || '')) return true;
   return !m.done;
 }
-// the memory after one ask: stopped → forgotten; refused → given up; unreachable → given up on its STOP_TRIES-th ask (a new shipment of
-// the order starts again from one)
+// the memory after one ask (decisions 34 / 35): stopped or refused → never asked again (Bosta may still read «Pickup requested» after
+// its own stop); unreachable → given up on its STOP_TRIES-th ask. A new shipment of the order, or a new cancel, starts again from one
 export function stopRemember(mem, id, word, code, now, started) {
   const next = { ...(isObj(mem) ? mem : {}) }; const k = String(id);
-  if (word === 'stopped') { delete next[k]; return next; }
   const was = isObj(next[k]) && (!started || !next[k].s || next[k].s === started) ? next[k] : {};
   const n = (Number(was.n) || 0) + 1; const unsure = word === 'unreachable';
-  next[k] = { n, at: now, last: unsure ? 'unreachable' : 'refused', ...(code ? { code } : {}), ...(started ? { s: started } : {}), done: !unsure || n >= STOP_TRIES };
+  const last = word === 'stopped' ? 'stopped' : unsure ? 'unreachable' : 'refused';
+  next[k] = { n, at: now, last, ...(code ? { code } : {}), ...(started ? { s: started } : {}), done: !unsure || n >= STOP_TRIES };
   return next;
 }
 // the memory of the orders whose shipment is still open at a stage the pull may stop, none older than STOP_KEEP_MS

@@ -753,7 +753,7 @@ test('comments 22 and 25 — «تجميع في المخزن»: the products as a
   const rows = m.locator('table.cons-pick tbody tr'); await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator('.thumb img')).toHaveAttribute('src', photo);
   await expect(rows.nth(0)).toContainText('Cushion'); await expect(rows.nth(0)).toContainText('#181669 × 2'); await expect(rows.nth(0)).toContainText('Art Craft');
-  await expect(rows.nth(1)).toContainText('Macrame Curtain'); await expect(rows.nth(1)).toContainText('Antikiano'); await expect(rows.nth(1).locator('td').nth(4)).toHaveText('مؤكد');
+  await expect(rows.nth(1)).toContainText('Macrame Curtain'); await expect(rows.nth(1)).toContainText('Antikiano'); await expect(rows.nth(1).locator('td').nth(4)).toHaveText('مؤكد جديد');
   // the place: the hub's three places, «T — تجميع» first
   await expect(m.locator('#zone')).toHaveText('T — تجميع');
   await m.locator('#zone').click();

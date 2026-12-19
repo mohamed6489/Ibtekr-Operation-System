@@ -172,7 +172,7 @@ test('decision 20: «سجل الشحنة» from ⋮ and from the order popup —
   await expect(steps.nth(0)).toContainText('مستني المندوب'); await expect(steps.nth(0)).toContainText('دلوقتي');
   await expect(steps.nth(0)).toContainText('Pickup requested'); await expect(steps.nth(0)).toContainText('بوسطة بلّغت');
   await expect(steps.nth(0)).toContainText('بقالها 4 أيام');
-  await expect(steps.nth(1)).toContainText('اتعملت البوليصة'); await expect(steps.nth(1)).toContainText('اتفتحت الشحنة'); await expect(steps.nth(1)).toContainText('فضلت يوم');
+  await expect(steps.nth(1)).toContainText('لسه مفيش بيك أب'); await expect(steps.nth(1)).toContainText('اتفتحت الشحنة'); await expect(steps.nth(1)).toContainText('فضلت يوم');
   await expect(m.locator('[data-trk-back]')).toHaveCount(0); // from the tab: no way back to an order
   await m.getByRole('button', { name: 'إغلاق' }).last().click();
   await expect(m).toBeHidden();
@@ -237,14 +237,14 @@ test('decision 24 / 26: ⋮ «حوّله لمكتمل» (delivered) and «حوّ
   await dlg.locator('#reason').click();
   await page.getByRole('option', { name: 'أوردر مكرر' }).click();
   await dlg.getByRole('button', { name: 'تأكيد' }).click();
-  // decision 26: cancelled while the return is on its way — the row stays, says so, and ⋮ waits for the return
+  // decisions 26 / 36: cancelled after the shipment went out with the courier — the row stays, says «مرتجع», and ⋮ waits for the return
   const back = trk(page).locator('[data-trk-row="181668"]');
-  await expect(back.locator('[data-trk-cancelled]')).toHaveText('الأوردر ملغي');
+  await expect(back.locator('[data-trk-cancelled]')).toHaveText('مرتجع');
   await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('2');
   await back.locator('.act-col button').click();
   const wait = page.getByRole('menuitem', { name: /الأوردر ملغي/ });
   await expect(wait).toHaveAttribute('aria-disabled', 'true');
-  await expect(wait).toContainText('مستني المرتجع يوصل');
+  await expect(wait).toContainText('مرتجع — مستني يوصلنا');
   await page.keyboard.press('Escape');
   await expect.poll(() => mock.patches.find((p) => p.id === 181668)).toMatchObject({ table: 'orders', id: 181668, status: 'ملغي', cancel: { reason: 'أوردر مكرر' } });
 });
@@ -272,7 +272,9 @@ test('decision 27: «تالفة» — its own card and stage name; ⋮ «غيّ�
   const row = trk(page).locator('[data-trk-row="180686"]');
   await expect(row.locator('td.trk-stage-cell')).toContainText('تالفة');
   await expect(trk(page).locator('[data-trk-row="181668"] td.trk-stage-cell')).toContainText('ضاعت');
-  await trk(page).locator('[data-trk-card="damaged"]').click();
+  // decision 36: «تالفة» and «ضاعت / اتلغت» start hidden (8 number cards) — their filter still works
+  await expect(trk(page).locator('[data-trk-card="damaged"]')).toBeHidden();
+  await page.evaluate(() => window.IBTrackView.setCard('damaged'));
   await expect(trk(page).locator('[data-trk-row]')).toHaveCount(1);
   await row.locator('.act-col button').click();
   await page.getByRole('menuitem', { name: 'غيّر حالة الأوردر' }).click();
@@ -347,4 +349,31 @@ test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشح
   await bar.locator('[data-bulk-act="print"]').click();
   await pop;
   await expect.poll(() => (mock.awbCalls || []).length).toBe(1);
+});
+
+// decision 36 (Safwat 19 Dec): «لسه مفيش بيك أب» its own card; a cancelled order whose shipment never left goes at once; the order and
+// its shipment disagreeing = «محتاج مراجعة» with why, first in the table, ⋮ «غيّر حالة الأوردر»
+test('decision 36: «لسه مفيش بيك أب», a cancelled order that never left goes, «محتاج مراجعة» with why', async ({ page }) => {
+  await start(page, { tracking: [
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'label', carrier_state: 'Pickup requested', stage_at: daysAgo(1), started_at: daysAgo(1) },
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: daysAgo(1), started_at: daysAgo(1) },
+    { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'transit', carrier_state: 'In transit', stage_at: daysAgo(1), started_at: daysAgo(2) },
+  ] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page).locator('[data-trk-card="nopickup"] .kpi-val')).toHaveText('1');
+  await expect(trk(page).locator('[data-trk-card="waiting"] .kpi-val')).toHaveText('1');
+  await expect(trk(page).locator('[data-trk-row="180686"] td.trk-stage-cell')).toContainText('لسه مفيش بيك أب');
+  // the order of 181668 cancelled while its shipment waits for the courier → it leaves the tab at once
+  await page.evaluate(() => { window.OrdersApp.patch('181668', { st: 'ملغي' }); document.dispatchEvent(new CustomEvent('ib:orders')); });
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveCount(0);
+  // the order of 180686 completed while nobody asked a courier → «محتاج مراجعة», first, with why
+  await page.evaluate(() => { window.OrdersApp.patch('180686', { st: 'مكتمل' }); document.dispatchEvent(new CustomEvent('ib:orders')); });
+  const row = trk(page).locator('[data-trk-row="180686"]');
+  await expect(row.locator('[data-trk-review="final_open"]')).toHaveText('محتاج مراجعة');
+  await expect(row.locator('[data-trk-review-why]')).toContainText('والشحنة لسه «لسه مفيش بيك أب»');
+  await expect(trk(page).locator('[data-trk-card="review"] .kpi-val')).toHaveText('2'); // and 180656: «معلّق» with its shipment on the road;
+  await expect(trk(page).locator('[data-trk-row]').first()).toHaveAttribute('data-trk-row', '180686');
+  await row.locator('.act-col button').click();
+  await page.getByRole('menuitem', { name: 'غيّر حالة الأوردر' }).click();
+  await expect(page.locator('[data-trk-status-modal="180686"]')).toContainText('محتاج مراجعة');
 });

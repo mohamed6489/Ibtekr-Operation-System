@@ -902,3 +902,28 @@ test('owner 17 Nov — the makers table: the ⋮ column stays last whatever colu
   await expect(page.locator('.modal [data-col-item]').first()).toBeVisible();
   await expect(page.locator('.modal [data-col-item="إجراءات"]')).toHaveCount(0);
 });
+
+// Safwat 19 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 2): the maker's products tab — the categories strip («الكل» first),
+// a filter (status · price · category) and a sort (newest / oldest · price high / low)
+test('Safwat 19 Dec — the maker\'s products: categories strip with «الكل», a filter and a sort', async ({ page }) => {
+  await openVendors(page);
+  await openDrawer(page, V2);
+  await drawer(page).getByRole('tab', { name: 'المنتجات' }).click();
+  const prows = drawer(page).locator('[data-vprods] .vprod-row'); await expect(prows).toHaveCount(2);
+  const cats = drawer(page).locator('[data-vp-cats]'); await expect(cats).toBeVisible();
+  await expect(cats.locator('.vp-cat').first()).toContainText('الكل'); await expect(cats.locator('[data-vp-cat="all"]')).toHaveClass(/on/);
+  const n = await cats.locator('.vp-cat').count();
+  if (n > 2) { await cats.locator('.vp-cat').nth(1).click(); await expect(prows).toHaveCount(1); await cats.locator('[data-vp-cat="all"]').click(); await expect(prows).toHaveCount(2); }
+  // the sort: newest first by default, «الأقدم الأول» flips the order; the price sorts are there too
+  const newFirst = await prows.first().getAttribute('data-vprod');
+  await drawer(page).locator('select[data-vp-sort]').selectOption('old');
+  await expect(prows.first()).not.toHaveAttribute('data-vprod', newFirst);
+  await expect(drawer(page).locator('select[data-vp-sort] option')).toHaveText(['الأحدث الأول', 'الأقدم الأول', 'السعر: الأعلى الأول', 'السعر: الأقل الأول']);
+  // the filter: a price above everything leaves nothing, «مسح الفلتر» brings them back
+  await drawer(page).locator('[data-vp-fbtn]').click();
+  const f = drawer(page).locator('[data-vp-filter]'); await expect(f).toBeVisible();
+  await f.locator('[data-vp-price="min"]').fill('99999999'); await f.locator('[data-vp-price="min"]').press('Enter');
+  await expect(prows).toHaveCount(0); await expect(drawer(page).locator('[data-vp-fbtn]')).toContainText('فلتر (1)');
+  if (process.env.SHOT) await drawer(page).screenshot({ path: process.env.SHOT + '/vp-tab.png' });
+  await drawer(page).locator('[data-vp-clear]').click(); await expect(prows).toHaveCount(2);
+});

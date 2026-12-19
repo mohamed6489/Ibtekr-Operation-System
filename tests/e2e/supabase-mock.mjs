@@ -2209,7 +2209,7 @@ export async function installSupabaseMock(page, opts = {}) {
       if (!key.startsWith(u.id + '/') || !(isAdmin(u) || hasPerm(u, 'cs.reply') === 'F')) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
       let type = hd['content-type'] || ''; let bytes = req.postDataBuffer() || Buffer.alloc(0);
       if (/^multipart\/form-data/.test(type)) { const raw = bytes.toString('latin1'); const m = /Content-Type:\s*([^\r\n]+)\r\n\r\n/i.exec(raw); type = m ? m[1].trim() : ''; if (m) { const start = m.index + m[0].length; const end = raw.indexOf('\r\n--', start); bytes = bytes.subarray(start, end < 0 ? undefined : end); } }
-      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
       if (bytes.length > 10485760) return json(413, { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' });
       if (mock.csMedia.has(key)) return json(409, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
       mock.csMedia.set(key, { type, size: bytes.length, by: u.id });

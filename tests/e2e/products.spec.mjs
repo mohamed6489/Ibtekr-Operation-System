@@ -1130,3 +1130,26 @@ test('owner 16 Nov — the bulk actions follow the filter: nothing ticked → ev
   await bar.getByRole('button', { name: 'إلغاء التحديد' }).click();
   await expect(bar).toHaveAttribute('data-pbulk', 'filtered');
 });
+
+// Safwat 19 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 1): «تعديل السعر» for a maker — the categories as checkable chips,
+// all checked at the start; unticking one takes its products out; its name opens its products with a tick each
+test('Safwat 19 Dec — «تعديل السعر»: categories as chips (all checked), untick one = out, its name opens its products with ticks', async ({ page }) => {
+  await openProducts(page);
+  await page.evaluate(() => { const P = window.IBPages.all().products.api; const all = window.IBProducts.list().filter((p) => p.vendorId); const by = new Map(); all.forEach((p) => by.set(p.vendorId, (by.get(p.vendorId) || []).concat([p]))); const l = [...by.values()].sort((a, b) => b.length - a.length)[0]; P.bulkPrice(l); });
+  const m = page.locator('.modal.bp-modal'); await expect(m).toBeVisible();
+  const bar = m.locator('[data-bp-cats]'); await expect(bar).toBeVisible();
+  const chips = bar.locator('.bp-cchip'); const n = await chips.count(); expect(n).toBeGreaterThan(1);
+  await expect(bar.locator('[data-bp-cat="*"]')).toHaveClass(/on/);
+  const head = m.locator('#bp-cats').locator('xpath=..');
+  const first = bar.locator('.bp-cchip').nth(1); const key = await first.getAttribute('data-bp-cat');
+  await first.locator('.bp-ck').click();
+  await expect(first).not.toHaveClass(/ on/);
+  await expect(bar.locator('[data-bp-cat="*"] .bp-ck')).toHaveAttribute('aria-checked', /mixed|false/);
+  await first.locator('.bp-ck').click(); await expect(first).toHaveClass(/on/);
+  await first.locator('.bp-cname').click();
+  const prods = m.locator('[data-bp-prods="' + key + '"]'); await expect(prods).toBeVisible();
+  const rows = prods.locator('.bp-cprod'); expect(await rows.count()).toBeGreaterThan(0);
+  await rows.first().locator('.bp-ck').click(); await expect(rows.first()).not.toHaveClass(/ on/);
+  if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-cats.png' });
+  void head;
+});

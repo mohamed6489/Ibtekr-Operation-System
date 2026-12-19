@@ -232,6 +232,16 @@ test('Safwat 19 Dec — «مؤكد جديد» under the delay badge while every 
   expect(await ids({ op: 'and', items: [{ f: 'nc', op: 'eq', v: 'أيوه' }] })).toEqual([]);
 });
 
+test('Safwat 19 Dec — «حالة المنتج» in the filter builder: an order with any product in that status', async ({ page }) => {
+  await openOrders(page);
+  const ids = (fb) => page.evaluate((f) => window.OrdersApp.query({ fb: f }, 50).rows.map((o) => String(o.id)).sort(), fb);
+  expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'مؤكد جديد' }] })).toEqual(['181668']); // 5002 is «مؤكد»
+  expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'neq', v: 'مؤكد جديد' }] })).not.toContain('181668');
+  await page.locator('#orders select[data-ss="5002"]').selectOption('قيد التنفيذ');
+  expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'مؤكد جديد' }] })).toEqual([]);
+  expect(await ids({ op: 'and', items: [{ f: 'ss', op: 'eq', v: 'قيد التنفيذ' }] })).toEqual(['181668']);
+});
+
 test('masked phone for a role without sensitive.customer_phone', async ({ page }) => {
   await openOrders(page, ACCOUNTS);
   const band = card(page, '181668').locator('.band');

@@ -373,3 +373,12 @@
 .bp-cprod .thumb{width:36px;height:36px}
 .bp-cp-t{display:flex;flex-direction:column;min-width:0}.bp-cp-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bp-cp-t small{color:var(--color-text-secondary);font-size:12px;text-align:end}
 .bp-cp-p{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-text-secondary)}
+/* the real stock (Safwat 19 Dec — product-stock stage 1): the column's tags stacked with a small owner line under them, and the
+   product page's «الجاهز فعلًا» card (four boxes, then the maker's ready pieces with its save button on one line) */
+#pg-products .stk-real{flex-direction:column;align-items:flex-start;gap:4px}
+#pg-products .stk-row{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
+#pg-products .stk-sub{font-size:12px;line-height:16px;color:var(--color-text-secondary);white-space:nowrap}
+.stk-boxes{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.stk-mk{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.stk-mk>:first-child{flex:1 1 200px;max-width:280px}
+.stk-mk>button{margin-bottom:2px}

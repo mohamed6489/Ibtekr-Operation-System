@@ -451,6 +451,7 @@ export async function installSupabaseMock(page, opts = {}) {
   mock.cs.autoRuns = [];
   mock.csWrites = []; mock.csDown = false; let csSeq = 100;
   // phase 7 (0044): the inventory hub — places seeded like the migration; lots / moves from opts; every write in invWrites
+  mock.productStock = (opts.productStock || []).map((x) => ({ maker_ready: 0, site_sync: false, when_out: 'demand', ...x })); // 0271
   mock.inv = { inv_locations: [['T', 'منطقة التجميع', 'zone'], ['R', 'المرتجعات', 'zone'], ['P', 'التصوير', 'zone'], ['A', 'رف A', 'rack'], ['B', 'رف B', 'rack'], ['C', 'رف C', 'rack'], ['D', 'رف D', 'rack']].map(([code, label, kind]) => ({ code, label, kind, note: null })),
     inv_lots: (opts.invLots || []).map((x) => ({ product_id: null, vendor_id: null, order_id: null, item_id: null, ref: null, loc: null, mode: 'أمانة', cost: 0, condition: null, condition_note: null, note: null, closed_at: null, created_by: ADMIN, created_at: T0, since: '2026-11-01', ...x })),
     inv_moves: (opts.invMoves || []).map((x, i) => ({ id: i + 1, label: null, reason: null, ref: null, note: null, by: ADMIN, at: T0, ...x })),
@@ -1524,6 +1525,31 @@ export async function installSupabaseMock(page, opts = {}) {
         const n = Number(body().n); if (!(isAdmin(u) || hasPerm(u, 'products.add') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'products.add is needed' });
         if (!(n >= 1 && n <= 200)) return json(400, { code: '22023', details: null, hint: null, message: 'n is 1..200' });
         const first = mock.skuSerial; mock.skuSerial += n; mock.serialTakes.push(n); return json(200, first);
+      }
+      // product_stock_list / product_stock_set (0271 — Safwat 19 Dec, product-stock stage 1): the hub's open «متاح للبيع» lots by SKU and owner
+      // (on hand less what orders hold), what orders hold, and the maker's ready pieces the team typed (mock.productStock)
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_list') {
+        if (hasPerm(u, 'products.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const by = new Map(); const at = (k) => { if (!by.has(k)) by.set(k, { sku: k, hub_mine: 0, hub_trust: 0, hub_held: 0, maker_ready: 0, site_sync: false, when_out: 'demand' }); return by.get(k); };
+        for (const l of mock.inv.inv_lots) {
+          if (l.closed_at || l.reason !== 'متاح للبيع' || !l.sku) continue;
+          const ms = mock.inv.inv_moves.filter((m) => m.lot_id === l.id);
+          const on = ms.reduce((n, m) => n + (['in', 'adjust'].includes(m.type) ? m.qty : ['out', 'ship'].includes(m.type) ? -m.qty : 0), 0);
+          const held = Math.max(ms.reduce((n, m) => n + (m.type === 'reserve' ? m.qty : ['release', 'ship'].includes(m.type) ? -m.qty : 0), 0), 0);
+          const r = at(l.sku); const free = Math.max(on - held, 0); if (l.mode === 'ملك ابتكر') r.hub_mine += free; else r.hub_trust += free; r.hub_held += held;
+        }
+        for (const x of mock.productStock || []) Object.assign(at(x.sku), { maker_ready: x.maker_ready, site_sync: !!x.site_sync, when_out: x.when_out || 'demand' });
+        return json(200, [...by.values()].filter((r) => r.hub_mine + r.hub_trust + r.hub_held + r.maker_ready > 0 || r.site_sync));
+      }
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_set') {
+        const b = body(); if (!(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const skus = (b.p_skus || []).map((x) => String(x || '').trim()).filter(Boolean); const n = b.p_maker;
+        if (!skus.length || (n != null && !(Number.isInteger(n) && n >= 0 && n <= 9999))) return json(400, { code: '22023', details: null, hint: null, message: 'invalid' });
+        mock.productStock = mock.productStock || [];
+        for (const k of skus) { let r = mock.productStock.find((x) => x.sku === k); if (!r) { r = { sku: k, maker_ready: 0, site_sync: false, when_out: 'demand' }; mock.productStock.push(r); }
+          if (n != null) r.maker_ready = n; if (b.p_sync != null) r.site_sync = !!b.p_sync; if (b.p_when != null) r.when_out = b.p_when; }
+        (mock.stockSets = mock.stockSets || []).push({ skus, maker: n });
+        return json(200, null);
       }
       // products_report (0022, decision 20): the products page's reports tab — totals only, products.view <> N; an Arabic line counts under its English product
       if (method === 'POST' && path === '/rest/v1/rpc/products_report') {

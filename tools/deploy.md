@@ -4022,3 +4022,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. اتأكد (قراية بس): `select column_name from information_schema.columns where table_name = 'bosta_pickups' and column_name in ('item_ids','lines_done_at','source');` = 3، وبعد السحب الجاي `detail.pickup` في آخر سطر `bosta_track` فيه `lines` و`warehouse`.
 5. **أول بيك أب حقيقي:** صفوت بيطلبه بإيده (مفيش بيك أب حقيقي من الجلسة — القرار 29)، وبعد ما المندوب يستلم نقرا `bosta_pickups.lines_done_at` وحالات المنتجات.
 6. **الرجوع:** `woo-sync` من النسخة اللي قبلها؛ الأعمدة تفضل (فاضية) و`bosta_warehouse_shipped` مالهاش نداء.
+
+#### 2.7.316 المخزون الحقيقي للمنتجات — عندنا ولا عند المبتكر، المرحلة 1 (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-product-stock.md`؛ `0271`)
+
+1. **الـ migration** `0271_product_stock.sql` على الحي **قبل الدمج** (بيتعاد من غير ضرر): الجدول `product_stock` والدالتين `product_stock_list` / `product_stock_set` والتريجر، والجدول بيدخل `data_wipe_map()`.
+2. اتأكد (قراية بس): `select count(*) from public.product_stock_list();` بعميل الخدمة مابيفشلش، و`select position('product_stock' in pg_get_functiondef('public.data_wipe_map()'::regprocedure)) > 0;` = true.
+3. ادمج الـ PR (مفيش دوال تتنشر).
+4. **الرجوع:** الصفحة بتشتغل من غير الجدول (العمود «بالطلب»)؛ `drop table public.product_stock cascade;` + الدالتين لو لازم.

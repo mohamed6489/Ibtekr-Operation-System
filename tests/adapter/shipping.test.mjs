@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm
 // is 0237's, the tracking link puts the number in {tracking}, the stages' shown names come from «القوائم والحالات», and the server's
 // refusals come back as words (Bosta is never deleted, a company with shipments neither).
 const src = readFileSync(new URL('../../app/js/adapter/shipping.js', import.meta.url), 'utf8');
-const mig = readFileSync(new URL('../../supabase/migrations/0237_shipping_companies.sql', import.meta.url), 'utf8')
-  + readFileSync(new URL('../../supabase/migrations/0262_instapay_account.sql', import.meta.url), 'utf8'); // 0262 adds «حساب انستاباي»
+const mig = readFileSync(new URL('../../supabase/migrations/0237_shipping_companies.sql', import.meta.url), 'utf8'); // 0262 added «حساب انستاباي», 0265 took it out
 const settings = readFileSync(new URL('../../app/js/adapter/settings.js', import.meta.url), 'utf8');
 const block17 = readFileSync(new URL('../../app/js/blocks/17-page-settings.js', import.meta.url), 'utf8');
 const bosta = readFileSync(new URL('../../supabase/functions/_shared/bosta.js', import.meta.url), 'utf8');

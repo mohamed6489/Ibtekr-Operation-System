@@ -3325,8 +3325,8 @@
   function ActualView() {
     const acc = accountsNow().balances; const vs = D.vendorSummary(vendorsNow());
     const P = D.potential(acc, SEED.inProgressShare, vs.deposits); const totalActual = P.actual;
-    const tones = { 'حساب البنك': 'brand', 'حساب بوسطة': 'gold', 'حساب باي موب': 'goldlight', 'محفظة إلكترونية': 'neutral', 'حساب انستاباي': 'goldlight', 'أوبريشن': 'neutral' };
-    const names = { 'حساب البنك': 'البنك', 'حساب بوسطة': 'حساب بوسطة', 'حساب باي موب': 'Paymob', 'محفظة إلكترونية': 'المحفظة الإلكترونية', 'حساب انستاباي': 'انستاباي', 'أوبريشن': 'أوبريشن' };
+    const tones = { 'حساب البنك': 'brand', 'حساب بوسطة': 'gold', 'حساب باي موب': 'goldlight', 'محفظة إلكترونية': 'neutral', 'أوبريشن': 'neutral' };
+    const names = { 'حساب البنك': 'البنك', 'حساب بوسطة': 'حساب بوسطة', 'حساب باي موب': 'Paymob', 'محفظة إلكترونية': 'المحفظة الإلكترونية', 'أوبريشن': 'أوبريشن' };
     const moves = store.accountMoves.filter((m) => inRange(m.date)).sort((a, b) => (a.date < b.date ? 1 : -1));
     const outside = store.accountMoves.length - moves.length;
     return [

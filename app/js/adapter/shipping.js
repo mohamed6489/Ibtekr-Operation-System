@@ -6,7 +6,7 @@
 // Every write answers { ok, reason, message } and never throws. The «settings» live signal reads the rows again.
 (function () {
   'use strict';
-  const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'حساب انستاباي', 'أوبريشن']); // = 0237's check (= block 02 ACCOUNTS)
+  const ACCOUNTS = Object.freeze(['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']); // = 0237's check (= block 02 ACCOUNTS)
   // the 11 shipping stages (= order_tracking.stage — 0236 / _shared/bosta.js STAGES); their shown names come from «القوائم والحالات › مراحل
   // الشحن» (IBSettings.statusLabel('ship', key) — decision 6); the last four with «اتسلّمت» end a shipment
   const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled']);

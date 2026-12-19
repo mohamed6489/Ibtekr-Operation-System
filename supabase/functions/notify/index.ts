@@ -641,7 +641,7 @@ async function mediaExpire(deps: Deps, ctx: Ctx): Promise<Json | null> {
   if (!mediaDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
   const { data, error } = await deps.db.rpc('cs_media_expired', { p_limit: MEDIA_LIMIT });
   if (error) return null; // 0234 not applied yet
-  // what the deleted messages left (Safwat 19 Dec — 0271): the files their hidden traces name, first. Before 0271 the function is
+  // what the deleted messages left (Safwat 19 Dec — 0272): the files their hidden traces name, first. Before 0272 the function is
   // not there, and the run is as it was
   let left: string[] = [];
   try { const t = await deps.db.rpc('cs_media_trash', { p_limit: MEDIA_LIMIT }); if (!t.error) left = trashNames(t.data) as string[]; } catch { /* the next hour */ }

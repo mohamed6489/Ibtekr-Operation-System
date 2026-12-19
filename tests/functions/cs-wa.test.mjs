@@ -206,7 +206,7 @@ test('another copy of a message (the HD one — bridge 1.2.3): «of» is a clean
 });
 
 // Deleting a message (Safwat 19 Dec «ضيف مسح الرسايل من الشات … و لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من
-// الجميع لو لسة في الوقت المسموح» — 0271, docs/superpowers/plans/2026-12-19-chat-delete.md)
+// الجميع لو لسة في الوقت المسموح» — 0272, docs/superpowers/plans/2026-12-19-chat-delete.md)
 test('19 Dec: the phone\'s deletions the bridge reports — checked, at most DELETED_MAX, each once', () => {
   assert.equal(parseDeleted(null), null);
   assert.equal(parseDeleted({ channel: 'messenger', items: [{ id: 'ABCD1234', scope: 'me' }] }), null, 'a number on the bridge only');
@@ -249,8 +249,8 @@ test('19 Dec: what a deletion on the phone does here — the person\'s own delet
 });
 test('19 Dec: the revokes a member asked — handed to the bridge inside the wait and WhatsApp\'s window, failed with a code otherwise', () => {
   const now = Date.parse('2026-12-19T12:00:00Z'); const ago = (ms) => new Date(now - ms).toISOString();
-  assert.equal(REVOKE_WINDOW_MS, 48 * 3600e3, 'two days — 0271 cs_revoke_hours()');
-  assert.equal(REVOKE_WAIT_MS, 20 * 60e3, 'twenty minutes — 0271 «pending»');
+  assert.equal(REVOKE_WINDOW_MS, 48 * 3600e3, 'two days — 0272 cs_revoke_hours()');
+  assert.equal(REVOKE_WAIT_MS, 20 * 60e3, 'twenty minutes — 0272 «pending»');
   const rows = [
     { id: 'ok', kind: 'out', external_id: '3EB0AAAA1111', created_at: ago(3600e3), revoke_at: ago(5e3) },
     { id: 'auto', kind: 'auto', external_id: '3EB0AAAA2222', created_at: ago(47 * 3600e3), revoke_at: ago(19 * 60e3) },

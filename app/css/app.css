@@ -1868,6 +1868,31 @@ tr.dragging{background:var(--color-bg-tint)}
 .cf-days{display:flex;flex-direction:column;gap:8px}
 .cf-days>.cf-two{flex-wrap:wrap}
 .cf-days>.cf-two .input{flex:0 1 120px}
+/* a segment's conditions (Safwat 19 Dec — «بسيط وأنيق»): five titled groups, each a soft card with its icon, title and how many conditions
+   are on; the numbers' «أكبر من / أصغر من» and the days' «من … يوم» named beside their own boxes, «أو» between the days and the period */
+.cf-sec{border:1px solid var(--color-border-subtle,#e6dcc8);border-radius:10px;background:var(--color-bg-base,#fffaf3);padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cf-sec-h{display:flex;align-items:center;gap:8px;min-height:24px}
+.cf-sec-h b{font-size:14px;color:var(--color-brand-default,#005642)}
+.cf-sec-ic{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default,#005642);flex:none}
+.cf-sec-n{margin-inline-start:auto;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--color-brand-default,#005642);color:var(--color-text-gold,#e6ba65)}
+.cf-sec-n[hidden]{display:none}
+.cf-sec-b{gap:12px 16px;align-items:start}
+.cf-sec-b>*{min-width:0}
+.cf-sec .field{margin:0}
+.cf-ops{gap:8px}
+.cf-op{flex:1 1 0;min-width:0;display:flex;align-items:center;border:1px solid var(--color-border-form,#9b9387);border-radius:6px;background:#fff;overflow:hidden}
+.cf-op:focus-within{border-color:var(--color-brand-default,#005642);box-shadow:0 0 0 2px var(--color-brand-subtle-bg,#efe3cb)}
+.cf-op-l,.cf-ago .cf-op-l{flex:none;padding:0 10px;align-self:stretch;display:flex;align-items:center;background:var(--color-bg-container,#f5eddc);color:var(--color-text-secondary,#5b5446);font-size:12px;white-space:nowrap}
+.cf-op .input,.cf-ago .input{border:0;box-shadow:none;border-radius:0;min-height:34px;background:transparent}
+.cf-op .input:focus,.cf-ago .input:focus{outline:none;box-shadow:none}
+.cf-days>.cf-ago{flex-wrap:nowrap;border:1px solid var(--color-border-form,#9b9387);border-radius:6px;background:#fff;overflow:hidden;gap:0}
+.cf-days>.cf-ago:focus-within{border-color:var(--color-brand-default,#005642);box-shadow:0 0 0 2px var(--color-brand-subtle-bg,#efe3cb)}
+.cf-days>.cf-ago .input{flex:1 1 auto;min-width:0}
+.cf-op-u{flex:none;padding:0 10px;color:var(--color-text-secondary,#5b5446);font-size:12px;white-space:nowrap}
+.cf-or{display:flex;align-items:center;gap:8px;color:var(--color-text-secondary,#5b5446);font-size:12px}
+.cf-or::before,.cf-or::after{content:'';flex:1;border-top:1px dashed var(--color-border-subtle,#e6dcc8)}
+.cf-sec .help{margin-top:4px}
+@media (max-width:767px){.cf-sec-b.row{grid-template-columns:1fr;align-items:stretch}.cf-sec{padding:12px}}
 .rq-cust[hidden]{display:none}
 .rq-cust-note{margin:8px 0 0}
 /* «المنتجات › التفاصيل» (Safwat 5 Dec — 0221): each detail picked its own row under the report's row — «من / لحد» or the site's values */

@@ -20,7 +20,7 @@
 //     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on a paced
 //                     number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
 //     sent            the outcome of one (sent + WhatsApp's id, or failed + a code)
-//     deleted         what was deleted on the phone (19 Dec — 0271): ours for everyone and anything «for me» are gone here too; the
+//     deleted         what was deleted on the phone (19 Dec — 0272): ours for everyone and anything «for me» are gone here too; the
 //                     person's own delete marks his message, which stays. This number's messages only
 //     revoked         how a «مسح لدى الجميع» a member asked ended («outbox» hands those beside the replies — `revokes`): done = the
 //                     message is gone here too; not done = the ask ends «failed» with its code
@@ -247,7 +247,7 @@ async function onInbound(deps: Deps, b: Json) {
   // anything else is its own message, and nothing of the first is ever removed
   if (ev.of && (ev.kind === 'image' || ev.kind === 'video')) {
     const { data: first } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at').eq('external_id', ev.of).maybeSingle();
-    // the copy of a picture that was deleted here (0271 — its row is a hidden trace now): it does not come back as a new message
+    // the copy of a picture that was deleted here (0272 — its row is a hidden trace now): it does not come back as a new message
     if (isObj(first) && first.kind === 'gone' && first.conversation_id === conv.id) return json(200, { result: 'ok', kind: 'duplicate' });
     const gap = isObj(first) ? Date.parse(at) - Date.parse(String(first.created_at ?? '')) : NaN;
     if (isObj(first) && first.conversation_id === conv.id && first.kind === (ev.fromMe ? 'out' : 'in') && isObj(first.meta) && first.meta.kind === ev.kind
@@ -359,10 +359,10 @@ async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
   if (c.customer_id) { const { data } = await deps.db.from('cs_customers').select('phone').eq('id', c.customer_id).maybeSingle(); return isObj(data) && data.phone ? String(data.phone) : null; }
   return null;
 }
-// The revokes a member asked on this number's threads («مسح لدى الجميع» — Safwat 19 Dec, 0271): the rows the bridge is to delete on
+// The revokes a member asked on this number's threads («مسح لدى الجميع» — Safwat 19 Dec, 0272): the rows the bridge is to delete on
 // WhatsApp, each by its thread's WhatsApp id and its own; the oldest ask first. A closed thread too — a revoke is no message. An ask
 // left too long, a message past WhatsApp's window, one with no id of the bridge's (whatever its number: those are the row's own
-// facts), a thread with no number to name: the ask ends «failed» (0271's function — the member sees it). Before 0271 the column is
+// facts), a thread with no number to name: the ask ends «failed» (0272's function — the member sees it). Before 0272 the column is
 // not there: nothing to revoke.
 async function revokesOf(deps: Deps, channel: string, aud: string): Promise<Json[]> {
   const { data: asked, error } = await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, created_at, revoke_at').eq('revoke_state', 'queued').in('kind', ['out', 'auto']).order('revoke_at').limit(200);
@@ -399,7 +399,7 @@ async function onOutbox(deps: Deps, b: Json) {
   if (!byId.size) return answer([]);
   const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
   const plan = outboxPlan(Array.isArray(rows) ? rows : [], { nowMs: ms(deps.now())! });
-  // every write below names a row that still waits (19 Dec — 0271): one a member deleted since it was read — a hidden trace now, or
+  // every write below names a row that still waits (19 Dec — 0272): one a member deleted since it was read — a hidden trace now, or
   // gone — is neither marked nor handed out
   const waits = (q: Db, id: unknown) => q.eq('id', id).in('kind', ['out', 'auto']).eq('delivery', 'queued');
   for (const m of plan.stale) await waits(deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'stale' } }), m.id);
@@ -423,12 +423,12 @@ async function onSent(deps: Deps, b: Json) {
   return json(200, { result: 'ok' });
 }
 
-// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0271, 2026-12-19-chat-delete.md)
+// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0272, 2026-12-19-chat-delete.md)
 
 // The bridge's word on one revoke («outbox» handed it): done → the message is gone here too; not done → the ask ends «failed» with
 // its code, and the message stays. Only a row that was asked about — «queued», or «failed» by the wait and done after all (WhatsApp
 // deleted it: it must not stay here as if it had not)
-// (0271's functions not on the database yet — this function deployed ahead of its migration: the bridge is answered «not_ready»,
+// (0272's functions not on the database yet — this function deployed ahead of its migration: the bridge is answered «not_ready»,
 // final, instead of a 500 it would tell again for minutes with the number's incoming line waiting behind it)
 const noFn = (e: { code?: string } | null) => !!e && (e.code === 'PGRST202' || e.code === '42883');
 const notReady = () => json(200, { result: 'ignored', reason: 'not_ready' });
@@ -452,7 +452,7 @@ async function onRevoked(deps: Deps, b: Json) {
 }
 // What was deleted on the phone (Safwat: «لو مسحتها من الموبايل تتمسح من السيستم»): the messages by WhatsApp's ids — this number's
 // threads only (a report never reaches another number's messages). Ours deleted for everyone, and anything deleted «for me», are
-// gone here (0271 cs_messages_gone: a hidden trace keeps the id from coming back); the person's own delete marks his message, which
+// gone here (0272 cs_messages_gone: a hidden trace keeps the id from coming back); the person's own delete marks his message, which
 // stays (his answer: «تفضل بعلامة «العميل مسحها»»). A message that is not here, a trace, an event: nothing. Never logged.
 async function onDeleted(deps: Deps, b: Json) {
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });

@@ -146,14 +146,14 @@ export function parseMedia(b) {
 }
 
 // Deleting a message (Safwat 19 Dec «ضيف مسح الرسايل من الشات … و لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من
-// الجميع لو لسة في الوقت المسموح» — 0271, docs/superpowers/plans/2026-12-19-chat-delete.md). Two roads on a number by QR:
+// الجميع لو لسة في الوقت المسموح» — 0272, docs/superpowers/plans/2026-12-19-chat-delete.md). Two roads on a number by QR:
 //   the phone → here: the bridge reports what was deleted on the phone («deleted») — for everyone (by us, or by the person: his own
 //     message), or for us only;
-//   here → the phone: a member asks «مسح لدى الجميع» on a message of ours (0271 keeps the ask on the row), «outbox» hands it to the
+//   here → the phone: a member asks «مسح لدى الجميع» on a message of ours (0272 keeps the ask on the row), «outbox» hands it to the
 //     bridge beside the replies, and the bridge says how it ended («revoked»).
 const WA_ID = /^[A-Za-z0-9_.:-]{4,200}$/;
-export const REVOKE_WINDOW_MS = 48 * 60 * 60 * 1000; // WhatsApp's own window for «delete for everyone» — 0271 cs_revoke_hours()
-export const REVOKE_WAIT_MS = 20 * 60 * 1000;        // an ask the bridge did not take in that long has failed — 0271 «pending»
+export const REVOKE_WINDOW_MS = 48 * 60 * 60 * 1000; // WhatsApp's own window for «delete for everyone» — 0272 cs_revoke_hours()
+export const REVOKE_WAIT_MS = 20 * 60 * 1000;        // an ask the bridge did not take in that long has failed — 0272 «pending»
 export const DELETED_MAX = 50;                        // deletions a report
 /** the bridge's «deleted» body → { channel, items: [{ id, scope: 'everyone' | 'me', by: 'us' | 'them' | null }] }, or null (no
  *  number of the bridge's, nothing left once checked). An id is WhatsApp's own; «everyone» names who did it; nothing else is read */

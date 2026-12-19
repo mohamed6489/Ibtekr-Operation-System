@@ -53,7 +53,7 @@ test('where an ask stands: waiting, or failed — by the server\'s word, or by t
   assert.equal(D.revokeState(null, NOW), '');
 });
 
-test('the server\'s «no» in words — every code 0271 and cs-wa can say, and a code nobody knows', () => {
+test('the server\'s «no» in words — every code 0272 and cs-wa can say, and a code nobody knows', () => {
   for (const code of ['missing', 'sending', 'not_ours', 'channel', 'not_sent', 'late', 'offline', 'pending']) assert.ok(D.whyWord(code).length > 8, code);
   for (const code of ['timeout', 'late', 'no_id', 'no_phone', 'audience', 'send_failed', 'bad_key', 'failed']) assert.ok(D.failWord(code).length > 8, code);
   assert.equal(D.whyWord('zzz'), D.whyWord(''));
@@ -68,11 +68,11 @@ test('the same numbers as the server\'s: two days, twenty minutes, fifty a call'
   assert.equal(D.WINDOW_MS, REVOKE_WINDOW_MS);
   assert.equal(D.WAIT_MS, REVOKE_WAIT_MS);
   assert.equal(D.MAX, DELETED_MAX);
-  const sql = readFileSync(new URL('../../supabase/migrations/0271_cs_message_delete.sql', import.meta.url), 'utf8');
-  assert.match(sql, /function public\.cs_revoke_hours\(\)[^$]*\$\$ select 48 \$\$/, '0271: the window');
+  const sql = readFileSync(new URL('../../supabase/migrations/0272_cs_message_delete.sql', import.meta.url), 'utf8');
+  assert.match(sql, /function public\.cs_revoke_hours\(\)[^$]*\$\$ select 48 \$\$/, '0272: the window');
   assert.equal(D.WINDOW_MS, 48 * 3600e3);
-  assert.match(sql, /r\.revoke_at > now\(\) - interval '20 minutes' then 'pending'/, '0271: the wait');
+  assert.match(sql, /r\.revoke_at > now\(\) - interval '20 minutes' then 'pending'/, '0272: the wait');
   assert.equal(D.WAIT_MS, 20 * 60e3);
-  assert.match(sql, /cardinality\(v_ids\) > 50/, '0271: fifty a call');
+  assert.match(sql, /cardinality\(v_ids\) > 50/, '0272: fifty a call');
   assert.equal(D.MAX, 50);
 });

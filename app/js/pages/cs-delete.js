@@ -6,16 +6,16 @@
 //   the ⋮          for the admin and cs.manage = F (his answer: «مديرين الخدمة والأدمن»): «مسح من السيستم» · «مسح لدى الجميع» ·
 //                  «تحديد رسايل» — the last one ticks the message and shows a tick on every message, with the kit's own bar
 //                  (K.Bulk — «محدد N رسالة» and the two deletes)
-//   system         the message is gone from the chat for the whole team (0271 cs_messages_delete «system»); it is not deleted on
+//   system         the message is gone from the chat for the whole team (0272 cs_messages_delete «system»); it is not deleted on
 //                  the phone
 //   everyone       our own message on a WhatsApp number linked by QR, connected, inside WhatsApp's window: the server keeps the
 //                  ask, the bridge deletes it on WhatsApp and it goes here too; till then the message says so
 // Every write is IBCS.deleteMessages (the adapter — rule 3); the rules below are pure (tests/domain/cs-delete.test.mjs).
 (function (root) {
   'use strict';
-  const WINDOW_MS = 48 * 60 * 60 * 1000; // WhatsApp's own window — 0271 cs_revoke_hours()
+  const WINDOW_MS = 48 * 60 * 60 * 1000; // WhatsApp's own window — 0272 cs_revoke_hours()
   const WAIT_MS = 20 * 60 * 1000;        // an ask the bridge did not take in that long has failed — cs-wa REVOKE_WAIT_MS
-  const MAX = 50;                        // messages a call — 0271
+  const MAX = 50;                        // messages a call — 0272
   const KINDS = ['in', 'out', 'auto', 'note'];
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const WHO = { customers: 'العميل', vendors: 'المبتكر', team: 'العضو' };
@@ -48,7 +48,7 @@
     if (revokeState(m, nowMs) === 'pending') return 'بتتمسح دلوقتي';
     return '';
   }
-  // the server's «no» for one message (0271 cs_messages_delete)
+  // the server's «no» for one message (0272 cs_messages_delete)
   const WHY = {
     missing: 'الرسالة مش موجودة أو مش من حقك تمسحها',
     sending: 'الرسالة بتتبعت دلوقتي — جرّب بعد دقيقتين',

@@ -899,7 +899,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const now = new Date().toISOString(); const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         const convVisible = (id) => { const v0 = mock.cs.conversations.find((v) => v.id === id); if (v0 && v0.seg === 'team') return isAdmin(u); // 0215: the team's threads — the admin's only
           return view === 'F' || (view === 'P' && !!v0 && v0.assignee === u.id); };
-        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? r.kind !== 'gone' && convVisible(r.conversation_id) : true); // 0271: a deleted message's trace is nobody's to read
+        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? r.kind !== 'gone' && convVisible(r.conversation_id) : true); // 0272: a deleted message's trace is nobody's to read
         // the horizontal filters the adapter sends
         const filters = [...url.searchParams].filter(([k]) => !NOT_FILTERS.has(k));
         const one = ([k, v]) => {
@@ -1082,14 +1082,14 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, cu.id);
       }
-      // cs_messages_delete (0271 — Safwat 19 Dec «ضيف مسح الرسايل من الشات»): the admin's and cs.manage's, on a conversation he sees
+      // cs_messages_delete (0272 — Safwat 19 Dec «ضيف مسح الرسايل من الشات»): the admin's and cs.manage's, on a conversation he sees
       // (never a comments thread, never an event). «system» = gone here — a row its platform knows stays as a hidden trace (kind
       // «gone»), one it does not is deleted; «everyone» = an ask on our own message, sent, on a connected QR number, inside two days
       // (revoke_state «queued», read by the pages from its meta). Each message that cannot says why; the thread's stamp moves by a
       // hair. mock.csWrites keeps { table: 'cs_messages', op: 'delete', scope, gone, queued, refused }
       if (method === 'POST' && path === '/rest/v1/rpc/cs_messages_delete') {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
-        if (mock.csDeleteMissing) return refuse(404, 'PGRST202', 'Could not find the function public.cs_messages_delete'); // before 0271
+        if (mock.csDeleteMissing) return refuse(404, 'PGRST202', 'Could not find the function public.cs_messages_delete'); // before 0272
         if (!(isAdmin(u) || hasPerm(u, 'cs.manage') === 'F')) return refuse(403, '42501', 'cs.manage = F is required to delete a message');
         const scope = b.p_scope == null ? 'system' : b.p_scope; if (!['system', 'everyone'].includes(scope)) return refuse(400, '22023', 'invalid: scope');
         const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).filter(Boolean).map(String))]; if (!ids.length || ids.length > 50) return refuse(400, '22023', 'invalid: ids');

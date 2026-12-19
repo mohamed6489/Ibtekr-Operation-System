@@ -160,7 +160,7 @@
       // until the file is there, Safwat 7 Dec); never a row of the old chats
       fileKind: r.kind === 'in' && meta.history !== true && meta.media_gone !== true && typeof meta.media_path !== 'string' && ['image', 'audio', 'video', 'sticker', 'document'].indexOf(meta.kind) >= 0 ? meta.kind : null,
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
-    // deleting a message (0271 — Safwat 19 Dec, docs/superpowers/plans/2026-12-19-chat-delete.md): an ask «مسح لدى الجميع» as the
+    // deleting a message (0272 — Safwat 19 Dec, docs/superpowers/plans/2026-12-19-chat-delete.md): an ask «مسح لدى الجميع» as the
     // server keeps it on the row's meta («queued» till the bridge answers, «failed» with its code), and the mark of a message the
     // person deleted himself — it stays in the chat, by Safwat's answer
     out.revoke = (r.kind === 'out' || r.kind === 'auto') && (meta.revoke === 'queued' || meta.revoke === 'failed') ? meta.revoke : null;
@@ -425,7 +425,7 @@
       emit({ conv: convId }); return { ok: true, msg: m };
     } catch (e) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
   }
-  // Deleting messages (Safwat 19 Dec — 0271): scope «system» = gone from the chat for the whole team; «everyone» = an ask the bridge
+  // Deleting messages (Safwat 19 Dec — 0272): scope «system» = gone from the chat for the whole team; «everyone» = an ask the bridge
   // carries out on WhatsApp (our own message on a number linked by QR, inside WhatsApp's window). The server decides each message —
   // cs_messages_delete, the admin's and cs.manage's — and answers { gone, queued, refused: [{ id, why }] }; the thread here follows
   // at once, and the kept rows of the light reload let go of it (the next reload reads it again). The server writes the log's line.
@@ -437,7 +437,7 @@
     if (!list.length || list.length > 50) return { ok: false, reason: 'invalid' };
     try {
       const { data: out, error } = await cl.rpc('cs_messages_delete', { p_ids: list, p_scope: scope === 'everyone' ? 'everyone' : 'system' });
-      if (error) return error.code === 'PGRST202' || error.code === '42883' ? { ok: false, reason: 'not_ready' } : fail(error); // before 0271
+      if (error) return error.code === 'PGRST202' || error.code === '42883' ? { ok: false, reason: 'not_ready' } : fail(error); // before 0272
       const arr = (v) => (Array.isArray(v) ? v : []);
       const gone = new Set(arr(out && out.gone).map(String)); const queued = new Set(arr(out && out.queued).map(String));
       const v = conv(convId);

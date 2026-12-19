@@ -1,4 +1,4 @@
--- 0271_cs_message_delete — deleting a chat message (Safwat 19 Dec: «ضيف مسح الرسايل من الشات اني احدد رسالة و امسحها و لو مسحتها من
+-- 0272_cs_message_delete — deleting a chat message (Safwat 19 Dec: «ضيف مسح الرسايل من الشات اني احدد رسالة و امسحها و لو مسحتها من
 -- الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من الجميع لو لسة في الوقت المسموح»). docs/superpowers/plans/2026-12-19-chat-delete.md.
 -- His answers: who deletes = the customer-service managers and the admin («مديرين الخدمة والأدمن»); a deleted message is gone from the
 -- chat altogether («تختفي خالص»); a message the customer himself deleted for everyone stays, marked («تفضل بعلامة «العميل مسحها»»).

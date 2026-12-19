@@ -52,11 +52,11 @@ export function cleanupIds(rows, failed) {
 // The files that come in on the chats go after 3 days (Safwat 7 Dec — «3 ايام»; supabase/migrations/0234_cs_media_expire.sql has the
 // rule): the tick asks once an hour for the names past their days, removes them through the Storage API, and hands the removed
 // ones back so their messages let go of them. A file that would not delete is asked for again the next hour. The files of a message
-// that was deleted from the inbox (0271 — Safwat 19 Dec) go in the same run, first: cs_media_trash names them from the hidden traces.
+// that was deleted from the inbox (0272 — Safwat 19 Dec) go in the same run, first: cs_media_trash names them from the hidden traces.
 export const MEDIA_EVERY_MIN = 60;
 export const MEDIA_LIMIT = 200; // files a run takes; a run that took them all goes on at the next tick
 const MEDIA_NAME = /^inbound\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.hd)?\.[a-z0-9]{1,5}$/;
-// what a deleted message left (Safwat 19 Dec — 0271 cs_media_trash names them from the traces' «trash»): a member's own attachment,
+// what a deleted message left (Safwat 19 Dec — 0272 cs_media_trash names them from the traces' «trash»): a member's own attachment,
 // inside that member's own folder
 const OWN_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^\u0000-\u001f\\]{1,300}$/;
 
@@ -70,7 +70,7 @@ export function mediaDue(nowMs, state) {
 
 /** The names the server may remove: an incoming file's own shape, nothing else (never a member's attachment, never a path with «..»). */
 export const mediaNames = (list) => [...new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && MEDIA_NAME.test(x)))];
-/** What the deleted messages left (0271 cs_media_trash — the traces' own files): an incoming file's shape, or a file in a member's
+/** What the deleted messages left (0272 cs_media_trash — the traces' own files): an incoming file's shape, or a file in a member's
  *  own folder; never a path with «..», never a folder that is nobody's. */
 export const trashNames = (list) => [...new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && !x.includes('..') && (MEDIA_NAME.test(x) || OWN_NAME.test(x))))];
 

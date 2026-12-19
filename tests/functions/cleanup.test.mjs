@@ -60,7 +60,7 @@ test('the incoming files: due once an hour (or when a run left more), and only a
   assert.equal(mediaDue(now, { last_at: ago(1), more: true }), true);
   const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg';
   assert.deepEqual(mediaNames([A, HD, A, 'inbound/../etc.jpg', 'c7000000-0000-4000-8000-000000000a09/mine.png', 'inbound/c7000000-0000-4000-8000-000000000a01', 'inbound/x.jpg', 7, null]), [A, HD]);
-  // 19 Dec (0271): what a deleted message left — its incoming file, or a member's own attachment in his own folder (the database
+  // 19 Dec (0272): what a deleted message left — its incoming file, or a member's own attachment in his own folder (the database
   // names them from the traces: cs_media_trash); never a path that climbs, a folder that is nobody's, a name with a control character
   const MINE = 'c7000000-0000-4000-8000-000000000a09/ab12cd34-mine.png'; const SHARED = 'c7000000-0000-4000-8000-000000000a09/share/ab12cd34-report.pdf';
   assert.deepEqual(trashNames([A, MINE, SHARED, MINE, 'c7000000-0000-4000-8000-000000000a09/../c7000000-0000-4000-8000-000000000a01/x.png', 'c7000000-0000-4000-8000-000000000a09/', 'team/mine.png',

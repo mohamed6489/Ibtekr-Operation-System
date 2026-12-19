@@ -56,7 +56,7 @@ test('«شحن مع… › بوسطة» on the picked orders: one maker = his pi
   // filled from the plan: the warehouse waybill with the group orders' numbers, the one-maker orders to their customers
   if (pick.plan.toWarehouse.orders.length) await expect(m.locator('#wn0')).toHaveValue(pick.plan.toWarehouse.note);
   await expect(m.locator('[data-bp-tag]')).toHaveCount(pick.plan.toCustomer.length);
-  await m.getByRole('button', { name: /عنوان المبتكر على بوسطة/ }).click();
+  await m.locator('#location').click();
   await page.locator('[role=listbox] [role=option]').filter({ hasNotText: 'اختار' }).first().click();
   await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
   await expect(page.locator('[data-bp-done]')).toBeVisible();
@@ -99,7 +99,7 @@ test('a maker with no location on Bosta: add it from the pickup popup and it bec
   await a.getByRole('button', { name: 'ضيفه على بوسطة' }).click();
   await expect(page.locator('.modal[role=dialog]')).toHaveCount(1);
   expect(mock.locationCalls[0]).toMatchObject({ name: 'مبتكر جديد خالص', phone: '01012345678', state: 'EG-01', district: 'dNasr' });
-  await expect(dlg(page).getByRole('button', { name: /عنوان المبتكر على بوسطة/ })).toContainText('مبتكر جديد خالص');
+  await expect(dlg(page).locator('#location')).toContainText('مبتكر جديد خالص');
   await expect(dlg(page).locator('[data-bp-addloc]')).toHaveCount(0);
 });
 

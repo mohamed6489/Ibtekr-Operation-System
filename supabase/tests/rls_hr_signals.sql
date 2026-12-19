@@ -1,5 +1,5 @@
--- Tests for 0265_hr_signals (the usage plan, step 4, decision 17 — Safwat 19 Dec: «صلّح الموارد البشرية»): the HR page reads again only
--- when something says «changed» on the private topic «hr», so everything it reads has to say so. Depends on 0001 … 0265. One
+-- Tests for 0266_hr_signals (the usage plan, step 4, decision 17 — Safwat 19 Dec: «صلّح الموارد البشرية»): the HR page reads again only
+-- when something says «changed» on the private topic «hr», so everything it reads has to say so. Depends on 0001 … 0266. One
 -- transaction, rolled back; NOTICE 'rls_hr_signals: ok' only if every case passed. Live-safe: made-up rows, and a signal sent by a
 -- transaction that never commits is never heard.
 
@@ -17,8 +17,8 @@ begin
   end if;
 end $$;
 
-insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-0000000265a1', 'hrsig-adm.dev@ibtekr.local', '01000002651');
-insert into public.profiles (id, name, email, phone, role_id, status) values ('00000000-0000-4000-8000-0000000265a1', 'أدمن الإشارة', 'hrsig-adm.dev@ibtekr.local', '01000002651', 'admin', 'active');
+insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-0000000266a1', 'hrsig-adm.dev@ibtekr.local', '01000002661');
+insert into public.profiles (id, name, email, phone, role_id, status) values ('00000000-0000-4000-8000-0000000266a1', 'أدمن الإشارة', 'hrsig-adm.dev@ibtekr.local', '01000002661', 'admin', 'active');
 
 -- what went on «hr» since the last look, as the events' names — and a fresh transaction's memory (the cases share one transaction)
 create or replace function pg_temp.said() returns text language plpgsql as $$
@@ -46,7 +46,7 @@ begin
   select count(*) into n from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'hr\_%';
   if n < 20 then raise exception 'case 1 looked at % hr tables only', n; end if;
 
-  -- 2) a table that said nothing before 0265: one «changed», private, and nothing of the row on it
+  -- 2) a table that said nothing before 0266: one «changed», private, and nothing of the row on it
   insert into public.hr_holidays (name, day, days, kind, status) values ('عطلة الإشارة', '2031-01-05', 1, 'رسمية', 'متوقع');
   select count(*) into n from realtime.messages where topic = 'hr' and (event <> 'changed' or not private or extension <> 'broadcast' or (payload - 'at' - 'id') <> '{}'::jsonb);
   if n <> 0 then raise exception 'an HR signal carries more than its time, or is not a private «changed»'; end if;
@@ -65,17 +65,17 @@ begin
   if s <> 'changed' then raise exception 'the next transaction: %', s; end if;
 
   -- 4) the team's rows: a member's row and a role
-  update public.profiles set title = 'مسمى الإشارة' where id = '00000000-0000-4000-8000-0000000265a1';
+  update public.profiles set title = 'مسمى الإشارة' where id = '00000000-0000-4000-8000-0000000266a1';
   s := pg_temp.said();
   if s <> 'changed' then raise exception 'a profile: %', s; end if;
-  insert into public.roles (id, name, permissions) values ('hr_sig_0265', 'دور الإشارة', '{}'::jsonb);
+  insert into public.roles (id, name, permissions) values ('hr_sig_0266', 'دور الإشارة', '{}'::jsonb);
   s := pg_temp.said();
   if s <> 'changed' then raise exception 'a role: %', s; end if;
 
   -- 5) the settings: the row «hr» alone — another section says nothing here
-  insert into public.settings (section, data) values ('hr_sig_0265', '{}'::jsonb);
-  update public.settings set data = '{"a":1}'::jsonb where section = 'hr_sig_0265';
-  delete from public.settings where section = 'hr_sig_0265';
+  insert into public.settings (section, data) values ('hr_sig_0266', '{}'::jsonb);
+  update public.settings set data = '{"a":1}'::jsonb where section = 'hr_sig_0266';
+  delete from public.settings where section = 'hr_sig_0266';
   s := pg_temp.said();
   if s <> '' then raise exception 'another settings section said: %', s; end if;
   insert into public.settings (section, data) values ('hr', '{}'::jsonb) on conflict (section) do update set data = public.settings.data;
@@ -83,7 +83,7 @@ begin
   if s <> 'changed' then raise exception 'the hr settings row: %', s; end if;
 
   -- 6) the tasks keep their own event (the page reads the tasks alone for it)
-  insert into public.hr_tasks (member_id, title) values ('00000000-0000-4000-8000-0000000265a1', 'مهمة الإشارة');
+  insert into public.hr_tasks (member_id, title) values ('00000000-0000-4000-8000-0000000266a1', 'مهمة الإشارة');
   s := pg_temp.said();
   if s <> 'tasks' then raise exception 'a task: %', s; end if;
 

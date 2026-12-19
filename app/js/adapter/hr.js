@@ -26,12 +26,12 @@
 // type, a meeting's outcome, a password or a note: the log's HR rows are their actor's and hr.view F's only, 0046;
 // «hr.» joins IBActivity.LOGGED_PREFIXES with the page on IBHR — T5 — so the old demo page's events never reach the server).
 // «إضافة عضو» = the Edge Function team-admin (the admin; the temporary password comes back once and is never kept). Files: the
-// private bucket «hr-docs» under the member's folder. Live: the private broadcast «hr» / «changed» → one load(), plus a check
-// every 60 s.
+// private bucket «hr-docs» under the member's folder. Live: the private broadcast «hr» / «changed» → one load(); nothing is read
+// again without a reason (the «live» section below — the usage plan's decision 17, Safwat 19 Dec).
 (function () {
   'use strict';
   const BUCKET = 'hr-docs'; const MAX_BYTES = 10 * 1024 * 1024; const MIME = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-  const DAYS_BACK = 120; const REQ_DAYS = 400; const POLL_MS = 60000; const TASK_DONE_DAYS = 90;
+  const DAYS_BACK = 120; const REQ_DAYS = 400; const TASK_DONE_DAYS = 90;
   const TASK_STATUSES = ['لسه', 'جاري', 'متوقفة', 'جاهزة للمراجعة', 'خلصت', 'اتأجلت'];
   const TASK_COLS = 'id, member_id, title, status, day, reason, reviewer_id, until, review_note, done_at, created_by, created_at';
   const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية'];
@@ -302,6 +302,7 @@
   async function load() {
     const cl = c(); const uid = myUid(); if (!cl || !uid) return { ok: false, reason: 'network' };
     const g = ++gen; st = 'loading';
+    owed = false; owedTasks = false; triedAt = Date.now(); // this read answers what was owed; a signal that comes while it runs is owed again
     try {
       const t = today(); const since = addDays(t, -DAYS_BACK); const reqSince = addDays(t, -REQ_DAYS); const scoreSince = addDays(t.slice(0, 8) + '01', -730);
       const evFrom = String(Number(t.slice(0, 4)) - 1) + '-01-01'; // the evaluations: last year and this one (the quarters of both)
@@ -341,8 +342,8 @@
       if (g !== gen) return { ok: false, reason: 'stale' };
       Object.assign(raw, { team, members: hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, settings: set, notes, tasks: tasks.rows, people: tasks.people, paidRows, otAdj, evals, carry, noteLog });
       data.payEdits = Number(((payEdits || [])[0] || {}).id) || 0;
-      tgen += 1; buildRoster(team); shape(); shapeTasks(); st = 'ready'; emit(); subscribe(); return { ok: true };
-    } catch (e) { if (g === gen) st = 'error'; emit(); return fail(e); }
+      tgen += 1; buildRoster(team); shape(); shapeTasks(); st = 'ready'; loadedAt = Date.now(); loadedDay = t; errs = 0; emit(); subscribe(); return { ok: true };
+    } catch (e) { if (g === gen) { st = 'error'; owed = true; errs += 1; } emit(); return fail(e); } // owed: the watch reads again (run() spaces the tries)
   }
   function empty() {
     ['team', 'attendance', 'requests', 'overtime', 'restWork', 'adjustments', 'achievements', 'extras', 'meetings', 'otPeriods', 'bonusRules', 'holidays', 'leaveTypes', 'departments', 'tasks', 'people', 'otAdjust', 'noteLog'].forEach((k) => { data[k] = []; });
@@ -1016,28 +1017,85 @@
   }
 
   // ---------- live ----------
-  let live = null; let poll = null; let timer = null; let lastLive = 0;
+  // The usage plan, step 4, decision 17 (Safwat 19 Dec: «صلّح الموارد البشرية»). Everything here used to be read again every minute by
+  // every open tab — 27 requests a minute, 38% of all the pages' requests 6–19 Dec — for rows that change a few times a day; and that
+  // reload was what carried a change of thirteen HR tables to the other members. Now every table the page reads says «changed» on the
+  // private topic «hr» (0046; 0266: the rest of the hr_ tables, profiles, roles and the settings row «hr»), and everything is read
+  // again only for a reason:
+  //  - «changed» came — a burst is one read, and a signal that comes while a read runs is read after it;
+  //  - the line came back after a cut (a signal may have been missed);
+  //  - the Cairo day turned over (the page's «النهارده»);
+  //  - the copy is older than 15 minutes, 5 while the line is down — the old safety net, fifteen times rarer;
+  //  - the last read failed: again after 1, 2, 4 … 15 minutes, or when the browser says it is online again.
+  // A hidden tab reads nothing: what it owes is read when it is looked at again. The watch (every 20 s) asks the database nothing — it
+  // looks at the clock and at the line. Without a socket (IB_CONFIG.realtime === false — the tests' stand-in) nothing is subscribed.
+  const WATCH_MS = 20000; const FRESH_MS = 900000; const DOWN_MS = 300000; const RETRY_MS = 60000; const RETRY_MAX_MS = 900000;
+  const LINE_DOWN = ['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'];
+  let live = null; let up = false; let wasDown = false; let fails = 0; let nextTry = 0; let watch = null; let on = false; let wired = false;
+  let timer = null; let lastLive = 0; let owed = false; let owedTasks = false; let loadedAt = 0; let loadedDay = ''; let triedAt = 0; let errs = 0;
+  const hiddenTab = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const plan = (ms) => { if (timer) clearTimeout(timer); timer = setTimeout(run, ms); };
+  const retryIn = () => Math.min(RETRY_MS * Math.pow(2, Math.max(0, errs - 1)), RETRY_MAX_MS);
+  // a read behind the member's back is nobody's action: no «بنحمّل…» pill for it (IBBusy.hush — IBLive's quiet reads do the same)
+  const behind = (p) => { const B = window.IBBusy; if (B && typeof B.hush === 'function') quiet(() => B.hush(p)); return p; };
+  // everything is owed: soon — one read for a burst, and never two inside 1.5 s
+  function want() { owed = true; plan(Math.max(250, lastLive + 1500 - Date.now())); }
+  function onTasks() { owedTasks = true; if (!timer) plan(400); } // 0048: the tasks alone (a planned full read carries them)
+  async function run() {
+    timer = null;
+    if (!owed && !owedTasks) return;
+    if (st === 'idle' || !myUid()) { owed = false; owedTasks = false; return; }
+    if (hiddenTab()) return;                                 // read when the tab is looked at again (look())
+    if (st === 'loading') { plan(400); return; }             // the read that is running may have started before the change
+    if (!owed) { owedTasks = false; await behind(loadTasks()); return; }
+    if (st === 'error' && Date.now() - triedAt < retryIn()) return; // a read that failed: the watch asks again when its wait is over
+    lastLive = Date.now(); await behind(load());
+  }
+  // the watch's look — no request: the line, the day, the copy's age, what waited. → true when a read is owed
+  function look() {
+    if (!on || !myUid()) return false;
+    if (!live && Date.now() >= nextTry) connect();
+    if ((st !== 'ready' && st !== 'error') || hiddenTab()) return false;
+    if (today() !== loadedDay || Date.now() - loadedAt >= (up ? FRESH_MS : DOWN_MS)) owed = true;
+    if (!owed && !owedTasks) return false;
+    if (!timer) plan(0);
+    return true;
+  }
+  function drop() { const dead = live; live = null; up = false; const cl = c(); if (dead && cl) quiet(() => Promise.resolve(cl.removeChannel(dead)).catch(() => {})); }
+  function connect() {
+    const cl = c(); if (live || !cl || !myUid()) return;
+    try {
+      const mine = cl.channel('hr', { config: { private: true } });
+      // supabase-js hands back the channel it still holds for a topic — one that is still leaving, and a second subscribe() on that
+      // one does nothing: not a line. The watch asks again when it is gone.
+      if (mine && mine.state && mine.state !== 'closed') return;
+      mine.on('broadcast', { event: 'changed' }, want) // 0046: active members receive, nobody sends
+        .on('broadcast', { event: 'tasks' }, onTasks); // 0048: a task changed — the tasks alone
+      live = mine;
+      mine.subscribe((status) => {
+        if (live !== mine) return;
+        if (status === 'SUBSCRIBED') { up = true; fails = 0; if (wasDown) { wasDown = false; want(); } } // back after a cut: whatever was missed
+        // the watch opens a new one: the first cut at its next look, then each failed try waits twice as long, up to 5 minutes
+        else if (LINE_DOWN.includes(status)) { wasDown = true; drop(); fails = Math.min(fails + 1, 6); nextTry = Date.now() + (fails > 1 ? Math.min(WATCH_MS * Math.pow(2, fails - 2), 300000) : 0); }
+      });
+    } catch (e) { live = null; }
+  }
+  function wire() {
+    if (wired || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return; wired = true;
+    document.addEventListener('visibilitychange', () => { if (!hiddenTab()) look(); });
+    // the network is back: a new line now (its SUBSCRIBED reads what was missed), and a failed read does not wait for its turn
+    if (typeof window.addEventListener === 'function') window.addEventListener('online', () => { if (!on || !myUid()) return; wasDown = true; drop(); fails = 0; nextTry = 0; errs = 0; triedAt = 0; connect(); });
+  }
   function subscribe() {
-    const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || !myUid() || cfg.realtime === false) return;
-    if (!live) {
-      try {
-        live = cl.channel('hr', { config: { private: true } }).on('broadcast', { event: 'changed' }, onLive) // 0046: active members receive, nobody sends
-          .on('broadcast', { event: 'tasks' }, onTasks) // 0048: a task changed — the tasks alone
-          .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { const dead = live; live = null; if (dead) quiet(() => Promise.resolve(cl.removeChannel(dead)).catch(() => {})); } });
-      } catch (e) { live = null; }
-    }
-    if (!poll && typeof setInterval === 'function') poll = setInterval(() => { check(); }, POLL_MS);
+    const cfg = window.IB_CONFIG || {}; if (!c() || !myUid() || cfg.realtime === false) return;
+    on = true; wire(); connect();
+    if (!watch && typeof setInterval === 'function') watch = setInterval(look, WATCH_MS);
   }
-  function onLive() { if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + 1500 - Date.now()); timer = setTimeout(() => { timer = null; if (st === 'ready') { lastLive = Date.now(); load(); } }, wait); }
-  let ttimer = null; function onTasks() { if (ttimer) clearTimeout(ttimer); ttimer = setTimeout(() => { ttimer = null; if (st === 'ready') loadTasks(); }, 400); }
-  // the safety net (and the day turning over): reload when the page is visible
-  async function check() {
-    if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
-    if (!live) subscribe(); await load(); return true;
-  }
+  // the watch's look, by hand
+  async function check() { return look(); }
   function unsubscribe() {
-    const lv = live; live = null; if (timer) { clearTimeout(timer); timer = null; } if (ttimer) { clearTimeout(ttimer); ttimer = null; } if (poll) { clearInterval(poll); poll = null; }
-    if (lv && c()) { try { Promise.resolve(c().removeChannel(lv)).catch(() => {}); } catch (e) { /* already closed */ } }
+    on = false; if (timer) { clearTimeout(timer); timer = null; } if (watch) { clearInterval(watch); watch = null; }
+    drop(); wasDown = false; fails = 0; nextTry = 0; owed = false; owedTasks = false; errs = 0;
   }
 
   // ---------- «سجل الحركات» (the owner 12 Nov — «نضيف تاب سجل الحركات» in the HR page) ----------
@@ -1083,5 +1141,5 @@
     holidayAdd, holidayUpdate, holidayConfirm, holidayDelete, leaveTypeAdd, bonusRuleAdd, bonusRuleToggle, otPeriodAdd, otPeriodDelete, saveSettings, roleManagerSet, memberManagerSet, roleManager,
     memberCreate, memberPassword, memberInvite, memberDelete, memberUpdate, payUpdate, canEditMember, memberInfoSet, memberEmailSet, upload, addDocument, voidDocument, fileUrl, checkFile, ACCOUNTS, DOC_KINDS, DEFAULTS, MIME, MAX_BYTES,
     tasksOf, reviewsFor, canTask, canDeleteTask, taskAdd, taskSet, taskDelete, taskReview, loadTasks, people: () => data.people.slice(), TASK_STATUSES, loadLog, logNow, logLabel,
-    _test: { parts, minOf, atLabel, meetingLabel, shape, shapeTasks, raw, safeName, fail, uidOf } };
+    _test: { parts, minOf, atLabel, meetingLabel, shape, shapeTasks, raw, safeName, fail, uidOf, look, line: () => ({ up, owed, owedTasks, errs, joined: !!live }), WATCH_MS, FRESH_MS, DOWN_MS } };
 })();

@@ -438,6 +438,10 @@ test('confirmation, deposit and note are written through; a network failure puts
   await openOrders(page);
   const today = await page.evaluate(() => window.IBOrders.today());
   await page.locator('#orders select[data-cf="181668"]').selectOption('مؤكد بعربون');
+  // Safwat 19 Dec (perms-review decision 6): no deposit yet → the deposit popup first, the confirm after «حفظ»
+  const cm = page.locator('.modal').filter({ hasText: 'تأكيد بعربون — IB-181668' });
+  await cm.locator('#amount').fill('300'); await cm.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect.poll(() => (mock.depositCalls || []).length).toBe(1);
   // the order (stamped with today's real date: its confirmation date was empty) and its unconfirmed line (auto-confirmed)
   await expect.poll(() => mock.patches.length).toBe(2);
   expect(mock.patches).toContainEqual({ table: 'orders', id: 181668, confirm: 'مؤكد بعربون', confirm_at: today });
@@ -451,8 +455,8 @@ test('confirmation, deposit and note are written through; a network failure puts
   await dep.click();
   const dm = page.locator('.modal').filter({ hasText: 'عربون IB-181668' });
   await dm.locator('#amount').fill('500'); await dm.getByRole('button', { name: 'حفظ', exact: true }).click();
-  await expect.poll(() => (mock.depositCalls || []).length).toBe(1);
-  expect([mock.depositCalls[0].p_order, mock.depositCalls[0].p_amount]).toEqual([181668, 500]);
+  await expect.poll(() => (mock.depositCalls || []).length).toBe(2);
+  expect([mock.depositCalls[1].p_order, mock.depositCalls[1].p_amount]).toEqual([181668, 500]);
   await expect(dep).toHaveValue(/500/);
   expect(mock.patches).toHaveLength(2);
   const note = page.locator('#orders textarea[data-ne="181668"]');
@@ -919,6 +923,8 @@ test('the orders page says «المبتكر», never «المورد» (plan deci
 
 // المرحلة 5.5 (prototype v2, owner 31 Oct / 1 Nov): bulk selection, the status carousel, the active-filter chips, ib:orders-ready
 test('bulk select: the bar changes the status of the selected orders one by one (saved and pushed), the confirmation too, copies the numbers; every status is offered (decision 53)', async ({ page }) => {
+  // orders that already have a deposit — «مؤكد بعربون» goes through at once (perms-review decision 6)
+  mock.orders.forEach((o) => { if (o.id === 180686 || o.id === 180656) o.deposit = 100; });
   await page.addInitScript(() => { document.addEventListener('ib:orders-ready', () => { window.__ordersReady = (window.__ordersReady || 0) + 1; }); });
   await openOrders(page);
   expect(await page.evaluate(() => window.__ordersReady)).toBe(1); // dispatched once the orders are first drawn

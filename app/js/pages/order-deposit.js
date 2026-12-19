@@ -19,15 +19,19 @@
   const canMoney = () => perm('accounts.add') === 'F';
 
   // o: { id, tot, dep, name } — the orders page's order
-  function open(o, done) {
+  // opt.confirm: the popup opened by «مؤكد بعربون» — the amount must be more than 0, and closing without «حفظ» calls opt.cancel
+  function open(o, done, opt) {
+    opt = opt || {};
     if (!o || !o.id) return;
     if (!canEdit()) { toast('العربون محتاج صلاحية «تعليق خدمة العملاء والعنوان والعربون» في الأوردرات', 'error'); return; }
     const money = canMoney(); const total = Number(o.tot) || 0;
-    K().form({ title: 'عربون IB-' + o.id,
+    let saved = false;
+    K().form({ title: (opt.confirm ? 'تأكيد بعربون — ' : 'عربون ') + 'IB-' + o.id,
+      onClose: () => { if (!saved && typeof opt.cancel === 'function') opt.cancel(); },
       values: { amount: o.dep ? String(o.dep) : '', account: money ? 'حساب البنك' : '', date: cairoDay(), note: '' },
-      note: U().InlineNote({ kind: money ? '' : 'warning', children: money
+      note: U().InlineNote({ kind: money ? '' : 'warning', children: (opt.confirm ? 'الأوردر بيتأكد «مؤكد بعربون» بعد ما العربون يتسجّل. ' : '') + (money
         ? 'المبلغ بيتسجّل عربون للأوردر، وإيداع «عربون عميل» في الحساب اللي تختاره (إجمالي الأوردر ' + total.toLocaleString('en') + ' ج.م). تعديله تاني بيعدّل نفس الإيداع.'
-        : 'المبلغ بيتسجّل عربون للأوردر بس — الإيداع في الحساب محتاج صلاحية «إضافة مصروف / حركة» في الحسابات.' }),
+        : 'المبلغ بيتسجّل عربون للأوردر بس — الإيداع في الحساب محتاج صلاحية «إضافة مصروف / حركة» في الحسابات.') }),
       fields: (f, e, set) => [
         K().field.text('amount', 'المبلغ (ج.م)', f, e, set, { required: true, placeholder: '0', attrs: { inputmode: 'decimal', dir: 'ltr', 'data-od-amount': '' } }),
         money ? K().field.select('account', 'الحساب اللي اتحوّل عليه', ACCOUNTS, f, e, set, { required: true, attrs: { 'data-od-account': '' } }) : null,
@@ -35,7 +39,8 @@
         money ? K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { placeholder: 'مثلًا إنستاباي من رقم …', help: '300 حرف بالكتير' }) : null,
       ],
       validate: (f) => { const e = {}; const a = num(f.amount);
-        if (!Number.isFinite(a) || a < 0 || a > total) e.amount = FIELD.amount;
+        if (opt.confirm && !(a > 0)) e.amount = 'اكتب مبلغ العربون — «مؤكد بعربون» محتاج عربون';
+        else if (!Number.isFinite(a) || a < 0 || a > total) e.amount = FIELD.amount;
         if (money && a > 0 && !ACCOUNTS.includes(f.account)) e.account = FIELD.account;
         if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
       submitLabel: 'حفظ', cancelLabel: 'إلغاء',
@@ -46,11 +51,34 @@
           m._busy = false;
           if (!r || !r.ok) { toast(r && r.reason === 'invalid' ? FIELD[r.field] || FIELD.amount : FAIL[r && r.reason] || FAIL.network, 'error'); return; }
           toast(a > 0 ? 'العربون اتسجّل' + (r.moveId ? ' — إيداع «عربون عميل» في ' + f.account : '') : 'العربون اتشال', 'success');
-          m.close(); if (typeof done === 'function') done(a);
+          saved = true; m.close(); if (typeof done === 'function') done(a);
         });
         return false;
       } });
   }
 
-  window.IBOrderDeposit = { open, canEdit, canMoney };
+  // «مؤكد بعربون» from anywhere (Safwat 19 Dec — docs/superpowers/plans/2026-12-14-perms-review.md decision 6). gate: an order with no
+  // deposit opens the popup above and goes on (ok(amount)) only after «حفظ»; one that has a deposit goes on at once. no() = the confirm
+  // stays as it was.
+  function gate(o, ok, no) {
+    if (!o || !o.id) { if (no) no(); return; }
+    const dep = Number(o.dep) || 0;
+    if (dep > 0) { ok(dep); return; }
+    if (!canEdit()) { toast('«مؤكد بعربون» محتاج العربون — والعربون محتاج صلاحية «تعليق خدمة العملاء والعنوان والعربون» في الأوردرات', 'error'); if (no) no(); return; }
+    open(o, (a) => ok(a), { confirm: true, cancel: no });
+  }
+  // toBank: the order just turned «مؤكد بعربون» with a deposit that has no «عربون عميل» move (an old one — the site, Airtable) = the
+  // deposit goes into «حساب البنك» once, for a member who may (accounts.add = F); a deposit that has its move keeps its account.
+  function toBank(o) {
+    const dep = Number(o && o.dep) || 0;
+    if (!(dep > 0) || !canMoney() || !O() || !O().depositMove) return;
+    O().depositMove(o.id).then((r) => {
+      if (!r || !r.ok || r.id != null) return;
+      O().setDeposit(o.id, dep, 'حساب البنك', cairoDay(), null).then((w) => {
+        if (w && w.ok && w.moveId) toast('عربون IB-' + o.id + ' اتسجّل إيداع «عربون عميل» في حساب البنك', 'success');
+      });
+    });
+  }
+
+  window.IBOrderDeposit = { open, gate, toBank, canEdit, canMoney };
 })();

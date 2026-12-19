@@ -413,7 +413,8 @@ function draw(keepFilters){PEND={};FULL=false;
 }
 function shipReady(o,s,v){var OPS=window.IbtekrOps;if(!OPS||!OPS.isShipReady||!OPS.isShipReady(v)||s.ss===v)return;var K=window.IBKit;s.readyAt=(window.IBOrders?window.IBOrders.today():K?K.TODAY:o.date)+' '+(K&&K.clockNow?K.clockNow():'12:00');s.waybill=null;
  if(window.IbtekrApp&&window.IbtekrApp.logEvent)window.IbtekrApp.logEvent({action:'delivery.waybill.request',newValue:'IB-'+o.id+' · #'+s.sid+' · '+v});toast('اتبعت للمسؤول عن التوصيل: بوليصة بوسطة '+v.replace('جاهز للشحن ',''));try{document.dispatchEvent(new Event('ib:notify'))}catch(e){}}
-function setCf(o,v,changes){var old=o.cf;if(old===v)return [];o.cf=v;var OPS=window.IbtekrOps;if(!OPS||!OPS.subsOnConfirm)return [];
+/* Safwat 19 Dec — 2026-12-14-perms-review.md decision 6: «مؤكد بعربون» needs the deposit popup (cfGate) and an old deposit with no move goes to the bank (IBOrderDeposit.toBank) */var DEP_CF='مؤكد بعربون';function cfGate(o,v,go,undo){var D=window.IBOrderDeposit;if(v!==DEP_CF||o.cf===v||!D||!D.gate){go();return}D.gate({id:o.id,tot:o.tot,dep:o.dep},function(a){var f=OM[o.id]||o;f.dep=a;go(f)},function(){if(undo)undo()})}
+function setCf(o,v,changes){var old=o.cf;if(old===v)return [];o.cf=v;if(v===DEP_CF&&window.IBOrderDeposit&&window.IBOrderDeposit.toBank)window.IBOrderDeposit.toBank(o);var OPS=window.IbtekrOps;if(!OPS||!OPS.subsOnConfirm)return [];
  if(!OPS.isConfirmed(old)&&OPS.isConfirmed(v)){o.confAt=(window.IBOrders?window.IBOrders.today():window.IBKit&&window.IBKit.TODAY)||o.date;if(!o.cdate)o.cdate=o.confAt}
  var ch=OPS.subsOnConfirm(o.subs,old,v);ch.forEach(function(c){o.subs.forEach(function(s){if(String(s.sid)===c.sid&&(s.ss||'')===c.from){var b=snapS(s);s.ss=c.to;subW(s,b)}})});
  if(ch.length){var msg=(OPS.isConfirmed(v)?'اتأكد ':'رجع غير مؤكد ')+ch.length+' أوردر فرعي تلقائي';if(changes)changes.push('الأوردرات الفرعية: '+ch.map(function(c){return '#'+c.sid+' «'+(c.from||'—')+'» ← «'+c.to+'»'}).join(' · '));
@@ -1117,7 +1118,7 @@ R.addEventListener('click',function(e){setTimeout(flush,0);
  var t=e.target;var b;
  if(b=t.closest('[data-otab]')){setTab(b.dataset.otab);return}
  /* Safwat 14 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 4): «قيمة العربون» opens the «عربون عميل» popup — the order's deposit and its deposit in an account (0254) */
- if(b=t.closest('[data-depop]')){var od=OM[b.dataset.depop];if(od&&window.IBOrderDeposit)window.IBOrderDeposit.open({id:od.id,tot:od.tot,dep:od.dep},function(v){od.dep=v;draw(1)});return}
+ if(b=t.closest('[data-depop]')){var od=OM[b.dataset.depop];if(od&&window.IBOrderDeposit)window.IBOrderDeposit.open({id:od.id,tot:od.tot,dep:od.dep},function(v){od.dep=v;if(b.isConnected)b.value=v?fmt(v)+' ج.م':'0 ج.م';draw(1)});return}
  if(t.closest('[data-oarch-retry]')){archLoad(true);return}
  if(t.closest('[data-obulk-arch]')){bulkArchive(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
  if(t.closest('[data-obulk-unarch]')){bulkUnarchive(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
@@ -1154,12 +1155,13 @@ R.addEventListener('click',function(e){setTimeout(flush,0);
 R.addEventListener('change',function(e){var t=e.target;if(t&&t.tagName==='SELECT'&&(t.dataset.f==='cf'||t.dataset.cf!==undefined))t.classList.toggle('unconf',t.value==='غير مؤكد')});
 R.addEventListener('input',function(e){var t=e.target;if(t.dataset&&(t.dataset.ce!==undefined||t.dataset.ne!==undefined)){var b=t.parentNode.querySelector('[data-cs],[data-ns]');if(b)b.hidden=(t.value.trim()===(t.dataset.orig||'').trim())}});
 R.addEventListener('change',function(e){var t=e.target,d=t.dataset;
+ if(d.f==='cf'&&t.value===DEP_CF){var dw=t.closest('#cdlg'),dp=dw&&dw.querySelector('[data-depop]'),fo=dp&&OM[dp.dataset.depop];if(fo&&fo.cf!==DEP_CF&&!(fo.dep>0)){cfGate(fo,DEP_CF,function(x){fo=x||fo;if(dp.isConnected)dp.value=fmt(fo.dep)+' ج.م'},function(){t.value=fo.cf;t.classList.toggle('unconf',t.value==='غير مؤكد')})}return}
  if(d.obulkSt!==undefined||d.obulkCf!==undefined){var v=t.value;if(!v)return;var ids=Object.keys(SEL).filter(function(k){return SEL[k]});var n=0;
   if(d.obulkSt!==undefined){t.value='';bulkStatus(ids,v);return}
-  ids.forEach(function(id){var o=OM[id];if(!o)return;var b=snapO(o);if(o.cf===v)return;setCf(o,v);n++;ordW(o,b)});
-  SEL={};draw(1);toast('اتغيرت حالة التأكيد لـ '+n+' أوردر');return}
+  var cl=ids.map(function(id){return OM[id]}).filter(function(o){return o&&o.cf!==v}),ci=0;t.value='';
+  (function next(){if(ci>=cl.length){SEL={};draw(1);toast('اتغيرت حالة التأكيد لـ '+n+' أوردر');return}var o=cl[ci++];cfGate(o,v,function(x){o=x||o;var b=snapO(o);setCf(o,v);n++;ordW(o,b);next()},next)})();return}
  if(d.st){orderStatus(OM[d.st],t.value)}
- else if(d.cf){var co=OM[d.cf],cb=snapO(co);setCf(co,t.value);draw(1);ordW(co,cb)}
+ else if(d.cf){var co=OM[d.cf],cv=t.value;cfGate(co,cv,function(x){co=x||co;var cb=snapO(co);setCf(co,cv);draw(1);ordW(co,cb)},function(){draw(1)})}
  else if(d.cd){var xo=OM[d.cd],xb=snapO(xo);xo.cdate=t.value;draw(1);ordW(xo,xb)}
  else if(d.ss!==undefined){subStatus(allSub(d.ss),t.value)}
  else if(d.ex!==undefined){var es=allSub(d.ex),eb=snapS(es);es.exp=t.value;draw(1);subW(es,eb)}
@@ -1290,7 +1292,7 @@ document.addEventListener('ib:orders',function(){var B=window.IBOrders;if(!B)ret
 var AI_ST=ST.filter(function(x){return['ملغي','استرجاع','فشل'].indexOf(x)<0});
 function aiUpdate(q){var o=OM[String(q&&q.id||'')];if(!o)return 'missing';if(o.arch)return 'archived';var st=AI_ST.indexOf(q.status)>=0&&q.status!==SV(o)?q.status:'',cf=CF.indexOf(q.confirm)>=0&&q.confirm!==o.cf?q.confirm:'';
  if(!st&&!cf)return 'nothing';var K=window.IBKit;if(!K||!K.confirm)return 'missing';
- K.confirm({title:'تحديث الأوردر IB-'+o.id,text:o.name+(st?' · الحالة: '+SV(o)+' ← '+st:'')+(cf?' · التأكيد: '+o.cf+' ← '+cf:''),okLabel:'أكّد وسجّل',onOk:function(){if(cf){var b=snapO(o);setCf(o,cf);draw(1);ordW(o,b)}if(st)orderStatus(o,st)}});return true}
+ K.confirm({title:'تحديث الأوردر IB-'+o.id,text:o.name+(st?' · الحالة: '+SV(o)+' ← '+st:'')+(cf?' · التأكيد: '+o.cf+' ← '+cf:''),okLabel:'أكّد وسجّل',onOk:function(){if(!cf){if(st)orderStatus(o,st);return}cfGate(o,cf,function(x){o=x||o;var b=snapO(o);setCf(o,cf);draw(1);ordW(o,b);if(st)orderStatus(o,st)},function(){draw(1)})}});return true}
 /* Safwat 13 Dec («حط باقي حالات الأوردر الرئيسي في بوباب تفاصيل الأوردر عشان المستخدم يقدر يحوله لملغي أو مرتجع أو فشل»): any main status from the alert's order popup — «مكتمل» / «ملغي» / «استرجاع» ask their own popup (the rating / the reason), the rest a confirm; done(saved) once it closes */
 function setStatus(id,v,done){var o=OM[String(id||'')];if(!o)return 'missing';if(o.arch)return 'archived';if(ST.indexOf(v)<0||v===SV(o))return 'nothing';var bv=BASE(v);
  if((bv==='مكتمل'||bv==='ملغي'||bv==='استرجاع')&&o.st!==bv){orderStatus(o,v,function(){if(done)done(SV(o)===v)});return true}

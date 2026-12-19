@@ -37,7 +37,7 @@ test('a finished shipment stays to the end of its week, then goes (decision 2)',
 test('the cards a shipment counts in, «واقفة» after 3 days in one stage', () => {
   const { T } = load(); const now = at('2026-12-07T10:00:00Z');
   const r = (stage, stage_at = '2026-12-06T10:00:00Z') => ({ stage, stage_at });
-  assert.deepEqual([...T.cardsOf(r('label'), now)], ['all', 'waiting']);
+  assert.deepEqual([...T.cardsOf(r('label'), now)], ['all', 'nopickup']); // decision 36: nobody asked Bosta for a courier yet
   assert.deepEqual([...T.cardsOf(r('transit'), now)], ['all', 'road']);
   assert.deepEqual([...T.cardsOf(r('out'), now)], ['all', 'out']);
   assert.deepEqual([...T.cardsOf(r('failed'), now)], ['all', 'problem']);
@@ -48,8 +48,10 @@ test('the cards a shipment counts in, «واقفة» after 3 days in one stage',
   assert.deepEqual([...T.cardsOf(r('waiting', '2026-12-04T11:00:00Z'), now)], ['all', 'waiting']); // 2 days 23 h
   assert.deepEqual([...T.cardsOf({ stage: null, stage_at: '2026-12-06T10:00:00Z' }, now)], ['all']); // a word we do not know yet
   const n = T.counts([r('label'), r('failed'), r('waiting', '2026-12-01T00:00:00Z')], now);
-  assert.equal(n.all, 3); assert.equal(n.waiting, 2); assert.equal(n.problem, 2); assert.equal(n.road, 0);
-  assert.deepEqual([...T.CARDS.map((c) => c.id)], ['all', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'lost', 'damaged']);
+  assert.equal(n.all, 3); assert.equal(n.waiting, 1); assert.equal(n.nopickup, 1); assert.equal(n.problem, 2); assert.equal(n.road, 0);
+  assert.deepEqual([...T.CARDS.map((c) => c.id)], ['all', 'nopickup', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'review', 'lost', 'damaged']);
+  // decision 36: 8 number cards show — «كل الشحنات», «ضاعت / اتلغت» and «تالفة» start hidden
+  assert.deepEqual([...T.CARDS.filter((c) => !c.off).map((c) => c.id)], ['nopickup', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'review']);
 });
 
 test('loads the open + this week\'s rows, names from the page or orders_v (name and status only), follows the orders signal', async () => {
@@ -156,19 +158,44 @@ test('decision 24: a shipment whose order is مكتمل / ملغي / استرج�
   assert.ok(T.of('1')); // the order's own popup still finds its shipment
 });
 
-test('decision 26: a cancelled order stays while its shipment is still open (the return on its way), then leaves; the others leave at once', async () => {
+test('decision 36 (was 26): a cancelled order stays only when its shipment went out with the courier («مرتجع»), else it leaves at once', async () => {
   const rows = [
-    { order_id: 1, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // cancelled, coming back: stays
+    { order_id: 1, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // cancelled, coming back: stays («مرتجع»)
     { order_id: 2, company: 'bosta', stage: 'returned', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // cancelled, back (this week): leaves
-    { order_id: 3, company: 'bosta', stage: 'out', started_at: '2026-12-06T10:00:00Z' }, // cancelled before delivery, not back yet: stays
-    { order_id: 4, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // استرجاع: leaves at once
+    { order_id: 3, company: 'bosta', stage: 'out', started_at: '2026-12-06T10:00:00Z' }, // cancelled, with the courier: stays
+    { order_id: 4, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // استرجاع, shipment open: stays — «محتاج مراجعة»
+    { order_id: 5, company: 'bosta', stage: 'waiting', started_at: '2026-12-06T10:00:00Z' }, // cancelled, the courier never took it: leaves
+    { order_id: 6, company: 'bosta', stage: 'label', started_at: '2026-12-06T10:00:00Z' }, // cancelled, no pickup yet: leaves
+    { order_id: 7, company: 'bosta', stage: 'delivered', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // مكتمل, delivered: leaves
   ];
-  const orders = { 1: { name: 'أ', st: 'ملغي' }, 2: { name: 'ب', st: 'ملغي' }, 3: { name: 'ج', st: 'ملغي' }, 4: { name: 'د', st: 'استرجاع' } };
+  const orders = { 1: { name: 'أ', st: 'ملغي' }, 2: { name: 'ب', st: 'ملغي' }, 3: { name: 'ج', st: 'ملغي' }, 4: { name: 'د', st: 'استرجاع' }, 5: { name: 'ه', st: 'ملغي' }, 6: { name: 'و', st: 'ملغي' }, 7: { name: 'ز', st: 'مكتمل' } };
   const { T } = load({ rows, orders, week: 6 });
   await T.load();
-  assert.deepEqual(T.list().map((r) => r.order_id), ['1', '3']);
+  assert.deepEqual(T.list().map((r) => r.order_id), ['1', '3', '4']);
   assert.equal(T.waitsBack(T.of('1')), true);
   assert.equal(T.waitsBack(T.of('2')), false);
+  assert.equal(T.waitsBack(T.of('5')), false);
+  assert.equal(T.reviewOf(T.of('4')).code, 'final_open');
+});
+
+test('decision 36: «محتاج مراجعة» when the order\'s status and its shipment disagree — and its card and rank', async () => {
+  const rows = [
+    { order_id: 11, company: 'bosta', stage: 'waiting', started_at: '2026-12-06T10:00:00Z' }, // مكتمل, shipment waiting
+    { order_id: 12, company: 'bosta', stage: 'returned', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // قيد الشحن, came back
+    { order_id: 13, company: 'bosta', stage: 'waiting', started_at: '2026-12-06T10:00:00Z' }, // قيد الشحن, courier not there yet
+    { order_id: 14, company: 'bosta', stage: 'label', started_at: '2026-12-06T10:00:00Z' }, // معلّق, shipment open
+    { order_id: 15, company: 'bosta', stage: 'transit', started_at: '2026-12-06T10:00:00Z' }, // قيد الشحن, on the road: fine
+    { order_id: 16, company: 'bosta', stage: 'delivered', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // قيد الشحن, delivered: «حوّله لمكتمل», no review
+  ];
+  const orders = { 11: { st: 'مكتمل' }, 12: { st: 'قيد الشحن' }, 13: { st: 'قيد الشحن' }, 14: { st: 'معلّق' }, 15: { st: 'قيد الشحن' }, 16: { st: 'قيد الشحن' } };
+  const { T } = load({ rows, orders, week: 6 });
+  await T.load(); const now = Date.now();
+  const code = (id) => (T.reviewOf(T.of(String(id))) || {}).code || null;
+  assert.deepEqual([11, 12, 13, 14, 15, 16].map(code), ['final_open', 'ship_ended', 'ship_early', 'held_open', null, null]);
+  assert.ok(T.cardsOf(T.of('11'), now).includes('review'));
+  assert.ok(!T.cardsOf(T.of('15'), now).includes('review'));
+  assert.equal(T.rank(T.of('14'), now), 0);
+  assert.equal(T.counts(T.list(), now).review, 4);
 });
 
 test('decision 27: «تالفة» a stage of its own — its own card, finished like lost, and ⋮ «غيّر حالة الأوردر» (any status)', () => {

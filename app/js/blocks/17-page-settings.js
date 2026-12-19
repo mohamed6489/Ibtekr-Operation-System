@@ -2159,7 +2159,7 @@
     const nm = (SECTIONS.find((q) => q[0] === st.sec) || [, 'عام'])[1]; if (st.draft) Object.assign(C.general, st.draft); st.dirty = false; st.draft = null; st.pending.delete(st.sec); st.snap = snapTake(); st.snapSec = st.sec; K.logEvent('settings.save', nm); if (ROW_OF[st.sec]) persist(st.sec); if (st.sec === 'inventory') persistInventory(); if (st.sec === 'hr') persistHr(); K.toast('اتحفظت التغييرات', 'success'); }
 
   // ---------- the platform links (decisions 9 / 10 / 13): settings-admin + the other pages' links ----------
-  const CARD_DESC = { woo: 'الأوردرات والمنتجات والعملاء من الموقع — مفاتيح REST API وباسورد التطبيق للصور', airtable: 'قاعدة البيانات المؤقتة القديمة', wa: 'رقم واتساب العملاء على Meta — الربط والفصل من هنا', messenger: 'رسايل الصفحة وتعليقات البوستات من خدمة العملاء', instagram: 'رسايل الـ Direct وتعليقات البوستات', tiktok: 'مفيش API رسايل عام — غير متصل', ytchannel: 'فيديوهات وتعليقات قناة يوتيوب — الربط أول ما الأكونت يتعمل', snapchat: 'رسايل وستوري سناب شات — الربط أول ما الأكونت يتعمل', x: 'بوستات ورسايل X — الربط أول ما الأكونت يتعمل', threads: 'بوستات وردود ثريدز — الربط أول ما الأكونت يتعمل', linkedin: 'صفحة الشركة على لينكدإن — الربط أول ما الأكونت يتعمل', pinterest: 'البينز والبوردز — الربط أول ما الأكونت يتعمل', telegram: 'قناة أو بوت تليجرام — الربط أول ما الأكونت يتعمل', sheets: 'قراءة شيتات Google', paymob: 'تأكيد المدفوعات الإلكترونية', bosta: 'حالة الشحنات ورصيد التحصيل', n8n: 'الأتمتة الخارجية (webhook)', metaads: 'الصرف والحملات لصفحة «التسويق»', googleads: 'حملات جوجل لصفحة «التسويق»', tiktokads: 'حملات تيك توك لصفحة «التسويق»', magnific: 'صور المنتجات والكامبينات — مفتاح الـ API وحساب الموقع (الجسر) من هنا', github: 'النسخة الاحتياطية اليومية — السيستم بيشغّلها كل ليلة بالمفتاح ده', claude: 'المحتوى والمساعدين — Claude', openai: 'نصوص وصور gpt-image', gemini: 'نصوص وصور Nano Banana وفيديو Veo', elevenlabs: 'التعليق الصوتي المباشر', higgsfield: 'مقاطع فيديو الكامبين بكل موديلات Higgsfield (MiniMax · Seedance · Kling · Wan · Grok · LTX · PixVerse · Cinema Studio · Genjutsu) بمفتاح الـ API — بالدولار من رصيد الـ API على سقف Higgsfield الشهري لوحده', resend: 'إيميلات التنبيهات من alerts@ibtekr.club', figma: 'ملف الديزاين سيستم', shopify: 'متجر Shopify — الربط والاختبار دلوقتي، والمزامنة بعد ما تحدد عايز منها إيه',
+  const CARD_DESC = { woo: 'الأوردرات والمنتجات والعملاء من الموقع — مفاتيح REST API وباسورد التطبيق للصور', airtable: 'قاعدة البيانات المؤقتة القديمة', wa: 'رقم واتساب العملاء — على Meta (رسمي) أو بالـ QR، والربط والفصل من هنا', messenger: 'رسايل الصفحة وتعليقات البوستات من خدمة العملاء', instagram: 'رسايل الـ Direct وتعليقات البوستات', tiktok: 'مفيش API رسايل عام — غير متصل', ytchannel: 'فيديوهات وتعليقات قناة يوتيوب — الربط أول ما الأكونت يتعمل', snapchat: 'رسايل وستوري سناب شات — الربط أول ما الأكونت يتعمل', x: 'بوستات ورسايل X — الربط أول ما الأكونت يتعمل', threads: 'بوستات وردود ثريدز — الربط أول ما الأكونت يتعمل', linkedin: 'صفحة الشركة على لينكدإن — الربط أول ما الأكونت يتعمل', pinterest: 'البينز والبوردز — الربط أول ما الأكونت يتعمل', telegram: 'قناة أو بوت تليجرام — الربط أول ما الأكونت يتعمل', sheets: 'قراءة شيتات Google', paymob: 'تأكيد المدفوعات الإلكترونية', bosta: 'حالة الشحنات ورصيد التحصيل', n8n: 'الأتمتة الخارجية (webhook)', metaads: 'الصرف والحملات لصفحة «التسويق»', googleads: 'حملات جوجل لصفحة «التسويق»', tiktokads: 'حملات تيك توك لصفحة «التسويق»', magnific: 'صور المنتجات والكامبينات — مفتاح الـ API وحساب الموقع (الجسر) من هنا', github: 'النسخة الاحتياطية اليومية — السيستم بيشغّلها كل ليلة بالمفتاح ده', claude: 'المحتوى والمساعدين — Claude', openai: 'نصوص وصور gpt-image', gemini: 'نصوص وصور Nano Banana وفيديو Veo', elevenlabs: 'التعليق الصوتي المباشر', higgsfield: 'مقاطع فيديو الكامبين بكل موديلات Higgsfield (MiniMax · Seedance · Kling · Wan · Grok · LTX · PixVerse · Cinema Studio · Genjutsu) بمفتاح الـ API — بالدولار من رصيد الـ API على سقف Higgsfield الشهري لوحده', resend: 'إيميلات التنبيهات من alerts@ibtekr.club', figma: 'ملف الديزاين سيستم', shopify: 'متجر Shopify — الربط والاختبار دلوقتي، والمزامنة بعد ما تحدد عايز منها إيه',
     // the trends from free sources (Safwat 28 Nov — 2026-11-28-trends-free.md decision 3)
     youtube: 'تريندات الفيديو للديزاينر والميديا باير — مفتاح مجاني من Google Cloud (YouTube Data API v3)', serpapi: 'تريندات بحث جوجل في مصر للديزاينر والميديا باير، وإعلانات المنافسين من مكتبة ميتا، وأسعار المنافسين بجوجل لينس — الباقة المجانية 250 بحث في الشهر',
     // video tools phase B (2026-11-30-video-tools.md): fal.ai — the campaigns' video clips on its models
@@ -2193,7 +2193,10 @@
   // owner batch 2 decision 11 (0099): pause an integration for a while — the settings row «integrations» { paused: { key: ISO until } };
   // the server treats it as not linked until then (app_secret_env / the channel secret getters)
   const PAUSE_KEY = { woo: 'woo', anthropic: 'anthropic', claude: 'anthropic', openai: 'openai', gemini: 'gemini', elevenlabs: 'elevenlabs', higgsfield: 'higgsfield', magnific: 'magnific', resend: 'resend', messenger: 'meta', instagram: 'meta', wa: 'wa1', metaads: 'ads_meta', googleads: 'ads_google', tiktokads: 'ads_tiktok', youtube: 'youtube', serpapi: 'serpapi', fal: 'fal', runway: 'runway', kling: 'kling' };
-  const pauseKeyOf = (p) => (p.waCh ? (p.waKind === 'meta' ? p.waCh : null) : PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null)); // 0214: a number on Meta pauses by its channel
+  // 0214: a number on Meta pauses by its channel — and WhatsApp 1 by QR has no pause either (the pause holds Meta's key back; 2026-12-19-wa1-qr.md)
+  const pauseKeyOf = (p) => (p.waCh ? (p.waKind === 'meta' ? p.waCh : null) : p.id === 'wa' && p.wa1Kind === 'qr' ? null : PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null));
+  // WhatsApp 1's card as the number it is (Safwat 19 Dec «عايز اخلي العملاء يبقي بال QR» — 2026-12-19-wa1-qr.md): what waLink / waUnlink take
+  const wa1Of = (p) => ({ waCh: 'wa1', waKind: p && p.wa1Kind === 'qr' ? 'qr' : 'meta', name: waName('wa1') === 'wa1' ? (p && p.name) || 'واتساب 1' : waName('wa1') });
   const pausedMap = () => { const r = SETT() && SETT().section ? SETT().section('integrations') : null; return r && r.paused && typeof r.paused === 'object' ? r.paused : {}; };
   const pausedUntil = (key) => { const v = key ? pausedMap()[key] : null; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) && t > Date.now() ? v : null; };
   const untilLabel = (iso) => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); };
@@ -2217,7 +2220,7 @@
   const csA = () => window.IBCS || null; const imgA = () => window.IBImages || null; const adsUI = () => window.IBAdsLinkUI || null;
   function linkMeta(p) { const A = csA(); if (!A || !A.connectStart) return; A.connectStart(p.id === 'wa' ? 'wa1' : p.id).then((r) => { if (!r.ok) { K.toast(r.reason === 'not_configured' ? 'تطبيق Meta لسه مش متظبط على السيرفر (الأسرار ناقصة)' : r.reason === 'forbidden' ? 'الأدمن بس يقدر يربط' : 'حصلت مشكلة — جرّب تاني', 'error'); return; } location.assign(r.url); }); }
   function unlinkMeta(p) {
-    const wa = p.id === 'wa'; K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: wa ? 'الرسايل الجديدة مش هتوصل السيستم لحد ما تربط تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل.' : 'بيفصل ماسنجر وإنستجرام مع بعض (نفس الصفحة): الرسايل الجديدة مش هتوصل الصندوق لحد ما تربط تاني. المحادثات القديمة بتفضل.', okLabel: 'إلغاء الربط', okType: 'danger',
+    const wa = p.id === 'wa'; K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: wa ? 'الرسايل الجديدة مش هتوصل السيستم لحد ما تربط تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل. والربط الجاي بيسألك تاني: Meta ولا QR.' : 'بيفصل ماسنجر وإنستجرام مع بعض (نفس الصفحة): الرسايل الجديدة مش هتوصل الصندوق لحد ما تربط تاني. المحادثات القديمة بتفضل.', okLabel: 'إلغاء الربط', okType: 'danger',
       onOk: async () => { const r = await csA().disconnect(wa ? 'wa1' : undefined); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); loadLinks(true); } });
   }
   async function linkBridge() { const I = imgA(); if (!I || !I.bridgeLink) return; const r = await I.bridgeLink(); if (!r.ok) { K.toast(r.reason === 'not_configured' ? 'تطبيق السيستم مش متسجّل عند Magnific' : 'حصلت مشكلة — جرّب تاني', 'error'); return; } location.assign(r.url); }
@@ -2276,12 +2279,16 @@
   // itself) or by QR (the number turns to the bridge first — cs_wa_number_kind — and the bridge shows its QR in a minute)
   function waLink(p) {
     const ch = p.waCh;
+    // 2026-12-19-wa1-qr.md decision 3: a number that has conversations says so — by 0227 another phone linked in its place deletes them
+    // (the count is the inbox's: the open ones and the last 90 days — every thread of the number goes, the older ones too)
+    const had = () => { const A = csA(); return A && A.data && Array.isArray(A.data.convs) ? A.data.convs.filter((v) => v && v.channel === ch).length : 0; };
+    const same = () => { const n = had(); return n ? h('div', { 'data-wa-same': ch }, U.InlineNote({ kind: 'warning', children: 'على الرقم ده ' + n + ' محادثة في صندوق الرسايل — اربط نفس الرقم (بالـ QR: امسحه من موبايل الرقم نفسه). لو اتربط رقم تاني مكانه، محادثات الرقم كلها بتتمسح نهائي.' })) : null; };
     K.form({ title: 'ربط ' + p.name, values: { how: p.waKind === 'qr' ? 'qr' : 'meta' },
       note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
-      fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v, true), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
+      fields: (f, e, set) => [same(), K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v, true), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
       submitLabel: 'كمّل',
       submit: async (f) => {
-        if (f.how !== 'qr') { location.assign('wa-connect.html?ch=' + encodeURIComponent(ch)); return; }
+        if (f.how !== 'qr') { location.assign(ch === 'wa1' ? 'wa-connect.html' : 'wa-connect.html?ch=' + encodeURIComponent(ch)); return; } // WhatsApp 1's page as it always was
         const cs = window.IBPages.all().cs;
         if (cs && cs.api && cs.api.qrLive && !cs.api.qrLive()) { K.toast(QR_OFF, 'error'); return false; }
         if (p.waKind !== 'qr') {
@@ -2339,15 +2346,23 @@
       const link = card.secret ? LINKS.links[card.secret] : null; let status = 'غير متصل', last = 'لم يتم الربط بعد', dir = '';
       if (link) { status = link.ready ? (link.test && link.test.ok === false ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = link.linked_at ? 'اتربط ' + ago(link.linked_at) + (link.test ? ' · ' + (link.test.ok ? 'الاختبار نجح' + (link.test.account ? ' · ' + link.test.account : '') : 'الاختبار فشل') : '') : last; if (link.source === 'server') last = 'مربوط من إعدادات السيرفر (من قبل صفحة الإعدادات) — «فصل» بيوقفه'; }
       if (card.id === 'messenger' || card.id === 'instagram') { const ch = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === card.id) : null; status = cs ? (cs.linked ? 'متصل' : 'غير متصل') : 'غير متصل'; last = cs ? (cs.linked ? 'صفحة مربوطة' + (ch && ch.name ? ' · ' + ch.name : '') : 'اربطها من خدمة العملاء › القنوات') : 'خدمة العملاء ماردّتش'; }
-      if (card.id === 'wa') { const st1 = wa && wa.states ? wa.states.wa1 : null; const meta = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === 'wa1') : null; const on = (wc && wc.linked) || (meta && meta.status === 'connected') || (st1 && st1.status === 'connected'); const num = wc && wc.number && wc.number.display ? wc.number.display : ''; status = on ? 'متصل' : 'غير متصل'; last = on ? 'واتساب 1 متصل' + (num ? ' · ' + num : '') : 'دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك'; }
+      // 2026-12-19-wa1-qr.md (Safwat 19 Dec «عايز اخلي العملاء يبقي بال QR»): WhatsApp 1 is a number like the others — on Meta or by QR. Its
+      // kind from cs-whatsapp's numbers (else the page's channels), and by QR its state and phone from the bridge
+      let wa1Kind = null;
+      if (card.id === 'wa') { const st1 = wa && wa.states ? wa.states.wa1 : null; const meta = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === 'wa1') : null;
+        const row1 = wc && Array.isArray(wc.numbers) ? wc.numbers.find((n) => n.id === 'wa1') : null; const pg1 = csA() && csA().data && csA().data.channels ? csA().data.channels.wa1 : null;
+        wa1Kind = (row1 ? row1.kind : pg1 ? pg1.kind : 'meta') === 'qr' ? 'qr' : 'meta';
+        const on = wa1Kind === 'qr' ? (st1 ? st1.status === 'connected' : !!row1 && row1.status === 'connected') : (wc && wc.linked) || (meta && meta.status === 'connected') || (st1 && st1.status === 'connected');
+        const num = wa1Kind === 'qr' ? (row1 && row1.number) || (st1 && st1.phone) || '' : wc && wc.number && wc.number.display ? wc.number.display : '';
+        status = on ? 'متصل' : 'غير متصل'; last = on ? 'واتساب 1 متصل' + (num ? ' · ' + num : '') + (wa1Kind === 'qr' ? ' · بالـ QR' : '') : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR'; }
       if (card.kind === 'ads') { const k = card.id === 'metaads' ? 'meta' : card.id === 'googleads' ? 'google' : 'tiktok'; const p = ads && ads.platforms ? ads.platforms[k] : null; status = p && (p.linked || p.configured) ? (p.error ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = p && p.syncedAt ? 'آخر مزامنة ' + ago(p.syncedAt) : p ? 'مش مربوطة — «ربط» من هنا' : 'التسويق ماردّش'; }
       if (card.id === 'magnific') { const api = link && link.ready; const br = mg && mg.linked; status = api || br ? 'متصل' : 'غير متصل'; last = (api ? 'مفتاح API' : 'من غير مفتاح API') + ' · ' + (br ? 'حساب الموقع مربوط' + (mg.account ? ' (' + mg.account + ')' : '') : 'حساب الموقع مش مربوط'); }
       if (card.id === 'resend' && nt) last += (nt.email && nt.email.ready ? ' · محرك التنبيهات جاهز للإيميل' : ''); if (card.id === 'tiktok') { status = 'غير متصل'; last = 'مفيش API رسايل عام'; } else if (card.kind === 'social' && !card.used && !card.waCh) { status = 'غير متصل'; last = 'لسه مفيش أكونت مربوط — اعمل الأكونت وبعدها نوصّله'; }
-      const pk = PAUSE_KEY[card.id] || (card.kind === 'ads' ? 'ads_tiktok' : null); const pu = pausedUntil(pk); if (pu) { status = 'موقوف مؤقتًا'; last = 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط'; }
+      const pk = wa1Kind === 'qr' ? null : PAUSE_KEY[card.id] || (card.kind === 'ads' ? 'ads_tiktok' : null); const pu = pausedUntil(pk); if (pu) { status = 'موقوف مؤقتًا'; last = 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط'; } // (WhatsApp 1 by QR: the pause is Meta's key — none)
       // the owner 17 Nov («خلي ايزي اوردر و شوبيفاي يبقوا سون لو لسة مخلصتهمش»): a store platform the system cannot run on yet (not in
       // IBSettings.STORE_READY) shows «قريبًا» with no link button
       const soon = STORE_SOON.includes(card.id) && !storeReady(card.id); if (soon) { status = 'قريبًا'; last = 'الربط والمزامنة مع ' + card.name + ' بيتجهّزوا — هيتفتحوا أول ما يخلصوا'; }
-      return { soon, id: card.id, kind: card.kind || 'site', conn: CONN_OF[card.id] || 'API', name: card.name, short: card.name, letter: String(card.name).charAt(0), status, desc: CARD_DESC[card.id] || '', last, dir, secret: card.secret, used: !!card.used, link, paused: pu, bridge: card.id === 'magnific' && mg ? { linked: !!mg.linked, configured: mg.configured !== false } : null };
+      return { soon, id: card.id, kind: card.kind || 'site', conn: wa1Kind ? (wa1Kind === 'qr' ? 'QR' : 'Meta (رسمي)') : CONN_OF[card.id] || 'API', wa1Kind, name: card.name, short: card.name, letter: String(card.name).charAt(0), status, desc: CARD_DESC[card.id] || '', last, dir, secret: card.secret, used: !!card.used, link, paused: pu, bridge: card.id === 'magnific' && mg ? { linked: !!mg.linked, configured: mg.configured !== false } : null };
     });
     // the MCP servers and the custom tools the admin linked (names from the links)
     Object.keys(LINKS.links).forEach((n) => { if (!/^(mcp|custom)_/.test(n)) return; const l = LINKS.links[n]; const nm = (l.fields && l.fields.name) || n; list.push({ id: n, kind: 'ai', conn: n.startsWith('mcp_') ? 'MCP' : (l.fields && l.fields.conn) || 'API', name: nm, short: nm, letter: String(nm).charAt(0), status: l.ready ? 'متصل' : 'غير متصل', desc: (l.fields && l.fields.desc) || (n.startsWith('mcp_') ? 'سيرفر MCP — السيستم بيستعمل أدواته' : 'أداة مربوطة'), last: l.linked_at ? 'اتربط ' + ago(l.linked_at) : '', dir: '', secret: n, used: true, link: l, custom: true }); });
@@ -2395,8 +2410,11 @@
       }
       else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { // decision 12: the channels link here
         const on = p.status === 'متصل' || !!p.paused;
-        out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-integ-unlink': p.id }, onClick: () => unlinkMeta(p) })
-          : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-integ-connect': p.id }, onClick: () => (p.id === 'wa' ? location.assign('wa-connect.html') : linkMeta(p)) }));
+        // 2026-12-19-wa1-qr.md decisions 1 and 2: WhatsApp 1 asks Meta or QR at link time like every number, and linked by QR its
+        // «إلغاء الربط» ends the bridge's session (Meta's unlink is cs-whatsapp's)
+        const w1 = p.id === 'wa' ? wa1Of(p) : null;
+        out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-integ-unlink': p.id }, onClick: () => (w1 && w1.waKind === 'qr' ? waUnlink(w1) : unlinkMeta(p)) })
+          : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-integ-connect': p.id }, onClick: () => (w1 ? waLink(w1) : linkMeta(p)) }));
         if (p.id === 'wa') out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': 'wa1' }, onClick: () => waNumEdit('wa1') })); // 0214: its role and name
       } else if (p.kind === 'social') out.push(K.Tag('neutral', 'مفيش ربط'));
       else if (p.kind === 'ads') { // decision 12: the ad accounts link here (the marketing page's own popup)
@@ -2487,7 +2505,7 @@
       if (ready) add('unlink', 'فصل الموقع', 'المفاتيح بتتمسح والمزامنة بتقف', 'delete'); }
     else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { const linked = p.status === 'متصل' || !!p.paused;
       if (linked) add('unlink', 'إلغاء الربط', p.id === 'wa' ? 'الرسايل الجديدة مش هتوصل السيستم — الموبايل بيفضل شغّال' : 'ماسنجر وإنستجرام مع بعض (نفس الصفحة)', 'delete');
-      else add('oauth', 'ربط', p.id === 'wa' ? 'من صفحة ربط واتساب (Meta)' : 'من صفحة فيسبوك — بتختار الصفحة وتوافق', 'add'); }
+      else add('oauth', 'ربط', p.id === 'wa' ? 'بيسألك: على Meta (رسمي) ولا بالـ QR' : 'من صفحة فيسبوك — بتختار الصفحة وتوافق', 'add'); }
     else if (p.kind === 'social') return out; // TikTok: no messages API
     else if (p.kind === 'ads') { add('ads', on ? 'عدّل البيانات' : 'ربط', 'بيانات حساب الإعلانات — نفس بوب أب «التسويق»', on ? 'edit' : 'add');
       if (on) add('unlink', 'إلغاء الربط', 'الأرقام اللي اتقرت بتفضل', 'delete'); }
@@ -2513,11 +2531,12 @@
     const pk = pauseKeyOf(p); const done = () => loadLinks(true);
     if (act === 'key') { connect(p); return ''; }
     if (act === 'test') { K.confirm({ title: 'اختبار اتصال ' + p.name, text: 'السيستم هيكلّم ' + p.name + ' بالمفتاح المحفوظ ويقولك النتيجة — مفيش حاجة بتتغيّر.', okLabel: 'اختبر الاتصال', onOk: () => testLink(p) }); return ''; }
-    if (act === 'unlink') { if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') unlinkMeta(p); else if (p.kind === 'ads') { if (!adsUI()) return 'بوب أب حسابات الإعلانات مش جاهز — جرّب تاني'; adsUI().unlink(adsKeyOf(p), done); } else disconnect(p); return ''; }
+    if (act === 'unlink') { if (p.id === 'wa' && p.wa1Kind === 'qr') waUnlink(wa1Of(p)); else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') unlinkMeta(p); else if (p.kind === 'ads') { if (!adsUI()) return 'بوب أب حسابات الإعلانات مش جاهز — جرّب تاني'; adsUI().unlink(adsKeyOf(p), done); } else disconnect(p); return ''; }
     if (act === 'ads') { if (!adsUI()) return 'بوب أب حسابات الإعلانات مش جاهز — جرّب تاني'; adsUI().popup(adsKeyOf(p), done); return ''; }
-    if (act === 'oauth') { const wa = p.id === 'wa';
-      K.confirm({ title: 'ربط ' + p.name, text: wa ? 'هتروح لصفحة ربط واتساب (Meta) تسجّل الدخول وتختار الرقم، وبعدها بترجع لـ «الإعدادات › الربط بالمنصات».' : 'هتروح لصفحة فيسبوك تختار الصفحة وتوافق على الصلاحيات، وبعدها بترجع لـ «الإعدادات › الربط بالمنصات».',
-        okLabel: 'ابدأ الربط', onOk: () => (wa ? location.assign('wa-connect.html') : linkMeta(p)) }); return ''; }
+    if (act === 'oauth') {
+      if (p.id === 'wa') { waLink(wa1Of(p)); return ''; } // WhatsApp 1: the card's own popup — Meta or QR (2026-12-19-wa1-qr.md decision 5)
+      K.confirm({ title: 'ربط ' + p.name, text: 'هتروح لصفحة فيسبوك تختار الصفحة وتوافق على الصلاحيات، وبعدها بترجع لـ «الإعدادات › الربط بالمنصات».',
+        okLabel: 'ابدأ الربط', onOk: () => linkMeta(p) }); return ''; }
     if (act === 'bridge') { K.confirm({ title: 'ربط حساب Magnific', text: 'هتروح لصفحة Magnific تسجّل الدخول بحساب الموقع وتوافق، وبعدها بترجع للسيستم.', okLabel: 'ابدأ الربط', onOk: linkBridge }); return ''; }
     if (act === 'bridgeOff') { unlinkBridge(); return ''; }
     if (act === 'pause' && pk) { pauseForm(p, pk); return ''; }

@@ -79,6 +79,20 @@ test('0214 / 0215 — the WhatsApp numbers: the makers\' number on Meta or by QR
   assert.equal(moved.parts[4].name, 'واتساب 2 · العملاء'); assert.match(moved.parts[4].role, /العملاء/); assert.deepEqual(moved.pauseKeys, ['meta', 'wa1']);
 });
 
+// Safwat 19 Dec («عايز اخلي العملاء يبقي بال QR» — docs/superpowers/plans/2026-12-19-wa1-qr.md): WhatsApp 1 links on Meta or by QR like
+// every number — by QR its part is the bridge's (not «WhatsApp Cloud API»), and a pause left on Meta's key is none of it
+test('WhatsApp 1 by QR: its part is the bridge\'s with the channel\'s own state and no pause key; on Meta as before', () => {
+  const paused = { wa1: '2026-11-25T12:00:00Z' };
+  const onMeta = by(M.systemsOf({ now: NOW, channels: [{ id: 'wa1', status: 'connected', kind: 'meta', audience: 'customers' }], paused }), 'meta');
+  assert.deepEqual([onMeta.parts[3].name, onMeta.parts[3].kind, onMeta.parts[3].state], ['WhatsApp Cloud API', 'API', 'paused']);
+  assert.ok(onMeta.pauseKeys.includes('wa1'));
+  const byQr = by(M.systemsOf({ now: NOW, channels: [{ id: 'wa1', status: 'connected', kind: 'qr', audience: 'customers' }], paused }), 'meta');
+  assert.deepEqual([byQr.parts[3].name, byQr.parts[3].kind, byQr.parts[3].state], ['واتساب العملاء', 'جسر QR', 'on'], 'a pause left on Meta\'s key does not pause the number by QR');
+  assert.ok(!byQr.pauseKeys.includes('wa1'));
+  const down = by(M.systemsOf({ now: NOW, channels: [{ id: 'wa1', status: 'error', kind: 'qr', audience: 'customers' }] }), 'meta');
+  assert.equal(down.parts[3].state, 'err', 'a number by QR that dropped is a problem in the map');
+});
+
 // usage plan decision 16 (15 Dec 2026): GitHub's own schedule never started the backup, so the system starts it every night with the
 // key of «الربط بالمنصات › GitHub» — the map's GitHub group says the backup's real state: the key, then the backup's own beat
 test('GitHub — the nightly backup: not linked without the key; on with a fresh backup; a problem when the last good one is older than a day and a half, none was ever made, or the last run failed — with what the request came to', () => {

@@ -3229,20 +3229,21 @@
         // one table for the settlement's orders (the counts' popups and the invoice's second tab): the order, the customer, the product with
         // its photo, the day it became this status, the value and his share
         const dayHead = { completed: 'اتكمّل يوم', cancelled: 'اتلغى يوم', refunded: 'رجع يوم' };
-        const settleTable = (lines, meta, group, close) => { const share$ = lines.some((r) => r.mine != null);
-          const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', dayHead[group], 'القيمة'].concat(share$ ? ['حق المبتكر'] : []);
+        const settleTable = (lines, meta, group, close, only) => { const share$ = lines.some((r) => r.mine != null); const val$ = !(only && share$); // only = his share instead of the value (the invoice)
+          const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', dayHead[group]].concat(val$ ? ['القيمة'] : [], share$ ? ['حق المبتكر'] : []);
           return h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table', 'data-settle': group }, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))),
             h('tbody', null, lines.map((r) => { const x = meta.get(String(r.id)) || {}; return h('tr', null, ...[
               h('td', { 'data-l': 'رقم الأوردر' }, h('button', { type: 'button', class: 'vlo-link', onClick: () => { close(); OA().details(r.id, 'subs'); } }, 'IB-' + r.id, Icon('external', 'sm'))),
               h('td', { 'data-l': 'العميل' }, x.customer || '—'),
               h('td', { 'data-l': 'المنتج · SKU' }, h('div', { class: 'vlo-prod' }, h('span', { class: 'th' }, OA().thumb(r.sku) ? h('img', { src: OA().thumb(r.sku), alt: '' }) : Icon('box', 'sm')), h('span', { class: 'tx' }, h('span', null, r.prod), h('small', null, r.sku || '—')))),
-              h('td', { 'data-l': dayHead[group] }, x.changed ? D.formatDateNumeric(x.changed) : '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))].concat(share$ ? [h('td', { 'data-l': 'حق المبتكر' }, r.mine == null ? '—' : D.formatMoney(r.mine))] : [])); })),
-            h('tfoot', null, h('tr', { class: 'total' }, ...[h('td', null, 'الإجمالي'), h('td'), h('td', null, lines.length + ' منتج'), h('td'), h('td', null, D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)))].concat(share$ ? [h('td', null, D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)))] : [])))));
+              h('td', { 'data-l': dayHead[group] }, x.changed ? D.formatDateNumeric(x.changed) : '—')].concat(val$ ? [h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))] : [], share$ ? [h('td', { 'data-l': 'حق المبتكر' }, r.mine == null ? '—' : D.formatMoney(r.mine))] : [])); })),
+            h('tfoot', null, h('tr', { class: 'total' }, ...[h('td', null, 'الإجمالي'), h('td'), h('td', null, lines.length + ' منتج'), h('td')].concat(val$ ? [h('td', null, D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)))] : [], share$ ? [h('td', null, D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)))] : [])))));
         };
-        const settleShare = (title, sub, lines, meta, group, vv, summary) => ({ title, name: title, sub, phone: vv && vv.phone, email: vv && vv.email, summary,
+        const settleShare = (title, sub, lines, meta, group, vv, summary, only) => { const o = ({ title, name: title, sub, phone: vv && vv.phone, email: vv && vv.email, summary,
           headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', dayHead[group], 'القيمة', 'حق المبتكر'],
           rows: lines.map((r) => { const x = meta.get(String(r.id)) || {}; return ['IB-' + r.id, x.customer || '—', { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', x.changed ? D.formatDateNumeric(x.changed) : '—', { text: D.formatMoney(r.tot), n: r.tot }, r.mine == null ? '—' : { text: D.formatMoney(r.mine), n: r.mine }]; }),
           total: ['الإجمالي', '', '', '', '', { text: D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)), n: lines.reduce((t, r) => t + r.tot, 0) }, { text: D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)), n: lines.reduce((t, r) => t + (r.mine || 0), 0) }] });
+          if (only) { const drop = (a) => a.filter((_, i) => i !== 5); o.headers = drop(o.headers); o.rows = o.rows.map(drop); o.total = drop(o.total); } return o; }; // the invoice: his share, not the value
         const openSettleOrders = async (v, group, l) => { const vv = vstore.findByName(v.name); const lines = await histLines(v, l.map((x) => x.id)); const meta = new Map(l.map((x) => [String(x.id), x]));
           const title = setTitle[group] + ' — ' + v.name; const sub = l.length + ' أوردر · ' + lines.length + ' منتج · بقيمة ' + D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)) + ' ج.م · ' + sinceTxt(v); let m = null;
           const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub),
@@ -3253,25 +3254,43 @@
         const setCell = (group) => (v) => { const l = grpOf(v, group); if (!l) return h('span', { class: 'help' }, '…'); if (!l.length) return h('span', { class: 'help' }, '0');
           const vv = vstore.findByName(v.name); return h('button', { type: 'button', class: 'vlo-link', 'data-vset': group, 'data-vset-maker': v.name, title: sinceTxt(v),
             onClick: (e) => { e.stopPropagation(); openSettleOrders(v, group, l); } }, num(String(l.length))); };
+        // Safwat 19 Dec (decision 11): the invoice in the maker's own terms — every order at HIS share (not the order's value), the
+        // deductions with their minus, and «تحصيل خارجي» = Ibtekr's rate on orders whose money the maker collected himself (that
+        // element is being added to the accounts in another task: the line shows as soon as the maker row carries `external`)
         const invoice = async (v) => {
           const vv = vstore.findByName(v.name); const g = Object.fromEntries(setGroups.map(([k]) => [k, grpOf(v, k) || []]));
-          const all = await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id)); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
-          const tot = (l) => D.round2(l.reduce((x, r) => x + (r.tot || 0), 0)); const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0));
-          const since = sinceOf(v); const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY); void since;
-          const neg = (x) => (Number(x) ? -Math.abs(Number(x)) : 0);
-          const rowsK = [['الأوردرات المكتملة', g.completed.length + ' أوردر', tot(byG('completed'))], ['حق المبتكر من المكتمل', '', mineOf(byG('completed'))], ['الأوردرات الملغية', g.cancelled.length + ' أوردر', tot(byG('cancelled'))], ['الأوردرات المرتجعة', g.refunded.length + ' أوردر', tot(byG('refunded'))],
-            ['العرابين', '', neg(v.deposits)], ['المواصلات', '', neg(v.transport)], ['إيداع خارجي', '', Number(v.corrections) || 0], ['الصافي دلوقتي', '', Number(v.balance) || 0]];
-          const sumTable = h('table', { class: 'vlo-table inv-sum', 'data-inv-sum': '' }, h('thead', null, h('tr', null, ['البند', 'العدد', 'القيمة (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))),
-            h('tbody', null, rowsK.map(([a, b, c], i) => h('tr', { class: i === rowsK.length - 1 ? 'inv-net' : '' }, h('td', { 'data-l': 'البند' }, a), h('td', { 'data-l': 'العدد' }, b || '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(c))))));
+          // a line with no rate of its own (older orders) takes the maker's current rate — the invoice is always his share, never the order's value
+          const pctNow = parseFloat(v.pct); const fill = (r) => (r.mine != null || !isFinite(pctNow) ? r : Object.assign({}, r, { mine: D.round2(r.tot - (r.tot * pctNow) / 100) }));
+          const all = (await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id))).map(fill); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
+          const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0)); const n0 = (x) => Math.abs(Number(x) || 0);
+          const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY);
+          const share = mineOf(byG('completed')); const ext = n0(v.external); const ded = D.round2(n0(v.deposits) + n0(v.transport) + n0(v.other) + ext); const net = Number(v.balance) || 0;
+          // [label, count, signed value, kind] — kind: 'in' (his) · 'out' (taken from him) · 'info' (not in the balance) · 'net'
+          const rows = [['حق المبتكر من الأوردرات المكتملة', g.completed.length, share, 'in'],
+            ['حقه من الأوردرات الملغية', g.cancelled.length, mineOf(byG('cancelled')), 'info'], ['حقه من الأوردرات المرتجعة', g.refunded.length, mineOf(byG('refunded')), 'info'],
+            ['العرابين', 0, -n0(v.deposits), 'out'], ['المواصلات', 0, -n0(v.transport), 'out'], ['ديون أخرى', 0, -n0(v.other), 'out'],
+            ['تحصيل خارجي — نسبة إبتكر', 0, -ext, 'out'], ['إيداع خارجي', 0, n0(v.corrections), 'in'], ['متبقي من آخر تسوية', 0, -n0(v.carry), 'out']]
+            .filter(([, c, val]) => c || Number(val));
+          const sign = (x, kind) => (kind === 'info' ? D.formatMoney(x) : (x > 0 ? '+ ' : x < 0 ? '− ' : '') + D.formatMoney(Math.abs(x)));
+          const kpi = (label, value, tone, attr) => h('div', { class: 'inv-kpi tone-' + tone + (Number(value) ? '' : ' zero'), [attr]: '' }, h('span', { class: 'l' }, label), h('b', { dir: 'ltr' }, D.formatMoney(value)), h('small', null, 'ج.م'));
+          const kpis = h('div', { class: 'inv-kpis' }, kpi('حق المبتكر من المكتمل', share, 'brand', 'data-inv-share'), kpi('الخصومات', ded, 'out', 'data-inv-ded'),
+            kpi('إيداع خارجي', n0(v.corrections), 'in', 'data-inv-cor'), kpi('الصافي دلوقتي', net, net < 0 ? 'out' : 'net', 'data-inv-net'));
+          const sumTable = h('div', { class: 'inv-wrap' }, kpis,
+            h('table', { class: 'vlo-table inv-sum', 'data-inv-sum': '' }, h('thead', null, h('tr', null, ['البند', 'العدد', 'القيمة (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))),
+              h('tbody', null, rows.map(([a, c, val, kind]) => h('tr', { class: 'inv-' + kind, 'data-inv-row': a }, h('td', { 'data-l': 'البند' }, a, kind === 'info' ? h('small', { class: 'inv-note' }, 'للعرض — مش داخل في الحساب') : null),
+                h('td', { 'data-l': 'العدد' }, c ? c + ' أوردر' : '—'), h('td', { 'data-l': 'القيمة', dir: 'ltr' }, sign(val, kind))))),
+              h('tfoot', null, h('tr', { class: 'total inv-net', 'data-inv-row': 'الصافي دلوقتي' }, h('td', null, 'الصافي دلوقتي'), h('td'), h('td', { dir: 'ltr' }, sign(net, 'net'))))),
+            h('p', { class: 'inv-foot' }, 'الصافي من حساب المبتكر دلوقتي (رصيد Dokan بعد الخصومات اللي لسه ماتصفّتش) — الأرقام اللي فوق حقه من أوردرات الفترة دي بس.'));
           const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
-          const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close()) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
+          const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close(), true) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
           let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
           const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id)); draw(); } });
           draw(); const title = 'فاتورة المبتكر — ' + v.name;
-          const spec = () => settleShare(title, sub, lines, done, 'completed', vv, rowsK.map(([a, b, c]) => ({ label: a + (b ? ' (' + b + ')' : ''), value: D.formatMoney(c) + ' ج.م' })));
-          m = U.Modal({ title, body: h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub), tabs, pane), share: false,
+          const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
+          const head = h('div', { class: 'inv-head' }, h('b', null, v.name), h('span', null, sub));
+          m = U.Modal({ title, body: h('div', { class: 'inv-body' }, head, tabs, pane), share: false,
             footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
-          m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.invoice = v.name; };
+          m.el.classList.add('wide', 'inv-modal'); m.el.dataset.share = '1'; m.el.dataset.invoice = v.name; };
         // زرار «تقرير» اتشال من الخانة (owner 27 Oct) — الاسم نفسه بيفتح التقرير، وكمان من ⋯ › «تقرير المبتكر»
         const CELL = { name: (v) => h('span', { class: 'vname-cell' }, h('span', { class: 'vname-link', role: 'button', tabindex: '0', dir: 'auto', 'aria-label': 'تقرير ' + v.name, 'data-vreport': v.name,
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },

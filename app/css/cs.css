@@ -269,3 +269,26 @@
 .cs-panel button.nwc .r{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cs-panel button.nwc:hover{background:var(--color-bg-hover)}
 .cs-panel button.nwc:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+
+/* ---------- deleting a message (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-chat-delete.md) ----------
+   Each message's ⋮ — or its tick, while some are ticked — sits beside its bubble, on the chat's side of it; the marks («‹العميل› مسح
+   الرسالة دي من عنده», «بتتمسح من عند الجميع…», «ماتمسحتش…») are a line inside the bubble, over its time; the bar of the ticked
+   ones is the kit's (.bulk-bar), over the chat's box. On the desktop (from 1024px, with a mouse) the ⋮ is small and faint, and
+   full on the message under the pointer (and whenever it has the focus or its menu is open); on a phone, a tablet and any touch
+   screen it shows at the kit's own sizes. */
+.cs-msgs .brow{gap:4px}
+.cs-msgs .bub-tools{flex:none;align-self:center;display:flex;align-items:center}
+.cs-msgs .brow.in .bub-tools{order:-1}
+.cs-msgs .bub-tools .icon-btn{opacity:.75}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .cs-msgs .bub-tools .icon-btn{width:28px;height:28px;opacity:.4;transition:opacity .12s}
+  .cs-msgs .brow:hover .bub-tools .icon-btn,.cs-msgs .bub-tools .icon-btn:focus-visible,.cs-msgs .bub-tools .icon-btn[aria-expanded=true]{opacity:1}
+}
+.cs-msgs .brow.picked .bub{outline:2px solid var(--color-brand-default);outline-offset:2px}
+.cs-msgs .brow.picked .b-out,.cs-msgs .brow.picked .b-auto{outline-color:var(--color-text-gold,#b58a2c)}
+.bub-mark{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.5;color:var(--color-text-secondary)}
+.bub-mark .ic{flex:none}
+.bub-mark.err{color:var(--color-error-text);font-weight:600}
+.cs-msgs :is(.b-out,.b-auto) .bub-mark{color:var(--color-text-on-brand);opacity:.9}
+.cs-msgs :is(.b-out,.b-auto) .bub-mark.err{color:#ffd2cc;opacity:1}
+.cs-chat>.cs-selbar{flex:none;margin:8px 12px 0}

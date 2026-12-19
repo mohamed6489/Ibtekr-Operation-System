@@ -899,7 +899,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const now = new Date().toISOString(); const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         const convVisible = (id) => { const v0 = mock.cs.conversations.find((v) => v.id === id); if (v0 && v0.seg === 'team') return isAdmin(u); // 0215: the team's threads — the admin's only
           return view === 'F' || (view === 'P' && !!v0 && v0.assignee === u.id); };
-        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? convVisible(r.conversation_id) : true);
+        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? r.kind !== 'gone' && convVisible(r.conversation_id) : true); // 0271: a deleted message's trace is nobody's to read
         // the horizontal filters the adapter sends
         const filters = [...url.searchParams].filter(([k]) => !NOT_FILTERS.has(k));
         const one = ([k, v]) => {
@@ -1081,6 +1081,48 @@ export async function installSupabaseMock(page, opts = {}) {
           mock.csWrites.push({ table: 'cs_conversations', op: 'link', id: v.id, customer_id: cu.id });
         }
         return json(200, cu.id);
+      }
+      // cs_messages_delete (0271 — Safwat 19 Dec «ضيف مسح الرسايل من الشات»): the admin's and cs.manage's, on a conversation he sees
+      // (never a comments thread, never an event). «system» = gone here — a row its platform knows stays as a hidden trace (kind
+      // «gone»), one it does not is deleted; «everyone» = an ask on our own message, sent, on a connected QR number, inside two days
+      // (revoke_state «queued», read by the pages from its meta). Each message that cannot says why; the thread's stamp moves by a
+      // hair. mock.csWrites keeps { table: 'cs_messages', op: 'delete', scope, gone, queued, refused }
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_messages_delete') {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (mock.csDeleteMissing) return refuse(404, 'PGRST202', 'Could not find the function public.cs_messages_delete'); // before 0271
+        if (!(isAdmin(u) || hasPerm(u, 'cs.manage') === 'F')) return refuse(403, '42501', 'cs.manage = F is required to delete a message');
+        const scope = b.p_scope == null ? 'system' : b.p_scope; if (!['system', 'everyone'].includes(scope)) return refuse(400, '22023', 'invalid: scope');
+        const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).filter(Boolean).map(String))]; if (!ids.length || ids.length > 50) return refuse(400, '22023', 'invalid: ids');
+        const view = isAdmin(u) ? 'F' : hasPerm(u, 'cs.view'); const nowMs = Date.now();
+        const sees = (v) => !!v && (v.seg === 'team' ? isAdmin(u) : view === 'F' || (view === 'P' && v.assignee === u.id));
+        const gone = []; const queued = []; const refused = []; const touched = new Set();
+        for (const id of ids) {
+          const m = mock.cs.messages.find((x) => String(x.id) === id); const v = m ? mock.cs.conversations.find((x) => x.id === m.conversation_id) : null;
+          if (!m || !v || !['in', 'out', 'auto', 'note'].includes(m.kind) || v.seg === 'comments' || !sees(v)) { refused.push({ id, why: 'missing' }); continue; }
+          const ch = mock.cs.channels.find((x) => x.id === v.channel) || null; const ours = m.kind === 'out' || m.kind === 'auto';
+          const fresh = (t) => !!t && nowMs - Date.parse(t) < 120000;
+          const why = ours && m.delivery === 'queued' && (fresh(m.claimed_at) || ((!ch || ch.kind !== 'qr') && fresh(m.created_at))) ? 'sending'
+            : scope === 'system' ? null
+            : !ours ? 'not_ours'
+            : !ch || ch.kind !== 'qr' || String(m.external_id || '').startsWith('wamid.') ? 'channel'
+            : !m.external_id || !['sent', 'delivered', 'read'].includes(m.delivery) ? 'not_sent'
+            : nowMs - Date.parse(m.created_at) > 48 * 3600e3 ? 'late'
+            : ch.status !== 'connected' ? 'offline'
+            : m.revoke_state === 'queued' && nowMs - Date.parse(m.revoke_at) < 20 * 60e3 ? 'pending' : null;
+          if (why) { refused.push({ id, why }); continue; }
+          touched.add(v.id);
+          if (scope === 'system') {
+            gone.push(id);
+            if (m.external_id) Object.assign(m, { kind: 'gone', text: '—', author: null, delivery: null, claimed_at: null, revoke_state: null, revoke_at: null, meta: {} });
+            else mock.cs.messages.splice(mock.cs.messages.indexOf(m), 1);
+          } else {
+            queued.push(id); const at = new Date().toISOString(); const { revoke_error, ...meta } = m.meta || {};
+            Object.assign(m, { revoke_state: 'queued', revoke_at: at, meta: { ...meta, revoke: 'queued', revoke_at: at } });
+          }
+        }
+        for (const cid of touched) { const v = mock.cs.conversations.find((x) => x.id === cid); v.updated_at = new Date((Date.parse(v.updated_at) || nowMs) + 1).toISOString(); }
+        mock.csWrites.push({ table: 'cs_messages', op: 'delete', scope, gone, queued, refused });
+        return json(200, { gone, queued, refused });
       }
       // cs_conv_open_number (0220 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
       // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer / the

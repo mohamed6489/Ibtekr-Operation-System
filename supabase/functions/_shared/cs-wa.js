@@ -145,6 +145,70 @@ export function parseMedia(b) {
   return { channel: b.channel, id, mime: baseType(b.mime).slice(0, 80), data, replace: b.replace === true };
 }
 
+// Deleting a message (Safwat 19 Dec «ضيف مسح الرسايل من الشات … و لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من
+// الجميع لو لسة في الوقت المسموح» — 0271, docs/superpowers/plans/2026-12-19-chat-delete.md). Two roads on a number by QR:
+//   the phone → here: the bridge reports what was deleted on the phone («deleted») — for everyone (by us, or by the person: his own
+//     message), or for us only;
+//   here → the phone: a member asks «مسح لدى الجميع» on a message of ours (0271 keeps the ask on the row), «outbox» hands it to the
+//     bridge beside the replies, and the bridge says how it ended («revoked»).
+const WA_ID = /^[A-Za-z0-9_.:-]{4,200}$/;
+export const REVOKE_WINDOW_MS = 48 * 60 * 60 * 1000; // WhatsApp's own window for «delete for everyone» — 0271 cs_revoke_hours()
+export const REVOKE_WAIT_MS = 20 * 60 * 1000;        // an ask the bridge did not take in that long has failed — 0271 «pending»
+export const DELETED_MAX = 50;                        // deletions a report
+/** the bridge's «deleted» body → { channel, items: [{ id, scope: 'everyone' | 'me', by: 'us' | 'them' | null }] }, or null (no
+ *  number of the bridge's, nothing left once checked). An id is WhatsApp's own; «everyone» names who did it; nothing else is read */
+export function parseDeleted(b) {
+  if (!isObj(b) || !isBridgeId(b.channel) || !Array.isArray(b.items)) return null;
+  const items = []; const seen = new Set();
+  for (const x of b.items) {
+    if (items.length >= DELETED_MAX) break;
+    if (!isObj(x)) continue;
+    const id = str(x.id, 200); if (!WA_ID.test(id)) continue;
+    const scope = x.scope === 'everyone' || x.scope === 'me' ? x.scope : null; if (!scope) continue;
+    const by = scope === 'everyone' ? (x.by === 'us' || x.by === 'them' ? x.by : null) : null;
+    if (scope === 'everyone' && !by) continue;
+    const key = id + ' ' + scope + ' ' + by; if (seen.has(key)) continue; seen.add(key);
+    items.push({ id, scope, by });
+  }
+  return items.length ? { channel: b.channel, items } : null;
+}
+/** what the phone's deletions do here → { gone: [row ids], marked: [row ids] } (rows: the number's own messages by those ids —
+ *  { id, kind, external_id, meta }):
+ *    the person deleted his own message for everyone → it stays, marked (Safwat: «تفضل بعلامة «العميل مسحها»») — an incoming row only;
+ *    we deleted ours for everyone, from the phone → our row is gone;
+ *    deleted on the phone for us only → gone, whoever wrote it.
+ *  A row that is no message any more (a trace), or never was one (an event), is not touched */
+export function deletedPlan(rows, items) {
+  const byExt = new Map((Array.isArray(rows) ? rows : []).filter(isObj).map((r) => [String(r.external_id), r]));
+  const gone = new Set(); const marked = new Set();
+  for (const it of Array.isArray(items) ? items : []) {
+    const r = isObj(it) ? byExt.get(it.id) : null; if (!r) continue;
+    const ours = r.kind === 'out' || r.kind === 'auto';
+    if (it.scope === 'everyone' && it.by === 'them') { if (r.kind === 'in' && !(isObj(r.meta) && r.meta.revoked === 'them')) marked.add(String(r.id)); }
+    else if (it.scope === 'everyone') { if (ours) gone.add(String(r.id)); }
+    else if (ours || r.kind === 'in') gone.add(String(r.id));
+  }
+  for (const id of gone) marked.delete(id);
+  return { gone: [...gone], marked: [...marked] };
+}
+/** the revokes asked on a number's threads → { take: the rows to hand the bridge, failed: [{ id, code }] } (rows: { id, kind,
+ *  external_id, created_at, revoke_at }): an ask older than REVOKE_WAIT_MS was never taken («timeout» — the member was told it
+ *  failed, so it is not done behind his back); a message past WhatsApp's window is not deleted for everyone any more («late»); one
+ *  with no WhatsApp id of the bridge's — none, or a Meta-days «wamid.…» — has nothing to name («no_id») */
+export function revokePlan(rows, { nowMs }) {
+  const take = []; const failed = [];
+  for (const m of Array.isArray(rows) ? rows : []) {
+    if (!isObj(m)) continue;
+    const ext = typeof m.external_id === 'string' ? m.external_id : '';
+    const asked = Date.parse(String(m.revoke_at ?? '')); const written = Date.parse(String(m.created_at ?? ''));
+    if (!WA_ID.test(ext) || /^wamid\./.test(ext)) failed.push({ id: m.id, code: 'no_id' });
+    else if (!Number.isFinite(asked) || nowMs - asked > REVOKE_WAIT_MS) failed.push({ id: m.id, code: 'timeout' });
+    else if (!Number.isFinite(written) || nowMs - written > REVOKE_WINDOW_MS) failed.push({ id: m.id, code: 'late' });
+    else take.push(m);
+  }
+  return { take, failed };
+}
+
 // The old conversations of a number linked by QR (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin asks for the last
 // 7 / 30 / 90 days (WhatsApp hands a newly linked device about three months), the number is unlinked and scanned again, and the
 // bridge sends what WhatsApp hands it in batches. The ask lives on the number's bridge row (cs_wa_state.history):

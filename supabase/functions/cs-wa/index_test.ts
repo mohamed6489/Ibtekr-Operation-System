@@ -647,3 +647,140 @@ Deno.test('«الرد الآلي» on a QR number: a second message while the fi
   assertEquals(autos.map((m: any) => [m.text, m.delivery]), [['من 9 الصبح لـ 10 بالليل.', 'queued']]);
   assertEquals(db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'queued', null], ['hold', 'skipped', 'newer']]);
 });
+
+// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0271, 2026-12-19-chat-delete.md)
+// the server's functions of 0271, played on the fake database: gone = the row becomes a hidden trace; the others record their call
+function withDelete(seed: Record<string, any[]>) {
+  const said: any[] = [];
+  const box: any = {};
+  const db = fakeDb({ cs_channels: CHANNELS.map((c) => ({ ...c, status: 'connected' })), cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], ...seed }, { rpc: {
+    cs_messages_gone: async (a: any) => { said.push(['gone', a.p_ids]); for (const id of a.p_ids) await box.db.from('cs_messages').update({ kind: 'gone', text: '—', meta: {}, delivery: null, revoke_state: null, revoke_at: null }).eq('id', id).in('kind', ['in', 'out', 'auto', 'note']); return a.p_ids.length; },
+    cs_messages_revoke_failed: async (a: any) => { said.push(['failed', a.p_ids, a.p_error]); for (const id of a.p_ids) await box.db.from('cs_messages').update({ revoke_state: 'failed' }).eq('id', id).eq('revoke_state', 'queued'); return a.p_ids.length; },
+    cs_messages_revoked: (a: any) => { said.push(['marked', a.p_ids]); return a.p_ids.length; },
+  } });
+  box.db = db;
+  const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => NOW, userDb: () => fakeDb({}), userId: async () => null };
+  return { db, deps, said };
+}
+const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
+const DC = '00000000-0000-4000-8000-0000000d00c1'; const DK1 = '00000000-0000-4000-8000-0000000d00a1'; const DK2 = '00000000-0000-4000-8000-0000000d00a2'; const DK3 = '00000000-0000-4000-8000-0000000d00a3';
+const dm = (n: number) => '00000000-0000-4000-8000-0000000d0b' + String(n).padStart(2, '0');
+const DSEED = () => ({
+  cs_customers: [{ id: DC, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
+  cs_conversations: [
+    { id: DK1, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: DC, external_id: '01012345678', status: 'اتحلت' }, // a closed thread: a revoke is no message
+    { id: DK2, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', external_id: '01098765432', status: 'مستنية ردنا' },
+    { id: DK3, seg: 'customers', platform: 'whatsapp', channel: 'wa1', external_id: 'lid:123456789012', status: 'مستنية ردنا' },
+  ],
+});
+
+Deno.test('19 Dec «امسح رسالة من الجميع»: the outbox hands the bridge the revokes asked on its own number — beside the replies, a closed thread too; an ask left too long or past the window ends «failed»', async () => {
+  const { db, deps, said } = withDelete({ ...DSEED(), cs_messages: [
+    { id: dm(1), conversation_id: DK1, kind: 'out', text: 'رد غلط', delivery: 'delivered', external_id: '3EB0D0000001', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
+    { id: dm(2), conversation_id: DK3, kind: 'auto', text: 'رسالة تلقائية', delivery: 'sent', external_id: '3EB0D0000002', created_at: ago(7200e3), revoke_state: 'queued', revoke_at: ago(9e3) },
+    { id: dm(3), conversation_id: DK1, kind: 'out', text: 'اتطلب من بدري', delivery: 'read', external_id: '3EB0D0000003', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(21 * 60e3) },
+    { id: dm(4), conversation_id: DK1, kind: 'out', text: 'عدّى يومين', delivery: 'read', external_id: '3EB0D0000004', created_at: ago(49 * 3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
+    { id: dm(5), conversation_id: DK2, kind: 'out', text: 'رد للمبتكر', delivery: 'sent', external_id: '3EB0D0000005', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
+    { id: dm(6), conversation_id: DK1, kind: 'out', text: 'محدش طلب مسحه', delivery: 'sent', external_id: '3EB0D0000006', created_at: ago(3600e3) },
+    { id: dm(7), conversation_id: DK1, kind: 'out', text: 'طلب فشل قبل كده', delivery: 'sent', external_id: '3EB0D0000007', created_at: ago(3600e3), revoke_state: 'failed' },
+  ] });
+  const a = await bridge(deps, { action: 'outbox', channel: 'wa1' });
+  assertEquals(a.body.items, [], 'no reply waits');
+  assertEquals(a.body.revokes, [{ id: dm(2), jid: '123456789012@lid', wa_id: '3EB0D0000002' }, { id: dm(1), jid: JID, wa_id: '3EB0D0000001' }], 'this number\'s, the oldest ask first — a hidden id answers to itself');
+  assertEquals(said.filter((x) => x[0] === 'failed').map((x) => [x[1], x[2]]).sort(), [[[dm(3)], 'timeout'], [[dm(4)], 'late']].sort());
+  assertEquals([db.row('cs_messages', dm(3)).revoke_state, db.row('cs_messages', dm(4)).revoke_state], ['failed', 'failed']);
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.revokes, [{ id: dm(5), jid: '201098765432@s.whatsapp.net', wa_id: '3EB0D0000005' }], 'the makers\' number takes its own');
+  // nothing asked: the answer is as it always was
+  const none = withDelete({ ...DSEED(), cs_messages: [{ id: dm(6), conversation_id: DK1, kind: 'out', text: 'عادي', delivery: 'sent', external_id: '3EB0D0000006', created_at: ago(3600e3) }] });
+  assertEquals((await bridge(none.deps, { action: 'outbox', channel: 'wa1' })).body, { result: 'ok', items: [] });
+});
+
+Deno.test('19 Dec: «revoked» — the bridge says how the ask ended: done = the message is gone here too; not done = the ask ends «failed» with a code; a row nobody asked about is never touched', async () => {
+  const { db, deps, said } = withDelete({ ...DSEED(), cs_messages: [
+    { id: dm(1), conversation_id: DK1, kind: 'out', text: 'رد غلط', delivery: 'delivered', external_id: '3EB0D0000001', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
+    { id: dm(2), conversation_id: DK1, kind: 'out', text: 'رد تاني', delivery: 'sent', external_id: '3EB0D0000002', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
+    { id: dm(3), conversation_id: DK1, kind: 'out', text: 'محدش طلب مسحه', delivery: 'sent', external_id: '3EB0D0000003', created_at: ago(3600e3) },
+    { id: dm(4), conversation_id: DK1, kind: 'out', text: 'فشل بالوقت وبعدين اتمسح', delivery: 'sent', external_id: '3EB0D0000004', created_at: ago(3600e3), revoke_state: 'failed' },
+  ] });
+  assertEquals((await bridge(deps, { action: 'revoked', id: dm(1), ok: true })).body, { result: 'ok', kind: 'gone' });
+  assertEquals(db.row('cs_messages', dm(1)).kind, 'gone');
+  assertEquals((await bridge(deps, { action: 'revoked', id: dm(2), ok: false, error: 'send failed <x>' })).body, { result: 'ok', kind: 'failed' });
+  assertEquals(said.find((x) => x[0] === 'failed'), ['failed', [dm(2)], 'sendfailedx'], 'a code, never words');
+  assertEquals([db.row('cs_messages', dm(2)).kind, db.row('cs_messages', dm(2)).revoke_state, db.row('cs_messages', dm(2)).text], ['out', 'failed', 'رد تاني'], 'the message stays');
+  // an ask that had timed out here, and the bridge did it after all: WhatsApp deleted it — it is gone here as well
+  assertEquals((await bridge(deps, { action: 'revoked', id: dm(4), ok: true })).body.kind, 'gone');
+  // a row nobody asked about, a row that is not there, an id that is none
+  assertEquals((await bridge(deps, { action: 'revoked', id: dm(3), ok: true })).body, { result: 'ignored', reason: 'not_asked' });
+  assertEquals(db.row('cs_messages', dm(3)).kind, 'out');
+  assertEquals((await bridge(deps, { action: 'revoked', id: dm(9), ok: true })).body, { result: 'ignored', reason: 'not_asked' });
+  assertEquals((await bridge(deps, { action: 'revoked', id: 'nope', ok: true })).res.status, 400);
+  assertEquals(said.filter((x) => x[0] === 'gone').map((x) => x[1]), [[dm(1)], [dm(4)]]);
+});
+
+Deno.test('19 Dec «لو مسحتها من الموبايل تتمسح من السيستم»: «deleted» — ours and «for me» are gone here, the person\'s own delete is a mark; this number\'s messages only, never a Meta number\'s', async () => {
+  const seed = () => ({ ...DSEED(), cs_messages: [
+    { id: dm(1), conversation_id: DK1, kind: 'in', text: 'رسالة العميل', external_id: 'IN0000000001', created_at: ago(3600e3) },
+    { id: dm(2), conversation_id: DK1, kind: 'out', text: 'رد من الموبايل', delivery: 'read', external_id: 'OUT000000002', created_at: ago(3000e3), meta: { echo: true } },
+    { id: dm(3), conversation_id: DK1, kind: 'in', text: 'العميل مسحها', external_id: 'IN0000000003', created_at: ago(2000e3) },
+    { id: dm(4), conversation_id: DK1, kind: 'out', text: 'اتمسحت من عند الجميع', delivery: 'read', external_id: 'OUT000000004', created_at: ago(1000e3) },
+    { id: dm(5), conversation_id: DK2, kind: 'in', text: 'رسالة مبتكر على رقم تاني', external_id: 'IN0000000005', created_at: ago(1000e3) },
+    { id: dm(6), conversation_id: DK1, kind: 'in', text: 'فضلت', external_id: 'IN0000000006', created_at: ago(500e3) },
+  ] });
+  const { db, deps, said } = withDelete(seed());
+  const r = await bridge(deps, { action: 'deleted', channel: 'wa1', items: [
+    { id: 'IN0000000001', scope: 'me' }, { id: 'OUT000000002', scope: 'me' },            // deleted on the phone, for us
+    { id: 'IN0000000003', scope: 'everyone', by: 'them' },                                 // the customer deleted his own
+    { id: 'OUT000000004', scope: 'everyone', by: 'us' },                                   // we deleted ours for everyone, from the phone
+    { id: 'IN0000000005', scope: 'me' },                                                   // another number's message: not this number's to delete
+    { id: 'NOTHERE00001', scope: 'me' }, { id: 'IN0000000006', scope: 'everyone', by: 'us' }, // not here; «by us» on a message of his
+  ] });
+  assertEquals(r.body, { result: 'ok', gone: 3, marked: 1 });
+  assertEquals(said, [['gone', [dm(1), dm(2), dm(4)]], ['marked', [dm(3)]]]);
+  assertEquals([1, 2, 3, 4, 5, 6].map((n) => db.row('cs_messages', dm(n)).kind), ['gone', 'gone', 'in', 'gone', 'in', 'in']);
+  // told twice: nothing more
+  const again = await bridge(deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000001', scope: 'me' }] });
+  assertEquals(again.body, { result: 'ok', gone: 0, marked: 0 });
+  // a body that says nothing, a number that is not the bridge's, a number on Meta
+  assertEquals((await bridge(deps, { action: 'deleted', channel: 'wa1', items: [] })).res.status, 400);
+  assertEquals((await bridge(deps, { action: 'deleted', channel: 'wa3', items: [{ id: 'IN0000000006', scope: 'me' }] })).res.status, 400);
+  const meta = withDelete(seed()); await meta.db.from('cs_channels').update({ kind: 'meta' }).eq('id', 'wa1');
+  assertEquals((await bridge(meta.deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000006', scope: 'me' }] })).body, { result: 'ignored', reason: 'cloud_channel' });
+  assertEquals(meta.said, []);
+  // the database could not: the bridge is told, and tells it again
+  const down = withDelete(seed()); (down.deps.db as any).rpc = async () => ({ data: null, error: { code: '57P01', message: 'down' } });
+  assertEquals((await bridge(down.deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000006', scope: 'me' }] })).res.status, 500);
+});
+Deno.test('19 Dec: before 0271 (the functions are not on the database yet) the bridge\'s «deleted» and «revoked» are answered «not_ready» — never a 500 it would tell again and again, holding the number\'s incoming line', async () => {
+  const seed = () => ({ ...DSEED(), cs_messages: [
+    { id: dm(1), conversation_id: DK1, kind: 'in', text: 'رسالة العميل', external_id: 'IN0000000001', created_at: ago(3600e3) },
+    { id: dm(2), conversation_id: DK1, kind: 'out', text: 'رد مننا', delivery: 'read', external_id: 'OUT000000002', created_at: ago(3000e3), revoke_state: 'queued', revoke_at: ago(60e3) },
+  ] });
+  for (const code of ['PGRST202', '42883']) {
+    const { db, deps } = withDelete(seed()); (deps.db as any).rpc = async () => ({ data: null, error: { code, message: 'no such function' } });
+    assertEquals((await bridge(deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000001', scope: 'me' }] })).body, { result: 'ignored', reason: 'not_ready' });
+    assertEquals((await bridge(deps, { action: 'deleted', channel: 'wa1', items: [{ id: 'IN0000000001', scope: 'everyone', by: 'them' }] })).body, { result: 'ignored', reason: 'not_ready' });
+    assertEquals((await bridge(deps, { action: 'revoked', id: dm(2), ok: true })).body, { result: 'ignored', reason: 'not_ready' });
+    assertEquals((await bridge(deps, { action: 'revoked', id: dm(2), ok: false, error: 'send_failed' })).body, { result: 'ignored', reason: 'not_ready' });
+    assertEquals([db.row('cs_messages', dm(1)).kind, db.row('cs_messages', dm(2)).kind, db.row('cs_messages', dm(2)).revoke_state], ['in', 'out', 'queued']);
+  }
+});
+
+Deno.test('19 Dec: a reply deleted before the bridge took it is never handed out — the claim takes a row that still waits, and only a claimed row goes; a deleted message never comes back as its HD copy', async () => {
+  const mk = (extra: any = {}) => fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], ...DSEED(),
+    cs_conversations: [{ id: DK1, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: DC, external_id: '01012345678', status: 'مستنية ردنا' }],
+    cs_messages: [{ id: dm(1), conversation_id: DK1, kind: 'out', text: 'أهلا', author: ADMIN, delivery: 'queued', external_id: null, meta: {}, created_at: NOW }] }, extra);
+  // the row went (a member deleted it) between the read and the claim: the claim finds nothing — nothing is handed
+  const gone = mk({ fail: (c: any) => (c.table === 'cs_messages' && c.op === 'update' && c.patch && 'claimed_at' in c.patch ? { code: 'PGRST116', message: 'no row' } : null) });
+  assertEquals((await bridge({ env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db: gone, now: () => NOW }, { action: 'outbox', channel: 'wa1' })).body.items, []);
+  const db = mk();
+  const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => NOW };
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body.items, [{ id: dm(1), jid: JID, text: 'أهلا' }]);
+  const claim = db.calls.find((c: any) => c.table === 'cs_messages' && c.op === 'update' && c.patch && 'claimed_at' in c.patch)!;
+  assert(JSON.stringify(claim.filters).includes('"delivery","queued"') && JSON.stringify(claim.filters).includes('"kind"'), 'a row that still waits, a message of ours');
+  // the HD copy of a picture that was deleted here: no new message
+  const pic = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], ...DSEED(),
+    cs_messages: [{ id: dm(2), conversation_id: DK1, kind: 'gone', text: '—', external_id: 'PIC000000001', meta: {}, created_at: ago(20e3) }] });
+  const r = await bridge({ env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db: pic, now: () => NOW }, { action: 'inbound', channel: 'wa1', jid: JID, id: 'PIC000000002', of: 'PIC000000001', kind: 'image', text: '', at: Math.floor(Date.parse(NOW) / 1000) });
+  assertEquals(r.body, { result: 'ok', kind: 'duplicate' });
+  assertEquals(pic.rows('cs_messages').length, 1, 'no second row');
+});

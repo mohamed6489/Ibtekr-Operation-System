@@ -442,6 +442,15 @@ test('the light reload: a signal reads the conversations and the messages of the
   await S.load(); assert.equal(lists(), l0 + 3); eq(asked().pop(), [K1, K2, K9]);
 });
 
+// Safwat 19 Dec («الشات مبيظهرش فيه الكلام المكتوب قبل كده»): the API stops at 1000 rows — a chunk of threads with more messages
+// than that is read a page at a time, so a thread's newest messages are never cut
+test('load: the messages of a chunk are read a page at a time (1000 rows each) — none is cut', async () => {
+  const many = Array.from({ length: 1500 }, (_, i) => ({ ...MSGS[0], id: 'mm' + String(i).padStart(5, '0'), created_at: iso((1500 - i) * 60000) }));
+  const { S } = load({ responses: { cs_messages: (q) => { const r = q.find((c) => c.op === 'range'); return ok(r ? many.slice(r.args[0], r.args[1] + 1) : many.slice(0, 1000)); } } });
+  await S.load();
+  assert.equal(S.conv(K1).msgs.length, 1500, 'every message of the thread'); assert.equal(S.conv(K1).msgs.at(-1).id, 'mm01499', 'the newest one too');
+});
+
 // 7 Dec (decision 5 of 2026-12-07-cs-chat-steady.md): the reload that follows a signal is behind the member's back — no «ثواني…» pill
 test('a background reload is hushed: check() hands its reload to IBBusy.hush; the member\'s own load() does not', async () => {
   let newest = null; const hushed = [];

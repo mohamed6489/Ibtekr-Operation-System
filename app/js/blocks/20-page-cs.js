@@ -860,6 +860,15 @@
       psec('msg', 'الرقم', null, U.InfoRow({ label: chanLabel(c), value: c.externalId || '—', copy: !!c.externalId, onCopy: (x) => copy(x, 'الرقم') })),
       psec('bell', 'تنبيهات الفريق', null, h('div', { class: 't-small' }, 'التنبيهات اللي عليها «واتساب» بتوصل للعضو من رقم الفريق وبتتحفظ هنا، وردّه بيظهر هنا — المحادثات دي للأدمن بس.'), m ? null : h('div', { class: 't-small help' }, 'الرقم ده هيتربط بالعضو لوحده أول ما رقمه يتسجّل في بياناته.')));
   }
+  function newConfSec(v) {
+    const ML = window.IBMakerLines; if (!ML) return null; const lines = ML.of(v.id, 'new');
+    const word = window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', 'مؤكد') : 'مؤكد';
+    const go = () => ML.open(v.id, 'new', can().reply ? { onSend: (txt) => { st.draft = (st.draft && st.draft.trim() ? st.draft.trim() + '\n\n' : '') + txt; replyReady(); R(); focusComposer(); } } : undefined);
+    const orders = new Set(lines.map((x) => x.id)).size;
+    return psec('check', 'منتجات «' + word + '»', lines.length ? link('افتحها (' + lines.length + ')', go) : null,
+      lines.length ? h('button', { type: 'button', class: 'ord nwc', 'data-new-conf': v.id, onClick: go }, h('div', { class: 'r' }, h('b', null, K.Num(String(lines.length)) , ' منتج في ', K.Num(String(orders)), ' أوردر'), Icon('external', 'sm')), h('div', { class: 't-small' }, 'لسه ما اتبلّغش بيها · أقدمها ' + Math.max(...lines.map((x) => x.age)) + ' يوم'))
+        : h('div', { class: 't-small' }, 'مفيش منتجات «' + word + '» دلوقتي'));
+  }
   function VendorPanel(v, c) {
     if (!v) return h('aside', { class: 'cs-panel' }, psec('users', 'المبتكر', null, h('div', { class: 't-small' }, 'المبتكر مش موجود في السجل.')));
     return h('aside', { class: 'cs-panel', 'aria-label': 'ملف المبتكر' },
@@ -867,6 +876,9 @@
       psec('msg', 'التواصل', link('صفحة المبتكر', () => { location.hash = 'vendors'; }), [v.phone ? U.InfoRow({ label: 'واتساب 2', value: v.phone, copy: true, onCopy: (x) => copy(x, 'الرقم') }) : null, U.InfoRow({ label: 'المسؤول عندهم', value: v.contact })]),
       psec('chart', 'أرقام المبتكر', null, h('div', { class: 'kvg' }, [['فرعي مفتوح', v.open], ['متأخر', v.late], ['مدة التصنيع', v.avg]].map(([k, x]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(x))))))),
       psec('package', 'الأوردرات الفرعية المفتوحة', v.open ? link('عرض الكل (' + v.open + ')', () => { location.hash = 'orders'; }) : null, v.subs.length ? v.subs.map((s) => h('div', { class: 'ord' }, h('div', { class: 'r' }, link(s[0], () => openOrder(s[3])), U.DelayBadge(s[2] === 'AtRisk' ? 'risk' : s[2] === 'Late' ? 'late' : 'ok')), h('div', { class: 't-small' }, s[1]))) : h('div', { class: 't-small' }, 'مفيش أوردرات فرعية مفتوحة')),
+      // Safwat 19 Dec (docs/superpowers/plans/2026-12-19-confirmed-word.md decision 7): his products still «مؤكد جديد» — opens them with
+      // their photos (block 28's window.IBMakerLines), and «ابعت في الشات» puts the list in this chat's reply box (the member sends it)
+      newConfSec(v),
       TicketsSec(TKA() ? TKA().forVendor(v.id) : [], TKA() && TKA().can().manage ? link('+ طلب', () => ticketFrom(c, null)) : null),
       psec('zap', 'إجراءات سريعة', null, h('div', { class: 'qa' }, Button({ size: 'sm', label: 'تذكير بميعاد التسليم', onClick: () => pickTemplate(c, (t) => { st.draft = fillFor(c, t.body); replyReady(); R(); focusComposer(); }) }), Button({ size: 'sm', label: 'تعديل ميعاد التسليم', onClick: () => K.form({ title: 'تعديل ميعاد التسليم', values: { d: today() }, fields: (f, e, set) => [K.field.date('d', 'ميعاد التسليم الجديد', f, e, set, { required: true })], submitLabel: 'حفظ', submit: async (f) => { const r = await A().event(c.id, 'ميعاد تسليم ' + (v.subs[0] ? v.subs[0][0] : '') + ' اتغير لـ ' + K.dlabel(f.d) + ' — ' + meName()); if (done(r)) R(); } }) }), Button({ size: 'sm', label: 'تحويل لطلب', onClick: () => ticketFrom(c, null) }))));
   }

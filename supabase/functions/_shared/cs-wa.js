@@ -21,9 +21,15 @@ export const CLAIM_MS = 2 * 60 * 1000; // an outgoing message / recipient handed
 // (any number may sit there — the makers' alerts (0213), the team's (0215), the auto-reply's): a reply never waits behind a row of
 // automatic messages, and one the bridge could not send for 12 hours stays unsent
 export const STALE_AUTO_MS = 12 * 60 * 60 * 1000;
-/** the queued rows of a number on the bridge → { take: the rows to hand the bridge now, stale: the automatic rows too old to send }
+// A member's reply too (Safwat 19 Dec «اعمل التصليحين» — 2026-12-19-wa1-qr.md decision 11): the day the customers' number moved from
+// Meta to the QR, a reply written 17 days before — its send on Meta never ran, so it sat «queued» — was about to go out to the
+// customer by itself, a number on the bridge handing out every queued row. A reply that waited more than 12 hours (that, or the
+// bridge down for a day) is marked «فشل الإرسال» and stays unsent: the member sees it and writes again if it still matters
+export const STALE_OUT_MS = 12 * 60 * 60 * 1000;
+/** the queued rows of a number on the bridge → { take: the rows to hand the bridge now, stale: the rows too old to send — never sent }
  *  (rows in their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its
- *  own; the age counts from meta.queued_at — when a row held for the hours or the day's cap was let go — else from created_at) */
+ *  own; an automatic row's age counts from meta.queued_at — when a row held for the hours or the day's cap was let go — else from
+ *  created_at; a member's reply's from created_at alone, whatever its meta says) */
 export function outboxPlan(rows, { nowMs }) {
   const take = []; const stale = []; let autos = 0;
   for (const m of Array.isArray(rows) ? rows : []) {
@@ -35,6 +41,9 @@ export function outboxPlan(rows, { nowMs }) {
       if (Number.isFinite(made) && nowMs - made > STALE_AUTO_MS) { stale.push(m); continue; }
       if (autos >= 1) continue;
       autos += 1;
+    } else {
+      const written = Date.parse(String(m.created_at || ''));
+      if (Number.isFinite(written) && nowMs - written > STALE_OUT_MS) { stale.push(m); continue; }
     }
     take.push(m);
   }

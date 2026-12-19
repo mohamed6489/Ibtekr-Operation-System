@@ -760,12 +760,20 @@
   }
   function bulkPrice(l) {
     const why = editWhy('price', l); if (why) { K.toast(why, 'error'); return; }
-    const C = can(); const simple = l.filter((p) => p.type !== 'Variable' && p.sale);
+    // Safwat 19 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 1): the products' main categories as checkable chips over the
+    // preview — «كل المنتجات» and each category with its count, all checked at the start; a chip's name opens its products under it, each
+    // with its own tick. The popup works on what is left checked (everything below is recomputed — rate scopes, makers, the preview).
+    const L0 = l.slice(); const C = can();
+    const mainsOf = (p) => { const m = [...new Set(realCats(p).map((c) => c.split(' › ')[0]))]; return m.length ? m : ['من غير قسم']; };
+    const CATS = []; const catN = new Map(); L0.forEach((p) => mainsOf(p).forEach((c) => { if (!catN.has(c)) { catN.set(c, 0); CATS.push(c); } catN.set(c, catN.get(c) + 1); }));
+    CATS.sort((a, b) => catN.get(b) - catN.get(a) || a.localeCompare(b));
+    const pk = { off: new Set(), offP: new Set(), open: null };
+    const isIn = (p) => !pk.offP.has(String(p.id)) && mainsOf(p).some((c) => !pk.off.has(c));
+    let simple, items, scopes, makers, extras, pickedIds;
     // decision 12: the vendor price = the sale price − Dokan's commission on it (the product's own, else the store's / category's)
     // decision 16: «سعر المبتكر» / «نسبة إبتكر» give the new maker price / rate → the sale price by priceFromVendor (the fee before the
     // division, up to the next 10) and the regular = sale + a random 15–30% (one per product, the same in the preview and the save)
     const withRate = (p) => { const c = PR().commissionParams(p); return Object.assign({}, p, { rate: c ? c.rate || 0 : null, fee: c ? c.fee : 0, vendorPrice: c ? PR().vendorPriceOf(p) : null, markup: PD.randomMarkup(), disc: p.regular && p.regular > p.sale ? Math.round((1 - p.sale / p.regular) * 100) : 0 }); };
-    const items = simple.map(withRate);
     const TG = (C.commission ? [['vendor', 'سعر المبتكر'], ['rate', 'نسبة إبتكر']] : []).concat([['discount', 'الخصم الوهمي']]);
     const next = (p, o) => {
       if (o.target === 'discount') { const d = Math.min(90, Math.max(0, o.mode === 'pct' ? +(p.disc * (1 + (o.dir * o.amount) / 100)).toFixed(1) : p.disc + o.dir * o.amount)); return { sale: p.sale, regular: Math.round(p.sale / (1 - d / 100)), disc: d }; }
@@ -785,16 +793,20 @@
     // the owner 17 Nov: the category the records are filtered on is the one whose rate moves (else the deepest one the picked share); an
     // Arabic-only product's terms count as their English category (0121 — PR().categoryEn)
     const focus = catsAll.filter((c) => st.f.category.includes(c.path)).map((c) => Number(c.id));
-    const scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus }) : [];
-    const makers = scopes.map((sc) => { const v = Vs.store.get(sc.vendorId); const mine = l.filter((p) => String(p.vendorId) === String(sc.vendorId));
-      return { sc, v, name: (v && v.name) || (mine[0] && mine[0].vendor) || 'مبتكر', brands: [...new Set(mine.reduce((a, p) => a.concat(p.brands || []), []))] }; });
     const plansOf = (o) => makers.map((mk) => Object.assign({}, mk, { plan: mk.v && mk.v.ratesVisible ? PD.ratePlan(mk.sc, mk.v, o, parentOf) : null }));
     // the owner 17 Nov («يتحسب سعرهم هما كمان»): a category's rate moves for all his products in it — the ones not picked get their price
     // recalculated with it (simple ones with a price; their own rate shifts by the same points)
-    const pickedIds = new Set(l.map((p) => String(p.id)));
     const extraOf = (vid) => { const sc = scopes.find((x) => String(x.vendorId) === String(vid)); const want = new Set(((sc && sc.affected) || []).map(String));
       return PR().list().filter((p) => want.has(String(p.id)) && !pickedIds.has(String(p.id)) && p.type !== 'Variable' && p.sale).map(withRate); };
-    const extras = new Map(makers.map((mk) => [String(mk.sc.vendorId), extraOf(mk.sc.vendorId)]));
+    function recompute() {
+      l = L0.filter(isIn); simple = l.filter((p) => p.type !== 'Variable' && p.sale); items = simple.map(withRate);
+      scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus }) : [];
+        makers = scopes.map((sc) => { const v = Vs.store.get(sc.vendorId); const mine = l.filter((p) => String(p.vendorId) === String(sc.vendorId));
+          return { sc, v, name: (v && v.name) || (mine[0] && mine[0].vendor) || 'مبتكر', brands: [...new Set(mine.reduce((a, p) => a.concat(p.brands || []), []))] }; });
+      pickedIds = new Set(l.map((p) => String(p.id)));
+      extras = new Map(makers.map((mk) => [String(mk.sc.vendorId), extraOf(mk.sc.vendorId)]));
+    }
+    recompute();
     const extrasFor = (o) => plansOf(o).filter((mk) => mk.plan && mk.plan.changed && !mk.sc.whole).flatMap((mk) => extras.get(String(mk.sc.vendorId)) || []);
     const pc = (n) => String(n).replace(/\.0+$/, '') + '%';
     // owner 16 Nov («ظبط ال ui بشكل احترافي و منظم»): a card per maker — his name and brands with what moves for him (a chip), the
@@ -844,6 +856,27 @@
       if (!list.length) { if (m) m.close(); return; }
       write((pg) => batch(list, (p) => { const r = next(p, o); return r ? { sale_price: String(r.sale), regular_price: String(r.regular) } : {}; }, pg), 'اتعدل السعر على الموقع' + (okN ? ' ونسبة ' + K.n0(okN) + ' مبتكر' : ''), m, list.length);
     }
+    // decision 1: the chips — a checkbox and the name on each; the name opens its products (a tick each) under the bar
+    function catsBar(draw) {
+      const redo = () => { recompute(); draw(); };
+      const allOn = !pk.off.size && !pk.offP.size;
+      const box = (on, mixed, label, toggle) => h('button', { type: 'button', class: 'bp-ck' + (on ? ' on' : '') + (mixed ? ' mixed' : ''), role: 'checkbox', 'aria-checked': mixed ? 'mixed' : String(on), 'aria-label': label, onClick: toggle },
+        mixed ? h('span', { class: 'bp-dash', 'aria-hidden': 'true' }) : on ? Icon('check', 'sm') : null);
+      const inCat = (c) => L0.filter((p) => mainsOf(p).includes(c));
+      const catState = (c) => { if (pk.off.has(c)) return 'off'; const ps = inCat(c); const offN = ps.filter((p) => pk.offP.has(String(p.id))).length; return offN === 0 ? 'on' : offN === ps.length ? 'off' : 'mixed'; };
+      const chip = (key, label, n, st, toggle, openable) => h('div', { class: 'bp-cchip' + (st !== 'off' ? ' on' : '') + (openable && pk.open === key ? ' open' : ''), 'data-bp-cat': key },
+        box(st === 'on', st === 'mixed', label, toggle),
+        h('button', { type: 'button', class: 'bp-cname', 'aria-expanded': openable ? String(pk.open === key) : null, disabled: openable ? null : '', onClick: () => { if (!openable) return; pk.open = pk.open === key ? null : key; draw(); } },
+          h('span', null, label), h('span', { class: 'bp-cn' }, U.num('(' + K.n0(n) + ')')), openable ? Icon(pk.open === key ? 'chevU' : 'chevD', 'sm') : null));
+      const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) { CATS.forEach((c) => pk.off.add(c)); } else { pk.off.clear(); pk.offP.clear(); } redo(); }, false)]
+        .concat(CATS.map((c) => chip(c, c, catN.get(c), catState(c), () => { const stc = catState(c); if (stc === 'on') pk.off.add(c); else { pk.off.delete(c); inCat(c).forEach((p) => pk.offP.delete(String(p.id))); } redo(); }, true)));
+      const open = pk.open && CATS.includes(pk.open) ? pk.open : null;
+      const list = open ? h('div', { class: 'bp-cprods', 'data-bp-prods': open }, inCat(open).map((p) => { const on = !pk.off.has(open) && !pk.offP.has(String(p.id));
+        return h('div', { class: 'bp-cprod' + (on ? ' on' : '') }, box(on, false, nameOf(p), () => { if (pk.off.has(open)) { pk.off.delete(open); inCat(open).forEach((x) => pk.offP.add(String(x.id))); pk.offP.delete(String(p.id)); } else if (on) pk.offP.add(String(p.id)); else pk.offP.delete(String(p.id)); redo(); }),
+          Thumb(p.img), h('span', { class: 'bp-cp-t' }, h('b', null, nameOf(p)), h('small', { dir: 'ltr' }, p.sku || '—')), h('span', { class: 'bp-cp-p' }, p.sale ? U.num(K.n0(p.sale) + ' ج.م') : '—')); })) : null;
+      return U.FieldShell({ id: 'bp-cats', label: h('span', null, 'الأقسام', h('small', { class: 'help' }, U.num(' — ' + K.n0(l.length) + ' من ' + K.n0(L0.length) + ' منتج متحدد'))) },
+        h('div', { class: 'bp-cats-wrap' }, h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips), list));
+    }
     // the owner 16 Nov («كاتب نسبة ابتكر هزودها مثلا 10% ليه ظاهرلي انها هتزيد 4% من 40 بقت 44 بدل 50»): Ibtekr's rate and the fake
     // discount are percentages already — the amount moves them by points (40% + 10 = 50%); «نسبة % / قيمة» is for the maker price only
     const unitOf = (f) => (f.target === 'vendor' ? f.mode : 'value');
@@ -857,11 +890,12 @@
         return [U.FieldShell({ id: 'bp-t', label: 'تعدّل إيه؟', required: true, help: (C.commission ? 'سعر المبتكر أو النسبة بيحسبوا سعر البيع (لفوق لأقرب 10) وقبل الخصم (' + (fakeNow() ? 'بشرايح «الخصم الوهمي»' : '+15–30% عشوائي') + ') · النسبة والخصم بالنقط (%)' : 'الخصم الوهمي بيغيّر السعر قبل الخصم بس — سعر البيع زي ما هو') }, seg('target', TG)),
           K.two(U.FieldShell({ id: 'bp-d', label: 'زيادة ولا نقص' }, seg('dir', [['1', 'زيادة'], ['-1', 'نقص']])), f.target === 'vendor' ? U.FieldShell({ id: 'bp-m', label: 'بنسبة ولا بقيمة' }, seg('mode', [['pct', 'نسبة %'], ['value', 'قيمة (ج.م)']])) : null),
           K.field.text('amount', 'المقدار', f, e, (k, v) => { set(k, v); draw(); }, { required: true, inputmode: 'numeric', help: f.target === 'vendor' ? 'مثال: 10' + (f.mode === 'pct' ? '%' : ' ج.م') + ' ' + (f.dir === '1' ? 'زيادة' : 'نقص') + ' على سعر المبتكر' : 'بالنقط: 10 ' + (f.dir === '1' ? 'زيادة يعني 40% تبقى 50%' : 'نقص يعني 40% تبقى 30%') + ' (' + TG.find((x) => x[0] === f.target)[1] + ')' }),
+          L0.length > 1 ? catsBar(draw) : null,
           f.target === 'rate' && ok && makers.length ? makersBox(opt) : null,
           rows.length ? U.FieldShell({ id: 'bp-p', label: h('span', null, 'قبل ← بعد', shown.length > rows.length ? U.num(' (أول ' + rows.length + ' من ' + shown.length + ')') : null) }, h('div', { class: 'bp-preview' }, U.Table({ cls: 'dt', headers: ['المنتج', 'SKU', 'المبتكر', TG.find((x) => x[0] === f.target)[1], 'سعر البيع'], rows }))) : null,
           U.InlineNote({ children: 'هيتطبق على ' + simple.length + ' منتجات وبيتحدث على ووكومرس بعد التأكيد.' + (simple.length < l.length ? ' (' + (l.length - simple.length) + ' Variable أو من غير سعر برّه التعديل ده.)' : '') }),
           more.length ? h('div', { 'data-bp-extra': String(more.length) }, U.InlineNote({ kind: 'warning', children: U.num('و' + more.length + ' منتج تاني للمبتكر في نفس القسم مش متحدد — نسبة القسم بتتغيّر عليهم كمان فسعرهم هيتحسب على النسبة الجديدة.') })) : null]; },
-      validate: (f) => { if (!(Number(f.amount) > 0)) return { amount: 'اكتب رقم أكبر من صفر' };
+      validate: (f) => { if (!items.length) return { amount: 'اختار قسم أو منتج واحد على الأقل من الأقسام' }; if (!(Number(f.amount) > 0)) return { amount: 'اكتب رقم أكبر من صفر' };
         if (f.target === 'rate' && plansOf({ target: 'rate', mode: unitOf(f), dir: Number(f.dir), amount: Number(f.amount) }).some((x) => x.plan && x.plan.over)) return { amount: 'النسبة الجديدة هتعدّي 65% عند مبتكر — قلّل المقدار' };
         return {}; },
       submit: (f, m) => { const o = { target: f.target, mode: unitOf(f), dir: Number(f.dir), amount: Number(f.amount) };

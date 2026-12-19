@@ -611,7 +611,9 @@
     // server that can transcode (the browser records WebM, Meta takes AAC / OGG-Opus) — no button for it
     const fileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,application/pdf', hidden: true, 'data-cmp-file': '', 'aria-label': 'مرفق' });
     fileIn.addEventListener('change', async () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (!f) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل.', 'error'); return; } const r = await A().sendMedia(c.id, f, ta.value); if (!done(r, 'اتبعت المرفق')) return; const next = CS.nextStatus(c.status, 'out'); if (next !== c.status) await A().setStatus(c.id, next); st.draft = ''; R(); focusComposer(); });
-    const pickMedia = () => { if (!reply) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل. استنى ربط القناة.', 'error'); return; } fileIn.click(); };
+    const pickMedia = () => { if (!reply) return; if (!connected(c)) { K.toast('القناة مش متصلة — المرفق مش هيوصل. استنى ربط القناة.', 'error'); return; }
+      const why = A().mediaWhy ? A().mediaWhy(c.id) : ''; if (why) { K.toast(why, 'error'); return; } // 2026-12-19-wa1-qr.md decision 9: a number by QR sends text only — said before a file is picked
+      fileIn.click(); };
     // phase 6.5: «/» in the box lists the quick replies and the templates with a key (block 19 quickReplies); a pick fills the box with the variables filled
     const slash = h('div', { class: 'cs-slash', id: 'cs-slash', role: 'listbox', 'aria-label': 'ردود سريعة', hidden: true });
     const drawSlash = () => { const q = note ? '' : ta.value; const list = q[0] === '/' && !/\s/.test(q) ? CS.quickReplies(A().quickList ? A().quickList() : [], q).slice(0, 8) : []; slash.hidden = !list.length; slash.replaceChildren(...list.map((x) => h('button', { type: 'button', class: 'cs-slash-it', role: 'option', 'data-slash': x.key, onClick: () => { st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 't-small' }, x.label)))); };

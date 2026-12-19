@@ -5673,7 +5673,7 @@
         const catChip = (key, label, n) => h('button', { type: 'button', class: 'vp-cat' + (vpCat === key ? ' on' : ''), role: 'tab', 'aria-selected': String(vpCat === key), 'data-vp-cat': key, onClick: () => { vpCat = key; draw(); } }, h('span', null, label), h('span', { class: 'vp-cat-n' }, num(String(n))));
         const cats = ALL.length && CATS.length ? h('div', { class: 'vp-cats', role: 'tablist', 'aria-label': 'أقسام منتجات المبتكر', 'data-vp-cats': '' }, [catChip('all', 'الكل', ALL.length)].concat(CATS.map((c) => catChip(c, c, catN.get(c))))) : null;
         const sel = (attrs, opts, val, on) => { const el = h('select', Object.assign({ class: 'input' }, attrs), opts.map(([v, t]) => h('option', { value: v, selected: v === val ? '' : null }, t))); el.addEventListener('change', () => on(el.value)); return el; };
-        const SORTS = [['new', 'الأحدث الأول'], ['old', 'الأقدم الأول'], ['hi', 'السعر: الأعلى الأول'], ['lo', 'السعر: الأقل الأول']];
+        const SORTS = [['new', 'ترتيب: الأحدث الأول'], ['old', 'ترتيب: الأقدم الأول'], ['hi', 'ترتيب: السعر الأعلى الأول'], ['lo', 'ترتيب: السعر الأقل الأول']];
         // Safwat 19 Dec (price-cats.md decision 3 — «راجع التصميم … احترافي و منظم و سهل»): the price box says what it is («من» / «لحد» and
         // ج.م inside it), the panel's head carries «مسح الفلتر», «القسم» in the panel IS the strip's category (one choice, never two), and
         // when the panel is closed what is on shows as pills (× takes one off)
@@ -5692,8 +5692,10 @@
         const pills = !vpOpenF && fN ? h('div', { class: 'vp-pills' }, vpF.status ? pill('الحالة: ' + vpF.status, () => setF({ status: '' }), 'status') : null,
           vpF.min !== '' || vpF.max !== '' ? pill('السعر: ' + priceTxt(), () => setF({ min: '', max: '' }), 'price') : null,
           Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: clearAll })) : null;
-        const fBtn = Button({ size: 'sm', icon: 'filter', label: 'فلتر' + (fN ? ' (' + fN + ')' : ''), attrs: { 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), class: fN || vpOpenF ? 'is-on' : null }, onClick: () => { vpOpenF = !vpOpenF; draw(); } });
-        const sortSel = h('label', { class: 'vp-sort' }, h('span', { class: 'vp-sort-w' }, 'ترتيب:'), sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
+        // Safwat 19 Dec («خلي زرار الفلتر ماشي مع الوان السيستم»): the kit's own «فلتر» look (FilterMenu — `select sm`, `has-val` when set)
+        const fBtn = h('button', { type: 'button', class: 'select sm' + (fN ? ' has-val' : ''), 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), 'aria-label': 'فلتر' + (fN ? ' — ' + fN + ' مختار' : ''), onClick: () => { vpOpenF = !vpOpenF; draw(); } },
+          Icon('chevD', 'sm'), h('span', { class: 'val' }, Icon('filter', 'sm'), ' فلتر' + (fN ? ' (' + fN + ')' : '')));
+        const sortSel = h('label', { class: 'vp-sort' }, sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'vtab-go' }, Button({ icon: 'external', label: 'الذهاب لصفحة المنتجات', attrs: { 'data-vgo': 'products' }, onClick: () => goMakerProducts(v) })),
           section('منتجات المبتكر · ' + (narrowed ? L.length + ' من ' + ALL.length : ALL.length), null,

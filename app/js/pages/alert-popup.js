@@ -363,17 +363,18 @@
         acts.push(U().Button({ label: 'بعدين', attrs: { 'data-ap-act': 'later' }, onClick: () => m.close() }));
       } else if (cashOf(a)) { // the shipping plan task 6 (decision 13): Bosta's Wednesday transfer — the week's numbers, «حولت» / «لسه»
         const wk = cashOf(a); const T = window.IBTracking; const M = window.IBShipManual;
-        const box = h('div', { class: 'ap-cash', 'data-ap-cash': wk }, h('p', { class: 'ap-note' }, 'بنحسب الأسبوع…'));
+        const box = h('div', { class: 'ap-cash', 'data-ap-cash': wk }, h('p', { class: 'ap-note' }, 'بنحسب الفترة…'));
         body.push(sec('تحويل بوسطة', box));
         const can = !!(M && M.canMoney && M.canMoney());
         const go = U().Button({ type: 'primary', icon: 'wallet', label: 'حولت', disabled: true, attrs: { 'data-ap-act': 'cashout' } });
         const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
         if (T && T.cashoutInfo) T.cashoutInfo(wk).then((info) => {
-          if (!info || !info.ok) { box.replaceChildren(h('p', { class: 'ap-note' }, 'ماقدرتش أحسب الأسبوع — جرّب تاني.')); return; }
+          if (!info || !info.ok) { box.replaceChildren(h('p', { class: 'ap-note' }, 'ماقدرتش أحسب الفترة — جرّب تاني.')); return; }
           const done = info.recorded;
-          box.replaceChildren(h('div', { class: 'ap-money' }, ...[['الشحنات', 'من ' + fmtDay(info.from) + ' لحد ' + fmtDay(info.to)], ['عددها', String(info.shipments || 0)], ['صافيها في «حساب بوسطة»', fmt(info.amount)]]
+          box.replaceChildren(h('div', { class: 'ap-money' }, ...[['الشحنات', (info.from ? 'من ' + fmtDay(info.from) : 'من الأول') + ' لحد ' + fmtDay(info.to)], ['عددها', String(info.shipments || 0)]]
+              .concat(Number(info.carry) ? [['صافيها', fmt(info.net)], ['فاضل من التحويل اللي فات', fmt(info.carry)]] : []).concat([['المطلوب تحويله', fmt(info.amount)]])
               .concat(done ? [['اتسجّل', fmt(done.amount) + ' على «' + done.account + '»']] : []).map(([k, v]) => h('div', { class: 'ap-m' }, h('span', null, k), h('b', null, v)))),
-            done ? h('p', { class: 'ap-note', 'data-ap-cash-done': '' }, 'التحويل اتسجّل — مفيش تذكير تاني للأسبوع ده.') : !can ? h('p', { class: 'ap-note' }, 'تسجيل التحويل محتاج صلاحية «إضافة» في الحسابات.') : null);
+            done ? h('p', { class: 'ap-note', 'data-ap-cash-done': '' }, 'التحويل اتسجّل — مفيش تذكير تاني للفترة دي.') : !can ? h('p', { class: 'ap-note' }, 'تسجيل التحويل محتاج صلاحية «إضافة» في الحسابات.') : null);
           if (!done && can) { go.disabled = false; go.onclick = () => M.cashout(wk, info, () => { m.close(); }); }
         });
         acts.push(go);

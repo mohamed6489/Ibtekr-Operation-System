@@ -1012,7 +1012,11 @@ test('makers: completed / cancelled / returned counts since the last approved wi
   await art.locator('.act-col button, td:last-child button').last().click();
   await page.getByRole('menuitem', { name: 'إصدار فاتورة للمبتكر' }).click();
   const inv = page.locator('.modal[data-invoice="Art Craft"]'); await expect(inv).toBeVisible();
-  await expect(inv.locator('[data-inv-sum]')).toContainText('الأوردرات المكتملة'); await expect(inv.locator('[data-inv-sum]')).toContainText('الصافي دلوقتي');
+  await expect(inv.locator('[data-inv-sum]')).toContainText('حق المبتكر من الأوردرات المكتملة'); await expect(inv.locator('[data-inv-sum]')).toContainText('الصافي دلوقتي');
+  // decision 11: four numbers on top, his share (not the order's value), no zero rows, and «تحصيل خارجي» only when the maker has it
+  await expect(inv.locator('.inv-kpi')).toHaveCount(4);
+  await expect(inv.locator('[data-inv-row="المواصلات"], [data-inv-row="تحصيل خارجي — نسبة إبتكر"]')).toHaveCount(0);
   await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
+  await expect(inv.locator('[data-settle="completed"] thead th')).not.toContainText(['القيمة']);
   await expect(inv.locator('[data-share]')).toBeVisible();
 });

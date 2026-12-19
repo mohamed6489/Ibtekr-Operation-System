@@ -589,25 +589,41 @@
     const HRm = IH(); const auto = HRm && HRm.roleManager ? HRm.roleManager(m.roleId) : null; const autoName = auto ? ((K.store.members.find((x) => x.uid === auto) || {}).name || '') : '';
     const mgrOpts = [{ value: '', label: 'مدير الدور (تلقائي)' + (autoName ? ' — ' + autoName : ' — مفيش') }].concat(K.store.members.filter((x) => (!x.status || x.status === 'active') && x.id !== m.id).map((x) => ({ value: x.id, label: x.name })));
     const curMgr = m.managerFixed && m.manager ? m.manager : '';
-    K.form({ title: (part === 'job' ? 'تعديل الوظيفة — ' : part === 'pay' ? 'تعديل المرتب — ' : 'تعديل الوظيفة والمرتب — ') + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave) },
-      fields: (f, e, set) => [c.salaries ? K.two(K.field.text('salary', 'المرتب', f, e, set, { required: true, inputmode: 'decimal', suffix: 'ج.م' }), K.field.text('holdback', 'الحجز للبونص', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' })) : null,
+    // Safwat 19 Dec (decision 12): the title, the main role and its level from the job popup itself — for whoever may edit the member
+    // (the admin, or his direct manager up to his own permissions: the same roles «الدور والصلاحيات» offers, and the server checks again)
+    const S = SETT(); const d = dirRow(m); const admin = can().admin; const who = part === 'job' && !self && !!S && canEdit(m); // never on oneself (member_can_edit)
+    const roles = who ? (window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : []).filter((r) => r && !r.hidden && (admin || (r.id !== 'admin' && withinMe(r.permissions)))) : [];
+    const roleOpts = roles.map((r) => ({ value: r.id, label: r.name })); if (who && d.roleId && !roleOpts.some((o) => o.value === d.roleId)) roleOpts.unshift({ value: d.roleId, label: d.role || d.roleId, disabled: true });
+    const sec = (title, hint) => h('div', { class: 'jf-sec', 'data-jf-sec': title }, h('b', null, title), hint ? h('span', null, hint) : null);
+    K.form({ title: (part === 'job' ? 'تعديل الوظيفة — ' : part === 'pay' ? 'تعديل المرتب — ' : 'تعديل الوظيفة والمرتب — ') + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave), title: d.title || '', role: d.roleId || '', level: d.level || 'employee' },
+      fields: (f, e, set) => [who ? sec('المسمى والدور', 'الدور الجديد بيبدأ العضو على صلاحياته') : null,
+        who ? K.field.text('title', 'المسمى الوظيفي', f, e, set, { placeholder: 'مثلًا: مسؤول خدمة العملاء' }) : null,
+        who ? K.two(K.field.select('role', 'الدور الأساسي', roleOpts, f, e, set, {}), K.field.select('level', 'المستوى في الدور', ['manager', 'employee', 'viewer'].map((x) => ({ value: x, label: LV_AR[x] })), f, e, set, {})) : null,
+        who && c.job ? sec('الدوام والإجازات') : null,
+        c.salaries ? K.two(K.field.text('salary', 'المرتب', f, e, set, { required: true, inputmode: 'decimal', suffix: 'ج.م' }), K.field.text('holdback', 'الحجز للبونص', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' })) : null,
         c.salaries ? K.field.text('allow', 'البدلات الثابتة', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' }) : null,
         c.job ? K.two(K.field.text('s0', 'بداية الشيفت', f, e, set, { required: true, placeholder: '09:00' }), K.field.text('s1', 'نهاية الشيفت', f, e, set, { required: true, placeholder: '17:00' })) : null,
         c.job ? K.two(K.field.date('hire', 'تاريخ التعيين', f, e, set), K.field.text('leave', 'أيام الإجازة السنوية', f, e, set, { inputmode: 'numeric' })) : null,
+        c.edit && who ? sec('المدير المباشر') : null,
         c.edit ? K.field.select('mgr', 'المدير المباشر', mgrOpts, f, e, set, { help: 'مدير الدور بيتحدد من «الإعدادات › الموارد البشرية › مديري الأدوار»' }) : null,
-        U.InlineNote({ children: (c.salaries ? 'المرتب الجديد بيدخل كشف الشهر المفتوح. ' : '') + 'المسمى والدور بيتغيروا من صفحة الإعدادات.' })],
+        c.salaries ? U.InlineNote({ children: 'المرتب الجديد بيدخل كشف الشهر المفتوح.' }) : who ? null : U.InlineNote({ children: 'المسمى والدور بيتغيروا من صفحة الإعدادات.' })],
       validate: (f) => { const e = {};
         if (c.salaries) { if (f.salary === '' || !(Number(f.salary) >= 0)) e.salary = 'اكتب المرتب'; if (f.holdback !== '' && !(Number(f.holdback) >= 0)) e.holdback = 'رقم صحيح'; else if (Number(f.holdback) > Number(f.salary)) e.holdback = 'الحجز لازم أقل من المرتب'; if (f.allow !== '' && !(Number(f.allow) >= 0)) e.allow = 'رقم صحيح'; }
+        if (who && String(f.title || '').trim().length > 80) e.title = 'لحد 80 حرف';
         if (c.job) { if (!time.test(f.s0 || '')) e.s0 = 'اكتب الوقت كده 09:00'; if (!time.test(f.s1 || '')) e.s1 = 'اكتب الوقت كده 17:00'; if (f.leave !== '' && !(Number.isInteger(Number(f.leave)) && Number(f.leave) >= 0 && Number(f.leave) <= 60)) e.leave = 'من 0 لـ 60 يوم'; }
         return e; },
       submitLabel: 'حفظ', submit: (f, md) => {
         if (md._busy) return false; md._busy = true;
         (async () => {
+          if (who) { const title = String(f.title || '').trim(); if (title !== String(d.title || '')) { const r = await IH().memberInfoSet(m.id, { title }); if (!r.ok) return r; }
+            const roleNew = !!f.role && f.role !== d.roleId; if (roleNew) { const r = await S.setMemberRole(d.uid, f.role); if (!r.ok) return r; }
+            if (f.level !== (roleNew ? 'employee' : (d.level || 'employee'))) { const r = await S.setMemberLevel(d.uid, f.level); if (!r.ok) return r; }
+            if (roleNew || title !== String(d.title || '')) { if (window.IBDirectory && window.IBDirectory.refresh) await window.IBDirectory.refresh(); } }
           if (c.job) { const r = await IH().memberUpdate(m.id, { shift: [f.s0.padStart(5, '0'), f.s1.padStart(5, '0')], hire: f.hire || null, leave: f.leave === '' ? undefined : Number(f.leave) }); if (!r.ok) return r; }
           if (c.edit && (f.mgr || '') !== curMgr) { const r = await IH().memberManagerSet(m.id, f.mgr || null); if (!r.ok) return r; }
           if (c.salaries) { const r = await IH().payUpdate(m.id, { salary: Number(f.salary), holdback: Number(f.holdback) || 0, allow: Number(f.allow) || 0 }); if (!r.ok) return r; }
           return { ok: true };
-        })().then((r) => { md._busy = false; if (r.ok) { md.close(); K.toast('اتحفظ', 'success'); } else K.toast(r.message || 'حصلت مشكلة — جرّب تاني', 'error'); });
+        })().then((r) => { md._busy = false; if (r.ok) { md.close(); K.toast('اتحفظ', 'success'); if (who) rerender(); } else K.toast(r.message || 'حصلت مشكلة — جرّب تاني', 'error'); });
         return false;
       } });
   }

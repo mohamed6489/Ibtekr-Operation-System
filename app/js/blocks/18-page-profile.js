@@ -594,11 +594,14 @@
     const S = SETT(); const d = dirRow(m); const admin = can().admin; const who = part === 'job' && !self && !!S && canEdit(m); // never on oneself (member_can_edit)
     const roles = who ? (window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : []).filter((r) => r && !r.hidden && (admin || (r.id !== 'admin' && withinMe(r.permissions)))) : [];
     const roleOpts = roles.map((r) => ({ value: r.id, label: r.name })); if (who && d.roleId && !roleOpts.some((o) => o.value === d.roleId)) roleOpts.unshift({ value: d.roleId, label: d.role || d.roleId, disabled: true });
+    const keepX = (Array.isArray(d.extraRoles) ? d.extraRoles : []).filter((x) => !roles.some((r) => r.id === x)); // extras beyond his own permissions stay as they are
     const sec = (title, hint) => h('div', { class: 'jf-sec', 'data-jf-sec': title }, h('b', null, title), hint ? h('span', null, hint) : null);
-    K.form({ title: (part === 'job' ? 'تعديل الوظيفة — ' : part === 'pay' ? 'تعديل المرتب — ' : 'تعديل الوظيفة والمرتب — ') + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave), title: d.title || '', role: d.roleId || '', level: d.level || 'employee' },
+    K.form({ title: (part === 'job' ? 'تعديل الوظيفة — ' : part === 'pay' ? 'تعديل المرتب — ' : 'تعديل الوظيفة والمرتب — ') + m.name, values: { mgr: curMgr, salary: String(m.salary || 0), holdback: String(m.holdback || 0), allow: String(m.allow || 0), s0: m.shift[0], s1: m.shift[1], hire: m.hire || '', leave: String(m.leave == null ? 21 : m.leave), title: d.title || '', role: d.roleId || '', level: d.level || 'employee', extra: (Array.isArray(d.extraRoles) ? d.extraRoles : []).filter((x) => roles.some((r) => r.id === x)) },
       fields: (f, e, set) => [who ? sec('المسمى والدور', 'الدور الجديد بيبدأ العضو على صلاحياته') : null,
         who ? K.field.text('title', 'المسمى الوظيفي', f, e, set, { placeholder: 'مثلًا: مسؤول خدمة العملاء' }) : null,
         who ? K.two(K.field.select('role', 'الدور الأساسي', roleOpts, f, e, set, {}), K.field.select('level', 'المستوى في الدور', ['manager', 'employee', 'viewer'].map((x) => ({ value: x, label: LV_AR[x] })), f, e, set, {})) : null,
+        // Safwat 19 Dec (decision 14): the extra roles in the same popup — the roles he may give, never «الإدارة» nor the main role
+        who && f.role !== 'admin' ? window.IBKit.MultiPick({ id: 'jf-extra', label: 'الأدوار الإضافية', field: true, options: roles.filter((r) => r.id !== 'admin' && r.id !== f.role).map((r) => [r.id, r.name]), value: (f.extra || []).filter((x) => x !== f.role), onChange: (v) => set('extra', v), error: e.extra, help: 'العضو بياخد صلاحيات كل أدواره (الأعلى فيهم) — لحد 6 أدوار', placeholder: 'من غير أدوار إضافية' }) : null,
         who && c.job ? sec('الدوام والإجازات') : null,
         c.salaries ? K.two(K.field.text('salary', 'المرتب', f, e, set, { required: true, inputmode: 'decimal', suffix: 'ج.م' }), K.field.text('holdback', 'الحجز للبونص', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' })) : null,
         c.salaries ? K.field.text('allow', 'البدلات الثابتة', f, e, set, { inputmode: 'decimal', suffix: 'ج.م' }) : null,
@@ -610,6 +613,7 @@
       validate: (f) => { const e = {};
         if (c.salaries) { if (f.salary === '' || !(Number(f.salary) >= 0)) e.salary = 'اكتب المرتب'; if (f.holdback !== '' && !(Number(f.holdback) >= 0)) e.holdback = 'رقم صحيح'; else if (Number(f.holdback) > Number(f.salary)) e.holdback = 'الحجز لازم أقل من المرتب'; if (f.allow !== '' && !(Number(f.allow) >= 0)) e.allow = 'رقم صحيح'; }
         if (who && String(f.title || '').trim().length > 80) e.title = 'لحد 80 حرف';
+        if (who && f.role !== 'admin' && keepX.concat((f.extra || []).filter((x) => x !== f.role)).length > 6) e.extra = 'لحد 6 أدوار';
         if (c.job) { if (!time.test(f.s0 || '')) e.s0 = 'اكتب الوقت كده 09:00'; if (!time.test(f.s1 || '')) e.s1 = 'اكتب الوقت كده 17:00'; if (f.leave !== '' && !(Number.isInteger(Number(f.leave)) && Number(f.leave) >= 0 && Number(f.leave) <= 60)) e.leave = 'من 0 لـ 60 يوم'; }
         return e; },
       submitLabel: 'حفظ', submit: (f, md) => {
@@ -618,7 +622,9 @@
           if (who) { const title = String(f.title || '').trim(); if (title !== String(d.title || '')) { const r = await IH().memberInfoSet(m.id, { title }); if (!r.ok) return r; }
             const roleNew = !!f.role && f.role !== d.roleId; if (roleNew) { const r = await S.setMemberRole(d.uid, f.role); if (!r.ok) return r; }
             if (f.level !== (roleNew ? 'employee' : (d.level || 'employee'))) { const r = await S.setMemberLevel(d.uid, f.level); if (!r.ok) return r; }
-            if (roleNew || title !== String(d.title || '')) { if (window.IBDirectory && window.IBDirectory.refresh) await window.IBDirectory.refresh(); } }
+            const xs = f.role === 'admin' ? [] : [...new Set(keepX.concat(f.extra || []))].filter((x) => x !== f.role); const x0 = (Array.isArray(d.extraRoles) ? d.extraRoles : []).filter((x) => x !== f.role);
+            if (xs.slice().sort().join() !== x0.slice().sort().join()) { const r = await S.setMemberRoles(d.uid, xs); if (!r.ok) return r; }
+            if (roleNew || title !== String(d.title || '') || xs.slice().sort().join() !== x0.slice().sort().join()) { if (window.IBDirectory && window.IBDirectory.refresh) await window.IBDirectory.refresh(); } }
           if (c.job) { const r = await IH().memberUpdate(m.id, { shift: [f.s0.padStart(5, '0'), f.s1.padStart(5, '0')], hire: f.hire || null, leave: f.leave === '' ? undefined : Number(f.leave) }); if (!r.ok) return r; }
           if (c.edit && (f.mgr || '') !== curMgr) { const r = await IH().memberManagerSet(m.id, f.mgr || null); if (!r.ok) return r; }
           if (c.salaries) { const r = await IH().payUpdate(m.id, { salary: Number(f.salary), holdback: Number(f.holdback) || 0, allow: Number(f.allow) || 0 }); if (!r.ok) return r; }

@@ -4606,3 +4606,27 @@ Deno.test('accounts (0267 ب4): Dokan has not credited the order yet / a pending
   await call(p.deps, { action: 'accounts' });
   assertEquals(p.db.rows('woo_sync_log').filter((x: any) => x.action === 'collect_withdraw').map((x: any) => x.detail.reason), ['pending_exists']);
 });
+
+// security review (19 Dec): the request is the least of Dokan's earning and what the maker collected; a request already made for the
+// move is resumed (approved / settled) on the next try — never a second POST
+Deno.test('accounts (0267 ب4): never more than the maker collected, and a retry resumes its own request instead of asking Dokan again', async () => {
+  const due = [{ move_id: 503, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7201, amount: 500, sub_id: 7202, placed_at: '2026-10-20T10:00:00Z' }];
+  const posted: any[] = []; const settled: any[] = []; let settleFails = true;
+  const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', credit: 700, debit: 0 }]),
+    'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
+    'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
+    'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
+  const rpc = { maker_collect_due: () => due,
+    acc_settle_collect: (a: any) => { if (settleFails) throw Object.assign(new Error('x'), { code: '40001' }); settled.push(a); return { withdraw_id: a.p_withdraw }; } };
+  const s = setup({ routes, rpc, env: PUSH_ON });
+  await call(s.deps, { action: 'accounts' });
+  assertEquals(posted.map((x) => x.amount), [500]); // 500 collected, not the 700 earned
+  const st = s.db.rows('sync_state').find((x: any) => x.key === 'maker_collect');
+  assertEquals(st.value.tried['503'].wd, 9902);
+  // the next try (an hour on): the same request, approved already → settled, no new POST
+  settleFails = false;
+  await call({ ...s.deps, now: () => new Date(Date.parse(s.deps.now()) + 2 * 3_600_000).toISOString() }, { action: 'accounts' });
+  assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
+});

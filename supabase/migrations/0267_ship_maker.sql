@@ -281,6 +281,8 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if p_pay is null or p_pay not in ('instapay', 'wallet', 'maker', 'paid') then raise exception 'invalid: pay' using errcode = '22023'; end if;
+  -- money on an account or a maker = the accounts' own right (security review 19 Dec — like order_deposit_set, 0254)
+  if p_pay <> 'paid' and coalesce(public.has_perm('accounts.add'), 'N') <> 'F' then raise exception 'not allowed' using errcode = '42501'; end if;
   if v_note is not null and (char_length(v_note) > 300 or v_note ~ '[<>]') then raise exception 'invalid: note' using errcode = '22023'; end if;
   if not exists (select 1 from public.shipping_companies where id = 'maker' and active) then raise exception 'invalid: company' using errcode = '22023'; end if;
   select id, status, total, deposit, deleted_at, archived_at into v_o from public.orders where id = p_order for update;
@@ -377,6 +379,8 @@ begin
   if not found or mv.kind <> 'تحصيل المبتكر' or mv.voided_at is not null or mv.settled_by is not null or mv.vendor_id <> w.vendor_id then
     raise exception 'invalid: move' using errcode = '22023';
   end if;
+  -- the request never takes more than the maker collected (woo-sync asks for the least of the two — security review 19 Dec)
+  if w.amount > mv.amount then raise exception 'invalid: amount' using errcode = '22023'; end if;
   select x.carry_out into cin from public.acc_vendor_settlements x where x.vendor_id = w.vendor_id order by x.created_at desc, x.id desc limit 1;
   cin := coalesce(cin, 0);
   update public.acc_vendor_moves set settled_by = p_withdraw, settled_at = now() where id = p_move;

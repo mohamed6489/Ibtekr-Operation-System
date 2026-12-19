@@ -8,10 +8,12 @@ begin;
 
 insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-000000267a01', 'mk-ops.dev@ibtekr.local', '0100267a01'),
-  ('00000000-0000-4000-8000-000000267a02', 'mk-acc.dev@ibtekr.local', '0100267a02');
+  ('00000000-0000-4000-8000-000000267a02', 'mk-acc.dev@ibtekr.local', '0100267a02'),
+  ('00000000-0000-4000-8000-000000267a03', 'mk-noacc.dev@ibtekr.local', '0100267a03');
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
   ('00000000-0000-4000-8000-000000267a01', 'عمليات مبتكر', 'mk-ops.dev@ibtekr.local', '0100267a01', 'ops', 'active', '{"orders.view":"F","orders.status":"F","orders.edit":"F","accounts.add":"F","accounts.view":"F"}'),
-  ('00000000-0000-4000-8000-000000267a02', 'حسابات فقط', 'mk-acc.dev@ibtekr.local', '0100267a02', 'accounts', 'active', '{"orders.view":"F","orders.status":"N","accounts.add":"F","accounts.view":"F"}');
+  ('00000000-0000-4000-8000-000000267a02', 'حسابات فقط', 'mk-acc.dev@ibtekr.local', '0100267a02', 'accounts', 'active', '{"orders.view":"F","orders.status":"N","accounts.add":"F","accounts.view":"F"}'),
+  ('00000000-0000-4000-8000-000000267a03', 'شحن من غير حسابات', 'mk-noacc.dev@ibtekr.local', '0100267a03', 'ops', 'active', '{"orders.view":"F","orders.status":"F","orders.edit":"F","accounts.add":"N"}');
 insert into public.vendors (id, name) values
   ('00000000-0000-4000-8000-000000267b01', 'مبتكر كبير 267'), ('00000000-0000-4000-8000-000000267b02', 'مبتكر صغير 267');
 insert into public.orders (id, number, customer_name, customer_phone, status, woo_status, payment_method, total, deposit, placed_at) values
@@ -116,6 +118,29 @@ begin
   select count(*) into n from public.maker_collect_due(20) where order_id = 926701;
   if n <> 0 then raise exception 'case settled not due failed'; end if;
 end $$;
+
+-- security review (19 Dec): a request above the collected move is refused; money without accounts.add is refused, «مدفوع» is not
+insert into public.acc_vendor_moves (vendor_id, on_date, direction, kind, amount, order_id) values ('00000000-0000-4000-8000-000000267b02', current_date, 'withdraw', 'تحصيل المبتكر', 100, 926703);
+insert into public.dokan_withdrawals (id, woo_vendor_id, vendor_id, amount, status) values (92670002, 92670002, '00000000-0000-4000-8000-000000267b02', 150, 'approved');
+do $$ declare mv bigint; begin
+  select id into mv from public.acc_vendor_moves where order_id = 926703 and kind = 'تحصيل المبتكر' and amount = 100;
+  begin perform public.acc_settle_collect(92670002, mv); raise exception 'case request above the move failed';
+  exception when sqlstate '22023' then null; end;
+end $$;
+insert into public.orders (id, number, customer_name, customer_phone, status, woo_status, payment_method, total, deposit, placed_at) values
+  (926705, '926705', 'عميل صلاحية', '01000267005', 'جاري التنفيذ', 'processing', 'cod', 600, 0, now());
+insert into public.order_items (id, order_id, name, qty, total, vendor_id, status) values (92670501, 926705, 'شمعة', 1, 600, '00000000-0000-4000-8000-000000267b02', 'مؤكد');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000267a03","role":"authenticated"}';
+do $$ declare j jsonb; begin
+  begin perform public.tracking_maker_open(926705, '00000000-0000-4000-8000-000000267b02', 'maker', 600); raise exception 'case maker without accounts failed';
+  exception when insufficient_privilege then null; end;
+  begin perform public.tracking_maker_open(926705, '00000000-0000-4000-8000-000000267b02', 'instapay', 600); raise exception 'case instapay without accounts failed';
+  exception when insufficient_privilege then null; end;
+  j := public.tracking_maker_open(926705, '00000000-0000-4000-8000-000000267b02', 'paid', 0);
+  if j->>'move' is not null then raise exception 'case paid without accounts failed'; end if;
+end $$;
+reset role;
 
 do $$ begin raise notice 'rls_ship_maker: ok'; end $$;
 rollback;

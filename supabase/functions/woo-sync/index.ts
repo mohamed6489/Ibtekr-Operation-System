@@ -1701,49 +1701,72 @@ async function collectRun(run: Run) {
   const state = await getState(run.db, 'maker_collect'); const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
   const nowMs = Date.parse(run.now()); const woo = run.woo();
   const entry = (id: unknown) => ({ kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'collect:' + String(id), action: 'collect_withdraw' });
+  // tried[move] = { at, wd }: the last try, and the Dokan request it already made — a retry resumes that request (approve / settle),
+  // it never asks Dokan for a second one (security review 19 Dec: a settle that failed after the approval must not withdraw twice)
+  const recOf = (id: unknown) => { const r = tried[String(id)]; return isObj(r) ? r : { at: r ?? null, wd: null }; };
   const fail = async (m: Json, reason: string, extra: Json = {}) => {
-    counts.failed++; tried[String(m.move_id)] = run.now();
+    counts.failed++; tried[String(m.move_id)] = { at: run.now(), wd: recOf(m.move_id).wd ?? null };
     await logSync(run.db, { ...entry(m.move_id), result: 'error', detail: { reason, order: m.order_id, ...extra } });
   };
   for (const m of due) {
-    const last = Date.parse(String(tried[String(m.move_id)] ?? ''));
+    const rec = recOf(m.move_id);
+    const last = Date.parse(String(rec.at ?? ''));
     if (Number.isFinite(last) && nowMs - last < COLLECT_RETRY_MS) { counts.waiting++; continue; }
     const store = wooId(m.woo_vendor_id); const ref = wooId(m.sub_id);
     if (store === null || ref === null) { await fail(m, 'no_store'); continue; }
     try {
-      const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
-      if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
-      const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-      const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-      const rows: Json[] = [];
-      await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
-      const earning = collectEarning(rows, ref);
-      if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
-      const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
-      const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
-      if (balance === null || balance < earning) { await fail(m, 'balance', { balance }); continue; }
-      let created: Json;
-      try { created = (await woo.post('dokan/v1/withdraw', { user_id: store, amount: earning, method: 'bank', note: COLLECT_NOTE })).data as Json; }
-      catch (e) {
-        if (e instanceof WooError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
-          const code = (/"code"\s*:\s*"([a-z0-9_]{1,60})"/i.exec(String(e.message)) ?? [])[1] ?? String(e.status);
-          await fail(m, 'refused', { code }); continue;
+      let wd = wooId(rec.wd); let amount = 0;
+      if (wd !== null) {
+        // resume the request this move already made
+        const cur = (await woo.get(`dokan/v1/withdraw/${wd}`)).data as Json;
+        const st = strOrNull(isObj(cur) ? cur.status : null, 20);
+        if (st === 'cancelled' || !isObj(cur)) { tried[String(m.move_id)] = { at: run.now(), wd: null }; await fail(m, 'request_cancelled', { id: wd }); continue; }
+        amount = Number(cur.amount) || 0;
+      } else {
+        const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
+        if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
+        const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+        const rows: Json[] = [];
+        await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
+        const earning = collectEarning(rows, ref);
+        if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
+        // never more than the maker collected: what Dokan owes him beyond it stays in his balance, paid the usual way (security review)
+        amount = Math.round(Math.min(earning, Number(m.amount) || 0) * 100) / 100;
+        if (!(amount > 0)) { await fail(m, 'no_amount'); continue; }
+        const { data: stats } = await woo.get(`dokan/v1/stores/${store}/stats`);
+        const balance = numOrNull(isObj(stats) && isObj(stats.others) ? stats.others.balance : null);
+        if (balance === null || balance < amount) { await fail(m, 'balance', { balance }); continue; }
+        let created: Json;
+        try { created = (await woo.post('dokan/v1/withdraw', { user_id: store, amount, method: 'bank', note: COLLECT_NOTE })).data as Json; }
+        catch (e) {
+          if (e instanceof WooError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
+            const code = (/"code"\s*:\s*"([a-z0-9_]{1,60})"/i.exec(String(e.message)) ?? [])[1] ?? String(e.status);
+            await fail(m, 'refused', { code }); continue;
+          }
+          throw e;
         }
-        throw e;
+        const row = isObj(created) ? mapWithdrawal(created, () => String(m.vendor_id)) : null;
+        if (!row) { await fail(m, 'no_answer'); continue; }
+        wd = Number(row.id);
+        tried[String(m.move_id)] = { at: run.now(), wd }; // kept before anything else can fail
+        await setState(run.db, 'maker_collect', { tried, last_run: run.now() }, run.now());
+        await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
+        await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', wd);
       }
-      const row = isObj(created) ? mapWithdrawal(created, () => String(m.vendor_id)) : null;
-      if (!row) { await fail(m, 'no_answer'); continue; }
-      await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
-      await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', row.id);
-      const after = (await woo.put(`dokan/v1/withdraw/${row.id}`, { status: 'approved' })).data;
-      const status = strOrNull(isObj(after) ? after.status : null, 20) ?? 'approved';
-      await run.db.from('dokan_withdrawals').update({ status, synced_at: run.now() }).eq('id', row.id);
-      if (status !== 'approved') { await fail(m, 'not_approved', { id: row.id, status }); continue; }
-      const { error: se } = await run.db.rpc('acc_settle_collect', { p_withdraw: row.id, p_move: m.move_id });
-      if (se) { await fail(m, 'settle', { id: row.id, code: se.code ?? null }); continue; }
+      let status = 'approved';
+      const { data: mine } = await run.db.from('dokan_withdrawals').select('status').eq('id', wd).maybeSingle();
+      if (!isObj(mine) || mine.status !== 'approved') {
+        const after = (await woo.put(`dokan/v1/withdraw/${wd}`, { status: 'approved' })).data;
+        status = strOrNull(isObj(after) ? after.status : null, 20) ?? 'approved';
+        await run.db.from('dokan_withdrawals').update({ status, synced_at: run.now() }).eq('id', wd);
+      }
+      if (status !== 'approved') { await fail(m, 'not_approved', { id: wd, status }); continue; }
+      const { error: se } = await run.db.rpc('acc_settle_collect', { p_withdraw: wd, p_move: m.move_id });
+      if (se) { await fail(m, 'settle', { id: wd, code: se.code ?? null }); continue; }
       delete tried[String(m.move_id)]; counts.settled++;
       await readBalances(run, [{ id: m.vendor_id, woo_vendor_id: store }], run.now());
-      await logSync(run.db, { ...entry(m.move_id), entity_id: String(row.id), result: 'ok', detail: { order: m.order_id, amount: earning } });
+      await logSync(run.db, { ...entry(m.move_id), entity_id: String(wd), result: 'ok', detail: { order: m.order_id, amount } });
     } catch (e) {
       await fail(m, 'unreachable');
     }

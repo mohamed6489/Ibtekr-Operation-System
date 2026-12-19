@@ -453,3 +453,56 @@ test('owner batch 14 Nov decision 10: «+ قطعة» in an open count opens «ا
   await page.locator('[data-count-add]').click();
   await expect(modal(page, 'استلام في المخزن')).toBeVisible();
 });
+
+// hub-adjust (Safwat 19 Dec — «اعدل الكمية فى المخزن حتي لو محجوز و يعرفني انه ده محجوز لانهي اوردر و اقدر افك الحجز»)
+const L9 = 'b7000000-0000-4000-8000-000000000009';
+const heldSeed = () => ({ invLots: [{ id: L9, reason: 'متاح للبيع', status: 'محجوز لأوردر', sku: 'IBTK60120BSHR000011', name: 'سجادة مستطيلة', vendor_id: V1, loc: 'R', cost: 0, mode: 'أمانة' }],
+  invMoves: [{ lot_id: L9, type: 'in', qty: 1, label: 'دخول — للبيع', reason: 'متاح للبيع' }, { lot_id: L9, type: 'reserve', qty: 1, label: 'حجز لأوردر', reason: 'متاح للبيع', ref: 'IB-184295', note: 'سحب تلقائي · سطر #5003' }] }); // 5003: a line of the mock's orders
+async function heldPage(page) { // the held piece joins the default seed (the beforeEach mock) before the page reads it
+  const sd = heldSeed(); const base = mock.inv.inv_lots[0]; const at = mock.inv.inv_moves[0].at;
+  sd.invLots.forEach((x) => mock.inv.inv_lots.push(Object.assign({}, base, { product_id: null, ref: null, closed_at: null }, x)));
+  sd.invMoves.forEach((x, i) => mock.inv.inv_moves.push(Object.assign({ id: 900 + i, label: null, reason: null, ref: null, note: null, by: mock.inv.inv_moves[0].by, at }, x)));
+  await openInventory(page);
+}
+test('hub-adjust decision 1: «تسوية كمية» on a held piece names the order, takes 0, and after «فك الحجز واحفظ» releases it and adjusts', async ({ page }) => {
+  await heldPage(page);
+  await rowOf(page, 'سجادة مستطيلة').getByRole('button', { name: 'إجراءات سجادة مستطيلة' }).click();
+  await page.getByRole('menuitem', { name: 'تسوية كمية' }).click();
+  const m = modal(page, 'تسوية كمية — سجادة مستطيلة');
+  await expect(m).toContainText('محجوز 1 لأوردر IB-184295');
+  await m.locator('#qty').fill('0');
+  await m.locator('#why').click(); await page.getByRole('option', { name: 'خطأ تسجيل' }).click();
+  await m.getByRole('button', { name: 'حفظ التسوية' }).click();
+  await expect(m.locator('.err-msg')).toHaveCount(0);
+  const ask = modal(page, 'الكمية أقل من المحجوز'); await expect(ask).toContainText('IB-184295');
+  await ask.getByRole('button', { name: 'فك الحجز واحفظ' }).click();
+  await expect.poll(() => mock.invWrites.filter((w) => w.table === 'inv_moves').map((w) => [w.type, w.qty])).toEqual([['release', 1], ['adjust', -1]]);
+  expect(mock.invWrites.find((w) => w.table === 'inv_moves' && w.type === 'release')).toMatchObject({ lot_id: L9, ref: 'IB-184295', note: 'سحب تلقائي · سطر #5003' });
+  // its order's line goes back to waiting for the maker's notice
+  await expect.poll(() => mock.patches.find((p) => p.table === 'order_items' && p.id === 5003 && p.pulled !== undefined)).toMatchObject({ pulled: false });
+  await expect.poll(() => (mock.invWrites.find((w) => w.table === 'inv_lots' && w.op === 'update') || {}).status).toBe('متاح');
+});
+test('hub-adjust decision 2: «فك الحجز — IB-…» in ⋮ releases the hold and keeps the piece in the hub', async ({ page }) => {
+  await heldPage(page);
+  await rowOf(page, 'سجادة مستطيلة').getByRole('button', { name: 'إجراءات سجادة مستطيلة' }).click();
+  await page.getByRole('menuitem', { name: 'فك الحجز — IB-184295' }).click();
+  const ask = modal(page, 'فك الحجز — IB-184295'); await expect(ask).toContainText('ترجع «متاح للبيع»');
+  await ask.getByRole('button', { name: 'فك الحجز' }).click();
+  await expect.poll(() => mock.invWrites.filter((w) => w.table === 'inv_moves').map((w) => w.type)).toEqual(['release']);
+  await expect.poll(() => mock.patches.find((p) => p.table === 'order_items' && p.id === 5003 && p.pulled !== undefined)).toMatchObject({ pulled: false });
+});
+test('hub-adjust decision 4: «+ قطعة» in an open count makes the piece a line of the count, counted as typed', async ({ page }) => {
+  await openInventory(page);
+  await page.getByRole('button', { name: 'جرد جديد' }).click();
+  await modal(page, 'جرد جديد').getByRole('button', { name: /ابدأ/ }).click();
+  await page.locator('[data-count-add]').click();
+  const m = modal(page, 'استلام في المخزن');
+  const manual = m.getByRole('button', { name: 'استلام يدوي (من غير أوردر)' }); if (await manual.count()) await manual.click();
+  await m.locator('#name').fill('شنطة لقيتها'); await m.locator('#sku').fill('IBT-AR-1005');
+  await m.locator('#vendor').click(); await page.getByRole('option', { name: 'Art Craft' }).click();
+  await m.locator('#qty').fill('2'); await m.getByRole('radio', { name: /^متاح للبيع/ }).click();
+  await m.getByRole('button', { name: 'استلام', exact: true }).click();
+  await expect.poll(() => mock.invWrites.filter((w) => w.table === 'inv_count_lines' && w.op === 'insert' && w.note === 'اتضاف في الجرد').length).toBe(1);
+  const line = mock.invWrites.find((w) => w.table === 'inv_count_lines' && w.note === 'اتضاف في الجرد');
+  expect(line).toMatchObject({ counted: 2 }); expect(line.lot_id).toBe(mock.invWrites.find((w) => w.table === 'inv_lots' && w.op === 'insert').id);
+});

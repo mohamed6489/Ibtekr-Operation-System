@@ -245,7 +245,8 @@ test('check «all» reads every function and keeps their versions for record; on
   assert.equal(await c.go(['check'], { FN: 'all' }), 1);
   const lists = c.calls.filter((x) => x.path.startsWith('/deployments?'));
   assert.deepEqual(lists.map((x) => decodeURIComponent(x.path.match(/task=([^&]+)/)[1])), ['deploy:woo-sync', 'deploy:notify']);
-  assert.deepEqual(c.saved(), DROPS.functions);
+  // the versions it read, and the commit each function's newest record names (the fake lists one record for both)
+  assert.deepEqual(c.saved(), { ...DROPS.functions, _rec: { 'woo-sync': BRANCH, notify: BRANCH } });
 });
 
 test('check: GitHub or Supabase not answering stops the deploy (exit 2), unless forced; no Supabase token = a warning', async () => {
@@ -261,13 +262,45 @@ test('check: GitHub or Supabase not answering stops the deploy (exit 2), unless 
   assert.match(n.err.join('\n'), /can't tell whether the live bundle was deployed another way/);
 });
 
-test('record from the CLI: after check, only a deploy that changed the live version is recorded', async () => {
+test('record from the CLI: a deploy that failed before the upload is not recorded', async () => {
   const c = cli({ deployments: [], functions: { 'woo-sync': { version: 133, updated_at: 1 } } });
   assert.equal(await c.go(['check'], { FN: 'woo-sync' }), 0);
-  // the deploy failed before the upload: the version is the same → no record
+  // the deploy failed before the upload: the version is the same and the exit code isn't 0 → no record
   assert.equal(await c.go(['record', 'woo-sync', '1']), 0);
   assert.match(c.out.at(-1), /didn't change — no deploy record/);
   assert.equal(c.calls.filter((x) => x.method === 'POST').length, 0);
+});
+
+test('record from the CLI: «No change found» records the commit — the live bundle is its — once', async () => {
+  // 15 Dec 16:36: woo-sync from main was the live code already; the CLI said «No change found» and left v134
+  const c = cli({ deployments: [], functions: { 'woo-sync': { version: 134, updated_at: 1 } } });
+  assert.equal(await c.go(['check'], { FN: 'woo-sync' }), 0);
+  assert.equal(await c.go(['record', 'woo-sync', '0']), 0);
+  assert.match(c.out.at(-1), /^woo-sync: no change — the live bundle is this commit's; deploy record written \(main @ a{7}, v134\)$/);
+  const post = c.calls.find((x) => x.method === 'POST' && x.path === '/deployments');
+  assert.equal(post.body.ref, MAIN_OLD);
+  assert.equal(post.body.description, 'woo-sync from main (no change)');
+  assert.deepEqual(post.body.payload, { function: 'woo-sync', branch: 'main', version: 134 });
+  const status = c.calls.find((x) => x.method === 'POST' && x.path === '/deployments/900/statuses');
+  assert.equal(status.body.description, 'no change: the live bundle is this commit');
+  // the record it wrote keeps the guard's «deployed another way» check quiet: same version
+  assert.equal(untracked(liveRec(MAIN_OLD, 'main', 900, '2026-12-15T16:37:00Z', 134), { version: 134, updated_at: 1 }), false);
+
+  // the newest record already names this commit: nothing more to write
+  const again = cli({
+    deployments: [liveRec(MAIN_OLD, 'main', 7, '2026-12-15T16:37:00Z', 134)], statuses: { 7: 'success' },
+    functions: { 'woo-sync': { version: 134, updated_at: 1 } },
+  });
+  assert.equal(await again.go(['check'], { FN: 'woo-sync' }), 0);
+  assert.equal(await again.go(['record', 'woo-sync', '0']), 0);
+  assert.match(again.out.at(-1), /no change — the live bundle is this commit's, already recorded/);
+  assert.equal(again.calls.filter((x) => x.method === 'POST').length, 0);
+
+  // without Supabase's versions «no change» can't be told from «deployed»: the exit code decides, as before
+  const blind = cli({ deployments: [] });
+  assert.equal(await blind.go(['check'], { FN: 'woo-sync', SUPABASE_ACCESS_TOKEN: '' }), 0);
+  assert.equal(await blind.go(['record', 'woo-sync', '0'], { SUPABASE_ACCESS_TOKEN: '' }), 0);
+  assert.match(blind.out.at(-1), /^woo-sync: deploy record written \(main @ a{7}\)$/);
 });
 
 test('record from the CLI: a new version writes the commit, branch and version of the run', async () => {

@@ -464,6 +464,9 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
   // Meta's JavaScript SDK, faked: FB.login records its options, posts no session info (another origin's message is refused anyway) and answers a code
   await page.route('https://connect.facebook.net/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: "window.FB = { init: function (o) { window.__fbInit = o; }, login: function (cb, o) { window.__fbLogin = o; window.postMessage(JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '999' } }), '*'); cb({ authResponse: { code: 'code-123456' } }); } }; setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);" }));
   await fromSettings(page, 'data-integ-connect', 'wa');
+  // WhatsApp 1 asks Meta or QR at link time like every number (Safwat 19 Dec — 2026-12-19-wa1-qr.md): Meta, the kind it has, is picked
+  await expect(page.locator('.modal').last()).toContainText('هتربطه إزاي؟');
+  await page.locator('.modal').last().getByRole('button', { name: 'كمّل' }).click();
   await expect(page).toHaveURL(/wa-connect\.html$/);
   await expect(page.locator('#wc-go')).toBeEnabled();
   expect(await page.evaluate(() => window.__fbInit.appId)).toBe('1234567890');
@@ -497,7 +500,7 @@ test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp
   await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
   const card = page.locator('#pg-settings [data-integ="wa"]');
   await expect(card).toContainText('غير متصل');
-  await expect(card).toContainText('دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك');
+  await expect(card).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR'); // any number asks at link time — WhatsApp 1 too (2026-12-19-wa1-qr.md)
   await expect(card.locator('[data-integ-connect="wa"]')).toBeVisible();
   mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
   await page.locator('#pg-settings [data-integ-refresh]').click();

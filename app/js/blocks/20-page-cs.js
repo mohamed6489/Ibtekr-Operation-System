@@ -154,7 +154,8 @@
   const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : aud === 'team' ? '' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
   const AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
   const chanUse = (id, c) => (isWaCh(id) ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : c.aud === 'team' ? 'الاستخدام: تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
-  const chanWho = (id, c) => CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : '');
+  // a number turned to QR is not «ربط رسمي من Meta» — WhatsApp 1 too, now that it links by QR (Safwat 19 Dec; 2026-12-19-wa1-qr.md decision 6)
+  const chanWho = (id, c) => (isWaCh(id) && id !== 'wa2' && c && c.kind === 'qr' ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · بالـ QR من موبايل الرقم' : CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : ''));
   // 0215: the team's threads are the admin's only and none of the customer service's numbers (the reports, the overview, the auto-reply's)
   const csConvs = () => S.convs.filter((c) => c.seg !== 'team');
   const chanKey = (c) => c.channel || (c.seg === 'vendors' ? 'wa2' : c.platform === 'whatsapp' ? 'wa1' : c.platform === 'facebook' ? 'messenger' : c.platform);

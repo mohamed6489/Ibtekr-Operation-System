@@ -3932,3 +3932,46 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 - **حدوده:** فرع أقدم من الدمج ده بيتنشر بالـ workflow القديم (من غير حارس ولا تسجيل) — ادمج main فيه الأول؛ ونشره بيوقف النشر اللي بعده («اتنشرت بطريق تانية»). أول نشر لكل دالة بعد الدمج مالوش تسجيل قبله فبيكمّل — إلا لو الدالة اتسجّلت بنشر «No change found» من ref كودها الحي (woo-sync من main، 15 ديسمبر).
 - **الاختبار:** `tests/tools/deploy-guard.test.mjs` (الحالات كلها على GitHub وSupabase وهميين بنفس ردود 15 ديسمبر، وترتيب الخطوات في الـ workflow وقايمة الدوال = فولدراتها).
 - **النشر:** الدمج بس — الـ workflow بيتقري من الـ ref اللي بيتنشر منه.
+
+#### 2.7.305 «الرد الآلي» — رد واحد على كذا رسالة ورا بعض (15 ديسمبر — `docs/superpowers/plans/2026-12-15-autoreply-burst.md`؛ مفيش migration)
+
+أول محادثة عميل حقيقية بعد التشغيل (§2.7.299): 4 رسايل في 40 ثانية = 6 رسايل آلية بترتيب متلخبط. التصليح في `_shared/ar-run.ts` و`_shared/ar-engine.js`: السيستم بيستنى الأول، ولو الشخص كتب تاني الدور للرسالة الأحدث (`ar_runs` `hold` / `skipped` / `newer`)، وآخر رسالة بترد مرة واحدة على كل اللي اتكتب.
+
+1. **ادمج الأول** (الصفحة: سطر شرح «الإرسال» وكلمة الكود `newer`)، **وانشر من `main`** — نشر من الفرع بيتشال بأول نشر من `main` لنفس الدالة.
+2. **الدوال** («Deploy functions» لكل واحدة — التلات طرق اللي الرسالة بتدخل منهم): `cs-whatsapp` (أرقام Meta — اللي العيب ظهر عليه) · `cs-wa` (أرقام QR) · `cs-channel` (ماسنجر وإنستجرام). و`notify` للكلمة `newer` في جدول الأكواد بس — مفيش تنبيه بيتغيّر، تتنشر مع أي نشر ليها. `cs-auto` مش محتاجة (اللفّة مابتناديش `arInbound`). قبل كل واحدة قارن `list_edge_functions` `updated_at` بآخر تشغيلة «Deploy functions» ليها (جلسة تانية ممكن تكون نشرتها من فرعها) — ومن §2.7.304 الحارس بيقف لوحده لو النسخة الحية فيها شغل `main` مافيهوش؛ لو وقف ماتستخدمش `force`: شوف مين نشر وادمج شغله الأول.
+3. **اتأكد (قراية بس) بعد أول عميل يكتب كذا رسالة ورا بعض:** `select conversation_id, at, what, result, code from ar_runs where at > now() - interval '1 hour' order by at;` — الرسايل الأولى `hold` / `skipped` / `newer`، وسطر واحد `sent` لآخر رسالة؛ و`select count(*) from cs_messages where kind = 'auto' and created_at > now() - interval '1 hour';` = رد واحد لكل مجموعة رسايل.
+4. **المفتاح بإيد صفوت** (§2.7.299): مفتاح «العملاء» **اتقفل 15 ديسمبر 6:36 م** لحد التصليح (`live: false` و`liveFor: ["makers", "team"]` — كتبته الجلسة مرة بإذن صفوت للنداء ده بس)، وبعدها **16 ديسمبر 12:40 م المفتاح الرئيسي اتقفل من الصفحة** (عضو — `live: false` و`liveFor: []`، و`liveLast` فاكر المبتكرين والفريق)، فالرد الآلي مقفول للكل من ساعتها. بعد النشر **صفوت بيشغّل اللي عايزه** من «الإعدادات › الرد الآلي › عام» (المفتاح الرئيسي بيرجّع المبتكرين والفريق، و«العملاء» مفتاحه تحته) — أي جلسة ماتكتبش الصف ده من نفسها، وحالة المفتاح تتقري من الصف مش من هنا.
+5. **الرجوع:** الدوال التلاتة من الكوميت اللي قبل الدمج، أو قفل مفتاح النوع.
+
+#### 2.7.306 الإلغاء التلقائي على بوسطة مرة واحدة بس (صفوت 19 ديسمبر — القرار 34 في `docs/superpowers/plans/2026-12-07-shipping-tracking.md`؛ مفيش migration)
+
+1. **ادمج الأول، وانشر `woo-sync` من `main`** («Deploy functions») — قبلها قارن `list_edge_functions` `updated_at` بآخر تشغيلة ليها؛ لو الحارس (§2.7.304) وقف ماتستخدمش `force`.
+2. **اتأكد (قراية بس) بعد ساعة:** `select at, detail from woo_sync_log where action = 'bosta_terminate' order by at desc limit 4;` — أول سحب بعد النشر بيطلب الست أوردرات مرة أخيرة (مافيش علامة لسه)، وبعده مفيش سطور جديدة غير لأوردر ملغي جديد؛ و`select value from sync_state where key = 'bosta_terminate_tried';` فيه أرقام التتبع.
+3. **الرجوع:** `woo-sync` من الكوميت اللي قبل الدمج.
+4. **بعد §2.7.307 (القرار 35):** علامات «bosta_terminate_tried» مابقتش بتتقري ولا بتتكتب — ذاكرة الإلغاء بالأوردر في `sync_state` «bosta_stop» (مرة واحدة زي هنا، والمش بترد 3 مرات).
+
+#### 2.7.307 الشحنة اللي بوسطة بتقول إنها مش موجودة بتتقفل «اتلغت»، والإلغاء مرة واحدة من غير إنذار غلط (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 35؛ مفيش migration)
+
+- **اللي اتغيّر:** الشحنة اللي قراية بوسطة مارجّعتهاش بتتقري من صفحتها لوحدها، ولو بوسطة ردت «Delivery not found» (1066) بتتقفل «اتلغت». إلغاء الشحنة بيتطلب مرة واحدة (لغتها أو رفضت — القرار 34)، ولو بوسطة ماردّتش بيتطلب 3 مرات، والرفض أو السكوت عطل واحد لشخص؛ والذاكرة بالأوردر في «bosta_stop» بدل علامات «bosta_terminate_tried». والـ 401 / 403 على شحنة والمفتاح شغّال مابقاش «مفتاح بايظ». والشحنة اللي عدّت «مستني المندوب» عمرها ما تتلغي ولا مرحلتها ترجع لها.
+- **النشر:** الدمج، وبعده «Deploy functions» من `main` لـ `woo-sync` و`bosta-hook` و`notify` (الحارس بيتشيّك كل واحدة — `woo-sync` اتنشرت من `main` بعد §2.7.306، و`main` ده فيها).
+- **التأكد (قراية بس):** بعد أول سحب لبوسطة (الدقيقة 7 و37):
+  - سطر `bosta_track` في `woo_sync_log` فيه `gone` 6 و`missing` 0.
+  - صفوف `order_tracking` للأوردرات 183870 · 184291 · 182169 · 183541 · 183700 · 183795 على `cancelled` / `Terminated` و`finished_at` مكتوب.
+  - مفيش سطر `bosta_terminate` جديد.
+
+#### 2.7.308 «الرد الآلي» — قفل المحادثة بيرجّعها للرد الآلي (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-autoreply-close.md`؛ `0264`)
+
+1. **الـ migration** `0264_ar_close_resets.sql` على الحي (دالة وتريجر على `cs_conversations` وتصفير لمرة واحدة؛ بيتعاد من غير ضرر) — قبل الدمج أو بعده، مالوش علاقة بالواجهة ولا بالدوال. قبلها اتأكد إن الرقم لسه فاضي على `main` وعلى الحي: `select version, name from supabase_migrations.schema_migrations order by version desc limit 5;`.
+2. **الدمج** — من غير «Deploy functions»: التغيير في `_shared/ar-run.ts` تعليق بس.
+3. **اتأكد (قراية بس):**
+   - `select tgname, tgenabled from pg_trigger where tgrelid = 'public.cs_conversations'::regclass and tgname = 'cs_conversations_ar_close';` = صف واحد `O`.
+   - `select count(*) from ar_states s join cs_conversations c on c.id = s.conversation_id where c.status = 'اتحلت' and (s.flags -> 'handed' = 'true'::jsonb or s.flags -> 'menu' = 'true'::jsonb);` = 0.
+   - على محادثة حقيقية: محادثة السيستم حوّلها للفريق (`ar_runs` `hold` / `handed`) ← «إنهاء المحادثة» ← الرسالة اللي بعدها بيترد عليها.
+4. **الرجوع:** `drop trigger cs_conversations_ar_close on public.cs_conversations; drop function public.ar_states_on_close();` — العلامات اللي اتصفّرت مابترجعش (محادثات اتقفلت).
+
+#### 2.7.309 تاب «التتبع» منطقي لمدير العمليات (صفوت 19 ديسمبر — القرار 36 في `docs/superpowers/plans/2026-12-07-shipping-tracking.md`؛ مفيش migration)
+1. ادمج الـ PR في `main`.
+2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304). السحب بتاع بوسطة (كل 30 دقيقة) بيقرا `GET pickups/search` (قراية بس) وبيحط شحنة «Pickup requested» على «لسه مفيش بيك أب» أو «مستني المندوب»؛ لو بوسطة رفضت القراية مفيش حاجة بتتغيّر — سطر `woo_sync_log` `bosta_track` فيه `pickup: { result, reason?, rows, label, waiting, pickups }`.
+3. اتأكد بعد أول سحب (قراية بس): `select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;` و`detail->'pickup'` في آخر سطر `bosta_track`.
+4. الصفحة بتتنشر مع الدمج (الكروت · «مرتجع» · «محتاج مراجعة»)، والأسماء الجديدة في `ar-answer` / `ar-team` / `notif-catalog` بتوصل مع نشر `cs-auto` و`notify` و`ai-content` الجاي (أسامي بس).
+

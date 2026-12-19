@@ -4,7 +4,8 @@
 
      IBArEngine.decide(input) → { what, code, item, say, handoff, learn, after, state }
        input: { aud: customers | makers | team, level: manager | employee | viewer, role, text, items, settings,
-                state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open }
+                state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open,
+                parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice }
        what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
        code   — why (ar_runs.code): asked · not_understood · later · out_of_role · hours · member · handed · null
        say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
@@ -92,18 +93,25 @@ import './ar-match.js';
     const general = (kind) => items.find((r) => r && r.to === aud && r.on && r.gen && r.kind === kind) || null;
     const byId = (id) => items.find((r) => r && r.id === id && r.on && r.to === aud) || null;
     // the choices the system sent last: the person types one of them, or its number (WhatsApp sends them as numbered lines)
-    const num = /^[0-9٠-٩]$/.test(t) ? Number(t.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) : 0;
-    let picked = (num && arr(st.choices)[num - 1]) || arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
-    // «محتاج المعلومات دي في شيت؟» (4c2 — decision 29): a plain yes / no typed is its answer too
-    if (!picked && st.sheet && arr(st.choices).some((c) => c && c.to === 'sheet:yes')) {
-      if (/^(اه|ايوه|ايوا|ايوة|اكيد|تمام|ماشي|ياريت|yes|yeah|yep|y|ok|sure)$/.test(t)) picked = { to: 'sheet:yes' };
-      else if (/^(لا|لأ|لاء|مش محتاج|no|nope|n)$/.test(t)) picked = { to: 'sheet:no' };
-    }
-    // a request waiting for its «تأكيد» (phase 5): a plain yes / no typed is its answer too
-    if (!picked && requests && st.req === 'confirm' && st.pending) {
-      if (/^(تاكيد|اكد|اه|ايوه|ايوا|اكيد|تمام|ماشي|ابعت|ابعته|yes|yeah|ok|confirm|send)$/.test(t)) picked = { to: 'req:yes' };
-      else if (/^(الغاء|الغي|لا|لأ|لاء|مش عايز|no|cancel)$/.test(t)) picked = { to: 'req:no' };
-    }
+    const pickIn = (tt) => {
+      const num = /^[0-9٠-٩]$/.test(tt) ? Number(tt.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) : 0;
+      let p = (num && arr(st.choices)[num - 1]) || arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (tt === l || tt === M.norm(c.labelEn) || (l.length >= 4 && tt.includes(l))); });
+      // «محتاج المعلومات دي في شيت؟» (4c2 — decision 29): a plain yes / no typed is its answer too
+      if (!p && st.sheet && arr(st.choices).some((c) => c && c.to === 'sheet:yes')) {
+        if (/^(اه|ايوه|ايوا|ايوة|اكيد|تمام|ماشي|ياريت|yes|yeah|yep|y|ok|sure)$/.test(tt)) p = { to: 'sheet:yes' };
+        else if (/^(لا|لأ|لاء|مش محتاج|no|nope|n)$/.test(tt)) p = { to: 'sheet:no' };
+      }
+      // a request waiting for its «تأكيد» (phase 5): a plain yes / no typed is its answer too
+      if (!p && requests && st.req === 'confirm' && st.pending) {
+        if (/^(تاكيد|اكد|اه|ايوه|ايوا|اكيد|تمام|ماشي|ابعت|ابعته|yes|yeah|ok|confirm|send)$/.test(tt)) p = { to: 'req:yes' };
+        else if (/^(الغاء|الغي|لا|لأ|لاء|مش عايز|no|cancel)$/.test(tt)) p = { to: 'req:no' };
+      }
+      return p || null;
+    };
+    let picked = pickIn(t);
+    // a run of messages read as one (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-autoreply-burst.md decision 3): one of them
+    // on its own may be his pick — «3», then what he means in the next message — so each is read alone too, the first that picks wins
+    if (!picked) { for (const p of arr(x.parts)) { const tp = M.norm(str(p)); if (tp && tp !== t) { picked = pickIn(tp); if (picked) break; } } }
     if (picked) {
       const to = str(picked.to); st.choices = [];
       if ((to === 'req:yes' || to === 'req:no') && requests && st.req === 'confirm') {

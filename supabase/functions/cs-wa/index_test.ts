@@ -536,3 +536,22 @@ Deno.test('the HD copy of a picture (7 Dec — «الصورة اتكررت مر�
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DMINE02', fromMe: true, kind: 'image', text: '', at: T + 52, of: 'AC0DMINE01' })).body, { result: 'ok', kind: 'copy', id: 'AC0DMINE01' });
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DMINE03', kind: 'image', text: '', at: T + 53, of: 'AC0DMINE01' })).body.kind, 'in', 'a person\'s message is no copy of ours');
 });
+
+// ---------------------------------------------------------------- 15 Dec: a run of messages = one reply (docs/superpowers/plans/2026-12-15-autoreply-burst.md)
+Deno.test('«الرد الآلي» on a QR number: a second message while the first one waits — one queued reply for the two, the first run gives its turn (`newer`)', async () => {
+  const V = '00000000-0000-4000-8000-0000000007b1';
+  const { db, deps: d0 } = setup({ cs_channels: CHANNELS.map((c) => (c.id === 'wa2' ? { ...c, status: 'connected' } : c)), vendors: [{ id: V, name: 'ورشة النول', phone: '01012345678' }],
+    settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true }, auto: { daily: { wa2: 150 } } } },
+      { section: 'ar', data: { live: false, liveFor: ['makers'], from: '00:00', to: '00:00', gapMin: 20, gapMax: 60, silenceH: 2, unk: { text: 'الفريق هيتواصل معاك', to: { makers: ['vendors_followup', 'all'] } } } }],
+    ar_items: [
+      { id: '00000000-0000-4000-8000-00000000a7e1', aud: 'makers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['السلام عليكم'], keysEn: [], text: 'أهلًا 👋', textEn: '', first: true, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } },
+      { id: '00000000-0000-4000-8000-00000000a7e2', aud: 'makers', kind: 'reply', name: 'مواعيد الشغل', active: true, spec: { keys: ['مواعيدكم'], keysEn: [], text: 'من 9 الصبح لـ 10 بالليل.', textEn: '', first: false, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } }] });
+  const waits: number[] = []; let again = true;
+  const deps: any = { ...d0, rand: () => 1, sleep: async (ms: number) => { waits.push(ms);
+    if (again) { again = false; await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0RUN2', text: 'مواعيدكم', at: 1762000010 }); } } };
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0RUN1', name: 'ورشة', text: 'السلام عليكم', at: 1762000000 });
+  assertEquals(waits, [20_000, 20_000], 'a QR number waits the gap\'s lower end — its bridge types on its own');
+  const autos = db.rows('cs_messages').filter((m: any) => m.kind === 'auto');
+  assertEquals(autos.map((m: any) => [m.text, m.delivery]), [['من 9 الصبح لـ 10 بالليل.', 'queued']]);
+  assertEquals(db.rows('ar_runs').map((r: any) => [r.what, r.result, r.code]), [['reply', 'queued', null], ['hold', 'skipped', 'newer']]);
+});

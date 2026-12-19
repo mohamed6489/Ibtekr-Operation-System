@@ -1058,15 +1058,22 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
     out.push({ id: 'fault:crash:' + first, name: 'خطأ على الشاشة', state: 'وجود عطل', n: C.length, line: C.length + ' خطأ على الشاشة عند ' + who.slice(0, 4).join('، ') + (who.length > 4 ? ' و' + (who.length - 4) + ' غيرهم' : '') + ' — سجل النشاط فيه مكانه', entity: 'settings-activity' }); }
   const isBosta = (x: Json) => /^bosta_/.test(String(x.action ?? ''));
   const S = rows(sync).filter((x) => !isBosta(x)); const B = rows(sync).filter(isBosta);
-  const why = (x: Json) => (isObj(x.detail) && (x.detail.reason === 'bad_key' || x.detail.reason === 'unverified') ? String(x.detail.reason) : 'refused');
+  // decision 35 in the shipping plan (19 Dec): a stop of a cancelled order's shipment Bosta refused (or never answered STOP_TRIES runs) is
+  // its own kind — the pull gave it up and a person stops it on Bosta — counted by the shipments given up, never by run; Bosta not
+  // answering is no refusal
+  const why = (x: Json) => { const r = isObj(x.detail) ? x.detail.reason : null; return r === 'bad_key' || r === 'unverified' || r === 'unreachable' ? String(r) : r === 'stop_refused' ? 'stop' : 'refused'; };
   const dayOf = (x: Json) => String(x.at ?? since).slice(0, 10);
+  const gaveUp = (R: Json[]) => R.reduce((n, x) => n + (isObj(x.detail) && Array.isArray(x.detail.gave_up) ? x.detail.gave_up.length : 0), 0);
   const BOSTA_LINE: Record<string, (n: number) => string> = {
     bad_key: () => 'بوسطة رفضت مفتاح الربط — تعديل التحصيل والبوالص واقفين لحد ما يتحط مفتاح شغّال في «الإعدادات › الربط بالمنصات › بوسطة»',
     unverified: () => 'بوسطة رفضت تعديل تحصيل والسيستم ماقدرش يتأكد من المفتاح — الأوردرات لسه مستنية وبيجرّب تاني لوحده',
+    unreachable: (n) => 'بوسطة ماردّتش على السيستم ' + n + ' مرة — بيجرّب تاني لوحده',
+    stop: (n) => 'بوسطة ماقبلتش إلغاء ' + n + ' شحنة لأوردرات ملغية — ألغيها من لوحة بوسطة قبل ما المندوب يعدّي عليها (تاب «التتبع» في الأوردرات)',
     refused: (n) => 'بوسطة رفضت طلبات من السيستم ' + n + ' مرة — السبب على رقم التتبع في الأوردر',
   };
-  for (const k of ['bad_key', 'unverified', 'refused']) { const R = B.filter((x) => why(x) === k); if (!R.length) continue;
-    out.push({ id: 'fault:bosta:' + k + ':' + dayOf(R[0]), name: 'بوسطة', state: 'وجود عطل', n: R.length, line: BOSTA_LINE[k](R.length), entity: k === 'bad_key' ? 'settings-integrations' : 'orders' }); }
+  for (const k of ['bad_key', 'unverified', 'stop', 'unreachable', 'refused']) { const R = B.filter((x) => why(x) === k); if (!R.length) continue;
+    const n = k === 'stop' ? Math.max(1, gaveUp(R)) : R.length;
+    out.push({ id: 'fault:bosta:' + k + ':' + dayOf(R[0]), name: 'بوسطة', state: 'وجود عطل', n, line: BOSTA_LINE[k](n), entity: k === 'bad_key' ? 'settings-integrations' : 'orders' }); }
   if (S.length) { const parts = [...new Set(S.map((x) => String(x.entity || x.kind || '')).filter(Boolean))].slice(0, 4);
     out.push({ id: 'fault:sync:' + S[0].id, name: 'مزامنة الموقع', state: 'وجود عطل', n: S.length, line: 'مزامنة الموقع فشلت ' + S.length + ' مرة' + (parts.length ? ' (' + parts.join('، ') + ')' : ''), entity: 'settings-integrations' }); }
   // 0235 (Safwat 6 Dec — review of the developer's alerts): a job the scheduler could not start («job startup timeout» — the database had

@@ -1060,27 +1060,35 @@ Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it
       bosta(23, '2026-11-08T07:56:00Z', 'bosta_cod', { updated: 0, refused: 2, kept: 0, ids: [621, 623] }),
       bosta(24, '2026-11-08T07:57:00Z', 'bosta_send', { sent: 0, already: 0, failed: 1, ids: [640] }),
       bosta(25, '2026-11-08T07:58:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [631], reason: 'unverified' }),
+      // decision 35 in the shipping plan: stops the pull gave up (by shipments, never by run) and Bosta silent (no refusal)
+      bosta(28, '2026-11-08T07:58:10Z', 'bosta_terminate', { stopped: 0, refused: 2, unreachable: 1, ids: [691, 692, 693], gave_up: [691, 693], refusals: [{ id: 691, status: 400, code: '1234' }], by: 'auto', reason: 'stop_refused' }),
+      bosta(29, '2026-11-08T07:58:20Z', 'bosta_terminate', { stopped: 0, refused: 0, unreachable: 1, ids: [692], gave_up: [692], by: 'auto', reason: 'stop_refused' }),
+      { id: 30, at: '2026-11-08T07:58:30Z', kind: 'sync', direction: 'in', entity: 'order', action: 'bosta_track', result: 'error', detail: { reason: 'unreachable' } },
       { id: 26, at: '2026-11-08T07:59:00Z', kind: 'push', direction: 'out', entity: 'order', action: 'bosta_cod', result: 'ok', detail: { updated: 1, refused: 0, kept: 0, ids: [650] } },
       { id: 27, at: '2026-11-08T07:59:30Z', kind: 'cron', direction: 'in', entity: 'orders', action: 'sync', result: 'error', detail: { error: 'HTTP 502' } }];
   }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
   const E = await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse(NOW));
   const B = E.filter((e) => e.id.startsWith('fault:bosta:'));
   assertEquals(B.map((e) => [e.id, e.name, e.n, e.entity]), [
-    ['fault:bosta:bad_key:2026-11-08', 'بوسطة', 2, 'settings-integrations'], ['fault:bosta:unverified:2026-11-08', 'بوسطة', 1, 'orders'], ['fault:bosta:refused:2026-11-08', 'بوسطة', 2, 'orders']]);
+    ['fault:bosta:bad_key:2026-11-08', 'بوسطة', 2, 'settings-integrations'], ['fault:bosta:unverified:2026-11-08', 'بوسطة', 1, 'orders'],
+    ['fault:bosta:stop:2026-11-08', 'بوسطة', 3, 'orders'], ['fault:bosta:unreachable:2026-11-08', 'بوسطة', 1, 'orders'], ['fault:bosta:refused:2026-11-08', 'بوسطة', 2, 'orders']]);
   assert(/بوسطة رفضت مفتاح الربط/.test(String(B[0].line)) && /الربط بالمنصات › بوسطة/.test(String(B[0].line)), String(B[0].line));
-  assert(/ماقدرش يتأكد من المفتاح/.test(String(B[1].line))); assert(/رفضت طلبات من السيستم 2 مرة/.test(String(B[2].line)));
+  assert(/ماقدرش يتأكد من المفتاح/.test(String(B[1].line)));
+  assert(/ماقبلتش إلغاء 3 شحنة/.test(String(B[2].line)) && /لوحة بوسطة/.test(String(B[2].line)), String(B[2].line));
+  assert(/ماردّتش على السيستم 1 مرة/.test(String(B[3].line)), String(B[3].line)); assert(/رفضت طلبات من السيستم 2 مرة/.test(String(B[4].line)));
+  assertFalse(JSON.stringify(E).includes('691'), 'no order number in the stop fault either');
   const site = E.find((e) => e.id.startsWith('fault:sync:'))!;
   assertEquals([site.id, site.n], ['fault:sync:27', 1], 'the site\'s own failure only');
   assertFalse(JSON.stringify(E).includes('611'), 'no order number in a fault');
   // through the engine: told to the admin, and the next runs of the same day (the cron's hourly retry) tell nothing new
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const told = () => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault' && String(a.entity_id).startsWith('fault:bosta:')).map((a: any) => a.entity_id).sort();
-  assertEquals(told(), ['fault:bosta:bad_key:2026-11-08', 'fault:bosta:refused:2026-11-08', 'fault:bosta:unverified:2026-11-08']);
+  assertEquals(told(), ['fault:bosta:bad_key:2026-11-08', 'fault:bosta:refused:2026-11-08', 'fault:bosta:stop:2026-11-08', 'fault:bosta:unreachable:2026-11-08', 'fault:bosta:unverified:2026-11-08']);
   const key = s.db.rows('alerts').find((a: any) => a.entity_id === 'fault:bosta:bad_key:2026-11-08');
   assert(/بوسطة رفضت مفتاح الربط/.test(String(key.body) + String(key.title)), JSON.stringify([key.title, key.body])); assertEquals(key.meta.lv, 'critical');
-  await s.db.from('woo_sync_log').insert(bosta(28, '2026-11-08T08:55:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [611], reason: 'bad_key' }));
+  await s.db.from('woo_sync_log').insert(bosta(31, '2026-11-08T08:55:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [611], reason: 'bad_key' }));
   await cron(s.deps);
-  assertEquals(told().length, 3, 'the same day\'s rejection is one alert');
+  assertEquals(told().length, 5, 'the same day\'s rejection is one alert');
 });
 
 // Safwat 6 Dec — the developer's alerts reviewed: the scheduler that could not start its jobs («job startup timeout», 0235) is the

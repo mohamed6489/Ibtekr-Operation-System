@@ -273,14 +273,15 @@
     }
     return { data: rows, error: null };
   }
+  // a page at a time inside each chunk too (Safwat 19 Dec — «الشات مبيظهرش فيه الكلام المكتوب قبل كده»): the API stops at 1000
+  // rows, and 200 threads hold more messages than that — the newest ones were cut and a thread opened empty. The order gets `id`
+  // after it so the pages never skip or repeat a row
   async function inChunks(table, cols, col, ids, g, order) {
     const out = [];
     for (let i = 0; i < ids.length; i += CHUNK) {
       stale(g);
-      const q = c().from(table).select(cols).in(col, ids.slice(i, i + CHUNK));
-      const { data: d, error } = await (order ? q.order(order) : q);
-      if (error) throw error;
-      out.push(...(d || []));
+      const part = ids.slice(i, i + CHUNK);
+      out.push(...await pages(() => { const q = c().from(table).select(cols).in(col, part); return order ? q.order(order).order('id') : q.order('id'); }, g));
     }
     return out;
   }

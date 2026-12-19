@@ -60,6 +60,17 @@ test('Safwat 19 Dec — «المبتكرين النشطين»: each cell opens i
   await sheet.locator('[data-am-new]').first().click(); await expect(page.locator('.modal[data-mlines="new"]')).toBeVisible();
   await page.locator('.modal[data-mlines="new"] .btn-text', { hasText: 'إغلاق' }).click();
   await sheet.locator('[data-am-late]').first().click(); await expect(page.locator('.modal[data-vlate="all"]')).toBeVisible();
+  await page.locator('.modal[data-vlate="all"] .btn-text', { hasText: 'إغلاق' }).click();
+  // Safwat 19 Dec («فلتر المبتكرين مش جايب غير النسبة»): the number columns get a «من / لحد» tab too
+  await sheet.locator('[data-dt-filter]').click();
+  const tabs = page.locator('[data-fm-tab]');
+  await expect(tabs.filter({ hasText: 'إجمالي الأوردرات' })).toHaveCount(1);
+  await expect(tabs.filter({ hasText: 'قابل للتأخير' })).toHaveCount(1);
+  await tabs.filter({ hasText: 'إجمالي الأوردرات' }).click();
+  await page.locator('[data-fm-span$=":0"]:visible').first().fill('1');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/dt-numfilter.png' });
+  await page.locator('[data-fm-apply]:visible').first().click();
+  await expect(sheet.locator('[data-dt-filter]')).toContainText('فلتر (1)');
 });
 
 // the filter and the total on any details popup: a column whose values repeat filters, the amounts add up again, «مشاركة» takes what shows
@@ -74,7 +85,7 @@ test('the filter: a pick of a repeating column keeps its rows; the total adds up
   const tools = sheet.locator('[data-dt-tools]');
   // Safwat 19 Dec: the kit's own «فلتر» — one button, the columns as tabs, ticks and «اعرض N صف»
   await tools.locator('[data-dt-filter]').click(); const box = page.locator('[data-fm-tab]').first().locator('xpath=ancestor::*[.//*[@data-fm-apply]][1]'); await expect(box).toBeVisible();
-  await expect(box.locator('[data-fm-tab]')).toHaveCount(3); // القسم · الحالة · النسبة (not the maker — a name a row; not the counts and the amounts)
+  await expect(box.locator('[data-fm-tab]')).toHaveCount(5); // القسم · الحالة · النسبة, then the numbers «من / لحد»: الأوردرات · المبيعات (not the maker — a name a row)
   await box.locator('[data-fm="1:ديكور"]').click(); await expect(box.locator('[data-fm-apply]')).toHaveText('اعرض 3 صف'); await box.locator('[data-fm-apply]').click();
   await expect(tools.locator('[data-dt-filter]')).toContainText('فلتر (1)');
   await expect.poll(() => firstCol(sheet)).toEqual(['Art Craft', 'sala', 'Glody']); await expect(sheet.locator('[data-dt-line]')).toHaveText('3 من 4 صفوف');

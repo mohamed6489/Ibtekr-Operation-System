@@ -3339,3 +3339,17 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .ord-table .vlo-table thead th{position:sticky;top:0;z-index:1}
 .ord-table .vlo-table td:last-child,.ord-table .vlo-table th:last-child{text-align:end}
 @media (max-width:767px){.modal.ord-rep{width:100%;min-width:0}.ord-table{max-height:none}.ord-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* the maker's products tab — categories strip, filter and sort (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-price-cats.md decision 2) */
+.vp-cats{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 10px;margin-bottom:4px;scrollbar-width:thin;min-width:0}
+.vp-cat{flex:none;scroll-snap-align:start;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:1px solid var(--color-border-default);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.vp-cat:hover{background:var(--color-bg-hover)}
+.vp-cat.on{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base)}
+.vp-cat-n{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--color-bg-tint);color:var(--color-text-secondary);font-size:12px;font-weight:600;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.vp-cat.on .vp-cat-n{background:rgba(255,255,255,.18);color:var(--color-bg-base)}
+.vp-cat:focus-visible{outline:2px solid var(--color-text-gold,#E6BA65);outline-offset:2px}
+.vp-tools .search-field{flex:1 1 220px;min-width:0}
+.vp-tools .btn.is-on{border-color:var(--color-brand-default);color:var(--color-brand-default)}
+.vp-sort{display:inline-flex;align-items:center;gap:6px;color:var(--color-text-secondary)}.vp-sort select.input{height:32px;min-width:170px}
+.vp-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;padding:12px;margin:4px 0 8px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-tint)}
+.vp-f{display:flex;flex-direction:column;gap:4px;min-width:0}.vp-f>span{font-size:12px;color:var(--color-text-secondary)}.vp-f .input{width:100%;height:36px}
+.vp-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}

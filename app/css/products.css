@@ -353,3 +353,23 @@
 .bp-sku{font-size:12px;color:var(--color-text-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
 .bp-maker{display:inline-block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;padding:2px 10px;border-radius:999px;background:#F4ECDD;color:#005642;border:1px solid rgba(0,86,66,.25)}
 .bp-preview td:nth-last-child(-n+2){white-space:nowrap}
+/* «تعديل السعر» — the categories as checkable chips (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-price-cats.md decision 1) */
+.bp-cats-wrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.bp-cats-bar{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px;scrollbar-width:thin;min-width:0}
+.bp-cchip{flex:none;scroll-snap-align:start;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 6px 0 12px;padding-inline:12px 6px;border:1px solid var(--color-border-default);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);transition:background .15s,border-color .15s}
+.bp-cchip.on{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base)}
+.bp-cchip.open{box-shadow:0 0 0 2px var(--color-text-gold, #E6BA65)}
+.bp-cname{display:inline-flex;align-items:center;gap:4px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:inherit;cursor:pointer;padding:0 4px;white-space:nowrap}
+.bp-cname[disabled]{cursor:default}
+.bp-cn{font-weight:400;opacity:.85}
+.bp-ck{width:20px;height:20px;flex:none;display:grid;place-items:center;border:1.5px solid currentColor;border-radius:4px;background:transparent;color:inherit;padding:0;cursor:pointer}
+.bp-cchip.on .bp-ck.on,.bp-cchip.on .bp-ck.mixed{background:var(--color-bg-base);color:var(--color-brand-default);border-color:var(--color-bg-base)}
+.bp-ck .bp-dash{width:10px;height:2px;border-radius:1px;background:currentColor}
+.bp-ck:focus-visible,.bp-cname:focus-visible{outline:2px solid var(--color-text-gold, #E6BA65);outline-offset:2px}
+.bp-cprods{display:flex;flex-direction:column;max-height:260px;overflow:auto;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base)}
+.bp-cprod{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--color-border-subtle);opacity:.6}
+.bp-cprod:first-child{border-top:0}.bp-cprod.on{opacity:1}
+.bp-cprod .bp-ck{color:var(--color-brand-default)}.bp-cprod .bp-ck.on{background:var(--color-brand-default);color:var(--color-bg-base);border-color:var(--color-brand-default)}
+.bp-cprod .thumb{width:36px;height:36px}
+.bp-cp-t{display:flex;flex-direction:column;min-width:0}.bp-cp-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bp-cp-t small{color:var(--color-text-secondary);font-size:12px;text-align:end}
+.bp-cp-p{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-text-secondary)}

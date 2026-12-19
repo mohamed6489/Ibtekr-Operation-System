@@ -918,12 +918,17 @@ test('Safwat 19 Dec — the maker\'s products: categories strip with «الكل�
   const newFirst = await prows.first().getAttribute('data-vprod');
   await drawer(page).locator('select[data-vp-sort]').selectOption('old');
   await expect(prows.first()).not.toHaveAttribute('data-vprod', newFirst);
-  await expect(drawer(page).locator('select[data-vp-sort] option')).toHaveText(['الأحدث الأول', 'الأقدم الأول', 'السعر: الأعلى الأول', 'السعر: الأقل الأول']);
+  await expect(drawer(page).locator('select[data-vp-sort] option')).toHaveText(['ترتيب: الأحدث الأول', 'ترتيب: الأقدم الأول', 'ترتيب: السعر الأعلى الأول', 'ترتيب: السعر الأقل الأول']);
   // the filter: a price above everything leaves nothing, «مسح الفلتر» brings them back
   await drawer(page).locator('[data-vp-fbtn]').click();
   const f = drawer(page).locator('[data-vp-filter]'); await expect(f).toBeVisible();
   await f.locator('[data-vp-price="min"]').fill('99999999'); await f.locator('[data-vp-price="min"]').press('Enter');
   await expect(prows).toHaveCount(0); await expect(drawer(page).locator('[data-vp-fbtn]')).toContainText('فلتر (1)');
   if (process.env.SHOT) await drawer(page).screenshot({ path: process.env.SHOT + '/vp-tab.png' });
-  await drawer(page).locator('[data-vp-clear]').click(); await expect(prows).toHaveCount(2);
+  await expect(f.locator('[data-vp-clear]')).toBeVisible();
+  // decision 3: the panel closed shows what is on as pills — × takes it off
+  await drawer(page).locator('[data-vp-fbtn]').click(); await expect(f).toHaveCount(0);
+  const pill = drawer(page).locator('[data-vp-pill="price"]'); await expect(pill).toContainText('أكتر من'); await expect(pill).not.toContainText('object');
+  if (process.env.SHOT) await drawer(page).screenshot({ path: process.env.SHOT + '/vp-tab-pills.png' });
+  await pill.locator('button').click(); await expect(prows).toHaveCount(2);
 });

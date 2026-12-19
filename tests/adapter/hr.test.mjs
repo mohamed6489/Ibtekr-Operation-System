@@ -816,3 +816,12 @@ test('live: clear() (the member left) stops the line, the watch and whatever was
   r.stub.emitBroadcast('changed', { at: 'x' }); r.show(false); r.show(true); r.online(); await r.tick(40 * 60000);
   eq([r.loads(), r.joins()], [1, 1], 'nothing read, no new line');
 });
+
+test('live: a channel the client still holds for the topic (it is still leaving) is not taken for a line — the watch asks again', async () => {
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED');
+  const make = r.stub.client.channel; let leaving = true;
+  r.stub.client.channel = (...a) => { const ch = make(...a); if (leaving) ch.state = 'leaving'; return ch; }; // supabase-js: the same topic → the same channel
+  r.online(); eq([r.joins(), r.line().joined, r.stub.calls.filter((c) => c.op === 'subscribe').length], [2, false, 1], 'asked for, and not subscribed to');
+  leaving = false; await r.tick(20000); eq([r.joins(), r.line().joined], [3, true], 'the watch\'s next look: a new line');
+  r.stub.emitStatus('SUBSCRIBED'); await r.tick(2000); eq(r.loads(), 2, 'and what was missed meanwhile is read');
+});

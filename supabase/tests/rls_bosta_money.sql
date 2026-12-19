@@ -16,7 +16,7 @@ insert into public.order_tracking (order_id, company, delivery_id, stage, starte
   (923902, 'bosta', 'dT239b', 'delivered', now() - interval '3 days', greatest(now(), public.tracking_bosta_money_from() + interval '2 hours')),
   (923903, 'bosta', 'dT239c', 'returned', now() - interval '3 days', greatest(now(), public.tracking_bosta_money_from() + interval '1 hour')),
   (923904, 'bosta', 'dT239d', 'delivered', now() - interval '9 days', public.tracking_bosta_money_from() - interval '1 day')
-on conflict (order_id) do update set company = excluded.company, delivery_id = excluded.delivery_id, stage = excluded.stage,
+on conflict (order_id) where vendor_id is null do update set company = excluded.company, delivery_id = excluded.delivery_id, stage = excluded.stage,
   started_at = excluded.started_at, finished_at = excluded.finished_at;
 
 -- a member can call none of it

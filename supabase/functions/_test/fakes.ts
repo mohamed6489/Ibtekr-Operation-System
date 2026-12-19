@@ -51,10 +51,10 @@ const COLUMNS: Record<string, string[]> = {
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],
   sync_state: ['key', 'value', 'updated_at'],
   woo_states: ['code', 'name', 'updated_at'],
-  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by'], // 0236
+  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount'], // 0236 + 0268
   order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at'], // 0236
   shipping_companies: ['id', 'name', 'kind', 'logo', 'track_url', 'account', 'active', 'builtin', 'sort'], // 0237
-  bosta_pickups: ['id', 'vendor_id', 'vendor_name', 'location_id', 'location_name', 'scheduled_date', 'slot', 'receiver_name', 'note', 'parcels', 'delivery_id', 'tracking', 'pickup_id', 'state', 'error', 'created_by', 'created_at', 'deliveries'], // 0144, 0145
+  bosta_pickups: ['id', 'vendor_id', 'vendor_name', 'location_id', 'location_name', 'scheduled_date', 'slot', 'receiver_name', 'note', 'parcels', 'delivery_id', 'tracking', 'pickup_id', 'state', 'error', 'created_by', 'created_at', 'deliveries', 'item_ids', 'lines_done_at', 'source'], // 0144, 0145, 0269
   // 0019 (phase 4): the read-only Dokan mirrors of the accounts page
   dokan_withdrawals: ['id', 'woo_vendor_id', 'vendor_id', 'amount', 'charge', 'receivable', 'status', 'method', 'requested_at', 'synced_at', 'internal'],
   dokan_balances: ['vendor_id', 'woo_vendor_id', 'balance', 'earning', 'sales', 'orders', 'synced_at'],
@@ -62,7 +62,7 @@ const COLUMNS: Record<string, string[]> = {
   brands: ['id', 'name', 'code', 'aliases', 'store_vendor_id', 'origin_vendor_id', 'created_by'], // 0013 (created_by: 'system' on the automatic brand — vendor_store ties that one to the new store)
   brand_owners: ['id', 'brand_id', 'vendor_id', 'since', 'return_on', 'reason', 'set_by', 'created_at'], // 0013 (the portal reads the maker's brands)
   vendor_logins: ['vendor_id', 'username', 'email', 'pw_mode', 'status', 'must_change', 'invite_sent_at', 'password_set_at', 'secret_id', 'created_by', 'created_at', 'updated_at', 'fails', 'locked_until', 'own_password', 'last_login_at'], // 0012 + 0065
-  acc_vendor_moves: ['id', 'vendor_id', 'on_date', 'direction', 'kind', 'kind_name', 'amount', 'note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'settled_by', 'settled_at'], // 0019 + 0078
+  acc_vendor_moves: ['id', 'vendor_id', 'on_date', 'direction', 'kind', 'kind_name', 'amount', 'note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'settled_by', 'settled_at', 'account', 'order_id'], // 0019 + 0078 + 0143 + 0268
   acc_account_moves: ['id', 'account', 'on_date', 'direction', 'amount', 'note', 'beneficiary_kind', 'beneficiary', 'vendor_id', 'member_id', 'expense_id', 'vendor_move_id', 'pair_id', 'withdraw_id', 'created_by', 'dup_ok', 'created_at', 'voided_at'], // 0019 + 0143
   acc_vendor_settlements: ['id', 'withdraw_id', 'vendor_id', 'amount', 'moves_net', 'carry_in', 'consumed', 'carry_out', 'cash', 'moves', 'source', 'approved_by', 'settled_on', 'created_at'], // 0078
   sku_colors: ['id', 'name_en', 'name_ar', 'code', 'hex'],

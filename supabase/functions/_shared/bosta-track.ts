@@ -16,7 +16,7 @@ export const GONE_MAX = 10;
 
 export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'hook'; now: string; only?: TrackOnly; limit?: number; one?: ReadOne }) {
   const cols = 'order_id, delivery_id, tracking, stage, carrier_state, finished_at';
-  const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('finished_at', null);
+  const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null); // 0268: the whole shipment (a part is a maker's)
   const found: any[] = [];
   const only = opts.only;
   if (only) {
@@ -40,12 +40,12 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
   let refused: number | null = null;
   const step = async (r: any, word: string) => {
     const s = trackStep(r, word) as { stage: string | null; carrier_state: string; finished: boolean } | null;
-    if (!s) { await db.from('order_tracking').update({ checked_at: opts.now }).eq('order_id', r.order_id); return; }
+    if (!s) { await db.from('order_tracking').update({ checked_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null); return; }
     if (!known(s.carrier_state)) unknown.add(s.carrier_state);
     const patch: Record<string, unknown> = { carrier_state: s.carrier_state, checked_at: opts.now, updated_at: opts.now };
     if (s.stage !== r.stage) { patch.stage = s.stage; patch.stage_at = opts.now; }
     if (s.finished && !r.finished_at) { patch.finished_at = opts.now; counts.finished++; }
-    const { error: e1 } = await db.from('order_tracking').update(patch).eq('order_id', r.order_id).is('finished_at', null);
+    const { error: e1 } = await db.from('order_tracking').update(patch).eq('order_id', r.order_id).is('vendor_id', null).is('finished_at', null);
     if (e1) throw new Error(`tracking write failed (${e1.code ?? 'error'})`);
     await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: s.stage, carrier_state: s.carrier_state, source: opts.source, at: opts.now });
     counts.moved++;

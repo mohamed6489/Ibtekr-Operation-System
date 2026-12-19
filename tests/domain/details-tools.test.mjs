@@ -40,3 +40,15 @@ test('the columns are kept per popup, its numbers out of the key', () => {
   assert.equal(T.keyOf('المبتكرين النشطين — 41'), T.keyOf('المبتكرين النشطين — 33'));
   assert.equal(T.keyOf('مبيعات 1,250 ج.م'), 'dt:مبيعات جم', 'the numbers and their dots out');
 });
+
+// Safwat 19 Dec («فلتر المبتكرين مش جايب غير النسبة»): a number / amount column gets a «من / لحد» filter
+test('numCols: number columns (a «—» row left out) get a range; keep() filters them by from / to', () => {
+  const H = ['المبتكر', 'النسبة', 'أوردرات مفتوحة', 'إجمالي الأوردرات'];
+  const R = [['A', '30%', '3', '1,200.00'], ['B', '40%', '0', '—'], ['C', '30%', '7', '9,500.50']];
+  const nc = T.numCols(H, R).map((c) => c.label);
+  assert.deepEqual(nc, ['أوردرات مفتوحة', 'إجمالي الأوردرات']);
+  const nums = new Set(['2', '3']);
+  assert.deepEqual(T.keep(R, { picks: { 2: ['1', ''] }, nums }), [0, 2]);
+  assert.deepEqual(T.keep(R, { picks: { 3: ['', '5000'] }, nums }), [0]);
+  assert.deepEqual(T.keep(R, { picks: { 2: ['', ''] }, nums }), [0, 1, 2]);
+});

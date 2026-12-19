@@ -2886,7 +2886,7 @@
     const rep = VD.vendorReport(orders, v && vstore.namesOf ? vstore.namesOf(v.id) : [name], seed.balance);
     // 0078: the deductions not settled yet (the transport too: seed.transport is the open «مواصلات»)
     return Object.assign(VD.accountBrief({ name, report: rep, deposits: seed.deposits || 0, transport: seed.transport || 0, balance: seed.balance || 0, request: wdOf(name) }),
-      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, open: D.openOf(seed) });
+      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, collect: seed.collect || 0, open: D.openOf(seed) });
   }
   const canSettle = (b) => !!(b.vendorId && b.hasStore && AC() && AC().can().approve && !(b.request && b.request.status === 'pending'));
   // ---- the maker's short report and «تقفيل الحساب»: one popup (2026-11-15-comments.md decisions 10 and 11) ----
@@ -2909,7 +2909,7 @@
   // under them when they are not zero, so the net still adds up
   const briefTiles = (b, fmt) => [{ key: 'dokan', label: 'رصيد Dokan', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { key: 'deposits', label: 'العرابين', value: fmt(b.deposits) + ' ج.م' },
     { key: 'transport', label: 'المواصلات', value: fmt(b.transport) + ' ج.م' }, { key: 'corrections', label: 'إيداع خارجي', value: fmt(b.corrections) + ' ج.م' }, { key: 'net', label: 'صافي الرصيد', value: fmt(b.balance) + ' ج.م' }];
-  const briefExtra = (b, fmt) => [b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · ');
+  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
   function openAccountBrief(name, opts) {
     const K = window.IBKit; const fmt = (n) => D.formatMoney(n); const settle = !!(opts && opts.settle); let m = null;
     // the request's box: '' = what Dokan has now · 'ask' = «وافق دلوقتي؟» · busy = a call is running · res = the last call's answer
@@ -3113,7 +3113,7 @@
   // المواصلات − خصومات تانية + تصحيحات − متبقي من تسوية = الصافي (the three middle ones only when a maker has one); the request
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
-  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
+  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل المبتكر'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
     ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
@@ -3131,9 +3131,9 @@
   // has no period). periodMoves(range) → { <maker name>: { deposits, transport, other, corrections } }.
   function periodMoves(rg) {
     const inP = (d) => !!d && String(d).slice(0, 10) >= rg.from && String(d).slice(0, 10) <= rg.to; const out = {};
-    const add = (name, k, n) => { if (!name) return; const o = out[name] || (out[name] = { deposits: 0, transport: 0, other: 0, corrections: 0 }); o[k] = D.round2(o[k] + (Number(n) || 0)); };
+    const add = (name, k, n) => { if (!name) return; const o = out[name] || (out[name] = { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }); o[k] = D.round2(o[k] + (Number(n) || 0)); };
     store.vendorMoves.filter((m) => inP(m.date) && m.type !== 'تحويل مستحقات' && !(m.type === 'مواصلات' && m.direction === 'withdraw'))
-      .forEach((m) => add(m.vendor, m.direction === 'deposit' ? 'corrections' : m.type === 'عربون' ? 'deposits' : 'other', m.amount));
+      .forEach((m) => add(m.vendor, m.direction === 'deposit' ? 'corrections' : m.type === 'عربون' ? 'deposits' : m.type === D.COLLECT ? 'collect' : 'other', m.amount));
     transportRows(false).filter((r) => inP(r.date)).forEach((r) => add(r.vendor, 'transport', r.amount));
     return out;
   }
@@ -3167,7 +3167,7 @@
   function VendorsView() {
     const PR = accPer(); const PM = periodMoves(PR); const AE = accAtEnd(PR);
     const atEnd = (v) => { const e = AE && v.id ? AE.by.get(v.id) : null; return e ? { balance: e.balance, dokanBalance: e.dokan } : {}; };
-    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0 }; return Object.assign({}, v, p, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
+    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }; return Object.assign({}, v, p, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
     const sorted = D.sortVendors(list, sort.key, sort.dir).filter(wdFilterOk);
     const wdFiltered = (state.wdFilter || 'all') !== 'all';
     const fmt = (n) => D.formatMoney(n); const money = (n) => num(fmt(n));
@@ -3306,20 +3306,20 @@
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },
           onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAccountBrief(v.name); } } }, v.name)),
           pct: (v) => num(v.pct), dokan: (v) => (v.dokanBalance == null ? '—' : money(v.dokanBalance)), dep: (v) => money(v.deposits), tr: (v) => money(v.transport || 0),
-          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0),
+          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0), col: (v) => money(v.collect || 0), // 0268 (ب3)
           // the meeting 23 Nov #39: the lost pieces' value — shown only (out of the net); it opens his «مفقود» tab
           lost: (v) => { const n = accLost(makerId(v.name), PR); return n ? h('button', { type: 'button', class: 'link-btn', 'data-vlost': v.name, title: 'للعرض بس — مش داخل في الصافي', onClick: (e) => { e.stopPropagation(); openVendor(makerId(v.name), { inPlace: state.page !== 'vendors', tab: 'lost' }); } }, money(n)) : '—'; },
           cdone: setCell('completed'), ccan: setCell('cancelled'), cret: setCell('refunded'),
           wd: wdTag, wdamt: wdAmt, last: lastCell, bal: (v) => h('b', { 'data-vbal': v.name }, bal(v.balance)), act: rowMenu };
         // filtered (decision 13): the total row is the shown makers' own sum
         const sT = wdFiltered ? D.vendorSummary(sorted) : s;
-        const TOT = { name: 'الإجمالي', pct: '—', dokan: money(D.round2(sorted.reduce((t, v) => t + (v.dokanBalance || 0), 0))), dep: money(sT.deposits), tr: money(sT.transport), oth: money(sT.other), cor: money(sT.corrections), carry: money(sT.carry),
+        const TOT = { name: 'الإجمالي', pct: '—', dokan: money(D.round2(sorted.reduce((t, v) => t + (v.dokanBalance || 0), 0))), dep: money(sT.deposits), tr: money(sT.transport), col: money(sT.collect || 0), oth: money(sT.other), cor: money(sT.corrections), carry: money(sT.carry),
           lost: LOST() ? money(sorted.reduce((t, v) => t + accLost(makerId(v.name), PR), 0)) : '—',
           wd: h('span', null, num(String(sorted.filter((v) => { const r = lastOf(v); return r && r.status === 'pending'; }).length)), ' طلب جديد'), wdamt: '', last: '', bal: bal(sT.net), act: '' ,
           ...Object.fromEntries(setGroups.map(([g, k]) => [k, (() => { const t = sorted.reduce((x, v) => { const l = grpOf(v, g); return l ? x + l.length : x; }, 0); return num(String(t)); })()])) };
         const some = (k) => list.some((v) => v[k]);
         if (LOST() && LOST().state() === 'idle') LOST().ensure().then(() => { if (state.vtab === 'accounts' || state.tab === 'vendors') rerender(); });
-        const cols = VCOLS.filter(([k]) => (k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));
+        const cols = VCOLS.filter(([k]) => (k === 'col' ? some('collect') : k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));
         const pend = sorted.filter((v) => { const r = wdOf(v.name); return r && r.status === 'pending'; }).length;
         return TableCard({ title: 'حسابات المبتكرين', count: '', th: { noun: ['مبتكر', 'المبتكرين'], when: D.formatDateNumeric(PR.from) + ' – ' + D.formatDateNumeric(PR.to), total: pend + ' طلب مستني الموافقة' + (wdFiltered ? ' · ' + (WD_FILTERS.find((x) => x.value === state.wdFilter) || {}).label : '') }, action: refreshDokanBtn(),
           body: !sorted.length ? U.EmptyState(wdFiltered ? 'مفيش مبتكرين عندهم طلبات سحب' : 'مفيش مبتكرين', wdFiltered ? 'اضغط «تحديث من Dokan» تجيب الطلبات الجديدة، أو رجّع الفلتر لـ «الكل».' : '') : U.Table({ cls: 'vendors-table', headers: cols.map(([, lb]) => lb), rows: sorted.map((v) => cols.map(([k]) => CELL[k](v))), totalRow: cols.map(([k]) => TOT[k]) }) });
@@ -3372,7 +3372,7 @@
   // (settled — an approved withdraw request deducted it), «مخصوم مؤقتًا من ‹الحساب›» (his balance does not cover it now — it is in the
   // expenses by recNow), «هيتخصم في التسوية الجاية» (covered, not settled yet). The old sheet rows (acc_expenses.recovered_at — 0250) are
   // «مسترد» and left the expenses. Nothing here moves an account: the account is the one the member picked when he recorded it.
-  const REC_KINDS = ['عربون', 'مواصلات', 'أخرى'];
+  const REC_KINDS = ['عربون', 'مواصلات', 'أخرى', 'تحصيل المبتكر']; // 0268 (ب3 — decision 15): the maker's courier's collection too
   function recoveredRows() {
     const short = new Set(recNow().rows.map((r) => r.id));
     const moves = store.vendorMoves.filter((m) => m.direction === 'withdraw' && REC_KINDS.includes(m.type)).map((m) => {
@@ -5673,7 +5673,7 @@
         const catChip = (key, label, n) => h('button', { type: 'button', class: 'vp-cat' + (vpCat === key ? ' on' : ''), role: 'tab', 'aria-selected': String(vpCat === key), 'data-vp-cat': key, onClick: () => { vpCat = key; draw(); } }, h('span', null, label), h('span', { class: 'vp-cat-n' }, num(String(n))));
         const cats = ALL.length && CATS.length ? h('div', { class: 'vp-cats', role: 'tablist', 'aria-label': 'أقسام منتجات المبتكر', 'data-vp-cats': '' }, [catChip('all', 'الكل', ALL.length)].concat(CATS.map((c) => catChip(c, c, catN.get(c))))) : null;
         const sel = (attrs, opts, val, on) => { const el = h('select', Object.assign({ class: 'input' }, attrs), opts.map(([v, t]) => h('option', { value: v, selected: v === val ? '' : null }, t))); el.addEventListener('change', () => on(el.value)); return el; };
-        const SORTS = [['new', 'الأحدث الأول'], ['old', 'الأقدم الأول'], ['hi', 'السعر: الأعلى الأول'], ['lo', 'السعر: الأقل الأول']];
+        const SORTS = [['new', 'ترتيب: الأحدث الأول'], ['old', 'ترتيب: الأقدم الأول'], ['hi', 'ترتيب: السعر الأعلى الأول'], ['lo', 'ترتيب: السعر الأقل الأول']];
         // Safwat 19 Dec (price-cats.md decision 3 — «راجع التصميم … احترافي و منظم و سهل»): the price box says what it is («من» / «لحد» and
         // ج.م inside it), the panel's head carries «مسح الفلتر», «القسم» in the panel IS the strip's category (one choice, never two), and
         // when the panel is closed what is on shows as pills (× takes one off)
@@ -5692,8 +5692,10 @@
         const pills = !vpOpenF && fN ? h('div', { class: 'vp-pills' }, vpF.status ? pill('الحالة: ' + vpF.status, () => setF({ status: '' }), 'status') : null,
           vpF.min !== '' || vpF.max !== '' ? pill('السعر: ' + priceTxt(), () => setF({ min: '', max: '' }), 'price') : null,
           Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: clearAll })) : null;
-        const fBtn = Button({ size: 'sm', icon: 'filter', label: 'فلتر' + (fN ? ' (' + fN + ')' : ''), attrs: { 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), class: fN || vpOpenF ? 'is-on' : null }, onClick: () => { vpOpenF = !vpOpenF; draw(); } });
-        const sortSel = h('label', { class: 'vp-sort' }, h('span', { class: 'vp-sort-w' }, 'ترتيب:'), sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
+        // Safwat 19 Dec («خلي زرار الفلتر ماشي مع الوان السيستم»): the kit's own «فلتر» look (FilterMenu — `select sm`, `has-val` when set)
+        const fBtn = h('button', { type: 'button', class: 'select sm' + (fN ? ' has-val' : ''), 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), 'aria-label': 'فلتر' + (fN ? ' — ' + fN + ' مختار' : ''), onClick: () => { vpOpenF = !vpOpenF; draw(); } },
+          Icon('chevD', 'sm'), h('span', { class: 'val' }, Icon('filter', 'sm'), ' فلتر' + (fN ? ' (' + fN + ')' : '')));
+        const sortSel = h('label', { class: 'vp-sort' }, sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'vtab-go' }, Button({ icon: 'external', label: 'الذهاب لصفحة المنتجات', attrs: { 'data-vgo': 'products' }, onClick: () => goMakerProducts(v) })),
           section('منتجات المبتكر · ' + (narrowed ? L.length + ' من ' + ALL.length : ALL.length), null,

@@ -5656,7 +5656,7 @@
         const L = ALL.filter((p) => (!q || (p.nameEn + ' ' + (p.nameAr || '') + ' ' + p.sku).toLowerCase().includes(q)) && (vpCat === 'all' || mainsOf(p).includes(vpCat))
           && (!vpF.status || p.status === vpF.status) && (!vpF.cat || mainsOf(p).includes(vpF.cat)) && (mn == null || (p.sale != null && p.sale >= mn)) && (mx == null || (p.sale != null && p.sale <= mx)))
           .sort((x, y) => (vpSort === 'old' ? Number(x.id) - Number(y.id) : vpSort === 'hi' ? (y.sale || 0) - (x.sale || 0) : vpSort === 'lo' ? (x.sale == null ? Infinity : x.sale) - (y.sale == null ? Infinity : y.sale) : Number(y.id) - Number(x.id)));
-        const fN = ['status', 'cat'].filter((k) => vpF[k]).length + (vpF.min !== '' || vpF.max !== '' ? 1 : 0); const narrowed = q || vpCat !== 'all' || fN;
+        const fN = (vpF.status ? 1 : 0) + (vpF.min !== '' || vpF.max !== '' ? 1 : 0); const narrowed = q || vpCat !== 'all' || fN;
         const PB = KK.Bulk({ key: 'vprods:' + v.id, ids: L.map((p) => p.id), noun: 'منتج', render: draw, actions: !a ? [] : [
           { id: 'price', label: 'تعديل السعر', icon: 'edit', run: (ids, done) => { a.bulkPrice(ALL.filter((p) => ids.includes(String(p.id)))); done(); } },
           { id: 'link', label: 'نسخ الروابط', icon: 'link', run: (ids, done) => { a.copyLinks(ALL.filter((p) => ids.includes(String(p.id)))); done(); } },
@@ -5674,21 +5674,33 @@
         const cats = ALL.length && CATS.length ? h('div', { class: 'vp-cats', role: 'tablist', 'aria-label': 'أقسام منتجات المبتكر', 'data-vp-cats': '' }, [catChip('all', 'الكل', ALL.length)].concat(CATS.map((c) => catChip(c, c, catN.get(c))))) : null;
         const sel = (attrs, opts, val, on) => { const el = h('select', Object.assign({ class: 'input' }, attrs), opts.map(([v, t]) => h('option', { value: v, selected: v === val ? '' : null }, t))); el.addEventListener('change', () => on(el.value)); return el; };
         const SORTS = [['new', 'الأحدث الأول'], ['old', 'الأقدم الأول'], ['hi', 'السعر: الأعلى الأول'], ['lo', 'السعر: الأقل الأول']];
-        const priceIn = (key, ph) => { const el = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', dir: 'ltr', placeholder: ph, value: vpF[key], 'aria-label': ph, 'data-vp-price': key }); el.addEventListener('change', () => { vpF = Object.assign({}, vpF, { [key]: el.value.trim() }); draw(); }); return el; };
+        // Safwat 19 Dec (price-cats.md decision 3 — «راجع التصميم … احترافي و منظم و سهل»): the price box says what it is («من» / «لحد» and
+        // ج.م inside it), the panel's head carries «مسح الفلتر», «القسم» in the panel IS the strip's category (one choice, never two), and
+        // when the panel is closed what is on shows as pills (× takes one off)
+        const setF = (o) => { vpF = Object.assign({}, vpF, o); draw(); };
+        const priceIn = (key, word) => { const el = h('input', { type: 'number', inputmode: 'numeric', min: '0', dir: 'ltr', placeholder: '0', value: vpF[key], 'aria-label': 'السعر ' + word, 'data-vp-price': key });
+          el.addEventListener('change', () => setF({ [key]: el.value.trim() })); return h('label', { class: 'vp-num' }, h('span', { class: 'vp-num-w' }, word), el, h('span', { class: 'vp-num-u' }, 'ج.م')); };
+        const priceTxt = () => (vpF.min !== '' && vpF.max !== '' ? 'من ' + KK.n0(Number(vpF.min)) + ' لحد ' + KK.n0(Number(vpF.max)) : vpF.min !== '' ? 'أكتر من ' + KK.n0(Number(vpF.min)) : 'أقل من ' + KK.n0(Number(vpF.max))) + ' ج.م';
+        const clearAll = () => { vpF = { status: '', min: '', max: '', cat: '' }; vpCat = 'all'; draw(); };
         const filterPanel = vpOpenF ? h('div', { class: 'vp-filter', 'data-vp-filter': '' },
-          h('label', { class: 'vp-f' }, h('span', null, 'الحالة'), sel({ 'data-vp-f': 'status', 'aria-label': 'الحالة' }, [['', 'كل الحالات']].concat(STATUSES.map((x) => [x, x])), vpF.status, (v) => { vpF = Object.assign({}, vpF, { status: v }); draw(); })),
-          h('div', { class: 'vp-f' }, h('span', null, 'سعر البيع (ج.م)'), h('div', { class: 'vp-range' }, priceIn('min', 'أكتر من'), h('span', { class: 'help' }, '—'), priceIn('max', 'أقل من'))),
-          h('label', { class: 'vp-f' }, h('span', null, 'القسم'), sel({ 'data-vp-f': 'cat', 'aria-label': 'القسم' }, [['', 'كل الأقسام']].concat(CATS.map((x) => [x, x + ' (' + catN.get(x) + ')'])), vpF.cat, (v) => { vpF = Object.assign({}, vpF, { cat: v }); draw(); })),
-          fN ? Button({ type: 'text', size: 'sm', label: 'مسح الفلتر', attrs: { 'data-vp-clear': '' }, onClick: () => { vpF = { status: '', min: '', max: '', cat: '' }; draw(); } }) : null) : null;
-        const fBtn = Button({ size: 'sm', icon: 'filter', label: 'فلتر' + (fN ? ' (' + fN + ')' : ''), attrs: { 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), class: fN ? 'is-on' : null }, onClick: () => { vpOpenF = !vpOpenF; draw(); } });
-        const sortSel = h('label', { class: 'vp-sort' }, Icon('sliders', 'sm'), sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
+          h('div', { class: 'vp-f-head' }, h('b', null, 'فلتر المنتجات'), fN || vpCat !== 'all' ? Button({ type: 'text', size: 'sm', icon: 'close', label: 'مسح الفلتر', attrs: { 'data-vp-clear': '' }, onClick: clearAll }) : null),
+          h('div', { class: 'vp-f-grid' },
+            h('label', { class: 'vp-f' }, h('span', null, 'الحالة'), sel({ 'data-vp-f': 'status', 'aria-label': 'الحالة' }, [['', 'كل الحالات']].concat(STATUSES.map((x) => [x, x])), vpF.status, (v) => setF({ status: v }))),
+            h('div', { class: 'vp-f vp-f-price' }, h('span', null, 'سعر البيع'), h('div', { class: 'vp-range' }, priceIn('min', 'من'), priceIn('max', 'لحد'))),
+            h('label', { class: 'vp-f' }, h('span', null, 'القسم'), sel({ 'data-vp-f': 'cat', 'aria-label': 'القسم' }, [['all', 'كل الأقسام']].concat(CATS.map((x) => [x, x + ' (' + catN.get(x) + ')'])), vpCat, (v) => { vpCat = v; draw(); })))) : null;
+        const pill = (label, off, key) => h('span', { class: 'vp-pill', 'data-vp-pill': key }, h('span', null, label), h('button', { type: 'button', 'aria-label': 'شيل ' + label, onClick: off }, Icon('close', 'sm')));
+        const pills = !vpOpenF && fN ? h('div', { class: 'vp-pills' }, vpF.status ? pill('الحالة: ' + vpF.status, () => setF({ status: '' }), 'status') : null,
+          vpF.min !== '' || vpF.max !== '' ? pill('السعر: ' + priceTxt(), () => setF({ min: '', max: '' }), 'price') : null,
+          Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: clearAll })) : null;
+        const fBtn = Button({ size: 'sm', icon: 'filter', label: 'فلتر' + (fN ? ' (' + fN + ')' : ''), attrs: { 'data-vp-fbtn': '', 'aria-expanded': String(vpOpenF), class: fN || vpOpenF ? 'is-on' : null }, onClick: () => { vpOpenF = !vpOpenF; draw(); } });
+        const sortSel = h('label', { class: 'vp-sort' }, h('span', { class: 'vp-sort-w' }, 'ترتيب:'), sel({ 'data-vp-sort': '', 'aria-label': 'ترتيب' }, SORTS, vpSort, (v) => { vpSort = v; draw(); }));
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'vtab-go' }, Button({ icon: 'external', label: 'الذهاب لصفحة المنتجات', attrs: { 'data-vgo': 'products' }, onClick: () => goMakerProducts(v) })),
           section('منتجات المبتكر · ' + (narrowed ? L.length + ' من ' + ALL.length : ALL.length), null,
             !a ? U.InlineNote({ kind: 'warning', children: 'صفحة المنتجات مش متاحة.' }) : !a.ready() ? U.InlineNote({ children: 'بنحمّل المنتجات من المرآة…' }) : null,
             cats,
             ALL.length ? h('div', { class: 'vp-tools' }, h('label', { class: 'search-field' }, Icon('search', 'sm'), srch), fBtn, sortSel, L.length ? h('span', { class: 'vp-all' }, PB.head(), h('span', { class: 't-small' }, 'حدد الكل')) : null) : null,
-            filterPanel,
+            filterPanel, pills,
             PB.bar(),
             L.length ? h('div', { class: 'vprod-list', 'data-vprods': '' }, L.map(row)) : ALL.length ? U.EmptyState('مفيش منتجات بالبحث أو الفلتر ده', 'غيّر القسم أو الفلتر أو جرّب جزء من الاسم أو الـ SKU.') : a && a.ready() ? U.EmptyState('مفيش منتجات للمبتكر ده', 'المنتجات بتتضاف من استوديو المنتجات، أو بتتنقل له من صفحة المنتجات.') : null));
       } else if (vtab === 'lost' && window.IBLostUI) { // the meeting 23 Nov #39: the maker's «مفقودات» (shown only) and «فقد» → the decision

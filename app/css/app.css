@@ -3347,9 +3347,24 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .vp-cat-n{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--color-bg-tint);color:var(--color-text-secondary);font-size:12px;font-weight:600;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
 .vp-cat.on .vp-cat-n{background:rgba(255,255,255,.18);color:var(--color-bg-base)}
 .vp-cat:focus-visible{outline:2px solid var(--color-text-gold,#E6BA65);outline-offset:2px}
-.vp-tools .search-field{flex:1 1 220px;min-width:0}
-.vp-tools .btn.is-on{border-color:var(--color-brand-default);color:var(--color-brand-default)}
-.vp-sort{display:inline-flex;align-items:center;gap:6px;color:var(--color-text-secondary)}.vp-sort select.input{height:32px;min-width:170px}
-.vp-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;padding:12px;margin:4px 0 8px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-tint)}
-.vp-f{display:flex;flex-direction:column;gap:4px;min-width:0}.vp-f>span{font-size:12px;color:var(--color-text-secondary)}.vp-f .input{width:100%;height:36px}
-.vp-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+.vp-tools{align-items:center}
+.vp-tools .search-field{flex:1 1 240px;min-width:0}
+.vp-tools .btn.is-on{border-color:var(--color-brand-default);color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb)}
+.vp-sort{display:inline-flex;align-items:center;gap:8px;height:36px;padding-inline:12px 4px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,8px);background:var(--color-bg-base)}
+.vp-sort-w{font-size:13px;color:var(--color-text-secondary);white-space:nowrap}
+.vp-sort select.input{height:32px;min-width:160px;border:0;background-color:transparent;padding-inline-start:0;font-weight:600}
+/* the panel (price-cats.md decision 3): a head with «مسح الفلتر», three fields in a row, the price box says «من / لحد … ج.م» */
+.vp-filter{display:flex;flex-direction:column;gap:12px;padding:14px 16px 16px;margin:2px 0 8px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-tint)}
+.vp-f-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}.vp-f-head b{font-size:14px}
+.vp-f-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end}
+.vp-f{display:flex;flex-direction:column;gap:6px;min-width:0}.vp-f>span{font-size:12px;font-weight:600;color:var(--color-text-secondary)}.vp-f .input{width:100%;height:40px;background-color:var(--color-bg-base)}
+.vp-range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.vp-num{display:flex;align-items:center;gap:6px;height:40px;padding:0 10px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,8px);background:var(--color-bg-base);min-width:0}
+.vp-num:focus-within{border-color:var(--color-brand-default);box-shadow:0 0 0 2px var(--color-brand-subtle-bg,#efe3cb)}
+.vp-num input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:15px;text-align:start;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.vp-num input::-webkit-outer-spin-button,.vp-num input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.vp-num-w,.vp-num-u{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+.vp-pills{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 8px}
+.vp-pill{display:inline-flex;align-items:center;gap:4px;height:30px;padding-inline:12px 4px;border-radius:999px;background:var(--color-brand-subtle-bg,#efe3cb);border:1px solid var(--color-border-subtle);font-size:13px;font-weight:600}
+.vp-pill button{width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--color-text-secondary);cursor:pointer;padding:0}
+@media (max-width:767px){.vp-f-grid{grid-template-columns:1fr}.vp-sort{flex:1 1 100%}.vp-sort select.input{flex:1}}

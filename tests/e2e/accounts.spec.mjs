@@ -378,7 +378,9 @@ test('makers: Dokan balance, the open Dokan request, a deposit recorded here low
   await expect(art).toContainText('1,800.00'); // 2,500 − 700
   // the brief: no internal request, no payout here; the statement fetched on demand (the approval: its own case)
   await art.locator('[data-wd]').click();
-  await expect(modal(page)).toContainText('تقرير مختصر — Art Craft');
+  // wd-menu decision 1 (Safwat 19 Dec): the pending request opens on its own orders — the ones completed since his last approved withdrawal
+  await expect(modal(page)).toContainText('طلب السحب رقم 501 — Art Craft');
+  await expect(modal(page).locator('[data-vb-window="wd"]')).toContainText('النهارده — الطلب لسه مستني');
   await expect(modal(page)).toContainText('وبعدين وافق أو ارفض — الاتنين بيتكتبوا على Dokan نفسه');
   await expect(modal(page).getByRole('button', { name: /طلب سحب داخلي|تسجيل التحويل/ })).toHaveCount(0);
   // comments decision 10: «كشف حساب Dokan» and «نسخ CSV» left the popup — three buttons: «مشاركة» · «التقرير الكامل» · «إغلاق»; the statement is in the row's ⋮
@@ -387,7 +389,12 @@ test('makers: Dokan balance, the open Dokan request, a deposit recorded here low
   await art.getByRole('button', { name: /إجراءات/ }).click();
   await page.locator('[role=menu] .opt, [role=menu] [role=menuitem]', { hasText: 'كشف حساب Dokan' }).first().click();
   await expect(page.locator('.modal[role=dialog]', { hasText: 'كشف حساب Dokan — Art Craft' })).toBeVisible();
-  await expect(page.locator('.modal[role=dialog]', { hasText: 'كشف حساب Dokan' })).toContainText('Order #55');
+  // wd-menu decision 3: his balance on Dokan now, every request with its status, then the period's statement under them
+  const stm = page.locator('.modal[role=dialog]', { hasText: 'كشف حساب Dokan' });
+  await expect(stm.locator('[data-st-tile="bal"]')).toContainText('2,500.00');
+  await expect(stm.locator('[data-st-wds] tbody tr')).not.toHaveCount(0);
+  await expect(stm.locator('[data-st-wds]')).toContainText('#501');
+  await expect(stm).toContainText('Order #55');
   expect(mock.statements).toEqual([expect.objectContaining({ vendor_id: V1 })]);
 });
 
@@ -1019,4 +1026,34 @@ test('makers: completed / cancelled / returned counts since the last approved wi
   await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
   await expect(inv.locator('[data-settle="completed"] thead th')).not.toContainText(['القيمة']);
   await expect(inv.locator('[data-share]')).toBeVisible();
+});
+
+test('makers ⋮ (Safwat 19 Dec, wd-menu): «تقرير المبتكر» = the full report, «طلب السحب» = its own orders, «كشف حساب Dokan» = balance + requests', async ({ page }) => {
+  await openAccounts(page);
+  await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2020-01-01', to: '2030-12-31' }));
+  await tab(page, 'حسابات المبتكرين').click();
+  const table = main(page).locator('table.vendors-table'); const art = table.locator('tbody tr', { hasText: 'Art Craft' });
+  await expect(art.locator('td').filter({ hasText: '…' })).toHaveCount(0);
+  const cell = art.locator('[data-vset="completed"]'); const done = (await cell.count()) ? Number((await cell.textContent()).trim()) : 0;
+  const menu = async (label) => { await art.locator('.act-col button, td:last-child button').last().click(); await page.getByRole('menuitem', { name: label }).click(); };
+  // «تقرير المبتكر»: the whole report since he started — not the short report
+  await menu('تقرير المبتكر');
+  await expect(modal(page)).toContainText('التقرير الكامل — Art Craft'); await expect(modal(page).locator('[data-vfull-scope]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // «طلب السحب»: a request still waiting = the orders completed since his last approved withdrawal up to today — the column's own count
+  await menu(/^طلب السحب/);
+  const wd = page.locator('.modal.vb-modal'); await expect(wd).toContainText('طلب السحب رقم 501 — Art Craft');
+  await expect(wd.locator('[data-vb-window="wd"]')).toContainText('Dokan مابيقولش');
+  if (done) await expect(wd.locator('[data-vb-period="wd"] .dt-total')).toContainText(done + ' أوردر');
+  else await expect(wd.locator('[data-vb-period="wd"]')).toHaveCount(0);
+  await expect(wd.locator('[data-vb-ask]')).toBeVisible(); // the approval stays in the same popup
+  await page.keyboard.press('Escape');
+  // «كشف حساب Dokan»: the balance now, every request with its status (a row opens that request), the statement under them
+  await menu('كشف حساب Dokan');
+  const st = page.locator('.modal[data-statement="Art Craft"]');
+  await expect(st.locator('[data-st-tile="bal"]')).toContainText('2,500.00');
+  await expect(st.locator('[data-st-wds] tbody tr').first()).toContainText('#501');
+  await expect(st.locator('[data-st-rows]')).toContainText('Order #55');
+  await st.locator('[data-st-wds] tbody tr').first().click();
+  await expect(page.locator('.modal.vb-modal')).toContainText('طلب السحب رقم 501');
 });

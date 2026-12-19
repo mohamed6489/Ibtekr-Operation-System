@@ -23,6 +23,21 @@
     carrier: 'مرحلة بوسطة بتيجي من بوسطة', bearer: 'مين اتحمّل الشحن؟', cost: 'تكلفة الشحن مش صحيحة', collected: 'المبلغ المحصّل مش صحيح', account: 'الحساب مش صحيح', recorded: 'اتسجّلت قبل كده' };
   const failMsg = (r) => (r.reason === 'invalid' ? FIELD[r.field] || 'البيانات ناقصة' : FAIL[r.reason] || FAIL.error);
   const manualCos = () => (S() ? S().list().filter((c) => c.kind === 'manual' && c.active) : []);
+  // 0268 (ship-money-pickup ب2 — decisions 7–12): «مندوب المبتكر» (the seeded company `maker`) — the order's makers from its live lines
+  // (IBOrders — the page's own order), the amount left to pay (total − deposit), and each maker's own products' value (a group order's part)
+  const MAKER = 'maker';
+  // ship-money-pickup ج2 (decisions 18–21): «بوسطة» = the maker's pickup — the picked orders split by IBPickupPlan for one maker
+  const BOSTA = '__bosta';
+  const ordersOf = (ids) => { const O = window.IBOrders; const D = O && O.data ? O.data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []);
+    return ids.map((id) => L.find((x) => String(x.id) === String(id))).filter(Boolean); };
+  function orderMakers(orderId) {
+    const O = window.IBOrders; const D = O && O.data ? O.data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []);
+    const o = L.find((x) => String(x.id) === String(orderId)) || null;
+    if (!o) return null;
+    const m = new Map();
+    (o.subs || []).filter((x) => x.vendorId && x.ss !== 'ملغي').forEach((x) => { const v = m.get(x.vendorId) || { id: x.vendorId, name: x.vendor || 'مبتكر', tot: 0, n: 0 }; v.tot += Number(x.tot) || 0; v.n += 1; m.set(x.vendorId, v); });
+    return { list: [...m.values()], left: Math.max(0, (Number(o.tot) || 0) - (Number(o.dep) || 0)) };
+  }
   const ensureShip = () => (S() && !S().ready() ? S().load() : Promise.resolve());
   const stageName = (k) => (S() && S().stageName ? S().stageName(k) : k);
 
@@ -36,23 +51,44 @@
       // decision 22 (Safwat 14 Dec — 0253): the manual companies that are on (أوبر · إن درايف · مندوب ابتكر seeded) + «تطبيق آخر»: the
       // member types the app's name and the server uses the company with that name or adds it — so the popup is never empty
       const cos = manualCos();
-      const opts = cos.map((c) => ({ value: c.id, label: c.name })).concat([{ value: OTHER, label: 'تطبيق آخر (اكتب اسمه)' }]);
+      const opts = (window.IBBosta && window.IBPickupPlan ? [{ value: BOSTA, label: 'بوسطة (بيك أب من المبتكر)' }] : []).concat(cos.map((c) => ({ value: c.id, label: c.name })), [{ value: OTHER, label: 'تطبيق آخر (اكتب اسمه)' }]);
       K().form({ title: ask ? 'شحن مع…' : list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
-        values: { orders: '', company: cos.length === 1 ? cos[0].id : '', app: '', note: '' },
+        values: { orders: '', company: cos.length === 1 ? cos[0].id : '', app: '', note: '', vendor: '', group: '', pay: '', amount: '' },
         note: U().InlineNote({ children: 'الأوردر بيدخل تاب «التتبع» على «' + stageName('waiting') + '»، والمرحلة بتتغيّر من هناك. الموقع وحالة الأوردر مابيتغيّروش.' }),
         fields: (f, e, set) => [
           ask ? K().field.text('orders', 'أرقام الأوردرات', f, e, set, { required: true, placeholder: 'مثلًا 181668، 180686', help: 'اكتب الأرقام بمسافة أو فاصلة بينهم', attrs: { 'data-sm-orders': '', inputmode: 'numeric' } }) : null,
           K().field.select('company', 'شحن مع', opts, f, e, set, { required: true, placeholder: 'اختار الشركة أو التطبيق', attrs: { 'data-sm-company': '' } }),
+          f.company === MAKER ? makerFields(list, f, e, set) : null,
+          f.company === BOSTA ? bostaFields(ask ? parseIds(f.orders) : list, f, e, set) : null,
           f.company === OTHER ? K().field.text('app', 'اسم التطبيق أو الشركة', f, e, set, { required: true, placeholder: 'مثلًا Bolt أو DiDi', help: 'بيتضاف لـ «شركات الشحن» ويبقى في القايمة المرة الجاية', attrs: { 'data-sm-app': '' } }) : null,
           K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { help: 'اسم المندوب أو أي حاجة — 300 حرف بالكتير' }),
         ],
         validate: (f) => { const e = {}; if (ask) { const n = parseIds(f.orders).length; if (!n) e.orders = 'اكتب رقم أوردر واحد على الأقل'; else if (n > 200) e.orders = FIELD.orders; }
           if (!f.company) e.company = 'اختار الشركة'; else if (f.company === OTHER && !T().appOk(f.app)) e.app = 'اكتب اسم التطبيق — من 2 لـ 40 حرف من غير < >';
+          if (f.company === MAKER) Object.assign(e, makerErrors(ask ? parseIds(f.orders) : list, f));
+          if (f.company === BOSTA) { const mk = window.IBPickupPlan.makersOf(ordersOf(ask ? parseIds(f.orders) : list)); if (!mk.length) e.company = 'مفيش منتجات مبتكر تتشحن في المحدد'; else if (mk.length > 1 && !mk.some((x) => x.id === f.vendor)) e.vendor = 'اختار المبتكر'; }
           if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
         submitLabel: 'ابدأ الشحن', cancelLabel: 'إلغاء',
         submit: (f, m) => {
           if (m._busy) return false; m._busy = true;
+          if (f.company === BOSTA) { // the pickup popup filled — the member asks for the courier there
+            const ords = ordersOf(ask ? parseIds(f.orders) : list); const mk = window.IBPickupPlan.makersOf(ords); const v = mk.length === 1 ? mk[0] : mk.find((x) => x.id === f.vendor);
+            m._busy = false; m.close();
+            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id) });
+            return false;
+          }
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
+          if (f.company === MAKER) { // one order, the maker's own courier and how the customer pays (one write on the server)
+            const oid = (ask ? parseIds(f.orders) : list)[0]; const mk = orderMakers(oid);
+            T().makerOpen(oid, f, mk ? mk.left : null).then((r) => {
+              m._busy = false;
+              if (!r.ok) { const msg = r.reason === 'invalid' && r.field === 'open' ? 'الأوردر ده عليه شحنة لسه مفتوحة' : r.reason === 'invalid' && r.field === 'vendor' ? 'المبتكر ده مالوش منتجات في الأوردر' : r.reason === 'recorded' ? 'تحصيل المبتكر للأوردر ده اتسجّل قبل كده' : failMsg(r); if (b) b.fail(msg); else toast(msg, 'error'); return; }
+              const pay = (T().PAYS.find((p) => p.id === f.pay) || {}).label || '';
+              const msg = 'اتفتحت شحنة ' + (r.part ? 'منتجات المبتكر في ' : '') + 'IB-' + oid + ' مع مندوب المبتكر — ' + pay;
+              if (b) b.done(msg); else toast(msg, 'success'); m.close();
+            });
+            return false;
+          }
           const typed = f.company === OTHER;
           T().manualOpen(ask ? parseIds(f.orders) : list, typed ? null : f.company, f.note, typed ? f.app : null).then((r) => {
             m._busy = false;
@@ -67,9 +103,46 @@
     });
   }
 
-  // pre: { stage, note } — the assistant's chat steps fill it (task 8); the member's «حفظ» writes
-  function stage(orderId, pre) {
-    const r = T() && T().list().find((x) => x.order_id === String(orderId)); const p = pre && typeof pre === 'object' ? pre : {};
+  // the maker's fields (decisions 7–10): a group order asks first («هيتشحن على أكتر من شحنة؟» — decision 8) and then which maker ships his
+  // own products; how the customer pays; the amount (the order's left by default — a part: that maker's products, up to the left)
+  function makerFields(list, f, e, set) {
+    if (list.length !== 1) return U().h('p', { class: 't-small help', 'data-sm-maker-one': '' }, 'مندوب المبتكر لأوردر واحد في المرة — افتحها من ⋮ الأوردر.');
+    const mk = orderMakers(list[0]); if (!mk || !mk.list.length) return U().h('p', { class: 't-small help' }, 'الأوردر ده مافيهوش منتجات مبتكر شغّالة.');
+    const group = mk.list.length > 1;
+    if (!f.vendor && !group) { f.vendor = mk.list[0].id; }
+    const pick = mk.list.find((v) => v.id === f.vendor);
+    if (!f.amount && f.pay && f.pay !== 'paid') f.amount = String(Math.min(mk.left, group && pick ? pick.tot : mk.left));
+    const PAYS = T().PAYS; const pay = PAYS.find((p) => p.id === f.pay);
+    return U().h('div', { class: 'sm-maker', 'data-sm-maker': '' },
+      group ? K().Radios({ label: 'الأوردر ده جماعي (' + mk.list.length + ' مبتكرين) — هيتشحن على أكتر من شحنة؟', required: true, name: 'sm-group',
+        options: [{ value: 'yes', label: 'أيوه — المبتكر ده يشحن منتجاته بس، والباقي بطريقه' }], value: f.group, error: e.group, onChange: (v) => set('group', v, true) }) : null,
+      group ? K().field.select('vendor', 'المبتكر', mk.list.map((v) => ({ value: v.id, label: v.name + ' — ' + v.n + ' منتج' })), f, e, set, { required: true, attrs: { 'data-sm-vendor': '' } })
+        : U().h('p', { class: 't-small', 'data-sm-vendor-one': mk.list[0].id }, 'المبتكر: ' + mk.list[0].name),
+      K().Radios({ label: 'العميل هيدفع إزاي؟', required: true, name: 'sm-pay', options: PAYS.map((p) => ({ value: p.id, label: p.label })), value: f.pay, error: e.pay,
+        onChange: (v) => { set('pay', v, true); } }),
+      pay ? U().h('p', { class: 't-small help', 'data-sm-pay-note': pay.id }, pay.note) : null,
+      f.pay && f.pay !== 'paid' ? K().field.text('amount', 'المبلغ (ج.م)', f, e, set, { required: true, inputmode: 'decimal', help: 'الباقي على الأوردر ' + mk.left.toLocaleString('en-US') + ' ج.م (الإجمالي ناقص العربون)', attrs: { 'data-sm-amount': '' } }) : null);
+  }
+  // ج2: the makers of the picked orders — one is taken, more = pick one (the others stay for their own pickup)
+  function bostaFields(list, f, e, set) {
+    const mk = window.IBPickupPlan.makersOf(ordersOf(list));
+    if (!mk.length) return U().h('p', { class: 't-small help', 'data-sm-bosta-none': '' }, 'مفيش منتجات مبتكر تتشحن في المحدد (ملغية أو في المخزن أو اتشحنت).');
+    if (mk.length === 1) return U().h('p', { class: 't-small', 'data-sm-bosta-maker': mk[0].id }, 'بيك أب من «' + mk[0].name + '» — هتكمّل في بوب أب البيك أب.');
+    return U().h('div', { 'data-sm-bosta': '' }, K().field.select('vendor', 'المبتكر (المحدد فيه ' + mk.length + ' مبتكرين — البيك أب لواحد في المرة)', mk.map((v) => ({ value: v.id, label: v.name })), f, e, set, { required: true, attrs: { 'data-sm-bosta-vendor': '' } }),
+      U().h('p', { class: 't-small help' }, 'منتجات المبتكر ده بس هتدخل البيك أب، والباقي يفضل متحدد.'));
+  }
+  function makerErrors(list, f) {
+    if (list.length !== 1) return { company: 'مندوب المبتكر لأوردر واحد في المرة' };
+    const mk = orderMakers(list[0]); if (!mk || !mk.list.length) return { company: 'الأوردر ده مافيهوش منتجات مبتكر' };
+    const e = T().makerCheck(f, mk.left);
+    if (mk.list.length > 1 && f.group !== 'yes') e.group = 'أكّد إن الأوردر هيتشحن على أكتر من شحنة';
+    return e;
+  }
+
+  // pre: { stage, note } — the assistant's chat steps fill it (task 8); the member's «حفظ» writes. vendorId = a maker's part (0268)
+  function stage(orderId, pre, vendorId) {
+    const key = T() && T().keyOf ? T().keyOf(orderId, vendorId || null) : String(orderId);
+    const r = T() && T().list().find((x) => (x.key || x.order_id) === key); const p = pre && typeof pre === 'object' ? pre : {};
     if (!r) { toast(FAIL.missing, 'error'); return; }
     if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
     const now = Date.now(); const since = T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
@@ -80,13 +153,13 @@
       fields: (f, e, set) => [
         K().field.select('stage', 'المرحلة', T().STAGE_KEYS.map((k) => ({ value: k, label: stageName(k) })), f, e, set, { required: true, attrs: { 'data-sm-stage': '' } }),
         K().field.text('note', 'ملاحظة (اختياري)', f, e, set, {}),
-        f.stage === 'delivered' ? U().h('p', { class: 't-small help', style: 'margin:0' }, canMoney() ? 'بعد الحفظ هتسجّل فلوس الشحنة (التكلفة والتحصيل).' : 'فلوس الشحنة بيسجّلها حد من الحسابات من تاب «التتبع».') : null,
+        f.stage === 'delivered' && r.company !== MAKER ? U().h('p', { class: 't-small help', style: 'margin:0' }, canMoney() ? 'بعد الحفظ هتسجّل فلوس الشحنة (التكلفة والتحصيل).' : 'فلوس الشحنة بيسجّلها حد من الحسابات من تاب «التتبع».') : null,
       ],
       validate: (f) => { const e = {}; if (!T().STAGE_KEYS.includes(f.stage)) e.stage = FIELD.stage; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
       submitLabel: 'حفظ', cancelLabel: 'إلغاء',
       submit: (f, m) => {
         if (m._busy) return false; m._busy = true;
-        T().stageSet(orderId, f.stage, f.note).then((res) => {
+        T().stageSet(orderId, f.stage, f.note, r.vendor_id).then((res) => {
           m._busy = false;
           if (!res.ok) { toast(failMsg(res), 'error'); return; }
           m.close(); toast(res.same ? 'المرحلة زي ما هي' : 'اتغيّرت المرحلة لـ «' + stageName(f.stage) + '»', 'success');

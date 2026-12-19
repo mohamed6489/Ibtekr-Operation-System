@@ -6,10 +6,11 @@ const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/; const UR
 const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
 
 export function shippingState(opts = {}) {
-  return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
+  const MAKER = { id: 'maker', name: 'مندوب المبتكر', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: true, sort: 9 };
+  return { rows: (opts.shippingCompanies || (opts.trackMakers ? [BOSTA, MAKER] : [BOSTA])).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
     track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
     events: (opts.trackEvents || []).map((e) => ({ carrier_state: null, by_member: null, ...e })), // decision 20: 0236's order_tracking_events
-    money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []),
+    money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []), makers: opts.trackMakers || {}, makerMoney: [],
     cashWeek: opts.bostaWeek || null, cash: opts.bostaCash || [], bostaBalance: opts.bostaBalance || 0 }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
 }
 
@@ -58,7 +59,7 @@ export function shippingRoute(c) {
     } else if (m) m.amount = a;
     return json(200, { ok: true, deposit: a, move_id: m ? m.id : null });
   }
-  const trk = /^\/rest\/v1\/rpc\/(tracking_manual_open|tracking_stage_set|tracking_money_info|tracking_money_set)$/.exec(path);
+  const trk = /^\/rest\/v1\/rpc\/(tracking_manual_open|tracking_stage_set|tracking_money_info|tracking_money_set|tracking_maker_open)$/.exec(path);
   if (trk) {
     const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
     if (!u) return no(401, '42501', 'permission denied');
@@ -66,6 +67,24 @@ export function shippingRoute(c) {
     const F = (k) => isAdmin(u) || hasPerm(u, k) === 'F';
     const STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
     const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
+    // 0268 (ب2): «مندوب المبتكر» — the order's makers come from opts.trackMakers { [order]: { makers: [vendor ids], left } }; a group
+    // order's maker ships a part (vendor_id set); the money: instapay / wallet a deposit row, maker a «تحصيل المبتكر» row, paid nothing
+    if (trk[1] === 'tracking_maker_open') {
+      if (!F('orders.status')) return no(403, '42501', 'not allowed');
+      const oid = Number(b.p_order); const info = (S.makers || {})[oid] || { makers: [], left: 0 };
+      if (!['instapay', 'wallet', 'maker', 'paid'].includes(b.p_pay)) return no(400, '22023', 'invalid: pay');
+      if (!info.makers.includes(String(b.p_vendor))) return no(400, '22023', 'invalid: vendor');
+      const amt = b.p_pay === 'paid' ? 0 : Number(b.p_amount);
+      if (b.p_pay !== 'paid' && !(amt > 0 && amt <= info.left)) return no(400, '22023', 'invalid: amount');
+      const part = info.makers.length > 1 ? String(b.p_vendor) : null;
+      if (S.track.some((x) => Number(x.order_id) === oid && !x.finished_at && (!x.vendor_id || !part || x.vendor_id === part))) return no(400, '22023', 'invalid: open');
+      const at = new Date().toISOString();
+      S.track.push({ order_id: oid, vendor_id: part, company: 'maker', tracking: null, link: null, stage: 'waiting', carrier_state: null, stage_at: at, note: b.p_note || null, started_at: at, finished_at: null, pay: b.p_pay, pay_amount: amt });
+      S.events.push({ order_id: oid, vendor_id: part, stage: 'waiting', carrier_state: null, source: 'member', by_member: u.id, at });
+      if (b.p_pay === 'instapay' || b.p_pay === 'wallet') S.makerMoney.push({ kind: 'deposit', order_id: oid, account: b.p_pay === 'instapay' ? 'حساب البنك' : 'محفظة إلكترونية', amount: amt });
+      if (b.p_pay === 'maker') S.makerMoney.push({ kind: 'تحصيل المبتكر', order_id: oid, vendor_id: String(b.p_vendor), amount: amt });
+      return json(200, { id: S.track.length, part: !!part, deposit: b.p_pay === 'instapay' || b.p_pay === 'wallet', move: b.p_pay === 'maker' ? 9500 + S.makerMoney.length : null });
+    }
     if (trk[1] === 'tracking_manual_open') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');
       // 0253 (decision 22): «تطبيق آخر» — p_app: the manual company with that name (on) or a new manual one
@@ -79,8 +98,8 @@ export function shippingRoute(c) {
       const opened = []; const skipped = [];
       [...new Set((b.p_orders || []).map(Number))].forEach((id) => {
         if (S.done.has(id)) { skipped.push({ id, why: 'status' }); return; }
-        const r = S.track.find((x) => Number(x.order_id) === id);
-        if (r && !r.finished_at) { skipped.push({ id, why: 'open' }); return; }
+        const r = S.track.find((x) => Number(x.order_id) === id && !x.vendor_id);
+        if ((r && !r.finished_at) || S.track.some((x) => Number(x.order_id) === id && x.vendor_id && !x.finished_at)) { skipped.push({ id, why: 'open' }); return; }
         const at = new Date().toISOString(); const row = { order_id: id, company: co.id, tracking: null, link: null, stage: 'waiting', carrier_state: null, stage_at: at, note: b.p_note || null, started_at: at, finished_at: null };
         if (r) Object.assign(r, row); else S.track.push(row);
         opened.push(id);
@@ -90,10 +109,10 @@ export function shippingRoute(c) {
     if (trk[1] === 'tracking_stage_set') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');
       if (!STAGES.includes(b.p_stage)) return no(400, '22023', 'invalid: stage');
-      const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order)); if (!r) return no(404, 'P0002', 'not found');
+      const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order) && (x.vendor_id || null) === (b.p_vendor || null)); if (!r) return no(404, 'P0002', 'not found');
       const co = S.rows.find((x) => x.id === r.company); if (!co || co.kind !== 'manual') return no(400, '22023', 'invalid: carrier');
-      const done = DONE.includes(b.p_stage); r.stage = b.p_stage; r.stage_at = new Date().toISOString(); S.events.push({ order_id: Number(b.p_order), stage: b.p_stage, carrier_state: null, source: 'member', by_member: u.id, at: r.stage_at }); r.finished_at = done ? r.finished_at || r.stage_at : null;
-      return json(200, { stage: b.p_stage, done, money: b.p_stage === 'delivered' && !S.money.some((m) => m.order_id === Number(b.p_order) && m.started_at === r.started_at) });
+      const done = DONE.includes(b.p_stage); r.stage = b.p_stage; r.stage_at = new Date().toISOString(); S.events.push({ order_id: Number(b.p_order), vendor_id: r.vendor_id || null, stage: b.p_stage, carrier_state: null, source: 'member', by_member: u.id, at: r.stage_at }); r.finished_at = done ? r.finished_at || r.stage_at : null;
+      return json(200, { stage: b.p_stage, done, money: b.p_stage === 'delivered' && r.company !== 'maker' && !r.vendor_id && !S.money.some((m) => m.order_id === Number(b.p_order) && m.started_at === r.started_at) });
     }
     if (!F('accounts.add')) return no(403, '42501', 'not allowed');
     const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order)); if (!r) return no(404, 'P0002', 'not found');

@@ -6,7 +6,10 @@
 // phone or an address. The «orders» live signal (0236's triggers, by order id) reads the rows again.
 (function () {
   'use strict';
-  const COLS = 'order_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at';
+  // 0268 (ship-money-pickup ب1): a shipment is the whole order (vendor_id null — every shipment before, and Bosta's) or one maker's part of a
+  // group order; `key` = the order, or «order~maker» for a part — the row's own id in the tab
+  const COLS = 'order_id, vendor_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at, pay, pay_amount';
+  const COLS_OLD = 'order_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at';
   const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
   const STUCK_DAYS = 3; // decision 15: a shipment standing more than 3 days in one stage
   const DAY = 86400000;
@@ -78,7 +81,11 @@
   // ---------- the rows ----------
   let rows = []; let st = 'idle'; let loading = null; const names = new Map(); // order id → { name, status } read from orders_v
   const weekStart = () => weekStartDay(Date.now(), quiet(() => window.IBSettings.weekStart()));
-  const shape = (r) => ({ order_id: String(r.order_id), company: String(r.company || ''), tracking: r.tracking || '', link: typeof r.link === 'string' && /^https:\/\//.test(r.link) ? r.link : '',
+  const UUID = /^[0-9a-f-]{36}$/i;
+  const keyOf = (orderId, vendorId) => String(orderId) + (vendorId ? '~' + vendorId : '');
+  const shape = (r) => ({ order_id: String(r.order_id), vendor_id: UUID.test(String(r.vendor_id || '')) ? String(r.vendor_id) : null,
+    key: keyOf(r.order_id, UUID.test(String(r.vendor_id || '')) ? String(r.vendor_id) : null), pay: r.pay || null, pay_amount: r.pay_amount == null ? null : Number(r.pay_amount),
+    company: String(r.company || ''), tracking: r.tracking || '', link: typeof r.link === 'string' && /^https:\/\//.test(r.link) ? r.link : '',
     stage: r.stage || null, carrier_state: r.carrier_state || '', stage_at: r.stage_at || r.started_at || null, note: r.note || '', started_at: r.started_at || null, finished_at: r.finished_at || null });
   async function readNames(cl) {
     const O = window.OrdersApp; const want = rows.map((r) => r.order_id).filter((id) => !names.has(id) && !(O && O.get && quiet(() => O.get(id)))).slice(0, 200);
@@ -90,14 +97,14 @@
   }
   // task 4 (decision 11): a manual shipment whose money is recorded (0238 — order_tracking_money; before it, nothing is: the read fails quietly)
   async function readMoney(cl) {
-    const ids = rows.filter((r) => r.stage === 'delivered').map((r) => Number(r.order_id)).slice(0, 500);
+    const ids = rows.filter((r) => r.stage === 'delivered' && !r.vendor_id).map((r) => Number(r.order_id)).slice(0, 500);
     rows.forEach((r) => { r.money = false; });
     if (!ids.length) return;
     try {
       const { data, error } = await cl.from('order_tracking_money').select('order_id, started_at').in('order_id', ids);
       if (error || !Array.isArray(data)) return;
       const done = new Set(data.map((m) => String(m.order_id) + '|' + Date.parse(m.started_at)));
-      rows.forEach((r) => { r.money = done.has(r.order_id + '|' + Date.parse(r.started_at || '')); });
+      rows.forEach((r) => { r.money = !r.vendor_id && done.has(r.order_id + '|' + Date.parse(r.started_at || '')); });
     } catch (e) { /* no money marks */ }
   }
   function load() {
@@ -107,7 +114,9 @@
     loading = (async () => {
       try {
         const from = addDays(weekStart(), -1); // a day before (Cairo is ahead of UTC); the exact day is checked here
-        const { data, error } = await cl.from('order_tracking').select(COLS).or('finished_at.is.null,finished_at.gte.' + from + 'T00:00:00Z').order('stage_at', { ascending: false }).limit(2000);
+        const q = (cols) => cl.from('order_tracking').select(cols).or('finished_at.is.null,finished_at.gte.' + from + 'T00:00:00Z').order('stage_at', { ascending: false }).limit(2000);
+        let { data, error } = await q(COLS);
+        if (error && /vendor_id|pay/.test(String(error.message || ''))) ({ data, error } = await q(COLS_OLD)); // before 0268
         if (error) { if (st !== 'ready') st = 'error'; } else { const ws = weekStart(); rows = (data || []).map(shape).filter((r) => keep(r, ws)); st = 'ready'; await readNames(cl); await readMoney(cl); }
       } catch (e) { if (st !== 'ready') st = 'error'; }
       loading = null; emit(); return rows;
@@ -192,11 +201,36 @@
     }
     return r;
   }
-  async function stageSet(orderId, stage, note) {
+  async function stageSet(orderId, stage, note, vendorId) {
     if (!STAGE_KEYS.includes(stage)) return { ok: false, reason: 'invalid', field: 'stage' };
     if (!noteOk(note)) return { ok: false, reason: 'invalid', field: 'note' };
-    const r = await call('tracking_stage_set', { p_order: Number(orderId), p_stage: stage, p_note: String(note || '').trim() || null });
+    const args = { p_order: Number(orderId), p_stage: stage, p_note: String(note || '').trim() || null };
+    if (vendorId && UUID.test(String(vendorId))) args.p_vendor = String(vendorId); // 0268: a maker's part
+    const r = await call('tracking_stage_set', args);
     if (r.ok) { load(); return Object.assign({ ok: true }, r.data || {}); }
+    return r;
+  }
+  // 0268 (ب2 — decisions 7–12): «شحن مع… › المبتكر» — the maker (one of the order's live lines; a group order ships his products only),
+  // how the customer pays and the amount (the order's total − its deposit by default; «paid» = 0). The server writes the shipment and its
+  // money in one go: instapay / wallet = a customer deposit in «حساب البنك» / «محفظة إلكترونية» · maker = «تحصيل المبتكر» on him.
+  const PAYS = Object.freeze([
+    { id: 'instapay', label: 'العميل دفع انستاباي', note: 'بيتسجّل عربون عميل في «حساب البنك»' },
+    { id: 'wallet', label: 'العميل دفع محفظة', note: 'بيتسجّل عربون عميل في «المحفظة الإلكترونية»' },
+    { id: 'maker', label: 'مندوب المبتكر يحصّل', note: 'بيتخصم من رصيد المبتكر («تحصيل المبتكر») لحد ما الأوردر يكمل' },
+    { id: 'paid', label: 'مدفوع قبل كده', note: 'مفيش تحصيل' },
+  ]);
+  function makerCheck(f, left) {
+    const e = {}; const a = num(f.amount);
+    if (!f.vendor) e.vendor = 'اختار المبتكر';
+    if (!PAYS.some((p) => p.id === f.pay)) e.pay = 'العميل هيدفع إزاي؟';
+    else if (f.pay !== 'paid' && !(a > 0 && (left == null || a <= left))) e.amount = left != null ? 'المبلغ من 1 لـ ' + left.toLocaleString('en-US') : 'اكتب المبلغ';
+    if (!noteOk(f.note)) e.note = 'الملاحظة 300 حرف بالكتير من غير < >';
+    return e;
+  }
+  async function makerOpen(orderId, f, left) {
+    const e = makerCheck(f, left); if (Object.keys(e).length) return { ok: false, reason: 'invalid', field: Object.keys(e)[0] };
+    const r = await call('tracking_maker_open', { p_order: Number(orderId), p_vendor: String(f.vendor), p_pay: f.pay, p_amount: f.pay === 'paid' ? 0 : num(f.amount), p_note: String(f.note || '').trim() || null });
+    if (r.ok) { load(); if (window.IBAccounts && window.IBAccounts.load && f.pay !== 'paid') { try { window.IBAccounts.load({ quiet: true }); } catch (x) { /* the live signal */ } } return Object.assign({ ok: true }, r.data || {}); }
     return r;
   }
   async function moneyInfo(orderId) { const r = await call('tracking_money_info', { p_order: Number(orderId) }); return r.ok ? Object.assign({ ok: true }, r.data || {}) : r; }
@@ -266,13 +300,14 @@
     });
     return out;
   }
-  async function history(orderId) {
+  async function history(orderId, vendorId) {
     const cl = c(); if (!cl) return { ok: false, reason: 'offline' };
-    const r = of(orderId);
+    const r = byKey(keyOf(orderId, vendorId)) || of(orderId);
     try {
-      const { data, error } = await cl.from('order_tracking_events').select('stage, carrier_state, source, by_member, at').eq('order_id', Number(orderId)).order('at', { ascending: true }).limit(300);
+      const { data, error } = await cl.from('order_tracking_events').select('*').eq('order_id', Number(orderId)).order('at', { ascending: true }).limit(300);
       if (error) return Object.assign({ ok: false }, reasonOf(error));
-      return { ok: true, steps: steps(data || [], r && r.started_at) };
+      const mine = (data || []).filter((e) => (e.vendor_id || null) === (r && r.vendor_id ? r.vendor_id : null)); // 0268: this shipment's own steps
+      return { ok: true, steps: steps(mine, r && r.started_at) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // decision 31 (Safwat 15 Dec — «عايز عدد الايام … بس عايز التاريخ يبقي هنا برضه»): the day the shipment reached its stage, Cairo — «8 ديسمبر»
@@ -300,8 +335,11 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
-  const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
-  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
+  const of = (orderId) => rows.find((r) => r.order_id === String(orderId) && !r.vendor_id) || rows.find((r) => r.order_id === String(orderId)) || null;
+  // 0268: every shipment of an order (the whole one first), and a row by its key
+  const allOf = (orderId) => rows.filter((r) => r.order_id === String(orderId)).sort((a, b) => (a.vendor_id ? 1 : 0) - (b.vendor_id ? 1 : 0));
+  const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
+  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

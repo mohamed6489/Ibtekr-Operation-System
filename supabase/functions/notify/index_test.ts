@@ -1910,6 +1910,23 @@ Deno.test('rules: Bosta\'s daily transfer (0267 — settings «bosta».cashout =
   assertEquals(asked, ['2026-12-19']);
 });
 
+Deno.test('rules: an order the maker\'s courier collected left «مكتمل» after the automatic Dokan request (0268 ب5) → one alert to the accounts, named', async () => {
+  const s = withRules([rule('r-cback', { name: 'رجع من مكتمل', element: 'accounts', type: 'collect', state: 'back', instant: true, roles: ['admin', 'accounts'] })], (seed) => {
+    seed.order_events = [{ id: 1, at: '2026-11-08T07:50:00Z', order_id: 7001, item_id: null, kind: 'status', old_value: 'مكتمل', new_value: 'استرجاع' },
+      { id: 2, at: '2026-11-08T07:51:00Z', order_id: 7002, item_id: null, kind: 'status', old_value: 'مكتمل', new_value: 'ملغي' }];
+    seed.acc_vendor_moves = [{ id: 501, vendor_id: 'v-1', order_id: 7001, kind: 'تحصيل المبتكر', amount: 1000, settled_by: 9901, voided_at: null },
+      { id: 502, vendor_id: 'v-1', order_id: 7002, kind: 'تحصيل المبتكر', amount: 400, settled_by: null, voided_at: null }]; // not settled yet: nothing to fix
+    seed.dokan_withdrawals = [{ id: 9901, amount: 700 }];
+    seed.vendors = (seed.vendors ?? []).concat([{ id: 'v-1', name: 'مبتكر كبير' }]);
+  });
+  await cron({ ...s.deps, now: () => '2026-11-08T08:00:00.000Z' });
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cback');
+  assertEquals([...new Set(A.map((a: any) => a.entity_id))], ['cback:7001:v-1']);
+  assert(String(A[0].body).includes('IB-7001') && String(A[0].body).includes('مبتكر كبير') && String(A[0].body).includes('700'), 'the order, the maker, what Dokan took');
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals([...new Set(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cback').map((a: any) => a.entity_id))].length, 1, 'once');
+});
+
 // the auto-reply's phase 6 (Safwat 13 Dec «كل العناصر»): a maker rule's template naming his variables → read from his rows and written
 // in the body and meta.x; his balance (money) only to a member who sees the accounts
 Deno.test('rules: a maker rule naming his variables fills them from his rows; the balance only for who sees the accounts', async () => {

@@ -575,3 +575,33 @@ export function moneyOf(body) {
   if (stageOf(state) !== 'delivered') return null;
   return { cod: Math.round(cod * 100) / 100, fees: Math.round(fees * 100) / 100 };
 }
+
+// ship-money-pickup ج3 (Safwat 15 / 19 Dec, decision 23): a maker with no pickup location on Bosta → POST /pickup-locations in the
+// shape of Bosta's own spec (docs.bosta.co/api/api.yaml «Add business pickup location»: locationName, contacts [{ firstName, lastName,
+// phone, isDefault }], address { city, districtId, firstLine, buildingNumber?, floor?, apartment? } — locationName / contacts / address
+// and the address's city / districtId / firstLine are required). The input: { name, first, last, phone, address, state, district,
+// building?, floor?, apartment? } with the city's name and the district checked against Bosta's own list by the caller.
+// → { ok: input } or { missing: field } (a field missing or not right — nothing is sent)
+const PHONE_EG = /^01[0125][0-9]{8}$/;
+const plain = (v, n) => { const s = str(v, n + 1); return s.length <= n && !/[<>]/.test(s) ? s : null; };
+export function locationInputOf(a) {
+  if (!isObj(a)) return { missing: 'input' };
+  const name = plain(a.name, 60); if (!name || name.length < 2) return { missing: 'name' };
+  const first = plain(a.first, 40); if (!first) return { missing: 'first' };
+  const last = plain(a.last, 40); if (!last) return { missing: 'last' };
+  const phone = String(a.phone ?? '').replace(/[\s-]/g, '').replace(/^\+?20/, '0'); if (!PHONE_EG.test(phone)) return { missing: 'phone' };
+  const address = plain(a.address, 200); if (!address || address.length <= 5) return { missing: 'address' }; // Bosta's own floor: firstLine > 5
+  const state = typeof a.state === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(a.state) ? a.state : null; if (!state) return { missing: 'state' };
+  const district = typeof a.district === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(a.district) ? a.district : null; if (!district) return { missing: 'district' };
+  const opt = (k) => { const v = plain(a[k], 20); return v === null ? undefined : v || undefined; };
+  for (const k of ['building', 'floor', 'apartment']) if (a[k] != null && a[k] !== '' && plain(a[k], 20) === null) return { missing: k };
+  return { ok: { name, first, last, phone, address, state, district, building: opt('building'), floor: opt('floor'), apartment: opt('apartment') } };
+}
+// the input + the city's name on Bosta (zonesOf → en) → the request's body
+export function locationBodyOf(i, city) {
+  const address = { city, districtId: i.district, firstLine: i.address };
+  if (i.building) address.buildingNumber = i.building;
+  if (i.floor) address.floor = i.floor;
+  if (i.apartment) address.apartment = i.apartment;
+  return { locationName: i.name, contacts: [{ firstName: i.first, lastName: i.last, phone: i.phone, isDefault: true }], address };
+}

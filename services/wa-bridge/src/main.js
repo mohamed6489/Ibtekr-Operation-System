@@ -14,6 +14,10 @@
 // is not proven), sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
 // («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
+// Deleting a message (bridge 1.4.0 — Safwat 19 Dec): what is deleted on the phone goes to cs-wa «deleted» by WhatsApp's ids (for
+// everyone — ours, or the person's own — and «for me»; a whole chat cleared on the phone is not a message's delete), and the
+// «مسح لدى الجميع» a member asked comes with «outbox» (`revokes`): our message is deleted on WhatsApp by its key, and «revoked» says
+// how it ended.
 // The old conversations («history»): when the admin asks for them the answer to «state» says for how many days; the number is
 // unlinked by his «logout», scanned again, and what WhatsApp hands the newly linked device goes to cs-wa «history» in batches.
 // A «logout» command from the admin (in the answer to «state») unlinks the number — nothing else ever logs a number out. A number
@@ -26,7 +30,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
+import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -73,7 +77,7 @@ function startChannel(channel) {
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder(); st.queue = queue;
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
-  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
+  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0, deleted: 0, revoked: 0, replayed: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
   const hist = { days: null, armed: false, busy: 0, linkedAt: 0, lastAt: 0, sent: 0 };
   const say = async (status, extra = {}) => {
@@ -98,6 +102,21 @@ function startChannel(channel) {
     } catch (e) { seen.nomedia += 1; log.warn({ channel, status: e && e.status }, 'media not taken'); }
   }
 
+  // what was deleted on the phone (19 Dec): told in the same line as the incoming messages — after the ones that came before it —
+  // and tried again like them; ids only, never a text
+  function tellDeleted(items) {
+    for (let i = 0; i < items.length; i += 50) {
+      const part = items.slice(i, i + 50);
+      if (inWaiting >= LINE_MAX) { seen.refused += part.length; continue; }
+      inWaiting += 1;
+      inLine(async () => {
+        try { await deliver(() => call('deleted', { channel, items: part }), { alive: () => !st.stopped, onRetry: () => { seen.again += 1; } }); seen.deleted += part.length; }
+        catch (e) { seen.refused += part.length; log.warn({ channel, status: e && e.status }, 'deletions not taken'); }
+        finally { inWaiting -= 1; }
+      });
+    }
+  }
+
   async function connect() {
     if (st.stopped) return;
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -111,6 +130,7 @@ function startChannel(channel) {
       if (u.connection === 'connecting') await say('connecting');
       if (u.qr) { st.fails = 0; const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await say('qr', { qr_svg: svg }); } // WhatsApp was reached: the next QR comes 3 s after this one runs out
       if (u.isNewLogin && hist.days) hist.armed = true; // the QR was scanned while the old conversations are wanted: they come next
+      if (u.isNewLogin) st.linkedNew = Date.now(); // …and WhatsApp's first sync replays the phone's old «delete for me» (below)
       if (u.connection === 'open') {
         st.open = true; st.fails = 0; hist.linkedAt = Date.now(); hist.lastAt = 0;
         const cmd = await say('connected', { phone: phoneOfUser(sock.user && sock.user.id) });
@@ -195,6 +215,14 @@ function startChannel(channel) {
       const by = { delivered: [], read: [] };
       for (const x of updates) { const r = x.update && x.update.status != null ? receiptOf(x.update.status) : null; if (r && x.key && x.key.fromMe && x.key.id) by[r].push(x.key.id); }
       for (const [status, ids] of Object.entries(by)) if (ids.length) { try { await call('receipt', { channel, ids: ids.slice(0, 100), status }); } catch { /* the next receipt will do */ } }
+      const gone = revokedOf(updates); if (gone.length) tellDeleted(gone); // deleted for everyone — by us (from the phone), or by the person
+    });
+    // deleted on the phone, for us only — but not the old ones WhatsApp's first sync replays right after a new link (no date comes
+    // with them: told, messages deleted on the phone long ago would vanish from the system at every re-link)
+    sock.ev.on('messages.delete', (d) => {
+      const gone = deletedOf(d); if (!gone.length) return;
+      if (replayedAtLink(st.linkedNew, Date.now())) { seen.replayed += gone.length; return; }
+      tellDeleted(gone);
     });
   }
 
@@ -208,9 +236,19 @@ function startChannel(channel) {
       const since = Date.now() - asked; if (since < 1000) await sleep(1000 - since); // never more than one ask a second, whatever the line says
       asked = Date.now();
       try {
-        const { items = [] } = await call('outbox', { channel });
-        if (missedPoke({ why, instant, got, items })) { log.warn({ channel }, 'a reply came with no poke'); line.doubt(); }
-        got = items.length > 0;
+        const { items = [], revokes = [] } = await call('outbox', { channel });
+        if (missedPoke({ why, instant, got, items: [...items, ...revokes] })) { log.warn({ channel }, 'a reply came with no poke'); line.doubt(); }
+        got = items.length > 0 || revokes.length > 0;
+        // «مسح لدى الجميع» a member asked (19 Dec): our own message is deleted on WhatsApp by its key — Baileys' own delete — and
+        // cs-wa is told how it ended (tried again for a moment: a deletion that went through is never told as one that failed)
+        for (const r of revokes) {
+          const key = revokeKey(r); let done = false;
+          try { if (key) { await st.sock.sendMessage(key.remoteJid, { delete: key }); done = true; } } catch { /* told below */ }
+          const short = { waits: [3000, 10000], alive: () => !st.stopped };
+          if (done) { seen.revoked += 1; await deliver(() => call('revoked', { id: r.id, ok: true }), short).catch(() => {}); }
+          else await deliver(() => call('revoked', { id: r.id, ok: false, error: key ? 'send_failed' : 'bad_key' }), short).catch(() => {});
+          await sleep(1000);
+        }
         for (const m of items) {
           if (m.auto) { // an automatic message: a number on WhatsApp only, «typing…» first, then a pause before the next one
             const [on] = isHiddenJid(m.jid) ? [{ exists: true }] : await st.sock.onWhatsApp(m.jid).catch(() => [null]); // a hidden id wrote to us: it is on WhatsApp
@@ -256,7 +294,7 @@ function startChannel(channel) {
         try { await call('history', { channel, items: [], done: true }); log.info({ channel, messages: hist.sent }, 'old conversations sent'); } catch (e) { log.warn({ channel, status: e.status }, 'history end not said'); }
         hist.days = null; hist.armed = false;
       }
-      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · tries again · files kept · files not kept)'); }
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · tries again · files kept · files not kept · deleted on the phone · deleted for everyone from the inbox · old phone deletions a new link replayed, left alone)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

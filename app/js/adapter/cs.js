@@ -384,7 +384,7 @@
   // write on a thread only — a reply, a note, its status / assignee / tags: every reload reads the conversations and their messages
   // anyway, and dropping the lists made each reply a read of every customer and everything beside — Safwat 7 Dec, decision 5 of
   // docs/superpowers/plans/2026-12-07-cs-chat-steady.md)
-  const THREAD_WRITES = ['cs.send', 'cs.note', 'cs.status', 'cs.assign', 'cs.tags'];
+  const THREAD_WRITES = ['cs.send', 'cs.note', 'cs.status', 'cs.assign', 'cs.tags', 'cs.share.file'];
   const log = (action, detail, entity, id) => { if (THREAD_WRITES.indexOf(action) < 0) side = null; const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
 
   // ---------- conversations ----------
@@ -833,6 +833,26 @@
     const r = await addMessage(convId, 'out', text, { media }); if (!r.ok) return r;
     const v = conv(convId); if (!v || !metaChannel(v) || !metaConnected(v)) return r;
     return deliverMeta(r.msg, 'send');
+  }
+  // a report shared into a chat (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-share-chat.md): the member's PDF / Excel file into
+  // their own folder of cs-media («<uid>/share/…» — 0064's policies, cs.reply; Excel from 0270) and a link to it signed for SHARE_DAYS,
+  // the one that goes in the chat's box — a number by QR sends text only, so the link is the file there (the maker has no account:
+  // whoever holds the link opens it until it runs out). Nothing is sent from here.
+  const SHARE_DAYS = 7; const SHARE_MIME = ['application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+  async function shareFile(blob, name) {
+    const cl = c(); const uid = me() && me().id; if (!cl || !uid) return { ok: false, reason: 'network' };
+    if (!can().reply) return { ok: false, reason: 'forbidden' };
+    if (!blob || typeof blob.size !== 'number' || !SHARE_MIME.includes(blob.type)) return { ok: false, reason: 'invalid', field: 'type', message: 'الملف لازم يبقى PDF أو Excel' };
+    if (blob.size > MEDIA_MAX) return { ok: false, reason: 'invalid', field: 'size', message: 'الملف أكبر من 10 ميجا — نزّله وابعته بنفسك' };
+    const path = uid + '/share/' + rand() + '-' + safeName(name);
+    try {
+      const { error } = await cl.storage.from(MEDIA_BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
+      if (error) return { ok: false, reason: 'network', message: 'تعذّر رفع الملف — جرّب تاني' };
+      const { data: d, error: e2 } = await cl.storage.from(MEDIA_BUCKET).createSignedUrl(path, SHARE_DAYS * 86400);
+      if (e2 || !d || !d.signedUrl) return { ok: false, reason: 'network', message: 'الملف اترفع بس اللينك ما اتعملش — جرّب تاني' };
+      log('cs.share.file', blob.type === 'application/pdf' ? 'pdf' : 'xlsx', 'cs_media', null);
+      return { ok: true, path, url: d.signedUrl, days: SHARE_DAYS };
+    } catch (e) { return { ok: false, reason: 'network', message: 'تعذّر رفع الملف — جرّب تاني' }; }
   }
   const mediaUrls = new Map(); // path → { url, until } (signed for ten minutes with the member's own session)
   async function mediaUrl(path) {
@@ -1311,7 +1331,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, shareFile, SHARE_DAYS, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

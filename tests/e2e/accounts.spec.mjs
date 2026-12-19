@@ -1017,6 +1017,7 @@ test('makers: completed / cancelled / returned counts since the last approved wi
   await expect(inv.locator('.inv-kpi')).toHaveCount(4);
   await expect(inv.locator('[data-inv-row="المواصلات"], [data-inv-row="تحصيل خارجي — نسبة إبتكر"]')).toHaveCount(0);
   await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
+  await expect(inv.getByRole('tab', { name: /الأوردرات المكتملة/ })).toHaveAttribute('aria-selected', 'true'); await expect(inv.getByRole('tab', { name: 'الملخص' })).toHaveAttribute('aria-selected', 'false'); // the underline follows the click (decision 13)
   await expect(inv.locator('[data-settle="completed"] thead th')).not.toContainText(['القيمة']);
   await expect(inv.locator('[data-share]')).toBeVisible();
 });

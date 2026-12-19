@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CLEANUP_HOURS, MEDIA_EVERY_MIN, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../../supabase/functions/_shared/cleanup.js';
+import { CLEANUP_HOURS, MEDIA_EVERY_MIN, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames, trashNames } from '../../supabase/functions/_shared/cleanup.js';
 
 const NOW = Date.parse('2026-11-18T12:00:00Z');
 const ago = (h) => new Date(NOW - h * 3600_000).toISOString();
@@ -60,6 +60,12 @@ test('the incoming files: due once an hour (or when a run left more), and only a
   assert.equal(mediaDue(now, { last_at: ago(1), more: true }), true);
   const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg';
   assert.deepEqual(mediaNames([A, HD, A, 'inbound/../etc.jpg', 'c7000000-0000-4000-8000-000000000a09/mine.png', 'inbound/c7000000-0000-4000-8000-000000000a01', 'inbound/x.jpg', 7, null]), [A, HD]);
+  // 19 Dec (0271): what a deleted message left — its incoming file, or a member's own attachment in his own folder (the database
+  // names them from the traces: cs_media_trash); never a path that climbs, a folder that is nobody's, a name with a control character
+  const MINE = 'c7000000-0000-4000-8000-000000000a09/ab12cd34-mine.png'; const SHARED = 'c7000000-0000-4000-8000-000000000a09/share/ab12cd34-report.pdf';
+  assert.deepEqual(trashNames([A, MINE, SHARED, MINE, 'c7000000-0000-4000-8000-000000000a09/../c7000000-0000-4000-8000-000000000a01/x.png', 'c7000000-0000-4000-8000-000000000a09/', 'team/mine.png',
+    '/c7000000-0000-4000-8000-000000000a09/x.png', 'c7000000-0000-4000-8000-000000000a09/a\nb.png', 'c7000000-0000-4000-8000-000000000a09/' + 'x'.repeat(400), 'inbound/../x.jpg', 7, null]), [A, MINE, SHARED]);
+  assert.deepEqual(trashNames(null), []);
   assert.deepEqual(mediaNames(null), []);
 });
 

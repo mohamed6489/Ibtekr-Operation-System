@@ -4022,3 +4022,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. اتأكد (قراية بس): `select column_name from information_schema.columns where table_name = 'bosta_pickups' and column_name in ('item_ids','lines_done_at','source');` = 3، وبعد السحب الجاي `detail.pickup` في آخر سطر `bosta_track` فيه `lines` و`warehouse`.
 5. **أول بيك أب حقيقي:** صفوت بيطلبه بإيده (مفيش بيك أب حقيقي من الجلسة — القرار 29)، وبعد ما المندوب يستلم نقرا `bosta_pickups.lines_done_at` وحالات المنتجات.
 6. **الرجوع:** `woo-sync` من النسخة اللي قبلها؛ الأعمدة تفضل (فاضية) و`bosta_warehouse_shipped` مالهاش نداء.
+
+#### 2.7.316 مسح الرسايل من الشات — من السيستم، من الموبايل، و«لدى الجميع» (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-chat-delete.md`؛ `0271`)
+
+1. **الـ migration** `0271_cs_message_delete.sql` على الحي (بيتعاد من غير ضرر): عمودين على `cs_messages` (`revoke_state` / `revoke_at`) ونوع `gone`، سياسة القراية، ودوال المسح. مفيش أي صف بيتغيّر.
+2. ادمج الـ PR في `main`، وانشر من `main`: `cs-wa` و`notify` (الحارس §2.7.304).
+3. **الجسر** (بإيد صفوت على السيرفر): `wa-bridge-14.tar.gz` (1.4.0) — `cd ~ && tar xzf wa-bridge-14.tar.gz && cd wa-bridge && sudo bash setup.sh`، ثم `sudo docker compose logs | grep starting` لازم يقول `"version":"1.4.0"`. من غيره «مسح من السيستم» شغّال، و«مسح لدى الجميع» بيفشل بعد 20 دقيقة بسطره، ومسح الموبايل مابيوصلش.
+4. اتأكد (قراية بس): `select proname from pg_proc where proname in ('cs_messages_delete','cs_messages_gone','cs_messages_revoked','cs_messages_revoke_failed','cs_media_trash');` = 5، و`select count(*) from cs_messages where kind = 'gone';` (الآثار المخفية — صفر قبل أول مسح).
+5. **التجربة بإيد صفوت** (على محادثة تجربة): «مسح من السيستم» من ⋮ الرسالة؛ رد من السيستم على رقم QR ثم «مسح لدى الجميع» (بتختفي من الموبايل ومن الشات في ثواني)؛ ومسح رسالة من الموبايل نفسه وبتختفي من السيستم.
+6. **الترتيب مش حرج** — كل جزء بيرد «لسه مش جاهز» لو اللي قبله ماتنشرش (تفاصيله في آخر الخطة).
+7. **الرجوع:** `cs-wa` و`notify` من النسخة اللي قبلهم، والصفحة من غير الملف `cs-delete.js`؛ الأعمدة والدوال تفضل (مالهاش نداء)، والآثار المخفية تفضل مخفية (سياسة القراية).

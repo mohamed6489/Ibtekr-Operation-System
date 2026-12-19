@@ -20,6 +20,10 @@
 //     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on a paced
 //                     number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
 //     sent            the outcome of one (sent + WhatsApp's id, or failed + a code)
+//     deleted         what was deleted on the phone (19 Dec — 0271): ours for everyone and anything «for me» are gone here too; the
+//                     person's own delete marks his message, which stays. This number's messages only
+//     revoked         how a «مسح لدى الجميع» a member asked ended («outbox» hands those beside the replies — `revokes`): done = the
+//                     message is gone here too; not done = the ask ends «failed» with its code
 //     campaign_next   the next campaign message of the channel when the pacing allows (the day's cap in Cairo, the pause); a due
 //                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off, nor on a
 //                     number that is not the customers' (0215)
@@ -28,7 +32,7 @@
 //   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, deletedPlan, parseDeleted, revokePlan, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -37,7 +41,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'media', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
+const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'media', 'history', 'receipt', 'outbox', 'sent', 'deleted', 'revoked', 'campaign_next', 'campaign_result'];
 const ADMIN = ['wa_status', 'wa_logout', 'wa_history'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -243,6 +247,8 @@ async function onInbound(deps: Deps, b: Json) {
   // anything else is its own message, and nothing of the first is ever removed
   if (ev.of && (ev.kind === 'image' || ev.kind === 'video')) {
     const { data: first } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at').eq('external_id', ev.of).maybeSingle();
+    // the copy of a picture that was deleted here (0271 — its row is a hidden trace now): it does not come back as a new message
+    if (isObj(first) && first.kind === 'gone' && first.conversation_id === conv.id) return json(200, { result: 'ok', kind: 'duplicate' });
     const gap = isObj(first) ? Date.parse(at) - Date.parse(String(first.created_at ?? '')) : NaN;
     if (isObj(first) && first.conversation_id === conv.id && first.kind === (ev.fromMe ? 'out' : 'in') && isObj(first.meta) && first.meta.kind === ev.kind
       && first.text === ev.text && gap >= -COPY_SKEW_MS && gap <= COPY_MS) return json(200, { result: 'ok', kind: 'copy', id: ev.of });
@@ -353,27 +359,60 @@ async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
   if (c.customer_id) { const { data } = await deps.db.from('cs_customers').select('phone').eq('id', c.customer_id).maybeSingle(); return isObj(data) && data.phone ? String(data.phone) : null; }
   return null;
 }
+// The revokes a member asked on this number's threads («مسح لدى الجميع» — Safwat 19 Dec, 0271): the rows the bridge is to delete on
+// WhatsApp, each by its thread's WhatsApp id and its own; the oldest ask first. A closed thread too — a revoke is no message. An ask
+// left too long, a message past WhatsApp's window, one with no id of the bridge's (whatever its number: those are the row's own
+// facts), a thread with no number to name: the ask ends «failed» (0271's function — the member sees it). Before 0271 the column is
+// not there: nothing to revoke.
+async function revokesOf(deps: Deps, channel: string, aud: string): Promise<Json[]> {
+  const { data: asked, error } = await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, created_at, revoke_at').eq('revoke_state', 'queued').in('kind', ['out', 'auto']).order('revoke_at').limit(200);
+  if (error || !Array.isArray(asked) || !asked.length) return [];
+  const plan = revokePlan(asked, { nowMs: ms(deps.now())! });
+  const failed = new Map<string, string[]>();
+  const fails = (id: unknown, code: string) => { if (!failed.has(code)) failed.set(code, []); failed.get(code)!.push(String(id)); };
+  for (const f of plan.failed) fails(f.id, f.code);
+  const out: Json[] = [];
+  if (plan.take.length) {
+    const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', channel).in('id', [...new Set(plan.take.map((m: Json) => String(m.conversation_id)))]);
+    const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
+    for (const m of plan.take as Json[]) {
+      const conv = byId.get(String(m.conversation_id)); if (!conv) continue; // another number's thread: its own outbox takes it
+      const phone = conv.seg === aud ? await phoneOfConv(deps, conv) : null; // a number writes to the threads of its own kind only (0215)
+      const jid = phone ? jidOfExternal(phone) : null;
+      if (!jid) { fails(m.id, conv.seg === aud ? 'no_phone' : 'audience'); continue; }
+      out.push({ id: m.id, jid, wa_id: m.external_id });
+    }
+  }
+  for (const [code, ids] of failed) await deps.db.rpc('cs_messages_revoke_failed', { p_ids: ids, p_error: code });
+  return out;
+}
 async function onOutbox(deps: Deps, b: Json) {
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
   if (num.kind === 'meta') return json(200, { result: 'ok', items: [] });
   // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
   // stays unsent
   const aud = await audienceOf(deps, b.channel);
+  const revokes = await revokesOf(deps, b.channel, aud);
+  const answer = (items: Json[]) => json(200, { result: 'ok', items, ...(revokes.length ? { revokes } : {}) });
   const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
   const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
-  if (!byId.size) return json(200, { result: 'ok', items: [] });
+  if (!byId.size) return answer([]);
   const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
   const plan = outboxPlan(Array.isArray(rows) ? rows : [], { nowMs: ms(deps.now())! });
-  for (const m of plan.stale) await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'stale' } }).eq('id', m.id);
+  // every write below names a row that still waits (19 Dec — 0271): one a member deleted since it was read — a hidden trace now, or
+  // gone — is neither marked nor handed out
+  const waits = (q: Db, id: unknown) => q.eq('id', id).in('kind', ['out', 'auto']).eq('delivery', 'queued');
+  for (const m of plan.stale) await waits(deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'stale' } }), m.id);
   const items: Json[] = [];
   for (const m of plan.take) {
     const phone = await phoneOfConv(deps, byId.get(String(m.conversation_id)) ?? {});
     const jid = phone ? jidOfExternal(phone) : null;
-    if (!jid) { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'no_phone' } }).eq('id', m.id); continue; }
-    await deps.db.from('cs_messages').update({ claimed_at: deps.now() }).eq('id', m.id);
+    if (!jid) { await waits(deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'no_phone' } }), m.id); continue; }
+    const { data: mine } = await waits(deps.db.from('cs_messages').update({ claimed_at: deps.now() }), m.id).select('id');
+    if (!Array.isArray(mine) || !mine.length) continue; // it was deleted, or sent by another road, a moment ago
     items.push({ id: m.id, jid, text: m.text, ...(m.kind === 'auto' ? { auto: true } : {}) });
   }
-  return json(200, { result: 'ok', items });
+  return answer(items);
 }
 async function onSent(deps: Deps, b: Json) {
   if (typeof b.id !== 'string' || !UUID.test(b.id)) return json(400, { error: 'bad_request' });
@@ -382,6 +421,54 @@ async function onSent(deps: Deps, b: Json) {
   const { error } = await deps.db.from('cs_messages').update(patch).eq('id', b.id).in('kind', ['out', 'auto']);
   if (error && error.code !== '23505') fail('cs_messages', error);
   return json(200, { result: 'ok' });
+}
+
+// ---------------------------------------------------------------- deleting a message (Safwat 19 Dec — 0271, 2026-12-19-chat-delete.md)
+
+// The bridge's word on one revoke («outbox» handed it): done → the message is gone here too; not done → the ask ends «failed» with
+// its code, and the message stays. Only a row that was asked about — «queued», or «failed» by the wait and done after all (WhatsApp
+// deleted it: it must not stay here as if it had not)
+// (0271's functions not on the database yet — this function deployed ahead of its migration: the bridge is answered «not_ready»,
+// final, instead of a 500 it would tell again for minutes with the number's incoming line waiting behind it)
+const noFn = (e: { code?: string } | null) => !!e && (e.code === 'PGRST202' || e.code === '42883');
+const notReady = () => json(200, { result: 'ignored', reason: 'not_ready' });
+async function onRevoked(deps: Deps, b: Json) {
+  if (typeof b.id !== 'string' || !UUID.test(b.id)) return json(400, { error: 'bad_request' });
+  const { data: row } = await deps.db.from('cs_messages').select('id, kind, revoke_state').eq('id', b.id).maybeSingle();
+  const asked = isObj(row) && (row.kind === 'out' || row.kind === 'auto') ? row.revoke_state : null;
+  if (b.ok === true) {
+    if (asked !== 'queued' && asked !== 'failed') return json(200, { result: 'ignored', reason: 'not_asked' });
+    const { error } = await deps.db.rpc('cs_messages_gone', { p_ids: [b.id] });
+    if (noFn(error)) return notReady();
+    if (error) fail('cs_messages_gone', error);
+    return json(200, { result: 'ok', kind: 'gone' });
+  }
+  if (asked !== 'queued') return json(200, { result: 'ignored', reason: 'not_asked' });
+  const code = String(b.error ?? '').replace(/[^\w:.-]/g, '').slice(0, 60) || 'failed';
+  const { error } = await deps.db.rpc('cs_messages_revoke_failed', { p_ids: [b.id], p_error: code });
+  if (noFn(error)) return notReady();
+  if (error) fail('cs_messages_revoke_failed', error);
+  return json(200, { result: 'ok', kind: 'failed' });
+}
+// What was deleted on the phone (Safwat: «لو مسحتها من الموبايل تتمسح من السيستم»): the messages by WhatsApp's ids — this number's
+// threads only (a report never reaches another number's messages). Ours deleted for everyone, and anything deleted «for me», are
+// gone here (0271 cs_messages_gone: a hidden trace keeps the id from coming back); the person's own delete marks his message, which
+// stays (his answer: «تفضل بعلامة «العميل مسحها»»). A message that is not here, a trace, an event: nothing. Never logged.
+async function onDeleted(deps: Deps, b: Json) {
+  const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
+  if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
+  const ev = parseDeleted(b); if (!ev) return json(400, { error: 'bad_request' });
+  const { data: rows, error } = await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, meta').in('external_id', ev.items.map((x: Json) => x.id));
+  if (error) fail('cs_messages', error);
+  const list: Json[] = Array.isArray(rows) ? rows : [];
+  if (!list.length) return json(200, { result: 'ok', gone: 0, marked: 0 });
+  const { data: convs, error: e1 } = await deps.db.from('cs_conversations').select('id').eq('channel', ev.channel).in('id', [...new Set(list.map((r) => String(r.conversation_id)))]);
+  if (e1) fail('cs_conversations', e1);
+  const mine = new Set((Array.isArray(convs) ? convs : []).map((c: Json) => String(c.id)));
+  const plan = deletedPlan(list.filter((r) => mine.has(String(r.conversation_id))), ev.items);
+  if (plan.gone.length) { const { error: e2 } = await deps.db.rpc('cs_messages_gone', { p_ids: plan.gone }); if (noFn(e2)) return notReady(); if (e2) fail('cs_messages_gone', e2); }
+  if (plan.marked.length) { const { error: e3 } = await deps.db.rpc('cs_messages_revoked', { p_ids: plan.marked }); if (noFn(e3)) return notReady(); if (e3) fail('cs_messages_revoked', e3); }
+  return json(200, { result: 'ok', gone: plan.gone.length, marked: plan.marked.length });
 }
 
 // ---------------------------------------------------------------- campaigns
@@ -501,6 +588,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (action === 'receipt') return await onReceipt(deps, b);
       if (action === 'outbox') return await onOutbox(deps, b);
       if (action === 'sent') return await onSent(deps, b);
+      if (action === 'deleted') return await onDeleted(deps, b);
+      if (action === 'revoked') return await onRevoked(deps, b);
       if (action === 'campaign_next') return await onCampaignNext(deps, b);
       return await onCampaignResult(deps, b);
     }

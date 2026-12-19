@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
+import { revokedOf, deletedOf, revokeKey, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -473,4 +473,57 @@ test('the HD copy of a picture names the first message, so the server keeps one 
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /took\.kind === 'copy'[\s\S]{0,160}sendMedia\(sock, wm, took\.id, true\)/);
   assert.match(main, /replace \? \{ replace: true \} : \{\}/);
+});
+
+// Deleting a message (Safwat 19 Dec «لو مسحتها من الموبايل تتمسح من السيستم و كمان اقدر امسح رسالة من الجميع» — bridge 1.4.0,
+// docs/superpowers/plans/2026-12-19-chat-delete.md). Baileys 7.0.2 (process-message.ts): «delete for everyone» is a messages.update
+// whose update is { message: null, messageStubType: REVOKE } on the deleted message's id, the key's fromMe = who deleted;
+// «delete for me» on the phone is messages.delete { keys } (chat-utils.ts — an app-state action); a cleared chat is { jid, all }.
+test('19 Dec: a message deleted for everyone (messages.update) → whose it was; a receipt, an edit, a group\'s are none', () => {
+  const JID = '201012345678@s.whatsapp.net';
+  const revoke = (key) => ({ key, update: { message: null, messageStubType: 1, key: { ...key, id: 'REVOKEMSG0001' } } });
+  assert.deepEqual(revokedOf([revoke({ remoteJid: JID, fromMe: false, id: 'IN0000000001' })]), [{ id: 'IN0000000001', scope: 'everyone', by: 'them' }]);
+  assert.deepEqual(revokedOf([revoke({ remoteJid: JID, fromMe: true, id: 'OUT000000002' })]), [{ id: 'OUT000000002', scope: 'everyone', by: 'us' }]);
+  assert.deepEqual(revokedOf([revoke({ remoteJid: '123456789012@lid', fromMe: false, id: 'IN0000000003' })]), [{ id: 'IN0000000003', scope: 'everyone', by: 'them' }], 'a hidden id\'s chat');
+  assert.deepEqual(revokedOf([{ key: { remoteJid: JID, fromMe: false, id: 'IN0000000004' }, update: { message: null, messageStubType: 'REVOKE' } }]), [{ id: 'IN0000000004', scope: 'everyone', by: 'them' }], 'the stub type by its name');
+  // not a revoke: a receipt, an edit (a message came with it), another stub, a group, a broadcast, no id
+  assert.deepEqual(revokedOf([
+    { key: { remoteJid: JID, fromMe: true, id: 'OUT000000005' }, update: { status: 3 } },
+    { key: { remoteJid: JID, fromMe: false, id: 'IN0000000006' }, update: { message: { conversation: 'اتعدلت' }, messageStubType: 1 } },
+    { key: { remoteJid: JID, fromMe: false, id: 'IN0000000007' }, update: { message: null, messageStubType: 2 } },
+    revoke({ remoteJid: '120363012345@g.us', fromMe: false, id: 'IN0000000008' }),
+    revoke({ remoteJid: 'status@broadcast', fromMe: false, id: 'IN0000000009' }),
+    revoke({ remoteJid: JID, fromMe: false, id: 'x y' }), revoke({ remoteJid: JID, fromMe: false }), null, 'x',
+  ]), []);
+  assert.deepEqual(revokedOf(null), []);
+});
+test('19 Dec: messages deleted on the phone «for me» (messages.delete) → their ids; a whole chat cleared is no message\'s delete', () => {
+  const JID = '201012345678@s.whatsapp.net';
+  assert.deepEqual(deletedOf({ keys: [{ remoteJid: JID, id: 'IN0000000001', fromMe: false }, { remoteJid: JID, id: 'OUT000000002', fromMe: true }, { remoteJid: '123456789012@lid', id: 'IN0000000003', fromMe: false }] }),
+    [{ id: 'IN0000000001', scope: 'me' }, { id: 'OUT000000002', scope: 'me' }, { id: 'IN0000000003', scope: 'me' }]);
+  assert.deepEqual(deletedOf({ jid: JID, all: true }), [], 'a cleared chat: the conversation here is not wiped');
+  assert.deepEqual(deletedOf({ keys: [{ remoteJid: '120363012345@g.us', id: 'IN0000000004' }, { remoteJid: JID, id: 'no id!' }, { remoteJid: JID }, null] }), []);
+  assert.deepEqual(deletedOf(null), []); assert.deepEqual(deletedOf({ keys: 'x' }), []);
+});
+test('19 Dec: the key of a message of ours to delete for everyone — the chat, the id, ours; nothing for a bad id or chat', () => {
+  assert.deepEqual(revokeKey({ jid: '201012345678@s.whatsapp.net', wa_id: '3EB0D0000001' }), { remoteJid: '201012345678@s.whatsapp.net', fromMe: true, id: '3EB0D0000001' });
+  assert.deepEqual(revokeKey({ jid: '123456789012@lid', wa_id: '3EB0D0000002' }), { remoteJid: '123456789012@lid', fromMe: true, id: '3EB0D0000002' });
+  assert.equal(revokeKey({ jid: '120363012345@g.us', wa_id: '3EB0D0000003' }), null, 'never a group');
+  assert.equal(revokeKey({ jid: '201012345678@s.whatsapp.net', wa_id: 'wamid.HBgM' + 'x'.repeat(250) }), null);
+  assert.equal(revokeKey({ jid: '201012345678@s.whatsapp.net' }), null); assert.equal(revokeKey(null), null);
+});
+test('19 Dec: a revoke that came with no poke is a missed poke too (the database pokes for it as for a reply)', () => {
+  const revokes = [{ id: 'a', jid: '201012345678@s.whatsapp.net', wa_id: '3EB0D0000001' }];
+  assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: revokes }), true);
+  assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: revokes }), false);
+});
+test('19 Dec: the bridge says its version 1.4.0, and main.js listens for both deletions and answers every revoke', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.version, '1.4.0');
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /sock\.ev\.on\('messages\.delete'/);
+  assert.match(main, /revokedOf\(updates\)/);
+  assert.match(main, /call\('revoked', \{ id: r\.id, ok: true \}\)/);
+  assert.match(main, /call\('revoked', \{ id: r\.id, ok: false/);
+  assert.match(main, /delete: key/, 'Baileys\' own «delete for everyone»');
 });

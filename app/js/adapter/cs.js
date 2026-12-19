@@ -147,7 +147,7 @@
     // an incoming file past its days (0234 — Safwat 7 Dec «3 ايام»): the server removed it and marked the message; its «[صورة]» reads
     // as what happened, not as a file still on its way
     const gone = r.kind === 'in' && meta.media_gone === true && typeof meta.hd_path !== 'string' ? /^\s*\[([^\]\n]{1,30})\]\s*$/.exec(r.text || '') : null;
-    return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : gone ? gone[1] + ' — الملف اتمسح (ملفات الشات بتتحفظ ' + MEDIA_DAYS + ' أيام)' : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
+    const out = { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : gone ? gone[1] + ' — الملف اتمسح (ملفات الشات بتتحفظ ' + MEDIA_DAYS + ' أيام)' : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
       // phase 13 T3: our attachment (meta.media), a customer's media on WhatsApp (meta.media_id → media_url), Messenger / Instagram attachments (meta.attachments)
       media: meta.media && typeof meta.media === 'object' && typeof meta.media.path === 'string' ? { path: meta.media.path, type: String(meta.media.type || ''), name: String(meta.media.name || ''), size: num(meta.media.size) } : null,
       // an incoming file kept on the server (a QR number's from the bridge, a Meta number's after its first fetch): inbound/<this message>.<ext>
@@ -160,6 +160,14 @@
       // until the file is there, Safwat 7 Dec); never a row of the old chats
       fileKind: r.kind === 'in' && meta.history !== true && meta.media_gone !== true && typeof meta.media_path !== 'string' && ['image', 'audio', 'video', 'sticker', 'document'].indexOf(meta.kind) >= 0 ? meta.kind : null,
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
+    // deleting a message (0271 — Safwat 19 Dec, docs/superpowers/plans/2026-12-19-chat-delete.md): an ask «مسح لدى الجميع» as the
+    // server keeps it on the row's meta («queued» till the bridge answers, «failed» with its code), and the mark of a message the
+    // person deleted himself — it stays in the chat, by Safwat's answer
+    out.revoke = (r.kind === 'out' || r.kind === 'auto') && (meta.revoke === 'queued' || meta.revoke === 'failed') ? meta.revoke : null;
+    out.revokeAt = out.revoke && typeof meta.revoke_at === 'string' ? meta.revoke_at : '';
+    out.revokeError = out.revoke === 'failed' ? String(meta.revoke_error || '').replace(/[^\w:.-]/g, '').slice(0, 60) : '';
+    out.revoked = r.kind === 'in' && meta.revoked === 'them';
+    return out;
   }
   // decision 19: the posts of the comments conversations (cs_posts), kept across reloads; a comments conversation's external_id is
   // «<post id>:<commenter>», so its post is the prefix
@@ -416,6 +424,31 @@
       if (kind !== 'event') log(kind === 'out' ? 'cs.send' : 'cs.note', (v ? v.seg + ' · ' + v.platform : '') + (meta && meta.tpl ? ' · ' + meta.tpl : ''), 'cs_conversation', convId);
       emit({ conv: convId }); return { ok: true, msg: m };
     } catch (e) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
+  }
+  // Deleting messages (Safwat 19 Dec — 0271): scope «system» = gone from the chat for the whole team; «everyone» = an ask the bridge
+  // carries out on WhatsApp (our own message on a number linked by QR, inside WhatsApp's window). The server decides each message —
+  // cs_messages_delete, the admin's and cs.manage's — and answers { gone, queued, refused: [{ id, why }] }; the thread here follows
+  // at once, and the kept rows of the light reload let go of it (the next reload reads it again). The server writes the log's line.
+  const MSG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  async function deleteMessages(convId, ids, scope) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const p = can(); if (!(p.manage || p.admin)) return { ok: false, reason: 'forbidden' };
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter((x) => MSG_ID.test(x));
+    if (!list.length || list.length > 50) return { ok: false, reason: 'invalid' };
+    try {
+      const { data: out, error } = await cl.rpc('cs_messages_delete', { p_ids: list, p_scope: scope === 'everyone' ? 'everyone' : 'system' });
+      if (error) return error.code === 'PGRST202' || error.code === '42883' ? { ok: false, reason: 'not_ready' } : fail(error); // before 0271
+      const arr = (v) => (Array.isArray(v) ? v : []);
+      const gone = new Set(arr(out && out.gone).map(String)); const queued = new Set(arr(out && out.queued).map(String));
+      const v = conv(convId);
+      if (v) {
+        v.msgs = v.msgs.filter((m) => !gone.has(String(m.id)));
+        v.msgs.forEach((m) => { if (queued.has(String(m.id))) { m.revoke = 'queued'; m.revokeAt = new Date().toISOString(); m.revokeError = ''; } });
+      }
+      if (kept) kept.stamp.delete(convId);
+      emit({ conv: convId });
+      return { ok: true, gone: [...gone], queued: [...queued], refused: arr(out && out.refused).filter((x) => x && typeof x === 'object').map((x) => ({ id: String(x.id || ''), why: String(x.why || '') })) };
+    } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // an outgoing message: the queued row, then — on a connected Meta channel (6.2) — cs-channel sends it and the row's delivery follows.
   // The owner 29 Nov («مجرد ما ادوس ارسال او enter الرسالة تظهر في الشات و التحميل يبقي في الخلفية مشفهوش» —
@@ -1331,7 +1364,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, shareFile, SHARE_DAYS, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, deleteMessages, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, shareFile, SHARE_DAYS, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

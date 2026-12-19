@@ -4523,3 +4523,37 @@ Deno.test('bosta_track (decision 36): «Pickup requested» with no open Bosta pi
   assertEquals([r2.body.pickup.result, r2.body.pickup.reason], ['error', 'bad_key']);
   assertEquals(db.rows('order_tracking_events').length, before);
 });
+
+Deno.test('bosta_track (19 Dec — «وسّع القراية»): every pickup page is read until Bosta\'s total; the open one on page 3 counts; a read cut by the cap moves nothing to «label»', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const mk = () => [
+    { order_id: 961, company: 'bosta', delivery_id: 'dQ1', tracking: '9961', stage: 'label', carrier_state: 'Pickup requested', started_at: '2026-12-07T10:00:00Z', finished_at: null, checked_at: null }, // covered on page 3 → waiting
+    { order_id: 962, company: 'bosta', delivery_id: 'dQ2', tracking: '9962', stage: 'waiting', carrier_state: 'Pickup requested', started_at: '2099-12-31T10:00:00Z', finished_at: null, checked_at: null }, // no pickup on or after its day → label (whole read only)
+  ];
+  const states = (rows: any[]) => ({ data: rows.map((r) => ({ _id: r.delivery_id, trackingNumber: Number(r.tracking), state: { value: r.carrier_state } })) });
+  const pickup = (i: number, open: boolean) => ({ _id: String(70000000000 + i).padStart(12, '0'), businessLocationId: 'DEFLOC', state: open ? 'Requested' : 'Picked up', scheduledDate: open ? '12/31/2026, 00:00:00' : '1/1/2026, 00:00:00' });
+  const run = async (total: number, last: number) => {
+    const rows = mk();
+    const pages: number[] = [];
+    const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: states(rows) },
+      'GET /api/v2/pickups/search': (c: any) => {
+        const n = Number(c.query.page); pages.push(n);
+        const list = [];
+        for (let i = n * 50; i < Math.min((n + 1) * 50, last); i++) list.push(pickup(i, i === 120));
+        return { status: 200, body: { success: true, data: { total, list } } };
+      } };
+    const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [], bosta_pickups: [], orders: [], inv_lots: [], inv_consolidations: [] }, routes,
+      rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+    const r = await call(deps, { action: 'bosta_track' });
+    return { r, pages, stage: (id: number) => db.rows('order_tracking').find((x) => x.order_id === id).stage };
+  };
+  // 130 pickups: three pages (the last one short), the open pickup is the 121st
+  const a = await run(130, 130);
+  assertEquals(a.pages, [0, 1, 2]);
+  assertEquals([a.r.body.pickup.counts.pickups, a.r.body.pickup.counts.total, a.r.body.pickup.counts.partial], [130, 130, false]);
+  assertEquals([a.stage(961), a.stage(962)], ['waiting', 'label']);
+  // more than the cap: partial — 961 still moves to «waiting», 962 is not sent to «label»
+  const b = await run(100000, 100000);
+  assertEquals([b.pages.length, b.r.body.pickup.counts.partial, b.r.body.pickup.counts.label], [40, true, 0]);
+  assertEquals([b.stage(961), b.stage(962)], ['waiting', 'waiting']);
+});

@@ -3975,7 +3975,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. اتأكد بعد أول سحب (قراية بس): `select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;` و`detail->'pickup'` في آخر سطر `bosta_track`.
 4. الصفحة بتتنشر مع الدمج (الكروت · «مرتجع» · «محتاج مراجعة»)، والأسماء الجديدة في `ar-answer` / `ar-team` / `notif-catalog` بتوصل مع نشر `cs-auto` و`notify` و`ai-content` الجاي (أسامي بس).
 
-#### 2.7.310 الموارد البشرية بتتقري تاني بسبب بس — مش كل دقيقة (صفوت 19 ديسمبر — القرار 17 في `docs/superpowers/plans/2026-12-14-usage-architecture.md`؛ `0265`)
+#### 2.7.310 «التتبع» بيقرا كل طلبات البيك أب على بوسطة (صفوت 19 ديسمبر — «وسّع القراية لكل طلبات البيك أب»، القرار 36 في `docs/superpowers/plans/2026-12-07-shipping-tracking.md`؛ مفيش migration)
+
+1. ادمج الـ PR في `main`.
+2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+3. اتأكد بعد أول سحب (قراية بس): `detail->'pickup'` في آخر سطر `woo_sync_log` `bosta_track` — `pickups` = `total` و`partial` = false، و`select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;`.
+
+#### 2.7.311 الموارد البشرية بتتقري تاني بسبب بس — مش كل دقيقة (صفوت 19 ديسمبر — القرار 17 في `docs/superpowers/plans/2026-12-14-usage-architecture.md`؛ `0265`)
 
 1. **الـ migration `0265_hr_signals.sql` على الحي الأول — قبل الدمج.** تريجرات إشارة بس (`{ at }` على قناة `hr`) و`hr_notify()` مرة لكل transaction؛ بيتعاد من غير ضرر. مع الكود القديم أثرها قراية زيادة مع كل تغيير (مرات قليلة في اليوم). من غيرها الكود الجديد شغّال، بس تغيير 13 جدول (العطلات · التقييمات · تحويل المرتبات · بيانات العضو …) وتغيير عضو أو دور أو إعدادات الموارد البشرية مابيوصلش لباقي الأعضاء غير مع مراجعة الربع ساعة. قبلها اتأكد إن الرقم لسه فاضي على `main` وعلى الحي: `select version, name from supabase_migrations.schema_migrations order by version desc limit 5;`.
 2. **الدمج** — الواجهة بس (`app/js/adapter/hr.js`)، من غير «Deploy functions». كل عضو بياخد الملف الجديد مع أول رفريش؛ التاب اللي مااترفرش بيفضل يحمّل كل دقيقة لحد ما يترفرش.

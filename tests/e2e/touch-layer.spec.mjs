@@ -190,6 +190,10 @@ test('the customer\'s file in a conversation: a phone and a tablet open it as a 
       const cdp = await ctx.newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 640 }] }); for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 640 - 280 * i / 8 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await expect.poll(() => sheet.evaluate((s) => s.scrollTop)).toBeGreaterThan(20);
+      // the push keeps the sheet moving for a moment after the finger left, and a tap while it still moves only stops it — the
+      // browser sends no click (seen on CI 19 Dec and 1 in 100 here: touchstart / touchend on the button 23 ms after «scrollend»,
+      // no click, no popup). A person taps once the page stands still: so does the test
+      await expect.poll(async () => { const a = await sheet.evaluate((s) => s.scrollTop); await page.waitForTimeout(200); return (await sheet.evaluate((s) => s.scrollTop)) === a; }).toBe(true);
     }
     // «إنشاء أوردر» from the sheet: its popup opens on top of it
     await sheet.locator('[data-new-order]').tap(); const modal = page.locator('.scrim .modal'); await expect(modal).toBeVisible(); await expect(modal).toContainText('إنشاء أوردر — سلوى زيتوني');

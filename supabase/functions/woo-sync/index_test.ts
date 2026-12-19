@@ -4332,7 +4332,7 @@ Deno.test('bosta_track (decision 35): a delivery the read drops is asked by its 
   assertEquals([by(983).stage, by(983).finished_at], ['waiting', null], 'Bosta silent = left for the next pull');
   assertEquals([by(984).stage, by(984).carrier_state], ['transit', 'Route Assigned'], 'never back to «مستني المندوب»');
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.carrier_state, e.source]).sort(), [[981, 'cancelled', 'Terminated', 'pull'], [982, 'out', 'Out for delivery', 'pull'], [984, 'transit', 'Route Assigned', 'pull']]);
-  assertEquals(woo.calls.filter((c) => c.method === 'GET').map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
+  assertEquals(woo.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/v2/deliveries/')).map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
   assertEquals(JSON.stringify(r.body).includes('0100') || JSON.stringify(db.rows('woo_sync_log')).includes('سارة'), false, 'nothing about the customer kept');
 });
 
@@ -4494,4 +4494,32 @@ Deno.test('exec_tick / exec_resume: off = nothing; the limit reached → his pub
   const held = setup({ seed, routes, rpc: { maker_exec_counts: () => [{ vendor_id: vendorId(44), orders: 9, pieces: 0 }] } });
   const h = await call(held.deps, { action: 'exec_tick' });
   assertEquals([h.body.counts.held, held.woo.calls.length, (held.db.rows('maker_exec') ?? []).length], [1, 0, 0]);
+});
+
+Deno.test('bosta_track (decision 36): «Pickup requested» with no open Bosta pickup → «label»; an open pickup at the default location or our own maker pickup → «waiting»; a refused read changes nothing', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 951, company: 'bosta', delivery_id: 'dP1', tracking: '9951', stage: 'waiting', carrier_state: 'Pickup requested', started_at: '2026-12-07T10:00:00Z', finished_at: null, checked_at: null }, // covered: stays
+    { order_id: 952, company: 'bosta', delivery_id: 'dP2', tracking: '9952', stage: 'label', carrier_state: 'Created', started_at: '2026-12-07T10:00:00Z', finished_at: null, checked_at: null }, // covered → waiting
+    { order_id: 953, company: 'bosta', delivery_id: 'dP3', tracking: '9953', stage: 'waiting', carrier_state: 'Pickup requested', started_at: '2026-12-07T10:00:00Z', finished_at: null, checked_at: null }, // our pickup P9 is not open → label
+  ];
+  const states = { data: rows.map((r) => ({ _id: r.delivery_id, trackingNumber: Number(r.tracking), state: { value: r.carrier_state } })) };
+  const routes: Record<string, unknown> = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: states },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [
+      { _id: '070000000001', businessLocationId: 'DEFLOC', state: 'Requested', scheduledDate: '12/31/2099, 00:00:00' },
+      { _id: '070000000009', businessLocationId: 'MAKERLOC', state: 'Canceled', scheduledDate: '12/31/2099, 00:00:00' }] } } } };
+  const ours = [{ id: 1, location_id: 'MAKERLOC', pickup_id: '070000000009', state: 'sent', parcels: 1, created_at: new Date(Date.parse(NOW) - 86400000).toISOString(), deliveries: [{ delivery: 'dP3', order_id: 953 }] }];
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [], bosta_pickups: ours, orders: [], inv_lots: [], inv_consolidations: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.pickup.result, r.body.pickup.counts.label, r.body.pickup.counts.waiting], ['ok', 1, 1]);
+  const by = (id: number) => db.rows('order_tracking').find((x) => x.order_id === id);
+  assertEquals([951, 952, 953].map((id) => by(id).stage), ['waiting', 'waiting', 'label']);
+  assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.source]).sort(), [[952, 'waiting', 'pull'], [953, 'label', 'pull']]);
+  // Bosta refuses the pickups read: nothing moves
+  routes['GET /api/v2/pickups/search'] = { status: 403, body: { success: false } };
+  const before = db.rows('order_tracking_events').length;
+  const r2 = await call(deps, { action: 'bosta_track' });
+  assertEquals([r2.body.pickup.result, r2.body.pickup.reason], ['error', 'bad_key']);
+  assertEquals(db.rows('order_tracking_events').length, before);
 });

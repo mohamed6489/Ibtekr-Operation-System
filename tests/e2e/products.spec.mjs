@@ -163,6 +163,9 @@ test('bulk: publish the pending product (one product → product_save) and move 
   await page.locator('.modal').getByRole('button', { name: 'انشر' }).click();
   await expect(rowOf(page, 'Boho mirror')).toContainText('منشور');
   expect(mock.productWrites.at(-1)).toMatchObject({ action: 'product_save', id: 9004, fields: { status: 'publish' } }); // one product: product_save
+  // decision 10: one maker's products back on the shop ask about his follow-up label — «لأ، سيبها» writes nothing
+  const ask = page.locator('.modal', { hasText: 'حالة المتابعة' }); await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'لأ، سيبها' }).click(); await expect(ask).toHaveCount(0);
   await rowOf(page, 'Cushion').locator('[role=checkbox]').click();
   await rowOf(page, 'Boho mirror').locator('[role=checkbox]').click();
   await page.locator('.bulk-bar').getByRole('button', { name: 'نقل لبراند تاني' }).click();

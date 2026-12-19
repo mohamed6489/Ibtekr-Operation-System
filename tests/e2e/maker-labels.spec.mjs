@@ -131,3 +131,25 @@ test('before 0178 (no labels on the server): the drawer shows the account status
   await d.locator('[data-mstatus]').click();
   await expect(page.locator('[data-mstatus-menu] .opt-group')).toHaveText(['حالة الحساب']);
 });
+
+// Safwat 19 Dec (confirmed-word decision 10): «المتابعة» under «الحالة» in «الهوية»; a maker's products to draft asks to put him on
+// «متوقف مؤقتًا» (added to the list when missing), back on the shop asks «تم التنشيط» — nothing changes without «أيوه»
+test('decision 10: the follow-up row in «الهوية»; draft → «متوقف مؤقتًا» and publish → «تم التنشيط» only after «أيوه»', async ({ page }) => {
+  const d = await openMaker(page, ADMIN, V1);
+  await expect(d.locator('[data-v-follow]')).toBeVisible();
+  // «لأ، سيبها» changes nothing
+  await page.evaluate((id) => window.IBMakerLabels.askAfter(id, 'paused'), V1);
+  let m = page.locator('.modal', { hasText: 'متوقف مؤقتًا' }); await expect(m).toBeVisible();
+  const before = mock.labelCalls.length;
+  await m.getByRole('button', { name: 'لأ، سيبها' }).click(); await expect(m).toHaveCount(0);
+  expect(mock.labelCalls.length).toBe(before);
+  // «أيوه»: the label added (not in the list) then put on him
+  await page.evaluate((id) => window.IBMakerLabels.askAfter(id, 'paused'), V1);
+  m = page.locator('.modal', { hasText: 'متوقف مؤقتًا' }); await m.getByRole('button', { name: 'أيوه، حوّلها' }).click();
+  await expect.poll(() => mock.labelCalls.filter((c) => c.fn === 'vendor_label_add').map((c) => c.p_name)).toContain('متوقف مؤقتًا');
+  await expect.poll(() => mock.labelCalls.filter((c) => c.fn === 'vendor_label_set' && c.p_vendor === V1).length).toBeGreaterThan(0);
+  await page.evaluate((id) => window.IBMakerLabels.askAfter(id, 'active'), V1);
+  m = page.locator('.modal', { hasText: 'تم التنشيط' }); await expect(m).toBeVisible();
+  await m.getByRole('button', { name: 'أيوه، حوّلها' }).click();
+  await expect.poll(() => mock.labelCalls.filter((c) => c.fn === 'vendor_label_add').map((c) => c.p_name)).toContain('تم التنشيط');
+});

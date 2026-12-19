@@ -85,5 +85,25 @@
     trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
   }
 
-  w.IBMakerLabels = Object.freeze({ chip, text, noteLine, pick, add, control, accountName });
+  /** Safwat 19 Dec (confirmed-word decision 10): after a maker's products go to draft (kind 'paused') or back to the shop ('active'), a popup
+   *  asks to put his follow-up label on «متوقف مؤقتًا» / «تم التنشيط» — never by itself; the label is found by its name in the list (the
+   *  admin renames it there), and one missing is added first (for who may add). */
+  const FOLD = (x) => String(x || '').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+  const AFTER = { paused: 'متوقف مؤقتًا', active: 'تم التنشيط' };
+  function askAfter(vendorId, kind) {
+    const S = VS(); const k = K(); const want = AFTER[kind]; if (!S || !k || !want || !S.canLabel || !S.canLabel()) return;
+    const v = S.get ? S.get(vendorId) : null; if (!v) return;
+    const lab = (S.labels() || []).find((l) => FOLD(l.name) === FOLD(want)); if (lab && v.label === lab.id) return; // already there
+    if (!lab && !(S.canAddLabel && S.canAddLabel())) return;
+    k.confirm({ title: 'حالة المتابعة — ' + v.name, text: (kind === 'paused' ? 'منتجاته اتحوّلت لمسودة. ' : 'منتجاته اتنشرت تاني. ') + 'تحوّل حالة المتابعة بتاعته لـ «' + (lab ? lab.name : want) + '»؟' + (nameOf(v.label) ? ' (دلوقتي «' + nameOf(v.label) + '»)' : ''),
+      okLabel: 'أيوه، حوّلها', cancelLabel: 'لأ، سيبها',
+      onOk: async () => {
+        let key = lab && lab.id;
+        if (!key) { const r = await S.addLabel(want); if (!r.ok) return toast(r.message, 'error'); key = r.label.id; }
+        const r2 = await S.setLabel(v.id, key, ''); if (!r2.ok) return toast(r2.message, 'error');
+        toast('حالة المتابعة على ' + v.name + ': ' + (nameOf(key) || want), 'success');
+      } });
+  }
+
+  w.IBMakerLabels = Object.freeze({ chip, text, noteLine, pick, add, control, accountName, askAfter });
 })();

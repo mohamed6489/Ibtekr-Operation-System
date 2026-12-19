@@ -32,7 +32,9 @@
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-  const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:products', { detail: detail || {} })));
+  let ownMap = null; // SKU → product, built by owners() below
+  // any change to the mirror or the stock forgets the SKU → product map (owners(), below)
+  const emit = (detail) => { ownMap = null; return quiet(() => document.dispatchEvent(new CustomEvent('ib:products', { detail: detail || {} }))); };
   const perm = (key) => (window.IBDirectory && window.IBDirectory.perm ? window.IBDirectory.perm(key) : 'N');
 
   let st = 'idle'; let gen = 0;
@@ -119,7 +121,7 @@
       cats = new Map(cs.map((x) => [Number(x.id), x]));
       brands = new Map(bs.map((x) => [Number(x.id), x]));
       comm = new Map(pc.map((x) => [Number(x.product_id), { rate: num(x.rate), type: x.type || 'percentage', fee: num(x.fee) }]));
-      st = 'ready';
+      st = 'ready'; loadStock();
     } catch (e) { if (soft) return; if (g === gen) st = 'error'; }
     if (g === gen) emit();
   }
@@ -404,8 +406,56 @@
   // المقاسات»): every name the products carry, once, sorted — the report form's picks under «التفاصيل»
   const attrValues = (key) => { const seen = new Map(); list().forEach((p) => (p.attrs && Array.isArray(p.attrs[key]) ? p.attrs[key] : []).forEach((v) => { const k = String(v).trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, String(v).trim()); }));
     return [...seen.values()].sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })); };
+  // ---------- the real stock (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-product-stock.md, stage 1, 0271) ----------
+  // product_stock_list → per SKU: the hub's pieces ready for sale by owner (mine = «ملك ابتكر», trust = the maker's «أمانة»; on hand
+  // less what orders hold), what orders hold, and the maker's ready pieces the team typed. A SKU with nothing anywhere = made to order.
+  // Read with the products and again when the hub changes (its own event — inventory moves signal «inventory», not «products»).
+  let stockMap = new Map(); let stockOk = false; let stockAsk = 0;
+  async function loadStock() {
+    const cl = c(); if (!cl || perm('products.view') === 'N') return; const g = ++stockAsk;
+    try {
+      const { data, error } = await cl.rpc('product_stock_list'); if (g !== stockAsk) return;
+      if (error || !Array.isArray(data)) { stockOk = false; return; }
+      ownMap = null; stockMap = new Map(data.map((r) => [String(r.sku), { mine: num(r.hub_mine) || 0, trust: num(r.hub_trust) || 0, held: num(r.hub_held) || 0, maker: num(r.maker_ready) || 0, sync: !!r.site_sync, whenOut: r.when_out === 'out' ? 'out' : 'demand' }]));
+      stockOk = true; emit({ stock: true });
+    } catch (e) { stockOk = false; }
+  }
+  // one SKU's stock: { mine, trust, hub (= mine + trust), held, maker, total (ready anywhere), sync, whenOut, kind }
+  // kind: 'hub' (pieces with us) · 'maker' (only at the maker) · 'demand' (made to order)
+  function stockOf(sku) {
+    const x = stockMap.get(String(sku || '').trim()) || { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand' };
+    const hub = x.mine + x.trust; return Object.assign({}, x, { hub, total: hub + x.maker, kind: hub > 0 ? 'hub' : x.maker > 0 ? 'maker' : 'demand' });
+  }
+  // a product's stock = its own SKU plus every SKU under it («<SKU>-…» — a Variable product's variations carry the parent's SKU and
+  // the colour / size after it, and the hub records the variation's). A SKU goes to the product with the longest SKU it starts with,
+  // so a copy of a product («<SKU>-<serial>», product_duplicate) keeps its own pieces.
+  function owners() {
+    if (ownMap) return ownMap;
+    const bySku = new Map(); list().forEach((p) => { if (p.sku) bySku.set(p.sku, p.id); });
+    ownMap = new Map();
+    stockMap.forEach((x, sku) => { let k = sku; while (k) { if (bySku.has(k)) { const id = bySku.get(k); ownMap.set(id, (ownMap.get(id) || []).concat(sku)); break; } const i = k.lastIndexOf('-'); k = i > 0 ? k.slice(0, i) : ''; } });
+    return ownMap;
+  }
+  function stockFor(p) {
+    const skus = p ? owners().get(Number(p.id)) || [] : [];
+    const sum = { mine: 0, trust: 0, held: 0, maker: 0, sync: false, whenOut: 'demand' };
+    skus.forEach((k) => { const x = stockMap.get(k); sum.mine += x.mine; sum.trust += x.trust; sum.held += x.held; sum.maker += x.maker; if (k === p.sku) { sum.sync = x.sync; sum.whenOut = x.whenOut; } });
+    const hub = sum.mine + sum.trust; return Object.assign(sum, { hub, total: hub + sum.maker, kind: hub > 0 ? 'hub' : sum.maker > 0 ? 'maker' : 'demand', skus });
+  }
+  // the maker's ready pieces of one or more SKUs (a Variable product's variations together) — products.edit F or the admin (0271)
+  async function setMakerStock(skus, qty) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    const list = [...new Set((skus || []).map((x) => String(x || '').trim()).filter(Boolean))]; const n = Math.trunc(Number(qty));
+    if (!list.length || !(n >= 0 && n <= 9999)) return { ok: false, reason: 'invalid' };
+    try {
+      const { error } = await cl.rpc('product_stock_set', { p_skus: list, p_maker: n, p_sync: null, p_when: null });
+      if (error) return { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid' };
+      logged('product.stock.maker', [], [list.length + ' SKU']); await loadStock(); return { ok: true };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  if (typeof document.addEventListener === 'function') document.addEventListener('ib:inventory', () => { if (st === 'ready') loadStock(); });
   window.IBProducts = {
-    load, ensure, refresh, clear, state: () => st, list, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
+    load, ensure, refresh, clear, state: () => st, list, stockOf, stockFor, stockReady: () => stockOk, setMakerStock, loadStock, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
     categoryEn,
     categories: () => [...cats.values()].map((x) => ({ id: Number(x.id), name: x.name, parentId: x.parent_id ? Number(x.parent_id) : null, path: catPath(x.id), slug: x.slug || '', image: /^https:\/\//.test(x.image_url || '') ? x.image_url : null, order: Number(x.menu_order) > 0 ? Number(x.menu_order) : 0, arId: Number(x.ar_id) > 0 ? Number(x.ar_id) : null })).sort((a, b) => a.path.localeCompare(b.path)),
     // comments decision 56: the categories can be ordered from the page (the mirror keeps the site's order); a parent's children in

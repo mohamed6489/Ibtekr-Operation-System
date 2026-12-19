@@ -174,6 +174,7 @@ test('two companies linked: the header assistant uses Claude alone, at once (its
 // «مشاركة» on WhatsApp / email; the panel is dragged by its header and resized from its corner, and every open from the AI button puts it
 // back to the medium size right under the button.
 test('decision 23: «تفاصيل» opens the read data as a report (chips + tables) shared on WhatsApp or email; the panel drags, resizes and reopens at the medium size under the button', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   await page.setViewportSize({ width: 1280, height: 800 });
   const report = [{ kind: 'orders', data: { period: { from: '2026-11-01', to: '2026-11-10' }, total: 2, totalEgp: 1450, byStatus: { 'جاري التنفيذ': 1, 'قيد الشحن': 1 },
     rows: [{ id: 'x1', number: 180672, customer: 'ريهام صفوت', status: 'جاري التنفيذ', total: 757, delivery: 'late' }, { id: 'x2', number: 181668, customer: 'سلوى زيتوني', status: 'قيد الشحن', total: 693, delivery: 'ok' }] } }];

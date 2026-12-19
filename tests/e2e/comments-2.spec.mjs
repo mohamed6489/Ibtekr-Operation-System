@@ -207,6 +207,7 @@ async function makersAccounts(page) {
 }
 
 test('comment 10 — «تقرير مختصر»: five numbers, the request\'s box, the orders with the product\'s photo, three buttons; «مشاركة» asks the file\'s kind and how it goes — a PDF / an Excel with the photos; «التقرير الكامل» says it is the maker\'s whole history', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   await makersAccounts(page);
   await page.locator('#vpanel .vname-link', { hasText: 'Art Craft' }).first().click();
   const m = page.locator('.modal.vb-modal');
@@ -381,6 +382,7 @@ test('the owner 22 Nov: a withdraw request any time for the amount typed — aft
 });
 
 test('the owner 16 Nov: «مشاركة» › واتساب has the maker\'s number in a field (editable) and opens wa.me on it from a computer; «إيميل» has his email (editable) and goes from the system with the file attached', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   mock.vendors.find((v) => v.name === 'Art Craft').email = 'art@craft.eg';
   await makersAccounts(page);
   page.on('popup', (p) => p.close().catch(() => {}));
@@ -984,6 +986,7 @@ test('comment 28 — «متابعة للبناء» writes every piece with the A
 });
 
 test('comments 29 and 30 — «تفاصيل المنتج» in order (head, the three quantities, labelled boxes, the moves table); every «مشاركة» is the one share popup: a file (Excel / PDF) or, when the product is on the site, its link', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   const L = 'b7000000-0000-4000-8000-0000000000f1';
   mock.inv.inv_lots.push(hubLot(L, null, null, 'Cushion', { reason: 'متاح للبيع', status: 'متاح', ref: null, note: 'على الرف التاني' }));
   mock.inv.inv_moves.push({ ...hubIn(51, L), qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع' }, { id: 52, lot_id: L, type: 'reserve', qty: 1, label: 'حجز لأوردر', reason: 'متاح للبيع', ref: 'IB-181668', note: 'سحب من المخزن', by: null, at: '2026-11-12T10:00:00Z' });
@@ -1200,6 +1203,7 @@ test('comment 34 — the count is a big popup: the progress and the search stay 
 });
 
 test('comment 30 — a maker\'s orders popup shares through the one popup too: the orders as a file to his number, and the share is logged without the file', async ({ page }) => {
+  await page.addInitScript(() => { window.__ibShareNoChat = true; }); // the wa.me path (a member without customer service — 2026-12-19-share-chat.md)
   page.on('popup', (p) => p.close().catch(() => {}));
   await signIn(page); await go(page, '#makers/' + V1);
   const drawer = page.locator('.drawer[aria-label^="ملف المبتكر"]'); await expect(drawer).toBeVisible();

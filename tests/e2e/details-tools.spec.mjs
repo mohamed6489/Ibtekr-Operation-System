@@ -116,3 +116,33 @@ test('Safwat 19 Dec — «مؤكد جديد» makers card, dues from the start, 
   await pop2.locator('[data-mlines-send]').click(); await expect(pop2).toHaveCount(0);
   await expect(P.locator('textarea').first()).toHaveValue(/مؤكد جديد/);
 });
+
+// Safwat 19 Dec (docs/superpowers/plans/2026-12-19-share-chat.md): an orders report is organized and as wide as its table; «مشاركة»
+// opens the maker's chat in the system with the file uploaded and its link waiting in the box (the member presses «إرسال»)
+test('Safwat 19 Dec — orders report: the numbers on top, sized to its table; «مشاركة» → «واتساب من السيستم» → the maker\'s chat with the file\'s link', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, 'makers'); await expect(item(page, 'مبتكرين نشطين')).toBeVisible();
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state && window.IBCS.state() === 'ready');
+  await item(page, 'مبتكرين نشطين').locator('.kpi-details').click();
+  const sheet = page.locator('.scrim.sr-side > .modal[data-details]'); await expect(sheet).toBeVisible();
+  await sheet.locator('[data-am-open]').first().click();
+  const pop = page.locator('.modal.ord-rep[data-mlines="open"]'); await expect(pop).toBeVisible();
+  await expect(pop.locator('[data-ord-kpis] .ord-kpi')).not.toHaveCount(0);
+  await expect(pop.locator('[data-ord-kpis]')).toContainText('الأوردرات');
+  const box = await pop.boundingBox(); expect(box.width).toBeLessThanOrEqual(1100); expect(box.x).toBeGreaterThanOrEqual(0);
+  if (process.env.SHOT) await pop.screenshot({ path: process.env.SHOT + '/ord-rep.png' });
+  await pop.locator('[data-share]').click();
+  const sh = page.locator('.modal[data-share-modal]'); await expect(sh).toBeVisible();
+  await expect(sh.locator('[data-sh-via="chat"]')).toHaveAttribute('aria-checked', 'true'); // the system's chat is the WhatsApp choice
+  await expect(sh.locator('[data-sh-via="whatsapp"]')).toHaveCount(0);
+  await expect(sh.locator('[data-sh-who="target"]')).toHaveAttribute('aria-checked', 'true'); // the maker the report is about
+  await sh.locator('[data-sh-type="excel"]').click();
+  if (process.env.SHOT) await sh.screenshot({ path: process.env.SHOT + '/share-chat.png' });
+  await sh.locator('[data-sh-go]').click();
+  const chat = page.locator('.modal[data-chat-popup]'); await expect(chat).toBeVisible({ timeout: 15000 });
+  await expect(sh).toHaveCount(0);
+  const ta = chat.locator('textarea').first();
+  await expect(ta).toHaveValue(/📎 .+\.xlsx/); await expect(ta).toHaveValue(/\/object\/sign\/cs-media\/.+\/share\//); await expect(ta).toHaveValue(/7 أيام/);
+  await expect.poll(() => mock.csMedia.size).toBeGreaterThan(0);
+  if (process.env.SHOT) await chat.screenshot({ path: process.env.SHOT + '/share-chat-open.png' });
+});

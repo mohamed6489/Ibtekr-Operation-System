@@ -2173,6 +2173,8 @@ img.ib-worm.ib-ldr-img.spin{animation:ib-ldr-spin var(--ldr-speed,1.7s) linear i
 .sh-hint{margin:14px 0 0;color:var(--color-text-secondary)}
 /* the owner 16 Nov: the number / the address it goes to — the maker's by default, editable */
 .sh-to{margin-top:16px}.sh-to .input{width:100%;text-align:left}
+.sh-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.sh-pair .sh-to{margin-top:12px}.sh-pair select.input{width:100%}
+@media (max-width:599px){.sh-pair{grid-template-columns:1fr}}
 .sh-step{margin:8px 0 0;color:#005642;font-weight:700}
 /* the report as A4 pages (drawn off the screen, then photographed into the PDF) */
 .sh-host{position:fixed;inset-inline-start:-12000px;top:0;width:794px;pointer-events:none;z-index:-1}
@@ -3322,3 +3324,18 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .jf-sec{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:12px 0 4px;margin-top:4px;border-top:1px solid var(--color-border-subtle)}
 .modal-b .jf-sec:first-child{border-top:0;padding-top:0;margin-top:0}
 .jf-sec b{font-size:14px;font-weight:700;color:var(--color-brand-default)}.jf-sec span{font-size:12px;color:var(--color-text-secondary)}
+/* the orders reports' one shape (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-share-chat.md decision 1): the numbers as cards on top,
+   the table under them, the popup as wide as its table and never wider than the screen */
+.modal.ord-rep{width:fit-content;min-width:min(600px,calc(100vw - 32px));max-width:min(1100px,calc(100vw - 32px))}
+.ord-body{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ord-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.ord-kpi{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--color-border-subtle);border-inline-start:3px solid var(--color-border-default);border-radius:8px;background:var(--color-bg-base);box-shadow:var(--shadow-card)}
+.ord-kpi span{font-size:12px;line-height:18px;color:var(--color-text-secondary)}
+.ord-kpi b,.ord-kpi b *{font-size:20px !important;line-height:28px;font-weight:700;color:var(--color-text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ord-kpi.tone-brand{border-inline-start-color:var(--color-brand-default)}.ord-kpi.tone-brand b{color:var(--color-brand-default)}
+.ord-kpi.tone-late{border-inline-start-color:var(--color-status-error,#DA0001)}.ord-kpi.tone-late b{color:var(--color-status-error,#DA0001)}
+.ord-kpi.tone-risk{border-inline-start-color:var(--color-status-warning,#BC8000)}.ord-kpi.tone-risk b{color:var(--color-status-warning,#BC8000)}
+.ord-table{overflow:auto;max-height:min(56vh,560px);border-radius:8px}
+.ord-table .vlo-table thead th{position:sticky;top:0;z-index:1}
+.ord-table .vlo-table td:last-child,.ord-table .vlo-table th:last-child{text-align:end}
+@media (max-width:767px){.modal.ord-rep{width:100%;min-width:0}.ord-table{max-height:none}.ord-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

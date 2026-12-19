@@ -22,6 +22,12 @@
 // desktop app — the member attaches the file). «إيميل» («يتبعت من السيستم … field محطوط فيه ايميل الفيندور default … اقدر اغيره»): a field
 // with the address (spec.email by default, editable) and the mail goes from the system with the file attached — Edge Function share-mail
 // (Resend; an active member, one address, the file of its kind ≤ 8 MB, 30 an hour; logged with the file's kind only).
+// «واتساب من السيستم» (Safwat 19 Dec — «لما ادوس مشاركة يفتحلي بواب المحادثة بتاع الرقم اللي ببعتلوا و لو اخترت بيدي اف او اكسيل يرفعها
+// لوحدوا في المحادثة واي مشاركة بعد كدة تكون عن طريق السيستم»; docs/superpowers/plans/2026-12-19-share-chat.md): for a member with
+// customer service (cs.reply) WhatsApp means the system's own chat — the file is uploaded (IBCS.shareFile — a link signed for seven
+// days: every number is linked by QR, which sends text only), and the chat with the person opens over the page (IBChatOpen) with the
+// message and the link waiting in its box; the member presses «إرسال». The person: the maker / the order's customer the report is
+// about (spec.to = { vendor } | { order }, else the maker whose phone it is), or any number on one of our WhatsApp numbers.
 // ============================================================
 (() => {
   'use strict';
@@ -215,6 +221,41 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   const MAIL_FAIL = { not_configured: 'الإيميل من السيستم مش متظبط (Resend) — اتظبط من الإعدادات › الربط بالمنصات.', too_many: 'بعت إيميلات كتير الساعة دي — استنى شوية وجرّب تاني.', 'invalid:to': 'الإيميل ده مش مظبوط.', 'invalid:file': 'الملف كبير أوي على الإيميل (أكتر من 8 ميجا) — نزّله وابعته بنفسك.', forbidden: 'مش مسموحلك تبعت من السيستم.', refused: 'خدمة الإيميل رفضت الرسالة — جرّب تاني بعد شوية.' };
+  // ---------------------------------------------------------------- the system's chat (2026-12-19-share-chat.md)
+  const CHAT_CH = () => { const A = window.IBCS; const all = A && A.data && A.data.channels ? Object.values(A.data.channels) : []; const admin = !!(A && A.can && A.can().admin);
+    return all.filter((ch) => ch && /^wa\d+$/.test(ch.id) && ch.status === 'connected' && (ch.kind === 'qr' || ch.kind === 'meta') && (ch.aud !== 'team' || admin)); };
+  // window.__ibShareNoChat: the tests of the wa.me path (a member without customer service) switch the chat off
+  const chatOK = () => { if (window.__ibShareNoChat) return false; const O = window.IBChatOpen; const A = window.IBCS; return !!(O && O.can && O.can() && A && A.can && A.can().reply && A.shareFile); };
+  // who the report is about: spec.to, else the maker whose phone the spec carries
+  function targetOf(spec) {
+    const t = spec && spec.to; const V = window.IBVendors && window.IBVendors.store;
+    if (t && t.vendor) { const v = V && V.get ? V.get(t.vendor) : null; return { kind: 'vendor', id: String(t.vendor), name: (v && v.name) || t.name || 'المبتكر', aud: 'vendors' }; }
+    if (t && t.order) return { kind: 'order', id: String(t.order), name: t.name || ('عميل الأوردر IB-' + String(t.order).replace(/^IB-/i, '')), aud: 'customers' };
+    const d = waNumber(spec && spec.phone); if (!d || !V || !V.all) return null;
+    const v = V.all().find((x) => x && (waNumber(x.phone) === d || waNumber(x.altPhone) === d)); return v ? { kind: 'vendor', id: String(v.id), name: v.name, aud: 'vendors' } : null;
+  }
+  // the file (or the link) into the chat's box: built here, uploaded, then the chat opens over the page
+  async function toChat(spec, type, onStep, who) {
+    const title = String(spec.title || ''); const text = spec.text ? String(spec.text) : messageText(spec); const toast = (m, k) => { if (K() && K().toast) K().toast(m, k); };
+    const O = window.IBChatOpen; const A = window.IBCS;
+    if (!who.target && !(who.channel && A.phoneOk && A.phoneOk(who.phone))) { toast('اكتب رقم موبايل صحيح واختار هيتبعت من أنهي رقم.', 'error'); return { ok: false, invalid: 'phone' }; }
+    let draft;
+    if (type === 'link') draft = (text ? text + '\n' : '') + (text.includes(spec.link) ? '' : spec.link);
+    else {
+      const photos = await photosOf(spec);
+      const made = type === 'pdf' ? await pdfBlob(spec, photos, onStep) : { blob: typeof spec.excel === 'function' ? await spec.excel() : await excelBlob(spec, photos), pages: 0 };
+      const name = fileBase(spec.name || title) + (type === 'pdf' ? '.pdf' : '.xlsx');
+      const blob = made.blob.type ? made.blob : new Blob([made.blob], { type: type === 'pdf' ? 'application/pdf' : XLSX_MIME });
+      const up = await A.shareFile(blob, name);
+      if (!up || !up.ok) { toast((up && up.message) || 'الملف ما اترفعش — جرّب تاني.', 'error'); return { ok: false, reason: up && up.reason }; }
+      draft = text.trim() + '\n\n📎 ' + name + '\n' + up.url + '\n(اللينك شغّال ' + up.days + ' أيام)';
+    }
+    const opt = { draft: draft.trim() };
+    const took = who.target ? (who.target.kind === 'vendor' ? await O.vendor(who.target.id, opt) : await O.order(who.target.id, opt)) : await O.number(who.channel, who.phone, opt);
+    if (!took) { toast('ماقدرتش أفتح المحادثة — جرّب تاني', 'error'); return { ok: false }; }
+    window.__lastShare = { type, via: 'chat', title, text, draft: opt.draft };
+    return { ok: true, chat: true };
+  }
   async function send(spec, type, via, onStep, to) {
     const title = String(spec.title || ''); const text = spec.text ? String(spec.text) : messageText(spec);
     // the number / the address typed in the popup (the maker's by default)
@@ -256,22 +297,44 @@
   // ---------------------------------------------------------------- the popup
   const TYPES = [['excel', 'Excel', 'جدول يتفتح ويتعدّل', 'sheet'], ['pdf', 'PDF', 'نفس شكل التقرير — للقراية والطباعة', 'file'], ['link', 'لينك', 'لينك الصفحة من غير ملف', 'link']];
   const VIAS = [['whatsapp', 'واتساب', 'whatsapp'], ['email', 'إيميل', 'mail'], ['download', 'تحميل على الجهاز', 'download'], ['copy', 'نسخ اللينك', 'copy']];
+  const CHAT_VIA = ['chat', 'واتساب من السيستم', 'whatsapp'];
   function open(spec0) {
     const spec = Object.assign({}, spec0 || {}); const hasTable = (spec.headers || []).length > 0 || (spec.summary || []).length > 0; const hasLink = typeof spec.link === 'string' && /^https:\/\//.test(spec.link);
     if (!hasLink) delete spec.link;
     const types = TYPES.filter((t) => (t[0] === 'link' ? hasLink : hasTable));
-    const st = { type: types[0] ? types[0][0] : 'excel', via: 'whatsapp', busy: false, step: '', phone: digits(spec.phone || '').trim(), email: String(spec.email || '').trim() };
+    const chat = chatOK(); const target = chat ? targetOf(spec) : null; const chans = chat ? CHAT_CH() : [];
+    const chanFor = (aud) => { const c = chans.find((x) => x.aud === aud) || chans.find((x) => x.aud === 'customers') || chans[0]; return c ? c.id : ''; };
+    const st = { type: types[0] ? types[0][0] : 'excel', via: chat ? 'chat' : 'whatsapp', busy: false, step: '', phone: digits(spec.phone || '').trim(), email: String(spec.email || '').trim(),
+      other: !target, channel: chanFor(target ? target.aud : 'customers') };
     let m = null;
     const icon = (n) => { try { return U().Icon(n, 'md'); } catch (e) { return null; } };
     const opt = (kind, id, label, desc, ic) => h('button', { type: 'button', class: 'sh-opt' + (st[kind] === id ? ' on' : ''), role: 'radio', 'aria-checked': String(st[kind] === id), ['data-sh-' + kind]: id, disabled: st.busy ? '' : false,
       onClick: () => { st[kind] = id; if (kind === 'type') { const ok = viasOf().map((v) => v[0]); if (!ok.includes(st.via)) st.via = ok[0]; } draw(); } }, icon(ic), h('span', { class: 'sh-opt-t' }, h('b', null, label), desc ? h('small', null, desc) : null));
-    const viasOf = () => VIAS.filter((v) => (st.type === 'link' ? v[0] !== 'download' : v[0] !== 'copy'));
-    const who = () => (st.via === 'whatsapp' ? (waNumber(st.phone) ? 'هيتفتح واتساب (الويب أو البرنامج) على رقم ' + st.phone + '.' : 'هيتفتح واتساب وتختار المحادثة.')
+    // with customer service the WhatsApp choice is the system's chat (the wa.me link stays for a member without it)
+    const viasOf = () => (chat ? [CHAT_VIA] : []).concat(VIAS.filter((v) => (chat ? v[0] !== 'whatsapp' : true) && (st.type === 'link' ? v[0] !== 'download' : v[0] !== 'copy')));
+    const who = () => (st.via === 'chat' ? (!st.other && target ? 'هتتفتح محادثة «' + target.name + '» في السيستم' : 'هتتفتح المحادثة مع ' + (st.phone || 'الرقم ده') + ' في السيستم')
+        + (st.type === 'link' ? ' واللينك مكتوب في خانة الرد — تراجعه وتضغط «إرسال».' : ' والملف بيترفع لوحده ولينكه (شغّال 7 أيام) مكتوب في خانة الرد — تراجعه وتضغط «إرسال».')
+      : st.via === 'whatsapp' ? (waNumber(st.phone) ? 'هيتفتح واتساب (الويب أو البرنامج) على رقم ' + st.phone + '.' : 'هيتفتح واتساب وتختار المحادثة.')
       : st.via === 'email' ? (EMAIL_RE.test(st.email) ? 'الإيميل هيتبعت من السيستم لـ ' + st.email : 'اكتب الإيميل اللي هيتبعتله.') : '');
-    const hint = () => (st.type === 'link' ? who() + (st.via === 'email' && EMAIL_RE.test(st.email) ? '.' : '') : st.via === 'download' ? 'الملف هينزل على جهازك.' : st.via === 'email' ? (EMAIL_RE.test(st.email) ? who() + ' والملف مرفق فيه.' : who()) : who() + ' الملف بينزل على جهازك وترفقه في المحادثة (وعلى الموبايل بيتبعت مع الرسالة).');
+    const hint = () => (st.via === 'chat' ? who() : st.type === 'link' ? who() + (st.via === 'email' && EMAIL_RE.test(st.email) ? '.' : '') : st.via === 'download' ? 'الملف هينزل على جهازك.' : st.via === 'email' ? (EMAIL_RE.test(st.email) ? who() + ' والملف مرفق فيه.' : who()) : who() + ' الملف بينزل على جهازك وترفقه في المحادثة (وعلى الموبايل بيتبعت مع الرسالة).');
     const putHint = () => { const p = m && m.el.querySelector('[data-sh-hint]'); if (p) p.textContent = hint(); };
     // the number / the address it goes to: the maker's by default, editable (typing never redraws the popup)
+    // «واتساب من السيستم»: the person the report is about (one press), or another number on one of our WhatsApp numbers
+    const chatTo = () => {
+      const pick = (other, label, sub, ic) => h('button', { type: 'button', class: 'sh-opt' + (st.other === other ? ' on' : ''), role: 'radio', 'aria-checked': String(st.other === other), 'data-sh-who': other ? 'other' : 'target', disabled: st.busy ? '' : false,
+        onClick: () => { st.other = other; draw(); } }, icon(ic), h('span', { class: 'sh-opt-t' }, h('b', null, label), sub ? h('small', null, sub) : null));
+      const rows = [target ? h('div', { class: 'sh-opts', role: 'radiogroup', 'aria-label': 'هيتبعت لمين' }, pick(false, target.name, target.kind === 'vendor' ? 'محادثته على رقم المبتكرين' : 'محادثته على رقم العملاء', target.kind === 'vendor' ? 'package' : 'users'), pick(true, 'رقم تاني', 'عميل · مبتكر · عضو في الفريق', 'msg')) : null];
+      if (st.other || !target) {
+        const inp = h('input', { class: 'input', type: 'tel', dir: 'ltr', inputmode: 'tel', autocomplete: 'off', value: st.phone, placeholder: '01xxxxxxxxx', 'data-sh-to': 'phone', 'aria-label': 'رقم الموبايل', disabled: st.busy ? '' : false,
+          onInput: (e) => { st.phone = e.target.value.trim(); putHint(); } });
+        const sel = h('select', { class: 'input', 'data-sh-chan': '', 'aria-label': 'هيتبعت من رقم', disabled: st.busy ? '' : false, onChange: (e) => { st.channel = e.target.value; } },
+          chans.length ? chans.map((c) => h('option', { value: c.id, selected: c.id === st.channel ? '' : null }, c.name + (c.number ? ' · ' + c.number : ''))) : h('option', { value: '' }, 'مفيش رقم واتساب مربوط'));
+        rows.push(h('div', { class: 'sh-pair' }, h('label', { class: 'sh-to' }, h('div', { class: 'sh-h' }, 'رقم الموبايل'), inp), h('label', { class: 'sh-to' }, h('div', { class: 'sh-h' }, 'هيتبعت من رقم'), sel)));
+      }
+      return h('div', { class: 'sh-sec', 'data-sh-chat': '' }, h('div', { class: 'sh-h' }, 'هيتبعت لمين'), ...rows.filter(Boolean));
+    };
     const toField = () => {
+      if (st.via === 'chat') return chatTo();
       if (st.via !== 'whatsapp' && st.via !== 'email') return null;
       const wa = st.via === 'whatsapp';
       const inp = h('input', { class: 'input', type: wa ? 'tel' : 'email', dir: 'ltr', inputmode: wa ? 'tel' : 'email', autocomplete: 'off', value: wa ? st.phone : st.email, placeholder: wa ? '01xxxxxxxxx' : 'name@example.com', 'data-sh-to': wa ? 'phone' : 'email', 'aria-label': wa ? 'رقم الواتساب' : 'الإيميل', disabled: st.busy ? '' : false,
@@ -281,7 +344,9 @@
     const go = async () => {
       if (st.busy) return; st.busy = true; st.step = 'بنجهّز الملف…'; draw();
       try {
-        const r = await send(spec, st.type, st.via, (i, n) => { st.step = 'بنجهّز الملف… صفحة ' + i + ' من ' + n; const b = m && m.el.querySelector('[data-sh-step]'); if (b) b.textContent = st.step; }, { phone: st.phone, email: st.email });
+        const onStep = (i, n) => { st.step = 'بنجهّز الملف… صفحة ' + i + ' من ' + n; const b = m && m.el.querySelector('[data-sh-step]'); if (b) b.textContent = st.step; };
+        const r = st.via === 'chat' ? await toChat(spec, st.type, onStep, { target: st.other ? null : target, phone: st.phone, channel: st.channel })
+          : await send(spec, st.type, st.via, onStep, { phone: st.phone, email: st.email });
         st.busy = false;
         if (r && (r.cancelled || r.ok === false)) { st.step = ''; draw(); return; } // the popup stays: fix the address / try again
         // the caller's own record of the share (the activity log) — what went and how, never the file
@@ -297,7 +362,7 @@
         h('p', { class: 'sh-hint t-small', 'data-sh-hint': '' }, hint()),
         st.busy ? h('p', { class: 'sh-step t-small', 'data-sh-step': '', role: 'status' }, st.step) : null,
       ].filter(Boolean);
-      const label = st.type === 'link' && st.via === 'copy' ? 'نسخ اللينك' : st.via === 'download' ? 'تحميل' : st.via === 'email' ? 'ابعت الإيميل' : 'مشاركة';
+      const label = st.via === 'chat' ? 'افتح المحادثة' : st.type === 'link' && st.via === 'copy' ? 'نسخ اللينك' : st.via === 'download' ? 'تحميل' : st.via === 'email' ? 'ابعت الإيميل' : 'مشاركة';
       const foot = [U().Button({ type: 'primary', label: st.busy ? 'ثواني…' : label, disabled: st.busy, attrs: { 'data-sh-go': '' }, onClick: go }), U().Button({ type: 'text', label: 'إلغاء', disabled: st.busy, onClick: () => m.close() })];
       if (!m) { m = U().Modal({ title: 'مشاركة — ' + String(spec.title || ''), body, footer: foot, share: false }); m.el.classList.add('sh-modal'); m.el.dataset.shareModal = ''; }
       else { m.setBody(...body); m.setFooter(...foot); }
@@ -306,5 +371,5 @@
     return m;
   }
 
-  window.IBShare = { open, send, pure };
+  window.IBShare = { open, send, toChat, targetOf, pure };
 })();

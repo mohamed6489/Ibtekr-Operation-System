@@ -76,6 +76,24 @@
       onOk: async () => { const r = await S().remove(c.id); if (!r.ok) { K().toast(r.message, 'error'); return; } K().toast('اتشالت «' + c.name + '»', 'success'); redraw(); } });
   }
 
+  // 0266 (Safwat 15 Dec — ship-money-pickup decisions 1–5): Bosta's transfer — «نظام التحويل» (weekly: every Wednesday · daily: every day
+  // but Friday; settings «bosta».cashout, saved on its own) and, while no transfer is recorded, the opening one (the whole balance)
+  let cashCount = null; let cashAsked = false;
+  function cashBox(redraw) {
+    const KK = K(); const ST = window.IBSettings; const T = window.IBTracking;
+    if (!ST || !ST.section) return null;
+    const mode = ST.section('bosta').cashout === 'daily' ? 'daily' : 'weekly';
+    if (!cashAsked && T && T.cashoutCount) { cashAsked = true; T.cashoutCount().then((n) => { cashCount = n; redraw(); }); }
+    const sel = U().Select({ id: 'bosta-cashout-mode', value: mode, search: false, options: [{ value: 'weekly', label: 'أسبوعي — كل أربع' }, { value: 'daily', label: 'يومي — كل يوم ما عدا الجمعة' }],
+      onChange: async (v) => { const r = await ST.save('bosta', { cashout: v === 'daily' ? 'daily' : 'weekly' }); if (!r || !r.ok) KK.toast('ماقدرتش أحفظ — جرّب تاني', 'error'); else KK.toast(v === 'daily' ? 'التحويل بقى يومي' : 'التحويل بقى أسبوعي', 'success'); redraw(); } });
+    const open = cashCount === 0 && T && T.cashoutOpen ? U().Button({ size: 'sm', icon: 'wallet', label: 'حوّل رصيد بوسطة الحالي لحساب البنك', attrs: { 'data-bosta-open': '' }, onClick: () => {
+      KK.confirm({ title: 'تحويل رصيد بوسطة الحالي', text: 'بيتسجّل تحويل واحد بكل رصيد «حساب بوسطة» دلوقتي لـ «حساب البنك»، وحساب التحويلات بيبدأ من بكرة. مرة واحدة بس.', okLabel: 'حوّل',
+        onOk: async () => { const r = await T.cashoutOpen('حساب البنك'); if (!r.ok) { KK.toast(r.reason === 'recorded' ? 'فيه تحويل متسجّل قبل كده' : r.reason === 'invalid' && r.field === 'amount' ? 'رصيد «حساب بوسطة» صفر' : 'ماقدرتش أسجّل التحويل — جرّب تاني', 'error'); return; }
+          cashCount = 1; KK.toast('اتحوّل ' + Number(r.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م لحساب البنك', 'success'); redraw(); } }); } }) : null;
+    return h('div', { class: 'shipco-cash', 'data-bosta-cash': mode },
+      U().FieldShell({ id: 'bosta-cashout-mode', label: 'نظام التحويل', help: 'التذكير 10 الصبح ويتكرر 6 م لحد «حولت»، والمبلغ = صافي الشحنات اللي اتسلّمت من بعد آخر تحويل لحد امبارح' }, sel), open);
+  }
+
   function card(c, o, redraw) {
     const KK = K(); const SS = S();
     const sample = SS.linkOf(c.id, '123456');
@@ -89,6 +107,7 @@
         h('dt', null, 'لينك التتبع'), h('dd', { dir: c.trackUrl ? 'ltr' : null }, c.trackUrl ? h('a', { href: sample, target: '_blank', rel: 'noopener noreferrer', 'data-shipco-link': '' }, c.trackUrl) : '—'),
         h('dt', null, 'الحساب'), h('dd', { 'data-shipco-account': '' }, c.account)),
       keyLine,
+      c.kind === 'api' && c.id === 'bosta' ? cashBox(redraw) : null,
       h('div', { class: 'shipco-f' }, KK.Switch({ id: 'shipco-on-' + c.id, label: c.active ? 'شغّالة' : 'موقوفة', checked: c.active,
         onChange: async (v) => { const r = await SS.setActive(c.id, v); if (!r.ok) KK.toast(r.message, 'error'); else KK.toast(v ? 'اشتغلت «' + c.name + '»' : 'اتوقفت «' + c.name + '»', 'success'); redraw(); } })));
   }

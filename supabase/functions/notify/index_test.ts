@@ -1897,6 +1897,19 @@ Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM W
   assert(asked.every((w) => w === '2026-12-16' || w === '2026-12-23'));
 });
 
+Deno.test('rules: Bosta\'s daily transfer (0266 — settings «bosta».cashout = daily): a new period every day but Friday at 10 AM, named by its day', async () => {
+  const asked: string[] = [];
+  const s = withRules([rule('r-cash', { name: 'بوسطة حولت', element: 'accounts', type: 'bosta', state: 'cashout', instant: true, at: '10:00', show: 'until_read', hours: 6, roles: ['admin', 'accounts'] })],
+    (seed) => { seed.settings = (seed.settings ?? []).filter((r: any) => r.section !== 'bosta').concat([{ section: 'bosta', data: { cashout: 'daily', warehouse: 'W1' } }]); },
+    { bosta_cashout_info: ({ p_week }: any) => { asked.push(p_week); return { week: p_week, from: null, to: '2026-12-18', amount: 900, net: 900, carry: 0, shipments: 2, recorded: null }; } });
+  // Saturday 19 Dec 2026, 10:15 Cairo — Saturday's own period
+  await cron({ ...s.deps, now: () => '2026-12-19T08:15:00.000Z' });
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash');
+  assertEquals(A.map((a: any) => [a.entity_id, a.entity]), [['bcash:2026-12-19:2026-12-19:am', 'bosta-cashout/2026-12-19']]);
+  assert(String(A[0].body).includes('من الأول'), 'no transfer before: «من الأول»');
+  assertEquals(asked, ['2026-12-19']);
+});
+
 // the auto-reply's phase 6 (Safwat 13 Dec «كل العناصر»): a maker rule's template naming his variables → read from his rows and written
 // in the body and meta.x; his balance (money) only to a member who sees the accounts
 Deno.test('rules: a maker rule naming his variables fills them from his rows; the balance only for who sees the accounts', async () => {

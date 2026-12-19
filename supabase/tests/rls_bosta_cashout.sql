@@ -1,4 +1,4 @@
--- Tests for 0240 (the shipping plan task 6 — Safwat 7 / 12 Dec, decision 13): Bosta's Wednesday transfer — the week's net is the Bosta
+-- Tests for 0240 + 0266 (by period — daily or weekly, the carry, the opening transfer). Tests for 0240 (the shipping plan task 6 — Safwat 7 / 12 Dec, decision 13): Bosta's Wednesday transfer — the week's net is the Bosta
 -- money moves dated Wednesday–Tuesday before it (a voided one left out); «حولت» = one transfer «حساب بوسطة» → the account, once a week,
 -- accounts.add = F; the alert's rule exists for the accounts team. Depends on 0001 … 0240. One transaction, rolled back; NOTICE
 -- 'rls_bosta_cashout: ok' only if every case passed. Live-safe: a made-up member and orders, a past week, rolled back.
@@ -8,11 +8,13 @@ begin;
 insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-000000240a01', 'cash-acc.dev@ibtekr.local', '0100240a01'),
   ('00000000-0000-4000-8000-000000240a02', 'cash-view.dev@ibtekr.local', '0100240a02'),
-  ('00000000-0000-4000-8000-000000240a03', 'cash-none.dev@ibtekr.local', '0100240a03');
+  ('00000000-0000-4000-8000-000000240a03', 'cash-none.dev@ibtekr.local', '0100240a03'),
+  ('00000000-0000-4000-8000-000000240a04', 'cash-admin.dev@ibtekr.local', '0100240a04');
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
   ('00000000-0000-4000-8000-000000240a01', 'حسابات بوسطة', 'cash-acc.dev@ibtekr.local', '0100240a01', 'accounts', 'active', '{"accounts.view":"F","accounts.add":"F"}'),
   ('00000000-0000-4000-8000-000000240a02', 'مشاهد حسابات', 'cash-view.dev@ibtekr.local', '0100240a02', 'viewer', 'active', '{"accounts.view":"F","accounts.add":"N"}'),
-  ('00000000-0000-4000-8000-000000240a03', 'من غير حسابات', 'cash-none.dev@ibtekr.local', '0100240a03', 'viewer', 'active', '{"accounts.view":"N","accounts.add":"N"}');
+  ('00000000-0000-4000-8000-000000240a03', 'من غير حسابات', 'cash-none.dev@ibtekr.local', '0100240a03', 'viewer', 'active', '{"accounts.view":"N","accounts.add":"N"}'),
+  ('00000000-0000-4000-8000-000000240a04', 'أدمن بوسطة', 'cash-admin.dev@ibtekr.local', '0100240a04', 'admin', 'active', '{}');
 insert into public.orders (id, number, customer_name, customer_phone, status, woo_status, payment_method, total, deposit, placed_at) values
   (924001, '924001', 'عميل 1', '01000240001', 'مكتمل', 'completed', 'cod', 1000, 0, now()),
   (924002, '924002', 'عميل 2', '01000240002', 'مكتمل', 'completed', 'cod', 500, 0, now()),
@@ -64,8 +66,8 @@ begin
   if (j->>'amount')::numeric <> 1300 or (j->>'shipments')::int <> 2 or j->>'from' <> '2025-12-31' or j->>'to' <> '2026-01-06' then raise exception 'case info failed: %', j; end if;
   begin perform public.bosta_cashout_set('2026-01-07', 1300, 'حساب البنك'); raise exception 'case a viewer records failed';
   exception when insufficient_privilege then null; end;
-  begin perform public.bosta_cashout_info('2026-01-08'); raise exception 'case not a Wednesday failed';
-  exception when invalid_parameter_value then null; end;
+  -- 0266: any day (a daily transfer): Thursday 2026-01-08 covers everything through the Wednesday
+  if (public.bosta_cashout_info('2026-01-08')->>'shipments')::int <> 3 then raise exception 'case a daily day failed'; end if;
 end $$;
 
 -- the accounts member records it once
@@ -74,6 +76,8 @@ do $$
 declare j jsonb; m record; p record;
 begin
   begin perform public.bosta_cashout_set('2026-01-07', 1300, 'حساب بوسطة'); raise exception 'case to Bosta itself failed';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.bosta_cashout_set('2026-01-07', 1300, 'حساب مش موجود'); raise exception 'case an unknown account failed';
   exception when invalid_parameter_value then null; end;
   begin perform public.bosta_cashout_set('2026-01-07', 0, 'حساب البنك'); raise exception 'case a zero amount failed';
   exception when invalid_parameter_value then null; end;
@@ -89,6 +93,45 @@ begin
   begin perform public.bosta_cashout_set((now() at time zone 'Africa/Cairo')::date + 14 - ((extract(isodow from now() at time zone 'Africa/Cairo')::int - 3 + 7) % 7), 10, 'حساب البنك');
     raise exception 'case a future week failed';
   exception when invalid_parameter_value then null; end;
+  -- 0266 (decision 2 + 6): the next day starts after the recorded period; the 50 left behind comes with it
+  j := public.bosta_cashout_info('2026-01-09');
+  if j->>'from' <> '2026-01-07' or j->>'to' <> '2026-01-08' or (j->>'net')::numeric <> 600 or (j->>'carry')::numeric <> 50 or (j->>'amount')::numeric <> 650 or (j->>'shipments')::int <> 1 then
+    raise exception 'case the next period failed: %', j; end if;
+  -- a switch from weekly to daily mid-week: the Wednesday after (2026-01-14) still starts after the last transfer — nothing twice
+  j := public.bosta_cashout_set('2026-01-09', 650, 'حساب البنك');
+  j := public.bosta_cashout_info('2026-01-14');
+  if j->>'from' <> '2026-01-09' or (j->>'shipments')::int <> 0 or (j->>'carry')::numeric <> 50 then raise exception 'case after a daily one failed: %', j; end if;
+  -- an older day after a later one is refused
+  begin perform public.bosta_cashout_set('2026-01-08', 10, 'حساب البنك'); raise exception 'case an older day failed';
+  exception when invalid_parameter_value then null; end;
+  -- the opening transfer: the admin's only
+  begin perform public.bosta_cashout_open('حساب البنك'); raise exception 'case a member opens failed';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- the opening transfer (decision 5) — once, when no transfer is recorded, the whole balance
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000240a04","role":"authenticated","aal":"aal2"}';
+do $$ begin
+  begin perform public.bosta_cashout_open('حساب البنك'); raise exception 'case opening twice failed';
+  exception when unique_violation then null; end;
+end $$;
+reset role;
+delete from public.bosta_cashouts where true;
+insert into public.acc_account_moves (account, on_date, direction, amount, note, beneficiary_kind, beneficiary, dup_ok) values
+  ('حساب بوسطة', (now() at time zone 'Africa/Cairo')::date, 'deposit', 777, 'رصيد قبل الافتتاحي', 'other', 'بوسطة', true);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000240a04","role":"authenticated","aal":"aal2"}';
+do $$
+declare j jsonb; b numeric; c record;
+begin
+  j := public.bosta_cashout_open('حساب البنك');
+  select round(coalesce(sum(case when direction = 'deposit' then amount else -amount end), 0), 2) into b from public.acc_account_moves where account = 'حساب بوسطة' and voided_at is null;
+  if b <> 0 then raise exception 'case the opening empties the balance failed: %', b; end if;
+  select * into c from public.bosta_cashouts where week = (j->>'week')::date;
+  if c.amount <> c.expected or c.period_to <> (now() at time zone 'Africa/Cairo')::date then raise exception 'case the opening row failed'; end if;
+  if (public.bosta_cashout_info(((now() at time zone 'Africa/Cairo')::date + 1))->>'from')::date <> (now() at time zone 'Africa/Cairo')::date + 1 then raise exception 'case after the opening failed'; end if;
 end $$;
 reset role;
 

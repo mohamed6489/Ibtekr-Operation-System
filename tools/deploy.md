@@ -3981,3 +3981,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
 3. اتأكد بعد أول سحب (قراية بس): `detail->'pickup'` في آخر سطر `woo_sync_log` `bosta_track` — `pickups` = `total` و`partial` = false، و`select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;`.
 
+#### 2.7.311 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0266`)
+
+1. ادمج الـ PR في `main`.
+2. **الـ migration** `0266_bosta_cashout_period.sql` على الحي (بيتعاد من غير ضرر؛ مابيسمّيش أي حساب).
+3. انشر `notify` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+4. اتأكد (قراية بس): `select public.bosta_cashout_info((now() at time zone 'Africa/Cairo')::date);` بعميل الخدمة = فيه `net` و`carry` و`from`.
+5. **التحويل الافتتاحي (أ2):** صفوت من «الإعدادات › الربط بالمنصات › شركات الشحن › بوسطة» ← «حوّل رصيد بوسطة الحالي لحساب البنك». قبل وبعد: `select round(sum(case when direction = 'deposit' then amount else -amount end), 2) from acc_account_moves where account = 'حساب بوسطة' and voided_at is null;` (بعدها 0) و`select * from bosta_cashouts;` (صف واحد `expected = amount`).
+6. **الرجوع:** النظام يرجع أسبوعي من الكارت؛ التحويل الافتتاحي بيتلغي من «الحسابات» (الحركة) و`delete from bosta_cashouts where week = '<اليوم>';`.
+

@@ -10,7 +10,7 @@ export function shippingState(opts = {}) {
     track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
     events: (opts.trackEvents || []).map((e) => ({ carrier_state: null, by_member: null, ...e })), // decision 20: 0236's order_tracking_events
     money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []),
-    cashWeek: opts.bostaWeek || null, cash: [] }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
+    cashWeek: opts.bostaWeek || null, cash: opts.bostaCash || [], bostaBalance: opts.bostaBalance || 0 }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
 }
 
 export function shippingRoute(c) {
@@ -108,6 +108,22 @@ export function shippingRoute(c) {
     return json(200, { id: S.money.length, move: m.collected > 0 ? 9000 + S.money.length : null, expense: m.bearer === 'ibtekr' ? 8000 + S.money.length : null });
   }
   // 0240 (task 6): Bosta's Wednesday transfer — the week's numbers (accounts.view) and «حولت» once (accounts.add = F)
+  // 0266: the recorded transfers' count (the Bosta card asks whether the opening one is still to do) and the opening transfer
+  if (path === '/rest/v1/bosta_cashouts') {
+    if (!u) return json(401, { code: '42501', message: 'permission denied' });
+    return c.route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-type': 'application/json', 'content-range': '0-' + Math.max(0, S.cash.length - 1) + '/' + S.cash.length }, body: method === 'HEAD' ? '' : JSON.stringify(S.cash.map((x) => ({ week: x.week }))) });
+  }
+  if (path === '/rest/v1/rpc/bosta_cashout_open') {
+    const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
+    if (!u) return no(401, '42501', 'permission denied');
+    if (!isAdmin(u)) return no(403, '42501', 'not allowed');
+    const b = c.body() || {}; S.calls.push({ fn: 'bosta_cashout_open', args: b });
+    if (S.cash.length) return no(409, '23505', 'invalid: recorded');
+    const amount = S.bostaBalance || 0; if (!(amount > 0)) return no(400, '22023', 'invalid: amount');
+    const week = cairoDay();
+    S.cash.push({ week, amount, account: b.p_account, at: new Date().toISOString(), opening: true });
+    return json(200, { week, move: 7000 + S.cash.length, amount });
+  }
   const cash = /^\/rest\/v1\/rpc\/(bosta_cashout_info|bosta_cashout_set)$/.exec(path);
   if (cash) {
     const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
@@ -116,7 +132,7 @@ export function shippingRoute(c) {
     const wk = S.cashWeek || {}; const rec = S.cash.find((x) => x.week === b.p_week);
     if (cash[1] === 'bosta_cashout_info') {
       if (!(isAdmin(u) || hasPerm(u, 'accounts.view') !== 'N')) return no(403, '42501', 'not allowed');
-      return json(200, { week: b.p_week, from: wk.from, to: wk.to, amount: wk.amount || 0, shipments: wk.shipments || 0, recorded: rec ? { amount: rec.amount, account: rec.account, at: rec.at } : null });
+      return json(200, { week: b.p_week, from: wk.from === undefined ? null : wk.from, to: wk.to, amount: wk.amount || 0, net: wk.net === undefined ? (wk.amount || 0) : wk.net, carry: wk.carry || 0, shipments: wk.shipments || 0, recorded: rec ? { amount: rec.amount, account: rec.account, at: rec.at } : null });
     }
     if (!(isAdmin(u) || hasPerm(u, 'accounts.add') === 'F')) return no(403, '42501', 'not allowed');
     if (rec) return no(409, '23505', 'invalid: recorded');

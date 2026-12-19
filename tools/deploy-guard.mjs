@@ -16,9 +16,12 @@
 //   2 = bad env or GitHub didn't answer. The versions it read are kept for `record` (GUARD_STATE).
 // · record <function> <exit code of the deploy> — after the deploy command, writes the record when the live version
 //   changed (so a red run that still deployed, seen on 31 Oct, is recorded too, and a deploy that failed before upload
-//   is not): a GitHub deployment, environment «edge-functions», task «deploy:<function>», ref = the deployed commit,
-//   payload { function, branch, version }. auto_merge is off (GitHub would otherwise merge the default branch into the
-//   ref) and required_contexts empty (no commit-status gate); the environment is a production one and the status sets
+//   is not), and when the CLI found no change (exit 0, same version — «No change found»: it compared the bundles, so
+//   the live bundle is this commit's; that record lets the guard protect a function before its next real deploy, and
+//   adopts after force one deployed another way — once: not when the newest record is this commit already): a GitHub
+//   deployment, environment «edge-functions», task «deploy:<function>», ref = the deployed commit, payload { function,
+//   branch, version }. auto_merge is off (GitHub would otherwise merge the default branch into the ref) and
+//   required_contexts empty (no commit-status gate); the environment is a production one and the status sets
 //   auto_inactive false, so one function's record never marks the others inactive.
 //
 // Env (Actions): GITHUB_TOKEN (deployments: write, pull-requests: read, contents: read), GITHUB_REPOSITORY, GITHUB_SHA,
@@ -193,8 +196,8 @@ export async function checkOne(gh, fn, head, deployed = null) {
   return { ...base, open, v: verdict({ head, live, missing, truncated }) };
 }
 
-/** Writes the deploy record of a function that just went live. */
-export async function record(gh, fn, { sha, branch, version = null }) {
+/** Writes the deploy record of a function that just went live (`same` = the CLI found no change: the live bundle is this commit's). */
+export async function record(gh, fn, { sha, branch, version = null, same = false }) {
   const d = await gh('POST', '/deployments', {
     ref: sha,
     task: taskOf(fn),
@@ -203,10 +206,11 @@ export async function record(gh, fn, { sha, branch, version = null }) {
     required_contexts: [],
     production_environment: true,
     transient_environment: false,
-    description: `${fn} from ${branch}`.slice(0, 140),
+    description: `${fn} from ${branch}${same ? ' (no change)' : ''}`.slice(0, 140),
     payload: { function: fn, branch, version },
   });
-  await gh('POST', `/deployments/${d.id}/statuses`, { state: 'success', environment: ENV, auto_inactive: false, description: 'deployed' });
+  const description = same ? 'no change: the live bundle is this commit' : 'deployed';
+  await gh('POST', `/deployments/${d.id}/statuses`, { state: 'success', environment: ENV, auto_inactive: false, description });
   return d.id;
 }
 
@@ -221,7 +225,10 @@ export function wentLive(before, now, rc) {
 
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
-/** The versions `check` read, kept for `record` in the same job (a JSON file under RUNNER_TEMP). */
+/** The key, in the state, of the commit each function's newest record names (a function name can't start with «_»). */
+const RECORDED = '_rec';
+
+/** The versions `check` read (and the commits the records name), kept for `record` in the same job (a JSON file under RUNNER_TEMP). */
 export function fileState(path) {
   return {
     read() { try { return JSON.parse(readFileSync(path, 'utf8')) || {}; } catch { return {}; } },
@@ -241,13 +248,19 @@ export async function run(argv, env = process.env, { fetchImpl = globalThis.fetc
   if (cmd === 'record') {
     if (!functionsOf(arg, '').length) { err(`::error::deploy-guard record: bad function «${arg}»`); return 2; }
     const rc = Number(code ?? 0);
-    const before = store.read()[arg] || null;
+    const saved = store.read();
+    const before = saved[arg] || null;
     let now = null;
     if (sb) { try { now = await sb(arg); } catch (e) { err(`::warning::${arg}: couldn't read its live version after the deploy (${e.message})`); } }
-    if (!wentLive(before, now, rc)) { out(`${arg}: the live version didn't change — no deploy record`); return 0; }
+    const changed = wentLive(before, now, rc);
+    // «No change found»: exit 0 and the same version — the CLI compared the bundles, so the live one is this commit's.
+    const same = !changed && rc === 0 && !!before && !!now;
+    if (!changed && !same) { out(`${arg}: the live version didn't change — no deploy record`); return 0; }
+    if (same && saved[RECORDED]?.[arg] === head) { out(`${arg}: no change — the live bundle is this commit's, already recorded`); return 0; }
     try {
-      await record(gh, arg, { sha: head, branch: ref || '', version: now?.version ?? null });
-      out(`${arg}: deploy record written (${ref} @ ${short(head)}${now ? `, v${now.version}` : ''})`);
+      await record(gh, arg, { sha: head, branch: ref || '', version: now?.version ?? null, same });
+      const what = same ? 'no change — the live bundle is this commit\'s; deploy record written' : 'deploy record written';
+      out(`${arg}: ${what} (${ref} @ ${short(head)}${now ? `, v${now.version}` : ''})`);
       return 0;
     } catch (e) {
       err(`::warning::${arg} went live, but its deploy record wasn't written (${e.message}) — the next deploy's guard will see a bundle it has no record of`);
@@ -259,7 +272,8 @@ export async function run(argv, env = process.env, { fetchImpl = globalThis.fetc
   if (!fns.length) { err(`::error::deploy-guard: nothing to check (FN «${env.FN}»)`); return 2; }
   const force = env.FORCE === 'true';
   if (!sb) err('::warning::deploy-guard: no SUPABASE_ACCESS_TOKEN / PROJECT_REF — it can\'t tell whether the live bundle was deployed another way');
-  const versions = {};
+  const versions = {}, recorded = {};
+  const keep = () => store.write({ ...versions, [RECORDED]: recorded });
   let stopped = 0;
   for (const fn of fns) {
     let r;
@@ -267,10 +281,11 @@ export async function run(argv, env = process.env, { fetchImpl = globalThis.fetc
       const deployed = sb ? await sb(fn) : null;
       versions[fn] = deployed;
       r = await checkOne(gh, fn, head, deployed);
+      recorded[fn] = r.live?.sha || null;
     } catch (e) {
       err(`::error title=${fn}: the deploy guard couldn't read GitHub or Supabase::${esc(`${e.message}. Run the deploy again in a minute, or with force if it can't wait.`)}`);
       if (force) continue;
-      store.write(versions);
+      keep();
       return 2;
     }
     if (r.v.go) { out(goLine(fn, r.live, r.v)); continue; }
@@ -279,7 +294,7 @@ export async function run(argv, env = process.env, { fetchImpl = globalThis.fetc
     err(`::error title=${fn}: this deploy would undo live work::${esc(text)}`);
     stopped++;
   }
-  store.write(versions);
+  keep();
   return stopped ? 1 : 0;
 }
 

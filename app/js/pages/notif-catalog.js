@@ -101,7 +101,7 @@
       // (order_tracking — the «التتبع» tab's own stages, Bosta and the manual companies), and «متأخر / مشكلة» = a failed attempt or more
       // than 3 days in one stage (IBTracking.stuck). An open stage alerts while the shipment is in it; a stage that ends one (delivered ·
       // returned · lost · damaged — decision 27 · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
-      { id: 'ship', label: 'حالة الشحن', kind: 'state', states: [S('label', 'اتعملت البوليصة', { level: 'info' }), S('waiting', 'مستني المندوب'), S('picked', 'اتستلمت منا', { level: 'info' }),
+      { id: 'ship', label: 'حالة الشحن', kind: 'state', states: [S('label', 'لسه مفيش بيك أب', { level: 'info' }), S('waiting', 'مستني المندوب'), S('picked', 'اتستلمت منا', { level: 'info' }),
         S('transit', 'في الطريق', { level: 'info' }), S('out', 'خرجت للتوصيل'), S('delivered', 'اتسلّمت للعميل', { level: 'info' }), S('failed', 'محاولة فاشلة / مؤجل', { level: 'critical' }),
         S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت', { level: 'critical' }), S('damaged', 'تالفة', { level: 'critical' }), S('cancelled', 'اتلغت'),
         S('stuck', 'متأخر / مشكلة', { level: 'critical' })] }] },

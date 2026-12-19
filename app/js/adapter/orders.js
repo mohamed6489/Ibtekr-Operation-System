@@ -689,7 +689,8 @@
     const i = input || {};
     const rows = (Array.isArray(i.warehouse) ? i.warehouse : []).map((r) => ({ note: String((r && r.note) || '').trim(), parcels: Number(r && r.parcels) || 1 }));
     const to = typeof i.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(i.returnTo) ? i.returnTo : null;
-    const r = await syncCall({ action: 'bosta_pickup', ...(to ? { return_to: to } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
+    const lines = (Array.isArray(i.lines) ? i.lines : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300); // ج4: the products the pickup carries
+    const r = await syncCall({ action: 'bosta_pickup', ...(i.from === 'warehouse' ? { from: 'warehouse' } : {}), ...(to ? { return_to: to } : {}), ...(lines.length ? { lines } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
     if (r.status && !(r.body && r.body.id)) return Object.assign(bostaFail(r), { field: r.body && r.body.field });
     const d = r.status ? r.body : r.data;
     const list = Array.isArray(d.deliveries) ? d.deliveries : [];
@@ -697,6 +698,16 @@
     if (list.some((x) => x.kind === 'order' && x.delivery)) notifySoon();
     log('order.bosta_pickup', 'BP-' + d.id + ' · ' + list.filter((x) => x.delivery).length + '/' + list.length);
     return { ok: !r.status && d.result === 'ok', partial: d.result === 'partial', id: d.id, deliveries: list, tracking: d.tracking || null, error: d.error || null, message: d.message || null };
+  }
+  // ship-money-pickup ج3 (decision 23): the maker's pickup location added on Bosta (woo-sync bosta_location_add — Bosta's own spec; a
+  // field missing comes back by its name and nothing is sent); the answer has the new location and the list read again
+  async function bostaLocationAdd(input) {
+    const i = input || {};
+    const r = await syncCall({ action: 'bosta_location_add', name: String(i.name || '').trim(), first: String(i.first || '').trim(), last: String(i.last || '').trim(),
+      phone: String(i.phone || '').trim(), address: String(i.address || '').replace(/\s+/g, ' ').trim(), state: String(i.state || ''), district: String(i.district || ''),
+      building: String(i.building || '').trim(), floor: String(i.floor || '').trim(), apartment: String(i.apartment || '').trim() });
+    if (r.status) return Object.assign(bostaFail(r), { field: r.body && r.body.field, message: r.body && r.body.message });
+    return { ok: true, id: r.data.id || null, location: r.data.location || null, locations: Array.isArray(r.data.locations) ? r.data.locations : [] };
   }
   // «تعديل العنوان» (0146, the owner 19 Nov): Bosta's governorates and areas (kept for the session) + the order's address written here,
   // on the site (an order of one maker only — 0079) and on its Bosta delivery; the answer says what each place did. Logged as
@@ -925,7 +936,7 @@
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
   window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder),
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
-    bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
+    bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
     makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };
   window.IBOrdersStore = window.IBOrders; // the name block 29's write hooks call

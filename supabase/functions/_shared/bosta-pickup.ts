@@ -3,7 +3,7 @@
 // requests (_shared/bosta-pickup.js). Read only on Bosta: GET pickups/search. A read that fails changes nothing
 // (the rows stay as they are); each change is one order_tracking_events row (source «pull»). Counts only back — no customer data.
 // deno-lint-ignore-file no-explicit-any
-import { makerLocsOf, oursOf, pickupPlan, pickupTotal, pickupsOf } from './bosta-pickup.js';
+import { LINE_MOVABLE, linePlan, linesDue, warehouseDue, makerLocsOf, oursOf, pickupPlan, pickupTotal, pickupsOf } from './bosta-pickup.js';
 
 type Read = () => Promise<{ status: number; body: unknown }>;
 // Safwat 19 Dec («وسّع القراية لكل طلبات البيك أب»): every pickup on the account, page after page (50 a page) until Bosta's
@@ -11,14 +11,20 @@ type Read = () => Promise<{ status: number; body: unknown }>;
 // PICKUP_PAGES is a safety cap only; a read stopped by it is «partial»: then no shipment is moved to «label» (a pickup not
 // read could cover it) — the «waiting» moves still happen.
 export const PICKUP_PAGES = 40;
-export async function pickupRun(db: any, reads: { page: (n: number) => ReturnType<Read> }, opts: { now: string }) {
-  const counts = { rows: 0, label: 0, waiting: 0, pickups: 0, total: null as number | null, pages: 0, partial: false };
+export async function pickupRun(db: any, reads: { page: (n: number) => ReturnType<Read> }, opts: { now: string; shipped?: (ids: number[]) => Promise<void> }) {
+  const counts = { rows: 0, label: 0, waiting: 0, pickups: 0, total: null as number | null, pages: 0, partial: false, lines: 0, warehouse: 0 };
   const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, started_at, finished_at')
-    .eq('company', 'bosta').is('finished_at', null).in('stage', ['label', 'waiting']).limit(500);
+    .eq('company', 'bosta').is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']).limit(500);
   if (error) return { result: 'error', reason: 'read', counts };
   const rows = (data ?? []) as any[];
   counts.rows = rows.length;
-  if (!rows.length) return { result: 'ok', counts };
+  // our own «بيك أب» rows (before 0269: without the lines — ج4 then has nothing to move)
+  let ours = await db.from('bosta_pickups').select('id, location_id, pickup_id, delivery_id, deliveries, item_ids, lines_done_at, source').order('created_at', { ascending: false }).limit(300);
+  if (ours.error && ['42703', 'PGRST204'].includes(ours.error.code)) ours = await db.from('bosta_pickups').select('id, location_id, pickup_id, delivery_id, deliveries').order('created_at', { ascending: false }).limit(300);
+  if (ours.error) return { result: 'error', reason: 'read', counts };
+  const ourRows = (ours.data ?? []) as any[];
+  const waitLines = ourRows.some((r) => !r.lines_done_at && r.pickup_id && ((Array.isArray(r.item_ids) && r.item_ids.length) || r.source === 'warehouse'));
+  if (!rows.length && !waitLines) return { result: 'ok', counts };
   const pickups: any[] = [];
   const seen = new Set<string>();
   let total: number | null = null, done = false, empty = 0;
@@ -40,16 +46,40 @@ export async function pickupRun(db: any, reads: { page: (n: number) => ReturnTyp
   counts.total = total;
   counts.partial = !done;
   counts.pickups = pickups.length;
-  const { data: ourRows, error: e0 } = await db.from('bosta_pickups').select('location_id, pickup_id, delivery_id, deliveries').order('created_at', { ascending: false }).limit(300);
-  if (e0) return { result: 'error', reason: 'read', counts };
-  const plan = (pickupPlan(rows, pickups, makerLocsOf(ourRows ?? []), oursOf(ourRows ?? [])) as { order_id: number; stage: string }[])
+  const plan = (pickupPlan(rows, pickups, makerLocsOf(ourRows), oursOf(ourRows)) as { order_id: number; stage: string }[])
     .filter((p) => !counts.partial || p.stage === 'waiting');
   for (const p of plan) {
-    const { error: e1 } = await db.from('order_tracking').update({ stage: p.stage, stage_at: opts.now, updated_at: opts.now }).eq('order_id', p.order_id).is('finished_at', null).in('stage', ['label', 'waiting']);
+    const { error: e1 } = await db.from('order_tracking').update({ stage: p.stage, stage_at: opts.now, updated_at: opts.now }).eq('order_id', p.order_id).is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']);
     if (e1) throw new Error(`tracking write failed (${e1.code ?? 'error'})`);
     const row = rows.find((r) => r.order_id === p.order_id);
     await db.from('order_tracking_events').insert({ order_id: p.order_id, stage: p.stage, carrier_state: row?.carrier_state ?? null, source: 'pull', at: opts.now });
     if (p.stage === 'label') counts.label++; else counts.waiting++;
+  }
+  // ج4: the products of a pickup the courier took — once a pickup (lines_done_at)
+  for (const due of linesDue(ourRows, pickups) as { id: number; item_ids: number[] }[]) {
+    const { data: mine } = await db.from('order_items').select('order_id').in('id', due.item_ids);
+    const orders = [...new Set(((mine ?? []) as any[]).map((l) => l.order_id))];
+    const { data: lines, error: e2 } = orders.length
+      ? await db.from('order_items').select('id, order_id, vendor_id, status, removed, dropped_at').in('order_id', orders)
+      : { data: [], error: null };
+    if (e2) continue;
+    const plan = linePlan(due.item_ids, lines ?? []) as { id: number; status: string }[];
+    for (const status of ['تم الشحن للعميل', 'تم الشحن للمخزن']) {
+      const ids = plan.filter((l) => l.status === status).map((l) => l.id);
+      if (!ids.length) continue;
+      const { error: e3 } = await db.from('order_items').update({ status }).in('id', ids).in('status', LINE_MOVABLE as unknown as string[]);
+      if (e3) throw new Error(`lines write failed (${e3.code ?? 'error'})`);
+      counts.lines += ids.length;
+    }
+    await db.from('bosta_pickups').update({ lines_done_at: opts.now }).eq('id', due.id);
+  }
+  // د2: a warehouse pickup the courier took — its pieces leave the hub, its products and orders move (one SQL transaction, once)
+  for (const id of warehouseDue(ourRows, pickups) as number[]) {
+    const { data: moved, error: e4 } = await db.rpc('bosta_warehouse_shipped', { p_pickup: id });
+    if (e4) continue;
+    counts.warehouse++;
+    const ids = (Array.isArray(moved) ? moved : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    if (ids.length && opts.shipped) { try { await opts.shipped(ids); } catch { /* the site's status stays; ours is «قيد الشحن» */ } }
   }
   return { result: 'ok', counts };
 }

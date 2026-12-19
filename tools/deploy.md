@@ -4004,3 +4004,21 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 5. **التحويل الافتتاحي (أ2):** صفوت من «الإعدادات › الربط بالمنصات › شركات الشحن › بوسطة» ← «حوّل رصيد بوسطة الحالي لحساب البنك». قبل وبعد: `select round(sum(case when direction = 'deposit' then amount else -amount end), 2) from acc_account_moves where account = 'حساب بوسطة' and voided_at is null;` (بعدها 0) و`select * from bosta_cashouts;` (صف واحد `expected = amount`).
 6. **الرجوع:** النظام يرجع أسبوعي من الكارت؛ التحويل الافتتاحي بيتلغي من «الحسابات» (الحركة) و`delete from bosta_cashouts where week = '<اليوم>';`.
 
+#### 2.7.314 «شحن مع… › مندوب المبتكر» وتحصيله وطلب Dokan التلقائي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة ب؛ `0268`)
+
+1. ادمج الـ PR في `main`.
+2. **الـ migration** `0268_ship_maker.sql` على الحي (بيتعاد من غير ضرر) — **قبل** نشر الدوال (السيرفر بيقرا `vendor_id`).
+3. انشر من `main`: `woo-sync` ثم `notify` (workflow «Deploy functions» — الحارس §2.7.304).
+4. اتأكد (قراية بس): `select count(*) from order_tracking where vendor_id is not null;` = 0، و`select id, name from shipping_companies where id = 'maker';`، وبعد أول سحب حسابات: `detail` آخر سطر `woo_sync_log` بتاع `accounts` فيه `collect`.
+5. **أول تحصيل حقيقي:** صفوت بيجرّب «شحن مع… › مندوب المبتكر يحصّل» على أوردر حقيقي، ولما الأوردر يبقى «مكتمل» نقرا `woo_sync_log` `collect_withdraw` و`acc_vendor_settlements`.
+6. **الرجوع:** الدوال القديمة ترجع من `0253` / `0259` / `0238` / `0239` / `0244`؛ الأعمدة الجديدة تفضل (فاضية).
+
+
+#### 2.7.315 «شحن مع… › بوسطة» = البيك أب، وعنوان المبتكر، و«من المخزن» (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلتين ج ود؛ `0269`)
+
+1. ادمج الـ PR في `main` (بعد §2.7.314).
+2. **الـ migration** `0269_ship_pickup.sql` على الحي (بيتعاد من غير ضرر) — **قبل** نشر `woo-sync` (`bosta_pickups.source` / `item_ids`).
+3. انشر من `main`: `woo-sync` (الحارس §2.7.304).
+4. اتأكد (قراية بس): `select column_name from information_schema.columns where table_name = 'bosta_pickups' and column_name in ('item_ids','lines_done_at','source');` = 3، وبعد السحب الجاي `detail.pickup` في آخر سطر `bosta_track` فيه `lines` و`warehouse`.
+5. **أول بيك أب حقيقي:** صفوت بيطلبه بإيده (مفيش بيك أب حقيقي من الجلسة — القرار 29)، وبعد ما المندوب يستلم نقرا `bosta_pickups.lines_done_at` وحالات المنتجات.
+6. **الرجوع:** `woo-sync` من النسخة اللي قبلها؛ الأعمدة تفضل (فاضية) و`bosta_warehouse_shipped` مالهاش نداء.

@@ -1094,6 +1094,39 @@
     m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
     m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.vlate = kind;
   }
+  // Safwat 19 Dec (docs/superpowers/plans/2026-12-19-confirmed-word.md decision 6): the products in a maker's open orders — kind 'open' (every
+  // live product) or 'new' (the ones still «مؤكد» = «مؤكد جديد») — one row a product with its photo, like his late orders' popup
+  function makerLines(v, kind, orders) {
+    const ns = new Set([v.name].concat(v.aliases || [])); const out = [];
+    for (const r of orders) { const o = OA() && OA().get ? OA().get(r.id) : null; if (!o) continue;
+      for (const s of o.subs || []) { if (!ns.has(s.vendor) || s.ss === 'ملغي' || (kind === 'new' && s.ss !== 'مؤكد')) continue;
+        out.push({ id: o.id, sid: s.sid, n: s.n, name: o.name, prod: s.prod, qty: s.qty, sku: s.sku, ss: s.ss, tot: Number(s.tot) || 0, age: o.age, delivery: s.open ? s.delivery : '' }); } }
+    return out.sort((a, b) => b.age - a.age);
+  }
+  function openMakerLines(v, kind, orders) {
+    const rows = makerLines(v, kind, orders); let m = null; const LBs = (x) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', x) : x) || '—';
+    const title = (kind === 'new' ? 'منتجات «' + LBs('مؤكد') + '» — ' : 'الأوردرات المفتوحة — ') + v.name;
+    const nOrders = new Set(rows.map((r) => r.id)).size; const tot = rows.reduce((x, r) => x + r.tot, 0);
+    const subText = rows.length + ' منتج في ' + nOrders + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م' + (rows.length ? ' · أقدمها ' + Math.max(...rows.map((r) => r.age)) + ' يوم' : '');
+    const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'];
+    const table = h('table', { class: 'vlo-table' }, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, rows.map((r) => h('tr', null,
+        h('td', { 'data-l': 'رقم الأوردر' }, h('button', { type: 'button', class: 'vlo-link', onClick: () => { m.close(); OA().details(r.id, 'subs'); } }, 'IB-' + r.id, Icon('external', 'sm'))),
+        h('td', { 'data-l': 'العميل' }, r.name),
+        h('td', { 'data-l': 'المنتج · SKU' }, h('div', { class: 'vlo-prod' }, h('span', { class: 'th' }, OA().thumb(r.sku) ? h('img', { src: OA().thumb(r.sku), alt: '' }) : Icon('box', 'sm')), h('span', { class: 'tx' }, h('span', null, r.prod + ' × ' + r.qty), h('small', null, r.sku || '—')))),
+        h('td', { 'data-l': 'حالة المنتج' }, LBs(r.ss)),
+        h('td', { 'data-l': 'حالة التأخير' }, r.delivery ? U.DelayBadge(r.delivery) : '—'),
+        h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم'),
+        h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))))));
+    const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText),
+      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
+    const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email,
+      headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'],
+      rows: rows.map((r) => ['IB-' + r.id, r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, LBs(r.ss), ({ late: 'متأخر', risk: 'قابل للتأخير', ok: 'غير متأخر' }[r.delivery] || '—'), r.age + ' يوم', { text: D.formatMoney(r.tot), n: r.tot }]),
+      total: ['الإجمالي', '', '', '', '', '', '', '', { text: D.formatMoney(tot), n: tot }] });
+    m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+    m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.mlines = kind;
+  }
 
   // ---------- AI assistant (header button + panel). Phase 12 T1 (decision 8): a Claude conversation on the server (ai-content `assistant` via IBAI —
   // the data read with the member's own JWT, the client tools come back as actions executed here with the page functions below); the fixed-command
@@ -4495,7 +4528,26 @@
     // «التفاصيل» on the 4 KPIs (owner, 22 Oct) — rows from VD.summaryDetails, a row opens the vendor file.
     const vdet = (kind) => { const d = VD.summaryDetails(all, stats); const money = (x) => D.formatMoney(x); const vstat = (v) => stats[v.id] || {};
       const open = (list) => (i) => openVendor(list[i].id, opts && opts.inPlace ? { inPlace: true } : undefined);
-      if (kind === 'active') { const l = d.active.slice().sort((a, b) => (vstat(b).open || 0) - (vstat(a).open || 0)); return { title: 'المبتكرين النشطين — ' + l.length, sub: 'من ' + sum.total + ' مبتكر مسجّل · مرتبين بعدد الأوردرات المفتوحة · اضغط على أي صف يفتح ملفه', summary: [{ label: 'نشط', value: String(sum.active) }, { label: 'غير نشط', value: String(sum.total - sum.active) }, { label: 'أوردرات مفتوحة', value: String(l.reduce((x, v) => x + (vstat(v).open || 0), 0)) }], headers: ['المبتكر', 'الفئة', 'النسبة', 'أوردرات مفتوحة', 'قابلة للتأخير', 'مستحقاته', 'آخر أوردر'], rows: l.map((v) => [v.name, v.category || '—', v.rate == null ? '—' : v.rate + '%', String(vstat(v).open || 0), String(vstat(v).late || 0), money(vstat(v).balance || 0), ageLabel(vstat(v).lastAge)]), onRow: open(l), source: 'جدول المبتكرين + الأوردرات لايف' }; }
+      if (kind === 'active') {
+        // Safwat 19 Dec (decision 6): each cell opens its own thing — the name his file, each number its products (with their photos); «الفئة»,
+        // «مستحقاته» and «آخر أوردر» out; «إجمالي الأوردرات» and «نسبة ابتكر» from his open orders (the share for sensitive.commission = F only)
+        const l = d.active.slice().sort((a, b) => (vstat(b).open || 0) - (vstat(a).open || 0)); const rate$ = rperm('sensitive.commission') === 'F';
+        const openOf = (v) => VD.ordersByKind(vstat(v).orders || [], 'inProgress');
+        const closeHere = (e) => { const md = e.target.closest('[data-details]'); const x = md && [...md.querySelectorAll('button')].find((b) => b.textContent.trim() === 'إغلاق'); if (x) x.click(); };
+        const cellBtn = (n, attrs, go) => { const b = h('button', Object.assign({ type: 'button', class: 'vlo-link' }, attrs), String(n)); b.addEventListener('click', (e) => { e.stopPropagation(); go(e); }); return b; };
+        const newN = (v) => makerLines(v, 'new', openOf(v)).length;
+        const sales = (v) => openOf(v).reduce((x, r) => x + (Number(r.sales) || 0), 0); const ibt = (v) => openOf(v).reduce((x, r) => x + (Number(r.sales) || 0) - (Number(r.share) || 0), 0);
+        const totals = { open: 0, nw: 0, late: 0, sales: 0, ibt: 0 }; l.forEach((v) => { totals.open += vstat(v).open || 0; totals.nw += newN(v); totals.late += vstat(v).late || 0; totals.sales += sales(v); totals.ibt += ibt(v); });
+        return { title: 'المبتكرين النشطين — ' + l.length, sub: 'من ' + sum.total + ' مبتكر مسجّل · مرتبين بعدد الأوردرات المفتوحة · اضغط على الاسم يفتح ملفه، وعلى أي رقم يفتح منتجاته', summary: [{ label: 'نشط', value: String(sum.active) }, { label: 'غير نشط', value: String(sum.total - sum.active) }, { label: 'أوردرات مفتوحة', value: String(totals.open) }],
+          headers: ['المبتكر', 'النسبة', 'أوردرات مفتوحة', 'منتجات «مؤكد جديد»', 'قابل للتأخير', 'إجمالي الأوردرات'].concat(rate$ ? ['نسبة ابتكر'] : []),
+          rows: l.map((v) => [cellBtn(v.name, { 'data-am-name': v.id }, (e) => { closeHere(e); openVendor(v.id, opts && opts.inPlace ? { inPlace: true } : undefined); }),
+            v.rate == null ? '—' : v.rate + '%',
+            cellBtn(vstat(v).open || 0, { 'data-am-open': v.id }, () => openMakerLines(v, 'open', openOf(v))),
+            cellBtn(newN(v), { 'data-am-new': v.id }, () => openMakerLines(v, 'new', openOf(v))),
+            cellBtn(vstat(v).late || 0, { 'data-am-late': v.id }, () => openVendorLate(v.name, 'all')),
+            money(sales(v))].concat(rate$ ? [money(ibt(v))] : [])),
+          total: ['الإجمالي', '', String(totals.open), String(totals.nw), String(totals.late), money(totals.sales)].concat(rate$ ? [money(totals.ibt)] : []),
+          source: 'جدول المبتكرين + الأوردرات لايف' }; }
       if (kind === 'delay') { const l = d.delay; return { title: 'مبتكرين عندهم أوردرات قابلة للتأخير / متأخرة — ' + l.length, sub: 'قاعدة 9 / 11 يوم على الأوردرات المفتوحة · نفس مصدر إشعار «مبتكرين متأخرين»', summary: [{ label: 'مبتكرين', value: String(l.length) }, { label: 'قابل للتأخير', value: String(l.reduce((x, r) => x + r.risk, 0)) + ' أوردر' }, { label: 'متأخر', value: String(l.reduce((x, r) => x + r.late, 0)) + ' أوردر' }], headers: ['المبتكر', 'قابل للتأخير', 'متأخر', 'أوردرات مفتوحة', 'أقدم أوردر مفتوح', 'الموبايل'], rows: l.map((r) => { const v = all.find((x) => x.id === r.id); return [r.name, String(r.risk), String(r.late), String(r.open), r.oldest + ' يوم', v && v.phone || '—']; }), total: ['الإجمالي', String(l.reduce((x, r) => x + r.risk, 0)), String(l.reduce((x, r) => x + r.late, 0)), String(l.reduce((x, r) => x + r.open, 0)), '—', '—'], onRow: (i) => openVendorLate(l[i].name, 'all'), note: 'قابل للتأخير = عمر الأوردر 9–11 يوم · متأخر = أكتر من 11 يوم (مدة التسليم 12–15 يوم).', source: 'الأوردرات لايف' }; }
       if (kind === 'due') { const l = d.due; return { title: 'مستحقات المبتكرين — ' + money(sum.due) + ' ج.م', sub: l.length + ' مبتكر ليهم رصيد لصالحهم', summary: [{ label: 'الإجمالي', value: money(sum.due) + ' ج.م' }, { label: 'مبتكرين', value: String(l.length) }, { label: 'أكبر رصيد', value: l.length ? l[0].name + ' — ' + money(l[0].balance) : '—' }], headers: ['المبتكر', 'الرصيد (له)', 'من الإجمالي'], rows: l.map((r) => [r.name, money(r.balance), (sum.due ? Math.round(r.balance / sum.due * 100) : 0) + '%']), total: ['الإجمالي', money(l.reduce((x, r) => x + r.balance, 0)), '100%'], onRow: open(l), source: 'الأوردرات المكتملة من تاريخ انضمام كل مبتكر (يوم متجره على الموقع، وإلا أول أوردر ليه) بنسبة الموقع على كل سطر' }; }
       const l = d.negative; return { title: 'مبتكرين عندهم رصيد سالب (عرابين / مواصلات) — ' + l.length, sub: 'عرابين اتدفعت لهم قبل ما الأوردرات تكتمل — بتتخصم من مستحقاتهم', summary: [{ label: 'إجمالي العرابين', value: money(sum.negativeTotal) + ' ج.م' }, { label: 'مبتكرين', value: String(l.length) }], headers: ['المبتكر', 'العربون', 'المواصلات', 'الرصيد (عليه)', 'أوردرات مفتوحة'], rows: l.map((r) => [r.name, money(r.deposits), money((vendorsNow().find((x) => x.name === r.name) || {}).transport || 0), money(r.balance), String((stats[r.id] || {}).open || 0)]), total: ['الإجمالي', money(l.reduce((x, r) => x + r.deposits, 0)), money(l.reduce((x, r) => x + ((vendorsNow().find((y) => y.name === r.name) || {}).transport || 0), 0)), money(l.reduce((x, r) => x + r.balance, 0)), String(l.reduce((x, r) => x + ((stats[r.id] || {}).open || 0), 0))], onRow: open(l), source: 'العرابين والمواصلات بيتسجلوا من مرحلة الحسابات' };

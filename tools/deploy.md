@@ -3975,7 +3975,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. اتأكد بعد أول سحب (قراية بس): `select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;` و`detail->'pickup'` في آخر سطر `bosta_track`.
 4. الصفحة بتتنشر مع الدمج (الكروت · «مرتجع» · «محتاج مراجعة»)، والأسماء الجديدة في `ar-answer` / `ar-team` / `notif-catalog` بتوصل مع نشر `cs-auto` و`notify` و`ai-content` الجاي (أسامي بس).
 
-#### 2.7.310 «واتساب 1» (رقم العملاء) بيسأل «Meta ولا QR» زي أي رقم (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-wa1-qr.md`؛ مافيش migration)
+#### 2.7.310 «التتبع» بيقرا كل طلبات البيك أب على بوسطة (صفوت 19 ديسمبر — «وسّع القراية لكل طلبات البيك أب»، القرار 36 في `docs/superpowers/plans/2026-12-07-shipping-tracking.md`؛ مفيش migration)
+
+1. ادمج الـ PR في `main`.
+2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+3. اتأكد بعد أول سحب (قراية بس): `detail->'pickup'` في آخر سطر `woo_sync_log` `bosta_track` — `pickups` = `total` و`partial` = false، و`select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;`.
+
+#### 2.7.311 «واتساب 1» (رقم العملاء) بيسأل «Meta ولا QR» زي أي رقم (صفوت 19 ديسمبر — `docs/superpowers/plans/2026-12-19-wa1-qr.md`؛ مافيش migration)
 
 1. **الدمج بس** — الواجهة (الكتلتين 17 و20). مفيش migration ولا «Deploy functions» ولا تحديث للجسر: السيرفر والجسر بيشغّلوا أي رقم نوعه «qr».
 2. **نقل واتساب 1 للـ QR بإيد صفوت** (الجلسة مابتفكش ولا بتربط رقم) — في وقت هادي:

@@ -36,6 +36,12 @@ export function pickupsOf(body) {
     state: fold(p.state).slice(0, 40), day: pickupDay(p.scheduledDate), open: pickupOpen(p.state),
   }));
 }
+// GET pickups/search → how many pickups Bosta has in all (data.total), or null when it does not say
+export function pickupTotal(body) {
+  const d = isObj(body) ? body.data : null;
+  const t = isObj(d) ? Number(d.total) : NaN;
+  return Number.isFinite(t) && t >= 0 ? Math.floor(t) : null;
+}
 // the makers' locations: every location our own «بيك أب» rows went from (bosta_pickups.location_id)
 export const makerLocsOf = (rows) => new Set((Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && typeof r.location_id === 'string' && ID.test(r.location_id)).map((r) => r.location_id));
 // our own «بيك أب» rows → { [delivery id]: pickup id } (only the ones Bosta took — pickup_id set)

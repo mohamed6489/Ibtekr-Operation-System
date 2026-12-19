@@ -170,10 +170,11 @@ test('decision 16: the departments are out — «مديري الأدوار» set
   expect(mock.profiles.filter((p) => p.role_id === 'ops').map((p) => p.manager_id)).toEqual([ACC, ACC]);
   // the member's file: his own manager by hand, then back to his role's
   await go(page, 'member-M02');
-  const job = page.locator('.card.admin', { hasText: 'الوظيفة والمرتب' });
+  await page.locator('#pg-profile').getByRole('tab', { name: 'بيانات العضو' }).click(); // decision 9 (19 Dec)
+  const job = page.locator('[data-job-card]');
   await expect(page.locator('#pg-profile')).toContainText('منى حسن (مدير الدور)');
   await job.getByRole('button', { name: 'تعديل' }).click();
-  const f = page.locator('.modal', { hasText: 'تعديل الوظيفة والمرتب — سارة أحمد' });
+  const f = page.locator('.modal', { hasText: 'تعديل الوظيفة — سارة أحمد' });
   await f.locator('#mgr').click();
   await expect(page.getByRole('option', { name: 'مدير الدور (تلقائي) — منى حسن' })).toBeVisible();
   await page.getByRole('option', { name: 'صفوت كمال', exact: true }).click();

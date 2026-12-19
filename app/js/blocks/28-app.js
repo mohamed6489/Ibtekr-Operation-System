@@ -1099,13 +1099,13 @@
   function makerLines(v, kind, orders) {
     const ns = new Set([v.name].concat(v.aliases || [])); const out = [];
     for (const r of orders) { const o = OA() && OA().get ? OA().get(r.id) : null; if (!o) continue;
-      for (const s of o.subs || []) { if (!ns.has(s.vendor) || s.ss === 'ملغي' || (kind === 'new' && s.ss !== 'مؤكد')) continue;
+      for (const s of o.subs || []) { if (!ns.has(s.vendor) || (s.ss === 'ملغي' && kind !== 'any') || (kind === 'new' && s.ss !== 'مؤكد')) continue;
         out.push({ id: o.id, sid: s.sid, n: s.n, name: o.name, prod: s.prod, qty: s.qty, sku: s.sku, ss: s.ss, tot: Number(s.tot) || 0, age: o.age, delivery: s.open ? s.delivery : '' }); } }
     return out.sort((a, b) => b.age - a.age);
   }
-  function openMakerLines(v, kind, orders) {
-    const rows = makerLines(v, kind, orders); let m = null; const LBs = (x) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', x) : x) || '—';
-    const title = (kind === 'new' ? 'منتجات «' + LBs('مؤكد') + '» — ' : 'الأوردرات المفتوحة — ') + v.name;
+  function openMakerLines(v, kind, orders, opt) {
+    const rows = (opt && opt.rows) || makerLines(v, kind, orders); let m = null; const LBs = (x) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', x) : x) || '—';
+    const title = (opt && opt.title) || ((kind === 'new' ? 'منتجات «' + LBs('مؤكد') + '» — ' : 'الأوردرات المفتوحة — ') + v.name);
     const nOrders = new Set(rows.map((r) => r.id)).size; const tot = rows.reduce((x, r) => x + r.tot, 0);
     const subText = rows.length + ' منتج في ' + nOrders + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م' + (rows.length ? ' · أقدمها ' + Math.max(...rows.map((r) => r.age)) + ' يوم' : '');
     const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'];
@@ -1119,14 +1119,20 @@
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم'),
         h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))))));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText),
-      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
+      rows.length ? h('div', { style: 'overflow-x:auto' }, table) : U.EmptyState('مفيش منتجات هنا', opt && opt.empty ? opt.empty : kind === 'new' ? 'مفيش منتجات «' + LBs('مؤكد') + '» في أوردراته المفتوحة.' : 'مفيش أوردرات مفتوحة للمبتكر ده.'));
     const shareSpec = () => ({ title, name: title, sub: subText, phone: v.phone, email: v.email,
       headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'حالة التأخير', 'عمر الأوردر', 'القيمة'],
       rows: rows.map((r) => ['IB-' + r.id, r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, LBs(r.ss), ({ late: 'متأخر', risk: 'قابل للتأخير', ok: 'غير متأخر' }[r.delivery] || '—'), r.age + ' يوم', { text: D.formatMoney(r.tot), n: r.tot }]),
       total: ['الإجمالي', '', '', '', '', '', '', '', { text: D.formatMoney(tot), n: tot }] });
-    m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+    // Safwat 19 Dec (decision 7): from the maker's chat — «ابعت في الشات» puts the list in the open chat's reply box (the member sends it)
+    const chatText = () => [kind === 'new' ? 'المنتجات اللي لسه «' + LBs('مؤكد') + '» عندك:' : 'المنتجات المفتوحة عندك:'].concat(rows.map((r) => '• أوردر ' + r.sid + ' — ' + r.prod + ' × ' + r.qty)).join('\n');
+    const send = opt && opt.onSend ? Button({ type: 'primary', icon: 'send', label: 'ابعت في الشات', disabled: !rows.length, attrs: { 'data-mlines-send': '' }, onClick: () => { m.close(); opt.onSend(chatText()); } }) : null;
+    m = U.Modal({ title, body, share: false, footer: [send, Button({ type: send ? 'default' : 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })].filter(Boolean) });
     m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.mlines = kind;
   }
+  // the maker's lines for other pages (block 20's maker panel): his open orders from the same stats, by kind
+  window.IBMakerLines = { of(id, kind) { const v = vstore.get(id); if (!v) return []; return makerLines(v, kind, VD.ordersByKind((vendorStats()[v.id] || {}).orders || [], 'inProgress')); },
+    open(id, kind, opt) { const v = vstore.get(id); if (!v) return false; openMakerLines(v, kind, VD.ordersByKind((vendorStats()[v.id] || {}).orders || [], 'inProgress'), opt); return true; } };
 
   // ---------- AI assistant (header button + panel). Phase 12 T1 (decision 8): a Claude conversation on the server (ai-content `assistant` via IBAI —
   // the data read with the member's own JWT, the client tools come back as actions executed here with the page functions below); the fixed-command
@@ -3098,7 +3104,7 @@
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
   const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
-    ['bal', 'الصافي'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
+    ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
     const c = AC().withdrawals().filter((w) => w.vendorId === id && w.status !== 'rejected' && w.status !== 'cancelled' && w.at).map((w) => ({ date: String(w.at).slice(0, 10), id: w.id, status: w.status, amount: w.amount })).sort((p, q) => (p.date < q.date ? 1 : p.date > q.date ? -1 : Number(q.id) - Number(p.id)));
@@ -3195,12 +3201,77 @@
         const rowMenu = (v) => { const r = wdOf(v.name); const KK = window.IBKit; const b = { vendorId: makerId(v.name), hasStore: !!((vstore.findByName(v.name) || {}).wooVendorId), request: r };
           const openFile = () => { const vv = vstore.findByName(v.name); if (vv) openVendor(vv.id, { inPlace: true }); else { setNote({ kind: 'warning', text: 'المبتكر ده مش مسجّل في صفحة المبتكرين.' }); render(); } };
           return KK.RowMenu([{ label: 'تقرير المبتكر', icon: 'chart', run: () => openAccountBrief(v.name) },
+            { label: 'إصدار فاتورة للمبتكر', icon: 'file', run: () => invoice(v) },
             r ? { label: 'طلب السحب (' + VD.wdLabel(r.status) + ')', icon: 'download', run: () => openAccountBrief(v.name) } : null,
             r && r.status === 'pending' && AC() && AC().can().approve && AC().rejectWithdraw ? { label: 'رفض طلب السحب', icon: 'close', run: () => openAccountBrief(v.name, { reject: true }) } : null,
             canSettle(b) ? { label: 'تسوية دلوقتي (تقفيل الحساب)', icon: 'wallet', run: () => openSettle(v.name) } : null,
             makerId(v.name) ? { label: 'كشف حساب Dokan', icon: 'file', run: () => openStatement(v.name, makerId(v.name)) } : null,
             { label: 'افتح ملف المبتكر', icon: 'users', run: openFile }].filter(Boolean), 'إجراءات ' + v.name);
         };
+        // Safwat 19 Dec (confirmed-word decision 8, «أ»): what the maker is settled on — the orders that became «مكتمل» / «ملغي» / «مرتجع»
+        // since his last approved withdrawal (his Dokan balance since then), by the day they changed (accounts_sales_orders — the
+        // same server rule as the sales page); each count opens those orders with photos; ⋮ «إصدار فاتورة للمبتكر» sums them up
+        const accHist = {}; // one history read per maker while the tab is drawn
+        const setGroups = [['completed', 'cdone', 'مكتملة'], ['cancelled', 'ccan', 'ملغية'], ['refunded', 'cret', 'مرتجعة']];
+        const sinceOf = (v) => { const id = makerId(v.name); const ws = id && AC() ? AC().withdrawals().filter((w) => w.vendorId === id && (w.status === 'approved' || w.status === 'paid') && w.at).map((w) => String(w.at).slice(0, 10)).sort() : [];
+          if (ws.length) return { day: ws[ws.length - 1], from: 'wd' }; return { day: '2020-01-01', from: 'start' }; }; // no approved withdrawal yet = every order since the start (decision 7)
+        const sinceTxt = (v) => { const x = sinceOf(v); return x.from === 'wd' ? 'من ' + D.formatDateNumeric(x.day) + ' (آخر طلب سحب اتوافق عليه)' : 'من البداية (مفيش طلب سحب اتوافق عليه)'; };
+        const setFrom = (() => { const days = list.map((v) => sinceOf(v).day).sort(); const lo = days[0] || TODAY; const min = D.addDays ? D.addDays(TODAY, -3600) : lo; return lo < min ? min : lo; })();
+        const setRows = (group) => (AC() && AC().salesOrders ? AC().salesOrders(setFrom, TODAY, group) : null);
+        const grpOf = (v, group) => { const rs = setRows(group); if (!rs) return null; const s0 = sinceOf(v).day; const ns = new Set([v.name].concat(((vstore.findByName(v.name) || {}).aliases) || []));
+          const st = (vendorStats()[makerId(v.name)] || {}); const mine = new Map((st.orders || []).map((r) => [String(r.id), r]));
+          return rs.filter((r) => !r.deleted && r.changed >= s0 && r.makers.some((x) => ns.has(x))).map((r) => { const o = mine.get(String(r.id)) || {}; return { id: r.id, number: r.number, changed: r.changed, customer: r.customer, sales: Number(o.sales) || 0, share: Number(o.share) || 0 }; }); };
+        // the lines and values come from his whole history (IBOrders.makerHistory — any date, like «التقرير الكامل»): an order completed since
+        // his last withdrawal can be older than the orders the page holds; his share = the line − Ibtekr's rate − the fixed fee on it
+        const histOf = (id) => { const H = window.IBOrders && window.IBOrders.makerHistory; if (!H || !id) return Promise.resolve([]); accHist[id] = accHist[id] || H(id).then((r) => (r && r.ok ? r.rows : []), () => []); return accHist[id]; };
+        const histLines = async (v, ids) => { const want = new Set(ids.map(String)); const rows = await histOf(makerId(v.name)); return rows.filter((r) => want.has(String(r.oid))).map((r) => ({ id: r.oid, sid: r.sid, n: 0, name: '', prod: r.prod, qty: 1, sku: r.sku, ss: r.status, tot: r.tot, age: 0, delivery: '',
+          mine: r.rate == null ? null : D.round2(r.tot - (r.tot * r.rate) / 100 - (Number(r.fee) || 0)) })); };
+        // one table for the settlement's orders (the counts' popups and the invoice's second tab): the order, the customer, the product with
+        // its photo, the day it became this status, the value and his share
+        const dayHead = { completed: 'اتكمّل يوم', cancelled: 'اتلغى يوم', refunded: 'رجع يوم' };
+        const settleTable = (lines, meta, group, close) => { const share$ = lines.some((r) => r.mine != null);
+          const heads = ['رقم الأوردر', 'العميل', 'المنتج · SKU', dayHead[group], 'القيمة'].concat(share$ ? ['حق المبتكر'] : []);
+          return h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table', 'data-settle': group }, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))),
+            h('tbody', null, lines.map((r) => { const x = meta.get(String(r.id)) || {}; return h('tr', null, ...[
+              h('td', { 'data-l': 'رقم الأوردر' }, h('button', { type: 'button', class: 'vlo-link', onClick: () => { close(); OA().details(r.id, 'subs'); } }, 'IB-' + r.id, Icon('external', 'sm'))),
+              h('td', { 'data-l': 'العميل' }, x.customer || '—'),
+              h('td', { 'data-l': 'المنتج · SKU' }, h('div', { class: 'vlo-prod' }, h('span', { class: 'th' }, OA().thumb(r.sku) ? h('img', { src: OA().thumb(r.sku), alt: '' }) : Icon('box', 'sm')), h('span', { class: 'tx' }, h('span', null, r.prod), h('small', null, r.sku || '—')))),
+              h('td', { 'data-l': dayHead[group] }, x.changed ? D.formatDateNumeric(x.changed) : '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(r.tot))].concat(share$ ? [h('td', { 'data-l': 'حق المبتكر' }, r.mine == null ? '—' : D.formatMoney(r.mine))] : [])); })),
+            h('tfoot', null, h('tr', { class: 'total' }, ...[h('td', null, 'الإجمالي'), h('td'), h('td', null, lines.length + ' منتج'), h('td'), h('td', null, D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)))].concat(share$ ? [h('td', null, D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)))] : [])))));
+        };
+        const settleShare = (title, sub, lines, meta, group, vv, summary) => ({ title, name: title, sub, phone: vv && vv.phone, email: vv && vv.email, summary,
+          headers: ['رقم الأوردر', 'العميل', 'المنتج', 'SKU', dayHead[group], 'القيمة', 'حق المبتكر'],
+          rows: lines.map((r) => { const x = meta.get(String(r.id)) || {}; return ['IB-' + r.id, x.customer || '—', { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', x.changed ? D.formatDateNumeric(x.changed) : '—', { text: D.formatMoney(r.tot), n: r.tot }, r.mine == null ? '—' : { text: D.formatMoney(r.mine), n: r.mine }]; }),
+          total: ['الإجمالي', '', '', '', '', { text: D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)), n: lines.reduce((t, r) => t + r.tot, 0) }, { text: D.formatMoney(lines.reduce((t, r) => t + (r.mine || 0), 0)), n: lines.reduce((t, r) => t + (r.mine || 0), 0) }] });
+        const openSettleOrders = async (v, group, l) => { const vv = vstore.findByName(v.name); const lines = await histLines(v, l.map((x) => x.id)); const meta = new Map(l.map((x) => [String(x.id), x]));
+          const title = setTitle[group] + ' — ' + v.name; const sub = l.length + ' أوردر · ' + lines.length + ' منتج · بقيمة ' + D.formatMoney(lines.reduce((t, r) => t + r.tot, 0)) + ' ج.م · ' + sinceTxt(v); let m = null;
+          const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub),
+            lines.length ? settleTable(lines, meta, group, () => m.close()) : U.EmptyState('مفيش منتجات ظاهرة', 'منتجات الأوردرات دي مش ظاهرة دلوقتي — اعمل رفريش وجرّب تاني.'));
+          m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !lines.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(settleShare(title, sub, lines, meta, group, vv)) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+          m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.mlines = group; };
+        const setTitle = { completed: 'الأوردرات المكتملة', cancelled: 'الأوردرات الملغية', refunded: 'الأوردرات المرتجعة' };
+        const setCell = (group) => (v) => { const l = grpOf(v, group); if (!l) return h('span', { class: 'help' }, '…'); if (!l.length) return h('span', { class: 'help' }, '0');
+          const vv = vstore.findByName(v.name); return h('button', { type: 'button', class: 'vlo-link', 'data-vset': group, 'data-vset-maker': v.name, title: sinceTxt(v),
+            onClick: (e) => { e.stopPropagation(); openSettleOrders(v, group, l); } }, num(String(l.length))); };
+        const invoice = async (v) => {
+          const vv = vstore.findByName(v.name); const g = Object.fromEntries(setGroups.map(([k]) => [k, grpOf(v, k) || []]));
+          const all = await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id)); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
+          const tot = (l) => D.round2(l.reduce((x, r) => x + (r.tot || 0), 0)); const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0));
+          const since = sinceOf(v); const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY); void since;
+          const neg = (x) => (Number(x) ? -Math.abs(Number(x)) : 0);
+          const rowsK = [['الأوردرات المكتملة', g.completed.length + ' أوردر', tot(byG('completed'))], ['حق المبتكر من المكتمل', '', mineOf(byG('completed'))], ['الأوردرات الملغية', g.cancelled.length + ' أوردر', tot(byG('cancelled'))], ['الأوردرات المرتجعة', g.refunded.length + ' أوردر', tot(byG('refunded'))],
+            ['العرابين', '', neg(v.deposits)], ['المواصلات', '', neg(v.transport)], ['إيداع خارجي', '', Number(v.corrections) || 0], ['الصافي دلوقتي', '', Number(v.balance) || 0]];
+          const sumTable = h('table', { class: 'vlo-table inv-sum', 'data-inv-sum': '' }, h('thead', null, h('tr', null, ['البند', 'العدد', 'القيمة (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))),
+            h('tbody', null, rowsK.map(([a, b, c], i) => h('tr', { class: i === rowsK.length - 1 ? 'inv-net' : '' }, h('td', { 'data-l': 'البند' }, a), h('td', { 'data-l': 'العدد' }, b || '—'), h('td', { 'data-l': 'القيمة' }, D.formatMoney(c))))));
+          const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
+          const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close()) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
+          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
+          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id)); draw(); } });
+          draw(); const title = 'فاتورة المبتكر — ' + v.name;
+          const spec = () => settleShare(title, sub, lines, done, 'completed', vv, rowsK.map(([a, b, c]) => ({ label: a + (b ? ' (' + b + ')' : ''), value: D.formatMoney(c) + ' ج.م' })));
+          m = U.Modal({ title, body: h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, sub), tabs, pane), share: false,
+            footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
+          m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.invoice = v.name; };
         // زرار «تقرير» اتشال من الخانة (owner 27 Oct) — الاسم نفسه بيفتح التقرير، وكمان من ⋯ › «تقرير المبتكر»
         const CELL = { name: (v) => h('span', { class: 'vname-cell' }, h('span', { class: 'vname-link', role: 'button', tabindex: '0', dir: 'auto', 'aria-label': 'تقرير ' + v.name, 'data-vreport': v.name,
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },
@@ -3209,12 +3280,14 @@
           oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0),
           // the meeting 23 Nov #39: the lost pieces' value — shown only (out of the net); it opens his «مفقود» tab
           lost: (v) => { const n = accLost(makerId(v.name), PR); return n ? h('button', { type: 'button', class: 'link-btn', 'data-vlost': v.name, title: 'للعرض بس — مش داخل في الصافي', onClick: (e) => { e.stopPropagation(); openVendor(makerId(v.name), { inPlace: state.page !== 'vendors', tab: 'lost' }); } }, money(n)) : '—'; },
+          cdone: setCell('completed'), ccan: setCell('cancelled'), cret: setCell('refunded'),
           wd: wdTag, wdamt: wdAmt, last: lastCell, bal: (v) => h('b', { 'data-vbal': v.name }, bal(v.balance)), act: rowMenu };
         // filtered (decision 13): the total row is the shown makers' own sum
         const sT = wdFiltered ? D.vendorSummary(sorted) : s;
         const TOT = { name: 'الإجمالي', pct: '—', dokan: money(D.round2(sorted.reduce((t, v) => t + (v.dokanBalance || 0), 0))), dep: money(sT.deposits), tr: money(sT.transport), oth: money(sT.other), cor: money(sT.corrections), carry: money(sT.carry),
           lost: LOST() ? money(sorted.reduce((t, v) => t + accLost(makerId(v.name), PR), 0)) : '—',
-          wd: h('span', null, num(String(sorted.filter((v) => { const r = lastOf(v); return r && r.status === 'pending'; }).length)), ' طلب جديد'), wdamt: '', last: '', bal: bal(sT.net), act: '' };
+          wd: h('span', null, num(String(sorted.filter((v) => { const r = lastOf(v); return r && r.status === 'pending'; }).length)), ' طلب جديد'), wdamt: '', last: '', bal: bal(sT.net), act: '' ,
+          ...Object.fromEntries(setGroups.map(([g, k]) => [k, (() => { const t = sorted.reduce((x, v) => { const l = grpOf(v, g); return l ? x + l.length : x; }, 0); return num(String(t)); })()])) };
         const some = (k) => list.some((v) => v[k]);
         if (LOST() && LOST().state() === 'idle') LOST().ensure().then(() => { if (state.vtab === 'accounts' || state.tab === 'vendors') rerender(); });
         const cols = VCOLS.filter(([k]) => (k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));
@@ -3578,7 +3651,7 @@
         rate$ ? U.KpiTile({ label: 'متوسط عمولة إبتكر', value: avgPct, compare: 'off', note: 'متوسط النسبة الحالية على المبتكرين اللي ليهم نسبة', details: () => vdet2('pct') }) : null,
         money$ ? U.KpiTile({ label: 'عرابين مدفوعة للمبتكرين', value: money(rep.deposits), unit: 'ج.م', compare: 'off', note: 'من حركات حسابات المبتكرين · بتتخصم من رصيد المبتكر', details: () => vdet2('dep') }) : null,
         money$ ? U.KpiTile({ label: 'مواصلات المبتكرين', value: money(tA.vendors), unit: 'ج.م', compare: 'off', note: [num(String(tA.vendorTrips)), ' مشوار لـ ', num(String(tA.vendorCount)), ' مبتكرين · من البداية'], details: () => transportDetails('') }) : null,
-        U.KpiTile({ label: 'إجمالي مستحقات المبتكرين — الآن', value: money(ms.sum.due), unit: 'ج.م', compare: 'off', note: 'نفس رقم صفحة المبتكرين (من الأوردرات المكتملة) · مش بالفترة', details: () => ms.vdet('due') }),
+        U.KpiTile({ label: 'إجمالي مستحقات المبتكرين — منذ البداية', value: money(ms.dueSum()), unit: 'ج.م', compare: 'off', note: 'نفس رقم صفحة المبتكرين (كل الأوردرات المكتملة من أول السيستم) · مش بالفترة', details: () => ms.vdet('due') }),
         // the meeting of 23 Nov [#33]: one card — the open orders that may be late or are late now (the big number), the makers they are with under it
         (() => { const CL0 = ['مكتمل', 'ملغي', 'استرجاع', 'فشل']; const n = ordersRows().filter((o) => !CL0.includes(o.status) && o.delivery && o.delivery !== 'ok').length;
           return U.KpiTile({ label: 'أوردرات قابلة للتأخير — الآن', value: String(n), unit: 'أوردر', compare: n ? 'negative' : 'off', note: [num(String(ms.sum.withDelay)), ' مبتكر عندهم أوردرات قابلة للتأخير · مش بالفترة'], details: () => ms.vdet('delay') }); })(),
@@ -4526,6 +4599,10 @@
   function makerSummary(opts) {
     const all = vstore.all(); const stats = vendorStats(); const sum = VD.summary(all, stats);
     // «التفاصيل» on the 4 KPIs (owner, 22 Oct) — rows from VD.summaryDetails, a row opens the vendor file.
+    const LBnew = () => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('sub', 'مؤكد') : 'مؤكد');
+    const dueAll = () => all.map((v) => ({ id: v.id, name: v.name, balance: (stats[v.id] || {}).balanceAll || 0 })).filter((r) => r.balance > 0).sort((a, b) => b.balance - a.balance);
+    const dueSum = () => D.round2(dueAll().reduce((x, r) => x + r.balance, 0));
+    const newList = () => all.map((v) => { const orders = VD.ordersByKind((stats[v.id] || {}).orders || [], 'inProgress'); const lines = makerLines(v, 'new', orders); return { v, orders, lines, n: lines.length, tot: lines.reduce((x, r) => x + r.tot, 0), age: lines.length ? Math.max(...lines.map((r) => r.age)) : 0 }; }).filter((r) => r.n).sort((a, b) => b.n - a.n || b.age - a.age);
     const vdet = (kind) => { const d = VD.summaryDetails(all, stats); const money = (x) => D.formatMoney(x); const vstat = (v) => stats[v.id] || {};
       const open = (list) => (i) => openVendor(list[i].id, opts && opts.inPlace ? { inPlace: true } : undefined);
       if (kind === 'active') {
@@ -4549,13 +4626,21 @@
           total: ['الإجمالي', '', String(totals.open), String(totals.nw), String(totals.late), money(totals.sales)].concat(rate$ ? [money(totals.ibt)] : []),
           source: 'جدول المبتكرين + الأوردرات لايف' }; }
       if (kind === 'delay') { const l = d.delay; return { title: 'مبتكرين عندهم أوردرات قابلة للتأخير / متأخرة — ' + l.length, sub: 'قاعدة 9 / 11 يوم على الأوردرات المفتوحة · نفس مصدر إشعار «مبتكرين متأخرين»', summary: [{ label: 'مبتكرين', value: String(l.length) }, { label: 'قابل للتأخير', value: String(l.reduce((x, r) => x + r.risk, 0)) + ' أوردر' }, { label: 'متأخر', value: String(l.reduce((x, r) => x + r.late, 0)) + ' أوردر' }], headers: ['المبتكر', 'قابل للتأخير', 'متأخر', 'أوردرات مفتوحة', 'أقدم أوردر مفتوح', 'الموبايل'], rows: l.map((r) => { const v = all.find((x) => x.id === r.id); return [r.name, String(r.risk), String(r.late), String(r.open), r.oldest + ' يوم', v && v.phone || '—']; }), total: ['الإجمالي', String(l.reduce((x, r) => x + r.risk, 0)), String(l.reduce((x, r) => x + r.late, 0)), String(l.reduce((x, r) => x + r.open, 0)), '—', '—'], onRow: (i) => openVendorLate(l[i].name, 'all'), note: 'قابل للتأخير = عمر الأوردر 9–11 يوم · متأخر = أكتر من 11 يوم (مدة التسليم 12–15 يوم).', source: 'الأوردرات لايف' }; }
-      if (kind === 'due') { const l = d.due; return { title: 'مستحقات المبتكرين — ' + money(sum.due) + ' ج.م', sub: l.length + ' مبتكر ليهم رصيد لصالحهم', summary: [{ label: 'الإجمالي', value: money(sum.due) + ' ج.م' }, { label: 'مبتكرين', value: String(l.length) }, { label: 'أكبر رصيد', value: l.length ? l[0].name + ' — ' + money(l[0].balance) : '—' }], headers: ['المبتكر', 'الرصيد (له)', 'من الإجمالي'], rows: l.map((r) => [r.name, money(r.balance), (sum.due ? Math.round(r.balance / sum.due * 100) : 0) + '%']), total: ['الإجمالي', money(l.reduce((x, r) => x + r.balance, 0)), '100%'], onRow: open(l), source: 'الأوردرات المكتملة من تاريخ انضمام كل مبتكر (يوم متجره على الموقع، وإلا أول أوردر ليه) بنسبة الموقع على كل سطر' }; }
+      // Safwat 19 Dec (decision 7): «منذ البداية» — every completed order of his, no join-date cut (stats.balanceAll)
+      if (kind === 'due') { const l = dueAll(); const tot = dueSum(); return { title: 'مستحقات المبتكرين منذ البداية — ' + money(tot) + ' ج.م', sub: l.length + ' مبتكر ليهم رصيد لصالحهم', summary: [{ label: 'الإجمالي', value: money(tot) + ' ج.م' }, { label: 'مبتكرين', value: String(l.length) }, { label: 'أكبر رصيد', value: l.length ? l[0].name + ' — ' + money(l[0].balance) : '—' }], headers: ['المبتكر', 'الرصيد (له)', 'من الإجمالي'], rows: l.map((r) => [r.name, money(r.balance), (tot ? Math.round(r.balance / tot * 100) : 0) + '%']), total: ['الإجمالي', money(tot), '100%'], onRow: open(l), source: 'كل الأوردرات المكتملة لكل مبتكر من أول السيستم + رصيده الافتتاحي، بنسبة الموقع على كل سطر' }; }
+      // Safwat 19 Dec (decision 7): the makers with products still «مؤكد جديد» in their open orders — each number opens those products
+      if (kind === 'new') { const l = newList(); const tot = l.reduce((x, r) => x + r.n, 0); const cellBtn = (n, attrs, go) => { const b = h('button', Object.assign({ type: 'button', class: 'vlo-link' }, attrs), String(n)); b.addEventListener('click', (e) => { e.stopPropagation(); go(e); }); return b; };
+        const closeHere = (e) => { const md = e.target.closest('[data-details]'); const x = md && [...md.querySelectorAll('button')].find((b) => b.textContent.trim() === 'إغلاق'); if (x) x.click(); };
+        return { title: 'مبتكرين عندهم منتجات «' + LBnew() + '» — ' + l.length, sub: 'المنتجات اللي لسه «' + LBnew() + '» في أوردراتهم المفتوحة · اضغط على الاسم يفتح ملفه، وعلى الرقم يفتح المنتجات بصورها', summary: [{ label: 'مبتكرين', value: String(l.length) }, { label: 'منتجات', value: String(tot) }, { label: 'أكبر عدد', value: l.length ? l[0].v.name + ' — ' + l[0].n : '—' }],
+          headers: ['المبتكر', 'منتجات «' + LBnew() + '»', 'في أوردرات', 'القيمة', 'أقدمها'],
+          rows: l.map((r) => [cellBtn(r.v.name, { 'data-nw-name': r.v.id }, (e) => { closeHere(e); openVendor(r.v.id, opts && opts.inPlace ? { inPlace: true } : undefined); }), cellBtn(r.n, { 'data-nw-open': r.v.id }, () => openMakerLines(r.v, 'new', r.orders)), String(r.orders.length ? new Set(r.lines.map((x) => x.id)).size : 0), money(r.tot), r.age + ' يوم']),
+          total: ['الإجمالي', String(tot), String(l.reduce((x, r) => x + new Set(r.lines.map((y) => y.id)).size, 0)), money(l.reduce((x, r) => x + r.tot, 0)), ''], source: 'سطور الأوردرات المفتوحة لايف — «حالة المنتج» = «' + LBnew() + '»' }; }
       const l = d.negative; return { title: 'مبتكرين عندهم رصيد سالب (عرابين / مواصلات) — ' + l.length, sub: 'عرابين اتدفعت لهم قبل ما الأوردرات تكتمل — بتتخصم من مستحقاتهم', summary: [{ label: 'إجمالي العرابين', value: money(sum.negativeTotal) + ' ج.م' }, { label: 'مبتكرين', value: String(l.length) }], headers: ['المبتكر', 'العربون', 'المواصلات', 'الرصيد (عليه)', 'أوردرات مفتوحة'], rows: l.map((r) => [r.name, money(r.deposits), money((vendorsNow().find((x) => x.name === r.name) || {}).transport || 0), money(r.balance), String((stats[r.id] || {}).open || 0)]), total: ['الإجمالي', money(l.reduce((x, r) => x + r.deposits, 0)), money(l.reduce((x, r) => x + ((vendorsNow().find((y) => y.name === r.name) || {}).transport || 0), 0)), money(l.reduce((x, r) => x + r.balance, 0)), String(l.reduce((x, r) => x + ((stats[r.id] || {}).open || 0), 0))], onRow: open(l), source: 'العرابين والمواصلات بيتسجلوا من مرحلة الحسابات' };
     };
-    return { all, stats, sum, vdet };
+    return { all, stats, sum, vdet, dueSum, newList, LBnew };
   }
   function VendorsPageView() {
-    const { all, stats, sum, vdet } = makerSummary();
+    const { all, stats, sum, vdet, dueSum, newList, LBnew } = makerSummary();
     // comments decision 57 (the owner 15 Nov — «البراندات تتضاف في جدول المبتكرين و تتضاف للفلتر بتاعه»): the maker's brands (the ones that are
     // not simply his own name — what the column shows) are a filter group too: a maker passes when he owns one of the picked brands
     // the owner 17 Nov («عايز براندات كل مبتكر تظهر في الجدول و كمان في الفلتر … انت حاططلي المبتكرين تحت البراندات»): a maker's brands =
@@ -4653,11 +4738,12 @@
       h('div', { class: 'cards five' },
         U.KpiTile({ label: 'مبتكرين نشطين', value: String(sum.active), unit: 'مبتكر', compare: 'off', note: 'من ' + sum.total + ' مبتكر مسجّل', details: () => vdet('active') }),
         U.KpiTile({ label: 'عندهم أوردرات قابلة للتأخير — الآن', value: String(sum.withDelay), unit: 'مبتكرين', compare: sum.withDelay ? 'negative' : 'off', delta: { text: 'متابعة', caption: 'نفس مصدر إشعار «مبتكرين متأخرين»' }, note: 'قاعدة 9 / 11 يوم على الأوردرات المفتوحة', details: () => vdet('delay') }),
-        U.KpiTile({ label: 'إجمالي مستحقات المبتكرين — الآن', value: D.formatMoney(sum.due), unit: 'ج.م', compare: 'off', note: 'من الأوردرات المكتملة من تاريخ انضمام كل مبتكر', details: () => vdet('due') }),
+        U.KpiTile({ label: 'عندهم منتجات «' + LBnew() + '» — الآن', value: String(newList().length), unit: 'مبتكرين', compare: 'off', note: (() => { const n = newList().reduce((x, r) => x + r.n, 0); return n + ' منتج لسه «' + LBnew() + '» في الأوردرات المفتوحة'; })(), details: () => vdet('new') }),
+        U.KpiTile({ label: 'إجمالي مستحقات المبتكرين — منذ البداية', value: D.formatMoney(dueSum()), unit: 'ج.م', compare: 'off', note: 'من كل الأوردرات المكتملة من أول السيستم', details: () => vdet('due') }),
         U.KpiTile({ label: 'عندهم رصيد سالب (عرابين) — الآن', value: String(sum.negative), unit: 'مبتكرين', compare: 'off', note: 'العرابين والمواصلات بيتسجلوا من مرحلة الحسابات', details: () => vdet('negative') }),
         U.KpiTile({ label: 'مواصلات المبتكرين', value: '—', compare: 'off', note: 'بتتسجل من مرحلة الحسابات (4)' })),
       ...overviewTables(all, stats),
-      h('p', { class: 'source' }, 'المصدر: جدول المبتكرين (متاجر الموقع من المزامنة + اللي الفريق بيكمّله) — الأسماء البديلة لتوحيد الأوردرات والشيت · المستحقات من الأوردرات المكتملة من تاريخ انضمام كل مبتكر (يوم متجره على الموقع، وإلا أول أوردر ليه) بنسبة الموقع على كل سطر · الأوردرات والتأخير لايف من الأوردرات')]
+      h('p', { class: 'source' }, 'المصدر: جدول المبتكرين (متاجر الموقع من المزامنة + اللي الفريق بيكمّله) — الأسماء البديلة لتوحيد الأوردرات والشيت · المستحقات «منذ البداية» من كل الأوردرات المكتملة بنسبة الموقع على كل سطر · الأوردرات والتأخير لايف من الأوردرات')]
       : state.vtab === 'records' ? [
       // the meeting of 23 Nov [#16]: two cards above the register, the overview's big cards' look — «نشطين» / «غير نشطين», the counts only
       h('div', { class: 'cards two', 'data-vrec-cards': '' },
@@ -4682,7 +4768,7 @@
     const per = (v) => (stats[v.id] ? stats[v.id].orders || [] : []).filter((o) => inPer(o.day));
     const sales = all.map((v) => { const l = per(v).filter((o) => !OUTS.includes(o.status)); return { v, n: l.length, total: D.round2(l.reduce((t, o) => t + (Number(o.sales) || 0), 0)) }; }).filter((x) => x.n).sort((a, b) => b.total - a.total).slice(0, 10);
     const late = all.map((v) => { const l = per(v).filter((o) => o.delivery === 'late' || o.delivery === 'risk'); return { v, late: l.filter((o) => o.delivery === 'late').length, risk: l.filter((o) => o.delivery === 'risk').length }; }).filter((x) => x.late + x.risk).sort((a, b) => b.late - a.late || b.risk - a.risk).slice(0, 10);
-    const dues = all.map((v) => ({ v, st: stats[v.id] || {} })).filter((x) => (x.st.balance || 0) > 0).sort((a, b) => b.st.balance - a.st.balance).slice(0, 10);
+    const dues = all.map((v) => ({ v, st: stats[v.id] || {}, b: (stats[v.id] || {}).balanceAll || 0 })).filter((x) => x.b > 0).sort((a, b) => b.b - a.b).slice(0, 10); const duesAll = all.reduce((n, v) => n + Math.max(0, (stats[v.id] || {}).balanceAll || 0), 0); // decision 7: «منذ البداية», the card's number
     const cons = all.map((v) => ({ v, k: VD.contractStatus(v, VTODAY()) })).filter((x) => x.k === 'expiring' || x.k === 'expired').sort((a, b) => String(a.v.contract.expires).localeCompare(String(b.v.contract.expires))).slice(0, 10);
     const card = (title, key, headers, rows, empty, noun, totalRow) => h('div', { 'data-ov-table': key }, TableCard({ title, count: '', th: { noun, count: [rows.length, rows.length] },
       body: rows.length ? U.Table({ cls: 'ov-table', headers, rows, totalRow: totalRow || null }) : U.EmptyState(empty, '') }));
@@ -4691,7 +4777,7 @@
       h('div', { class: 'ov-grid' },
         card('أكتر مبتكرين مبيعات', 'sales', ['المبتكر', 'الأوردرات', 'المبيعات'], sales.map((x) => [nameCell(x.v), num(String(x.n)), money(x.total)]), 'مفيش مبيعات في الفترة دي', ['مبتكر', 'المبتكرين'], ['الإجمالي', num(String(sumOf(sales, (x) => x.n))), money(sumOf(sales, (x) => x.total))]),
         card('المتأخرين', 'late', ['المبتكر', 'متأخر', 'قابل للتأخير'], late.map((x) => [nameCell(x.v, () => openVendorLate(x.v.name, 'all')), num(String(x.late)), num(String(x.risk))]), 'مفيش أوردرات متأخرة في الفترة دي', ['مبتكر', 'المبتكرين']),
-        card('المستحقات', 'dues', ['المبتكر', 'مستحقاته', 'من تاريخ'], dues.map((x) => [nameCell(x.v), money(x.st.balance), x.st.since ? num(D.formatDateNumeric(x.st.since)) : '—']), 'مفيش مستحقات دلوقتي', ['مبتكر', 'المبتكرين'], ['الإجمالي', money(sumOf(dues, (x) => x.st.balance)), '']),
+        card('المستحقات (منذ البداية)', 'dues', ['المبتكر', 'مستحقاته', 'من الإجمالي'], dues.map((x) => [nameCell(x.v), money(x.b), (duesAll ? Math.round(x.b / duesAll * 100) : 0) + '%']), 'مفيش مستحقات دلوقتي', ['مبتكر', 'المبتكرين'], ['الإجمالي', money(sumOf(dues, (x) => x.b)), '']),
         card('العقود اللي قربت تخلص', 'contracts', ['المبتكر', 'بينتهي', 'الحالة'], cons.map((x) => [nameCell(x.v), num(D.formatDateNumeric(x.v.contract.expires)), x.k === 'expired' ? 'منتهي' : 'بينتهي خلال شهر']), 'مفيش عقود قربت تخلص — العقود بتتحسب من تاريخ انتهائها المتسجّل في ملف المبتكر', ['عقد', 'العقود']))];
   }
   // phase 13 decision 57: the makers page's tabs — «حسابات المبتكرين» with accounts.view ≠ N, «التقارير» with the reports page's own
@@ -5663,7 +5749,7 @@
   // force2fa is on) — the redirect here is the experience: the member lands where enrolling happens
   let force2fa = false; let twofaToldAt = 0;
   const needs2fa = () => { if (!force2fa) return false; const me = window.IBDirectory && window.IBDirectory.me ? window.IBDirectory.me() : null; return !!me && me.status === 'active' && !me.twofa; };
-  const twofaNote = () => { if (Date.now() - twofaToldAt < 4000) return; twofaToldAt = Date.now(); window.IBKit.toast('الشركة ملزمة التحقق بخطوتين — فعّله الأول من «ملفي › بيانات الحساب»', 'error'); };
+  const twofaNote = () => { if (Date.now() - twofaToldAt < 4000) return; twofaToldAt = Date.now(); window.IBKit.toast('الشركة ملزمة التحقق بخطوتين — فعّله الأول من «ملفي › بيانات العضو»', 'error'); };
   function applyPublicSettings(pub) {
     const S0 = window.IBSettings, K = window.IBKit; if (!S0 || !K) return;
     if (!pub || typeof pub !== 'object') return;

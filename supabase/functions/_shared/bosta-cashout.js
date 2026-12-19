@@ -1,5 +1,5 @@
 // Bosta's transfer reminders (the shipping plan task 6 — Safwat 7 / 12 Dec, decision 13; 0240) — by period (Safwat 15 Dec,
-// docs/superpowers/plans/2026-12-15-ship-money-pickup.md decisions 1–4; 0266): «weekly» (every Wednesday — as before) or «daily»
+// docs/superpowers/plans/2026-12-15-ship-money-pickup.md decisions 1–4; 0267): «weekly» (every Wednesday — as before) or «daily»
 // (every day but Friday), from settings «bosta».cashout. A period starts on its day at 10 AM, then 6 PM every day until «حولت» is
 // recorded; the next period's 10 AM stops the old one's reminders (decision 3). Each reminder is its own entity
 // (`bcash:<period day>:<day>:<am|pm>`), so the engine writes it once (an event) and the next one is a new alert. Cairo days and times.

@@ -24,7 +24,7 @@ test('slotOf: 10 AM Wednesday, then 6 PM every day — the latest slot; nothing 
   assert.equal(FIRST_WEEK, '2026-12-16');
 });
 
-// 0266 (Safwat 15 Dec — decisions 1–4): «daily» = every day but Friday, 10 AM then 6 PM; the next day's 10 AM starts a new period
+// 0267 (Safwat 15 Dec — decisions 1–4): «daily» = every day but Friday, 10 AM then 6 PM; the next day's 10 AM starts a new period
 test('slotOf daily: every day but Friday at 10 AM, 6 PM the same day and the next until the next period; Friday has none of its own', () => {
   assert.deepEqual(slotOf('2026-12-17', '09:00', 'daily'), { week: '2026-12-16', slot: '2026-12-16:pm' }, 'Thursday before 10: Wednesday\'s 6 PM');
   assert.deepEqual(slotOf('2026-12-17', '10:00', 'daily'), { week: '2026-12-17', slot: '2026-12-17:am' });

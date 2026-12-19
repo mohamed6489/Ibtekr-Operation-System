@@ -562,7 +562,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // the shipping plan task 6 (decision 13 — 0240): Bosta's Wednesday transfer, 10 AM Wednesday then 6 PM every day until «حولت» —
     // each reminder its own entity (an event, written once); nothing when the week had no Bosta money or the transfer is recorded
     case 'accounts.bosta': {
-      const at = slotOf(today, ctx.cairo.time, (w.settings.bosta ?? {}).cashout); if (!at) return []; // 0266: weekly / daily (the Bosta card)
+      const at = slotOf(today, ctx.cairo.time, (w.settings.bosta ?? {}).cashout); if (!at) return []; // 0267: weekly / daily (the Bosta card)
       const { data: info, error } = await db.rpc('bosta_cashout_info', { p_week: at.week });
       if (error || !info || info.recorded || !(Number(info.shipments) > 0)) return [];
       return [{ id: 'bcash:' + at.week + ':' + at.slot, name: 'بوسطة', ref: at.week, state: 'بوسطة حولت',

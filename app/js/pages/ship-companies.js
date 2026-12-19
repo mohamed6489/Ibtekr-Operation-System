@@ -76,7 +76,7 @@
       onOk: async () => { const r = await S().remove(c.id); if (!r.ok) { K().toast(r.message, 'error'); return; } K().toast('اتشالت «' + c.name + '»', 'success'); redraw(); } });
   }
 
-  // 0266 (Safwat 15 Dec — ship-money-pickup decisions 1–5): Bosta's transfer — «نظام التحويل» (weekly: every Wednesday · daily: every day
+  // 0267 (Safwat 15 Dec — ship-money-pickup decisions 1–5): Bosta's transfer — «نظام التحويل» (weekly: every Wednesday · daily: every day
   // but Friday; settings «bosta».cashout, saved on its own) and, while no transfer is recorded, the opening one (the whole balance)
   let cashCount = null; let cashAsked = false;
   function cashBox(redraw) {

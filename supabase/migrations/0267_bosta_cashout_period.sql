@@ -1,4 +1,4 @@
--- 0266 (0265 on live is «حساب انستاباي» leaving — this one never names it). Bosta's transfer by period (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md, decisions 1–6, task أ1):
+-- 0267 (0265 on live is «حساب انستاباي» leaving — this one never names it). Bosta's transfer by period (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-ship-money-pickup.md, decisions 1–6, task أ1):
 -- «daily» (every day but Friday) or «weekly» (every Wednesday — as before), in settings «bosta».cashout (the page; notify reads it).
 -- A transfer is for the day its reminder starts (`week` keeps its name — now any day, not a Wednesday only): its shipments are the
 -- Bosta money delivered from the day after the last recorded transfer through the day before (decision 2 — so a switch between the

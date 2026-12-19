@@ -85,7 +85,7 @@ test('«مراحل الشحن» in «القوائم والحالات › الأ�
   for (const w of ['لسه مفيش بيك أب', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
 });
 
-// 0266 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5): Bosta's card — «نظام التحويل» weekly / daily saved on its own in settings
+// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5): Bosta's card — «نظام التحويل» weekly / daily saved on its own in settings
 // «bosta».cashout, and the opening transfer of the whole balance while no transfer is recorded (once)
 test('Bosta\'s card: «نظام التحويل» weekly → daily saves settings «bosta».cashout; the opening transfer once, then gone', async ({ page }) => {
   await start(page, { bostaBalance: 8008.77 });

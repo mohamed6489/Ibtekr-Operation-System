@@ -107,7 +107,7 @@ test('«تقارير المبتكرين» on real data: orders and delays from o
   await tab(page, 'vendors').click();
   await expect(kpi(page, 'مبتكرين نشطين')).toContainText('2'); // Art Craft (three orders) and Antikiano (two)
   await expect(kpi(page, 'متوسط عمولة إبتكر')).toContainText('40%'); // 35% and 45% (Bian eg has none)
-  await expect(kpi(page, 'إجمالي مستحقات المبتكرين — الآن')).toBeVisible();
+  await expect(kpi(page, 'إجمالي مستحقات المبتكرين — منذ البداية')).toBeVisible();
   const table = R(page).locator('table.vendors-table');
   // the meeting of 23 Nov [#32]: the columns; «الرصيد الحالي» left
   await expect(table.locator('thead th')).toHaveText(['المبتكر', 'حالة المتابعة', 'عدد الأوردرات', 'مكتمل', 'ملغي', 'متأخر', 'غير متأخر', 'قيمة المكتمل', 'قيمة الملغي', 'حصة إبتكر', 'العرابين', 'المواصلات']); // 0178: «حالة المتابعة» after the maker

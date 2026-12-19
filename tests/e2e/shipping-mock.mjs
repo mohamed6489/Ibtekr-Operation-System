@@ -108,7 +108,7 @@ export function shippingRoute(c) {
     return json(200, { id: S.money.length, move: m.collected > 0 ? 9000 + S.money.length : null, expense: m.bearer === 'ibtekr' ? 8000 + S.money.length : null });
   }
   // 0240 (task 6): Bosta's Wednesday transfer — the week's numbers (accounts.view) and «حولت» once (accounts.add = F)
-  // 0266: the recorded transfers' count (the Bosta card asks whether the opening one is still to do) and the opening transfer
+  // 0267: the recorded transfers' count (the Bosta card asks whether the opening one is still to do) and the opening transfer
   if (path === '/rest/v1/bosta_cashouts') {
     if (!u) return json(401, { code: '42501', message: 'permission denied' });
     return c.route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-type': 'application/json', 'content-range': '0-' + Math.max(0, S.cash.length - 1) + '/' + S.cash.length }, body: method === 'HEAD' ? '' : JSON.stringify(S.cash.map((x) => ({ week: x.week }))) });

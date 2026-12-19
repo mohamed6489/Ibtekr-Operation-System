@@ -3297,3 +3297,7 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 
 /* Safwat 19 Dec (confirmed-word decision 6): a maker's products popup from «المبتكرين النشطين» — seven columns, the wide popup at its full width */
 .modal.wide[data-mlines]{max-width:min(1040px, calc(100vw - 32px))}
+/* Safwat 19 Dec (confirmed-word decision 9): «بيانات العضو» — the cards two by two, each as tall as its pair, the documents across */
+.mem-cards{align-items:stretch}
+.mem-cards>.card{margin:0;min-width:0}
+.mem-cards>.card .sec-b{height:auto}

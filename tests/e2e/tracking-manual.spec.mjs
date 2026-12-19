@@ -187,7 +187,7 @@ test('decision 22: no manual company on — «شحن مع…» still opens on «
   expect(mock.ship.track.some((r) => Number(r.order_id) === 181668)).toBe(false);
 });
 
-// 0266 (ship-money-pickup decisions 2 and 6): a daily period with no transfer before («من الأول»), and what the last transfer left behind
+// 0267 (ship-money-pickup decisions 2 and 6): a daily period with no transfer before («من الأول»), and what the last transfer left behind
 test('Bosta\'s transfer by period: «من الأول» with no transfer before, the carry from the last one in the amount to transfer', async ({ page }) => {
   await start(page, { bostaWeek: { from: null, to: '2026-12-18', net: 900, carry: 50, amount: 950, shipments: 2 } });
   const alert = { id: 'a-cash2', title: 'بوسطة حولت — 2026-12-19', body: 'بوسطة حولت 950 ج.م', entity: 'bosta-cashout/2026-12-19', at: now() };

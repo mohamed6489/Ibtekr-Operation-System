@@ -1,4 +1,4 @@
--- Tests for 0240 + 0266 (by period — daily or weekly, the carry, the opening transfer). Tests for 0240 (the shipping plan task 6 — Safwat 7 / 12 Dec, decision 13): Bosta's Wednesday transfer — the week's net is the Bosta
+-- Tests for 0240 + 0267 (by period — daily or weekly, the carry, the opening transfer). Tests for 0240 (the shipping plan task 6 — Safwat 7 / 12 Dec, decision 13): Bosta's Wednesday transfer — the week's net is the Bosta
 -- money moves dated Wednesday–Tuesday before it (a voided one left out); «حولت» = one transfer «حساب بوسطة» → the account, once a week,
 -- accounts.add = F; the alert's rule exists for the accounts team. Depends on 0001 … 0240. One transaction, rolled back; NOTICE
 -- 'rls_bosta_cashout: ok' only if every case passed. Live-safe: a made-up member and orders, a past week, rolled back.
@@ -66,7 +66,7 @@ begin
   if (j->>'amount')::numeric <> 1300 or (j->>'shipments')::int <> 2 or j->>'from' <> '2025-12-31' or j->>'to' <> '2026-01-06' then raise exception 'case info failed: %', j; end if;
   begin perform public.bosta_cashout_set('2026-01-07', 1300, 'حساب البنك'); raise exception 'case a viewer records failed';
   exception when insufficient_privilege then null; end;
-  -- 0266: any day (a daily transfer): Thursday 2026-01-08 covers everything through the Wednesday
+  -- 0267: any day (a daily transfer): Thursday 2026-01-08 covers everything through the Wednesday
   if (public.bosta_cashout_info('2026-01-08')->>'shipments')::int <> 3 then raise exception 'case a daily day failed'; end if;
 end $$;
 
@@ -93,7 +93,7 @@ begin
   begin perform public.bosta_cashout_set((now() at time zone 'Africa/Cairo')::date + 14 - ((extract(isodow from now() at time zone 'Africa/Cairo')::int - 3 + 7) % 7), 10, 'حساب البنك');
     raise exception 'case a future week failed';
   exception when invalid_parameter_value then null; end;
-  -- 0266 (decision 2 + 6): the next day starts after the recorded period; the 50 left behind comes with it
+  -- 0267 (decision 2 + 6): the next day starts after the recorded period; the 50 left behind comes with it
   j := public.bosta_cashout_info('2026-01-09');
   if j->>'from' <> '2026-01-07' or j->>'to' <> '2026-01-08' or (j->>'net')::numeric <> 600 or (j->>'carry')::numeric <> 50 or (j->>'amount')::numeric <> 650 or (j->>'shipments')::int <> 1 then
     raise exception 'case the next period failed: %', j; end if;

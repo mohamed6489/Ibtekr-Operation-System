@@ -1897,7 +1897,7 @@ Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM W
   assert(asked.every((w) => w === '2026-12-16' || w === '2026-12-23'));
 });
 
-Deno.test('rules: Bosta\'s daily transfer (0266 — settings «bosta».cashout = daily): a new period every day but Friday at 10 AM, named by its day', async () => {
+Deno.test('rules: Bosta\'s daily transfer (0267 — settings «bosta».cashout = daily): a new period every day but Friday at 10 AM, named by its day', async () => {
   const asked: string[] = [];
   const s = withRules([rule('r-cash', { name: 'بوسطة حولت', element: 'accounts', type: 'bosta', state: 'cashout', instant: true, at: '10:00', show: 'until_read', hours: 6, roles: ['admin', 'accounts'] })],
     (seed) => { seed.settings = (seed.settings ?? []).filter((r: any) => r.section !== 'bosta').concat([{ section: 'bosta', data: { cashout: 'daily', warehouse: 'W1' } }]); },

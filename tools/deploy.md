@@ -3981,10 +3981,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. انشر `woo-sync` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
 3. اتأكد بعد أول سحب (قراية بس): `detail->'pickup'` في آخر سطر `woo_sync_log` `bosta_track` — `pickups` = `total` و`partial` = false، و`select stage, count(*) from order_tracking where company = 'bosta' and finished_at is null group by 1;`.
 
-#### 2.7.311 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0266`)
+#### 2.7.311 الموارد البشرية بتتقري تاني بسبب بس — مش كل دقيقة (صفوت 19 ديسمبر — القرار 17 في `docs/superpowers/plans/2026-12-14-usage-architecture.md`؛ `0266`)
+
+1. **الـ migration `0266_hr_signals.sql` على الحي الأول — قبل الدمج.** تريجرات إشارة بس (`{ at }` على قناة `hr`) و`hr_notify()` مرة لكل transaction؛ بيتعاد من غير ضرر. مع الكود القديم أثرها قراية زيادة مع كل تغيير (مرات قليلة في اليوم). من غيرها الكود الجديد شغّال، بس تغيير 13 جدول (العطلات · التقييمات · تحويل المرتبات · بيانات العضو …) وتغيير عضو أو دور أو إعدادات الموارد البشرية مابيوصلش لباقي الأعضاء غير مع مراجعة الربع ساعة. قبلها اتأكد إن الرقم لسه فاضي على `main` وعلى الحي: `select version, name from supabase_migrations.schema_migrations order by version desc limit 5;`.
+2. **الدمج** — الواجهة بس (`app/js/adapter/hr.js`)، من غير «Deploy functions». كل عضو بياخد الملف الجديد مع أول رفريش؛ التاب اللي مااترفرش بيفضل يحمّل كل دقيقة لحد ما يترفرش.
+3. **اتأكد (قراية بس):**
+   - كل جداول `hr_` بتبعت: `select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname like 'hr\_%' and not exists (select 1 from pg_trigger g join pg_proc p on p.oid = g.tgfoid where g.tgrelid = c.oid and not g.tgisinternal and p.proname in ('hr_notify', 'hr_tasks_notify'));` = 0.
+   - الإشارات بتتبعت: `select inserted_at::date, count(*) from realtime.messages where topic = 'hr' and event = 'changed' group by 1 order by 1 desc limit 4;`.
+   - **القياس بعد يومين شغل:** `select sum(s.calls) from extensions.pg_stat_statements s join pg_roles r on r.oid = s.userid where r.rolname = 'authenticated' and s.query like '%hr_team%';` — خد الرقم قبل الدمج وبعده بيومين: الزيادة في اليوم عشرات (كانت ≈ 320)، وسجّل الرقمين في الخطة.
+4. **الرجوع:** الواجهة — revert للدمج (التحميل كل دقيقة بيرجع). التريجرات تتساب (ضررها قراية زيادة بس)؛ ولو لازم: `drop trigger <الجدول>_notify on public.<الجدول>;` للجداول اللي اتضافت، و`profiles_hr_notify` / `roles_hr_notify` / `settings_hr_notify` / `settings_hr_gone_notify`.
+
+#### 2.7.313 تحويل بوسطة يومي أو أسبوعي + تحويل الرصيد الحالي (صفوت 15 / 19 ديسمبر — `docs/superpowers/plans/2026-12-15-ship-money-pickup.md` المرحلة أ؛ `0267`)
 
 1. ادمج الـ PR في `main`.
-2. **الـ migration** `0266_bosta_cashout_period.sql` على الحي (بيتعاد من غير ضرر؛ مابيسمّيش أي حساب).
+2. **الـ migration** `0267_bosta_cashout_period.sql` على الحي (بيتعاد من غير ضرر؛ مابيسمّيش أي حساب).
 3. انشر `notify` من `main` (workflow «Deploy functions» — الحارس §2.7.304).
 4. اتأكد (قراية بس): `select public.bosta_cashout_info((now() at time zone 'Africa/Cairo')::date);` بعميل الخدمة = فيه `net` و`carry` و`from`.
 5. **التحويل الافتتاحي (أ2):** صفوت من «الإعدادات › الربط بالمنصات › شركات الشحن › بوسطة» ← «حوّل رصيد بوسطة الحالي لحساب البنك». قبل وبعد: `select round(sum(case when direction = 'deposit' then amount else -amount end), 2) from acc_account_moves where account = 'حساب بوسطة' and voided_at is null;` (بعدها 0) و`select * from bosta_cashouts;` (صف واحد `expected = amount`).

@@ -199,6 +199,98 @@ Deno.test('a paced number (wa2): the outbox gives one automatic message a call a
   assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items.map((x: any) => x.text), ['رسالة 4'], 'the next automatic one on the next call');
 });
 
+// Safwat 19 Dec «اعمل التصليحين» (docs/superpowers/plans/2026-12-19-wa1-qr.md decisions 10 and 11) — what the customers' number
+// showed the day it moved from Meta to the QR
+Deno.test('19 Dec: a member\'s reply left queued more than 12 hours never goes out by itself — «فشل الإرسال» (stale), the fresh one goes; one in a closed thread waits for the thread', async () => {
+  const C = '00000000-0000-4000-8000-0000000000c9'; const K = '00000000-0000-4000-8000-0000000000a9'; const K2 = '00000000-0000-4000-8000-0000000000aa';
+  const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600000).toISOString();
+  const out = (n: number, conv: string, at: string, more: any = {}) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, conversation_id: conv, kind: 'out', text: 'رد ' + n, author: ADMIN, delivery: 'queued', external_id: null, meta: {}, created_at: at, ...more });
+  const { db, deps } = setup({
+    cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
+    cs_conversations: [{ id: K, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: C, external_id: '01012345678', status: 'مستنية العميل' },
+      { id: K2, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: null, external_id: '01055555555', status: 'اتحلت' }],
+    // 17 days old (written while the number was on Meta — its send never ran), 13 hours old with a tag in its meta, an hour old; and one in a closed thread
+    cs_messages: [out(1, K, ago(17 * 24)), out(2, K, ago(13), { meta: { tpl: 'x', queued_at: ago(0.1) } }), out(3, K, ago(1)), out(4, K2, ago(30))],
+  });
+  const a = await bridge(deps, { action: 'outbox', channel: 'wa1' });
+  assertEquals(a.body.items, [{ id: '00000000-0000-4000-8000-0000000000b3', jid: JID, text: 'رد 3' }], 'the reply of the last hour only');
+  const row = (n: number) => db.row('cs_messages', '00000000-0000-4000-8000-0000000000b' + n);
+  assertEquals([row(1).delivery, row(1).meta, row(1).claimed_at ?? null], ['failed', { error: 'stale' }, null], 'never handed to the bridge');
+  assertEquals([row(2).delivery, row(2).meta.error, row(2).meta.tpl], ['failed', 'stale', 'x'], 'its meta is kept beside the reason');
+  assertEquals([row(4).delivery, row(4).claimed_at ?? null], ['queued', null], 'a closed thread hands nothing');
+  // the closed thread opens again (its customer wrote): its old reply is found then — and is too old
+  await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201055555555@s.whatsapp.net', id: '3EB0DDD1', text: 'لسه موجودين؟' });
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body.items, [], 'nothing new to hand');
+  assertEquals([row(4).delivery, row(4).meta.error], ['failed', 'stale']);
+});
+
+Deno.test('19 Dec: a reply written on the phone answers the thread («مستنية العميل») as on a Meta number — not a closed one, not under a newer message of the customer, not twice; a number we wrote to first starts answered', async () => {
+  const { db, deps } = setup();
+  const T = 1762000000; const ev = (id: string, at: number, more: any = {}) => ({ action: 'inbound', channel: 'wa1', jid: JID, id, text: 'نص ' + id, at, ...more });
+  await bridge(deps, ev('3EB0E001', T, { name: 'نهى' })); await bridge(deps, ev('3EB0E002', T + 5));
+  const v = db.rows('cs_conversations')[0]; const st = () => db.row('cs_conversations', v.id).status;
+  assertEquals(st(), 'مستنية ردنا');
+  // the team answers from the phone (WhatsApp Business on the mobile — where they work)
+  assertEquals((await bridge(deps, ev('3EB0E003', T + 60, { fromMe: true }))).body.kind, 'echo');
+  assertEquals(st(), 'مستنية العميل', 'answered from the phone');
+  const echo = db.rows('cs_messages').find((m: any) => m.external_id === '3EB0E003');
+  assertEquals([echo.kind, echo.author, echo.delivery, echo.meta.echo], ['out', null, 'sent', true]);
+  // the customer writes again → waiting; an OLD reply of ours told late (the bridge back after a break) does not answer the newer message
+  await bridge(deps, ev('3EB0E004', T + 600));
+  assertEquals(st(), 'مستنية ردنا');
+  assertEquals((await bridge(deps, ev('3EB0E005', T + 300, { fromMe: true }))).body.kind, 'echo');
+  assertEquals(st(), 'مستنية ردنا', 'an older reply under a newer message of the customer');
+  assertEquals((await bridge(deps, ev('3EB0E006', T + 600, { fromMe: true }))).body.kind, 'echo');
+  assertEquals(st(), 'مستنية ردنا', 'the same second as the customer\'s message: still his turn to be answered');
+  // the same echo told twice moves nothing the second time
+  await bridge(deps, ev('3EB0E007', T + 700, { fromMe: true })); assertEquals(st(), 'مستنية العميل');
+  await bridge(deps, ev('3EB0E008', T + 800)); assertEquals(st(), 'مستنية ردنا');
+  assertEquals((await bridge(deps, ev('3EB0E007', T + 900, { fromMe: true }))).body.kind, 'echo');
+  assertEquals([st(), db.rows('cs_messages').filter((m: any) => m.external_id === '3EB0E007').length], ['مستنية ردنا', 1], 'told twice: one row, no move');
+  // a snoozed thread: the reply from the phone ends the snooze, as a reply from the system does
+  await db.from('cs_conversations').update({ status: 'مؤجلة', snoozed_until: '2026-12-25T08:00:00.000Z' }).eq('id', v.id);
+  await bridge(deps, ev('3EB0E009', T + 1000, { fromMe: true }));
+  assertEquals([st(), db.row('cs_conversations', v.id).snoozed_until], ['مستنية العميل', null]);
+  // a closed thread stays closed (the member ended it; a word from the phone after it is no new chat)
+  await db.from('cs_conversations').update({ status: 'اتحلت' }).eq('id', v.id);
+  await bridge(deps, ev('3EB0E00A', T + 1100, { fromMe: true }));
+  assertEquals(st(), 'اتحلت');
+  // a number we wrote to first, from the phone: its thread starts answered — never «جديدة» (nobody is waiting for us)
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201077777777@s.whatsapp.net', id: '3EB0E00B', fromMe: true, text: 'أهلا بيك', at: T + 1200 })).body.kind, 'echo');
+  const first = db.rows('cs_conversations').find((c: any) => c.external_id === '01077777777');
+  assertEquals([first.status, first.seg, first.channel], ['مستنية العميل', 'customers', 'wa1']);
+  // the makers' number and a hidden id's thread: the same rule
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0E00C', text: 'x', name: 'ورشة', at: T });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0E00D', fromMe: true, text: 'تمام', at: T + 30 });
+  assertEquals(db.rows('cs_conversations').find((c: any) => c.channel === 'wa2').status, 'مستنية العميل');
+  await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '123456789012345@lid', id: '3EB0E00E', text: 'x', name: 'حد', at: T });
+  await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '123456789012345@lid', id: '3EB0E00F', fromMe: true, text: 'أيوه', at: T + 30 });
+  assertEquals(db.rows('cs_conversations').find((c: any) => String(c.external_id).startsWith('lid:')).status, 'مستنية العميل');
+});
+
+Deno.test('19 Dec: what the bridge itself sent is no reply from the phone — its echo moves no thread (after «sent»: known already; before it: the row takes the id, an automatic one too)', async () => {
+  const C = '00000000-0000-4000-8000-0000000000c9'; const K = '00000000-0000-4000-8000-0000000000a9';
+  const { db, deps } = setup({
+    cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
+    cs_conversations: [{ id: K, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: C, external_id: '01012345678', status: 'مستنية ردنا' }],
+    cs_messages: [
+      { id: '00000000-0000-4000-8000-0000000000b1', conversation_id: K, kind: 'in', text: 'فين الأوردر؟', author: null, delivery: null, external_id: '3EB0F000', meta: { kind: 'text' }, created_at: NOW },
+      // an automatic message the bridge sent and reported («sent» came first — what happens on live)
+      { id: '00000000-0000-4000-8000-0000000000b2', conversation_id: K, kind: 'auto', text: 'هنحوّلك لحد من الفريق', author: null, delivery: 'sent', external_id: '3EB0F001', claimed_at: NOW, meta: { auto: true }, created_at: NOW },
+      // an automatic message in the bridge's hands: its echo can come before its «sent»
+      { id: '00000000-0000-4000-8000-0000000000b3', conversation_id: K, kind: 'auto', text: 'ثواني وهنرد عليك', author: null, delivery: 'queued', external_id: null, claimed_at: NOW, meta: { auto: true }, created_at: NOW },
+    ],
+  });
+  const st = () => db.row('cs_conversations', K).status; const n = () => db.rows('cs_messages').length;
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0F001', fromMe: true, text: 'هنحوّلك لحد من الفريق' })).body.kind, 'echo');
+  assertEquals([st(), n()], ['مستنية ردنا', 3], 'known already: no row, the customer still waits for a person');
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0F002', fromMe: true, text: 'ثواني وهنرد عليك' })).body.kind, 'own');
+  const auto = db.row('cs_messages', '00000000-0000-4000-8000-0000000000b3');
+  assertEquals([auto.kind, auto.external_id, auto.delivery, st(), n()], ['auto', '3EB0F002', 'sent', 'مستنية ردنا', 3], 'the automatic row took the id: no second row, no move');
+  await bridge(deps, { action: 'sent', id: '00000000-0000-4000-8000-0000000000b3', ok: true, wa_id: '3EB0F002' });
+  assertEquals([db.row('cs_messages', '00000000-0000-4000-8000-0000000000b3').delivery, n()], ['sent', 3], '«sent» after the echo: the same row');
+});
+
 // 0215 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the team's numbers; on the bridge when WhatsApp 1 or 2 is the team's
 Deno.test('0215: a team number by QR — a member writes by the phone on his profile (the team\'s thread with his id), an unknown phone the number\'s own thread; his queued alert goes to his phone; no campaign on it', async () => {
   const M = '00000000-0000-4000-8000-0000000000f7';

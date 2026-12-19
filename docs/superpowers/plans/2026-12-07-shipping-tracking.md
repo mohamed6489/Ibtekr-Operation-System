@@ -222,3 +222,13 @@
 - **الكود:** `_shared/bosta.js` (`GONE_CODE` · `GONE_WORD` · `goneOf` · `oneStateOf` · `bostaCodeOf` · `stopWordOf` · `wentOut` · `STOP_TRIES` · `stopDue` · `stopRemember` · `stopPrune` · `terminatePlan(…, past)` · `trackStep`)، `_shared/bosta-track.ts` (`one` · `GONE_MAX` · `counts.gone`)، woo-sync (`terminateOn` · `stopMany` · `shippedOut` · `bosta_terminate` · `autoTerminate`)، bosta-hook (`one`)، notify (`faultsSince` — `stop` · `unreachable`)، `_shared/dev-check.js` (`BOSTA_WHY` وكود بوسطة في سطر «للجلسة»).
 - **الاختبار:** `tests/functions/bosta.test.mjs` («decision 35» — 3)، Deno woo-sync («bosta_terminate (decisions 29 / 35)» · «bosta_track (decision 35)» — 2، و«bosta_track (Safwat 19 Dec)» بتاع القرار 34 زي ما هو)، Deno bosta-hook، Deno notify («faults: Bosta's own»)، `tests/functions/dev-check.test.mjs`.
 - **النشر:** `tools/deploy.md` §2.7.307.
+
+## تاب «التتبع» منطقي لمدير العمليات (القرار 36 — صفوت 19 ديسمبر، لسه ماتنفّذش)
+
+- **طلب صفوت:** «انا عايز صفحة التتبع تشتغل عدل و تبقي منطقية و تشتغل بلوجيك صح و تبقي سهلة لمدير العمليات و الشحن» (بعد 183870 «مستني المندوب · الأوردر ملغي» وبوسطة بتقول رقم تتبعه مش موجود — اتحل بالقرار 35).
+- **إجاباته في الفورم:**
+  1. **«مستني المندوب» مرحلتين:** «اتسجّلت على بوسطة — لسه مفيش بيك أب» لوحدها، و«مستني المندوب» بعد ما بيك أب يتطلب بس («ابعت لبوسطة» بيعمل الشحنة من غير طلب مندوب).
+  2. **الأوردر الملغي اللي شحنته لسه مفتوحة يختفي من التاب** (بيعدّل القرار 26 — `waitsBack`)؛ الإلغاء على بوسطة (القرارين 29 و35) زي ما هو.
+  3. **حالة الأوردر مش ماشية مع الشحنة** (أمثلة الحي: 183810 / 183830 «مكتمل» والشحنة «مستني المندوب» من 7 ديسمبر · 183754 «قيد الشحن» والشحنة رجعت وخلصت · 183827 «قيد الشحن» والشحنة مستنية من 9 ديسمبر · 183408 «معلّق» والشحنة مستنية) = **علامة «محتاج مراجعة» على الصف بسبب مكتوب**، ومدير العمليات يختار يصلّح الأوردر أو يقفل الشحنة — مفيش تصليح لوحده.
+  4. **جدول واحد زي دلوقتي** (الكروت فوق والترتيب باللي محتاج تدخّل الأول — `IBTracking.sorted`).
+- **التنفيذ:** مستني «ابدأ» من صفوت.

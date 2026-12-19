@@ -709,3 +709,110 @@ test('owner batch 14 Nov decision 13 (0089): the evaluation notes — hr_notes_l
   const bad = load({ responses: { 'rpc:hr_member_note_add': { data: null, error: { code: '42501', message: 'not allowed' } } } });
   eq((await bad.H.noteAdd('M03', 'thanks', '2026-11')).reason, 'forbidden');
 });
+
+// ---------- the live line without the every-minute reload (the usage plan's decision 17 — Safwat 19 Dec: «صلّح الموارد البشرية») ----------
+// A clock and a screen the test moves: the timers run when tick() passes their time (live.test.mjs's clock), the tab hides and
+// shows, the browser says «online». loads() = the full reads (one hr_team a read); taskReads() = those plus the tasks-only reads.
+function rig({ now = NOW, responses = {}, realtime = true } = {}) {
+  let t = now; let seq = 0; const jobs = new Map(); const gone = new Set();
+  const setT = (fn, ms) => { seq += 1; jobs.set(seq, { at: t + (ms || 0), fn }); return seq; };
+  const clearT = (id) => { jobs.delete(id); };
+  const setI = (fn, ms) => { seq += 1; const id = seq; const again = () => { if (gone.has(id)) return; jobs.set(id, { at: t + ms, fn: again }); fn(); }; jobs.set(id, { at: t + ms, fn: again }); return id; };
+  const clearI = (id) => { gone.add(id); jobs.delete(id); };
+  const settle = async () => { for (let i = 0; i < 3; i += 1) await new Promise((r) => setImmediate(r)); };
+  async function tick(ms) {
+    const end = t + ms;
+    for (;;) {
+      const due = [...jobs.entries()].filter(([, j]) => j.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+      if (!due) break;
+      t = Math.max(t, due[1].at); jobs.delete(due[0]); due[1].fn(); await settle();
+    }
+    t = end; await settle();
+  }
+  class D extends Date { constructor(...a) { if (a.length) super(...a); else super(t); } static now() { return t; } }
+  const stub = stubClient({ responses: { ...RESPONSES(), ...responses } });
+  const screen = { visibility: 'visible' }; const listeners = {}; const winListeners = {}; let hushed = 0;
+  const window = { IBSupabase: { client: stub.client }, IB_CONFIG: { realtime }, IBKit: { store: { members: MEMBERS() } }, IBBusy: { hush: (p) => { hushed += 1; return p; } },
+    addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+    IBDirectory: { perm: () => 'F', me: () => ({ id: A, member_code: 'M01', name: 'صفوت كمال', role_id: 'admin', status: 'active' }), refresh: async () => {} },
+    IBActivity: { dayBounds: () => ({ gte: null, lte: null }), log: () => Promise.resolve() }, crypto: { randomUUID: () => 'abcdef12-0000-4000-8000-000000000000' } };
+  runInNewContext(erSrc, { window });
+  runInNewContext(src, { window, document: { get visibilityState() { return screen.visibility; }, addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); }, dispatchEvent() {} },
+    CustomEvent: class { constructor(ty) { this.type = ty; } }, Promise, Date: D, Number, String, Array, Object, JSON, Map, Set, Math, Error, RegExp, Intl,
+    setTimeout: setT, clearTimeout: clearT, setInterval: setI, clearInterval: clearI });
+  const H = window.IBHR;
+  return { H, stub, tick, settle,
+    loads: () => rpcs(stub).filter((x) => x[0] === 'hr_team').length, taskReads: () => rpcs(stub).filter((x) => x[0] === 'hr_task_people').length,
+    show: (v) => { screen.visibility = v ? 'visible' : 'hidden'; (listeners.visibilitychange || []).forEach((fn) => fn({})); },
+    online: () => (winListeners.online || []).forEach((fn) => fn({})),
+    joins: () => stub.calls.filter((c) => c.op === 'channel').length, line: () => plain(H._test.line()), hushed: () => hushed };
+}
+
+test('live (decision 17): nothing is read again without a reason — the every-minute reload is gone; a copy 15 minutes old is read once', async () => {
+  const r = rig(); eq((await r.H.load()).ok, true); r.stub.emitStatus('SUBSCRIBED');
+  eq([r.loads(), r.joins(), await r.H.check()], [1, 1, false]);
+  await r.tick(14 * 60000 + 30000); eq(r.loads(), 1, '14.5 minutes with the line up: not one request');
+  await r.tick(60000); eq(r.loads(), 2, 'the copy turned 15 minutes old: once');
+  await r.tick(14 * 60000); eq(r.loads(), 2, 'and it is young again');
+  // without a socket (the tests' stand-in, a project without Realtime): no line and no watch — the page's own loads only
+  const off = rig({ realtime: false }); await off.H.load(); await off.tick(60 * 60000); eq([off.loads(), off.joins()], [1, 0]);
+});
+
+test('live: «changed» → one read for a burst, never two inside 1.5 s; a signal that comes while a read runs is read after it', async () => {
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED');
+  for (let i = 0; i < 5; i += 1) { r.stub.emitBroadcast('changed', { at: 'x' }); await r.tick(50); }
+  eq([r.loads(), r.hushed()], [1, 0], 'still gathering (and the member\'s own load showed its pill)'); await r.tick(300); eq([r.loads(), r.hushed()], [2, 1], 'one read for the five — behind the member\'s back: no «بنحمّل…» pill');
+  r.stub.emitBroadcast('changed', { at: 'x' }); await r.tick(1000); eq(r.loads(), 2, 'the next one waits its 1.5 s'); await r.tick(600); eq(r.loads(), 3);
+  // a read that hangs on one table; the signal comes meanwhile → nothing new starts under it, and one more read follows it
+  let free = null; const pay = r.stub.responses.hr_pay; r.stub.responses.hr_pay = () => new Promise((res) => { free = () => res(pay); });
+  await r.tick(2000); const going = r.H.load(); await r.settle(); eq([r.loads(), r.H.state()], [4, 'loading']);
+  r.stub.emitBroadcast('changed', { at: 'x' }); await r.tick(3000); eq(r.loads(), 4, 'no second read under the first');
+  r.stub.responses.hr_pay = pay; free(); await going; eq(r.H.state(), 'ready');
+  await r.tick(500); eq(r.loads(), 5, 'the change that came under the read is read after it'); await r.tick(60000); eq(r.loads(), 5);
+});
+
+test('live: a hidden tab reads nothing — what it owes is read when it is looked at again; a young copy with nothing owed is left alone', async () => {
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED');
+  r.show(false); r.stub.emitBroadcast('changed', { at: 'x' }); await r.tick(60000); eq([r.loads(), r.line().owed], [1, true], 'hidden: owed, not read');
+  r.show(true); await r.tick(10); eq([r.loads(), r.line().owed], [2, false], 'looked at again: read');
+  r.show(false); await r.tick(5 * 60000); r.show(true); await r.tick(1000); eq(r.loads(), 2, 'five quiet minutes away: nothing');
+  r.show(false); await r.tick(20 * 60000); eq(r.loads(), 2, 'not while hidden, however old'); r.show(true); await r.tick(10); eq(r.loads(), 3, 'back to a copy past its 15 minutes');
+  // the tasks' own signal: the tasks alone, and it waits for the tab too
+  const h0 = r.hushed(); r.stub.emitBroadcast('tasks', { at: 'x' }); await r.tick(500); eq([r.loads(), r.taskReads(), r.hushed() - h0], [3, 4, 1]);
+  r.show(false); r.stub.emitBroadcast('tasks', { at: 'x' }); await r.tick(60000); eq(r.taskReads(), 4); r.show(true); await r.tick(10); eq([r.loads(), r.taskReads()], [3, 5]);
+});
+
+test('live: the line cut → a new one at the watch\'s next look, a read every 5 minutes while it is down, and one read when it is back', async () => {
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED'); await r.tick(60000);
+  r.stub.emitStatus('CHANNEL_ERROR'); eq([r.line().joined, r.line().up], [false, false]); assert(r.stub.calls.some((c) => c.op === 'removeChannel'));
+  await r.tick(20000); eq([r.joins(), r.loads()], [2, 1], 'the watch opens a new line; no read yet');
+  await r.tick(4 * 60000); eq(r.loads(), 2, 'down and the copy 5 minutes old');
+  await r.tick(4 * 60000); eq(r.loads(), 2); await r.tick(60000); eq(r.loads(), 3, 'and every 5 minutes while it stays down');
+  r.stub.emitStatus('SUBSCRIBED'); await r.tick(300); eq([r.loads(), r.line().up], [4, true], 'back: whatever was missed');
+  await r.tick(14 * 60000 - 300); eq(r.loads(), 4, 'up again: the 15 minutes'); // (− 300 ms: back on the watch's 20-second beat)
+  // a line that keeps failing: each try waits twice as long (20 s, 40 s, …), never a storm
+  r.stub.emitStatus('TIMED_OUT'); await r.tick(20000); eq(r.joins(), 3); r.stub.emitStatus('TIMED_OUT');
+  await r.tick(20000); eq(r.joins(), 4, '20 s after the second failure'); r.stub.emitStatus('CLOSED');
+  await r.tick(20000); eq(r.joins(), 4, 'the third waits 40 s'); await r.tick(20000); eq(r.joins(), 5);
+});
+
+test('live: the Cairo day turns over → one read (the page\'s «النهارده»); a failed read is tried again after 1, 2 … minutes, at once when the browser is online again', async () => {
+  const night = rig({ now: Date.parse('2026-11-05T21:50:30Z') }); await night.H.load(); night.stub.emitStatus('SUBSCRIBED'); // 23:50 in Cairo
+  await night.tick(9 * 60000); eq(night.loads(), 1); await night.tick(60000); eq(night.loads(), 2, 'past midnight in Cairo, the copy only 10 minutes old');
+  await night.tick(10 * 60000); eq(night.loads(), 2);
+
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED');
+  const good = r.stub.responses.hr_members; r.stub.responses.hr_members = { data: null, error: { code: 'XX000', message: 'down' } };
+  r.stub.emitBroadcast('changed', { at: 'x' }); await r.tick(300); eq([r.loads(), r.H.state(), r.line().owed], [2, 'error', true]);
+  await r.tick(50000); eq(r.loads(), 2, 'not at every look of the watch'); await r.tick(30000); eq(r.loads(), 3, 'a minute later');
+  await r.tick(100000); eq(r.loads(), 3, 'then two minutes'); await r.tick(20000); eq([r.loads(), r.line().errs], [4, 3]);
+  r.stub.responses.hr_members = good; r.online(); eq(r.joins(), 2, 'online: a new line now'); r.stub.emitStatus('SUBSCRIBED');
+  await r.tick(2000); eq([r.loads(), r.H.state(), r.line().errs, r.line().owed], [5, 'ready', 0, false]);
+});
+
+test('live: clear() (the member left) stops the line, the watch and whatever was owed', async () => {
+  const r = rig(); await r.H.load(); r.stub.emitStatus('SUBSCRIBED');
+  r.stub.emitBroadcast('changed', { at: 'x' }); r.H.clear(); eq([r.line().joined, r.line().owed, r.H.state()], [false, false, 'idle']);
+  r.stub.emitBroadcast('changed', { at: 'x' }); r.show(false); r.show(true); r.online(); await r.tick(40 * 60000);
+  eq([r.loads(), r.joins()], [1, 1], 'nothing read, no new line');
+});

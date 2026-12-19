@@ -304,6 +304,10 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
     if (polls >= 4 && !W.logout) { W.states.wa1 = { status: 'connected', phone: '01040353675' }; row.status = 'connected'; row.number = '01040353675'; }
   } };
   await signIn(page);
+  // «خدمة العملاء › القنوات» first: on Meta the admin has the «واتساب 1 على Meta» section there (and the page keeps what it read)
+  await page.evaluate(() => { location.hash = 'cs-channels'; });
+  const P = page.locator('#pg-cs');
+  await expect(P.locator('[data-wa-setup]')).toBeVisible();
   await social(page);
   const S = page.locator('#pg-settings'); const card = S.locator('[data-integ="wa"]');
   const had = await page.evaluate(() => window.IBCS.data.convs.filter((v) => v.channel === 'wa1').length);
@@ -341,6 +345,14 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
   await expect(card.locator('[data-integ-pause="wa"]')).toHaveCount(0);
   await expect(card.locator('[data-wa-history]')).toHaveCount(0);
   expect(await page.evaluate(() => window.IBCS.data.convs.filter((v) => v.channel === 'wa1').length)).toBe(had);
+  // back in «القنوات» in the same visit: the number's card is the bridge's, and Meta's section is gone with it (decision 6 — the
+  // page had read Meta's state while the number was on Meta)
+  await page.evaluate(() => { location.hash = 'cs-channels'; });
+  await expect(P.locator('[data-channel="wa1"]')).toContainText('01040353675');
+  await expect(P.locator('[data-chan-disconnect="wa1"]')).toBeVisible();
+  await expect(P.locator('[data-chan-settings="wa1"]')).toHaveCount(0);
+  await expect(P.locator('[data-wa-setup]')).toHaveCount(0);
+  await social(page);
   // «إلغاء الربط» now ends the bridge's session (wa_logout) — Meta's unlink is not asked again (the server would answer not_meta)
   const before = mock.waCloud.calls.filter((x) => x === 'disconnect').length;
   await card.locator('[data-integ-unlink="wa"]').click();

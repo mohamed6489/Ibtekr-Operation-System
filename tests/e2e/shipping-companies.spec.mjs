@@ -82,5 +82,5 @@ test('«مراحل الشحن» in «القوائم والحالات › الأ�
   await page.evaluate(() => { location.hash = 'settings-lists'; });
   await page.locator('[data-list-tab]', { hasText: 'مراحل الشحن' }).click();
   const box = page.locator('[data-lists]');
-  for (const w of ['اتعملت البوليصة', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
+  for (const w of ['لسه مفيش بيك أب', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
 });

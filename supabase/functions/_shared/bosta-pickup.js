@@ -1,0 +1,70 @@
+// Shipping plan decision 36 (Safwat 19 Dec — «مرحلتين»): a Bosta shipment reads «Pickup requested» the moment it is created, before
+// anybody asked a courier to come; «ابعت لبوسطة» never asks one. So the 30-minute pull tells the two apart by Bosta's own open pickup
+// requests (GET pickups/search — docs.bosta.co/api/api.yaml), read only:
+//   · stage «label» («اتسجّلت — لسه مفيش بيك أب»): Bosta's word is still the first one and no open pickup covers the shipment;
+//   · stage «waiting» («مستني المندوب»): an open pickup covers it — one at our own location (any pickup not at a maker's location: our
+//     «بيك أب» rows say which locations are makers' — bosta_pickups.location_id) for «ابعت لبوسطة» and the site's plugin, or the pickup our
+//     own «بيك أب» made for it (bosta_pickups.deliveries / pickup_id).
+// A pickup covers a shipment when it is still open and its day is on or after the shipment's first day (Cairo). Nothing is read or written
+// about a customer: ids, states and days only. Pure — supabase/functions/_shared/bosta-pickup.ts runs it.
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+// Bosta's own pickup states that still mean «a courier is coming» (the documented ones: Requested · Route Assigned · Picking up; the
+// rest — Picked up, Canceled, Exception … — do not); lower case, spaces folded
+export const PICKUP_OPEN = Object.freeze(['requested', 'route assigned', 'picking up', 'pending', 'scheduled', 'rescheduled', 'in progress']);
+// Bosta's delivery words that say nothing about a courier yet (STAGE_OF: label / waiting) — only these rows are decided here
+export const FIRST_WORDS = Object.freeze(['created', 'pending', 'new', 'pickup requested']);
+const fold = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const pickupOpen = (state) => PICKUP_OPEN.includes(fold(state));
+const pad = (n) => String(n).padStart(2, '0');
+const cairoDay = (t) => { const d = new Date(t); if (Number.isNaN(d.getTime())) return ''; try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch { return d.toISOString().slice(0, 10); } };
+// «6/5/2021, 00:00:00» (Bosta's example: month / day / year) or an ISO time → YYYY-MM-DD; anything else → ''
+export function pickupDay(v) {
+  if (typeof v !== 'string' || !v.trim()) return '';
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(v.trim());
+  if (m) { const mo = Number(m[1]); const d = Number(m[2]); return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? m[3] + '-' + pad(mo) + '-' + pad(d) : ''; }
+  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return /T/.test(v) ? cairoDay(v) : v.slice(0, 10);
+  return '';
+}
+// GET pickups/search → [{ id, puid, location, state, day, open }]
+export function pickupsOf(body) {
+  const d = isObj(body) ? body.data : null;
+  const list = isObj(d) && Array.isArray(d.list) ? d.list : Array.isArray(d) ? d : [];
+  return list.filter((p) => isObj(p) && typeof p._id === 'string' && ID.test(p._id)).map((p) => ({
+    id: p._id, puid: typeof p.puid === 'string' && ID.test(p.puid) ? p.puid : '',
+    location: typeof p.businessLocationId === 'string' && ID.test(p.businessLocationId) ? p.businessLocationId : '',
+    state: fold(p.state).slice(0, 40), day: pickupDay(p.scheduledDate), open: pickupOpen(p.state),
+  }));
+}
+// the makers' locations: every location our own «بيك أب» rows went from (bosta_pickups.location_id)
+export const makerLocsOf = (rows) => new Set((Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && typeof r.location_id === 'string' && ID.test(r.location_id)).map((r) => r.location_id));
+// our own «بيك أب» rows → { [delivery id]: pickup id } (only the ones Bosta took — pickup_id set)
+export function oursOf(rows) {
+  const out = {};
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || typeof r.pickup_id !== 'string' || !ID.test(r.pickup_id)) continue;
+    const ds = Array.isArray(r.deliveries) ? r.deliveries : [];
+    for (const d of ds) if (isObj(d) && typeof d.delivery === 'string' && ID.test(d.delivery)) out[d.delivery] = r.pickup_id;
+    if (typeof r.delivery_id === 'string' && ID.test(r.delivery_id)) out[r.delivery_id] = r.pickup_id;
+  }
+  return out;
+}
+// is this shipment covered by an open pickup? row: { delivery_id, started_at }
+export function covered(row, pickups, makerLocs, ours) {
+  const from = cairoDay(row && row.started_at);
+  const fits = (p) => p.open && (!p.day || !from || p.day >= from);
+  const mine = ours && row && ours[row.delivery_id];
+  if (mine && pickups.some((p) => fits(p) && (p.id === mine || p.puid === mine))) return true;
+  const makers = makerLocs instanceof Set ? makerLocs : new Set();
+  return !mine && pickups.some((p) => fits(p) && !!p.location && !makers.has(p.location));
+}
+// the rows (open Bosta shipments whose word is still a first word, at «label» / «waiting») → the stage each should be at, the changed ones
+export function pickupPlan(rows, pickups, makerLocs, ours) {
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || r.finished_at || !['label', 'waiting'].includes(r.stage) || !FIRST_WORDS.includes(fold(r.carrier_state))) continue;
+    const want = covered(r, pickups, makerLocs, ours) ? 'waiting' : 'label';
+    if (want !== r.stage) out.push({ order_id: r.order_id, stage: want });
+  }
+  return out;
+}

@@ -536,7 +536,7 @@
     // Safwat 19 Dec («بدل حالة الاوردارات الفرعية من مؤكد الي مؤكد جديد» — the word only): the product status «مؤكد» shows as
     // «مؤكد جديد»; the saved value stays «مؤكد» (Airtable, the alerts, the delay rules read it by name)
     sub: { 'مؤكد': 'مؤكد جديد' },
-    ship: { label: 'اتعملت البوليصة', waiting: 'مستني المندوب', picked: 'اتستلمت منا', transit: 'في الطريق', out: 'خرجت للتوصيل', delivered: 'اتسلّمت للعميل', failed: 'محاولة فاشلة / مؤجل', returning: 'مرتجع في الطريق', returned: 'رجعتلنا', lost: 'ضاعت', damaged: 'تالفة', cancelled: 'اتلغت' } };
+    ship: { label: 'لسه مفيش بيك أب', waiting: 'مستني المندوب', picked: 'اتستلمت منا', transit: 'في الطريق', out: 'خرجت للتوصيل', delivered: 'اتسلّمت للعميل', failed: 'محاولة فاشلة / مؤجل', returning: 'مرتجع في الطريق', returned: 'رجعتلنا', lost: 'ضاعت', damaged: 'تالفة', cancelled: 'اتلغت' } };
   const KINDS_MAX = 20; const KIND_MAX = 30;
   const kindOk = (t) => t.length >= 2 && t.length <= KIND_MAX && !/[<>]/.test(t) && !STATUS_KINDS.expense.includes(t);
   const cleanKinds = (v, strict) => {

@@ -15,14 +15,19 @@
     // decision 27: «كل الشحنات» starts hidden — the short reports hold 8 number cards, and «تالفة» is the ninth; its count is on the tab
     // and over the table, and «تخصيص التقارير» shows it again
     { id: 'all', label: 'كل الشحنات', note: 'المفتوحة واللي خلصت الأسبوع ده', off: true },
-    { id: 'waiting', label: 'مستني المندوب', note: 'اتعملت البوليصة ولسه ماتستلمتش' },
+    // decision 36 (Safwat 19 Dec — «مرحلتين»): a shipment on Bosta nobody asked a courier for yet, apart from «مستني المندوب»
+    { id: 'nopickup', label: 'لسه مفيش بيك أب', note: 'اتسجّلت على بوسطة ومحدش طلب مندوب' },
+    { id: 'waiting', label: 'مستني المندوب', note: 'طلبنا مندوب ولسه ماستلمش' },
     { id: 'road', label: 'في الطريق', note: 'اتستلمت منا وفي الطريق' },
     { id: 'out', label: 'خرجت للتوصيل', note: 'مع المندوب النهارده' },
     { id: 'problem', label: 'متأخر / مشكلة', note: 'محاولة فاشلة أو واقفة أكتر من ' + STUCK_DAYS + ' أيام' },
     { id: 'delivered', label: 'اتسلّمت الأسبوع ده', note: 'اتسلّمت للعميل' },
     { id: 'back', label: 'مرتجع', note: 'في الطريق لينا أو رجعت' },
-    { id: 'lost', label: 'ضاعت / اتلغت', note: 'الأسبوع ده' },
-    { id: 'damaged', label: 'تالفة', note: 'الأسبوع ده — ممكن ترجع للمبتكر' }, // decision 27
+    // decision 36: the order's status and its shipment say two different things — the row says why, the member fixes one of them
+    { id: 'review', label: 'محتاج مراجعة', note: 'حالة الأوردر مش ماشية مع الشحنة' },
+    // decision 36: the short reports hold 8 number cards — «ضاعت / اتلغت» and «تالفة» start hidden («تخصيص التقارير» shows them)
+    { id: 'lost', label: 'ضاعت / اتلغت', note: 'الأسبوع ده', off: true },
+    { id: 'damaged', label: 'تالفة', note: 'الأسبوع ده — ممكن ترجع للمبتكر', off: true }, // decision 27
   ]);
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
@@ -44,7 +49,8 @@
   // the cards a shipment counts in (besides «all»)
   function cardsOf(r, now) {
     const out = ['all']; const s = r.stage;
-    if (s === 'label' || s === 'waiting') out.push('waiting');
+    if (s === 'label') out.push('nopickup');
+    else if (s === 'waiting') out.push('waiting');
     else if (s === 'picked' || s === 'transit') out.push('road');
     else if (s === 'out') out.push('out');
     else if (s === 'delivered') out.push('delivered');
@@ -52,6 +58,7 @@
     else if (s === 'lost' || s === 'cancelled') out.push('lost');
     else if (s === 'damaged') out.push('damaged');
     if (s === 'failed' || stuck(r, now)) out.push('problem');
+    if (reviewOf(r)) out.push('review');
     return out;
   }
   // decision 18: the table's own order — what needs a hand first: a failed attempt or a shipment standing too long, then an unknown word
@@ -59,7 +66,7 @@
   // rank, the longest at its stage first. (The kit's «ترتيب» still sorts by any column.)
   function rank(r, now) {
     const s = r.stage;
-    if (s === 'failed' || stuck(r, now)) return 0;
+    if (s === 'failed' || stuck(r, now) || reviewOf(r)) return 0;
     if (!s) return 1;
     return { out: 2, label: 3, waiting: 3, picked: 4, transit: 4, returning: 5, delivered: 6, returned: 7, damaged: 7, lost: 8, cancelled: 8 }[s] ?? 5;
   }
@@ -115,9 +122,29 @@
   const FINAL = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
   // decision 26 (Safwat 14 Dec — «خلي الملغي يفضل لحد ما المرتجع يوصل»): a cancelled order whose shipment is still open (coming back,
   // or not there yet) stays until the shipment ends; the other final statuses leave at once.
+  // decision 36 (Safwat 19 Dec — «ملغي من غير ما يطلع تتشال علطول - لكن ملغي بس هترجع مرتجع تفضل و تتكتب مرتجع مش ملغي»): a cancelled
+  // order whose shipment never left with the courier (no stage yet · «لسه مفيش بيك أب» · «مستني المندوب» · «اتلغت») leaves the tab at
+  // once — the pull stops it on Bosta (decisions 29 / 35); one whose shipment went out with the courier is coming back — it stays, said
+  // «مرتجع», until it arrives. A completed / refunded / failed order whose shipment is still open stays too, «محتاج مراجعة» (reviewOf).
+  const WENT_OUT = ['picked', 'transit', 'out', 'failed', 'returning'];
+  const waitsBack = (r) => { const o = nameOf(r.order_id); return !!(o && o.base === 'ملغي' && !done(r) && WENT_OUT.includes(r.stage)); };
   const closed = (id, r) => { const o = nameOf(id); if (!o || !FINAL.includes(o.base)) return false; const s = r || of(id);
-    return !(o.base === 'ملغي' && s && !done(s)); };
-  const waitsBack = (r) => { const o = nameOf(r.order_id); return !!(o && o.base === 'ملغي' && !done(r)); };
+    if (o.base === 'ملغي') return !(s && waitsBack(s));
+    return !(s && !done(s)); };
+  // decision 36: the order's status and its shipment disagree — { code, status } or null. The member fixes the order (⋮ «غيّر حالة
+  // الأوردر») or closes the shipment (⋮ «الغي الشحنة على بوسطة» / «غيّر المرحلة»); nothing is fixed by itself.
+  //   final_open  — مكتمل / استرجاع / فشل and the shipment still open
+  //   ship_ended  — قيد الشحن and the shipment came back / lost / damaged / cancelled
+  //   ship_early  — قيد الشحن and the courier has not taken the shipment yet
+  //   held_open   — معلّق / قيد الانتظار and the shipment open
+  function reviewOf(r) {
+    const o = r && nameOf(r.order_id); if (!o) return null; const b = o.base;
+    if (['مكتمل', 'استرجاع', 'فشل'].includes(b) && !done(r)) return { code: 'final_open', status: b };
+    if (b === 'قيد الشحن' && ['returned', 'lost', 'damaged', 'cancelled'].includes(r.stage)) return { code: 'ship_ended', status: b };
+    if (b === 'قيد الشحن' && ['label', 'waiting'].includes(r.stage)) return { code: 'ship_early', status: b };
+    if ((b === 'معلّق' || b === 'قيد الانتظار') && !done(r)) return { code: 'held_open', status: b };
+    return null;
+  }
   const list = () => rows.filter((r) => !closed(r.order_id, r));
   // decision 24: the row's ⋮ «order status» item follows the shipment's stage — delivered: «حوّله لمكتمل» (the orders page's own «قيّم
   // العميل»); coming back / back: «ملغي» with its reason (the server counts it «مرتجع» — 0244's came_back from the stage); lost: «ملغي»
@@ -262,7 +289,7 @@
   }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
-  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, nextStatus,
+  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

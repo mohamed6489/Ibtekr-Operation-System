@@ -33,5 +33,5 @@ test('«حالة الشحن» in the report\'s data types: the stages and «مت
     return JSON.stringify(window.IBReportAsk.rowsOf(spec, await window.IBAgentDetails.gatherFor(spec.parts, null))); });
   expect(stuck).toContain('180686'); expect(stuck).not.toContain('181668');
   const states = await page.evaluate(() => window.IBNotifCatalog.statesOf('orders', 'ship').map((x) => x.label));
-  expect(states).toEqual(['اتعملت البوليصة', 'مستني المندوب', 'اتستلمت منا', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'محاولة فاشلة / مؤجل', 'مرتجع في الطريق', 'رجعتلنا', 'ضاعت', 'تالفة', 'اتلغت', 'متأخر / مشكلة']);
+  expect(states).toEqual(['لسه مفيش بيك أب', 'مستني المندوب', 'اتستلمت منا', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'محاولة فاشلة / مؤجل', 'مرتجع في الطريق', 'رجعتلنا', 'ضاعت', 'تالفة', 'اتلغت', 'متأخر / مشكلة']);
 });

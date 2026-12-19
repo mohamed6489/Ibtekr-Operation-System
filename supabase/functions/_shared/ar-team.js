@@ -44,7 +44,7 @@ export const TEAM_ASKS = {
   // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipments (order_tracking) by stage — the open ones now, a stage that
   // ends one (delivered · returned · lost · damaged · cancelled) by the day it entered it in the period; «stuck» = a failed attempt or > 3 days
   'orders.ship': { perm: 'orders.view', def: 'open', now: ['open', 'label', 'waiting', 'picked', 'transit', 'out', 'failed', 'returning', 'stuck'], modes: [
-    m('open', 'كل الشحنات المفتوحة', 'every open shipment', /مفتوح|كل الشحنات|open/), m('label', 'اتعملت البوليصة', 'waybill made', /بوليص|waybill/),
+    m('open', 'كل الشحنات المفتوحة', 'every open shipment', /مفتوح|كل الشحنات|open/), m('label', 'لسه مفيش بيك أب', 'no pickup asked yet', /بيك ?أب|بوليص|pickup|waybill/),
     m('waiting', 'مستني المندوب', 'waiting for the courier', /مستني المندوب|المندوب لسه|waiting/), m('picked', 'اتستلمت منا', 'picked up', /اتستلم|picked/),
     m('transit', 'في الطريق', 'in transit', /في الطريق|transit/), m('out', 'خرجت للتوصيل', 'out for delivery', /خرجت|للتوصيل|out for/),
     m('delivered', 'اتسلّمت للعميل', 'delivered', /اتسلم|وصلت|delivered/), m('failed', 'محاولة فاشلة / مؤجل', 'failed attempt', /فاشل|مؤجل|failed/),

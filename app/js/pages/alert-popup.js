@@ -29,9 +29,11 @@
   const may = () => !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
   // a product's status, changed in place: saved on that product's own line (OrdersApp.patchLine by its order_items id — patchSub finds a
   // sub-order's FIRST line, so the second product's change used to land on the first; decision 10); refused = the list goes back
+  // the product status by its shown name (Safwat 19 Dec — «مؤكد» shows «مؤكد جديد»); the value saved stays the same
+  const ssName = (v) => { const S0 = window.IBSettings; return v && S0 && S0.statusLabel ? S0.statusLabel('sub', v) : v; };
   const ssSelect = (row, prodName) => { const O = OA(); const list = O && O.subStatuses ? O.subStatuses() : []; const opts = list.includes(row.ss) || !row.ss ? list : [row.ss].concat(list);
     const s = h('select', { class: 'ap-sel', id: 'ap-ss-' + row.n, 'aria-label': 'حالة المنتج — ' + (prodName || row.prod || ''), 'data-ap-ss': String(row.n) },
-      (row.ss ? [] : [h('option', { value: '', selected: true }, '— حالة المنتج —')]).concat(opts.map((v) => h('option', { value: v, selected: v === row.ss }, v))));
+      (row.ss ? [] : [h('option', { value: '', selected: true }, '— حالة المنتج —')]).concat(opts.map((v) => h('option', { value: v, selected: v === row.ss }, ssName(v)))));
     s.addEventListener('change', () => { const v = s.value; if (!v) return;
       const r = O.patchLine ? O.patchLine(row.n, { ss: v }) : O.patchSub(row.sid || row.n, { ss: v });
       if (r == null) { s.value = row.ss || ''; toast('ماقدرناش نغيّر حالة المنتج — الأوردر مش في صفحة الأوردرات أو في الأرشيف', 'error'); return; }
@@ -43,7 +45,7 @@
   const prodLine = (s, can) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, picOf(s.sku),
     h('div', { class: 'ap-lt' }, h('b', { title: s.prod || '' }, s.prod || '—'), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null,
       h('span', { class: 'ap-lfacts' }, h('span', { class: 'ap-fact' }, 'الكمية ', h('b', null, String(s.qty))), s.tot != null ? h('span', { class: 'ap-fact' }, h('b', null, moneyOf(s.tot))) : null)),
-    h('div', { class: 'ap-ls' }, h('span', { class: 'ap-ls-l', 'aria-hidden': 'true' }, 'حالة المنتج'), can ? ssSelect(s) : h('span', { class: 'ap-ss' }, s.ss || '—')));
+    h('div', { class: 'ap-ls' }, h('span', { class: 'ap-ls-l', 'aria-hidden': 'true' }, 'حالة المنتج'), can ? ssSelect(s) : h('span', { class: 'ap-ss' }, s.ss ? ssName(s.ss) : '—')));
   // Safwat 2 Dec (2026-12-02-sub-card.md): a maker's sub-order card — its head (the sub-order's number, the order, the customer, its age and
   // delay), its products, and at its foot the orders page's own two fields for the whole sub-order: «تاريخ تبليغ المبتكر» and «ملاحظة»
   // (OrdersApp.patchLine on each of its products — exp / cm, the same writes as the page's)

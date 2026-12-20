@@ -995,7 +995,6 @@ div.nr-tog{cursor:default}
 @media (pointer:coarse){.vs-tool-a .btn,.prov-video .btn{min-height:44px}}
 
 /* «الربط بالمنصات › شركات الشحن» (الشحن، التاسك 2 — صفوت 7 ديسمبر): كارت لكل شركة باللوجو والاسم والنوع ولينك التتبع والحساب ومفتاح «شغّالة» */
-.shipco-wrap{display:grid;gap:12px;min-width:0}
 .shipco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));grid-auto-rows:1fr;gap:12px;min-width:0}
 .shipco{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container);box-shadow:var(--shadow-card)}
 .shipco.off{opacity:.78}
@@ -1009,13 +1008,8 @@ div.nr-tog{cursor:default}
 .shipco-kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
 .shipco-kv dt{color:var(--color-text-secondary)}
 .shipco-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.shipco-cash{display:grid;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container);box-shadow:var(--shadow-card)}
-.shipco-cash-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.shipco-cash-h b{font-size:15px}
-.shipco-cash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
-.shipco-bal,.shipco-bal-big{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;background:var(--color-bg-base)}
-.shipco-bal span,.shipco-bal-big span{font-size:13px;color:var(--color-text-secondary)}
-.shipco-bal b{font-size:18px}
+.shipco-bal-big{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;background:var(--color-bg-base)}
+.shipco-bal-big span{font-size:13px;color:var(--color-text-secondary)}
 .shipco-bal-big b{font-size:22px}
 .shipco-desc{color:var(--color-text-secondary)}
 .shipco-kv a{color:var(--color-brand-default)}

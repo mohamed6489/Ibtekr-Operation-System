@@ -85,36 +85,39 @@ test('«مراحل الشحن» in «القوائم والحالات › الأ�
   for (const w of ['لسه مفيش بيك أب', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
 });
 
-// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5) + 0274 (Safwat 20 Dec): «تحويل بوسطة» is a card of its own above the
-// companies — «نظام التحويل» weekly / daily saved on its own in settings «bosta».cashout, the «حساب بوسطة» balance, and the opening
-// transfer while no transfer is recorded (once): the whole balance or the amount typed
-test('«تحويل بوسطة» above the cards: «نظام التحويل» weekly → daily saves settings «bosta».cashout; the balance shows', async ({ page }) => {
+// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5) + 0274 (Safwat 20 Dec): no card of its own — in Bosta's ⋮, «نظام التحويل»
+// (a popup, saved in settings «bosta».cashout; the card says the mode) and «حوّل من رصيد بوسطة» while no transfer is recorded: the popup
+// shows the balance and takes the whole of it or the amount typed
+const openMenuItem = async (page, item) => { await card(page, 'bosta').getByRole('button', { name: 'إجراءات' }).click(); return page.getByRole('menuitem', { name: item }); };
+test('«نظام التحويل» from Bosta\'s ⋮: weekly → daily saves settings «bosta».cashout; no transfer card above the companies', async ({ page }) => {
   await start(page, { bostaBalance: 8008.77 });
-  const box = page.locator('[data-bosta-cash]');
-  await expect(box).toHaveAttribute('data-bosta-cash', 'weekly');
-  await expect(card(page, 'bosta').locator('[data-bosta-cash]')).toHaveCount(0); // not inside Bosta's card any more
-  await expect(box.locator('[data-bosta-balance]')).toHaveAttribute('data-bosta-balance', '8008.77');
-  await box.locator('#bosta-cashout-mode').click();
+  await expect(page.locator('.shipco-cash')).toHaveCount(0);
+  await expect(card(page, 'bosta').locator('[data-bosta-cash]')).toHaveAttribute('data-bosta-cash', 'weekly');
+  await (await openMenuItem(page, 'نظام التحويل')).click();
+  const m = page.locator('.modal').last();
+  await m.locator('#mode').click();
   await page.locator('[role=listbox] [role=option]', { hasText: 'يومي' }).click();
-  await expect(page.locator('[data-bosta-cash="daily"]')).toBeVisible();
+  await m.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect.poll(() => (mock.settings || []).find((r) => r.section === 'bosta')?.data?.cashout).toBe('daily');
+  await expect(card(page, 'bosta').locator('[data-bosta-cash]')).toHaveAttribute('data-bosta-cash', 'daily');
 });
 
-test('the opening transfer: the popup shows the balance; the whole balance once, then gone', async ({ page }) => {
+test('the opening transfer from ⋮: the popup shows the balance; the whole balance once, then the item is locked', async ({ page }) => {
   await start(page, { bostaBalance: 8008.77 });
-  await page.locator('[data-bosta-open]').click();
+  await (await openMenuItem(page, 'حوّل من رصيد بوسطة')).click();
   const m = page.locator('.modal').last();
   await expect(m.locator('[data-bosta-open-balance]')).toContainText('8,008.77');
   await m.getByRole('button', { name: 'حوّل', exact: true }).click();
   await expect.poll(() => mock.ship.cash.length).toBe(1);
   expect(mock.ship.cash[0]).toMatchObject({ amount: 8008.77, account: 'حساب البنك', opening: true });
   expect(mock.ship.calls.find((x) => x.fn === 'bosta_cashout_open').args).toEqual({ p_account: 'حساب البنك' });
-  await expect(page.locator('[data-bosta-open]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(await openMenuItem(page, 'حوّل من رصيد بوسطة')).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('the opening transfer: part of the balance — more than it refused, the amount typed sent, the rest stays', async ({ page }) => {
   await start(page, { bostaBalance: 8008.77 });
-  await page.locator('[data-bosta-open]').click();
+  await (await openMenuItem(page, 'حوّل من رصيد بوسطة')).click();
   const m = page.locator('.modal').last();
   await m.locator('#how').click();
   await page.locator('[role=listbox] [role=option]', { hasText: 'مبلغ تاني' }).click();
@@ -126,7 +129,7 @@ test('the opening transfer: part of the balance — more than it refused, the am
   await m.getByRole('button', { name: 'حوّل', exact: true }).click();
   await expect.poll(() => mock.ship.cash.length).toBe(1);
   expect(mock.ship.cash[0]).toMatchObject({ amount: 5000, expected: 8008.77, opening: true });
-  await expect(page.locator('[data-bosta-balance]')).toHaveAttribute('data-bosta-balance', '3008.77');
+  expect(mock.ship.bostaBalance).toBe(3008.77);
 });
 
 test('the two couriers each say whose courier they are; the cards are the same height', async ({ page }) => {

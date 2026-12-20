@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 // woo-sync handler tests: fake Woo fetch + in-memory Supabase clients (service and per-member) from ../_test/fakes.ts.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
-import { handler, internalRequest } from './index.ts';
+import { collectEarning, handler, internalRequest } from './index.ts';
 import { cairoDate } from '../_shared/woo-write.js';
 import { bankDigest } from '../_shared/woo-core.js';
 import { ConfigError, wooApi } from '../_shared/woo-api.js';
@@ -4577,7 +4577,7 @@ Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected
   const posted: any[] = []; const puts: any[] = [];
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', credit: 700, debit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', credit: 99, debit: 0 }]),
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', debit: 700, credit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', debit: 99, credit: 0 }]),
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
     'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
   const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
@@ -4624,7 +4624,7 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   const posted: any[] = []; const settled: any[] = []; let settleFails = true;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', credit: 700, debit: 0 }]),
+    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', debit: 700, credit: 0 }]),
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
     'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
@@ -4641,13 +4641,21 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
 
+// the live test of IB-184405 (20 Dec): Dokan's statement books the earning on an order as a debit and a refund on it as a credit
+Deno.test('collectEarning: the order\'s debit less its credit (a refund), other orders and other kinds left out', () => {
+  const rows = [{ trn_id: 184405, trn_type: 'dokan_orders', debit: 47000, credit: 0 }, { trn_id: 184405, trn_type: 'dokan_orders', debit: 0, credit: 1000 },
+    { trn_id: 184405, trn_type: 'dokan_withdraw', debit: 0, credit: 500 }, { trn_id: 999, trn_type: 'dokan_orders', debit: 300, credit: 0 }];
+  assertEquals(collectEarning(rows, 184405), 46000);
+  assertEquals(collectEarning([{ trn_id: 7, trn_type: 'dokan_orders', debit: 0, credit: 700 }], 7), -700); // a refund only: no earning
+});
+
 // 0275 (Safwat 20 Dec — IB-184405): the collection's own action (the 5-minute cron), a try again after 10 minutes, one run at a time
 Deno.test('collect (0275): its own action settles at once; a run already going is not doubled; a failure tries again after 10 minutes', async () => {
   const due = [{ move_id: 504, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7301, amount: 800, sub_id: 7301, placed_at: '2026-10-20T10:00:00Z' }];
   let credited = false; let reads = 0; const posted: any[] = []; const settled: any[] = [];
   const routes: Record<string, any> = {
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', credit: 720, debit: 0 }] : []); },
+    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', debit: 720, credit: 0 }] : []); },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9903, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'PUT dokan/v1/withdraw/9903': { body: { id: 9903, user: { id: 44 }, amount: 720, status: 'approved' } } };
   let dueNow = due;

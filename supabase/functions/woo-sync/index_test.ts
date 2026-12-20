@@ -461,16 +461,28 @@ Deno.test('accounts: the balances go round the makers ACCOUNTS_BATCH at a time (
   assertEquals(db.rows('dokan_balances').length, 52);
 });
 
-Deno.test('statement: the maker\'s Dokan statement for a range, read-only and not stored; accounts.view <> N; a bad range → 400', async () => {
-  const routes = { 'GET dokan/v1/vendor/reports/statement': (c: any) => (c.query.vendor_id === '44' && c.query.start_date === '2026-10-01' && c.query.end_date === '2026-10-27'
-    ? page([{ id: 1, vendor_id: 44, trn_id: null, trn_type: 'opening_balance', perticulars: 'Opening Balance', debit: 0, credit: 0, balance: 300, trn_date: '', balance_date: '2026-10-01', status: '', trn_title: 'Opening', url: '' },
-      { id: 2, vendor_id: 44, trn_id: 55, trn_type: 'dokan_orders', perticulars: 'Order #55 للعميل 01000000777', debit: 500, credit: 0, balance: 800, trn_date: '2026-10-05 10:00:00', balance_date: '2026-10-05', status: 'wc-completed', trn_title: 'Order', url: '' }])
-    : page([])) };
-  const { db, woo, deps } = setup({ routes });
+Deno.test('statement (Safwat 20 Dec): the maker\'s own rows from the admin log + his withdrawals — not vendor/reports/statement; read-only, not stored; accounts.view <> N; a bad range → 400', async () => {
+  const routes = {
+    'GET dokan/v1/admin/report-logs': (c: any) => (c.query.vendor_id === '44' ? page([
+      { id: 1, order_id: 55, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '500', date: '2026-09-20 10:00:00' },
+      { id: 2, order_id: 56, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '200.50', date: '2026-10-03 09:00:00' },
+      { id: 3, order_id: 57, vendor_id: 44, order_status: 'wc-processing', vendor_earning: '900', date: '2026-10-04 09:00:00' },
+      { id: 4, order_id: 58, vendor_id: 99, order_status: 'wc-completed', vendor_earning: '700', date: '2026-10-04 09:00:00' }]) : page([])),
+    'GET dokan/v1/reports/withdraws': (c: any) => (c.query.user_id === '44' ? page([
+      { id: 9, user_id: 44, amount: '300', status: 1, date: '2026-10-10 12:00:00', details: 'bank 123456789012' },
+      { id: 10, user_id: 44, amount: '50', status: 0, date: '2026-10-11 12:00:00' },
+      { id: 11, user_id: 44, amount: '40', status: 2, date: '2026-10-12 12:00:00' }]) : page([])),
+    'GET dokan/v1/vendor/reports/statement': () => { throw new Error('the store-wide statement is never read'); },
+  };
+  const { db, woo, deps } = setup({ routes, seed: { sub_orders: [{ id: 'so-56', order_id: 7056, woo_order_id: 56, vendor_id: vendorId(44) }],
+    order_events: [{ id: 1, order_id: 7056, item_id: null, kind: 'status', new_value: 'مكتمل', at: '2026-10-06T08:00:00Z' }],
+    dokan_balances: [{ vendor_id: vendorId(44), woo_vendor_id: 44, balance: 400.5 }] } });
   const { res, body } = await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-acct' });
   assertEquals(res.status, 200);
-  assertEquals(body.rows.map((r: any) => [r.date, r.type, r.debit, r.credit, r.balance, r.ref]), [['2026-10-01', 'opening_balance', 0, 0, 300, null], ['2026-10-05 10:00:00', 'dokan_orders', 500, 0, 800, 55]]);
-  assertFalse(JSON.stringify(body).includes('01000000777'), 'the title is scrubbed');
+  assertEquals(body.rows.map((r: any) => [String(r.date).slice(0, 10), r.type, r.debit, r.credit, r.balance, r.ref]),
+    [['2026-10-01', 'opening_balance', 0, 0, 500, null], ['2026-10-06', 'dokan_orders', 200.5, 0, 700.5, 56], ['2026-10-10', 'dokan_withdraw', 0, 300, 400.5, 9]]);
+  assertEquals(body.drift, 0, 'the rows add up to his Dokan balance');
+  assertFalse(JSON.stringify(body).includes('123456789012'), 'no bank details');
   assertEquals(db.writes().length, 0, 'nothing is stored');
   assert(woo.calls.every((c) => c.method === 'GET'));
   assertEquals((await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-ops' })).res.status, 401, 'accounts.view N');

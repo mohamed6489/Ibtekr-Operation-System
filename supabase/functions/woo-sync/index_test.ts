@@ -31,9 +31,19 @@ const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; e
 
 type Opts = { seed?: Record<string, any[]>; routes?: Record<string, any>; env?: Record<string, string>; secretAnswer?: (ok: boolean) => unknown; fail?: (c: any) => any; storage?: Record<string, Uint8Array>; rpc?: Record<string, (args: any) => unknown> };
 function setup({ seed = {}, routes = {}, env = {}, secretAnswer = (ok) => ok, fail, storage, rpc = {} }: Opts = {}) {
+  // 0275: maker_collect_claim plays the database's atomic lease on sync_state «maker_collect» (3 minutes)
+  // deno-lint-ignore no-explicit-any
+  let dbRef: any = null; let clock = NOW;
+  const claim = async () => {
+    const { data } = await dbRef.from('sync_state').select('value').eq('key', 'maker_collect').maybeSingle();
+    const value = data?.value ?? {}; const at = Date.parse(String(value.running_at ?? ''));
+    if (Number.isFinite(at) && Date.parse(clock) - at < 180_000) return null;
+    const next = { ...value, running_at: clock }; await dbRef.from('sync_state').upsert({ key: 'maker_collect', value: next }, { onConflict: 'key' }); return next;
+  };
   const db = fakeDb({ status_map: STATUS_MAP, vendors: [vendorRow(44), vendorRow(2376)], ...seed }, {
-    rpc: { sync_secret_matches: ({ candidate }: any) => secretAnswer(candidate === SYNC_SECRET), ...rpc }, fail, storage,
+    rpc: { sync_secret_matches: ({ candidate }: any) => secretAnswer(candidate === SYNC_SECRET), maker_collect_claim: claim, ...rpc }, fail, storage,
   });
+  dbRef = db;
   const woo = fakeWoo(routes);
   const members: any[] = [];
   const userDb = (jwt: string) => {
@@ -42,7 +52,7 @@ function setup({ seed = {}, routes = {}, env = {}, secretAnswer = (ok) => ok, fa
     members.push({ jwt, client });
     return client;
   };
-  return { db, woo, members, deps: { env: { ...ENV, ...env }, fetch: woo.fetch, db, now: () => NOW, userDb, userId: async (jwt: string) => (MEMBERS[jwt] ? 'uid-' + jwt : null) } };
+  return { db, woo, members, setClock: (iso: string) => { clock = iso; }, deps: { env: { ...ENV, ...env }, fetch: woo.fetch, db, now: () => NOW, userDb, userId: async (jwt: string) => (MEMBERS[jwt] ? 'uid-' + jwt : null) } };
 }
 
 async function call(deps: any, body: unknown, auth: { secret?: string; jwt?: string } = { secret: SYNC_SECRET }) {
@@ -4629,6 +4639,32 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   settleFails = false;
   await call({ ...s.deps, now: () => new Date(Date.parse(s.deps.now()) + 2 * 3_600_000).toISOString() }, { action: 'accounts' });
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
+});
+
+// 0275 (Safwat 20 Dec — IB-184405): the collection's own action (the 5-minute cron), a try again after 10 minutes, one run at a time
+Deno.test('collect (0275): its own action settles at once; a run already going is not doubled; a failure tries again after 10 minutes', async () => {
+  const due = [{ move_id: 504, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7301, amount: 800, sub_id: 7301, placed_at: '2026-10-20T10:00:00Z' }];
+  let credited = false; let reads = 0; const posted: any[] = []; const settled: any[] = [];
+  const routes: Record<string, any> = {
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } },
+    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', credit: 720, debit: 0 }] : []); },
+    'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9903, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
+    'PUT dokan/v1/withdraw/9903': { body: { id: 9903, user: { id: 44 }, amount: 720, status: 'approved' } } };
+  let dueNow = due;
+  const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
+  // another run holds the lease: nothing read
+  const s = setup({ routes, rpc, env: PUSH_ON, seed: { sync_state: [{ key: 'maker_collect', value: { tried: {}, running_at: NOW } }] } });
+  const busy = await call(s.deps, { action: 'collect' });
+  assertEquals([busy.res.status, busy.body.result, busy.body.reason, reads], [200, 'skipped', 'running', 0]);
+  // the lease is old (a run that died): Dokan has not credited yet → no_earning
+  const later = (min: number) => { const iso = new Date(Date.parse(NOW) + min * 60_000).toISOString(); s.setClock(iso); return { ...s.deps, now: () => iso }; };
+  const r1 = await call(later(4), { action: 'collect' });
+  assertEquals([r1.body.counts.failed, reads], [1, 1]);
+  // 5 minutes on: still waits; 15 minutes on: tried again — credited now → the request, approved, settled
+  await call(later(9), { action: 'collect' }); assertEquals(reads, 1);
+  credited = true;
+  const r2 = await call(later(20), { action: 'collect' });
+  assertEquals([r2.body.counts.settled, posted.map((x) => x.amount), settled], [1, [720], [{ p_withdraw: 9903, p_move: 504 }]]);
 });
 
 // ship-money-pickup ج4 (0269): Bosta's courier picked up our maker pickup → its products move once: a one-maker order's to «تم الشحن للعميل»,

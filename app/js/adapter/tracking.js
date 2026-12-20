@@ -293,7 +293,7 @@
   // decision 20: «سجل الشحنة» — this shipment's stages (0236's order_tracking_events, orders.view ≠ N): each change with its time and
   // where it came from (the pull · Bosta's call · a member · the opening). Only the current shipment's (from its started_at); the same
   // stage and word twice in a row is one step. Never a phone or an address — the table has none.
-  const SOURCES = { open: 'اتفتحت الشحنة', pull: 'من بوسطة', hook: 'بوسطة بلّغت', member: 'عضو من الفريق' };
+  const SOURCES = { open: 'اتفتحت الشحنة', pull: 'من بوسطة', hook: 'بوسطة بلّغت', member: 'عضو من الفريق', order: 'من حالة الأوردر' };
   function steps(events, startedAt) {
     const from = Date.parse(startedAt || ''); const out = [];
     (events || []).slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach((e) => {

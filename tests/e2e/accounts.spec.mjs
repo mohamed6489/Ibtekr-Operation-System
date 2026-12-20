@@ -911,17 +911,38 @@ test('0143: an expense names its account and makes one linked account move; a ma
   await expect(modal(page)).toBeHidden();
   await expect.poll(() => mock.acc.acc_vendor_moves.map((m) => [m.kind, m.amount, m.account])).toEqual([['عربون', 500, 'حساب البنك']]);
   await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.vendor_move_id).map((m) => [m.account, m.amount, m.beneficiary])).toEqual([['حساب البنك', 500, 'Art Craft']]);
+  // Safwat 20 Dec: «سحب» / «إيداع» have no «حساب تاني» any more — a transfer is its own choice «تحويل بين الحسابات»
+  await add(page, 'إضافة مبلغ', 'إيداع');
+  await modal(page).locator('#f-benkind').click();
+  await expect(page.locator('[role=listbox] [role=option], .sel-menu [role=option]', { hasText: 'حساب تاني' })).toHaveCount(0);
+  await expect(page.locator('[role=listbox] [role=option], .sel-menu [role=option]', { hasText: 'مبتكر' }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await modal(page).getByRole('button', { name: 'إلغاء' }).click();
+  await expect(modal(page)).toBeHidden();
   // a transfer bank → أوبريشن: the deposit on the other side, both shown
-  await add(page, 'إضافة مبلغ', 'سحب');
+  await add(page, 'إضافة مبلغ', 'تحويل بين الحسابات');
+  await expect(modal(page)).toContainText('تحويل بين الحسابات');
+  await expect(modal(page).locator('#f-benkind')).toHaveCount(0);
   await pick(page, 'f-account', 'حساب البنك');
-  await pick(page, 'f-benkind', 'حساب تاني');
   await pick(page, 'f-toacc', 'أوبريشن');
   await modal(page).locator('#f-amount').fill('2000');
+  await modal(page).locator('#f-note').fill('مصاريف الأسبوع');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
   await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.account, m.direction, m.amount]).sort()).toEqual([['أوبريشن', 'deposit', 2000], ['حساب البنك', 'withdraw', 2000]]);
   await expect(main(page).locator('tr', { hasText: 'تحويل إلى أوبريشن' })).toBeVisible();
-  await expect(main(page).locator('tr', { hasText: 'تحويل من حساب البنك' })).toBeVisible();
+  const inRow = main(page).locator('tr', { hasText: 'تحويل من حساب البنك' });
+  await expect(inRow).toBeVisible();
+  // its deposit side opens in the same popup, read the right way: from the bank, to أوبريشن
+  await inRow.getByRole('button', { name: 'إجراءات الصف' }).click();
+  await page.locator('[role=menu] .opt, [role=menu] [role=menuitem]', { hasText: 'تعديل' }).first().click();
+  await expect(modal(page)).toContainText('تعديل — تحويل بين الحسابات');
+  await expect(modal(page).locator('#f-account')).toContainText('حساب البنك');
+  await expect(modal(page).locator('#f-toacc')).toContainText('أوبريشن');
+  await modal(page).locator('#f-amount').fill('2500');
+  await saveForm(page);
+  await expect(modal(page)).toBeHidden();
+  await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.account, m.direction, m.amount, m.beneficiary]).sort()).toEqual([['أوبريشن', 'deposit', 2500, 'حساب البنك'], ['حساب البنك', 'withdraw', 2500, 'أوبريشن']]);
   // Safwat 14 Dec (0255): «إعلانات» → the platform, the account move alone (no expense — Meta's own numbers are the ads expense)
   const exp0 = mock.acc.acc_expenses.length;
   await add(page, 'إضافة مبلغ', 'سحب');

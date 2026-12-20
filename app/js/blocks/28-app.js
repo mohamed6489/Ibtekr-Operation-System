@@ -1985,12 +1985,17 @@
     if (existing && kind === 'expenses') { if (existing.beneficiaryIsOther) { f.beneficiary = D.OTHER; f.otherName = existing.beneficiaryName; } else f.beneficiary = existing.beneficiaryName; }
     if (existing && kind === 'vendorMoves' && existing.type === 'أخرى') f.otherName = existing.typeName;
     if (preset) Object.assign(f, preset);
+    // Safwat 20 Dec: a transfer between two accounts is its own popup — «من حساب» → «إلى حساب»; an existing transfer opens in it, its
+    // deposit side read the other way round (from = the account it came from); the server keeps the two moves as one (pair_id, 0143)
+    const tr = kind === 'accountMoves' && (f.transfer === true || (!!existing && existing.benKind === 'account'));
+    const trIn = tr && !!existing && existing.direction === 'deposit';
+    if (trIn) { f.account = existing.beneficiary || ''; f.toAccount = existing.account || ''; }
     if (kind === 'expenses' && f.subName && !f.subKind) f.subKind = subTermsOf(f.subName).kind;
     if (kind === 'expenses' && !f.subCycle) f.subCycle = f.subName ? subCycle({ name: f.subName, note: f.subNote }) : '1y';
     let errs = {}; let modal = null;
     const dirWord = direction === 'deposit' ? 'إيداع' : 'سحب';
     const titles = { expenses: dirWord + ' مصروفات', vendorMoves: direction === 'deposit' ? 'إيداع خارجي للمبتكر' : 'سحب من رصيد المبتكر', accountMoves: direction === 'deposit' ? 'إيداع في الحساب' : 'سحب من الحساب' };
-    const title = readOnly ? 'تفاصيل الحركة' : (existing ? 'تعديل — ' : '') + titles[kind];
+    const title = readOnly ? 'تفاصيل الحركة' : (existing ? 'تعديل — ' : '') + (tr ? 'تحويل بين الحسابات' : titles[kind]);
     const vendorOpts = SEED.vendors.map((v) => ({ value: v.name, label: v.name }));
     const benefOpts = [...vendorOpts, { value: D.OTHER, label: D.OTHER }];
     const typeOpts = D.VENDOR_TYPES.map((t) => ({ value: t, label: t }));
@@ -2025,14 +2030,16 @@
       }
       const fields = [];
       if (kind === 'vendorMoves') fields.push(U.Select({ id: 'f-vendor', label: 'المبتكر', required: true, options: vendorOpts, value: f.vendor, error: errs.vendor, placeholder: 'اختار المبتكر', onChange: (v) => { f.vendor = v; redraw(); } }));
-      if (kind === 'accountMoves') {
+      if (tr) {
+        fields.push(U.Select({ id: 'f-account', label: 'من حساب', required: true, options: accOpts, value: f.account, error: errs.account, placeholder: 'الفلوس طالعة من أنهي حساب؟', onChange: (v) => { f.account = v; if (f.toAccount === v) f.toAccount = ''; f.warned = false; redraw(); } }));
+        fields.push(U.Select({ id: 'f-toacc', label: 'إلى حساب', required: true, options: accOpts.filter((o) => o.value !== f.account), value: f.toAccount, error: errs.toAccount, placeholder: 'الفلوس رايحة لأنهي حساب؟', onChange: (v) => { f.toAccount = v; redraw(); } }));
+      } else if (kind === 'accountMoves') {
         fields.push(U.Select({ id: 'f-account', label: 'نوع الحساب', required: true, options: accOpts, value: f.account, error: errs.account, placeholder: 'اختار نوع الحساب', onChange: (v) => { f.account = v; f.warned = false; redraw(); } }));
         const dep = direction === 'deposit';
-        fields.push(U.Select({ id: 'f-benkind', label: dep ? 'مصدر المبلغ' : 'المستفيد', required: true, options: D.BEN_KINDS.map(([v, l]) => ({ value: v, label: v === 'account' ? (dep ? 'حساب تاني (تحويل منه)' : 'حساب تاني (تحويل ليه)') : l })).concat(dep && !existing && window.IBOrders && window.IBOrders.setDeposit ? [{ value: 'customer', label: 'عربون عميل' }] : []), value: f.benKind, error: errs.benKind,
+        fields.push(U.Select({ id: 'f-benkind', label: dep ? 'مصدر المبلغ' : 'المستفيد', required: true, options: D.BEN_KINDS.filter(([v]) => v !== 'account').map(([v, l]) => ({ value: v, label: l })).concat(dep && !existing && window.IBOrders && window.IBOrders.setDeposit ? [{ value: 'customer', label: 'عربون عميل' }] : []), value: f.benKind, error: errs.benKind,
           placeholder: dep ? 'الفلوس جاية منين؟' : 'الفلوس رايحة لمين؟', onChange: (v) => { f.benKind = v; f.benName = ''; f.toAccount = ''; redraw(); } }));
         if (f.benKind === 'vendor') fields.push(U.Select({ id: 'f-benname', label: 'المبتكر', required: true, options: vendorOpts, value: f.benName, error: errs.benName || errs.vendor, placeholder: 'اختار المبتكر', onChange: (v) => { f.benName = v; f.vendor = v; redraw(); } }));
         if (f.benKind === 'member') fields.push(U.Select({ id: 'f-benname', label: 'العضو', required: true, options: teamOpts(), value: f.benName, error: errs.benName, placeholder: 'اختار من الفريق', onChange: (v) => { f.benName = v; redraw(); } }));
-        if (f.benKind === 'account') fields.push(U.Select({ id: 'f-toacc', label: dep ? 'من حساب' : 'إلى حساب', required: true, options: accOpts.filter((o) => o.value !== f.account), value: f.toAccount, error: errs.toAccount, placeholder: 'اختار الحساب التاني', onChange: (v) => { f.toAccount = v; redraw(); } }));
         // Safwat 14 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 4; 0254): «عربون عميل» = the order's deposit and its deposit here, one write
         if (f.benKind === 'customer') fields.push(U.TextInput({ id: 'f-order', label: 'رقم الأوردر', required: true, value: f.orderNo || '', error: errs.orderNo, inputmode: 'numeric', placeholder: 'مثلًا 184273', onInput: (v) => { f.orderNo = v; } }),
           U.InlineNote({ children: 'المبلغ بيبقى عربون الأوردر ده كمان — ولو الأوردر عليه إيداع عربون قبل كده بيتعدّل هو بدل ما يتكرر.' }));
@@ -2045,14 +2052,17 @@
           if (f.type === 'أخرى') fields.push(U.TextInput({ id: 'f-other', label: 'اكتب النوع', required: true, value: f.otherName, error: errs.otherName, placeholder: 'اكتب النوع', maxlength: 80, onInput: (v) => { f.otherName = v; } }));
           fields.push(U.InlineNote({ children: 'هيتسجل سحب على رصيد المبتكر كمان (بيتخصم من صافيه)، والحركتين مربوطين — أي تعديل أو حذف بيمشي على الاتنين.' }));
         }
-        if (f.benKind === 'account') fields.push(U.InlineNote({ children: 'تحويل بين حسابين: هيتسجل ' + (dep ? 'سحب من' : 'إيداع في') + ' الحساب التاني بنفس المبلغ، والحركتين مربوطين.' }));
       }
       if (needAcc) fields.push(U.Select({ id: 'f-macc', label: direction === 'deposit' ? 'هيتحط في حساب' : 'هيتسحب من حساب', required: accRequired, options: accOpts, value: f.account, error: errs.account,
         placeholder: accRequired ? 'اختار الحساب' : 'اختار الحساب (اختياري — حركة قديمة)', onChange: (v) => { f.account = v; f.warned = false; redraw(); } }));
       fields.push(U.TextInput({ id: 'f-amount', label: 'المبلغ', required: true, value: f.amount, error: errs.amount, placeholder: '0.00', inputmode: 'decimal', suffix: 'ج.م', onInput: (v) => { f.amount = v; } }));
       // التاريخ بيتأكّد على blur: منعملش redraw كامل غير لو حالة الغلط اتغيرت، عشان الضغطة اللي بعده متضيعش
-      fields.push(U.DateField({ id: 'f-date', label: direction === 'deposit' ? 'تاريخ الإيداع' : 'تاريخ السحب', required: true, value: f.date, error: errs.date, today: TODAY,
+      fields.push(U.DateField({ id: 'f-date', label: tr ? 'تاريخ التحويل' : direction === 'deposit' ? 'تاريخ الإيداع' : 'تاريخ السحب', required: true, value: f.date, error: errs.date, today: TODAY,
         onChange: (iso, e) => { const had = !!errs.date; if (!e) f.date = iso; errs.date = e || undefined; if (had !== !!e) redraw(); } }));
+      if (tr) {
+        fields.push(U.Textarea({ id: 'f-note', label: 'ملاحظة', value: f.note, placeholder: 'اختياري — مثلًا: تحويل مصاريف الأسبوع', maxlength: 500, rows: 2, onInput: (v) => { f.note = v; } }));
+        fields.push(U.InlineNote({ children: 'هيتسجل سحب من «' + (f.account || 'الحساب الأول') + '» وإيداع في «' + (f.toAccount || 'الحساب التاني') + '» بنفس المبلغ، والحركتين مربوطين — أي تعديل أو حذف بيمشي على الاتنين.' }));
+      }
       if (kind === 'expenses') {
         fields.push(U.Select({ id: 'f-cat', label: 'النوع', required: true, options: categoryOpts(existing && existing.category), value: f.category, error: errs.category, onChange: (v) => { f.category = v; redraw(); } }));
         fields.push(...expenseFields(f, errs, redraw, direction));
@@ -2097,6 +2107,9 @@
       if (kind === 'expenses') res = D.validateExpense(Object.assign(raw, { keep: existing && existing.category }));
       else if (kind === 'vendorMoves') res = D.validateVendorMovement(raw);
       else if (asVendorMove()) { res = D.validateVendorMovement(Object.assign({}, raw, { vendor: f.benName })); const b = D.validateAccountMovement(raw); if (b.errors.account) res.errors.account = b.errors.account; if (!f.benName) res.errors.benName = 'اختار المبتكر'; delete res.errors.vendor; }
+      else if (tr) { res = D.validateAccountMovement(Object.assign(raw, { benKind: 'account' }, trIn ? { direction: 'deposit', account: f.toAccount, toAccount: f.account } : { direction: 'withdraw' }));
+        if (trIn) { const ea = res.errors.account; const et = res.errors.toAccount; delete res.errors.account; delete res.errors.toAccount; if (ea) res.errors.toAccount = ea; if (et) res.errors.account = et; } // the deposit side: «من» is its beneficiary
+        const note = String(f.note || '').replace(/[<>]/g, '').trim().slice(0, 500); res.value.note = note || null; }
       else res = D.validateAccountMovement(Object.assign(raw, { benKind: f.benKind || null }));
       if (needAcc) { const ae = D.validateMoneyAccount(f.account, accRequired); if (ae) res.errors.account = ae; else res.value.account = f.account || null; }
       if (asVendorMove()) res.value.account = f.account;
@@ -2606,8 +2619,10 @@
   function AddMenu(label, kind) {
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
     const trig = h('button', { type: 'button', class: 'btn btn-brand', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, Icon('plus', 'sm'), label, Icon('chevD', 'sm'));
-    const opts = kind === 'vendorMoves' ? [{ value: 'withdraw', label: 'سحب — عربون · مواصلات · أخرى' }, { value: 'deposit', label: 'إيداع خارجي' }] : [{ value: 'withdraw', label: 'سحب' }, { value: 'deposit', label: 'إيداع' }];
-    const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', options: opts, onSelect: (v) => { close(); openForm(kind, v); } }));
+    // Safwat 20 Dec: «تحويل بين الحسابات» its own choice next to «سحب» / «إيداع» on the actual account (no more «حساب تاني» inside them)
+    const opts = kind === 'vendorMoves' ? [{ value: 'withdraw', label: 'سحب — عربون · مواصلات · أخرى' }, { value: 'deposit', label: 'إيداع خارجي' }]
+      : [{ value: 'withdraw', label: 'سحب' }, { value: 'deposit', label: 'إيداع' }].concat(kind === 'accountMoves' ? [{ value: 'transfer', label: 'تحويل بين الحسابات' }] : []);
+    const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', options: opts, onSelect: (v) => { close(); if (v === 'transfer') openForm(kind, 'withdraw', null, false, { benKind: 'account', transfer: true }); else openForm(kind, v); } }));
     trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
   }
   function RowActions(kind, rec, onDelete) {

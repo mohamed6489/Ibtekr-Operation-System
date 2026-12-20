@@ -134,7 +134,12 @@ test('stage 2: a Variable product — the maker\'s ready pieces per variation, t
   await page.locator('#e-mkv0').fill('4');
   await vars.locator('[data-mk-save]').click();
   await expect.poll(() => mock.stockSets).toEqual([{ skus: [CURTAIN + '-R'], maker: 4 }]);
-  await page.locator('#e-ssync').click({ force: true });
+  // the save reads the stock again and the page redraws behind it (CI 20 Dec: a click in that moment found the switch gone) — click
+  // until the confirm is up
+  await expect(async () => {
+    await page.locator('#e-ssync').click({ force: true, timeout: 1000 });
+    await expect(page.locator('.modal').getByRole('button', { name: 'شغّل' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
   await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
   await expect.poll(() => mock.stockSync).toEqual([{ product: 9002, items: [{ sku: CURTAIN + '-R', variation_id: 9901 }], sync: true, when: 'demand' }]);
   await page.getByRole('tab', { name: 'المتغيرات' }).click();

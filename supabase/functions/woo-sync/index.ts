@@ -2845,7 +2845,9 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     if (werr) console.error(`bosta tracking save failed (${werr.code ?? 'error'})`);
     results.push({ id, result: 'ok', tracking: res.tracking, state: res.state, cod: d.body.cod, delivery: made.id, ...retOut }); counts.sent++;
   }
-  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}) } });
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}),
+    // Safwat 20 Dec: a refused order says why in the log (our codes only — never Bosta's own text, the address or the phone)
+    ...(counts.failed ? { reasons: results.filter((r) => r.result === 'error' || r.result === 'missing').map((r) => `${r.id}:${String(r.reason ?? r.result).slice(0, 40)}`) } : {}) } });
   return json(200, { action: 'bosta_send', result: 'ok', counts, results });
 }
 

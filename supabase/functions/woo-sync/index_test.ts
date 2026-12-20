@@ -3797,6 +3797,7 @@ Deno.test('bosta_send: the key from the settings, each order to Bosta like the p
   assertEquals(res.status, 200);
   assertEquals(body.counts, { sent: 1, already: 1, failed: 1 });
   assertEquals(body.results.map((x: any) => [x.id, x.result, x.tracking ?? x.reason]), [[501, 'ok', '7099001'], [502, 'already', '7011111'], [503, 'error', 'no_city']]);
+  assertEquals(db.rows('woo_sync_log').filter((l: any) => l.action === 'bosta_send').at(-1).detail.reasons, ['503:no_city'], 'the log says why (our code only)');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
   assertEquals(sent.length, 1);
   assertEquals(sent[0].headers.authorization, KEY);

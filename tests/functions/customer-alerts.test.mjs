@@ -54,15 +54,13 @@ test('«أوردر جديد»: the products\' value (no shipping) picks the mess
   assert.match(C.customerSample(R, 'أوردر جديد', 2000), /وصل$/); assert.match(C.customerSample(R, 'أوردر جديد', 1999), /الصغير/);
 });
 
-test('ruleError on «أوردر جديد»: the limit is needed, a whole positive number up to 10,000,000; the second message ≤ 600, his variables only', () => {
+test('ruleError on «أوردر جديد»: a saved limit stays a number; no limit and no tiers is one message (0277)', () => {
   const R = { ...RULE, state: 'new', customer_min: 2000, customer_tpl_low: 'أهلًا {العميل}' };
   assert.equal(C.ruleError(R, {}), null);
-  assert.match(String(C.ruleError({ ...R, customer_min: '' }, {})), /اكتب حد القيمة/);
-  assert.match(String(C.ruleError({ ...R, customer_min: null }, {})), /اكتب حد القيمة/);
+  assert.equal(C.ruleError({ ...R, customer_min: '' }, {}), null, 'no limit = one message for every order');
+  assert.equal(C.ruleError({ ...R, customer_min: null }, {}), null);
   assert.match(String(C.ruleError({ ...R, customer_min: 0 }, {})), /حد القيمة رقم/);
   assert.match(String(C.ruleError({ ...R, customer_min: 20000000 }, {})), /حد القيمة رقم/);
-  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'أهلًا <b>' }, {})), /أقل من الحد/);
-  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'من {المبتكر}' }, {})), /\{المبتكر\} مش منهم/);
   assert.equal(C.ruleError({ ...RULE, customer_min: null }, {}), null, 'another state needs no limit');
 });
 

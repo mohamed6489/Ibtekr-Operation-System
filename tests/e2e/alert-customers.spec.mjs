@@ -123,7 +123,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
 
 // Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة
 // تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي»; on it a value limit (2000 to start) and a second message; the side shows both
-test('«حالة الأوردر الرئيسي › أوردر جديد»: the value limit at 2000, the second message under it, the side showing both; saved with them — another state has neither', async ({ page }) => {
+test('«حالة الأوردر الرئيسي › أوردر جديد»: كارت لكل شريحة قيمة برسالتها، الشرايح متصلة لوحدها، والجنب بيعرض كل واحدة — وبتتحفظ معاها', async ({ page }) => {
   await signIn(page);
   await page.locator('[data-nr-add="' + S1 + '"]').click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
@@ -133,27 +133,48 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: the va
   await form.locator('#nr-state').click();
   await expect(page.getByRole('option').first()).toHaveText('أوردر جديد');
   await page.getByRole('option', { name: 'أوردر جديد', exact: true }).click();
-  await expect(form.locator('#nr-cmin')).toHaveValue('2000');
-  await expect(sum(form, 'min')).toHaveText('2,000 ج.م (المنتجات من غير الشحن)');
-  await expect(form.locator('[data-nr-cu-hi]')).toHaveText('لما قيمة المنتجات 2,000 ج.م أو أكتر');
-  await expect(form.locator('[data-nr-side-cu-low] [data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 2,000 ج.م');
-  await form.locator('#nr-ctpl').fill('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
-  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
-  await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك الكبير 183870');
-  await expect(form.locator('[data-nr-side-cu-low] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
-  await form.locator('#nr-cmin').fill('3500');
-  await expect(sum(form, 'min')).toHaveText('3,500 ج.م (المنتجات من غير الشحن)');
-  await expect(form.locator('[data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 3,500 ج.م');
-  await form.locator('#nr-ctpl-low').fill('من {المبتكر}');
+  // من غير شرايح: رسالة واحدة لكل الأوردرات
+  await expect(form.locator('[data-nr-tiers]')).toBeVisible();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(0);
+  await expect(sum(form, 'tiers')).toHaveText('رسالة واحدة لكل الأوردرات');
+  await form.locator('#nr-ctpl').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
+  // «قسّم الرسالة حسب قيمة الأوردر» = شريحتين، أولهم بيقف عند 2000
+  await form.locator('[data-nr-tier-add]').click();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(2);
+  await expect(form.locator('#nr-cto-0')).toHaveValue('2000');
+  await expect(sum(form, 'tiers')).toHaveText('2 شرايح');
+  await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 2,000 ج.م');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 2,000 ج.م فيما فوق');
+  await form.locator('#nr-ctier-0').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await form.locator('#nr-ctier-1').fill('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-side-tier="0"] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
+  await expect(form.locator('[data-nr-side-tier="1"] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك الكبير 183870');
+  // الرقم بيتغيّر والكلام بيمشي معاه لوحده
+  await form.locator('#nr-cto-0').fill('3500');
+  await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 3,500 ج.م');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 3,500 ج.م فيما فوق');
+  // شريحة تالتة بتتحط في النص، ومن غير «لحد» الحفظ بيترفض
+  await form.locator('[data-nr-tier-add]').click();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(3);
   await box(form, 'الواتساب (رقم العملاء)').click();
   await form.locator('[data-nr-save]').click();
+  await expect(form.locator('.nr-foot-err')).toContainText('الشريحة رقم 2');
+  await form.locator('#nr-cto-1').fill('9000');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 3,500 لحد أقل من 9,000 ج.م');
+  // متغير مش بتاع العميل في رسالة شريحة = رفض باسم الشريحة
+  await form.locator('#nr-ctier-1').fill('من {المبتكر}');
+  await form.locator('[data-nr-save]').click();
   await expect(form.locator('.nr-foot-err')).toContainText('{المبتكر} مش منهم');
-  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await form.locator('#nr-ctier-1').fill('أهلًا {العميل} — أوردرك المتوسط {رقم_الأوردر}');
   await form.locator('[data-nr-save]').click();
   await expect(form).toHaveCount(0);
   const r = mock.notif.rules.find((x) => x.name === 'تأكيد أوردر جديد');
-  expect([r.type, r.state, r.customer_min, r.customer_tpl_low]).toEqual(['order_status', 'new', 3500, 'أهلًا {العميل} — أوردرك {رقم_الأوردر}']);
-  // another state of the type: no limit, no second message
+  expect([r.type, r.state]).toEqual(['order_status', 'new']);
+  expect(r.customer_tiers.map((t) => t.to)).toEqual([3500, 9000, null]);
+  expect(r.customer_tiers[2].tpl).toBe('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
+  expect(r.customer_min).toBe(null);
+  // حالة تانية من النوع: مفيش شرايح خالص
   const f2 = await edit(page, 'cu1');
-  await expect(f2.locator('#nr-cmin')).toHaveCount(0); await expect(f2.locator('#nr-ctpl-low')).toHaveCount(0);
+  await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);
 });

@@ -1,0 +1,147 @@
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+
+// Safwat 19 Dec — product stock, stage 1 (docs/superpowers/plans/2026-12-19-product-stock.md, 0271): the products column says where
+// the ready pieces are — «عندنا» (the hub's «متاح للبيع» lots by owner, less what orders hold), «عند المبتكر» (the maker's ready pieces
+// the team typed) or «بالطلب» — a Variable product counts its variations' SKUs, the filter takes the same words, and the product page
+// has «الجاهز فعلًا» with the maker's ready pieces written through product_stock_set. Nothing is sent to the site.
+const ADMIN = 'admin.dev@ibtekr.local'; const ACCOUNTS = 'accounts.dev@ibtekr.local';
+const CUSHION = 'IBTA4040PAHC000013'; const CURTAIN = 'IBTAMCTOWM200X10014'; const FEATHERS = 'IBTB0CSW6RFTM'; const MIRROR = 'IBTK20035BBLM000003214';
+const L1 = '10000000-0000-4000-8000-0000000000a1'; const L2 = '10000000-0000-4000-8000-0000000000a2'; const L3 = '10000000-0000-4000-8000-0000000000a3';
+const L4 = '10000000-0000-4000-8000-0000000000a4';
+const seed = () => ({
+  invLots: [
+    { id: L1, reason: 'متاح للبيع', status: 'متاح', sku: CUSHION, name: 'Cushion', mode: 'ملك ابتكر' },
+    { id: L2, reason: 'متاح للبيع', status: 'متاح', sku: CUSHION, name: 'Cushion', mode: 'أمانة' },
+    { id: L3, reason: 'متاح للبيع', status: 'متاح', sku: CURTAIN + '-BK-40', name: 'Macrame Curtain', mode: 'أمانة' }, // a variation's SKU
+    { id: L4, reason: 'تصوير', status: 'متاح', sku: MIRROR, name: 'Boho mirror', mode: 'أمانة' }], // a photo piece: not stock
+  invMoves: [{ lot_id: L1, type: 'in', qty: 3 }, { lot_id: L1, type: 'reserve', qty: 1 }, { lot_id: L2, type: 'in', qty: 2 },
+    { lot_id: L3, type: 'in', qty: 1 }, { lot_id: L4, type: 'in', qty: 1 }],
+  productStock: [{ sku: FEATHERS, maker_ready: 5 }],
+});
+let mock = null; let pageErrors = [];
+test.beforeEach(async ({ page }) => {
+  test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes it recorded)');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, seed());
+});
+test.afterEach(() => {
+  if (LIVE) return;
+  expect(pageErrors).toEqual([]);
+  expect(mock.unhandled).toEqual([]);
+});
+async function openProducts(page, email = ADMIN) {
+  await page.goto('/');
+  await page.fill('#lg-id', email);
+  await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.locator('.sidebar .nav-item[data-page="products"]').click();
+  await page.locator('#pg-products [role=tab]', { hasText: 'سجل المنتجات' }).click(); // the page opens on «نظرة عامة»
+  await expect(page.locator('#pg-products .pr-table')).toBeVisible();
+}
+const rowOf = (page, name) => page.locator('#pg-products .pr-table tbody tr').filter({ has: page.locator('b', { hasText: new RegExp('^' + name + '$') }) });
+
+test('the column: «عندنا» by owner with what orders hold, a Variable product with its variations, «عند المبتكر», «بالطلب»; the filter takes the same words', async ({ page }) => {
+  await openProducts(page);
+  const cell = (name) => rowOf(page, name).locator('[data-pstock]');
+  await expect(cell('Cushion')).toHaveAttribute('data-pstock', 'hub');
+  await expect(cell('Cushion')).toContainText('عندنا · 4'); // 3 − 1 held (mine) + 2 (trust)
+  await expect(cell('Cushion')).toContainText('أمانة 2 · ملك ابتكر 2');
+  await expect(cell('Cushion')).toContainText('محجوز لأوردرات 1');
+  await expect(cell('Macrame Curtain')).toContainText('عندنا · 1'); // the variation's piece counts on its product
+  await expect(cell('Macrame Feathers')).toHaveAttribute('data-pstock', 'maker');
+  await expect(cell('Macrame Feathers')).toContainText('عند المبتكر · 5');
+  await expect(cell('Boho mirror')).toHaveAttribute('data-pstock', 'demand'); // the photo piece is not stock
+  await expect(cell('Boho mirror')).toContainText('بالطلب');
+  // the filter
+  const rows = page.locator('#pg-products .pr-table tbody tr');
+  const fbtn = page.locator('#pg-products [data-fm-btn="products"]'); const fm = page.locator('[data-fm-menu="products"]');
+  await fbtn.click();
+  await fm.locator('[data-fm-tab="stock"]').click();
+  await expect(fm.locator('[data-fm-key="stock"] [role=menuitemcheckbox]')).toHaveText(['عندنا', 'عند المبتكر', 'بالطلب', 'نفد على الموقع']);
+  await fm.locator('[data-fm="stock:عندنا"]').click();
+  await fm.locator('[data-fm-apply]').dispatchEvent('click');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: 'مسح الفلاتر' }).click();
+  await fbtn.click(); await fm.locator('[data-fm-tab="stock"]').click();
+  await fm.locator('[data-fm="stock:عند المبتكر"]').click();
+  await fm.locator('[data-fm-apply]').dispatchEvent('click');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Macrame Feathers');
+});
+
+test('the product page: «الجاهز فعلًا» shows the hub by owner, held and the maker; the maker\'s ready pieces are saved on the product\'s SKU; no input without products.edit', async ({ page }) => {
+  await openProducts(page);
+  await page.locator('[data-pedit="9004"]').click();
+  await expect(page.locator('#pg-products [data-pe-sum="real"]')).toContainText('بالطلب');
+  await page.getByRole('tab', { name: 'السعر والمخزون' }).click();
+  const card = page.locator('#pg-products [data-real-stock]');
+  await expect(card).toHaveAttribute('data-real-stock', 'demand');
+  await expect(page.locator('#pg-products')).toContainText('المخزون على الموقع');
+  await page.locator('#e-mk').fill('3');
+  await page.locator('[data-mk-save]').click();
+  await expect.poll(() => mock.stockSets).toEqual([{ skus: [MIRROR], maker: 3 }]);
+  await expect(card).toHaveAttribute('data-real-stock', 'maker');
+  await expect(page.locator('[data-rs-maker] b')).toHaveText('3');
+  await expect(page.locator('#pg-products [data-pe-sum="real"]')).toContainText('عند المبتكر · 3');
+  await expect(page.locator('.unsaved')).toHaveCount(0); // our own figure: not an unsaved edit of the site product
+  // the Cushion: the four boxes
+  await page.goto('/#products-edit-9001-price');
+  await expect(page.locator('[data-rs-mine] b')).toHaveText('2');
+  await expect(page.locator('[data-rs-trust] b')).toHaveText('2');
+  await expect(page.locator('[data-rs-held] b')).toHaveText('1');
+  await expect(page.locator('[data-rs-maker] b')).toHaveText('0');
+});
+
+test('a member without products.edit sees the figures and no maker field', async ({ page }) => {
+  await openProducts(page, ACCOUNTS);
+  await page.goto('/#products-edit-9002-price');
+  await expect(page.locator('#pg-products [data-real-stock]')).toHaveAttribute('data-real-stock', 'hub');
+  await expect(page.locator('#e-mk')).toHaveCount(0);
+});
+
+// Stage 2 (0273): «المخزون ده يسمع على الموقع» per product — on after a confirm (the figure is the server's: product_stock_sync_set, then
+// woo-sync stock_push for those SKUs), «لما يخلص» = back to on-demand or «نفد»; the site's stock card is locked while it speaks; off puts
+// the site back. A Variable product has the maker's ready pieces per variation.
+test('stage 2: the switch on a Simple product — confirm, the push for its SKU, «لما يخلص», the site card locked, off', async ({ page }) => {
+  await openProducts(page);
+  await page.goto('/#products-edit-9004-price');
+  const box = page.locator('#pg-products [data-site-sync]');
+  await expect(box).toHaveAttribute('data-site-sync', 'off');
+  await page.locator('#e-ssync').click({ force: true });
+  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  await expect.poll(() => mock.stockSync).toEqual([{ product: 9004, items: [{ sku: MIRROR, variation_id: null }], sync: true, when: 'demand' }]);
+  await expect.poll(() => mock.stockPushes).toEqual([{ skus: [MIRROR] }]);
+  await expect(box).toHaveAttribute('data-site-sync', 'on');
+  await expect(box).toContainText('على الموقع');
+  await expect(page.locator('#pg-products')).toContainText('المخزون ده بيسمع على الموقع من «الجاهز فعلًا»');
+  await expect(page.locator('#e-dem')).toHaveCount(0); // the site's own stock fields are not editable while it speaks
+  await box.locator('[data-when="out"]').click();
+  await expect.poll(() => mock.stockSync.at(-1)).toEqual({ product: 9004, items: [{ sku: MIRROR, variation_id: null }], sync: true, when: 'out' });
+  await expect(box.locator('[data-when="out"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#e-ssync').click({ force: true }); // off: no confirm
+  await expect.poll(() => mock.stockSync.at(-1).sync).toBe(false);
+  await expect(box).toHaveAttribute('data-site-sync', 'off');
+  await expect(page.locator('#e-dem')).toHaveCount(1);
+});
+
+test('stage 2: a Variable product — the maker\'s ready pieces per variation, the switch with each variation\'s id', async ({ page }) => {
+  await openProducts(page);
+  await page.goto('/#products-edit-9002-price');
+  const vars = page.locator('#pg-products [data-mk-vars]');
+  await expect(vars).toContainText(CURTAIN + '-R');
+  await page.locator('#e-mkv0').fill('4');
+  await vars.locator('[data-mk-save]').click();
+  await expect.poll(() => mock.stockSets).toEqual([{ skus: [CURTAIN + '-R'], maker: 4 }]);
+  // the save reads the stock again and the page redraws behind it (CI 20 Dec: a click in that moment found the switch gone) — click
+  // until the confirm is up
+  await expect(async () => {
+    await page.locator('#e-ssync').click({ force: true, timeout: 1000 });
+    await expect(page.locator('.modal').getByRole('button', { name: 'شغّل' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  await expect.poll(() => mock.stockSync).toEqual([{ product: 9002, items: [{ sku: CURTAIN + '-R', variation_id: 9901 }], sync: true, when: 'demand' }]);
+  await page.getByRole('tab', { name: 'المتغيرات' }).click();
+  await expect(page.locator('#pg-products [data-vv-synced]')).toHaveCount(1); // the variation's stock is set from «الجاهز فعلًا»
+});

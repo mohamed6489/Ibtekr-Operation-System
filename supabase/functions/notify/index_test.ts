@@ -588,6 +588,28 @@ Deno.test('Safwat 7 Dec — the chats\' incoming files go after 3 days (0234): t
   assertEquals(asked, 1, 'not again before an hour');
 });
 
+Deno.test('19 Dec (0272): the files the deleted messages left go in the same hourly run, first — a member\'s own attachment too, by the traces\' names only; a name of no known shape never', async () => {
+  const { db, deps } = setup();
+  const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg';
+  const GONE = 'inbound/c7000000-0000-4000-8000-000000000a05.ogg'; const MINE = '00000000-0000-4000-8000-000000000001/ab12cd34-file.pdf';
+  const calls: any[] = [];
+  (db as any).storage = { from: (bucket: string) => ({ remove: async (paths: string[]) => { calls.push([bucket, paths]); return { data: paths.map((name) => ({ name })), error: null }; } }) };
+  const done: any[] = [];
+  const rpc = db.rpc.bind(db);
+  (db as any).rpc = (name: string, args: any) => {
+    if (name === 'cleanup_plan') return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+    if (name === 'cs_media_trash') return Promise.resolve({ data: [MINE, GONE, 'team/x.png', '00000000-0000-4000-8000-000000000001/../00000000-0000-4000-8000-000000000002/x.png', MINE], error: null });
+    if (name === 'cs_media_expired') return Promise.resolve({ data: [A, HD, GONE, '00000000-0000-4000-8000-000000000001/by-age.png'], error: null });
+    if (name === 'cs_media_expired_done') { done.push(args); return Promise.resolve({ data: 1, error: null }); }
+    return rpc(name, args);
+  };
+  const { body } = await cron(deps);
+  assertEquals(calls, [['cs-media', [MINE, GONE, A, HD]]], 'the traces\' files first, each once; a member\'s file by its age: never');
+  assertEquals(done, [{ p_names: [MINE, GONE, A, HD] }]);
+  assertEquals((body as any).media, { last_at: (body as any).media.last_at, more: false, files: 4, files_failed: 0, messages: 1, trash: 2 });
+  assertEquals(/inbound\/|ab12cd34/.test(JSON.stringify(db.row('sync_state', 'cs_media_expire', 'key').value)), false, 'counts only — never a name');
+});
+
 Deno.test('0234: a file Storage would not remove is not handed back (its message keeps it for the next hour); before 0234 nothing happens', async () => {
   const { db, deps } = setup();
   const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg';

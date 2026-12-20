@@ -4708,3 +4708,48 @@ Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier 
   const r = await call(deps, { action: 'bosta_track' });
   assertEquals([r.body.pickup.counts.warehouse, calls.map((c) => c.p_pickup)], [1, [row.id]]);
 });
+
+// ---------------------------------------------------------------- stock_push (Safwat 19 Dec — product stock stage 2, 0273)
+Deno.test('stock_push: each due SKU on its site entity (a product + its translation, or a variation) — the site read first (its SKU, what it had); a sale the system has not taken yet waits; switched off = put back; products.edit or the sync secret; WOO_PUSH_ENABLED', async () => {
+  const seed = {
+    products: [{ id: 501, sku: 'IBT-S', name: 'Lamp', status: 'publish', lang: 'en', translation_ids: { ar: 601, en: 501 } }, { id: 601, sku: 'IBT-S', name: 'لمبة', status: 'publish', lang: 'ar', translation_ids: { ar: 601, en: 501 } }],
+    product_stock: [{ sku: 'IBT-S', site_sync: true }, { sku: 'IBT-V-RED', site_sync: true }, { sku: 'IBT-OFF', site_sync: false }, { sku: 'IBT-WAIT', site_sync: true }, { sku: 'IBT-BAD', site_sync: true }],
+  };
+  const due = [
+    { sku: 'IBT-S', product_id: 501, variation_id: null, site_sync: true, desired: { manage_stock: true, stock_quantity: 5, backorders: 'yes' }, pushed: null, pushed_at: null, site_before: null, recent: 0 },
+    { sku: 'IBT-V-RED', product_id: 700, variation_id: 701, site_sync: true, desired: { manage_stock: false, stock_status: 'onbackorder' }, pushed: { manage_stock: true, stock_quantity: 1, backorders: 'yes' }, pushed_at: '2026-10-01T00:00:00Z', site_before: { manage_stock: false, stock_status: 'onbackorder' }, recent: 1 },
+    { sku: 'IBT-OFF', product_id: 800, variation_id: null, site_sync: false, desired: { manage_stock: false, stock_status: 'instock' }, pushed: { manage_stock: true, stock_quantity: 2, backorders: 'no' }, pushed_at: '2026-10-01T00:00:00Z', site_before: { manage_stock: false, stock_status: 'instock' }, recent: 0 },
+    { sku: 'IBT-WAIT', product_id: 900, variation_id: null, site_sync: true, desired: { manage_stock: true, stock_quantity: 4, backorders: 'yes' }, pushed: { manage_stock: true, stock_quantity: 4, backorders: 'yes' }, pushed_at: NOW, site_before: {}, recent: 0 },
+    { sku: 'IBT-BAD', product_id: 950, variation_id: 951, site_sync: true, desired: { manage_stock: true, stock_quantity: 1, backorders: 'yes' }, pushed: null, pushed_at: null, site_before: null, recent: 0 },
+  ];
+  const puts: [string, unknown][] = [];
+  const put = (id: string) => (c: any) => { puts.push([id, c.body]); return { body: { id: Number(id.split('/').pop()), sku: 'x' } }; };
+  const routes = {
+    'GET wc/v3/products/501': { body: { id: 501, sku: 'IBT-S', manage_stock: false, stock_status: 'onbackorder', backorders: 'no' } },
+    'PUT wc/v3/products/501': put('501'), 'PUT wc/v3/products/601': put('601'),
+    'GET wc/v3/products/700/variations/701': { body: { id: 701, sku: 'IBT-V-RED', manage_stock: true, stock_quantity: 1 } },
+    'PUT wc/v3/products/700/variations/701': put('700/701'),
+    'GET wc/v3/products/800': { body: { id: 800, sku: 'IBT-OFF', manage_stock: true, stock_quantity: 2 } }, 'PUT wc/v3/products/800': put('800'),
+    'GET wc/v3/products/900': { body: { id: 900, sku: 'IBT-WAIT', manage_stock: true, stock_quantity: 3 } }, // the site sold one we have not read
+    'GET wc/v3/products/950/variations/951': { body: { id: 951, sku: 'SOMEONE-ELSE' } },
+  };
+  const { db, deps } = setup({ seed, routes, env: PUSH_ON, rpc: { product_stock_due: () => due } });
+  const { res, body } = await call(deps, { action: 'stock_push' });
+  assertEquals(res.status, 200);
+  assertEquals([body.counts, body.failed], [{ pushed: 2, restored: 1, waiting: 1, failed: 1 }, ['IBT-BAD']]);
+  assertEquals(puts, [['501', { manage_stock: true, stock_quantity: 5, backorders: 'yes' }], ['601', { manage_stock: true, stock_quantity: 5, backorders: 'yes' }],
+    ['700/701', { manage_stock: false, stock_status: 'onbackorder' }], ['800', { manage_stock: false, stock_status: 'instock' }]], 'the translation too; a variation on its own route; the put-back; nothing for the waiting / mismatched ones');
+  const row = (sku: string) => db.rows('product_stock').find((r: any) => r.sku === sku);
+  assertEquals([row('IBT-S').pushed, row('IBT-S').site_before], [{ manage_stock: true, stock_quantity: 5, backorders: 'yes' }, { manage_stock: false, stock_status: 'onbackorder', backorders: 'no' }], 'the figure written and what the site had');
+  assertEquals([row('IBT-OFF').pushed, row('IBT-OFF').site_before], [null, null], 'put back');
+  assertEquals(row('IBT-BAD').push_error, 'sku_mismatch');
+  assertEquals([row('IBT-WAIT').pushed, row('IBT-WAIT').tried_at], [null, null], 'the waiting row is not touched');
+  assertEquals(db.rows('woo_sync_log').at(-1).action, 'stock_push');
+  // a person (products.edit) names SKUs; a viewer cannot; the push gate
+  puts.length = 0;
+  assertEquals((await call(deps, { action: 'stock_push', skus: ['IBT-S'] }, { jwt: 'jwt-pedit' })).body.counts.pushed, 1);
+  assertEquals(puts.map((p) => p[0]), ['501', '601']);
+  assertEquals((await call(deps, { action: 'stock_push' }, { jwt: 'jwt-pview' })).res.status, 401);
+  const gate = setup({ seed, routes, rpc: { product_stock_due: () => due } });
+  assertEquals((await call(gate.deps, { action: 'stock_push' })).body, { action: 'stock_push', result: 'skipped', reason: 'push_disabled' });
+});

@@ -64,6 +64,7 @@
   const ordItem = (re, text) => S(text, () => all('button').find((el) => re.test((el.textContent || '').trim())) || null);
   const ordEdit = [NAV('orders', 'الأوردرات'), ordMenu, ordItem(/^\s*تعديل\s*$/, 'اختار «تعديل».')];
   const ordSubs = ordEdit.concat([S('افتح تاب «الأوردرات الفرعية».', () => all('button, [role="tab"]').find((el) => /الأوردرات الفرعية/.test(el.textContent || '') && el.closest('#cdlg, .dlg, dialog, .modal')) || null)]);
+  const MSG_MORE = 'main .cs-msgs [data-msg-tools] button[aria-label="إجراءات الرسالة"]'; // a chat message's ⋮ (cs-delete.js)
   const CUST = 'button.who-cell';
   const custRow = S('اضغط على اسم العميل.', () => one(CUST), { any: CUST });
   const REQ = 'main table tbody tr';
@@ -583,6 +584,13 @@
         { lost: 'القسم ده مالوش «تعليم الكل كمقروء» — اختار قسم من أقسام التنبيهات اللي على الجنب.' }),
       S('اضغط «تعليم الكل كمقروء» — بيعلّم غير المقروء في المكان اللي إنت واقف عليه بس.', () => { const b = one('#ntf-readmenu [data-read-all]'); return b && !b.disabled ? b : null; },
         { lost: 'مفيش تنبيهات غير مقروءة هنا — كله مقروء ✓' })] },
+    // deleting a chat message (Safwat 19 Dec — 2026-12-19-chat-delete.md): the message's own ⋮ in customer service's chat — the
+    // admin's and cs.manage's; «مسح لدى الجميع» and «تحديد رسايل» sit in the same menu
+    'cs.msg.delete': { title: 'إزاي أمسح رسالة من الشات', done: 'اتمسحت ✓ — «مسح من السيستم» بيشيلها من الشات عند الفريق بس؛ و«مسح لدى الجميع» (رسالتنا على رقم واتساب مربوط بالـ QR، في خلال يومين) بيمسحها من عند العميل كمان.', steps: [NAV('cs', 'خدمة العملاء'), TAB('الرسايل'),
+      S('افتح المحادثة اللي فيها الرسالة.', () => one('main .cs-list .cv'), { any: 'main .cs-list .cv', skip: () => !!one(MSG_MORE) || !!one('main .cs-inbox.show-chat') }),
+      S('اضغط «⋮» اللي جنب الرسالة.', () => one(MSG_MORE), { any: MSG_MORE, hint: 'أي رسالة في المحادثة', lost: 'الـ «⋮» اللي جنب الرسايل للأدمن ومديرين خدمة العملاء بس — ومش على التعليقات.' }),
+      S('اختار «مسح من السيستم».', itemOn('مسح من السيستم'), { hint: 'أو «مسح لدى الجميع» لرسالة مننا لسه في وقتها، أو «تحديد رسايل» لأكتر من رسالة' }),
+      FORM('اقرا التأكيد واضغط «مسح من السيستم» — الرسالة بتختفي من الشات عند كل الفريق ومش بترجع.', { only: 'button' })] },
     // a custom report (2026-12-01-dec1-requests.md phase 4): «تخصيص التقارير» › «+ تقرير مخصص»
     'report.custom': { title: 'إزاي أعمل تقرير مخصص', done: 'اتحفظ التقرير ✓ — بيظهر في تاب عنصره وفي الصفحة اللي عملته منها، ومن نفس البوب أب يبقى «تقرير ذكي» يتبعت في ميعاد.', steps: [NAV('reports', 'التقارير'),
       S('اضغط «تخصيص التقارير».', () => one('main [data-pn-custom]'), { prefer: 'below', lost: 'زرار «تخصيص التقارير» فوق التقرير — لو مش ظاهر استنى الصفحة تحمّل.' }),
@@ -701,6 +709,8 @@
     if (/(ارقام|رقم) (ال)?(مرتب|مرتبات)|(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?(ارقام|مرتب|بونص|خصومات|سلف)/.test(t)) return 'hr.payedit';
     if (/(رقم|ارقام) (ال)?واتس(اب)?/.test(t)) return 'add.wa';
     if (/مقروء|مقروءه|اقرا (كل )?(ال)?(تنبيهات|اشعارات)/.test(t)) return 'bell.read';
+    // a chat message (19 Dec) — never a message's template, an alert's text, a campaign or an automatic reply
+    if (/(رساله|رسايل|رسائل)/.test(t) && DEL_WORD.test(t) && !/(قالب|قوالب|تنبيه|حمله|حملات|رد (ال)?الي|ردود|سريع)/.test(t)) return 'cs.msg.delete';
     if (/تقرير (مخصص|خاص|جديد|ذكي)|تقارير مخصصه|تخصيص (ال)?تقارير|(اضيف|ضيف|اضف|احفظ) تقرير/.test(t)) return 'report.custom';
     return '';
   }

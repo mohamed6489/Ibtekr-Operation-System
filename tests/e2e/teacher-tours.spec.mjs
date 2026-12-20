@@ -10,7 +10,7 @@ test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
-  ['the campaigns, the customers, the requests, the hub and the reports', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$/],
+  ['the campaigns, the customers, the requests, the hub, the reports and a chat message deleted (19 Dec — 2026-12-19-chat-delete.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$/],
   ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\./],
   ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
   ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];

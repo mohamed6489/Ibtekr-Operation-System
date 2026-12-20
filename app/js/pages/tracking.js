@@ -77,9 +77,11 @@
   // decision 18: every row has ⋮ — the order's popup, the tracking number copied, its page on the company's site
   function actions(r, c) {
     const M = window.IBShipManual; const link = linkOf(r);
-    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }, statusItem(r)];
-    // decision 36: the order and the shipment disagree — any of the order's statuses too (the member decides what happened)
-    if (T().reviewOf && T().reviewOf(r) && !T().nextStatus(r.stage).general) items.push(perm('orders.status') === 'F' ? { label: 'غيّر حالة الأوردر', icon: 'edit', run: () => pickStatus(r.order_id, 'محتاج مراجعة') } : { label: 'غيّر حالة الأوردر', icon: 'edit', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
+    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }];
+    const quick = statusItem(r); if (quick) items.push(quick);
+    // decision 36 / 0275 (Safwat 20 Dec — «مش كل الحالات موجودة هنا»): any of the order's statuses, on every row (the member decides
+    // what happened) — the stage's own shortcut above it when there is one
+    if (!T().nextStatus(r.stage).general) items.push(perm('orders.status') === 'F' ? { label: 'غيّر حالة الأوردر', icon: 'edit', run: () => pickStatus(r.order_id, T().reviewOf && T().reviewOf(r) ? 'محتاج مراجعة' : '') } : { label: 'غيّر حالة الأوردر', icon: 'edit', locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id, { vendor: r.vendor_id }) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
@@ -109,9 +111,10 @@
   function statusItem(r) {
     const n = T().nextStatus(r.stage);
     const item = { label: n.label, icon: n.general ? 'edit' : n.to === 'مكتمل' ? 'check' : 'close' };
-    // decisions 26 / 36: the order is cancelled and its shipment went out — it is coming back; the row stays till it arrives, then leaves
-    if (T().waitsBack(r)) return { label: 'الأوردر ملغي', icon: 'close', locked: true, hint: 'مرتجع — مستني يوصلنا، وبعدها بيتشال من هنا' };
-    if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
+    // decisions 26 / 36: the order is cancelled and its shipment went out — it is coming back; the row stays till it arrives (it says
+    // «مرتجع»). 0275 (Safwat 20 Dec — «السطر اللي عليه قفل ده ملوش لازمة»): no locked shortcut for a stage that has none — «غيّر حالة
+    // الأوردر» under it takes any status
+    if (T().waitsBack(r) || n.locked) return null;
     if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     item.run = () => (n.general ? pickStatus(r.order_id) : setOrder(r.order_id, n.to));
     return item;
@@ -126,8 +129,9 @@
     const sel = U().Select({ id: 'trk-st', label: 'الحالة الجديدة', options: opts, value: '', onChange: (v) => { pick = v; ok.disabled = !v; } });
     const ok = U().Button({ type: 'primary', label: 'كمّل', attrs: { 'data-trk-st-ok': '' }, onClick: () => { const v = pick; m.close(); if (v) setOrder(id, v); } });
     ok.disabled = true;
-    m = U().Modal({ title: 'حالة الأوردر IB-' + id + ' — ' + (why || 'الشحنة تالفة'),
-      body: [h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'الحالة دلوقتي «' + label(now) + '». اختار الحالة حسب اللي حصل' + (why ? '.' : ' — التالف ممكن يرجع للمبتكر.')), sel],
+    const tail = why === undefined ? 'الشحنة تالفة' : why; // undefined: the damaged shipment's own item (decision 27)
+    m = U().Modal({ title: 'حالة الأوردر IB-' + id + (tail ? ' — ' + tail : ''),
+      body: [h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'الحالة دلوقتي «' + label(now) + '». اختار الحالة حسب اللي حصل' + (why === undefined ? ' — التالف ممكن يرجع للمبتكر.' : '.')), sel],
       footer: [U().Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), ok] });
     m.el.setAttribute('data-trk-status-modal', String(id));
   }

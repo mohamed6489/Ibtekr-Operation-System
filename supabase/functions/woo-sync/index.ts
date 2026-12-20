@@ -192,7 +192,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -263,6 +263,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'withdraw_reject') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // 0078 (the owner, 11 Nov — «تسوية دلوقتي»): a request for the maker's whole Dokan balance — the same people who approve one
   if (action === 'withdraw_create') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
+  // 0275: the collections of completed orders now (what the cron does every 5 minutes) — the same people; the server takes only what is due
+  if (action === 'collect') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // phase 5 (decision 5): reading a product live needs products.view <> N; editing products.edit = F; the trash products.trash = F
   if (action === 'product_get' || action === 'styles') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'product_save' || action === 'product_images_add') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
@@ -1688,8 +1690,12 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
 // choice, for «تحصيل المبتكر» only), then settles this collection move alone (acc_settle_collect: no cash — the money is with him;
 // Ibtekr's share stays on him as a carry). Once an order × maker (the move settles); a failure is logged with its reason and tried again
 // an hour later (sync_state «maker_collect»). WOO_PUSH_ENABLED gates every call to Dokan.
+// 0275 (Safwat 20 Dec — IB-184405: the maker carried the whole collection for an hour): its own cron (`collect`, every 5 minutes when one
+// is due — the hourly accounts run still calls it too), a try again after 10 minutes, and one run at a time (`running_at`, 3 minutes —
+// two runs must never both ask Dokan for the same move).
 export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
-const COLLECT_RETRY_MS = 3_600_000;
+const COLLECT_RETRY_MS = 600_000;
+const COLLECT_LEASE_MS = 180_000;
 export function collectEarning(rows: Json[], ref: number) {
   let earning = 0;
   for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.credit) ?? 0) - (numOrNull(r.debit) ?? 0);
@@ -1702,8 +1708,14 @@ async function collectRun(run: Run) {
   if (error) return { result: error.code === '42883' || error.code === 'PGRST202' ? 'skipped' : 'error', reason: 'read', counts };
   const due = (Array.isArray(data) ? data : []).filter(isObj); counts.due = due.length;
   if (!due.length) return { result: 'ok', counts };
-  const state = await getState(run.db, 'maker_collect'); const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
+  // the lease is taken in the database in one statement (maker_collect_claim — null: another run holds it); it is let go when this run
+  // writes the state without running_at at its end
+  const { data: claimed, error: ce } = await run.db.rpc('maker_collect_claim', { p_lease_s: Math.round(COLLECT_LEASE_MS / 1000) });
+  if (ce) return { result: ce.code === '42883' || ce.code === 'PGRST202' ? 'skipped' : 'error', reason: ce.code === '42883' || ce.code === 'PGRST202' ? 'not_ready' : 'lease', counts };
+  if (!isObj(claimed)) return { result: 'skipped', reason: 'running', counts };
+  const state: Json = claimed; const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
   const nowMs = Date.parse(run.now()); const woo = run.woo();
+  const runningAt = String(state.running_at ?? run.now());
   const entry = (id: unknown) => ({ kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'collect:' + String(id), action: 'collect_withdraw' });
   // tried[move] = { at, wd }: the last try, and the Dokan request it already made — a retry resumes that request (approve / settle),
   // it never asks Dokan for a second one (security review 19 Dec: a settle that failed after the approval must not withdraw twice)
@@ -1754,7 +1766,7 @@ async function collectRun(run: Run) {
         if (!row) { await fail(m, 'no_answer'); continue; }
         wd = Number(row.id);
         tried[String(m.move_id)] = { at: run.now(), wd }; // kept before anything else can fail
-        await setState(run.db, 'maker_collect', { tried, last_run: run.now() }, run.now());
+        await setState(run.db, 'maker_collect', { tried, last_run: run.now(), running_at: runningAt }, run.now());
         await upsertRows(run.db, 'dokan_withdrawals', [{ ...row, synced_at: run.now() }], 'id');
         await run.db.from('dokan_withdrawals').update({ internal: true }).eq('id', wd);
       }
@@ -4176,6 +4188,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'wp_updates') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await wpUpdates(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'inventory_push') return await inventoryPush(run, args);
     if (action === 'stock_push') return await stockPush(run, args);
+    if (action === 'collect') return json(200, { action, ...(await collectRun(run)) });
     if (action === 'product_duplicate') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await productDuplicate(run, args, deps.userDb && jwt ? deps.userDb(jwt) : null); }
     if (action === 'product_images_add') {
       // who sends: the member's id (the paths must be of their folder) and whether they are the admin

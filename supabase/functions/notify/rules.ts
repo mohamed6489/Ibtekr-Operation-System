@@ -1189,7 +1189,7 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').limit(500); // 0263: «أوردر جديد»'s value limit and second message
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers').limit(500); // 0263 / 0277: «أوردر جديد»'s value tiers and their messages
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0263; 0217: the customer's message
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level

@@ -4046,3 +4046,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    **قبل النشر لسه ما اتعملش:** الدالة القديمة مش عارفة `fast`، فأي نغزة بتشتغل لفّة كاملة (مافيش ضرر — بس من غير فايدة)؛ بعد النشر بتشتغل ضيقة.
 4. التأكد على الحي بعد أوردر جديد (قراية بس): `select result, ch, to_char(at,'HH24:MI:SS') from notif_ext_out order by id desc limit 2;` — لازم يكون في نفس دقيقة الأوردر، و`select value from sync_state where key = 'notify_fast';` فيها آخر نغزة.
 5. **الرجوع:** `drop trigger orders_notify_fast on public.orders;` و`drop trigger ar_approvals_notify_fast on public.ar_approvals;` — اللفّة الكاملة كل 15 دقيقة بتفضل شغّالة زي ما هي.
+
+#### 2.7.319 شرايح قيمة الأوردر — رسالة لكل شريحة في «أوردر جديد» (`0277`)
+
+صفوت 20 ديسمبر — «انا عايز التحكم في تنبيه الاوردرات الجديدة بناء علي قيمة الاوردر … المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»؛ الخطة `docs/superpowers/plans/2026-12-20-order-value-tiers.md`.
+
+1. **`0277_customer_tiers.sql`** على الحي (عمود `customer_tiers` + `notif_customer_tiers_ok()` + الفحص + تحويل القاعدة المحفوظة لشريحتين + الحارس + `notif_rule_save`). الـ migration بيعتمد على `0263` وre-runnable.
+2. **اتأكد** (قراية بس): `select element, type, state, customer_min, jsonb_array_length(customer_tiers) tiers from notif_rules where element = 'customers';` → القاعدة على `order_status` / `new` بقت `tiers = 2` (أول شريحة بحد الـ 2000 ورسالتها القديمة، والتانية «فيما فوق»)؛ وباقي القواعد `customer_tiers` فاضي.
+3. **ادمج** الـ PR وبعدها **انشر `notify` من `main`** (بيقرا العمود الجديد؛ من غير النشر بيفضل شغّال بالقراية القديمة `customer_min` / `customer_tpl_low` — مفيش رسالة غلط في النص).
+4. **التجربة على الحي:** افتح «الإعدادات › التنبيهات › تأكيد أوردر جديد» → هتلاقي الشريحتين بكارت لكل واحدة؛ «+ إضافة شريحة» بتحط واحدة في النص (اكتب «لحد» بتاعها) و«شيل الشرايح» بترجّع رسالة واحدة. أوردر جديد قيمته جوه شريحة = رسالتها (`select entity_id, result from notif_ext_out order by at desc limit 3;`).
+5. **الرجوع:** `update notif_rules set customer_tiers = null where element = 'customers';` — والعمود يفضل في الجدول. لو الأدمن ماحفظش من الفورم بعد النشر، القاعدة بترجع لحدها القديم اللي لسه في `customer_min` / `customer_tpl_low` (الـ migration مابيمسحهمش)؛ ولو حفظ، الفورم بيكون مسح العمودين فالرجوع = رسالة واحدة لحد ما يتحط حد تاني.

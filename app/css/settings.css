@@ -870,6 +870,20 @@ div.nr-tog{cursor:default}
 .nr-cu-to{margin-top:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-top-style:solid;border-radius:8px;background:var(--color-bg-tint)}
 .nr-cu-to b{font-size:14px;color:var(--color-text-primary)}
 .nr-ctpl{display:flex;flex-direction:column;gap:8px}
+/* شرايح قيمة الأوردر (صفوت 20 ديسمبر — 2026-12-20-order-value-tiers.md): كارت لكل شريحة فيه حدّها ورسالتها ومتغيراتها */
+.nr-tiers{gap:10px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-tint)}
+.nr-tiers-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--color-brand-default)}
+.nr-tiers-h b{font-size:14px}
+.nr-tiers-h .help{flex:1 1 100%;margin:0;color:var(--color-text-secondary)}
+.nr-tiers-f{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.nr-tier{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:10px;box-shadow:var(--shadow-card)}
+.nr-tier-h{display:flex;align-items:center;gap:8px}
+.nr-tier-h b{font-size:14px;color:var(--color-text-primary)}
+.nr-tier-h .t-small{color:var(--color-text-secondary)}
+.nr-tier-x{margin-inline-start:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);color:var(--color-text-secondary);cursor:pointer}
+.nr-tier-x:hover{background:var(--color-bg-hover);color:var(--color-danger,#b3261e)}
+[data-nr-side-tier] .nr-mprev-t{min-height:60px}
+[data-nr-side-tier] .nr-side-h .t-small{color:var(--color-text-secondary)}
 [data-nr-side-cu] .nr-mprev-t{min-height:72px}
 .nr-role.nr-role-cu{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
 /* the side */

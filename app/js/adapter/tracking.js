@@ -269,12 +269,17 @@
     return r.ok ? Object.assign({ ok: true }, r.data || {}) : r;
   }
   // the opening transfer (decision 5): the whole «حساب بوسطة» balance → the account, once, the admin; and whether any transfer is recorded
-  async function cashoutOpen(account) {
+  // 0274 (Safwat 20 Dec): the amount typed — the whole balance (null) or part of it; what stays comes with the next transfer
+  async function cashoutOpen(account, amount) {
     if (!CASH_ACCOUNTS.includes(account)) return { ok: false, reason: 'invalid', field: 'account' };
-    const r = await call('bosta_cashout_open', { p_account: account });
+    const a = amount === null || amount === undefined || amount === '' ? null : num(amount);
+    if (a !== null && !(a > 0 && a <= 1000000000)) return { ok: false, reason: 'invalid', field: 'amount' };
+    const r = await call('bosta_cashout_open', a === null ? { p_account: account } : { p_account: account, p_amount: a });
     if (r.ok) { if (window.IBAccounts && window.IBAccounts.load) { try { window.IBAccounts.load({ quiet: true }); } catch (e) { /* the live signal */ } } return Object.assign({ ok: true }, r.data || {}); }
     return r;
   }
+  // the «حساب بوسطة» balance now (0274 bosta_balance — accounts.view ≠ N); null = couldn't read it
+  async function bostaBalance() { const r = await call('bosta_balance', {}); return r.ok && Number.isFinite(Number(r.data)) ? Number(r.data) : null; }
   async function cashoutCount() {
     const cl = c(); if (!cl) return null;
     try { const { count, error } = await cl.from('bosta_cashouts').select('week', { count: 'exact', head: true }); return error ? null : (count || 0); } catch (e) { return null; }
@@ -341,5 +346,5 @@
   const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
-    cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
+    cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, bostaBalance, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

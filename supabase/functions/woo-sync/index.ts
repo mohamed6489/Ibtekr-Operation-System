@@ -175,6 +175,7 @@ import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, c
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
 import { OWNED, siteQuantities, skuList } from '../_shared/woo-inventory.js';
+import { STOCK_PUSH_MAX, stockPushPlan } from '../_shared/product-stock.js';
 import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, thumbCandidates, thumbUrls } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
@@ -191,7 +192,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -278,6 +279,9 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   // phase 7 (decision 1 c): the site quantity from the hub — the admin, or inventory.edit = F AND products.edit = F (a person, never the
   // sync secret): a lot's mode and SKU are the member's own input, so pushing needs the right that already sets a product's stock
   if (action === 'inventory_push') return (await admin()) || ((await perm('inventory.edit')) && (await perm('products.edit'))) ? 'member' : null;
+  // Safwat 19 Dec (product stock stage 2, 0273): the real stock on the site — the person who switched it (the admin or products.edit = F)
+  // writes now; the cron (the sync secret) every 5 minutes when something is due. The figure is the server's (product_stock_due), never the page's.
+  if (action === 'stock_push') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   // phase 13 decision 51: the maker's photo (recorded, then set as the Dokan store's photo) — the admin or vendors.edit = F
   if (action === 'vendor_photo') return (await admin()) || (await perm('vendors.edit')) ? 'member' : null;
   if (action === 'brand_site') return (await admin()) || (await perm('vendors.edit')) ? 'member' : null; // the owner 16 Nov: the maker's brand on the site
@@ -2266,6 +2270,56 @@ async function inventoryPush(run: Run, args: Json) {
   return json(200, { action: 'inventory_push', result: 'ok', counts, missing, failed });
 }
 
+// stock_push { skus? } (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-product-stock.md, stage 2; 0273): the real stock on the site.
+// The rows of product_stock_due() — a SKU switched on whose figure moved, or switched off and not put back yet — each written on its
+// site entity: a Simple product (and its Arabic translation) or a Variation of a Variable product (WCML follows the translation's).
+// The site entity is read first: its SKU must be the row's (a variation the page named is checked here), the first write saves what
+// the site had (put back when the switch goes off), and a sale the site counted that the system has not read yet makes the row wait
+// (stockPushPlan). Gated by WOO_PUSH_ENABLED; a person names the SKUs and writes now, the cron leaves a failure an hour before trying
+// again. The row records the figure written; the log has counts and SKUs only.
+async function stockPush(run: Run, args: Json) {
+  const only = skuList(args.skus);
+  if (only === null) return json(400, { error: 'bad_request', field: 'skus' });
+  if (!pushEnabled(run.env)) return await pushSkip(run, 'stock_push', null, { count: only?.length ?? 0 });
+  const { data, error } = await run.db.rpc('product_stock_due');
+  if (error) throw new Error(`product_stock_due: ${error.message}`);
+  const nowMs = Date.parse(run.now());
+  let rows: Json[] = (Array.isArray(data) ? data : []).filter(isObj);
+  rows = only ? rows.filter((r) => only.includes(String(r.sku))) : rows.filter((r) => !r.push_error || !r.tried_at || nowMs - Date.parse(String(r.tried_at)) >= 3600000);
+  rows = rows.slice(0, STOCK_PUSH_MAX);
+  const counts = { pushed: 0, restored: 0, waiting: 0, failed: 0 };
+  const failed: string[] = [];
+  if (!rows.length) return json(200, { action: 'stock_push', result: 'ok', counts, failed });
+  const ctx = await run.ctx();
+  const simple = [...new Set(rows.filter((r) => wooId(r.variation_id) === null).map((r) => wooId(r.product_id)).filter((x): x is number => x !== null))];
+  const ar = simple.length ? await arIds(run, simple) : new Map<number, number>();
+  const at = new Date(nowMs).toISOString();
+  const mark = async (r: Json, patch: Json) => { await run.db.from('product_stock').update({ ...patch, tried_at: at }).eq('sku', r.sku).eq('site_sync', r.site_sync === true); };
+  for (const r of rows) {
+    const pid = wooId(r.product_id); const vid = wooId(r.variation_id);
+    if (pid === null) continue;
+    const path = vid === null ? `wc/v3/products/${pid}` : `wc/v3/products/${pid}/variations/${vid}`;
+    try {
+      const site = (await ctx.woo.get(path)).data;
+      if (!isObj(site) || String(site.sku ?? '').trim() !== String(r.sku)) { counts.failed += 1; failed.push(String(r.sku)); await mark(r, { push_error: 'sku_mismatch' }); continue; }
+      const plan = stockPushPlan(r, site, nowMs);
+      if (plan.wait) { counts.waiting += 1; continue; }
+      const saved: Json[] = [(await ctx.woo.put(path, plan.payload)).data];
+      const arId = vid === null ? ar.get(pid) : undefined;
+      if (arId !== undefined) saved.push((await ctx.woo.put(`wc/v3/products/${arId}`, plan.payload)).data);
+      if (vid === null) await writeProducts(ctx, saved.filter(isObj));
+      if (r.site_sync === true) { await mark(r, { pushed: r.desired, pushed_at: at, push_error: null, ...(plan.before ? { site_before: plan.before } : {}) }); counts.pushed += 1; }
+      else { await mark(r, { pushed: null, pushed_at: null, site_before: null, push_error: null }); counts.restored += 1; }
+    } catch (e) {
+      if (!(e instanceof WooError)) throw e;
+      counts.failed += 1; failed.push(String(r.sku));
+      await mark(r, { push_error: e.status === 404 ? 'not_found' : 'woo_' + (Number(e.status) || 0) });
+    }
+  }
+  await logSync(run.db, { ...productEntry(null, 'stock_push'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, skus: rows.map((r) => String(r.sku)).slice(0, 50) } });
+  return json(200, { action: 'stock_push', result: 'ok', counts, failed });
+}
+
 // product_duplicate { id } (phase 12 T2, decision 9; the admin or products.add = F; WOO_PUSH_ENABLED): «تكرار كمنتج جديد» — a draft copy on
 // the site of the product as it is now: its texts, prices, stock, categories, brands, attributes and the same media (the ids), under a
 // new SKU from the studio's serial (sku_serial_take with the member's own client: the RPC checks products.add), then its variations
@@ -4121,6 +4175,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'site_speed') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await siteSpeed(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'wp_updates') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await wpUpdates(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'inventory_push') return await inventoryPush(run, args);
+    if (action === 'stock_push') return await stockPush(run, args);
     if (action === 'product_duplicate') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await productDuplicate(run, args, deps.userDb && jwt ? deps.userDb(jwt) : null); }
     if (action === 'product_images_add') {
       // who sends: the member's id (the paths must be of their folder) and whether they are the admin

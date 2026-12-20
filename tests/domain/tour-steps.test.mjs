@@ -172,3 +172,15 @@ test('phase 2b\'s «إزاي…»: the quick filters, the archive, a follow-up s
   // the archive's ticks are the orders page's own (its shadow root): a pick of them, then the bar's button and its confirm
   const arch = TS.get('ord.archive').steps; assert.ok(arch.some((s) => s.pick && s.boxes === 'button.ocb[data-osel]')); assert.ok(arch[arch.length - 1].form);
 });
+// Safwat 19 Dec — «ضيف مسح الرسايل من الشات» (docs/superpowers/plans/2026-12-19-chat-delete.md): the message's own ⋮ in the chat
+test('a chat message deleted: «إزاي أمسح رسالة» finds its tour — a template, an alert, a campaign and the automatic replies stay theirs', () => {
+  const cases = { 'ازاي امسح رسالة من الشات': 'cs.msg.delete', 'إزاي أمسح رسالة': 'cs.msg.delete', 'ازاي احذف رسايل من المحادثة': 'cs.msg.delete', 'ازاي امسح رسالة من عند الجميع': 'cs.msg.delete',
+    'how امسح رسائل العميل': 'cs.msg.delete' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  // a message's template, an alert's text, a campaign's message and the automatic replies are other things
+  for (const q of ['ازاي امسح قالب رسالة', 'ازاي امسح تنبيه الرسايل', 'ازاي امسح حملة رسايل', 'ازاي امسح رد سريع من الرسايل', 'ازاي امسح رد آلي على رسالة']) assert.notEqual(TS.detect(q), 'cs.msg.delete', q);
+  assert.ok(TS.ids().includes('cs.msg.delete')); assert.ok(TS.titleOf('cs.msg.delete').startsWith('إزاي')); assert.equal(TS.needOf('cs.msg.delete'), '');
+  // the customer service page, its «الرسايل» tab, the message's ⋮, the menu's item, then the confirm — the member's own press
+  const steps = TS.get('cs.msg.delete').steps; assert.equal(steps.length, 6); assert.ok(steps[steps.length - 1].form);
+  assert.ok(TS.textsOf('cs.msg.delete').some((x) => x.includes('مسح من السيستم')));
+});

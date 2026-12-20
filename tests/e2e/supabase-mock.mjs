@@ -451,6 +451,7 @@ export async function installSupabaseMock(page, opts = {}) {
   mock.cs.autoRuns = [];
   mock.csWrites = []; mock.csDown = false; let csSeq = 100;
   // phase 7 (0044): the inventory hub — places seeded like the migration; lots / moves from opts; every write in invWrites
+  mock.productStock = (opts.productStock || []).map((x) => ({ maker_ready: 0, site_sync: false, when_out: 'demand', ...x })); // 0271
   mock.inv = { inv_locations: [['T', 'منطقة التجميع', 'zone'], ['R', 'المرتجعات', 'zone'], ['P', 'التصوير', 'zone'], ['A', 'رف A', 'rack'], ['B', 'رف B', 'rack'], ['C', 'رف C', 'rack'], ['D', 'رف D', 'rack']].map(([code, label, kind]) => ({ code, label, kind, note: null })),
     inv_lots: (opts.invLots || []).map((x) => ({ product_id: null, vendor_id: null, order_id: null, item_id: null, ref: null, loc: null, mode: 'أمانة', cost: 0, condition: null, condition_note: null, note: null, closed_at: null, created_by: ADMIN, created_at: T0, since: '2026-11-01', ...x })),
     inv_moves: (opts.invMoves || []).map((x, i) => ({ id: i + 1, label: null, reason: null, ref: null, note: null, by: ADMIN, at: T0, ...x })),
@@ -899,7 +900,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const now = new Date().toISOString(); const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         const convVisible = (id) => { const v0 = mock.cs.conversations.find((v) => v.id === id); if (v0 && v0.seg === 'team') return isAdmin(u); // 0215: the team's threads — the admin's only
           return view === 'F' || (view === 'P' && !!v0 && v0.assignee === u.id); };
-        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? convVisible(r.conversation_id) : true);
+        const visible = (r) => (view === 'N' ? false : t === 'cs_conversations' ? convVisible(r.id) : t === 'cs_messages' ? r.kind !== 'gone' && convVisible(r.conversation_id) : true); // 0272: a deleted message's trace is nobody's to read
         // the horizontal filters the adapter sends
         const filters = [...url.searchParams].filter(([k]) => !NOT_FILTERS.has(k));
         const one = ([k, v]) => {
@@ -1081,6 +1082,48 @@ export async function installSupabaseMock(page, opts = {}) {
           mock.csWrites.push({ table: 'cs_conversations', op: 'link', id: v.id, customer_id: cu.id });
         }
         return json(200, cu.id);
+      }
+      // cs_messages_delete (0272 — Safwat 19 Dec «ضيف مسح الرسايل من الشات»): the admin's and cs.manage's, on a conversation he sees
+      // (never a comments thread, never an event). «system» = gone here — a row its platform knows stays as a hidden trace (kind
+      // «gone»), one it does not is deleted; «everyone» = an ask on our own message, sent, on a connected QR number, inside two days
+      // (revoke_state «queued», read by the pages from its meta). Each message that cannot says why; the thread's stamp moves by a
+      // hair. mock.csWrites keeps { table: 'cs_messages', op: 'delete', scope, gone, queued, refused }
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_messages_delete') {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (mock.csDeleteMissing) return refuse(404, 'PGRST202', 'Could not find the function public.cs_messages_delete'); // before 0272
+        if (!(isAdmin(u) || hasPerm(u, 'cs.manage') === 'F')) return refuse(403, '42501', 'cs.manage = F is required to delete a message');
+        const scope = b.p_scope == null ? 'system' : b.p_scope; if (!['system', 'everyone'].includes(scope)) return refuse(400, '22023', 'invalid: scope');
+        const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).filter(Boolean).map(String))]; if (!ids.length || ids.length > 50) return refuse(400, '22023', 'invalid: ids');
+        const view = isAdmin(u) ? 'F' : hasPerm(u, 'cs.view'); const nowMs = Date.now();
+        const sees = (v) => !!v && (v.seg === 'team' ? isAdmin(u) : view === 'F' || (view === 'P' && v.assignee === u.id));
+        const gone = []; const queued = []; const refused = []; const touched = new Set();
+        for (const id of ids) {
+          const m = mock.cs.messages.find((x) => String(x.id) === id); const v = m ? mock.cs.conversations.find((x) => x.id === m.conversation_id) : null;
+          if (!m || !v || !['in', 'out', 'auto', 'note'].includes(m.kind) || v.seg === 'comments' || !sees(v)) { refused.push({ id, why: 'missing' }); continue; }
+          const ch = mock.cs.channels.find((x) => x.id === v.channel) || null; const ours = m.kind === 'out' || m.kind === 'auto';
+          const fresh = (t) => !!t && nowMs - Date.parse(t) < 120000;
+          const why = ours && m.delivery === 'queued' && (fresh(m.claimed_at) || ((!ch || ch.kind !== 'qr') && fresh(m.created_at))) ? 'sending'
+            : scope === 'system' ? null
+            : !ours ? 'not_ours'
+            : !ch || ch.kind !== 'qr' || String(m.external_id || '').startsWith('wamid.') ? 'channel'
+            : !m.external_id || !['sent', 'delivered', 'read'].includes(m.delivery) ? 'not_sent'
+            : nowMs - Date.parse(m.created_at) > 48 * 3600e3 ? 'late'
+            : ch.status !== 'connected' ? 'offline'
+            : m.revoke_state === 'queued' && nowMs - Date.parse(m.revoke_at) < 20 * 60e3 ? 'pending' : null;
+          if (why) { refused.push({ id, why }); continue; }
+          touched.add(v.id);
+          if (scope === 'system') {
+            gone.push(id);
+            if (m.external_id) Object.assign(m, { kind: 'gone', text: '—', author: null, delivery: null, claimed_at: null, revoke_state: null, revoke_at: null, meta: {} });
+            else mock.cs.messages.splice(mock.cs.messages.indexOf(m), 1);
+          } else {
+            queued.push(id); const at = new Date().toISOString(); const { revoke_error, ...meta } = m.meta || {};
+            Object.assign(m, { revoke_state: 'queued', revoke_at: at, meta: { ...meta, revoke: 'queued', revoke_at: at } });
+          }
+        }
+        for (const cid of touched) { const v = mock.cs.conversations.find((x) => x.id === cid); v.updated_at = new Date((Date.parse(v.updated_at) || nowMs) + 1).toISOString(); }
+        mock.csWrites.push({ table: 'cs_messages', op: 'delete', scope, gone, queued, refused });
+        return json(200, { gone, queued, refused });
       }
       // cs_conv_open_number (0220 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
       // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer / the
@@ -1524,6 +1567,44 @@ export async function installSupabaseMock(page, opts = {}) {
         const n = Number(body().n); if (!(isAdmin(u) || hasPerm(u, 'products.add') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'products.add is needed' });
         if (!(n >= 1 && n <= 200)) return json(400, { code: '22023', details: null, hint: null, message: 'n is 1..200' });
         const first = mock.skuSerial; mock.skuSerial += n; mock.serialTakes.push(n); return json(200, first);
+      }
+      // product_stock_list / product_stock_set (0271 — Safwat 19 Dec, product-stock stage 1): the hub's open «متاح للبيع» lots by SKU and owner
+      // (on hand less what orders hold), what orders hold, and the maker's ready pieces the team typed (mock.productStock)
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_list') {
+        if (hasPerm(u, 'products.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const by = new Map(); const at = (k) => { if (!by.has(k)) by.set(k, { sku: k, hub_mine: 0, hub_trust: 0, hub_held: 0, maker_ready: 0, site_sync: false, when_out: 'demand' }); return by.get(k); };
+        for (const l of mock.inv.inv_lots) {
+          if (l.closed_at || l.reason !== 'متاح للبيع' || !l.sku) continue;
+          const ms = mock.inv.inv_moves.filter((m) => m.lot_id === l.id);
+          const on = ms.reduce((n, m) => n + (['in', 'adjust'].includes(m.type) ? m.qty : ['out', 'ship'].includes(m.type) ? -m.qty : 0), 0);
+          const held = Math.max(ms.reduce((n, m) => n + (m.type === 'reserve' ? m.qty : ['release', 'ship'].includes(m.type) ? -m.qty : 0), 0), 0);
+          const r = at(l.sku); const free = Math.max(on - held, 0); if (l.mode === 'ملك ابتكر') r.hub_mine += free; else r.hub_trust += free; r.hub_held += held;
+        }
+        for (const x of mock.productStock || []) Object.assign(at(x.sku), { maker_ready: x.maker_ready, site_sync: !!x.site_sync, when_out: x.when_out || 'demand',
+          hub_pending: x.hub_pending || 0, product_id: x.product_id || null, variation_id: x.variation_id || null, pushed: x.pushed || null, pushed_at: x.pushed_at || null, push_error: x.push_error || null });
+        return json(200, [...by.values()].map((r) => ({ hub_pending: 0, product_id: null, variation_id: null, pushed: null, pushed_at: null, push_error: null, ...r }))
+          .filter((r) => r.hub_mine + r.hub_trust + r.hub_held + r.maker_ready > 0 || r.site_sync || r.pushed));
+      }
+      // product_stock_sync_set (0273 — product stock stage 2): one product's SKUs speak on the site or stop (mock.stockSync records the calls)
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_sync_set') {
+        const b = body(); if (!(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const items = Array.isArray(b.p_items) ? b.p_items : [];
+        if (!items.length || typeof b.p_sync !== 'boolean' || !(b.p_when == null || ['demand', 'out'].includes(b.p_when))) return json(400, { code: '22023', details: null, hint: null, message: 'invalid' });
+        mock.productStock = mock.productStock || [];
+        for (const it of items) { let r = mock.productStock.find((x) => x.sku === it.sku); if (!r) { r = { sku: it.sku, maker_ready: 0, site_sync: false, when_out: 'demand' }; mock.productStock.push(r); }
+          Object.assign(r, { site_sync: b.p_sync, when_out: b.p_when || r.when_out, product_id: b.p_product, variation_id: it.variation_id || null }); }
+        (mock.stockSync = mock.stockSync || []).push({ product: b.p_product, items, sync: b.p_sync, when: b.p_when });
+        return json(200, items.length);
+      }
+      if (method === 'POST' && path === '/rest/v1/rpc/product_stock_set') {
+        const b = body(); if (!(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const skus = (b.p_skus || []).map((x) => String(x || '').trim()).filter(Boolean); const n = b.p_maker;
+        if (!skus.length || (n != null && !(Number.isInteger(n) && n >= 0 && n <= 9999))) return json(400, { code: '22023', details: null, hint: null, message: 'invalid' });
+        mock.productStock = mock.productStock || [];
+        for (const k of skus) { let r = mock.productStock.find((x) => x.sku === k); if (!r) { r = { sku: k, maker_ready: 0, site_sync: false, when_out: 'demand' }; mock.productStock.push(r); }
+          if (n != null) r.maker_ready = n; if (b.p_sync != null) r.site_sync = !!b.p_sync; if (b.p_when != null) r.when_out = b.p_when; }
+        (mock.stockSets = mock.stockSets || []).push({ skus, maker: n });
+        return json(200, null);
       }
       // products_report (0022, decision 20): the products page's reports tab — totals only, products.view <> N; an Arabic line counts under its English product
       if (method === 'POST' && path === '/rest/v1/rpc/products_report') {
@@ -2977,6 +3058,19 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
         (mock.brandSiteCalls = mock.brandSiteCalls || []).push({ brand_id: br.id, name: br.name, image: !!b.image, by: u.email });
         return json(200, { action, result: 'ok', brand: 700 + mock.brandSiteCalls.length, made: true, image: b.image ? 'ok' : 'none', attr: 'ok' });
+      }
+      // stock_push (0273): the server writes the due SKUs on the site — here every SKU named that speaks gets «written» (pushed = its figure)
+      if (action === 'stock_push') {
+        if (!u || !(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(401, { error: 'unauthorized' });
+        (mock.stockPushes = mock.stockPushes || []).push({ skus: b.skus || null });
+        if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
+        let pushed = 0;
+        for (const r of mock.productStock || []) {
+          if (b.skus && !b.skus.includes(r.sku)) continue;
+          if (r.site_sync) { r.pushed = { manage_stock: true, stock_quantity: r.maker_ready || 0, backorders: 'yes' }; r.pushed_at = new Date().toISOString(); pushed += 1; }
+          else if (r.pushed) { r.pushed = null; r.pushed_at = null; }
+        }
+        return json(200, { action, result: 'ok', counts: { pushed, restored: 0, waiting: 0, failed: 0 }, failed: [] });
       }
       if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')

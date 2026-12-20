@@ -44,7 +44,7 @@ test('records: the English rows with their Arabic name, brand, maker, category p
   await expect(cushion).toContainText('Art Craft');
   await expect(cushion).toContainText('ديكور › إضاءة');
   await expect(cushion).toContainText('منشور');
-  await expect(rowOf(page, 'Macrame Curtain')).toContainText('حسب الطلب');
+  await expect(rowOf(page, 'Macrame Curtain')).toContainText('بالطلب');
   await expect(rowOf(page, 'Macrame Curtain')).toContainText('Variable');
   await expect(rowOf(page, 'Boho mirror')).toContainText('في انتظار المراجعة');
   await expect(rowOf(page, 'Macrame Feathers')).not.toContainText('ناقص'); // no «ناقص: …» under the name (the owner, 28 Oct)

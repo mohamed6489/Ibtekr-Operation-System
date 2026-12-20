@@ -131,4 +131,11 @@ test('«من المخزن»: the suggestions with «ناقص N», the waybills t
   await dlg(page).locator('[data-bp-tab="maker"]').click();
   await expect(dlg(page).locator('[data-bp-row]')).toHaveCount(1);
   await expect(dlg(page).locator('[data-bp-addloc]')).toBeVisible();
+  // Safwat 20 Dec: the chosen tab green with beige words; a waybill row's «شيل» is a trash icon
+  const on = await dlg(page).locator('[data-bp-tab="maker"]').evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
+  const brand = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--color-brand-default)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+  expect(on[0]).toBe(brand); expect(on[1]).not.toBe(brand);
+  await expect(dlg(page).locator('[data-bp-row]').getByRole('button', { name: 'شيل', exact: true })).toHaveCount(0);
+  await dlg(page).locator('[data-bp-drop="0"]').click();
+  await expect(dlg(page).locator('[data-bp-row]')).toHaveCount(0);
 });

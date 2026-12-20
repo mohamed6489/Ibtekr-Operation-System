@@ -236,7 +236,7 @@
         // phase د (decisions 24–26): two tabs — from the maker / from the warehouse (the courier comes to the warehouse; waybills to the
         // customers only, the orders whose products are in the warehouse suggested, «ناقص N» on the ones not all there)
         const tabs = h('div', { class: 'chips', role: 'tablist', 'data-bp-from': f.from, style: 'display:flex;gap:8px;margin:0 0 8px' },
-          ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
+          ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip bp-tab' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
             onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = ''; } else if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } set('from', k, true); } }, t)));
         if (f.from === 'warehouse') {
           const tags = ids(allOrders(f)); const sug = whSuggest().filter((x) => !tags.includes(x.id)).slice(0, 30);
@@ -256,7 +256,7 @@
           rows.push(h('div', { class: 'row', 'data-bp-row': String(i), style: 'display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:end' },
             K.field.text('wn' + i, 'بوليصة ' + (i + 1) + ' — الملاحظة (أرقام الأوردرات اللي جاية)', f, e, set),
             K.field.text('wp' + i, 'الكراتين', f, e, set, { inputmode: 'numeric' }),
-            U.Button({ label: 'شيل', type: 'text', onClick: () => drop(f, i, set) })));
+            U.IconButton({ icon: 'trash', label: 'امسح البوليصة', attrs: { 'data-bp-drop': String(i) }, onClick: () => drop(f, i, set) })));
         }
         return [
           tabs,

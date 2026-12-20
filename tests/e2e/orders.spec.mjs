@@ -1730,3 +1730,29 @@ test('the in-page search: «بحث» beside «الفترة» opens a full-width 
   await expect(sr('#qrow')).toBeVisible();
   await expect(sr('#oq')).toHaveValue('181668');
 });
+
+// Safwat 20 Dec (docs/superpowers/plans/2026-12-02-order-card-subs.md decision 2): on the desktop the closed card shows the customer
+// block; opening adds the notes and the sub-orders. The arrow sits in the green block, and a click on an empty spot of the beige
+// header or the green block opens / folds the card — a click on a control (the confirmation dropdown) does not.
+test('20 Dec: the closed card shows the customer block; an empty spot on the header or the green block opens and folds it', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await page.evaluate(() => { location.hash = 'orders'; });
+  await expect(cards(page)).toHaveCount(3);
+  const c = card(page, '181668');
+  await expect(c.locator('.cust .band')).toContainText('0120 000 7052');
+  await expect(c.locator('.cust .arow')).toContainText('العنوان');
+  await expect(c.locator('.notes')).toHaveCount(0);
+  await expect(c.locator('.oh [data-tg]')).toHaveCount(0); // the arrow left the header
+  const tg = c.locator('.cust .ctg [data-tg="181668"]');
+  await expect(tg).toHaveAttribute('aria-expanded', 'false');
+  await c.locator('.cust .band').click({ position: { x: 420, y: 12 } }); // between the payment and «المتبقي»
+  await expect(c.locator('.notes')).toBeVisible();
+  await expect(tg).toHaveAttribute('aria-expanded', 'true');
+  await c.locator('.oh').click({ position: { x: 420, y: 10 } }); // the beige header's empty spot folds it
+  await expect(c.locator('.notes')).toHaveCount(0);
+  await c.locator('.oh [data-depop]').click(); // a control opens its own popup, not the card
+  await page.keyboard.press('Escape');
+  await expect(c.locator('.notes')).toHaveCount(0);
+  await tg.click(); // the arrow still works
+  await expect(c.locator('.notes')).toBeVisible();
+});

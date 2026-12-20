@@ -4577,7 +4577,7 @@ Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected
   const posted: any[] = []; const puts: any[] = [];
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', debit: 700, credit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', debit: 99, credit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7002, vendor_id: 44, vendor_earning: '700.00' }, { order_id: 6000, vendor_id: 44, vendor_earning: '99.00' }, { order_id: 7002, vendor_id: 2376, vendor_earning: '50.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
     'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
   const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
@@ -4603,7 +4603,7 @@ Deno.test('accounts (0268 ب4): Dokan has not credited the order yet / a pending
   let reads = 0;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page([]); } };
+    'GET dokan/v1/admin/report-logs': () => { reads++; return { body: [] }; } };
   const s = setup({ routes, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
   const r = await call(s.deps, { action: 'accounts' });
   assertEquals(r.body.counts.collect.counts.failed, 1);
@@ -4624,7 +4624,7 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   const posted: any[] = []; const settled: any[] = []; let settleFails = true;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', debit: 700, credit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7202, vendor_id: 44, vendor_earning: '700.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
     'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
@@ -4641,12 +4641,12 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
 
-// the live test of IB-184405 (20 Dec): Dokan's statement books the earning on an order as a debit and a refund on it as a credit
-Deno.test('collectEarning: the order\'s debit less its credit (a refund), other orders and other kinds left out', () => {
-  const rows = [{ trn_id: 184405, trn_type: 'dokan_orders', debit: 47000, credit: 0 }, { trn_id: 184405, trn_type: 'dokan_orders', debit: 0, credit: 1000 },
-    { trn_id: 184405, trn_type: 'dokan_withdraw', debit: 0, credit: 500 }, { trn_id: 999, trn_type: 'dokan_orders', debit: 300, credit: 0 }];
-  assertEquals(collectEarning(rows, 184405), 46000);
-  assertEquals(collectEarning([{ trn_id: 7, trn_type: 'dokan_orders', debit: 0, credit: 700 }], 7), -700); // a refund only: no earning
+// the live test of IB-184405 (20 Dec): the earning is Dokan's admin log of the order (the statement route takes no vendor at all)
+Deno.test('collectEarning: the vendor_earning of the order\'s own log rows for that maker only', () => {
+  const rows = [{ order_id: 184405, vendor_id: 6, vendor_earning: '34370.00' }, { order_id: 184405, vendor_id: 1, vendor_earning: '500.00' },
+    { order_id: 999, vendor_id: 6, vendor_earning: '300.00' }, { order_id: 184405, vendor_id: 6, vendor_earning: 'x' }];
+  assertEquals(collectEarning(rows, 6, 184405), 34370);
+  assertEquals(collectEarning([], 6, 7), 0);
 });
 
 // 0275 (Safwat 20 Dec — IB-184405): the collection's own action (the 5-minute cron), a try again after 10 minutes, one run at a time
@@ -4655,7 +4655,7 @@ Deno.test('collect (0275): its own action settles at once; a run already going i
   let credited = false; let reads = 0; const posted: any[] = []; const settled: any[] = [];
   const routes: Record<string, any> = {
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', debit: 720, credit: 0 }] : []); },
+    'GET dokan/v1/admin/report-logs': (c: any) => { reads++; return { body: credited && c.query.vendor_id === '44' && c.query.order_id === '7301' ? [{ order_id: 7301, vendor_id: 44, vendor_earning: '720.00' }] : [] }; },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9903, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'PUT dokan/v1/withdraw/9903': { body: { id: 9903, user: { id: 44 }, amount: 720, status: 'approved' } } };
   let dueNow = due;

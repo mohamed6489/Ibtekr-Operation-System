@@ -1696,11 +1696,12 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
 export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
 const COLLECT_RETRY_MS = 600_000;
 const COLLECT_LEASE_MS = 180_000;
-// Dokan's statement books the maker's earning on an order as a DEBIT (what Dokan owes him) and a refund on it as a CREDIT — the same
-// reading as the accounts page (makerLedger in block 02); the live test of IB-184405 (20 Dec) found credit − debit here = never an earning
-export function collectEarning(rows: Json[], ref: number) {
+// the maker's earning on the order = Dokan's own admin log of it (dokan/v1/admin/report-logs — vendor_id + order_id, `vendor_earning`).
+// The live test of IB-184405 (20 Dec) found dokan/v1/vendor/reports/statement takes no vendor at all — it is always the statement of
+// the user the site's keys belong to (the store «Test»), so it never had this maker's earning.
+export function collectEarning(rows: Json[], store: number, ref: number) {
   let earning = 0;
-  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.debit) ?? 0) - (numOrNull(r.credit) ?? 0);
+  for (const r of rows) if (isObj(r) && wooId(r.order_id) === ref && wooId(r.vendor_id) === store) earning += numOrNull(r.vendor_earning) ?? 0;
   return Math.floor(Math.round(earning * 100)) / 100;
 }
 async function collectRun(run: Run) {
@@ -1743,11 +1744,8 @@ async function collectRun(run: Run) {
       } else {
         const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
         if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
-        const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-        const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-        const rows: Json[] = [];
-        await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
-        const earning = collectEarning(rows, ref);
+        const { data: logs } = await woo.get('dokan/v1/admin/report-logs', { vendor_id: store, order_id: ref, per_page: 20 });
+        const earning = collectEarning(Array.isArray(logs) ? logs.filter(isObj) : [], store, ref);
         if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
         // never more than the maker collected: what Dokan owes him beyond it stays in his balance, paid the usual way (security review)
         amount = Math.round(Math.min(earning, Number(m.amount) || 0) * 100) / 100;

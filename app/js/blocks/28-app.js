@@ -1990,6 +1990,10 @@
     const tr = kind === 'accountMoves' && (f.transfer === true || (!!existing && existing.benKind === 'account'));
     const trIn = tr && !!existing && existing.direction === 'deposit';
     if (trIn) { f.account = existing.beneficiary || ''; f.toAccount = existing.account || ''; }
+    // the live test 20 Dec: the server writes the other side's note «تحويل من / إلى ‹الحساب› — ‹الملاحظة›» — read back without it, and an
+    // edit from the deposit side saves on its withdraw side (pairId) so the note is never prefixed twice
+    if (tr && existing) f.note = String(f.note || '').replace(/^(?:تحويل (?:من|إلى) [^—]+ — ?)+/, '').replace(/^تحويل (?:من|إلى) [^—]+$/, '');
+    const viaPair = trIn && existing.pairId != null;
     if (kind === 'expenses' && f.subName && !f.subKind) f.subKind = subTermsOf(f.subName).kind;
     if (kind === 'expenses' && !f.subCycle) f.subCycle = f.subName ? subCycle({ name: f.subName, note: f.subNote }) : '1y';
     let errs = {}; let modal = null;
@@ -2107,8 +2111,8 @@
       if (kind === 'expenses') res = D.validateExpense(Object.assign(raw, { keep: existing && existing.category }));
       else if (kind === 'vendorMoves') res = D.validateVendorMovement(raw);
       else if (asVendorMove()) { res = D.validateVendorMovement(Object.assign({}, raw, { vendor: f.benName })); const b = D.validateAccountMovement(raw); if (b.errors.account) res.errors.account = b.errors.account; if (!f.benName) res.errors.benName = 'اختار المبتكر'; delete res.errors.vendor; }
-      else if (tr) { res = D.validateAccountMovement(Object.assign(raw, { benKind: 'account' }, trIn ? { direction: 'deposit', account: f.toAccount, toAccount: f.account } : { direction: 'withdraw' }));
-        if (trIn) { const ea = res.errors.account; const et = res.errors.toAccount; delete res.errors.account; delete res.errors.toAccount; if (ea) res.errors.toAccount = ea; if (et) res.errors.account = et; } // the deposit side: «من» is its beneficiary
+      else if (tr) { res = D.validateAccountMovement(Object.assign(raw, { benKind: 'account' }, trIn && !viaPair ? { direction: 'deposit', account: f.toAccount, toAccount: f.account } : { direction: 'withdraw' }));
+        if (trIn && !viaPair) { const ea = res.errors.account; const et = res.errors.toAccount; delete res.errors.account; delete res.errors.toAccount; if (ea) res.errors.toAccount = ea; if (et) res.errors.account = et; } // the deposit side: «من» is its beneficiary
         const note = String(f.note || '').replace(/[<>]/g, '').trim().slice(0, 500); res.value.note = note || null; }
       else res = D.validateAccountMovement(Object.assign(raw, { benKind: f.benKind || null }));
       if (needAcc) { const ae = D.validateMoneyAccount(f.account, accRequired); if (ae) res.errors.account = ae; else res.value.account = f.account || null; }
@@ -2122,11 +2126,11 @@
       if (Object.keys(res.errors).length) { errs = res.errors; redraw(); return; }
       // the owner 19 Nov: an account going below zero saves with a warning (a second «احفظ برضه»)
       const money = res.value.account || null;
-      const prev = existing ? (kind === 'accountMoves' ? existing : existing.account ? { account: existing.account, direction: existing.direction, amount: existing.amount } : null) : null;
+      const prev = existing ? (viaPair ? { account: existing.beneficiary, direction: 'withdraw', amount: existing.amount } : kind === 'accountMoves' ? existing : existing.account ? { account: existing.account, direction: existing.direction, amount: existing.amount } : null) : null;
       const after = money ? D.overdraftOf(accountsNow().balances, money, res.value.direction || direction, res.value.amount, prev) : null;
       if (after != null && !f.warned) { f.warned = true; errs = { _warn: 'رصيد «' + money + '» هيبقى ' + D.formatMoney(after) + ' ج.م (بالسالب) بعد الحركة دي. لو الرصيد الحقيقي لسه ماتسجّلش، اضغط «احفظ برضه».' }; redraw(); return; }
       if (asVendorMove()) adapter.add('vendorMoves', res.value);
-      else if (existing) adapter.update(kind, existing.id, res.value); else adapter.add(kind, res.value);
+      else if (existing) adapter.update(kind, viaPair ? existing.pairId : existing.id, res.value); else adapter.add(kind, res.value);
       // 0209: a new payment is the subscription's terms now (its price, plan, kind — the next renewal starts from them); an edit of the
       // latest one too, an edit of an older one never
       if (kind === 'expenses' && direction !== 'deposit' && f.category === SUBS_CAT && res.value.subName) {

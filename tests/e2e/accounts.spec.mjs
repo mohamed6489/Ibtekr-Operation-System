@@ -939,10 +939,13 @@ test('0143: an expense names its account and makes one linked account move; a ma
   await expect(modal(page)).toContainText('تعديل — تحويل بين الحسابات');
   await expect(modal(page).locator('#f-account')).toContainText('حساب البنك');
   await expect(modal(page).locator('#f-toacc')).toContainText('أوبريشن');
+  await expect(modal(page).locator('#f-note')).toHaveValue('مصاريف الأسبوع'); // the live test 20 Dec: read without the server's «تحويل من …»
   await modal(page).locator('#f-amount').fill('2500');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
   await expect.poll(() => mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.account, m.direction, m.amount, m.beneficiary]).sort()).toEqual([['أوبريشن', 'deposit', 2500, 'حساب البنك'], ['حساب البنك', 'withdraw', 2500, 'أوبريشن']]);
+  // saved on the withdraw side, so the note is never prefixed twice
+  expect(mock.acc.acc_account_moves.filter((m) => !m.voided_at && m.beneficiary_kind === 'account').map((m) => [m.direction, m.note]).sort()).toEqual([['deposit', 'تحويل من حساب البنك — مصاريف الأسبوع'], ['withdraw', 'مصاريف الأسبوع']]);
   // Safwat 14 Dec (0255): «إعلانات» → the platform, the account move alone (no expense — Meta's own numbers are the ads expense)
   const exp0 = mock.acc.acc_expenses.length;
   await add(page, 'إضافة مبلغ', 'سحب');

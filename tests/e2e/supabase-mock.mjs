@@ -1347,7 +1347,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (t === 'acc_account_moves' && (rec.beneficiary_kind === 'account' || rec.pair_id)) {
           const other = rec.pair_id ? moves.find((m) => m.id === rec.pair_id) : null; const flip = rec.direction === 'withdraw' ? 'deposit' : 'withdraw';
           if (rec.beneficiary_kind === 'account' && !rec.voided_at) {
-            const vals = { account: rec.beneficiary, on_date: rec.on_date, direction: flip, amount: Number(rec.amount), beneficiary_kind: 'account', beneficiary: rec.account, note: (rec.direction === 'withdraw' ? 'تحويل من ' : 'تحويل إلى ') + rec.account };
+            const vals = { account: rec.beneficiary, on_date: rec.on_date, direction: flip, amount: Number(rec.amount), beneficiary_kind: 'account', beneficiary: rec.account, note: (rec.direction === 'withdraw' ? 'تحويل من ' : 'تحويل إلى ') + rec.account + (rec.note ? ' — ' + rec.note : '') }; // 0143: the server's note
             if (other) Object.assign(other, vals); else { accSeq += 1; moves.push({ id: accSeq, ...vals, pair_id: rec.id, expense_id: null, vendor_move_id: null, withdraw_id: null, created_by: rec.created_by, created_at: now, voided_at: null }); rec.pair_id = accSeq; }
           } else if (other && !other.voided_at) Object.assign(other, { voided_at: now, voided_by: u.id });
         }

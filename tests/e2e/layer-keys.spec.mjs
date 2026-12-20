@@ -134,3 +134,43 @@ test('an order\'s popup over a list or a file (the orders page\'s own popup): Es
     await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual([name]);
   }
 });
+
+// docs/superpowers/plans/2026-12-20-render-popover-scope.md — the page drawn again under a layer: a page's render
+// (IBPages.render — an adapter's event, a save's echo, late data) replaces that page's body alone, so it closed every open menu,
+// even one in a popup above it: the member opened a dropdown in a popup and it shut under their hand a moment later.
+const sel = (page, id, host) => page.evaluate(([i, hostId]) => {
+  const U = window.IBUI; const opts = Array.from({ length: 12 }, (_, k) => ({ value: 'v' + k, label: 'اسم ' + k }));
+  const f = U.Select({ id: i, label: 'اختار', options: opts, value: '', onChange: () => {} });
+  if (hostId) document.getElementById(hostId).append(f); else window.__layers['بوب أب'].setBody(f);
+}, [id, host]);
+
+test('a page drawn again under a popup keeps the menu open in it; the page\'s own menu closes with the page and leaves no layer behind', async ({ page }) => {
+  await signIn(page);
+  const pg = await page.evaluate(() => window.IBPages.current); expect(pg).toBeTruthy();
+  // a popup over the page with one of the kit's own lists open in it (a search box = 9 options or more)
+  await layers(page, ['modal:بوب أب']);
+  await sel(page, 'lk-sel');
+  await page.locator('#lk-sel').click();
+  const box = page.locator('.menu [data-select-search]');
+  await expect(box).toBeVisible();
+  // the page under it is drawn again: the list stays, and it is still the live one (its search still filters)
+  await page.evaluate((id) => window.IBPages.render(id), pg);
+  await expect(box).toBeVisible();
+  await box.fill('اسم 3');
+  await expect(page.getByRole('option', { name: 'اسم 3', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'اسم 4', exact: true })).toBeHidden();
+  await page.keyboard.press('Escape'); await expect(box).toHaveCount(0); expect(await open(page)).toEqual(['بوب أب']); // the menu alone
+  await page.evaluate(() => window.__layers['بوب أب'].close()); await page.evaluate(() => { window.__closed = []; });
+  // the page's own list: the render takes it with the body it lives in — and leaves nothing behind, so the next Esc is the drawer's
+  await layers(page, ['drawer:درج']);
+  // the page's own body is the one an adapter's event redraws, so the list is put there and opened again if a stray render took it
+  await expect(async () => {
+    if (!(await page.locator('#lk-page-sel').count())) await sel(page, 'lk-page-sel', 'pg-' + pg);
+    await page.locator('#lk-page-sel').dispatchEvent('click'); // under the drawer's scrim: the member's click, no hit test
+    expect(await box.count()).toBe(1);
+  }).toPass({ timeout: 10000 });
+  await page.evaluate((id) => window.IBPages.render(id), pg);
+  await expect(page.locator('#lk-page-sel')).toHaveCount(0); await expect(box).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual(['درج']);
+});

@@ -1708,12 +1708,14 @@ async function collectRun(run: Run) {
   if (error) return { result: error.code === '42883' || error.code === 'PGRST202' ? 'skipped' : 'error', reason: 'read', counts };
   const due = (Array.isArray(data) ? data : []).filter(isObj); counts.due = due.length;
   if (!due.length) return { result: 'ok', counts };
-  const state = await getState(run.db, 'maker_collect'); const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
+  // the lease is taken in the database in one statement (maker_collect_claim — null: another run holds it); it is let go when this run
+  // writes the state without running_at at its end
+  const { data: claimed, error: ce } = await run.db.rpc('maker_collect_claim', { p_lease_s: Math.round(COLLECT_LEASE_MS / 1000) });
+  if (ce) return { result: ce.code === '42883' || ce.code === 'PGRST202' ? 'skipped' : 'error', reason: ce.code === '42883' || ce.code === 'PGRST202' ? 'not_ready' : 'lease', counts };
+  if (!isObj(claimed)) return { result: 'skipped', reason: 'running', counts };
+  const state: Json = claimed; const tried: Json = isObj(state.tried) ? { ...state.tried } : {};
   const nowMs = Date.parse(run.now()); const woo = run.woo();
-  const busy = Date.parse(String(state.running_at ?? ''));
-  if (Number.isFinite(busy) && nowMs - busy < COLLECT_LEASE_MS) return { result: 'skipped', reason: 'running', counts };
-  const runningAt = run.now();
-  await setState(run.db, 'maker_collect', { tried, last_run: state.last_run ?? null, running_at: runningAt }, run.now());
+  const runningAt = String(state.running_at ?? run.now());
   const entry = (id: unknown) => ({ kind: 'push', direction: 'out', entity: 'dokan_withdrawals', entity_id: 'collect:' + String(id), action: 'collect_withdraw' });
   // tried[move] = { at, wd }: the last try, and the Dokan request it already made — a retry resumes that request (approve / settle),
   // it never asks Dokan for a second one (security review 19 Dec: a settle that failed after the approval must not withdraw twice)

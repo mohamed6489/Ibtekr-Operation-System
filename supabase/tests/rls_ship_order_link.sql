@@ -80,13 +80,21 @@ begin
      or (select stage from public.order_tracking where order_id = 927505 and vendor_id = '00000000-0000-4000-8000-000000275b02') <> 'waiting' then
     raise exception 'case group part failed'; end if;
 
-  -- a member cannot call the follower directly
+  -- a member cannot call the follower or take the collection lease directly
   begin perform public.tracking_follow_order(927505, 'مكتمل', null, null); raise exception 'case member calls follower failed';
+  exception when insufficient_privilege then null; end;
+  begin perform public.maker_collect_claim(180); raise exception 'case member claims failed';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 
-do $$ declare n int; begin
+do $$ declare n int; v jsonb; begin
+  -- the collection lease: the first claim takes it, a second one in the window does not; an old one is taken again
+  v := public.maker_collect_claim(180);
+  if v is null or v->>'running_at' is null then raise exception 'case claim failed'; end if;
+  if public.maker_collect_claim(180) is not null then raise exception 'case second claim failed'; end if;
+  update public.sync_state set value = jsonb_set(value, '{running_at}', to_jsonb('2020-01-01T00:00:00.000Z'::text)) where key = 'maker_collect';
+  if public.maker_collect_claim(180) is null then raise exception 'case stale claim failed'; end if;
   if to_regclass('cron.job') is not null and to_regnamespace('net') is not null and to_regclass('vault.decrypted_secrets') is not null then
     execute 'select count(*) from cron.job where jobname = ''woo-sync-collect''' into n;
     if n <> 1 then raise exception 'case the collect cron failed'; end if;

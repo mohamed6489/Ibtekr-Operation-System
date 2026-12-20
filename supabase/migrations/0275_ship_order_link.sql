@@ -86,6 +86,22 @@ drop trigger if exists order_items_tracking_follow on public.order_items;
 create trigger order_items_tracking_follow after update of status on public.order_items
   for each row execute function public.order_items_tracking_follow();
 
+-- one collection run at a time (security review 20 Dec — two runs must never both ask Dokan for the same move): the lease is taken in
+-- one statement; null = another run holds it (younger than p_lease_s). The run lets it go by writing the state without running_at.
+create or replace function public.maker_collect_claim(p_lease_s integer default 180) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v jsonb; v_lease interval := make_interval(secs => greatest(30, least(coalesce(p_lease_s, 180), 900)));
+begin
+  insert into public.sync_state (key, value, updated_at) values ('maker_collect', '{}'::jsonb, now()) on conflict (key) do nothing;
+  update public.sync_state set value = jsonb_set(value, '{running_at}', to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))), updated_at = now()
+   where key = 'maker_collect'
+     and (coalesce(value->>'running_at', '') !~ '^\d{4}-\d{2}-\d{2}T' or (value->>'running_at')::timestamptz < now() - v_lease)
+  returning value into v;
+  return v;
+end $$;
+revoke execute on function public.maker_collect_claim(integer) from public, anon, authenticated;
+grant execute on function public.maker_collect_claim(integer) to service_role;
+
 -- the collection's own cron (woo-sync `collect`): every 5 minutes, only when a completed order's collection waits for its request
 do $$
 begin

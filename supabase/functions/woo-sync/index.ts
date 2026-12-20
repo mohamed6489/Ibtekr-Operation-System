@@ -1696,9 +1696,11 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
 export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
 const COLLECT_RETRY_MS = 600_000;
 const COLLECT_LEASE_MS = 180_000;
+// Dokan's statement books the maker's earning on an order as a DEBIT (what Dokan owes him) and a refund on it as a CREDIT — the same
+// reading as the accounts page (makerLedger in block 02); the live test of IB-184405 (20 Dec) found credit − debit here = never an earning
 export function collectEarning(rows: Json[], ref: number) {
   let earning = 0;
-  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.credit) ?? 0) - (numOrNull(r.debit) ?? 0);
+  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.debit) ?? 0) - (numOrNull(r.credit) ?? 0);
   return Math.floor(Math.round(earning * 100)) / 100;
 }
 async function collectRun(run: Run) {

@@ -319,3 +319,17 @@ export function outboundPlan({ rules, inserts, gates }) {
     return { ch: g.ch, member: g.member, rule: g.rule, title: title.slice(0, 150), body: lines.join(' · ').slice(0, 900), count: g.items.length };
   });
 }
+
+// «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec — docs/superpowers/plans/2026-12-20-instant-alerts.md): the database pokes the engine the
+// moment the thing happens, and that run works on the event's own instant rules alone — the rest of the round is not touched, so
+// nothing is counted twice and no extra round is paid for. The ids here are the catalogue's of today (notify/rules.ts runs each rule
+// through `movedRule` first, so a rule saved on the old «أوردر جديد» — customers › order_new — counts as its moved one).
+export const FAST_EVENTS = {
+  orders: [['customers', 'order_status', 'new']], // an order came in: the customer's «أوردر جديد»
+  approvals: [['autoreply', 'approvals', 'new']], // an auto-reply request waiting for approval
+};
+export function fastRules(rules, what) {
+  const want = FAST_EVENTS[what]; if (!want) return [];
+  return (rules || []).filter((r) => C.isInstant(r) && r.active !== false
+    && C.partsOf(r).some((p) => want.some(([e, t, s]) => p.element === e && p.type === t && p.state === s)));
+}

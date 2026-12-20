@@ -3203,7 +3203,7 @@
   // المواصلات − خصومات تانية + تصحيحات − متبقي من تسوية = الصافي (the three middle ones only when a maker has one); the request
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
-  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل المبتكر'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
+  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل خارجي من المبتكر'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
     ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
@@ -3397,7 +3397,7 @@
           onClick: (e) => { e.stopPropagation(); openAccountBrief(v.name); },
           onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAccountBrief(v.name); } } }, v.name)),
           pct: (v) => num(v.pct), dokan: (v) => (v.dokanBalance == null ? '—' : money(v.dokanBalance)), dep: (v) => money(v.deposits), tr: (v) => money(v.transport || 0),
-          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0), col: (v) => money(v.collect || 0), // 0268 (ب3)
+          oth: (v) => money(v.other || 0), cor: (v) => money(v.corrections || 0), carry: (v) => money(v.carry || 0), col: (v) => money(v.collect || 0), // 0268 (ب3); Safwat 20 Dec — always a column («تحصيل خارجي من المبتكر»), out of the net, toggled from «أعمدة الجدول»
           // the meeting 23 Nov #39: the lost pieces' value — shown only (out of the net); it opens his «مفقود» tab
           lost: (v) => { const n = accLost(makerId(v.name), PR); return n ? h('button', { type: 'button', class: 'link-btn', 'data-vlost': v.name, title: 'للعرض بس — مش داخل في الصافي', onClick: (e) => { e.stopPropagation(); openVendor(makerId(v.name), { inPlace: state.page !== 'vendors', tab: 'lost' }); } }, money(n)) : '—'; },
           cdone: setCell('completed'), ccan: setCell('cancelled'), cret: setCell('refunded'),
@@ -3410,12 +3410,12 @@
           ...Object.fromEntries(setGroups.map(([g, k]) => [k, (() => { const t = sorted.reduce((x, v) => { const l = grpOf(v, g); return l ? x + l.length : x; }, 0); return num(String(t)); })()])) };
         const some = (k) => list.some((v) => v[k]);
         if (LOST() && LOST().state() === 'idle') LOST().ensure().then(() => { if (state.vtab === 'accounts' || state.tab === 'vendors') rerender(); });
-        const cols = VCOLS.filter(([k]) => (k === 'col' ? some('collect') : k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));
+        const cols = VCOLS.filter(([k]) => (k === 'col' ? true : k === 'oth' ? some('other') : k === 'cor' ? some('corrections') : k === 'carry' ? some('carry') : k === 'lost' ? !!(LOST() && list.some((v) => accLost(makerId(v.name), PR) > 0)) : true));
         const pend = sorted.filter((v) => { const r = wdOf(v.name); return r && r.status === 'pending'; }).length;
         return TableCard({ title: 'حسابات المبتكرين', count: '', th: { noun: ['مبتكر', 'المبتكرين'], when: D.formatDateNumeric(PR.from) + ' – ' + D.formatDateNumeric(PR.to), total: pend + ' طلب مستني الموافقة' + (wdFiltered ? ' · ' + (WD_FILTERS.find((x) => x.value === state.wdFilter) || {}).label : '') }, action: refreshDokanBtn(),
           body: !sorted.length ? U.EmptyState(wdFiltered ? 'مفيش مبتكرين عندهم طلبات سحب' : 'مفيش مبتكرين', wdFiltered ? 'اضغط «تحديث من Dokan» تجيب الطلبات الجديدة، أو رجّع الفلتر لـ «الكل».' : '') : U.Table({ cls: 'vendors-table', headers: cols.map(([, lb]) => lb), rows: sorted.map((v) => cols.map(([k]) => CELL[k](v))), totalRow: cols.map(([k]) => TOT[k]) }) });
       })(),
-      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − الديون الأخرى + الإيداع الخارجي − المتبقي من آخر تسوية، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
+      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − التحصيل الخارجي من المبتكر (اللي مندوبه حصّله من العميل) − الديون الأخرى + الإيداع الخارجي − المتبقي من آخر تسوية، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
     ].filter(Boolean);
   }
 

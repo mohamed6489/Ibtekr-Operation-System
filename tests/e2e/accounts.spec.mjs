@@ -1089,11 +1089,26 @@ test('0268: «تحصيل المبتكر» is a column of «حسابات المب
   await openAccounts(page);
   await tab(page, 'حسابات المبتكرين').click();
   const t = main(page).locator('.vendors-table');
-  await expect(t.locator('thead')).toContainText('تحصيل المبتكر');
+  await expect(t.locator('thead')).toContainText('تحصيل خارجي من المبتكر');
   const row = t.locator('tbody tr', { hasText: 'Antikiano' });
   await expect(row).toContainText('1,000.00'); await expect(row.locator('[data-vbal="Antikiano"]')).toContainText('-300.00');
   await expect(t.locator('tfoot tr.total')).toContainText('1,000.00');
   await tab(page, 'مصاريف مستردة').click();
   const rec = main(page).locator('tr', { has: page.locator('[data-rec-row="m95"]') });
   await expect(rec).toContainText('تحصيل المبتكر'); await expect(rec).toContainText('مخصوم مؤقتًا');
+});
+
+// Safwat 20 Dec: «تحصيل خارجي من المبتكر» is always a column of «حسابات المبتكرين» (even before any maker has one) — hidden or shown back
+// from the kit's «أعمدة الجدول», kept for the member
+test('Safwat 20 Dec: «تحصيل خارجي من المبتكر» is always a column, and «أعمدة الجدول» hides it', async ({ page }) => {
+  await openAccounts(page);
+  await tab(page, 'حسابات المبتكرين').click();
+  const t = main(page).locator('.vendors-table');
+  const th = t.locator('thead th', { hasText: 'تحصيل خارجي من المبتكر' });
+  await expect(th).toBeVisible();
+  await main(page).getByRole('button', { name: 'أعمدة الجدول — حسابات المبتكرين' }).click();
+  const modal = page.locator('.modal', { hasText: 'أعمدة الجدول' });
+  await modal.locator('[data-col-item="تحصيل خارجي من المبتكر"] [role=switch], [data-col-item="تحصيل خارجي من المبتكر"] input').first().click();
+  await modal.getByRole('button', { name: 'حفظ' }).click();
+  await expect(th).toBeHidden();
 });

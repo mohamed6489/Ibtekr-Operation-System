@@ -21,7 +21,9 @@
   // 1، 15 كل شهر» (the days are its repeat)
   const whenOf = (r) => { const c = C(); return c.whenOf ? c.whenOf(r) : isNow(r) ? 'now' : 'time'; };
   const whenText = (r) => { const w = whenOf(r); return w === 'day' ? t12(r.at) + ' · يوم ' + (r.days || []).join('، ') + ' كل شهر' : (w === 'now' ? 'لحظي' : t12(r.at)) + ' · ' + repeatText(r); };
-  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر وقت الهدوء.';
+  // Safwat 20 Dec (docs/superpowers/plans/2026-12-20-instant-alerts.md): «أوردر جديد» and a request waiting for an approval poke the
+  // engine the moment they happen (0276) — every other instant alert is still the round's, so the help says both plainly
+  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — الأوردر الجديد وطلب الموافقة في ثانيتهم، وأي حاجة تانية في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة). الإيميل والواتساب بيستنوا لآخر وقت الهدوء.';
   // who in the roles (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): IBNotifCatalog.reaches
   const AUD_HELP = { all: 'كل أعضاء الأدوار دي — المديرين والموظفين والمشاهدين.',
     manager: 'المديرين بس — اللي مستواهم «مدير» في دورهم الأساسي. والإدارة بيوصلها دايمًا لو هي في المستلم.',
@@ -283,7 +285,7 @@
     const custOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.cust === 'string' && t.cust !== 'connected'); };
     const CU_CH = { whatsapp: 'الواتساب (رقم العملاء)', email: 'الإيميل (لو عامل حساب على الموقع)' };
     const cuChLabel = (k) => CU_CH[k] + (k === 'whatsapp' ? (custOff() ? ' — مفيش رقم واتساب للعملاء مربوط' : '') : !gates().email ? ' (مقفول)' : '');
-    const CU_NOW_HELP = 'بيتبعت أول ما الأوردر يدخل الحالة — المحرك بيلف كل 15 دقيقة، في أي ساعة. والرسايل بتستنى لآخر وقت الهدوء.';
+    const CU_NOW_HELP = 'بيتبعت أول ما الأوردر يدخل الحالة — «أوردر جديد» في ثانيته، وباقي الحالات في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة). والرسايل بتستنى لآخر وقت الهدوء.';
     const cuHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
       return L.length ? 'العميل صاحب الأوردر بتوصله رسالته على ' + L.join(' و') + ' — مرة واحدة لكل أوردر يدخل الحالة دي.' : 'اختار الواتساب أو الإيميل عشان العميل يوصله حاجة.'; };
     // the customer's side: his message as it will reach him (a sample customer), every choice in a line, and how it is sent

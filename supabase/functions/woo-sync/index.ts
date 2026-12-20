@@ -112,7 +112,7 @@
 //   'statement' { vendor_id, from, to }  (decision 6) the maker's Dokan statement for the range (at most 400 days),
 //              read-only and not stored: rows { date, type, title, debit, credit, balance, ref } rebuilt from his own Dokan
 //              rows (admin/report-logs + reports/withdraws — Safwat 20 Dec: vendor/reports/statement takes no vendor; see
-//              statementRows), ref = the maker's order for dokan_orders, `drift` = his Dokan balance less the rows'. A member
+//              statementRows), ref = the maker's order for dokan_orders; the balance read back from his Dokan balance now. A member
 //              needs accounts.view <> N.
 //   'withdraw_approve' { id }  (phase 4.1, the owner's one write from the accounts page) approves a Dokan withdraw request
 //              that is pending in dokan_withdrawals and still pending on Dokan (GET, then PUT dokan/v1/withdraw/{id}
@@ -1844,12 +1844,14 @@ async function pullCarts(run: Run) {
 // statement of the store whose keys we hold, so every maker showed the same rows. The maker's own statement is rebuilt from what
 // Dokan answers per maker (read-only, not stored): his orders from the admin log (admin/report-logs?vendor_id — what Dokan
 // credited him, `vendor_earning`, on a completed order; the day it was completed from our order log, else the log's own day) and
-// his approved withdraw requests (reports/withdraws?user_id). The balance runs from his first row; the opening row is the balance
-// the evening before `from`; `drift` = his Dokan balance (the mirror) less the balance the rows give today — 0 when it all adds up.
+// his approved withdraw requests (reports/withdraws?user_id). The admin log does not reach a maker's old orders (the live check:
+// a maker's withdrawals outran the earnings it lists), so the balance is read back from his balance on Dokan now: a row's balance
+// = now − what the rows after it moved; the opening row = now − every row from `from` on (balanceAtEnd's own rule).
 const DONE_STATUS = /(^|-)completed$/;
 const WD_APPROVED = (s: unknown) => s === 1 || s === '1' || s === 'approved';
 const STATEMENT_LOG_PAGES = 30;
-export function statementRows({ logs = [], withdraws = [], doneOn = new Map(), store, from, to }: { logs?: Json[]; withdraws?: Json[]; doneOn?: Map<number, string>; store: number; from: string; to: string }) {
+const STATEMENT_LEAD_DAYS = 120; // an order placed this long before `from` can still be completed in the range
+export function statementRows({ logs = [], withdraws = [], doneOn = new Map(), store, from, to, now }: { logs?: Json[]; withdraws?: Json[]; doneOn?: Map<number, string>; store: number; from: string; to: string; now: number | null }) {
   const all: Json[] = [];
   const seen = new Set<number>();
   for (const r of logs) {
@@ -1865,17 +1867,16 @@ export function statementRows({ logs = [], withdraws = [], doneOn = new Map(), s
     all.push({ date: localTs(w.date), type: 'dokan_withdraw', title: id !== null ? `Withdraw #${id}` : 'Withdraw', debit: 0, credit: Math.round((numOrNull(w.amount) ?? 0) * 100) / 100, ref: id });
   }
   const day = (r: Json) => (typeof r.date === 'string' ? r.date.slice(0, 10) : '');
-  all.sort((a, b) => (String(a.date ?? '') < String(b.date ?? '') ? -1 : String(a.date ?? '') > String(b.date ?? '') ? 1 : 0));
-  let bal = 0, opening = 0;
-  const rows: Json[] = [];
-  for (const r of all) {
-    bal = Math.round((bal + r.debit - r.credit) * 100) / 100;
-    const d = day(r);
-    if (d && d < from) { opening = bal; continue; }
-    if (d && d > to) continue;
-    rows.push({ ...r, balance: bal });
+  const since = all.filter((r) => day(r) >= from).sort((a, b) => (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : 0));
+  const moved = since.reduce((t, r) => t + r.debit - r.credit, 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  let bal = now === null ? null : r2(now - moved);
+  const rows: Json[] = [{ date: from, type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: bal, ref: null }];
+  for (const r of since) {
+    if (bal !== null) bal = r2(bal + r.debit - r.credit);
+    if (day(r) <= to) rows.push({ ...r, balance: bal });
   }
-  return { rows: [{ date: from, type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: opening, ref: null }, ...rows], now: bal };
+  return { rows };
 }
 // a Dokan order id (the maker's sub-order, or the order itself) → the Cairo day + time it became «مكتمل» in our order log
 async function completedOn(run: Run, refs: number[]) {
@@ -1909,15 +1910,17 @@ async function statement(run: Run, args: Json) {
   if (store === null) return json(200, { action: 'statement', result: 'no_store', rows: [] });
   const woo = run.woo();
   const logs: Json[] = [], withdraws: Json[] = [];
-  const a = await woo.eachPage('dokan/v1/admin/report-logs', { vendor_id: store }, (page: Json[]) => { logs.push(...page.filter(isObj)); }, { maxPages: STATEMENT_LOG_PAGES });
+  const lead = new Date(Date.parse(`${from}T00:00:00Z`) - STATEMENT_LEAD_DAYS * 86400000).toISOString().slice(0, 10);
+  const a = await woo.eachPage('dokan/v1/admin/report-logs', { vendor_id: store, start_date: lead }, (page: Json[]) => { logs.push(...page.filter(isObj)); }, { maxPages: STATEMENT_LOG_PAGES });
   const b = await woo.eachPage('dokan/v1/reports/withdraws', { user_id: store }, (page: Json[]) => { withdraws.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
   const refs = [...new Set(logs.filter((r) => wooId(r.vendor_id) === store).map((r) => wooId(r.order_id)).filter((n): n is number => n !== null))];
   const doneOn = await completedOn(run, refs);
-  const { rows, now } = statementRows({ logs, withdraws, doneOn, store, from: from as string, to: to as string });
-  const { data: bal } = await run.db.from('dokan_balances').select('balance').eq('vendor_id', vendorId).maybeSingle();
-  const mirror = bal ? numOrNull(bal.balance) : null;
-  const drift = mirror === null ? null : Math.round((mirror - now) * 100) / 100;
-  return json(200, { action: 'statement', result: 'ok', store, from, to, rows, done: a.done && b.done, drift });
+  // his balance on Dokan now, read live (the mirror is an hour old at most — the fallback)
+  let now: number | null = null;
+  try { const { data } = await woo.get(`dokan/v1/stores/${store}/stats`); now = isObj(data) && isObj(data.others) ? numOrNull(data.others.balance) : null; } catch (e) { if (!(e instanceof WooError)) throw e; }
+  if (now === null) { const { data: bal } = await run.db.from('dokan_balances').select('balance').eq('vendor_id', vendorId).maybeSingle(); now = bal ? numOrNull(bal.balance) : null; }
+  const { rows } = statementRows({ logs, withdraws, doneOn, store, from: from as string, to: to as string, now });
+  return json(200, { action: 'statement', result: 'ok', store, from, to, rows, done: a.done && b.done });
 }
 
 // ---------------------------------------------------------------- withdraw_approve (phase 4.1)

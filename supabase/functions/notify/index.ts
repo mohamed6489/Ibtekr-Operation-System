@@ -10,6 +10,11 @@
 //     alert_state upserts, the external sends (e-mail by Resend with the Vault key app_resend, WhatsApp from a team's number — 0215:
 //     queued for the bridge on QR, on Meta free text in the 24-hour window else the approved template named in the settings) and the
 //     digests. Each external send is counted — never a text, a number or an address.
+//   POST { action: 'tick', fast: 'orders' | 'approvals' } with X-Sync-Secret (the database's own poke — 0276, the triggers on `orders`
+//     and `ar_approvals`, at most one poke every 20 seconds): the same engine, on that event's «لحظي» rules alone — the order's
+//     customer gets his message the moment the order comes in, and the approval's alert the moment the request waits, instead of at
+//     the next quarter of an hour. Nothing else of the round runs here (no reports, snapshots, clean-up or backup), and a poke that
+//     finds a round in flight simply leaves: the round reads the same things since its own last run.
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (the admin) → the last tick (sync_state «notify»), the channels' readiness (Resend key / WhatsApp link / template).
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
@@ -315,10 +320,33 @@ async function backupNow(deps: Deps): Promise<Response> {
 
 // ---------------------------------------------------------------- the tick
 
-export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Response> {
+// one engine run at a time (decision 5 of the instant alerts' plan — Safwat 20 Dec): a poke's run leaves if a round is in flight, and
+// a round waits a few seconds for a poke's run and then goes anyway (a round is never skipped). Before 0276 there is no claim: every
+// run goes as it always did.
+async function runClaim(deps: Deps, kind: string, tries: number): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await deps.db.rpc('notify_run_claim', { p_kind: kind }); if (r.error) return false; if (r.data === true) return true; } catch { return false; }
+    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 3000));
+  }
+  return false;
+}
+const runFree = async (deps: Deps) => { try { await deps.db.rpc('notify_run_free'); } catch { /* before 0276, or the claim went with its ttl */ } };
+
+export async function tick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
+  const fast = typeof opts.fast === 'string' && opts.fast ? opts.fast : null;
+  if (opts.dry) return await runTick(deps, opts); // a preview writes nothing, so it holds nothing
+  const claimed = await runClaim(deps, fast ? 'fast' : 'tick', fast ? 1 : 3);
+  if (fast && !claimed) return json(200, { result: 'skipped', reason: 'busy', fast }); // the round is working: it reads this event too
+  try { return await runTick(deps, opts); } finally { if (claimed) await runFree(deps); }
+}
+
+async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
+  // «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec): a poke's run is that event's instant rules alone — no reports, no snapshots, no
+  // clean-up and no backup; the round that comes after still does all of those
+  const fast = typeof opts.fast === 'string' && opts.fast ? opts.fast : null;
   const ctx = await context(deps);
   // usage plan decision 16 (15 Dec): the night's backup is asked for from here, before anything below can fail (a dry run asks nothing)
-  const backup = opts.dry ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
+  const backup = opts.dry || fast ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
   // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
@@ -328,14 +356,14 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
   // below read it, so an instant rule tells a member added, edited, suspended … on this same tick (a dry run writes nothing)
-  const members = opts.dry ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
+  const members = opts.dry || fast ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
   // «الرد الآلي › تحديث» (Safwat 6 Dec): the replies and the master switch the same way (sync_state «ar_changes»)
-  const autoreply = opts.dry ? null : await arChangeLog(deps, ctx).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
+  const autoreply = opts.dry || fast ? null : await arChangeLog(deps, ctx).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
   const gates = gatesOf(ctx.notif); const outside = await outsideChannels(deps, gates).catch((): Outside => ({ makers: [], customers: [] })); // 0213: the makers' channels open now; 0217: the customers'
-  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates, quiet: quietOn, heldSince, outside: outside.makers, customers: outside.customers });
+  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { dry: opts.dry, gates, quiet: quietOn, heldSince: fast ? null : heldSince, outside: outside.makers, customers: outside.customers, only: fast });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
   if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
-  if (!quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' });
+  if (!fast && !quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' }); // the waiting ones are the round's to send
   // the outbound channels: the rules' messages of this tick (e-mail / WhatsApp, each behind its switch) — counts kept, never a text
   const outbound = Array.isArray(rules.outbound) ? rules.outbound : []; delete rules.outbound;
   if (outbound.length) rules.sent = await sendOut(deps, ctx, outbound).catch((e) => { console.error('notify send: ' + quiet(e)); return { failed: outbound.length }; });
@@ -343,6 +371,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const ext = Array.isArray(rules.ext) ? rules.ext : []; delete rules.ext;
   if (ext.length) rules.planned = await keepOutside(deps, ext).catch((e) => { console.error('notify outside: ' + quiet(e)); return 0; });
   if (!quietOn) { const out = await sendOutside(deps, ctx, outside).catch((e) => { console.error('notify outside send: ' + quiet(e)); return null; }); if (out && Object.values(out).some((n) => Number(n) > 0)) rules.outside = out; }
+  if (fast) return json(200, { result: 'ok', fast, at: ctx.now, notif: rules });
   // the saved reports that are «ذكي» too (0195 — Safwat 1 Dec, dec1-requests 4.1): each reaches its people's bell at its time
   const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late
@@ -689,7 +718,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
     if ((action !== 'tick' && action !== 'backup_start') || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return action === 'backup_start' ? await backupNow(deps) : await tick(deps); } catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
+    try { return action === 'backup_start' ? await backupNow(deps) : await tick(deps, { fast: typeof args.fast === 'string' ? args.fast : null }); } catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const admin = await adminOf(req, deps); if (!admin) return json(401, { error: 'unauthorized' });
   if (action !== 'tick' && action !== 'status' && action !== 'rules' && action !== 'backup_start') return json(400, { error: 'unknown_action' });

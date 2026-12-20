@@ -85,19 +85,57 @@ test('«مراحل الشحن» in «القوائم والحالات › الأ�
   for (const w of ['لسه مفيش بيك أب', 'مستني المندوب', 'في الطريق', 'خرجت للتوصيل', 'اتسلّمت للعميل', 'رجعتلنا', 'اتلغت']) await expect(box).toContainText(w);
 });
 
-// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5): Bosta's card — «نظام التحويل» weekly / daily saved on its own in settings
-// «bosta».cashout, and the opening transfer of the whole balance while no transfer is recorded (once)
-test('Bosta\'s card: «نظام التحويل» weekly → daily saves settings «bosta».cashout; the opening transfer once, then gone', async ({ page }) => {
+// 0267 (Safwat 15 Dec — ship-money-pickup decisions 4 and 5) + 0274 (Safwat 20 Dec): «تحويل بوسطة» is a card of its own above the
+// companies — «نظام التحويل» weekly / daily saved on its own in settings «bosta».cashout, the «حساب بوسطة» balance, and the opening
+// transfer while no transfer is recorded (once): the whole balance or the amount typed
+test('«تحويل بوسطة» above the cards: «نظام التحويل» weekly → daily saves settings «bosta».cashout; the balance shows', async ({ page }) => {
   await start(page, { bostaBalance: 8008.77 });
-  const b = card(page, 'bosta');
-  await expect(b.locator('[data-bosta-cash="weekly"]')).toBeVisible();
-  await b.locator('#bosta-cashout-mode').click();
+  const box = page.locator('[data-bosta-cash]');
+  await expect(box).toHaveAttribute('data-bosta-cash', 'weekly');
+  await expect(card(page, 'bosta').locator('[data-bosta-cash]')).toHaveCount(0); // not inside Bosta's card any more
+  await expect(box.locator('[data-bosta-balance]')).toHaveAttribute('data-bosta-balance', '8008.77');
+  await box.locator('#bosta-cashout-mode').click();
   await page.locator('[role=listbox] [role=option]', { hasText: 'يومي' }).click();
-  await expect(b.locator('[data-bosta-cash="daily"]')).toBeVisible();
+  await expect(page.locator('[data-bosta-cash="daily"]')).toBeVisible();
   await expect.poll(() => (mock.settings || []).find((r) => r.section === 'bosta')?.data?.cashout).toBe('daily');
-  await b.locator('[data-bosta-open]').click();
-  await page.locator('.modal').last().getByRole('button', { name: 'حوّل', exact: true }).click();
+});
+
+test('the opening transfer: the popup shows the balance; the whole balance once, then gone', async ({ page }) => {
+  await start(page, { bostaBalance: 8008.77 });
+  await page.locator('[data-bosta-open]').click();
+  const m = page.locator('.modal').last();
+  await expect(m.locator('[data-bosta-open-balance]')).toContainText('8,008.77');
+  await m.getByRole('button', { name: 'حوّل', exact: true }).click();
   await expect.poll(() => mock.ship.cash.length).toBe(1);
   expect(mock.ship.cash[0]).toMatchObject({ amount: 8008.77, account: 'حساب البنك', opening: true });
-  await expect(b.locator('[data-bosta-open]')).toHaveCount(0);
+  expect(mock.ship.calls.find((x) => x.fn === 'bosta_cashout_open').args).toEqual({ p_account: 'حساب البنك' });
+  await expect(page.locator('[data-bosta-open]')).toHaveCount(0);
+});
+
+test('the opening transfer: part of the balance — more than it refused, the amount typed sent, the rest stays', async ({ page }) => {
+  await start(page, { bostaBalance: 8008.77 });
+  await page.locator('[data-bosta-open]').click();
+  const m = page.locator('.modal').last();
+  await m.locator('#how').click();
+  await page.locator('[role=listbox] [role=option]', { hasText: 'مبلغ تاني' }).click();
+  await m.locator('#amount').fill('9000');
+  await m.getByRole('button', { name: 'حوّل', exact: true }).click();
+  await expect(m).toContainText('أكتر من الرصيد');
+  expect(mock.ship.cash.length).toBe(0);
+  await m.locator('#amount').fill('5000');
+  await m.getByRole('button', { name: 'حوّل', exact: true }).click();
+  await expect.poll(() => mock.ship.cash.length).toBe(1);
+  expect(mock.ship.cash[0]).toMatchObject({ amount: 5000, expected: 8008.77, opening: true });
+  await expect(page.locator('[data-bosta-balance]')).toHaveAttribute('data-bosta-balance', '3008.77');
+});
+
+test('the two couriers each say whose courier they are; the cards are the same height', async ({ page }) => {
+  const man = (id, name, sort) => ({ id, name, kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: false, sort });
+  const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
+  await start(page, { shippingCompanies: [BOSTA, man('uber', 'أوبر', 1), man('own_courier', 'مندوب ابتكر', 3), Object.assign(man('maker', 'مندوب المبتكر', 4), { builtin: true })] });
+  await expect(card(page, 'own_courier').locator('[data-shipco-desc]')).toContainText('مندوب ابتكر نفسه');
+  await expect(card(page, 'maker').locator('[data-shipco-desc]')).toContainText('مندوب المبتكر نفسه');
+  await expect(card(page, 'uber').locator('[data-shipco-desc]')).toHaveCount(0);
+  const hs = await page.locator('[data-shipco]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+  expect(new Set(hs).size).toBe(1);
 });

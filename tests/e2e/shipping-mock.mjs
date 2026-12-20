@@ -138,10 +138,18 @@ export function shippingRoute(c) {
     if (!isAdmin(u)) return no(403, '42501', 'not allowed');
     const b = c.body() || {}; S.calls.push({ fn: 'bosta_cashout_open', args: b });
     if (S.cash.length) return no(409, '23505', 'invalid: recorded');
-    const amount = S.bostaBalance || 0; if (!(amount > 0)) return no(400, '22023', 'invalid: amount');
+    const bal = S.bostaBalance || 0; if (!(bal > 0)) return no(400, '22023', 'invalid: balance');
+    // 0274: the amount typed (≤ the balance) or the whole balance; what stays is left in «حساب بوسطة»
+    const amount = b.p_amount == null ? bal : Number(b.p_amount); if (!(amount > 0) || amount > bal) return no(400, '22023', 'invalid: amount');
     const week = cairoDay();
-    S.cash.push({ week, amount, account: b.p_account, at: new Date().toISOString(), opening: true });
-    return json(200, { week, move: 7000 + S.cash.length, amount });
+    S.cash.push({ week, amount, expected: bal, account: b.p_account, at: new Date().toISOString(), opening: true });
+    S.bostaBalance = Math.round((bal - amount) * 100) / 100;
+    return json(200, { week, move: 7000 + S.cash.length, amount, balance: bal, left: S.bostaBalance });
+  }
+  if (path === '/rest/v1/rpc/bosta_balance') {
+    if (!u) return json(401, { code: '42501', message: 'permission denied' });
+    if (!(isAdmin(u) || hasPerm(u, 'accounts.view') !== 'N')) return json(403, { code: '42501', message: 'not allowed' });
+    return json(200, S.bostaBalance || 0);
   }
   const cash = /^\/rest\/v1\/rpc\/(bosta_cashout_info|bosta_cashout_set)$/.exec(path);
   if (cash) {

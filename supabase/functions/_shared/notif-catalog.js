@@ -377,12 +377,7 @@
       if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
       const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
       if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
-      if (customerSplit(r)) {
-        if (r.customer_min == null || r.customer_min === '') return 'اكتب حد القيمة (ج.م)';
-        const n = Number(r.customer_min); if (!Number.isFinite(n) || n < 1 || n > CUSTOMER_MIN_MAX) return 'حد القيمة رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
-        const cl = String(r.customer_tpl_low == null ? '' : r.customer_tpl_low); if (cl.length > CUSTOMER_MSG_MAX || /[<>]/.test(cl)) return 'رسالة العميل (أقل من الحد) لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
-        if (customerForeign(cl)) return 'رسالة العميل (أقل من الحد) بمتغيراته هو بس — {' + customerForeign(cl) + '} مش منهم';
-      }
+      if (customerSplit(r)) { const e = tiersError(r); if (e) return e; }
     }
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
     const mk = r.makers === true;
@@ -617,12 +612,52 @@
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
   const CUSTOMER_MSG_MAX = 600;
-  // «أوردر جديد» (Safwat 15 Dec): its message splits by the value of the order's products (no shipping) — `customer_min` (ج.م) and over
-  // = the message, under = `customer_tpl_low` (empty = the message itself); no limit saved = one message
-  const CUSTOMER_MIN_DEF = 2000; const CUSTOMER_MIN_MAX = 10000000;
+  // «أوردر جديد» (Safwat 15 Dec, then 20 Dec — «المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»; 2026-12-20-order-value-tiers.md): its
+  // message splits by the value of the order's products (no shipping) into chained tiers — `customer_tiers` [{ to, tpl }]: a tier reaches
+  // up to `to` (not in it) and the next one starts there, the last `to: null` = «فيما فوق»; an empty `tpl` = «رسالة العميل» itself. The
+  // old pair (`customer_min` + `customer_tpl_low`, 0263) reads as two tiers, so a rule saved before 0277 keeps working. No tiers = one
+  // message for every order. On «أوردر جديد» only
+  const CUSTOMER_MIN_DEF = 2000; const CUSTOMER_MIN_MAX = 10000000; const CUSTOMER_TIERS_MAX = 10;
   const customerSplit = (r) => customerRule(r) && r.type === 'order_status' && r.state === 'new';
-  const customerLow = (rule, ent) => { if (!customerSplit(rule) || rule.customer_min == null || rule.customer_min === '') return false;
-    const min = Number(rule.customer_min); const v = Number(ent && ent.val); return Number.isFinite(min) && Number.isFinite(v) && v < min; };
+  const tierTo = (t) => (t && t.to != null && t.to !== '' && Number.isFinite(Number(t.to)) ? Number(t.to) : null);
+  /** The rule's value tiers as the form and the engine read them: [{ to, tpl }] — `customer_tiers`, else the old pair, else []. */
+  function tiersOf(rule) {
+    if (!customerSplit(rule)) return [];
+    const raw = rule && rule.customer_tiers;
+    if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ to: tierTo(t), tpl: t && typeof t.tpl === 'string' ? t.tpl : '' }));
+    const min = rule && rule.customer_min != null && rule.customer_min !== '' ? Number(rule.customer_min) : null;
+    if (min == null || !Number.isFinite(min)) return [];
+    return [{ to: min, tpl: typeof rule.customer_tpl_low === 'string' ? rule.customer_tpl_low : '' }, { to: null, tpl: '' }];
+  }
+  /** The tier an order's value falls in — the first one it is under (`to` null = the last), else null. */
+  const tierOf = (rule, val) => { const v = val == null || val === '' ? NaN : Number(val); if (!Number.isFinite(v)) return null;
+    for (const t of tiersOf(rule)) if (t.to == null || v < t.to) return t; return null; };
+  /** The value is under a tier that has a top — «أقل من الحد» of the old pair. */
+  const customerLow = (rule, ent) => { const t = tierOf(rule, ent && ent.val); return !!(t && t.to != null); };
+  /** What is wrong with the rule's tiers — a sentence, else ''. Chained: each `to` over the one before, the last with none. */
+  function tiersError(r) {
+    const ts = Array.isArray(r && r.customer_tiers) ? r.customer_tiers : null;
+    if (!ts || !ts.length) { // nothing saved: the old pair still reads (0263)
+      if (r && r.customer_min != null && r.customer_min !== '') { const n = Number(r.customer_min);
+        if (!Number.isFinite(n) || n < 1 || n > CUSTOMER_MIN_MAX) return 'حد القيمة رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م'; }
+      return '';
+    }
+    if (ts.length < 2) return 'الشرايح اتنين على الأقل — أو شيلهم وخلي رسالة واحدة لكل الأوردرات';
+    if (ts.length > CUSTOMER_TIERS_MAX) return 'الشرايح لحد ' + CUSTOMER_TIERS_MAX + ' شرايح';
+    let prev = 0;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i] || {}; const no = 'الشريحة رقم ' + (i + 1) + ': '; const to = tierTo(t); const last = i === ts.length - 1;
+      if (last) { if (to != null) return no + 'آخر شريحة «فيما فوق» من غير حد أعلى'; }
+      else if (to == null) return no + 'اكتب «لحد» (ج.م)';
+      else if (to < 1 || to > CUSTOMER_MIN_MAX) return no + '«لحد» رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
+      else if (to <= prev) return no + '«لحد» لازم يبقى أكبر من ' + prev.toLocaleString('en-US') + ' ج.م';
+      const tpl = String(t.tpl == null ? '' : t.tpl);
+      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      if (customerForeign(tpl)) return no + 'الرسالة بمتغيرات العميل بس — {' + customerForeign(tpl) + '} مش منهم';
+      if (to != null) prev = to;
+    }
+    return '';
+  }
   // his first name as he typed it at checkout — a name only: letters (any script, with their marks; a ' or - inside), up to 40; a word with
   // digits, dots, colons, slashes … (a link, a number) = none and its line goes — the message leaves from our own number to the order's phone
   const firstName = (s) => { const w = String(s == null ? '' : s).trim().split(/\s+/)[0] || ''; return w.length <= 40 && /^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(w) ? w : ''; };
@@ -632,8 +667,8 @@
     const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
     const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
     for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
-    const low = customerLow(rule, ent) && typeof rule.customer_tpl_low === 'string' && rule.customer_tpl_low.trim() ? rule.customer_tpl_low : '';
-    const tpl = low || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
+    const tier = tierOf(rule, ent && ent.val); const own = tier && typeof tier.tpl === 'string' && tier.tpl.trim() ? tier.tpl : '';
+    const tpl = own || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
     const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
     return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
   }
@@ -741,7 +776,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

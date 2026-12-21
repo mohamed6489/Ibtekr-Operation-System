@@ -4015,21 +4015,37 @@ Deno.test('bosta_send return_to: the location\'s address in the create body (the
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').length, 0, 'nothing sent before the address is sure');
   const { res, body } = await call(deps, { action: 'bosta_send', ids: [521, 522], return_to: 'WH1' }, { jwt: 'jwt-ops' });
   assertEquals(res.status, 200);
-  assertEquals(body.counts, { sent: 2, already: 0, failed: 0, ret_set: 1, ret_ignored: 1 });
-  assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'set'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed');
+  assertEquals(body.counts, { sent: 2, already: 0, failed: 0, ret_set: 0, ret_street: 1, ret_ignored: 1 });
+  assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'street'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed — the street without the location id is «street»');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
-  assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' })));
+  assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' })), 'Safwat 21 Dec: the location id inside the return address — Bosta\'s dashboard names it');
+  assertEquals(sent.map((d: any) => d.businessLocationId), ['WH1', 'WH1'], 'decision 39: the delivery\'s own location = the chosen return location (Bosta\'s dashboard names it; the courier picks up there too)');
   assertEquals(sent[0].dropOffAddress.firstLine, '12 شارع الهرم الرئيسي', 'the customer\'s address untouched');
   assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0, 'no edit — the address goes with the creation');
   const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_send').at(-1);
-  assertEquals([log.detail.ret_set, log.detail.ret_ignored, log.detail.return_to], [1, 1, true]);
+  assertEquals([log.detail.ret_street, log.detail.ret_ignored, log.detail.return_to], [1, 1, true]);
   assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('فيصل'), false, 'no address in the log');
   // without return_to: Bosta's default, as before — no location read
   const reads = woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length;
   const plain = await call(deps, { action: 'bosta_send', ids: [523] }, { jwt: 'jwt-ops' });
   assertEquals([plain.body.counts, plain.body.results[0].ret], [{ sent: 1, already: 0, failed: 0 }, undefined]);
-  assertEquals('returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], false);
+  assertEquals(['returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], 'businessLocationId' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0]], [false, false], 'no return chosen — Bosta\'s default location');
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length, reads);
+});
+
+Deno.test('bosta_send return_to (Safwat 21 Dec): Bosta refuses the return address with the location id → once more with the spec\'s plain address', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };
+  const orders = [{ id: 531, number: '531', status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 500, deposit: 0, bosta_tracking: null, deleted_at: null, raw }];
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: RET_LOCS },
+    'POST /api/v2/deliveries/bulk': (c: any) => ('businessLocationId' in c.body.deliveries[0].returnAddress ? { status: 400, body: { message: 'returnAddress.businessLocationId is not allowed' } } : { status: 200, body: { data: { createdDeliveriesIds: ['dR'], failedDeliveries: [] } } }),
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dR', trackingNumber: 7100, state: { value: 'Pickup requested' } }] } },
+    'GET /api/v2/deliveries/business/dR': { status: 200, body: { data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'WH1' } } } } };
+  const { woo, deps } = setup({ seed: { orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const { body } = await call(deps, { action: 'bosta_send', ids: [531], return_to: 'WH1' }, { jwt: 'jwt-ops' });
+  assertEquals([body.counts.sent, body.counts.failed, body.results[0].ret], [1, 0, 'set']);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0].returnAddress);
+  assertEquals([sent.length, 'businessLocationId' in sent[0], 'businessLocationId' in sent[1]], [2, true, false]);
 });
 
 Deno.test('bosta_pickup return_to: the orders to their customers carry the return address, the warehouse waybills never; read back', async () => {
@@ -4049,7 +4065,7 @@ Deno.test('bosta_pickup return_to: the orders to their customers carry the retur
   assertEquals(body.result, 'ok');
   assertEquals(body.deliveries.map((d: any) => [d.kind, d.ret ?? null]), [['warehouse', null], ['order', 'set']]);
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
-  assertEquals(['returnAddress' in sent[0], sent[1].returnAddress], [false, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' }]);
+  assertEquals(['returnAddress' in sent[0], sent[1].returnAddress, sent[1].businessLocationId], [false, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' }, 'ZAAN'], 'the pickup stays from the maker; the return names the warehouse');
   // warehouse rows only: return_to not needed, never checked
   const only = await call(deps, { ...input, orders: '', return_to: 'NOPE' }, { jwt: 'jwt-ops' });
   assertEquals(only.body.result, 'ok');

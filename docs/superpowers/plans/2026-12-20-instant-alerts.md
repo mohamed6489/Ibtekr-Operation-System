@@ -76,7 +76,7 @@
 - اختبارات: `tests/functions/notif-fast.test.mjs` · Deno notify (نغزة `makers`) · `supabase/tests/rls_notify_fast_makers.sql`
   (ومعاها سطر في `rls_notify_fast.sql` اتظبط على الفاصل لكل نوع).
 
-### النشر (0280) — `tools/deploy.md` §2.7.326
+### النشر (0280) — `tools/deploy.md` §2.7.328
 
 1. `0280_notify_fast_makers.sql` على الحي (بيتعاد من غير ضرر).
 2. الدمج، ثم `notify` من `main` (الحارس).

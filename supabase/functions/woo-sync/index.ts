@@ -167,7 +167,7 @@ import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } fr
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { isLegacy } from '../_shared/legacy.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
@@ -2793,12 +2793,13 @@ async function retPick(fetchFn: typeof fetch, key: string, raw: unknown, list?: 
   if (!addr) return { error: 'no_return_address', status: 409 };
   return { loc, addr };
 }
-// the delivery read back: did Bosta keep the return address? 'set' · 'ignored' · 'unread' (Bosta did not answer the read)
+// the delivery read back: did Bosta keep the return address? 'set' (the location too) · 'street' (the street only) · 'ignored' ·
+// 'unread' (Bosta did not answer the read)
 async function retCheck(fetchFn: typeof fetch, key: string, delivery: string, loc: Json): Promise<string> {
   try {
     const x = await bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(delivery));
     const now = x.status >= 200 && x.status < 300 ? returnOf(x.body) : null;
-    return now ? (returnIs(now, loc) ? 'set' : 'ignored') : 'unread';
+    return now ? returnState(now, loc) : 'unread';
   } catch { return 'unread'; }
 }
 // the products' photos per order for «السماح للعميل بفتح الشحنة» (Safwat 21 Dec): the mirror's image of each line's product (the site's
@@ -2858,7 +2859,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
   const { data: st } = await run.db.from('woo_states').select('code, name');
   const names: Record<string, string> = {}; for (const r of (st ?? []) as Json[]) if (typeof r.code === 'string' && typeof r.name === 'string') names[r.code.toUpperCase()] = r.name;
   const byId = new Map((rows ?? []).map((r: Json) => [Number(r.id), r]));
-  const results: Json[] = []; const counts: Record<string, number> = { sent: 0, already: 0, failed: 0, ...(ret ? { ret_set: 0, ret_ignored: 0 } : {}) }; let badKey = false;
+  const results: Json[] = []; const counts: Record<string, number> = { sent: 0, already: 0, failed: 0, ...(ret ? { ret_set: 0, ret_street: 0, ret_ignored: 0 } : {}) }; let badKey = false;
   for (const id of ids) {
     const o = byId.get(id) as Json | undefined;
     if (!o || o.deleted_at) { results.push({ id, result: 'missing' }); counts.failed++; continue; }
@@ -2875,9 +2876,17 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     const ex = sendExtrasOf(opts, pics.get(id) ?? [], (opts.amounts as Json)[String(id)] ?? shipTotalOf(o.raw)) as Json;
     if (ex.error) { results.push({ id, result: 'error', reason: ex.error }); counts.failed++; continue; }
     let made: Json;
-    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+    // Safwat 21 Dec (decision 39): Bosta's dashboard names «موقع إرجاع الشحنة» from the delivery's own businessLocationId (the pickup
+    // AND return location), not from returnAddress — so the chosen return location is the delivery's location too: the courier picks
+    // up there as well (his choice: the orders leave from where they come back to). Without return_to: Bosta's default, as before.
+    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { businessLocationId: (ret.loc as Json).id, returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
     try { const r = await post('/deliveries/bulk', { deliveries: [body], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
     catch { made = { error: 'unreachable' }; }
+    // Safwat 21 Dec: refused with the location id inside the return address → once more with the spec's plain address
+    if (made.error === 'refused' && ret) {
+      try { const r = await post('/deliveries/bulk', { deliveries: [{ ...body, returnAddress: returnPlainOf(ret.addr) }], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
+      catch { made = { error: 'unreachable' }; }
+    }
     if (made.error === 'bad_answer' || made.error === 'unreachable') { const f = await bostaFind(fetchFn, key, String(d.body.businessReference)); if (f) made = { id: f.id }; } // made on Bosta all the same
     if (made.error) { results.push({ id, result: 'error', reason: made.error, message: made.message ?? null }); counts.failed++; if (made.error === 'bad_key') { badKey = true; break; } continue; }
     let res: Json | null = null;
@@ -2885,7 +2894,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     // 0144: the delivery's id (the waybill, the cash edit) and the cash it carries
     const kept = { bosta_delivery: made.id, bosta_cod: d.body.cod, bosta_cod_due: false, bosta_cod_error: null };
     const rt = ret ? await retCheck(fetchFn, key, String(made.id), ret.loc as Json) : null;
-    if (rt === 'set') counts.ret_set++; else if (rt === 'ignored') counts.ret_ignored++;
+    if (rt === 'set') counts.ret_set++; else if (rt === 'street') counts.ret_street++; else if (rt === 'ignored') counts.ret_ignored++;
     const retOut = rt ? { ret: rt } : {};
     if (!res) { const { error: kerr } = await run.db.from('orders').update(kept).eq('id', id); if (kerr) console.error(`bosta delivery save failed (${kerr.code ?? 'error'})`); results.push({ id, result: 'ok', tracking: null, state: null, cod: d.body.cod, delivery: made.id, ...retOut }); counts.sent++; continue; } // created — the tracking number comes with the next sync
     const { error: werr } = await run.db.from('orders').update({ ...kept, bosta_tracking: res.tracking, bosta_state: res.state }).eq('id', id);
@@ -3463,7 +3472,9 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
       const items = ((lines ?? []) as Json[]).filter((l) => Number(l.order_id) === id && l.removed !== true).map((l) => ({ name: l.name, qty: l.qty_set ?? l.qty, amount: l.total_set ?? l.total }));
       const d = deliveryOf({ id, customer_name: o.customer_name, state: o.customer_state, address: o.customer_address, payment_method: o.payment_method, total: o.total, deposit: o.deposit, customer_note: o.customer_note, phone: o.customer_phone, district: o.bosta_district, address_set: !!o.address_set_at, raw: o.raw }, items, names) as Json;
       if (d.error) { made.push({ kind: 'order', order_id: id, error: d.error }); continue; }
-      const c = await create({ ...d.body, businessLocationId: input.location, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) });
+      const cBody = { ...d.body, businessLocationId: input.location, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+      let c = await create(cBody);
+      if (c.error === 'refused' && ret) c = await create({ ...cBody, returnAddress: returnPlainOf(ret.addr) }); // Safwat 21 Dec: once more without the id
       if (c.error === 'bad_key') badKey = true;
       if (!c.error && ret) c.ret = await retCheck(fetchFn, key, String(c.delivery), ret.loc as Json);
       if (!c.error) {

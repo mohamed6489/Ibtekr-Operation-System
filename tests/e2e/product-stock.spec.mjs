@@ -153,22 +153,24 @@ test('stage 2: a Variable product — the maker\'s ready pieces per variation, t
   await expect(page.locator('#pg-products [data-vv-synced]')).toHaveCount(1); // the variation's stock is set from «الجاهز فعلًا»
 });
 
-// Safwat 21 Dec (decisions 14–18): the cards over the records filter the table; a SKU with its size glued on (no «-») counts on its
+// Safwat 21 Dec (decisions 14–18): the stock cards on «التقارير» open the records filtered; a SKU with its size glued on (no «-») counts on its
 // product; «المخزون» sort by the real ready pieces; «تعديل المخزون» asks where the stock is — into the hub (أمانة / ملك) or at the maker
-test('the stock cards filter the table; a glued size SKU counts; the sort is by the real ready pieces', async ({ page }) => {
+test('the stock cards (reports tab) open the filtered records; a glued size SKU counts; the sort is by the real ready pieces', async ({ page }) => {
   mock.inv.inv_lots.push({ ...mock.inv.inv_lots[0], id: '10000000-0000-4000-8000-0000000000a5', sku: CURTAIN + 'S', name: 'Macrame Curtain', mode: 'ملك ابتكر' });
   mock.inv.inv_moves.push({ ...mock.inv.inv_moves[0], id: 95, lot_id: '10000000-0000-4000-8000-0000000000a5', type: 'in', qty: 2 });
   await openProducts(page);
   const cell = (name) => rowOf(page, name).locator('[data-pstock]');
   await expect(cell('Macrame Curtain')).toContainText('عندنا · 3'); // 1 (…-BK-40) + 2 (…S, no «-»)
+  await expect(page.locator('#pg-products [data-pstock-card]')).toHaveCount(0); // Safwat: no short reports on «سجل المنتجات»
+  await page.locator('#pg-products [role=tab]', { hasText: 'التقارير' }).first().click();
   const cards = page.locator('#pg-products [data-pstock-card]');
   await expect(cards).toHaveCount(4);
   await expect(page.locator('#pg-products [data-pstock-card="عندنا — ملك ابتكر"]')).toContainText('2');
   await expect(page.locator('#pg-products [data-pstock-card="عند المبتكر"]')).toContainText('1');
   const rows = page.locator('#pg-products .pr-table tbody tr');
-  await page.locator('#pg-products [data-pstock-card="عند المبتكر"]').click();
+  await page.locator('#pg-products [data-pstock-card="عند المبتكر"]').click(); // opens «سجل المنتجات» filtered
   await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Macrame Feathers');
-  await page.locator('#pg-products [data-pstock-card="عند المبتكر"]').click(); // again = off
+  await page.locator('#pg-products').getByRole('button', { name: 'مسح الفلاتر' }).first().click();
   await expect(rows.first()).not.toContainText('Macrame Feathers');
   // the sort: the most ready pieces first (Feathers 5 · Cushion 4 · Curtain 3), the made-to-order after
   await page.locator('#pg-products [data-sm-btn="products"]').click();

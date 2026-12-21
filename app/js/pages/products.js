@@ -201,16 +201,17 @@
     Object.keys(FLBL).forEach((k) => (st.f[k] || []).forEach((v) => ch(k + ':' + v, FLBL[k] + ': ' + (k === 'price' || k === 'sales' ? numLbl(v) : v), { f: { [k]: [v] } }, () => { st.f[k] = st.f[k].filter((x) => x !== v); }))); // B3: a chip per pick
     return K.ActiveFilters({ id: 'products', chips, total: list.length, noun: 'منتج', onClear: () => { clearFilters(); st.status = 'all'; st.sel.clear(); R(); } });
   }
-  // decision 18 (Safwat 21 Dec): four cards over the records — how many products have pieces with us in trust, with us paid for, at the
-  // maker, and held for orders; a tap filters the table on it (again = off). The counts are over the whole register, not the filter.
+  // decision 18 (Safwat 21 Dec): four cards — how many products have pieces with us in trust, with us paid for, at the maker, and held
+  // for orders; over the whole register. Safwat (21 Dec, same day): «مش عايز تقارير مختصرة … في سجل المنتجات … حطهم ف التقارير» — they live
+  // on the «التقارير» tab only, and a tap opens «سجل المنتجات» filtered on that kind of stock.
   function stockCards() {
     const P = PR(); if (!P || !P.stockReady || !P.stockReady()) return null;
     const L = all(); const n = (k) => L.filter((p) => stockKeys(p).includes(k)).length;
-    const card = (k, note) => { const on = (st.f.stock || []).length === 1 && st.f.stock[0] === k;
+    const card = (k, note) => {
       const el = U.KpiTile({ label: k, value: K.n0(n(k)), unit: 'منتج', compare: 'off', note });
-      el.classList.add('pr-stk-card'); if (on) el.classList.add('on');
-      Object.assign(el, { tabIndex: 0 }); el.setAttribute('role', 'button'); el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('data-pstock-card', k);
-      const go2 = () => { st.f.stock = on ? [] : [k]; st.sel.clear(); st.pageN = 0; R(); };
+      el.classList.add('pr-stk-card');
+      Object.assign(el, { tabIndex: 0 }); el.setAttribute('role', 'button'); el.setAttribute('data-pstock-card', k); el.title = 'افتح «سجل المنتجات» عليها';
+      const go2 = () => { clearFilters(); st.f.stock = [k]; st.status = 'all'; st.sel.clear(); st.pageN = 0; go('products-records'); };
       el.addEventListener('click', go2); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go2(); } });
       return el; };
     return h('div', { class: 'cards pr-stk-cards', 'data-pstock-cards': '' },
@@ -274,7 +275,7 @@
     const pager = list.length ? h('div', { class: 'pager t-small' }, h('span', { 'data-pager': '' }, K.n0(st.pageN * PAGE + 1) + '–' + K.n0(st.pageN * PAGE + shown.length) + ' من ' + K.n0(list.length)),
       h('span', { class: 'acts-inline' }, Button({ size: 'sm', label: 'السابق', disabled: st.pageN === 0, onClick: () => { st.pageN--; R(); window.scrollTo(0, 0); } }), Button({ size: 'sm', label: 'التالي', disabled: st.pageN >= pages - 1, onClick: () => { st.pageN++; R(); window.scrollTo(0, 0); } }))) : null;
     // the kit's line under the title: «اليوم … · N من M منتج» (2026-11-13-table-head.md)
-    return [statusChips(), stockCards(), filters, bulk, h('section', { class: 'card sec own-filter pr-rec', 'data-th-noun': 'منتج|المنتجات', 'data-th-count': list.length + '/' + all().length }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'سجل المنتجات')), h('div', { class: 'acts' }, searchBox(), prFilter, prSortMenu())), h('div', { class: 'sec-b' }, prChips(list), table, pager))];
+    return [statusChips(), filters, bulk, h('section', { class: 'card sec own-filter pr-rec', 'data-th-noun': 'منتج|المنتجات', 'data-th-count': list.length + '/' + all().length }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'سجل المنتجات')), h('div', { class: 'acts' }, searchBox(), prFilter, prSortMenu())), h('div', { class: 'sec-b' }, prChips(list), table, pager))];
   }
   /* phase 13 decision 56 (owner 11 Nov — «تاب للأقسام جوه المنتجات يبان فيها كل قسم والأقسام الفرعية اللي تحتيه مع إمكانية إضافة قسم جديد أو
      أقسام فرعية»), its look by B4 (the owner, 11 Nov): the site's tree (the mirror woo_categories) — a main category is a green card
@@ -1621,6 +1622,7 @@
       h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(KPIS.length) }, KPIS.map((k) => { let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
         const el = U.KpiTile({ label: k.label, value: typeof v.value === 'string' ? v.value : String(v.value), unit: v.unit, compare: 'off', note: v.note, details: v.details || null });
         el.setAttribute('data-pn-id', 'kpi:' + k.id); if (!KPI_DEF.includes(k.id)) el.setAttribute('data-pn-off', ''); return el; })),
+      stockCards(),
       Card('المنتجات الأكثر مبيعًا — أعلى 20', '', rep.top.length ? U.Table({ cls: 'dt rp-top', headers: topH, rows: topRows }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.'), null, null, { when: per, noun: ['منتج', 'المنتجات'] }),
       h('div', { class: 'charts', 'data-rgroup': 'charts' },
         U.ChartCard({ title: 'الأقسام الأكثر مبيعًا', subtitle: 'القطع المباعة · أعلى 10', footnote: 'المنتج اللي في أكتر من قسم بيتحسب في كل قسم · الأقسام اللي ليها نفس الاسم اتجمعت', body: catTop.length ? h('div', { class: 'bars' }, catTop.slice(0, 10).map((c, i) => U.BarRow({ tone: i === 0 ? 'brand' : i < 3 ? 'gold' : 'neutral', label: c.name, value: K.n0(c.sold), pct: c.sold / maxC }))) : K.Empty('مفيش مبيعات', 'غيّر الفترة من فوق.') }),

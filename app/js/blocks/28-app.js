@@ -2953,7 +2953,7 @@
             h('td', { 'data-l': COL_HEAD[4], class: 'nw' }, h('b', null, num(fmt(c.share == null ? c.amount : c.share)))), h('td', { 'data-l': COL_HEAD[5] }, h('span', { class: 'tg tg-' + (c.settled ? 'success' : 'orange') }, colState(c))));
           if (c.orderId) { const go = () => peekOrder(c.orderId); tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; })
           .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(l.length + ' أوردر')), h('td', { class: 'nw' }, num(fmt(t.amount))), h('td', { class: 'nw' }, num(fmt(t.earning))), h('td', { class: 'nw' }, h('b', null, num(fmt(t.share)))), h('td', { class: 'dt-empty' }, ''))])))),
-      h('p', { class: 't-small help' }, 'نصيب إبتكر = اللي اتحصّل ناقص حق المبتكر. «تقديري» = من عمولة الأوردر لحد ما يبقى «مكتمل» وDokan يحسب حق المبتكر.')];
+      h('p', { class: 't-small help' }, 'نصيب إبتكر = اللي اتحصّل ناقص حق المبتكر. «تقديري» = من عمولة الأوردر، لحد ما الأوردر يبقى «مكتمل» ويتحسب حق المبتكر على Dokan.')];
   }
   const collectSummary = (vid) => { const l = collectsOf(vid); if (!l.length) return []; const t = colTotals(l); const fmt = (n) => D.formatMoney(n);
     return [{ label: 'التحصيل الخارجي — اللي اتحصّل', value: fmt(t.amount) + ' ج.م' }, { label: 'التحصيل الخارجي — حق المبتكر', value: fmt(t.earning) + ' ج.م' }, { label: 'التحصيل الخارجي — نصيب إبتكر', value: fmt(t.share) + ' ج.م' }]; };

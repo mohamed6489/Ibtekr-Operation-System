@@ -62,7 +62,7 @@
     sel.append(opt('', 'بنجيب عناوين بوسطة…'));
     const lab = document.createElement('label'); lab.className = 'lb'; lab.htmlFor = 'bret'; lab.textContent = 'عنوان المرتجع';
     const help = document.createElement('div'); help.className = 't-small'; help.setAttribute('data-bosta-ret-help', ''); help.style.cssText = 'color:var(--tx2);margin-top:4px';
-    help.textContent = 'لو الشحنة رجعت، بوسطة بترجّعها على العنوان ده — بيتحدد وهي بتتعمل بس ومايتغيّرش بعدين.';
+    help.textContent = 'المندوب بيستلم الشحنة من العنوان ده، ولو رجعت بوسطة بترجّعها عليه — بيتحدد وهي بتتعمل بس ومايتغيّرش بعدين.';
     const box = document.createElement('div'); box.className = 'fd'; box.setAttribute('data-bosta-ret', ''); box.style.marginTop = '12px'; box.append(lab, sel, help);
     if (slot) slot.replaceChildren(box);
     sel.addEventListener('change', () => { value = sel.value; });

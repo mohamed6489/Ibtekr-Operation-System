@@ -386,3 +386,17 @@
 #pg-products .pr-stk-card{cursor:pointer}
 #pg-products .pr-stk-card:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
 #pg-products .pr-stk-card.on{background:var(--color-brand-subtle-bg)}
+/* product-stock decision 20 (Safwat 21 Dec — «كارت واحد باختيار»): the product page's one «المخزون» card — «الجاهز فعلًا» first, then
+   «الموقع بياخد المخزون منين؟» as two option cards side by side (one column on a phone), the gap line's list, the site's own fields */
+#pg-products .stk-src{display:flex;flex-direction:column;gap:12px}
+#pg-products .stk-src>.radios{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+#pg-products .stk-src>.radios .radio{min-height:56px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);align-items:center;align-content:center}
+#pg-products .stk-src>.radios .radio>span{font-weight:600}
+#pg-products .stk-src>.radios .radio[aria-checked=true]{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
+#pg-products .stk-src>.radios .radio[disabled]{opacity:.6;cursor:progress}
+#pg-products .stk-gap{display:flex;flex-direction:column;gap:2px}
+#pg-products .stk-gap-l{padding-inline-start:12px}
+#pg-products .stk-src .note .btn{flex:none}
+#pg-products .stk-manual{display:flex;flex-direction:column;gap:4px}
+#pg-products .stk-manual>.sw-row:first-child{padding-top:0}
+#pg-products .stk-mk>p.help{flex-basis:100%;margin:0}

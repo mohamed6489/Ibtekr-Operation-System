@@ -3082,7 +3082,7 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, { action, result: 'ok', counts: { pushed, restored: 0, waiting: 0, failed: 0 }, failed: [] });
       }
-      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
+      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'product_get' || action === 'styles' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
@@ -3428,13 +3428,18 @@ export async function installSupabaseMock(page, opts = {}) {
         const retLoc = b.return_to != null ? (mock.bostaLocations || BOSTA_LOCS).find((l) => l.id === b.return_to) : null;
         if (b.return_to != null && !retLoc) return json(400, { error: 'bad_request', field: 'return_to' });
         if (retLoc && !(retLoc.firstLine && retLoc.firstLine.length > 5 && retLoc.districtId)) return json(409, { error: 'no_return_address' });
-        (mock.bostaCalls = mock.bostaCalls || []).push({ ids, by: u.email, returnTo: b.return_to || null });
+        // Safwat 21 Dec: open (allow to open the parcel — an order whose products have no photo: mock.bostaPics[id] === 0 → no_images)
+        // and flex (the amount per order: flex_amounts, else mock.bostaShip[id] — 0 → flex_zero)
+        (mock.bostaCalls = mock.bostaCalls || []).push({ ids, by: u.email, returnTo: b.return_to || null, open: b.open === true, flex: b.flex === true, flexAmounts: b.flex_amounts || null });
         const results = []; const counts = { sent: 0, already: 0, failed: 0 };
         for (const id of ids) {
           const o = mock.orders.find((x) => Number(x.id) === id);
           if (!o) { results.push({ id, result: 'missing' }); counts.failed++; continue; }
           if (o.bosta_tracking) { results.push({ id, result: 'already', tracking: o.bosta_tracking }); counts.already++; continue; }
           if ((mock.bostaRefuse || []).includes(id)) { results.push({ id, result: 'error', reason: 'no_city' }); counts.failed++; continue; }
+          if (b.open === true && (mock.bostaPics || {})[id] === 0) { results.push({ id, result: 'error', reason: 'no_images' }); counts.failed++; continue; }
+          const fx = b.flex === true ? Number((b.flex_amounts || {})[String(id)] ?? (mock.bostaShip || {})[id] ?? 0) : null;
+          if (fx !== null && !(fx > 0)) { results.push({ id, result: 'error', reason: 'flex_zero' }); counts.failed++; continue; }
           o.bosta_tracking = String(7050000 + mock.bostaCalls.length * 100 + results.length); o.bosta_state = 'Pickup requested'; o.bosta_delivery = o.bosta_delivery || 'dlv' + id;
           const cod = o.payment_method === 'cod' ? Math.max(0, Number(o.total) - Number(o.deposit || 0)) : 0;
           const ret = retLoc ? ((mock.bostaRetIgnore || []).includes(id) ? 'ignored' : 'set') : null;
@@ -3442,6 +3447,12 @@ export async function installSupabaseMock(page, opts = {}) {
           results.push({ id, result: 'ok', tracking: o.bosta_tracking, state: o.bosta_state, cod, ...(ret ? { ret } : {}) }); counts.sent++;
         }
         return json(200, { action, result: 'ok', counts, results });
+      }
+      if (action === 'bosta_prep') { // Safwat 21 Dec: the shipping (mock.bostaShip) and the photos (mock.bostaPics, 1 by default) per order
+        const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+        if (!ids.length || ids.length > 50) return json(400, { error: 'bad_request', field: 'ids' });
+        (mock.prepCalls = mock.prepCalls || []).push(ids);
+        return json(200, { action, result: 'ok', orders: ids.filter((id) => mock.orders.some((x) => Number(x.id) === id)).map((id) => ({ id, ship: Number((mock.bostaShip || {})[id] ?? 0), pics: (mock.bostaPics || {})[id] ?? 1 })) });
       }
       // 0144: the cash due on Bosta (mock.bostaCodRefuse: ids Bosta refuses), the waybills (mock.awbCalls), the pickup locations
       // (mock.bostaLocations) and a maker pickup (mock.bostaPickups — the rows; mock.pickupCalls)

@@ -372,3 +372,25 @@ test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the s
   assert.deepEqual(shipPlan(rows, orders, [6]), [2], '1 is only waiting for the courier (decision 33)');
   assert.deepEqual(shipPlan(rows.concat([{ order_id: 8, stage: 'picked', finished_at: null }]), orders.concat([{ id: 8, status: 'جاري التنفيذ' }]), [6]), [2, 8], 'picked up = shipping');
 });
+
+// Safwat 21 Dec: «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» on the send (Bosta's spec — BusinessadddeliveryRequest)
+test('send options: open needs product photos (1–10 https), flex the order\'s shipping or a typed amount above 0', async () => {
+  const B = await import('../../supabase/functions/_shared/bosta.js');
+  assert.equal(B.shipTotalOf({ shipping_total: '150.00' }), 150);
+  assert.equal(B.shipTotalOf({ shipping_total: '0' }), 0);
+  assert.equal(B.shipTotalOf(null), 0);
+  const many = Array.from({ length: 12 }, (_, i) => 'https://ibtekr.club/wp-content/uploads/a' + i + '.webp');
+  assert.equal(B.openImagesOf(many.concat(many)).length, 10);
+  assert.deepEqual(B.openImagesOf(['http://x.com/a.jpg', 'javascript:alert(1)', 'https://x.com/a b.jpg', 'https://x.com/ok.jpg']), ['https://x.com/ok.jpg']);
+  assert.deepEqual(B.sendOptsOf({}), { open: false, flex: false, amounts: {} });
+  assert.deepEqual(B.sendOptsOf({ open: true, flex: true, flex_amounts: { 180686: 120.555 } }), { open: true, flex: true, amounts: { 180686: 120.56 } });
+  assert.equal(B.sendOptsOf({ open: 'yes' }).error, 'open');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { 1: -1 } }).error, 'flex_amounts');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { 1: '100' } }).error, 'flex_amounts');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { abc: 1 } }).error, 'flex_amounts');
+  assert.deepEqual(B.sendExtrasOf({ open: false, flex: false }, [], 0), { extra: {} });
+  assert.deepEqual(B.sendExtrasOf({ open: true }, [], 0), { error: 'no_images' });
+  assert.deepEqual(B.sendExtrasOf({ open: true }, ['https://x.com/a.jpg']).extra, { allowToOpenPackage: true, deliveryImages: [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: ['https://x.com/a.jpg'] }] });
+  assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 0), { error: 'flex_zero' });
+  assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 150).extra, { flexShippingInfo: { isOrderEligible: true, amountToBeCollected: 150 } });
+});

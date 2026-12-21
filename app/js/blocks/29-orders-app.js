@@ -616,7 +616,7 @@ function bulkDelete(ids){var all=ids.map(function(id){return OM[id]}).filter(Boo
 // the owner 19 Nov — «ابعت لبوسطة» in the bulk bar only (decision 9 in docs/superpowers/plans/2026-11-19-orders-batch.md): the whole order to
 // Bosta the way the site's plugin sends it, the status as it is, the cash = what is left on the customer (cash on delivery; a paid order 0);
 // an order with a tracking number already is left out; the answer per order, the failures in words (IBOrders.sendBosta → woo-sync bosta_send)
-var BOSTA_WHY={no_name:'مفيش اسم للعميل',no_phone:'مفيش رقم موبايل صحيح',no_address:'مفيش عنوان',short_address:'العنوان أقل من 10 حروف',no_city:'مفيش محافظة ولا منطقة معروفة لبوسطة',bad_key:'مفتاح بوسطة غلط — راجعه في الإعدادات',refused:'بوسطة رفضت',unreachable:'بوسطة مارديتش — جرّب تاني',missing:'الأوردر مش موجود',bad_answer:'رد بوسطة ناقص'};
+var BOSTA_WHY={no_name:'مفيش اسم للعميل',no_phone:'مفيش رقم موبايل صحيح',no_address:'مفيش عنوان',short_address:'العنوان أقل من 10 حروف',no_city:'مفيش محافظة ولا منطقة معروفة لبوسطة',bad_key:'مفتاح بوسطة غلط — راجعه في الإعدادات',refused:'بوسطة رفضت',unreachable:'بوسطة مارديتش — جرّب تاني',missing:'الأوردر مش موجود',bad_answer:'رد بوسطة ناقص',no_images:'منتجاته مالهاش صور على الموقع — بوسطة مش بتقبل «فتح الشحنة» من غيرها',flex_zero:'مبلغ الفليكس شيب صفر'};
 /* ---- the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md): the two tabs, the move in (decision 3: one order of
    another status and nothing moves — the popup names them) and out (decision 7: the archive tab's selection only) ---- */
 function canArch(){var D=window.IBDirectory;return !!(D&&D.perm&&D.perm('orders.status')==='F')} // decision 5
@@ -655,18 +655,20 @@ function bulkBosta(ids){var all=ids.map(function(id){return OM[id]}).filter(Bool
  var w=document.createElement('div');w.id='cscrim';
  w.innerHTML='<div id="cdlg" role="dialog" aria-modal="true" aria-labelledby="cdt" data-bosta-dlg><div class="ch"><h2 id="cdt">ابعت '+L.length+' أوردر لبوسطة؟</h2><button type="button" class="ibtn" data-cc aria-label="إغلاق">'+ic('xx')+'</button></div>'
   +'<div class="cb"><div class="nt"><b data-bosta-count>'+L.length+' أوردر · التحصيل '+fmt(cod)+' ج.م</b><ul class="dlist">'+L.map(function(o){return'<li data-bosta-row="'+esc(o.id)+'"><b>IB-'+esc(o.id)+'</b> · '+esc(o.name||'')+' · التحصيل '+fmt(bostaCod(o))+' ج.م</li>'}).join('')+'</ul>'
-  +'الأوردر كله بيتبعت لبوسطة بنفس طريقة إضافة الموقع، وحالته هنا بتفضل زي ما هي، ورقم التتبع بيظهر جنب العنوان. التحصيل = الباقي على العميل بعد العربون (الأوردر المدفوع أونلاين 0).'+(done.length?' <span data-bosta-skip>'+done.length+' اتبعت قبل كده ومش هيتبعت تاني.</span>':'')+'</div><div data-bosta-ret-slot></div></div>'
+  +'الأوردر كله بيتبعت لبوسطة بنفس طريقة إضافة الموقع، وحالته هنا بتفضل زي ما هي، ورقم التتبع بيظهر جنب العنوان. التحصيل = الباقي على العميل بعد العربون (الأوردر المدفوع أونلاين 0).'+(done.length?' <span data-bosta-skip>'+done.length+' اتبعت قبل كده ومش هيتبعت تاني.</span>':'')+'</div><div data-bosta-ret-slot></div><div data-bosta-opts-slot></div></div>'
   +'<div class="cf"><button type="button" class="btn pri" data-cok>ابعت لبوسطة</button><button type="button" class="btn" data-cc>إلغاء</button></div></div>';
  R.appendChild(w);var prev=R.activeElement;var ok=w.querySelector('[data-cok]');ok.focus();var running=false;
  // the shipping plan's decision 25 (Safwat 14 Dec): «عنوان المرتجع» — Bosta takes it when the delivery is made only (IBBosta.returnPicker)
  var ret=window.IBBosta&&window.IBBosta.returnPicker?window.IBBosta.returnPicker(w.querySelector('[data-bosta-ret-slot]')):null;
+ // Safwat 21 Dec: «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» under it (IBBosta.sendOptions — the amount per order starts at its shipping)
+ var opt=window.IBBosta&&window.IBBosta.sendOptions?window.IBBosta.sendOptions(w.querySelector('[data-bosta-opts-slot]'),L.map(function(o){return o.id})):null;
  function close(){if(running)return;w.remove();R.removeEventListener('keydown',keys,true);if(prev&&prev.focus&&prev.isConnected)prev.focus()}
  var keys=dlgKeys(w,close);R.addEventListener('keydown',keys,true);
  w.addEventListener('mousedown',function(e){if(e.target===w)close()});
  w.addEventListener('click',function(e){if(e.target.closest('[data-cc]')){close();return}if(!e.target.closest('[data-cok]')||running)return;
   var ws=WS();if(!ws||!ws.sendBosta){toast('مش متاح دلوقتي');return}running=true;busy(ok,1,'بيتبعت لبوسطة…');
-  Promise.resolve(ret&&ret.wait).then(function(){return ws.sendBosta(L.map(function(o){return o.id}),ret&&ret.value()?{returnTo:ret.value()}:undefined)}).then(function(r){running=false;
-   if(!r||!r.ok){busy(ok,0);toast(r&&r.reason==='no_key'?'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»':r&&r.reason==='no_return_address'?'عنوان المرتجع ده ناقص على بوسطة — اختار عنوان تاني':r&&r.reason==='forbidden'?'مالكش صلاحية تبعت لبوسطة':'معرفناش نبعت — جرّب تاني');return}
+  Promise.all([ret&&ret.wait,opt&&opt.wait]).then(function(){var oe=opt&&opt.error();if(oe)return{ok:false,reason:'opts',why:oe};var so=Object.assign({},ret&&ret.value()?{returnTo:ret.value()}:{},opt?opt.value():{});return ws.sendBosta(L.map(function(o){return o.id}),Object.keys(so).length?so:undefined)}).then(function(r){running=false;
+   if(!r||!r.ok){busy(ok,0);toast(r&&r.reason==='opts'?r.why:r&&r.reason==='no_key'?'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»':r&&r.reason==='no_return_address'?'عنوان المرتجع ده ناقص على بوسطة — اختار عنوان تاني':r&&r.reason==='forbidden'?'مالكش صلاحية تبعت لبوسطة':'معرفناش نبعت — جرّب تاني');return}
    close();SEL={};draw(1);if(ret&&ret.after)ret.after(r);var res=r.results||[],sent=res.filter(function(x){return x.result==='ok'}),bad=res.filter(function(x){return x.result==='error'||x.result==='missing'});
    /* the shipping plan's decision 28 (Safwat 15 Dec): what went to Bosta, then its waybills printed in one PDF from the popup */bostaResult(sent.map(function(x){return x.id}),bad)},function(){running=false;busy(ok,0);toast('معرفناش نبعت — جرّب تاني')})})}
 function bostaResult(sent,bad){var n=sent.length,w=document.createElement('div');w.id='cscrim';

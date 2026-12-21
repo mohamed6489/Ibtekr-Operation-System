@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Safwat 3 Dec («عايز اضيف العملاء كعنصر في التنبيهات و يبقا نوع التنبيه "حالة الاوردر الرئيسي و حالة الاوردر الفرعي" … بحيث المستخدم يقدر
 // يحدد تنبيهات تتبعت للعميل مباشرة و الرسالة بتوصل للعميل علي حسب القنوات الارسال اللي المستخدم مختارها» — docs/superpowers/plans/
@@ -227,4 +228,33 @@ test('«وقت التوصيل المتوقع»: مفتاح «مدة بالأيا
   await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
   const row = (mock.settings || []).find((x) => x.section === 'notif_eta');
   expect([row.data.mode, row.data.off]).toEqual(['date', [5, 6]]);
+});
+
+// صفوت 21 ديسمبر («Holidays and days off» بتاعة البلجن اللي على الموقع): أجازات بعينها مابتتحسبش زي أيام الأسبوع
+test('«وقت التوصيل المتوقع»: أجازات مابتتحسبش — بتتضاف وتتشال وبتتحفظ، واللي عدّى مابيتحفظش', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  const hol = eta.locator('[data-nr-eta-hol]');
+  await expect(hol).toContainText('مفيش أجازات مضافة');
+  const soon = cairoDay(400); const old = cairoDay(-400); // أجازة جاية وأجازة عدّت (بأيام القاهرة)
+  await hol.locator('#nr-eta-hol').fill(old);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await hol.locator('#nr-eta-hol').fill(soon);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await expect(hol.locator('[data-nr-eta-hol-day="' + soon + '"]')).toBeVisible();
+  // اليوم المكرر مابيتضافش تاني
+  await hol.locator('#nr-eta-hol').fill(soon);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await expect(hol.locator('[data-nr-eta-hol-day="' + soon + '"]')).toHaveCount(1);
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = () => (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect(row().data.holidays).toEqual([soon]); // اللي عدّى اتشال وقت الحفظ
+  // والشيل: ضغطة على الشيب
+  await hol.locator('[data-nr-eta-hol-day="' + soon + '"]').click();
+  await expect(hol).toContainText('مفيش أجازات مضافة');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  await expect.poll(() => row().data.holidays).toEqual([]);
 });

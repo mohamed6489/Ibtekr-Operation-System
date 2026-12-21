@@ -364,6 +364,18 @@
     const ETA_DAYS = [[6, 'السبت'], [7, 'الأحد'], [1, 'الاتنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
     const etaOffSet = (d) => { const now = etaNow(); const off = (now.off || []).includes(d) ? (now.off || []).filter((x) => x !== d) : (now.off || []).concat([d]);
       etaF = Object.assign({}, now, { off: off.sort() }); draw(); const b = body.querySelector('[data-nr-eta-off="' + d + '"]'); if (b) b.focus(); };
+    // «أجازات مابتتحسبش» (Safwat 21 Dec — «Holidays and days off» بتاعة البلجن اللي على الموقع): أيام بعينها (العيد، إجازة رسمية) زي
+    // أيام الأسبوع المستثناة بالظبط؛ بتتكتب هنا وبتتحفظ مع باقي الإعداد، واللي عدّى بيتشال وقت الحفظ
+    let etaHol = ''; // the day being written, until «ضيف»
+    const etaHolFocus = () => { const b = body.querySelector('[data-nr-eta-hol-add]'); if (b) b.focus(); };
+    const etaHolAdd = () => { const now = etaNow(); const d = String(etaHol || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { K().toast('اكتب تاريخ الأجازة الأول', 'error'); return; }
+      const have = now.holidays || [];
+      if (have.includes(d)) { etaHol = ''; draw(); etaHolFocus(); return; }
+      if (have.length >= (c.ETA_HOLIDAYS_MAX || 60)) { K().toast('وصلت لأقصى عدد أجازات', 'error'); return; }
+      etaF = Object.assign({}, now, { holidays: have.concat([d]).sort() }); etaHol = ''; draw(); etaHolFocus(); };
+    const etaHolDel = (d) => { const now = etaNow(); etaF = Object.assign({}, now, { holidays: (now.holidays || []).filter((x) => x !== d) }); draw(); etaHolFocus(); };
+    const etaHolText = (d) => String(d || '').replace(/-/g, '/');
     const etaCard = () => { const v = etaNow();
       return h('div', { class: 'nr-eta', 'data-nr-eta': '' },
         h('div', { class: 'nr-grid2' },
@@ -381,6 +393,14 @@
         h('div', { class: 'nr-eta-days', 'data-nr-eta-days': '' }, h('span', { class: 't-label' }, 'أيام مابتتحسبش'),
           ETA_DAYS.map(([d, l]) => h('button', { type: 'button', class: 'chip' + ((v.off || []).includes(d) ? ' on' : ''), 'data-nr-eta-off': d,
             'aria-pressed': (v.off || []).includes(d) ? 'true' : 'false', onClick: () => etaOffSet(d) }, l))),
+        h('div', { class: 'nr-eta-days nr-eta-hol', 'data-nr-eta-hol': '' }, h('span', { class: 't-label' }, 'أجازات مابتتحسبش'),
+          (v.holidays || []).map((d) => h('button', { type: 'button', class: 'chip on', 'data-nr-eta-hol-day': d, title: 'شيل الأجازة دي',
+            onClick: () => etaHolDel(d) }, etaHolText(d) + ' ×')),
+          (v.holidays || []).length ? null : h('span', { class: 't-small help' }, 'مفيش أجازات مضافة'),
+          h('div', { class: 'nr-eta-holadd' },
+            U().TextInput({ id: 'nr-eta-hol', label: 'تاريخ الأجازة', type: 'date', dir: 'ltr', value: etaHol,
+              onInput: (x) => { etaHol = String(x || '').trim(); } }),
+            U().Button({ size: 'sm', variant: 'secondary', icon: 'plus', label: 'ضيف أجازة', attrs: { 'data-nr-eta-hol-add': '' }, onClick: etaHolAdd }))),
         h('p', { class: 't-small help', style: 'margin:0' }, 'بيتحسب من أطول مدة تصنيع في منتجات الأوردر (المنتج، وإلا المبتكر، وإلا الافتراضي في «قواعد التأخير») + أيام الشحن'
           + (v.mode === 'date' ? '، والتاريخ بيتعد من يوم ما الرسالة تتبعت — خلّي الأيام دي زي اللي في البلجن على الموقع.' : '.')),
         h('div', { class: 'nr-eta-f' },
@@ -391,8 +411,10 @@
     };
     async function etaDo() {
       const S = window.IBSettings; if (!S || !S.etaSave) return;
-      const r = await S.etaSave(etaNow());
-      if (r && r.ok) { etaF = null; K().toast('اتحفظ وقت التوصيل المتوقع'); draw(); } else K().toast(((r && r.message) || 'مااتحفظش'), 'error');
+      // الأجازات اللي عدّت مابتعملش حاجة — بتتشال وقت الحفظ (الأيام بتوقيت القاهرة)
+      const now = etaNow(); const today = etaToday();
+      const r = await S.etaSave(Object.assign({}, now, { holidays: (now.holidays || []).filter((d) => d >= today) }));
+      if (r && r.ok) { etaF = null; etaHol = ''; K().toast('اتحفظ وقت التوصيل المتوقع'); draw(); } else K().toast(((r && r.message) || 'مااتحفظش'), 'error');
     }
     const etaLine = () => { const el = body.querySelector('[data-nr-eta-sample]'); if (el) el.textContent = 'دلوقتي: ' + etaSample(); };
     // his own message: his variables only — the side shows it as it will reach him

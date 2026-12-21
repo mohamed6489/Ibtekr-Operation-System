@@ -2811,6 +2811,17 @@ async function orderPics(run: Run, lines: Json[]): Promise<Map<number, string[]>
     const { data, error } = await run.db.from('products').select('id, image_url').in('id', pids);
     if (error) throw new Error(`products read failed (${error.code ?? 'error'})`);
     for (const p of (data ?? []) as Json[]) if (typeof p.image_url === 'string' && p.image_url) img.set(Number(p.id), p.image_url);
+    // Safwat 21 Dec: «ياخد الصور من السيستم او من الموقع» — a product the mirror has no photo for is read from the site (a read, the first image)
+    const gone = pids.filter((id) => !img.has(id));
+    if (gone.length) {
+      try {
+        const r = (await run.woo().get('wc/v3/products', { include: gone.slice(0, 100).join(','), per_page: 100, status: 'any', lang: 'all' })).data;
+        for (const p of (Array.isArray(r) ? r : []) as Json[]) {
+          const src = Array.isArray(p?.images) && isObj(p.images[0]) ? p.images[0].src : null;
+          if (typeof src === 'string' && src) img.set(Number(p.id), src);
+        }
+      } catch (e) { if (!(e instanceof WooError)) throw e; }
+    }
   }
   const out = new Map<number, string[]>();
   for (const l of live) { const u = img.get(Number(l.product_id)); if (!u) continue; const k = Number(l.order_id); out.set(k, openImagesOf([...(out.get(k) ?? []), u])); }

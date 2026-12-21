@@ -270,6 +270,8 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       }
     }
     if (res === 'capped') { await deps.db.from('notif_ext_out').update({ sent_at: null }).eq('id', x.id); counts.capped++; continue; } // his number full today: back in line
+    // a message that never went out says so in the log — the rule and the reason only, never a phone or a body (Safwat 21 Dec)
+    if (res !== 'sent' && res !== 'queued') console.error('notify outside ' + String(x.ch) + ' ' + res + ' rule ' + String(x.rule_id ?? '').slice(0, 8) + (cu(x) ? ' customer' : ' maker'));
     await deps.db.from('notif_ext_out').update({ result: res, ...(channel ? { channel } : {}) }).eq('id', x.id);
     counts[res] = (counts[res] ?? 0) + 1;
   }

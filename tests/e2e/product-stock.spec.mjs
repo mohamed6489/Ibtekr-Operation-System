@@ -202,3 +202,33 @@ test('«تعديل المخزون»: «عندنا في المخزن» receives �
   await expect(m).toHaveCount(0);
   await expect(rowOf(page, 'Boho mirror').locator('[data-pstock]')).toContainText('عند المبتكر · 7');
 });
+
+// Safwat 21 Dec (decision 19 — «ليه مقدرش اعدل الكمية من هنا»): «عندنا» on the product page is typed like the maker's pieces — more =
+// pieces received «متاح للبيع» by the owner asked, fewer = an «out» move with a reason from the pieces not held, the chosen owner first
+test('the product page: «عندنا» is typed — more receives pieces into the hub by owner, fewer takes them out with a reason', async ({ page }) => {
+  await openProducts(page);
+  await page.goto('/#products-edit-9004-price');
+  await expect(page.locator('#e-hub')).toHaveValue('0');
+  await page.locator('#e-hub').fill('2');
+  await page.locator('[data-mk-save]').click();
+  const m = page.locator('.modal', { hasText: 'تعديل «عندنا» في المخزن' });
+  await expect(m.locator('[data-hub-lines]')).toContainText('0 ← 2');
+  await m.getByRole('radio', { name: /ملك ابتكر/ }).click();
+  await m.getByRole('button', { name: 'سجّل في المخزن' }).click();
+  await expect.poll(() => mock.inv.inv_lots.filter((l) => l.sku === MIRROR && l.reason === 'متاح للبيع').map((l) => l.mode)).toEqual(['ملك ابتكر']);
+  const lot = mock.inv.inv_lots.find((l) => l.sku === MIRROR && l.reason === 'متاح للبيع');
+  await expect.poll(() => mock.inv.inv_moves.filter((x) => x.lot_id === lot.id).map((x) => [x.type, x.qty])).toEqual([['in', 2]]);
+  const ask = page.locator('.modal', { hasText: 'المخزون ده يسمع على الموقع؟' }); // then «يسمع على الموقع؟» — no
+  await expect(ask).toBeVisible(); await ask.getByRole('button', { name: 'إلغاء' }).click();
+  // the Cushion: 4 with us (2 ملك · 2 أمانة, 1 of the ملك held) → 3: one piece out of the أمانة, with its reason
+  await page.goto('/#products-edit-9001-price');
+  await expect(page.locator('#e-hub')).toHaveValue('4');
+  await page.locator('#e-hub').fill('3');
+  await page.locator('[data-mk-save]').click();
+  const m2 = page.locator('.modal', { hasText: 'تعديل «عندنا» في المخزن' });
+  await m2.getByRole('button', { name: 'سجّل في المخزن' }).click();
+  await expect(m2.locator('.err-msg')).toContainText('اختار السبب');
+  await m2.getByRole('radio', { name: 'حصلها تلف من التخزين' }).click();
+  await m2.getByRole('button', { name: 'سجّل في المخزن' }).click();
+  await expect.poll(() => mock.inv.inv_moves.filter((x) => x.type === 'out').map((x) => [x.lot_id, x.qty, x.reason])).toEqual([[L2, 1, 'حصلها تلف من التخزين']]);
+});

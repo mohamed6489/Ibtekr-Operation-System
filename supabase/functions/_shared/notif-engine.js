@@ -283,6 +283,8 @@ export const runsNow = (rule, cairo, nowMs) => rule && rule.active !== false && 
 // settings «notif».quiet = { days: 'الجمعة' | 'الجمعة والسبت' | 'لا يوجد', hours: 'من 11:00 م إلى 9:00 ص' } — the rest days whole, and
 // the hours each day, to the minute. cairo = { day: 'YYYY-MM-DD', time: 'HH:MM' }
 const AR_TIME = /(\d{1,2}):(\d{2})\s*(ص|م)/g;
+/** the quiet hours' own switch (settings «notif».quiet.on — Safwat 21 Dec): on unless the admin turned it off */
+export const quietOn = (quiet) => !(quiet && typeof quiet === 'object' && quiet.on === false);
 export function quietSpan(quiet) {
   const q = quiet && typeof quiet === 'object' ? quiet : {};
   const days = q.days === 'الجمعة والسبت' ? [5, 6] : q.days === 'لا يوجد' ? [] : [5];
@@ -291,6 +293,7 @@ export function quietSpan(quiet) {
   return { days, from: ok ? t[0] : 23 * 60, to: ok ? t[1] : 9 * 60 };
 }
 export function quietNow(quiet, cairo) {
+  if (!quietOn(quiet)) return false; // the admin turned it off (Safwat 21 Dec): the e-mail and the WhatsApp go out at once, any hour
   const s = quietSpan(quiet); const dow = new Date(Date.parse(String(cairo.day) + 'T00:00:00Z')).getUTCDay();
   if (s.days.includes(dow)) return true;
   const min = Number(String(cairo.time).slice(0, 2)) * 60 + Number(String(cairo.time).slice(3, 5));
@@ -326,12 +329,17 @@ export function outboundPlan({ rules, inserts, gates }) {
 // moment the thing happens, and that run works on the event's own instant rules alone — the rest of the round is not touched, so
 // nothing is counted twice and no extra round is paid for. The ids here are the catalogue's of today (notify/rules.ts runs each rule
 // through `movedRule` first, so a rule saved on the old «أوردر جديد» — customers › order_new — counts as its moved one).
+// A state of `null` is «any state of that type» — «المبتكرين › الأوردرات الفرعية» is one state per product status, and a status the
+// admin adds is a state of its own (0278), so the list cannot name them.
 export const FAST_EVENTS = {
   orders: [['customers', 'order_status', 'new']], // an order came in: the customer's «أوردر جديد»
   approvals: [['autoreply', 'approvals', 'new']], // an auto-reply request waiting for approval
+  // Safwat 21 Dec («خلي النغزة اللحظية علي تنبيهات المبتكرين كمان»): the maker's own sub-orders — the product's status moved, or the
+  // order was confirmed — from the orders' status log (order_events), so the maker hears of «مؤكد جديد» in a minute, not a round
+  makers: [['makers', 'subs', null]],
 };
 export function fastRules(rules, what) {
   const want = FAST_EVENTS[what]; if (!want) return [];
   return (rules || []).filter((r) => C.isInstant(r) && r.active !== false
-    && C.partsOf(r).some((p) => want.some(([e, t, s]) => p.element === e && p.type === t && p.state === s)));
+    && C.partsOf(r).some((p) => want.some(([e, t, s]) => p.element === e && p.type === t && (s === null || p.state === s))));
 }

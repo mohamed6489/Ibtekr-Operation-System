@@ -14,7 +14,20 @@ test('the order\'s event takes the customer\'s «أوردر جديد» alone —
   assert.deepEqual(fastRules(rules, 'approvals').map((r) => r.id), ['approval']);
   assert.deepEqual(fastRules(rules, 'nothing_of_ours'), [], 'an event we do not know runs nothing');
   assert.deepEqual(fastRules(null, 'orders'), []);
-  assert.deepEqual(Object.keys(FAST_EVENTS), ['orders', 'approvals'], 'two events, no more');
+  assert.deepEqual(Object.keys(FAST_EVENTS), ['orders', 'approvals', 'makers'], 'three events, no more');
+});
+
+// Safwat 21 Dec («خلي النغزة اللحظية علي تنبيهات المبتكرين كمان» — 0280): the orders' status log pokes the engine, and that run takes
+// the maker's «الأوردرات الفرعية» whatever product status it is on (a status the admin adds is a state of its own — 0278)
+test('the status log\'s event takes the maker\'s sub-orders, on any product status', () => {
+  const M = (id, state) => R(id, { element: 'makers', type: 'subs', state });
+  const rules = [M('confirmed', 'مؤكد'), M('cancelled', 'ملغي'), M('added', 'حالة الأدمن'),
+    R('late', { element: 'makers', type: 'making', state: 'late' }), R('new-order')];
+  assert.deepEqual(fastRules(rules, 'makers').map((r) => r.id), ['confirmed', 'cancelled', 'added']);
+  assert.deepEqual(fastRules(rules, 'orders').map((r) => r.id), ['new-order'], 'the order\'s event stays its own');
+  assert.deepEqual(fastRules([M('off', 'مؤكد')].map((r) => ({ ...r, active: false })), 'makers'), [], 'a stopped rule');
+  assert.deepEqual(fastRules([R('timed', { element: 'makers', type: 'subs', state: 'مؤكد', instant: false, at: '09:00' })], 'makers'), [],
+    '«في ميعاد» is the round\'s');
 });
 
 test('a rule that is not «لحظي», a stopped one and a report keep waiting for the round', () => {

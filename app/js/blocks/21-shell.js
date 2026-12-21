@@ -20,7 +20,9 @@
   const dayHrs = () => { const m = DM(); return (m % 60 ? (m / 60).toFixed(1) : String(m / 60)) + ' ساعات'; };
   // phase 13 decision 24 (0068 — «مع المرونة مفيش تأخير»): flexible hours — «ابدأ الدوام» shows again after «إنهاء الدوام», each start is a
   // session of the day, and the day's hours are its sessions summed: `base` = the day's other closed sessions, `worked()` the day's total
-  const sh = { state: 'out', start: 0, base: 0, id: null, otStart: null, prompted: 0, endAsked: false, presence: null, note: '', ended: false, endedMin: 0, busy: false };
+  // Safwat 21 Dec (0282 — docs/superpowers/plans/2026-12-21-ot-presence.md): «لسه شغال؟» is the server's — `due` = the session's next
+  // check (presence_due), `shownDue` = the one this page already asked (or handed to the server), `lapsing` = that hand-over on its way
+  const sh = { state: 'out', start: 0, base: 0, id: null, otStart: null, endAsked: false, presence: null, note: '', ended: false, endedMin: 0, busy: false, due: null, shownDue: null, lapsing: false, skew: 0 };
   const now = () => Date.now();
   const worked = () => (sh.state === 'out' ? 0 : sh.base + Math.max(0, (now() - sh.start) / 60000));
   const otMin = () => (sh.otStart == null ? 0 : worked() - sh.otStart);
@@ -28,25 +30,30 @@
   const realOf = (min) => sh.start + Math.max(0, min - sh.base) * 60000; // wall-clock time when the day reached `min` worked minutes (in this session)
   const settings = () => (HR() ? HR().data.hrSettings : S.hrSettings);
   const SKEY = (id) => 'ib.shift.' + id;
-  const remember = () => { if (sh.id == null) return; try { sessionStorage.setItem(SKEY(sh.id), JSON.stringify({ endAsked: sh.endAsked, ot: sh.otStart != null, prompted: sh.prompted })); } catch (e) { /* storage blocked: asked again after a refresh */ } };
+  const remember = () => { if (sh.id == null) return; try { sessionStorage.setItem(SKEY(sh.id), JSON.stringify({ endAsked: sh.endAsked })); } catch (e) { /* storage blocked: asked again after a refresh */ } };
   const forget = (id) => { try { sessionStorage.removeItem(SKEY(id)); } catch (e) { /* */ } };
   let widget = null;
   function state() { return { state: sh.state, worked: worked(), startLabel: sh.start && sh.state !== 'out' ? clockLabel(sh.start) : '', ended: sh.ended, endedMin: sh.endedMin }; }
   // the clock from the server's rows (IBHR.myShift): on every load and the live line
   function sync() {
     const s = HR() && HR().myShift ? HR().myShift() : null;
-    if (!s) { if (sh.state !== 'out' || sh.ended) { closePresence(); Object.assign(sh, { state: 'out', id: null, start: 0, base: 0, otStart: null, ended: false, endedMin: 0 }); } paint(); return; }
+    if (!s) { if (sh.state !== 'out' || sh.ended) { closePresence(); Object.assign(sh, { state: 'out', id: null, start: 0, base: 0, otStart: null, ended: false, endedMin: 0, due: null }); } paint(); return; }
     const base = Math.max(0, Number(s.done) || 0);
-    if (s.out_at) { closePresence(); Object.assign(sh, { state: 'out', id: s.id, start: Date.parse(s.in_at), base: 0, otStart: null, ended: s.day === (HR().today ? HR().today() : ''), endedMin: base + Math.max(0, Math.round((Date.parse(s.out_at) - Date.parse(s.in_at)) / 60000)) }); paint(); return; }
+    if (s.out_at) { closePresence(); Object.assign(sh, { state: 'out', id: s.id, start: Date.parse(s.in_at), base: 0, otStart: null, due: null, ended: s.day === (HR().today ? HR().today() : ''), endedMin: base + Math.max(0, Math.round((Date.parse(s.out_at) - Date.parse(s.in_at)) / 60000)) }); paint(); return; }
     if (sh.id !== s.id) {
       let saved = null; try { saved = JSON.parse(sessionStorage.getItem(SKEY(s.id)) || 'null'); } catch (e) { saved = null; }
       // a session that starts with the day past 8 hours is overtime from its start (the 8-hour question was the earlier session's)
-      if (!saved && base >= DM()) saved = { endAsked: true, ot: true, prompted: 0 };
-      saved = saved || {};
-      Object.assign(sh, { id: s.id, endAsked: !!saved.endAsked, prompted: Number(saved.prompted) || 0, otStart: saved.ot ? DM() : null });
+      Object.assign(sh, { id: s.id, endAsked: !!(saved && saved.endAsked) || base >= DM(), shownDue: null });
     }
-    // decision 25 (0069): an overtime started on the server (this device or another) — from its start, or the 8-hour mark if later
-    if (s.ot_from) { sh.otStart = Math.min(DM(), base + Math.max(0, (Date.parse(s.ot_from) - Date.parse(s.in_at)) / 60000)); sh.endAsked = true; }
+    // decision 25 (0069) + Safwat 21 Dec (0282, decision 3 — «من لحظة ما داس»): the overtime is the server's — from the member's
+    // «ابدأ وقت إضافي» (ot_from, on this device or another), or the whole session when it began with the day already past its hours; the
+    // time past the day's hours before a press is not overtime
+    sh.otStart = s.ot_from ? base + Math.max(0, (Date.parse(s.ot_from) - Date.parse(s.in_at)) / 60000) : base >= DM() ? base : null;
+    if (s.ot_from) sh.endAsked = true;
+    // decision 1: the next «لسه شغال؟» is the server's — answered on another device, the question here goes
+    const due = s.presence_due ? Date.parse(s.presence_due) : null;
+    if (sh.presence && sh.presence.due !== due) closePresence();
+    sh.due = due;
     sh.start = Date.parse(s.in_at); sh.base = base; sh.ended = false; sh.state = sh.otStart != null ? 'overtime' : 'in';
     paint();
   }
@@ -60,56 +67,89 @@
     const off = (HR().isWorkDay ? !HR().isWorkDay(t, meUid21()) : [5, 6].includes(new Date(t + 'T00:00:00Z').getUTCDay())) || HR().holidayDates().includes(t);
     K.toast(off ? 'بدأ الدوام — يوم راحة/عطلة: بيتحسب بيومين بعد موافقة الأدمن' : remote ? 'بدأ الدوام عن بُعد — بالتوفيق' : again ? 'رجعت للدوام — الساعات بتتجمع على النهارده' : 'بدأ الدوام — بالتوفيق', 'success'); sync();
   }
-  async function finish(endMinWorked, note, auto) {
+  async function finish(endMinWorked, note) {
     if (sh.busy || !HR()) return; sh.busy = true;
     const id = sh.id; const r = await HR().clockOut(note || null, new Date(realOf(endMinWorked)).toISOString()); sh.busy = false;
     if (!r.ok) { K.toast(r.message || 'تعذّر إنهاء الدوام — جرّب تاني', 'error'); paint(); return; }
     const res = r.result || {}; const ot = Number(res.overtime) || 0;
     forget(id); sh.otStart = null; closePresence(); sync();
-    K.toast(res.rest_day ? 'انتهى الدوام — يوم الراحة اتبعت لمديرك يأكده' : auto ? 'الدوام خلص تلقائي من وقت ظهور «لسه شغال؟»' + (ot ? ' — الوقت الإضافي اتبعت للتأكيد' : '') : ot ? 'انتهى الدوام — اتبعت ' + K.hrs(ot) + ' وقت إضافي لمديرك للتأكيد' : 'انتهى الدوام — تقدر تبدأ تاني في أي وقت', auto ? '' : 'success');
+    K.toast(res.rest_day ? 'انتهى الدوام — يوم الراحة اتبعت لمديرك يأكده' : ot ? 'انتهى الدوام — اتبعت ' + K.hrs(ot) + ' وقت إضافي لمديرك للتأكيد' : 'انتهى الدوام — تقدر تبدأ تاني في أي وقت', 'success');
   }
   // «إنهاء الدوام»: plain confirm while in; overtime needs the note of what was worked on
   function endShift(after) {
     if (sh.state === 'out') { if (after) after(); return; }
     if (sh.state === 'overtime') return endOvertime(after);
-    K.confirm({ title: 'إنهاء الدوام', text: 'اشتغلت ' + K.hrs(worked()) + ' النهارده. هينتهي الدوام دلوقتي — وتقدر تبدأ تاني بعدين والساعات بتتجمع.', okLabel: 'إنهاء الدوام', onOk: async () => { await finish(worked(), '', false); if (after) after(); } });
+    K.confirm({ title: 'إنهاء الدوام', text: 'اشتغلت ' + K.hrs(worked()) + ' النهارده. هينتهي الدوام دلوقتي — وتقدر تبدأ تاني بعدين والساعات بتتجمع.', okLabel: 'إنهاء الدوام', onOk: async () => { await finish(worked(), ''); if (after) after(); } });
   }
   function endOvertime(after) {
     const end = worked();
     K.form({ title: 'إنهاء الوقت الإضافي', values: {}, note: U.InlineNote({ children: 'اشتغلت ' + K.hrs(end - sh.otStart) + ' وقت إضافي (من ' + clockLabel(realOf(sh.otStart)) + '). هيتسجل في الطلب ويتبعت لمديرك المباشر يأكده — ولو عدّى ' + (settings().escalate || 24) + ' ساعة بيروح للأدمن.' }),
       fields: (f, e, set) => [K.field.area('note', 'اشتغلت على إيه في الوقت ده؟', f, e, set, { required: true, placeholder: 'مثلاً: جهزت 14 أوردر لشحنة أرامكس' })],
-      validate: (f) => { const err = O.validateOtEnd(f.note); return err ? { note: err } : {}; }, submitLabel: 'إنهاء الدوام وإرسال للتأكيد', submit: (f) => { finish(end, f.note.trim(), false).then(() => { if (after) after(); }); } });
+      validate: (f) => { const err = O.validateOtEnd(f.note); return err ? { note: err } : {}; }, submitLabel: 'إنهاء الدوام وإرسال للتأكيد', submit: (f) => { finish(end, f.note.trim()).then(() => { if (after) after(); }); } });
   }
   // decision 25 (0069 — «اكتمال ساعات العمل»): the day past 8 hours asks; «ابدأ وقت إضافي» (here or from «ملفي › ساعات العمل», even before
-  // 8 hours) opens a request ticket in «تذاكر الفريق» for the direct manager with a bell to the admins — nothing counts before the approval
-  async function startOvertime(atMark) {
+  // 8 hours) opens a request ticket in «تذاكر الفريق» for the direct manager with a bell to the admins — nothing counts before the approval;
+  // 0282 decision 3: it counts from this press (the server's ot_from), whatever time the question was asked
+  async function startOvertime() {
     if (sh.state !== 'in' || sh.busy || !HR() || !HR().overtimeBegin) return;
     sh.busy = true; const r = await HR().overtimeBegin(); sh.busy = false;
     if (!r.ok) { K.toast(r.message || 'تعذّر بدء الوقت الإضافي — جرّب تاني', 'error'); paint(); return; }
-    sh.state = 'overtime'; sh.otStart = atMark ? DM() : worked(); sh.endAsked = true; sh.prompted = 0; remember(); sync();
+    sh.endAsked = true; remember(); sync();
     // decision 32 (0070): a rest day / holiday worked is the admins' to approve
     const t = HR().today(); const off = (HR().isWorkDay ? !HR().isWorkDay(t, meUid21()) : [5, 6].includes(new Date(t + 'T00:00:00Z').getUTCDay())) || HR().holidayDates().includes(t);
     K.toast('بدأ الوقت الإضافي — اتبعت طلب ' + (off ? 'للأدمن' : 'لمديرك المباشر') + (r.ticket ? ' (' + r.ticket + ')' : '') + '، ومابيتحسبش غير بعد موافقته', 'success'); paint();
   }
   function shiftOver() {
     sh.endAsked = true; remember();
-    const m = U.Modal({ title: 'اكتمال ساعات العمل', body: [h('p', { style: 'margin:0' }, 'كمّلت ' + dayHrs() + ' النهارده (من أول ' + clockLabel(sh.start) + '). تنهي الدوام ولا تبدأ وقت إضافي؟'), h('p', { class: 't-small help', style: 'margin:0' }, 'الوقت الإضافي بيتبعت طلب في «طلبات الفريق» لمديرك المباشر ومابيتحسبش غير بعد موافقته.')],
-      footer: [Button({ label: 'ابدأ وقت إضافي', onClick: () => { m.close(); startOvertime(true); } }), Button({ type: 'primary', label: 'إنهاء الدوام', onClick: () => { m.close(); finish(Math.min(worked(), DM()), '', false); } })] });
+    const m = U.Modal({ title: 'اكتمال ساعات العمل', body: [h('p', { style: 'margin:0' }, 'كمّلت ' + dayHrs() + ' النهارده (من أول ' + clockLabel(sh.start) + '). تنهي الدوام ولا تبدأ وقت إضافي؟'), h('p', { class: 't-small help', style: 'margin:0' }, 'الوقت الإضافي بيتحسب من لحظة ما تدوس «ابدأ وقت إضافي»، وبيتبعت طلب في «طلبات الفريق» لمديرك المباشر ومابيتحسبش غير بعد موافقته.')],
+      footer: [Button({ label: 'ابدأ وقت إضافي', onClick: () => { m.close(); startOvertime(); } }), Button({ type: 'primary', label: 'إنهاء الدوام', onClick: () => { m.close(); finish(Math.min(worked(), DM()), ''); } })] });
   }
   function closePresence() { if (sh.presence) { clearInterval(sh.presence.t); sh.presence.modal.close(); sh.presence = null; } }
-  function presencePrompt() {
-    const shownAt = now(); const shownWorked = worked(); let left = O.HR.presenceTimeoutSec;
+  // 0282 decision 1: the question at the server's time (`due`). An answer is the server's (from any device); no answer within the minute
+  // hands it to the server, which ends the session at the check's time — as it does by itself 5 minutes on when no page is open (the
+  // system closed, the laptop asleep). The question never goes without an answer (Esc / outside / ✕ keep it).
+  const PRESENCE_LATE = 5 * 60000; // the server's grace past the check (hr_presence_ok / hr_presence_sweep)
+  // this device's clock against the server's, learned when the server said «not yet» (a clock ahead): the check is then asked again at
+  // the server's time instead of never
+  const srvNow = () => now() + sh.skew;
+  const tooEarly = (r) => { if (!r || !r.early || !r.now) return false; sh.skew = Date.parse(r.now) - now(); sh.shownDue = null; return true; };
+  const autoEnded = (r, due) => { forget(sh.id); sync(); K.toast('الدوام خلص تلقائي على ميعاد «لسه شغال؟» (' + clockLabel(due) + ')' + (r.overtime ? ' — اتبعت ' + K.hrs(r.overtime) + ' وقت إضافي لمديرك للتأكيد' : r.restDay ? ' — يوم الراحة اتبعت لمديرك يأكده' : '')); };
+  async function lapse(due) {
+    if (sh.lapsing || !HR() || !HR().presenceLapse) return; sh.lapsing = true;
+    const r = await HR().presenceLapse(due); sh.lapsing = false;
+    if (r.ok && r.ended) autoEnded(r, r.at ? Date.parse(r.at) : due); else { tooEarly(r); sync(); } // answered elsewhere / this clock ahead / no network: the server keeps it
+  }
+  function presencePrompt(due) {
+    const shownAt = now(); const timeout = O.HR.presenceTimeoutSec; let sending = false; let answered = false;
     const count = h('b', { class: 'num', 'aria-live': 'polite' }, '1:00');
-    const modal = U.Modal({ title: 'لسه شغال؟', body: [h('p', { style: 'margin:0' }, 'بقالك ' + K.hrs(otMin()) + ' وقت إضافي. لو مردتش خلال دقيقة الدوام هيخلص تلقائي من دلوقتي (' + clockLabel(shownAt) + ').'), h('div', { class: 'countdown' }, Icon('clock', 'sm'), count)],
-      footer: [Button({ label: 'لا — أنهي الدوام', onClick: () => { sh.presence && clearInterval(sh.presence.t); sh.presence = null; modal.close(); endOvertime(); } }), Button({ type: 'primary', label: 'أيوه لسه شغال', onClick: () => { const r = O.presenceOutcome({ shownAt, repliedAt: now(), now: now() }); clearInterval(sh.presence.t); sh.presence = null; modal.close(); if (r === 'continue') K.toast('تمام — كمّل'); } })], onClose: () => {} });
-    const t = setInterval(() => { left -= 1; count.textContent = '0:' + String(Math.max(0, left)).padStart(2, '0'); if (O.presenceOutcome({ shownAt, repliedAt: null, now: now() }) === 'ended') { clearInterval(t); sh.presence = null; modal.close(); finish(shownWorked, 'انتهى تلقائي — مفيش رد على «لسه شغال؟»', true); } }, 1000);
-    sh.presence = { t, modal };
+    const err = h('p', { class: 't-small', role: 'alert', style: 'margin:0;color:var(--color-text-error)', hidden: true });
+    const stop = () => { clearInterval(t); if (sh.presence && sh.presence.modal === modal) sh.presence = null; modal.close(); };
+    const reply = async (stay) => {
+      if (sending) return; sending = true; answered = true; no.disabled = true; yes.disabled = true; err.hidden = true;
+      const r = HR() && HR().presenceOk ? await HR().presenceOk() : { ok: false };
+      sending = false;
+      if (!r.ok) { no.disabled = false; yes.disabled = false; err.textContent = r.message || 'مقدرناش نوصل للسيستم — دوس تاني'; err.hidden = false; return; }
+      stop();
+      if (r.ended) { if (r.at) autoEnded(r, Date.parse(r.at)); else sync(); return; } // answered too late (the server ended it at the check) / ended elsewhere
+      if (tooEarly(r)) return; // this clock ahead: asked again at the server's time
+      if (stay) K.toast('تمام — كمّل'); else endOvertime(); // «لا»: the answer is in (no end at the check while the note is typed), then the end's form
+    };
+    const no = Button({ label: 'لا — أنهي الدوام', onClick: () => reply(false) });
+    const yes = Button({ type: 'primary', label: 'أيوه لسه شغال', onClick: () => reply(true) });
+    const modal = U.Modal({ title: 'لسه شغال؟', body: [h('p', { style: 'margin:0' }, 'بقالك ' + K.hrs(otMin()) + ' وقت إضافي. لو مردتش خلال دقيقة الدوام هيخلص تلقائي على ميعاد السؤال (' + clockLabel(due) + ').'), h('div', { class: 'countdown' }, Icon('clock', 'sm'), count), err],
+      footer: [no, yes], canClose: () => false, onClose: () => {} });
+    // the minute by the wall clock (a tab in the background runs its timers late); once answered, the server decides (a failed send retried)
+    const t = setInterval(() => { if (sending || answered) return; const left = timeout - Math.floor((now() - shownAt) / 1000); count.textContent = '0:' + String(Math.max(0, left)).padStart(2, '0'); if (left <= 0) { stop(); lapse(due); } }, 1000);
+    sh.presence = { t, modal, due };
   }
   function tick() {
     if (sh.state === 'out' || sh.busy) return;
     const w = worked(); const c = settings();
     if (sh.state === 'in' && w >= DM() && !sh.endAsked && c.shiftEnd && !document.querySelector('.scrim')) shiftOver();
-    if (sh.state === 'overtime' && c.presence && !sh.presence) { const n = Math.floor(otMin() / (Number(c.presenceEvery) || 120)); if (n > sh.prompted) { sh.prompted = n; remember(); presencePrompt(); } }
+    // a page back from sleep more than 5 minutes past the check asks the server (it ended the session there) — no question for nothing
+    if (sh.state === 'overtime' && c.presence && !sh.presence && !sh.lapsing && sh.due != null && srvNow() >= sh.due && sh.shownDue !== sh.due) {
+      sh.shownDue = sh.due; if (srvNow() > sh.due + PRESENCE_LATE) lapse(sh.due); else presencePrompt(sh.due);
+    }
     paintTimer();
   }
   setInterval(tick, 1000);
@@ -141,7 +181,8 @@
     timerEl = h('span', { class: 'num' });
     const trig = h('button', { type: 'button', class: 'clock clock-' + sh.state, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': sh.state === 'overtime' ? 'وقت إضافي — تفاصيل الدوام' : 'على الدوام — تفاصيل الدوام' }, h('i', { class: 'dot' }), h('span', { class: 'lbl' }, sh.state === 'overtime' ? 'وقت إضافي' : 'على الدوام'), timerEl);
     const pop = U.popover(wrap, trig, (close) => h('div', { class: 'menu end clock-pop', role: 'dialog', 'aria-label': 'الدوام', 'data-popover-root': '' },
-      K.Kv([['بدأت', clockLabel(sh.start) + (sh.base ? ' (جلسة تانية)' : '')], ['اشتغلت النهارده', K.hrs(worked())], ['الشيفت', dayHrs() + ' — مرن'], sh.state === 'overtime' ? ['وقت إضافي', K.hrs(otMin())] : ['فاضل', K.hrs(Math.max(0, 480 - worked()))]]),
+      K.Kv([['بدأت', clockLabel(sh.start) + (sh.base ? ' (جلسة تانية)' : '')], ['اشتغلت النهارده', K.hrs(worked())], ['الشيفت', dayHrs() + ' — مرن'], sh.state === 'overtime' ? ['وقت إضافي', K.hrs(otMin())] : ['فاضل', K.hrs(Math.max(0, 480 - worked()))],
+        sh.state === 'overtime' && sh.due != null && settings().presence ? ['«لسه شغال؟» الجاي', clockLabel(sh.due)] : null].filter(Boolean)),
       Button({ type: 'primary', label: sh.state === 'overtime' ? 'إنهاء الوقت الإضافي' : 'إنهاء الدوام', onClick: () => { close(); endShift(); } })));
     trig.addEventListener('click', pop.toggle); wrap.append(trig); paintTimer(); return [wrap];
   }
@@ -282,6 +323,6 @@
     ls.view = 'login'; ls.busy = true; drawLogin(); K.toast('اتحفظت كلمة المرور — سجّل دخول', 'success'); try { await logWithin('auth.password.set', 'reset'); await window.IBAuth.signOut('global').catch(() => {}); } finally { ls.busy = false; } }
   function routeLogin(hs) { const map = { login: 'login', 'login-2fa': '2fa', 'login-forgot': 'forgot', 'login-reset': 'reset', invite: 'invite', 'invite-expired': 'expiredInvite', 'login-suspended': 'suspended', 'login-locked': 'login' }; if (!(hs in map)) return false; if (hs === 'login-locked') auth = { fails: 0, left: 5, lockedUntil: now() + 15 * 60000 }; showLogin(map[hs]); return true; }
 
-  window.IBShell = { setIdle, idleMinutes: () => idleMins, ClockWidget, AccountMenu, state, clockIn, endShift, startOvertime: () => startOvertime(false), otRequest, sessionWarning, signOutAll, showLogin, routeLogin, isLoggedOut: () => loggedOut };
+  window.IBShell = { setIdle, idleMinutes: () => idleMins, ClockWidget, AccountMenu, state, clockIn, endShift, startOvertime: () => startOvertime(), otRequest, sessionWarning, signOutAll, showLogin, routeLogin, isLoggedOut: () => loggedOut };
 })();
 

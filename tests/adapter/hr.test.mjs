@@ -153,7 +153,7 @@ test('the roster: a member only hr_team() shows (a manager\'s team the profiles 
 
 test('myShift: my open shift within 20 hours, else today\'s, else null (the clock after a refresh or on another device)', async () => {
   const { H } = load({ meId: B, meCode: 'M02', role: 'ops', perms: { 'hr.view': 'P' } }); await H.load();
-  eq(H.myShift(), { id: 1, day: '2026-11-05', in_at: cairo('2026-11-05', '09:02'), out_at: null, remote: false, done: 0, sessions: 1, ot_from: null, ot_ticket: null });
+  eq(H.myShift(), { id: 1, day: '2026-11-05', in_at: cairo('2026-11-05', '09:02'), out_at: null, remote: false, done: 0, sessions: 1, ot_from: null, ot_ticket: null, presence_due: null });
   const done = load({ meId: B, meCode: 'M02', role: 'ops', perms: { 'hr.view': 'P' }, responses: { hr_attendance: ok([{ id: 9, member_id: B, day: '2026-11-05', in_at: cairo('2026-11-05', '08:00'), out_at: cairo('2026-11-05', '13:00'), remote: true, source: 'clock', note: null, by_id: B }]) } });
   await done.H.load(); eq(done.H.myShift().out_at, cairo('2026-11-05', '13:00'));
   const none = load({ meId: A }); await none.H.load(); eq(none.H.myShift(), null);
@@ -470,7 +470,7 @@ test('flexible hours: a day of several sessions is one day (first in, last out, 
   eq([b.in, b.out, b.mins, b.openId, b.openIn, b.sessions.length, b.status, b.late], [420, null, 240, 23, 780, 3, 'حاضر', 0]);
   eq(H.data.attendance.filter((a) => a.member === 'M02').length, 1, 'one day, not three');
   eq(H.data.today.M02, { in: 420, out: null, mins: 240, openIn: 780, sessions: 3, remote: false, missingYesterday: false });
-  eq(H.myShift(), { id: 23, day: '2026-11-05', in_at: cairo('2026-11-05', '13:00'), out_at: null, remote: false, done: 240, sessions: 3, ot_from: null, ot_ticket: null });
+  eq(H.myShift(), { id: 23, day: '2026-11-05', in_at: cairo('2026-11-05', '13:00'), out_at: null, remote: false, done: 240, sessions: 3, ot_from: null, ot_ticket: null, presence_due: null });
   const c = H.data.attendance.find((a) => a.member === 'M03');
   eq([c.status, c.mins, c.openId], ['انصراف ناقص', 120, 32]);
   eq((await H.fixOut(c, '18:00', 'نسي')).ok, true);
@@ -480,7 +480,27 @@ test('flexible hours: a day of several sessions is one day (first in, last out, 
   const closed = load({ meId: B, meCode: 'M02', role: 'ops', perms: { 'hr.view': 'F' }, responses: { hr_attendance: ok(day.slice(0, 2)) } }); await closed.H.load();
   const d = closed.H.data.attendance.find((a) => a.member === 'M02');
   eq([d.in, d.out, d.mins, d.openId, d.status], [420, 750, 240, null, 'منتظم']);
-  eq(closed.H.myShift(), { id: 22, day: '2026-11-05', in_at: cairo('2026-11-05', '11:00'), out_at: cairo('2026-11-05', '12:30'), remote: false, done: 150, sessions: 2, ot_from: null, ot_ticket: null });
+  eq(closed.H.myShift(), { id: 22, day: '2026-11-05', in_at: cairo('2026-11-05', '11:00'), out_at: cairo('2026-11-05', '12:30'), remote: false, done: 150, sessions: 2, ot_from: null, ot_ticket: null, presence_due: null });
+});
+
+// Safwat 21 Dec (0282): «لسه شغال؟» on the server — presenceOk calls hr_presence_ok with nothing, presenceLapse hr_presence_lapse with
+// the check the page showed; an end by the check is logged with no note; the answers come back as flags
+test('the check «لسه شغال؟»: presenceOk / presenceLapse — the RPCs, the flags back, the automatic end in the log only when it ended', async () => {
+  const due = '2026-11-05T18:00:00Z';
+  const { H, stub, logs } = load({ responses: { 'rpc:hr_presence_ok': ok({ due: '2026-11-05T20:00:00Z' }),
+    'rpc:hr_presence_lapse': (a) => ok(Date.parse(a.p_due) === Date.parse(due) ? { worked: 600, overtime_id: 5, overtime: 120, ticket: 3, ended: true, at: due } : { due, confirmed: true }) } });
+  const r = await H.presenceOk();
+  eq([r.ok, r.ended, r.due], [true, false, '2026-11-05T20:00:00Z']);
+  eq(rpcs(stub).find((x) => x[0] === 'hr_presence_ok'), ['hr_presence_ok', {}]);
+  eq(logs.filter((l) => l[0] === 'hr.shift.end'), []);
+  const other = await H.presenceLapse(Date.parse(due) - 7200000); // the page showed the check before: another device answered this one
+  eq([other.ok, other.ended, other.confirmed], [true, false, true]);
+  const end = await H.presenceLapse(Date.parse(due));
+  eq([end.ok, end.ended, end.at, end.overtime], [true, true, due, 120]);
+  eq(rpcs(stub).filter((x) => x[0] === 'hr_presence_lapse').map((x) => x[1]), [{ p_due: '2026-11-05T16:00:00.000Z' }, { p_due: '2026-11-05T18:00:00.000Z' }]);
+  eq(logs.filter((l) => l[0] === 'hr.shift.end').map((l) => l[1]), ['تلقائي — مفيش رد على «لسه شغال؟»']);
+  const bad = load({ responses: { 'rpc:hr_presence_ok': { data: null, error: { code: 'net' } } } });
+  eq((await bad.H.presenceOk()).ok, false);
 });
 
 // phase 13 decision 25 (0069): «ابدأ وقت إضافي» → hr_overtime_begin (no arguments — the server picks my open session), the ticket number back;

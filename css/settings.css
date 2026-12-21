@@ -885,6 +885,11 @@ div.nr-tog{cursor:default}
 .nr-eta-days{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .nr-eta-days .t-label{margin-inline-end:4px}
 .nr-eta-days .chip{cursor:pointer}
+/* «أجازات مابتتحسبش» (صفوت 21 ديسمبر): أيام بعينها جنب أيام الأسبوع — خانة التاريخ وزرارها على سطرهم */
+.nr-eta-hol{align-items:flex-end}
+.nr-eta-holadd{display:flex;align-items:flex-end;gap:6px;margin-inline-start:auto}
+.nr-eta-holadd .field{margin:0}
+.nr-eta-holadd .input{min-width:150px}
 .nr-tier{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:10px;box-shadow:var(--shadow-card)}
 .nr-tier-h{display:flex;align-items:center;gap:8px}
 .nr-tier-h b{font-size:14px;color:var(--color-text-primary)}

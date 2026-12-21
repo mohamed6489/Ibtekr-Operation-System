@@ -61,3 +61,19 @@ test('pickupTotal: Bosta\'s data.total, or null when it does not say', async () 
   assert.equal(pickupTotal({ data: { total: 'x' } }), null);
   assert.equal(pickupTotal(null), null);
 });
+
+// 0279 (decision 13 — Safwat 21 Dec): every pickup the courier picked up costs the fee once, from FEES_FROM
+test('feesDue: picked-up pickups from FEES_FROM, once each — open ones, old ones and recorded ones left out', async () => {
+  const { feesDue, FEES_FROM } = await import('../../supabase/functions/_shared/bosta-pickup.js');
+  assert.equal(FEES_FROM, '2026-12-22');
+  const P = [
+    { id: 'a1', state: 'picked up', day: '2026-12-22' },
+    { id: 'a2', state: 'route assigned', day: '2026-12-23' },
+    { id: 'a3', state: 'picked up', day: '2026-12-21' },
+    { id: 'a4', state: 'picked up', day: '2026-12-24' },
+    { id: 'a1', state: 'picked up', day: '2026-12-22' },
+    { id: 'a5', state: 'picked up', day: '' },
+  ];
+  assert.deepEqual(feesDue(P, ['a4']), [{ id: 'a1', day: '2026-12-22' }]);
+  assert.deepEqual(feesDue(null, []), []);
+});

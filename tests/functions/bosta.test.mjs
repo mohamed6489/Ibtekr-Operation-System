@@ -237,7 +237,8 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
   assert.deepEqual(B.moneyOf({ success: true, data: { cod: 1550, shipmentFees: 122.5, state: { value: 'Delivered' } } }), { cod: 1550, fees: 122.5 });
   assert.deepEqual(B.moneyOf({ data: { shipmentFees: 110.824, state: { value: 'Delivered' } } }), { cod: 0, fees: 110.82 }, 'no cod = a prepaid order');
   assert.equal(B.moneyOf({ data: { cod: 300, state: { value: 'Delivered' } } }), null, 'no fees = waits');
-  assert.equal(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } }), null, 'a return is never counted');
+  assert.deepEqual(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } }), { cod: 0, fees: 90, returned: true }, '0279: a return = its fees, the collection never counted');
+  assert.equal(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Out for delivery' } } }), null, 'not done yet = waits');
   assert.equal(B.moneyOf({ data: { cod: '300', shipmentFees: 90, state: { value: 'Delivered' } } }), null);
   assert.equal(B.moneyOf({ data: { cod: -1, shipmentFees: 90, state: { value: 'Delivered' } } }), null);
   assert.equal(B.moneyOf(null), null);

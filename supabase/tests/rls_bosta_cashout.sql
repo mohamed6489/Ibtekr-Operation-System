@@ -100,7 +100,8 @@ begin
   -- a switch from weekly to daily mid-week: the Wednesday after (2026-01-14) still starts after the last transfer — nothing twice
   j := public.bosta_cashout_set('2026-01-09', 650, 'حساب البنك');
   j := public.bosta_cashout_info('2026-01-14');
-  if j->>'from' <> '2026-01-09' or (j->>'shipments')::int <> 0 or (j->>'carry')::numeric <> 50 then raise exception 'case after a daily one failed: %', j; end if;
+  -- 0279: the account is what counts — 1900 in, 1250 + 650 sent = nothing left (the old carry counted the 50 again after it was paid)
+  if j->>'from' <> '2026-01-09' or (j->>'shipments')::int <> 0 or (j->>'carry')::numeric <> 0 or (j->>'amount')::numeric <> 0 then raise exception 'case after a daily one failed: %', j; end if;
   -- an older day after a later one is refused
   begin perform public.bosta_cashout_set('2026-01-08', 10, 'حساب البنك'); raise exception 'case an older day failed';
   exception when invalid_parameter_value then null; end;

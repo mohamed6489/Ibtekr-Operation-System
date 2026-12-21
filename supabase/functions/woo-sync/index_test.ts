@@ -4313,8 +4313,9 @@ Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from 
     } });
   const r = await call(deps, { action: 'bosta_track' });
   assertEquals(r.body.money.result, 'ok');
-  assertEquals(r.body.money.counts, { due: 3, recorded: 1, waiting: 2, skipped: 0 }, 'no fees or not delivered on Bosta = waits; a bad id is never asked');
-  assertEquals(recorded, [{ p_order: 951, p_cod: 1550, p_fees: 122.5 }]);
+  assertEquals(r.body.money.counts, { due: 3, recorded: 2, waiting: 1, skipped: 0 }, 'no fees on Bosta = waits; a bad id is never asked');
+  // 0279: a return = its fees only (cod 0 — the collection is never counted)
+  assertEquals(recorded, [{ p_order: 951, p_cod: 1550, p_fees: 122.5 }, { p_order: 953, p_cod: 0, p_fees: 90 }]);
   assertEquals(JSON.stringify(r.body).includes('0100'), false, 'nothing about the customer comes back');
   // a refused key: the money run stops
   const r2 = await call(setup({ seed: { order_tracking: [], order_tracking_events: [] }, routes: { ...routes, 'GET /api/v2/deliveries/business/dM1': { status: 401, body: {} } },
@@ -4795,6 +4796,24 @@ Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier 
   // the pull: the courier took it → handed over once
   const r = await call(deps, { action: 'bosta_track' });
   assertEquals([r.body.pickup.counts.warehouse, calls.map((c) => c.p_pickup)], [1, [row.id]]);
+});
+
+// 0279 (decision 13 — Safwat 21 Dec): every pickup the courier picked up on the account costs its fee once — ours or one made on Bosta
+Deno.test('bosta_track: the pickup fee of every picked-up pickup from 22 Dec, once (bosta_pickup_fees); an open one or an older one is not charged', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const fees: any[] = [];
+  const routes: any = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [
+      { _id: 'PF1', state: 'Picked up', scheduledDate: '12/22/2026, 00:00:00' },
+      { _id: 'PF2', state: 'Route Assigned', scheduledDate: '12/23/2026, 00:00:00' },
+      { _id: 'PF3', state: 'Picked up', scheduledDate: '12/20/2026, 00:00:00' },
+      { _id: 'PF4', state: 'Picked up', scheduledDate: '12/23/2026, 00:00:00' }] } } } };
+  const { deps } = setup({ seed: { order_tracking: [], order_tracking_events: [], bosta_pickup_fees: [{ pickup_id: 'PF4', day: '2026-12-23' }] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null),
+      bosta_pickup_fee: (a: any) => { fees.push(a); return { recorded: a.p_pickup, move: 9, amount: 70 }; } } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.pickup.result, r.body.pickup.counts.fees], ['ok', 1]);
+  assertEquals(fees, [{ p_pickup: 'PF1', p_day: '2026-12-22' }]);
 });
 
 // ---------------------------------------------------------------- stock_push (Safwat 19 Dec — product stock stage 2, 0273)

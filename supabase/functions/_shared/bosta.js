@@ -620,6 +620,7 @@ export function hookIdsOf(body) {
 
 // task 5 (decision 12): a delivered shipment's money from Bosta itself — GET deliveries/business/{id} → { data: { cod, shipmentFees } }
 // (the names read with bosta_probe, 12 Dec). null = Bosta did not say (the shipment waits for the next pull); never a guess.
+// 0279 (decision 13 — Safwat 21 Dec): a returned shipment = Bosta's fees only (cod 0 — nothing was collected; Bosta charges a return).
 export function moneyOf(body) {
   const d = isObj(body) && isObj(body.data) ? body.data : null;
   if (!d) return null;
@@ -627,7 +628,9 @@ export function moneyOf(body) {
   const fees = typeof d.shipmentFees === 'number' && Number.isFinite(d.shipmentFees) ? d.shipmentFees : NaN;
   if (!Number.isFinite(cod) || !Number.isFinite(fees) || cod < 0 || fees < 0 || cod > 1e9 || fees > 1e6) return null;
   const state = isObj(d.state) && typeof d.state.value === 'string' ? d.state.value.trim().toLowerCase() : '';
-  if (stageOf(state) !== 'delivered') return null;
+  const stage = stageOf(state);
+  if (stage === 'returned') return { cod: 0, fees: Math.round(fees * 100) / 100, returned: true };
+  if (stage !== 'delivered') return null;
   return { cod: Math.round(cod * 100) / 100, fees: Math.round(fees * 100) / 100 };
 }
 

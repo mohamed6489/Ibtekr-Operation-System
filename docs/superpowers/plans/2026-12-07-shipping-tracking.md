@@ -250,5 +250,5 @@
 - **السيرفر:** woo-sync `bosta_prep { ids }` (قراية — نفس صلاحية `bosta_send`): لكل أوردر `ship` و`pics`؛ و`bosta_send` بياخد `open` / `flex` / `flex_amounts` (`sendOptsOf` — غلط = 400)، والصور = `products.image_url` لمنتجات سطور الأوردر الحية (`orderPics` — https، لحد 10)، والمبلغ = المكتوب وإلا `shipTotalOf(raw)` (`sendExtrasOf`)؛ أوردر من غير صورة = `no_images` وبمبلغ صفر = `flex_zero` — مابيتبعتش والباقي بيكمّل. السجل بيقول `open` / `flex` بس (مفيش لينك ولا مبلغ).
 - **حساب بوسطة لازم يكون مشترك في الفليكس شيب** — مش مشترك = رسالة بوسطة نفسها على الأوردر في بوب أب النتيجة.
 - **الاختبار:** `tests/functions/bosta.test.mjs` («send options»)، Deno woo-sync («bosta_send open + flex»)، `tests/e2e/orders.spec.mjs` («السماح للعميل بفتح الشحنة»).
-- **النشر:** `tools/deploy.md` §2.7.321.
+- **النشر:** `tools/deploy.md` §2.7.322.
 - **أي خيار جديد من خيارات بوسطة وقت الإنشاء يتضاف في `sendExtrasOf` (بشكل المواصفات) وخانته في `sendOptions` وقرايته في `bosta_prep` لو محتاج داتا من الأوردر.**

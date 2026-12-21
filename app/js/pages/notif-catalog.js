@@ -443,6 +443,7 @@
     { key: 'طريقة_الدفع', of: 'order', mean: 'طريقة الدفع (نقدًا عند الاستلام، فيزا …)', en: 'how the order is paid (cash on delivery, card …) in Arabic', sample: 'نقدًا عند الاستلام' },
     { key: 'تاريخ_الأوردر', of: 'order', mean: 'يوم الأوردر', en: 'the day the order was placed (DD/MM/YYYY)', sample: '01/12/2026' },
     { key: 'تاريخ_التأكيد', of: 'order', mean: 'يوم تأكيد الأوردر (فاضي لو لسه)', en: 'the day the order was confirmed (DD/MM/YYYY) — empty when not yet', sample: '02/12/2026' },
+    { key: 'وقت_التوصيل_المتوقع', of: 'order', mean: 'وقت التوصيل المتوقع («من 10 لـ 15 يوم عمل») — من مدد تصنيع منتجات الأوردر وأيام الشحن', en: 'the expected delivery time as a span of working days («من 10 لـ 15 يوم عمل») — from the making days of the order\'s products plus the shipping days', sample: 'من 10 لـ 15 يوم عمل' },
     { key: 'عدد_القطع', of: 'order', mean: 'عدد القطع في الأوردر', en: 'the order\'s pieces in words («قطعتين», «5 قطع»)', sample: '4 قطع' },
     { key: 'المنتجات', of: 'order', mean: 'المنتجات بأعدادها', en: 'the order\'s products with their counts («name × 2، …»)', sample: 'سلة راتان × 2، فازة فخار' },
     { key: 'رقم_التتبع', of: 'order', mean: 'رقم تتبع بوسطة (فاضي لو لسه ماتبعتش)', en: 'the Bosta tracking number — empty when not sent to Bosta yet', sample: '7845120369' },
@@ -610,7 +611,24 @@
   // own customer — his own message, his variables only: his first name, his order's number, the status it moved into, its products and money,
   // its tracking, the day — never a phone, an address or a maker; a part whose variables all came out empty goes with its words
   const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
-  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ'];
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the making days of the order's
+  // products (the longest) plus the shipping days, as a span of working days; no making days at all = the admin's own default text.
+  // cfg = settings «notif_eta» { ship, span, text } — the engine and the page read the same rule
+  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' });
+  const ETA_MAX = 200; // the default text's length
+  function etaCfgOf(cfg) {
+    const c = cfg && typeof cfg === 'object' ? cfg : {};
+    const num = (v, d, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= max ? n : d; };
+    const t = String(c.text == null ? '' : c.text).replace(/[<>]/g, '').trim().slice(0, ETA_MAX);
+    return { ship: num(c.ship, ETA_DEF.ship, 60), span: num(c.span, ETA_DEF.span, 60), text: t || ETA_DEF.text };
+  }
+  /** The expected delivery as its text — days = the order's longest making days (null / 0 = the default text). */
+  function etaOf(days, cfg) {
+    const c = etaCfgOf(cfg); const n = Math.round(Number(days));
+    if (!Number.isFinite(n) || n <= 0) return c.text;
+    const from = n + c.ship; return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
+  }
+  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ'];
   const CUSTOMER_MSG = Object.freeze({
     order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر', // «حالة الأوردر الرئيسي › أوردر جديد»
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
@@ -671,7 +689,7 @@
     const g = ent && ent.group && ent.group.g === 'customer' && ent.group.id != null ? ent.group : null; if (!g) return { title: '', body: '' };
     const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
     const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
-    for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
+    for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']) v[k] = x[k] || '';
     const tier = tierOf(rule, ent && ent.val); const own = tier && typeof tier.tpl === 'string' && tier.tpl.trim() ? tier.tpl : '';
     const tpl = own || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
     const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
@@ -679,7 +697,7 @@
   }
   /** The form's sample of the customer's message (منى, her order and its products). */
   const customerSample = (rule, stateLabel, val) => customerText(rule, { ref: '183870', val: val == null ? 1250 : val, state: String(stateLabel || 'جاهز للشحن'), group: { g: 'customer', id: 'sample', name: 'منى أحمد' },
-    x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'التاريخ': '05/12/2026' } }).body;
+    x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'وقت_التوصيل_المتوقع': 'من 10 لـ 15 يوم عمل', 'التاريخ': '05/12/2026' } }).body;
   /** A customer's message that names a variable not his ({المبتكر} …) — the first such name, else null. */
   const customerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!CUSTOMER_MSG_VARS.includes(m[1])) return m[1]; return null; };
   /** The template's lines as the card draws them: [[{ kind, text, items? }]] — the empty ones left out; a makers part has its rows. */
@@ -781,7 +799,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, etaCfgOf, etaOf, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -902,6 +902,15 @@
     if (next.length === cur.length) return { ok: true, vars: cur };
     const r = await save('notif_vars', { vars: next }); return r.ok ? { ok: true, vars: next } : r;
   }
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the shipping days, the span and the
+  // default text, in the settings row «notif_eta» of its own (the notifications' save writes the «notif» row whole — like «notif_vars»)
+  const etaCfg = () => { const C = window.IBNotifCatalog; const row = section('notif_eta');
+    return C && C.etaCfgOf ? C.etaCfgOf(row) : { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' }; };
+  async function etaSave(cfg) {
+    const C = window.IBNotifCatalog; if (!can().admin) return no('forbidden');
+    const next = C && C.etaCfgOf ? C.etaCfgOf(cfg) : null; if (!next) return no('invalid');
+    const r = await save('notif_eta', next); return r.ok ? { ok: true, eta: next } : r;
+  }
   // the system's own lists the catalogue's `dyn` states read (the orders' statuses, the confirmation's, the product lines'); the team
   // requests' kinds are the catalogue's own types (Safwat 29 Nov — REQ_KINDS)
   function notifLists() {
@@ -915,7 +924,7 @@
     const sub = sl('sub').map((v) => [v, quiet(() => statusLabel('sub', v)) || v]);
     return { order: sl('order'), confirm: sl('confirm'), sub, makerLabel: ml, mood };
   }
-  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifVarsOn, notifVarsAdd, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
+  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifVarsOn, notifVarsAdd, etaCfg, etaSave, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,
     links, setSecret, wooSet, testSecret, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
 })();

@@ -286,12 +286,42 @@
     return { ok: true, id: r.body.id, arId: r.body.arId || null, ar: r.body.ar || 'none' };
   }
 
-  function clear() { gen++; st = 'idle'; batches = []; colors = []; nextSerial = null; urls.clear(); styles = null; stylesP = null; }
+  // Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت» — plan 2026-12-21-maker-addresses.md decision 11): the site's
+  // WooCommerce Brands with how many products each carries — woo-sync `site_brands` (a read: products.view), every time the list opens;
+  // null while not known, [] on a site without WooCommerce Brands (plugin false)
+  let brands = null; let brandsP = null; let brandsPlugin = true;
+  function siteBrands() { return brands; }
+  async function loadBrands(force) {
+    if (brands && !force) return brands;
+    if (!brandsP) brandsP = (async () => {
+      const r = await invoke({ action: 'site_brands' });
+      const list = r.ok && r.body && r.body.result === 'ok' && Array.isArray(r.body.brands) ? r.body.brands : null;
+      if (list) { brandsPlugin = r.body.plugin !== false; brands = list.filter((x) => x && Number.isInteger(x.id) && typeof x.name === 'string' && x.name.trim()).map((x) => ({ id: x.id, name: x.name.trim(), count: Math.max(0, Number(x.count) || 0), parent: Number(x.parent) || 0 })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)); emit({ brands: true }); }
+      brandsP = null; return brands || [];
+    })();
+    return brandsP;
+  }
+  // a site brand deleted for good (WooCommerce has no trash for a term): the brand and the «Product Brand» attribute's terms of its name
+  // (English and Arabic) — woo-sync brand_delete (the admin or products.add = F, WOO_PUSH_ENABLED); refused while products carry it
+  // → { ok, attr, ar } | { ok: false, reason: 'conflict', error: has_products | has_children, count } | { ok: false, reason: 'push_disabled' | … }
+  async function brandDelete(id, name) {
+    const r = await invoke({ action: 'brand_delete', id: Number(id) });
+    if (!r.ok) return r;
+    if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
+    if (brands) brands = brands.filter((b) => b.id !== Number(id));
+    quiet(() => window.IBProducts && window.IBProducts.removeBrand && window.IBProducts.removeBrand(Number(id)));
+    quiet(() => window.IBActivity && window.IBActivity.log('product.brand.delete', '#' + id + (name ? ' · ' + name : ''), { entity: 'woo_brands', entity_id: String(id) }));
+    emit({ brands: true });
+    return { ok: true, attr: r.body.attr || 'none', ar: r.body.ar || 'none', gone: r.body.gone === true };
+  }
+
+  function clear() { gen++; st = 'idle'; batches = []; colors = []; nextSerial = null; urls.clear(); styles = null; stylesP = null; brands = null; brandsP = null; brandsPlugin = true; }
 
   window.IBStudio = {
     load, ensure, clear, state: () => st, can, BUCKET,
     batches: () => batches.slice(), colors: () => colors.slice(), nextSerial: () => nextSerial,
     open, create, save, archive, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
+    siteBrands, loadBrands, brandDelete, brandsPlugin: () => brandsPlugin, // the site's brands («القوائم والحالات › براندات الموقع» — Safwat 21 Dec)
     media, bytesOf, // the three flows (14 Nov)
     categoryGet, categoryUpdate, categoryDelete, categoryOrder, // B4 (11 Nov): the categories tab · categoryOrder: comments decision 56
   };

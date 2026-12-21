@@ -1,5 +1,5 @@
 -- Tests for 0217 (Safwat 3 Dec — docs/superpowers/plans/2026-12-05-customer-alerts.md): «العملاء» in the alerts — the order's own customer:
---   * notif_rules.customer_tpl defaults to null; his message ≤ 600 with no < >;
+--   * notif_rules.customer_tpl defaults to null; his message with no < > (ولحد 4000 من 0279);
 --   * the recipients: a role, the makers (0213), or the element «العملاء» (its rules have no role); any other rule with none is refused;
 --   * notif_rule_save takes customer_tpl (an update without the key keeps it, '' = the default message);
 --   * notif_ext_out: a customer's message names its order (order_id), a maker's his maker — one of the two, always; 'opted_out' is a result;
@@ -39,8 +39,8 @@ begin
     raise exception 'case a customer message with < > refused failed';
   exception when check_violation then null; end;
   begin
-    update public.notif_rules set customer_tpl = repeat('ا', 601) where id = r;
-    raise exception 'case a customer message over 600 refused failed';
+    update public.notif_rules set customer_tpl = repeat('ا', 4001) where id = r;   -- 0279: الحد بقى حد واتساب نفسه
+    raise exception 'case a customer message over 4000 refused failed';
   exception when check_violation then null; end;
   -- the element moved off «العملاء» with no role: refused
   begin

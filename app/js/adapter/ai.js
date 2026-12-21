@@ -250,8 +250,10 @@
     const q = req || {}; const r0 = q.rule && typeof q.rule === 'object' ? q.rule : {};
     const part = (x) => ({ element: String((x && x.element) || '').slice(0, 24), type: String((x && x.type) || '').slice(0, 24), state: String((x && x.state) || '').slice(0, 60) });
     const target = q.target === 'maker' || q.target === 'customer' ? q.target : 'team';
-    const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, 600),
+    const MAXD = target === 'customer' ? 4000 : 600; // the customer's message has no length of ours (Safwat 21 Dec)
+    const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, MAXD),
       rule: Object.assign({ name: String(r0.name || '').replace(/[<>]/g, '').slice(0, 80), mode: r0.mode === 'report' ? 'report' : 'single', conds: (Array.isArray(r0.conds) ? r0.conds : []).slice(0, 6).map(part) }, part(r0)) };
+    if (target === 'customer' && q.tier) body.tier = String(q.tier).replace(/[<>{}]/g, '').slice(0, 60); // the tier's range in words
     const notes = cleanNotes(q.notes); if (notes) body.notes = notes; // the member's instructions (IBAIAsk) — never logged
     const r = await invoke(body); if (!r.ok) return r;
     const text = typeof r.body.text === 'string' ? r.body.text.replace(/[<>]/g, '').trim() : '';

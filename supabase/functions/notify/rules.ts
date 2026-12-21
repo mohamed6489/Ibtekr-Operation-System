@@ -589,7 +589,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'accounts.bosta': {
       const at = slotOf(today, ctx.cairo.time, (w.settings.bosta ?? {}).cashout); if (!at) return []; // 0267: weekly / daily (the Bosta card)
       const { data: info, error } = await db.rpc('bosta_cashout_info', { p_week: at.week });
-      if (error || !info || info.recorded || !(Number(info.shipments) > 0)) return [];
+      // 0279: the reminder when Bosta holds money for us (the whole «حساب بوسطة» through the day before, past transfers out)
+      if (error || !info || info.recorded || !(Number(info.amount) > 0)) return [];
       return [{ id: 'bcash:' + at.week + ':' + at.slot, name: 'بوسطة', ref: at.week, state: 'بوسطة حولت',
         line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + (info.from ? String(info.from) : 'من الأول') + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
         entity: 'bosta-cashout/' + at.week, x: { 'المبلغ': money(Number(info.amount)) } }];

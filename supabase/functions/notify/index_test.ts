@@ -1943,9 +1943,9 @@ Deno.test('«الرد الآلي» — the approvals to their deciders, what was
 });
 
 Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM Wednesday then 6 PM each day, once per reminder; nothing once recorded or with no money', async () => {
-  let recorded: unknown = null; let shipments = 3; const asked: string[] = [];
+  let recorded: unknown = null; let shipments = 3; let amount = 4250.5; const asked: string[] = [];
   const s = withRules([rule('r-cash', { name: 'بوسطة حولت', element: 'accounts', type: 'bosta', state: 'cashout', instant: true, at: '10:00', show: 'until_read', hours: 6, roles: ['admin', 'accounts'] })],
-    () => {}, { bosta_cashout_info: ({ p_week }: any) => { asked.push(p_week); return { week: p_week, from: '2026-12-09', to: '2026-12-15', amount: 4250.5, shipments, recorded }; } });
+    () => {}, { bosta_cashout_info: ({ p_week }: any) => { asked.push(p_week); return { week: p_week, from: '2026-12-09', to: '2026-12-15', amount, shipments, recorded }; } });
   // Wednesday 16 Dec 2026, 09:00 Cairo — before the first reminder: nothing
   await cron({ ...s.deps, now: () => '2026-12-16T07:00:00.000Z' }); assertEquals(s.db.rows('alerts').length, 0);
   // 10:15 Cairo — the first reminder, to the admin
@@ -1960,8 +1960,8 @@ Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM W
   // recorded → nothing the next day
   recorded = { amount: 4250.5, account: 'حساب البنك' };
   await cron({ ...s.deps, now: () => '2026-12-17T16:15:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 2);
-  // a week with no Bosta money: nothing
-  recorded = null; shipments = 0;
+  // a week with no Bosta money (0279: the account holds nothing — even with shipments, their fees ate it): nothing
+  recorded = null; shipments = 2; amount = 0;
   await cron({ ...s.deps, now: () => '2026-12-23T08:15:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 2);
   assert(asked.every((w) => w === '2026-12-16' || w === '2026-12-23'));
 });

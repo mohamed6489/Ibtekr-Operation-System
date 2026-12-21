@@ -4108,3 +4108,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اتأكد** (قراية بس): `select id, ch, result, channel from notif_ext_out where vendor_id is not null order by id desc limit 5;` → الصف الجديد `queued` برقم مش `no_contact`.
 4. **التجربة:** «الإعدادات › التنبيهات › وقت الهدوء» → اقفل المفتاح وشوف الراس «متوقف — مفيش وقت هدوء» (بيتحفظ على طول)، وافتحه تاني. وللمبتكر: أول تنبيه جاي عليه «واتساب» بيوصل على محادثة رقمه في صندوق الرسايل.
 5. **الرجوع:** نشر الدوال من الـ commit اللي قبله — مفيش حاجة في الداتابيز اتغيّرت (المفتاح مفتاح في صف «notif»: شيله أو خليه `true`).
+
+#### 2.7.326 النغزة اللحظية على تنبيهات المبتكرين (صفوت 21 ديسمبر — `docs/superpowers/plans/2026-12-20-instant-alerts.md` القرارات 8–10؛ `0280`)
+
+1. **طبّق `0280_notify_fast_makers.sql`** على الحي (بيتعاد من غير ضرر): الفاصل بقى لكل نوع نغزة لوحده، و«makers» نوع جديد، وتريجر `order_events_notify_fast` على سجل حالات الأوردر.
+2. **ادمج** الـ PR في `main`.
+3. **انشر `notify` من `main`** (`FAST_EVENTS.makers` — من غيره النغزة بتوصل والتشغيلة بتلاقي صفر قواعد).
+4. **اتأكد** (قراية بس) بعد أول تأكيد أوردر: `select id, ch, result, channel, at from notif_ext_out where vendor_id is not null order by id desc limit 3;` → الصف في نفس دقيقة التأكيد، و`select value from sync_state where key = 'notify_fast';` فيها `kinds.makers`.
+5. **الحمل:** اللفّة نفسها مااتغيّرتش (كل 15 دقيقة)؛ النغزة بتاعة المبتكرين بفاصل 60 ثانية (60 في الساعة بالكتير) والتشغيلة بتقرا قواعد المبتكرين اللحظية بس.
+6. **الرجوع:** `drop trigger order_events_notify_fast on public.order_events;` — اللفّة بتكمّل زي ما هي.

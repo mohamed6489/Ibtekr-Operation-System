@@ -329,12 +329,17 @@ export function outboundPlan({ rules, inserts, gates }) {
 // moment the thing happens, and that run works on the event's own instant rules alone — the rest of the round is not touched, so
 // nothing is counted twice and no extra round is paid for. The ids here are the catalogue's of today (notify/rules.ts runs each rule
 // through `movedRule` first, so a rule saved on the old «أوردر جديد» — customers › order_new — counts as its moved one).
+// A state of `null` is «any state of that type» — «المبتكرين › الأوردرات الفرعية» is one state per product status, and a status the
+// admin adds is a state of its own (0278), so the list cannot name them.
 export const FAST_EVENTS = {
   orders: [['customers', 'order_status', 'new']], // an order came in: the customer's «أوردر جديد»
   approvals: [['autoreply', 'approvals', 'new']], // an auto-reply request waiting for approval
+  // Safwat 21 Dec («خلي النغزة اللحظية علي تنبيهات المبتكرين كمان»): the maker's own sub-orders — the product's status moved, or the
+  // order was confirmed — from the orders' status log (order_events), so the maker hears of «مؤكد جديد» in a minute, not a round
+  makers: [['makers', 'subs', null]],
 };
 export function fastRules(rules, what) {
   const want = FAST_EVENTS[what]; if (!want) return [];
   return (rules || []).filter((r) => C.isInstant(r) && r.active !== false
-    && C.partsOf(r).some((p) => want.some(([e, t, s]) => p.element === e && p.type === t && p.state === s)));
+    && C.partsOf(r).some((p) => want.some(([e, t, s]) => p.element === e && p.type === t && (s === null || p.state === s))));
 }

@@ -240,3 +240,15 @@
   - **الاختبار:** `tests/functions/bosta-pickup.test.mjs`، `tests/adapter/tracking.test.mjs` («decision 36» — 2)، Deno woo-sync («bosta_track (decision 36)»)، `tests/e2e/tracking.spec.mjs` («decision 36»).
   - **النشر:** `tools/deploy.md` §2.7.309.
 - **أي كلمة بيك أب جديدة من بوسطة تدخل `PICKUP_OPEN`، وأي حالة أوردر أو مرحلة جديدة تاخد مكانها في `reviewOf` / `WENT_OUT`.**
+
+## «السماح للعميل بفتح الشحنة» و«تطبيق فليكس شيب» في «ابعت لبوسطة» (القرار 37 — صفوت 21 ديسمبر)
+
+صفوت 21 ديسمبر (بصورة إعدادات إضافة بوسطة على الموقع) — «فتح المعاينة عند الاستلام و سعر الفليكس شيب تكلفة عن الاستلام يتحط فيها مبلغ شحن الاوردر في نفس بوب اب ابعت لبوسطة و عنوان الارجاع»، وبعد ما اتقال له اللي فهمته: «صح ابدأ».
+
+- **المصدر:** مواصفات بوسطة الرسمية (`docs.bosta.co/api/api.yaml` — `BusinessadddeliveryRequest`، نفس جسم `deliveries/bulk`): `allowToOpenPackage` لازم معاه `deliveryImages` = `[{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: [1–10 لينك صورة] }]` (وإلا بوسطة بترفض بـ 2150 «Product images are required»)، و`flexShippingInfo { isOrderEligible, amountToBeCollected }` = اللي بوسطة بتحصّله من عميل رفض الاستلام. رسوم الفتح (10 ج.م) بوسطة بتاخدها على التوصيل — مش عندنا.
+- **البوب أب:** تحت «عنوان المرتجع» علامتين مقفولين افتراضي (`IBBosta.sendOptions` في `app/js/pages/bosta.js` — سلوت `[data-bosta-opts-slot]` في الكتلة 29): «السماح للعميل بفتح الشحنة» (والأوردر اللي منتجاته مالهاش صور على الموقع بيتقال برقمه قبل الإرسال) و«تطبيق فليكس شيب» بخانة مبلغ لكل أوردر بتبدأ بمصاريف شحنه على الموقع (`raw.shipping_total`) وبتتعدّل؛ مبلغ فاضي أو صفر = الإرسال بيقف بسطر «اكتب مبلغ الفليكس شيب».
+- **السيرفر:** woo-sync `bosta_prep { ids }` (قراية — نفس صلاحية `bosta_send`): لكل أوردر `ship` و`pics`؛ و`bosta_send` بياخد `open` / `flex` / `flex_amounts` (`sendOptsOf` — غلط = 400)، والصور = `products.image_url` لمنتجات سطور الأوردر الحية (`orderPics` — https، لحد 10)، والمبلغ = المكتوب وإلا `shipTotalOf(raw)` (`sendExtrasOf`)؛ أوردر من غير صورة = `no_images` وبمبلغ صفر = `flex_zero` — مابيتبعتش والباقي بيكمّل. السجل بيقول `open` / `flex` بس (مفيش لينك ولا مبلغ).
+- **حساب بوسطة لازم يكون مشترك في الفليكس شيب** — مش مشترك = رسالة بوسطة نفسها على الأوردر في بوب أب النتيجة.
+- **الاختبار:** `tests/functions/bosta.test.mjs` («send options»)، Deno woo-sync («bosta_send open + flex»)، `tests/e2e/orders.spec.mjs` («السماح للعميل بفتح الشحنة»).
+- **النشر:** `tools/deploy.md` §2.7.320.
+- **أي خيار جديد من خيارات بوسطة وقت الإنشاء يتضاف في `sendExtrasOf` (بشكل المواصفات) وخانته في `sendOptions` وقرايته في `bosta_prep` لو محتاج داتا من الأوردر.**

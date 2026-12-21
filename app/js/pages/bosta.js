@@ -4,6 +4,7 @@
 //   IBBosta.print({ ids, pickups })   the waybills of orders / maker pickups as one PDF (Bosta's own, Arabic) — opened to print
 //   IBBosta.returnPicker(slot)   «عنوان المرتجع» for «ابعت لبوسطة» (block 29): a select of Bosta's locations in the slot → { value(),
 //     wait, after(result) } — the shipping plan's decision 14 (14 Dec): the return address goes with the delivery when it is made
+//   IBBosta.sendOptions(slot, ids)   «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» under it (Safwat 21 Dec) → { wait, value(), error() }
 //   IBBosta.pickup({ vendorId, vendorName })   «بيك أب من المبتكر»: the maker's Bosta location → a delivery to the warehouse (the
 //     operations manager by default, the name and the note editable, cash 0) + the courier's visit on a day; then «اطبع البوليصة»
 // The writes go through IBOrders (woo-sync bosta_awb / bosta_locations / bosta_pickup); the warehouse and the receiver by default are
@@ -71,6 +72,67 @@
       if (!r || !r.ok) help.textContent = 'معرفناش نقرا عناوين بوسطة — الشحنة هتتبعت على عنوان المرتجع الافتراضي على بوسطة.';
     });
     return { value: () => value || null, wait, after: retAfter };
+  }
+
+  // «السماح للعميل بفتح الشحنة» and «تطبيق فليكس شيب» (Safwat 21 Dec — the site plugin's two options, under «عنوان المرتجع»): ticked
+  // off by default; open = Bosta lets the customer open the parcel before receiving it (10 EGP on the delivery) with the products'
+  // photos from the site (bosta_prep counts them — an order with none is said, the server leaves it out); flex = what Bosta collects
+  // from a customer who refuses the parcel, per order, starting at the order's shipping on the site and editable.
+  // → { wait, value() → { open, flex, flexAmounts }, error() → a sentence or '' }
+  function sendOptions(slot, ids) {
+    const list = (ids || []).map(String);
+    const ship = {}; const pics = {}; const typed = {};
+    const el = (tag, attrs, text) => { const e = document.createElement(tag); Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; return e; };
+    const tick = (id, attr, label) => {
+      const lab = el('label', { class: 'bopt', for: id }); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;min-height:36px';
+      const cb = el('input', { type: 'checkbox', id, [attr]: '' }); cb.style.cssText = 'width:18px;height:18px;accent-color:var(--brand,#005642);margin:0';
+      lab.append(cb, document.createTextNode(label)); return { lab, cb };
+    };
+    const note = (attr, text) => { const d = el('div', { class: 't-small', [attr]: '' }, text); d.style.cssText = 'color:var(--tx2);margin:2px 26px 0 0'; return d; };
+    const open = tick('bopen', 'data-bosta-open', 'السماح للعميل بفتح الشحنة');
+    const openNote = note('data-bosta-open-note', 'العميل يقدر يفتح الشحنة ويعاين قبل ما يستلم — بوسطة بتاخد رسوم 10 ج.م على عملية التوصيل. صور المنتجات بتتبعت لبوسطة من الموقع لوحدها.');
+    const openWarn = note('data-bosta-open-warn', ''); openWarn.style.color = 'var(--warn,#9a6700)'; openWarn.hidden = true;
+    const flex = tick('bflex', 'data-bosta-flex', 'تطبيق فليكس شيب');
+    const flexNote = note('data-bosta-flex-note', 'لو العميل رفض يستلم، بوسطة بتحصّل منه المبلغ ده — بيبدأ بمصاريف شحن الأوردر على الموقع وتقدر تغيّره.');
+    const rows = el('div', { 'data-bosta-flex-rows': '' }); rows.style.cssText = 'display:grid;gap:6px;margin:6px 26px 0 0'; rows.hidden = true;
+    const drawRows = () => {
+      rows.replaceChildren(...list.map((id) => {
+        const r = el('div', { 'data-bosta-flex-row': id }); r.style.cssText = 'display:flex;align-items:center;gap:8px';
+        const lab = el('label', { for: 'bflex-' + id }, (list.length > 1 ? 'IB-' + id : 'المبلغ')); lab.style.cssText = 'min-width:90px;font-size:13px';
+        const inp = el('input', { type: 'number', id: 'bflex-' + id, min: '0', step: '1', inputmode: 'decimal', dir: 'ltr', class: 'sel2', 'data-bosta-flex-amount': id });
+        inp.style.cssText = 'width:120px'; inp.value = typed[id] != null ? typed[id] : ship[id] != null ? String(ship[id]) : '';
+        inp.addEventListener('input', () => { typed[id] = inp.value; });
+        r.append(lab, inp, el('span', {}, 'ج.م')); return r;
+      }));
+    };
+    const warnPics = () => {
+      const none = list.filter((id) => pics[id] === 0);
+      openWarn.hidden = !open.cb.checked || !none.length;
+      openWarn.textContent = none.length ? (none.length === list.length && list.length === 1 ? 'منتجات الأوردر ده مالهاش صور على الموقع — بوسطة مش هتقبل الخيار ده من غيرها.' : 'مالهمش صور منتج على الموقع (مش هيتبعتوا بالخيار ده): ' + none.map((x) => 'IB-' + x).join('، ')) : '';
+    };
+    open.cb.addEventListener('change', warnPics);
+    flex.cb.addEventListener('change', () => { rows.hidden = !flex.cb.checked; if (flex.cb.checked) drawRows(); });
+    const box = el('div', { class: 'fd', 'data-bosta-opts': '' }); box.style.cssText = 'margin-top:14px;display:grid;gap:4px';
+    box.append(open.lab, openNote, openWarn, flex.lab, flexNote, rows);
+    if (slot) slot.replaceChildren(box);
+    const wait = Promise.resolve(O().bostaPrep ? O().bostaPrep(list) : null).then((r) => {
+      ((r && r.ok && r.orders) || []).forEach((x) => { ship[String(x.id)] = Number(x.ship) || 0; pics[String(x.id)] = Number(x.pics) || 0; });
+      if (!flex.cb.checked) return; rows.querySelectorAll('[data-bosta-flex-amount]').forEach((inp) => { const id = inp.getAttribute('data-bosta-flex-amount'); if (typed[id] == null && ship[id] != null) inp.value = String(ship[id]); });
+    }, () => null).then(warnPics);
+    const amountOf = (id) => { const t = typed[id] != null ? typed[id] : ship[id] != null ? String(ship[id]) : ''; const n = Number(String(t).trim()); return String(t).trim() === '' || !Number.isFinite(n) ? null : n; };
+    return {
+      wait,
+      value() {
+        const v = { open: open.cb.checked, flex: flex.cb.checked };
+        if (v.flex) { v.flexAmounts = {}; list.forEach((id) => { const n = amountOf(id); if (n != null) v.flexAmounts[id] = n; }); }
+        return v;
+      },
+      error() {
+        if (!flex.cb.checked) return '';
+        const bad = list.filter((id) => { const n = amountOf(id); return n == null || !(n > 0) || n > 100000; });
+        return bad.length ? 'اكتب مبلغ الفليكس شيب (أكبر من صفر)' + (list.length > 1 ? ': ' + bad.map((x) => 'IB-' + x).join('، ') : '') : '';
+      },
+    };
   }
 
   // the pickup day — Bosta's own way (the owner 19 Nov, with Bosta's «جدولة استلام» screen: «البيك اب بيتعمل ل 3 ايام بس و الجمعة اجازة
@@ -337,5 +399,5 @@
     ], footer: [U.Button({ label: 'إغلاق', onClick: () => m.close() }), okN ? U.Button({ type: 'primary', label: 'اطبع البوليصات (' + okN + ')', onClick: () => print({ pickups: [res.id] }) }) : null].filter(Boolean) });
   }
 
-  window.IBBosta = { print, pickup, openPdf, returnPicker };
+  window.IBBosta = { print, pickup, openPdf, returnPicker, sendOptions };
 })();

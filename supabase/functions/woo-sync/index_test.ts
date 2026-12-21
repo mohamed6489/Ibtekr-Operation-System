@@ -3797,6 +3797,36 @@ Deno.test('bosta_send: the key from the settings, each order to Bosta like the p
   assertEquals(woo.calls.some((c) => c.path.includes('wc/v3/orders')), false, 'the site order is never written');
 });
 
+// Safwat 21 Dec: «السماح للعميل بفتح الشحنة» (allowToOpenPackage + the products' photos from the mirror) and «فليكس شيب» (the order's
+// shipping on the site, or the typed amount); bosta_prep reads them for the popup; an order without a photo / with 0 is refused unsent
+Deno.test('bosta_send open + flex: the photos and the amount in the create body; bosta_prep reads the shipping and the photo count', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = (ship: string) => ({ shipping_total: ship, billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' }, meta_data: [{ key: '_billing_area', value: 'dst-77' }] });
+  const base = { status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 200, bosta_tracking: null, deleted_at: null };
+  const orders = [{ id: 701, number: '701', ...base, raw: raw('150.00') }, { id: 702, number: '702', ...base, raw: raw('0') }, { id: 703, number: '703', ...base, raw: raw('80') }];
+  const order_items = [{ order_id: 701, product_id: 11, name: 'Lamp', qty: 1, total: 1000, removed: false }, { order_id: 702, product_id: 12, name: 'Vase', qty: 1, total: 1000, removed: false }, { order_id: 703, product_id: 11, name: 'Lamp', qty: 1, total: 1000, removed: false }];
+  const products = [{ id: 11, image_url: 'https://ibtekr.club/wp-content/uploads/lamp.webp' }, { id: 12, image_url: null }];
+  const { woo, deps } = setup({ seed: { orders, order_items, products, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: { createdDeliveriesIds: ['d1'], failedDeliveries: [] } } },
+      'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'd1', uniqueBusinessReference: 'WC_701', trackingNumber: 7099001, state: { value: 'Pickup requested' } }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_prep', ids: [701] })).res.status, 401, 'never the sync secret');
+  const prep = await call(deps, { action: 'bosta_prep', ids: [701, 702, 703] }, { jwt: 'jwt-ops' });
+  assertEquals(prep.body.orders, [{ id: 701, ship: 150, pics: 1 }, { id: 702, ship: 0, pics: 0 }, { id: 703, ship: 80, pics: 1 }]);
+  assertEquals((await call(deps, { action: 'bosta_send', ids: [701], flex: true, flex_amounts: { 701: -5 } }, { jwt: 'jwt-ops' })).res.status, 400);
+  const { body } = await call(deps, { action: 'bosta_send', ids: [701, 702], open: true, flex: true }, { jwt: 'jwt-ops' });
+  assertEquals(body.results.map((x: any) => [x.id, x.result, x.reason ?? null]), [[701, 'ok', null], [702, 'error', 'no_images']]);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].body.deliveries[0].allowToOpenPackage, true);
+  assertEquals(sent[0].body.deliveries[0].deliveryImages, [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: ['https://ibtekr.club/wp-content/uploads/lamp.webp'] }]);
+  assertEquals(sent[0].body.deliveries[0].flexShippingInfo, { isOrderEligible: true, amountToBeCollected: 150 });
+  // the typed amount wins; flex alone sends no photos; 0 is refused
+  const two = await call(deps, { action: 'bosta_send', ids: [703], flex: true, flex_amounts: { 703: 95 } }, { jwt: 'jwt-ops' });
+  assertEquals(two.body.counts.sent, 1);
+  const last = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!;
+  assertEquals([last.body.deliveries[0].flexShippingInfo, last.body.deliveries[0].allowToOpenPackage], [{ isOrderEligible: true, amountToBeCollected: 95 }, undefined]);
+});
+
 // 0144 (the owner 19 Nov): the cash follows the deposit (bosta_cod — the cron or the page, only what the trigger marked due), the
 // waybills as one PDF (bosta_awb), a maker pickup = a delivery to the warehouse + the courier's visit (bosta_pickup)
 Deno.test('bosta_cod: the due orders get the plugin\'s edit with the new cash; a refusal ends with the reason; the cron with the secret', async () => {

@@ -166,7 +166,7 @@ import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } fr
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { isLegacy } from '../_shared/legacy.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
@@ -192,7 +192,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -227,7 +227,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
     if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
-    if (action === 'bosta_send' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
+    if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
     return !error && data === true ? 'system' : null;
   }
@@ -244,7 +244,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'bosta_probe' || action === 'bosta_track') return (await admin()) ? 'member' : null; // read only, shapes only (shipping plan task 1) — the admin or the sync secret
   if (action === 'bosta_zones') { const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'order_address') { const has = async (key: string) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || data === 'P'); }; if (!(await admin()) && !(await has('orders.edit'))) return null; return (await has('orders.view')) ? 'member' : null; } // the address rule of the orders guard (0007): orders.edit ≠ N
-  if (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // 0144: the waybill carries the customer's whole phone, so it prints for those who ship (above, with bosta_send); the cash due goes
   // to Bosta for anyone who sees the orders (the server pushes only what its trigger marked — never an amount from the page)
   if (action === 'bosta_cod') { if (await admin()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
@@ -2743,18 +2743,49 @@ async function retCheck(fetchFn: typeof fetch, key: string, delivery: string, lo
     return now ? (returnIs(now, loc) ? 'set' : 'ignored') : 'unread';
   } catch { return 'unread'; }
 }
+// the products' photos per order for «السماح للعميل بفتح الشحنة» (Safwat 21 Dec): the mirror's image of each line's product (the site's
+// own upload — products.image_url), the lines the order still has; order id → [https url]
+async function orderPics(run: Run, lines: Json[]): Promise<Map<number, string[]>> {
+  const live = lines.filter((l) => l.removed !== true && Number(l.product_id) > 0);
+  const pids = [...new Set(live.map((l) => Number(l.product_id)))];
+  const img = new Map<number, string>();
+  if (pids.length) {
+    const { data, error } = await run.db.from('products').select('id, image_url').in('id', pids);
+    if (error) throw new Error(`products read failed (${error.code ?? 'error'})`);
+    for (const p of (data ?? []) as Json[]) if (typeof p.image_url === 'string' && p.image_url) img.set(Number(p.id), p.image_url);
+  }
+  const out = new Map<number, string[]>();
+  for (const l of live) { const u = img.get(Number(l.product_id)); if (!u) continue; const k = Number(l.order_id); out.set(k, openImagesOf([...(out.get(k) ?? []), u])); }
+  return out;
+}
+// bosta_prep { ids } (Safwat 21 Dec — the popup's two options): per order the shipping on the site (the flex amount it starts with) and
+// how many product photos Bosta would get for «فتح الشحنة»; a read, nothing sent anywhere
+async function bostaPrep(run: Run, args: Json) {
+  const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))] : [];
+  if (!ids.length || ids.length > BOSTA_MAX) return json(400, { error: 'bad_request', field: 'ids' });
+  const { data: rows, error } = await run.db.from('orders').select('id, raw').in('id', ids);
+  if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
+  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, product_id, removed').in('order_id', ids);
+  if (lerr) throw new Error(`order_items read failed (${lerr.code ?? 'error'})`);
+  const pics = await orderPics(run, (lines ?? []) as Json[]);
+  const byId = new Map(((rows ?? []) as Json[]).map((r) => [Number(r.id), r]));
+  return json(200, { action: 'bosta_prep', result: 'ok', orders: ids.filter((id) => byId.has(id)).map((id) => ({ id, ship: shipTotalOf((byId.get(id) as Json).raw), pics: (pics.get(id) ?? []).length })) });
+}
 async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
   const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))] : [];
   if (!ids.length || ids.length > BOSTA_MAX) return json(400, { error: 'bad_request', field: 'ids' });
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(409, { error: 'no_key' });
+  const opts = sendOptsOf(args) as Json;
+  if (opts.error) return json(400, { error: 'bad_request', field: opts.error });
   const ret = await retPick(fetchFn, key, args.return_to);
   if (ret?.error) return json(Number(ret.status), { error: ret.error, ...(ret.field ? { field: ret.field } : {}) });
   const hook = await hookOf(run);
   const { data: rows, error } = await run.db.from('orders').select('id, number, customer_name, customer_state, customer_address, payment_method, total, deposit, customer_note, customer_phone, bosta_tracking, bosta_district, address_set_at, deleted_at, raw').in('id', ids);
   if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
-  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, name, qty, qty_set, total, total_set, removed').in('order_id', ids);
+  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, product_id, name, qty, qty_set, total, total_set, removed').in('order_id', ids);
   if (lerr) throw new Error(`order_items read failed (${lerr.code ?? 'error'})`);
+  const pics = opts.open ? await orderPics(run, (lines ?? []) as Json[]) : new Map<number, string[]>();
   const { data: st } = await run.db.from('woo_states').select('code, name');
   const names: Record<string, string> = {}; for (const r of (st ?? []) as Json[]) if (typeof r.code === 'string' && typeof r.name === 'string') names[r.code.toUpperCase()] = r.name;
   const byId = new Map((rows ?? []).map((r: Json) => [Number(r.id), r]));
@@ -2772,8 +2803,10 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
       let body: unknown = null; try { body = await r.json(); } catch { body = null; }
       return { status: r.status, body };
     };
+    const ex = sendExtrasOf(opts, pics.get(id) ?? [], (opts.amounts as Json)[String(id)] ?? shipTotalOf(o.raw)) as Json;
+    if (ex.error) { results.push({ id, result: 'error', reason: ex.error }); counts.failed++; continue; }
     let made: Json;
-    const body = { ...d.body, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
     try { const r = await post('/deliveries/bulk', { deliveries: [body], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
     catch { made = { error: 'unreachable' }; }
     if (made.error === 'bad_answer' || made.error === 'unreachable') { const f = await bostaFind(fetchFn, key, String(d.body.businessReference)); if (f) made = { id: f.id }; } // made on Bosta all the same
@@ -2790,7 +2823,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     if (werr) console.error(`bosta tracking save failed (${werr.code ?? 'error'})`);
     results.push({ id, result: 'ok', tracking: res.tracking, state: res.state, cod: d.body.cod, delivery: made.id, ...retOut }); counts.sent++;
   }
-  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}) } });
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(opts.open ? { open: true } : {}), ...(opts.flex ? { flex: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}) } });
   return json(200, { action: 'bosta_send', result: 'ok', counts, results });
 }
 
@@ -4173,6 +4206,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'studio_sheet') return await studioSheet(args, deps.fetch);
     if (action === 'thumbs') return await thumbs(run, args, deps.fetch);
     if (action === 'bosta_send') return await bostaSend(run, args, deps.fetch);
+    if (action === 'bosta_prep') return await bostaPrep(run, args);
     if (action === 'bosta_cod') return await bostaCod(run, args, deps.fetch);
     if (action === 'bosta_awb') return await bostaAwb(run, args, deps.fetch);
     if (action === 'bosta_locations') return await bostaLocationsAction(run, deps.fetch);

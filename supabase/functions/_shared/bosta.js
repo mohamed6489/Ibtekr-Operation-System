@@ -99,6 +99,61 @@ export function deliveryOf(order, items, names) {
   return { body };
 }
 
+// ---- «السماح للعميل بفتح الشحنة» and «فليكس شيب» on the send (Safwat 21 Dec — the plugin's two options in «ابعت لبوسطة»; Bosta's own
+// spec docs.bosta.co/api/api.yaml, BusinessadddeliveryRequest, the body of deliveries/bulk too): allowToOpenPackage needs 1–10 photo
+// URLs in deliveryImages (type ALLOW_TO_OPEN_THE_PACKAGE — else Bosta's 2150 «Product images are required»); flexShippingInfo
+// { isOrderEligible, amountToBeCollected } = what Bosta collects from a customer who refuses the parcel — the order's shipping by
+// default (raw.shipping_total), the member may type another per order. Bosta charges the open option itself (10 EGP on the delivery).
+export const OPEN_IMAGES_MAX = 10;
+export const FLEX_MAX = 100000;
+// the order's shipping on the site (raw.shipping_total), 0 when none
+export function shipTotalOf(raw) {
+  const n = num(isObj(raw) ? raw.shipping_total : 0);
+  return n > 0 ? round2(n) : 0;
+}
+// the product photos Bosta may show: https links only, no duplicates, 10 at most
+export function openImagesOf(urls) {
+  const out = [];
+  for (const u of Array.isArray(urls) ? urls : []) {
+    if (typeof u !== 'string' || u.length > 600 || !/^https:\/\/[^\s<>"']+$/.test(u) || out.includes(u)) continue;
+    out.push(u);
+    if (out.length >= OPEN_IMAGES_MAX) break;
+  }
+  return out;
+}
+// the options the page asked: { open, flex, amounts: { <order id>: number } } → { open, flex, amounts } or { error: field }
+export function sendOptsOf(a) {
+  if (!isObj(a)) return { open: false, flex: false, amounts: {} };
+  if (a.open !== undefined && typeof a.open !== 'boolean') return { error: 'open' };
+  if (a.flex !== undefined && typeof a.flex !== 'boolean') return { error: 'flex' };
+  const amounts = {};
+  if (a.flex_amounts !== undefined && a.flex_amounts !== null) {
+    if (!isObj(a.flex_amounts)) return { error: 'flex_amounts' };
+    for (const [k, v] of Object.entries(a.flex_amounts)) {
+      const n = Number(v);
+      if (!/^\d{1,12}$/.test(k) || typeof v !== 'number' || !Number.isFinite(n) || n < 0 || n > FLEX_MAX) return { error: 'flex_amounts' };
+      amounts[k] = round2(n);
+    }
+  }
+  return { open: a.open === true, flex: a.flex === true, amounts };
+}
+// the two options on one delivery body: { extra } or { error: 'no_images' | 'flex_zero' }
+export function sendExtrasOf(opts, images, flexAmount) {
+  const extra = {};
+  if (opts && opts.open) {
+    const imgs = openImagesOf(images);
+    if (!imgs.length) return { error: 'no_images' };
+    extra.allowToOpenPackage = true;
+    extra.deliveryImages = [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: imgs }];
+  }
+  if (opts && opts.flex) {
+    const n = round2(num(flexAmount));
+    if (!(n > 0)) return { error: 'flex_zero' };
+    extra.flexShippingInfo = { isOrderEligible: true, amountToBeCollected: n };
+  }
+  return { extra };
+}
+
 // ---- the address from the system (the owner 19 Nov: «ضيفلي هنا تعديل العنوان و خليه يسمع ف بوسطة و ف الويبسايت»; answers: an order of
 // several makers is written here and on Bosta only — the parent on the site never (0079) —, the address + governorate + area) ----
 

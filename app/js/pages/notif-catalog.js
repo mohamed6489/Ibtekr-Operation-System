@@ -380,7 +380,7 @@
       if (Array.isArray(r.roles) && r.roles.length) return 'تنبيه «العملاء» بيوصل للعميل صاحب الأوردر بس — من غير أدوار';
       if ((r.mode || 'single') !== 'single' || (Array.isArray(r.conds) && r.conds.length)) return 'تنبيه «العملاء» عنصر واحد و«فردي» بس';
       if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
-      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
       if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
       if (customerSplit(r)) { const e = tiersError(r); if (e) return e; }
     }
@@ -614,19 +614,45 @@
   // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the making days of the order's
   // products (the longest) plus the shipping days, as a span of working days; no making days at all = the admin's own default text.
   // cfg = settings «notif_eta» { ship, span, text } — the engine and the page read the same rule
-  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' });
+  // `mode`: «أيام» = the span in days as words, «تاريخ» = the two days themselves (Safwat 21 Dec — «يبقي عندي الخيار اني اختار هحط
+  // التاريخ ولا الوقت … (2026/12/30 – 2027/01/04)»); `off` = the days of the week that are not counted (isodow: Mon 1 … Sun 7), the
+  // Friday of the site's own «Estimate Delivery» rule to start — the admin keeps them the same as the site's
+  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام', mode: 'days', off: Object.freeze([5]) });
   const ETA_MAX = 200; // the default text's length
+  const ETA_MODES = Object.freeze([['days', 'مدة بالأيام'], ['date', 'تاريخين']]);
   function etaCfgOf(cfg) {
     const c = cfg && typeof cfg === 'object' ? cfg : {};
     const num = (v, d, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= max ? n : d; };
     const t = String(c.text == null ? '' : c.text).replace(/[<>]/g, '').trim().slice(0, ETA_MAX);
-    return { ship: num(c.ship, ETA_DEF.ship, 60), span: num(c.span, ETA_DEF.span, 60), text: t || ETA_DEF.text };
+    const off = Array.isArray(c.off) ? [...new Set(c.off.map((d) => Math.round(Number(d))).filter((d) => d >= 1 && d <= 7))].sort() : ETA_DEF.off.slice();
+    return { ship: num(c.ship, ETA_DEF.ship, 60), span: num(c.span, ETA_DEF.span, 60), text: t || ETA_DEF.text,
+      mode: c.mode === 'date' ? 'date' : 'days', off: off.length < 7 ? off : [] };
   }
-  /** The expected delivery as its text — days = the order's longest making days (null / 0 = the default text). */
-  function etaOf(days, cfg) {
+  // a day as «YYYY-MM-DD» → the day N working days after it, the days in `off` passed over (never more than a year of them)
+  function etaAdd(day, n, off) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || '')); if (!m) return null;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (!Number.isFinite(d.getTime())) return null;
+    const skip = Array.isArray(off) ? off : []; let left = Math.max(0, Math.round(Number(n) || 0)); let guard = 0;
+    while (left > 0 && guard++ < 3000) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay(); if (!skip.includes(dow)) left--; }
+    return d;
+  }
+  const etaDate = (d) => (d ? String(d.getUTCFullYear()) + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0') : '');
+  /**
+   * The expected delivery as its text — days = the order's longest making days (null / 0 = the default text), `today` = the day it is
+   * sent («YYYY-MM-DD» in Cairo) for the dates. In «تاريخين»: today + (making + shipping) working days, then the span after it.
+   */
+  function etaOf(days, cfg, today) {
     const c = etaCfgOf(cfg); const n = Math.round(Number(days));
     if (!Number.isFinite(n) || n <= 0) return c.text;
-    const from = n + c.ship; return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
+    const from = n + c.ship;
+    if (c.mode === 'date') {
+      const a = etaAdd(today, from, c.off); if (!a) return c.text;
+      if (c.span <= 0) return etaDate(a);
+      const b = etaAdd(etaDate(a).replace(/\//g, '-'), c.span, c.off);
+      return etaDate(a) + ' – ' + etaDate(b || a);
+    }
+    return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
   }
   const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ'];
   const CUSTOMER_MSG = Object.freeze({
@@ -634,7 +660,9 @@
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
-  const CUSTOMER_MSG_MAX = 600;
+  // (Safwat 21 Dec — «شيل الـ limited character»): the customer's message has no length of ours any more — what is left is WhatsApp's own
+  // body limit (4096), so a message that is written here always leaves. The box has no counter and stops nothing; the check is on save only
+  const CUSTOMER_MSG_MAX = 4000;
   // «أوردر جديد» (Safwat 15 Dec, then 20 Dec — «المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»; 2026-12-20-order-value-tiers.md): its
   // message splits by the value of the order's products (no shipping) into chained tiers — `customer_tiers` [{ to, tpl }]: a tier reaches
   // up to `to` (not in it) and the next one starts there, the last `to: null` = «فيما فوق»; an empty `tpl` = «رسالة العميل» itself. The
@@ -675,7 +703,7 @@
       else if (to < 1 || to > CUSTOMER_MIN_MAX) return no + '«لحد» رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
       else if (to <= prev) return no + '«لحد» لازم يبقى أكبر من ' + prev.toLocaleString('en-US') + ' ج.م';
       const tpl = String(t.tpl == null ? '' : t.tpl);
-      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
       if (customerForeign(tpl)) return no + 'الرسالة بمتغيرات العميل بس — {' + customerForeign(tpl) + '} مش منهم';
       if (to != null) prev = to;
     }
@@ -692,7 +720,7 @@
     for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']) v[k] = x[k] || '';
     const tier = tierOf(rule, ent && ent.val); const own = tier && typeof tier.tpl === 'string' && tier.tpl.trim() ? tier.tpl : '';
     const tpl = own || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
-    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
+    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, CUSTOMER_MSG_MAX);
     return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
   }
   /** The form's sample of the customer's message (منى, her order and its products). */
@@ -799,7 +827,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, etaCfgOf, etaOf, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

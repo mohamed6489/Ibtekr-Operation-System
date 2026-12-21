@@ -144,6 +144,10 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   await expect(form.locator('[data-nr-tier]')).toHaveCount(2);
   await expect(form.locator('#nr-cto-0')).toHaveValue('2000');
   await expect(sum(form, 'tiers')).toHaveText('2 شرايح');
+  // «رسالة العميل» اللي فوق اتشالت (Safwat 21 Dec) — وكلامها اتنقل في الشرايح
+  await expect(form.locator('#nr-ctpl')).toHaveCount(0);
+  await expect(form.locator('#nr-ctier-0')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('#nr-ctier-1')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
   await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 2,000 ج.م');
   await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 2,000 ج.م فيما فوق');
   await form.locator('#nr-ctier-0').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
@@ -174,6 +178,7 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   expect(r.customer_tiers.map((t) => t.to)).toEqual([3500, 9000, null]);
   expect(r.customer_tiers[2].tpl).toBe('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
   expect(r.customer_min).toBe(null);
+  expect(r.customer_tpl || '').toBe(''); // اتشالت مع الشرايح
   // حالة تانية من النوع: مفيش شرايح خالص
   const f2 = await edit(page, 'cu1');
   await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);
@@ -202,4 +207,24 @@ test('«وقت التوصيل المتوقع»: a section of its own above «ر�
   // the variable itself: a button that writes it in his message
   await eta.locator('[data-nr-eta-var]').click();
   await expect(form.locator('#nr-ctpl')).toHaveValue(/\{وقت_التوصيل_المتوقع\}/);
+});
+
+// صفوت 21 ديسمبر («يبقي عندي الخيار اني اختار هحط التاريخ ولا الوقت و التاريخ يتكتب بالطريقة دي (2026/12/30 – 2027/01/04)»)
+test('«وقت التوصيل المتوقع»: مفتاح «مدة بالأيام / تاريخين» وأيام مابتتحسبش — والشكل بيتحفظ مع الإعداد', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('يوم عمل');
+  // الجمعة مستثناة من الأول (زي قاعدة البلجن على الموقع)
+  await expect(eta.locator('[data-nr-eta-off="5"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(eta.locator('[data-nr-eta-off="6"]')).toHaveAttribute('aria-pressed', 'false');
+  await eta.getByRole('radio', { name: 'تاريخين' }).click();
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText(/\d{4}\/\d{2}\/\d{2} – \d{4}\/\d{2}\/\d{2}/);
+  // السبت كمان
+  await eta.locator('[data-nr-eta-off="6"]').click();
+  await expect(eta.locator('[data-nr-eta-off="6"]')).toHaveAttribute('aria-pressed', 'true');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect([row.data.mode, row.data.off]).toEqual(['date', [5, 6]]);
 });

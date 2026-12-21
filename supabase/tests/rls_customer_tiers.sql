@@ -16,7 +16,7 @@ begin
     public.notif_customer_tiers_ok('[{"to":500,"tpl":""},{"to":500,"tpl":""},{"to":null,"tpl":""}]'::jsonb),
     public.notif_customer_tiers_ok('[{"to":0,"tpl":""},{"to":null,"tpl":""}]'::jsonb),
     public.notif_customer_tiers_ok('[{"to":20000000,"tpl":""},{"to":null,"tpl":""}]'::jsonb),
-    public.notif_customer_tiers_ok(('[{"to":500,"tpl":"' || repeat('ا', 601) || '"},{"to":null,"tpl":""}]')::jsonb),
+    public.notif_customer_tiers_ok(('[{"to":500,"tpl":"' || repeat('ا', 4001) || '"},{"to":null,"tpl":""}]')::jsonb),
     public.notif_customer_tiers_ok('[{"to":500,"tpl":"<b>"},{"to":null,"tpl":""}]'::jsonb),
     public.notif_customer_tiers_ok('[{"to":"500","tpl":""},{"to":null,"tpl":""}]'::jsonb),
     public.notif_customer_tiers_ok('[{"to":500,"tpl":"","x":1},{"to":null,"tpl":""}]'::jsonb),

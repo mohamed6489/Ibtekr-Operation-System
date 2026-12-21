@@ -361,7 +361,7 @@
         h('div', { class: 'nr-grid2' },
           U().TextInput({ id: 'nr-eta-ship', label: 'أيام الشحن', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.ship),
             attrs: { 'data-nr-eta-ship': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { ship: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } }),
-          U().TextInput({ id: 'nr-eta-span', label: 'الفرق بين أقل وأكتر', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.span),
+          U().TextInput({ id: 'nr-eta-span', label: 'هامش التأخير (بيتزاد على الرقم الأقل)', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.span),
             attrs: { 'data-nr-eta-span': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { span: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } })),
         U().TextInput({ id: 'nr-eta-text', label: 'الوقت الافتراضي (لو المنتجات مالهاش مدة تصنيع)', value: v.text, maxlength: c.ETA_MAX || 200,
           attrs: { 'data-nr-eta-text': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { text: x }); etaLine(); } }),
@@ -370,7 +370,7 @@
           h('p', { class: 't-small', style: 'margin:0', 'data-nr-eta-sample': '' }, 'دلوقتي: ' + etaSample()),
           U().Button({ size: 'sm', icon: 'check', label: 'حفظ وقت التوصيل', attrs: { 'data-nr-eta-save': '' }, onClick: etaDo })),
         h('div', { class: 'nr-vars t-small' }, h('span', null, 'في الرسالة:'),
-          h('button', { type: 'button', class: 'nr-var', 'data-nr-eta-var': '', title: 'حط {وقت_التوصيل_المتوقع} في الرسالة', onClick: () => putVar('وقت_التوصيل_المتوقع', 'customer') }, '{وقت_التوصيل_المتوقع}')));
+          h('button', { type: 'button', class: 'nr-var', 'data-nr-eta-var': '', title: 'حط {وقت_التوصيل_المتوقع} في الرسالة', onClick: () => putVar('وقت_التوصيل_المتوقع', split() && tiers().length ? 'tier:0' : 'customer') }, '{وقت_التوصيل_المتوقع}')));
     };
     async function etaDo() {
       const S = window.IBSettings; if (!S || !S.etaSave) return;
@@ -379,7 +379,7 @@
     }
     const etaLine = () => { const el = body.querySelector('[data-nr-eta-sample]'); if (el) el.textContent = 'دلوقتي: ' + etaSample(); };
     // his own message: his variables only — the side shows it as it will reach him
-    const cuMsg = () => h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
+    const cuMsg = () => (split() && tiers().length ? cuTiers() : h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
       h('div', { class: 'nr-tpl' },
         U().Textarea({ id: 'nr-ctpl', label: 'رسالة العميل', value: f.customer_tpl || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
           onInput: (v) => { f.customer_tpl = v; cuPrev(); } }),
@@ -388,11 +388,18 @@
       h('div', { class: 'nr-vars t-small', 'data-nr-cvars': '' }, h('span', null, 'متغيرات العميل — اضغط على واحد يتحط في الرسالة:'),
         (c.CUSTOMER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-cvar': x, title: 'حط {' + x + '} في الرسالة', onClick: () => putVar(x, 'customer') }, '{' + x + '}'))),
       h('small', { class: 'help' }, 'من غير تليفون ولا عنوان ولا اسم مبتكر — اسمه الأول وأوردره بس. والجزء اللي متغيراته فاضية بيختفي بكلامه.'),
-      split() ? cuTiers() : null);
+      split() ? cuTiers() : null));
     // «أوردر جديد» (Safwat 20 Dec): a card per value tier — its top, its own message and its variables; the one before it ends where it
     // starts on its own, and the last is «فيما فوق». No tiers = «رسالة العميل» above for every order
     const MAXT = () => c.CUSTOMER_TIERS_MAX || 10;
-    const tiersSet = (v) => { f.customer_tiers = v && v.length ? v : null; f.customer_min = null; f.customer_tpl_low = ''; draw(); };
+    // the message moves with the tiers (Safwat 21 Dec — «شيل رسالة العملاء في حالة الاوردر الجديد لانها موجودة في رسالة الشريحة»): turning
+    // the tiers on copies «رسالة العميل» into every tier that has none and empties it, so nothing sends from a box that is not on the screen;
+    // turning them off brings the first tier's message back in its place
+    const tiersSet = (v) => {
+      const base = String(f.customer_tpl == null ? '' : f.customer_tpl);
+      if (v && v.length) { if (base.trim()) { v.forEach((t) => { if (!String(t && t.tpl ? t.tpl : '').trim()) t.tpl = base; }); f.customer_tpl = ''; } }
+      else if (!base.trim()) { const first = tiers()[0]; f.customer_tpl = first && typeof first.tpl === 'string' ? first.tpl : ''; }
+      f.customer_tiers = v && v.length ? v : null; f.customer_min = null; f.customer_tpl_low = ''; draw(); };
     const tierCard = (t, i) => { const ts = tiers(); const last = i === ts.length - 1;
       return h('div', { class: 'nr-tier', 'data-nr-tier': i },
         h('div', { class: 'nr-tier-h' }, h('b', null, 'الشريحة ' + (i + 1)), h('span', { class: 't-small', 'data-nr-tier-w': i }, tierWord(i)),
@@ -404,7 +411,7 @@
             onInput: (v) => { t.to = String(v).trim() === '' ? '' : Number(v); cuPrev(); } }),
         h('div', { class: 'nr-tpl' },
           U().Textarea({ id: 'nr-ctier-' + i, label: 'رسالة الشريحة', value: t.tpl || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4,
-            placeholder: 'فاضي = «رسالة العميل» اللي فوق', onInput: (v) => { t.tpl = v; cuPrev(); } })),
+            placeholder: 'فاضي = الرسالة الأساسية', onInput: (v) => { t.tpl = v; cuPrev(); } })),
         f.type ? aiBtn('tier:' + i) : null,
         h('div', { class: 'nr-vars t-small' }, h('span', null, 'متغيرات العميل:'),
           (c.CUSTOMER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-cvar-tier': i + ':' + x,
@@ -425,6 +432,8 @@
     };
     if (split() && !Array.isArray(f.customer_tiers) && f.customer_min != null && f.customer_min !== '') { // 0263's limit reads as two tiers
       f.customer_tiers = [{ to: Number(f.customer_min), tpl: f.customer_tpl_low || '' }, { to: null, tpl: '' }]; f.customer_min = null; f.customer_tpl_low = ''; }
+    if (split() && tiers().length && String(f.customer_tpl == null ? '' : f.customer_tpl).trim()) { // a rule saved with both: the message goes in its tiers
+      const base = f.customer_tpl; f.customer_tiers = tiers().map((t) => ({ to: t.to, tpl: String(t.tpl || '').trim() ? t.tpl : base })); f.customer_tpl = ''; }
     // a refused save says why beside «حفظ» (the footer stays in sight wherever the form is scrolled)
     let m = null;
     const syncErr = () => { const foot = m && m.el ? m.el.querySelector('.modal-f') : null; if (!foot) return; const cur = foot.querySelector('.nr-foot-err');
@@ -513,7 +522,7 @@
               K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
               h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
           cu ? sec('eta', 'truck', 'وقت التوصيل المتوقع', '{وقت_التوصيل_المتوقع} في رسايل العملاء كلها — إعداد للسيستم كله', etaCard()) : null,
-          cu ? sec('msg', 'msg', 'رسالة العميل', 'اللي هتوصل للعميل — بمتغيراته هو بس', cuMsg()) : sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
+          cu ? sec('msg', 'msg', 'رسالة العميل', (split() && tiers().length ? 'رسالة لكل شريحة من قيمة الأوردر' : 'اللي هتوصل للعميل') + ' — بمتغيراته هو بس', cuMsg()) : sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
             // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
             // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
             // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own

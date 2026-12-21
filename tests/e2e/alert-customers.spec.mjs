@@ -144,6 +144,10 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   await expect(form.locator('[data-nr-tier]')).toHaveCount(2);
   await expect(form.locator('#nr-cto-0')).toHaveValue('2000');
   await expect(sum(form, 'tiers')).toHaveText('2 شرايح');
+  // «رسالة العميل» اللي فوق اتشالت (Safwat 21 Dec) — وكلامها اتنقل في الشرايح
+  await expect(form.locator('#nr-ctpl')).toHaveCount(0);
+  await expect(form.locator('#nr-ctier-0')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('#nr-ctier-1')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
   await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 2,000 ج.م');
   await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 2,000 ج.م فيما فوق');
   await form.locator('#nr-ctier-0').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
@@ -174,6 +178,7 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   expect(r.customer_tiers.map((t) => t.to)).toEqual([3500, 9000, null]);
   expect(r.customer_tiers[2].tpl).toBe('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
   expect(r.customer_min).toBe(null);
+  expect(r.customer_tpl || '').toBe(''); // اتشالت مع الشرايح
   // حالة تانية من النوع: مفيش شرايح خالص
   const f2 = await edit(page, 'cu1');
   await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);

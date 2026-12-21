@@ -74,7 +74,7 @@
       case 'delete.lot': return page('inventory', 'المخزون', 'من الجرد («المخزون» › «الجرد»): «⋮» على القطعة › «شيل من المخزن» بسبب — بتتسجل حركة خروج والسطر بيفضل بالباقي.');
       case 'add.brand': return page('makers', 'المبتكرين', 'البراند بيتضاف من ملف المبتكر: اضغط على المبتكر › قسم «البراندات» › «إضافة براند».');
       case 'edit.brand': return page('makers', 'المبتكرين', 'من ملف المبتكر › «البراندات» › «⋮» على البراند: «تعديل» (الاسم والكود) أو «تغيير صورة البراند» أو «نقل لمبتكر تاني».');
-      case 'delete.brand': return page('makers', 'المبتكرين', 'البراند مابيتمسحش (ملكيته بتتحسب في الحسابات) — لو مابقاش بتاع المبتكر انقله لمبتكر تاني من «⋮» › «نقل لمبتكر تاني».');
+      case 'delete.brand': return page('makers', 'المبتكرين', 'البراند مابيتمسحش (ملكيته بتتحسب في الحسابات) — لو مابقاش بتاع المبتكر انقله لمبتكر تاني من «⋮» › «نقل لمبتكر تاني». والبراند اللي على الموقع ومالوش منتجات بيتمسح من «الإعدادات › القوائم والحالات › براندات الموقع».');
       // the settings (2026-11-29-settings-chat.md): each one its steps in the chat, the settings page's own popup at their end
       case 'add.integration': return { flow: 'integrationAdd' };
       case 'edit.integration': return { flow: 'integration' };

@@ -11,6 +11,7 @@
 //   link(vendorId, bostaId)    woo-sync vendor_address_link — a location already on Bosta becomes the maker's row
 //   linked()                   Set of the Bosta ids any maker has
 //   textOf(row)                the address in one line
+//   stateName(code)            a Dokan address's governorate code («EG-25») by the site's own name for it (woo_states)
 // Every write answers { ok, reason, field, message, row }. Writes are logged as vendor.address.* (ids and outcomes — no address).
 (function () {
   'use strict';
@@ -135,5 +136,14 @@
     return { ok: true, row: nr };
   }
 
-  window.IBMakerAddresses = { load, of, get, add, update, remove, toBosta, link, bostaLocations, linked, canEdit, textOf, columns, state: () => state, all: () => rows.slice() };
+  // decision 10 (Safwat 21 Dec «خلي المحافظة تبان بالاسم»): the Dokan address keeps the governorate as the site's code («EG-25»); it is
+  // shown by the site's own name for it (woo_states — what the orders and the customers show, read once a session), else as it is
+  let stateNames = new Map(); let namesAsked = false;
+  function stateName(code) {
+    const k = str(code); if (!k) return '';
+    if (!namesAsked) { namesAsked = true; const cl = c(); if (cl) Promise.resolve(cl.from('woo_states').select('code, name')).then((res) => { const d = res && !res.error && Array.isArray(res.data) ? res.data : []; d.forEach((x) => { const a = str(x && x.code); const n = str(x && x.name); if (a && n) stateNames.set(a, n); }); if (stateNames.size) emit({ names: true }); }, () => {}); }
+    return stateNames.get(k) || k;
+  }
+
+  window.IBMakerAddresses = { load, of, get, add, update, remove, toBosta, link, bostaLocations, linked, canEdit, textOf, columns, stateName, state: () => state, all: () => rows.slice() };
 })();

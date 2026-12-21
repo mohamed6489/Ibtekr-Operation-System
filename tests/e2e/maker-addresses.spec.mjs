@@ -84,6 +84,22 @@ test('the card replaces the contact address; add here + Bosta, add here only the
   expect(mock.vendorAddresses.length).toBe(1);
 });
 
+// decision 10 (Safwat 21 Dec «خلي المحافظة تبان بالاسم»): the Dokan address's governorate by the site's own name, not its code; and
+// «كمّله واحفظه كعنوان» opens with that governorate and the area matched by its name
+test('the Dokan card shows the governorate by its name (woo_states), and «كمّله واحفظه كعنوان» starts from it', async ({ page }) => {
+  const v = mock.vendors.find((x) => x.id === V2);
+  v.address_parts = { street_1: '12 شارع النصر الكبير', street_2: '', city: 'مدينة نصر', state: 'EG-01', zip: '', country: 'EG' }; v.address = '12 شارع النصر الكبير، مدينة نصر، EG-01';
+  await openMaker(page, ADMIN, V2);
+  const dk = card(page).locator('[data-ma-dokan]');
+  await expect(dk).toContainText('القاهرة');
+  await expect(dk).not.toContainText('EG-01');
+  await dk.locator('[data-ma-from-dokan]').click();
+  await expect(modal(page)).toContainText('جهة الاتصال');
+  await expect(modal(page).locator('#state')).toContainText('القاهرة');
+  await expect(modal(page).locator('#district')).toContainText('مدينة نصر');
+  await expect(modal(page).locator('#address')).toHaveValue('12 شارع النصر الكبير');
+});
+
 test('«اربط من بوسطة»: a location no maker has becomes his address; the viewer reads, never edits', async ({ page }) => {
   await openMaker(page, ADMIN, V2);
   await card(page).locator('[data-ma-link]').click();

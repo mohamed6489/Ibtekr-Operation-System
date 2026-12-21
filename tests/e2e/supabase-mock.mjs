@@ -1582,6 +1582,7 @@ export async function installSupabaseMock(page, opts = {}) {
       // (on hand less what orders hold), what orders hold, and the maker's ready pieces the team typed (mock.productStock)
       if (method === 'POST' && path === '/rest/v1/rpc/product_stock_list') {
         if (hasPerm(u, 'products.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        if (mock.stockListFail) return json(500, { code: 'XX000', details: null, hint: null, message: 'down' }); // product-stock decision 20: a read that fails
         const by = new Map(); const at = (k) => { if (!by.has(k)) by.set(k, { sku: k, hub_mine: 0, hub_trust: 0, hub_held: 0, maker_ready: 0, site_sync: false, when_out: 'demand' }); return by.get(k); };
         for (const l of mock.inv.inv_lots) {
           if (l.closed_at || l.reason !== 'متاح للبيع' || !l.sku) continue;

@@ -185,7 +185,7 @@ test('«تقارير المنتجات» = the products page\'s own reports (prod
   await expect(R(page).locator('#rpanel')).toContainText('المنتجات الأكثر مبيعًا — أعلى 20');
   await expect(R(page).locator('#rpanel')).toContainText('منتجات نفد مخزونها');
   // a card and a table sharing a title keep their places: the best sellers before the out-of-stock table
-  expect(await R(page).locator('#rpanel .sec-h h2').allTextContents()).toEqual(['المنتجات الأكثر مبيعًا — أعلى 20', 'منتجات نفد مخزونها', 'مخزون قرب يخلص (أقل من 3 قطع)', 'المرتجعات', 'الأقسام الأكثر مبيعًا']); // the meeting of 23 Nov [#34]
+  expect(await R(page).locator('#rpanel .sec-h h2').allTextContents()).toEqual(['المخزون الجاهز — عندنا وعند المبتكر', 'المنتجات الأكثر مبيعًا — أعلى 20', 'منتجات نفد مخزونها', 'مخزون قرب يخلص (أقل من 3 قطع)', 'المرتجعات', 'الأقسام الأكثر مبيعًا']); // the meeting of 23 Nov [#34]
   expect(rpcCalls).toContain('products_report');
   // Safwat 1 Dec (dec1-requests 4.6): one «تخصيص التقارير» a tab — the cards' own second button is gone
   await expect(R(page).locator('[data-pn-custom]')).toHaveCount(1); await expect(R(page).locator('[data-kpi-custom]')).toHaveCount(0);

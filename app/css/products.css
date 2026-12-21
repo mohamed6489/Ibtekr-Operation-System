@@ -382,3 +382,7 @@
 .stk-mk{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .stk-mk>:first-child{flex:1 1 200px;max-width:280px}
 .stk-mk>button{margin-bottom:2px}
+/* product-stock decision 18 (Safwat 21 Dec): the four stock cards over the records filter the table */
+#pg-products .pr-stk-card{cursor:pointer}
+#pg-products .pr-stk-card:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+#pg-products .pr-stk-card.on{background:var(--color-brand-subtle-bg)}

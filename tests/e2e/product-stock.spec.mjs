@@ -59,10 +59,17 @@ test('the column: «عندنا» by owner with what orders hold, a Variable prod
   const fbtn = page.locator('#pg-products [data-fm-btn="products"]'); const fm = page.locator('[data-fm-menu="products"]');
   await fbtn.click();
   await fm.locator('[data-fm-tab="stock"]').click();
-  await expect(fm.locator('[data-fm-key="stock"] [role=menuitemcheckbox]')).toHaveText(['عندنا', 'عند المبتكر', 'بالطلب', 'نفد على الموقع']);
-  await fm.locator('[data-fm="stock:عندنا"]').click();
+  // decision 14 (Safwat 21 Dec): «عندنا» by owner — «أمانة» (Cushion and the curtain's variation) · «ملك ابتكر» (Cushion alone)
+  await expect(fm.locator('[data-fm-key="stock"] [role=menuitemcheckbox]')).toHaveText(['عندنا — أمانة', 'عندنا — ملك ابتكر', 'عند المبتكر', 'بالطلب', 'محجوز لأوردرات', 'نفد على الموقع']);
+  await fm.locator('[data-fm="stock:عندنا — أمانة"]').click();
   await fm.locator('[data-fm-apply]').dispatchEvent('click');
   await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: 'مسح الفلاتر' }).click();
+  await fbtn.click(); await fm.locator('[data-fm-tab="stock"]').click();
+  await fm.locator('[data-fm="stock:عندنا — ملك ابتكر"]').click();
+  await fm.locator('[data-fm-apply]').dispatchEvent('click');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Cushion');
   await page.getByRole('button', { name: 'مسح الفلاتر' }).click();
   await fbtn.click(); await fm.locator('[data-fm-tab="stock"]').click();
   await fm.locator('[data-fm="stock:عند المبتكر"]').click();
@@ -134,14 +141,64 @@ test('stage 2: a Variable product — the maker\'s ready pieces per variation, t
   await page.locator('#e-mkv0').fill('4');
   await vars.locator('[data-mk-save]').click();
   await expect.poll(() => mock.stockSets).toEqual([{ skus: [CURTAIN + '-R'], maker: 4 }]);
-  // the save reads the stock again and the page redraws behind it (CI 20 Dec: a click in that moment found the switch gone) — click
-  // until the confirm is up
-  await expect(async () => {
-    await page.locator('#e-ssync').click({ force: true, timeout: 1000 });
-    await expect(page.locator('.modal').getByRole('button', { name: 'شغّل' })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10000 });
-  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  // decision 17: after the maker's pieces are saved on a product not on the site yet, the page asks «يسمع على الموقع؟» — yes = the switch
+  // for every variation, with «لما يخلص»
+  const ask = page.locator('.modal', { hasText: 'المخزون ده يسمع على الموقع؟' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('radio', { name: /أيوه/ }).click();
+  await ask.getByRole('button', { name: 'تمام' }).click();
   await expect.poll(() => mock.stockSync).toEqual([{ product: 9002, items: [{ sku: CURTAIN + '-R', variation_id: 9901 }], sync: true, when: 'demand' }]);
   await page.getByRole('tab', { name: 'المتغيرات' }).click();
   await expect(page.locator('#pg-products [data-vv-synced]')).toHaveCount(1); // the variation's stock is set from «الجاهز فعلًا»
+});
+
+// Safwat 21 Dec (decisions 14–18): the stock cards on «التقارير» open the records filtered; a SKU with its size glued on (no «-») counts on its
+// product; «المخزون» sort by the real ready pieces; «تعديل المخزون» asks where the stock is — into the hub (أمانة / ملك) or at the maker
+test('the stock cards (reports tab) open the filtered records; a glued size SKU counts; the sort is by the real ready pieces', async ({ page }) => {
+  mock.inv.inv_lots.push({ ...mock.inv.inv_lots[0], id: '10000000-0000-4000-8000-0000000000a5', sku: CURTAIN + 'S', name: 'Macrame Curtain', mode: 'ملك ابتكر' });
+  mock.inv.inv_moves.push({ ...mock.inv.inv_moves[0], id: 95, lot_id: '10000000-0000-4000-8000-0000000000a5', type: 'in', qty: 2 });
+  await openProducts(page);
+  const cell = (name) => rowOf(page, name).locator('[data-pstock]');
+  await expect(cell('Macrame Curtain')).toContainText('عندنا · 3'); // 1 (…-BK-40) + 2 (…S, no «-»)
+  await expect(page.locator('#pg-products [data-pstock-card]')).toHaveCount(0); // Safwat: no short reports on «سجل المنتجات»
+  await page.locator('#pg-products [role=tab]', { hasText: 'التقارير' }).first().click();
+  const cards = page.locator('#pg-products [data-pstock-card]');
+  await expect(cards).toHaveCount(4);
+  await expect(page.locator('#pg-products [data-pstock-card="عندنا — ملك ابتكر"]')).toContainText('2');
+  await expect(page.locator('#pg-products [data-pstock-card="عند المبتكر"]')).toContainText('1');
+  const rows = page.locator('#pg-products .pr-table tbody tr');
+  await page.locator('#pg-products [data-pstock-card="عند المبتكر"]').click(); // opens «سجل المنتجات» filtered
+  await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Macrame Feathers');
+  await page.locator('#pg-products').getByRole('button', { name: 'مسح الفلاتر' }).first().click();
+  await expect(rows.first()).not.toContainText('Macrame Feathers');
+  // the sort: the most ready pieces first (Feathers 5 · Cushion 4 · Curtain 3), the made-to-order after
+  await page.locator('#pg-products [data-sm-btn="products"]').click();
+  await page.locator('[role=menu], .dropdown, .menu').getByText('المخزون: الأكتر الأول', { exact: true }).first().click();
+  await expect(rows.nth(0)).toContainText('Macrame Feathers'); await expect(rows.nth(1)).toContainText('Cushion'); await expect(rows.nth(2)).toContainText('Macrame Curtain');
+});
+
+test('«تعديل المخزون»: «عندنا في المخزن» receives «متاح للبيع» pieces by owner; «عند المبتكر» writes the maker\'s ready pieces; «على الموقع بإيدك» is the old way', async ({ page }) => {
+  await openProducts(page);
+  await rowOf(page, 'Boho mirror').locator('[role=checkbox]').click();
+  await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
+  const m = page.locator('.modal');
+  await expect(m.getByRole('radio', { name: /عندنا في المخزن/ })).toHaveAttribute('aria-checked', 'true');
+  await m.getByRole('radio', { name: /ملك ابتكر/ }).click();
+  await m.locator('#bq0').fill('3');
+  const lots0 = mock.inv.inv_lots.length;
+  await m.getByRole('button', { name: 'سجّل في المخزن' }).click();
+  await expect(m).toHaveCount(0);
+  await expect.poll(() => mock.inv.inv_lots.length).toBe(lots0 + 1);
+  const lot = mock.inv.inv_lots.at(-1);
+  expect(lot).toMatchObject({ reason: 'متاح للبيع', status: 'متاح', sku: MIRROR, mode: 'ملك ابتكر' });
+  expect(mock.inv.inv_moves.filter((x) => x.lot_id === lot.id && x.type === 'in').map((x) => x.qty)).toEqual([3]);
+  await expect(rowOf(page, 'Boho mirror').locator('[data-pstock]')).toContainText('عندنا · 3');
+  // «عند المبتكر»
+  await rowOf(page, 'Boho mirror').locator('[role=checkbox]').click();
+  await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
+  await m.getByRole('radio', { name: /^عند المبتكر/ }).click();
+  await m.locator('#bq0').fill('7');
+  await m.getByRole('button', { name: 'احفظ', exact: true }).click();
+  await expect(m).toHaveCount(0);
+  await expect(rowOf(page, 'Boho mirror').locator('[data-pstock]')).toContainText('عند المبتكر · 7');
 });

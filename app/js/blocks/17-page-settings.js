@@ -1408,6 +1408,40 @@
       { th: false, sub: 'خاصية Style على الموقع — هي اللي بتظهر في الاستوديو، مرتّبة بعدد المنتجات · الستايل اللي يتضاف أو يتمسح من الموقع بيتحدّث هنا لوحده' });
   }
   let stylesAsked = false; let stylesRead = false;
+  // Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت» — plan 2026-12-21-maker-addresses.md decision 11): the site's
+  // WooCommerce Brands with how many products each carries, read every time the list opens (woo-sync site_brands); «حذف» deletes one from
+  // the site for good in both places (the brand and its «Product Brand» terms, English and Arabic — woo-sync brand_delete), only while no
+  // product carries it; a maker's brand here (brands) stays in his file, and «اعمل البراند على الموقع» there puts it back on the site
+  function brandsSec() {
+    const S1 = window.IBStudio; const admin = isAdminMe();
+    if (S1 && S1.loadBrands && !brandsAsked) { brandsAsked = true; S1.loadBrands(true).then(() => { brandsRead = true; R(); listsLanded(); }, () => { brandsRead = true; R(); listsLanded(); }); }
+    const got = S1 && S1.siteBrands ? S1.siteBrands() : null; const list = got || [];
+    const why = (r) => (r.reason === 'push_disabled' || r.result === 'skipped' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'missing' ? 'البراند ده مش موجود على الموقع'
+      : r.reason === 'conflict' && r.error === 'has_products' ? 'عليه ' + K.n0(r.count || 0) + ' منتج على الموقع — انقل منتجاته لبراند تاني الأول' : r.reason === 'conflict' && r.error === 'has_children' ? 'تحته براندات تانية — امسحها الأول' : 'في مشكلة في الاتصال — جرّب تاني');
+    // the maker whose brand it is here (by its name — the drawer's «اعمل البراند على الموقع» makes the site's brand by that name)
+    const makerOf = (b) => { try { const VS = window.IBVendors && window.IBVendors.store; const sb = VS && VS.brandByName ? VS.brandByName(b.name) : null; const v = sb && sb.owner && VS.get ? VS.get(sb.owner) : null; return v ? v.name : null; } catch (e) { return null; } };
+    const del = (b) => {
+      if (b.count > 0) { K.toast('«' + b.name + '» عليه ' + K.n0(b.count) + ' منتج على الموقع — انقل منتجاته لبراند تاني الأول', 'error'); return; }
+      const mk = makerOf(b);
+      K.confirm({ title: 'تمسح «' + b.name + '» من الموقع؟', okLabel: 'امسح من الموقع', okType: 'danger',
+        text: 'البراند بيتمسح من الموقع نهائي — من «البراندات» ومن خاصية «Brand» بالعربي والإنجليزي، ومفيش منتجات عليه.' + (mk ? ' وهو براند المبتكر «' + mk + '» هنا في السيستم: بيفضل في ملفه، وتقدر ترجّعه على الموقع من هناك.' : ''),
+        onOk: async () => {
+          if (!S1 || !S1.brandDelete) return K.toast('في مشكلة في الاتصال — جرّب تاني', 'error');
+          const r = await S1.brandDelete(b.id, b.name);
+          if (!r.ok) { K.toast('البراند ماتمسحش — ' + why(r), 'error'); if (r.reason === 'conflict' || r.reason === 'missing') S1.loadBrands(true).then(() => { R(); listsLanded(); }, () => {}); return; }
+          K.toast(r.attr === 'failed' || r.ar === 'failed' ? 'البراند اتمسح من الموقع — بس خاصية «Brand» ماتمسحتش كلها (تتمسح من الموقع نفسه)' : 'البراند اتمسح من الموقع', r.attr === 'failed' || r.ar === 'failed' ? 'warning' : 'success');
+          R(); listsLanded();
+        } });
+    };
+    LACT.brands = { ready: () => brandsRead, items: () => list.map((b) => ({ v: String(b.id), label: b.name, hint: K.n0(b.count) + ' منتج', acts: b.count ? [] : ['del'] })),
+      del: (v) => { const b = list.find((x) => String(x.id) === String(v)); if (!b) return 'البراند ده مش موجود على الموقع'; del(b); return ''; } };
+    const rows = list.map((b) => [h('span', { 'data-site-brand': String(b.id) }, b.name), K.Num(b.count),
+      admin ? K.RowMenu([b.count ? { label: 'حذف', icon: 'trash', locked: true, hint: 'عليه ' + K.n0(b.count) + ' منتج — انقل منتجاته لبراند تاني الأول' } : { label: 'حذف', icon: 'trash', danger: true, run: () => del(b) }], 'إجراءات ' + b.name) : null].filter((c) => c !== null));
+    const empty = !brandsRead ? 'بنجيب البراندات من الموقع…' : !got ? 'معرفناش نقرا البراندات من الموقع — جرّب تاني' : S1 && S1.brandsPlugin && !S1.brandsPlugin() ? 'الموقع مافيهوش «WooCommerce Brands»' : 'مفيش براندات على الموقع';
+    return K.Section('براندات الموقع', list.length ? U.Table({ headers: ['البراند', 'المنتجات'].concat(admin ? [''] : []), rows }) : K.Empty(empty, 'البراندات هي «WooCommerce Brands» على منتجات الموقع.'),
+      null, { th: false, sub: 'براندات الموقع بعدد منتجاتها — البراند اللي مالوش منتجات بيتمسح من الموقع من «⋮» (من البراندات ومن خاصية Brand)، والبراند الجديد بيتعمل من ملف المبتكر' });
+  }
+  let brandsAsked = false; let brandsRead = false;
   function lists() {
     const L = C.otherLists; const tabs = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'categories', label: 'فئات المبتكرين' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }];
     const out = [K.SubTabs({ items: tabs, active: st.list, onChange: (id) => { st.list = id; R(); }, label: 'القوائم' })];
@@ -2615,7 +2649,7 @@
   const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
   // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
   const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds']; // 0178: maker = a follow-up label
-  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds'];
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'brands', 'invRemove', 'csTags', 'expenses', 'subKinds'];
   const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
   function chatLists() {
     if (!isAdminMe()) return []; if (!setReady()) return null;
@@ -3532,22 +3566,23 @@
     if (id === 'priorities') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.priority) || ['urgent', 'high', 'normal', 'low']).length;
     if (id === 'categories') return mainCatNames().length;
     if (id === 'styles') return window.IBStudio && window.IBStudio.siteStyles ? (window.IBStudio.siteStyles().length || null) : null;
+    if (id === 'brands') { const b = window.IBStudio && window.IBStudio.siteBrands ? window.IBStudio.siteBrands() : null; return b ? b.length : null; }
     if (id === 'menu') return window.IBNav ? window.IBNav.base().length : null;
   } catch (e) { /* not loaded yet */ } return null; }
   // one list's section (its table and its popups — LACT below) by its id
   const listSec = (id) => (STATUS_LISTS[id] ? statusSec(id) : SAVED_LISTS[id] ? reasonsSec(id) : FIXED_LISTS[id] ? labelSec(id) : id === 'materials' ? materialsSec() : id === 'expenses' ? expensesSec()
-    : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'menu' ? menuSec() : null);
+    : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'brands' ? brandsSec() : id === 'menu' ? menuSec() : null);
   // the lists of «القوائم والحالات» by department (settings-lists-2 decisions 1–3) — read by the lists page and by the developer's chat
   // (2026-11-29-settings-chat.md decision 8: its steps are the same groups and lists, a test compares them)
   const LIST_TABS = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' }, { id: 'ship', label: 'مراحل الشحن' },
       { id: 'maker', label: 'حالات المبتكر' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }, { id: 'categories', label: 'فئات المبتكرين' },
-      { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' },
+      { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' }, { id: 'brands', label: 'براندات الموقع' },
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
       { id: 'mood', label: 'تقييم العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
       { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'subKinds', label: 'أنواع الاشتراكات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
   const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
-      ['products', 'المنتجات', 'package', ['styles', 'materials']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
+      ['products', 'المنتجات', 'package', ['styles', 'materials', 'brands']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
       ['cs', 'خدمة العملاء', 'headset', ['mood', 'conv', 'csTags']], ['tickets', 'طلبات الفريق', 'ticket', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
       ['accounts', 'الحسابات', 'wallet', ['expenses', 'subKinds']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];
   const gName = (g) => { const S0 = SETT(); return S0 && S0.groupName ? S0.groupName(g[0], g[1]) : g[1]; };
@@ -3579,6 +3614,7 @@
     const gp = groupOf(cur); const free = FREE_L.includes(cur);
     const crumb = h('div', { class: 'lst-crumb', 'data-list-crumb': cur }, h('span', { class: 'lst-gi' }, Icon(gp[2], 'sm')), h('span', null, gName(gp)), h('span', { class: 'lst-sep', 'aria-hidden': 'true' }, '›'), h('b', null, label(cur)),
       cur === 'maker' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'mixed' }, 'حالة الحساب ثابتة — وحالات المتابعة بتتعدّل') // 0178
+        : cur === 'brands' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'site' }, 'براندات الموقع — بتتمسح من هنا، والجديد بيتعمل من ملف المبتكر') // Safwat 21 Dec
         : h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
     // the open list in view inside the side menu (it scrolls on its own — the departments are long)
     setTimeout(() => { const on = nav.querySelector('.lst-item.on'); if (on && nav.scrollHeight > nav.clientHeight) { const t = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, t); } }, 0);

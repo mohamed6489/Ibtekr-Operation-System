@@ -153,7 +153,7 @@
 
   // ---- phase 2 (2026-11-29-settings-chat.md decisions 8–10): «القوائم والحالات», «الذكاء الاصطناعي», «الإجراءات السريعة»
   // the groups and their lists = the settings page's GROUPS_L (block 17 — a test compares them): a list said → its group
-  const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials']],
+  const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials', 'brands']],
     ['inventory', ['lot', 'lotReason', 'retCond', 'invRemove']], ['cs', ['mood', 'conv', 'csTags']], ['tickets', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
     ['accounts', ['expenses', 'subKinds']], ['marketing', ['post']], ['system', ['menu']]];
   const groupOfList = (id) => (LIST_GROUPS.find(([, ls]) => ls.includes(id)) || [''])[0];
@@ -642,7 +642,7 @@
   const unL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال'); // «للعملاء» = «العملاء» (a single «ل» may be the name's own letter: «لينين»)
   // the lists that take «+ إضافة» / a removal = block 17's LIST_ADD / LIST_DEL (a test compares them): «ضيف» on any other list is not this
   const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds']; // 0178: maker = a follow-up label
-  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds'];
+  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'brands', 'invRemove', 'csTags', 'expenses', 'subKinds'];
   function listAsk(raw, t, p) {
     if (/(تريند|اعلان|منافس)/.test(t)) return null; // the trends' and the ads' tags: the AI's own settings, not a list
     const hit = LIST_SAID.find(([, re]) => re.test(t)) || null;

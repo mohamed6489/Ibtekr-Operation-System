@@ -3693,6 +3693,75 @@ Deno.test('brand_site: the brand made on WooCommerce Brands with its picture, th
   assertEquals(off.woo.calls.length, 0);
 });
 
+// Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت»): the site's brands with their counts (a read — products.view),
+// and a brand deleted for good in both places brand_site makes it — refused first while anything carries it, every read before the
+// first delete, the admin or products.add = F, never the secret, WOO_PUSH_ENABLED
+Deno.test('site_brands / brand_delete: the brands read with their counts; a brand in use refused before any delete; the brand and its pa_brand terms (English, Arabic) deleted with force=true; the mirror follows', async () => {
+  const terms: any[] = [{ id: 6001, name: 'Karam &amp; Co', count: 0 }, { id: 6002, name: 'Karam &amp; Co', count: 0, lang: 'ar' }, { id: 6003, name: 'Other', count: 3 }];
+  const termsRoute = (c: any) => ({ body: terms.filter((t) => (c.query.lang === 'ar' ? t.lang === 'ar' : !t.lang)).filter((t) => !c.query.search || t.name.replace('&amp;', '&').includes(c.query.search)) });
+  const BRANDS = 'GET wc/v3/products/brands';
+  const routes: any = { ...ATTRS,
+    [BRANDS]: (c: any) => (c.query.parent ? page([]) : page([{ id: 77, name: 'Karam &amp; Co', slug: 'karam', count: 0, parent: 0 }, { id: 78, name: 'Big', slug: 'big', count: 12, parent: 0 }])),
+    'GET wc/v3/products/brands/77': { body: { id: 77, name: 'Karam &amp; Co', count: 0, parent: 0 } },
+    'GET wc/v3/products/attributes/13/terms': termsRoute,
+    'DELETE wc/v3/products/brands/77': { body: { deleted: true } },
+    'DELETE wc/v3/products/attributes/13/terms/6001': { body: { deleted: true } }, 'DELETE wc/v3/products/attributes/13/terms/6002': { body: { deleted: true } } };
+  const mirror = [{ id: 77, name: 'Karam &amp; Co', slug: 'karam', parent_id: null }, { id: 78, name: 'Big', slug: 'big', parent_id: null }];
+  // the read: whoever sees the products; the names as the site shows them, the counts, the mirror takes the names
+  const rd = setup({ seed: { woo_brands: [] }, routes });
+  assertEquals((await call(rd.deps, { action: 'site_brands' })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(rd.deps, { action: 'site_brands' }, { jwt: 'jwt-bank' })).res.status, 401, 'products.view N');
+  const list = await call(rd.deps, { action: 'site_brands' }, { jwt: 'jwt-pview' });
+  assertEquals([list.body.result, list.body.plugin, list.body.brands], ['ok', true, [{ id: 77, name: 'Karam & Co', count: 0, parent: 0 }, { id: 78, name: 'Big', count: 12, parent: 0 }]]);
+  assertEquals(rd.db.rows('woo_brands').map((b: any) => b.id), [77, 78]);
+  assertEquals(wooWrites(rd.woo), [], 'a read writes nothing on the site');
+  // a site without WooCommerce Brands: none, not an error
+  assertEquals((await call(setup({ routes: {} }).deps, { action: 'site_brands' }, { jwt: 'jwt-pview' })).body, { action: 'site_brands', result: 'ok', plugin: false, brands: [] });
+  // the delete: refused first while anything carries the brand — nothing deleted on the site, the mirror kept
+  const used = async (seed: any, over: any = {}) => { const s = setup({ seed: { woo_brands: mirror, ...seed }, routes: { ...routes, ...over }, env: PUSH_ON }); const r = await call(s.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' }); return [r.res.status, r.body.error, r.body.count, wooWrites(s.woo).length, s.db.rows('woo_brands').length]; };
+  assertEquals(await used({ products: [{ id: 9, name: 'Cup', status: 'trash', brand_ids: [77], trashed_at: NOW }] }), [409, 'has_products', 1, 0, 2], 'a product in the mirror — the trash too');
+  assertEquals(await used({ woo_brands: [...mirror, { id: 79, name: 'Karam Kids', slug: 'kk', parent_id: 77 }] }), [409, 'has_children', 1, 0, 3]);
+  assertEquals(await used({}, { 'GET wc/v3/products/brands/77': { body: { id: 77, name: 'Karam &amp; Co', count: 2 } } }), [409, 'has_products', 2, 0, 2], 'the site counts products we do not mirror');
+  assertEquals(await used({}, { [BRANDS]: (c: any) => (c.query.parent === '77' ? page([{ id: 80, name: 'Sub', parent: 77 }]) : page([])) }), [409, 'has_children', 1, 0, 2]);
+  terms[1].count = 4; assertEquals(await used({}), [409, 'has_products', 4, 0, 2], 'the Arabic attribute term carries products'); terms[1].count = 0;
+  // who: the admin or products.add = F; never the secret; the switch off = nothing asked of the site
+  assertEquals((await call(setup({ seed: { woo_brands: mirror }, routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-pedit' })).res.status, 401, 'products.edit is not enough');
+  assertEquals((await call(setup({ seed: { woo_brands: mirror }, routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 77 })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(setup({ routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 'x' }, { jwt: 'jwt-padd' })).res.status, 400);
+  const off = setup({ seed: { woo_brands: mirror }, routes });
+  assertEquals([(await call(off.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' })).body.reason, off.woo.calls.length], ['push_disabled', 0]);
+  // done: the brand, then its terms — the Arabic one with lang=ar —, all force=true; the mirror loses the brand; the log holds no name
+  const { woo, db, deps } = setup({ seed: { woo_brands: mirror, products: [{ id: 9, name: 'Mug', status: 'publish', brand_ids: [78] }] }, routes, env: PUSH_ON });
+  const done = await call(deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([done.body.result, done.body.gone, done.body.attr, done.body.ar], ['ok', false, 'ok', 'none']);
+  assertEquals(wooWrites(woo), ['DELETE wc/v3/products/brands/77?force=true', 'DELETE wc/v3/products/attributes/13/terms/6002?force=true&lang=ar', 'DELETE wc/v3/products/attributes/13/terms/6001?force=true']);
+  assertEquals(woo.calls.filter((c: any) => c.path === 'wc/v3/products/attributes/13/terms').map((c: any) => c.query.search), ['Karam & Co', 'Karam & Co'], 'searched by its letters, not its HTML');
+  assertEquals(db.rows('woo_brands').map((b: any) => b.id), [78]);
+  assert(!JSON.stringify(db.rows('woo_sync_log')).includes('Karam'), 'no name in the log');
+  // a brand already gone from the site: its terms still go by the mirror's name, the mirror row too
+  const gone = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'GET wc/v3/products/brands/77': { status: 404, body: { code: 'woocommerce_rest_term_invalid' } } }, env: PUSH_ON });
+  const g = await call(gone.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([g.body.result, g.body.gone, wooWrites(gone.woo).length, gone.db.rows('woo_brands').map((b: any) => b.id)], ['ok', true, 2, [78]]);
+  // the attribute could not be read: nothing deleted anywhere
+  const down = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'GET wc/v3/products/attributes/13/terms': { status: 500, body: { code: 'internal_server_error' } } }, env: PUSH_ON });
+  const d = await call(down.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([d.body.result, wooWrites(down.woo), down.db.rows('woo_brands').length], ['error', [], 2]);
+  // the site refuses the brand's delete: the terms stay, the mirror keeps it
+  const refused = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'DELETE wc/v3/products/brands/77': { status: 500, body: { code: 'term_delete_failed' } } }, env: PUSH_ON });
+  const rf = await call(refused.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([rf.body.result, rf.body.reason, wooWrites(refused.woo), refused.db.rows('woo_brands').length], ['error', 'term_delete_failed', ['DELETE wc/v3/products/brands/77?force=true'], 2]);
+});
+
+Deno.test('woo-api: delBrand / delTerm send force=true on a brand\'s / an attribute term\'s own route only (lang=ar for a translation); bad ids refused before any call', async () => {
+  const woo = fakeWoo({ 'DELETE wc/v3/products/brands/5': { body: {} }, 'DELETE wc/v3/products/attributes/13/terms/6': { body: {} } });
+  const api = wooApi(ENV, woo.fetch);
+  await api.delBrand(5); await api.delBrand('5', 'ar'); await api.delTerm(13, 6); await api.delTerm('13', '6', 'ar');
+  assertEquals(woo.calls.map((c) => [c.method, c.path, c.query]), [['DELETE', 'wc/v3/products/brands/5', { force: 'true' }], ['DELETE', 'wc/v3/products/brands/5', { force: 'true', lang: 'ar' }], ['DELETE', 'wc/v3/products/attributes/13/terms/6', { force: 'true' }], ['DELETE', 'wc/v3/products/attributes/13/terms/6', { force: 'true', lang: 'ar' }]]);
+  for (const bad of ['x', 0, -1, 1.5, '5/../products/9']) { let err: unknown = null; try { await api.delBrand(bad); } catch (e) { err = e; } assert(err instanceof ConfigError, String(bad)); }
+  for (const [a, t] of [[0, 6], [13, 'x'], ['13/../9', 6]]) { let err: unknown = null; try { await api.delTerm(a, t); } catch (e) { err = e; } assert(err instanceof ConfigError, String([a, t])); }
+  assertEquals(woo.calls.length, 4);
+});
+
 // the owner 16 Nov (plan 2026-11-16 decision 7): «حذف المبتكر» — the admin only, a reason; the store deleted on the site with its
 // products reassigned to the site's admin (never without reassign); here deleted, or archived when something points at him; the
 // site refusing = nothing changed here; a store already gone counts as deleted

@@ -193,11 +193,11 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'site_brands', 'brand_delete'];
 const PRODUCT_BATCH_MAX = 100;
 const ACCOUNTS_BATCH = 50; // stats requests per run (one per maker; the hourly cron goes round the list)
 const STATEMENT_MAX_DAYS = 400;
@@ -270,7 +270,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   // 0275: the collections of completed orders now (what the cron does every 5 minutes) — the same people; the server takes only what is due
   if (action === 'collect') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // phase 5 (decision 5): reading a product live needs products.view <> N; editing products.edit = F; the trash products.trash = F
-  if (action === 'product_get' || action === 'styles') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'product_get' || action === 'styles' || action === 'site_brands') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'product_save' || action === 'product_images_add') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   if (action === 'products_batch' || action === 'products_vendor') return (await admin()) || (await perm('products.bulk')) ? 'member' : null; // the owner, 28 Oct: bulk edit is its own permission
   if (action === 'products_trash' || action === 'products_restore') return (await admin()) || (await perm('products.trash')) ? 'member' : null;
@@ -280,6 +280,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'style_create' || action === 'style_update') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // B4 (the owner, 11 Nov): the categories tab — reading one for «تعديل», editing and deleting it — the same people who add one
   if (action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order') return (await admin()) || (await perm('products.add')) ? 'member' : null;
+  // Safwat 21 Dec: a site brand deleted from «القوائم والحالات › براندات الموقع» — the same people as the categories (it goes for good)
+  if (action === 'brand_delete') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // phase 12 T2 (decision 9): a copy of a product is a new product — products.add = F, like the studio
   if (action === 'product_duplicate') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // phase 7 (decision 1 c): the site quantity from the hub — the admin, or inventory.edit = F AND products.edit = F (a person, never the
@@ -3824,6 +3826,108 @@ async function brandSite(run: Run, args: Json) {
   await logActivity(ctx, 'vendor.brand.site', typeof brand.origin_vendor_id === 'string' ? brand.origin_vendor_id : null, ['#' + siteId]);
   return json(200, { action: 'brand_site', result: 'ok', brand: siteId, made, image, attr });
 }
+// ---------------------------------------------------------------- site_brands / brand_delete (Safwat 21 Dec — «اعمل مكان في السيستم
+// امسحه منه و يسمع في الويبسايت»: the test maker's brand stayed on the site after the maker was deleted; plan 2026-12-21-maker-addresses.md
+// decision 11)
+// A term's name as WooCommerce answers it is HTML-escaped («WOOD &amp; ROPE»): shown and searched by its letters
+const termText = (s: unknown) => String(s ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&#8211;|&ndash;/g, '–').replace(/&#215;|&times;/g, '×').trim();
+// site_brands: the site's WooCommerce Brands with how many products each carries (the site's own count) — GET only, page by page; the
+// mirror woo_brands takes the names on the way (nothing is deleted from it here). Whoever sees the products (the settings list
+// «براندات الموقع» reads it). → { result: ok, plugin, brands: [{ id, name, count, parent }] } (a site without WooCommerce Brands: plugin false).
+async function siteBrands(run: Run) {
+  const ctx = await run.ctx();
+  const out: Json[] = [];
+  try {
+    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => {
+      await writeBrands(ctx, page);
+      for (const b of page) {
+        const id = wooId(isObj(b) ? b.id : null); const name = isObj(b) ? termText(b.name) : '';
+        if (id !== null && name) out.push({ id, name: name.slice(0, 120), count: Math.max(0, Math.floor(Number(b.count) || 0)), parent: wooId(b.parent) ?? 0 });
+      }
+    });
+  } catch (e) {
+    if (!(e instanceof WooError)) throw e;
+    if (e.status === 404) return json(200, { action: 'site_brands', result: 'ok', plugin: false, brands: [] });
+    return json(200, { action: 'site_brands', result: 'error', reason: wooCode(e) });
+  }
+  return json(200, { action: 'site_brands', result: 'ok', plugin: true, brands: out });
+}
+// brand_delete { id }: a site brand deleted for good (a term has no trash — force=true, as category_delete) in both places brand_site makes
+// it: the WooCommerce Brands term (and its Arabic translation, when WPML links one), and the «Product Brand» attribute's term (pa_brand) of
+// the same name with its Arabic translation; then the mirror's row. Refused first (409, nothing on the site) while anything still carries
+// it: a product in the mirror (any status, the trash too — brand_ids), a brand under it, the site's own count on the brand, or on any of
+// the attribute's terms. Every read comes before the first delete (a failed read = nothing deleted). The admin or products.add = F (the
+// categories' people); a person only; WOO_PUSH_ENABLED. The system's own brands (a maker's — brands) stay: brand_site puts one back on the
+// site. → { result: ok, id, gone, attr: ok | none | no_attribute | failed, ar: ok | none | failed }; the log holds the id and outcomes only.
+async function brandDelete(run: Run, args: Json) {
+  const id = wooId(args.id);
+  if (id === null) return json(400, { error: 'bad_request', field: 'id' });
+  const entry = { kind: 'push', direction: 'out', entity: 'woo_brands', entity_id: String(id), action: 'brand_delete' };
+  const refuse = async (reason: string, count: number) => { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count } }); return json(409, { error: reason, count }); };
+  const failed = async (e: unknown, step: string) => { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), step } }); return json(200, { action: 'brand_delete', result: 'error', reason: wooCode(e) }); };
+  const q = async (p: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) => { const { data, error } = await p; if (error) throw new Error(`${what}: ${error.message}`); return Array.isArray(data) ? data.length : 0; };
+  const prods = await q(run.db.from('products').select('id').contains('brand_ids', [id]).limit(1000), 'products');
+  if (prods) return await refuse('has_products', prods);
+  const kids = await q(run.db.from('woo_brands').select('id').eq('parent_id', id).limit(1000), 'woo_brands');
+  if (kids) return await refuse('has_children', kids);
+  const { data: mine, error: mErr } = await run.db.from('woo_brands').select('id, name').eq('id', id).maybeSingle();
+  if (mErr) throw new Error(`woo_brands: ${mErr.message}`);
+  if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'brand_delete', result: 'skipped', reason: 'push_disabled' }); }
+  const ctx = await run.ctx();
+  let cur: Json | null = null; let gone = false;
+  try { cur = (await ctx.woo.get(`wc/v3/products/brands/${id}`)).data; }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status === 404 || e.status === 410) gone = true; else return await failed(e, 'read'); }
+  if (!gone && (!isObj(cur) || wooId(cur.id) !== id)) return json(502, { error: 'woo_error' });
+  if (gone && !isObj(mine)) return json(404, { error: 'missing' });
+  const name = termText(gone ? (mine as Json).name : (cur as Json).name);
+  let arBrand: number | null = null;
+  if (!gone) {
+    const c = cur as Json;
+    if ((Number(c.count) || 0) > 0) return await refuse('has_products', Number(c.count));
+    try {
+      const under = (await ctx.woo.get('wc/v3/products/brands', { parent: id, per_page: 1 })).data;
+      if (Array.isArray(under) && under.length) return await refuse('has_children', under.length);
+      const a = wooId(isObj(c.translations) ? c.translations.ar : null);
+      if (a !== null && a !== id) {
+        const t = (await ctx.woo.get(`wc/v3/products/brands/${a}`, { lang: 'ar' })).data;
+        if (isObj(t) && wooId(t.id) === a && (!isObj(t.translations) || wooId(t.translations.en) === id)) {
+          if ((Number(t.count) || 0) > 0) return await refuse('has_products', Number(t.count));
+          arBrand = a;
+        }
+      }
+    } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'read'); }
+  }
+  // the «Product Brand» attribute's terms of the same name — the Arabic list first, so a term both answers name is deleted with lang=ar
+  let attrId: number | null = null; const terms: { id: number; lang: string | null }[] = []; let attr = 'none';
+  if (name) {
+    try {
+      attrId = wooId((await attributeIds(run, ctx)).brand);
+      if (attrId === null) attr = 'no_attribute';
+      else for (const lang of ['ar', null]) {
+        const qq: Record<string, string> = { search: name, per_page: '100' }; if (lang) qq.lang = lang;
+        const list = (await ctx.woo.get(`wc/v3/products/attributes/${attrId}/terms`, qq)).data;
+        for (const t of Array.isArray(list) ? list : []) {
+          if (!isObj(t) || termKey(termText(t.name)) !== termKey(name)) continue;
+          const tid = wooId(t.id); if (tid === null || terms.some((x) => x.id === tid)) continue;
+          if ((Number(t.count) || 0) > 0) return await refuse('has_products', Number(t.count));
+          terms.push({ id: tid, lang });
+        }
+      }
+    } catch (e) { if (!(e instanceof WooError)) throw e; return await failed(e, 'attribute'); }
+  }
+  // the deletes: the brand first (its failure stops here — nothing else goes), then its translation and the attribute's terms (soft)
+  if (!gone) { try { await ctx.woo.delBrand(id); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'delete'); } }
+  let ar = arBrand === null ? 'none' : 'ok';
+  if (arBrand !== null) { try { await ctx.woo.delBrand(arBrand, 'ar'); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) ar = 'failed'; } }
+  if (attrId !== null && terms.length) {
+    attr = 'ok';
+    for (const t of terms) { try { await ctx.woo.delTerm(attrId, t.id, t.lang ?? undefined); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) attr = 'failed'; } }
+  }
+  const { error: delErr } = await run.db.from('woo_brands').delete().in('id', arBrand === null ? [id] : [id, arBrand]);
+  if (delErr) throw new Error(`woo_brands: ${delErr.message}`);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { gone, attr, ar, terms: terms.length } });
+  return json(200, { action: 'brand_delete', result: 'ok', id, gone, attr, ar });
+}
 async function categoryCreate(run: Run, args: Json) {
   const name = plainName(args.name_en); const nameAr = args.name_ar == null || args.name_ar === '' ? null : plainName(args.name_ar);
   const parent = args.parent == null || args.parent === 0 ? 0 : wooId(args.parent);
@@ -4394,6 +4498,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'push_vendor') return await pushVendor(run, args);
     if (action === 'vendor_photo') return await vendorPhoto(run, args);
     if (action === 'brand_site') return await brandSite(run, args);
+    if (action === 'site_brands') return await siteBrands(run);
+    if (action === 'brand_delete') return await brandDelete(run, args);
     if (action === 'vendor_delete') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await vendorDelete(run, args, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'vendor_store') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await vendorStore(run, args, deps.userDb && jwt ? deps.userDb(jwt) : null); }
     if (action === 'register_webhooks') return await registerWebhooks(run, args);

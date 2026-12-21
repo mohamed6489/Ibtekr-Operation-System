@@ -77,7 +77,7 @@ function baseUrl(raw) {
 }
 
 /**
- * { get(path, query), put(path, body, query), post(path, body), del(path), delStore(id, reassign), delCategory(id, lang), orderCategories(items, lang), upload(path, bytes, filename, mime), eachPage(path, query, onPage, { maxPages, startPage }), scrub }.
+ * { get(path, query), put(path, body, query), post(path, body), del(path), delStore(id, reassign), delCategory(id, lang), delBrand(id, lang), delTerm(attr, id, lang), orderCategories(items, lang), upload(path, bytes, filename, mime), eachPage(path, query, onPage, { maxPages, startPage }), scrub }.
  * get/put/post → { data, total, pages } (X-WP-Total / X-WP-TotalPages as numbers or null).
  */
 export function wooApi(env, fetchFn) {
@@ -150,6 +150,18 @@ export function wooApi(env, fetchFn) {
       const n = Number(id);
       if (!Number.isInteger(n) || n <= 0) throw new ConfigError('a category id is required');
       return request('DELETE', `wc/v3/products/categories/${n}`, { query: { force: true, ...(lang === 'ar' ? { lang: 'ar' } : {}) } });
+    },
+    // Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت»): a site brand has no trash either — a WooCommerce Brands term
+    // and a «Product Brand» attribute term (pa_brand) go with force=true on their own routes only; `lang` reaches an Arabic term (WPML)
+    delBrand: (id, lang) => {
+      const n = Number(id);
+      if (!Number.isInteger(n) || n <= 0) throw new ConfigError('a brand id is required');
+      return request('DELETE', `wc/v3/products/brands/${n}`, { query: { force: true, ...(lang === 'ar' ? { lang: 'ar' } : {}) } });
+    },
+    delTerm: (attr, id, lang) => {
+      const a = Number(attr); const n = Number(id);
+      if (!Number.isInteger(a) || a <= 0 || !Number.isInteger(n) || n <= 0) throw new ConfigError('an attribute id and a term id are required');
+      return request('DELETE', `wc/v3/products/attributes/${a}/terms/${n}`, { query: { force: true, ...(lang === 'ar' ? { lang: 'ar' } : {}) } });
     },
     // comments decision 56 (the owner 15 Nov — the categories' order written to the site): sibling categories' order in one request —
     // the categories' batch route with `update` alone (nothing is ever created or deleted through it), each item an id and its

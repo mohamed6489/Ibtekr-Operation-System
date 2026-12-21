@@ -503,6 +503,7 @@
     // B4 (11 Nov): the categories tab — a new name and a deleted category show at once (the mirror follows on the server)
     renameCategory: (id, name) => { const x = cats.get(Number(id)); if (x) { cats.set(Number(id), Object.assign({}, x, { name })); emit({ categories: true }); } },
     removeCategory: (id) => { if (cats.delete(Number(id))) emit({ categories: true }); },
+    removeBrand: (id) => { if (brands.delete(Number(id))) emit({ brands: true }); }, // a site brand deleted from the settings (Safwat 21 Dec)
     fetchLive, save, batch, duplicate, leadDays, setLeadDays, // phase 13 decision 52
     loadLog, log: () => prodLog, LOG_ACTIONS, // phase 13 decision 62
     trashIds: (ids, onProgress) => moveTrash(ids, false, onProgress), restore: (ids, onProgress) => moveTrash(ids, true, onProgress),

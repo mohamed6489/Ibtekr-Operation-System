@@ -46,6 +46,9 @@
     const who = String((vendor && vendor.contactName) || (vendor && vendor.name) || '').trim().split(/\s+/);
     const base = row ? { name: row.name, first: row.first, last: row.last, phone: row.phone, address: row.address, landmark: row.landmark, state: row.state, district: row.district, building: row.building, floor: row.floor, apartment: row.apartment, store: row.store, bosta: !!row.bostaId }
       : Object.assign({ name: '', first: who[0] || '', last: who.slice(1).join(' ') || '', phone: String((vendor && vendor.phone) || ''), address: '', landmark: '', state: '', district: '', building: '', floor: '', apartment: '', store: false, bosta: true }, pre || {});
+    // the Dokan address's governorate (the site's code = Bosta's city code) and its area typed by name (decision 10): kept when Bosta knows them
+    if (!row && base.state) { const c0 = Z.find((z) => z.code === base.state); if (!c0) base.state = ''; else if (base.area && !base.district) { const t = fold(base.area); const a0 = t ? (c0.areas || []).find((a) => fold(a.name) === t || fold(String(a.name).split(' - ').pop()) === t) : null; if (a0) base.district = a0.id; } }
+    delete base.area;
     if (live) { // Bosta's own values over ours (the governorate by its name)
       const c = Z.find((z) => z.en === live.cityEn || z.name === live.city);
       const nm = String(live.contact || '').trim().split(/\s+/).filter(Boolean);
@@ -131,7 +134,9 @@
     if (M.state() === 'idle') M.load();
     const list = M.of(v.id); const can = M.canEdit();
     const VD = window.IbtekrVendors || null;
-    const dokanText = (VD && VD.addressText ? VD.addressText(v.addressParts) : '') || v.address || '';
+    // decision 10 (Safwat 21 Dec «خلي المحافظة تبان بالاسم»): the governorate by its name, not the site's code («EG-25»)
+    const ap = v.addressParts && typeof v.addressParts === 'object' ? v.addressParts : null;
+    const dokanText = (VD && VD.addressText && ap ? VD.addressText(Object.assign({}, ap, { state: M.stateName ? M.stateName(ap.state) : ap.state })) : '') || v.address || '';
     const chip = (r) => r.bostaId ? h('span', { class: 'tg tg-success', 'data-ma-on': '' }, 'على بوسطة') : h('span', { class: 'tg tg-neutral', 'data-ma-off': '' }, 'مش على بوسطة');
     const card = (r) => h('div', { class: 'ma-card', 'data-ma-row': r.id, style: 'border:1px solid var(--color-border-subtle);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px' },
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, h('b', null, r.name), r.store ? h('span', { class: 'tg tg-gold', 'data-ma-store-tag': '' }, 'عنوان المتجر (Dokan)') : null, chip(r),
@@ -144,7 +149,7 @@
     const hasStore = list.some((r) => r.store);
     const dokanCard = !hasStore && dokanText ? h('div', { class: 'ma-card', 'data-ma-dokan': '', style: 'border:1px dashed var(--color-border-subtle);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px' },
       h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('b', null, 'عنوان المتجر على الموقع'), h('span', { class: 'tg tg-gold' }, 'Dokan')), h('div', { class: 't-small' }, dokanText),
-      can ? h('div', null, U.Button({ size: 'sm', label: 'كمّله واحفظه كعنوان', attrs: { 'data-ma-from-dokan': '' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' 1', address: [v.addressParts && v.addressParts.street_1, v.addressParts && v.addressParts.street_2].filter(Boolean).join(' — '), store: true }, onSave: () => redraw && redraw() }) })) : null) : null;
+      can ? h('div', null, U.Button({ size: 'sm', label: 'كمّله واحفظه كعنوان', attrs: { 'data-ma-from-dokan': '' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' 1', address: [ap && ap.street_1, ap && ap.street_2].filter(Boolean).join(' — '), store: true, state: String((ap && ap.state) || ''), area: String((ap && ap.city) || '') }, onSave: () => redraw && redraw() }) })) : null) : null;
     const head = can ? h('span', { style: 'display:inline-flex;gap:6px' },
       U.Button({ type: 'text', size: 'sm', label: 'اربط من بوسطة', attrs: { 'data-ma-link': '' }, onClick: () => linkPopup(v, redraw) }),
       U.Button({ type: 'text', size: 'sm', label: '+ عنوان', attrs: { 'data-ma-add': '', 'aria-label': 'إضافة عنوان للمبتكر' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' ' + (list.length + 1), store: false } /* the live test 21 Dec: a new address never takes over the Dokan address unless ticked */, onSave: () => redraw && redraw() }) })) : null;

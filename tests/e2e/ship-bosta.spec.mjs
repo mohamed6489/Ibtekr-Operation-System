@@ -100,7 +100,7 @@ test('a maker with no location on Bosta: add it from the pickup popup and it bec
   await expect(page.locator('.modal[role=dialog]')).toHaveCount(1);
   expect(mock.locationCalls[0]).toMatchObject({ name: 'مبتكر جديد خالص', phone: '01012345678', state: 'EG-01', district: 'dNasr' });
   await expect(dlg(page).locator('#location')).toContainText('مبتكر جديد خالص');
-  await expect(dlg(page).locator('[data-bp-addloc]')).toHaveCount(0);
+  await expect(dlg(page).locator('[data-bp-addloc]')).toHaveText('+ عنوان تاني للمبتكر'); // maker-addresses decision 8: another address any time
 });
 
 // phase د (decisions 24–26) + Safwat 21 Dec: «من المخزن» — the picked orders written in, no suggestions; the waybills to the

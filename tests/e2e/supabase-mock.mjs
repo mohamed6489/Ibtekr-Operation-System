@@ -2180,6 +2180,22 @@ export async function installSupabaseMock(page, opts = {}) {
           const ex = mock.productLeads.find((x) => String(x.product_id) === String(row.product_id)); if (ex) ex.days = d; else mock.productLeads.push({ product_id: Number(row.product_id), days: d }); mock.leadWrites.push({ op: 'upsert', product_id: String(row.product_id), days: d, by: u.email }); return empty(201); }
         if (method === 'DELETE') { mock.productLeads = mock.productLeads.filter((x) => !pick(x)); mock.leadWrites.push({ op: 'delete', product_id: ids && ids[0], by: u.email }); return empty(204); }
       }
+      if (path === '/rest/v1/vendor_addresses') { // 0280 «عناوين المبتكر»: vendors.view reads; vendors.edit F / P writes a row not on Bosta
+        mock.vendorAddresses = mock.vendorAddresses || [];
+        const single = /vnd\.pgrst\.object\+json/.test(hd.accept || ''); const idf = (url.searchParams.get('id') || '').replace(/^eq\./, '');
+        const may = isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'));
+        if (method === 'GET') return json(200, hasPerm(u, 'vendors.view') === 'N' ? [] : mock.vendorAddresses.slice());
+        if (!may) return json(403, { code: '42501', details: null, hint: null, message: 'mock: vendor_addresses' });
+        if (method === 'POST') {
+          const b = body(); const row = Object.assign({ id: 'va-' + (mock.vendorAddresses.length + 1) + '-' + Math.random().toString(36).slice(2, 8), bosta_id: null, bosta_at: null, is_store: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, b);
+          if (row.is_store && mock.vendorAddresses.some((r) => r.vendor_id === row.vendor_id && r.is_store)) return json(409, { code: '23505', details: null, hint: null, message: 'vendor_addresses_one_store' });
+          mock.vendorAddresses.push(row); (mock.addrWrites = mock.addrWrites || []).push({ op: 'insert', id: row.id, by: u.email });
+          return json(201, single ? row : [row]);
+        }
+        const row = mock.vendorAddresses.find((r) => r.id === idf);
+        if (method === 'PATCH') { if (!row) return json(200, single ? null : []); if (row.bosta_id) return json(403, { code: '42501', details: null, hint: null, message: 'invalid: on_bosta' }); Object.assign(row, body(), { updated_at: new Date().toISOString() }); (mock.addrWrites = mock.addrWrites || []).push({ op: 'update', id: row.id, by: u.email }); return json(200, single ? row : [row]); }
+        if (method === 'DELETE') { if (!row || row.bosta_id) return json(200, []); mock.vendorAddresses = mock.vendorAddresses.filter((r) => r !== row); (mock.addrWrites = mock.addrWrites || []).push({ op: 'delete', id: row.id, by: u.email }); return json(200, [{ id: row.id }]); }
+      }
       if (path === '/rest/v1/bosta_pickups' && method === 'GET') { // 0144: the maker pickups (orders.view)
         const vid = (url.searchParams.get('vendor_id') || '').replace(/^eq\./, '');
         const rows = hasPerm(u, 'orders.view') === 'N' ? [] : (mock.bostaPickups || []).filter((r) => !vid || r.vendor_id === vid).slice().reverse();
@@ -3082,7 +3098,7 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, { action, result: 'ok', counts: { pushed, restored: 0, waiting: 0, failed: 0 }, failed: [] });
       }
-      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? hasPerm(u, 'orders.view') !== 'N' : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
+      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_locations' && ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) ? true : (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? (hasPerm(u, 'orders.view') !== 'N' || isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action.startsWith('vendor_address_') ? (isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'product_get' || action === 'styles' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
@@ -3504,6 +3520,39 @@ export async function installSupabaseMock(page, opts = {}) {
         const site = multi ? 'multi' : 'ok'; const bosta = o.bosta_delivery ? (mock.bostaAddressRefuse ? 'refused' : 'ok') : 'none';
         (mock.addressCalls = mock.addressCalls || []).push({ ...b, by: u.email, site, bosta });
         return json(200, { action, result: 'ok', site, bosta, message: bosta === 'refused' ? mock.bostaAddressRefuse : null, state: z.code, city: a.name, district: a.id });
+      }
+      if (action.startsWith('vendor_address_')) { // 0280: the maker's addresses on Bosta (mock.addrCalls)
+        if (!mock.bostaKey) return json(409, { error: 'no_key' });
+        mock.vendorAddresses = mock.vendorAddresses || []; mock.bostaLocations = (mock.bostaLocations || BOSTA_LOCS).slice();
+        (mock.addrCalls = mock.addrCalls || []).push({ ...b, by: u.email });
+        const zones = mock.bostaZones || [{ code: 'EG-01', name: 'القاهرة', en: 'Cairo', areas: [{ id: 'dNasr', name: 'شرق - مدينة نصر' }, { id: 'dMaadi', name: 'جنوب - المعادي' }] }];
+        const row = mock.vendorAddresses.find((r) => r.id === b.id);
+        if (action === 'vendor_address_bosta') {
+          if (!row) return json(404, { error: 'not_found' }); if (row.bosta_id) return json(409, { error: 'already' });
+          const id = 'VLOC' + mock.addrCalls.length; row.bosta_id = id; row.bosta_at = new Date().toISOString();
+          mock.bostaLocations.push({ id, name: row.name, city: 'القاهرة', cityEn: 'Cairo', district: row.district_name || '', districtId: row.district, firstLine: row.first_line, secondLine: row.second_line || '', building: row.building || '', floor: row.floor || '', apartment: row.apartment || '', contact: row.first_name + ' ' + row.last_name, phone: row.phone });
+          return json(200, { action, result: 'ok', id: row.id, bosta_id: id });
+        }
+        if (action === 'vendor_address_update') {
+          if (!row) return json(404, { error: 'not_found' }); if (!row.bosta_id) return json(409, { error: 'not_on_bosta' });
+          if (!/^01[0125][0-9]{8}$/.test(String(b.phone || ''))) return json(409, { error: 'missing', field: 'phone' });
+          Object.assign(row, { name: b.name, first_name: b.first, last_name: b.last, phone: b.phone, first_line: b.address, state: b.state, district: b.district, second_line: b.landmark || null, building: b.building || null, floor: b.floor || null, apartment: b.apartment || null });
+          const l = mock.bostaLocations.find((x) => x.id === row.bosta_id); if (l) Object.assign(l, { name: b.name, firstLine: b.address, contact: b.first + ' ' + b.last, phone: b.phone });
+          return json(200, { action, result: 'ok', id: row.id, row });
+        }
+        if (action === 'vendor_address_delete') {
+          if (!row) return json(404, { error: 'not_found' });
+          mock.vendorAddresses = mock.vendorAddresses.filter((r) => r !== row); if (row.bosta_id) mock.bostaLocations = mock.bostaLocations.filter((x) => x.id !== row.bosta_id);
+          return json(200, { action, result: 'ok', id: row.id });
+        }
+        if (action === 'vendor_address_link') {
+          if (mock.vendorAddresses.some((r) => r.bosta_id === b.bosta_id)) return json(409, { error: 'linked' });
+          const l = mock.bostaLocations.find((x) => x.id === b.bosta_id); if (!l) return json(404, { error: 'not_on_bosta' });
+          const nm = String(l.contact || l.name).split(/\s+/);
+          const nr = { id: 'va-l' + mock.addrCalls.length, vendor_id: b.vendor_id, name: l.name, first_name: nm[0], last_name: nm.slice(1).join(' ') || nm[0], phone: String(l.phone || '01000000000').replace(/^\+?20/, '0'), state: 'EG-01', state_name: 'القاهرة', district: l.districtId || 'dNasr', district_name: l.district || '', first_line: l.firstLine || 'عنوان بوسطة', second_line: null, building: null, floor: null, apartment: null, is_store: false, bosta_id: l.id, bosta_at: new Date().toISOString(), created_at: new Date().toISOString() };
+          mock.vendorAddresses.push(nr); void zones;
+          return json(200, { action, result: 'ok', row: nr });
+        }
       }
       if (action === 'bosta_location_add') { // ship-money-pickup ج3: the maker's location added on Bosta (mock.locationCalls); the list read again
         if (!mock.bostaKey) return json(409, { error: 'no_key' });

@@ -680,3 +680,55 @@ export function locationBodyOf(i, city) {
   if (i.apartment) address.apartment = i.apartment;
   return { locationName: i.name, contacts: [{ firstName: i.first, lastName: i.last, phone: i.phone, isDefault: true }], address };
 }
+
+// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0280 vendor_addresses) ----
+// A maker's pickup address as the page types it → the row's columns, or { missing: field }. The same floor as Bosta's own form
+// (locationInputOf) plus the landmark («علامة مميزة» = the address's secondLine). The governorate and area are Bosta's own list's
+// (state = the city code, district = the area id) — checked against zonesOf by the server before anything is written.
+export function makerAddressOf(a) {
+  if (!isObj(a)) return { missing: 'input' };
+  const b = locationInputOf({ name: a.name, first: a.first, last: a.last, phone: a.phone, address: a.address, state: a.state, district: a.district, building: a.building, floor: a.floor, apartment: a.apartment });
+  if (b.missing) return b;
+  const land = a.landmark == null || a.landmark === '' ? '' : plain(a.landmark, 200);
+  if (land === null) return { missing: 'landmark' };
+  const i = b.ok;
+  return { ok: { name: i.name, first_name: i.first, last_name: i.last, phone: i.phone, state: i.state, district: i.district, first_line: i.address,
+    second_line: land || null, building: i.building || null, floor: i.floor || null, apartment: i.apartment || null } };
+}
+// the address's names from Bosta's list (zonesOf): { state_name, district_name, city (English — the create's city) } or null when the
+// governorate / area is not Bosta's
+export function zoneNamesOf(zones, state, district) {
+  const c = (Array.isArray(zones) ? zones : []).find((z) => z && z.code === state);
+  const d = c && Array.isArray(c.areas) ? c.areas.find((x) => x && x.id === district) : null;
+  return c && d ? { state_name: c.name || null, district_name: d.name || null, city: c.en || c.name } : null;
+}
+// a vendor_addresses row → Bosta's pickup-location body (the spec's POST /pickup-locations; the PUT takes the same minus the city)
+export function makerLocationBodyOf(row, city) {
+  const address = { districtId: row.district, firstLine: row.first_line };
+  if (city) address.city = city;
+  if (row.second_line) address.secondLine = row.second_line;
+  if (row.building) address.buildingNumber = row.building;
+  if (row.floor) address.floor = row.floor;
+  if (row.apartment) address.apartment = row.apartment;
+  return { locationName: row.name, contacts: [{ firstName: row.first_name, lastName: row.last_name, phone: row.phone, isDefault: true }], address };
+}
+// the id Bosta gave a new pickup location (the spec answers data.pickupId; older answers _id / id / locationId)
+export function madeLocationIdOf(body) {
+  const d = isObj(body) && isObj(body.data) ? body.data : {};
+  return ['pickupId', '_id', 'id', 'locationId'].map((k) => d[k]).find((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)) ?? null;
+}
+// a Bosta location (locationsOf) linked to a maker → a row, the governorate from the zones by its English name (Bosta's city name);
+// { missing: field } when Bosta's location lacks what the row needs (it stays unlinked — the page says which)
+export function rowFromLocation(loc, zones) {
+  if (!isObj(loc)) return { missing: 'input' };
+  const c = (Array.isArray(zones) ? zones : []).find((z) => z && (z.en === loc.cityEn || z.name === loc.city));
+  if (!c) return { missing: 'state' };
+  const d = (c.areas || []).find((x) => x && x.id === loc.districtId);
+  if (!d) return { missing: 'district' };
+  const who = String(loc.contact || '').trim().split(/\s+/).filter(Boolean);
+  const phone = String(loc.phone || '').replace(/[\s-]/g, '').replace(/^\+?20/, '0');
+  const r = makerAddressOf({ name: String(loc.name || '').slice(0, 60), first: who[0] || loc.name, last: who.slice(1).join(' ') || who[0] || loc.name, phone,
+    address: loc.firstLine, state: c.code, district: d.id, building: loc.building, floor: loc.floor, apartment: loc.apartment, landmark: loc.secondLine });
+  if (r.missing) return r;
+  return { ok: Object.assign(r.ok, { state_name: c.name || null, district_name: d.name || null }) };
+}

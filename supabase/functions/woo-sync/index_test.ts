@@ -4895,3 +4895,49 @@ Deno.test('stock_push: each due SKU on its site entity (a product + its translat
   const gate = setup({ seed, routes, rpc: { product_stock_due: () => due } });
   assertEquals((await call(gate.deps, { action: 'stock_push' })).body, { action: 'stock_push', result: 'skipped', reason: 'push_disabled' });
 });
+
+// «عناوين المبتكر» (Safwat 21 Dec — 0280): register a row on Bosta, edit it (Bosta first), delete it (Bosta then the row), link a
+// location already on Bosta; a person with vendors.edit F / P only
+Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an existing location; vendors.edit only', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const V = '11111111-1111-4111-8111-111111111111';
+  const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
+    { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', dropOffAvailability: true }] }] };
+  const row = { id: '22222222-2222-4222-8222-222222222222', vendor_id: V, name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', floor: '2', is_store: true, bosta_id: null };
+  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201030073426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع كفر الباشا 10', buildingNumber: '3' } }];
+  const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
+    'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
+    'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEWB1', locationName: c.body.locationName }]; return { status: 200, body: { success: true, data: { pickupId: 'NEWB1' } } }; },
+    'PUT /api/v2/pickup-locations/NEWB1': { status: 200, body: { success: true } },
+    'DELETE /api/v2/pickup-locations/NEWB1': { status: 200, body: { success: true } } };
+  const { db, woo, deps } = setup({ seed: { vendors: [{ id: V, name: 'أنتيكيانو', status: 'active' }], vendor_addresses: [row] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-acct' })).res.status, 401, 'vendors.edit N');
+  // register
+  const reg = await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-ops' });
+  assertEquals([reg.res.status, reg.body.bosta_id], [200, 'NEWB1']);
+  const posted = woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').map((c) => c.body);
+  assertEquals(posted, [{ locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { districtId: 'dNasr', firstLine: '12 شارع النصر الكبير', city: 'Cairo', secondLine: 'جنب البنك', floor: '2' } }]);
+  assertEquals([db.row('vendor_addresses', row.id).bosta_id, db.row('vendor_addresses', row.id).district_name], ['NEWB1', 'مدينة نصر']);
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-ops' })).body.error, 'already', 'never twice');
+  // update: a field wrong = nothing sent; then the PUT (no city — the spec's update) and the row
+  const upd = { action: 'vendor_address_update', id: row.id, name: 'أنتيكيانو 1', first: 'محمد', last: 'علي', phone: '01012345678', address: '14 شارع النصر الكبير', state: 'EG-01', district: 'dNasr', apartment: '5' };
+  assertEquals((await call(deps, { ...upd, phone: '12' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'phone' });
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0);
+  const u = await call(deps, upd, { jwt: 'jwt-ops' });
+  assertEquals(u.res.status, 200);
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { districtId: 'dNasr', firstLine: '14 شارع النصر الكبير', apartment: '5' } }]);
+  assertEquals([db.row('vendor_addresses', row.id).first_line, db.row('vendor_addresses', row.id).second_line], ['14 شارع النصر الكبير', null]);
+  // link an existing location (antekama) to the maker; twice = linked
+  const ln = await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' });
+  assertEquals([ln.res.status, ln.body.row.bosta_id, ln.body.row.first_name, ln.body.row.phone, ln.body.row.state], [200, 'OLD9', 'يوسف', '01030073426', 'EG-01']);
+  assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' })).body.error, 'linked');
+  // delete: Bosta then the row
+  const del = await call(deps, { action: 'vendor_address_delete', id: row.id }, { jwt: 'jwt-ops' });
+  assertEquals(del.res.status, 200);
+  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/pickup-locations/NEWB1']);
+  assertEquals(db.rows('vendor_addresses').map((r: any) => r.bosta_id), ['OLD9']);
+  assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('01012345678') || JSON.stringify(db.rows('woo_sync_log')).includes('النصر'), false, 'no phone, no address in the log');
+});

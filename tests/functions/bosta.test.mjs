@@ -249,14 +249,20 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
 test('returnCreateOf / returnOf / returnIs: the spec\'s create-body address; read back by the id or the street', async () => {
   const { returnCreateOf, returnOf, returnIs } = await import('../../supabase/functions/_shared/bosta.js');
   const WH = { id: 'WH1', firstLine: 'شارع فيصل', cityEn: 'Giza', city: 'الجيزة', districtId: 'dst1', building: '10' };
-  assert.deepEqual(returnCreateOf(WH), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
+  assert.deepEqual(returnCreateOf(WH), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' });
   assert.equal(returnCreateOf({ ...WH, cityEn: '' }).city, 'الجيزة', 'the Arabic city name when Bosta gave no English one');
   assert.equal(returnCreateOf({ ...WH, firstLine: 'فيصل' }), null, '5 characters or less — Bosta refuses it');
   assert.equal(returnCreateOf({ ...WH, firstLine: '' }), null, 'no street — never a half address');
   assert.equal(returnCreateOf({ ...WH, districtId: '' }), null, 'no area');
   assert.equal(returnCreateOf({ ...WH, cityEn: '', city: '' }), null, 'no city');
   assert.equal(returnCreateOf({ ...WH, id: 'a b' }), null); assert.equal(returnCreateOf('WH1'), null);
-  assert.equal('businessLocationId' in returnCreateOf(WH), false, 'not in the spec\'s create shape');
+  // Safwat 21 Dec: the location id rides inside the return address so Bosta's dashboard names it; the plain spec shape is the retry
+  const { returnPlainOf, returnState } = await import('../../supabase/functions/_shared/bosta.js');
+  assert.deepEqual(returnPlainOf(returnCreateOf(WH)), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
+  assert.equal(returnPlainOf(null), null);
+  assert.equal(returnState({ location: 'WH1', line: 'شارع فيصل', district: 'dst1' }, WH), 'set');
+  assert.equal(returnState({ location: 'FAISAL', line: 'شارع فيصل', district: 'dst1' }, WH), 'street', 'the street kept, the dashboard names another location');
+  assert.equal(returnState({ location: 'OLD', line: 'شارع تاني', district: 'dst1' }, WH), 'ignored');
   assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x', district: { _id: 'd9' } } } }), { location: 'L1', line: 'x', district: 'd9', done: false });
   assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, line: '', district: '', done: true });
   assert.equal(returnOf({}), null);

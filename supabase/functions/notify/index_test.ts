@@ -2156,3 +2156,20 @@ Deno.test('0276: a poke on an auto-reply request runs «مستني موافقة 
   assertEquals(s.db.rows('alerts').map((a: any) => [a.rule_id, a.user_id]), [['r-ap', ADMIN]], 'the approver\'s row at once');
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [0, 0], 'the order\'s rule is not this event\'s');
 });
+
+// Safwat 21 Dec («خلي النغزة اللحظية علي تنبيهات المبتكرين كمان» — 0280): the orders' status log is the third event, so the maker
+// hears of his confirmed product in a minute instead of at the next quarter of an hour
+Deno.test('0280: a poke from the orders\' status log runs the maker\'s «الأوردرات الفرعية» alone — his alert the moment his product is confirmed, the customer\'s own rule untouched', async () => {
+  const s = withRules([rule('r-mks', { name: 'مؤكد جديد', element: 'makers', type: 'subs', state: 'مؤكد', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }),
+    cuRule({ name: 'أوردرك وصلنا', type: 'order_status', state: 'new' })], (seed) => {
+    cuSeed(seed); seed.orders[seed.orders.length - 1].created_at = '2026-11-08T07:55:00Z';
+    const V = seed.vendors[0].id;
+    seed.orders.push({ id: 2301, number: '2301', customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بعربون', confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
+    seed.order_items.push({ id: 3301, order_id: 2301, sub_order_id: null, vendor_id: V, name: 'منتج', qty: 1, status: 'مؤكد', pulled: false, removed: false });
+    seed.order_events = [{ id: 11, at: '2026-11-08T07:50:00Z', order_id: 2301, item_id: 3301, actor: ADMIN, source: 'user', kind: 'item_status', old_value: 'غير مؤكد', new_value: 'مؤكد' }];
+  }, { notify_run_claim: () => true, notify_run_free: () => null });
+  const r = await cron(s.deps, 'sync-secret-ok', { action: 'tick', fast: 'makers' });
+  assertEquals([r.res.status, r.body.fast, r.body.notif.rules], [200, 'makers', 1], JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-mks'], 'his alert alone');
+  assertEquals(s.db.rows('cs_messages').length, 0, 'the customer\'s «أوردر جديد» is not this event\'s');
+});

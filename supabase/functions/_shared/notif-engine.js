@@ -283,6 +283,8 @@ export const runsNow = (rule, cairo, nowMs) => rule && rule.active !== false && 
 // settings «notif».quiet = { days: 'الجمعة' | 'الجمعة والسبت' | 'لا يوجد', hours: 'من 11:00 م إلى 9:00 ص' } — the rest days whole, and
 // the hours each day, to the minute. cairo = { day: 'YYYY-MM-DD', time: 'HH:MM' }
 const AR_TIME = /(\d{1,2}):(\d{2})\s*(ص|م)/g;
+/** the quiet hours' own switch (settings «notif».quiet.on — Safwat 21 Dec): on unless the admin turned it off */
+export const quietOn = (quiet) => !(quiet && typeof quiet === 'object' && quiet.on === false);
 export function quietSpan(quiet) {
   const q = quiet && typeof quiet === 'object' ? quiet : {};
   const days = q.days === 'الجمعة والسبت' ? [5, 6] : q.days === 'لا يوجد' ? [] : [5];
@@ -291,6 +293,7 @@ export function quietSpan(quiet) {
   return { days, from: ok ? t[0] : 23 * 60, to: ok ? t[1] : 9 * 60 };
 }
 export function quietNow(quiet, cairo) {
+  if (!quietOn(quiet)) return false; // the admin turned it off (Safwat 21 Dec): the e-mail and the WhatsApp go out at once, any hour
   const s = quietSpan(quiet); const dow = new Date(Date.parse(String(cairo.day) + 'T00:00:00Z')).getUTCDay();
   if (s.days.includes(dow)) return true;
   const min = Number(String(cairo.time).slice(0, 2)) * 60 + Number(String(cairo.time).slice(3, 5));

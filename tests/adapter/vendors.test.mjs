@@ -61,7 +61,7 @@ const NOW = new Date(2026, 9, 25, 12, 0).getTime(); // the adapter's clock: loca
 const clockAt = (t) => class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(t); } static now() { return t; } };
 const OPS = { 'vendors.view': 'F', 'vendors.edit': 'P', 'vendors.toggle': 'N', 'sensitive.vendor_bank': 'N', 'sensitive.commission': 'N' };
 const ACCOUNTS = { 'vendors.view': 'F', 'vendors.edit': 'N', 'sensitive.vendor_bank': 'F', 'sensitive.commission': 'N' };
-function load({ responses = seed(), admin = true, perms = OPS, signedIn = true, orders = null, app = null } = {}) {
+function load({ responses = seed(), admin = true, perms = OPS, signedIn = true, orders = null, app = null, timers = false } = {}) {
   const stub = stubClient({ responses }); const events = []; const logs = []; const storage = [];
   stub.client.storage = { from: (bucket) => ({
     upload: async (path, body, opts) => { storage.push(plain({ op: 'upload', bucket, path, bytes: body.byteLength, opts })); const r = responses['storage:upload']; return (typeof r === 'function' ? r(path) : r) || ok({ path, id: 'obj-1', fullPath: bucket + '/' + path }); },
@@ -73,7 +73,7 @@ function load({ responses = seed(), admin = true, perms = OPS, signedIn = true, 
     IBActivity: { dayBounds: (f, t) => ({ gte: /^\d{4}-\d{2}-\d{2}$/.test(f || '') ? 'G:' + f : null, lte: /^\d{4}-\d{2}-\d{2}$/.test(t || '') ? 'L:' + t : null }), log: (action, detail, meta) => { logs.push(plain([action, detail, meta])); return Promise.resolve(); } },
     IBOrders: { data: () => orders, load: () => { logs.push(['orders.load']); return Promise.resolve(); } } };
   if (app) window.OrdersApp = app;
-  const ctx = { window, document: { dispatchEvent(e) { events.push(plain({ type: e.type, detail: e.detail })); } }, Event, URL, Date: clockAt(NOW) }; // URL: block 06 / the adapter judge the https links with it, as the browser does
+  const ctx = { window, document: { dispatchEvent(e) { events.push(plain({ type: e.type, detail: e.detail })); } }, Event, URL, Date: clockAt(NOW), ...(timers ? { setTimeout } : {}) }; // URL: block 06 / the adapter judge the https links with it, as the browser does
   runInNewContext(domain, ctx); window.IbtekrVendors = ctx.IbtekrVendors; // block 06 (UMD, pure)
   runInNewContext(src, ctx);
   return { V: window.IBVendors, S: window.IBVendors.store, calls: stub.calls, responses: stub.responses, storage, events, logs, window };
@@ -180,6 +180,22 @@ test('stats (decision 4 + 5): per vendor the orders (with his sales / share), op
   await ops.V.load();
   const o = plain(ops.V.stats())[V1];
   assert.deepEqual([o.earned, o.pending, o.noRate, o.orders[1].share], [651.3, 1002, 1, 1002]); // the rates are hidden: the open line counts in full and is marked
+});
+
+// Safwat 21 Dec («حسابات المبتكرين تقيلة جدا»): one render asked every maker's numbers 972 times — the numbers are worked out once per
+// task (the same object back), and read fresh after the task ends or on any change of the data (an emit)
+test('stats: worked out once per task, fresh after it ends or after a change', async () => {
+  const orders = [{ id: '181668', st: 'مكتمل', date: '2026-10-19', subs: [{ vendor: 'Art Craft', tot: 1002, rate: 35, fee: 0 }] }];
+  let reads = 0; const rows = [{ id: '181668', status: 'مكتمل', ageDays: 6, total: 1002, delivery: 'ok', vendors: ['Art Craft'] }];
+  const app = { query: () => { reads += 1; return { rows }; } };
+  const { V } = load({ orders: { orders }, app, timers: true });
+  await V.load(); await tick();
+  reads = 0;
+  const a = V.stats(); const b = V.stats(); V.statsOf(V1);
+  assert.equal(a, b); assert.equal(reads, 2); // stats once, statsOf its own one-maker read
+  await tick();
+  const c = V.stats(); assert.notEqual(c, a); assert.equal(reads, 3);
+  assert.deepEqual(plain(c[V1].orders.map((o) => [o.id, o.share])), [['181668', 651.3]]);
 });
 
 test('the meeting of 23 Nov [#24]: «مستحقاته» counts from the join date — a completed order before the store\'s day on the site is not his due; since says from when', async () => {

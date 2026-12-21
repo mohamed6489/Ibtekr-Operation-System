@@ -103,6 +103,7 @@
   // reads while a popup is open, so this is what the member edits from); my saved write moves them on
   let seenV = new Map();
   let vendors = new Map(); const timeline = new Map(); const revealed = new Map(); let gen = 0; let st = 'idle'; let ratesOk = false;
+  let statsMemo = null; // stats() of this task (Safwat 21 Dec — below)
   let brands = new Map(); let brandRatesOk = false; // phase 3.2: id → { id, name, code, aliases, store, origin, history, rates, … }
   let catRates = new Map(); let catRatesOk = false; let categoriesMap = new Map(); // phase 3.3: vendor → vendor_category_rates rows (since ascending); woo_categories by id
   let labelRows = []; // 0178: the follow-up labels [{ id, name, sort }] (vendor_labels)
@@ -111,6 +112,7 @@
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
   const VD = () => window.IbtekrVendors || null; // block 06: the prototype's validation (pure)
   function emit(detail) {
+    statsMemo = null;
     const ev = typeof CustomEvent === 'function' ? new CustomEvent('ib:vendors', { detail }) : Object.assign(new Event('ib:vendors'), { detail });
     quiet(() => document.dispatchEvent(ev));
   }
@@ -361,7 +363,7 @@
       if (soft && st === 'ready') emit({ state: 'ready', live: true }); else setState('ready');
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
   }
-  function clear() { gen += 1; makersLog = null; seenV = new Map(); vendors = new Map(); labelRows = []; brands = new Map(); catRates = new Map(); categoriesMap = new Map(); timeline.clear(); revealed.clear(); ratesOk = false; brandRatesOk = false; catRatesOk = false; setState('idle'); }
+  function clear() { gen += 1; statsMemo = null; makersLog = null; seenV = new Map(); vendors = new Map(); labelRows = []; brands = new Map(); catRates = new Map(); categoriesMap = new Map(); timeline.clear(); revealed.clear(); ratesOk = false; brandRatesOk = false; catRatesOk = false; setState('idle'); }
   // phase 3.3: the site's product categories for the pickers, by name
   const categories = () => [...categoriesMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map((c) => Object.assign({}, c));
   // B2 (0080, the owner 11 Nov): the site's main categories (no parent; never «Uncategorized») for «الفئة الأساسية», by name
@@ -912,7 +914,10 @@
   function brandByName(name) { const n = norm(name); if (!n) return null; for (const b of brands.values()) if (norm(b.name) === n || b.aliases.some((a) => norm(a) === n)) return brandShape(b, today()); return null; }
   // the maker who owned the brand on `date` (today without one); null for an unknown brand
   function ownerAt(brandId, date) { const b = brands.get(String(brandId)); return b ? ownerOf(b, date || today()) : null; }
-  const brandOfStore = (storeId) => { for (const b of brands.values()) if (b.store === String(storeId)) return b; return null; };
+  // Safwat 21 Dec («حسابات المبتكرين تقيلة»): inside one stats pass the stores' brands come from an index built once (storeIdx), not a
+  // walk over every brand for every line of every maker
+  let storeIdx = null;
+  const brandOfStore = (storeId) => { if (storeIdx) return storeIdx.get(String(storeId)) || null; for (const b of brands.values()) if (b.store === String(storeId)) return b; return null; };
   // the maker paid for a store's sub-order on `date`: the owner of the store's brand that day, else the store itself (no brand)
   function storeOwnerAt(storeId, date) { const b = brandOfStore(storeId); return b ? ownerOf(b, date || today()) : String(storeId); }
   // the rate on a store's line on `date`: the brand's special rate in force (when visible), else its owner's rate that day (rateAt, when
@@ -1029,16 +1034,30 @@
   // ---------- stats: block 28's per-vendor numbers from the loaded orders ----------
   const statsSrc = () => { const OA = window.OrdersApp; const rows = OA && OA.query ? OA.query({}, 10000).rows : [];
     const d = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; return { rows, full: new Map(((d && d.orders) || []).map((o) => [String(o.id), o])) }; };
-  function stats() { const out = {}; const { rows, full } = statsSrc(); for (const v of vendors.values()) out[v.id] = statsFor(v, rows, full); return out; }
+  // Safwat 21 Dec («حسابات المبتكرين تقيلة جدا»): one render of the makers' accounts asked for every maker's numbers 972 times (each
+  // column of each row) — the numbers are worked out once and handed back until the current task ends (the next render, or a change
+  // of data, reads them fresh); every line's owner is found once (owners), the stores' brands from one index (storeIdx)
+  function stats() {
+    if (statsMemo) return statsMemo;
+    const out = {}; const { rows, full } = statsSrc();
+    storeIdx = new Map(); for (const b of brands.values()) if (b.store != null && !storeIdx.has(String(b.store))) storeIdx.set(String(b.store), b);
+    const owners = new Map();
+    try { for (const v of vendors.values()) out[v.id] = statsFor(v, rows, full, owners); } finally { storeIdx = null; }
+    statsMemo = out; (typeof setTimeout === 'function' ? setTimeout : (f) => f())(() => { statsMemo = null; }, 0);
+    return out;
+  }
+  // any change of the data behind the numbers drops them at once (before any page redraws on it — capture runs first)
+  if (typeof document !== 'undefined' && document.addEventListener) ['ib:orders', 'ib:orders-ready', 'ib:vendors', 'ib:tickets', 'ib:accounts'].forEach((ev) => document.addEventListener(ev, () => { statsMemo = null; }, true));
   // Safwat 14 Dec (cs-head-card decision 4): one maker's numbers for his message alert's card — the same derivation, one maker
   function statsOf(id) { const v = vendors.get(String(id)); if (!v) return null; const { rows, full } = statsSrc(); return statsFor(v, rows, full); }
-  function statsFor(v, rows, full) {
+  function statsFor(v, rows, full, owners) {
+    const ownerOfSub = (s, date) => { if (!owners) return storeOwnerAt(s.vendorId, date); const k = s.vendorId + '|' + (date || ''); if (!owners.has(k)) owners.set(k, storeOwnerAt(s.vendorId, date)); return owners.get(k); };
     {
       const mine = []; let noRate = 0; let allEarned = 0; const by = Object.fromEntries(['c', 'p', 'r', 'x', 'f'].map((k) => [k, { n: 0, sales: 0, earned: 0 }]));
       for (const r of rows) {
         // decision 4 (phase 3.2): a sub with its store's uuid belongs to whoever owned the store's brand on the order's date; a sub without
         // one (not on the live data) is matched by name as before. An order the adapter knows with no line of his is skipped.
-        const o = full.get(String(r.id)); const lines = o ? (o.subs || []).filter((s) => (s.vendorId ? storeOwnerAt(s.vendorId, o.date) === v.id : s.vendor === v.name)) : [];
+        const o = full.get(String(r.id)); const lines = o ? (o.subs || []).filter((s) => (s.vendorId ? ownerOfSub(s, o.date) === v.id : s.vendor === v.name)) : [];
         if (!lines.length && (o || !(r.vendors || []).includes(v.name))) continue;
         let sales = 0, share = 0; for (const s of lines) { const x = lineShare(s, v, o.date); sales += Number(s.tot) || 0; share += x.share; if (x.noRate) noRate += 1; }
         // the meeting of 23 Nov [#24]: «مستحقاته» from the maker's join date — his store's day on Dokan (vendors.joined_at), else his

@@ -74,7 +74,7 @@
           if (f.company === BOSTA) { // the pickup popup filled — the member asks for the courier there
             const ords = ordersOf(ask ? parseIds(f.orders) : list); const mk = window.IBPickupPlan.makersOf(ords); const v = mk.length === 1 ? mk[0] : mk.find((x) => x.id === f.vendor);
             m._busy = false; m.close();
-            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id) });
+            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id), picked: ords.map((o) => String(o.id)) });
             return false;
           }
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;

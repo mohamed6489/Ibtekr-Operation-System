@@ -1615,6 +1615,22 @@ Deno.test('{وقت_التوصيل_المتوقع}: the longest making days of th
   await cron(s.deps);
   assertEquals(s.db.rows('cs_messages')[0].text, 'أهلًا منى — هيوصلك من 10 لـ 15 يوم عمل للاستلام');
   assertFalse(JSON.stringify(s.db.rows('notif_ext_out')).includes('0105'), 'no phone in the outbox');
+
+  // the admin's own numbers reach the message (the world was not reading the «notif_eta» row at all — Safwat 21 Dec)
+  const own = cuSetup(R, (seed) => { seed.settings.push({ section: 'notif_eta', data: { ship: 1, span: 0, text: 'لسه' } }); withLead(seed, null, null); });
+  await cron(own.deps);
+  assertEquals(own.db.rows('cs_messages')[0].text, 'أهلًا منى — هيوصلك 8 يوم عمل', 'the saved shipping days and span, not the defaults');
+
+  // «تاريخين» (Safwat 21 Dec): the day it leaves (Cairo — 8 Nov) + the working days, the Friday of the site's own rule skipped
+  const dates = (off: number[] | undefined, span: number, text: string, label: string) => ({ off, span, text, label });
+  for (const d of [dates(undefined, 5, 'أهلًا منى — هيوصلك 2026/11/19 – 2026/11/25', 'the Friday is not counted'),
+    dates([], 5, 'أهلًا منى — هيوصلك 2026/11/18 – 2026/11/23', 'no skipped day = plain days'),
+    dates(undefined, 0, 'أهلًا منى — هيوصلك 2026/11/19', 'no span = one date')]) {
+    const sd = cuSetup(R, (seed) => { seed.settings.push({ section: 'notif_eta', data: { ship: 3, span: d.span, mode: 'date', off: d.off, text: 'من 10 لـ 15 يوم عمل للاستلام' } });
+      withLead(seed, null, null); });
+    const rd = await cron(sd.deps); assertEquals(rd.res.status, 200, JSON.stringify(rd.body));
+    assertEquals(sd.db.rows('cs_messages')[0].text, d.text, d.label);
+  }
 });
 
 Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {

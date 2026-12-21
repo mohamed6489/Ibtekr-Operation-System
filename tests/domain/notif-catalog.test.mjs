@@ -460,7 +460,7 @@ test('«المنتجات»: «تحديث» then «الكمية المتوفرة�
 // Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} للسيستم و التنبيهات عشان اقدر ابعته للعملاء» —
 // docs/superpowers/plans/2026-12-21-estimated-delivery.md): the expected delivery as a span of working days
 test('{وقت_التوصيل_المتوقع}: the making days plus the shipping days as a span; no making days = the admin\'s own text; a customer\'s message takes it', () => {
-  assert.deepEqual(J(C.ETA_DEF), { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' });
+  assert.deepEqual(J(C.ETA_DEF), { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام', mode: 'days', off: [5] });
   assert.equal(C.etaOf(7, {}), 'من 10 لـ 15 يوم عمل', 'the default making days (7) + 3 shipping = the plugin\'s own line');
   assert.equal(C.etaOf(12, { ship: 2, span: 4 }), 'من 14 لـ 18 يوم عمل');
   assert.equal(C.etaOf(5, { ship: 0, span: 0 }), '5 يوم عمل', 'no span = one number');
@@ -468,14 +468,23 @@ test('{وقت_التوصيل_المتوقع}: the making days plus the shipping 
   assert.equal(C.etaOf(7, { text: 'نص <b>فيه</b> أقواس' }), 'من 10 لـ 15 يوم عمل');
   assert.equal(C.etaOf(null, { text: 'نص <b>فيه</b> أقواس' }), 'نص bفيه/b أقواس', 'the default text never carries < >');
   // the settings as the page and the engine read them (bad numbers fall back, an empty text takes the default)
-  assert.deepEqual(J(C.etaCfgOf({ ship: '4', span: 2, text: '  ' })), { ship: 4, span: 2, text: C.ETA_DEF.text });
-  assert.deepEqual(J(C.etaCfgOf({ ship: -1, span: 999 })), { ship: 3, span: 5, text: C.ETA_DEF.text });
+  assert.deepEqual(J(C.etaCfgOf({ ship: '4', span: 2, text: '  ' })), { ship: 4, span: 2, text: C.ETA_DEF.text, mode: 'days', off: [5] });
+  assert.deepEqual(J(C.etaCfgOf({ ship: -1, span: 999 })), { ship: 3, span: 5, text: C.ETA_DEF.text, mode: 'days', off: [5] });
   // the variable: an order's, and one of the customer's own (no «اتضاف للسيستم» needed for his message)
   const v = C.EXTRA_VARS.find((x) => x.key === 'وقت_التوصيل_المتوقع');
   assert.ok(v && v.of === 'order' && v.sample, 'in EXTRA_VARS as an order\'s');
   assert.ok(C.CUSTOMER_MSG_VARS.includes('وقت_التوصيل_المتوقع'));
   assert.equal(C.customerForeign('أوردرك هيوصلك {وقت_التوصيل_المتوقع}'), null, 'his message may name it');
   assert.ok(!C.MAKER_MSG_VARS.includes('وقت_التوصيل_المتوقع'), 'the maker\'s message has none of the customer\'s');
+  // «تاريخين» (صفوت 21 ديسمبر): اليوم اللي الرسالة بتتبعت فيه + أيام العمل — الجمعة مابتتحسبش زي قاعدة البلجن على الموقع
+  assert.equal(C.etaOf(7, { mode: 'date' }, '2026-12-21'), '2027/01/02 – 2027/01/07');
+  assert.equal(C.etaOf(7, { mode: 'date', span: 0 }, '2026-12-21'), '2027/01/02', 'من غير هامش = تاريخ واحد');
+  assert.equal(C.etaOf(7, { mode: 'date', off: [] }, '2026-12-21'), '2026/12/31 – 2027/01/05', 'من غير أيام مستثناة = عد عادي');
+  assert.equal(C.etaOf(7, { mode: 'date', off: [5, 6] }, '2026-12-21'), '2027/01/04 – 2027/01/11', 'الجمعة والسبت');
+  assert.equal(C.etaOf(7, { mode: 'date' }, 'مش تاريخ'), C.ETA_DEF.text, 'من غير يوم بيرجع للنص الافتراضي');
+  assert.equal(C.etaOf(null, { mode: 'date' }, '2026-12-21'), C.ETA_DEF.text, 'مفيش مدة تصنيع = النص الافتراضي');
+  assert.deepEqual(J(C.etaCfgOf({ mode: 'date', off: [5, 5, 9, 2] })), { ship: 3, span: 5, text: C.ETA_DEF.text, mode: 'date', off: [2, 5] });
+  assert.deepEqual(C.etaCfgOf({ off: [1, 2, 3, 4, 5, 6, 7] }).off, [], 'كل الأيام مستثناة = مفيش استثناء (الحساب مايقفش)');
   const body = C.customerText({ element: 'customers', type: 'order_new', customer_tpl: 'أهلًا {العميل}\nهيوصلك {وقت_التوصيل_المتوقع}' },
     { ref: '183870', state: 'أوردر جديد', group: { g: 'customer', id: '1', name: 'منى أحمد' }, x: { 'وقت_التوصيل_المتوقع': 'من 10 لـ 15 يوم عمل' } }).body;
   assert.ok(body.includes('هيوصلك من 10 لـ 15 يوم عمل'), body);

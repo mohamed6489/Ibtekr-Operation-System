@@ -356,8 +356,14 @@
     // when the order has no making days at all. Saved on its own (settings «notif_eta» — the admin), not with the rule
     let etaF = null; // what the boxes hold until «حفظ»
     const etaNow = () => { const S = window.IBSettings; return etaF || (S && S.etaCfg ? S.etaCfg() : (c.ETA_DEF || { ship: 3, span: 5, text: '' })); };
+    // the day it would leave on (Cairo) — the dates count their working days from it
+    const etaToday = () => { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); } catch (e) { return new Date().toISOString().slice(0, 10); } };
     const etaSample = () => { const S = window.IBSettings; const lead = (S && S.delayRules ? S.delayRules().lead : 7) || 7;
-      return c.etaOf ? c.etaOf(lead, etaNow()) : ''; };
+      return c.etaOf ? c.etaOf(lead, etaNow(), etaToday()) : ''; };
+    // the days of the week that are not counted — the same ones the site's «Estimate Delivery» rule skips (الجمعة عند صفوت)
+    const ETA_DAYS = [[6, 'السبت'], [7, 'الأحد'], [1, 'الاتنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
+    const etaOffSet = (d) => { const now = etaNow(); const off = (now.off || []).includes(d) ? (now.off || []).filter((x) => x !== d) : (now.off || []).concat([d]);
+      etaF = Object.assign({}, now, { off: off.sort() }); draw(); const b = body.querySelector('[data-nr-eta-off="' + d + '"]'); if (b) b.focus(); };
     const etaCard = () => { const v = etaNow();
       return h('div', { class: 'nr-eta', 'data-nr-eta': '' },
         h('div', { class: 'nr-grid2' },
@@ -367,7 +373,16 @@
             attrs: { 'data-nr-eta-span': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { span: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } })),
         U().TextInput({ id: 'nr-eta-text', label: 'الوقت الافتراضي (لو المنتجات مالهاش مدة تصنيع)', value: v.text, maxlength: c.ETA_MAX || 200,
           attrs: { 'data-nr-eta-text': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { text: x }); etaLine(); } }),
-        h('p', { class: 't-small help', style: 'margin:0' }, 'بيتحسب من أطول مدة تصنيع في منتجات الأوردر (المنتج، وإلا المبتكر، وإلا الافتراضي في «قواعد التأخير») + أيام الشحن.'),
+        // «الوقت ولا التاريخ» (Safwat 21 Dec): the same variable, written as a span of days or as the two days themselves
+        h('div', { class: 'nr-opts', 'data-nr-eta-mode': v.mode },
+          K().Radios({ name: 'nr-eta-mode', label: 'شكله في الرسالة', value: v.mode,
+            options: (c.ETA_MODES || [['days', 'مدة بالأيام'], ['date', 'تاريخين']]).map(([k, l]) => ({ value: k, label: l })),
+            onChange: (x) => { etaF = Object.assign({}, etaNow(), { mode: x }); draw(); const b = body.querySelector('[data-nr-eta-mode] [role=radio][aria-checked="true"]'); if (b) b.focus(); } })),
+        h('div', { class: 'nr-eta-days', 'data-nr-eta-days': '' }, h('span', { class: 't-label' }, 'أيام مابتتحسبش'),
+          ETA_DAYS.map(([d, l]) => h('button', { type: 'button', class: 'chip' + ((v.off || []).includes(d) ? ' on' : ''), 'data-nr-eta-off': d,
+            'aria-pressed': (v.off || []).includes(d) ? 'true' : 'false', onClick: () => etaOffSet(d) }, l))),
+        h('p', { class: 't-small help', style: 'margin:0' }, 'بيتحسب من أطول مدة تصنيع في منتجات الأوردر (المنتج، وإلا المبتكر، وإلا الافتراضي في «قواعد التأخير») + أيام الشحن'
+          + (v.mode === 'date' ? '، والتاريخ بيتعد من يوم ما الرسالة تتبعت — خلّي الأيام دي زي اللي في البلجن على الموقع.' : '.')),
         h('div', { class: 'nr-eta-f' },
           h('p', { class: 't-small', style: 'margin:0', 'data-nr-eta-sample': '' }, 'دلوقتي: ' + etaSample()),
           U().Button({ size: 'sm', icon: 'check', label: 'حفظ وقت التوصيل', attrs: { 'data-nr-eta-save': '' }, onClick: etaDo })),

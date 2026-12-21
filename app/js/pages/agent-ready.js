@@ -364,10 +364,9 @@
     'makers.making.risk': (s) => linesFull(s, 'risk', 'المبتكرين القابلين للتأخير — منتجاتهم'),
     // Safwat 2 Dec (2026-12-02-maker-subs.md): the makers' products by their status now — «مؤكد» · «قيد التنفيذ» · every status
     // «مؤكد جديد» = the order confirmed (was «حالة التصنيع › أوردرات مؤكدة جديدة» — moved()) or the product «مؤكد»
-    'makers.subs.confirmed': (s) => linesWhere(s, (o, ln, x) => x.ss !== 'ملغي' && (x.ss === 'مؤكد' || (confirmed(o.confirm) && isOpen(o))), 'أوردرات مؤكدة عند المبتكرين (بيوم التأكيد)', (o, d) => d.confAt || d.date),
-    'makers.subs.in_progress': (s) => linesWhere(s, (o, ln, x) => x.ss === 'قيد التنفيذ', 'منتجات المبتكرين «قيد التنفيذ»'),
-    'makers.subs.any': (s) => linesWhere(s, (o, ln, x) => !!x.ss, 'منتجات المبتكرين بكل حالاتها'),
-    'makers.making.cancelled': (s) => linesWhere(s, (o, ln, x) => o.status === 'ملغي' || x.ss === 'ملغي', 'أوردرات ومنتجات ملغية عند المبتكرين'),
+    // Safwat 21 Dec (0278): a state for every product status — «مؤكد» keeps its own reader (the order's confirmation counts, by its day)
+    'makers.subs.مؤكد': (s) => linesWhere(s, (o, ln, x) => x.ss !== 'ملغي' && (x.ss === 'مؤكد' || (confirmed(o.confirm) && isOpen(o))), 'أوردرات مؤكدة عند المبتكرين (بيوم التأكيد)', (o, d) => d.confAt || d.date),
+    'makers.subs.*': (s, st) => linesWhere(s, (o, ln, x) => x.ss === st, 'منتجات المبتكرين «' + st + '»'),
     'makers.accounts.withdraw_wait': withdrawFull,
     'makers.accounts.withdraw': (s) => { const L = sortDay(arr(s.withdrawals), (x) => x.at);
       return { title: 'طلبات السحب', headers: ['الرقم', 'المبتكر', 'المبلغ', 'الحالة', 'التاريخ'], sum: [2], dates: L.map((x) => day(x.at)), rows: L.map((x) => ['#' + x.id, (s.vendorName && s.vendorName(x.vendorId)) || '', n0(x.amount), WD_NAME[x.status] || x.status || '', fmt(x.at)]) }; },

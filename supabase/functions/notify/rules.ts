@@ -715,64 +715,28 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return { id: 'mk:' + st + ':' + vid, name: n, state: DELAY_WORD[st], line: n + ' · ' + s.size + ' أوردر ' + (st === 'late' ? 'متأخر' : 'قابل للتأخير') + ' · ' + (pcs.get(vid) ?? 0) + ' قطعة', entity: 'makers',
             group: ven(v, vid), n: s.size, pcs: pcs.get(vid) ?? 0, st, nums: [...(nos.get(vid) ?? [])].slice(0, NUMS_MAX) }; });
       }
-      // «أوردرات مؤكدة جديدة» / «أوردرات ملغية» (Safwat 2 Dec: «اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات
-      // مؤكدة جديدة … تسمع في التنبيهات بتاعة متابعة المبتكرين في مؤكدة») — read from the orders' own status log. They were read from the
-      // activity log's «order.confirm» row, which names no order (so nothing was ever raised) and which a member's page writes.
-      const E = await eventsSince(db, st === 'confirmed' ? ['confirm'] : ['status', 'item_status'], since);
-      // per order: the move's event (the latest in the window) and, for products cancelled one by one, their lines (null = the whole order)
-      const hit = new Map<string, { ev: number; items: Set<string> | null }>();
-      for (const e of E) {
-        const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
-        if (st === 'confirmed') {
-          // into «مؤكد بعربون» / «مؤكد بدون عربون» from anything that is not confirmed; out of it again in the same window = nothing to say
-          if (isConfirmed(now) && !isConfirmed(was)) hit.set(oid, { ev: Number(e.id), items: null }); else if (!isConfirmed(now)) hit.delete(oid);
-          continue;
-        }
-        if (now !== 'ملغي' || was === 'ملغي') continue;
-        const h = hit.get(oid);
-        if (e.kind === 'status') hit.set(oid, { ev: Number(e.id), items: null });
-        else if (!h) hit.set(oid, { ev: Number(e.id), items: new Set([String(e.item_id)]) });
-        else { h.ev = Math.max(h.ev, Number(e.id)); if (h.items) h.items.add(String(e.item_id)); }
-      }
-      if (!hit.size) return [];
-      const ids = [...hit.keys()].map(Number).filter((n) => Number.isFinite(n));
-      // what the orders are now: still confirmed (not cancelled since) / still cancelled; never a deleted order or an imported old one
-      const O = new Map(rows(await db.from('orders').select('id, number, status, confirm, deleted_at, placed_at').in('id', ids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
-      const its = ids.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('order_id', ids).eq('removed', false).limit(5000)) : [];
-      const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
-      // the maker's sub-order number on the site (the card's number to copy), else the order's
-      const sids = [...new Set(its.map((x) => x.sub_order_id).filter((x) => x != null))];
-      const subNo = new Map(sids.length ? rows(await db.from('sub_orders').select('id, woo_order_id').in('id', sids).limit(3000)).map((x) => [String(x.id), x.woo_order_id == null ? '' : String(x.woo_order_id)]) : []);
-      const out: Ent[] = [];
-      for (const [oid, h] of hit) {
-        const o = O.get(oid); if (!o) continue;
-        if (st === 'confirmed' ? !isConfirmed(o.confirm) || String(o.status) === 'ملغي' : h.items === null && String(o.status) !== 'ملغي') continue;
-        const mine = its.filter((x) => String(x.order_id) === oid && x.vendor_id && (st === 'confirmed' ? String(x.status) !== 'ملغي' : h.items === null || (h.items.has(String(x.id)) && String(x.status) === 'ملغي')));
-        for (const vid of [...new Set(mine.map((x) => String(x.vendor_id)))]) {
-          const L = mine.filter((x) => String(x.vendor_id) === vid); const n = vs.get(vid) ?? 'مبتكر';
-          const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
-          out.push({ id: 'mk:' + st + ':' + h.ev + ':' + vid, name: n, ref: ref(o), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر ' + ref(o), entity: 'orders/' + String(o.number ?? o.id),
-            group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [] });
-        }
-      }
-      return out;
+      // Safwat 21 Dec (0278 — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات مؤكدة جديدة» and «أوردرات ملغية» are gone
+      // from here — a product's status is its own state under «المبتكرين › الأوردرات الفرعية» («مؤكد» moved there in 0204, «ملغي» now)
+      return [];
     }
     // «المبتكرين › الأوردرات الفرعية» (Safwat 2 Dec — his drawing, docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's products in an
-    // order whose status («حالة المنتج» — order_items.status) moved since the last run — into «مؤكد», into «قيد التنفيذ», or to any status
-    // («كل حالات الأوردرات الفرعية») — from the orders' own status log (order_events — never the activity log). «مؤكد جديد» is also the
+    // order whose status («حالة المنتج» — order_items.status) moved since the last run — a state for every status the system has (Safwat
+    // 21 Dec) — from the orders' own status log (order_events — never the activity log). «مؤكد جديد» is also the
     // order itself confirmed («مؤكد بعربون» / «مؤكد بدون عربون» from anything else — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here, 0202):
     // each of its makers. A move back where it started in the window, or a line / an order no longer so now, says nothing; one alert a
     // maker and order (his card), its id the order's and the maker's for «مؤكد جديد» (told once however it came)
     case 'makers.subs': {
-      const want = st === 'confirmed' ? 'مؤكد' : st === 'in_progress' ? 'قيد التنفيذ' : null; if (st !== 'any' && !want) return [];
-      const E = await eventsSince(db, st === 'confirmed' ? ['item_status', 'confirm'] : ['item_status'], since);
+      // Safwat 21 Dec (0278): the state is the product status itself («مؤكد» · «قيد التنفيذ» · «ملغي» · any status the system has, the
+      // admin's added ones too); «مؤكد» alone also means the order itself was confirmed
+      const want = st; const isConf = st === 'مؤكد'; if (!want) return [];
+      const E = await eventsSince(db, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>(); const conf = new Map<string, number>();
       for (const e of E) {
         if (e.kind === 'confirm') { const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
           if (isConfirmed(now) && !isConfirmed(was)) conf.set(oid, Number(e.id)); else if (!isConfirmed(now)) conf.delete(oid); continue; }
         if (e.item_id == null) continue; const k = String(e.item_id); if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e);
       }
-      const moved = [...last.entries()].filter(([k, e]) => { const now = String(e.new_value ?? ''); return now !== first.get(k) && (!want || now === want); });
+      const moved = [...last.entries()].filter(([k, e]) => { const now = String(e.new_value ?? ''); return now !== first.get(k) && now === want; });
       if (!moved.length && !conf.size) return [];
       const ev = new Map(moved.map(([k, e]) => [k, e]));
       const lineIds = moved.map(([k]) => Number(k)).filter((n) => Number.isFinite(n)); const confIds = [...conf.keys()].map(Number).filter((n) => Number.isFinite(n));
@@ -791,15 +755,15 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       for (const x of its) { const o = O.get(String(x.order_id)); if (!o) continue;
         if (x.byOrder && (!isConfirmed(o.confirm) || String(o.status) === 'ملغي')) continue; // the order not confirmed any more / cancelled since
         const k = String(x.order_id) + '|' + String(x.vendor_id); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
-      const word = st === 'confirmed' ? 'مؤكد جديد' : st === 'in_progress' ? 'قيد التنفيذ' : '';
+      const word = isConf ? 'مؤكد جديد' : st;
       return [...by.entries()].map(([k, L]) => { const [oid, vid] = k.split('|'); const o = O.get(oid) as Json; const n = vs.get(vid) ?? 'مبتكر';
         const e = Math.max(...L.map((x) => Number(x.ev) || 0)); const sts = [...new Set(L.filter((x) => !x.byOrder).map((x) => String(x.status)))]; const byOrder = L.some((x) => x.byOrder);
         const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
-        const what = st === 'confirmed' ? (byOrder ? 'اتأكد أوردر ' + ref(o) : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «مؤكد» في أوردر ' + ref(o))
+        const what = isConf ? (byOrder ? 'اتأكد أوردر ' + ref(o) : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «مؤكد» في أوردر ' + ref(o))
           : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «' + sts.join('» / «') + '» في أوردر ' + ref(o);
-        return { id: st === 'confirmed' ? 'mks:confirmed:' + oid + ':' + vid : 'mks:' + st + ':' + e + ':' + vid, name: n, ref: ref(o), state: word || sts.join(' · '), line: n + ' · ' + what,
+        return { id: isConf ? 'mks:confirmed:' + oid + ':' + vid : 'mks:' + st + ':' + e + ':' + vid, name: n, ref: ref(o), state: word || sts.join(' · '), line: n + ' · ' + what,
           entity: 'orders/' + String(o.number ?? o.id), group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [],
-          sm: st === 'confirmed' ? (byOrder ? 'أوردر اتأكد' : 'بقى «مؤكد»') : 'بقى «' + sts.join('» / «') + '»' } as Ent; });
+          sm: isConf ? (byOrder ? 'أوردر اتأكد' : 'بقى «مؤكد»') : 'بقى «' + sts.join('» / «') + '»' } as Ent; });
     }
     case 'makers.accounts': {
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));

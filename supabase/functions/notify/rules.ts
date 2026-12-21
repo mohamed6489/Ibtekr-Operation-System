@@ -70,7 +70,8 @@ async function world(db: Db): Promise<World> {
   const [roles, members, st] = await Promise.all([
     db.from('roles').select('id, name, permissions, level_perms').limit(200),
     db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status').eq('status', 'active').limit(500),
-    db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta']),
+    // «notif_eta» صف لوحده (Safwat 21 Dec) — من غيره وقت التوصيل بيتحسب بالافتراضي والمحرّك مابيشوفش اللي الأدمن حفظه
+    db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta', 'notif_eta']),
   ]);
   const settings: Record<string, Json> = {}; for (const r of rows(st)) settings[String(r.section)] = isObj(r.data) ? r.data : {};
   return { roles: rows(roles), members: rows(members), settings, cache: new Map() };
@@ -121,16 +122,17 @@ async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
     const open = mine.filter((x) => x.vendor_id && !ITEM_DONE.includes(String(x.status)) && lineIsOpen({ siteStatus: (x.sub_order_id != null && SO.get(String(x.sub_order_id))) || ord.woo_status, pulled: x.pulled, status: x.status }));
     const maxLead = open.length ? Math.max(...open.map(leadOf)) : null;
     const withMaker = mine.filter((x) => x.vendor_id);
-    eta.set(String(ord.id), CAT.etaOf(withMaker.length ? Math.max(...withMaker.map(leadOf)) : null, etaCfg) as string);
+    eta.set(String(ord.id), CAT.etaOf(withMaker.length ? Math.max(...withMaker.map(leadOf)) : null, etaCfg, today) as string);
     orderState.set(String(ord.id), orderDelayOf({ status: ord.status, elapsed: orderElapsed(ov, today, DR), maxLead }, DR) || 'ok');
     for (const it of open) lineState.set(String(it.id), lineDelayOf(lineElapsed({ notifiedAt: it.expected_at, ...ov }, today, DR), leadOf(it), true, DR, ord.status) || 'ok');
   }
   return { O, lines, V, orderState, lineState, subNo, states, eta };
 }
 // «وقت التوصيل المتوقع» for the customers' alerts (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the longest
-// making days of each order's products (the product's own, else its maker's, else the default) → the catalogue's text (etaOf) by order id.
+// making days of each order's products (the product's own, else its maker's, else the default) → the catalogue's text (etaOf) by order id —
+// `today` (Cairo) is the day the message leaves, which the «تاريخين» shape counts its working days from.
 // Items need `order_id`, `vendor_id` and `product_id`; an order with no maker's line takes the admin's default text.
-async function etaByOrder(db: Db, w: World, items: Json[]): Promise<Map<string, string>> {
+async function etaByOrder(db: Db, w: World, items: Json[], today: string): Promise<Map<string, string>> {
   const DR = delayRules((w.settings.makers ?? {}).delay); const cfg = w.settings.notif_eta ?? {};
   const mine = items.filter((x) => x && x.vendor_id);
   const pids = [...new Set(mine.map((x) => x.product_id).filter((x) => x != null))];
@@ -142,7 +144,7 @@ async function etaByOrder(db: Db, w: World, items: Json[]): Promise<Map<string, 
   for (const it of mine) { const n = leadBy(it.product_id != null ? PL.get(String(it.product_id)) ?? null : null, V.get(String(it.vendor_id)) ?? null, DR);
     const k = String(it.order_id); if (!days.has(k) || n > (days.get(k) as number)) days.set(k, n); }
   const out = new Map<string, string>();
-  for (const id of new Set(items.map((x) => String(x.order_id)))) out.set(id, CAT.etaOf(days.get(id) ?? null, cfg) as string);
+  for (const id of new Set(items.map((x) => String(x.order_id)))) out.set(id, CAT.etaOf(days.get(id) ?? null, cfg, today) as string);
   return out;
 }
 // a maker's line's number: its sub-order's on the site, else its order's (an order of one maker has no sub-order)
@@ -452,7 +454,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .in('id', oids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
       if (!O.size) return [];
       const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000));
-      const eta = await etaByOrder(db, w, all);
+      const eta = await etaByOrder(db, w, all, ctx.cairo.day);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const ent = (o: Json, id: string, L: Json[]): Ent => ({ id, name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: st, line: 'رسالة للعميل · ' + st + ' · ' + ref(o),
         entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> });
@@ -473,7 +475,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
       if (!O.length) return [];
       const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
-      const eta = await etaByOrder(db, w, all);
+      const eta = await etaByOrder(db, w, all, ctx.cairo.day);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const valOf = (id: unknown) => all.filter((x) => String(x.order_id) === String(id) && String(x.status) !== 'ملغي').reduce((n, x) => n + (Number(x.special_total ?? x.total) || 0), 0);
       return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),

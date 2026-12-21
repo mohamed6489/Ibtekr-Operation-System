@@ -5,7 +5,7 @@
 export function notifState(opts) {
   if (!opts.notifTree) return null;
   const t = opts.notifTree === true ? {} : opts.notifTree;
-  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, audience: 'all', makers: false, maker_tpl: null, customer_tpl: null, customer_min: null, customer_tpl_low: null, ...x })), alerts: t.alerts || [], seq: 1 };
+  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, audience: 'all', makers: false, maker_tpl: null, customer_tpl: null, customer_min: null, customer_tpl_low: null, customer_tiers: null, ...x })), alerts: t.alerts || [], seq: 1 };
 }
 const COLS = ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'rule_id', 'section_id', 'hide_at', 'meta']; // 0161 meta (the bell's redesign)
 // 0212 (Safwat 3 Dec — the recipients' level): notif_rule_reaches / IBNotifCatalog.reaches — «الكل» every member of the roles, «مدير» the
@@ -70,6 +70,18 @@ export function notifRoute(c) {
     if (p.customer_min === '') p.customer_min = null;
     if (p.customer_tpl_low != null && (String(p.customer_tpl_low).length > 600 || /[<>]/.test(String(p.customer_tpl_low)))) return refuse(400, '22023', 'invalid: rule');
     if (p.customer_tpl_low === '') p.customer_tpl_low = null;
+    // 0277 (شرايح قيمة الأوردر): من 2 لـ 10 شرايح متصلة — الأخيرة من غير حد أعلى، والأرقام تصاعدية، وكل رسالة ≤ 600 من غير < >
+    if (p.customer_tiers != null) {
+      const t = p.customer_tiers;
+      if (!Array.isArray(t) || t.length < 2 || t.length > 10) return refuse(400, '22023', 'invalid: rule');
+      let prev = 0;
+      for (let i = 0; i < t.length; i++) {
+        const x = t[i] || {}; const last = i === t.length - 1; const to = x.to == null || x.to === '' ? null : Number(x.to);
+        if (last ? to != null : !(Number.isFinite(to) && to >= 1 && to <= 10000000 && to > prev)) return refuse(400, '22023', 'invalid: rule');
+        if (x.tpl != null && (String(x.tpl).length > 600 || /[<>]/.test(String(x.tpl)))) return refuse(400, '22023', 'invalid: rule');
+        if (to != null) prev = to;
+      }
+    }
     // 0186: the uploaded icon — a data: URI of a PNG / WebP / JPEG, 20 000 characters at most ('' = none)
     if (p.icon_img != null && p.icon_img !== '' && !(String(p.icon_img).length <= 20000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(p.icon_img)))) return refuse(400, '22023', 'invalid: rule');
     if (p.icon_img === '') p.icon_img = null;

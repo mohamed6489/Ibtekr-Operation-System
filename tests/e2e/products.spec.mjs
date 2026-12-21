@@ -206,7 +206,8 @@ test('bulk stock and price: a quantity for the simple products only; the fake di
   await rowOf(page, 'Cushion').locator('[role=checkbox]').click();
   await rowOf(page, 'Macrame Curtain').locator('[role=checkbox]').click();
   await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
-  await expect(page.locator('.modal')).toContainText('1 منتج Variable برّه التعديل ده');
+  await page.locator('.modal').getByRole('radio', { name: /على الموقع بإيدك/ }).click(); // product-stock decision 17: the site's own quantity
+  await expect(page.locator('.modal')).toContainText('1 منتج برّه التعديل ده');
   await page.fill('.modal #qty', '25');
   await page.locator('.modal').getByRole('button', { name: 'احفظ المخزون' }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
@@ -424,6 +425,7 @@ test('comments 59–61 — «تحويل لفي انتظار المراجعة» o
   // 60: «حسب الطلب» in the bulk stock popup — no quantity and no alert field, and no alert sent
   await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
   const m = page.locator('.modal');
+  await m.getByRole('radio', { name: /على الموقع بإيدك/ }).click();
   await expect(m.locator('#alert')).toBeVisible();
   await m.getByRole('radio', { name: /حسب الطلب/ }).click();
   await expect(m.locator('#alert')).toHaveCount(0); await expect(m.locator('#qty')).toHaveCount(0);

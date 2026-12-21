@@ -34,7 +34,7 @@ test('one maker\'s order: the maker filled, «انستاباي» with the amount
   await shipWith(page, '180656');
   const d = dlg(page);
   await expect(d.locator('[data-sm-vendor-one]')).toContainText('Antikiano');
-  await d.getByText('العميل دفع انستاباي').click();
+  await d.getByText('العميل دفع على حساب البنك').click();
   await expect(d.locator('[data-sm-pay-note="instapay"]')).toContainText('حساب البنك');
   await expect(d.locator('#amount')).toHaveValue('899');
   await d.getByRole('button', { name: 'ابدأ الشحن' }).click();

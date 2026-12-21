@@ -269,7 +269,7 @@
       } });
   }
 
-  async function pickup({ vendorId, vendorName, plan, from } = {}) {
+  async function pickup({ vendorId, vendorName, plan, from, picked } = {}) {
     const b = K.busy('بنجيب عناوين بوسطة…');
     const [r, past] = await Promise.all([O().bostaLocations(), vendorId ? O().bostaPickups(vendorId) : Promise.resolve([])]);
     if (!r || !r.ok) { b.fail(WHY[r && r.reason] || 'معرفناش نقرا عناوين بوسطة'); return; }
@@ -280,12 +280,13 @@
     const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
     const P = plan && typeof plan === 'object' ? plan : null; const wh = P && P.toWarehouse && P.toWarehouse.orders.length;
+    // Safwat 21 Dec («الاوردرات مبتتكتبش تلقائي»): the orders picked in «شحن مع…» are the warehouse tab's waybills as they are
+    const sel = [...new Set((Array.isArray(picked) ? picked : P ? P.toCustomer.concat(P.toWarehouse.orders) : []).map(String).filter((x) => /^\d{1,12}$/.test(x)))];
     const start = { ret: retStart(r), location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
-      from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
+      from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: from === 'warehouse' ? sel.join(' ') : P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
     const label = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
     const whOf = (id) => locs.find((l) => l.id === id);
     const allOrders = (f) => String(f.orders || '') + ' ' + String(f.ordersDraft || '');
-    const whSuggest = () => { const D = O().data ? O().data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []); return window.IBPickupPlan ? window.IBPickupPlan.warehouseSuggest(L) : []; };
     const ids = (t) => [...new Set((String(t || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []))];
     // 0145 (the owner 19 Nov): several waybills in one pickup — rows to the warehouse (cash 0, a note: the order numbers coming, and the
     // cartons) and orders typed by their numbers that go to their customers straight from the maker
@@ -296,20 +297,16 @@
       note: (f) => h('p', { class: 't-small', style: 'margin:0 0 8px', 'data-bp-note': '' }, 'المندوب بيروح للمبتكر مرة واحدة ويستلم كل البوليصات: اللي جاية المخزن (التحصيل 0)' + (whOf(f.warehouse) ? ' على ' + label(whOf(f.warehouse)) : '') + '، واللي رايحة للعميل على طول (التحصيل = الإجمالي − العربون). وبعدها بتطبعهم كلهم مرة واحدة.'),
       fields: (f, e, set) => {
         // phase د (decisions 24–26): two tabs — from the maker / from the warehouse (the courier comes to the warehouse; waybills to the
-        // customers only, the orders whose products are in the warehouse suggested, «ناقص N» on the ones not all there)
+        // customers only — the orders picked in «شحن مع…» written in, no suggestions (Safwat 21 Dec))
         const tabs = h('div', { class: 'chips', role: 'tablist', 'data-bp-from': f.from, style: 'display:flex;gap:8px;margin:0 0 8px' },
           ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip bp-tab' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
-            onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = ''; } else if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } set('from', k, true); } }, t)));
+            onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = sel.join(' '); f.ordersDraft = ''; } else { f.orders = P ? P.toCustomer.join(' ') : ''; f.ordersDraft = ''; if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } } set('from', k, true); } }, t)));
         if (f.from === 'warehouse') {
-          const tags = ids(allOrders(f)); const sug = whSuggest().filter((x) => !tags.includes(x.id)).slice(0, 30);
           return [tabs,
             h('p', { class: 't-small', 'data-bp-wh-at': '' }, 'المندوب بيستلم من المخزن: ' + (whOf(f.warehouse) ? label(whOf(f.warehouse)) : '— مفيش مخزن على بوسطة —')),
             dayField(f, e, set), kindsField(f, set),
             h('h4', { class: 't-h4', style: 'margin:12px 0 4px' }, 'بوليصات للعملاء من المخزن'),
             ordersField(f, e, set, null, ids),
-            sug.length ? h('div', { 'data-bp-wh-sugs': '', style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px' }, h('span', { class: 't-small', style: 'width:100%' }, 'اقتراحات — منتجاتهم في المخزن:'),
-              ...sug.map((x) => h('button', { type: 'button', class: 'chip', 'data-bp-wh-sug': x.id, onClick: () => set('orders', tags.concat(x.id).join(' '), true) }, h('span', { dir: 'ltr' }, x.id),
-                x.missing ? h('span', { class: 't-small', 'data-bp-wh-missing': String(x.missing), style: 'color:var(--color-text-danger);margin-inline-start:6px' }, 'ناقص ' + x.missing) : null))) : h('p', { class: 't-small help', 'data-bp-wh-none': '' }, 'مفيش أوردرات منتجاتها في المخزن ومستنية بوسطة.'),
             ids(allOrders(f)).length ? h('div', { 'data-bp-ret': '' }, K.field.select('ret', 'عنوان المرتجع', retOptions(r), f, e, set)) : null,
           ].filter(Boolean);
         }

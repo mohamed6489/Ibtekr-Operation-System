@@ -78,8 +78,9 @@ test('the drawer shows the synced store data: the site\'s logo, the owner\'s nam
   await expect(d.locator('.drawer-h h2')).toHaveText('Art Craft');
   await expect(d.locator('[data-site-off]')).toHaveCount(0);
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText('منى عادل');
-  await expect(info(contact(page), page, 'العنوان (الاستلام)')).toHaveText(ART_ADDRESS);
-  await expect(info(contact(page), page, 'الرمز البريدي / الدولة')).toHaveText('11511 · EG');
+  // maker-addresses decision 2 (Safwat 21 Dec): the Dokan address left «التواصل» for «عناوين المبتكر» (its own card until it is saved)
+  await expect(info(contact(page), page, 'العنوان (الاستلام)')).toHaveCount(0);
+  await expect(section(page, 'عناوين المبتكر').locator('[data-ma-dokan]')).toContainText(ART_ADDRESS);
   const links = info(contact(page), page, 'سوشيال').locator('a.social-a');
   await expect(links).toHaveText(['فيسبوك', 'إنستجرام']); // the two filled keys only
   await expect(links.nth(0)).toHaveAttribute('href', ART_SOCIAL.fb);
@@ -123,28 +124,23 @@ test('the contact popup (admin): the six address parts and the social links; one
   await openContact(page);
   const m = modal(page);
   await expect(m.locator('#g-contact')).toHaveValue('منى عادل');
-  await expect(m.locator('#g-street1')).toHaveValue(ART_PARTS.street_1);
-  await expect(m.locator('#g-city')).toHaveValue('القاهرة');
-  await expect(m.locator('#g-zip')).toHaveValue('11511');
-  await expect(m.locator('#g-country')).toHaveValue('EG');
+  await expect(m.locator('#g-street1')).toHaveCount(0); // maker-addresses decision 2: the address is in «عناوين المبتكر»
   await expect(m.locator('#g-fb')).toHaveValue(ART_SOCIAL.fb);
   await expect(m.locator('#g-instagram')).toHaveValue(ART_SOCIAL.instagram);
   await expect(m.locator('#g-threads')).toHaveValue('');
   await expect(m.locator('#g-ig')).toHaveCount(0); // the old handle field is gone
   await expect(m).toContainText('بيتبعتوا لمتجره على الموقع مع الحفظ');
   await m.locator('#g-contact').fill('منى عادل حسن');
-  await m.locator('#g-street2').fill('الدور 3');
   await m.locator('#g-threads').fill('https://www.threads.net/@artcraft.dev');
   await m.getByRole('button', { name: 'حفظ' }).click();
   await expect(modal(page)).toHaveCount(0);
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText('منى عادل حسن');
-  await expect(info(contact(page), page, 'العنوان (الاستلام)')).toHaveText('12 شارع المعز، الدور 3، القاهرة، الجمالية');
   await expect(info(contact(page), page, 'سوشيال').locator('a.social-a')).toHaveText(['فيسبوك', 'إنستجرام', 'ثريدز']);
-  const parts = { ...ART_PARTS, street_2: 'الدور 3' }; const social = { ...ART_SOCIAL, threads: 'https://www.threads.net/@artcraft.dev' };
-  await expect.poll(() => writes()).toEqual([{ table: 'vendors', op: 'update', id: V1, contact_name: 'منى عادل حسن', address_parts: parts, social, address: '12 شارع المعز، الدور 3، القاهرة، الجمالية', instagram: ART_SOCIAL.instagram }]);
-  await expect.poll(() => pushes()).toEqual([{ vendor_id: V1, fields: ['contact_name', 'address_parts', 'social'], result: 'ok' }]);
+  const social = { ...ART_SOCIAL, threads: 'https://www.threads.net/@artcraft.dev' };
+  await expect.poll(() => writes()).toEqual([{ table: 'vendors', op: 'update', id: V1, contact_name: 'منى عادل حسن', social, instagram: ART_SOCIAL.instagram }]);
+  await expect.poll(() => pushes()).toEqual([{ vendor_id: V1, fields: ['contact_name', 'social'], result: 'ok' }]);
   expect(mock.requests.indexOf('POST /functions/v1/woo-sync')).toBeGreaterThan(mock.requests.indexOf('PATCH /rest/v1/vendors')); // the row first, then the push
-  await expect.poll(() => acts('vendor.update')).toEqual([{ action: 'vendor.update', entity: 'vendor', entity_id: V1, new_value: 'contactName, addressParts, social' }]);
+  await expect.poll(() => acts('vendor.update')).toEqual([{ action: 'vendor.update', entity: 'vendor', entity_id: V1, new_value: 'contactName, social' }]);
   await expect(info(contact(page), page, 'آخر مزامنة مع الموقع').locator('[data-synced-at]')).not.toHaveAttribute('data-synced-at', T0); // the reload after the push
   await expect(contact(page).locator('[data-push-pending]')).toHaveCount(0);
   // an ok push adds no note of its own: what is on the screen is the save's own (it stays through the redraw after the push — the owner 15 Nov)
@@ -153,10 +149,8 @@ test('the contact popup (admin): the six address parts and the social links; one
   // a link that is not https:// is refused on the page before any write
   await openContact(page);
   await modal(page).locator('#g-youtube').fill('http://youtube.com/@artcraft');
-  await modal(page).locator('#g-country').fill('E1'); // the input takes two characters (maxlength): a non-letter pair
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
   await expect(modal(page)).toContainText('الرابط لازم يبدأ بـ https://');
-  await expect(modal(page)).toContainText('كود الدولة حرفين إنجليزي');
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();
   expect(writes()).toHaveLength(1);
   expect(pushes()).toHaveLength(1);
@@ -176,10 +170,10 @@ test('the push fails (502): saved here, the message, the fields wait in «في �
   expect(writes()).toEqual([{ table: 'vendors', op: 'update', id: V1, contact_name: 'منى عادل حسن' }]);
   mock.wooDown = false; mock.pushEnabled = false;
   await openContact(page);
-  await modal(page).locator('#g-city').fill('الجيزة');
+  await modal(page).locator('#g-email').fill('art.new.dev@ibtekr.local'); // maker-addresses decision 2: the address left this popup
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
-  await expect.poll(() => pushes().slice(1)).toEqual([{ vendor_id: V1, fields: ['address_parts'], result: 'skipped', reason: 'push_disabled' }]);
-  await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر، العنوان');
+  await expect.poll(() => pushes().slice(1)).toEqual([{ vendor_id: V1, fields: ['email'], result: 'skipped', reason: 'push_disabled' }]);
+  await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر، الإيميل');
   await expect(page.locator('#vendors .note.warning, #vendors .note.error')).toHaveCount(0); // skipped: nothing beyond the save's own note
   mock.pushEnabled = true;
   // «المزيد» → a status change pushes status; the terms popup → a new rate pushes rate; after the ok the pending fields it sent are gone
@@ -200,7 +194,7 @@ test('the push fails (502): saved here, the message, the fields wait in «في �
   await expect.poll(() => acts('vendor.rate')).toEqual([{ action: 'vendor.rate', entity: 'vendor', entity_id: V1, new_value: '40% + 5 ج.م' }]);
   await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('40%');
   await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('رسوم ثابتة');
-  await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر، العنوان'); // still waiting: a push names its own fields only
+  await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر، الإيميل'); // still waiting: a push names its own fields only
 });
 
 test('review I-1 / I-3: the function unreachable → saved, the fields queued through vendor_push_pending and «في انتظار الإرسال»; the site\'s final refusal (502 pending:false) → saved, its own message, nothing waiting; the queue refused too → the honest message', async ({ page }) => {
@@ -217,12 +211,12 @@ test('review I-1 / I-3: the function unreachable → saved, the fields queued th
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText('منى عادل حسن');
   mock.functionsDown = false; mock.wooRefuses = true;
   await openContact(page);
-  await modal(page).locator('#g-city').fill('الجيزة');
+  await modal(page).locator('#g-email').fill('art.new.dev@ibtekr.local'); // maker-addresses decision 2: the address left this popup
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
   await expect(note(page)).toContainText('اتحفظ في السيستم بس — الموقع رفض التعديل ده، راجع القيم');
-  await expect.poll(() => pushes()).toEqual([{ vendor_id: V1, fields: ['address_parts'], result: 'refused' }]);
+  await expect.poll(() => pushes()).toEqual([{ vendor_id: V1, fields: ['email'], result: 'refused' }]);
   await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر'); // the refused field is not queued
-  await expect(info(contact(page), page, 'العنوان')).toContainText('الجيزة'); // the row was taken
+  await expect(info(contact(page), page, 'الإيميل')).toContainText('art.new.dev@ibtekr.local'); // the row was taken
   // the function and the queue both unreachable (the session expired, say): the message says the fields will not go by themselves
   mock.wooRefuses = false; mock.functionsDown = true;
   await page.route('**/rest/v1/rpc/vendor_push_pending', (route) => route.abort('failed'));
@@ -347,14 +341,13 @@ test('html and javascript: values from the site render as text and never as link
   await expect(drawer(page).locator('.drawer-h .vlogo img')).toHaveCount(0);
   await expect(drawer(page).locator('.drawer-h .vlogo')).toHaveText('A');
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText(EVIL);
-  await expect(info(contact(page), page, 'العنوان (الاستلام)')).toHaveText('12 شارع المعز، ' + EVIL + '، الجمالية');
+  await expect(section(page, 'عناوين المبتكر').locator('[data-ma-dokan]')).toContainText('12 شارع المعز، ' + EVIL + '، الجمالية'); // text, never html
   const links = info(contact(page), page, 'سوشيال').locator('a.social-a');
   await expect(links).toHaveText(['إنستجرام']); // the javascript: and the http: values are nothing; the https one with html inside is a link whose text is the label
   await expect(links.first()).toHaveAttribute('href', 'https://www.instagram.com/' + EVIL);
   expect(await page.evaluate(() => [...document.querySelectorAll('a')].filter((a) => /^javascript:/i.test(a.getAttribute('href') || '')).length)).toBe(0);
   await openContact(page);
   await expect(modal(page).locator('#g-contact')).toHaveValue(EVIL);
-  await expect(modal(page).locator('#g-city')).toHaveValue(EVIL);
   await expect(modal(page).locator('#g-fb')).toHaveValue(''); // blanked: not https
   await expect(modal(page).locator('#g-instagram')).toHaveValue('https://www.instagram.com/' + EVIL);
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();

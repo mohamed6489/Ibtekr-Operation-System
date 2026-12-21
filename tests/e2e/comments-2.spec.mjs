@@ -131,7 +131,7 @@ test('comment 9 — «إضافة مبتكر» in steps: بيانات المبت�
   const m = page.locator('.modal.mk-modal');
   await expect(m).toBeVisible();
   const steps = m.locator('.mk-steps li');
-  await expect(steps).toHaveText([/بيانات المبتكر/, /بيانات الدخول/, /بيانات المتجر/, /الحساب البنكي والعقد/]);
+  await expect(steps).toHaveText([/بيانات المبتكر/, /العناوين/, /بيانات الدخول/, /بيانات المتجر/, /الحساب البنكي والعقد/]); // «العناوين»: maker-addresses decision 3
   await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'maker');
   await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
   // the first step: «التالي» only (no «السابق», no «إضافة المبتكر»), and only its own fields
@@ -140,7 +140,7 @@ test('comment 9 — «إضافة مبتكر» in steps: بيانات المبت�
   await expect(m.getByRole('button', { name: 'إضافة المبتكر' })).toHaveCount(0);
   await expect(m.locator('#v-name')).toBeVisible();
   await expect(m.locator('#v-login-email')).toHaveCount(0); await expect(m.locator('#v-bank-method')).toHaveCount(0);
-  for (const i of [1, 2, 3]) await expect(steps.nth(i).locator('button')).toBeDisabled(); // a step not reached yet is not a way round the checks
+  for (const i of [1, 2, 3, 4]) await expect(steps.nth(i).locator('button')).toBeDisabled(); // a step not reached yet is not a way round the checks
   // «التالي» with the step empty: it stays, with its own mistakes
   await m.locator('[data-mk-next]').click();
   await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'maker');
@@ -149,9 +149,13 @@ test('comment 9 — «إضافة مبتكر» in steps: بيانات المبت�
   await m.locator('#v-cat').click(); await page.locator('[data-mp-menu] [role=menuitemcheckbox]', { hasText: 'ديكور' }).click(); await page.locator('[data-mp-menu] [data-mp-done]').click();
   await m.locator('#v-phone').fill('01000000055');
   await m.locator('[data-mk-next]').click();
-  // step 2: the login — the username from the name; an empty e-mail stops «التالي» here
+  // the addresses (maker-addresses decision 3): optional — «التالي» goes on with none
+  await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'addr');
+  await expect(m.locator('[data-ma-draft-add]')).toBeVisible();
+  await m.locator('[data-mk-next]').click();
+  // step 3: the login — the username from the name; an empty e-mail stops «التالي» here
   await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'login');
-  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step');
   await expect(m.locator('#v-login-user')).toHaveValue('step.maker');
   await expect(m.locator('#v-name')).toHaveCount(0);
   await expect(m.locator('[data-mk-prev]')).toHaveText('السابق');
@@ -160,9 +164,9 @@ test('comment 9 — «إضافة مبتكر» in steps: بيانات المبت�
   await expect(m.locator('#v-login-email-err')).toBeVisible();
   await m.locator('#v-login-email').fill('step.dev@ibtekr.local'); await m.locator('[data-genpw]').click();
   // «السابق» goes back with everything kept; the done step's own button too
-  await m.locator('[data-mk-prev]').click();
+  await m.locator('[data-mk-prev]').click(); await m.locator('[data-mk-prev]').click();
   await expect(m.locator('#v-name')).toHaveValue('Step Maker');
-  await m.locator('[data-mk-next]').click();
+  await m.locator('[data-mk-next]').click(); await m.locator('[data-mk-next]').click();
   await expect(m.locator('#v-login-email')).toHaveValue('step.dev@ibtekr.local');
   await m.locator('[data-mk-next]').click();
   // step 3: the store
@@ -171,7 +175,7 @@ test('comment 9 — «إضافة مبتكر» in steps: بيانات المبت�
   await steps.nth(0).locator('button').click(); // a done step is one click away
   await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'maker');
   await expect(steps.nth(2).locator('button')).toBeDisabled(); // forward is «التالي» only — every step is checked on the way
-  await m.locator('[data-mk-next]').click(); await m.locator('[data-mk-next]').click();
+  await m.locator('[data-mk-next]').click(); await m.locator('[data-mk-next]').click(); await m.locator('[data-mk-next]').click();
   await expect(m.locator('[data-mk-body]')).toHaveAttribute('data-mk-body', 'store');
   await m.locator('[data-mk-next]').click();
   // step 4: the bank and the contract — the only step with «إضافة المبتكر»

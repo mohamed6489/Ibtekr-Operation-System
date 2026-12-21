@@ -401,3 +401,24 @@ test('send options: open needs product photos (1–10 https), flex the order\'s 
   assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 0), { error: 'flex_zero' });
   assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 150).extra, { flexShippingInfo: { isOrderEligible: true, amountToBeCollected: 150 } });
 });
+
+// «عناوين المبتكر» (Safwat 21 Dec — 0280): the row from the page, the names from Bosta's zones, a Bosta location as a row
+test('makerAddressOf / zoneNamesOf / makerLocationBodyOf / madeLocationIdOf / rowFromLocation', async () => {
+  const { makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation } = await import('../../supabase/functions/_shared/bosta.js');
+  const a = { name: 'أنتيكيانو 1', first: 'محمد', last: 'علي', phone: '+20 101 234 5678', address: '12 شارع النصر الكبير', state: 'EG-01', district: 'dNasr', floor: '2', landmark: 'جنب البنك' };
+  assert.deepEqual(makerAddressOf(a).ok, { name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', building: null, floor: '2', apartment: null });
+  assert.deepEqual(makerAddressOf({ ...a, phone: '123' }), { missing: 'phone' });
+  assert.deepEqual(makerAddressOf({ ...a, address: 'قصير' }), { missing: 'address' });
+  assert.deepEqual(makerAddressOf({ ...a, landmark: '<b>' }), { missing: 'landmark' });
+  const Z = [{ code: 'EG-01', name: 'القاهرة', en: 'Cairo', areas: [{ id: 'dNasr', name: 'مدينة نصر' }] }];
+  assert.deepEqual(zoneNamesOf(Z, 'EG-01', 'dNasr'), { state_name: 'القاهرة', district_name: 'مدينة نصر', city: 'Cairo' });
+  assert.equal(zoneNamesOf(Z, 'EG-01', 'dX'), null);
+  const row = makerAddressOf(a).ok;
+  assert.deepEqual(makerLocationBodyOf(row, 'Cairo'), { locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }], address: { districtId: 'dNasr', firstLine: '12 شارع النصر الكبير', city: 'Cairo', secondLine: 'جنب البنك', floor: '2' } });
+  assert.equal('city' in makerLocationBodyOf(row, null).address, false, 'the update has no city (the spec)');
+  assert.equal(madeLocationIdOf({ data: { pickupId: 'v4iObQ9Bc' } }), 'v4iObQ9Bc');
+  assert.equal(madeLocationIdOf({ data: {} }), null);
+  const loc = { id: 'L1', name: 'antekama', cityEn: 'Cairo', city: 'القاهرة', districtId: 'dNasr', firstLine: 'شارع كفر الباشا 10', secondLine: '', building: '3', contact: 'يوسف جو', phone: '+201030073426' };
+  assert.deepEqual(rowFromLocation(loc, Z).ok, { name: 'antekama', first_name: 'يوسف', last_name: 'جو', phone: '01030073426', state: 'EG-01', district: 'dNasr', first_line: 'شارع كفر الباشا 10', second_line: null, building: '3', floor: null, apartment: null, state_name: 'القاهرة', district_name: 'مدينة نصر' });
+  assert.deepEqual(rowFromLocation({ ...loc, districtId: 'dX' }, Z), { missing: 'district' });
+});

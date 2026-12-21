@@ -39,6 +39,21 @@
     if (qty <= (alert == null ? 3 : alert)) return 'قليل';
     return 'متاح';
   }
+  // product-stock decision 20 (Safwat 21 Dec — «اي الفرق بين تتبع كمية "المخزون على الموقع" و "الجاهز فعلًا"»): what the site shows of one
+  // product / variation from its WooCommerce stock fields — 'count' (N pieces, no orders past them) · 'demand' (on backorder, or a count
+  // that takes orders past it) · 'open' («متاح» with no count) · 'out' («نفد»); qty = the count the site holds, else null
+  function siteShows(x) {
+    const s = x || {}; const back = !!s.backorders && s.backorders !== 'no';
+    if (s.manage_stock) { const q = Math.max(0, Math.trunc(Number(s.stock_quantity) || 0)); return { kind: back ? 'demand' : q > 0 ? 'count' : 'out', qty: q }; }
+    return { kind: s.stock_status === 'onbackorder' ? 'demand' : s.stock_status === 'outofstock' ? 'out' : 'open', qty: null };
+  }
+  // the site against the ready pieces (with us + at the maker — what «تلقائي» would write) → what the site shows, or null when they agree:
+  // pieces ready = the site holds that same count (taking orders past it or not); none ready = anything but a count of pieces we do not have
+  function siteGap(x, ready) {
+    const s = siteShows(x); const n = Math.max(0, Math.trunc(Number(ready) || 0));
+    if (n > 0) return s.qty === n ? null : s;
+    return s.kind === 'count' ? s : null;
+  }
   const CHECKS = [['nameEn', 'الاسم EN'], ['nameAr', 'الاسم AR'], ['sku', 'SKU'], ['price', 'السعر'], ['images', 'الصور'], ['category', 'القسم'], ['weight', 'الوزن'], ['sizeImage', 'صورة المقاس'], ['desc', 'الوصف']];
   function completeness(p) {
     const missing = CHECKS.filter(([k]) => !p[k]).map(([, l]) => l);
@@ -757,6 +772,6 @@
     return out;
   }
 
-  return { FAKE_MAX, FAKE_AMOUNT_MAX, FAKE_PERCENT_MAX, fakeRule, fakeTier, fakeRegular, fakeLines, PLAN_DEPTH, PLAN_MAX, planOutline, planParents, planEnd, planResolve, aiDisplay, paraHtml, aiSaveChange, aiApply, brandCode, serialText, sizeDigits, studioSku, suggestColorCode, parseCsv, parseXlsx, xlsxPhotos, mapColumns, rowsToItems, photoName, catFromPath, itemIssues, STUDIO_FIELDS, catTree, catAncestors, catToggle, catSearch, catOptions, outOfStock, categoriesRank, priceFromVendor, randomMarkup, ceil10, MARKUP_MIN, MARKUP_MAX, crc32, zip, xlsx, xlsxFiles, backupPlan, SLOT_DIRS, safeName, IMG_SIZES, customSize, IMG_MODELS, imgCredits, designCode, designBase, variantSku, SLOTS, SLOT_HINT, slotPrompt, credits, catsOf, inCategory, bulkPrice, shiftRate, rateScopes, ratePlan, buildSku, skuParts, serialStart, serials, sizeCode, price, DISCOUNTS, rotatingDiscount, imageName, imagePath, combos, stockState, completeness, trashDaysLeft, trashSoon, TRASH_DAYS, moveVendor, bumpPrice, validateCode, groupImages, VIDEO_MODELS, scenesTotal, scenesFit, campaignPieces };
+  return { FAKE_MAX, FAKE_AMOUNT_MAX, FAKE_PERCENT_MAX, fakeRule, fakeTier, fakeRegular, fakeLines, PLAN_DEPTH, PLAN_MAX, planOutline, planParents, planEnd, planResolve, aiDisplay, paraHtml, aiSaveChange, aiApply, brandCode, serialText, sizeDigits, studioSku, suggestColorCode, parseCsv, parseXlsx, xlsxPhotos, mapColumns, rowsToItems, photoName, catFromPath, itemIssues, STUDIO_FIELDS, catTree, catAncestors, catToggle, catSearch, catOptions, outOfStock, categoriesRank, priceFromVendor, randomMarkup, ceil10, MARKUP_MIN, MARKUP_MAX, crc32, zip, xlsx, xlsxFiles, backupPlan, SLOT_DIRS, safeName, IMG_SIZES, customSize, IMG_MODELS, imgCredits, designCode, designBase, variantSku, SLOTS, SLOT_HINT, slotPrompt, credits, catsOf, inCategory, bulkPrice, shiftRate, rateScopes, ratePlan, buildSku, skuParts, serialStart, serials, sizeCode, price, DISCOUNTS, rotatingDiscount, imageName, imagePath, combos, stockState, siteShows, siteGap, completeness, trashDaysLeft, trashSoon, TRASH_DAYS, moveVendor, bumpPrice, validateCode, groupImages, VIDEO_MODELS, scenesTotal, scenesFit, campaignPieces };
 });
 

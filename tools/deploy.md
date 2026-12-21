@@ -4038,6 +4038,25 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **مفيش حاجة بتتكتب على الموقع** لحد ما حد يشغّل المفتاح على منتج (مقفول افتراضي) — وأول منتج يتجرّب بإيد صفوت.
 5. **الرجوع:** اقفل المفتاح على المنتجات اللي شغّالة (الموقع بيرجع زي ما كان)، وبعدين `select cron.unschedule('woo-sync-stock');`.
 
+#### 2.7.318 التنبيه لحظة الحدث (صفوت 20 ديسمبر — `docs/superpowers/plans/2026-12-20-instant-alerts.md`؛ `0276`)
+
+1. **الـ migration** `0276_notify_fast.sql` على الحي (بيتعاد من غير ضرر): `notify_fast_claim` / `notify_run_claim` / `notify_run_free` / `notify_poke` (كلها `service_role` بس، والنغزة بتقرا سر المزامنة من Vault زي الـ cron)، وتريجر `after insert … for each statement` على `orders` وعلى `ar_approvals`.
+2. اتأكد (قراية بس): `select proname from pg_proc where proname like 'notify_%claim';` و`select tgname from pg_trigger where tgname in ('orders_notify_fast','ar_approvals_notify_fast');`.
+3. ادمج الـ PR، وبعدين انشر **`notify`** من `main` (workflow «Deploy functions» — الحارس §2.7.304).
+   **قبل النشر لسه ما اتعملش:** الدالة القديمة مش عارفة `fast`، فأي نغزة بتشتغل لفّة كاملة (مافيش ضرر — بس من غير فايدة)؛ بعد النشر بتشتغل ضيقة.
+4. التأكد على الحي بعد أوردر جديد (قراية بس): `select result, ch, to_char(at,'HH24:MI:SS') from notif_ext_out order by id desc limit 2;` — لازم يكون في نفس دقيقة الأوردر، و`select value from sync_state where key = 'notify_fast';` فيها آخر نغزة.
+5. **الرجوع:** `drop trigger orders_notify_fast on public.orders;` و`drop trigger ar_approvals_notify_fast on public.ar_approvals;` — اللفّة الكاملة كل 15 دقيقة بتفضل شغّالة زي ما هي.
+
+#### 2.7.319 شرايح قيمة الأوردر — رسالة لكل شريحة في «أوردر جديد» (`0277`)
+
+صفوت 20 ديسمبر — «انا عايز التحكم في تنبيه الاوردرات الجديدة بناء علي قيمة الاوردر … المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»؛ الخطة `docs/superpowers/plans/2026-12-20-order-value-tiers.md`.
+
+1. **`0277_customer_tiers.sql`** على الحي (عمود `customer_tiers` + `notif_customer_tiers_ok()` + الفحص + تحويل القاعدة المحفوظة لشريحتين + الحارس + `notif_rule_save`). الـ migration بيعتمد على `0263` وre-runnable.
+2. **اتأكد** (قراية بس): `select element, type, state, customer_min, jsonb_array_length(customer_tiers) tiers from notif_rules where element = 'customers';` → القاعدة على `order_status` / `new` بقت `tiers = 2` (أول شريحة بحد الـ 2000 ورسالتها القديمة، والتانية «فيما فوق»)؛ وباقي القواعد `customer_tiers` فاضي.
+3. **ادمج** الـ PR وبعدها **انشر `notify` من `main`** (بيقرا العمود الجديد؛ من غير النشر بيفضل شغّال بالقراية القديمة `customer_min` / `customer_tpl_low` — مفيش رسالة غلط في النص).
+4. **التجربة على الحي:** افتح «الإعدادات › التنبيهات › تأكيد أوردر جديد» → هتلاقي الشريحتين بكارت لكل واحدة؛ «+ إضافة شريحة» بتحط واحدة في النص (اكتب «لحد» بتاعها) و«شيل الشرايح» بترجّع رسالة واحدة. أوردر جديد قيمته جوه شريحة = رسالتها (`select entity_id, result from notif_ext_out order by at desc limit 3;`).
+5. **الرجوع:** `update notif_rules set customer_tiers = null where element = 'customers';` — والعمود يفضل في الجدول. لو الأدمن ماحفظش من الفورم بعد النشر، القاعدة بترجع لحدها القديم اللي لسه في `customer_min` / `customer_tpl_low` (الـ migration مابيمسحهمش)؛ ولو حفظ، الفورم بيكون مسح العمودين فالرجوع = رسالة واحدة لحد ما يتحط حد تاني.
+
 #### 2.7.320 «السماح للعميل بفتح الشحنة» و«تطبيق فليكس شيب» في «ابعت لبوسطة» (صفوت 21 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 37؛ مافيش migration)
 
 1. **ادمج** الـ PR في `main`.

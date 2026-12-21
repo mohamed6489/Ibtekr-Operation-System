@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 // woo-sync handler tests: fake Woo fetch + in-memory Supabase clients (service and per-member) from ../_test/fakes.ts.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
-import { handler, internalRequest } from './index.ts';
+import { collectEarning, handler, internalRequest } from './index.ts';
 import { cairoDate } from '../_shared/woo-write.js';
 import { bankDigest } from '../_shared/woo-core.js';
 import { ConfigError, wooApi } from '../_shared/woo-api.js';
@@ -461,16 +461,29 @@ Deno.test('accounts: the balances go round the makers ACCOUNTS_BATCH at a time (
   assertEquals(db.rows('dokan_balances').length, 52);
 });
 
-Deno.test('statement: the maker\'s Dokan statement for a range, read-only and not stored; accounts.view <> N; a bad range → 400', async () => {
-  const routes = { 'GET dokan/v1/vendor/reports/statement': (c: any) => (c.query.vendor_id === '44' && c.query.start_date === '2026-10-01' && c.query.end_date === '2026-10-27'
-    ? page([{ id: 1, vendor_id: 44, trn_id: null, trn_type: 'opening_balance', perticulars: 'Opening Balance', debit: 0, credit: 0, balance: 300, trn_date: '', balance_date: '2026-10-01', status: '', trn_title: 'Opening', url: '' },
-      { id: 2, vendor_id: 44, trn_id: 55, trn_type: 'dokan_orders', perticulars: 'Order #55 للعميل 01000000777', debit: 500, credit: 0, balance: 800, trn_date: '2026-10-05 10:00:00', balance_date: '2026-10-05', status: 'wc-completed', trn_title: 'Order', url: '' }])
-    : page([])) };
-  const { db, woo, deps } = setup({ routes });
+Deno.test('statement (Safwat 20 Dec): the maker\'s own rows from the admin log + his withdrawals — not vendor/reports/statement; read-only, not stored; accounts.view <> N; a bad range → 400', async () => {
+  const routes = {
+    'GET dokan/v1/admin/report-logs': (c: any) => (c.query.vendor_id === '44' ? page([
+      { id: 1, order_id: 55, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '500', date: '2026-09-20 10:00:00' },
+      { id: 2, order_id: 56, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '200.50', date: '2026-10-03 09:00:00' },
+      { id: 3, order_id: 57, vendor_id: 44, order_status: 'wc-processing', vendor_earning: '900', date: '2026-10-04 09:00:00' },
+      { id: 4, order_id: 58, vendor_id: 99, order_status: 'wc-completed', vendor_earning: '700', date: '2026-10-04 09:00:00' }]) : page([])),
+    'GET dokan/v1/reports/withdraws': (c: any) => (c.query.user_id === '44' ? page([
+      { id: 9, user_id: 44, amount: '300', status: 1, date: '2026-10-10 12:00:00', details: 'bank 123456789012' },
+      { id: 10, user_id: 44, amount: '50', status: 0, date: '2026-10-11 12:00:00' },
+      { id: 11, user_id: 44, amount: '40', status: 2, date: '2026-10-12 12:00:00' }]) : page([])),
+    'GET dokan/v1/vendor/reports/statement': () => { throw new Error('the store-wide statement is never read'); },
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: '400.5' }, revenue: {} } },
+  };
+  const { db, woo, deps } = setup({ routes, seed: { sub_orders: [{ id: 'so-56', order_id: 7056, woo_order_id: 56, vendor_id: vendorId(44) }],
+    order_events: [{ id: 1, order_id: 7056, item_id: null, kind: 'status', new_value: 'مكتمل', at: '2026-10-06T08:00:00Z' }],
+    dokan_balances: [{ vendor_id: vendorId(44), woo_vendor_id: 44, balance: 1 }] } });
   const { res, body } = await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-acct' });
   assertEquals(res.status, 200);
-  assertEquals(body.rows.map((r: any) => [r.date, r.type, r.debit, r.credit, r.balance, r.ref]), [['2026-10-01', 'opening_balance', 0, 0, 300, null], ['2026-10-05 10:00:00', 'dokan_orders', 500, 0, 800, 55]]);
-  assertFalse(JSON.stringify(body).includes('01000000777'), 'the title is scrubbed');
+  assertEquals(body.rows.map((r: any) => [String(r.date).slice(0, 10), r.type, r.debit, r.credit, r.balance, r.ref]),
+    [['2026-10-01', 'opening_balance', 0, 0, 500, null], ['2026-10-06', 'dokan_orders', 200.5, 0, 700.5, 56], ['2026-10-10', 'dokan_withdraw', 0, 300, 400.5, 9]]);
+  assertEquals(woo.calls.find((c) => c.path === 'dokan/v1/admin/report-logs')?.query.start_date, '2026-06-03', 'the log from 120 days before the range');
+  assertFalse(JSON.stringify(body).includes('123456789012'), 'no bank details');
   assertEquals(db.writes().length, 0, 'nothing is stored');
   assert(woo.calls.every((c) => c.method === 'GET'));
   assertEquals((await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-ops' })).res.status, 401, 'accounts.view N');
@@ -3785,6 +3798,7 @@ Deno.test('bosta_send: the key from the settings, each order to Bosta like the p
   assertEquals(res.status, 200);
   assertEquals(body.counts, { sent: 1, already: 1, failed: 1 });
   assertEquals(body.results.map((x: any) => [x.id, x.result, x.tracking ?? x.reason]), [[501, 'ok', '7099001'], [502, 'already', '7011111'], [503, 'error', 'no_city']]);
+  assertEquals(db.rows('woo_sync_log').filter((l: any) => l.action === 'bosta_send').at(-1).detail.reasons, ['503:no_city'], 'the log says why (our code only)');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
   assertEquals(sent.length, 1);
   assertEquals(sent[0].headers.authorization, KEY);
@@ -4607,7 +4621,7 @@ Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected
   const posted: any[] = []; const puts: any[] = [];
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', credit: 700, debit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', credit: 99, debit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7002, vendor_id: 44, vendor_earning: '700.00' }, { order_id: 6000, vendor_id: 44, vendor_earning: '99.00' }, { order_id: 7002, vendor_id: 2376, vendor_earning: '50.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
     'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
   const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
@@ -4633,7 +4647,7 @@ Deno.test('accounts (0268 ب4): Dokan has not credited the order yet / a pending
   let reads = 0;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page([]); } };
+    'GET dokan/v1/admin/report-logs': () => { reads++; return { body: [] }; } };
   const s = setup({ routes, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
   const r = await call(s.deps, { action: 'accounts' });
   assertEquals(r.body.counts.collect.counts.failed, 1);
@@ -4654,7 +4668,7 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   const posted: any[] = []; const settled: any[] = []; let settleFails = true;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', credit: 700, debit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7202, vendor_id: 44, vendor_earning: '700.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
     'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
@@ -4671,13 +4685,21 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
 
+// the live test of IB-184405 (20 Dec): the earning is Dokan's admin log of the order (the statement route takes no vendor at all)
+Deno.test('collectEarning: the vendor_earning of the order\'s own log rows for that maker only', () => {
+  const rows = [{ order_id: 184405, vendor_id: 6, vendor_earning: '34370.00' }, { order_id: 184405, vendor_id: 1, vendor_earning: '500.00' },
+    { order_id: 999, vendor_id: 6, vendor_earning: '300.00' }, { order_id: 184405, vendor_id: 6, vendor_earning: 'x' }];
+  assertEquals(collectEarning(rows, 6, 184405), 34370);
+  assertEquals(collectEarning([], 6, 7), 0);
+});
+
 // 0275 (Safwat 20 Dec — IB-184405): the collection's own action (the 5-minute cron), a try again after 10 minutes, one run at a time
 Deno.test('collect (0275): its own action settles at once; a run already going is not doubled; a failure tries again after 10 minutes', async () => {
   const due = [{ move_id: 504, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7301, amount: 800, sub_id: 7301, placed_at: '2026-10-20T10:00:00Z' }];
   let credited = false; let reads = 0; const posted: any[] = []; const settled: any[] = [];
   const routes: Record<string, any> = {
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', credit: 720, debit: 0 }] : []); },
+    'GET dokan/v1/admin/report-logs': (c: any) => { reads++; return { body: credited && c.query.vendor_id === '44' && c.query.order_id === '7301' ? [{ order_id: 7301, vendor_id: 44, vendor_earning: '720.00' }] : [] }; },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9903, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'PUT dokan/v1/withdraw/9903': { body: { id: 9903, user: { id: 44 }, amount: 720, status: 'approved' } } };
   let dueNow = due;

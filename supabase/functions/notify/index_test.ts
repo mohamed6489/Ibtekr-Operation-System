@@ -1602,6 +1602,25 @@ Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أ
   }
 });
 
+Deno.test('Safwat 20 Dec (0277): «أوردر جديد» — the value tiers pick the message (its top belongs to the tier after it, an empty tier = «رسالة العميل»)', async () => {
+  const R = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_tpl: 'أهلًا {العميل} — أوردرك {رقم_الأوردر}',
+    customer_tiers: [{ to: 500, tpl: 'أهلًا {العميل} — أوردرك الصغير {رقم_الأوردر}' }, { to: 2000, tpl: '' }, { to: null, tpl: 'أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}' }] };
+  const lines = (seed: any, totals: number[]) => { const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
+    seed.order_items = seed.order_items.filter((x: any) => String(x.order_id) !== String(o.id)).concat(totals.map((t, i) => ({ id: 9000 + i, order_id: o.id, name: 'منتج ' + i, qty: 1, total: t, status: 'مؤكد', removed: false }))); };
+  for (const [label, totals, text] of [['under the first top', [300, 100], 'أهلًا منى — أوردرك الصغير 2401'],
+    ['the top itself belongs to the next tier — and its empty message is «رسالة العميل»', [500], 'أهلًا منى — أوردرك 2401'],
+    ['the last tier has no top', [1500, 600], 'أهلًا منى — أوردرك الكبير 2401']] as [string, number[], string][]) {
+    const s = cuSetup(R, (seed) => lines(seed, totals));
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals(s.db.rows('notif_ext_out').map((x: any) => x.entity_id), ['cus:o:2401:new'], label);
+    assertEquals(s.db.rows('cs_messages')[0].text, text, label);
+  }
+  // a rule saved the old way (0263) still sends its two messages
+  const old = cuSetup({ name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_min: 2000, customer_tpl: 'كبير {رقم_الأوردر}', customer_tpl_low: 'صغير {رقم_الأوردر}' },
+    (seed) => lines(seed, [900]));
+  await cron(old.deps); assertEquals(old.db.rows('cs_messages')[0].text, 'صغير 2401');
+});
+
 Deno.test('0217 «العملاء»: closed doors — no customers\' number linked plans nothing; the auto-reply\'s «no» is his (opted_out); a guest order has no e-mail, an account\'s gets the order\'s own address', async () => {
   for (const [label, more] of [
     ['the customers\' number not linked', (seed: any) => { seed.cs_channels[0].status = 'disconnected'; }],
@@ -2009,4 +2028,71 @@ Deno.test('rules: the alerts still showing are read past the API\'s 1000 rows �
   await s.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(mine()[0].hide_at, '2026-11-08T08:30:00.000Z', 'hidden though it is past the first 1000 showing');
+});
+
+// ---------------------------------------------------------------- «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec — docs/superpowers/plans/2026-12-20-instant-alerts.md)
+// The database pokes the engine the moment the order comes in / the request waits for approval (0276's triggers), and that run works
+// on the event's own «لحظي» rules alone: the message goes out at once, and nothing else of the round is touched or counted twice.
+const fastSetup = (x: any = {}, more: (seed: any) => void = () => {}, rpc?: Record<string, (a: any) => unknown>) =>
+  withRules([cuRule({ name: 'أوردرك وصلنا', type: 'order_status', state: 'new', ...x }),
+    rule('r-other', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', instant: true, roles: ['admin'] })],
+  (seed) => { cuSeed(seed); seed.orders[seed.orders.length - 1].created_at = '2026-11-08T07:55:00Z'; more(seed); }, rpc);
+
+Deno.test('0276: a poke on a new order runs that event\'s instant rules alone — the customer\'s message goes at once, no other rule, no report, no backup, and sync_state «notify» stays the round\'s', async () => {
+  const s = fastSetup({}, () => {}, { notify_run_claim: () => true, notify_run_free: () => null });
+  const r = await cron(s.deps, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([r.res.status, r.body.result, r.body.fast], [200, 'ok', 'orders']);
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.rule_id, x.entity_id, x.result, x.channel]), [['r-cu', 'cus:o:2401:new', 'queued', 'wa1']]);
+  assertEquals(s.db.rows('cs_messages').length, 1, 'his message is written the moment the order came in');
+  assertEquals(s.db.rows('alerts').length, 0, 'the other instant rule is the round\'s');
+  assertEquals(r.body.notif.rules, 1, 'one rule ran');
+  assertEquals(s.db.rows('sync_state').filter((x: any) => x.key === 'notify').length, 0, 'the round\'s own record is not written');
+  assertEquals(s.hub.length, 0, 'no backup is asked for');
+  // the claim is taken for this run and given back
+  const claims = s.db.calls.filter((c: any) => c.op === 'rpc' && (c.name === 'notify_run_claim' || c.name === 'notify_run_free'));
+  assertEquals(claims.map((c: any) => c.name), ['notify_run_claim', 'notify_run_free']);
+  assertEquals((claims[0].args as any).p_kind, 'fast');
+  // the round after it says everything, and never writes his message twice
+  const rr = await cron({ ...s.deps, now: () => '2026-11-08T08:10:00.000Z' });
+  assertEquals(rr.res.status, 200, JSON.stringify(rr.body));
+  assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1], 'never twice');
+  assert(s.db.rows('alerts').length > 0, 'the round writes the other rule\'s');
+  assertEquals(s.db.rows('sync_state').filter((x: any) => x.key === 'notify').length, 1);
+});
+
+Deno.test('0276: a poke that finds a round in flight leaves (the round reads the same event); an event we do not know runs nothing; before the migration the round still goes', async () => {
+  const busy = fastSetup({}, () => {}, { notify_run_claim: () => false });
+  const b = await cron(busy.deps, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([b.body.result, b.body.reason], ['skipped', 'busy']);
+  assertEquals([busy.db.rows('notif_ext_out').length, busy.db.rows('alerts').length], [0, 0], 'nothing is written by a run that left');
+  const odd = fastSetup({}, () => {}, { notify_run_claim: () => true, notify_run_free: () => null });
+  const o = await cron(odd.deps, 'sync-secret-ok', { action: 'tick', fast: 'whatever' });
+  assertEquals([o.res.status, o.body.notif.rules], [200, 0]);
+  assertEquals([odd.db.rows('notif_ext_out').length, odd.db.rows('alerts').length], [0, 0]);
+  // no notify_run_claim on the database yet (before 0276): the cron's round runs as it always did
+  const old = fastSetup();
+  const r = await cron(old.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assert(old.db.rows('alerts').length > 0); assertEquals(old.db.rows('cs_messages').length, 1);
+});
+
+Deno.test('0276: a poke\'s run in the quiet hours keeps the message waiting, as a round\'s does', async () => {
+  // the quiet hours: the bell is written at once, the outbound waits — a poke's run marks the wait the same way (sync_state «notify_held»)
+  const q = fastSetup({ channels: ['whatsapp', 'email'] }, (seed) => { seed.settings[0].data.quiet = { days: '', hours: 'من 9:00 ص إلى 11:00 م' }; },
+    { notify_run_claim: () => true, notify_run_free: () => null });
+  const r = await cron(q.deps, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(q.db.rows('notif_ext_out').map((x: any) => x.result), [null], 'kept, not sent');
+  assertEquals([q.graph.length, q.mails.length], [0, 0], 'nothing goes out in the quiet hours');
+});
+
+Deno.test('0276: a poke on an auto-reply request runs «مستني موافقة › طلب جديد» alone — its bell row the moment the request waits, and the order\'s rule untouched', async () => {
+  const s = fastSetup({}, (seed) => {
+    seed.notif_rules.push(rule('r-ap', { name: 'طلب مستني موافقتك', element: 'autoreply', type: 'approvals', state: 'new', instant: true, roles: ['admin'], channels: ['bell'] }));
+    seed.ar_approvals = [{ id: '00000000-0000-4000-8000-0000000000f1', aud: 'customers', title: 'إضافة عضو', roles: ['admin'], level: 'all', member_id: null, customer_id: CUS, vendor_id: null,
+      status: 'pending', timeout_at: '2026-11-08T08:15:00.000Z', decided_by: null, decided_at: null, created_at: '2026-11-08T07:58:00.000Z' }];
+  }, { notify_run_claim: () => true, notify_run_free: () => null });
+  const r = await cron(s.deps, 'sync-secret-ok', { action: 'tick', fast: 'approvals' });
+  assertEquals([r.res.status, r.body.fast, r.body.notif.rules], [200, 'approvals', 1], JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').map((a: any) => [a.rule_id, a.user_id]), [['r-ap', ADMIN]], 'the approver\'s row at once');
+  assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [0, 0], 'the order\'s rule is not this event\'s');
 });

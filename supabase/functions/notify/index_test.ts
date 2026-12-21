@@ -1591,6 +1591,32 @@ Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since t
   }
 });
 
+// Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} … عشان اقدر ابعته للعملاء» — docs/superpowers/plans/2026-12-21-estimated-delivery.md)
+Deno.test('{وقت_التوصيل_المتوقع}: the longest making days of the order\'s products + the shipping days, in the customer\'s own message; no making days = the admin\'s default text', async () => {
+  const R = { name: 'أوردرك وصلنا', type: 'order_new', state: 'new', customer_tpl: 'أهلًا {العميل} — هيوصلك {وقت_التوصيل_المتوقع}' };
+  const withLead = (seed: any, productDays: number | null, makerDays: number | null) => {
+    const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
+    seed.vendors[0].lead_days = makerDays;
+    seed.product_lead_days = productDays == null ? [] : [{ product_id: 77, days: productDays }];
+    seed.order_items.filter((x: any) => String(x.order_id) === String(o.id)).forEach((x: any) => { x.product_id = 77; });
+  };
+  // the settings row of its own («notif_eta») — the shipping days, the span and the default text
+  const eta = (seed: any) => seed.settings.push({ section: 'notif_eta', data: { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' } });
+  for (const [label, p, m, text] of [["the product's own days win", 12, 7, 'أهلًا منى — هيوصلك من 15 لـ 20 يوم عمل'],
+    ["else the maker's", null, 9, 'أهلًا منى — هيوصلك من 12 لـ 17 يوم عمل'],
+    ['else the default making days (7)', null, null, 'أهلًا منى — هيوصلك من 10 لـ 15 يوم عمل']] as [string, number | null, number | null, string][]) {
+    const s = cuSetup(R, (seed) => { eta(seed); withLead(seed, p, m); });
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals(s.db.rows('cs_messages')[0].text, text, label);
+  }
+  // an order with no maker's line at all: the admin's own default text
+  const s = cuSetup(R, (seed) => { eta(seed); const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';
+    seed.order_items.filter((x: any) => String(x.order_id) === String(o.id)).forEach((x: any) => { x.vendor_id = null; }); });
+  await cron(s.deps);
+  assertEquals(s.db.rows('cs_messages')[0].text, 'أهلًا منى — هيوصلك من 10 لـ 15 يوم عمل للاستلام');
+  assertFalse(JSON.stringify(s.db.rows('notif_ext_out')).includes('0105'), 'no phone in the outbox');
+});
+
 Deno.test('Safwat 15 Dec (0263): «حالة الأوردر الرئيسي › أوردر جديد» — the products\' value (no shipping, a cancelled line out) picks the message: under the limit its second one, the limit or more the first', async () => {
   const R = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', customer_min: 2000, customer_tpl: 'أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}', customer_tpl_low: 'أهلًا {العميل} — أوردرك {رقم_الأوردر}' };
   const lines = (seed: any, totals: number[]) => { const o = seed.orders[seed.orders.length - 1]; o.created_at = '2026-11-08T07:55:00Z';

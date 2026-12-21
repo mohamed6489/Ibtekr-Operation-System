@@ -16,13 +16,15 @@ begin
   delete from public.sync_state where key in ('notify_fast', 'notify_run');
   if public.notify_fast_claim('orders', 20) is not true then raise exception 'the first poke must be given'; end if;
   if public.notify_fast_claim('orders', 20) is not false then raise exception 'a poke inside the gap must be refused'; end if;
-  if public.notify_fast_claim('approvals', 20) is not false then raise exception 'the gap is the engine''s, not the kind''s'; end if;
+  -- 0280 (Safwat 21 Dec): each kind has its own gap — a sync's orders must not swallow another event's poke
+  if public.notify_fast_claim('approvals', 20) is not true then raise exception 'another kind''s poke must be given'; end if;
+  if public.notify_fast_claim('orders', 20) is not false then raise exception 'a poke inside the kind''s gap must be refused'; end if;
   select value into v from public.sync_state where key = 'notify_fast';
   if coalesce(v ->> 'pending', '') <> 'true' then raise exception 'a refused poke must leave «pending»'; end if;
-  if coalesce(v ->> 'what', '') <> 'orders' then raise exception 'the kind of the poke made must be kept'; end if;
+  if coalesce(v ->> 'what', '') <> 'approvals' then raise exception 'the kind of the poke made must be kept'; end if;
   -- the gap passed (the stored moment is moved back by hand — no waiting in a test)
-  update public.sync_state set value = jsonb_build_object('at', (now() - interval '30 seconds')::text) where key = 'notify_fast';
-  if public.notify_fast_claim('approvals', 20) is not true then raise exception 'after the gap the poke must be given'; end if;
+  update public.sync_state set value = jsonb_build_object('at', (now() - interval '30 seconds')::text, 'what', 'orders') where key = 'notify_fast';
+  if public.notify_fast_claim('orders', 20) is not true then raise exception 'after the gap the poke must be given'; end if;
   begin
     perform public.notify_fast_claim('whatever', 20);
     raise exception 'an unknown kind must be refused';

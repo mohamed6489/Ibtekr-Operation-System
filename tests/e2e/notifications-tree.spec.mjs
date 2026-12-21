@@ -153,7 +153,7 @@ test('«الإعدادات › التنبيهات»: a main section, a sub-secti
   await expect(form.locator('#nr-param')).toHaveValue('200'); // the state's number (the floor) with its default
   // e-mail and WhatsApp pickable (Safwat 24 Nov); their channels are off here (settings «notif».channels), and the label says so
   await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' })).toContainText('(مقفول)');
-  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'واتساب' })).toContainText('واقف لحد تشغيل الـ API');
+  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'واتساب' })).toContainText('(مقفول)'); // Safwat 21 Dec: الواتساب اشتغل — «(مقفول)» زي أي قناة مفتاحها واقف
   await form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' }).click();
   await form.locator('[data-nr-roles] [role=checkbox]', { hasText: 'حسابات' }).click();
   await form.locator('#nr-tpl').fill('الحق الفلوس قربت تخلص — {التفاصيل}');

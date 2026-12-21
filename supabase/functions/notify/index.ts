@@ -10,10 +10,11 @@
 //     alert_state upserts, the external sends (e-mail by Resend with the Vault key app_resend, WhatsApp from a team's number — 0215:
 //     queued for the bridge on QR, on Meta free text in the 24-hour window else the approved template named in the settings) and the
 //     digests. Each external send is counted — never a text, a number or an address.
-//   POST { action: 'tick', fast: 'orders' | 'approvals' } with X-Sync-Secret (the database's own poke — 0276, the triggers on `orders`
-//     and `ar_approvals`, at most one poke every 20 seconds): the same engine, on that event's «لحظي» rules alone — the order's
-//     customer gets his message the moment the order comes in, and the approval's alert the moment the request waits, instead of at
-//     the next quarter of an hour. Nothing else of the round runs here (no reports, snapshots, clean-up or backup), and a poke that
+//   POST { action: 'tick', fast: 'orders' | 'approvals' | 'makers' } with X-Sync-Secret (the database's own poke — 0276 / 0280, the triggers on `orders`
+//     and `ar_approvals`, and `order_events` for the maker's sub-orders — at most one poke of each kind every 20 seconds, 60 for the
+//     maker's): the same engine, on that event's «لحظي» rules alone — the order's customer gets his message the moment the order
+//     comes in, the maker his the moment his product is confirmed, and the approval's alert the moment the request waits, instead
+//     of at the next quarter of an hour. Nothing else of the round runs here (no reports, snapshots, clean-up or backup), and a poke that
 //     finds a round in flight simply leaves: the round reads the same things since its own last run.
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (the admin) → the last tick (sync_state «notify»), the channels' readiness (Resend key / WhatsApp link / template).
@@ -270,6 +271,8 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       }
     }
     if (res === 'capped') { await deps.db.from('notif_ext_out').update({ sent_at: null }).eq('id', x.id); counts.capped++; continue; } // his number full today: back in line
+    // a message that never went out says so in the log — the rule and the reason only, never a phone or a body (Safwat 21 Dec)
+    if (res !== 'sent' && res !== 'queued') console.error('notify outside ' + String(x.ch) + ' ' + res + ' rule ' + String(x.rule_id ?? '').slice(0, 8) + (cu(x) ? ' customer' : ' maker'));
     await deps.db.from('notif_ext_out').update({ result: res, ...(channel ? { channel } : {}) }).eq('id', x.id);
     counts[res] = (counts[res] ?? 0) + 1;
   }

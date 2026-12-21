@@ -523,7 +523,7 @@
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'القنوات'),
               h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
                 const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
-                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? ' (مقفول)' : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
               h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
@@ -693,7 +693,7 @@
   const QUIET_DAYS = ['الجمعة', 'الجمعة والسبت', 'لا يوجد'];
   const quietOf = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const q = n && n.quiet && typeof n.quiet === 'object' ? n.quiet : {}; const S = SEND();
     const m = /من\s+(\d{1,2}:\d{2}\s*[صم])\s+إلى\s+(\d{1,2}:\d{2}\s*[صم])/.exec(String(q.hours || ''));
-    return { q, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
+    return { q, on: q.on !== false, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
   const quietText = (x) => 'من ' + SEND().toAr(x.from) + ' إلى ' + SEND().toAr(x.to) + (x.days === 'لا يوجد' ? '' : ' · ' + x.days + ' اليوم كله');
   // «وقت الهدوء» — its own tab (Safwat 3 Dec: «شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة سميها وقت الهدوء و انفقل وقت الهدوء
   // هناك»): the hours and the rest days in which the e-mail and the WhatsApp wait for their end — the bell shows at once. The form is on the
@@ -718,13 +718,27 @@
       U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; sync(); } }),
       ...(f.err ? [h('p', { class: 'ferr t-small', role: 'alert' }, f.err)] : [])) : h('p', { class: 't-small help', style: 'margin:0' }, 'بيتغيّر من الإدارة بس.');
     if (admin) saveBtn = U().Button({ type: 'primary', label: 'حفظ', disabled: !dirty(), attrs: { 'data-nq-save': '' }, onClick: save });
+    // the switch itself (Safwat 21 Dec — «زود زرار تفعيل و اغلاق لاوقات الهدوء»): saved at once, and off means the e-mail and the
+    // WhatsApp go out any hour (the engine's quietOn — settings «notif».quiet.on)
+    const toggle = async (v) => {
+      if (state.quietBusy) return; state.quietBusy = true; R();
+      // the hours and the days as they show now go with it — a row that never had them keeps what the tab says
+      const r = await ST().save('notif', { quiet: Object.assign({}, cur.q, { on: !!v, days: cur.days, hours: 'من ' + SEND().toAr(cur.from) + ' إلى ' + SEND().toAr(cur.to) }) });
+      state.quietBusy = false;
+      if (r && r.ok) { f.err = ''; K().toast(v ? 'وقت الهدوء اشتغل' : 'وقت الهدوء اتوقف'); } else f.err = (r && r.message) || 'ماتحفظش — جرّب تاني';
+      R();
+    };
+    const sw = h('div', { class: 'nr-quiet-sw', 'data-nq-switch': '' }, K().Switch({
+      id: 'nq-on', label: 'وقت الهدوء شغّال', checked: cur.on, disabled: !admin || !!state.quietBusy,
+      help: cur.on ? 'الإيميل والواتساب بيستنوا في المواعيد اللي تحت' : 'متوقف — الإيميل والواتساب بيتبعتوا على طول في أي وقت',
+      onChange: toggle }));
     // data-set-instant: the tab has its own «حفظ» — typing here is not an unsaved change of the settings page (no save bar)
     return h('div', { class: 'nr-quiet-tab', 'data-set-instant': '' },
       h('p', { class: 'nr-intro' }, U().Icon('clock', 'sm'), h('span', null, 'في وقت الهدوء الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.')),
       h('div', { class: 'nr-quiet-box', 'data-nr-quiet': '' },
         h('div', { class: 'nr-quiet-h' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')),
-          h('div', { class: 'nr-ch-t' }, h('b', null, 'الوقت والأيام'), h('span', { 'data-nr-quiet-text': '' }, 'دلوقتي: ' + quietText(cur)))),
-        fields, saveBtn ? h('div', { class: 'nr-quiet-acts' }, saveBtn) : null));
+          h('div', { class: 'nr-ch-t' }, h('b', null, 'الوقت والأيام'), h('span', { 'data-nr-quiet-text': '' }, cur.on ? 'دلوقتي: ' + quietText(cur) : 'متوقف — مفيش وقت هدوء'))),
+        sw, fields, saveBtn ? h('div', { class: 'nr-quiet-acts' }, saveBtn) : null));
   }
   // the numbers on top: the sections, the alerts on, off and critical
   function summary(tree) {

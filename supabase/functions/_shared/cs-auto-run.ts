@@ -343,7 +343,9 @@ async function vendorTarget(deps: Deps, nums: Nums, vendor: Json, make: boolean)
   const home = numberFor(rowsOf, 'vendors') ?? 'wa2';
   if (!phone) return null;
   const { data: byNumber } = await deps.db.from('cs_conversations').select('id, vendor_id, last_in_at').eq('channel', home).eq('external_id', phone).maybeSingle();
-  if (isObj(byNumber) && (!byNumber.vendor_id || String(byNumber.vendor_id) === String(vendor.id))) {
+  // the number's thread — his, with no maker yet (0214 — «تظهر برقمه»), or another maker's on the same phone (two rows, one WhatsApp:
+  // the message reaches the right phone, and the thread keeps its maker — Safwat 21 Dec, his alert used to die silently)
+  if (isObj(byNumber)) {
     if (!byNumber.vendor_id && make) await deps.db.from('cs_conversations').update({ vendor_id: vendor.id }).eq('id', byNumber.id);
     return { channel: home, convId: String(byNumber.id), externalId: phone, phone, customerId: null, lastInAt: byNumber.last_in_at ?? null };
   }

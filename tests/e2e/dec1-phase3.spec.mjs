@@ -205,6 +205,28 @@ test('3.1 «وقت الهدوء» its own tab: what it is now, the same typed ti
   expect(mock.settings.find((x) => x.section === 'notif').data.quiet.hours).toBe('من 11:00 م إلى 8:30 ص');
 });
 
+// Safwat 21 Dec: «زود زرار تفعيل و اغلاق لاوقات الهدوء» — the switch saves at once (settings «notif».quiet.on), the box says it is off,
+// and the times stay as they are, ready for when it is turned on again
+test('3.1 «وقت الهدوء» switch: on and off saved at once, the box says which, and the hours are kept', async ({ page }) => {
+  await signIn(page, 'settings-notifications');
+  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  const box = page.locator('[data-nr-quiet]');
+  const sw = box.locator('#nq-on');
+  await expect(sw).toHaveAttribute('aria-checked', 'true'); // on unless the admin turned it off
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('متوقف — مفيش وقت هدوء');
+  await expect(box.locator('[data-nq-switch]')).toContainText('بيتبعتوا على طول في أي وقت');
+  const saved = () => mock.settings.find((x) => x.section === 'notif').data.quiet;
+  expect(saved().on).toBe(false);
+  expect(saved().hours).toBe('من 11:00 م إلى 9:00 ص'); // the times are kept
+  await expect(box.locator('#nq-from-h')).toHaveValue('11');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('دلوقتي: من 11:00 م إلى 9:00 ص · الجمعة اليوم كله');
+  expect(saved().on).toBe(true);
+});
+
 test('3.1 the same component wherever a send time is picked: a role\'s daily summary («في ميعاد» only) and «ميعاد ملخصي اليومي» in «ملفي» («زي ميعاد الدور» or a typed time)', async ({ page }) => {
   await signIn(page, 'settings-team');
   await page.evaluate(() => { const api = window.IBPages.all().settings.api; api.rolePopup('خدمة العملاء', api.roleIndex('خدمة العملاء')); });

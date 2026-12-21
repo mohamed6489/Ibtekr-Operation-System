@@ -1350,6 +1350,11 @@ Deno.test('the quiet hours (Safwat 1 Dec): the bell\'s row is written at once, t
   assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, {});
   await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
   assertEquals(s.mails.length, 1, 'not sent again');
+  // the quiet hours switched off (Safwat 21 Dec — settings «notif».quiet.on): the same 02:00 tick sends at once, nothing is held
+  const off = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.settings[0].data.quiet = { days: 'الجمعة', hours: 'من 11:00 م إلى 9:00 ص', on: false }; });
+  const r = await cron({ ...off.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  assertEquals([off.mails.length, r.body.notif.held ?? 0], [1, 0], 'the switch off: the e-mail goes at 02:00');
   // Friday is a rest day whole: an alert at noon waits for Saturday 9:00
   const f = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
     (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
@@ -1435,6 +1440,17 @@ Deno.test('0213 «المبتكرين»: closed channels plan nothing — WhatsAp
   const p = mkSetup({}, (seed) => { seed.vendors[0].phone = null; });
   await cron(p.deps);
   assertEquals([p.db.rows('notif_ext_out')[0].result, p.db.rows('cs_messages').length, p.db.rows('cs_conversations').length], ['no_contact', 0, 0]);
+  // Safwat 21 Dec: two maker rows on one phone — the number's thread is the other's, and his alert used to die with no message at all.
+  // It goes on that thread now (the same WhatsApp), which keeps its own maker; no second thread is made on the same number
+  const dup = mkSetup({}, (seed) => {
+    const other = '00000000-0000-4000-8000-0000000000e1';
+    seed.vendors.push({ id: other, woo_vendor_id: 9, name: 'آرت كرافت ٢', phone: '01099999999', status: 'active', contract: {} });
+    seed.cs_conversations = [{ id: '00000000-0000-4000-8000-0000000000e2', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: other, external_id: '01099999999', status: 'مستنية ردنا', tags: [], unread: 0, updated_at: '2026-11-01T00:00:00Z' }];
+  });
+  await cron(dup.deps);
+  assertEquals(dup.db.rows('notif_ext_out').map((x: any) => [x.vendor_id, x.result, x.channel]), [[VENDOR, 'queued', 'wa2']]);
+  assertEquals(dup.db.rows('cs_conversations').map((c: any) => [c.id, c.vendor_id]), [['00000000-0000-4000-8000-0000000000e2', '00000000-0000-4000-8000-0000000000e1']], 'one thread, its own maker');
+  assertEquals(dup.db.rows('cs_messages').map((m: any) => [m.conversation_id, m.delivery]), [['00000000-0000-4000-8000-0000000000e2', 'queued']]);
 });
 
 Deno.test('0213 «المبتكرين»: an event reaches him once — a re-read never twice; the quiet hours keep his message till 9:00; a message waiting three days is dropped', async () => {
@@ -2139,4 +2155,21 @@ Deno.test('0276: a poke on an auto-reply request runs «مستني موافقة 
   assertEquals([r.res.status, r.body.fast, r.body.notif.rules], [200, 'approvals', 1], JSON.stringify(r.body));
   assertEquals(s.db.rows('alerts').map((a: any) => [a.rule_id, a.user_id]), [['r-ap', ADMIN]], 'the approver\'s row at once');
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [0, 0], 'the order\'s rule is not this event\'s');
+});
+
+// Safwat 21 Dec («خلي النغزة اللحظية علي تنبيهات المبتكرين كمان» — 0280): the orders' status log is the third event, so the maker
+// hears of his confirmed product in a minute instead of at the next quarter of an hour
+Deno.test('0280: a poke from the orders\' status log runs the maker\'s «الأوردرات الفرعية» alone — his alert the moment his product is confirmed, the customer\'s own rule untouched', async () => {
+  const s = withRules([rule('r-mks', { name: 'مؤكد جديد', element: 'makers', type: 'subs', state: 'مؤكد', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }),
+    cuRule({ name: 'أوردرك وصلنا', type: 'order_status', state: 'new' })], (seed) => {
+    cuSeed(seed); seed.orders[seed.orders.length - 1].created_at = '2026-11-08T07:55:00Z';
+    const V = seed.vendors[0].id;
+    seed.orders.push({ id: 2301, number: '2301', customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بعربون', confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
+    seed.order_items.push({ id: 3301, order_id: 2301, sub_order_id: null, vendor_id: V, name: 'منتج', qty: 1, status: 'مؤكد', pulled: false, removed: false });
+    seed.order_events = [{ id: 11, at: '2026-11-08T07:50:00Z', order_id: 2301, item_id: 3301, actor: ADMIN, source: 'user', kind: 'item_status', old_value: 'غير مؤكد', new_value: 'مؤكد' }];
+  }, { notify_run_claim: () => true, notify_run_free: () => null });
+  const r = await cron(s.deps, 'sync-secret-ok', { action: 'tick', fast: 'makers' });
+  assertEquals([r.res.status, r.body.fast, r.body.notif.rules], [200, 'makers', 1], JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-mks'], 'his alert alone');
+  assertEquals(s.db.rows('cs_messages').length, 0, 'the customer\'s «أوردر جديد» is not this event\'s');
 });

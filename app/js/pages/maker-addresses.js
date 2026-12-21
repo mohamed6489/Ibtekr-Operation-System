@@ -1,4 +1,4 @@
-// «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0280). Not a block.
+// «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281). Not a block.
 //   IBMakerAddrUI.section(v, { section, redraw })  the drawer's card: every address of the maker (the store / Dokan one first) with
 //     «على بوسطة» / «مش على بوسطة», and per address «تعديل» (a Bosta one opens with what Bosta has now) · «سجّل على بوسطة» · «حذف»
 //     (Bosta too); the header «+ عنوان» and «اربط عنوان من بوسطة» (suggested by the maker's name first)

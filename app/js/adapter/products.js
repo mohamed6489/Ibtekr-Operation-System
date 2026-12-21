@@ -437,7 +437,13 @@
     if (ownMap) return ownMap;
     const bySku = new Map(); list().forEach((p) => { if (p.sku) bySku.set(p.sku, p.id); });
     ownMap = new Map();
-    stockMap.forEach((x, sku) => { let k = sku; while (k) { if (bySku.has(k)) { const id = bySku.get(k); ownMap.set(id, (ownMap.get(id) || []).concat(sku)); break; } const i = k.lastIndexOf('-'); k = i > 0 ? k.slice(0, i) : ''; } });
+    const put = (id, sku) => ownMap.set(id, (ownMap.get(id) || []).concat(sku));
+    // decision 16 (Safwat 21 Dec): a variation's SKU with its size glued on, no «-» («…000112S» under «…000112») — the longest product SKU
+    // it starts with, when what is left is a short size / colour code (1–3 letters — never digits: «…0001» + «12» would be another serial)
+    const skus = [...bySku.keys()].sort((a, b) => b.length - a.length);
+    stockMap.forEach((x, sku) => { let k = sku; while (k) { if (bySku.has(k)) { put(bySku.get(k), sku); return; } const i = k.lastIndexOf('-'); k = i > 0 ? k.slice(0, i) : ''; }
+      const base = skus.find((b) => b.length >= 6 && sku.length > b.length && sku.startsWith(b) && /^[A-Za-z]{1,3}$/.test(sku.slice(b.length)));
+      if (base) put(bySku.get(base), sku); });
     return ownMap;
   }
   function stockFor(p) {

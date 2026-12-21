@@ -1,4 +1,4 @@
--- 0280 — «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md): a maker has more than one pickup
+-- 0281 — «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md): a maker has more than one pickup
 -- address; each is kept here and may be registered on Bosta as a pickup location (bosta_id). Dokan keeps one address (vendors.address_parts)
 -- — the row with is_store mirrors it. The address is the maker's business address (not a customer's), read by vendors.view.
 --

@@ -681,7 +681,7 @@ export function locationBodyOf(i, city) {
   return { locationName: i.name, contacts: [{ firstName: i.first, lastName: i.last, phone: i.phone, isDefault: true }], address };
 }
 
-// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0280 vendor_addresses) ----
+// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281 vendor_addresses) ----
 // A maker's pickup address as the page types it → the row's columns, or { missing: field }. The same floor as Bosta's own form
 // (locationInputOf) plus the landmark («علامة مميزة» = the address's secondLine). The governorate and area are Bosta's own list's
 // (state = the city code, district = the area id) — checked against zonesOf by the server before anything is written.

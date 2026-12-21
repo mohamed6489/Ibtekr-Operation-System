@@ -1,4 +1,4 @@
--- Tests for 0280_vendor_addresses («عناوين المبتكر», Safwat 21 Dec). One transaction, rolled back; NOTICE 'rls_vendor_addresses: ok'
+-- Tests for 0281_vendor_addresses («عناوين المبتكر», Safwat 21 Dec). One transaction, rolled back; NOTICE 'rls_vendor_addresses: ok'
 -- only if every case passed. Live-safe: a made-up maker and members.
 begin;
 

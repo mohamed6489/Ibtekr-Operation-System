@@ -1,4 +1,4 @@
-// IBMakerAddresses — «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0280 vendor_addresses).
+// IBMakerAddresses — «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281 vendor_addresses).
 // A maker has more than one pickup address; each may be registered on Bosta as a pickup location.
 //   load({ quiet })            every address (the table is small; RLS: vendors.view)
 //   of(vendorId)               a maker's addresses (the store / Dokan one first, then by date)

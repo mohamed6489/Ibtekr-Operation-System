@@ -243,7 +243,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   // the owner 19 Nov («ابعت لبوسطة» in the bulk bar): the same people who change an order's status — orders.status = F and orders.view <> N
   // the order's address (the owner 19 Nov): the areas list for whoever sees orders; the write for whoever edits orders (orders.edit F)
   if (action === 'bosta_probe' || action === 'bosta_track') return (await admin()) ? 'member' : null; // read only, shapes only (shipping plan task 1) — the admin or the sync secret
-  // «عناوين المبتكر» (0280): the maker's addresses on Bosta — the admin or vendors.edit F / P (the contact rule), and seeing the makers
+  // «عناوين المبتكر» (0281): the maker's addresses on Bosta — the admin or vendors.edit F / P (the contact rule), and seeing the makers
   const addrPerm = async () => { if (await admin()) return true; const { data, error } = await member.rpc('has_perm', { key: 'vendors.edit' }); return !error && (data === 'F' || data === 'P'); };
   if (action.startsWith('vendor_address_')) return (await addrPerm()) ? 'member' : null;
   if (action === 'bosta_zones') { if (await addrPerm()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
@@ -3372,7 +3372,7 @@ async function bostaLocationAdd(run: Run, args: Json, fetchFn: typeof fetch) {
   return json(200, { action: 'bosta_location_add', result: 'ok', id: loc ? loc.id : made, location: loc, locations: list });
 }
 
-// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0280) ----
+// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281) ----
 // A maker's addresses live in vendor_addresses; a row on Bosta (bosta_id) is changed here only — Bosta first, then the row — so the
 // two never drift. A person only (the admin or vendors.edit F / P — the contact rule), never the sync secret. The log holds ids and
 // outcomes — never the address, the name or the phone.

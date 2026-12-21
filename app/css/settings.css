@@ -677,6 +677,8 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-ch-t span{font-size:12px;color:var(--color-text-secondary)}
 .nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:360px}
 .nr-quiet-acts{display:flex;justify-content:flex-end}
+/* the quiet hours' own switch (Safwat 21 Dec) — above the times, with a line under it */
+.nr-quiet-sw{padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle)}
 /* «وقت الإرسال» (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the list of three, the hour under it, the days of
    the month under that — «مرات التكرار» its own section under it; and the recipients' level after the roles */
 .nr-when{display:flex;flex-direction:column;gap:10px;align-items:stretch}
@@ -883,6 +885,11 @@ div.nr-tog{cursor:default}
 .nr-eta-days{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .nr-eta-days .t-label{margin-inline-end:4px}
 .nr-eta-days .chip{cursor:pointer}
+/* «أجازات مابتتحسبش» (صفوت 21 ديسمبر): أيام بعينها جنب أيام الأسبوع — خانة التاريخ وزرارها على سطرهم */
+.nr-eta-hol{align-items:flex-end}
+.nr-eta-holadd{display:flex;align-items:flex-end;gap:6px;margin-inline-start:auto}
+.nr-eta-holadd .field{margin:0}
+.nr-eta-holadd .input{min-width:150px}
 .nr-tier{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:10px;box-shadow:var(--shadow-card)}
 .nr-tier-h{display:flex;align-items:center;gap:8px}
 .nr-tier-h b{font-size:14px;color:var(--color-text-primary)}

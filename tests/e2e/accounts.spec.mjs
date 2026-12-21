@@ -1046,7 +1046,7 @@ test('makers: completed / cancelled / returned counts since the last approved wi
   await expect(inv.locator('[data-inv-sum]')).toContainText('حق المبتكر من الأوردرات المكتملة'); await expect(inv.locator('[data-inv-sum]')).toContainText('الصافي دلوقتي');
   // decision 11: four numbers on top, his share (not the order's value), no zero rows, and «تحصيل خارجي» only when the maker has it
   await expect(inv.locator('.inv-kpi')).toHaveCount(4);
-  await expect(inv.locator('[data-inv-row="المواصلات"], [data-inv-row="تحصيل خارجي — نسبة إبتكر"]')).toHaveCount(0);
+  await expect(inv.locator('[data-inv-row="المواصلات"], [data-inv-row="تحصيل خارجي — نصيب إبتكر"]')).toHaveCount(0);
   await inv.getByRole('tab', { name: /الأوردرات المكتملة/ }).click(); await expect(inv.locator('[data-inv-sum]')).toHaveCount(0);
   await expect(inv.getByRole('tab', { name: /الأوردرات المكتملة/ })).toHaveAttribute('aria-selected', 'true'); await expect(inv.getByRole('tab', { name: 'الملخص' })).toHaveAttribute('aria-selected', 'false'); // the underline follows the click (decision 13)
   await expect(inv.locator('[data-settle="completed"] thead th')).not.toContainText(['القيمة']);
@@ -1092,26 +1092,55 @@ test('0268: «تحصيل المبتكر» is a column of «حسابات المب
   await openAccounts(page);
   await tab(page, 'حسابات المبتكرين').click();
   const t = main(page).locator('.vendors-table');
-  await expect(t.locator('thead')).toContainText('تحصيل خارجي من المبتكر');
+  await expect(t.locator('thead')).toContainText('تحصيل خارجي');
   const row = t.locator('tbody tr', { hasText: 'Antikiano' });
   await expect(row).toContainText('1,000.00'); await expect(row.locator('[data-vbal="Antikiano"]')).toContainText('-300.00');
   await expect(t.locator('tfoot tr.total')).toContainText('1,000.00');
+  await expect(t.locator('thead')).not.toContainText('متبقي من تسوية');
   await tab(page, 'مصاريف مستردة').click();
   const rec = main(page).locator('tr', { has: page.locator('[data-rec-row="m95"]') });
   await expect(rec).toContainText('تحصيل المبتكر'); await expect(rec).toContainText('مخصوم مؤقتًا');
 });
 
-// Safwat 20 Dec: «تحصيل خارجي من المبتكر» is always a column of «حسابات المبتكرين» (even before any maker has one) — hidden or shown back
+// Safwat 20 Dec: «تحصيل خارجي» is always a column of «حسابات المبتكرين» (even before any maker has one) — hidden or shown back
 // from the kit's «أعمدة الجدول», kept for the member
-test('Safwat 20 Dec: «تحصيل خارجي من المبتكر» is always a column, and «أعمدة الجدول» hides it', async ({ page }) => {
+test('Safwat 20 Dec: «تحصيل خارجي» is always a column, and «أعمدة الجدول» hides it', async ({ page }) => {
   await openAccounts(page);
   await tab(page, 'حسابات المبتكرين').click();
   const t = main(page).locator('.vendors-table');
-  const th = t.locator('thead th', { hasText: 'تحصيل خارجي من المبتكر' });
+  const th = t.locator('thead th', { hasText: 'تحصيل خارجي' });
   await expect(th).toBeVisible();
   await main(page).getByRole('button', { name: 'أعمدة الجدول — حسابات المبتكرين' }).click();
   const modal = page.locator('.modal', { hasText: 'أعمدة الجدول' });
-  await modal.locator('[data-col-item="تحصيل خارجي من المبتكر"] [role=switch], [data-col-item="تحصيل خارجي من المبتكر"] input').first().click();
+  await modal.locator('[data-col-item="تحصيل خارجي"] [role=switch], [data-col-item="تحصيل خارجي"] input').first().click();
   await modal.getByRole('button', { name: 'حفظ' }).click();
   await expect(th).toBeHidden();
+});
+
+// Safwat 21 Dec (decision 12 — 0278): «تحصيل خارجي» = Ibtekr's share only (the collected amount less the maker's earning on that order) from
+// the first day, the net follows it; «تقرير المبتكر» and «فاتورة المبتكر» list each collection — collected · his · Ibtekr's
+test('0278: «تحصيل خارجي» counts Ibtekr\'s share only, and the report and the invoice list each collection', async ({ page }) => {
+  mock.acc.dokan_balances.push({ vendor_id: V2, woo_vendor_id: 44, balance: 700, earning: 700, sales: 700, orders: 1, synced_at: '2026-11-11T10:00:00Z' });
+  const d = cairo();
+  mock.acc.acc_vendor_moves.push(mvRow(96, V2, d, 'withdraw', 'تحصيل المبتكر', 1000, { order_id: 181668, note: 'مندوبه حصّل' }));
+  mock.acc.collections = [{ move_id: 96, earning: 700 }];
+  await openAccounts(page);
+  await tab(page, 'حسابات المبتكرين').click();
+  const t = main(page).locator('.vendors-table');
+  const row = t.locator('tbody tr', { hasText: 'Antikiano' });
+  await expect(row).toContainText('300.00'); await expect(row.locator('[data-vbal="Antikiano"]')).toContainText('400.00');
+  await row.locator('[data-vreport="Antikiano"]').click();
+  const rep = page.locator('.modal.vb-modal');
+  const tb = rep.locator('[data-vb-collect]');
+  await expect(tb.locator('tbody tr').first()).toContainText('#181668');
+  await expect(tb.locator('tbody tr').first()).toContainText('1,000.00'); await expect(tb.locator('tbody tr').first()).toContainText('700.00');
+  await expect(tb.locator('tbody tr').first()).toContainText('مستني «مكتمل»');
+  await page.keyboard.press('Escape');
+  await row.locator('.act-col button, td:last-child button').last().click();
+  await page.getByRole('menuitem', { name: 'إصدار فاتورة للمبتكر' }).click();
+  const inv = page.locator('.modal[data-invoice="Antikiano"]'); await expect(inv).toBeVisible();
+  await expect(inv.locator('[data-inv-row="تحصيل خارجي — نصيب إبتكر"]')).toContainText('300.00');
+  await expect(inv.locator('[data-inv-row="متبقي من آخر تسوية"]')).toHaveCount(0);
+  await inv.getByRole('tab', { name: /التحصيل الخارجي/ }).click();
+  await expect(inv.locator('[data-vb-collect] tbody tr').first()).toContainText('#181668');
 });

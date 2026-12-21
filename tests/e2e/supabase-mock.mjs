@@ -1411,6 +1411,16 @@ export async function installSupabaseMock(page, opts = {}) {
         mock.badDebts.push({ id, lot_id: b.p_lot, vendor_id: lot.vendor_id, kind: b.p_kind, amount: Number(b.p_amount), reason: b.p_reason, note: String(b.p_note || '').trim() || null, on_date: day, vendor_move_id: move, created_by: u.id, created_at: new Date().toISOString() });
         return json(200, id);
       }
+      // maker_collections (0278 — Safwat 21 Dec): the collections with the maker's earning and Ibtekr's share — from mock.acc.collections
+      // ({ move_id, earning }) over the «تحصيل المبتكر» moves; a move with no entry has no earning (the page falls back to the whole amount)
+      if (method === 'POST' && path === '/rest/v1/rpc/maker_collections') {
+        if (hasPerm(u, 'accounts.view') === 'N') return json(200, []);
+        const known = new Map(((mock.acc && mock.acc.collections) || []).map((c) => [String(c.move_id), c]));
+        return json(200, ((mock.acc && mock.acc.acc_vendor_moves) || []).filter((m) => m.kind === 'تحصيل المبتكر' && !m.voided_at && m.direction === 'withdraw').map((m) => {
+          const c = known.get(String(m.id)); const earning = c && c.earning != null ? Number(c.earning) : null;
+          return { move_id: m.id, vendor_id: m.vendor_id, order_id: m.order_id ?? null, on_date: m.on_date, amount: Number(m.amount), earning, share: earning == null ? null : Math.round((Number(m.amount) - earning) * 100) / 100, settled: m.settled_by != null, estimated: !(c && c.settled) };
+        }));
+      }
       // acc_ad_spend (0153 — the meeting of 23 Nov [#29]): the platforms' spend per day (campaign rows), for accounts.view ≠ N
       if (method === 'POST' && path === '/rest/v1/rpc/acc_ad_spend') {
         const b = body(); if (hasPerm(u, 'accounts.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });

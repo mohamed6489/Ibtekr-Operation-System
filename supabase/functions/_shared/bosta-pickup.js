@@ -115,3 +115,18 @@ export function warehouseDue(rows, pickups) {
   return (Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && r.source === 'warehouse' && !r.lines_done_at && typeof r.pickup_id === 'string' && ID.test(r.pickup_id)
     && got.some((p) => p.id === r.pickup_id || p.puid === r.pickup_id)).map((r) => r.id);
 }
+
+// 0279 (decision 13 — Safwat 21 Dec): every pickup Bosta's courier picked up on the account (ours or one made on Bosta itself) costs
+// the pickup fee in «حساب بوسطة» — once a pickup, from FEES_FROM (Cairo; before it was set right by hand from Bosta's statement).
+// → [{ id, day }] not recorded yet (recorded = the bosta_pickup_fees ids already there)
+export const FEES_FROM = '2026-12-22';
+export function feesDue(pickups, recorded) {
+  const have = new Set((Array.isArray(recorded) ? recorded : []).map(String));
+  const out = [];
+  for (const p of Array.isArray(pickups) ? pickups : []) {
+    if (!isObj(p) || !pickedUp(p.state) || typeof p.id !== 'string' || !ID.test(p.id) || have.has(p.id)) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.day || '') || p.day < FEES_FROM) continue;
+    have.add(p.id); out.push({ id: p.id, day: p.day });
+  }
+  return out;
+}

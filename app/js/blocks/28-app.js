@@ -473,9 +473,16 @@
   // phase 9: vendorsOf(list) is the same derivation for another seed's makers (the reports page's range — VendorsReportView)
   // 0078 (the owner, 11 Nov): «الصافي» = رصيد Dokan − the moves not settled yet (a «سحب» deducts even below zero, a «إيداع» corrects)
   // − what the last settlement left on the maker; a settled move was counted in the approved request (Dokan lowered its balance)
+  const colShares = () => { const by = new Map(); (ACC() && ACC().collections ? ACC().collections() : []).forEach((c) => by.set(String(c.moveId), c)); return by; };
   const vendorsOf = (list) => { const by = {}; transportRows(true).forEach((r) => { if (r.vendor) by[r.vendor] = (by[r.vendor] || 0) + r.amount; });
     const open = store.vendorMoves.filter((m) => m.settledBy == null && !(m.type === 'مواصلات' && m.direction === 'withdraw'));
-    return D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {}); };
+    const out = D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {});
+    // Safwat 21 Dec (decision 12, 0278 — «تحصيل خارجي»): what the maker's courier collected counts as Ibtekr's share only (the rest is
+    // his earning on that order), from the first day; what a settled collection left on him (the carry) shows in the same column —
+    // `collectWait` = the open collections' share (an ordinary withdrawal never settles them — they wait for their own request)
+    const shareOf = colShares(); return out.map((v) => { const mine = open.filter((m) => m.vendor === v.name && m.type === D.COLLECT && m.direction === 'withdraw');
+      const full = mine.reduce((t, m) => t + (Number(m.amount) || 0), 0); const wait = D.round2(mine.reduce((t, m) => { const c = shareOf.get(String(m.id)); return t + (c && c.share != null ? c.share : Number(m.amount) || 0); }, 0));
+      return { ...v, collect: D.round2(wait + (v.carry || 0)), collectWait: wait, carry: 0, balance: D.round2(v.balance + full - wait) }; }); };
   const vendorsNow = () => vendorsOf(SEED.vendors);
   // Safwat 14 Dec (cs-head-card decision 4 — a maker's message alert shows «حسابه زي نبذه عنوا»): his net now (the accounts page's own
   // number — Dokan − the open moves − the carry) and his pending withdrawal; nothing for a member the accounts page is barred to
@@ -2905,7 +2912,7 @@
     const rep = VD.vendorReport(orders, v && vstore.namesOf ? vstore.namesOf(v.id) : [name], seed.balance);
     // 0078: the deductions not settled yet (the transport too: seed.transport is the open «مواصلات»)
     return Object.assign(VD.accountBrief({ name, report: rep, deposits: seed.deposits || 0, transport: seed.transport || 0, balance: seed.balance || 0, request: wdOf(name) }),
-      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, collect: seed.collect || 0, open: D.openOf(seed) });
+      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, collect: seed.collect || 0, collectWait: seed.collectWait || 0, open: D.round2(D.openOf(seed) - (seed.collectWait || 0)) });
   }
   const canSettle = (b) => !!(b.vendorId && b.hasStore && AC() && AC().can().approve && !(b.request && b.request.status === 'pending'));
   // ---- the maker's short report and «تقفيل الحساب»: one popup (2026-11-15-comments.md decisions 10 and 11) ----
@@ -2928,7 +2935,28 @@
   // under them when they are not zero, so the net still adds up
   const briefTiles = (b, fmt) => [{ key: 'dokan', label: 'رصيد Dokan', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { key: 'deposits', label: 'العرابين', value: fmt(b.deposits) + ' ج.م' },
     { key: 'transport', label: 'المواصلات', value: fmt(b.transport) + ' ج.م' }, { key: 'corrections', label: 'إيداع خارجي', value: fmt(b.corrections) + ' ج.م' }, { key: 'net', label: 'صافي الرصيد', value: fmt(b.balance) + ' ج.م' }];
-  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
+  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل خارجي (نصيب إبتكر) ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
+  // Safwat 21 Dec (decision 12 — «تحصيل خارجي»): the maker's collections, each with what was collected, his earning on that order and
+  // Ibtekr's share (0278 maker_collections — a settled one from its own Dokan request, an open one from the order's lines at Dokan's
+  // rate: «تقديري لحد ما الأوردر يكتمل»); the table in «تقرير المبتكر» and «فاتورة المبتكر», and the rows of their share
+  const COL_HEAD = ['رقم الأوردر', 'التاريخ', 'اللي اتحصّل (ج.م)', 'حق المبتكر (ج.م)', 'نصيب إبتكر (ج.م)', 'الحالة'];
+  const collectsOf = (vid) => (vid && ACC() && ACC().collections ? ACC().collections().filter((c) => c.vendorId === vid) : []).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.moveId - a.moveId));
+  const colState = (c) => (c.settled ? 'اتسوّى' : 'مستني «مكتمل» (تقديري)');
+  const colTotals = (l) => ({ amount: D.round2(l.reduce((t, c) => t + c.amount, 0)), earning: D.round2(l.reduce((t, c) => t + (c.earning || 0), 0)), share: D.round2(l.reduce((t, c) => t + (c.share == null ? c.amount : c.share), 0)) });
+  function collectTable(vid) {
+    const l = collectsOf(vid); if (!l.length) return null; const fmt = (n) => D.formatMoney(n); const t = colTotals(l);
+    return [h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'التحصيل الخارجي'), h('span', { class: 't-small' }, 'اللي مندوب المبتكر حصّله من العميل — نصيب إبتكر بس متحسوب في الصافي')),
+      h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-collect': '' }, h('thead', null, h('tr', null, COL_HEAD.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, l.map((c) => { const tr = h('tr', { class: c.orderId ? 'dt-click' : '', tabindex: c.orderId ? '0' : null, role: c.orderId ? 'button' : null, 'data-vb-col': c.moveId },
+            h('td', { 'data-l': COL_HEAD[0], class: 'nw' }, h('bdi', { dir: 'ltr' }, c.orderId ? '#' + c.orderId : '—')), h('td', { 'data-l': COL_HEAD[1], class: 'nw' }, c.date ? D.formatDateNumeric(c.date) : '—'),
+            h('td', { 'data-l': COL_HEAD[2], class: 'nw' }, num(fmt(c.amount))), h('td', { 'data-l': COL_HEAD[3], class: 'nw' }, c.earning == null ? '—' : num(fmt(c.earning))),
+            h('td', { 'data-l': COL_HEAD[4], class: 'nw' }, h('b', null, num(fmt(c.share == null ? c.amount : c.share)))), h('td', { 'data-l': COL_HEAD[5] }, h('span', { class: 'tg tg-' + (c.settled ? 'success' : 'orange') }, colState(c))));
+          if (c.orderId) { const go = () => peekOrder(c.orderId); tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; })
+          .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(l.length + ' أوردر')), h('td', { class: 'nw' }, num(fmt(t.amount))), h('td', { class: 'nw' }, num(fmt(t.earning))), h('td', { class: 'nw' }, h('b', null, num(fmt(t.share)))), h('td', { class: 'dt-empty' }, ''))])))),
+      h('p', { class: 't-small help' }, 'نصيب إبتكر = اللي اتحصّل ناقص حق المبتكر. «تقديري» = من عمولة الأوردر لحد ما يبقى «مكتمل» وDokan يحسب حق المبتكر.')];
+  }
+  const collectSummary = (vid) => { const l = collectsOf(vid); if (!l.length) return []; const t = colTotals(l); const fmt = (n) => D.formatMoney(n);
+    return [{ label: 'التحصيل الخارجي — اللي اتحصّل', value: fmt(t.amount) + ' ج.م' }, { label: 'التحصيل الخارجي — حق المبتكر', value: fmt(t.earning) + ' ج.م' }, { label: 'التحصيل الخارجي — نصيب إبتكر', value: fmt(t.share) + ' ج.م' }]; };
   // Safwat 19 Dec (wd-menu decisions 1–3): the orders a withdrawal pays for. Dokan never says which, so by date — the orders that
   // became «مكتمل» after the maker's previous approved withdrawal (its day, as «حسابات المبتكرين» counts them — sinceOf) up to this
   // request's day (a request still waiting: today); «تسوية دلوقتي» = since his last approved one up to today (req null)
@@ -3104,8 +3132,10 @@
     }
     // the deductions not settled yet — folded: the numbers above already carry their totals
     function movesBox(b) {
-      const mv = openMoves(); if (!mv.length && !b.carry) return null;
-      const rows = mv.map((x) => [D.formatDateNumeric(x.date), x.direction === 'deposit' ? 'إيداع خارجي' : 'سحب', x.typeName || x.type, (x.direction === 'deposit' ? '+' : '−') + fmt(x.amount)]).concat(b.carry ? [['—', 'متبقي', 'من آخر تسوية', '−' + fmt(b.carry)]] : []);
+      const mv = openMoves(); const left = D.round2((b.collect || 0) - (b.collectWait || 0) + (b.carry || 0)); if (!mv.length && !left) return null; const shares = colShares();
+      const rows = mv.map((x) => { const c = x.type === D.COLLECT ? shares.get(String(x.id)) : null; const amt = c && c.share != null ? c.share : x.amount;
+        return [D.formatDateNumeric(x.date), x.direction === 'deposit' ? 'إيداع خارجي' : 'سحب', x.type === D.COLLECT ? 'تحصيل خارجي — نصيب إبتكر' : x.typeName || x.type, (x.direction === 'deposit' ? '+' : '−') + fmt(amt)]; })
+        .concat(left ? [['—', 'سحب', 'تحصيل خارجي — نصيب إبتكر من أوردرات اتسوّت', '−' + fmt(left)]] : []);
       return h('details', { class: 'vb-moves', 'data-vb-moves': '', open: settle ? '' : false }, h('summary', null, 'الحركات اللي لسه ماتصفّتش (' + rows.length + ')'),
         h('table', { class: 'vlo-table dt-table' }, h('thead', null, h('tr', null, ['التاريخ', 'الحركة', 'البيان', 'المبلغ (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c, k) => h('td', { 'data-l': ['التاريخ', 'الحركة', 'البيان', 'المبلغ (ج.م)'][k], class: 'nw' }, num(c))))))));
     }
@@ -3115,7 +3145,7 @@
       const v = vstore.findByName(name); const req = reqOf(b); const extra = briefExtra(b, fmt); const sc = shareCols(b.rows, makerShares(b.rows, screenLines(), v), fmt); const rz = reasonsOf(b.rows);
       return { title, name: (settle ? 'تقفيل حساب ' : 'تقرير ') + name, phone: v && v.phone, email: v && v.email,
         sub: [req ? 'طلب سحب ' + req.id + ' · ' + VD.wdLabel(req.status) + ' · ' + fmt(req.amount) + ' ج.م' : 'مفيش طلب سحب حالي', b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ')'].join(' · '),
-        summary: briefTiles(b, fmt).map((t) => ({ label: t.label, value: t.value })), headers: [HEAD[0], HEAD[1], SHARE_HEAD, HEAD[3]].concat(rz.on ? [REASON_HEAD] : []), rows: b.rows.map((x, i) => [{ text: x.prod, img: prodImage(x.sku) }, oidText(x), sc.cells[i], x.status].concat(rz.on ? [rz.rs[i] || '—'] : [])),
+        summary: briefTiles(b, fmt).map((t) => ({ label: t.label, value: t.value })).concat(collectSummary(b.vendorId)), headers: [HEAD[0], HEAD[1], SHARE_HEAD, HEAD[3]].concat(rz.on ? [REASON_HEAD] : []), rows: b.rows.map((x, i) => [{ text: x.prod, img: prodImage(x.sku) }, oidText(x), sc.cells[i], x.status].concat(rz.on ? [rz.rs[i] || '—'] : [])),
         total: b.rows.length ? ['الإجمالي', b.orders + ' أوردر', { text: fmt(sc.total), n: sc.total }, ''].concat(rz.on ? [''] : []) : null, empty: 'مفيش أوردرات مكتملة أو ملغية للمبتكر ده.',
         note: 'حق المبتكر = قيمة المنتج ناقص عمولة إبتكر عليه، والملغي صفر.' + (sc.hidden ? ' «—» = حق المبتكر مش ظاهر لك (برّه الإجمالي).' : '') + ' العرابين والمواصلات متخصومة من الرصيد.' + (extra ? ' ' + extra + '.' : '') };
     }
@@ -3126,7 +3156,7 @@
         mode ? null : h('p', { class: 't-small vb-sub' }, num(b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ') بقيمة ' + fmt(b.value) + ' ج.م')),
         h('div', { class: 'vb-tiles', 'data-vb-tiles': '' }, briefTiles(b, fmt).map((t) => h('div', { class: 'vb-tile' + (t.key === 'net' ? ' net' : ''), 'data-vb-tile': t.key }, h('span', { class: 't-small' }, t.label), h('b', null, num(t.value))))),
         extra ? h('p', { class: 't-small vb-extra', 'data-vb-extra': '' }, num('وكمان: ' + extra + ' — متحسوبين في الصافي.')) : null,
-        reqBox(b), movesBox(b),
+        reqBox(b), movesBox(b), ...(collectTable(b.vendorId) || []),
         ...(mode ? perSection() : [h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'الأوردرات'), h('span', { class: 't-small' }, 'اضغط على أي أوردر يفتحه')),
         b.rows.length ? h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-table': '' }, h('thead', null, h('tr', null, HD.map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', null, b.rows.map((x, i) => { const tr = h('tr', { class: 'dt-click', tabindex: '0', role: 'button' }, h('td', { 'data-l': HEAD[0] }, prodThumb(x.sku, x.prod)), h('td', { 'data-l': HEAD[1], class: 'nw' }, h('span', { class: 'vr-oid' }, h('bdi', { dir: 'ltr' }, oidText(x)))),
@@ -3207,7 +3237,7 @@
   // المواصلات − خصومات تانية + تصحيحات − متبقي من تسوية = الصافي (the three middle ones only when a maker has one); the request
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
-  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل خارجي من المبتكر'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
+  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل خارجي'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'],
     ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
@@ -3261,7 +3291,8 @@
   function VendorsView() {
     const PR = accPer(); const PM = periodMoves(PR); const AE = accAtEnd(PR);
     const atEnd = (v) => { const e = AE && v.id ? AE.by.get(v.id) : null; return e ? { balance: e.balance, dokanBalance: e.dokan } : {}; };
-    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }; return Object.assign({}, v, p, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
+    // decision 12 (Safwat 21 Dec): «تحصيل خارجي» = what is Ibtekr's still on the maker (open shares + what a settled one left), not the period's moves
+    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }; return Object.assign({}, v, p, { collect: v.collect || 0 }, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
     const sorted = D.sortVendors(list, sort.key, sort.dir).filter(wdFilterOk);
     const wdFiltered = (state.wdFilter || 'all') !== 'all';
     const fmt = (n) => D.formatMoney(n); const money = (n) => num(fmt(n));
@@ -3369,12 +3400,12 @@
           const all = (await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id))).map(fill); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
           const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0)); const n0 = (x) => Math.abs(Number(x) || 0);
           const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY);
-          const share = mineOf(byG('completed')); const ext = n0(v.external); const ded = D.round2(n0(v.deposits) + n0(v.transport) + n0(v.other) + ext); const net = Number(v.balance) || 0;
+          const share = mineOf(byG('completed')); const ext = n0(v.collect); const ded = D.round2(n0(v.deposits) + n0(v.transport) + n0(v.other) + ext); const net = Number(v.balance) || 0;
           // [label, count, signed value, kind] — kind: 'in' (his) · 'out' (taken from him) · 'info' (not in the balance) · 'net'
           const rows = [['حق المبتكر من الأوردرات المكتملة', g.completed.length, share, 'in'],
             ['حقه من الأوردرات الملغية', g.cancelled.length, mineOf(byG('cancelled')), 'info'], ['حقه من الأوردرات المرتجعة', g.refunded.length, mineOf(byG('refunded')), 'info'],
             ['العرابين', 0, -n0(v.deposits), 'out'], ['المواصلات', 0, -n0(v.transport), 'out'], ['ديون أخرى', 0, -n0(v.other), 'out'],
-            ['تحصيل خارجي — نسبة إبتكر', 0, -ext, 'out'], ['إيداع خارجي', 0, n0(v.corrections), 'in'], ['متبقي من آخر تسوية', 0, -n0(v.carry), 'out']]
+            ['تحصيل خارجي — نصيب إبتكر', collectsOf(makerId(v.name)).filter((c) => !c.settled).length, -ext, 'out'], ['إيداع خارجي', 0, n0(v.corrections), 'in']]
             .filter(([, c, val]) => c || Number(val));
           const sign = (x, kind) => (kind === 'info' ? D.formatMoney(x) : (x > 0 ? '+ ' : x < 0 ? '− ' : '') + D.formatMoney(Math.abs(x)));
           const kpi = (label, value, tone, attr) => h('div', { class: 'inv-kpi tone-' + tone + (Number(value) ? '' : ' zero'), [attr]: '' }, h('span', { class: 'l' }, label), h('b', { dir: 'ltr' }, D.formatMoney(value)), h('small', null, 'ج.م'));
@@ -3388,10 +3419,11 @@
             h('p', { class: 'inv-foot' }, 'الصافي من حساب المبتكر دلوقتي (رصيد Dokan بعد الخصومات اللي لسه ماتصفّتش) — الأرقام اللي فوق حقه من أوردرات الفترة دي بس.'));
           const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
           const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close(), true) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
-          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
-          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => { const on = t.id === 'tab-' + id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }); draw(); } });
+          const colPane = h('div', { class: 'inv-col' }, ...(collectTable(makerId(v.name)) || [U.EmptyState('مفيش تحصيل خارجي', 'مندوب المبتكر ماحصّلش فلوس من عميل.')])); const colN = collectsOf(makerId(v.name)).length;
+          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : tab === 'col' ? colPane : ordTable); };
+          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }].concat(colN ? [{ id: 'col', label: 'التحصيل الخارجي', count: colN }] : []), active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => { const on = t.id === 'tab-' + id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }); draw(); } });
           draw(); const title = 'فاتورة المبتكر — ' + v.name;
-          const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
+          const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat(collectSummary(makerId(v.name))).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
           const head = h('div', { class: 'inv-head' }, h('b', null, v.name), h('span', null, sub));
           m = U.Modal({ title, body: h('div', { class: 'inv-body' }, head, tabs, pane), share: false,
             footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
@@ -3419,7 +3451,7 @@
         return TableCard({ title: 'حسابات المبتكرين', count: '', th: { noun: ['مبتكر', 'المبتكرين'], when: D.formatDateNumeric(PR.from) + ' – ' + D.formatDateNumeric(PR.to), total: pend + ' طلب مستني الموافقة' + (wdFiltered ? ' · ' + (WD_FILTERS.find((x) => x.value === state.wdFilter) || {}).label : '') }, action: refreshDokanBtn(),
           body: !sorted.length ? U.EmptyState(wdFiltered ? 'مفيش مبتكرين عندهم طلبات سحب' : 'مفيش مبتكرين', wdFiltered ? 'اضغط «تحديث من Dokan» تجيب الطلبات الجديدة، أو رجّع الفلتر لـ «الكل».' : '') : U.Table({ cls: 'vendors-table', headers: cols.map(([, lb]) => lb), rows: sorted.map((v) => cols.map(([k]) => CELL[k](v))), totalRow: cols.map(([k]) => TOT[k]) }) });
       })(),
-      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − التحصيل الخارجي من المبتكر (اللي مندوبه حصّله من العميل) − الديون الأخرى + الإيداع الخارجي − المتبقي من آخر تسوية، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
+      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − التحصيل الخارجي (نصيب إبتكر من اللي مندوب المبتكر حصّله من العميل) − الديون الأخرى + الإيداع الخارجي، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
     ].filter(Boolean);
   }
 

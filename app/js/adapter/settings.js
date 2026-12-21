@@ -910,7 +910,10 @@
     const VS = window.IBVendors && window.IBVendors.store; const ml = quiet(() => (VS && VS.labels ? VS.labels().map((l) => [l.id, l.name]) : [])) || [];
     // the customers' «تقييم العميل» as [value, shown name] (Safwat 2 Dec — a report's customers by it: the names the admin gave them)
     const mood = ['سعيد', 'متوسط', 'متضايق'].map((v) => [v, quiet(() => statusLabel('mood', v)) || v]);
-    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml, mood };
+    // Safwat 21 Dec: the products' statuses as [value, shown name] — the sub-orders' alert states are the statuses themselves, and the
+    // shown name is the one the admin gave them («مؤكد» shows «مؤكد جديد»)
+    const sub = sl('sub').map((v) => [v, quiet(() => statusLabel('sub', v)) || v]);
+    return { order: sl('order'), confirm: sl('confirm'), sub, makerLabel: ml, mood };
   }
   window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifVarsOn, notifVarsAdd, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,

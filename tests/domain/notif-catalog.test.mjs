@@ -311,7 +311,9 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
   const M = [[['ai', 'designer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'campaigns'], ['ai', 'info', 'campaigns']], [['ai', 'buyer', 'pixel'], ['ai', 'info', 'pixel']],
     [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
     [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
-    [['makers', 'making', 'confirmed'], ['makers', 'subs', 'confirmed']], // 0202: «مؤكد جديد» of the makers' sub-orders
+    // 0278 (Safwat 21 Dec): the sub-orders' states are the product statuses themselves
+    [['makers', 'making', 'confirmed'], ['makers', 'subs', 'مؤكد']], [['makers', 'making', 'cancelled'], ['makers', 'subs', 'ملغي']],
+    [['makers', 'subs', 'confirmed'], ['makers', 'subs', 'مؤكد']], [['makers', 'subs', 'in_progress'], ['makers', 'subs', 'قيد التنفيذ']],
     [['products', 'returns', 'wait'], ['products', 'update', 'wait']], // 0218: «المرتجعات» is gone — its one state is «تحديث»'s
     [['customers', 'order_new', 'new'], ['customers', 'order_status', 'new']], // 0263: «أوردر جديد» is a state of «حالة الأوردر الرئيسي»
     // what stays
@@ -320,7 +322,7 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
   for (const x of [['ai', 'designer', 'campaign'], ['ai', 'stock', 'summary'], ['ai', 'any', 'notes']]) { assert.deepEqual(J(C.moved(...x)), x); assert.equal(C.stateOf(...x, {}), null); }
   for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
   // the database's own function says the same of each (the SQL's branches read here)
-  const sql = readFileSync(new URL('../../supabase/migrations/0263_order_new_split.sql', import.meta.url), 'utf8'); // the newest definition
+  const sql = readFileSync(new URL('../../supabase/migrations/0278_sub_status_alerts.sql', import.meta.url), 'utf8'); // the newest definition
   const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
   const sqlMoved = (e, t, s) => {
     if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
@@ -333,7 +335,8 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
-    if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
+    if (e === 'makers' && t === 'making' && ['confirmed', 'cancelled'].includes(s)) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'ملغي'];
+    if (e === 'makers' && t === 'subs' && ['confirmed', 'in_progress'].includes(s)) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'قيد التنفيذ'];
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
     if (e === 'customers' && t === 'order_new') return ['customers', 'order_status', 'new'];
     return [e, t, s];
@@ -341,7 +344,8 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
   for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
     "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
     "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']",
-    "when e = 'makers' and t = 'making' and s = 'confirmed' then array['makers', 'subs', 'confirmed']",
+    "when e = 'makers' and t = 'making' and s in ('confirmed', 'cancelled') then array['makers', 'subs', case when s = 'confirmed' then 'مؤكد' else 'ملغي' end]",
+    "when e = 'makers' and t = 'subs' and s in ('confirmed', 'in_progress') then array['makers', 'subs', case when s = 'confirmed' then 'مؤكد' else 'قيد التنفيذ' end]",
     "when e = 'products' and t = 'returns' and s = 'wait' then array['products', 'update', 'wait']",
     "when e = 'customers' and t = 'order_new' then array['customers', 'order_status', 'new']"]) assert.ok(fn.includes(line), line);
   for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
@@ -392,14 +396,20 @@ test('a report\'s data types: «الذكاء الاصطناعي» = معلوما
   for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.filter((t) => !t.alert).map((t) => t.id)), e.id);
 });
 
-// Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية»; «أوردرات مؤكدة جديدة» out of «حالة التصنيع»
-test('«المبتكرين › الأوردرات الفرعية»: مؤكد جديد · قيد التنفيذ · كل الحالات — events; «حالة التصنيع» without «أوردرات مؤكدة جديدة»', () => {
-  assert.deepEqual(C.statesOf('makers', 'subs', {}).map((x) => [x.id, x.label]), [['confirmed', 'مؤكد جديد'], ['in_progress', 'قيد التنفيذ'], ['any', 'كل حالات الأوردرات الفرعية']]);
-  assert.equal(C.typeOf('makers', 'subs').label, 'الأوردرات الفرعية'); assert.equal(C.kindOf({ element: 'makers', type: 'subs', state: 'any' }), 'event');
+// Safwat 21 Dec («بدل كل حالات الاوردرات الفرعية في الوضع لكل حالة اوردر لوحده و شيل الاوردر الملغي من حالة التتصنيع» —
+// docs/superpowers/plans/2026-12-21-sub-status-alerts.md): a state for every product status the system has; «حالة التصنيع» without it
+test('«المبتكرين › الأوردرات الفرعية»: وضع لكل حالة منتج (اللي الأدمن ضافها كمان)؛ «حالة التصنيع» من غير «أوردرات ملغية»', () => {
+  const SUB = ['غير مؤكد', 'مؤكد', 'قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', 'ملغي'];
+  const lists = { sub: SUB.map((v) => [v, v === 'مؤكد' ? 'مؤكد جديد' : v]) };
+  assert.deepEqual(J(C.statesOf('makers', 'subs', lists).map((x) => [x.id, x.label])), SUB.map((v) => [v, v === 'مؤكد' ? 'مؤكد جديد' : v]));
+  assert.deepEqual(J(C.statesOf('makers', 'subs', { sub: ['مؤكد', 'عند الكوّاء'] }).map((x) => x.id)), ['مؤكد', 'عند الكوّاء'], 'a status the admin added is a state');
+  assert.equal(C.typeOf('makers', 'subs').label, 'الأوردرات الفرعية'); assert.equal(C.kindOf({ element: 'makers', type: 'subs', state: 'ملغي' }), 'event');
   assert.ok(C.alertTypes('makers').some((t) => t.id === 'subs'));
-  assert.deepEqual(C.statesOf('makers', 'making', {}).map((x) => x.id), ['late', 'risk', 'cancelled']);
-  const r = C.movedRule({ id: 'dc', name: 'أوردر مؤكد جديد للمبتكر', element: 'makers', type: 'making', state: 'confirmed', conds: [] });
-  assert.deepEqual([r.element, r.type, r.state, r.name], ['makers', 'subs', 'confirmed', 'أوردر مؤكد جديد للمبتكر']);
+  assert.deepEqual(C.statesOf('makers', 'making', {}).map((x) => x.id), ['late', 'risk'], '«أوردرات ملغية» is gone — it is a product status');
+  for (const [from, to] of [[['makers', 'making', 'confirmed'], 'مؤكد'], [['makers', 'making', 'cancelled'], 'ملغي'], [['makers', 'subs', 'confirmed'], 'مؤكد'], [['makers', 'subs', 'in_progress'], 'قيد التنفيذ']]) {
+    const r = C.movedRule({ id: 'dc', name: 'تنبيه المبتكر', element: from[0], type: from[1], state: from[2], conds: [] });
+    assert.deepEqual([r.element, r.type, r.state, r.name], ['makers', 'subs', to, 'تنبيه المبتكر'], from.join('.'));
+  }
 });
 
 // Safwat 3 Dec («خلي وقت الارسال دروب داون من ٣ اختيارات … بعد ماختار الادوار … المستوي مدير او موظف او الكل» — 2026-12-03-alert-timing.md)

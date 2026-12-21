@@ -50,7 +50,9 @@
     // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0204): a newly confirmed order is the sub-orders' «مؤكد جديد»
-    if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
+    // Safwat 21 Dec (0278): the sub-orders' states are the product statuses themselves — the two old ids and «أوردرات ملغية» land on theirs
+    if (e === 'makers' && t === 'making' && (s === 'confirmed' || s === 'cancelled')) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'ملغي'];
+    if (e === 'makers' && t === 'subs' && (s === 'confirmed' || s === 'in_progress')) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'قيد التنفيذ'];
     // Safwat 5 Dec («الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218): a return waiting for its inspection is «تحديث»'s
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
     // Safwat 15 Dec (0263): «أوردر جديد» is a state of «حالة الأوردر الرئيسي» — not a type of its own
@@ -232,11 +234,14 @@
       // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
       // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', maker: true, types: [
-      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
-      // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — «مؤكد جديد» (the order confirmed,
-      // or his products' status «حالة المنتج» moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here), «قيد التنفيذ», or any
-      // status at all; one alert a maker and order, from the orders' own status log
-      { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', states: [S('confirmed', 'مؤكد جديد'), S('in_progress', 'قيد التنفيذ'), S('any', 'كل حالات الأوردرات الفرعية')] },
+      // Safwat 21 Dec («شيل الاوردر الملغي من حالة التصنيع» — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات ملغية»
+      // is gone from here — a cancelled product is one of the sub-order's own statuses below
+      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' })] },
+      // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — one alert a maker and order,
+      // from the orders' own status log. Safwat 21 Dec: a state for every product status the system has (`dyn` — a status the admin adds
+      // is a state of its own), instead of «مؤكد جديد» / «قيد التنفيذ» / «كل حالات الأوردرات الفرعية»; «مؤكد» keeps its own meaning (the
+      // order confirmed, or his products moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here in 0204)
+      { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', dyn: 'sub', states: [S('مؤكد', 'مؤكد جديد'), S('قيد التنفيذ', 'قيد التنفيذ'), S('ملغي', 'ملغي')] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
       // the team's own work on his record (who changed what) and the follow-up labels («البوابة مابتعرضهاش» — 0178) are the team's: never

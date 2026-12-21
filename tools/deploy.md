@@ -4057,7 +4057,18 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **التجربة على الحي:** افتح «الإعدادات › التنبيهات › تأكيد أوردر جديد» → هتلاقي الشريحتين بكارت لكل واحدة؛ «+ إضافة شريحة» بتحط واحدة في النص (اكتب «لحد» بتاعها) و«شيل الشرايح» بترجّع رسالة واحدة. أوردر جديد قيمته جوه شريحة = رسالتها (`select entity_id, result from notif_ext_out order by at desc limit 3;`).
 5. **الرجوع:** `update notif_rules set customer_tiers = null where element = 'customers';` — والعمود يفضل في الجدول. لو الأدمن ماحفظش من الفورم بعد النشر، القاعدة بترجع لحدها القديم اللي لسه في `customer_min` / `customer_tpl_low` (الـ migration مابيمسحهمش)؛ ولو حفظ، الفورم بيكون مسح العمودين فالرجوع = رسالة واحدة لحد ما يتحط حد تاني.
 
-#### 2.7.320 «السماح للعميل بفتح الشحنة» و«تطبيق فليكس شيب» في «ابعت لبوسطة» (صفوت 21 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 37؛ مافيش migration)
+#### 2.7.320 «المبتكرين › الأوردرات الفرعية» — وضع لكل حالة منتج، و«أوردرات ملغية» اتشالت من «حالة التصنيع» (`0278`)
+
+صفوت 21 ديسمبر — «بدل كل حالات الاوردرات الفرعية في الوضع لكل حالة اوردر لوحده و شيل الاوردر الملغي من حالة التتصنيع»؛ الخطة `docs/superpowers/plans/2026-12-21-sub-status-alerts.md`.
+
+1. **قبل الـ migration** (قراية بس) شوف القواعد اللي هتتنقل: `select id, name, element, type, state from notif_rules where element = 'makers' and type in ('subs', 'making') order by type, state;` — على الحي قاعدتين على `subs` / `confirmed` ومفيش ولا قاعدة على `subs` / `any` ولا `making` / `cancelled`.
+2. **`0278_sub_status_alerts.sql`** على الحي (بيمسح القاعدة اللي على `makers.subs.any` وأجزاء القواعد التانية عليها، ثم `notif_rule_moved` بالأربع سطور الجديدة، ثم `notif_rules_move()`). بيعتمد على `0263` وre-runnable.
+3. **اتأكد** (قراية بس): `select state, count(*) from notif_rules where element = 'makers' and type = 'subs' group by 1;` → الحالة بقت `مؤكد` (مش `confirmed`)، ومفيش `any`؛ و`select kind, count(*) from alerts where rule_id in (select id from notif_rules where element = 'makers' and type = 'subs') group by 1;` → `rule:makers.subs`.
+4. **ادمج** الـ PR وبعدها **انشر `notify` من `main`** (بيقرا الحالة كقيمة حالة المنتج؛ من غير النشر القاعدة المنقولة مش هتلاقي وضعها وهتسكت لحد النشر — مفيش تنبيه غلط).
+5. **التجربة على الحي:** «الإعدادات › التنبيهات» → أي تنبيه على «المبتكرين › الأوردرات الفرعية» قايمة «الوضع» فيه بقت كل حالات المنتج (اللي الأدمن ضافها من «القوائم والحالات › حالات المنتج» كمان، و«مؤكد» بتبان «مؤكد جديد»)؛ و«حالة التصنيع» بقت «أوردرات متأخرة» و«أوردرات قابلة للتأخير» بس. غيّر حالة منتج في أوردر حي → التنبيه بيوصل لصاحب القاعدة (`select entity_id, title from alerts order by at desc limit 3;` → `mks:<الحالة>:…`).
+6. **الرجوع:** `update notif_rules set state = 'confirmed' where element = 'makers' and type = 'subs' and state = 'مؤكد';` (ونشر `notify` من الـ commit اللي قبله) — والقاعدة اللي اتمسحت (`any`) ماترجعش لوحدها، تتضاف من الفورم.
+
+#### 2.7.321 «السماح للعميل بفتح الشحنة» و«تطبيق فليكس شيب» في «ابعت لبوسطة» (صفوت 21 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 37؛ مافيش migration)
 
 1. **ادمج** الـ PR في `main`.
 2. **انشر `woo-sync` من `main`** («Deploy functions») — من غيره البوب أب بيظهر بالعلامتين بس `bosta_prep` بيرجع 400 والخانة بتفضل فاضية، و`bosta_send` بيتجاهل الخيارين.

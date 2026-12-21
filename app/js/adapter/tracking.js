@@ -214,7 +214,7 @@
   // how the customer pays and the amount (the order's total − its deposit by default; «paid» = 0). The server writes the shipment and its
   // money in one go: instapay / wallet = a customer deposit in «حساب البنك» / «محفظة إلكترونية» · maker = «تحصيل المبتكر» on him.
   const PAYS = Object.freeze([
-    { id: 'instapay', label: 'العميل دفع انستاباي', note: 'بيتسجّل عربون عميل في «حساب البنك»' },
+    { id: 'instapay', label: 'العميل دفع على حساب البنك', note: 'بيتسجّل عربون عميل في «حساب البنك»' },
     { id: 'wallet', label: 'العميل دفع محفظة', note: 'بيتسجّل عربون عميل في «المحفظة الإلكترونية»' },
     { id: 'maker', label: 'مندوب المبتكر يحصّل', note: 'بيتخصم من رصيد المبتكر («تحصيل المبتكر») لحد ما الأوردر يكمل' },
     { id: 'paid', label: 'مدفوع قبل كده', note: 'مفيش تحصيل' },

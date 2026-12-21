@@ -477,7 +477,16 @@
     const list = [...new Set((Array.isArray(ids) ? ids : []).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))];
     if (!list.length || list.length > 50) return fail('invalid');
     const to = opts && typeof opts.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(opts.returnTo) ? opts.returnTo : null;
-    const r = await syncCall(Object.assign({ action: 'bosta_send', ids: list }, to ? { return_to: to } : {}));
+    // Safwat 21 Dec: «السماح للعميل بفتح الشحنة» (open) and «فليكس شيب» (flex + an amount per order — the order's shipping unless typed)
+    const extra = {};
+    if (opts && opts.open === true) extra.open = true;
+    if (opts && opts.flex === true) {
+      extra.flex = true;
+      const am = {};
+      Object.keys((opts && opts.flexAmounts) || {}).forEach((k) => { const n = Number(opts.flexAmounts[k]); if (/^\d{1,12}$/.test(k) && Number.isFinite(n) && n >= 0 && n <= 100000) am[k] = Math.round(n * 100) / 100; });
+      if (Object.keys(am).length) extra.flex_amounts = am;
+    }
+    const r = await syncCall(Object.assign({ action: 'bosta_send', ids: list }, to ? { return_to: to } : {}, extra));
     if (r.status === -1) return fail('network');
     if (r.status) return fail(r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'bad_key' ? 'bad_key' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
     const results = r.data && Array.isArray(r.data.results) ? r.data.results : [];
@@ -489,6 +498,16 @@
     }
     notifySoon();
     return { ok: true, results, counts: (r.data && r.data.counts) || {} };
+  }
+  // the popup's two options (Safwat 21 Dec): per order the site's shipping (the flex amount it starts with) and the product photos
+  // Bosta would get to open the parcel — a read (woo-sync bosta_prep) → { ok, orders: [{ id, ship, pics }] }
+  async function bostaPrep(ids) {
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!list.length || list.length > 50) return fail('invalid');
+    const r = await syncCall({ action: 'bosta_prep', ids: list });
+    if (r.status === -1) return fail('network');
+    if (r.status) return fail(r.status === 401 || r.status === 403 ? 'forbidden' : 'network');
+    return { ok: true, orders: Array.isArray(r.data && r.data.orders) ? r.data.orders : [] };
   }
   // «مسح المنتج» (the owner 11 Nov — «امسح منتج بعينه من الاوردر»): woo-sync line_trash — the product off its maker's sub-order (the
   // parent on the site untouched, total null) or, for an order of one maker, off the order itself (its new total); the reasons:
@@ -946,7 +965,7 @@
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
   window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
-    deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
+    deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaPrep, bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
     makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };

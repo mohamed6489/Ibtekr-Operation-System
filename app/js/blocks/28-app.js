@@ -5086,10 +5086,7 @@
         f.mkStore ? [
           U.TextInput({ id: 'v-shop', label: 'رابط المتجر', dir: 'ltr', value: shop, error: errs.shopUrl, help: 'ibtekr.club/store/' + (shop || '…') + ' — حروف إنجليزي صغيرة وأرقام و -', onInput: (x) => { f.shopUrl = x.trim().toLowerCase(); f.shopTouched = true; } }),
           two(txt('v-first', 'الاسم الأول', 'first', { maxlength: 60 }), txt('v-last', 'الاسم الأخير', 'last', { maxlength: 60 })),
-          h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'العنوان'),
-          two(sub('v-street1', VD.label(VD.ADDRESS_LABELS, 'street_1'), 'addressParts', 'street_1', { maxlength: 120 }), sub('v-street2', VD.label(VD.ADDRESS_LABELS, 'street_2'), 'addressParts', 'street_2', { maxlength: 120 })),
-          two(sub('v-city', VD.label(VD.ADDRESS_LABELS, 'city'), 'addressParts', 'city', { maxlength: 80 }), sub('v-state', VD.label(VD.ADDRESS_LABELS, 'state'), 'addressParts', 'state', { maxlength: 80 })),
-          two(sub('v-zip', VD.label(VD.ADDRESS_LABELS, 'zip'), 'addressParts', 'zip', { maxlength: 20, dir: 'ltr' }), sub('v-country', VD.label(VD.ADDRESS_LABELS, 'country'), 'addressParts', 'country', { maxlength: 2, dir: 'ltr', placeholder: 'EG' })),
+          // maker-addresses decision 3 (Safwat 21 Dec): the store's address is «عنوان المتجر» in the «العناوين» step (IBMakerAddrUI)
           f.showSocial ? [h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'سوشيال (روابط تبدأ بـ https://)'),
             ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('v-s-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('v-s-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), [])]
             : Button({ type: 'text', size: 'sm', icon: 'plus', label: 'السوشيال (اختياري)', attrs: { 'data-v-social': '' }, onClick: () => { f.showSocial = true; draw(); } }),
@@ -5152,7 +5149,8 @@
     // الدخول - بيانات المتجر - بيانات الحساب البنكي و العقد»): a new maker is added in steps — «التالي» checks the step's own fields, the
     // done steps are a click back, the last step's button adds the maker (every step checked again; the first with a mistake opens).
     // «بيانات المتجر» is a step only for who may make the store on the site. Editing a maker stays one form.
-    const STEPS = existing ? [] : [['maker', 'بيانات المبتكر'], ['login', 'بيانات الدخول'], canStoreMk ? ['store', 'بيانات المتجر'] : null, ['bank', 'الحساب البنكي والعقد']].filter(Boolean);
+    if (!existing && !f.addrDrafts) f.addrDrafts = []; // maker-addresses decision 3: the addresses typed before the maker exists
+    const STEPS = existing ? [] : [['maker', 'بيانات المبتكر'], window.IBMakerAddrUI ? ['addr', 'العناوين'] : null, ['login', 'بيانات الدخول'], canStoreMk ? ['store', 'بيانات المتجر'] : null, ['bank', 'الحساب البنكي والعقد']].filter(Boolean);
     let step = 0;
     const arN = (x) => String(x == null ? '' : x).trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
     function stepErrs(id) {
@@ -5200,7 +5198,7 @@
       const noteEl = errs._form ? U.InlineNote({ kind: 'error', children: errs._form, action: dup ? Button({ type: 'text', size: 'sm', label: 'افتح ملفه', attrs: { 'data-open-dup': '' }, onClick: () => { const d = dup; modal.close(); openVendor(d.id); } }) : null }) : U.InlineNote({ children: existing ? 'التعديل بيتسجل في سجل النشاط باسمك.' : 'هيتسجل بـ Vendor ID ثابت، والأوردرات هتربط بيه مش بالاسم.' });
       const sid = existing ? null : STEPS[step][0]; const last = existing || step === STEPS.length - 1;
       const fields = (existing ? [...makerPart, ...editPart, noteEl]
-        : [stepper(), h('div', { class: 'mk-step', 'data-mk-body': sid }, ...[sid === 'maker' ? makerPart : sid === 'login' ? loginPart : sid === 'store' ? storePart : bankPart].flat().filter(Boolean)), errs._form || last ? noteEl : null]).flat().filter(Boolean);
+        : [stepper(), h('div', { class: 'mk-step', 'data-mk-body': sid }, ...[sid === 'maker' ? makerPart : sid === 'addr' ? [fsec('عناوين المبتكر', 'أماكن الاستلام — تقدر تضيف أكتر من عنوان وتسجّلهم على بوسطة'), window.IBMakerAddrUI.draftsBlock(f.addrDrafts, draw, () => f.name)] : sid === 'login' ? loginPart : sid === 'store' ? storePart : bankPart].flat().filter(Boolean)), errs._form || last ? noteEl : null]).flat().filter(Boolean);
       modal.setBody(...fields);
       modal.setFooter(...[Button({ type: 'primary', label: existing ? 'حفظ التعديلات' : last ? 'إضافة المبتكر' : 'التالي', attrs: existing ? null : { 'data-mk-next': last ? 'add' : 'next' }, onClick: last ? submit : next }),
         !existing && step > 0 ? Button({ label: 'السابق', attrs: { 'data-mk-prev': '' }, onClick: () => goStep(step - 1) }) : null, Button({ label: 'إلغاء', onClick: modal.close })].filter(Boolean));
@@ -5224,7 +5222,7 @@
         // the owner, 11 Nov: the commission as on Dokan, and the store's fields (sent to the site with the store)
         commission: vstore.canRate() ? { type: f.ctype, flat: f.flat, categories: f.ctype === 'category_based' ? Object.entries(f.cat).map(([id, c]) => ({ id: Number(id), rate: c.rate, flat: c.flat })) : [] } : null,
         ...(canStoreMk && f.mkStore ? { contactName: [f.first, f.last].map((x) => String(x || '').trim()).filter(Boolean).join(' '),
-          ...(Object.entries(f.addressParts).some(([k, x]) => k !== 'country' && String(x || '').trim()) ? { addressParts: Object.assign({}, f.addressParts) } : {}), // typed only (the country alone is the default)
+          ...(window.IBMakerAddrUI && window.IBMakerAddrUI.draftParts(f.addrDrafts) ? { addressParts: window.IBMakerAddrUI.draftParts(f.addrDrafts) } : {}), // maker-addresses decision 3: the store draft
           ...(Object.values(f.social).some((x) => String(x || '').trim()) ? { social: Object.assign({}, f.social) } : {}) } : {}) };
       const storeOpts = canStoreMk && f.mkStore ? { password: f.password, shopUrl: f.shopUrl || shopOf(f.username), notify: f.notify, trusted: f.trusted, featured: f.featured } : null;
       const STEP = { categories: 'الفئة الأساسية', rate: 'النسبة', login: 'بيانات الدخول', password: 'الباسورد المؤقت', bank: 'الحساب البنكي' };
@@ -5241,6 +5239,12 @@
           storeNote = sr.ok ? (sr.adopted ? ' · اتربط بمتجره اللي على الموقع (#' + sr.store + ') — باسورد حسابه على الموقع زي ما كان.' : ' · واتعمل متجره على الموقع (#' + sr.store + ')' + (sr.commission ? ' بالعمولة' : '') + '.') : ' · المتجر على الموقع ماتعملش: ' + (sr.message || VMSG[sr.reason] || 'جرّب تاني') + ' — تقدر تعمله بعدين من ملفه.';
           if (!sr.ok) miss.push('المتجر على الموقع');
         } else if (storeOpts) { storeOpts.password = ''; storeNote = ' · المتجر على الموقع مستني بيانات الدخول — اعمله من ملفه بعد ما تكمّلها.'; }
+        // maker-addresses decision 3: his addresses (the flagged ones registered on Bosta as pickup locations)
+        if (window.IBMakerAddrUI && f.addrDrafts && f.addrDrafts.length) {
+          const ar = await window.IBMakerAddrUI.saveDrafts(v.id, f.addrDrafts).catch(() => ({ saved: 0, bosta: 0, failed: ['العناوين'] }));
+          storeNote += ' · العناوين: ' + ar.saved + (ar.bosta ? ' (على بوسطة ' + ar.bosta + ')' : '') + (ar.failed.length ? ' — ماتحفظش: ' + ar.failed.join('، ') : '') + '.';
+          if (ar.failed.length) miss.push('العناوين');
+        }
         // the owner 16 Nov (decision 6): his brand (the automatic one, his name) on the site in both places, with its own picture
         if (canBrandSite) {
           const b = (vstore.allBrands ? vstore.allBrands() : []).find((x) => x.origin === String(v.id));
@@ -5357,14 +5361,11 @@
           synced ? U.InlineNote({ children: 'الاسم والحالة بيتبعتوا لمتجره على الموقع مع الحفظ.' }) : null],
         contact: () => [two(txt('g-phone', 'الهاتف (واتساب)', 'phone', { required: true, inputmode: 'tel', placeholder: '01xxxxxxxxx' }), txt('g-alt', 'هاتف بديل', 'altPhone', { inputmode: 'tel', placeholder: '01xxxxxxxxx' })),
           two(txt('g-email', 'الإيميل', 'email', { inputmode: 'email' }), txt('g-contact', 'اسم صاحب المتجر', 'contactName', { maxlength: 120, help: 'زي ما هو على الموقع (الاسم الأول والأخير)' })),
-          h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'العنوان (الاستلام)'),
-          two(sub('g-street1', VD.label(VD.ADDRESS_LABELS, 'street_1'), 'addressParts', 'street_1', { maxlength: 120 }), sub('g-street2', VD.label(VD.ADDRESS_LABELS, 'street_2'), 'addressParts', 'street_2', { maxlength: 120 })),
-          two(sub('g-city', VD.label(VD.ADDRESS_LABELS, 'city'), 'addressParts', 'city', { maxlength: 80 }), sub('g-state', VD.label(VD.ADDRESS_LABELS, 'state'), 'addressParts', 'state', { maxlength: 80 })),
-          two(sub('g-zip', VD.label(VD.ADDRESS_LABELS, 'zip'), 'addressParts', 'zip', { maxlength: 20, dir: 'ltr' }), sub('g-country', VD.label(VD.ADDRESS_LABELS, 'country'), 'addressParts', 'country', { maxlength: 2, dir: 'ltr', placeholder: 'EG' })),
+          // maker-addresses decision 2 (Safwat 21 Dec): the address left «التواصل» for its own card «عناوين المبتكر»
           h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'سوشيال (روابط تبدأ بـ https://)'),
           ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('g-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('g-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), []),
           txt('g-url', 'صفحة المتجر', 'storeUrl', { placeholder: 'https://ibtekr.club/…' }),
-          synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والعنوان والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ.' }) : null],
+          synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ. العنوان في «عناوين المبتكر».' }) : null],
         terms: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
           vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'نسبة الفئات اللي مالهاش رقم' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'وبتملا الجدول تحت لأي فئة فاضية' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
           vstore.canRate() && f.ctype === 'category_based' ? catEditor() : null,
@@ -5688,7 +5689,6 @@
     // 0031 (the owner, 2 Nov): a store gone from the site — the sync marks the maker (site_removed_at, inactive), never deletes it
     const siteOffTag = (v) => (v.siteRemovedAt ? h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع') : v.status === 'inactive' && v.wooVendorId ? h('span', { class: 'tg tg-error', 'data-site-off': '' }, 'موقوف على الموقع') : null);
     // the zip and the country (not part of the joined address text), when the parts carry them
-    const addressExtra = (v) => { const p = v.addressParts || {}; return p.zip || p.country ? U.InfoRow({ label: 'الرمز البريدي / الدولة', value: h('span', { dir: 'ltr' }, [p.zip, p.country].filter(Boolean).join(' · ')) }) : null; };
     // the social row: one link per filled key, opening in a new tab; a value that is not https:// (never, after the adapter) shows as text
     function socialLinks(v) {
       const s = v.social || {}; const items = VD.SOCIAL_KEYS.filter(([k]) => s[k]).map(([k, label]) => (HTTPS.test(s[k]) ? h('a', { class: 'social-a', href: s[k], target: '_blank', rel: 'noopener noreferrer', title: s[k], 'data-social': k }, label) : h('span', { class: 'social-a', 'data-social': k }, label + ': ' + s[k])));
@@ -5763,7 +5763,8 @@
           section('الهوية', editBtn(v, 'identity'), U.InfoRow({ label: 'الاسم المعروض', value: v.name }), U.InfoRow({ label: 'الاسم التجاري', value: v.legalName }), U.InfoRow({ label: 'الفئة الأساسية', value: v.category }), U.InfoRow({ label: 'الأسماء البديلة', value: v.aliases.join('، ') }), U.InfoRow({ label: 'تاريخ الانضمام', value: num(D.formatDateLong(v.joinedAt)) }), U.InfoRow({ label: 'الحالة', value: U.VendorStatus(v.status) }), U.InfoRow({ label: 'المتابعة', value: h('span', { 'data-v-follow': '' }, (MLB() && MLB().chip(v)) || '—') })), // Safwat 19 Dec (confirmed-word decision 10): the follow-up label under the status
           section('التواصل', editBtn(v, 'contact'), U.InfoRow({ label: 'الهاتف (واتساب)', value: v.phone ? h('span', { class: 'wa-ph' }, num(v.phone), h('a', { class: 'wa-a', href: waHref(v.phone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب ' + v.name, title: 'فتح واتساب', 'data-wa-chat': 'vendor', onClick: (e) => { const O = window.IBChatOpen; if (O && O.can()) { e.preventDefault(); O.vendor(v.id); } } /* 2026-12-15-chat-popup.md: the chat popup */ }, Icon('whatsapp', 'sm'))) : null, copy: true, onCopy: () => copy(v.phone, 'الهاتف') }), U.InfoRow({ label: 'هاتف بديل', value: v.altPhone ? h('span', { class: 'wa-ph' }, num(v.altPhone), h('a', { class: 'wa-a', href: waHref(v.altPhone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب — هاتف بديل', title: 'فتح واتساب' }, Icon('whatsapp', 'sm'))) : null, copy: !!v.altPhone, onCopy: () => copy(v.altPhone, 'هاتف بديل') }), U.InfoRow({ label: 'الإيميل', value: v.email, copy: true, onCopy: copy }),
             // phase 3.3 (decision 6 a): the store owner's name, the address from its parts (the typed text of a maker without parts), the social links, the sync lines
-            U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'العنوان (الاستلام)', value: VD.addressText(v.addressParts) || v.address }), addressExtra(v), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
+            U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
+          window.IBMakerAddrUI ? window.IBMakerAddrUI.section(v, { section, redraw: draw }) : null, // maker-addresses decision 2: the addresses' own card
           loginSection(),
           section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'نسبة إبتكر', value: !canRate ? '—' : v.rate == null ? 'لسه مفيش نسبة متسجلة' : num((v.commissionType === 'category_based' ? 'حسب الفئة — الفئات اللي مالهاش رقم ' : '') + v.rate + '% (على الأوردرات الجديدة فقط)' + (v.rateFlat != null && v.rateFlat > 0 ? ' + ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة' : '')) }), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), ...execRows(v), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), canRate && v.rateHistory.length > 1 ? U.InfoRow({ label: 'سجل النسبة', value: num(v.rateHistory.map((x) => x.rate + '% من ' + D.formatDateNumeric(x.since)).join(' ← ')) }) : null,
             ...categoryRatesBlock(v)),

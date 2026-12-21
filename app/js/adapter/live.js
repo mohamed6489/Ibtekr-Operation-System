@@ -31,7 +31,7 @@
       return ids && ids.length && ids.length <= MANY && O.refetch ? Promise.all(ids.map((id) => O.refetch(String(id)))) : O.load(soft);
     },
     accounts: () => { const A = window.IBAccounts; return ready(A) ? A.load(soft) : null; },
-    vendors: () => { const V = window.IBVendors; return ready(V) ? V.load(soft) : null; },
+    vendors: () => { const V = window.IBVendors; const A = window.IBMakerAddresses; if (A && A.state() !== 'idle') A.load({ quiet: true }); return ready(V) ? V.load(soft) : null; }, // 0280: the makers' addresses ride the vendors signal
     inventory: () => { const I = window.IBInventory; return ready(I) ? I.load(soft) : null; },
     products: () => { const P = window.IBProducts; return ready(P) ? P.load(soft) : null; },
     studio: () => { const S = window.IBStudio; return ready(S) ? S.load(soft) : null; },

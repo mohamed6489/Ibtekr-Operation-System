@@ -141,13 +141,12 @@ test('stage 2: a Variable product — the maker\'s ready pieces per variation, t
   await page.locator('#e-mkv0').fill('4');
   await vars.locator('[data-mk-save]').click();
   await expect.poll(() => mock.stockSets).toEqual([{ skus: [CURTAIN + '-R'], maker: 4 }]);
-  // the save reads the stock again and the page redraws behind it (CI 20 Dec: a click in that moment found the switch gone) — click
-  // until the confirm is up
-  await expect(async () => {
-    await page.locator('#e-ssync').click({ force: true, timeout: 1000 });
-    await expect(page.locator('.modal').getByRole('button', { name: 'شغّل' })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10000 });
-  await page.locator('.modal').getByRole('button', { name: 'شغّل' }).click();
+  // decision 17: after the maker's pieces are saved on a product not on the site yet, the page asks «يسمع على الموقع؟» — yes = the switch
+  // for every variation, with «لما يخلص»
+  const ask = page.locator('.modal', { hasText: 'المخزون ده يسمع على الموقع؟' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('radio', { name: /أيوه/ }).click();
+  await ask.getByRole('button', { name: 'تمام' }).click();
   await expect.poll(() => mock.stockSync).toEqual([{ product: 9002, items: [{ sku: CURTAIN + '-R', variation_id: 9901 }], sync: true, when: 'demand' }]);
   await page.getByRole('tab', { name: 'المتغيرات' }).click();
   await expect(page.locator('#pg-products [data-vv-synced]')).toHaveCount(1); // the variation's stock is set from «الجاهز فعلًا»

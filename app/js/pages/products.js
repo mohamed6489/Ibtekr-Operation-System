@@ -214,8 +214,10 @@
       const go2 = () => { clearFilters(); st.f.stock = [k]; st.status = 'all'; st.sel.clear(); st.pageN = 0; go('products-records'); };
       el.addEventListener('click', go2); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go2(); } });
       return el; };
-    return h('div', { class: 'cards pr-stk-cards', 'data-pstock-cards': '' },
-      card(HUB.trust, 'قطع المبتكر في المخزن — فلوسها بعد البيع'), card(HUB.mine, 'قطع دفعنا تمنها'), card(REAL.maker, 'جاهزة عند المبتكر'), card(HELD, 'قطع أوردرات خدتها ولسه ماطلعتش'));
+    // one block of its own (not a row of number cards): «تخصيص التقارير» counts it as a section, never against the 8 number cards
+    return h('section', { class: 'card sec pr-stk-sec', 'data-pstock-cards': '' }, h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'المخزون الجاهز — عندنا وعند المبتكر')),
+      h('div', { class: 'sec-b' }, h('div', { class: 'cards pr-stk-cards' },
+        card(HUB.trust, 'قطع المبتكر في المخزن — فلوسها بعد البيع'), card(HUB.mine, 'قطع دفعنا تمنها'), card(REAL.maker, 'جاهزة عند المبتكر'), card(HELD, 'قطع أوردرات خدتها ولسه ماطلعتش'))));
   }
   function recordsView() {
     // the owner (1 Nov): the records newest first by default (the site's ids grow with creation — the mirror has no creation date)

@@ -35,7 +35,7 @@
 
 ## النشر
 
-`tools/deploy.md` §2.7.323: `0279` ← الدمج ← نشر `ai-content` و`notify` من `main`.
+`tools/deploy.md` §2.7.324: `0279` ← الدمج ← نشر `ai-content` و`notify` من `main`.
 
 ## لسه
 

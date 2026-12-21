@@ -52,7 +52,7 @@ test('the card replaces the contact address; add here + Bosta, add here only the
   await expect(c.locator('[data-ma-row]')).toHaveCount(1);
   await expect(c.locator('[data-ma-row]').first()).toContainText('على بوسطة');
   await expect(c.locator('[data-ma-row]').first()).toContainText('12 شارع النصر الكبير');
-  expect(mock.addrCalls.map((x) => x.action)).toEqual(['vendor_address_bosta']);
+  expect(mock.addrCalls.map((x) => x.action).filter((a) => a !== 'vendor_address_locations')).toEqual(['vendor_address_bosta']);
   // 2) here only, then registered from the card
   await c.locator('[data-ma-add]').click();
   await fillAddress(page, { name: 'أنتيكيانو 2', address: '5 شارع عباس العقاد' });
@@ -60,10 +60,10 @@ test('the card replaces the contact address; add here + Bosta, add here only the
   await modal(page).getByRole('button', { name: 'حفظ', exact: true }).click();
   const second = c.locator('[data-ma-row]').filter({ hasText: 'أنتيكيانو 2' });
   await expect(second).toContainText('مش على بوسطة');
-  expect(mock.addrCalls.length).toBe(1);
+  expect(mock.addrCalls.filter((x) => x.action !== 'vendor_address_locations').length).toBe(1);
   await second.locator('[data-ma-to-bosta]').click();
   await expect(second).toContainText('على بوسطة');
-  expect(mock.addrCalls.map((x) => x.action)).toEqual(['vendor_address_bosta', 'vendor_address_bosta']);
+  expect(mock.addrCalls.map((x) => x.action).filter((a) => a !== 'vendor_address_locations')).toEqual(['vendor_address_bosta', 'vendor_address_bosta']);
   // 3) edit a Bosta one: Bosta's own values in the popup, the save goes to Bosta (vendor_address_update)
   const first = c.locator('[data-ma-row]').filter({ hasText: 'أنتيكيانو 1' });
   await first.getByRole('button', { name: /إجراءات/ }).click();
@@ -92,7 +92,7 @@ test('«اربط من بوسطة»: a location no maker has becomes his address;
   await expect(card(page).locator('[data-ma-row]')).toHaveCount(1);
   await expect(card(page).locator('[data-ma-row]')).toContainText('Zaan');
   await expect(card(page).locator('[data-ma-row]')).toContainText('على بوسطة');
-  expect(mock.addrCalls.map((x) => [x.action, x.bosta_id])).toEqual([['vendor_address_link', 'ZAAN']]);
+  expect(mock.addrCalls.filter((x) => x.action !== 'vendor_address_locations').map((x) => [x.action, x.bosta_id])).toEqual([['vendor_address_link', 'ZAAN']]);
 });
 
 test('a member without vendors.edit sees the addresses without the buttons', async ({ page }) => {

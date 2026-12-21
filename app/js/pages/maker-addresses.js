@@ -13,7 +13,7 @@
   const FIELD = { name: 'اكتب اسم العنوان (2–60 حرف)', first: 'اكتب الاسم الأول', last: 'اكتب اسم العيلة', phone: 'رقم موبايل مصري صحيح (01xxxxxxxxx)', address: 'العنوان بالتفصيل أطول من 5 حروف ومن غير < >',
     state: 'اختار المحافظة', district: 'اختار المنطقة', building: 'من غير < > (لحد 20 حرف)', floor: 'من غير < > (لحد 20 حرف)', apartment: 'من غير < > (لحد 20 حرف)', landmark: 'من غير < > (لحد 200 حرف)' };
   const WHY = { no_key: 'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»', forbidden: 'مالكش صلاحية تعدّل عناوين المبتكرين', network: 'النت فصل — جرّب تاني',
-    refused: 'بوسطة رفضت العنوان', already: 'العنوان ده متسجل على بوسطة قبل كده', linked: 'العنوان ده مربوط بمبتكر تاني', gone: 'العنوان ده مابقاش موجود على بوسطة — امسحه وضيفه تاني',
+    refused: 'بوسطة رفضت العنوان', already: 'العنوان ده متسجل على بوسطة قبل كده', linked: 'العنوان ده مربوط بمبتكر تاني', warehouse: 'ده عنوان المخزن / الافتراضي على بوسطة — مش عنوان مبتكر', gone: 'العنوان ده مابقاش موجود على بوسطة — امسحه وضيفه تاني',
     incomplete: 'العنوان ده ناقص على بوسطة — كمّله من بوسطة الأول', store_taken: 'المبتكر ليه عنوان متجر قبل كده', invalid: 'البيانات ناقصة', vendor: 'المبتكر ده متمسح أو مؤرشف', zones: 'معرفناش نقرا محافظات بوسطة', not_found: 'العنوان مش موجود', bad_key: 'مفتاح بوسطة مش شغّال' };
   const whyOf = (r) => (r && r.field && FIELD[r.field]) || (r && WHY[r.reason]) || (r && r.message) || 'حصل خطأ';
   const fold = (s) => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9ء-ي]+/g, '');
@@ -32,7 +32,7 @@
   let zonesP = null;
   const zones = () => { if (!zonesP) zonesP = Promise.resolve(O() && O().bostaZones ? O().bostaZones() : null).then((r) => { if (!r || !r.ok) { zonesP = null; return null; } return r.zones || []; }, () => { zonesP = null; return null; }); return zonesP; };
   // Bosta's own locations (the link list and a Bosta address's live data); one read per popup
-  const bostaList = async () => { const r = O() && O().bostaLocations ? await O().bostaLocations() : null; return r && r.ok ? r.locations || [] : null; };
+  const bostaList = async () => { const r = A() ? await A().bostaLocations() : null; return r && r.ok ? r.locations || [] : null; };
 
   // ---- the popup (Bosta's «إضافة مكان استلام جديد»: the address's name, governorate and area, the address, building / floor / apartment,
   // a landmark, the contact person) ----

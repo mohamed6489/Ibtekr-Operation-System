@@ -4934,6 +4934,12 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   const ln = await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' });
   assertEquals([ln.res.status, ln.body.row.bosta_id, ln.body.row.first_name, ln.body.row.phone, ln.body.row.state], [200, 'OLD9', 'يوسف', '01030073426', 'EG-01']);
   assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' })).body.error, 'linked');
+  // the warehouse / Bosta's default is never a maker's; the section's own list leaves it out
+  listed = [...listed, { _id: 'WHD', locationName: 'مكتب فيصل', isDefault: true, address: { firstLine: 'فيصل' } }];
+  assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'WHD' }, { jwt: 'jwt-ops' })).body.error, 'warehouse');
+  const ls = await call(deps, { action: 'vendor_address_locations' }, { jwt: 'jwt-ops' });
+  assertEquals([ls.res.status, ls.body.locations.some((l: any) => l.id === 'WHD'), 'receiver' in ls.body], [200, false, false]);
+  assertEquals((await call(deps, { action: 'bosta_locations' }, { jwt: 'jwt-vf' })).res.status, 401, 'the pickup list stays the orders\' people\'s');
   // delete: Bosta then the row
   const del = await call(deps, { action: 'vendor_address_delete', id: row.id }, { jwt: 'jwt-ops' });
   assertEquals(del.res.status, 200);

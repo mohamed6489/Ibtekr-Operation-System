@@ -193,7 +193,7 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -248,7 +248,6 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action.startsWith('vendor_address_')) return (await addrPerm()) ? 'member' : null;
   if (action === 'bosta_zones') { if (await addrPerm()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'order_address') { const has = async (key: string) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || data === 'P'); }; if (!(await admin()) && !(await has('orders.edit'))) return null; return (await has('orders.view')) ? 'member' : null; } // the address rule of the orders guard (0007): orders.edit ≠ N
-  if (action === 'bosta_locations' && (await addrPerm())) return 'member'; // the addresses section lists Bosta's locations to link one
   if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // 0144: the waybill carries the customer's whole phone, so it prints for those who ship (above, with bosta_send); the cash due goes
   // to Bosta for anyone who sees the orders (the server pushes only what its trigger marked — never an amount from the page)
@@ -3466,6 +3465,17 @@ async function vendorAddressDelete(run: Run, args: Json, fetchFn: typeof fetch) 
   await logSync(run.db, { ...entry, result: 'ok', detail: { bosta: row.bosta_id ?? null } });
   return json(200, { action: 'vendor_address_delete', result: 'ok', id: row.id });
 }
+// vendor_address_locations — the addresses section's own read of Bosta's locations (the link list, a Bosta address's live values):
+// the makers' locations only — never the warehouse, Bosta's default or the pickup settings (the receiver and his phone); the orders'
+// people keep bosta_locations (security review 21 Dec)
+async function vendorAddressLocations(run: Run, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  let r: Json; try { r = await bostaLocations(fetchFn, key); } catch { return json(502, { error: 'unreachable' }); }
+  if (r.error) return json(r.error === 'bad_key' ? 409 : 502, { error: r.error });
+  const cfg = await bostaSettings(run.db);
+  return json(200, { action: 'vendor_address_locations', result: 'ok', locations: (r.list as Json[]).filter((l) => !l.isDefault && l.id !== cfg.warehouse) });
+}
 // vendor_address_link { vendor_id, bosta_id } — a location already on Bosta becomes the maker's row (its data read from Bosta's list)
 async function vendorAddressLink(run: Run, args: Json, fetchFn: typeof fetch) {
   const key = bostaKey(await secretOf(run.db, 'bosta'));
@@ -3478,6 +3488,9 @@ async function vendorAddressLink(run: Run, args: Json, fetchFn: typeof fetch) {
   if (r.error) return json(r.error === 'bad_key' ? 409 : 502, { error: r.error });
   const loc = (r.list as Json[]).find((l) => l.id === args.bosta_id);
   if (!loc) return json(404, { error: 'not_on_bosta' });
+  // the warehouse and Bosta's default location are the business's own — never a maker's (security review 21 Dec)
+  const cfg = await bostaSettings(run.db);
+  if (loc.isDefault || loc.id === cfg.warehouse) return json(409, { error: 'warehouse' });
   let z: Json; try { z = await bostaZones(run, fetchFn); } catch { return json(502, { error: 'unreachable' }); }
   if (z.error) return json(502, { error: 'zones' });
   const made = rowFromLocation(loc, z.zones) as Json;
@@ -4418,6 +4431,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'vendor_address_update') return await vendorAddressUpdate(run, args, deps.fetch);
     if (action === 'vendor_address_delete') return await vendorAddressDelete(run, args, deps.fetch);
     if (action === 'vendor_address_link') return await vendorAddressLink(run, args, deps.fetch);
+    if (action === 'vendor_address_locations') return await vendorAddressLocations(run, deps.fetch);
     if (action === 'bosta_zones') return await bostaZonesAction(run, deps.fetch);
     if (action === 'bosta_probe') return await bostaProbe(run, args, deps.fetch);
     if (action === 'bosta_track') return await bostaTrack(run, args, deps.fetch);

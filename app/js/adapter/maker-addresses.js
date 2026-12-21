@@ -122,6 +122,12 @@
     load({ quiet: true });
     return { ok: true, row: cur };
   }
+  // the makers' locations on Bosta (woo-sync vendor_address_locations — never the warehouse or the pickup settings)
+  async function bostaLocations() {
+    const r = await syncCall({ action: 'vendor_address_locations' });
+    if (r.status) return syncFail(r);
+    return { ok: true, locations: Array.isArray(r.data.locations) ? r.data.locations : [] };
+  }
   async function link(vendorId, bostaId) {
     const r = await syncCall({ action: 'vendor_address_link', vendor_id: vendorId, bosta_id: bostaId });
     if (r.status) return syncFail(r);
@@ -129,5 +135,5 @@
     return { ok: true, row: nr };
   }
 
-  window.IBMakerAddresses = { load, of, get, add, update, remove, toBosta, link, linked, canEdit, textOf, columns, state: () => state, all: () => rows.slice() };
+  window.IBMakerAddresses = { load, of, get, add, update, remove, toBosta, link, bostaLocations, linked, canEdit, textOf, columns, state: () => state, all: () => rows.slice() };
 })();

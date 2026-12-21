@@ -617,24 +617,33 @@
   // `mode`: «أيام» = the span in days as words, «تاريخ» = the two days themselves (Safwat 21 Dec — «يبقي عندي الخيار اني اختار هحط
   // التاريخ ولا الوقت … (2026/12/30 – 2027/01/04)»); `off` = the days of the week that are not counted (isodow: Mon 1 … Sun 7), the
   // Friday of the site's own «Estimate Delivery» rule to start — the admin keeps them the same as the site's
-  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام', mode: 'days', off: Object.freeze([5]) });
+  // `holidays` (Safwat 21 Dec — «Holidays and days off» بتاعة البلجن اللي على الموقع): single days that are not counted either (the Eid,
+  // a public holiday) — the admin keeps them the same as the site's; a day that passed is dropped on the next save
+  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام', mode: 'days', off: Object.freeze([5]), holidays: Object.freeze([]) });
   const ETA_MAX = 200; // the default text's length
+  const ETA_HOLIDAYS_MAX = 60; // how many single days the admin may keep
   const ETA_MODES = Object.freeze([['days', 'مدة بالأيام'], ['date', 'تاريخين']]);
+  const etaDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? '' : v).trim()); if (!m) return ''; const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return Number.isFinite(d.getTime()) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m[0] : ''; };
   function etaCfgOf(cfg) {
     const c = cfg && typeof cfg === 'object' ? cfg : {};
     const num = (v, d, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= max ? n : d; };
     const t = String(c.text == null ? '' : c.text).replace(/[<>]/g, '').trim().slice(0, ETA_MAX);
     const off = Array.isArray(c.off) ? [...new Set(c.off.map((d) => Math.round(Number(d))).filter((d) => d >= 1 && d <= 7))].sort() : ETA_DEF.off.slice();
+    const hol = Array.isArray(c.holidays) ? [...new Set(c.holidays.map(etaDay).filter(Boolean))].sort().slice(0, ETA_HOLIDAYS_MAX) : [];
     return { ship: num(c.ship, ETA_DEF.ship, 60), span: num(c.span, ETA_DEF.span, 60), text: t || ETA_DEF.text,
-      mode: c.mode === 'date' ? 'date' : 'days', off: off.length < 7 ? off : [] };
+      mode: c.mode === 'date' ? 'date' : 'days', off: off.length < 7 ? off : [], holidays: hol };
   }
-  // a day as «YYYY-MM-DD» → the day N working days after it, the days in `off` passed over (never more than a year of them)
-  function etaAdd(day, n, off) {
+  // a day as «YYYY-MM-DD» → the day N working days after it, the days in `off` and the single days in `holidays` passed over (never more
+  // than a few years of them)
+  function etaAdd(day, n, off, holidays) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || '')); if (!m) return null;
     const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
     if (!Number.isFinite(d.getTime())) return null;
-    const skip = Array.isArray(off) ? off : []; let left = Math.max(0, Math.round(Number(n) || 0)); let guard = 0;
-    while (left > 0 && guard++ < 3000) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay(); if (!skip.includes(dow)) left--; }
+    const skip = Array.isArray(off) ? off : []; const hol = Array.isArray(holidays) ? holidays : [];
+    let left = Math.max(0, Math.round(Number(n) || 0)); let guard = 0;
+    while (left > 0 && guard++ < 3000) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+      if (!skip.includes(dow) && !hol.includes(etaDate(d).replace(/\//g, '-'))) left--; }
     return d;
   }
   const etaDate = (d) => (d ? String(d.getUTCFullYear()) + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0') : '');
@@ -647,9 +656,9 @@
     if (!Number.isFinite(n) || n <= 0) return c.text;
     const from = n + c.ship;
     if (c.mode === 'date') {
-      const a = etaAdd(today, from, c.off); if (!a) return c.text;
+      const a = etaAdd(today, from, c.off, c.holidays); if (!a) return c.text;
       if (c.span <= 0) return etaDate(a);
-      const b = etaAdd(etaDate(a).replace(/\//g, '-'), c.span, c.off);
+      const b = etaAdd(etaDate(a).replace(/\//g, '-'), c.span, c.off, c.holidays);
       return etaDate(a) + ' – ' + etaDate(b || a);
     }
     return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
@@ -827,7 +836,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_HOLIDAYS_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

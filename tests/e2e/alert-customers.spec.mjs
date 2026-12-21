@@ -78,7 +78,7 @@ test('a new alert on «العملاء»: its three types, the customer in place 
   // his message: the side shows the default as it reaches him (a sample customer); his variables only
   const side = form.locator('[data-nr-side-cu] .nr-mprev-t');
   await expect(side).toHaveText('أهلًا منى\nتحديث على أوردرك رقم 183870: سلة راتان × 2، فازة فخار — «جاهز للشحن من المبتكر للعميل»');
-  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{التاريخ}']);
+  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{وقت_التوصيل_المتوقع}', '{التاريخ}']);
   await form.locator('#nr-ctpl').fill('يا ');
   await form.locator('[data-nr-cvar="العميل"]').click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('يا {العميل}');
@@ -107,7 +107,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
   await page.locator('.modal[role=dialog]', { hasText: 'رسالة العميل بالذكاء الاصطناعي' }).getByRole('button', { name: 'ابدأ التوليد' }).click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»');
   const call = mock.aiCalls.find((c) => c.action === 'alert');
-  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']]);
+  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']]);
   await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى\nأوردرك 183870 بقى «قيد الشحن»');
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
   const r = mock.notif.rules.find((x) => x.id === 'cu1');
@@ -177,4 +177,29 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   // حالة تانية من النوع: مفيش شرايح خالص
   const f2 = await edit(page, 'cu1');
   await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);
+});
+
+// Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} للسيستم و التنبيهات … و كمان يضيف الاعدادات بتاعتها … و مكانها يبقي فوق قسم
+// رسالة العميل» — docs/superpowers/plans/2026-12-21-estimated-delivery.md)
+test('«وقت التوصيل المتوقع»: a section of its own above «رسالة العميل» — the shipping days, the span and the default text, saved on their own; the variable goes in his message', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  await expect(eta).toBeVisible();
+  // above «رسالة العميل»
+  const order = await form.locator('[data-nr-sec]').evaluateAll((els) => els.map((e) => e.getAttribute('data-nr-sec')));
+  expect(order.indexOf('eta')).toBeGreaterThan(-1);
+  expect(order.indexOf('eta')).toBeLessThan(order.indexOf('msg'));
+  // the default: 7 making days + 3 shipping = «من 10 لـ 15 يوم عمل»
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('من 10 لـ 15 يوم عمل');
+  await eta.locator('#nr-eta-ship').fill('5');
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('من 12 لـ 17 يوم عمل');
+  await eta.locator('#nr-eta-text').fill('من 10 لـ 20 يوم عمل');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect([row.data.ship, row.data.span, row.data.text]).toEqual([5, 5, 'من 10 لـ 20 يوم عمل']);
+  // the variable itself: a button that writes it in his message
+  await eta.locator('[data-nr-eta-var]').click();
+  await expect(form.locator('#nr-ctpl')).toHaveValue(/\{وقت_التوصيل_المتوقع\}/);
 });

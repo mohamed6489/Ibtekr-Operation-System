@@ -89,7 +89,7 @@ const about = (w: World, id: unknown): string[] => { const m = w.members.find((x
 
 // ---------------------------------------------------------------- the orders and their lines (the delay — the settings' rules)
 
-type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string>; states: Map<string, string> };
+type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string>; states: Map<string, string>; eta: Map<string, string> };
 async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
   const today = ctx.cairo.day; const DR = delayRules((w.settings.makers ?? {}).delay);
   // the total, the deposit, the payment, the source and the governorate: the alert's system variables (2026-12-05-alert-vars.md);
@@ -111,16 +111,39 @@ async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
   const pids = [...new Set(lines.map((x) => x.product_id).filter((x) => x != null))];
   const PL = new Map<string, number>(); for (let i = 0; i < pids.length; i += 500) for (const x of rows(await db.from('product_lead_days').select('product_id, days').in('product_id', pids.slice(i, i + 500)))) PL.set(String(x.product_id), Number(x.days));
   const orderState = new Map<string, string>(); const lineState = new Map<string, string>();
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the longest making days of the
+  // order's products (the product's own, else its maker's, else the default) + the shipping days — the text is the catalogue's (etaOf)
+  const eta = new Map<string, string>(); const etaCfg = w.settings.notif_eta ?? {};
   for (const ord of O) {
     const ov = { confirm: ord.confirm, confirmAt: ord.confirm_at, placedAt: ord.placed_at };
     const mine = lines.filter((x) => String(x.order_id) === String(ord.id));
     const leadOf = (it: Json) => { const vd = it.vendor_id ? V.get(String(it.vendor_id)) : null; return leadBy(it.product_id != null ? PL.get(String(it.product_id)) : null, vd ? vd.lead_days : null, DR); };
     const open = mine.filter((x) => x.vendor_id && !ITEM_DONE.includes(String(x.status)) && lineIsOpen({ siteStatus: (x.sub_order_id != null && SO.get(String(x.sub_order_id))) || ord.woo_status, pulled: x.pulled, status: x.status }));
     const maxLead = open.length ? Math.max(...open.map(leadOf)) : null;
+    const withMaker = mine.filter((x) => x.vendor_id);
+    eta.set(String(ord.id), CAT.etaOf(withMaker.length ? Math.max(...withMaker.map(leadOf)) : null, etaCfg) as string);
     orderState.set(String(ord.id), orderDelayOf({ status: ord.status, elapsed: orderElapsed(ov, today, DR), maxLead }, DR) || 'ok');
     for (const it of open) lineState.set(String(it.id), lineDelayOf(lineElapsed({ notifiedAt: it.expected_at, ...ov }, today, DR), leadOf(it), true, DR, ord.status) || 'ok');
   }
-  return { O, lines, V, orderState, lineState, subNo, states };
+  return { O, lines, V, orderState, lineState, subNo, states, eta };
+}
+// «وقت التوصيل المتوقع» for the customers' alerts (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the longest
+// making days of each order's products (the product's own, else its maker's, else the default) → the catalogue's text (etaOf) by order id.
+// Items need `order_id`, `vendor_id` and `product_id`; an order with no maker's line takes the admin's default text.
+async function etaByOrder(db: Db, w: World, items: Json[]): Promise<Map<string, string>> {
+  const DR = delayRules((w.settings.makers ?? {}).delay); const cfg = w.settings.notif_eta ?? {};
+  const mine = items.filter((x) => x && x.vendor_id);
+  const pids = [...new Set(mine.map((x) => x.product_id).filter((x) => x != null))];
+  const vids = [...new Set(mine.map((x) => String(x.vendor_id)))].slice(0, 1000);
+  const PL = new Map<string, number>();
+  for (let i = 0; i < pids.length; i += 500) for (const x of rows(await db.from('product_lead_days').select('product_id, days').in('product_id', pids.slice(i, i + 500)))) PL.set(String(x.product_id), Number(x.days));
+  const V = new Map(vids.length ? rows(await db.from('vendors').select('id, lead_days').in('id', vids).limit(1000)).map((v) => [String(v.id), v.lead_days]) : []);
+  const days = new Map<string, number>();
+  for (const it of mine) { const n = leadBy(it.product_id != null ? PL.get(String(it.product_id)) ?? null : null, V.get(String(it.vendor_id)) ?? null, DR);
+    const k = String(it.order_id); if (!days.has(k) || n > (days.get(k) as number)) days.set(k, n); }
+  const out = new Map<string, string>();
+  for (const id of new Set(items.map((x) => String(x.order_id)))) out.set(id, CAT.etaOf(days.get(id) ?? null, cfg) as string);
+  return out;
 }
 // a maker's line's number: its sub-order's on the site, else its order's (an order of one maker has no sub-order)
 const lineNo = (r: OrdersRead, it: Json): string => {
@@ -149,7 +172,7 @@ function custOf(r: OrdersRead, o: Json): { group: Group; o: OrderFacts } {
   const late = names('late');
   return { group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() || 'عميل' },
     o: { status: String(o.status_custom || o.status || ''), dl: r.orderState.get(String(o.id)) || 'ok', subs: new Set(mine.map((it) => String(it.vendor_id))).size, late, risk: names('risk').filter((n) => !late.includes(n)), mk: makerRows(r, mine),
-      x: orderExtras(o, r.lines.filter((it) => String(it.order_id) === String(o.id)), r.states) } };
+      x: orderExtras(o, r.lines.filter((it) => String(it.order_id) === String(o.id)), r.states, r.eta.get(String(o.id))) } };
 }
 // a row per maker in the order (Safwat 25 Nov — «كل فيندور قداموا عدد القطع و حالة التسليم»): his pieces, the status most of his
 // pieces are in, and the worst delay of his lines — the late first, then about to be, then by name
@@ -422,16 +445,17 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       for (const e of E) { const k = main ? String(e.order_id ?? '') : e.item_id == null ? '' : String(e.item_id); if (!k) continue; if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e); }
       const moved = [...last.entries()].filter(([k, e]) => String(e.new_value ?? '') === st && first.get(k) !== st).map(([k]) => Number(k)).filter((n) => Number.isFinite(n));
       if (!moved.length) return [];
-      const lines = main ? [] : rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, name, qty, status').in('id', moved).eq('removed', false).limit(5000)).filter((x) => String(x.status) === st);
+      const lines = main ? [] : rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, sub_order_id, name, qty, status').in('id', moved).eq('removed', false).limit(5000)).filter((x) => String(x.status) === st);
       const oids = main ? moved : [...new Set(lines.map((x) => Number(x.order_id)))];
       if (!oids.length) return [];
       const O = new Map(rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, deleted_at')
         .in('id', oids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
       if (!O.size) return [];
-      const all = main ? rows(await db.from('order_items').select('id, order_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000)) : [];
+      const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000));
+      const eta = await etaByOrder(db, w, all);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const ent = (o: Json, id: string, L: Json[]): Ent => ({ id, name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: st, line: 'رسالة للعميل · ' + st + ' · ' + ref(o),
-        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states), ...dayExtras(today) } as Record<string, string> });
+        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> });
       if (main) return oids.map((id) => O.get(String(id))).filter((o): o is Json => !!o && (String(o.status) === st || String(o.status_custom ?? '') === st))
         .map((o) => ent(o, 'cus:o:' + o.id + ':' + st, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي')));
       const by = new Map<string, Json[]>();
@@ -448,23 +472,24 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
         .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
       if (!O.length) return [];
-      const all = rows(await db.from('order_items').select('id, order_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const eta = await etaByOrder(db, w, all);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const valOf = (id: unknown) => all.filter((x) => String(x.order_id) === String(id) && String(x.status) !== 'ملغي').reduce((n, x) => n + (Number(x.special_total ?? x.total) || 0), 0);
       return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
         entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
-        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states), ...dayExtras(today) } as Record<string, string> } as Ent));
+        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> } as Ent));
     }
     // ---- the sub-orders (a maker's lines in an order)
     case 'subs.status': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => String(it.status) === st).entries()].map(([k, g]) => ({ id: 's:' + k + ':' + st, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: st,
-        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), x: orderExtras(g.order, g.lines, r.states) }));
+        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), x: orderExtras(g.order, g.lines, r.states, r.eta.get(String(g.order.id))) }));
     }
     case 'subs.delay': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => r.lineState.get(String(it.id)) === st).entries()].map(([k, g]) => ({ id: 's:' + k, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: DELAY_WORD[st],
-        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st, x: orderExtras(g.order, g.lines, r.states) }));
+        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st, x: orderExtras(g.order, g.lines, r.states, r.eta.get(String(g.order.id))) }));
     }
     case 'subs.update': {
       if (st === 'new') {

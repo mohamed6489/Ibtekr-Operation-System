@@ -456,3 +456,28 @@ test('«المنتجات»: «تحديث» then «الكمية المتوفرة�
   assert.equal(C.standing(r), true, 'the moved rule still stands');
   assert.deepEqual(C.statesOf('products', 'stock', {}).map((x) => x.id), ['out', 'left1', 'left3'], 'the quantity\'s states stay');
 });
+
+// Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} للسيستم و التنبيهات عشان اقدر ابعته للعملاء» —
+// docs/superpowers/plans/2026-12-21-estimated-delivery.md): the expected delivery as a span of working days
+test('{وقت_التوصيل_المتوقع}: the making days plus the shipping days as a span; no making days = the admin\'s own text; a customer\'s message takes it', () => {
+  assert.deepEqual(J(C.ETA_DEF), { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' });
+  assert.equal(C.etaOf(7, {}), 'من 10 لـ 15 يوم عمل', 'the default making days (7) + 3 shipping = the plugin\'s own line');
+  assert.equal(C.etaOf(12, { ship: 2, span: 4 }), 'من 14 لـ 18 يوم عمل');
+  assert.equal(C.etaOf(5, { ship: 0, span: 0 }), '5 يوم عمل', 'no span = one number');
+  for (const bad of [null, 0, -3, 'كلام', undefined]) assert.equal(C.etaOf(bad, { text: 'من 10 لـ 15 يوم عمل للاستلام' }), 'من 10 لـ 15 يوم عمل للاستلام', String(bad));
+  assert.equal(C.etaOf(7, { text: 'نص <b>فيه</b> أقواس' }), 'من 10 لـ 15 يوم عمل');
+  assert.equal(C.etaOf(null, { text: 'نص <b>فيه</b> أقواس' }), 'نص bفيه/b أقواس', 'the default text never carries < >');
+  // the settings as the page and the engine read them (bad numbers fall back, an empty text takes the default)
+  assert.deepEqual(J(C.etaCfgOf({ ship: '4', span: 2, text: '  ' })), { ship: 4, span: 2, text: C.ETA_DEF.text });
+  assert.deepEqual(J(C.etaCfgOf({ ship: -1, span: 999 })), { ship: 3, span: 5, text: C.ETA_DEF.text });
+  // the variable: an order's, and one of the customer's own (no «اتضاف للسيستم» needed for his message)
+  const v = C.EXTRA_VARS.find((x) => x.key === 'وقت_التوصيل_المتوقع');
+  assert.ok(v && v.of === 'order' && v.sample, 'in EXTRA_VARS as an order\'s');
+  assert.ok(C.CUSTOMER_MSG_VARS.includes('وقت_التوصيل_المتوقع'));
+  assert.equal(C.customerForeign('أوردرك هيوصلك {وقت_التوصيل_المتوقع}'), null, 'his message may name it');
+  assert.ok(!C.MAKER_MSG_VARS.includes('وقت_التوصيل_المتوقع'), 'the maker\'s message has none of the customer\'s');
+  const body = C.customerText({ element: 'customers', type: 'order_new', customer_tpl: 'أهلًا {العميل}\nهيوصلك {وقت_التوصيل_المتوقع}' },
+    { ref: '183870', state: 'أوردر جديد', group: { g: 'customer', id: '1', name: 'منى أحمد' }, x: { 'وقت_التوصيل_المتوقع': 'من 10 لـ 15 يوم عمل' } }).body;
+  assert.ok(body.includes('هيوصلك من 10 لـ 15 يوم عمل'), body);
+  assert.ok(C.customerSample({ element: 'customers', type: 'order_new', customer_tpl: '{وقت_التوصيل_المتوقع}' }, 'أوردر جديد').includes('يوم عمل'));
+});

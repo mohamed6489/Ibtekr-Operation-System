@@ -349,6 +349,35 @@
       h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
         h('div', { class: 'nr-makers on nr-cu-to', 'data-nr-customer-to': '' }, h('b', null, 'العميل صاحب الأوردر بس'),
           h('p', { class: 't-small help', style: 'margin:0' }, 'كل أوردر بيدخل الحالة دي بتوصل لصاحبه رسالة واحدة بس — حتى لو رجع ودخلها تاني. والعميل المحظور أو اللي قافل «الرسايل التلقائية» مابيوصلوش حاجة.')))];
+    // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the system's own setting above
+    // «رسالة العميل» — the shipping days added to the longest making days of the order's products, the span, and the text that goes out
+    // when the order has no making days at all. Saved on its own (settings «notif_eta» — the admin), not with the rule
+    let etaF = null; // what the boxes hold until «حفظ»
+    const etaNow = () => { const S = window.IBSettings; return etaF || (S && S.etaCfg ? S.etaCfg() : (c.ETA_DEF || { ship: 3, span: 5, text: '' })); };
+    const etaSample = () => { const S = window.IBSettings; const lead = (S && S.delayRules ? S.delayRules().lead : 7) || 7;
+      return c.etaOf ? c.etaOf(lead, etaNow()) : ''; };
+    const etaCard = () => { const v = etaNow();
+      return h('div', { class: 'nr-eta', 'data-nr-eta': '' },
+        h('div', { class: 'nr-grid2' },
+          U().TextInput({ id: 'nr-eta-ship', label: 'أيام الشحن', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.ship),
+            attrs: { 'data-nr-eta-ship': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { ship: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } }),
+          U().TextInput({ id: 'nr-eta-span', label: 'الفرق بين أقل وأكتر', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.span),
+            attrs: { 'data-nr-eta-span': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { span: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } })),
+        U().TextInput({ id: 'nr-eta-text', label: 'الوقت الافتراضي (لو المنتجات مالهاش مدة تصنيع)', value: v.text, maxlength: c.ETA_MAX || 200,
+          attrs: { 'data-nr-eta-text': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { text: x }); etaLine(); } }),
+        h('p', { class: 't-small help', style: 'margin:0' }, 'بيتحسب من أطول مدة تصنيع في منتجات الأوردر (المنتج، وإلا المبتكر، وإلا الافتراضي في «قواعد التأخير») + أيام الشحن.'),
+        h('div', { class: 'nr-eta-f' },
+          h('p', { class: 't-small', style: 'margin:0', 'data-nr-eta-sample': '' }, 'دلوقتي: ' + etaSample()),
+          U().Button({ size: 'sm', icon: 'check', label: 'حفظ وقت التوصيل', attrs: { 'data-nr-eta-save': '' }, onClick: etaDo })),
+        h('div', { class: 'nr-vars t-small' }, h('span', null, 'في الرسالة:'),
+          h('button', { type: 'button', class: 'nr-var', 'data-nr-eta-var': '', title: 'حط {وقت_التوصيل_المتوقع} في الرسالة', onClick: () => putVar('وقت_التوصيل_المتوقع', 'customer') }, '{وقت_التوصيل_المتوقع}')));
+    };
+    async function etaDo() {
+      const S = window.IBSettings; if (!S || !S.etaSave) return;
+      const r = await S.etaSave(etaNow());
+      if (r && r.ok) { etaF = null; K().toast('اتحفظ وقت التوصيل المتوقع'); draw(); } else K().toast(((r && r.message) || 'مااتحفظش'), 'error');
+    }
+    const etaLine = () => { const el = body.querySelector('[data-nr-eta-sample]'); if (el) el.textContent = 'دلوقتي: ' + etaSample(); };
     // his own message: his variables only — the side shows it as it will reach him
     const cuMsg = () => h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
       h('div', { class: 'nr-tpl' },
@@ -483,6 +512,7 @@
             h('div', { class: 'nr-aud nr-opts', 'data-nr-audience': aud },
               K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
               h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
+          cu ? sec('eta', 'truck', 'وقت التوصيل المتوقع', '{وقت_التوصيل_المتوقع} في رسايل العملاء كلها — إعداد للسيستم كله', etaCard()) : null,
           cu ? sec('msg', 'msg', 'رسالة العميل', 'اللي هتوصل للعميل — بمتغيراته هو بس', cuMsg()) : sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
             // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
             // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons

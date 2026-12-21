@@ -140,12 +140,13 @@ const wordOf = (type, id) => { const t = C.typeOf('customers', type); const s = 
 export const dayExtras = (day) => { const d = dmy(day); return d ? { 'التاريخ': d } : {}; };
 /**
  * An order's variables. o = its row (total · deposit · payment_method · payment_title · placed_at · confirm_at · bosta_tracking ·
- * attr_type · utm_source · ad_platform · customer_state), lines = its live lines ({ name, qty }), states = the governorates' names by code.
+ * attr_type · utm_source · ad_platform · customer_state), lines = its live lines ({ name, qty }), states = the governorates' names by code,
+ * eta = «وقت التوصيل المتوقع» ready (C.etaOf — Safwat 21 Dec; left out when the caller has no making days to count on).
  */
 // a run of digits like a phone never passes («ومفيش تليفون» — Latin or Arabic-Indic digits, spaces or dashes between): a product's name
 // or a gateway's title on the site («فودافون كاش 010…»); a size like «40×180» stays
 const noPhone = (s) => String(s).replace(/\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s-]{7,}[\d\u0660-\u0669\u06F0-\u06F9]/g, '');
-export function orderExtras(o, lines, states) {
+export function orderExtras(o, lines, states, eta) {
   if (!o || typeof o !== 'object') return {};
   const x = {}; const put = (k, v) => { const s = String(v == null ? '' : v).trim(); if (s) x[k] = s; };
   const total = Number(o.total); const dep = Number(o.deposit);
@@ -166,6 +167,7 @@ export function orderExtras(o, lines, states) {
     put('المنتجات', (names.join('، ') + (L.length > 6 ? ' و' + (L.length - 6) + ' تانيين' : '')).slice(0, 160));
   }
   put('رقم_التتبع', String(o.bosta_tracking || '').replace(/[^\w-]/g, '').slice(0, 30));
+  put('وقت_التوصيل_المتوقع', String(eta == null ? '' : eta).replace(/[<>]/g, '').slice(0, 120));
   put('مصدر_الأوردر', wordOf('chans', sourceKind(o.attr_type, o.utm_source, o.ad_platform)));
   const st = String(o.customer_state || '').trim(); if (st && states && typeof states.get === 'function') put('المحافظة', states.get(st) || '');
   return x;

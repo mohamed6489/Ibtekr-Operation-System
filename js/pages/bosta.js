@@ -276,13 +276,16 @@
     b.close();
     const locs = r.locations || [];
     const admin = !!(S() && S().can && S().can().admin);
-    // the maker's location: his last pickup, else his name in Bosta's location names
+    // maker-addresses decision 4 (Safwat 21 Dec): the maker's own addresses on Bosta first (the store one first) — then his last pickup,
+    // else his name in Bosta's location names
+    const MA = window.IBMakerAddresses; const mine = MA && vendorId ? MA.of(vendorId).filter((a) => a.bostaId && locs.some((l) => l.id === a.bostaId)) : [];
+    const mineIds = new Set(mine.map((a) => a.bostaId));
     const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
     const P = plan && typeof plan === 'object' ? plan : null; const wh = P && P.toWarehouse && P.toWarehouse.orders.length;
     // Safwat 21 Dec («الاوردرات مبتتكتبش تلقائي»): the orders picked in «شحن مع…» are the warehouse tab's waybills as they are
     const sel = [...new Set((Array.isArray(picked) ? picked : P ? P.toCustomer.concat(P.toWarehouse.orders) : []).map(String).filter((x) => /^\d{1,12}$/.test(x)))];
-    const start = { ret: retStart(r), location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
+    const start = { ret: retStart(r), location: mine.length ? mine[0].bostaId : last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
       from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: from === 'warehouse' ? sel.join(' ') : P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
     const label = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
     const whOf = (id) => locs.find((l) => l.id === id);
@@ -319,8 +322,12 @@
         }
         return [
           tabs,
-          K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).map((l) => ({ value: l.id, label: label(l) }))), f, e, set),
-          f.location ? null : U.Button({ label: '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => addLocation(vendorId, vendorName, (loc) => { locs.push(loc); set('location', loc.id, true); }) }),
+          K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).sort((a, b) => (mineIds.has(b.id) ? 1 : 0) - (mineIds.has(a.id) ? 1 : 0)).map((l) => ({ value: l.id, label: (mineIds.has(l.id) ? '★ عنوانه — ' : '') + label(l) }))), f, e, set),
+          U.Button({ label: f.location ? '+ عنوان تاني للمبتكر' : '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => {
+            const UI = window.IBMakerAddrUI; const VSt = window.IBVendors && window.IBVendors.store; const vv = vendorId && VSt ? VSt.get(vendorId) : null;
+            // maker-addresses decision 4: a maker in the system → the address is kept on his page and registered on Bosta (one form)
+            if (UI && vv) { UI.form({ vendor: vv, pre: { name: vv.name + ' ' + (MA.of(vendorId).length + 1), bosta: true }, onSave: (row) => { if (!row || !row.bostaId) return; const loc = { id: row.bostaId, name: row.name, city: row.stateName, district: row.districtName, districtId: row.district, firstLine: row.address }; locs.push(loc); mineIds.add(loc.id); set('location', loc.id, true); } }); return; }
+            addLocation(vendorId, vendorName, (loc) => { locs.push(loc); set('location', loc.id, true); }); } }),
           admin ? K.field.select('warehouse', 'المخزن (اللي بوليصات المخزن رايحاله)', locs.map((l) => ({ value: l.id, label: label(l) })), f, e, (k, v) => set(k, v, true)) : null,
           dayField(f, e, set),
           kindsField(f, set),

@@ -2876,7 +2876,10 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     const ex = sendExtrasOf(opts, pics.get(id) ?? [], (opts.amounts as Json)[String(id)] ?? shipTotalOf(o.raw)) as Json;
     if (ex.error) { results.push({ id, result: 'error', reason: ex.error }); counts.failed++; continue; }
     let made: Json;
-    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+    // Safwat 21 Dec (decision 39): Bosta's dashboard names «موقع إرجاع الشحنة» from the delivery's own businessLocationId (the pickup
+    // AND return location), not from returnAddress — so the chosen return location is the delivery's location too: the courier picks
+    // up there as well (his choice: the orders leave from where they come back to). Without return_to: Bosta's default, as before.
+    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { businessLocationId: (ret.loc as Json).id, returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
     try { const r = await post('/deliveries/bulk', { deliveries: [body], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
     catch { made = { error: 'unreachable' }; }
     // Safwat 21 Dec: refused with the location id inside the return address → once more with the spec's plain address

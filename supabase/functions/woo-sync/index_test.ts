@@ -4019,7 +4019,7 @@ Deno.test('bosta_send return_to: the location\'s address in the create body (the
   assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'street'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed — the street without the location id is «street»');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
   assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' })), 'Safwat 21 Dec: the location id inside the return address — Bosta\'s dashboard names it');
-  assertEquals(sent.every((d: any) => !('businessLocationId' in d)), true, 'never the top-level id — that is the pickup location');
+  assertEquals(sent.map((d: any) => d.businessLocationId), ['WH1', 'WH1'], 'decision 39: the delivery\'s own location = the chosen return location (Bosta\'s dashboard names it; the courier picks up there too)');
   assertEquals(sent[0].dropOffAddress.firstLine, '12 شارع الهرم الرئيسي', 'the customer\'s address untouched');
   assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0, 'no edit — the address goes with the creation');
   const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_send').at(-1);
@@ -4029,7 +4029,7 @@ Deno.test('bosta_send return_to: the location\'s address in the create body (the
   const reads = woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length;
   const plain = await call(deps, { action: 'bosta_send', ids: [523] }, { jwt: 'jwt-ops' });
   assertEquals([plain.body.counts, plain.body.results[0].ret], [{ sent: 1, already: 0, failed: 0 }, undefined]);
-  assertEquals('returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], false);
+  assertEquals(['returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], 'businessLocationId' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0]], [false, false], 'no return chosen — Bosta\'s default location');
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length, reads);
 });
 

@@ -272,6 +272,11 @@ export function awbOf(status, data) {
 // AddressCreateDelivery_returnAddress: firstLine (more than 5 characters), city and districtId required; secondLine, buildingNumber,
 // floor, apartment optional. A location missing one of the three is never sent half (null → the page says so). The server reads the
 // delivery back after it (returnOf / returnIs) and says when Bosta did not keep it — never a guess.
+// Safwat 21 Dec: Bosta's dashboard names the return by the location id it pinned on the address (its default «مكتب فيصل» when we
+// sent the street alone — the waybill was right, the dashboard was not). So the chosen location's id rides inside the returnAddress
+// (Bosta's own read-back carries returnAddress.businessLocationId) — never the top-level businessLocationId, which is the PICKUP
+// location too. The spec's create shape does not list it, so a create Bosta refuses with it is tried once more without it
+// (returnPlainOf) — the waybill stays right either way, and the read-back says 'street' when only the street was kept.
 export const LOC_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // loc = a location of locationsOf → the create body's returnAddress, or null
 export function returnCreateOf(loc) {
@@ -279,7 +284,19 @@ export function returnCreateOf(loc) {
   const a = addressOf(loc);
   const city = isObj(loc) ? (loc.cityEn || loc.city || '') : '';
   if (!a || String(a.firstLine).length <= 5 || !city || !a.districtId) return null;
-  return { ...a, city };
+  return { ...a, city, businessLocationId: loc.id };
+}
+// the same address without the location id — the spec's create shape exactly (the retry when Bosta refused the one with the id)
+export function returnPlainOf(addr) {
+  if (!isObj(addr)) return null;
+  const { businessLocationId: _id, ...rest } = addr;
+  return rest;
+}
+// the read-back against the chosen location: 'set' (Bosta kept the location — the dashboard names it) · 'street' (the street only —
+// the waybill is right, the dashboard names another location) · 'ignored'
+export function returnState(now, loc) {
+  if (!returnIs(now, loc)) return 'ignored';
+  return now.location && isObj(loc) && now.location === loc.id ? 'set' : 'street';
 }
 // GET deliveries/business/{id} → { location (the return location's id or null), line, district, done (Bosta finished the shipment) }
 // or null

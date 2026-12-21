@@ -1249,11 +1249,11 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf').length, 4);
 });
 
-// Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية» — «قيد التنفيذ» and «كل حالات
-// الأوردرات الفرعية» from the products' own status log
-Deno.test('«الأوردرات الفرعية» (0204): a maker\'s product moved into «قيد التنفيذ» tells its maker; «كل الحالات» tells any move — one alert a maker and order; a move undone or no longer so says nothing', async () => {
+// Safwat 21 Dec (docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «المبتكرين › الأوردرات الفرعية» — a state for every product
+// status the system has, from the products' own status log («كل حالات الأوردرات الفرعية» is gone)
+Deno.test('«الأوردرات الفرعية» (0278): a maker\'s product moved into a status tells its maker — a rule for each status, one alert a maker and order; a move undone or no longer so says nothing', async () => {
   const LAST = '2026-11-08T07:45:00.000Z'; const R = (id: string, state: string) => rule(id, { name: state, element: 'makers', type: 'subs', state, roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: LAST });
-  const s = withRules([R('r-ip', 'in_progress'), R('r-any', 'any')], (seed) => {
+  const s = withRules([R('r-ip', 'قيد التنفيذ'), R('r-ready', 'جاهز للشحن من المبتكر للعميل')], (seed) => {
     const V = seed.vendors[0].id;
     seed.orders.push({ id: 2301, number: '2301', customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بعربون', confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
     const it = (id: number, status: string) => ({ id, order_id: 2301, sub_order_id: null, vendor_id: V, name: 'منتج', qty: 1, status, pulled: false, removed: false });
@@ -1266,13 +1266,15 @@ Deno.test('«الأوردرات الفرعية» (0204): a maker\'s product move
   await cron(s.deps);
   const A = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
   assertEquals(A('r-ip').length, 1); assert(/2 منتجات بقى «قيد التنفيذ» في أوردر IB-2301/.test(String(A('r-ip')[0].body)), A('r-ip')[0].body); assertEquals(A('r-ip')[0].meta.pcs, 2);
-  assertEquals(A('r-any').length, 1); assert(/3 منتجات بقى «قيد التنفيذ» \/ «جاهز للشحن من المبتكر للعميل»/.test(String(A('r-any')[0].body)), A('r-any')[0].body);
-  assertEquals(A('r-any')[0].meta.g, 'vendor');
+  assertEquals(A('r-ready').length, 1); assert(/منتج بقى «جاهز للشحن من المبتكر للعميل» في أوردر IB-2301/.test(String(A('r-ready')[0].body)), A('r-ready')[0].body);
+  assertEquals(A('r-ready')[0].meta.g, 'vendor');
 });
 
-Deno.test('«أوردرات ملغية» for a maker from the same log: an order turned «ملغي» tells each of its makers; a product cancelled alone tells its maker only', async () => {
+// 0278: «أوردرات ملغية» moved out of «حالة التصنيع» — a cancelled product is the sub-orders' «ملغي» (a cancelled order cancels its lines,
+// and each line's own log row is what the engine reads)
+Deno.test('«ملغي» for a maker from the products\' log: each maker of a cancelled order\'s lines, and a product cancelled alone tells its maker only', async () => {
   const V2 = '00000000-0000-4000-8000-0000000000b2';
-  const s = withRules([rule('r-can', { name: 'أوردر ملغي للمبتكر', element: 'makers', type: 'making', state: 'cancelled', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
+  const s = withRules([rule('r-can', { name: 'منتج ملغي للمبتكر', element: 'makers', type: 'subs', state: 'ملغي', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
     const V = seed.vendors[0].id; seed.vendors.push({ id: V2, woo_vendor_id: 8, name: 'خشب وفن', phone: '01088888888', status: 'active' });
     const ord = (id: number, status: string) => ({ id, number: String(id), customer_name: 'عميل', status, woo_status: 'processing', confirm: 'مؤكد بعربون', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
     seed.orders.push(ord(2301, 'ملغي'), ord(2302, 'جاري التنفيذ'));
@@ -1285,8 +1287,8 @@ Deno.test('«أوردرات ملغية» for a maker from the same log: an order
   await cron(s.deps);
   const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-can');
   // 2301 (the whole order): its two makers; 2302: the maker of the cancelled product only — the other's product moved on, it was not cancelled
-  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:cancelled:13:' + VENDOR, 'mk:cancelled:13:' + V2, 'mk:cancelled:14:' + V2].sort());
-  assertEquals(A.find((a: any) => String(a.entity_id) === 'mk:cancelled:14:' + V2).meta.nums.join(','), '2302');
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mks:ملغي:12:' + VENDOR, 'mks:ملغي:13:' + V2, 'mks:ملغي:14:' + V2].sort());
+  assertEquals(A.find((a: any) => String(a.entity_id) === 'mks:ملغي:14:' + V2).meta.nums.join(','), '2302');
 });
 
 // Safwat 2 Dec — «أعضاء الفريق › تحديث»: «ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو»; and «شيل تقييم

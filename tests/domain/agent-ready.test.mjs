@@ -105,7 +105,10 @@ test('the order\'s and the sub-orders\' changes (order_events — never a free t
   assert.deepEqual(r('orders', 'update', 'delete').rows, [['#7', 'نهى', 'ملغي', '2026-11-27', 'مكرر']]);
   assert.deepEqual(r('subs', 'update', 'delete').rows, [['Glody', '#2', 'Mug', 'C1', 1, '2026-11-26']]);
   assert.deepEqual(r('subs', 'status', 'ملغي').rows.map((x) => x.slice(0, 4)), [['Art Craft', '#2', '#903', 'Vase']]);
-  assert.deepEqual(r('makers', 'making', 'cancelled').rows.map((x) => x[0]), ['Art Craft']);
+  // 0278 (Safwat 21 Dec): «أوردرات ملغية» is gone from «حالة التصنيع» — a cancelled product is a state of the sub-orders
+  assert.equal(R.rowsOfPart(P('makers', 'making', 'cancelled'), s), null);
+  assert.deepEqual(r('makers', 'subs', 'ملغي').rows.map((x) => x[0]), ['Art Craft']);
+  assert.deepEqual(r('makers', 'subs', 'مؤكد').rows.map((x) => x[0]), ['Glody']); // the order confirmed, by its day
   assert.deepEqual(r('subs', 'update', 'new').rows.map((x) => x.slice(0, 5)), [['Glody', '#2', '#902', 1, 2], ['Art Craft', '#2', '#903', 1, 1]]);
 });
 test('the products\' and the makers\' updates from the activity log (the field names only); the messages by segment; the stock; the alerts of a state no page holds', () => {

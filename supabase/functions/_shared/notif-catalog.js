@@ -380,7 +380,7 @@
       if (Array.isArray(r.roles) && r.roles.length) return 'تنبيه «العملاء» بيوصل للعميل صاحب الأوردر بس — من غير أدوار';
       if ((r.mode || 'single') !== 'single' || (Array.isArray(r.conds) && r.conds.length)) return 'تنبيه «العملاء» عنصر واحد و«فردي» بس';
       if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
-      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
       if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
       if (customerSplit(r)) { const e = tiersError(r); if (e) return e; }
     }
@@ -634,7 +634,9 @@
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
-  const CUSTOMER_MSG_MAX = 600;
+  // (Safwat 21 Dec — «شيل الـ limited character»): the customer's message has no length of ours any more — what is left is WhatsApp's own
+  // body limit (4096), so a message that is written here always leaves. The box has no counter and stops nothing; the check is on save only
+  const CUSTOMER_MSG_MAX = 4000;
   // «أوردر جديد» (Safwat 15 Dec, then 20 Dec — «المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»; 2026-12-20-order-value-tiers.md): its
   // message splits by the value of the order's products (no shipping) into chained tiers — `customer_tiers` [{ to, tpl }]: a tier reaches
   // up to `to` (not in it) and the next one starts there, the last `to: null` = «فيما فوق»; an empty `tpl` = «رسالة العميل» itself. The
@@ -675,7 +677,7 @@
       else if (to < 1 || to > CUSTOMER_MIN_MAX) return no + '«لحد» رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
       else if (to <= prev) return no + '«لحد» لازم يبقى أكبر من ' + prev.toLocaleString('en-US') + ' ج.م';
       const tpl = String(t.tpl == null ? '' : t.tpl);
-      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
       if (customerForeign(tpl)) return no + 'الرسالة بمتغيرات العميل بس — {' + customerForeign(tpl) + '} مش منهم';
       if (to != null) prev = to;
     }
@@ -692,7 +694,7 @@
     for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']) v[k] = x[k] || '';
     const tier = tierOf(rule, ent && ent.val); const own = tier && typeof tier.tpl === 'string' && tier.tpl.trim() ? tier.tpl : '';
     const tpl = own || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
-    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
+    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, CUSTOMER_MSG_MAX);
     return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
   }
   /** The form's sample of the customer's message (منى, her order and its products). */

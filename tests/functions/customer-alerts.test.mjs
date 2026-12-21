@@ -64,7 +64,7 @@ test('ruleError on «أوردر جديد»: a saved limit stays a number; no lim
   assert.equal(C.ruleError({ ...RULE, customer_min: null }, {}), null, 'another state needs no limit');
 });
 
-test('ruleError: the customer alone — no role, «فردي» with one element, WhatsApp / e-mail only, his message ≤ 600 with his variables only', () => {
+test('ruleError: the customer alone — no role, «فردي» with one element, WhatsApp / e-mail only, his message with his variables only and no length of ours', () => {
   assert.equal(C.ruleError(RULE, {}), null);
   assert.equal(C.ruleError({ ...RULE, channels: ['whatsapp', 'email'], instant: false, customer_tpl: 'أهلًا {العميل} · {رقم_الأوردر}' }, {}), null);
   assert.match(String(C.ruleError({ ...RULE, roles: ['cs'] }, {})), /من غير أدوار/);
@@ -73,8 +73,10 @@ test('ruleError: the customer alone — no role, «فردي» with one element, 
   assert.match(String(C.ruleError({ ...RULE, channels: ['bell'] }, {})), /الواتساب أو الإيميل بس/);
   assert.match(String(C.ruleError({ ...RULE, channels: ['bell', 'whatsapp'] }, {})), /الواتساب أو الإيميل بس/, 'the customer never gets the bell');
   assert.match(String(C.ruleError({ ...RULE, channels: [] }, {})), /الواتساب أو الإيميل بس/);
-  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا <b>' }, {})), /600 حرف من غير < >/);
-  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(601) }, {})), /600 حرف/);
+  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا <b>' }, {})), /< >/);
+  // الحد بقى حد واتساب نفسه (صفوت 21 ديسمبر — «شيل الـ limited character»)
+  assert.ok(!C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(1200) }, {}), '1200 حرف بتعدّي');
+  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(4001) }, {})), /4000 حرف/);
   assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا {المبتكر}' }, {})), /\{المبتكر\} مش منهم/);
   assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'رقمك {التليفون}' }, {})), /\{التليفون\} مش منهم/);
   // a report's data type of the element stays the reports' only

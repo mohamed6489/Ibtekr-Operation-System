@@ -147,7 +147,7 @@
       can ? h('div', null, U.Button({ size: 'sm', label: 'كمّله واحفظه كعنوان', attrs: { 'data-ma-from-dokan': '' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' 1', address: [v.addressParts && v.addressParts.street_1, v.addressParts && v.addressParts.street_2].filter(Boolean).join(' — '), store: true }, onSave: () => redraw && redraw() }) })) : null) : null;
     const head = can ? h('span', { style: 'display:inline-flex;gap:6px' },
       U.Button({ type: 'text', size: 'sm', label: 'اربط من بوسطة', attrs: { 'data-ma-link': '' }, onClick: () => linkPopup(v, redraw) }),
-      U.Button({ type: 'text', size: 'sm', label: '+ عنوان', attrs: { 'data-ma-add': '', 'aria-label': 'إضافة عنوان للمبتكر' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' ' + (list.length + 1), store: !hasStore && !dokanText }, onSave: () => redraw && redraw() }) })) : null;
+      U.Button({ type: 'text', size: 'sm', label: '+ عنوان', attrs: { 'data-ma-add': '', 'aria-label': 'إضافة عنوان للمبتكر' }, onClick: () => form({ vendor: v, pre: { name: v.name + ' ' + (list.length + 1), store: false } /* the live test 21 Dec: a new address never takes over the Dokan address unless ticked */, onSave: () => redraw && redraw() }) })) : null;
     const body = M.state() === 'loading' && !list.length ? [h('p', { class: 't-small', style: 'margin:0' }, 'بنحمّل العناوين…')]
       : list.length || dokanCard ? [dokanCard].concat(list.map(card)).filter(Boolean) : [h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)', 'data-ma-empty': '' }, 'لسه مفيش عناوين للمبتكر ده.')];
     return sec('عناوين المبتكر', head, h('div', { 'data-ma-list': '', style: 'display:flex;flex-direction:column;gap:8px' }, ...body));

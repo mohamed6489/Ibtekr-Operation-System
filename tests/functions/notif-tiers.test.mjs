@@ -61,8 +61,10 @@ test('tiersError: two to ten, chained and rising, the last with no top, each mes
   assert.match(E([{ to: 20000000, tpl: '' }, { to: null, tpl: '' }]), /رقم من 1/);
   assert.match(E([{ to: 2000, tpl: '' }, { to: 500, tpl: '' }, { to: null, tpl: '' }]), /أكبر من/, 'the tops rise');
   assert.match(E([{ to: 500, tpl: '' }, { to: 500, tpl: '' }, { to: null, tpl: '' }]), /أكبر من/, 'and never repeat');
-  assert.match(E([{ to: 500, tpl: 'ا'.repeat(601) }, { to: null, tpl: '' }]), /600 حرف/);
-  assert.match(E([{ to: 500, tpl: 'أهلًا <b>' }, { to: null, tpl: '' }]), /600 حرف/);
+  // الحد بقى حد واتساب نفسه (صفوت 21 ديسمبر — «شيل الـ limited character»): 600 حرف بيعدّي، و4001 لأ
+  assert.equal(E([{ to: 500, tpl: 'ا'.repeat(1200) }, { to: null, tpl: '' }]), '');
+  assert.match(E([{ to: 500, tpl: 'ا'.repeat(4001) }, { to: null, tpl: '' }]), /4000 حرف/);
+  assert.match(E([{ to: 500, tpl: 'أهلًا <b>' }, { to: null, tpl: '' }]), /< >/);
   assert.match(E([{ to: 500, tpl: 'من {المبتكر}' }, { to: null, tpl: '' }]), /\{المبتكر\} مش منهم/);
   assert.match(E([{ to: 500, tpl: 'رقمك {التليفون}' }, { to: null, tpl: '' }]), /\{التليفون\} مش منهم/);
   // the sentence names the tier so the admin knows which card to fix

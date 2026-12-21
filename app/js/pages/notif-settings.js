@@ -193,13 +193,13 @@
     // the boxes a variable or the AI writes in: «نص التنبيه» (500), «رسالة المبتكر» and «رسالة العميل» (600 each) — and a tier's own message (boxDef)
     const BOX = { team: { sel: '#nr-tpl', key: 'template', name: 'نص التنبيه', max: () => 500, prev: () => livePrev() },
       maker: { sel: '#nr-mtpl', key: 'maker_tpl', name: 'رسالة المبتكر', max: () => c.MAKER_MSG_MAX || 600, prev: () => mkPrev() },
-      customer: { sel: '#nr-ctpl', key: 'customer_tpl', name: 'رسالة العميل', max: () => c.CUSTOMER_MSG_MAX || 600, prev: () => cuPrev() } };
+      customer: { sel: '#nr-ctpl', key: 'customer_tpl', name: 'رسالة العميل', max: () => c.CUSTOMER_MSG_MAX || 4000, prev: () => cuPrev() } };
     const boxOf = (which) => (which === true || which === 'maker' ? 'maker' : which === 'customer' || /^tier:\d+$/.test(String(which)) ? which : 'team');
     // the box a key names — the four above, or a tier's message (its text lives on the tier itself, not on a field of the rule)
     const boxDef = (k) => { const m = /^tier:(\d+)$/.exec(String(k || '')); if (!m) { const b = BOX[k] || BOX.team;
         return Object.assign({ get: () => String(f[b.key] == null ? '' : f[b.key]), set: (v) => { f[b.key] = v; } }, b); }
       const i = Number(m[1]);
-      return { sel: '#nr-ctier-' + i, key: null, name: 'رسالة الشريحة ' + (i + 1), max: () => c.CUSTOMER_MSG_MAX || 600, prev: () => cuPrev(),
+      return { sel: '#nr-ctier-' + i, key: null, name: 'رسالة الشريحة ' + (i + 1), max: () => c.CUSTOMER_MSG_MAX || 4000, prev: () => cuPrev(),
         get: () => { const t = tiers()[i]; return String(t && t.tpl != null ? t.tpl : ''); }, set: (v) => { const t = tiers()[i]; if (t) t.tpl = v; } }; };
     // a variable put where the caret is in its box (the chips under it) — the box's letters kept
     const putVar = (x, which) => { const b = boxDef(boxOf(which)); const ta = body.querySelector(b.sel); if (!ta) return; const v = '{' + x + '}'; const max = b.max();
@@ -228,7 +228,9 @@
         placeholder: AI_HINT[target] });
       if (!a || !body.isConnected) return;
       aiBusy = k; draw();
-      const r = await window.IBAI.alertText({ target, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds }, draft, notes: a.notes });
+      const ti = /^tier:(\d+)$/.exec(k); // the tier's own range — the writer knows who reads this one
+      const r = await window.IBAI.alertText({ target, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds },
+        draft, notes: a.notes, tier: ti ? tierWord(Number(ti[1])) : '' });
       aiBusy = null; if (!body.isConnected) return; // the form was closed meanwhile — nothing to fill
       if (!r.ok) { draw(); K().toast(AI_WHY[r.reason] || 'حصلت مشكلة — جرّب تاني', 'error'); return; }
       b.set(r.text.slice(0, b.max())); if (k === 'team') needs = Array.isArray(r.needs) ? r.needs.slice() : [];
@@ -381,7 +383,7 @@
     // his own message: his variables only — the side shows it as it will reach him
     const cuMsg = () => (split() && tiers().length ? cuTiers() : h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
       h('div', { class: 'nr-tpl' },
-        U().Textarea({ id: 'nr-ctpl', label: 'رسالة العميل', value: f.customer_tpl || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
+        U().Textarea({ id: 'nr-ctpl', label: 'رسالة العميل', value: f.customer_tpl || '', rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
           onInput: (v) => { f.customer_tpl = v; cuPrev(); } }),
         !(f.customer_tpl || '').trim() && f.type ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-ctpl-default': '', onClick: () => { f.customer_tpl = (c.CUSTOMER_MSG && (c.CUSTOMER_MSG[f.type] || c.CUSTOMER_MSG.order_status)) || ''; draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط الرسالة الأساسية')) : null),
       f.type ? aiBtn('customer') : null,
@@ -410,7 +412,7 @@
             value: t.to == null ? '' : String(t.to), attrs: { 'data-nr-tier-to': i },
             onInput: (v) => { t.to = String(v).trim() === '' ? '' : Number(v); cuPrev(); } }),
         h('div', { class: 'nr-tpl' },
-          U().Textarea({ id: 'nr-ctier-' + i, label: 'رسالة الشريحة', value: t.tpl || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4,
+          U().Textarea({ id: 'nr-ctier-' + i, label: 'رسالة الشريحة', value: t.tpl || '', rows: 4,
             placeholder: 'فاضي = الرسالة الأساسية', onInput: (v) => { t.tpl = v; cuPrev(); } })),
         f.type ? aiBtn('tier:' + i) : null,
         h('div', { class: 'nr-vars t-small' }, h('span', null, 'متغيرات العميل:'),

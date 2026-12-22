@@ -60,7 +60,7 @@ test('categoryUpdate: only what changed goes (no empty keys), a new name follows
 
 test('categoryDelete: done → the mirror drops it and the log says which; refused by the server (409) → conflict with its error and count, nothing dropped', async () => {
   const { S, logs, mirror } = load(() => ({ data: { action: 'category_delete', result: 'ok', id: 152, ar: 'ok' }, error: null }));
-  assert.deepEqual(plain(await S.categoryDelete(152, 'أباجورات')), { ok: true, ar: 'ok' });
+  assert.deepEqual(plain(await S.categoryDelete(152, 'أباجورات')), { ok: true, ar: 'ok', arLeft: 0 });
   assert.deepEqual(plain(mirror), [['remove', 152]]);
   assert.deepEqual(plain(logs[0]), ['product.category.delete', '#152 · أباجورات', { entity: 'woo_categories', entity_id: '152' }]);
   const used = load(() => ({ data: null, error: { context: { status: 409, json: async () => ({ error: 'has_products', count: 4 }) } } }));
@@ -68,4 +68,9 @@ test('categoryDelete: done → the mirror drops it and the log says which; refus
   assert.deepEqual([used.mirror, used.logs], [[], []]);
   const denied = load(() => ({ data: null, error: { context: { status: 401 } } }));
   assert.equal((await denied.S.categoryDelete(151)).reason, 'forbidden');
+  // Safwat 22 Dec (category-delete plan decision 2): the site's own products by name, and the Arabic leftovers the delete took along
+  const named = load(() => ({ data: null, error: { context: { status: 409, json: async () => ({ error: 'has_products', count: 7, where: 'site', products: [{ id: 901, name: 'Desk Lamp', sku: 'L-1', extra: 'x' }, null] }) } } }));
+  assert.deepEqual(plain(await named.S.categoryDelete(151, 'إضاءة')), { ok: false, reason: 'conflict', error: 'has_products', count: 7, where: 'site', products: [{ id: 901, name: 'Desk Lamp', sku: 'L-1' }] });
+  const left = load(() => ({ data: { action: 'category_delete', result: 'ok', id: 152, ar: 'ok', ar_left: 3 }, error: null }));
+  assert.deepEqual(plain(await left.S.categoryDelete(152, 'أباجورات')), { ok: true, ar: 'ok', arLeft: 3 });
 });

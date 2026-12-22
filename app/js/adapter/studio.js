@@ -174,8 +174,10 @@
       if (error || !data) {
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
-        // B4: a category still in use answers 409 { error: has_products | has_children | has_makers, count } — said as it is
-        if (s === 409) return { ok: false, reason: 'conflict', error: b && typeof b.error === 'string' ? b.error : 'conflict', count: b && Number.isInteger(b.count) ? b.count : null, ...(b && b.field ? { field: String(b.field) } : {}) };
+        // B4: a category still in use answers 409 { error: has_products | has_children | has_makers, count } — said as it is;
+        // Safwat 22 Dec (category-delete plan decision 2): with the products the site itself holds in it — { id, name, sku }, up to 10
+        if (s === 409) return { ok: false, reason: 'conflict', error: b && typeof b.error === 'string' ? b.error : 'conflict', count: b && Number.isInteger(b.count) ? b.count : null, ...(b && b.field ? { field: String(b.field) } : {}),
+          ...(b && typeof b.where === 'string' ? { where: b.where } : {}), ...(b && Array.isArray(b.products) ? { products: b.products.filter((p) => p && typeof p === 'object').slice(0, 10).map((p) => ({ id: Number(p.id) || null, name: String(p.name || '').slice(0, 120), sku: String(p.sku || '').slice(0, 60) })) } : {}) };
         return { ok: false, reason: s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : 'network', field: b && b.field ? String(b.field) : null };
       }
       return { ok: true, body: data };
@@ -239,14 +241,16 @@
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.order', (Number(parent) ? '#' + Number(parent) : 'main') + ' · ' + list.length + ' categories', { entity: 'woo_categories', entity_id: Number(parent) ? String(Number(parent)) : null }));
     return { ok: true, moved: Number(r.body.moved) || 0, ar: r.body.ar || 'none' };
   }
-  // for good (no trash for a category on WooCommerce) → { ok } | { ok: false, reason: 'conflict', error: has_products | has_children | has_makers, count }
+  // for good (no trash for a category on WooCommerce) → { ok, ar, arLeft } | { ok: false, reason: 'conflict', error: has_products |
+  // has_children | has_makers, count, where?, products? } — arLeft: the Arabic products that were still in its Arabic twin after their
+  // English product had left it (the delete took the term off them — category-delete plan decision 2)
   async function categoryDelete(id, name) {
     const r = await invoke({ action: 'category_delete', id: Number(id) });
     if (!r.ok) return r;
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
     quiet(() => window.IBProducts && window.IBProducts.removeCategory && window.IBProducts.removeCategory(Number(id)));
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.delete', '#' + id + (name ? ' · ' + name : ''), { entity: 'woo_categories', entity_id: String(id) }));
-    return { ok: true, ar: r.body.ar || 'none' };
+    return { ok: true, ar: r.body.ar || 'none', arLeft: Number(r.body.ar_left) || 0 };
   }
 
   // a Google Sheets link (decision 13: published to the web, or shared with anyone) → { ok, csv }: read by woo-sync, never by

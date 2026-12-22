@@ -4305,7 +4305,9 @@ async function categoryOrder(run: Run, args: Json) {
 // product of the category: refused with up to 10 of their names (never logged).
 const CAT_SCAN_PAGE = 100;
 const CAT_SCAN_PAGES = 5;
-async function productsIn(ctx: Ctx, term: number, maxPages: number): Promise<{ list: Json[]; total: number | null; done: boolean }> {
+// → { list, total, done }: done = every page was read. firstHit: stop after the first page that holds the term (enough to refuse); a scan
+// that ran out of pages with nothing found is not done — the caller refuses then (never deletes on a partial read)
+async function productsIn(ctx: Ctx, term: number, maxPages: number, firstHit = false): Promise<{ list: Json[]; total: number | null; done: boolean }> {
   const list: Json[] = []; let total: number | null = null;
   for (let page = 1; page <= maxPages; page++) {
     const r = await ctx.woo.get('wc/v3/products', { category: String(term), status: 'any', lang: 'all', per_page: String(CAT_SCAN_PAGE), page: String(page) });
@@ -4314,6 +4316,7 @@ async function productsIn(ctx: Ctx, term: number, maxPages: number): Promise<{ l
     // the term itself on the product (a tax query also takes the children's products, and WPML may hand back another language's)
     list.push(...got.filter((p: Json) => (Array.isArray(p.categories) ? p.categories : []).some((c: Json) => isObj(c) && wooId(c.id) === term)));
     if (got.length < CAT_SCAN_PAGE || (r.pages !== null && page >= r.pages)) return { list, total, done: true };
+    if (firstHit && list.length) return { list, total, done: false };
   }
   return { list, total, done: false };
 }
@@ -4365,8 +4368,9 @@ async function categoryDelete(run: Run, args: Json) {
   const arId = a ? wooId(a.id) : null;
   // what the site holds in the category, product by product (decision 2): a failed read stops here too
   let onEn: { list: Json[]; total: number | null; done: boolean };
-  try { onEn = await productsIn(ctx, id, 1); } catch (e) { return await failed(e, 'products'); }
+  try { onEn = await productsIn(ctx, id, CAT_SCAN_PAGES, true); } catch (e) { return await failed(e, 'products'); }
   if (onEn.list.length) return await refuse('has_products', Math.max(onEn.list.length, onEn.total ?? 0), { where: 'site', products: onEn.list.slice(0, 10).map(productBrief) });
+  if (!onEn.done) return await refuse('has_products', onEn.total ?? 0, { where: 'site' }); // more than the scan reads: fail closed
   let onAr: { list: Json[]; total: number | null; done: boolean } = { list: [], total: 0, done: true };
   if (arId !== null) { try { onAr = await productsIn(ctx, arId, CAT_SCAN_PAGES); } catch (e) { return await failed(e, 'ar_products'); } }
   const own = onAr.list.filter((p) => !hasEnglish(p));

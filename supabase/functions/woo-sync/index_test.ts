@@ -2536,6 +2536,14 @@ Deno.test('category_delete (Safwat 22 Dec — the category-delete plan decision 
   const big = await run({ 'GET wc/v3/products': byTerm({ '81': { body: many, headers: { 'X-WP-Total': '650', 'X-WP-TotalPages': '7' } } }) });
   assertEquals([big.res.status, big.body.count, big.body.where, wooWrites(big.s.woo)], [409, 650, 'site_ar', []]);
   assertEquals(big.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products' && c.query.category === '81').map((c: any) => c.query.page), ['1', '2', '3', '4', '5']);
+  // the English term: pages of products that are not in the term itself (a sub-category's, another language's) past what the scan
+  // reads — refused, never deleted on a partial read; a later page that holds it stops the scan there
+  const others = Array.from({ length: 100 }, (_, i) => lamp(2000 + i, { categories: [{ id: 15 }] }));
+  const longEn = await run({ 'GET wc/v3/products': byTerm({ '80': { body: others, headers: { 'X-WP-Total': '720', 'X-WP-TotalPages': '8' } } }) });
+  assertEquals([longEn.res.status, longEn.body.count, longEn.body.where, wooWrites(longEn.s.woo)], [409, 720, 'site', []]);
+  assertEquals(longEn.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products' && c.query.category === '80').map((c: any) => c.query.page), ['1', '2', '3', '4', '5']);
+  const second = await run({ 'GET wc/v3/products': (c: any) => (c.query.category === '80' ? { body: c.query.page === '2' ? [lamp(3000)] : others, headers: { 'X-WP-Total': '300', 'X-WP-TotalPages': '3' } } : page([])) });
+  assertEquals([second.res.status, second.body.products, second.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products').map((c: any) => c.query.page)], [409, [{ id: 3000, name: 'Desk & Lamp 3000', sku: 'L-3000' }], ['1', '2']]);
   // the products could not be read: nothing deleted
   const down = await run({ 'GET wc/v3/products': { status: 500, body: { code: 'internal_server_error' } } });
   assertEquals([down.body.result, wooWrites(down.s.woo), down.s.db.rows('woo_sync_log').at(-1).detail.step], ['error', [], 'products']);

@@ -3266,23 +3266,22 @@ select.ap-sel{min-height:32px}
 .trk-co img{width:20px;height:20px;border-radius:4px;object-fit:cover}
 .trk-card{cursor:pointer}
 .trk-card.on{box-shadow:inset 0 0 0 2px var(--color-brand-default),var(--shadow-card)}
-.trk-stuck{color:var(--color-orange-text);font-weight:600}
 .trk-link{color:var(--color-brand-default);font-weight:600;text-decoration:underline;text-decoration-color:var(--color-border-default);text-underline-offset:3px}
 .trk-link:hover{text-decoration-color:currentColor}.trk-link:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px;border-radius:2px}
 /* decision 18 (Safwat 12 Dec): the chosen card stands out, a stage word never cut, «واقفة» in words, the manual note, the stage on the card head */
 .trk-card.on{background:var(--color-brand-subtle-bg)}
 .trk-tag{white-space:normal;text-align:start;line-height:1.35;max-width:100%}
-.trk-stuck-tag{margin-inline-start:6px;vertical-align:middle}
 .trk-note{display:block;color:var(--color-text-secondary);margin-top:2px;max-width:220px;overflow-wrap:anywhere}
 .trk-root tr.trk-problem>td:first-child{box-shadow:inset -3px 0 0 var(--color-orange-base,#e07b00)}
 .trk-mstage{display:none}
 .trk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.trk-due{margin-inline-start:6px;border:1px solid currentColor;cursor:pointer;font:inherit;font-size:12px}
 button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
-@media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-stage-cell:not(:has(.trk-money,.trk-due,.trk-review,.trk-cancelled)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}
+@media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-col-stage:not(:has(.trk-flags)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}
 /* decision 20 (Safwat 12 Dec): «سجل الشحنة» — the shipment's stages, the newest on top */
 .trk-hist-modal{max-width:560px}
 .trk-hist-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.trk-hist-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0 0 16px;padding:10px 12px;border-radius:8px;background:var(--color-bg-tint);font-size:13px;line-height:1.45}
+.trk-hist-facts dt{color:var(--color-text-secondary)}.trk-hist-facts dd{margin:0;color:var(--color-text-primary);font-weight:500;overflow-wrap:anywhere}
 .trk-hist{list-style:none;margin:0;padding:0;position:relative}
 .trk-hist-step{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);gap:12px;padding:0 0 16px}
 .trk-hist-step:not(:last-child)::before{content:"";position:absolute;inset-inline-start:9px;top:18px;bottom:0;width:2px;background:var(--color-border-subtle,#f0e5cf)}
@@ -3340,8 +3339,50 @@ button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outlin
 .bw-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bw-act select { min-width: 0; flex: 1 1 200px; max-width: 320px; }
 
-/* shipping plan decision 36: «محتاج مراجعة» and why under the stage */
-.trk-root .trk-review-why{display:block;margin-top:4px;color:var(--color-text-secondary,#5c5c5c);max-width:320px;white-space:normal}
+/* shipping plan decision 40 (Safwat 22 Dec — «سهلة شبه بتاعت بوسطة»): the table like Bosta's — every cell start-aligned on two lines (the
+   value, a small grey line under it), a compact type so the twelve columns fit a laptop (1440: the page beside the menu); a number, a
+   phone, a day and the status never break, a name or a note wraps to two lines at most (the whole in its title); the size a soft chip,
+   the attempts a small bar of three, the promised day with «اتأخر» / «عدّى الميعاد» in words (never the colour alone), and the status
+   with its small words under it (no explanation — the review's reason is in ⋮). */
+.trk-tbl{font-size:13px;width:100%}
+.trk-tbl th,.trk-tbl td{text-align:start;white-space:normal;padding:10px 5px;vertical-align:middle}
+.tbl-v2 .trk-tbl thead th,.trk-tbl thead th{min-width:0;line-height:1.35;font-size:12.5px}
+.tbl-v2 .trk-tbl tbody td,.trk-tbl tbody td{height:auto;font-weight:400}
+.trk-tbl th.sel-col,.trk-tbl td.sel-col{width:28px;padding-inline:8px 2px}
+.trk-tbl th.act-col,.trk-tbl td.act-col{width:34px;padding-inline:0 4px}
+/* a number, a phone, a day and the status never break; a long name or area wraps (two lines at most, the whole in its title) — so the
+   table fits a 1280 laptop, and below that it slides sideways with the box and the order fixed (the kit's sticky columns) */
+.trk-tbl .trk-order,.trk-tbl .trk-link,.trk-tbl .trk-phone,.trk-tbl [data-trk-cash],.trk-tbl .trk-cod,.trk-tbl .trk-when .trk-c,.trk-tbl .trk-when .trk-s,.trk-tbl .trk-tag,.trk-tbl [data-trk-eta] .trk-c,.trk-tbl [data-trk-eta] .trk-s{white-space:nowrap}
+.trk-tbl .trk-tag{max-width:none}
+.trk-tbl .trk-col-cust .trk-2{max-width:150px}.trk-tbl .trk-col-area .trk-2{max-width:120px}
+.trk-tbl .trk-col-cust .trk-c,.trk-tbl .trk-col-co .trk-co,.trk-tbl .trk-note,.trk-tbl .trk-col-area .trk-s{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}
+.trk-tbl .trk-col-cust{min-width:92px}.trk-tbl .trk-col-area{min-width:72px}.trk-tbl .trk-col-co{min-width:56px}
+.trk-tbl .trk-note{max-width:150px}
+.trk-2{display:flex;flex-direction:column;gap:2px;min-width:0}
+.trk-c{color:var(--color-text-primary);font-weight:600;line-height:1.35;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px}
+.trk-s{display:block;font-size:12px;line-height:1.35;color:var(--color-text-secondary);font-weight:400}
+.trk-phone{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;text-align:end;letter-spacing:.2px}
+.trk-none{color:var(--color-text-disabled)}
+.trk-size{display:inline-block;padding:1px 10px;border-radius:999px;border:1px solid var(--color-border-subtle);background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}
+.trk-cod{display:block}
+.trk-nocash{color:var(--color-text-secondary);white-space:nowrap}
+.trk-stage{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.trk-flags{display:flex;flex-wrap:wrap;gap:2px 8px;line-height:1.35}
+.trk-flag{background:none;border:0;padding:0;font:inherit;font-size:12px;font-weight:600;line-height:1.35;text-align:start}
+.trk-flag.gold{color:var(--color-orange-text)}.trk-flag.red{color:var(--color-error-text)}.trk-flag.orange{color:var(--color-orange-text)}.trk-flag.muted{color:var(--color-text-secondary);font-weight:400}
+.trk-flag.red::before,.trk-flag.orange::before,.trk-flag.gold::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-inline-end:4px;vertical-align:1px}
+button.trk-flag{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px;border-radius:2px}
+.trk-att{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.trk-att-bar{display:inline-flex;gap:2px}
+.trk-att-bar i{display:block;width:8px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--color-border-default) 55%,transparent)}
+.trk-att.tone-ok .trk-att-bar i.on{background:var(--color-success-base)}
+.trk-att.tone-warn .trk-att-bar i.on{background:var(--color-orange-base)}
+.trk-att.tone-bad .trk-att-bar i.on{background:var(--color-error-base)}
+.trk-late{display:inline-block;font-size:11px;font-weight:700;line-height:18px;padding:0 6px;border-radius:999px;background:var(--color-orange-bg);color:var(--color-orange-text)}
+.trk-late.over{background:var(--color-error-bg);color:var(--color-error-text)}
+.trk-2.is-late>.trk-c{color:var(--color-orange-text)}.trk-2.is-over>.trk-c{color:var(--color-error-text)}
+.trk-when .trk-c{font-weight:500}
 
 /* Safwat 19 Dec (confirmed-word decision 6): a maker's products popup from «المبتكرين النشطين» — seven columns, the wide popup at its full width */
 .modal.wide[data-mlines]{max-width:min(1040px, calc(100vw - 32px))}

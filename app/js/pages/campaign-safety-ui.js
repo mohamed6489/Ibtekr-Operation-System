@@ -106,10 +106,11 @@
     m = U.Modal({ title: 'إعدادات منع الحظر', body: [], footer: [] }); m.el.classList.add('wide', 'csf-modal'); draw();
     return m;
   }
+  const daysWord = (n) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n.toLocaleString('en-US') + ' يوم');
   // «حوالي 3 ساعات و20 دقيقة» — or the days when it goes on past the first
   function lasts(e) {
     if (!e || !e.days.length) return '—'; const min = Math.max(1, Math.round(e.seconds / 60)); const five = min > 30 ? Math.round(min / 5) * 5 : min;
-    return e.days.length === 1 ? 'حوالي ' + R().human(five * 60) : e.days.length + ' أيام (' + e.days.slice(0, 5).map((n) => n.toLocaleString('en-US')).join(' + ') + (e.days.length > 5 ? ' …' : '') + ')';
+    return e.days.length === 1 ? 'حوالي ' + R().human(five * 60) : daysWord(e.days.length) + ' (' + e.days.slice(0, 5).map((n) => n.toLocaleString('en-US')).join(' + ') + (e.days.length > 5 ? ' …' : '') + ')';
   }
   // { n, cap, startMs, sentToday, meta } → how long it takes: the settings on a number by QR; on Meta only the hours are ours (its speed is Meta's)
   const estimateOf = (o) => { const s = CI().safety(); return R().estimate(o.n, o.meta ? Object.assign({}, s, { on: true, batchRest: 0, rest50: 0, rest100: 0, perHour: 200, perDay: 1000, gapMin: 20, gapMax: 20 }) : s, { cap: o.cap, startMs: o.startMs, sentToday: o.sentToday }); };
@@ -120,5 +121,5 @@
       h('ul', { class: 'csf-lines' }, (o.meta ? ['Meta بتحدد سرعة وحدود الرقم بنفسها', R().describe(s).slice(-1)[0]] : R().describe(s)).map((x) => h('li', null, x))),
       e ? h('div', { class: 'csf-est', 'data-camp-estimate': String(e.days.length) }, Icon('clock', 'sm'), h('span', null, 'هتاخد ' + lasts(e))) : null);
   }
-  window.IBCampSafetyUI = { open, card, estimateOf, waitLine, lasts, whenOf, SKIP_MANY, SKIP_ONE, failWord };
+  window.IBCampSafetyUI = { open, card, estimateOf, waitLine, lasts, whenOf, daysWord, SKIP_MANY, SKIP_ONE, failWord };
 })();

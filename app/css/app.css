@@ -3387,6 +3387,43 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 .trk-late.over{background:var(--color-error-bg);color:var(--color-error-text)}
 .trk-2.is-late>.trk-c{color:var(--color-orange-text)}.trk-2.is-over>.trk-c{color:var(--color-error-text)}
 .trk-when .trk-c{font-weight:500}
+/* shipping plan decision 41 (Safwat 23 Dec, on the live table: «ادي للاعمدة fixed width … متبقاش مخنوقة … سكرول بالعرض … ثبت اول عمود
+   و اخر عمود … اي بيانات اعرض … تتكتب نقط ... و لما اهوفر عليها اشوف الباقي»): a computer only (the cards stay) — every column its own
+   width (the table is as wide as their sum and slides sideways in its box when the page is narrower), every value one line ending in «…»
+   at its column's edge (its whole on hover — tracking.js sets the title), each header one line, roomier padding; the box and the order
+   (the kit's sticky-sel) and ⋮ stay while it slides, the slide bar over the table too (.trk-xbar) */
+@media (min-width:1024px){
+  .trk-root .scroll-x>table.trk-tbl{table-layout:fixed;width:100%}
+  .trk-root .trk-tbl th,.trk-root .trk-tbl td{padding:12px;white-space:nowrap;overflow:hidden}
+  .trk-root .tbl-v2 .trk-tbl thead th{text-overflow:ellipsis;min-width:0}
+  .trk-root .trk-tbl th.sel-col,.trk-root .trk-tbl td.sel-col{width:44px;padding-inline:14px 8px;overflow:visible}
+  .trk-root .trk-tbl th.act-col,.trk-root .trk-tbl td.act-col{width:52px;padding-inline:6px;text-align:center;overflow:visible}
+  .trk-root .trk-tbl th.trk-col-order{width:118px}.trk-root .trk-tbl th.trk-col-co{width:132px}.trk-root .trk-tbl th.trk-col-trk{width:124px}
+  .trk-root .trk-tbl th.trk-col-cust{width:200px}.trk-root .trk-tbl th.trk-col-area{width:210px}.trk-root .trk-tbl th.trk-col-size{width:118px}
+  .trk-root .trk-tbl th.trk-col-cash{width:126px}.trk-root .trk-tbl th.trk-col-stage{width:180px}.trk-root .trk-tbl th.trk-col-att{width:106px}
+  .trk-root .trk-tbl th.trk-col-eta{width:164px}.trk-root .trk-tbl th.trk-col-made{width:122px}.trk-root .trk-tbl th.trk-col-upd{width:134px}
+  /* one line a value: «…» at the column's edge */
+  .trk-root .trk-tbl td .trk-2{max-width:none;gap:3px}
+  .trk-root .trk-tbl td :is(.trk-c,.trk-s,.trk-co,.trk-note,.trk-part,.trk-pay,.trk-size,.trk-nocash){display:block;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:none;line-clamp:none}
+  .trk-root .trk-tbl td .trk-size.is-bulky{display:inline-block}
+  .trk-root .trk-tbl td .trk-c>.trk-late{margin-inline-start:6px;vertical-align:1px}
+  .trk-root .trk-tbl td .trk-co img{display:inline-block;vertical-align:middle;margin-inline-end:6px}
+  .trk-root .trk-tbl td .trk-note{margin-top:3px}
+  /* the status: its word and the small words under it, each on its line (they wrap between words, never inside one) */
+  .trk-root .trk-tbl td.trk-col-stage{white-space:normal}
+  .trk-root .trk-tbl .trk-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .trk-root .trk-tbl .trk-flag{white-space:nowrap}
+  /* ⋮ stays at the table's end while it slides (the box and the order stay at its start — the kit's sticky-sel), each on its row's colour */
+  .trk-root .trk-tbl tr>.act-col{position:sticky;inset-inline-end:0;z-index:2;background:var(--color-bg-base);box-shadow:inset -1px 0 0 var(--color-border-subtle)}
+  .trk-root .trk-tbl thead tr>.act-col{z-index:3;background:var(--color-brand-default);box-shadow:none}
+  .trk-root .trk-tbl tbody tr:nth-child(even)>.act-col{background:var(--color-bg-tint)}
+  .trk-root .trk-tbl.sticky-sel tbody tr.is-sel>td:is(:nth-child(-n+2),.act-col){background:var(--color-selected-bg)}
+  /* the slide bar over the table — the one under it is a long way down */
+  .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0;scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+  .trk-xbar>div{height:1px}
+  .trk-root [data-trk-box]{scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+}
+@media (max-width:1023px){.trk-xbar{display:none}}
 
 /* Safwat 19 Dec (confirmed-word decision 6): a maker's products popup from «المبتكرين النشطين» — seven columns, the wide popup at its full width */
 .modal.wide[data-mlines]{max-width:min(1040px, calc(100vw - 32px))}

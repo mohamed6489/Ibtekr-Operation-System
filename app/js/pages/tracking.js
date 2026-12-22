@@ -33,6 +33,7 @@
     if (el && el.isConnected) return el;
     if (!host) return null;
     el = document.createElement('div'); el.className = 'trk-root'; el.setAttribute('slot', 'trk'); el.setAttribute('dir', 'rtl'); el.setAttribute('data-trk', ''); el.hidden = true;
+    el.addEventListener('mouseover', cutTitle); // decision 41: the whole of a cut value on hover
     host.appendChild(el); return el;
   }
   const stageLabel = (r) => (r.stage ? (S() ? S().stageName(r.stage) : r.stage) : (r.carrier_state || '—'));
@@ -404,7 +405,7 @@
     const af = K().ActiveFilters({ id: 'trk', chips, total: shown.length, noun: 'شحنة', onClear: () => { flt = {}; render(); } });
     const sec = K().TableSection({ title: 'الشحنات', cls: 'own-filter', noun: ['شحنة', 'الشحنات'], count: [shown.length, all.length], when: card === 'all' ? null : def.label,
       actions: [fm, sm, card === 'all' ? null : U().Button({ type: 'text', size: 'sm', label: 'كل الشحنات', attrs: { 'data-trk-all': '' }, onClick: () => { card = 'all'; render(); } })].filter(Boolean),
-      body: shown.length ? [B.bar(), af, h('div', { class: 'scroll-x' }, table)].filter(Boolean)
+      body: shown.length ? [B.bar(), af, h('div', { class: 'trk-xbar', 'data-trk-xbar': '', 'aria-hidden': 'true', hidden: true }, h('div')), h('div', { class: 'scroll-x', 'data-trk-box': '' }, table)].filter(Boolean)
         : [af, K().Empty(byCard.length ? 'مفيش شحنات بالفلتر ده' : empty, byCard.length ? 'شيل اختيار من الفلتر أو اضغط «مسح الكل».' : all.length ? 'اختار كارت تاني أو «كل الشحنات».' : 'أول ما أوردر ياخد بوليصة بوسطة أو شحنة يدوية بيظهر هنا بمرحلته.')].filter(Boolean) });
     return [cards, sec];
   }
@@ -417,10 +418,31 @@
         // «شحن مع…» was here (decision 19) — Safwat 14 Dec: off the tab; it opens from an order's ⋮ and the orders' selection bar
         K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null));
     const kids = st === 'ready' ? body() : st === 'error' ? [K().Empty('معرفناش نحمّل الشحنات', 'جرّب تاني بعد شوية.', U().Button({ type: 'default', label: 'إعادة المحاولة', onClick: () => { T().load(); } }))] : [K().Empty('بنحمّل الشحنات…', 'لحظة واحدة')];
+    const box0 = el.querySelector('[data-trk-box]'); const x0 = box0 ? box0.scrollLeft : 0; // decision 41: a live redraw keeps the table where it was slid
     el.replaceChildren(head, ...kids);
-    if (st === 'ready') setTimeout(() => { if (!el || el.hidden) return; quiet(() => K().sweepColumns(el)); quiet(() => K().applyPanelPrefs(KEY, el)); }, 0);
+    if (st === 'ready') setTimeout(() => { if (!el || el.hidden) return; quiet(() => K().sweepColumns(el)); quiet(() => K().applyPanelPrefs(KEY, el)); quiet(() => slide(x0)); }, 0);
   }
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
+  // decision 41 (Safwat 23 Dec): the table slides sideways in its box on a computer; a slim bar over it slides with it (the box's own bar
+  // is under the last row, a long way down), and a redraw puts it back where it was
+  let ro = null;
+  function slide(x0) {
+    const box = el && el.querySelector('[data-trk-box]'); const bar = el && el.querySelector('[data-trk-xbar]'); if (!box || !bar) return;
+    const fit = () => { const over = box.scrollWidth - box.clientWidth > 1; bar.hidden = !over; bar.firstElementChild.style.width = box.scrollWidth + 'px'; if (over) bar.scrollLeft = box.scrollLeft; };
+    fit(); if (x0) { box.scrollLeft = x0; bar.scrollLeft = box.scrollLeft; }
+    bar.addEventListener('scroll', () => { if (box.scrollLeft !== bar.scrollLeft) box.scrollLeft = bar.scrollLeft; }, { passive: true });
+    box.addEventListener('scroll', () => { if (bar.scrollLeft !== box.scrollLeft) bar.scrollLeft = box.scrollLeft; }, { passive: true });
+    if (ro) ro.disconnect(); if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => fit()); ro.observe(box); }
+  }
+  // any value cut at its column's edge («…») says itself whole on hover — the title set when the pointer comes, only for a cut one
+  // (a value with its own title keeps it)
+  const CUT = '.trk-tbl th, .trk-tbl .trk-c, .trk-tbl .trk-s, .trk-tbl .trk-co, .trk-tbl .trk-note, .trk-tbl .trk-part, .trk-tbl .trk-pay, .trk-tbl .trk-size, .trk-tbl .trk-tag';
+  function cutTitle(e) {
+    const x = e.target && e.target.closest ? e.target.closest(CUT) : null; if (!x || !el || !el.contains(x)) return;
+    const cut = x.scrollWidth - x.clientWidth > 1;
+    if (x.hasAttribute('data-trk-cut')) { if (!cut) { x.removeAttribute('title'); x.removeAttribute('data-trk-cut'); } return; }
+    if (cut && !x.getAttribute('title')) { x.title = (x.textContent || '').replace(/\s+/g, ' ').trim(); x.setAttribute('data-trk-cut', ''); }
+  }
   function show(on) { if (!el) return; const was = el.hidden; el.hidden = !on; if (on && was) render(); }
 
   document.addEventListener('ib:tracking', () => render());

@@ -2739,11 +2739,22 @@
     // switch stays above them: closing it closes its numbers at once and opening it brings them back as they were. A number whose job is
     // «تنبيهات بس» (0283) shows locked with the reason — its job changes from «الربط بالمنصات»
     const chanLockWhy = (c, a) => (!audLive(a) ? TO[a] + ' مقفول من فوق' : alertsOnly(c) ? 'للتنبيهات بس — شغله بيتغيّر من «الربط بالمنصات»' : '');
-    const chanState = (c) => (c.status === 'connected' ? 'متصل' : 'مش مربوط') + (/^wa[1-9][0-9]?$/.test(c.id) ? ' · ' + c.kind : '');
-    const liveChanRow = (c, a, adm) => { const st = chanSet(c); const why = chanLockWhy(c, a);
-      const row = K.Switch({ id: 'ars-ch-' + c.id, label: c.name, help: why || chanState(c), checked: !why && !!st.on, disabled: !adm || !!why,
+    // Safwat 22 Dec («يقدر يميز بين الارقام و القنوات»): a line says its kind on its own — the WhatsApp numbers in a group of their own
+    // and the page's channels in another, each line with its platform's mark, its state as a chip, and how it is linked under the name
+    const isWaCh = (c) => /^wa[1-9][0-9]?$/.test(c.id);
+    const chanMeta = (c) => (isWaCh(c) ? (c.kind === 'Meta' ? 'رقم على Meta' : 'رقم بالـ QR') : c.comments ? 'التعليقات والردود عليها' : c.kind || '');
+    const chanChip = (cls, text) => h('span', { class: 'ars-ch-chip ' + cls }, text);
+    const liveChanRow = (c, a, adm) => { const st = chanSet(c); const why = chanLockWhy(c, a); const linked = c.status === 'connected';
+      const row = K.Switch({ id: 'ars-ch-' + c.id, label: c.name, help: why || chanMeta(c), checked: !why && !!st.on, disabled: !adm || !!why,
         onChange: (v) => { st.on = v; mark(); RS(); } });
-      row.setAttribute('data-ars-ch', c.id); if (why) row.setAttribute('data-ars-ch-why', alertsOnly(c) ? 'alerts' : 'aud'); return row; };
+      row.classList.add('ars-ch-row'); row.setAttribute('data-ars-ch', c.id); if (why) row.setAttribute('data-ars-ch-why', alertsOnly(c) ? 'alerts' : 'aud');
+      row.prepend(h('span', { class: 'ars-ch-ic', 'aria-hidden': 'true' }, pIcon(c.icon || 'msg', '')));
+      const lab = row.querySelector('.sw-txt > label');
+      if (lab) lab.after(h('span', { class: 'ars-ch-tags' }, alertsOnly(c) ? chanChip('lock', 'للتنبيهات بس') : null, chanChip(linked ? 'ok' : 'off', linked ? 'متصل' : 'مش مربوط')));
+      return row; };
+    const chanGroup = (title, list, a, adm) => (list.length ? h('div', { class: 'ars-ch-grp', 'data-ars-ch-grp': title },
+      h('p', { class: 'ars-ch-h' }, h('span', null, title), h('span', { class: 'ars-ch-n' }, list.filter((c) => !chanLockWhy(c, a) && chanSet(c).on).length + ' / ' + list.length + ' شغّال')),
+      ...list.map((c) => liveChanRow(c, a, adm))) : null);
     const liveSwitches = () => { const A = AR(); const adm = !!(A && A.can().admin);
       return [K.Switch({ id: 'ars-live', label: 'الرد الآلي شغّال', help: 'وهو مقفول مفيش أي رد بيتبعت لحد، حتى لو الرد نفسه «شغّال». التشغيل والقفل على طول من غير «حفظ».', checked: liveNow().length > 0, disabled: !adm, onChange: liveSet }),
         h('div', { class: 'ars-live-auds', role: 'group', 'aria-label': 'بيرد على مين', 'data-ars-live-auds': liveNow().join(' ') },
@@ -2751,7 +2762,7 @@
           ...AUDS3.map((a) => { const chs = CHANNELS.filter((c) => c.aud.includes(a));
             return h('div', { class: 'ars-live-aud', 'data-ars-live-aud': a },
               K.Switch({ id: 'ars-live-' + a, label: TO[a], help: LIVE_WHERE[a], checked: audLive(a), disabled: !adm, onChange: (v) => audSet(a, v) }),
-              h('div', { class: 'ars-live-chans', 'data-ars-live-chans': a }, chs.length ? chs.map((c) => liveChanRow(c, a, adm))
+              h('div', { class: 'ars-live-chans', 'data-ars-live-chans': a }, chs.length ? [chanGroup('أرقام واتساب', chs.filter(isWaCh), a, adm), chanGroup('قنوات الصفحة', chs.filter((c) => !isWaCh(c)), a, adm)].filter(Boolean)
                 : h('p', { class: 't-small help ar-p' }, 'مفيش خطوط للنوع ده لسه — ضيف رقم من «الربط بالمنصات»'),
                 a === 'team' && chs.length ? h('p', { class: 't-small help ar-p' }, 'المساعدين والموافقات بتوصل على أرقام الفريق في كل الأحوال — المفاتيح دي للرد الآلي بس.') : null)); })),
         h('p', { class: 't-small help ar-p', 'data-ars-chans-note': '' }, 'مفاتيح الأنواع بتتحفظ على طول، والخطوط بتتحفظ لما تدوس «حفظ» فوق. والرقم بيرد لما شغله يسمح (من «الربط بالمنصات») والمفتاح هنا يبقى شغّال.')]; };

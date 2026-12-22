@@ -159,7 +159,7 @@ test('«تحديث» in the bell: the general manager\'s note — its popup open
 // الاماكن اللي حطتها في الصفحة خلي بس اول ٤ كروت هما اللي فيهم استروك اخضر» — 2026-12-02-alert-frames.md): the four numbers of
 // «الإعدادات › التنبيهات» framed like a number card of «التقارير المختصرة» (a 2px green frame and the card's shadow); every other box its
 // own 1px border — never the green frame — and the card's shadow. Safwat 3 Dec (2026-12-03-quiet-tab.md): the channels' box left the
-// page and the quiet time has its own tab — its box the same way
+// page and the quiet time has its own tab — its box the same way; since 22 Dec in «عام» under the default numbers' boxes
 test('the notifications page: the four numbers framed like the number cards; a main section, its sub-sections and the quiet time\'s box without the green frame, with the card shadow', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   await signIn(page, 'settings-notifications'); await expect(page.locator('.nr-stat').first()).toBeVisible();
@@ -172,8 +172,7 @@ test('the notifications page: the four numbers framed like the number cards; a m
   for (const sel of ['.nr-main', '.nr-sub']) { const [w, c, sh] = (await look(sel)).split(' | '); expect([w, c === green, sh], sel).toEqual(['1px', false, 'true']); }
   expect(await page.locator('.nr-rule').first().evaluate((e) => getComputedStyle(e).boxShadow !== 'none')).toBe(true);
   await expect(page.locator('.nr-ch, .nr-channels')).toHaveCount(0); // the channels' box is gone
-  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click();
   await expect(page.locator('.nr-quiet-box')).toBeVisible();
-  const [w, c, sh] = (await look('.nr-quiet-box')).split(' | ');
-  expect([w, c === green, sh]).toEqual(['1px', false, 'true']);
+  for (const sel of ['.nr-def', '.nr-quiet-box']) { const [w, c, sh] = (await look(sel)).split(' | '); expect([w, c === green, sh], sel).toEqual(['1px', false, 'true']); }
 });

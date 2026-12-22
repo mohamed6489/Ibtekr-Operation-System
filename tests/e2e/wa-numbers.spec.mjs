@@ -41,15 +41,14 @@ test('0214: a card per number after WhatsApp 1 — «+ رقم واتساب» add
   // «+ رقم واتساب»: the makers, a name
   await S.locator('[data-wa-add]').click();
   const f = page.locator('.modal').last();
-  await expect(f.getByRole('radio', { name: /^العملاء/ })).toHaveAttribute('aria-checked', 'true');
-  await f.getByText('المبتكرين', { exact: true }).click();
+  await expect(f.locator('#aud')).toHaveText(/العملاء/);
+  await f.locator('#aud').click(); await page.getByRole('option', { name: /^المبتكرين/ }).click();
   // the pick shows at once (Safwat 14 Dec — «مش عارف اختار اي حاجة»: the value changed but the popup never redrew)
-  await expect(f.getByRole('radio', { name: /^المبتكرين/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(f.getByRole('radio', { name: /^العملاء/ })).toHaveAttribute('aria-checked', 'false');
-  await f.getByText('الفريق', { exact: true }).click();
-  await expect(f.getByRole('radio', { name: /^الفريق/ })).toHaveAttribute('aria-checked', 'true');
-  await f.getByText('المبتكرين', { exact: true }).click();
-  await f.locator('input').last().fill('واتساب المصانع');
+  await expect(f.locator('#aud')).toHaveText(/المبتكرين/);
+  await f.locator('#aud').click(); await page.getByRole('option', { name: /^الفريق/ }).click();
+  await expect(f.locator('#aud')).toHaveText(/الفريق/);
+  await f.locator('#aud').click(); await page.getByRole('option', { name: /^المبتكرين/ }).click();
+  await f.locator('#name').fill('واتساب المصانع');
   await f.getByRole('button', { name: 'إضافة الرقم' }).click();
   await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_add').map((w) => [w.id, w.audience])).toEqual([['wa4', 'vendors']]);
   // «تربطه دلوقتي؟» — later: the card is there, not linked, with «حذف الرقم»
@@ -104,7 +103,7 @@ test('0214: the makers\' number asks Meta or QR at link time (QR with the switch
   await S.locator('[data-wa-edit="wa2"]').click();
   const e = page.locator('.modal').last();
   await expect(e).toContainText('المحادثات القديمة بتتنقل معاه');
-  await e.getByText('العملاء', { exact: true }).click();
+  await e.locator('#aud').click(); await page.getByRole('option', { name: /^العملاء/ }).click();
   await e.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_set').map((w) => [w.id, w.audience, w.moved])).toEqual([['wa2', 'customers', before]]);
   await expect(S.locator('[data-integ="wa:wa2"]')).toContainText('واتساب 2 · العملاء');
@@ -112,7 +111,9 @@ test('0214: the makers\' number asks Meta or QR at link time (QR with the switch
   expect(mock.cs.conversations.filter((v) => v.channel === 'wa2').every((v) => v.seg === 'customers')).toBe(true);
   // 0215: three kinds — the team's among them
   await S.locator('[data-wa-edit="wa2"]').click();
-  await expect(page.locator('.modal').last().getByText('الفريق', { exact: true })).toBeVisible();
+  await page.locator('.modal').last().locator('#aud').click();
+  await expect(page.getByRole('option', { name: /^الفريق/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
   // an extra number never linked: «حذف الرقم»
   await S.locator('[data-wa-add]').click();
@@ -165,7 +166,7 @@ test('0216: «ربط» on any number asks Meta or QR — QR turns the number to 
   await S.locator('[data-wa-add]').click();
   const add = page.locator('.modal').last();
   await expect(add).toContainText('واختار: على Meta (رسمي');
-  await add.getByText('الفريق', { exact: true }).click();
+  await add.locator('#aud').click(); await page.getByRole('option', { name: /^الفريق/ }).click();
   await add.getByRole('button', { name: 'إضافة الرقم' }).click();
   await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
   const c4 = S.locator('[data-integ="wa:wa4"]');
@@ -363,28 +364,47 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
   expect(mock.waCloud.calls.filter((x) => x === 'disconnect').length).toBe(before);
 });
 
-// 0283 (Safwat 22 Dec — «رقم الواتساب اللي يتضاف اقدر احدد اذا كان تنبيهات او رد الي او الاتنين سوا»): «بيشتغل في إيه؟» on the add and
-// the edit popups, and the card says it
+// 0283 (Safwat 22 Dec — «رقم الواتساب اللي يتضاف اقدر احدد اذا كان تنبيهات او رد الي او الاتنين سوا» ثم «اسم الرقم في الاول و بعدين
+// اختار لمين من دروب داون و بعدين اختار الخط … دروب داون باختيار متعدد»): the popup's order and «بيشتغل في إيه؟» as a multi-pick
+const jobs = async (page, id, picks) => { await page.locator('#' + id).click(); for (const j of picks) await page.locator('[data-mp-menu="' + id + '"] [data-mp-opt="' + j + '"]').click(); await page.locator('[data-mp-menu="' + id + '"] [data-mp-done]').click(); };
+
 test('0283: a number is added with its job, and «تعديل» changes it — the card says which job it does', async ({ page }) => {
   await signIn(page);
   await social(page);
   const S = page.locator('#pg-settings');
   await S.locator('[data-wa-add]').click();
   const f = page.locator('.modal').last();
-  await expect(f.getByRole('radio', { name: /^الاتنين/ })).toHaveAttribute('aria-checked', 'true');
-  await f.getByText('التنبيهات بس', { exact: true }).click();
-  await expect(f.getByRole('radio', { name: /^التنبيهات بس/ })).toHaveAttribute('aria-checked', 'true');
+  // the name first, then «لمين» as a dropdown, then the job as a multi-pick — both jobs are the default
+  await expect(f.locator('.field label, .field .flabel')).toContainText(['اسم الرقم', 'الرقم ده لمين؟', 'بيشتغل في إيه؟']);
+  await expect(f.locator('#wa-add-uses')).toContainText('التنبيهات، الرد الآلي');
+  await expect(f.locator('#aud')).toHaveText(/العملاء/);
+  await f.locator('#name').fill('رقم التنبيهات');
+  await jobs(page, 'wa-add-uses', ['auto']); // «الرد الآلي» off → alerts only
+  await expect(f.locator('#wa-add-uses')).toHaveText('التنبيهات');
+  await expect(f).toContainText('ومابيردّش لوحده');
   await f.getByRole('button', { name: 'إضافة الرقم' }).click();
-  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => c.uses)).toEqual(['alerts']);
+  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => [c.uses, c.name])).toEqual([['alerts', 'رقم التنبيهات']]);
   await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
   const c4 = S.locator('[data-integ="wa:wa4"]');
   await expect(c4).toContainText('تنبيهات بس');
-  // «تعديل»: back to both — the kind and the name stay as they are
+  // «تعديل»: the job becomes the auto-reply's — the kind and the name stay as they are
   await S.locator('[data-wa-edit="wa4"]').click();
   const e = page.locator('.modal').last();
-  await expect(e.getByRole('radio', { name: /^التنبيهات بس/ })).toHaveAttribute('aria-checked', 'true');
-  await e.getByText('الرد الآلي بس', { exact: true }).click();
+  await expect(e.locator('#wa-uses')).toHaveText('التنبيهات');
+  await jobs(page, 'wa-uses', ['auto', 'alerts']); // both on, then «التنبيهات» off → the auto-reply's only
+  await expect(e.locator('#wa-uses')).toHaveText('الرد الآلي');
   await e.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_uses').map((w) => [w.id, w.uses])).toEqual([['wa4', 'auto']]);
   await expect(c4).toContainText('رد آلي بس');
+});
+
+test('0283: a number with no job at all is refused — «اختار التنبيهات أو الرد الآلي أو الاتنين»', async ({ page }) => {
+  await signIn(page);
+  await social(page);
+  await page.locator('#pg-settings [data-wa-add]').click();
+  const f = page.locator('.modal').last();
+  await jobs(page, 'wa-add-uses', ['alerts', 'auto']); // both off
+  await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await expect(f).toContainText('اختار التنبيهات أو الرد الآلي أو الاتنين');
+  expect(mock.cs.channels.some((c) => c.id === 'wa4')).toBe(false);
 });

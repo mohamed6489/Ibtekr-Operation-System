@@ -48,7 +48,8 @@
   // the WhatsApp numbers of a kind that carry alerts (0283 — one set to «رد آلي بس» carries none) and its default among them («رقم التنبيه
   // الافتراضي» in «عام» — Safwat 22 Dec, docs/superpowers/plans/2026-12-22-alert-wa-number.md): the engine asks the same (wa-numbers.js)
   const numsNow = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return t && Array.isArray(t.nums) ? t.nums : []; };
-  const alertNums = (aud) => numsNow().filter((n) => n.audience === aud && n.uses !== 'auto');
+  const carries = (n) => n.uses !== 'auto' && n.uses !== 'none'; // «رد آلي بس» (0283) and «حملات بس» (0285) carry no alert
+  const alertNums = (aud) => numsNow().filter((n) => n.audience === aud && carries(n));
   const defNum = (aud) => { const id = ST() && ST().waDefaults ? ST().waDefaults()[aud] : ''; return (id && alertNums(aud).find((n) => n.id === id)) || null; };
   const numName = (n) => n.name || n.id;
 
@@ -313,7 +314,7 @@
     const WA_AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
     const waAuds = () => (cuEl() ? ['customers'] : [].concat(f.roles.length ? ['team'] : [], f.makers ? ['vendors'] : []));
     const waList = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; const auds = waAuds();
-      return (t && Array.isArray(t.nums) ? t.nums : []).filter((n) => auds.includes(n.audience) && n.uses !== 'auto'); };
+      return (t && Array.isArray(t.nums) ? t.nums : []).filter((n) => auds.includes(n.audience) && carries(n)); };
     // the saved number that no longer fits the recipient (its kind changed, or it became «رد آلي بس») is dropped on its own — the engine
     // would skip it anyway, so the form never shows a number that says nothing
     const waFit = () => (waList().some((n) => n.id === f.wa_number) ? f.wa_number : '');
@@ -738,8 +739,8 @@
   }
   // the tabs: a main section each with its alerts' count (the stopped left out), the critical ones marked
   function mainTabs(mains, active, redraw) {
-    const t = U().Tabs({ items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
-    t.setAttribute('aria-label', 'أقسام التنبيهات'); t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs');
+    const t = K().MainTabs({ label: 'أقسام التنبيهات', items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
+    t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs', 'with-bar'); // longer than the page: a slim bar under it, and it stays where it was scrolled (Safwat 22 Dec — 2026-12-22-tab-row.md)
     t.querySelectorAll('[role=tab]').forEach((b, k) => { b.setAttribute('data-nr-tab', mains[k].id); b.removeAttribute('aria-controls'); });
     return t;
   }

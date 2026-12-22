@@ -52,9 +52,10 @@ test('1.3: «تقييم العميل» — no string says «حالة العمي�
   const cs = read('app/js/blocks/20-page-cs.js');
   assert.match(cs, /\['upset', 'عملاء تقييمهم غير جيد'\]/); assert.match(cs, /'الأولوية \(VIP \+ تقييم غير جيد أولاً\)'/);
   assert.match(cs, /sec\('التقييم', reply \? link\('تعديل التقييم'/); assert.match(cs, /'تقييم الفريق للعميل \(اختياري\)'/);
-  assert.equal((cs.match(/'تقييم العميل'/g) || []).length >= 8, true, 'the column, the filter, the segment, the popup, the drawer and the sheets name it «تقييم العميل»');
+  const camp = read('app/js/pages/cs-campaigns.js'); // the segments and the campaigns moved out of the block (Safwat 22 Dec — 2026-12-22-campaign-safety.md)
+  assert.equal(((cs + camp).match(/'تقييم العميل'/g) || []).length >= 8, true, 'the column, the filter, the segment, the popup, the drawer and the sheets name it «تقييم العميل»');
   // what a row shows is the shown name (moodL), never the saved value
-  assert.equal(/K\.Tag\(moodTone\(moodOf\((cu|c)\)\), moodOf\(/.test(cs), false);
+  assert.equal(/K\.Tag\(moodTone\(moodOf\((cu|c)\)\), moodOf\(/.test(cs + camp), false);
   const st = read('app/js/adapter/settings.js');
   assert.match(st, /mood: \{ 'سعيد': 'جيد', 'متضايق': 'غير جيد' \}/); assert.match(st, /STATUS_KINDS\.mood = \['سعيد', 'متوسط', 'متضايق'\]/);
   assert.match(read('app/js/blocks/17-page-settings.js'), /\{ id: 'mood', label: 'تقييم العميل' \}/);

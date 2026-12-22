@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { revokedOf, deletedOf, revokeKey, replayedAtLink, FRESH_LINK_MS, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
+import { revokedOf, deletedOf, revokeKey, replayedAtLink, FRESH_LINK_MS, contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf, lookupOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -45,6 +45,14 @@ test('the campaign loop pause follows cs-wa (bounded)', () => {
   assert.equal(nextCampaignDelay({ items: [], wait_ms: 999999 }), 60000);
   assert.equal(nextCampaignDelay({ items: [], wait_ms: 12000 }), 12000);
   assert.equal(nextCampaignDelay({ items: [] }), 15000);
+  // 1.5.0 (22 Dec): a rest of five minutes on a proven line is slept through — the settings and the campaigns poke the number
+  assert.equal(nextCampaignDelay({ items: [], wait_ms: 300000 }, true), 300000);
+  assert.equal(nextCampaignDelay({ items: [], wait_ms: 300000 }), 60000, 'without the line it asks once a minute');
+  assert.equal(nextCampaignDelay({ items: [], wait_ms: 9e9 }, true), IDLE_MS);
+});
+
+test('a number\'s look-up: on WhatsApp, not on it, or not answered (1.5.0 — silence is not «not on WhatsApp»)', () => {
+  assert.deepEqual([lookupOf([{ jid: 'x', exists: true }]), lookupOf([]), lookupOf([{ exists: false }]), lookupOf(null), lookupOf(undefined)], ['yes', 'no', 'no', 'failed', 'failed']);
 });
 
 // the numbers a bridge runs (0216): the server's list (every number whose kind is «qr»), asked every minute — a number joins, a number
@@ -517,15 +525,18 @@ test('19 Dec: a revoke that came with no poke is a missed poke too (the database
   assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: revokes }), true);
   assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: revokes }), false);
 });
-test('19 Dec: the bridge says its version 1.4.0, and main.js listens for both deletions and answers every revoke', () => {
+test('the bridge says its version (1.5.0), and main.js listens for both deletions and answers every revoke', () => {
   const pkg = JSON.parse(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '1.4.0');
+  assert.equal(pkg.version, '1.5.0');
+  const lock = JSON.parse(readFileSync(new URL('../services/wa-bridge/package-lock.json', import.meta.url), 'utf8')); assert.deepEqual([lock.version, lock.packages[''].version], ['1.5.0', '1.5.0']);
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /sock\.ev\.on\('messages\.delete'/);
   assert.match(main, /revokedOf\(updates\)/);
   assert.match(main, /call\('revoked', \{ id: r\.id, ok: true \}\)/);
   assert.match(main, /call\('revoked', \{ id: r\.id, ok: false/);
   assert.match(main, /delete: key/, 'Baileys\' own «delete for everyone»');
+  // 1.5.0: a campaign's message is typed first, and its result told again when cs-wa did not answer
+  assert.match(main, /await typing\(it\.jid\)/); assert.match(main, /deliver\(\(\) => call\('campaign_result', body\)/);
 });
 // WhatsApp's first sync after a new link replays every «delete for me» the phone ever made (Baileys' processSyncAction emits
 // messages.delete for each, with no date): told to cs-wa, messages deleted on the phone long before this would vanish from the

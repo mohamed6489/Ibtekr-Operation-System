@@ -100,3 +100,5 @@ jobs:
           deno-version: v2.x
       - run: npm run deno:check
       - run: npm run deno:test
+      # a name nobody defined in the front end or the WhatsApp bridge — a crash that waits for one button (tools/undefined-names.mjs)
+      - run: npm run names

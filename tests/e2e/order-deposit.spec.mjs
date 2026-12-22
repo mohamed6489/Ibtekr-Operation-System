@@ -90,3 +90,32 @@ test('decision 6 — «مؤكد بعربون» on an order that already has a de
   await expect.poll(() => (mock.depositCalls || []).length).toBe(1);
   expect([mock.depositCalls[0].p_amount, mock.depositCalls[0].p_account]).toEqual([250, 'حساب البنك']);
 });
+
+// Safwat 22 Dec: the same deposit from «الحساب الفعلي» («إضافة مبلغ › إيداع › عربون عميل») — it was saved, then the page crashed on its own
+// message (a name that popup never had), so the popup stayed open as if nothing had happened
+test('decision 4 — «عربون عميل» from «الحساب الفعلي»: saved, the popup closes and says so; a refused one says why and stays open', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('#lg-id', 'admin.dev@ibtekr.local'); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.locator('.sidebar .nav-item[data-page="accounts"]').click();
+  const main = page.locator('#main');
+  await main.getByRole('tab', { name: 'الحساب الفعلي' }).click();
+  await main.getByRole('button', { name: 'إضافة مبلغ', exact: true }).click();
+  await page.locator('[role=menu] [role=menuitem], [role=menu] .opt', { hasText: 'إيداع' }).first().click();
+  const m = page.locator('.modal[role=dialog]');
+  const pick = async (id, label) => { await m.locator('#' + id).click(); await page.locator('[role=listbox] [role=option]', { hasText: label }).first().click(); };
+  await pick('f-account', 'حساب البنك');
+  await pick('f-benkind', 'عربون عميل');
+  // an order that is not there: refused, in words, and the popup keeps what was written
+  await m.locator('#f-order').fill('999999'); await m.locator('#f-amount').fill('300');
+  await m.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.locator('.toast.show')).toContainText('الأوردر ده مش موجود');
+  await expect(m).toBeVisible();
+  await m.locator('#f-order').fill('180686');
+  await m.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(m).toBeHidden();
+  await expect(page.locator('.toast.show')).toContainText('اتسجّل عربون IB-180686 في حساب البنك');
+  const call = mock.depositCalls[mock.depositCalls.length - 1];
+  expect([call.p_order, call.p_amount, call.p_account]).toEqual([180686, 300, 'حساب البنك']);
+});

@@ -83,6 +83,22 @@
     return out;
   }
 
+  // Safwat 22 Dec (2026-12-22-category-ai.md decision 3 — «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم»): a new category's name
+  // in the other language while it is typed in «قسم جديد» → { ok, name } ('' = nothing usable: the box stays as it is). The light model
+  // (the `translate` command), on the monthly cap; who makes a category (the admin or products.add = F). Logged as product.ai.category
+  // — the direction only, never the name. `signal` drops an ask the member has typed past.
+  async function categoryName(name, from, parent, signal) {
+    const plainText = (v, max) => String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/[<>%]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    const n = plainText(name, 80);
+    if (!n || (from !== 'en' && from !== 'ar')) return { ok: false, reason: 'invalid' };
+    const p = plainText(parent, 300);
+    const r = await invoke(Object.assign({ action: 'category_name', name: n, from }, p ? { parent: p } : {}), signal);
+    if (!r.ok) return r;
+    const out = Object.assign(answer(r.body), { name: typeof r.body.name === 'string' ? r.body.name.replace(/[<>%]/g, '').trim().slice(0, 80) : '' });
+    log('product.ai.category', from + ' → ' + (from === 'en' ? 'ar' : 'en') + (out.result === 'refused' ? ' · refused' : ''), 'woo_categories', null);
+    return out;
+  }
+
   // phase 12 T1 (decision 8): the header's assistant — one turn: { mode: 'chat' | 'filter', turns: [{ role, text }] (the last one the
   // member's), context: { page, tab, period, vendors, statuses }, signal? } → { ok, result: 'ok' | 'refused', text, actions: [{ name,
   // input }] (the page executes them with its own functions — a money entry is a confirm card there), tools (the data kinds read),
@@ -266,5 +282,5 @@
     return text ? Object.assign(answer(r.body), { text, needs }) : { ok: false, reason: 'empty' };
   }
 
-  window.IBAI = { extract, can, write, studio, shotPrompts, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
+  window.IBAI = { extract, can, write, studio, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
 })();

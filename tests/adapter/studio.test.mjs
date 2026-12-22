@@ -23,7 +23,7 @@ const blob = (bytes) => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer
 test('createCategory: the image as base64 of its bytes, none without one; the mirror gets the English term; logged by id and name', async () => {
   const { S, bodies, logs, mirror } = load((b) => ({ data: { action: b.action, result: 'ok', id: 80, ar_id: 81 }, error: null }));
   const r = await S.createCategory({ name_en: 'Lamps', name_ar: 'أباجورات', parent: 15, image: blob([0x52, 0x49, 0x46, 0x46]) });
-  assert.deepEqual(plain(r), { ok: true, id: 80, arId: 81 });
+  assert.deepEqual(plain(r), { ok: true, id: 80, arId: 81, arSlug: null, slug: null });
   await S.createCategory({ name_en: 'Gifts', name_ar: 'هدايا' });
   assert.deepEqual(plain(bodies()), [{ action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15, image: { data: 'UklGRg==' } }, { action: 'category_create', name_en: 'Gifts', name_ar: 'هدايا', parent: 0 }]);
   assert.deepEqual(plain(mirror[0]), ['add', { id: 80, name: 'Lamps', parent_id: 15, slug: null, image_url: null }]);
@@ -31,6 +31,10 @@ test('createCategory: the image as base64 of its bytes, none without one; the mi
   await S.createCategory({ name_en: 'Candles', name_ar: 'شموع', slug: 'candles' });
   assert.equal(bodies().at(-1).slug, 'candles'); assert.equal(mirror.at(-1)[1].slug, 'candles');
   assert.deepEqual(plain(logs[0]), ['product.category.create', '#80 · Lamps', { entity: 'woo_categories', entity_id: '80' }]);
+  // category-ai decision 1 (Safwat 22 Dec): the site's own slug goes to the mirror, and the Arabic one's state to the page
+  const ar = load((b) => ({ data: { action: b.action, result: 'ok', id: 90, ar_id: 91, slug: 'desk-lamps', ar_slug: 'different' }, error: null }));
+  assert.deepEqual(plain(await ar.S.createCategory({ name_en: 'Desk Lamps', name_ar: 'أباجورات مكتب', slug: 'desk-lamps' })), { ok: true, id: 90, arId: 91, arSlug: 'different', slug: 'desk-lamps' });
+  assert.equal(ar.mirror.at(-1)[1].slug, 'desk-lamps');
 });
 
 test('categoryGet: the category and its translation as the server reads them; a refused read keeps its reason', async () => {
@@ -44,7 +48,7 @@ test('categoryGet: the category and its translation as the server reads them; a 
 test('categoryUpdate: only what changed goes (no empty keys), a new name follows in the mirror, the log names the fields — never the image', async () => {
   const { S, bodies, logs, mirror } = load((b) => ({ data: { action: b.action, result: 'ok', id: b.id, ar: b.name_ar ? 'ok' : 'none', image: b.image ? 'https://woo.test/n.webp' : null }, error: null }));
   const r = await S.categoryUpdate({ id: 80, name_en: 'Lights', name_ar: null, image: null });
-  assert.deepEqual(plain(r), { ok: true, ar: 'none', image: null });
+  assert.deepEqual(plain(r), { ok: true, ar: 'none', arSlug: null, image: null });
   await S.categoryUpdate({ id: 80, name_en: null, name_ar: 'إضاءة', image: blob([0xff, 0xd8, 0xff]) });
   assert.deepEqual(plain(bodies()), [{ action: 'category_update', id: 80, name_en: 'Lights' }, { action: 'category_update', id: 80, name_ar: 'إضاءة', image: { data: '/9j/' } }]);
   assert.deepEqual(plain(mirror), [['patch', 80, { name: 'Lights' }], ['patch', 80, { image_url: 'https://woo.test/n.webp' }]]);

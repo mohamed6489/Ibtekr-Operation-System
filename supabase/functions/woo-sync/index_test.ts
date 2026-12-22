@@ -2284,19 +2284,20 @@ Deno.test('studio_upload (the owner, 2 Nov): a size typed as numbers gets «cm»
 });
 
 Deno.test('category_create (phase 5.2): products.add; the English category then its Arabic translation; woo_categories written; names with tags refused', async () => {
-  const routes = { 'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: 'ar-81', parent: 0 } : { id: 80, name: c.body.name, slug: 'lamps', parent: c.body.parent } }) };
+  // the site keeps the slug it is given (WPML lets two languages share one — Safwat 22 Dec, category-ai decision 1)
+  const routes = { 'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: c.body.slug ?? 'ar-81', parent: 0 } : { id: 80, name: c.body.name, slug: 'lamps', parent: c.body.parent } }) };
   const { woo, db, deps } = setup({ routes, env: PUSH_ON });
   assertEquals((await call(deps, { action: 'category_create', name_en: 'Lamps' }, { jwt: 'jwt-pedit' })).res.status, 401);
   assertEquals((await call(deps, { action: 'category_create', name_en: '<b>x</b>' }, { jwt: 'jwt-padd' })).res.status, 400);
   const { body } = await call(deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
-  assertEquals([body.result, body.id, body.ar_id], ['ok', 80, 81]);
-  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ name: 'Lamps', parent: 15, lang: 'en', wpml_language: 'en' }, { name: 'أباجورات', lang: 'ar', wpml_language: 'ar', translation_of: 80 }]); // the parent says no translation: WPML places it
+  assertEquals([body.result, body.id, body.ar_id, body.ar_slug, body.slug], ['ok', 80, 81, 'same', 'lamps']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ name: 'Lamps', parent: 15, lang: 'en', wpml_language: 'en' }, { name: 'أباجورات', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80 }]); // the parent says no translation: WPML places it; the English term's slug as the site answered it
   assertEquals(db.rows('woo_categories').map((c) => [c.id, c.ar_id]), [[80, 81]], 'B4: the English term only — the mirror is the default language\'s list; its Arabic twin right away (category-delete plan decision 1)');
   // decision 56: a sub-category's Arabic translation goes under the parent's Arabic translation
   const sub = setup({ routes: { ...routes, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } } }, env: PUSH_ON });
   await call(sub.deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
   assertEquals(sub.woo.calls.map((c) => [c.method, c.path]), [['POST', 'wc/v3/products/categories'], ['GET', 'wc/v3/products/categories/15'], ['POST', 'wc/v3/products/categories']]);
-  assertEquals(sub.woo.calls[2].body, { name: 'أباجورات', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
+  assertEquals(sub.woo.calls[2].body, { name: 'أباجورات', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
   // a top category: no read of a parent
   const top = setup({ routes, env: PUSH_ON });
   await call(top.deps, { action: 'category_create', name_en: 'Gifts', name_ar: 'هدايا' }, { jwt: 'jwt-padd' });
@@ -2317,7 +2318,7 @@ const wooWrites = (woo: any) => woo.calls.filter((c: any) => c.method !== 'GET')
 
 Deno.test('B4 category_create: a square image (base64, checked by its bytes) → wp/v2/media → `image: { id }` on the English term and its translation; not an image → 400 before any call; no Application Password → media_refused, no category', async () => {
   const routes = { 'POST wp/v2/media': { body: { id: 700, source_url: 'https://woo.test/cat.webp' } },
-    'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, parent: 0 } : { id: 80, name: c.body.name, slug: 'decor', parent: 0, image: { id: 700, src: 'https://woo.test/cat.webp' } } }) };
+    'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: c.body.slug, parent: 0 } : { id: 80, name: c.body.name, slug: 'decor', parent: 0, image: { id: 700, src: 'https://woo.test/cat.webp' } } }) };
   const bad = setup({ routes, env: WP_ENV });
   const r400 = await call(bad.deps, { action: 'category_create', name_en: 'Decor', image: { data: NOT_IMAGE } }, { jwt: 'jwt-padd' });
   assertEquals([r400.res.status, r400.body.field, bad.woo.calls.length], [400, 'image', 0]);
@@ -2329,7 +2330,8 @@ Deno.test('B4 category_create: a square image (base64, checked by its bytes) →
   assertEquals([woo.calls[0].body, woo.calls[0].headers['content-type'], /^attachment; filename="category-Decor-\d+\.webp"$/.test(woo.calls[0].headers['content-disposition'])], [{ bytes: 20 }, 'image/webp', true]);
   assertEquals([woo.calls[1].body.image, woo.calls[2].body.image], [{ id: 700 }, { id: 700 }]);
   assertEquals(db.rows('woo_categories').map((c) => c.id), [80]);
-  assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: true });
+  assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: true, ar_slug: 'same' });
+  assertEquals(woo.calls[2].body.slug, 'decor', 'category-ai decision 1: the translation takes the English slug');
   const noPass = setup({ routes, env: PUSH_ON });
   const np = await call(noPass.deps, { action: 'category_create', name_en: 'Decor', image: { data: WEBP } }, { jwt: 'jwt-padd' });
   assertEquals([np.body.result, np.body.reason, noPass.woo.calls.length, noPass.db.rows('woo_categories').length], ['error', 'media_refused', 0, 0]);
@@ -2459,7 +2461,7 @@ Deno.test('B4 category_update: the English name and image, then the linked Arabi
   const none = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/80': { body: catEn({ translations: { en: 80 } }) }, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } }, 'POST wc/v3/products/categories': { body: catAr({ id: 82 }) } }, env: PUSH_ON });
   assertEquals((await call(none.deps, { action: 'category_update', id: 80, name_ar: 'إضاءة' }, { jwt: 'jwt-padd' })).body.ar, 'made');
   assertEquals(none.db.rows('woo_categories').find((c: any) => c.id === 80).ar_id, 82, 'the twin just made goes to the mirror right away');
-  assertEquals(none.woo.calls.find((c) => c.method === 'POST')!.body, { name: 'إضاءة', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
+  assertEquals(none.woo.calls.find((c) => c.method === 'POST')!.body, { name: 'إضاءة', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 }); // category-ai decision 1: the English slug
   // the Arabic PUT answered by the English term (WPML mapped the id): its English name goes straight back, the answer says so
   const mapped = setup({ seed, routes: { ...routes, 'PUT wc/v3/products/categories/81': (c: any) => ({ body: catEn(c.body) }) }, env: PUSH_ON });
   assertEquals((await call(mapped.deps, { action: 'category_update', id: 80, name_ar: 'إضاءة' }, { jwt: 'jwt-padd' })).body.ar, 'mismatch');
@@ -3459,12 +3461,75 @@ Deno.test('owner batch 14 Nov (decision 9): category_create / category_update ta
   const { body } = await call(deps, { action: 'category_update', id: 80, parent: 20, slug: 'lights' }, { jwt: 'jwt-padd' });
   assertEquals(body.result, 'ok');
   const puts = woo.calls.filter((c) => c.method === 'PUT');
-  assertEquals(puts.map((c) => [c.path, c.body]), [['wc/v3/products/categories/80', { slug: 'lights', parent: 20 }], ['wc/v3/products/categories/81', { parent: 21 }]]);
+  // category-ai decision 1 (Safwat 22 Dec): the slug changed from «تعديل» goes on the Arabic translation too, in its own PUT after the rest
+  assertEquals(puts.map((c) => [c.path, c.body, c.query.lang ?? null]), [['wc/v3/products/categories/80', { slug: 'lights', parent: 20 }, null], ['wc/v3/products/categories/81', { parent: 21 }, 'ar'], ['wc/v3/products/categories/81', { slug: 'lights' }, 'ar']]);
+  assertEquals([body.ar, body.ar_slug, db.rows('woo_sync_log').at(-1).detail.ar_slug], ['ok', 'same', 'same']);
   assertEquals(db.rows('woo_categories').find((c) => c.id === 80)!.parent_id, 20);
   // back to a main category (0): the translation goes to the top too
   const top = setup({ seed, routes, env: PUSH_ON });
   await call(top.deps, { action: 'category_update', id: 80, parent: 0 }, { jwt: 'jwt-padd' });
   assertEquals(top.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ parent: 0 }, { parent: 0 }]);
+});
+
+Deno.test('category-ai decision 1 (Safwat 22 Dec — «ال slug العربي هو هو الانجليزي»): category_create gives the Arabic translation the English term\'s slug as the site answered it; another slug answered → asked once more in Arabic (PUT ?lang=ar); refused → different, the category stands; the POST with it refused (4xx) → made as before without it; a 5xx never posted twice', async () => {
+  const made = (arAnswer: (c: any) => any, extra: Record<string, any> = {}) => setup({ routes: { 'POST wc/v3/products/categories': (c: any) => (c.body.wpml_language === 'ar' ? arAnswer(c) : { body: { id: 80, name: c.body.name, slug: c.body.slug ?? 'garden-lights', parent: 0 } }), ...extra }, env: PUSH_ON });
+  // the site makes the English slug from the name (none given): the Arabic takes that one, and keeps it
+  const a = made((c) => ({ body: { id: 81, name: c.body.name, slug: c.body.slug, parent: 0 } }));
+  const ra = await call(a.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([ra.body.result, ra.body.ar_id, ra.body.ar_slug, ra.body.slug, a.woo.calls[1].body.slug], ['ok', 81, 'same', 'garden-lights', 'garden-lights']);
+  assertEquals(a.db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: false, ar_slug: 'same' });
+  // another slug answered (a suffix): one PUT on the Arabic term, in Arabic, with the English slug
+  const b = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': (c: any) => ({ body: { id: 81, name: 'إضاءة حدائق', slug: c.body.slug, parent: 0 } }) });
+  const rb = await call(b.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق', slug: 'garden-lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rb.body.ar_slug, wooWrites(b.woo)], ['same', ['POST wc/v3/products/categories', 'POST wc/v3/products/categories', 'PUT wc/v3/products/categories/81?lang=ar']]);
+  assertEquals(b.woo.calls[2].body, { slug: 'garden-lights' });
+  // that PUT refused (duplicate_term_slug): the slug differs, the category and its translation stand (the twin in the mirror)
+  const c3 = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': { status: 400, body: { code: 'duplicate_term_slug', message: 'x' } } });
+  const rc = await call(c3.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([rc.body.result, rc.body.ar_id, rc.body.ar_slug, c3.db.rows('woo_sync_log').at(-1).detail], ['ok', 81, 'different', { ar: 81, image: false, ar_slug: 'different' }]);
+  assertEquals(c3.db.rows('woo_categories').map((x: any) => [x.id, x.ar_id]), [[80, 81]]);
+  // WPML answering the English term for the Arabic id: the Arabic did not take it
+  const m = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': (c: any) => ({ body: { id: 80, name: 'Garden Lights', slug: c.body.slug, parent: 0 } }) });
+  assertEquals((await call(m.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' })).body.ar_slug, 'different');
+  // the Arabic POST with the slug refused (a 4xx — nothing made): made as before, from its Arabic name
+  const d = made((c) => (c.body.slug ? { status: 400, body: { code: 'term_exists', message: 'x' } } : { body: { id: 81, name: c.body.name, slug: '%d8%a5', parent: 0 } }));
+  const rd = await call(d.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([rd.body.ar_id, rd.body.ar_slug, d.woo.calls.filter((x) => x.method === 'POST').map((x) => x.body.slug ?? null)], [81, 'different', [null, 'garden-lights', null]]);
+  // a 5xx (or a timeout) on it: never posted again — the term may stand already; the category stands without its translation id
+  const e = made(() => ({ status: 503, body: { code: 'down' } }));
+  const re = await call(e.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([re.body.result, re.body.ar_id, re.body.ar_slug, e.woo.calls.filter((x) => x.method === 'POST').length], ['ok', null, null, 2]);
+  // no Arabic name: nothing in Arabic, no slug state
+  const f = made(() => ({ body: {} }));
+  const rf = await call(f.deps, { action: 'category_create', name_en: 'Garden Lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rf.body.ar_id, rf.body.ar_slug, f.woo.calls.length], [null, null, 1]);
+});
+
+Deno.test('category-ai decision 1: category_update — a changed slug goes on the Arabic translation in its own PUT (a refusal leaves its name); a name change alone never touches the Arabic slug (the categories made before keep their links — decision 2)', async () => {
+  const seed = { woo_categories: [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15 }] };
+  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()),
+    'PUT wc/v3/products/categories/80': (c: any) => ({ body: catEn(c.body) }), 'PUT wc/v3/products/categories/81': (c: any) => ({ body: catAr(c.body) }) };
+  const n = setup({ seed, routes, env: PUSH_ON });
+  const rn = await call(n.deps, { action: 'category_update', id: 80, name_en: 'Lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rn.body.ar, rn.body.ar_slug], ['ok', null]);
+  assertEquals(n.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ name: 'Lights' }, { name: 'إضاءة' }]);
+  // the slug and the Arabic name: the name first, then the slug alone
+  const s2 = setup({ seed, routes, env: PUSH_ON });
+  const rs = await call(s2.deps, { action: 'category_update', id: 80, slug: 'lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rs.body.ar, rs.body.ar_slug], ['ok', 'same']);
+  assertEquals(s2.woo.calls.filter((c) => c.method === 'PUT').map((c) => [c.path, c.body]), [['wc/v3/products/categories/80', { slug: 'lights' }], ['wc/v3/products/categories/81', { name: 'إضاءة' }], ['wc/v3/products/categories/81', { slug: 'lights' }]]);
+  // the Arabic refusing the slug: its name stands, the answer says the slug differs
+  const r2 = setup({ seed, routes: { ...routes, 'PUT wc/v3/products/categories/81': (c: any) => (c.body.slug ? { status: 400, body: { code: 'duplicate_term_slug', message: 'x' } } : { body: catAr(c.body) }) }, env: PUSH_ON });
+  const rr = await call(r2.deps, { action: 'category_update', id: 80, slug: 'lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rr.body.result, rr.body.ar, rr.body.ar_slug, r2.db.rows('woo_sync_log').at(-1).detail.ar_slug], ['ok', 'ok', 'different', 'different']);
+  // the Arabic term already holding the new slug: no PUT for it
+  const h = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/81': arRoute(catAr({ slug: 'lights' })) }, env: PUSH_ON });
+  const rh = await call(h.deps, { action: 'category_update', id: 80, slug: 'lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rh.body.ar_slug, h.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.path)], ['same', ['wc/v3/products/categories/80']]);
+  // a translation that is not linked: nothing in Arabic
+  const loose = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/81': { body: catEn() } }, env: PUSH_ON });
+  const rl = await call(loose.deps, { action: 'category_update', id: 80, slug: 'lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rl.body.ar, rl.body.ar_slug, loose.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.path)], ['not_linked', null, ['wc/v3/products/categories/80']]);
 });
 
 Deno.test('vendor_store (owner batch 14 Nov): the follow-up update failing on the way leaves the fields pending for the next sync — the store stands', async () => {

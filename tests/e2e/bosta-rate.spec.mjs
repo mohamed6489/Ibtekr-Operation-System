@@ -119,23 +119,30 @@ test('the customer panel: Bosta not answering leaves a dash and asks again only 
   expect(mock.bostaRateAsked.filter((x) => x === first)).toEqual([first]);
 });
 
-test('decision 7: Bosta\'s answer fills its own cell — the page is not drawn again under the member — and a light reload keeps it', async ({ page }) => {
+test('decision 7: Bosta\'s answer fills its own cell (ib:cs-brate) and never asks for a redraw of the page; a light reload keeps it', async ({ page }) => {
   mock.bostaRateAnswer = { rate: 55 };
   let release = null; mock.bostaRateHold = new Promise((r) => { release = r; });
   await signIn(page, '#cs-inbox');
   await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
   const P = page.locator('#pg-cs');
   await P.locator('.cs-list .cv').first().click();
-  const hero = P.locator('.cs-panel [data-pn-hero]');
-  const cell = hero.locator('[data-pn-brate]');
+  const cell = P.locator('.cs-panel [data-pn-hero] [data-pn-brate]');
   await expect(cell.locator('[data-brate="asking"]')).toHaveText('بنسأل بوسطة…');
   await expect.poll(() => (mock.bostaRateAsked || []).length).toBe(1);
-  // the panel as it stands while Bosta has not answered, marked: a redraw of the page would drop the mark
-  await hero.evaluate((el) => { el.dataset.mark = 'kept'; });
+  const asked = mock.bostaRateAsked[0];
+  // what the page is told from here (the inbox also redraws on its own — the 10 s check, a read mark — so the test reads what the answer
+  // says, not whether a redraw happened): a whole page for this customer (ib:cs) — the old way, which closed a menu just opened — or his cell
+  await page.evaluate(() => {
+    window.__told = [];
+    document.addEventListener('ib:cs', (e) => window.__told.push(['page', (e.detail && e.detail.customer) || null]));
+    document.addEventListener('ib:cs-brate', (e) => window.__told.push(['cell', (e.detail && e.detail.id) || null]));
+  });
   release();
   await expect(cell.locator('.brate')).toHaveText('55% · متوسطة');
   await expect(cell.locator('.brate')).toHaveClass(/tg-orange/);
-  await expect(hero).toHaveAttribute('data-mark', 'kept');
+  const told = await page.evaluate(() => window.__told);
+  expect(told).toContainEqual(['cell', asked]);
+  expect(told.filter((t) => t[0] === 'page' && t[1] === asked)).toEqual([]);
   // a light reload (a live signal, the 10 s check) builds the customers again from the list read before the answer: the rate stays
   await page.evaluate(() => window.IBCS.load({ light: true }));
   await page.waitForFunction(() => window.IBCS.state() === 'ready');

@@ -58,11 +58,13 @@ test('a campaign: who gets it, who is left out by name in the same popup, the op
   shop(); seg('عملاء المعرض', ['سلوى زيتوني', 'هدير عميل', 'أوردر قديم', 'يوسف حامد']); const P = await signIn(page);
   await start(page, P, 'عرض العيد', 'عملاء المعرض');
   await expect(P.locator('#wz-chan')).toContainText('رقم الحملات'); await expect(count(P)).toHaveAttribute('data-recipients', '2'); // two of the four wait for an order
-  await expect(P.locator('[data-out-why="open_order"]')).toContainText('2');
+  await expect(P.locator('[data-out-why="open_order"]')).toContainText('2'); await expect(P.locator('[data-camp-who-not]')).toContainText('اللي استلموا حملة في آخر 7 أيام');
   await P.locator('#wz-open').click(); await expect(count(P)).toHaveAttribute('data-recipients', '3'); await expect(P.locator('[data-out-why="complaint"]')).toContainText('1'); await P.locator('#wz-open').click(); // سلوى has a complaint open: the settings keep her out await expect(count(P)).toHaveAttribute('data-recipients', '2');
   // the ones left out: the campaign's own customers only, and why one would not get it anyway
   await P.locator('[data-exclude-open]').click(); const m = modal(page); await expect(m.locator('[data-camp-picker="exclude"]')).toBeVisible(); await expect(m.locator('[data-cpk-row]')).toHaveCount(4); await expect(row(m, 'سلوى زيتوني')).toContainText('مش هيستلم: عنده أوردر');
-  await row(m, 'يوسف حامد').click(); await expect(m.locator('[data-cpk-ok]')).toHaveText('استبعد عميل واحد'); await m.locator('[data-cpk-ok]').click();
+  await row(m, 'يوسف حامد').click(); await expect(m.locator('[data-cpk-ok]')).toHaveText('استبعد عميل واحد');
+  // the row just ticked is still under the pointer: it looks ticked, like one the pointer is not on (Safwat's pictures, 22 Dec)
+  const bg = () => row(m, 'يوسف حامد').evaluate((e) => getComputedStyle(e).backgroundColor); const under = await bg(); await m.locator('#cpk-q').hover(); expect(await bg()).toBe(under); await m.locator('[data-cpk-ok]').click();
   await expect(P.locator('[data-excluded-count]')).toHaveAttribute('data-excluded-count', '1'); await expect(count(P)).toHaveAttribute('data-recipients', '1'); await expect(P.locator('[data-out-why="excluded"]')).toContainText('1');
   await P.locator('[data-wz-list]').click(); const l = modal(page); await expect(l.locator('[data-cal-row]')).toHaveCount(1); await expect(l.locator('[data-cal-row]')).toContainText('أوردر قديم'); await l.getByRole('tab', { name: /مش هيستلموا/ }).click(); await expect(l.locator('[data-cal-row]').filter({ hasText: 'يوسف حامد' })).toContainText('مستبعد بالاسم'); await l.getByRole('button', { name: 'إغلاق' }).last().click();
   // the message: only what the sender fills, the discount code asked for once it is in the words

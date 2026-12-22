@@ -381,7 +381,7 @@
         admin ? Button({ size: 'sm', type: 'text', label: some ? 'غيّر أرقام الحملات' : 'اختار الرقم', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null);
     }
     function WhoNot(w, a) {
-      const s = CI().safety(); const n = w.exclude.length; const auto = ['المحظورين', 'اللي مش موافقين على رسايل العروض'].concat(s.complaint ? ['اللي عندهم شكوى مفتوحة'] : [], s.againDays ? ['اللي استلموا حملة في آخر ' + s.againDays + ' يوم'] : []);
+      const s = CI().safety(); const n = w.exclude.length; const auto = ['المحظورين', 'اللي مش موافقين على رسايل العروض'].concat(s.complaint ? ['اللي عندهم شكوى مفتوحة'] : [], s.againDays ? ['اللي استلموا حملة في آخر ' + UX().daysWord(s.againDays)] : []);
       return h('section', { class: 'csw-box', 'data-camp-who-not': '' }, h('h3', { class: 't-h5' }, 'مين مايستلمهاش؟'),
         h('div', { class: 'csw-line' }, Icon('users', 'sm'), h('div', { class: 'grow' }, h('b', { 'data-excluded-count': String(n) }, n ? 'مستبعد ' + cuN(n) + ' بالاسم' : 'مفيش عملاء مستبعدين بالاسم'), h('div', { class: 't-small help' }, 'من عملاء الحملة نفسها — بالبحث والفلتر')),
           n ? Button({ size: 'sm', type: 'text', label: 'رجّعهم كلهم', attrs: { 'data-exclude-clear': '' }, onClick: () => { w.exclude = []; w.ok = false; R(); } }) : null, Button({ size: 'sm', label: n ? 'تعديل' : 'اختار عملاء تستبعدهم', disabled: !a.source, attrs: { 'data-exclude-open': '' }, onClick: () => pickExcluded(w) })),

@@ -1771,6 +1771,7 @@ test('the in-page search: «بحث» beside «الفترة» opens a full-width 
 // Safwat 20 Dec (docs/superpowers/plans/2026-12-02-order-card-subs.md decision 2): on the desktop the closed card shows the customer
 // block; opening adds the notes and the sub-orders. The arrow sits in the green block, and a click on an empty spot of the beige
 // header or the green block opens / folds the card — a click on a control (the confirmation dropdown) does not.
+// Decision 3 (22 Dec): no line beside the arrow — its column has no inline-start border.
 test('20 Dec: the closed card shows the customer block; an empty spot on the header or the green block opens and folds it', async ({ page }) => {
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'orders'; });
@@ -1782,6 +1783,7 @@ test('20 Dec: the closed card shows the customer block; an empty spot on the hea
   await expect(c.locator('.oh [data-tg]')).toHaveCount(0); // the arrow left the header
   const tg = c.locator('.cust .ctg [data-tg="181668"]');
   await expect(tg).toHaveAttribute('aria-expanded', 'false');
+  expect(await c.locator('.cust .ctg').evaluate((el) => getComputedStyle(el).borderInlineStartWidth)).toBe('0px'); // decision 3
   await c.locator('.cust .band').click({ position: { x: 420, y: 12 } }); // between the payment and «المتبقي»
   await expect(c.locator('.notes')).toBeVisible();
   await expect(tg).toHaveAttribute('aria-expanded', 'true');

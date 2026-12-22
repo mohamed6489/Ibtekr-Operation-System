@@ -82,6 +82,12 @@
   const sorted = (list, now) => list.slice().sort((a, b) => (rank(a, now) - rank(b, now)) || (daysIn(b, now) - daysIn(a, now)) || (Number(b.order_id) - Number(a.order_id)));
   // «في المرحلة دي» in Egyptian: النهارده · من يوم · من يومين · من 3 أيام … من 10 أيام · من 11 يوم
   const sinceText = (d) => (d <= 0 ? 'النهارده' : d === 1 ? 'من يوم' : d === 2 ? 'من يومين' : d <= 10 ? 'من ' + d + ' أيام' : 'من ' + d + ' يوم');
+  // the days in a stage as people count them — Cairo's calendar days («النهارده» · «من امبارح» · «من يومين» …), the wording shown beside the
+  // stage's date (a stage last night read «النهارده (22 ديسمبر)» after midnight); the logic — stuck, the order — keeps whole elapsed days
+  // (daysIn: the server's own count, _shared/agent-facts.js)
+  const sinceOf = (r, now) => { const d = cairoDay((r && (r.stage_at || r.started_at)) || ''); const t = cairoDay(now == null ? Date.now() : now);
+    if (!d || !t) return sinceText(daysIn(r || {}, now)); const n = Math.max(0, Math.round((Date.parse(t) - Date.parse(d)) / DAY));
+    return n === 1 ? 'من امبارح' : sinceText(n); };
   function counts(list, now) { const n = {}; CARDS.forEach((k) => { n[k.id] = 0; }); list.forEach((r) => cardsOf(r, now).forEach((k) => { n[k] += 1; })); return n; }
 
   // ---------- the rows ----------
@@ -465,6 +471,6 @@
   const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
     orderOf, GOV_AR, govName, govOf, areaOf, codOf, collectOf, SIZE_AR, sizeWord, sizeOf, ATTEMPTS_DEFAULT, attemptsOf, dayWord, timeText, dayFull, promiseOf, createdOf, updatedOf, newest, // decision 40
-    cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
+    cardsOf, counts, rank, sorted, sinceText, sinceOf, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, bostaBalance, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

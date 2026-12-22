@@ -291,6 +291,19 @@ test('decision 40: the cash to collect — a maker\'s courier by how the custome
   assert.equal(T.codOf({ pay: 'cod', tot: 1000.555, dep: 0.25 }), 1000.31);
 });
 
+test('decision 40: the days in a stage are worded by Cairo\'s calendar (beside the stage\'s date) — the logic keeps whole elapsed days', () => {
+  const { T } = load();
+  const r = { stage: 'delivered', stage_at: '2026-12-22T17:29:00Z' }; // 7:29 م Cairo
+  const late = Date.parse('2026-12-22T21:00:00Z'); const afterMidnight = Date.parse('2026-12-22T22:03:00Z'); // 11:00 م · 12:03 ص Cairo
+  assert.equal(T.sinceOf(r, late), 'النهارده');
+  assert.equal(T.sinceOf(r, afterMidnight), 'من امبارح', 'a stage last night is yesterday after midnight (it read «النهارده (22 ديسمبر)» on live)');
+  assert.equal(T.daysIn(r, afterMidnight), 0, 'the logic\'s count is unchanged');
+  assert.equal(T.sinceOf(r, Date.parse('2026-12-24T09:00:00Z')), 'من يومين');
+  assert.equal(T.sinceOf(r, Date.parse('2026-12-27T09:00:00Z')), 'من 5 أيام');
+  assert.equal(T.sinceOf({ started_at: '2026-12-21T08:00:00Z' }, Date.parse('2026-12-22T08:00:00Z')), 'من امبارح', 'no stage time: the start');
+  assert.equal(T.sinceOf({}, Date.now()), 'النهارده', 'no time at all');
+});
+
 test('decision 40: size, attempts — Bosta\'s delivery size («شحنة خفيفة» for any package but a bulky one, as on its own table), the count of 3 and its tone', () => {
   const { T } = load();
   const z = (r) => { const x = T.sizeOf(r); return x ? [x.key, x.word, x.note] : null; };

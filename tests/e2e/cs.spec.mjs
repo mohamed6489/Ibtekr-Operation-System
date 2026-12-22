@@ -413,7 +413,7 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
   expect(mock.waCloud.calls).toContain('send');
 });
 
-// Safwat 29 Nov («فين واتساب 1 ده» — docs/superpowers/plans/2026-11-29-wa1-card.md decision 1): the «WhatsApp Business» card in
+// Safwat 29 Nov («فين واتساب 1 ده» — docs/superpowers/plans/2026-11-29-wa1-card.md decision 1; its own name since 22 Dec): WhatsApp 1's card in
 // «الإعدادات › الربط بالمنصات» reads WhatsApp 1 from cs-whatsapp's status (Meta's Cloud API), not from the page's channels or the QR bridge
 test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp — not linked = «غير متصل» + «ربط»; linked = «متصل» with the number', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
@@ -424,8 +424,9 @@ test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp
   await expect(card).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR'); // any number asks at link time — WhatsApp 1 too (2026-12-19-wa1-qr.md)
   await expect(card.locator('[data-integ-connect="wa"]')).toBeVisible();
   mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
+  Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'meta', status: 'connected', number: '+20 10 40353675' }); // the server writes the link and the number's row together (saveLink)
   await page.locator('#pg-settings [data-integ-refresh]').click();
-  await expect(card).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(card).toContainText('متصل · +20 10 40353675');
   await expect(card).not.toContainText('غير متصل');
   await expect(card.locator('[data-integ-connect="wa"]')).toHaveCount(0);
   expect(mock.waCloud.calls).toContain('status');
@@ -502,7 +503,7 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   // the card in «الربط بالمنصات»
   await page.goto('/#settings-integrations');
   await page.locator('#pg-settings [role=tab]', { hasText: 'واتساب' }).click();
-  await expect(page.locator('#pg-settings [data-integ="wa"]')).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(page.locator('#pg-settings [data-integ="wa"]')).toContainText('متصل · +20 10 40353675');
 });
 
 test('phase 13 T3: an attachment goes out on WhatsApp 1 through the channel (the bubble shows it); the pay link of a pending order; an order made from the chat lands as a pay link in the composer; a channel thread without a customer is linked to one', async ({ page }) => {

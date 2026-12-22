@@ -1132,9 +1132,9 @@
     const draw = (x) => {
       if (again && x && x.status !== 'connected') left = true;
       if (again && x && !left) { box.replaceChildren(h('p', { class: 't-small help' }, 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…')); return; }
-      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); R(); return; }
+      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); A().waRefresh(true); return; }
       if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + '§2.7.17' + ').')); return; }
-      if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
+      if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); A().waRefresh(true); return; } // 2026-12-03-wa-numbers.md decision 9: the number's row is read again — its card says «متصل» here and in the settings
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
     };
@@ -1143,7 +1143,8 @@
     poll();
   }
   function waDisconnect(id, c) {
-    K.confirm({ title: 'فصل ' + c.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني بـ QR. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await A().waLogout(id); done(r, 'اتبعت أمر الفصل — بيتنفذ في خلال دقيقة'); } });
+    K.confirm({ title: 'فصل ' + c.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني بـ QR. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await A().waLogout(id); if (!done(r, 'اتبعت أمر الفصل — بيتنفذ في خلال دقيقة')) return;
+      const left = await A().waLeft(id); if (left != null) K.toast(left ? 'اتفصل ' + c.name : c.name + ' لسه ماتفصلش — خدمة واتساب على السيرفر ماردّتش. جرّب تاني بعد شوية', left ? 'success' : 'error'); } });
   }
   function Channels() {
     const ch = S.channels; const tone = { connected: 'success', error: 'error', disconnected: 'neutral' }; const lbl = { connected: 'متصلة', error: 'فصلت', disconnected: 'غير متصلة' };
@@ -1156,6 +1157,7 @@
     const wa = st.wa && st.wa.ok && ch.wa1 && ch.wa1.kind === 'meta' ? st.wa : null; // 2026-12-19-wa1-qr.md decision 6: Meta's section only while the number is on Meta (turned to QR in this visit, the page still held what it had read)
     const page = meta && meta.page ? meta.page : null;
     const anyMeta = ['messenger', 'instagram'].some((k) => ch[k] && ch[k].status === 'connected');
+    const leaving = (id) => !!(A().waNow && A().waNow().leaving.includes(id)); // «فصل الرقم» was asked — the bridge carries it out within a minute (decision 9 of 2026-12-03-wa-numbers.md)
     const toSettings = (tab) => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations(tab); else location.hash = '#settings-integrations'; };
     const connect = (id, c) => {
       if (c.kind === 'qr') { waConnect(id, c); return; }
@@ -1184,11 +1186,11 @@
     const waRows = !admin || !wa ? null : [['ربط واتساب على السيرفر', wa.configured && wa.configId ? 'META_WA_CONFIG_ID موجود ✓' : 'META_WA_CONFIG_ID ناقص ✗'], ['Callback URL (WhatsApp ← Configuration)', wa.webhookUrl || '—'], ['الرقم المربوط', wa.number ? (wa.number.display || '—') + (wa.number.name ? ' · ' + wa.number.name : '') : '—'], ['شغال على تطبيق WhatsApp Business', !wa.number ? '—' : wa.number.bizApp === true ? 'أيوه ✓ (الموبايل والسيستم مع بعض)' : wa.number.bizApp === false ? 'لأ ✗' : 'مقدرناش نقراه من Meta'], ['المحادثات القديمة (آخر 6 شهور)', histText]];
     return [U.InlineNote({ kind: anyMeta ? 'success' : undefined, children: anyMeta ? 'ماسنجر' + (ch.instagram && ch.instagram.status === 'connected' ? ' وإنستجرام' : '') + ' متصل' + (page ? ' بصفحة «' + page.name + '»' : '') + ' — الرسايل والتعليقات بتوصل الصندوق والردود بتتبعت من هنا. التطبيق في وضع التطوير: رسايل أعضاء التطبيق (Testers) بس لحد التحويل للحي. وأي رقم واتساب (العملاء · المبتكرين · الفريق) بيتربط من «الإعدادات › الربط بالمنصات»: على Meta (رسمي) ولا بالـ QR.'
       : 'ربط ماسنجر وإنستجرام (Meta) وواتساب 1 من «الإعدادات › الربط بالمنصات» — الأدمن بيسجّل دخول فيسبوك ويختار صفحة Ibtekr Club، وبعدها الرسايل والتعليقات بتوصل الصندوق. وأي رقم واتساب (العملاء · المبتكرين · الفريق) بيتربط من «الإعدادات › الربط بالمنصات»: على Meta (رسمي) ولا بالـ QR.' }),
-      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || chanWho(id, c))), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
+      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || chanWho(id, c))), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), leaving(id) ? K.Tag('orange', 'بيتفصل…') : K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
         h('div', { class: 't-small' }, c.last || ''), h('div', { class: 't-small help' }, chanUse(id, c)), c.cap ? h('div', { class: 't-small help' }, 'الحد اليومي: ' + K.n0(c.cap)) : null,
         h('div', { class: 't-small help' }, 'بيشتغل عليها: كل فريق خدمة العملاء (التخصيص من الإعدادات)'),
         c.status === 'connected' && c.since ? h('div', { class: 't-small help' }, 'متصلة من ' + A().timeLabel(Date.parse(c.since))) : null,
-        h('div', { class: 'acts-inline start' }, c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // 0216: any number by QR waits on the QR switch
+        h('div', { class: 'acts-inline start' }, leaving(id) ? null : c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // 0216: any number by QR waits on the QR switch
           // owner batch 2 decision 12: Meta (Messenger / Instagram / WhatsApp 1) links, unlinks and pauses from «الإعدادات › الربط بالمنصات»
           : c.kind === 'meta' ? (admin ? Button({ size: 'sm', type: c.status === 'connected' ? 'text' : 'default', label: 'الربط من الإعدادات', attrs: { 'data-chan-settings': id }, onClick: () => toSettings(id.startsWith('wa') ? 'wa' : 'social') }) : null)
           : c.status === 'connected' ? (c.kind === 'qr' ? Button({ size: 'sm', label: 'فصل الرقم', disabled: !admin, attrs: { 'data-chan-disconnect': id }, onClick: () => waDisconnect(id, c) }) : null) : Button({ type: 'primary', size: 'sm', label: 'ربط', disabled: !admin, attrs: { 'data-chan-connect': id }, onClick: () => connect(id, c) }))))),
@@ -1396,6 +1398,7 @@
   }
   document.addEventListener('ib:tickets', () => liveRedraw(false)); // phase 8: the panels' tickets
   document.addEventListener('ib:cs', () => liveRedraw(true));
+  document.addEventListener('ib:wa', () => { if (st.tab === 'channels') liveRedraw(false); }); // a number's state changed (the settings' cards follow the same event)
   // 0284 decision 7: Bosta's answer fills the rate's own cells (the page's panel and the chat popup's) — no redraw of the page under the member
   document.addEventListener('ib:cs-brate', (e) => { const id = e && e.detail && e.detail.id; const cu = id ? C(id) : null; if (!cu) return; document.querySelectorAll('[data-pn-brate]').forEach((el) => { if (el.getAttribute('data-cu') === String(id)) el.replaceChildren(bostaRateEl(cu)); }); });
   function liveRedraw(notify) {

@@ -201,6 +201,34 @@ test('shapeOf: keys and kinds only — the state words and money numbers stay, a
   assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
 });
 
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the values one delivery's GET gives the table, and nothing about a person
+test('factsOf: the type, size, attempts, promised dates, times and cash of a delivery — never the receiver, the courier or a reason', async () => {
+  const { factsOf, isoOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const body = { success: true, data: { _id: 'd9', receiver: { fullName: 'سارة', phone: '01000000000' }, star: { name: 'كريم', phone: '01111111111' },
+    type: { code: 10, value: 'Send' }, specs: { size: 'SMALL', packageType: 'Parcel', weight: 2, packageDetails: { itemsCount: 3, description: 'ترابيزة' } },
+    attemptsCount: 2, deliveryAttemptsLength: 2, numberOfAttempts: 3, returnAttemptsLength: 0,
+    attempts: [{ type: 'DELIVERY', state: 3, attemptDate: '2026-12-20T09:00:00Z', star: { name: 'كريم' }, exception: { code: 1, reason: 'مش بيرد على التليفون' } }],
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: 'Sat Dec 26 2026 23:59:59 GMT+0200', isExceededE2ESla: true } },
+    scheduledAt: '2026-12-23T08:00:00Z', isDelayed: false, createdAt: '2026-12-20T09:55:12Z', updatedAt: 1766429940000, cod: 2576, shipmentFees: 94.5,
+    state: { code: 24, value: ' Received at  warehouse ', lastExceptionCode: 1, exception: [{ reason: 'سبب' }] }, maskedState: 'In progress',
+    flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true } } };
+  const f = factsOf(body);
+  assert.deepEqual(f.type, { code: 10, value: 'Send' });
+  assert.deepEqual([f.size, f.package, f.weight, f.items], ['SMALL', 'Parcel', 2, 3]);
+  assert.deepEqual([f.attempts, f.delivery_attempts, f.return_attempts, f.allowed], [2, 2, 0, 3]);
+  assert.deepEqual(f.tries, [{ type: 'DELIVERY', state: 3, at: '2026-12-20T09:00:00.000Z', done: null, code: 1 }]);
+  assert.deepEqual([f.order_sla, f.order_late, f.e2e_sla, f.e2e_late], ['2026-12-24T21:59:59.999Z', false, '2026-12-26T21:59:59.000Z', true]);
+  assert.deepEqual([f.scheduled, f.delayed, f.created, f.updated], ['2026-12-23T08:00:00.000Z', false, '2026-12-20T09:55:12.000Z', '2025-12-22T18:59:00.000Z']);
+  assert.deepEqual([f.cod, f.fees, f.masked], [2576, 94.5, 'In progress']);
+  assert.deepEqual(f.state, { code: 24, value: 'Received at warehouse', exception: 1 });
+  assert.deepEqual(f.flex, { amount: 150, collected: false, status: 'NOT_DUE', eligible: true });
+  const text = JSON.stringify(f);
+  for (const x of ['سارة', '01000000000', 'كريم', '01111111111', 'التليفون', 'ترابيزة', 'سبب']) assert.ok(!text.includes(x), x);
+  assert.equal(factsOf({ success: false }), null);
+  assert.equal(factsOf(null), null);
+  assert.deepEqual([isoOf(''), isoOf('not a date'), isoOf(0), isoOf('x'.repeat(90))], [null, null, null, null]);
+});
+
 test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0259) says the same for every word', async () => {
   const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
   const { readFileSync, readdirSync } = await import('node:fs');

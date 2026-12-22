@@ -954,12 +954,16 @@
   const rateAsked = new Set();
   const FAILED_RATE = { rate: null, state: 'failed', trend: null, at: null };
   const rateTold = (id) => quiet(() => document.dispatchEvent(new CustomEvent('ib:cs-brate', { detail: { id } })));
-  async function bostaRate(id) {
+  // Bosta said «too many» (decision 8 — the server answers «busy» and calls no more for a while): the cell stays «بنسأل بوسطة…» and the
+  // ask goes again after a minute, twice at most in a visit (IB_RATE_RETRY_MS — the tests)
+  const RATE_RETRIES = 2; const rateWait = () => (Number(window.IB_RATE_RETRY_MS) > 0 ? Number(window.IB_RATE_RETRY_MS) : 65000);
+  async function bostaRate(id, retry) {
     const cu = customer(id);
-    if (!cu || cu.brate !== null || rateAsked.has(id) || can().view === 'N') return { ok: false, reason: 'skip' };
+    if (!cu || cu.brate !== null || (rateAsked.has(id) && !retry) || can().view === 'N') return { ok: false, reason: 'skip' };
     rateAsked.add(id);
     const B = window.IBBusy; const p = invoke({ action: 'bosta_rate', customer_id: id }, 'woo-sync');
     const r = await (B && typeof B.hush === 'function' ? B.hush(p) : p);
+    if (!r.ok && r.code === 'busy' && (retry || 0) < RATE_RETRIES) { setTimeout(() => { bostaRate(id, (retry || 0) + 1); }, rateWait()); return { ok: false, reason: 'busy' }; }
     const now = customer(id) || cu;
     // Bosta did not answer (or the answer has no state): a dash that says so, kept for this visit (nothing stored — the next session asks again)
     const b = r.ok && r.body && r.body.state ? r.body : null;

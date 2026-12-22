@@ -18,7 +18,7 @@ import { sentIdOf, textBody, waIdOfPhone, waPath, graphErrorCode } from './cs-wh
 import { graphPath, sendBody } from './cs-channel.js';
 import { delayRules, leadBy } from './delay.js';
 import { LIVE_FROM, isLegacy } from './legacy.js'; // phase 9: no automatic message for an imported old order
-import { audienceOf, capOf as numberCap, conversationFor, doesUse, isWa, numberFor, secretName, waRows, windowOpen } from './wa-numbers.js';
+import { askedOf, audienceOf, capOf as numberCap, conversationFor, doesUse, isWa, numberFor, secretName, waRows, windowOpen } from './wa-numbers.js';
 
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: any; now: () => string; fetch?: typeof fetch; rand?: () => number; sleep?: (ms: number) => Promise<void> };
@@ -81,9 +81,11 @@ async function secretJson(deps: Deps, name: string): Promise<Json | null> {
 }
 // the two numbers every project has (0034) as they were before 0214, for a row that is not there (the orders' number wa3 is gone — 0215)
 const BASE_NUMBERS: Record<string, Json> = { wa1: { id: 'wa1', audience: 'customers', kind: 'meta' }, wa2: { id: 'wa2', audience: 'vendors', kind: 'qr' } };
-// what the sender picks a number with (0283 — Safwat 22 Dec): `prefer` the number the alert names, `use` the job the number has to do
-export type Pick = { prefer?: string | null; use?: 'alerts' | 'auto' };
-export type SendOpt = { prefer?: string | null };
+// what the sender picks a number with (0283 — Safwat 22 Dec): `prefer` the number asked for — the one the alert names, or a list in its
+// order (the alert's own, then its kind's default — settings «notif_wa»); `use` the job the number has to do
+export type Asked = string | null | Array<string | null>;
+export type Pick = { prefer?: Asked; use?: 'alerts' | 'auto' };
+export type SendOpt = { prefer?: Asked };
 export async function numbersOf(deps: Deps): Promise<Nums> {
   const out: Nums = new Map(); for (const r of waRows(rows(await deps.db.from('cs_channels').select('id, audience, kind, status, cap_per_day, uses')))) out.set(String(r.id), r);
   for (const [id, r] of Object.entries(BASE_NUMBERS)) if (!out.has(id)) out.set(id, r);
@@ -308,10 +310,10 @@ async function memberTarget(deps: Deps, nums: Nums, member: Json, make: boolean,
   return { channel: home, convId: String(made.id), externalId: phone, phone, customerId: null, lastInAt: null };
 }
 // the number a maker's message would go out on now (no conversation made): his conversation of a makers' number, else the makers' number
-export const makerKey = (vendorId: string, prefer?: string | null) => String(vendorId) + '|' + (prefer ?? '');
-export async function makerNumbers(deps: Deps, nums: Nums, items: Array<string | { vendor: string; prefer?: string | null }>): Promise<Map<string, string | null>> {
+export const makerKey = (vendorId: string, prefer?: Asked) => String(vendorId) + '|' + askedOf(prefer).join('>');
+export async function makerNumbers(deps: Deps, nums: Nums, items: Array<string | { vendor: string; prefer?: Asked }>): Promise<Map<string, string | null>> {
   const rowsOf = [...nums.values()]; const out = new Map<string, string | null>();
-  const list = items.map((it) => (typeof it === 'string' ? { vendor: String(it), prefer: null as string | null } : { vendor: String(it.vendor), prefer: it.prefer ?? null }));
+  const list = items.map((it) => (typeof it === 'string' ? { vendor: String(it), prefer: null as Asked } : { vendor: String(it.vendor), prefer: it.prefer ?? null }));
   const uniq = [...new Map(list.map((it) => [makerKey(it.vendor, it.prefer), it])).values()];
   const ids = [...new Set(uniq.map((it) => it.vendor))]; const convs: Json[] = [];
   for (let i = 0; i < ids.length; i += 100) convs.push(...rows(await deps.db.from('cs_conversations').select('id, channel, vendor_id, updated_at').in('vendor_id', ids.slice(i, i + 100)).limit(2000)));

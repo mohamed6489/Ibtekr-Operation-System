@@ -263,7 +263,7 @@ test('«إرسال برّه الجرس» is out of «تفاصيل التنبيه
   await expect(page.locator('#pg-settings')).not.toContainText('إرسال برّه الجرس');
   const before = mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data));
   expect(await page.evaluate(() => (window.IBSettings.section('notif') || {}).channels || null)).toBeFalsy(); // off as a whole here
-  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click(); await expect(page.locator('[data-nr-quiet]')).toBeVisible();
   await page.locator('[data-nf-views] [data-nf-view="details"]').click();
   await expect(page.locator('[data-nr-tree]')).toBeVisible();
   expect(mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data))).toEqual(before); // the tabs write nothing

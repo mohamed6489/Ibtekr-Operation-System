@@ -85,7 +85,7 @@
     const el = (tag, attrs, text) => { const e = document.createElement(tag); Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; return e; };
     const tick = (id, attr, label) => {
       const lab = el('label', { class: 'bopt', for: id }); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;min-height:36px';
-      const cb = el('input', { type: 'checkbox', id, [attr]: '' }); cb.style.cssText = 'width:18px;height:18px;accent-color:var(--brand,#005642);margin:0';
+      const cb = el('input', { type: 'checkbox', id, [attr]: '' }); cb.style.cssText = 'width:18px;height:18px;margin:0';
       lab.append(cb, document.createTextNode(label)); return { lab, cb };
     };
     const note = (attr, text) => { const d = el('div', { class: 't-small', [attr]: '' }, text); d.style.cssText = 'color:var(--tx2);margin:2px 26px 0 0'; return d; };

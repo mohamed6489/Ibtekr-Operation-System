@@ -2166,6 +2166,58 @@ async function syncBrandAttr(run: Run, ctx: Ctx, rows: Json[], ar: Map<number, n
   return { state: failed ? (written ? 'partial' : 'failed') : written ? 'ok' : 'same', written };
 }
 
+// The Arabic translation follows the categories (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-category-delete.md decision 1:
+// «مسح القسم بعد انشاؤه من السيستم فيه مشكلة»): WPML / WCML copies a category added to an English product onto its Arabic translation,
+// but not one taken off it — after «إزالة من القسم» the Arabic product stayed in the Arabic category (the Arabic shop kept showing it
+// there, and the category could not be deleted). So after a write that set a product's categories, each translation is read as it is
+// now and given exactly the Arabic twins (woo_categories.ar_id, 0121) of its English product's categories, as the site answered them;
+// an Arabic term that is no known category's twin is left as it is, and a translation is never left with no category. Soft, like the
+// brand's attribute: the English categories are saved either way → { state: 'ok' | 'same' | 'partial' | 'failed', fixed, rows }
+// (rows = the site's answers for the translations it changed, for the mirror). Counts only in the log.
+async function syncArCategories(run: Run, ctx: Ctx, rows: Json[], ar: Map<number, number>): Promise<{ state: string; fixed: number; rows: Json[] }> {
+  const idOf = (c: unknown) => wooId(isObj(c) ? c.id : null);
+  // the translation: the mirror's, else the one the site's own answer names (WPML's `translations`)
+  const arOf = (r: Json) => { const id = wooId(r.id) as number; const a = ar.get(id) ?? wooId(isObj(r.translations) ? r.translations.ar : null); return a !== null && a !== id ? a : null; };
+  const list = rows.filter((r) => isObj(r) && wooId(r.id) !== null && Array.isArray(r.categories) && arOf(r) !== null);
+  if (!list.length) return { state: 'same', fixed: 0, rows: [] };
+  let fixed = 0, failed = 0; const done: Json[] = [];
+  try {
+    const { data: cats, error } = await run.db.from('woo_categories').select('id, ar_id').not('ar_id', 'is', null).range(0, 9999);
+    if (error) return { state: 'failed', fixed: 0, rows: [] }; // the mirror unreadable (or before 0121): the English write stands
+    const twin = new Map<number, number>();
+    for (const c of cats ?? []) { const a = wooId(c.ar_id); if (a !== null && a !== Number(c.id)) twin.set(Number(c.id), a); }
+    const twins = new Set(twin.values());
+    if (!twins.size) return { state: 'same', fixed: 0, rows: [] };
+    const want = new Map<number, number[]>(); // the translation's id → the twins of its English product's categories
+    for (const r of list) {
+      const en = (r.categories as unknown[]).map(idOf).filter((x): x is number => x !== null);
+      want.set(arOf(r) as number, [...new Set(en.map((x) => twin.get(x)).filter((x): x is number => x != null))]);
+    }
+    const arIdList = [...want.keys()];
+    const got = arIdList.length === 1 ? [(await ctx.woo.get(`wc/v3/products/${arIdList[0]}`)).data]
+      : ((await ctx.woo.get('wc/v3/products', { include: arIdList.join(','), per_page: String(PRODUCT_BATCH_MAX), lang: 'all', status: 'any' })).data ?? []);
+    const update: Json[] = [];
+    for (const p of (Array.isArray(got) ? got : []).filter(isObj)) {
+      const id = wooId(p.id); if (id === null || !want.has(id)) continue;
+      const cur = (Array.isArray(p.categories) ? p.categories : []).map(idOf).filter((x: number | null): x is number => x !== null);
+      const next = [...new Set([...cur.filter((x) => !twins.has(x)), ...(want.get(id) as number[])])];
+      if (!next.length) continue; // never a translation with no category (WooCommerce would put it in «Uncategorized»)
+      if (next.length === cur.length && next.every((x) => cur.includes(x))) continue;
+      update.push({ id, categories: next.map((x) => ({ id: x })) });
+    }
+    for (let i = 0; i < update.length; i += PRODUCT_BATCH_MAX) {
+      const part = update.slice(i, i + PRODUCT_BATCH_MAX);
+      try {
+        if (part.length === 1) { const r = (await ctx.woo.put(`wc/v3/products/${part[0].id}`, { categories: part[0].categories })).data; fixed += 1; if (isObj(r) && wooId(r.id) !== null) done.push(r); continue; }
+        const r = (await ctx.woo.post('wc/v3/products/batch', { update: part })).data;
+        const ok = (isObj(r) && Array.isArray(r.update) ? r.update : []).filter((x: Json) => isObj(x) && !isObj(x.error) && wooId(x.id) !== null);
+        fixed += ok.length; failed += part.length - ok.length; done.push(...ok);
+      } catch (e) { if (!(e instanceof WooError)) throw e; failed += part.length; }
+    }
+  } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; }
+  return { state: failed ? (fixed ? 'partial' : 'failed') : fixed ? 'ok' : 'same', fixed, rows: done };
+}
+
 // product_get { id }: the product as it is on the site now (+ its Arabic translation's name / descriptions + its
 // variations, up to 100), allow-listed (editView / variationView); the mirror is refreshed on the way.
 async function productGet(run: Run, args: Json) {
@@ -2225,9 +2277,12 @@ async function productSave(run: Run, args: Json) {
   }
   // the brand in both places: the WooCommerce brand just written is the product's «Product Brand» attribute too
   const brandAttr = 'brands' in main.payload && isObj(saved[0]) ? await syncBrandAttr(run, ctx, [saved[0]], arId !== null ? new Map([[id, arId]]) : new Map()) : null;
-  await writeProducts(ctx, saved.filter(isObj));
-  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}) } });
-  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(brandAttr ? { brand_attr: brandAttr.state } : {}) });
+  // the categories: the translation takes the Arabic twins of the ones just written (decision 1 of the category-delete plan)
+  const arCats = 'categories' in main.payload && isObj(saved[0]) ? await syncArCategories(run, ctx, [saved[0]], arId !== null ? new Map([[id, arId]]) : new Map()) : null;
+  await writeProducts(ctx, [...saved.filter(isObj), ...(arCats ? arCats.rows : [])]);
+  const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
+  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_batch { update: [{ id, ...fields }] } (≤ 100): wc/v3/products/batch with `update` only — the batch's
@@ -2260,10 +2315,14 @@ async function productsBatch(run: Run, args: Json) {
   // the brand in both places: every product whose WooCommerce brand this batch set gets its «Product Brand» attribute too
   const branded = new Set(update.filter((u) => 'brands' in u).map((u) => u.id as number));
   const brandAttr = branded.size ? await syncBrandAttr(run, ctx, okRows.filter((r: Json) => branded.has(wooId(r.id) as number)), ar) : null;
-  await writeProducts(ctx, [...okRows, ...arRows]);
+  // the categories: each translation takes the Arabic twins of its product's new categories (decision 1 of the category-delete plan)
+  const categorized = new Set(update.filter((u) => 'categories' in u).map((u) => u.id as number));
+  const arCats = categorized.size ? await syncArCategories(run, ctx, okRows.filter((r: Json) => categorized.has(wooId(r.id) as number)), ar) : null;
+  await writeProducts(ctx, [...okRows, ...arRows, ...(arCats ? arCats.rows : [])]);
   const counts = { updated: okRows.length, failed: ids.length - okRows.length, translations: arRows.length };
-  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}) } });
-  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okRows.some((r: Json) => wooId(r.id) === i)), ...(brandAttr ? { brand_attr: brandAttr.state } : {}) });
+  const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
+  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okRows.some((r: Json) => wooId(r.id) === i)), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_trash { ids } / products_restore { ids } (≤ 100): to the trash = DELETE wc/v3/products/{id} with no query
@@ -3956,7 +4015,9 @@ async function categoryCreate(run: Run, args: Json) {
     try { const a = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data; arId = wooId(isObj(a) ? a.id : null); }
     catch (e) { if (!(e instanceof WooError)) throw e; }
   }
-  await writeCategories(ctx, [c]);
+  // the twin in the mirror right away (the English term was answered before its translation existed, and the categories cron comes
+  // every 15 minutes): the Arabic products follow the category from its first minute (syncArCategories — category-delete plan decision 1)
+  await writeCategories(ctx, [arId !== null ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: arId } } : c]);
   await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null } });
   return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, image: catView(c)?.image ?? null });
 }
@@ -4149,7 +4210,7 @@ async function categoryUpdate(run: Run, args: Json) {
     catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_update', result: 'error', reason: wooCode(e) }); }
   }
   // the translation: soft — a failure there is said in the answer (ar), never undoes the English term
-  let ar = 'none';
+  let ar = 'none'; let madeAr: number | null = null;
   if (nameAr || mediaId !== null || 'parent' in enBody) {
     try {
       const a = await catArabic(ctx, id, cur);
@@ -4175,12 +4236,14 @@ async function categoryUpdate(run: Run, args: Json) {
         const parent = wooId(cur.parent) ?? 0;
         let parentAr: number | null = null;
         if (parent) { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); }
-        await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image });
+        const made = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data;
+        madeAr = wooId(isObj(made) ? made.id : null);
         ar = 'made';
       }
     } catch (e) { if (!(e instanceof WooError)) throw e; ar = wooCode(e); }
   }
-  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [c]);
+  // a translation just made: its twin in the mirror right away, as category_create does
+  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [madeAr !== null && madeAr !== id ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: madeAr } } : c]);
   await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar } });
   return json(200, { action: 'category_update', result: 'ok', id, ar, image: catView(c)?.image ?? null });
 }
@@ -4233,50 +4296,99 @@ async function categoryOrder(run: Run, args: Json) {
 }
 
 // category_delete { id }: WooCommerce has no trash for a category, so it goes for good — refused first (409, nothing on the site)
-// while anything still uses it: a product in the mirror (any status, the trash too — the site would take the category off it), a
-// sub-category (ours or the site's), a maker's «الفئة الأساسية» (0080), or the site's own count. Then DELETE force=true on the
-// English term and on its Arabic translation (404 / 410 = already gone), and the rows leave the mirror.
+// while anything still uses it: a product in the mirror (any status, the trash too — the site would take the category off it; and a
+// product made in Arabic only, by the category's Arabic twin — 0121), a sub-category (ours or the site's), a maker's «الفئة
+// الأساسية» (0080), or a product the site itself holds in it. Then DELETE force=true on the English term and on its Arabic
+// translation (404 / 410 = already gone), and the rows leave the mirror.
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 2 — «لما شيلتهم بقا قالي فيه منتجات في القسم شيلها و
+// القسم فاضي قدامي»): the site is asked which products are in the category (both terms, any status but the trash, every language),
+// not how many its counts say — the Arabic twin's count kept the Arabic products whose English product had left the category (WPML
+// copies an added category onto the translation, never a removed one), and a count can be stale. An Arabic product whose English
+// product is no longer in the category is such a leftover: the delete takes the term off it, as off any product, and the answer
+// says how many (ar_left). A product the site holds in the English term, or one made in Arabic only in the Arabic twin, is a real
+// product of the category: refused with up to 10 of their names (never logged).
+const CAT_SCAN_PAGE = 100;
+const CAT_SCAN_PAGES = 5;
+// → { list, total, done }: done = every page was read. firstHit: stop after the first page that holds the term (enough to refuse); a scan
+// that ran out of pages with nothing found is not done — the caller refuses then (never deletes on a partial read)
+async function productsIn(ctx: Ctx, term: number, maxPages: number, firstHit = false): Promise<{ list: Json[]; total: number | null; done: boolean }> {
+  const list: Json[] = []; let total: number | null = null;
+  for (let page = 1; page <= maxPages; page++) {
+    const r = await ctx.woo.get('wc/v3/products', { category: String(term), status: 'any', lang: 'all', per_page: String(CAT_SCAN_PAGE), page: String(page) });
+    if (page === 1) total = Number.isFinite(r.total) ? Number(r.total) : null;
+    const got = (Array.isArray(r.data) ? r.data : []).filter(isObj);
+    // the term itself on the product (a tax query also takes the children's products, and WPML may hand back another language's)
+    list.push(...got.filter((p: Json) => (Array.isArray(p.categories) ? p.categories : []).some((c: Json) => isObj(c) && wooId(c.id) === term)));
+    if (got.length < CAT_SCAN_PAGE || (r.pages !== null && page >= r.pages)) return { list, total, done: true };
+    if (firstHit && list.length) return { list, total, done: false };
+  }
+  return { list, total, done: false };
+}
+const productBrief = (p: Json) => ({ id: wooId(p.id), name: typeof p.name === 'string' ? p.name.replace(/&amp;/g, '&').slice(0, 120) : '', sku: typeof p.sku === 'string' ? p.sku.slice(0, 60) : '' });
+// a product with an English side: English itself, or a translation of an English product (WPML's translations / lang)
+const hasEnglish = (p: Json) => { const id = wooId(p.id); const en = wooId(isObj(p.translations) ? p.translations.en : null); return p.lang === 'en' || (en !== null && en !== id); };
 async function categoryDelete(run: Run, args: Json) {
   const id = wooId(args.id);
   if (id === null) return json(400, { error: 'bad_request' });
   const entry = { kind: 'push', direction: 'out', entity: 'woo_categories', entity_id: String(id), action: 'category_delete' };
-  const refuse = async (reason: string, count: number) => { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count } }); return json(409, { error: reason, count }); };
+  const refuse = async (reason: string, count: number, more: Json = {}) => {
+    await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count, ...(typeof more.where === 'string' ? { where: more.where } : {}) } });
+    return json(409, { error: reason, count, ...more });
+  };
   const q = async (p: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) => { const { data, error } = await p; if (error) throw new Error(`${what}: ${error.message}`); return Array.isArray(data) ? data.length : 0; };
   const prods = await q(run.db.from('products').select('id').contains('category_ids', [id]).limit(1000), 'products');
-  if (prods) return await refuse('has_products', prods);
+  if (prods) return await refuse('has_products', prods, { where: 'mirror' });
+  // a product made in Arabic only sits in the Arabic twin (0121 — the page counts it in the English category: categoryEn)
+  const twinRow = await run.db.from('woo_categories').select('ar_id').eq('id', id).maybeSingle();
+  const twin = twinRow.error ? null : wooId(isObj(twinRow.data) ? twinRow.data.ar_id : null);
+  if (twin !== null && twin !== id) {
+    const { data: arRows, error: arErr } = await run.db.from('products').select('id, lang, translation_ids').contains('category_ids', [twin]).limit(1000);
+    if (arErr) throw new Error(`products: ${arErr.message}`);
+    const own = (arRows ?? []).filter((r: Json) => !hasEnglish({ id: r.id, lang: r.lang, translations: r.translation_ids }));
+    if (own.length) return await refuse('has_products', own.length, { where: 'mirror' });
+  }
   const kids = await q(run.db.from('woo_categories').select('id').eq('parent_id', id).limit(1000), 'woo_categories');
   if (kids) return await refuse('has_children', kids);
   const makers = await q(run.db.from('vendors').select('id').contains('main_categories', [id]).limit(1000), 'vendors');
   if (makers) return await refuse('has_makers', makers);
   if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'category_delete', result: 'skipped', reason: 'push_disabled' }); }
   const ctx = await run.ctx();
+  const failed = async (e: unknown, step?: string) => { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), ...(step ? { step } : {}) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); };
   let cur: Json;
   try { cur = (await ctx.woo.get(`${CATEGORIES_PATH}/${id}`)).data; }
   catch (e) {
     if (!(e instanceof WooError)) throw e;
     if (e.status === 404 || e.status === 410) { await run.db.from('woo_categories').delete().eq('id', id); await logSync(run.db, { ...entry, result: 'ok', detail: { gone: true } }); return json(200, { action: 'category_delete', result: 'ok', id, gone: true }); }
-    await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) });
+    return await failed(e);
   }
   if (!isObj(cur) || wooId(cur.id) !== id) return json(502, { error: 'woo_error' });
-  const siteCount = Number(cur.count) || 0;
-  if (siteCount > 0) return await refuse('has_products', siteCount);
   let siteKids: unknown = [];
-  try { siteKids = (await ctx.woo.get(CATEGORIES_PATH, { parent: id, per_page: 1 })).data; } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); }
+  try { siteKids = (await ctx.woo.get(CATEGORIES_PATH, { parent: id, per_page: 1 })).data; } catch (e) { return await failed(e); }
   if (Array.isArray(siteKids) && siteKids.length) return await refuse('has_children', siteKids.length);
   // the translation must be read before anything goes: a failed read stops here (nothing deleted, never an orphaned Arabic term)
   let a: Json | null = null;
   try { a = await catArabic(ctx, id, cur); }
-  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), step: 'ar' } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); } }
-  if (a && (Number(a.count) || 0) > 0) return await refuse('has_products', Number(a.count));
-  try { await ctx.woo.delCategory(id); }
-  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); } }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'ar'); }
   const arId = a ? wooId(a.id) : null;
+  // what the site holds in the category, product by product (decision 2): a failed read stops here too
+  let onEn: { list: Json[]; total: number | null; done: boolean };
+  try { onEn = await productsIn(ctx, id, CAT_SCAN_PAGES, true); } catch (e) { return await failed(e, 'products'); }
+  if (onEn.list.length) return await refuse('has_products', Math.max(onEn.list.length, onEn.total ?? 0), { where: 'site', products: onEn.list.slice(0, 10).map(productBrief) });
+  if (!onEn.done) return await refuse('has_products', onEn.total ?? 0, { where: 'site' }); // more than the scan reads: fail closed
+  let onAr: { list: Json[]; total: number | null; done: boolean } = { list: [], total: 0, done: true };
+  if (arId !== null) { try { onAr = await productsIn(ctx, arId, CAT_SCAN_PAGES); } catch (e) { return await failed(e, 'ar_products'); } }
+  const own = onAr.list.filter((p) => !hasEnglish(p));
+  if (own.length) return await refuse('has_products', own.length, { where: 'site_ar', products: own.slice(0, 10).map(productBrief) });
+  if (!onAr.done) return await refuse('has_products', Math.max(onAr.list.length, onAr.total ?? 0), { where: 'site_ar' }); // too many to look through
+  try { await ctx.woo.delCategory(id); }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e); }
   let ar = arId === null ? 'none' : 'ok';
   if (arId !== null) { try { await ctx.woo.delCategory(arId, 'ar'); } catch (e) { if (!(e instanceof WooError)) throw e; ar = e.status === 404 || e.status === 410 ? 'ok' : wooCode(e); } }
   const { error: delErr } = await run.db.from('woo_categories').delete().in('id', arId === null ? [id] : [id, arId]);
   if (delErr) throw new Error(`woo_categories: ${delErr.message}`);
-  await logSync(run.db, { ...entry, result: 'ok', detail: { ar } });
-  return json(200, { action: 'category_delete', result: 'ok', id, ar });
+  const arLeft = onAr.list.length;
+  await logSync(run.db, { ...entry, result: 'ok', detail: { ar, ...(arLeft ? { ar_left: arLeft } : {}) } });
+  return json(200, { action: 'category_delete', result: 'ok', id, ar, ar_left: arLeft });
 }
 
 // ---------------------------------------------------------------- product_images_add (phase 5.4 T8)

@@ -35,9 +35,12 @@ export const isMetaWa = (row) => isObj(row) && isWa(row.id) && row.kind === 'met
 export const isQrWa = (row) => isObj(row) && isWa(row.id) && row.kind === 'qr';
 /** the kind of a channel's conversations: a WhatsApp number's own audience (the admin sets it); Messenger / Instagram the customers' */
 export const audienceOf = (row) => (isObj(row) ? audOf(row.audience) : 'customers');
-/** what a number does (0283 — Safwat 22 Dec): «alerts» the alerts only · «auto» the auto-reply only · «both» (the default) */
-export const USES = ['alerts', 'auto', 'both'];
-export const useOf = (row) => { const u = isObj(row) ? row.uses : row; return u === 'alerts' || u === 'auto' ? u : 'both'; };
+/** what a number does (0283 — Safwat 22 Dec): «alerts» the alerts only · «auto» the auto-reply only · «both» (the default) · «none»
+ *  neither (0285 — a customers' number left to the campaigns alone: the third job is a switch of its own, cs_channels.campaigns) */
+export const USES = ['alerts', 'auto', 'both', 'none'];
+export const useOf = (row) => { const u = isObj(row) ? row.uses : row; return u === 'alerts' || u === 'auto' || u === 'none' ? u : 'both'; };
+/** the campaigns' job (0285): a customers' number the admin gave them; before the column — none */
+export const doesCampaigns = (row) => isObj(row) && isWa(row.id) && row.campaigns === true && audienceOf(row) === 'customers';
 /** does this number do this job? `use` is 'alerts' | 'auto'; anything else asks for no job and every number passes */
 export const doesUse = (row, use) => (use !== 'alerts' && use !== 'auto') || useOf(row) === 'both' || useOf(row) === use;
 /** the numbers of an audience that do this job, in their number's order */

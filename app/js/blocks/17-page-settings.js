@@ -2268,17 +2268,27 @@
   const WA_KINDS = [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي' }, { value: 'vendors', label: 'المبتكرين', hint: 'شات المبتكرين + رسايل تنبيهاتهم' }, { value: 'team', label: 'الفريق', hint: 'تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' }];
   // 0283 (Safwat 22 Dec — «رقم الواتساب اللي يتضاف اقدر احدد اذا كان تنبيهات او رد الي او الاتنين سوا»): the number's job — the engine
   // reads the same column, so a number set to «التنبيهات» never answers by itself and one set to «الرد الآلي» never carries an alert
-  const WA_USE_WORD = { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات بس', auto: 'رد آلي بس' };
+  const WA_USE_WORD = { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات بس', auto: 'رد آلي بس', none: 'حملات بس' };
   // Safwat 22 Dec («اختار الخط للتنبيهات و الرد الالي او اختار اتنين عن طريق دروب داون باختيار متعدد»): the job is picked as one or
   // both jobs — «الاتنين» is both of them, and the column stays 'alerts' / 'auto' / 'both'
+  // 0285 (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md decision 8): «الحملات», a third job of a customers' number
+  // (cs_channels.campaigns) — a number of its own keeps customer service running if WhatsApp bans it; 'none' = the campaigns alone
   const WA_JOBS = [{ value: 'alerts', label: 'التنبيهات' }, { value: 'auto', label: 'الرد الآلي' }];
-  const jobsOfUses = (u) => (u === 'alerts' ? ['alerts'] : u === 'auto' ? ['auto'] : ['alerts', 'auto']);
-  const usesOfJobs = (j) => { const a = (j || []).indexOf('alerts') > -1; const b = (j || []).indexOf('auto') > -1; return a && b ? 'both' : a ? 'alerts' : b ? 'auto' : ''; };
-  const WA_JOB_HELP = { both: 'تنبيهات السيستم بتطلع منه، وبيرد لوحده على اللي بيكلّمه', alerts: 'تنبيهات السيستم بتطلع منه — ومابيردّش لوحده', auto: 'بيرد لوحده — ومفيش تنبيه بيطلع منه' };
+  const waJobsFor = (aud) => (aud === 'customers' ? WA_JOBS.concat([{ value: 'camps', label: 'الحملات' }]) : WA_JOBS);
+  const jobsOfUses = (u, camps) => (u === 'alerts' ? ['alerts'] : u === 'auto' ? ['auto'] : u === 'none' ? [] : ['alerts', 'auto']).concat(camps ? ['camps'] : []);
+  const campsOf = (f) => f.aud === 'customers' && (f.jobs || []).indexOf('camps') > -1;
+  const usesOfJobs = (f) => { const j = f.jobs || []; const a = j.indexOf('alerts') > -1; const b = j.indexOf('auto') > -1; return a && b ? 'both' : a ? 'alerts' : b ? 'auto' : campsOf(f) ? 'none' : ''; };
+  const WA_JOB_HELP = { both: 'تنبيهات السيستم بتطلع منه، وبيرد لوحده على اللي بيكلّمه', alerts: 'تنبيهات السيستم بتطلع منه — ومابيردّش لوحده', auto: 'بيرد لوحده — ومفيش تنبيه بيطلع منه', none: 'للحملات بس — لا تنبيهات ولا رد آلي منه' };
+  const waJobHelp = (f) => { const u = usesOfJobs(f); return !u ? (f.aud === 'customers' ? 'اختار شغلانة واحدة أو أكتر' : 'اختار التنبيهات أو الرد الآلي أو الاتنين') : WA_JOB_HELP[u] + (campsOf(f) && u !== 'none' ? '. والحملات بتطلع منه كمان — الأحسن رقم لوحده ليها، عشان لو اتحظر خدمة العملاء تفضل شغّالة' : ''); };
   const audHelp = (v) => (WA_KINDS.find((x) => x.value === v) || {}).hint || '';
-  const waJobField = (id, f, e, set) => K.MultiPick({ id, label: 'بيشتغل في إيه؟', field: true, required: true, search: false, placeholder: 'اختار', options: WA_JOBS, value: f.jobs, error: e.jobs, help: WA_JOB_HELP[usesOfJobs(f.jobs)] || 'اختار التنبيهات أو الرد الآلي أو الاتنين', onChange: (v) => set('jobs', v, true) });
-  const waFormError = (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; if (!usesOfJobs(f.jobs)) er.jobs = 'اختار التنبيهات أو الرد الآلي أو الاتنين'; return er; };
-  const waUsesOf = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c && (c.uses === 'alerts' || c.uses === 'auto') ? c.uses : 'both'; };
+  const waJobField = (id, f, e, set) => { const opts = waJobsFor(f.aud); return K.MultiPick({ id, label: 'بيشتغل في إيه؟', field: true, required: true, search: false, placeholder: 'اختار', options: opts, value: (f.jobs || []).filter((v) => opts.some((o) => o.value === v)), error: e.jobs, help: waJobHelp(f), onChange: (v) => set('jobs', v, true) }); };
+  const waFormError = (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; if (!usesOfJobs(f)) er.jobs = f.aud === 'customers' ? 'اختار شغلانة واحدة على الأقل' : 'اختار التنبيهات أو الرد الآلي أو الاتنين'; return er; };
+  const waChanOf = (ch) => { const A = csA(); return A && A.data && A.data.channels ? A.data.channels[ch] : null; };
+  const waUsesOf = (ch) => { const c = waChanOf(ch); return c && ['alerts', 'auto', 'none'].includes(c.uses) ? c.uses : 'both'; };
+  const waCampsOf = (ch) => { const c = waChanOf(ch); return !!(c && c.campaigns); };
+  const waJobsWord = (ch) => { const u = waUsesOf(ch); return u === 'none' || !waCampsOf(ch) ? WA_USE_WORD[u] : { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات', auto: 'رد آلي' }[u] + ' + حملات'; };
+  // a number the campaigns have nothing to do with keeps 0283's own road; with them the jobs go together (IBCampaigns.setJobs)
+  const waJobsSave = async (ch, uses, camps, was) => { if (uses === was.uses && camps === was.camps) return { ok: true }; const A = csA(); return !camps && !was.camps ? (A.waNumberUses ? A.waNumberUses(ch, uses) : { ok: true }) : window.IBCampaigns.setJobs(ch, uses, camps); };
   const isExtraWa = (id) => /^wa([4-9]|[1-9][0-9])$/.test(String(id || ''));
   function waNumberCards(wc, wa) {
     const nums = wc && Array.isArray(wc.numbers) ? wc.numbers : [];
@@ -2288,7 +2298,7 @@
       const pu = qr ? null : pausedUntil(n.id); const disp = (n.meta && n.meta.display) || n.number || (q && q.phone) || '';
       return { id: 'wa:' + n.id, waCh: n.id, waKind: qr ? 'qr' : 'meta', waAud: n.aud, kind: 'social', conn: qr ? 'QR' : 'Meta (رسمي)', name: n.name, short: n.name, letter: 'W',
         status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
-        desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta') + ' · ' + WA_USE_WORD[waUsesOf(n.id)],
+        desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta') + ' · ' + waJobsWord(n.id),
         last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '') + waHistLine(q && q.history)
           : q && q.history && q.history.state === 'asked' ? 'مستني تمسح الـ QR تاني عشان المحادثات القديمة تتحمّل'
           : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR', // 0216: any number asks at link time
@@ -2356,18 +2366,18 @@
   function waNumEdit(ch) {
     const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; if (!c) { K.toast('الرقم مش موجود — اعمل «حدّث الحالة»', 'error'); return; }
     const defName = 'واتساب ' + String(ch).slice(2) + ' · ' + (WA_AUD[c.aud] || WA_AUD.customers); // the default name follows the kind (0215 cs_wa_default_name)
-    const uses0 = waUsesOf(ch);
-    K.form({ title: 'تعديل ' + c.name, values: { name: c.name === defName ? '' : c.name || '', aud: WA_AUD[c.aud] ? c.aud : 'customers', jobs: jobsOfUses(uses0) },
+    const was = { uses: waUsesOf(ch), camps: waCampsOf(ch) };
+    K.form({ title: 'تعديل ' + c.name, values: { name: c.name === defName ? '' : c.name || '', aud: WA_AUD[c.aud] ? c.aud : 'customers', jobs: jobsOfUses(was.uses, was.camps) },
       note: U.InlineNote({ children: 'لو غيّرت النوع، المحادثات القديمة بتتنقل معاه: للمبتكرين = المبتكر صاحب الرقم (وإلا برقمه)، وللعملاء = العميل صاحب الرقم (وإلا عميل جديد برقمه)، وللفريق = العضو صاحب الرقم (وإلا برقمه — للأدمن بس).' }),
       fields: (f, e, set) => [K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع» — بيظهر في خدمة العملاء' }),
         K.two(K.field.select('aud', 'الرقم ده لمين؟', WA_KINDS, f, e, set, { required: true, help: audHelp(f.aud) }), waJobField('wa-uses', f, e, set))],
       validate: waFormError,
       submitLabel: 'حفظ',
       submit: async (f) => {
-        const uses = usesOfJobs(f.jobs);
+        const uses = usesOfJobs(f); const camps = campsOf(f);
         const r = await A.waNumberSet(ch, { audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الحفظ', 'error'); return false; }
-        if (uses !== uses0 && A.waNumberUses) { const u = await A.waNumberUses(ch, uses); if (!u.ok) { K.toast(u.message || 'اتحفظ النوع — بس «بيشتغل في إيه» مااتحفظش', 'error'); loadLinks(true); return false; } }
-        LOGV('settings.wa.edit', ch + ' · ' + f.aud + ' · ' + uses);
+        const u = await waJobsSave(ch, uses, camps, was); if (!u.ok) { K.toast(u.message || 'اتحفظ النوع — بس «بيشتغل في إيه» مااتحفظش', 'error'); loadLinks(true); return false; }
+        LOGV('settings.wa.edit', ch + ' · ' + f.aud + ' · ' + uses + (camps ? ' · campaigns' : ''));
         K.toast((r.moved ? 'اتحفظ — اتنقلت ' + r.moved + ' محادثة' : 'اتحفظ') + (r.kept ? ' · ' + r.kept + ' محادثة اتفتحت باليد فضلت مكانها' : ''), 'success'); loadLinks(true);
       } });
   }
@@ -2380,9 +2390,10 @@
       validate: waFormError,
       submitLabel: 'إضافة الرقم',
       submit: async (f) => {
-        const uses = usesOfJobs(f.jobs);
-        const r = await A.waNumberAdd({ audience: f.aud, name: f.name, uses }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
-        LOGV('settings.wa.add', r.id + ' · ' + f.aud + ' · ' + uses); await loadLinks(true);
+        const uses = usesOfJobs(f); const camps = campsOf(f);
+        const r = await A.waNumberAdd({ audience: f.aud, name: f.name, uses: uses === 'none' ? 'both' : uses }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
+        if (camps) { const u = await waJobsSave(r.id, uses, true, { uses: '', camps: false }); if (!u.ok) K.toast('اتضاف الرقم — بس «الحملات» مااتعلّمتش عليه: ' + (u.message || 'جرّب من «تعديل»'), 'error'); }
+        LOGV('settings.wa.add', r.id + ' · ' + f.aud + ' · ' + uses + (camps ? ' · campaigns' : '')); await loadLinks(true);
         K.confirm({ title: 'اتضاف ' + waName(r.id), text: 'تربطه دلوقتي على Meta؟', okLabel: 'ربط دلوقتي', onOk: () => location.assign('wa-connect.html?ch=' + r.id) });
       } });
   }

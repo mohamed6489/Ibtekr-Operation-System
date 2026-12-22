@@ -820,7 +820,7 @@
       cust: kindState(ofKind('customers')), // the customers' numbers (0217 — a customer's alert goes from one of them only)
       // the numbers themselves (0283 — Safwat 22 Dec «اقدر اختار بينهم»): the form shows those of the recipient's kind that do the alerts
       nums: L.map((x) => ({ id: String(x.id), name: String(x.name || ''), audience: x.audience === 'vendors' || x.audience === 'team' ? x.audience : 'customers',
-        kind: x.kind === 'meta' ? 'meta' : 'qr', phone: String(x.number || ''), status: String(x.status || ''), uses: x.uses === 'alerts' || x.uses === 'auto' ? x.uses : 'both' }))
+        kind: x.kind === 'meta' ? 'meta' : 'qr', phone: String(x.number || ''), status: String(x.status || ''), uses: ['alerts', 'auto', 'none'].includes(x.uses) ? x.uses : 'both' })) // 'none' (0285): the campaigns alone — it carries no alert
         .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2))), numsRead: read };
   }
   // the numbers alone, read again (a number added, linked or turned to another job after the tree was read) → did anything change; a read

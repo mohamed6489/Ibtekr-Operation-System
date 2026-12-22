@@ -398,13 +398,40 @@ test('0283: a number is added with its job, and «تعديل» changes it — th
   await expect(c4).toContainText('رد آلي بس');
 });
 
-test('0283: a number with no job at all is refused — «اختار التنبيهات أو الرد الآلي أو الاتنين»', async ({ page }) => {
+test('0283: a number with no job at all is refused — in the words of its kind', async ({ page }) => {
   await signIn(page);
   await social(page);
   await page.locator('#pg-settings [data-wa-add]').click();
   const f = page.locator('.modal').last();
   await jobs(page, 'wa-add-uses', ['alerts', 'auto']); // both off
   await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await expect(f).toContainText('اختار شغلانة واحدة على الأقل'); // the customers' number: three jobs (0285)
+  await f.locator('#aud').click(); await page.getByRole('option', { name: 'المبتكرين' }).click();
+  await f.getByRole('button', { name: 'إضافة الرقم' }).click();
   await expect(f).toContainText('اختار التنبيهات أو الرد الآلي أو الاتنين');
   expect(mock.cs.channels.some((c) => c.id === 'wa4')).toBe(false);
+});
+
+// 0285 (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md decision 8): «الحملات», a third job of a customers' number
+test('0285: «الحملات» on a customers\' number alone — a number of its own for them, or beside the other jobs; turning it to another kind takes them off', async ({ page }) => {
+  await signIn(page);
+  await social(page);
+  const S = page.locator('#pg-settings');
+  await S.locator('[data-wa-add]').click();
+  const f = page.locator('.modal').last();
+  await f.locator('#name').fill('رقم الحملات');
+  await jobs(page, 'wa-add-uses', ['alerts', 'auto', 'camps']); // the campaigns alone
+  await expect(f.locator('#wa-add-uses')).toHaveText('الحملات'); await expect(f).toContainText('للحملات بس');
+  await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => [c.uses, c.campaigns])).toEqual([['none', true]]);
+  await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
+  const c4 = S.locator('[data-integ="wa:wa4"]'); await expect(c4).toContainText('حملات بس');
+  // beside the alerts: said on the card, with the word about a number of its own
+  await S.locator('[data-wa-edit="wa4"]').click(); let e = page.locator('.modal').last(); await expect(e.locator('#wa-uses')).toHaveText('الحملات');
+  await jobs(page, 'wa-uses', ['alerts']); await expect(e).toContainText('الأحسن رقم لوحده ليها'); await e.getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_jobs').map((w) => [w.id, w.uses, w.campaigns])).toEqual([['wa4', 'none', true], ['wa4', 'alerts', true]]); await expect(c4).toContainText('تنبيهات + حملات');
+  // the makers' numbers have no such job, and a number turned to them loses it
+  await S.locator('[data-wa-edit="wa4"]').click(); e = page.locator('.modal').last(); await e.locator('#aud').click(); await page.getByRole('option', { name: 'المبتكرين' }).click();
+  await e.locator('#wa-uses').click(); await expect(page.locator('[data-mp-menu="wa-uses"] [data-mp-opt]')).toHaveCount(2); await page.locator('[data-mp-menu="wa-uses"] [data-mp-done]').click(); await e.getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => [c.audience, c.uses, c.campaigns])).toEqual([['vendors', 'alerts', false]]); await expect(c4).toContainText('تنبيهات بس');
 });

@@ -201,8 +201,9 @@ test('addCustomer: a manual lead (normalised phone, created_from manual) then th
   const dup = await S.addCustomer({ name: 'نهى', phone: '01012345678' }); assert.equal(dup.ok, false); assert.equal(dup.reason, 'invalid'); assert.equal(dup.duplicate, true);
   eq(await S.addCustomer({ name: '' }), { ok: false, reason: 'invalid', field: 'name' });
   eq(await S.addCustomer({ name: 'x', phone: '12' }), { ok: false, reason: 'invalid', field: 'phone' });
+  const lists = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length; const before = lists();
   const imp = await S.importCustomers([{ phone: '01099988877', name: 'أحمد' }, { phone: '01012345678' }, { phone: 'abc' }]);
-  eq(imp, { ok: true, added: 1, existing: 1, invalid: 1 }); assert.equal(inserted(stub, 'cs_customers').at(-1).created_from, 'import'); assert.equal(logs.at(-1)[0], 'cs.customer.import');
+  eq(imp, { ok: true, added: 1, existing: 1, invalid: 1, ids: ['n2', C1] }); assert.equal(lists(), before + 1, 'the list is read once, after the last row (a campaign\'s sheet — 22 Dec)'); assert.equal(inserted(stub, 'cs_customers').at(-1).created_from, 'import'); assert.equal(logs.at(-1)[0], 'cs.customer.import');
 });
 
 test('setMood / setTags / updateCustomer / block / addNote / setOverride write the right columns; the local row follows', async () => {
@@ -296,7 +297,7 @@ test('campaigns: a draft / a schedule (never another status from here), setCampa
   await S.load();
   const r = await S.saveCampaign({ name: ' الجمعة البيضاء ', segId: G1, channel: 'wa1', body: 'خصم', discountCode: ' BF ', scheduledAt: '2026-11-20T17:00:00Z', capPerDay: 200, minDelayS: 30, status: 'مجدولة', size: 1930 });
   assert.equal(r.ok, true); assert.equal(r.campaign.id, 'k2'); assert.equal(r.campaign.seg, 'VIP راضيين'); assert.match(r.campaign.sub, /^مجدولة 20 نوفمبر /);
-  eq(inserted(stub, 'cs_campaigns')[0], { name: 'الجمعة البيضاء', segment_id: G1, channel: 'wa1', body: 'خصم', image_path: null, discount_code: 'BF', scheduled_at: '2026-11-20T17:00:00Z', cap_per_day: 200, min_delay_s: 30, status: 'مجدولة', size: 1930, template_id: null }); // template_id: 0063 (phase 13 T1)
+  eq(inserted(stub, 'cs_campaigns')[0], { name: 'الجمعة البيضاء', segment_id: G1, channel: 'wa1', body: 'خصم', image_path: null, discount_code: 'BF', scheduled_at: '2026-11-20T17:00:00Z', cap_per_day: 200, min_delay_s: 30, status: 'مجدولة', size: 1930, template_id: null, exclude_ids: [], skip_open_orders: true }); // template_id: 0063 (phase 13 T1); who it leaves out: 0285
   eq(logs.at(-1).slice(0, 2), ['cs.campaign.add', 'الجمعة البيضاء · مجدولة · 1930']); assert.ok(!JSON.stringify(logs).includes('خصم'));
   const run = await S.saveCampaign({ name: 'x', channel: 'wa1', status: 'شغالة' }); assert.equal(inserted(stub, 'cs_campaigns').at(-1).status, 'مسودة'); assert.equal(run.ok, true);
   await S.setCampaignStatus(CAMP.id, 'متوقفة'); eq(opsOf(stub.calls, 'cs_campaigns').filter((c) => c.op === 'update').at(-1).args[0].status, 'متوقفة');
@@ -304,6 +305,27 @@ test('campaigns: a draft / a schedule (never another status from here), setCampa
   eq(await S.saveCampaign({ name: 'x', channel: 'tiktok' }), { ok: false, reason: 'invalid', field: 'channel' });
   eq(await S.saveCampaign({ name: 'x', channel: 'wa1', status: 'مجدولة' }), { ok: false, reason: 'invalid', field: 'scheduledAt' });
   eq(await S.deleteCampaign(CAMP.id), { ok: true }); assert.ok(!S.data.campaigns.some((k) => k.id === CAMP.id));
+});
+
+test('0285: a campaign\'s exclusions, its figures and why it stopped; before the migration the old columns are read and written, and leaving people out by name says what is missing', async () => {
+  const row = { ...CAMP, status: 'متوقفة', exclude_ids: [C2], skip_open_orders: false, run_from: iso(3600e3), stats: { sent: 6, delivered: 5, read: 2, replies: 1, failed: 3, opted_out: 1, skipped: 4, stops: 2, queued: 9, stopped: 'streak' } };
+  const { S, stub } = load({ responses: { cs_campaigns: (q) => { const w = q.find((c) => c.op === 'insert' || c.op === 'update'); return ok([w ? { ...row, ...w.args[0] } : row]); },
+    cs_channels: ok(CHANS.concat([{ ...CHANS[0], id: 'wa6', name: 'رقم الحملات', status: 'connected', uses: 'none', campaigns: true }])), cs_messages: ok(MSGS.concat([{ id: 'm9', conversation_id: K1, kind: 'auto', text: 'خصم 10%', author: null, delivery: 'read', meta: { campaign_id: CAMP.id }, created_at: iso(60e3) }])) } });
+  await S.load();
+  const k = S.data.campaigns[0]; eq([k.exclude, k.skipOpen, k.failed, k.optedOut, k.skipped, k.stops, k.queued, k.stopped], [[C2], false, 3, 1, 4, 2, 9, 'streak']);
+  eq([S.data.channels.wa6.uses, S.data.channels.wa6.campaigns, S.data.channels.wa1.uses, S.data.channels.wa1.campaigns], ['none', true, 'both', false]);
+  assert.equal(S.conv(K1).msgs.at(-1).campaign, CAMP.id, 'its bubble knows the campaign'); assert.equal(S.conv(K1).msgs[0].campaign, null);
+  await S.saveCampaign({ ...k, exclude: [C1, C1, 'x'], skipOpen: true }); const sent = opsOf(stub.calls, 'cs_campaigns').filter((c) => c.op === 'update').at(-1).args[0];
+  eq([sent.exclude_ids, sent.skip_open_orders], [[C1], true]); assert.ok(!('stats' in sent) && !('run_from' in sent), 'the server\'s own columns are never written from here');
+  // the campaigns alone, read again: nothing else is asked for
+  const reads = () => stub.calls.filter((c) => c.op === 'from').map((c) => c.table); const n = reads().length; eq(await S.refreshCampaigns(), { ok: true }); eq(reads().slice(n), ['cs_campaigns']);
+  // before the migration: the columns are not there
+  const old = load({ responses: { cs_campaigns: (q) => { const w = q.find((c) => c.op === 'insert' || c.op === 'update'); const sel = q.find((c) => c.op === 'select').args[0];
+    if (/exclude_ids/.test(sel) || (w && 'exclude_ids' in w.args[0])) return { data: null, error: { code: '42703', message: 'column cs_campaigns.exclude_ids does not exist' } }; return ok([{ ...CAMP, ...(w ? w.args[0] : {}) }]); },
+    cs_channels: (q) => (/campaigns|uses/.test(q[0].args[0]) ? { data: null, error: { code: '42703' } } : ok(CHANS)) } });
+  await old.S.load(); assert.equal(old.S.state(), 'ready'); eq([old.S.data.campaigns[0].exclude, old.S.data.campaigns[0].skipOpen, old.S.data.campaigns[0].stopped], [[], true, '']); eq([old.S.data.channels.wa1.uses, old.S.data.channels.wa1.campaigns], ['both', false]);
+  assert.equal((await old.S.saveCampaign({ name: 'x', channel: 'wa1' })).ok, true);
+  const bad = await old.S.saveCampaign({ name: 'x', channel: 'wa1', exclude: [C1] }); eq([bad.ok, bad.reason], [false, 'invalid']); assert.match(bad.message, /0285/);
 });
 
 test('settings: the admin upserts the row «cs»; others are forbidden; warn below late', async () => {

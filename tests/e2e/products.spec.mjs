@@ -889,6 +889,32 @@ test('B4: «تعديل» reads the category live and writes what changed; «حذ
 });
 
 // phase 13 decision 62: the products tabs and «نظرة عامة» / «سجل الحركة»
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 2): «حذف» asks the site which products are in the category —
+// a product the page does not hold refuses it by name; the Arabic products still left in its Arabic twin go with it, and the toast says so
+test('category delete (Safwat 22 Dec): the site\'s own products refuse it by name; the Arabic leftovers go with the delete and the toast counts them', async ({ page }) => {
+  await openProducts(page);
+  const pg = page.locator('#pg-products');
+  await page.getByRole('tab', { name: /^الأقسام/ }).click();
+  const sub = (id) => pg.locator(`.cat-sub[data-cat="${id}"]`);
+  await pg.locator('[data-cat-tog="15"]').click(); await sub(151).locator('[data-cat-tog="151"]').click();
+  mock.catSite = { 152: { count: 7, where: 'site', products: [{ id: 901, name: 'Desk Lamp', sku: 'IBT-DL-1' }, { id: 902, name: 'Floor Lamp', sku: '' }] } };
+  await sub(152).getByRole('button', { name: 'إجراءات القسم أباجورات' }).click();
+  await page.getByRole('menuitem', { name: 'حذف' }).click();
+  await page.getByRole('dialog', { name: 'حذف القسم «أباجورات» نهائي؟' }).getByRole('button', { name: 'احذف القسم' }).click();
+  const blocked = page.locator('[data-cat-blocked]');
+  await expect(blocked).toContainText('فيه 7 منتج على الموقع في القسم ده: «Desk Lamp» (IBT-DL-1)، «Floor Lamp» … — شيلهم منه الأول.');
+  await blocked.getByRole('button', { name: 'تمام' }).click();
+  await expect(sub(152)).toHaveCount(1);
+  // the same category once its English products have left it: three Arabic products were still in its twin — deleted, the toast says so
+  mock.catSite = { 152: { count: 0, arLeft: 3 } };
+  await sub(152).getByRole('button', { name: 'إجراءات القسم أباجورات' }).click();
+  await page.getByRole('menuitem', { name: 'حذف' }).click();
+  await page.getByRole('dialog', { name: 'حذف القسم «أباجورات» نهائي؟' }).getByRole('button', { name: 'احذف القسم' }).click();
+  await expect(page.locator('.toast.show')).toContainText('اتحذف القسم «أباجورات» من الموقع — واتشال كمان من 3 منتج في النسخة العربي كان لسه فيه');
+  await expect(sub(152)).toHaveCount(0);
+});
+
+
 test('decision 62: the tabs are نظرة عامة · إضافة · سجل المنتجات · الأقسام · سجل الحركة · التقارير; the overview shows the catalog and the best sellers and categories side by side (B3: no out-of-stock tile or table); the log card has its count and its dropdowns', async ({ page }) => {
   await page.goto('/');
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);

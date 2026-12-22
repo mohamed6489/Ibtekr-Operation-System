@@ -3316,9 +3316,10 @@ export async function installSupabaseMock(page, opts = {}) {
         if (kids) return json(409, { error: 'has_children', count: kids });
         if (makers) return json(409, { error: 'has_makers', count: makers });
         if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
-        if (site.count) return json(409, { error: 'has_products', count: site.count });
+        // Safwat 22 Dec (category-delete plan decision 2): the site's own products answered by name; the Arabic leftovers go with the delete
+        if (site.count) return json(409, { error: 'has_products', count: site.count, ...(site.products ? { where: site.where || 'site', products: site.products } : {}) });
         mock.wooCategories.splice(mock.wooCategories.indexOf(cat), 1); mock.categoryWrites.push({ action, id: cat.id, by: u.email });
-        return json(200, { action, result: 'ok', id: cat.id, ar: site.ar ? 'ok' : 'none' });
+        return json(200, { action, result: 'ok', id: cat.id, ar: site.ar ? 'ok' : 'none', ar_left: site.arLeft || 0 });
       }
       // phase 5: the product actions — productWrites records each write call ({ action, by, ...body }); mock.pushEnabled gates them;
       // the mirror rows follow what was written (prices as numbers, the trash / draft status)

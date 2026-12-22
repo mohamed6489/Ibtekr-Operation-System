@@ -564,6 +564,26 @@ test('count-add-piece decisions 1 and 2: «إضافة قطعة» — the site\'s
   await expect(rowOf(page, 'Cushion')).toBeVisible();
   await expect(rowOf(page, 'Cushion')).toContainText('CNT-01'); await expect(rowOf(page, 'Cushion').locator('a', { hasText: 'CNT-01' })).toHaveCount(0);
 });
+test('count-add-piece (the live checks, 22 Dec): in a long count scrolled down, the piece just added is the first row, lit, on the screen and below the table\'s sticky head — not under it', async ({ page }) => {
+  for (let i = 0; i < 24; i++) {
+    const id = 'b7100000-0000-4000-8000-' + String(i).padStart(12, '0');
+    mock.inv.inv_lots.push(Object.assign({}, mock.inv.inv_lots[0], { id, sku: 'IBT-LONG-' + i, name: 'صنف طويل ' + i, loc: 'R', created_at: new Date().toISOString() }));
+    mock.inv.inv_moves.push({ id: 2000 + i, lot_id: id, type: 'in', qty: 1, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: null, note: null, by: mock.inv.inv_moves[0].by, at: new Date().toISOString() });
+  }
+  await openInventory(page);
+  const pop = await startCount(page);
+  await expect(pop.locator('input.cnt-in')).toHaveCount(26);
+  await pop.locator('input.cnt-in').last().scrollIntoViewIfNeeded(); // counting down the list
+  await pop.locator('[data-count-add]').click();
+  const m = modal(page, 'إضافة قطعة للجرد');
+  await m.locator('[data-cnt-manual]').click();
+  await m.locator('#name').fill('كوستر خشب'); await m.locator('#sku').fill('IBT-NEW-0002');
+  await m.locator('#vendor').click(); await page.getByRole('option', { name: 'Art Craft' }).click();
+  await m.getByRole('button', { name: 'ضيفها للجرد' }).click();
+  const first = pop.locator('table.cnt-table tbody tr').first();
+  await expect(first).toContainText('كوستر خشب'); await expect(first).toHaveClass(/cnt-new/);
+  await expect.poll(() => first.evaluate((tr) => { const head = tr.closest('table').querySelector('thead th').getBoundingClientRect(); const r = tr.getBoundingClientRect(); return r.top >= head.bottom - 1 && r.bottom <= innerHeight; })).toBe(true); // the sticky <th>, where the head is on the screen
+});
 test('count-add-piece decision 2: a product already in the count says so — «روح لسطره» opens its line; one typed by hand (not on the site) joins too, and «شيل القطعة من الجرد» takes it out', async ({ page }) => {
   await openInventory(page);
   const pop = await startCount(page);

@@ -490,7 +490,7 @@
       // decision 2: «روح لسطره» — the product's line in the count: the search set to it and its box focused
       find(sku) { search.value = String(sku || ''); q = search.value.trim(); drawRows(); const f = box.querySelector('input.cnt-in:not([disabled])'); if (f) { f.focus(); f.select(); } },
       // a piece just added in «إضافة قطعة»: its row (on top) scrolled to and lit a moment, so the member sees it joined
-      reveal(key) { const el = [...box.querySelectorAll('[data-cnt-found]')].find((x) => x.getAttribute('data-cnt-found') === String(key)); const tr = el && el.closest('tr'); if (!tr) return; tr.classList.add('cnt-new'); try { tr.scrollIntoView({ block: 'nearest' }); } catch (x) { /* */ } setTimeout(() => tr.classList.remove('cnt-new'), 2600); } };
+      reveal(key) { const el = [...box.querySelectorAll('[data-cnt-found]')].find((x) => x.getAttribute('data-cnt-found') === String(key)); const tr = el && el.closest('tr'); if (!tr) return; tr.classList.add('cnt-new'); const th = tr.closest('table') && tr.closest('table').querySelector('thead'); tr.style.scrollMarginTop = Math.ceil((th ? th.getBoundingClientRect().height : 0) + 8) + 'px'; /* below the table's sticky head, not under it (the live re-check) */ try { tr.scrollIntoView({ block: 'nearest' }); } catch (x) { /* */ } setTimeout(() => tr.classList.remove('cnt-new'), 2600); } };
     drawRows(); drawTop(); foot(); setTimeout(syncCount, 0);
     setTimeout(() => { const f = box.querySelector('input.cnt-in:not([disabled])'); if (f) f.focus(); }, 0);
   }

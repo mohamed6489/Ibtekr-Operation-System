@@ -114,11 +114,14 @@ test('the numbers did not load: said as it is with «جرّب تاني» — nev
   mock.settings.push({ section: 'notif_wa', data: { customers: 'wa6', vendors: 'wa2' }, updated_at: '2026-12-01T00:00:00Z', updated_by: null });
   // the page's own read of the numbers alone (customer service reads the same table for itself)
   const nums = (u) => u.pathname.endsWith('/rest/v1/cs_channels') && (u.searchParams.get('select') || '').startsWith('id,name,audience,kind,number,status');
-  const down = (r) => r.fulfill({ status: 500, json: { message: 'down' } });
-  await page.route(nums, down); await open(page);
+  // they answer again with the press on «جرّب تاني» and not before it: a page that draws itself again reads them by itself, and a link gone
+  // before the test pressed it was this test's flake (CI 22 Dec)
+  await page.addInitScript(() => { window.__again = false; document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-nd-link]')) window.__again = true; }, true); });
+  await page.route(nums, async (r) => { if (await page.evaluate(() => window.__again)) await r.fallback(); else await r.fulfill({ status: 500, json: { message: 'down' } }); }); await open(page);
   for (const k of ['customers', 'vendors']) { await expect(kind(page, k).locator('[data-nd-line]')).toHaveText('أرقام الواتساب ماتقرتش دلوقتي. جرّب تاني'); await expect(kind(page, k).locator('#nd-' + k)).toHaveCount(0); }
   await expect(saveOf(page)).toBeDisabled(); // nothing to save: what was picked stays
-  await page.unroute(nums, down);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ib:settings'))); // the page draws itself again: still said, still there to press
+  await expect(kind(page, 'vendors').locator('[data-nd-line]')).toHaveText('أرقام الواتساب ماتقرتش دلوقتي. جرّب تاني');
   await kind(page, 'vendors').getByRole('button', { name: 'جرّب تاني' }).click();
   await expect(kind(page, 'customers')).toHaveAttribute('data-nd-value', 'wa6'); await expect(kind(page, 'vendors')).toHaveAttribute('data-nd-value', 'wa2');
   // البيع الفردي (0127): no makers in the system, no makers' number here

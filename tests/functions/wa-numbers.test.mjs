@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  WA_RE, isWa, ORDERS, QR_OK, AUDIENCES, AUD_WORD, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, WINDOW_MS, windowOpen, capOf,
+  WA_RE, isWa, ORDERS, QR_OK, AUDIENCES, AUD_WORD, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, USES, useOf, doesUse, WINDOW_MS, windowOpen, capOf,
 } from '../../supabase/functions/_shared/wa-numbers.js';
 import { channelLabel } from '../../supabase/functions/_shared/cs-auto.js';
 
@@ -92,4 +92,33 @@ test('decision 7 — the 24-hour window and each number\'s daily cap (the auto-r
   assert.equal(capOf(daily, { id: 'wa4', cap_per_day: 80 }), 80, 'a number added later: its own row');
   assert.equal(capOf(daily, 'wa5'), 250, 'no row → 250 (Meta\'s first tier)');
   assert.equal(capOf(null, { id: 'wa1' }), 250);
+});
+
+// 0283 (Safwat 22 Dec): the number the alert names wins — and each number does the job it was set to
+test('0283 — the rule\'s own number, and the job a number does', () => {
+  const r = (id, audience, status, uses) => ({ id, audience, status, ...(uses ? { uses } : {}) });
+  const rows = [r('wa1', 'customers', 'connected'), r('wa4', 'customers', 'connected'), r('wa5', 'customers', 'disconnected'),
+    r('wa6', 'customers', 'connected', 'auto'), r('wa7', 'team', 'connected')];
+  assert.deepEqual(USES, ['alerts', 'auto', 'both']);
+  assert.equal(useOf({ id: 'wa1' }), 'both', 'no column (before 0283) = both');
+  assert.equal(useOf({ uses: 'x' }), 'both'); assert.equal(useOf('alerts'), 'alerts');
+  assert.equal(doesUse({ uses: 'alerts' }, 'auto'), false); assert.equal(doesUse({ uses: 'alerts' }, 'alerts'), true);
+  assert.equal(doesUse({ uses: 'both' }, 'auto'), true); assert.equal(doesUse({ uses: 'auto' }, null), true, 'no job asked: every number');
+  // the chosen number wins over the home one
+  assert.equal(numberFor(rows, 'customers'), 'wa1');
+  assert.equal(numberFor(rows, 'customers', { prefer: 'wa4', use: 'alerts' }), 'wa4');
+  // it is not linked while another of the kind is → the system picks as before (decision 3); nothing linked → it waits there
+  assert.equal(numberFor(rows, 'customers', { prefer: 'wa5', use: 'alerts' }), 'wa1');
+  assert.equal(numberFor(rows.map((x) => ({ ...x, status: 'disconnected' })), 'customers', { prefer: 'wa5', use: 'alerts' }), 'wa5');
+  // never another kind's, and never a number of the other job
+  assert.equal(numberFor(rows, 'customers', { prefer: 'wa7', use: 'alerts' }), 'wa1');
+  assert.equal(numberFor(rows, 'customers', { prefer: 'wa6', use: 'alerts' }), 'wa1');
+  assert.equal(numberFor(rows, 'customers', { prefer: 'wa6', use: 'auto' }), 'wa6', 'the auto-reply may use its own number');
+  assert.equal(numberFor([r('wa1', 'customers', 'connected', 'auto')], 'customers', { use: 'alerts' }), null, 'no number does the alerts');
+  // the thread: the chosen number's only (decision 2 — a thread on another number of the kind does not win)
+  const c = (id, channel, at) => ({ id, channel, updated_at: at });
+  const mine = [c('a', 'wa1', '2026-12-20'), c('b', 'wa4', '2026-12-19')];
+  assert.equal(conversationFor(mine, rows, 'customers').id, 'a');
+  assert.equal(conversationFor(mine, rows, 'customers', { prefer: 'wa4', use: 'alerts' }).id, 'b');
+  assert.equal(conversationFor([c('a', 'wa1', '2026-12-20')], rows, 'customers', { prefer: 'wa4', use: 'alerts' }), null, 'none on the chosen number: a new one is opened there');
 });

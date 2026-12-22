@@ -2266,6 +2266,11 @@
   // 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the customers' · the makers' · the team's; the orders' number is gone
   const WA_AUD = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
   const WA_KINDS = [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي' }, { value: 'vendors', label: 'المبتكرين', hint: 'شات المبتكرين + رسايل تنبيهاتهم' }, { value: 'team', label: 'الفريق', hint: 'تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' }];
+  // 0283 (Safwat 22 Dec — «رقم الواتساب اللي يتضاف اقدر احدد اذا كان تنبيهات او رد الي او الاتنين سوا»): the number's job — the engine
+  // reads the same column, so a number set to «التنبيهات» never answers by itself and one set to «الرد الآلي» never carries an alert
+  const WA_USES = [{ value: 'both', label: 'الاتنين', hint: 'التنبيهات والرد الآلي — الافتراضي' }, { value: 'alerts', label: 'التنبيهات بس', hint: 'تنبيهات السيستم بتطلع منه — ومابيردّش لوحده' }, { value: 'auto', label: 'الرد الآلي بس', hint: 'بيرد لوحده — ومفيش تنبيه بيطلع منه' }];
+  const WA_USE_WORD = { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات بس', auto: 'رد آلي بس' };
+  const waUsesOf = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c && (c.uses === 'alerts' || c.uses === 'auto') ? c.uses : 'both'; };
   const isExtraWa = (id) => /^wa([4-9]|[1-9][0-9])$/.test(String(id || ''));
   function waNumberCards(wc, wa) {
     const nums = wc && Array.isArray(wc.numbers) ? wc.numbers : [];
@@ -2275,7 +2280,7 @@
       const pu = qr ? null : pausedUntil(n.id); const disp = (n.meta && n.meta.display) || n.number || (q && q.phone) || '';
       return { id: 'wa:' + n.id, waCh: n.id, waKind: qr ? 'qr' : 'meta', waAud: n.aud, kind: 'social', conn: qr ? 'QR' : 'Meta (رسمي)', name: n.name, short: n.name, letter: 'W',
         status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
-        desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta'),
+        desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta') + ' · ' + WA_USE_WORD[waUsesOf(n.id)],
         last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '') + waHistLine(q && q.history)
           : q && q.history && q.history.state === 'asked' ? 'مستني تمسح الـ QR تاني عشان المحادثات القديمة تتحمّل'
           : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR', // 0216: any number asks at link time
@@ -2343,29 +2348,33 @@
   function waNumEdit(ch) {
     const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; if (!c) { K.toast('الرقم مش موجود — اعمل «حدّث الحالة»', 'error'); return; }
     const defName = 'واتساب ' + String(ch).slice(2) + ' · ' + (WA_AUD[c.aud] || WA_AUD.customers); // the default name follows the kind (0215 cs_wa_default_name)
-    K.form({ title: 'تعديل ' + c.name, values: { aud: WA_AUD[c.aud] ? c.aud : 'customers', name: c.name === defName ? '' : c.name || '' },
+    const uses0 = waUsesOf(ch);
+    K.form({ title: 'تعديل ' + c.name, values: { aud: WA_AUD[c.aud] ? c.aud : 'customers', uses: uses0, name: c.name === defName ? '' : c.name || '' },
       note: U.InlineNote({ children: 'لو غيّرت النوع، المحادثات القديمة بتتنقل معاه: للمبتكرين = المبتكر صاحب الرقم (وإلا برقمه)، وللعملاء = العميل صاحب الرقم (وإلا عميل جديد برقمه)، وللفريق = العضو صاحب الرقم (وإلا برقمه — للأدمن بس).' }),
       fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-aud', value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
+        K.Radios({ label: 'بيشتغل في إيه؟', name: 'wa-uses', value: f.uses, error: e.uses, onChange: (v) => set('uses', v, true), options: WA_USES }),
         K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع» — بيظهر في خدمة العملاء' })],
       validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
       submitLabel: 'حفظ',
       submit: async (f) => {
         const r = await A.waNumberSet(ch, { audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الحفظ', 'error'); return false; }
-        LOGV('settings.wa.edit', ch + ' · ' + f.aud);
+        if (f.uses !== uses0 && A.waNumberUses) { const u = await A.waNumberUses(ch, f.uses); if (!u.ok) { K.toast(u.message || 'اتحفظ النوع — بس «بيشتغل في إيه» مااتحفظش', 'error'); loadLinks(true); return false; } }
+        LOGV('settings.wa.edit', ch + ' · ' + f.aud + ' · ' + f.uses);
         K.toast((r.moved ? 'اتحفظ — اتنقلت ' + r.moved + ' محادثة' : 'اتحفظ') + (r.kept ? ' · ' + r.kept + ' محادثة اتفتحت باليد فضلت مكانها' : ''), 'success'); loadLinks(true);
       } });
   }
   function waNumAdd() {
     const A = csA(); if (!A || !A.waNumberAdd) { K.toast('خدمة العملاء مش جاهزة — جرّب تاني', 'error'); return; }
-    K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', name: '' },
+    K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', uses: 'both', name: '' },
       note: U.InlineNote({ children: 'بعد الإضافة دوس «ربط» واختار: على Meta (رسمي — رقم WhatsApp Business في حساب Meta بتاعك) ولا بالـ QR من موبايل الرقم.' }),
       fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
+        K.Radios({ label: 'بيشتغل في إيه؟', name: 'wa-add-uses', required: true, value: f.uses, error: e.uses, onChange: (v) => set('uses', v, true), options: WA_USES }),
         K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع»' })],
       validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
       submitLabel: 'إضافة الرقم',
       submit: async (f) => {
-        const r = await A.waNumberAdd({ audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
-        LOGV('settings.wa.add', r.id + ' · ' + f.aud); await loadLinks(true);
+        const r = await A.waNumberAdd({ audience: f.aud, name: f.name, uses: f.uses }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
+        LOGV('settings.wa.add', r.id + ' · ' + f.aud + ' · ' + f.uses); await loadLinks(true);
         K.confirm({ title: 'اتضاف ' + waName(r.id), text: 'تربطه دلوقتي على Meta؟', okLabel: 'ربط دلوقتي', onOk: () => location.assign('wa-connect.html?ch=' + r.id) });
       } });
   }

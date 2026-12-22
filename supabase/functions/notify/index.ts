@@ -40,8 +40,8 @@ import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
-import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
-import { audienceOf, waRows } from '../_shared/wa-numbers.js';
+import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
+import { audienceOf, doesUse, waRows } from '../_shared/wa-numbers.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -141,7 +141,7 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
   }
   for (const x of was) {
     const m = people.get(String(x.member)); if (!m || !links) { counts.no_contact++; continue; }
-    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room).catch(() => ({ status: 'failed', channel: null }));
+    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null }).catch(() => ({ status: 'failed', channel: null }));
     if ((r.status === 'sent' || r.status === 'queued') && r.channel) used.set(r.channel, (used.get(r.channel) ?? 0) + 1);
     if (r.status === 'sent' || r.status === 'queued') { counts.whatsapp++; if (r.status === 'queued') counts.queued++; } else counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
@@ -203,10 +203,16 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
   let orderCol = true; // before 0217 notif_ext_out has no order_id: the makers' rows still go
   const waitOf = async (ch: string) => {
     const q = (cols: string) => deps.db.from('notif_ext_out').select(cols).eq('ch', ch).is('sent_at', null).order('at', { ascending: true }).limit(OUTSIDE_TICK);
-    const r = await q('id, ch, vendor_id, order_id, at'); if (!r.error) return rows(r);
-    orderCol = false; return rows(await q('id, ch, vendor_id, at'));
+    const r = await q('id, ch, rule_id, vendor_id, order_id, at'); if (!r.error) return rows(r);
+    orderCol = false; return rows(await q('id, ch, rule_id, vendor_id, at'));
   };
   const [mails, was] = await Promise.all([waitOf('email'), waitOf('whatsapp')]);
+  // the number each rule names (0283 — Safwat 22 Dec): its message goes out from it when it is one of the recipient's kind and linked;
+  // else from another number of the same kind, as before (wa-numbers.js preferOf). No column yet (before 0283) → every rule picks itself
+  const waNum = new Map<string, string>();
+  { const ids = [...new Set(was.map((x) => String(x.rule_id ?? '')).filter(Boolean))];
+    if (ids.length) for (const r of rows(await deps.db.from('notif_rules').select('id, wa_number').in('id', ids).limit(OUTSIDE_TICK))) if (typeof r.wa_number === 'string' && r.wa_number) waNum.set(String(r.id), r.wa_number); }
+  const prefOf = (x: Json) => waNum.get(String(x.rule_id ?? '')) ?? null;
   const staleBefore = ctx.nowMs - OUTSIDE_STALE_H * H;
   const live = (x: Json) => Date.parse(String(x.at)) >= staleBefore;
   const cu = (x: Json) => x.order_id != null; // the order's customer's (0217); else the alert's maker's (0213)
@@ -218,13 +224,13 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
     const settings = autoSettingsOf(isObj(ctx.settings.cs) ? ctx.settings.cs.auto : null);
     const auto = await autoSentToday(deps, ctx.nowMs);
     const room = async (ch: string) => { if (!left.has(ch)) left.set(ch, Math.max(0, numberCapOf(settings, N, ch) - await waUsedToday(deps, ctx.nowMs, ch, auto))); return left.get(ch) ?? 0; };
-    if (wantCu) for (const r of N.values()) if (audienceOf(r) === 'customers' && r.status === 'connected') { cuNums.push(String(r.id)); await room(String(r.id)); }
-    const numOf = wantMk ? await makerNumbers(deps, N, was.filter((x) => !cu(x) && live(x)).map((x) => String(x.vendor_id))) : new Map<string, string | null>();
+    if (wantCu) for (const r of N.values()) if (audienceOf(r) === 'customers' && r.status === 'connected' && doesUse(r, 'alerts')) { cuNums.push(String(r.id)); await room(String(r.id)); }
+    const numOf = wantMk ? await makerNumbers(deps, N, was.filter((x) => !cu(x) && live(x)).map((x) => ({ vendor: String(x.vendor_id), prefer: prefOf(x) }))) : new Map<string, string | null>();
     waTake = [];
     for (const x of was) {
       if (!live(x)) { waTake.push(x); continue; } // stale → its result below
       if (cu(x)) { if (!wantCu || cuNums.some((ch) => (left.get(ch) ?? 0) > 0)) waTake.push(x); continue; } // every customers' number full today → waits
-      const ch = wantMk ? numOf.get(String(x.vendor_id)) ?? null : null;
+      const ch = wantMk ? numOf.get(makerKey(String(x.vendor_id), prefOf(x))) ?? null : null;
       if (!ch) { waTake.push(x); continue; } // no makers' number → its result below
       const n = await room(ch); if (n <= 0) continue;
       left.set(ch, n - 1); waTake.push(x);
@@ -256,7 +262,7 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       }
       else {
         links ??= await linksOf(deps, nums ?? await numbersOf(deps));
-        const r = await customerSend(deps, links, o, String(x.body), String(x.rule_id), template, 'ar', roomNow).catch(() => ({ status: 'failed', channel: null }));
+        const r = await customerSend(deps, links, o, String(x.body), String(x.rule_id), template, 'ar', roomNow, { prefer: prefOf(x) }).catch(() => ({ status: 'failed', channel: null }));
         channel = r.channel; res = r.status;
         if ((res === 'sent' || res === 'queued') && channel) left.set(channel, (left.get(channel) ?? 1) - 1);
       }
@@ -266,7 +272,7 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       else if (x.ch === 'email') res = await sendEmail(deps, env, String(v.email ?? ''), String(x.title || ''), String(x.body), signature);
       else {
         links ??= await linksOf(deps, nums ?? await numbersOf(deps));
-        const r = await makerSend(deps, links, v, String(x.body), String(x.rule_id), template).catch(() => ({ status: 'failed', channel: null }));
+        const r = await makerSend(deps, links, v, String(x.body), String(x.rule_id), template, 'ar', { prefer: prefOf(x) }).catch(() => ({ status: 'failed', channel: null }));
         channel = r.channel; res = r.status;
       }
     }

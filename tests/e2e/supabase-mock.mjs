@@ -442,7 +442,7 @@ export async function installSupabaseMock(page, opts = {}) {
     segments: [{ id: CS_K(31), name: 'VIP راضيين', min_total: 1000, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: { sat: [4, 5] }, include_unrated: false, add_ids: [], remove_ids: [], created_by: ADMIN, created_at: T0, updated_at: null }],
     campaigns: [{ id: CS_K(41), name: 'عرض العملاء المتكررين — أكتوبر', segment_id: CS_K(31), channel: 'wa1', body: 'خصم 10% بالكود {كود_الخصم}', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 2, stats: {}, created_by: ADMIN, created_at: T0, updated_at: null }],
     channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب 2 · المبتكرين', 'vendors', 'qr', 150], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
-      .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, since: null, last_message_at: null, meta: {}, updated_at: null })),
+      .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, uses: 'both', since: null, last_message_at: null, meta: {}, updated_at: null })), // 0283: uses
   };
   // 0058 (phase 6.5): one template with a quick key, one quick reply, one rule on it (off), an empty run log
   mock.cs.templates = [{ id: CS_K(61), lib: 'customers', name: 'تأكيد الأوردر', cat: 'حالة الأوردر', tone: 'brand', body: 'أهلاً {اسم_العميل} 👋 أوردرك {رقم_الأوردر} اتأكد بإجمالي {الإجمالي}.', trig_kind: 'auto', trig_on: ['جاري التنفيذ'], trig_when: 'فورًا', channels: 'كل القنوات', quick_key: '/تأكيد', wa_template: 'order_confirmed_v1', wa_vars: ['اسم_العميل', 'رقم_الأوردر', 'الإجمالي'], used: 0, active: true, created_by: ADMIN, created_at: T0, updated_by: null, updated_at: T0 }];
@@ -1192,19 +1192,25 @@ export async function installSupabaseMock(page, opts = {}) {
       // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old
       // conversations move with the role: a makers' thread by its number when no maker has it; a customers' one to the customer of the
       // number, else a new «عميل واتساب»), remove (an extra number never linked, with no conversation); mock.csWrites keeps each
-      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|kind|remove)$/.test(path)) {
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|kind|remove|uses_set)$/.test(path)) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
         const fn = path.slice('/rest/v1/rpc/cs_wa_number_'.length); const nowS = new Date().toISOString();
-        const isWa = (id) => /^wa[1-9][0-9]?$/.test(String(id || '')); const defName = (id, a) => 'واتساب ' + String(id).slice(2) + ' · ' + (a === 'vendors' ? 'المبتكرين' : a === 'team' ? 'الفريق' : 'العملاء'); const KINDS = ['customers', 'vendors', 'team']; // 0215
+        const isWa = (id) => /^wa[1-9][0-9]?$/.test(String(id || '')); const defName = (id, a) => 'واتساب ' + String(id).slice(2) + ' · ' + (a === 'vendors' ? 'المبتكرين' : a === 'team' ? 'الفريق' : 'العملاء'); const KINDS = ['customers', 'vendors', 'team']; const USES = ['alerts', 'auto', 'both']; // 0215 / 0283
         const nameOk = (n) => n == null || n === '' || (String(n).trim().length >= 2 && String(n).trim().length <= 60 && !/[<>]/.test(n));
         if (fn === 'add') {
           if (!KINDS.includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
+          if (b.p_uses != null && b.p_uses !== '' && !USES.includes(b.p_uses)) return refuse(400, '22023', 'invalid: uses'); // 0283
           const top = mock.cs.channels.filter((c) => isWa(c.id)).map((c) => Number(c.id.slice(2))).reduce((a, x) => Math.max(a, x), 3); if (top >= 99) return refuse(400, '22023', 'invalid: too many'); // cs_wa_number_add's words
-          const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, since: null, last_message_at: null, meta: {}, updated_at: nowS });
+          const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, uses: b.p_uses || 'both', since: null, last_message_at: null, meta: {}, updated_at: nowS });
           mock.csWrites.push({ table: 'cs_channels', op: 'number_add', id, audience: b.p_audience }); return json(200, id);
         }
         const ch = mock.cs.channels.find((c) => c.id === b.p_channel && isWa(c.id)); if (!ch) return refuse(400, '22023', 'invalid: channel');
+        // 0283 — what the number does: «تنبيهات» / «رد آلي» / «الاتنين» (its own write, beside the kind and the name)
+        if (fn === 'uses_set') {
+          if (!USES.includes(b.p_uses)) return refuse(400, '22023', 'invalid: uses');
+          ch.uses = b.p_uses; ch.updated_at = nowS; mock.csWrites.push({ table: 'cs_channels', op: 'number_uses', id: ch.id, uses: b.p_uses }); return json(200, null);
+        }
         if (fn === 'set') {
           if (!KINDS.includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
           const was = ch.audience; let moved = 0, kept = 0, matched = 0;

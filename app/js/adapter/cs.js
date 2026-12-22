@@ -139,7 +139,11 @@
   // never asked (the panel asks once — bostaRate), undefined = unknown (the read failed or the migration is not there): nothing shown or asked
   const readBosta = (cl) => rpcPages(cl, 'cs_customers_bosta').catch(() => null);
   const bostaOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, { rate: r.rate == null ? null : Number(r.rate), state: r.state || null, trend: r.trend || null, at: r.at || null }); }); return m; };
-  const withBosta = (cu, m) => { if (m) cu.brate = m.get(cu.id) || null; return cu; };
+  // the answers this visit got (bostaRate): a light reload builds the customers again from the list read up to 5 minutes ago (side), which
+  // has not got them yet — the server's own read wins when it has the customer, else the visit's answer (CI 22 Dec: the cell went back to
+  // «بنسأل بوسطة…» 10 seconds after the answer, and stayed — the ask is once a visit)
+  const rateGot = new Map();
+  const withBosta = (cu, m) => { const got = rateGot.get(cu.id); if (m) cu.brate = m.get(cu.id) || got || null; else if (got) cu.brate = got; return cu; };
   // Safwat 2 Dec (the customer's address in the register): cs_customers.province is the governorate as the website kept it — its
   // code (EG-01) on most rows — so its name is read from woo_states (0010: any signed-in member reads it; the names the orders page
   // shows). A code the list has no name for, a name typed by hand and an unreadable list all show as they are
@@ -944,8 +948,12 @@
   }
   // 0284 (decision 4 — «يسأل مرة لما ملفه يتفتح»): a customer the panel opens with no Bosta rate yet (cu.brate === null) → woo-sync
   // bosta_rate asks Bosta once for his phone (the server stores it on him — the next opens read it with no call). Once a session for a
-  // customer even when Bosta does not answer (the next session asks again); quiet — no «ثواني…» for a read the member did not ask for
+  // customer even when Bosta does not answer (the next session asks again); quiet — no «ثواني…» for a read the member did not ask for.
+  // The answer fills its own cell (ib:cs-brate — block 20), never a redraw of the page: a whole redraw a second after the panel opened
+  // closed a menu the member had just opened there (decision 7)
   const rateAsked = new Set();
+  const FAILED_RATE = { rate: null, state: 'failed', trend: null, at: null };
+  const rateTold = (id) => quiet(() => document.dispatchEvent(new CustomEvent('ib:cs-brate', { detail: { id } })));
   async function bostaRate(id) {
     const cu = customer(id);
     if (!cu || cu.brate !== null || rateAsked.has(id) || can().view === 'N') return { ok: false, reason: 'skip' };
@@ -953,12 +961,13 @@
     const B = window.IBBusy; const p = invoke({ action: 'bosta_rate', customer_id: id }, 'woo-sync');
     const r = await (B && typeof B.hush === 'function' ? B.hush(p) : p);
     const now = customer(id) || cu;
-    // Bosta did not answer: a dash that says so (nothing stored — the next session asks again)
-    if (!r.ok || !r.body) { if (now.brate === null) { now.brate = { rate: null, state: 'failed', trend: null, at: null }; emit({ customer: id }); } return r; }
-    const b = r.body;
-    now.brate = b.state ? { rate: b.rate == null ? null : Number(b.rate), state: b.state, trend: b.trend || null, at: b.at || null } : null;
-    emit({ customer: id });
-    return { ok: true, brate: now.brate };
+    // Bosta did not answer (or the answer has no state): a dash that says so, kept for this visit (nothing stored — the next session asks again)
+    const b = r.ok && r.body && r.body.state ? r.body : null;
+    const brate = b ? { rate: b.rate == null ? null : Number(b.rate), state: b.state, trend: b.trend || null, at: b.at || null } : FAILED_RATE;
+    rateGot.set(id, brate);
+    if (now.brate === null || b) now.brate = brate;
+    rateTold(id);
+    return b ? { ok: true, brate } : (r.ok ? { ok: false, reason: 'invalid' } : r);
   }
   // the pay link of a pending order of this customer (woo-sync order_pay_link — read live from WooCommerce)
   async function payLink(orderId, customerId) {

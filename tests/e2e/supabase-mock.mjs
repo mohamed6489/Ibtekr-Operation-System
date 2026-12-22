@@ -3164,6 +3164,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!cu) return json(404, { error: 'not_found' });
         if (cu.bosta_rate_at) return json(200, { action, result: 'ok', asked: false, id: cu.id, rate: cu.bosta_rate ?? null, state: cu.bosta_rate_state, trend: cu.bosta_rate_trend ?? null, at: cu.bosta_rate_at });
         mock.bostaRateCalls = (mock.bostaRateCalls || 0) + 1; (mock.bostaRateAsked = mock.bostaRateAsked || []).push(cu.id);
+        if (mock.bostaRateHold) await mock.bostaRateHold; // a test holds Bosta's answer until it lets it go (decision 7: no redraw under the member)
         if (mock.bostaRateFail) return json(502, { error: 'bosta', reason: 'status' });
         const a = mock.bostaRateAnswer || { new: true };
         Object.assign(cu, { bosta_rate: a.new ? null : a.rate, bosta_rate_state: a.new ? 'new' : 'rated', bosta_rate_trend: null, bosta_rate_at: new Date().toISOString() });

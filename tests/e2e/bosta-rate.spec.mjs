@@ -111,4 +111,35 @@ test('the customer panel: Bosta not answering leaves a dash and asks again only 
   const cell = P.locator('.cs-panel [data-pn-hero] [data-pn-brate]');
   await expect(cell).toHaveText('—');
   await expect(cell.locator('[data-brate="failed"]')).toHaveAttribute('title', 'بوسطة ماردّتش على النسبة');
+  // a light reload (from the list read before the ask) keeps the dash — never back to «بنسأل بوسطة…», never a second ask
+  await page.evaluate(() => window.IBCS.load({ light: true }));
+  await page.waitForFunction(() => window.IBCS.state() === 'ready');
+  await expect(cell.locator('[data-brate="failed"]')).toHaveCount(1);
+  await expect(cell.locator('[data-brate="asking"]')).toHaveCount(0);
+  expect(mock.bostaRateAsked.filter((x) => x === first)).toEqual([first]);
+});
+
+test('decision 7: Bosta\'s answer fills its own cell — the page is not drawn again under the member — and a light reload keeps it', async ({ page }) => {
+  mock.bostaRateAnswer = { rate: 55 };
+  let release = null; mock.bostaRateHold = new Promise((r) => { release = r; });
+  await signIn(page, '#cs-inbox');
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
+  const P = page.locator('#pg-cs');
+  await P.locator('.cs-list .cv').first().click();
+  const hero = P.locator('.cs-panel [data-pn-hero]');
+  const cell = hero.locator('[data-pn-brate]');
+  await expect(cell.locator('[data-brate="asking"]')).toHaveText('بنسأل بوسطة…');
+  await expect.poll(() => (mock.bostaRateAsked || []).length).toBe(1);
+  // the panel as it stands while Bosta has not answered, marked: a redraw of the page would drop the mark
+  await hero.evaluate((el) => { el.dataset.mark = 'kept'; });
+  release();
+  await expect(cell.locator('.brate')).toHaveText('55% · متوسطة');
+  await expect(cell.locator('.brate')).toHaveClass(/tg-orange/);
+  await expect(hero).toHaveAttribute('data-mark', 'kept');
+  // a light reload (a live signal, the 10 s check) builds the customers again from the list read before the answer: the rate stays
+  await page.evaluate(() => window.IBCS.load({ light: true }));
+  await page.waitForFunction(() => window.IBCS.state() === 'ready');
+  await expect(cell.locator('.brate')).toHaveText('55% · متوسطة');
+  await expect(cell.locator('[data-brate="asking"]')).toHaveCount(0);
+  expect(mock.bostaRateAsked.length).toBe(1);
 });

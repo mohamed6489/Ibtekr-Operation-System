@@ -453,8 +453,9 @@ export function shapeOf(v, depth = 0, key = '', parent = '') {
 }
 
 // the tracking table like Bosta's (decision 40 — Safwat 22 Dec): one delivery's GET (deliveries/business/{id}) → the values the table
-// reads, none of them about a person — the type, the size, the attempts, the promised dates, the times, the cash and the state words.
-// Never the receiver, an address, the courier («star» — his name and phone), a note or an attempt's free reason text. bosta_probe shows
+// reads, none of them about a person — the type, the size, the attempts, the promised dates, the times, the cash, the state words and the
+// drop-off's area by Bosta's own names (its city — the governorate —, zone and district). Never the receiver, the street, building,
+// floor, apartment or landmark, the courier («star» — his name and phone), a note or an attempt's free reason text. bosta_probe shows
 // it so every value is read from Bosta before the table shows it (the plan's fixed rule); null = Bosta did not answer a delivery.
 export function isoOf(v) {
   if (typeof v === 'number' && Number.isFinite(v) && v > 0) { const t = new Date(v); return Number.isNaN(t.getTime()) ? null : t.toISOString(); }
@@ -470,9 +471,14 @@ export function factsOf(body) {
   const b = (v) => (typeof v === 'boolean' ? v : null);
   const sla = isObj(d.sla) ? d.sla : {}; const os = isObj(sla.orderSla) ? sla.orderSla : {}; const es = isObj(sla.e2eSla) ? sla.e2eSla : {};
   const specs = isObj(d.specs) ? d.specs : {}; const flex = isObj(d.flexShippingInfo) ? d.flexShippingInfo : null;
+  // the drop-off's area: a place's Arabic name, else its own (an object { name, nameAr } or a plain word); the address lines never
+  const drop = isObj(d.dropOffAddress) ? d.dropOffAddress : {};
+  const place = (v) => (isObj(v) ? w(v.nameAr) || w(v.name) : w(v));
+  const zone = [...new Set([place(drop.zone), place(drop.district)].filter(Boolean))];
   return {
     type: isObj(d.type) ? { code: n(d.type.code), value: w(d.type.value) } : null,
     size: w(specs.size), package: w(specs.packageType), weight: n(specs.weight), items: isObj(specs.packageDetails) ? n(specs.packageDetails.itemsCount) : null,
+    handling: w(d.packageHandlingOption),
     attempts: n(d.attemptsCount), delivery_attempts: n(d.deliveryAttemptsLength), return_attempts: n(d.returnAttemptsLength), allowed: n(d.numberOfAttempts),
     tries: Array.isArray(d.attempts) ? d.attempts.slice(0, 6).map((a) => (isObj(a) ? { type: w(a.type), state: n(a.state), at: isoOf(a.attemptDate), done: isoOf(a.succeededAt),
       code: isObj(a.exception) ? n(a.exception.code) : null } : null)) : null,
@@ -482,6 +488,30 @@ export function factsOf(body) {
     created: isoOf(d.createdAt), updated: isoOf(d.updatedAt), cod: n(d.cod), fees: n(d.shipmentFees),
     state: isObj(d.state) ? { code: n(d.state.code), value: w(d.state.value), exception: n(d.state.lastExceptionCode) } : null, masked: w(d.maskedState),
     flex: flex ? { amount: n(flex.amountToBeCollected), collected: b(flex.isAmountCollected), status: w(flex.status), eligible: b(flex.isOrderEligible) } : null,
+    area: { city: place(drop.city), zone: zone.length ? zone.join(' - ').slice(0, 120) : null },
+  };
+}
+
+// decision 40: the carrier's info on our shipment — 0286's columns — from one delivery's GET (factsOf's values in our names); null when
+// Bosta said nothing usable. Read against Bosta's own table on live (the plan's decision 40, 22 Dec — three deliveries Safwat's
+// screenshot shows): the day it promised = the order SLA, its latest («بحد أقصى») = the next working day after the scheduled one (the
+// end-to-end SLA is a later day Bosta's table does not show); the attempts = attemptsCount (else deliveryAttemptsLength) — of 3, always:
+// numberOfAttempts is the count again, not the most; the cash = cod as Bosta has it now (none = nothing to collect: a return to origin
+// says «بدون تحصيل» there); the package words as Bosta keeps them (its type «Small», its handling option, the weight) — the page names
+// them. The area by Bosta's own Arabic names (city · zone - district); nothing about a person.
+export function infoOf(body) {
+  const f = factsOf(body);
+  if (!f) return null;
+  const int = (v, lo) => (Number.isInteger(v) && v >= lo && v <= 99 ? v : null);
+  const word = (v) => (typeof v === 'string' && v ? v.slice(0, 40) : null);
+  const money = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9 ? Math.round(v * 100) / 100 : null);
+  const kg = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000 ? Math.round(v * 100) / 100 : null);
+  return {
+    pkg_size: word(f.size), pkg_type: word(f.package), pkg_handling: word(f.handling), pkg_weight: kg(f.weight),
+    attempts: int(f.attempts ?? f.delivery_attempts, 0),
+    promise_at: f.order_sla, promise_max_at: f.after_scheduled, promise_late: f.order_late,
+    carrier_cod: money(f.cod), carrier_created_at: f.created, carrier_updated_at: f.updated,
+    area_city: f.area.city, area_zone: f.area.zone,
   };
 }
 

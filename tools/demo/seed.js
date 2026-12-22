@@ -160,7 +160,23 @@ export function demoSeed() {
   const mktAiKb = [{ kind: 'rules', section: 'البراند', title: 'ألوان البراند في كل تصميم', text: 'الأخضر الغامق والبيج — من غير ألوان فاقعة.', agents: ['designer'] },
     { kind: 'skills', section: 'الكتابة', title: 'كتابة الكابشن', text: 'أول سطر سؤال أو رقم، وبعده الفايدة في سطرين.', agents: [] }];
 
-  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt, vault, notifTree, quickActions, mktAiAgentsMore, mktAiKb };
+  // «الأوردرات › التتبع» (decision 40 of 2026-12-07-shipping-tracking.md — the table like Bosta's): two Bosta shipments with what the pull
+  // reads from Bosta (the area, the size, the cash, the attempts, the promised day, made / last change) and a manual one on an order on hold
+  // (so «محتاج مراجعة» shows)
+  const shipCos = [{ id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 },
+    { id: 'own_courier', name: 'مندوب ابتكر', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: false, sort: 3 },
+    { id: 'maker', name: 'مندوب المبتكر', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: true, sort: 9 }];
+  const tracking = [
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: iso(1, 9), started_at: iso(2, 9),
+      pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, attempts: 0, promise_at: iso(-2, 18), promise_max_at: iso(-4, 18), promise_late: false,
+      carrier_cod: 3541, carrier_created_at: iso(2, 9), carrier_updated_at: iso(0, 7), area_city: 'القاهرة', area_zone: 'مدينة نصر', info_at: iso(0, 8) },
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'out', carrier_state: 'Out for delivery', stage_at: iso(0, 8), started_at: iso(3, 11),
+      pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, attempts: 1, promise_at: iso(0, 18), promise_max_at: iso(-1, 18), promise_late: false,
+      carrier_cod: 1002, carrier_created_at: iso(3, 11), carrier_updated_at: iso(0, 8), area_city: 'الجيزة', area_zone: 'الدقي', info_at: iso(0, 8) },
+    { order_id: 180656, company: 'own_courier', tracking: null, stage: 'transit', carrier_state: null, stage_at: iso(1, 12), started_at: iso(1, 12), note: 'هيوصل بكرة الصبح' },
+  ];
+
+  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt, vault, notifTree, quickActions, mktAiAgentsMore, mktAiKb, tracking, shippingCompanies: shipCos };
 }
 
 /** After the stand-in is installed: every product of its mirror gets a picture on its made-up site (https, so every page that shows

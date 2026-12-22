@@ -51,7 +51,8 @@ const COLUMNS: Record<string, string[]> = {
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],
   sync_state: ['key', 'value', 'updated_at'],
   woo_states: ['code', 'name', 'updated_at'],
-  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount'], // 0236 + 0268
+  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount',
+    'pkg_size', 'pkg_type', 'pkg_handling', 'pkg_weight', 'attempts', 'promise_at', 'promise_max_at', 'promise_late', 'carrier_cod', 'carrier_created_at', 'carrier_updated_at', 'area_city', 'area_zone', 'info_at'], // 0236 + 0268 + 0286 (decision 40)
   order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at'], // 0236
   shipping_companies: ['id', 'name', 'kind', 'logo', 'track_url', 'account', 'active', 'builtin', 'sort'], // 0237
   vendor_addresses: ['id', 'vendor_id', 'name', 'first_name', 'last_name', 'phone', 'state', 'state_name', 'district', 'district_name', 'first_line', 'second_line', 'building', 'floor', 'apartment', 'is_store', 'bosta_id', 'bosta_at', 'created_at', 'created_by', 'updated_at'], // 0281

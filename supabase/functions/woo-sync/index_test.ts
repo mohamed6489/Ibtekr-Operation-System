@@ -4581,6 +4581,56 @@ Deno.test('bosta_track (shipping plan task 1): the open Bosta rows move on from 
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.source]), [[901, 'out', 'pull'], [902, 'delivered', 'pull'], [903, 'waiting', 'pull']]);
 });
 
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the pull reads each open Bosta shipment's own info — size, attempts,
+// promised days, cash, its times — into 0286's columns: the stalest first, a fresh one left, one finished in the last day after its info
+// read again, a maker's part and an old finished one never; nothing about a person stored; a 429 ends the reads (the next pull goes on)
+Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, promised days, cash, times — on the open shipments; fresh left; a 429 stops', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const ago = (min: number) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const rows = [
+    { order_id: 961, company: 'bosta', delivery_id: 'dI1', tracking: '7961', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 962, company: 'bosta', delivery_id: 'dI2', tracking: '7962', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, info_at: ago(5) },
+    { order_id: 963, company: 'bosta', delivery_id: 'dI3', tracking: '7963', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(120), checked_at: null, info_at: ago(180) },
+    { order_id: 964, company: 'bosta', delivery_id: 'dI4', tracking: '7964', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(3 * 1440), checked_at: null, info_at: ago(4 * 1440) },
+    { order_id: 965, company: 'bosta', delivery_id: 'dI5', tracking: '7965', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, info_at: null, vendor_id: '00000000-0000-4000-8000-000000000044', id: 99 },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { receiver: { fullName: 'منى أحمد', phone: '01099998888' }, star: { name: 'كريم المندوب', phone: '01111111111' },
+    dropOffAddress: { firstLine: '12 شارع النصر', city: { name: 'Cairo', nameAr: 'القاهرة' }, zone: { name: 'Nasr City', nameAr: 'مدينة نصر' } }, state: { code: 24, value: 'Received at warehouse' }, ...o } } });
+  const routes: Record<string, any> = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    // live's shape (22 Dec): packageType «Small», numberOfAttempts the count again (not the most), the latest day = the next working day after the scheduled one
+    'GET /api/v2/deliveries/business/dI1': one({ type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, packageHandlingOption: 'Light', attemptsCount: 1, numberOfAttempts: 1, cod: 2576,
+      sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-11-03T21:59:59.999Z', isExceededE2ESla: false } },
+      scheduledAt: '2026-10-27T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-10-29T21:59:59.999Z', createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z' }),
+    'GET /api/v2/deliveries/business/dI3': one({ specs: { packageType: 'Light Bulky' }, deliveryAttemptsLength: 2, cod: 0, state: { value: 'Delivered' }, createdAt: '2026-10-20T08:00:00.000Z', updatedAt: '2026-10-25T10:00:00.000Z' }),
+  };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.info.result, r.body.info.counts.due, r.body.info.counts.written], ['ok', 2, 2]);
+  const gets = woo.calls.filter((c: any) => c.method === 'GET' && /deliveries\/business\/dI/.test(c.path)).map((c: any) => c.path.split('/').pop());
+  assertEquals(gets, ['dI1', 'dI3'], 'never read first, then the stalest; the fresh, the old finished and the maker\'s part are not asked');
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  const a = by(961);
+  assertEquals([a.pkg_size, a.pkg_type, a.pkg_handling, a.pkg_weight, a.attempts, a.promise_at, a.promise_max_at, a.promise_late, a.carrier_cod, a.carrier_created_at, a.carrier_updated_at, a.area_city, a.area_zone, a.info_at],
+    [null, 'Small', 'Light', 1, 1, '2026-10-27T21:59:59.999Z', '2026-10-29T21:59:59.999Z', false, 2576, '2026-10-23T09:55:12.000Z', '2026-10-25T11:40:00.000Z', 'القاهرة', 'مدينة نصر', NOW]);
+  assertEquals('attempts_max' in a, false, 'numberOfAttempts is not the most — Bosta\'s table says «of 3»');
+  assertEquals([by(963).pkg_size, by(963).pkg_type, by(963).pkg_handling, by(963).attempts, by(963).carrier_cod, by(963).promise_max_at], [null, 'Light Bulky', null, 2, 0, null]);
+  assertEquals([by(962).info_at, by(962).attempts], [ago(5), null], 'read 5 minutes ago — left');
+  assertEquals(by(965).info_at, null, 'a maker\'s part is no Bosta shipment of ours');
+  const text = JSON.stringify(db.rows('order_tracking')) + JSON.stringify(db.rows('woo_sync_log'));
+  for (const x of ['منى', '01099998888', 'كريم', '01111111111', 'النصر']) assertEquals(text.includes(x), false, x);
+  // a 429: the run's reads end; the row asked waits for the next pull
+  const t2 = setup({ seed: { order_tracking: [{ ...rows[0] }, { ...rows[2] }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'GET /api/v2/deliveries/business/dI1': { status: 429, body: { message: 'Too many requests' } }, 'GET /api/v2/deliveries/business/dI3': routes['GET /api/v2/deliveries/business/dI3'] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r2 = await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([r2.body.info.result, r2.body.info.reason, r2.body.info.counts.written], ['ok', 'busy', 0]);
+  assertEquals(t2.woo.calls.filter((c: any) => /deliveries\/business\/dI3/.test(c.path)).length, 0, 'nothing asked after the 429');
+  assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
+});
+
 Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from Bosta\'s own cod and shipmentFees; Bosta silent = waits; a refused key stops', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const recorded: any[] = [];
@@ -4672,7 +4722,8 @@ Deno.test('bosta_track (decision 35): a delivery the read drops is asked by its 
   assertEquals([by(983).stage, by(983).finished_at], ['waiting', null], 'Bosta silent = left for the next pull');
   assertEquals([by(984).stage, by(984).carrier_state], ['transit', 'Route Assigned'], 'never back to «مستني المندوب»');
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.carrier_state, e.source]).sort(), [[981, 'cancelled', 'Terminated', 'pull'], [982, 'out', 'Out for delivery', 'pull'], [984, 'transit', 'Route Assigned', 'pull']]);
-  assertEquals(woo.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/v2/deliveries/')).map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
+  // decision 40: the info run reads every open shipment by its delivery id (dG…) after this — the dropped ones' own GET is by the number
+  assertEquals(woo.calls.filter((c) => c.method === 'GET' && /^\/api\/v2\/deliveries\/business\/\d+$/.test(c.path)).map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
   assertEquals(JSON.stringify(r.body).includes('0100') || JSON.stringify(db.rows('woo_sync_log')).includes('سارة'), false, 'nothing about the customer kept');
 });
 

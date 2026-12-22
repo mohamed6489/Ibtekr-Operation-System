@@ -211,10 +211,13 @@ test('factsOf: the type, size, attempts, promised dates, times and cash of a del
     sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: 'Sat Dec 26 2026 23:59:59 GMT+0200', isExceededE2ESla: true } },
     scheduledAt: '2026-12-23T08:00:00Z', isDelayed: false, createdAt: '2026-12-20T09:55:12Z', updatedAt: 1766429940000, cod: 2576, shipmentFees: 94.5,
     state: { code: 24, value: ' Received at  warehouse ', lastExceptionCode: 1, exception: [{ reason: 'سبب' }] }, maskedState: 'In progress',
-    flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true } } };
+    flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true },
+    dropOffAddress: { city: { _id: 'c1', name: 'South Sinai', nameAr: 'جنوب سيناء' }, zone: { name: 'Sharm', nameAr: 'شرم الشيخ' }, district: { name: 'Naama', nameAr: 'خليج نعمة' },
+      firstLine: '٧ شارع السلام', buildingNumber: '12', floor: '3', apartment: '9', secondLine: 'جنب الصيدلية' } } };
   const f = factsOf(body);
   assert.deepEqual(f.type, { code: 10, value: 'Send' });
-  assert.deepEqual([f.size, f.package, f.weight, f.items], ['SMALL', 'Parcel', 2, 3]);
+  assert.deepEqual([f.size, f.package, f.weight, f.items, f.handling], ['SMALL', 'Parcel', 2, 3, null]);
+  assert.equal(factsOf({ data: { packageHandlingOption: ' Light ' } }).handling, 'Light');
   assert.deepEqual([f.attempts, f.delivery_attempts, f.return_attempts, f.allowed], [2, 2, 0, 3]);
   assert.deepEqual(f.tries, [{ type: 'DELIVERY', state: 3, at: '2026-12-20T09:00:00.000Z', done: null, code: 1 }]);
   assert.deepEqual([f.order_sla, f.order_late, f.e2e_sla, f.e2e_late], ['2026-12-24T21:59:59.999Z', false, '2026-12-26T21:59:59.000Z', true]);
@@ -222,11 +225,33 @@ test('factsOf: the type, size, attempts, promised dates, times and cash of a del
   assert.deepEqual([f.cod, f.fees, f.masked], [2576, 94.5, 'In progress']);
   assert.deepEqual(f.state, { code: 24, value: 'Received at warehouse', exception: 1 });
   assert.deepEqual(f.flex, { amount: 150, collected: false, status: 'NOT_DUE', eligible: true });
+  assert.deepEqual(f.area, { city: 'جنوب سيناء', zone: 'شرم الشيخ - خليج نعمة' });
+  assert.deepEqual(factsOf({ data: { dropOffAddress: { city: { name: 'Cairo' }, zone: { name: 'Nasr City' }, district: 'Nasr City' } } }).area, { city: 'Cairo', zone: 'Nasr City' }, 'the English name when no Arabic; the same word once');
   const text = JSON.stringify(f);
-  for (const x of ['سارة', '01000000000', 'كريم', '01111111111', 'التليفون', 'ترابيزة', 'سبب']) assert.ok(!text.includes(x), x);
+  for (const x of ['سارة', '01000000000', 'كريم', '01111111111', 'التليفون', 'ترابيزة', 'سبب', 'السلام', 'الصيدلية']) assert.ok(!text.includes(x), x);
   assert.equal(factsOf({ success: false }), null);
   assert.equal(factsOf(null), null);
   assert.deepEqual([isoOf(''), isoOf('not a date'), isoOf(0), isoOf('x'.repeat(90))], [null, null, null, null]);
+});
+
+test('infoOf (decision 40): the delivery GET in 0286\'s columns — read against Bosta\'s own table on live: the latest day = the next working day after the scheduled one, no «most» from numberOfAttempts; values out of range are left', async () => {
+  const { infoOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const g = (d) => ({ success: true, data: d });
+  // 4355423058 on Safwat's screenshot (22 Dec): «الخميس، 24 ديسمبر · بحد أقصى السبت 26 ديسمبر», 0/3, 2,576 — live's own shape
+  assert.deepEqual(infoOf(g({ specs: { packageType: 'Small', weight: 1, packageDetails: { itemsCount: 4 } }, packageHandlingOption: 'Light', attemptsCount: 0, numberOfAttempts: 0, cod: 2576.456,
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-12-31T21:59:59.999Z', isExceededE2ESla: false } },
+    scheduledAt: '2026-12-24T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-12-26T21:59:59.999Z', lastChanceToDeliverDate: '2026-12-27T21:59:59.999Z',
+    createdAt: '2026-12-20T09:55:11Z', updatedAt: '2026-12-22T18:59:25Z' })), {
+    pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, attempts: 0, promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z', promise_late: false,
+    carrier_cod: 2576.46, carrier_created_at: '2026-12-20T09:55:11.000Z', carrier_updated_at: '2026-12-22T18:59:25.000Z', area_city: null, area_zone: null });
+  // 2037538039: a return to origin — Bosta has no cod on it («بدون تحصيل»), 2 attempts though numberOfAttempts says 2 too
+  const r = infoOf(g({ type: { code: 20, value: 'Return to Origin' }, specs: { packageType: 'Small' }, attemptsCount: 2, numberOfAttempts: 2, deliveryAttemptsLength: 2 }));
+  assert.deepEqual([r.attempts, r.carrier_cod, 'attempts_max' in r], [2, null, false]);
+  const b = infoOf(g({ deliveryAttemptsLength: 1, specs: { packageType: 'Light Bulky' } }));
+  assert.deepEqual([b.attempts, b.pkg_size, b.pkg_type, b.pkg_handling, b.promise_at, b.promise_max_at, b.carrier_cod], [1, null, 'Light Bulky', null, null, null, null]);
+  const c = infoOf(g({ attemptsCount: 150, cod: 5e12, specs: { size: 'X'.repeat(70), weight: 5000 }, packageHandlingOption: 'Y'.repeat(70) }));
+  assert.deepEqual([c.attempts, c.carrier_cod, c.pkg_size.length, c.pkg_weight, c.pkg_handling.length], [null, null, 40, null, 40]);
+  assert.equal(infoOf({ success: false, message: 'Delivery not found' }), null);
 });
 
 test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0259) says the same for every word', async () => {

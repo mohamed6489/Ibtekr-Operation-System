@@ -16,11 +16,11 @@ const AR = { live: false, liveFor: ['makers'], from: '09:00', to: '22:00', outsi
 // a line the number already sent today (what the engine logs — `meta.n` lines a run)
 const sentToday = (n: number, at = '2026-12-13T08:00:00.000Z', channel = 'wa2') => ({ id: n + (at > '2026-12-14' ? 50 : 0), aud: 'makers', channel, conversation_id: MCONV, item_id: null, what: 'reply', result: 'sent', code: null, meta: { n }, at }); // another reply (no «repeat»)
 
-function setup(over: { chans?: any; runs?: any[]; channel?: string; kind?: string } = {}) {
+function setup(over: { chans?: any; runs?: any[]; channel?: string; kind?: string; uses?: string } = {}) {
   const channel = over.channel ?? 'wa2';
   const db = fakeDb({
     settings: [{ section: 'ar', data: { ...AR, ...(over.chans ? { chans: over.chans } : {}) } }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }],
-    cs_channels: [{ id: channel, name: 'واتساب المبتكرين', audience: 'vendors', kind: over.kind ?? 'qr', status: 'connected' }],
+    cs_channels: [{ id: channel, name: 'واتساب المبتكرين', audience: 'vendors', kind: over.kind ?? 'qr', status: 'connected', ...(over.uses ? { uses: over.uses } : {}) }],
     vendors: [{ id: V, name: 'ورشة النول', phone: '01099900011' }],
     roles: [{ id: 'vendors_followup', name: 'متابعة المبتكرين' }],
     cs_conversations: [{ id: MCONV, seg: 'vendors', platform: 'whatsapp', channel, vendor_id: V, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW }],
@@ -172,4 +172,19 @@ Deno.test('arSendDue: the same gates at the sending moment — the number no lon
   assertEquals(await arSendDue(s.deps), { sent: 0, dropped: 1, later: 0 });
   assertEquals(s.runs()[0].code, 'party');
   assertEquals(s.autos()[0].delivery, 'failed');
+});
+
+// 0283 (Safwat 22 Dec — «تنبيهات او رد الي او الاتنين سوا»): a number set to the alerts alone never answers by itself, whatever the
+// page's own switch says; one set to the auto-reply (or with no column at all) answers as before
+Deno.test('0283: a number set to the alerts alone answers nothing (`chan_off`); «رد آلي» and a number with no job answer', async () => {
+  const alerts = setup({ uses: 'alerts' });
+  await alerts.say();
+  assertEquals(alerts.autos().length, 0);
+  assertEquals(alerts.runs()[0]?.code, 'chan_off');
+  const auto = setup({ uses: 'auto' });
+  await auto.say();
+  assertEquals(auto.autos().length, 1);
+  const both = setup({ uses: 'both' });
+  await both.say();
+  assertEquals(both.autos().length, 1);
 });

@@ -100,7 +100,8 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '', customer_tiers: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '', customer_tiers: null, wa_number: '' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    if (f.wa_number == null) f.wa_number = '';
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
@@ -298,6 +299,24 @@
     // the team's WhatsApp goes from a team's number only (0215 — Safwat 5 Dec): none linked = nothing goes, the form says so
     const teamOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.team === 'string' && t.team !== 'connected'); };
     const TEAM_OFF = ' (مفيش رقم واتساب للفريق مربوط)';
+    // «الرقم اللي بيتبعت منه» (0283 — Safwat 22 Dec): the numbers of the recipient's kind that do the alerts. The customers' alert goes
+    // from a customers' number, the maker's from a makers' one and the team's from a team's one — never from another kind's; a rule that
+    // goes to the team and to the maker at once picks one of them, and the other kind picks itself as before.
+    const WA_AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
+    const waAuds = () => (cuEl() ? ['customers'] : [].concat(f.roles.length ? ['team'] : [], f.makers ? ['vendors'] : []));
+    const waList = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; const auds = waAuds();
+      return (t && Array.isArray(t.nums) ? t.nums : []).filter((n) => auds.includes(n.audience) && n.uses !== 'auto'); };
+    // the saved number that no longer fits the recipient (its kind changed, or it became «رد آلي بس») is dropped on its own — the engine
+    // would skip it anyway, so the form never shows a number that says nothing
+    const waFit = () => (waList().some((n) => n.id === f.wa_number) ? f.wa_number : '');
+    const waName = (id) => { const n = waList().find((x) => x.id === id); return n ? n.name || id : ''; };
+    const waRow = () => { if (!f.channels.includes('whatsapp')) return null; const L = waList(); if (!L.length) return null;
+      const many = new Set(L.map((n) => n.audience)).size > 1;
+      return h('div', { class: 'nr-fld', 'data-nr-wa': '' }, U().Select({ id: 'nr-wa-number', label: 'يتبعت من أنهي رقم؟', value: waFit(),
+        options: [{ value: '', label: 'تلقائي (السيستم يختار)' }].concat(L.map((n) => ({ value: n.id,
+          label: (many ? WA_AUD_W[n.audience] + ' · ' : '') + (n.name || n.id) + (n.status === 'connected' ? ' — مربوط' : ' — مش مربوط') }))),
+        onChange: (v) => { f.wa_number = v; draw(); } }),
+        h('p', { class: 't-small help', style: 'margin:0' }, 'الرسالة بتطلع من الرقم ده. لو مش مربوط ساعتها، بتطلع من رقم تاني من نفس النوع.')); };
     const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — مفيش رقم واتساب للمبتكرين مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
       return L.length ? 'المبتكر صاحب الحدث بتوصله رسالته على ' + L.join(' و') + ' — والجرس للفريق بس.' : 'اختار الواتساب أو الإيميل عشان المبتكر يوصله حاجة — الجرس للفريق بس.'; };
     // «العملاء» (0217): his WhatsApp goes from a customers' number only (WhatsApp 1 or another customers' number — QR or Meta) and waits on
@@ -313,7 +332,7 @@
       const chans = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : when === 'day' ? t12(f.at) + ' · يوم ' + (f.days || []).join('، ') + ' كل شهر' : when === 'now' ? 'لحظي' : t12(f.at) + ' · كل يوم';
       const ts = split() ? tiers() : [];
-      const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['when', 'الإرسال', time], ['channels', 'القنوات', chans.join(' · ')], ['roles', 'المستلم', 'العميل صاحب الأوردر']]
+      const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['when', 'الإرسال', time], ['channels', 'القنوات', chans.join(' · ') + (waFit() ? ' — من ' + waName(waFit()) : '')], ['roles', 'المستلم', 'العميل صاحب الأوردر']]
         .concat(split() ? [['tiers', 'شرايح القيمة', tiersWord()]] : []);
       return h('aside', { class: 'nr-side', 'aria-label': 'رسالة العميل وملخص التنبيه' },
         ts.length ? ts.map((t, i) => h('div', { class: 'nr-side-card', 'data-nr-side-tier': i },
@@ -332,7 +351,7 @@
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : whenText(f);
       const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['mode', 'الطريقة', (f.mode || 'single') === 'report' ? 'تقرير' : 'فردي'],
         ['level', 'الأهمية', st ? lvName + (f.level ? '' : ' (تلقائي)') : ''], ['when', 'الإرسال', time], ['show', 'الظهور', showText(f)],
-        ['channels', 'القنوات', chans.join(' · ')],
+        ['channels', 'القنوات', chans.join(' · ') + (waFit() ? ' — من ' + waName(waFit()) : '')],
         ['roles', 'المستلم', [f.roles.length ? f.roles.map(roleName).join('، ') + (AUD_TAG[aud] ? ' — ' + AUD_TAG[aud] : '') : '', f.makers ? 'المبتكرين (صاحب الحدث)' : ''].filter(Boolean).join(' + ')]];
       return h('aside', { class: 'nr-side', 'aria-label': 'شكل التنبيه وملخصه' },
         h('div', { class: 'nr-side-card', 'data-nr-side-prev': '' }, h('div', { class: 'nr-side-h' }, U().Icon('bell', 'sm'), h('b', null, 'شكله في الجرس')),
@@ -348,6 +367,7 @@
         h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, ['whatsapp', 'email'].map((k) => K().Checkbox({ label: cuChLabel(k), checked: f.channels.includes(k),
           onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }))),
         h('p', { class: 't-small help', style: 'margin:0', 'data-nr-cu-ch-help': '' }, 'العميل عمره ما يوصله على الجرس. والإيميل بيروح بس للي عامل حساب على الموقع — على إيميل الأوردر، ومابيتخزنش عندنا.')),
+      waRow(),
       h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
         h('div', { class: 'nr-makers on nr-cu-to', 'data-nr-customer-to': '' }, h('b', null, 'العميل صاحب الأوردر بس'),
           h('p', { class: 't-small help', style: 'margin:0' }, 'كل أوردر بيدخل الحالة دي بتوصل لصاحبه رسالة واحدة بس — حتى لو رجع ودخلها تاني. والعميل المحظور أو اللي قافل «الرسايل التلقائية» مابيوصلوش حاجة.')))];
@@ -546,6 +566,7 @@
               h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
                 const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
                 return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? ' (مقفول)' : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+            waRow(),
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
               h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
@@ -607,6 +628,7 @@
       if (f.instant !== true && atErr) { err = atErr; syncErr(); return; } // what is typed is not a time: the line says the right form
       const pend = !cuEl() && c.tplPending ? c.tplPending(f, f.template, on()) : null; // 2026-12-05-alert-vars.md (the team's card only)
       if (pend) { err = pend.why === 'unfit' ? '{' + pend.key + '} مش للتنبيه ده — بيصلح لتنبيهات الأوردر بس' : '{' + pend.key + '} لسه مااتضافش للسيستم — دوس «ضيفه للسيستم» أو شيله من النص'; syncErr(); return; }
+      f.wa_number = waFit();
       const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; syncErr(); } } })] });
     m.el.classList.add('nr-modal');
     if (ST() && ST().ensure && !(ST().data && ST().data.loaded)) ST().ensure().then(() => { if (body.isConnected) draw(); }).catch(() => {});

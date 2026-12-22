@@ -101,6 +101,7 @@ test('the admin\'s adjustment: the difference as an adjust move', async ({ page 
   await m.locator('#why').click(); await page.getByRole('option', { name: 'ضايع' }).click();
   await m.getByRole('button', { name: 'حفظ التسوية' }).click();
   await expect.poll(() => mock.invWrites.find((w) => w.table === 'inv_moves')).toMatchObject({ lot_id: L1, type: 'adjust', qty: -1, reason: 'ضايع' });
+  await expect(page.locator('.toast.show', { hasText: 'اتسجلت تسوية — قلّت 1 قطعة' })).toBeVisible(); // words, not «-1» (the live check, 22 Dec)
 });
 
 test('view only (accounts): no receiving, no count, no actions but the details', async ({ page }) => {
@@ -545,18 +546,23 @@ test('count-add-piece decisions 1 and 2: «إضافة قطعة» — the site\'s
   // the count shows it as found: in the system 0, the difference + 2
   const row = pop.locator('tr', { hasText: 'Cushion' });
   await expect(row).toContainText('اتلقت في الجرد'); await expect(row.locator('[data-cnt-diff]')).toContainText('+ 2');
-  await expect(pop.locator('[data-count-done]')).toContainText('1 قطعة لقيتها');
+  // the live check (22 Dec): the piece just added is the first row and lit a moment; the progress counts it once — as a piece found,
+  // not a «فرق» too («مطابقة» says «فيها فرق 0»)
+  await expect(pop.locator('table.cnt-table tbody tr').first()).toContainText('Cushion'); await expect(row).toHaveClass(/cnt-new/);
+  await expect(pop.locator('[data-count-done]')).toContainText('0 فروق لحد دلوقتي · 1 قطعة لقيتها');
   // «مطابقة»: the found pieces as a list of their own, then the approval — one «تسوية جرد» move of + 2 with the line's note
   await pop.locator('[data-count-match-btn]').click();
   const rm = modal(page, 'مطابقة الجرد');
   await expect(rm.locator('[data-count-match-found]')).toContainText('Cushion');
+  await expect(rm.locator('[data-count-match]')).toContainText('+ 2 قطعة · القطع اللي لقيتها ملهاش قيمة في السيستم'); // not a bare «0.00 ج.م»
   await rm.locator('[data-count-approve]').click();
   await expect.poll(() => mock.inv.inv_moves.filter((x) => x.lot_id === lot().id).map((x) => [x.type, x.qty, x.label, x.note])).toEqual([['adjust', 2, 'تسوية جرد', FOUND]]);
   expect(mock.inv.inv_counts[0].status).toBe('approved');
-  await expect(page.locator('.toast.show', { hasText: 'ودخلت المخزن 1 قطعة لقيتها' })).toBeVisible();
-  // now it is in the hub: the stock record lists it with its two pieces
+  await expect(page.locator('.toast.show', { hasText: 'ودخلت المخزن 2 قطعة لقيتها' })).toBeVisible(); // the pieces, not their lines (the live check)
+  // now it is in the hub: the stock record lists it with its two pieces — its «المرجع» the count, as text (not a link to the orders)
   await page.locator('#pg-inventory [role=tab]', { hasText: 'سجل المخزون' }).click();
   await expect(rowOf(page, 'Cushion')).toBeVisible();
+  await expect(rowOf(page, 'Cushion')).toContainText('CNT-01'); await expect(rowOf(page, 'Cushion').locator('a', { hasText: 'CNT-01' })).toHaveCount(0);
 });
 test('count-add-piece decision 2: a product already in the count says so — «روح لسطره» opens its line; one typed by hand (not on the site) joins too, and «شيل القطعة من الجرد» takes it out', async ({ page }) => {
   await openInventory(page);

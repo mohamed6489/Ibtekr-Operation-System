@@ -59,17 +59,32 @@ const rateNum = (v) => {
 };
 
 /**
- * Bosta's answer → Map ratePhone → rate (a number, or null when listed without one); null when the answer is not the known shape
- * (success true and data.consigneesRanking a list) — the caller counts it as a failed call, never as «new».
+ * Every rate Bosta lists for each phone, in its order (a phone listed twice keeps both) → Map ratePhone → [rate | null]; null when the
+ * answer is not the known shape (success true and data.consigneesRanking a list). The probe shows it (decision 9).
  */
-export function ratesOf(body) {
+export function rateEntries(body) {
   if (!isObj(body) || body.success !== true || !isObj(body.data) || !Array.isArray(body.data.consigneesRanking)) return null;
   const m = new Map();
   for (const r of body.data.consigneesRanking) {
     if (!isObj(r)) continue;
     const p = ratePhone(r.consigneePhone);
-    if (p) m.set(p, rateNum(r.deliverySuccessRate));
+    if (!p) continue;
+    if (!m.has(p)) m.set(p, []);
+    m.get(p).push(rateNum(r.deliverySuccessRate));
   }
+  return m;
+}
+
+/**
+ * Bosta's answer → Map ratePhone → rate (a number, or null when listed without one); null when the answer is not the known shape — the
+ * caller counts it as a failed call, never as «new». A phone listed more than once takes its FIRST entry, the way the plugin reads it
+ * (its loop returns at the first consigneePhone that matches — decision 9).
+ */
+export function ratesOf(body) {
+  const all = rateEntries(body);
+  if (!all) return null;
+  const m = new Map();
+  for (const [p, list] of all) m.set(p, list[0]);
   return m;
 }
 

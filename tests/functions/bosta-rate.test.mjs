@@ -3,7 +3,7 @@
 // and the writes of a run — each order keeps the rate it took, the customer the latest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ratePhone, phoneKey, rateBody, rateBatches, ratesOf, rateOf, trendOf, ratePlan, askRow, rateBusy, RATE_BATCH, RATE_TRIES, RATE_PATH, RATE_BUSY, RATE_PAUSE_MS } from '../../supabase/functions/_shared/bosta-rate.js';
+import { ratePhone, phoneKey, rateBody, rateBatches, ratesOf, rateEntries, rateOf, trendOf, ratePlan, askRow, rateBusy, RATE_BATCH, RATE_TRIES, RATE_PATH, RATE_BUSY, RATE_PAUSE_MS } from '../../supabase/functions/_shared/bosta-rate.js';
 
 test('the phone the way the plugin sends it (+20 and the mobile without its 0); anything but an Egyptian mobile → null', () => {
   assert.equal(RATE_PATH, '/consignee/ranking');
@@ -140,4 +140,15 @@ test('decision 8 — a run Bosta stopped (429): the phones it never asked are le
   // without the set a missing answer still counts a try (a call that failed for another reason)
   const q = ratePlan(orders, new Map(), answers, at);
   assert.deepEqual(q.orders.find((o) => o.id === 2), { id: 2, rate: null, state: null, trend: null, at: null, tries: 3 });
+});
+
+test('decision 9 — a phone Bosta lists twice: every entry in its order for the probe, and the FIRST for the rate (the plugin\'s loop stops at the first match)', () => {
+  const body = { success: true, data: { consigneesRanking: [
+    { consigneePhone: '+201000000001', deliverySuccessRate: 96.3 },
+    { consigneePhone: '+201000000002', deliverySuccessRate: 50 },
+    { consigneePhone: '+201000000001', deliverySuccessRate: 0 },
+  ] } };
+  assert.deepEqual([...rateEntries(body)], [['+201000000001', [96.3, 0]], ['+201000000002', [50]]]);
+  assert.deepEqual([...ratesOf(body)], [['+201000000001', 96.3], ['+201000000002', 50]]);
+  assert.equal(rateEntries({ success: true, data: {} }), null);
 });

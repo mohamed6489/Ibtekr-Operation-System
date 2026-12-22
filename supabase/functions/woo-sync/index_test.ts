@@ -5320,4 +5320,26 @@ Deno.test('bosta_rate_probe: the rate the site\'s plugin saved on each order (it
   assertEquals([by[9502].plugin.new, by[9502].ours.state, by[9502].same], [true, 'new', true]);
   assertEquals([by[9503].plugin, by[9503].same], [null, null], 'the plugin saved nothing on it');
   assertEquals(JSON.stringify(body).includes('01000000'), false, 'no phone in the answer');
+  assertEquals(by[9501].bosta_now, undefined, 'Bosta is asked only with bosta: true');
+});
+
+Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now — every entry it lists for each order\'s phone (a phone listed twice shows both), no phone in the answer; never while the route rests', async () => {
+  const { woo, deps } = rateSetup({ orders: [
+    rateOrder(9511, '01000000061', { bosta_rate: 96.3, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9512, '01000000062', { bosta_rate: 50, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+  ] }, {
+    'GET wc/v3/orders': { body: [{ id: 9511, meta_data: [] }, { id: 9512, meta_data: [] }] },
+    [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [{ consigneePhone: '+201000000061', deliverySuccessRate: 96.3 }, { consigneePhone: '+201000000061', deliverySuccessRate: 0 }] } } },
+  });
+  const { body } = await call(deps, { action: 'bosta_rate_probe', ids: [9511, 9512], bosta: true }, { jwt: 'jwt-admin' });
+  const by = Object.fromEntries(body.orders.map((o: any) => [o.order, o]));
+  assertEquals(by[9511].bosta_now, [96.3, 0], 'both entries, in Bosta\'s order');
+  assertEquals(by[9512].bosta_now, [], 'not listed now');
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ phoneNumbers: ['+201000000061', '+201000000062'] }], 'one call');
+  assertEquals(JSON.stringify(body).includes('01000000'), false, 'no phone in the answer');
+  const rest = rateSetup({ orders: [rateOrder(9513, '01000000063', { bosta_rate: 1, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' })], sync_state: [{ key: 'bosta_rate_busy', value: { at: '2026-10-25T11:59:30.000Z' } }] },
+    { 'GET wc/v3/orders': { body: [{ id: 9513, meta_data: [] }] }, [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [] } } } });
+  const b = await call(rest.deps, { action: 'bosta_rate_probe', ids: [9513], bosta: true }, { jwt: 'jwt-admin' });
+  assertEquals(b.body.orders[0].bosta_now, 'busy');
+  assertEquals(rest.woo.calls.filter((c) => c.method === 'POST').length, 0, 'the route rests: no call');
 });

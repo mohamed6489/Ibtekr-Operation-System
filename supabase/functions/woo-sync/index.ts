@@ -170,7 +170,7 @@ import { pickupRun } from '../_shared/bosta-pickup.ts';
 import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
-import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
+import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
@@ -3222,12 +3222,13 @@ async function bostaRateOne(run: Run, args: Json, fetchFn: typeof fetch) {
   return answer((await read(String(cu.id))) ?? cu, !!rp);
 }
 
-// bosta_rate_probe { ids? } — the check Safwat asked for («نتأكد إن الداتا دي جاية من بوسطة مظبوطة»): for up to 10 orders (the ids, or the
-// latest rated ones) the rate the site's Bosta plugin saved on the order at checkout (the order's meta bosta_consignee_ranking — read
-// from WooCommerce, never stored) next to ours. The admin or the sync secret; read only; no phone in the answer.
-async function bostaRateProbe(run: Run, args: Json) {
+// bosta_rate_probe { ids?, bosta? } — the check Safwat asked for («نتأكد إن الداتا دي جاية من بوسطة مظبوطة»): for up to 10 orders (the ids,
+// or the latest rated ones) the rate the site's Bosta plugin saved on the order at checkout (the order's meta bosta_consignee_ranking — read
+// from WooCommerce, never stored) next to ours. With bosta: true it also asks Bosta now (one call, the busy mark kept) and shows every
+// entry Bosta lists for each order's phone (decision 9 — a phone listed twice). The admin or the sync secret; read only; no phone in the answer.
+async function bostaRateProbe(run: Run, args: Json, fetchFn: typeof fetch) {
   const only = Array.isArray(args.ids) ? args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null).slice(0, 10) : [];
-  let q = run.db.from('orders').select('id, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at').is('deleted_at', null);
+  let q = run.db.from('orders').select('id, customer_phone, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at').is('deleted_at', null);
   q = only.length ? q.in('id', only) : q.not('bosta_rate_at', 'is', null).order('bosta_rate_at', { ascending: false });
   const { data, error } = await q.limit(only.length || 10);
   if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
@@ -3241,12 +3242,29 @@ async function bostaRateProbe(run: Run, args: Json) {
     const v = m && isObj(m.value) ? m.value as Json : null;
     return [Number(o.id), v ? { rate: typeof v.deliverySuccessRate === 'number' ? v.deliverySuccessRate : v.deliverySuccessRate == null ? null : Number(v.deliverySuccessRate), new: v.isNewCustomer === true } : null] as const;
   }));
+  // Bosta now (bosta: true): every entry it lists for each phone — one call for the ≤ 10 phones, never while the route rests (decision 8)
+  let now: Map<string, (number | null)[]> | null = null; let nowWhy: string | null = null;
+  if (args.bosta === true) {
+    const key = bostaKey(await secretOf(run.db, 'bosta'));
+    const phones = [...new Set(ours.map((o) => ratePhone(o.customer_phone)).filter((p): p is string => !!p))];
+    if (!key) nowWhy = 'no_key';
+    else if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) nowWhy = 'busy';
+    else if (phones.length) {
+      try {
+        const x = await rateCall(fetchFn, key, phones);
+        if (x.status === 429) { await setState(run.db, RATE_BUSY, { at: run.now() }, run.now()); nowWhy = 'busy'; }
+        else { now = x.status >= 200 && x.status < 300 ? rateEntries(x.body) as Map<string, (number | null)[]> | null : null; if (!now) nowWhy = 'status_' + x.status; }
+      } catch { nowWhy = 'unreachable'; }
+    }
+  }
   const orders = ours.map((o) => {
     const p = meta.has(Number(o.id)) ? meta.get(Number(o.id)) : undefined;
     const mine = o.bosta_rate == null ? null : Number(o.bosta_rate);
     const theirs = p ? p.rate : null;
+    const rp = ratePhone(o.customer_phone);
     return { order: o.id, plugin: p === undefined ? 'not_read' : p, ours: { rate: mine, state: o.bosta_rate_state ?? null, trend: o.bosta_rate_trend ?? null, at: o.bosta_rate_at ?? null },
-      same: p ? (p.new ? o.bosta_rate_state === 'new' : typeof theirs === 'number' && mine !== null && Math.abs(theirs - mine) < 0.05) : null };
+      same: p ? (p.new ? o.bosta_rate_state === 'new' : typeof theirs === 'number' && mine !== null && Math.abs(theirs - mine) < 0.05) : null,
+      ...(args.bosta === true ? { bosta_now: now ? (rp ? now.get(rp) ?? [] : 'no_phone') : nowWhy } : {}) };
   });
   return json(200, { action: 'bosta_rate_probe', result: 'ok', orders });
 }
@@ -4808,7 +4826,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'bosta_track') return await bostaTrack(run, args, deps.fetch);
     if (action === 'bosta_rates') return await bostaRates(run, deps.fetch);
     if (action === 'bosta_rate') return await bostaRateOne(run, args, deps.fetch);
-    if (action === 'bosta_rate_probe') return await bostaRateProbe(run, args);
+    if (action === 'bosta_rate_probe') return await bostaRateProbe(run, args, deps.fetch);
     if (action === 'bosta_terminate') return await bostaTerminate(run, args, deps.fetch);
     if (action === 'order_address') return await orderAddress(run, args, deps.fetch);
     if (action === 'bosta_pickup') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await bostaPickup(run, args, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }

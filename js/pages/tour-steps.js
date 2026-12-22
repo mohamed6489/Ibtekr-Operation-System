@@ -80,9 +80,11 @@
     S('افتح تاب «' + group + '».', () => one('[data-set-jump-to="' + group + '"]'), { skip: () => setOpen(sec) || !!one('[data-set-edit="' + sec + '"]'), prefer: 'below' }),
     S('اضغط «تفاصيل» على «' + label + '».', () => one('[data-set-edit="' + sec + '"]'), { skip: () => setOpen(sec) })];
   const INTEG = SET('integrations', 'الربط والأدوات', 'الربط بالمنصات'); const TEAM = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأدوار والصلاحيات')]);
-  // «التنبيهات» has three tabs (Safwat 3 Dec): the alerts' tours work in «تفاصيل التنبيهات», the bell's order in «واجهة التنبيهات», the
-  // quiet time in «وقت الهدوء»
+  // «التنبيهات» has three tabs (Safwat 3 Dec): the alerts' tours work in «تفاصيل التنبيهات», the bell's order in «واجهة التنبيهات», what
+  // holds for every alert — the default numbers, the quiet time — in «عام» (Safwat 22 Dec; found by its hook: the word is in other names)
   const NOTIF0 = SET('notifications', 'التشغيل', 'التنبيهات'); const NOTIF = NOTIF0.concat([TAB('تفاصيل التنبيهات')]);
+  const genTab = () => one('#pg-settings [data-nf-view="general"]');
+  const NOTIFGEN = NOTIF0.concat([S('افتح تاب «عام».', genTab, { skip: () => { const t = genTab(); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' })]);
   const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
   // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
   const LISTS = SET('lists', 'التشغيل', 'القوائم والحالات'); const AISET = SET('ai', 'الربط والأدوات', 'تعليمات الذكاء الاصطناعي');
@@ -226,6 +228,7 @@
   const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
   // «وقت الهدوء»'s own «حفظ»: on once something changed, and while it saves
   const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
+  const waDefDirty = () => { const b = one('#pg-settings [data-nd-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nd-busy')); }; // «رقم التنبيه الافتراضي»'s
   // «الرد الآلي»'s own «حفظ»: on once a tab changed something (its «تغييرات مش محفوظة» shows)
   const arDirty = () => !!one('#pg-settings [data-ars-dirty]:not([hidden])');
   // a page's sub-tab (its second tab list — «الفريق والحضور › سجل الحضور والانصراف»), the map's places and the tours alike
@@ -464,9 +467,16 @@
       LOOK('«الأقسام الرئيسية»: اسحب أي قسم من النقط الست (أو ↑ ↓ عليها) — الترتيب بيتحفظ على طول وبيبان في الجرس عند الفريق كله.', inSet('[data-nf-mains]')),
       LOOK('اضغط على قسم عشان ترتّب «الأقسام الفرعية» بتاعته بنفس الطريقة — «الكل» دايمًا الأول.', inSet('[data-nf-subs]')),
       LOOK('«شكلها في الجرس»: المعاينة بتتغيّر مع كل ترتيب.', inSet('[data-nf-preview]'))]) },
-    // «وقت الهدوء» — its own tab (Safwat 3 Dec): the hours and the rest days on the tab itself, and its «حفظ» (on once something changed)
-    'set.quiet': { title: 'إزاي أظبط وقت الهدوء (الإيميل والواتساب)', done: 'وقت الهدوء اتحفظ ✓', steps: NOTIF0.concat([TAB('وقت الهدوء'),
-      LOOK('«من» و«إلى»: في الوقت ده الإيميل والواتساب بيستنوا لآخره — الجرس بيفضل يظهر على طول.', inSet('[data-nq-times]')),
+    // «عام» (Safwat 22 Dec — 2026-12-22-alert-wa-number.md): the number the alerts go out from — the customers', the makers' —, then the
+    // quiet time (its own tab from 3 Dec till then); each section with its own «حفظ» (on once something changed)
+    'set.waDefault': { title: 'إزاي أحدد رقم التنبيه الافتراضي (للعملاء والمبتكرين)', done: 'الرقم الافتراضي اتحفظ ✓', steps: NOTIFGEN.concat([
+      CARD('رقم التنبيه الافتراضي', 'الرقم اللي تنبيهات الواتساب بتطلع منه — واحد للعملاء وواحد للمبتكرين — إلا التنبيه اللي محدد له رقم لوحده.'),
+      LOOK('«العملاء»: اختار رقم من أرقام العملاء في «بتتبعت من رقم» — أو سيبها «تلقائي» والسيستم يختار.', inSet('[data-nd-kind="customers"]')),
+      LOOK('«المبتكرين»: نفس الاختيار من أرقام المبتكرين.', inSet('[data-nd-kind="vendors"]')),
+      S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-nd-save]'), { skip: () => !waDefDirty(), wait: () => !waDefDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
+    'set.quiet': { title: 'إزاي أظبط وقت الهدوء (الإيميل والواتساب)', done: 'وقت الهدوء اتحفظ ✓', steps: NOTIFGEN.concat([
+      CARD('وقت الهدوء', 'الإيميل والواتساب بيستنوا لآخره — والجرس بيفضل يظهر على طول. مفتاح «وقت الهدوء شغّال» بيشغّله ويقفله على طول من غير حفظ.'),
+      LOOK('«من» و«إلى»: المواعيد اللي بيستنوا فيها كل يوم.', inSet('[data-nq-times]')),
       LOOK('«أيام الراحة»: الأيام اللي بيستنوا فيها اليوم كله.', inSet('#nq-days')),
       S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-nq-save]'), { skip: () => !quietDirty(), wait: () => !quietDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
     'set.payments': { title: 'إزاي أعدّل إعدادات الحسابات والدفع (الحسابات، التحويل، كشف الحساب)', done: 'اتحفظ ✓', steps: PAYSET.concat([
@@ -612,7 +622,7 @@
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.images', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.waDefault', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
       ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
@@ -707,6 +717,8 @@
     }
     if (/(^|\s)سجل (ال)?(عضو|موظف|حضور)|حضور (و ?(ال)?)?انصراف|ايام (ال)?حضور/.test(t)) return 'hr.log'; // («اسجل حضور» = the header's clock)
     if (/(ارقام|رقم) (ال)?(مرتب|مرتبات)|(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?(ارقام|مرتب|بونص|خصومات|سلف)/.test(t)) return 'hr.payedit';
+    // the number the alerts go out from (22 Dec) — before «رقم واتساب», which adds one
+    if (/(رقم|خط) (ال)?(تنبيه|تنبيهات|اشعارات)|(رقم|خط) (ال)?افتراضي|(رقم|خط) اللي .*(تنبيه|تنبيهات|اشعارات)/.test(t)) return 'set.waDefault';
     if (/(رقم|ارقام) (ال)?واتس(اب)?/.test(t)) return 'add.wa';
     if (/مقروء|مقروءه|اقرا (كل )?(ال)?(تنبيهات|اشعارات)/.test(t)) return 'bell.read';
     // a chat message (19 Dec) — never a message's template, an alert's text, a campaign or an automatic reply

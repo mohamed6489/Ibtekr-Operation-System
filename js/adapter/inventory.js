@@ -157,7 +157,13 @@
         const rowsOf = lines.map((i) => [sidOf(i.id), vendorName(i.vendor_id), got.has(String(i.id)) ? 'وصل المخزن' : i.status || 'قيد التنفيذ', i.name || '', String(i.id)]);
         mine.forEach((l) => { if (!lines.some((i) => String(i.id) === String(l.item_id))) rowsOf.push([l.item_id != null ? sidOf(l.item_id) : k, vendorName(l.vendor_id), 'وصل المخزن', l.name || '', l.item_id != null ? String(l.item_id) : null]); });
         consolidations.push({ id: null, derived: true, order: k, customer: custOf.get(k) || '', since: mine.map((l) => l.since).sort()[0], zone: (mine.find((l) => l.loc) || {}).loc || 'T', by: '', subs: rowsOf }); });
-      const lotLines = (id) => lines.filter((l) => l.count_id === id).map((l) => { const lot = byKey.get(l.lot_id) || {}; return { key: l.lot_id, sku: lot.sku || '', name: lot.name || '', loc: lot.loc || '—', system: l.system, counted: l.counted == null ? '' : String(l.counted), cost: lot.cost || 0, note: l.note || '' }; });
+      // count-add-piece: a found piece's line is `found` (its lot has no move yet — the approval brings it in); one taken out again
+      // before the approval is not a line of the count any more — only while it can have no effect on the approval: counted 0 (or
+      // not counted), its lot closed and nothing on hand (the note alone is the member's text: a line it marks that still counts
+      // something, or whose lot has pieces, stays in front of the approver — the push security review, 22 Dec)
+      const dropped = (l) => l.note === DROPPED && !l.system && (l.counted == null || Number(l.counted) === 0) && !!(byKey.get(l.lot_id) || {}).closed && !(onHand.get(l.lot_id) || 0);
+      const lotLines = (id) => lines.filter((l) => l.count_id === id && !dropped(l)).map((l) => { const lot = byKey.get(l.lot_id) || {};
+        return { key: l.lot_id, sku: lot.sku || '', name: lot.name || '', loc: lot.loc || '—', system: l.system, counted: l.counted == null ? '' : String(l.counted), cost: lot.cost || 0, note: l.note || '', found: l.note === FOUND && !l.system }; });
       countRow = open;
       // comments decision 32 (0107): the open count's pause — who and when. Read on its own and tolerantly: before the migration is
       // applied the two columns are not there, and the hub must load all the same (the count is then simply not paused)
@@ -280,14 +286,61 @@
       log('inventory.count.start', zone + ' · ' + keys.length, String(d.id)); return { ok: true, id: d.id };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
-  // hub-adjust decision 4 (Safwat 19 Dec): a piece found during an open count («+ قطعة») joins the count as a line of its own — the
-  // server stamps «في السيستم» from the moves when the line is made (the piece's «in» move came first), the counted figure is what was typed
-  async function addCountLine(countId, key, counted, note) {
+  // count-add-piece (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-count-add-piece.md). Decision 5: an open count holds every piece
+  // of its zone now — the pieces that entered the hub after it started join it as lines of their own (the server stamps «في السيستم» =
+  // their pieces when the line is made; nothing counted yet). A line already there is left as it is (on conflict do nothing).
+  async function joinCount(countId, lotKeys) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().edit) return { ok: false, reason: 'forbidden' };
-    const v = Math.trunc(num(counted)); if (!UUID.test(String(key)) || !(v >= 0)) return { ok: false, reason: 'invalid' };
-    try { const { error } = await cl.from('inv_count_lines').insert({ count_id: countId, lot_id: key, system: 0, counted: v, note: note ? String(note).slice(0, 300) : null }); return error ? fail(error) : { ok: true }; }
-    catch (e) { return { ok: false, reason: 'network' }; }
+    const keys = [...new Set((lotKeys || []).map(String).filter((k) => UUID.test(k)))];
+    if (!keys.length || !Number.isInteger(Number(countId))) return { ok: true, added: 0 };
+    try {
+      const { error } = await cl.from('inv_count_lines').upsert(keys.map((k) => ({ count_id: Number(countId), lot_id: k, system: 0 })), { onConflict: 'count_id,lot_id', ignoreDuplicates: true });
+      if (error) return fail(error);
+      log('inventory.count.join', 'CNT-' + countId + ' · ' + keys.length, String(countId)); return { ok: true, added: keys.length };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // Decision 1 (Safwat — «مع اعتماد الجرد بس»): a piece found during the count and not in the system is a lot of its own WITHOUT a move
+  // (0 pieces: no list shows it, nothing sells or holds it) and a line of the count counted as typed. «في السيستم» is the server's 0, so
+  // the approval (inv_count_approve: counted − on hand) is what brings it in — once, a «تسوية جرد» move with the line's note. A cancelled
+  // count closes its found lots (they never enter). FOUND marks the lot and its line.
+  const FOUND = 'اتلقت في الجرد'; const DROPPED = 'اتشالت من الجرد';
+  const closeLots = async (keys) => { const cl = c(); const ids = [...new Set((keys || []).map(String).filter((k) => UUID.test(k)))]; if (!cl || !ids.length) return true;
+    try { const { error } = await cl.from('inv_lots').update({ closed_at: new Date().toISOString() }).in('id', ids).is('closed_at', null); return !error; } catch (e) { return false; } };
+  async function addFound(countId, lot, qty) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().edit) return { ok: false, reason: 'forbidden' };
+    const n = Math.trunc(num(qty)); if (!(n >= 1 && n <= 999) || !Number.isInteger(Number(countId)) || !String((lot && lot.name) || '').trim()) return { ok: false, reason: 'invalid' };
+    const row = lotRow(Object.assign({}, lot, { note: FOUND, order: null, itemId: null, condition: null, conditionNote: null }));
+    try {
+      const { error } = await cl.from('inv_lots').insert(row); if (error) return fail(error);
+      const { error: e2 } = await cl.from('inv_count_lines').insert({ count_id: Number(countId), lot_id: row.id, system: 0, counted: n, note: FOUND });
+      if (e2) { await closeLots([row.id]); return fail(e2); } // the lot alone never stays: closed (0 pieces, no move)
+      log('inventory.count.found', 'CNT-' + countId + ' · ' + (row.sku || row.name) + ' × ' + n, row.id); return { ok: true, key: row.id };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // «شيل القطعة من الجرد» on a found line before the approval: counted 0 (the approval adds nothing) and its lot closed
+  async function dropFound(countId, key) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().edit) return { ok: false, reason: 'forbidden' };
+    if (!UUID.test(String(key)) || !Number.isInteger(Number(countId))) return { ok: false, reason: 'invalid' };
+    try {
+      const { error } = await cl.from('inv_count_lines').update({ counted: 0, note: DROPPED }).eq('count_id', Number(countId)).eq('lot_id', key); if (error) return fail(error);
+      await closeLots([key]); log('inventory.count.unfound', 'CNT-' + countId, key); return { ok: true };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // Decision 3: «إلغاء الجرد» — the count closes as cancelled (its counting dropped, the hub as it is; a paused one too — 0107 clears the
+  // pause) and the lots found in it are closed. `stale`: approved or cancelled a moment ago by someone else.
+  async function cancelCount(countId, foundKeys) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().edit) return { ok: false, reason: 'forbidden' };
+    if (!Number.isInteger(Number(countId))) return { ok: false, reason: 'invalid' };
+    try {
+      const { data: d, error } = await cl.from('inv_counts').update({ status: 'cancelled' }).eq('id', Number(countId)).eq('status', 'open').select('id'); if (error) return fail(error);
+      if (!d || !d.length) return { ok: false, reason: 'stale', message: 'الجرد ده اتقفل من شوية — اتحدّث قدامك' };
+      const found = (foundKeys || []).length; await closeLots(foundKeys);
+      log('inventory.count.cancel', 'CNT-' + countId + (found ? ' · ' + found : ''), String(countId)); return { ok: true };
+    } catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function countLine(countId, key, counted, note) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -359,7 +412,27 @@
     const V = window.IBVendors && window.IBVendors.store; let v = null; try { v = r.vendor_id && V && V.get ? V.get(r.vendor_id) : null; } catch (x) { v = null; }
     return { sku: k, name: String(r.name || ''), vendorId: r.vendor_id || null, vendor: v && v.name ? v.name : '' };
   }
+  // count-add-piece decision 2 (Safwat 22 Dec — «فورم قصير بالبحث»): the site's products by a part of their SKU or name, from the mirror
+  // (not the trashed) — one result a SKU (the English row's name first, the photo from either row, https only), the exact SKU first, then
+  // the ones that start with what was typed. Up to 8; [] for under 2 characters, a member who cannot read the mirror, or a failed read.
+  async function findProducts(q) {
+    const k = String(q || '').replace(/[%*,()\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); const cl = c();
+    if (k.length < 2 || !cl) return [];
+    const SEL = 'id, sku, name, image_url, vendor_id, lang';
+    const [bySku, byName] = await Promise.all([
+      rows(cl.from('products').select(SEL).ilike('sku', '%' + k + '%').is('trashed_at', null).limit(24)).catch(() => []),
+      rows(cl.from('products').select(SEL).ilike('name', '%' + k + '%').is('trashed_at', null).limit(24)).catch(() => [])]);
+    const by = new Map();
+    bySku.concat(byName).forEach((r) => { const sku = String(r.sku || '').trim(); if (!sku) return; const m = by.get(sku) || { sku, name: '', ar: '', img: '', vendorId: null };
+      if (r.lang === 'ar') { if (!m.ar) m.ar = String(r.name || ''); } else if (!m.name) m.name = String(r.name || '');
+      if (!m.img && HTTPS.test(r.image_url || '')) m.img = r.image_url; if (!m.vendorId && r.vendor_id) m.vendorId = r.vendor_id; by.set(sku, m); });
+    const V = window.IBVendors && window.IBVendors.store; const t = k.toLowerCase();
+    const rank = (m) => (m.sku.toLowerCase() === t ? 0 : m.sku.toLowerCase().startsWith(t) ? 1 : (m.name || m.ar).toLowerCase().startsWith(t) ? 2 : 3);
+    return [...by.values()].map((m) => { let v = null; try { v = m.vendorId && V && V.get ? V.get(m.vendorId) : null; } catch (x) { v = null; }
+      return { sku: m.sku, name: m.name || m.ar, ar: m.name ? m.ar : '', img: m.img, vendorId: m.vendorId, vendor: v && v.name ? v.name : '' }; })
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 8);
+  }
   window.IBInventory = { load, clear, media: mediaOf, skuInfo, state: () => st, can, today, cairo, newKey, settings: () => Object.assign({}, data.settings), DEFAULTS, PLACES, RETURN_DEFAULTS, loadSettings,
-    addLot, addMove, updateLot, consolidate, addToConsolidation, closeConsolidation, startCount, countLine, addCountLine, saveCount, pauseCount, approveCount, saveSettings, countId: () => (countRow ? countRow.id : null),
+    addLot, addMove, updateLot, consolidate, addToConsolidation, closeConsolidation, startCount, joinCount, addFound, dropFound, cancelCount, FOUND, findProducts, countLine, saveCount, pauseCount, approveCount, saveSettings, countId: () => (countRow ? countRow.id : null),
     _test: { toStock, toMove, toReturn, lotRow, moveRow, locCode, modeIn, modeOut } };
 })();

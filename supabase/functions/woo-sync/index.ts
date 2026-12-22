@@ -170,7 +170,7 @@ import { pickupRun } from '../_shared/bosta-pickup.ts';
 import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
-import { RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
+import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
@@ -3126,14 +3126,17 @@ async function rateRefusal(fetchFn: typeof fetch, key: string): Promise<string> 
 // one run: the orders waiting (the live ones from LIVE_FROM, not deleted nor in the archive, under RATE_TRIES — oldest first, RATE_RUN),
 // their phones asked in calls of RATE_BATCH, the customers' rates now read for the arrows, and every write in one call
 // (bosta_rates_put — an order already rated by another run stays as it is). Counts only in the answer.
+// Bosta's «too many» (429 — decision 8): the run stops there, marks the route busy (RATE_BUSY) and counts no try for the phones it did not
+// ask; while the mark stands no run calls Bosta (a skip, no log row); a 5xx / no answer is «unreachable» (the fault says it retries by itself)
 async function ratesRun(run: Run, fetchFn: typeof fetch, key: string): Promise<Json> {
+  if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) return { result: 'skipped', reason: 'busy', counts: { orders: 0 } };
   const { data, error } = await run.db.from('orders').select('id, customer_phone, bosta_rate_tries').is('bosta_rate_at', null).is('deleted_at', null).is('archived_at', null)
     .gte('placed_at', LIVE_FROM).lt('bosta_rate_tries', RATE_TRIES).order('placed_at', { ascending: true }).order('id', { ascending: true }).limit(RATE_RUN);
   if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
   const rows = (data ?? []) as Json[];
   if (!rows.length) return { result: 'ok', counts: { orders: 0 } };
   const phones = rows.map((o) => ratePhone(o.customer_phone)).filter((p): p is string => !!p);
-  const answers = new Map<string, Json>(); let calls = 0; let failedCalls = 0; let reason: string | null = null; let status: number | null = null;
+  const answers = new Map<string, Json>(); let calls = 0; let failedCalls = 0; let reason: string | null = null; let status: number | null = null; let busy = false;
   for (const batch of rateBatches(phones)) {
     calls++;
     let x: { status: number; body: unknown };
@@ -3141,9 +3144,11 @@ async function ratesRun(run: Run, fetchFn: typeof fetch, key: string): Promise<J
     const m = x.status >= 200 && x.status < 300 ? ratesOf(x.body) : null;
     if (m) { for (const p of batch) answers.set(p, rateOf(m, p) as Json); continue; }
     failedCalls++; status = x.status;
+    if (x.status === 429) { busy = true; reason = 'busy'; break; }
     if (x.status === 401 || x.status === 403) { reason = await rateRefusal(fetchFn, key); if (reason === 'bad_key' || reason === 'refused') break; }
-    else reason = x.status >= 200 && x.status < 300 ? 'shape' : 'status';
+    else reason = x.status >= 200 && x.status < 300 ? 'shape' : x.status >= 500 ? 'unreachable' : 'status';
   }
+  if (busy) await setState(run.db, RATE_BUSY, { at: run.now() }, run.now());
   // the customers' rates now — each order's arrow starts from them (cs_customers.phone = norm_phone)
   const keys = [...new Set(rows.map((o) => phoneKey(o.customer_phone)).filter((k): k is string => !!k))];
   const known = new Map<string, number | null>();
@@ -3152,11 +3157,12 @@ async function ratesRun(run: Run, fetchFn: typeof fetch, key: string): Promise<J
     if (cerr) throw new Error(`customers read failed (${cerr.code ?? 'error'})`);
     for (const c of (cus ?? []) as Json[]) known.set(String(c.phone), c.bosta_rate == null ? null : Number(c.bosta_rate));
   }
-  const plan = ratePlan(rows.map((o) => ({ id: o.id, phone: o.customer_phone, tries: o.bosta_rate_tries })), known, answers, run.now()) as Json;
+  const unasked = busy ? new Set(phones.filter((p) => !answers.has(p))) : null;
+  const plan = ratePlan(rows.map((o) => ({ id: o.id, phone: o.customer_phone, tries: o.bosta_rate_tries })), known, answers, run.now(), { unasked }) as Json;
   const { data: put, error: perr } = await run.db.rpc('bosta_rates_put', { p_orders: plan.orders, p_customers: plan.customers });
   if (perr) throw new Error(`rates write failed (${perr.code ?? 'error'})`);
   const written = isObj(put) ? put : {};
-  return { result: failedCalls && !answers.size ? 'error' : 'ok', counts: { orders: rows.length, ...(plan.counts as Json), calls, failed_calls: failedCalls, written_orders: Number(written.orders) || 0, written_customers: Number(written.customers) || 0 }, ...(reason ? { reason } : {}), ...(status ? { status } : {}) };
+  return { result: busy ? (answers.size ? 'ok' : 'skipped') : failedCalls && !answers.size ? 'error' : 'ok', counts: { orders: rows.length, ...(plan.counts as Json), calls, failed_calls: failedCalls, written_orders: Number(written.orders) || 0, written_customers: Number(written.customers) || 0 }, ...(reason ? { reason } : {}), ...(status ? { status } : {}) };
 }
 
 // bosta_rates — the poke of a new order (0284 — the sync secret), or the admin: one run; a key Bosta refused keeps the poke from calling
@@ -3197,11 +3203,14 @@ async function bostaRateOne(run: Run, args: Json, fetchFn: typeof fetch) {
   else {
     const key = bostaKey(await secretOf(run.db, 'bosta'));
     if (!key) return json(409, { error: 'no_key' });
+    // Bosta said «too many» a moment ago (decision 8): no call — the panel asks again in a minute
+    if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) return json(503, { error: 'busy' });
     let x: { status: number; body: unknown };
     try { x = await rateCall(fetchFn, key, [rp]); } catch { return json(502, { error: 'unreachable' }); }
+    if (x.status === 429) { await setState(run.db, RATE_BUSY, { at: run.now() }, run.now()); return json(503, { error: 'busy' }); }
     const m = x.status >= 200 && x.status < 300 ? ratesOf(x.body) : null;
     if (!m) {
-      const why = x.status === 401 || x.status === 403 ? await rateRefusal(fetchFn, key) : x.status >= 200 && x.status < 300 ? 'shape' : 'status';
+      const why = x.status === 401 || x.status === 403 ? await rateRefusal(fetchFn, key) : x.status >= 200 && x.status < 300 ? 'shape' : x.status >= 500 ? 'unreachable' : 'status';
       await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'customer', entity_id: null, action: 'bosta_rate', result: 'error', detail: { reason: why, status: x.status } });
       return json(502, { error: why === 'bad_key' ? 'bad_key' : 'bosta', reason: why });
     }

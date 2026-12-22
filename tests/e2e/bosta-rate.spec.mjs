@@ -150,3 +150,31 @@ test('decision 7: Bosta\'s answer fills its own cell (ib:cs-brate) and never ask
   await expect(cell.locator('[data-brate="asking"]')).toHaveCount(0);
   expect(mock.bostaRateAsked.length).toBe(1);
 });
+
+test('decision 8: Bosta «busy» (too many asks) keeps «بنسأل بوسطة…» and the panel asks again by itself a minute later — the answer then fills the cell', async ({ page }) => {
+  mock.bostaRateAnswer = { rate: 31 }; mock.bostaRateBusy = 1;
+  await page.addInitScript(() => { window.IB_RATE_RETRY_MS = 400; }); // a minute on the live site
+  await signIn(page, '#cs-inbox');
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
+  const P = page.locator('#pg-cs');
+  await P.locator('.cs-list .cv').first().click();
+  const cell = P.locator('.cs-panel [data-pn-hero] [data-pn-brate]');
+  await expect.poll(() => (mock.bostaRateAsked || []).length).toBe(1);
+  await expect(cell.locator('[data-brate="asking"]')).toHaveText('بنسأل بوسطة…');
+  await expect(cell.locator('.brate')).toHaveText('31% · ضعيفة');
+  await expect(cell.locator('.brate')).toHaveClass(/tg-error/);
+  expect(mock.bostaRateAsked.length).toBe(2, 'the busy ask, then the one a minute later');
+});
+
+test('decision 8: still «busy» after two tries in the visit — a dash that says Bosta did not answer, no more asks', async ({ page }) => {
+  mock.bostaRateBusy = 5;
+  await page.addInitScript(() => { window.IB_RATE_RETRY_MS = 300; });
+  await signIn(page, '#cs-inbox');
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
+  const P = page.locator('#pg-cs');
+  await P.locator('.cs-list .cv').first().click();
+  const cell = P.locator('.cs-panel [data-pn-hero] [data-pn-brate]');
+  await expect(cell.locator('[data-brate="failed"]')).toHaveAttribute('title', 'بوسطة ماردّتش على النسبة');
+  await page.waitForTimeout(900);
+  expect(mock.bostaRateAsked.length).toBe(3, 'the first ask and two more');
+});

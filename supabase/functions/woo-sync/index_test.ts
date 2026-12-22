@@ -5256,6 +5256,51 @@ Deno.test('bosta_rate: Bosta not answering stores nothing (the panel asks again 
   assertEquals(db.row('orders', 9401).bosta_rate_tries, 1);
 });
 
+Deno.test('bosta_rates (decision 8): Bosta\'s «too many» (429) stops the run — the phones it did not ask count no try, the route rests (no call, no log row), and it is no fault', async () => {
+  // 21 orders → two calls: the first answered, the second «too many»
+  const orders = Array.from({ length: 21 }, (_, i) => rateOrder(9601 + i, '010000006' + String(i).padStart(2, '0')));
+  let n = 0;
+  const { db, woo, deps } = rateSetup({ orders }, { [RATE_URL]: (c: any) => (++n === 1
+    ? { status: 200, body: { success: true, data: { consigneesRanking: c.body.phoneNumbers.map((p: string) => ({ consigneePhone: p, deliverySuccessRate: 80 })) } } }
+    : { status: 429, body: { message: 'Too Many Requests' } }) });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals([body.result, body.reason, body.counts.rated, body.counts.later, body.counts.waiting], ['ok', 'busy', 20, 1, 0]);
+  assertEquals(db.row('orders', 9601).bosta_rate, 80);
+  assertEquals([db.row('orders', 9621).bosta_rate_at ?? null, db.row('orders', 9621).bosta_rate_tries], [null, 0], 'not asked — no try counted');
+  const mark = (await db.from('sync_state').select('value').eq('key', 'bosta_rate_busy').maybeSingle()).data;
+  assert(mark && mark.value.at, 'the route is marked busy');
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').map((r: any) => [r.result, r.detail.reason]), [['ok', 'busy']], 'no error row — «وجود عطل» does not read it');
+  // while the mark stands: no call to Bosta and no log row
+  const again = await call(deps, { action: 'bosta_rates' });
+  assertEquals([again.body.result, again.body.reason], ['skipped', 'busy']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 2);
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').length, 1);
+  // nothing answered before the 429: «skipped», still no error row
+  const one = rateSetup({ orders: [rateOrder(9631, '01000000631')] }, { [RATE_URL]: { status: 429, body: {} } });
+  const r = await call(one.deps, { action: 'bosta_rates' });
+  assertEquals([r.body.result, r.body.reason, one.db.row('orders', 9631).bosta_rate_tries], ['skipped', 'busy', 0]);
+  assertEquals(one.db.rows('woo_sync_log').filter((x: any) => x.result === 'error').length, 0);
+});
+
+Deno.test('bosta_rates (decision 8): an old busy mark does not stop a run; a 5xx is «unreachable» (the fault says it retries by itself) and counts a try', async () => {
+  const { db, woo, deps } = rateSetup({ orders: [rateOrder(9701, '01000000071')], sync_state: [{ key: 'bosta_rate_busy', value: { at: '2026-10-25T11:58:00.000Z' } }] }, { [RATE_URL]: { status: 503, body: {} } });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'the mark is two minutes old: Bosta is asked');
+  assertEquals([body.result, body.reason], ['error', 'unreachable']);
+  assertEquals(db.row('orders', 9701).bosta_rate_tries, 1);
+});
+
+Deno.test('bosta_rate (decision 8): a 429 answers «busy» and marks the route — the next ask calls no one while it stands; nothing stored, no error row', async () => {
+  const { db, woo, deps } = rateSetup({ cs_customers: [{ id: CU1, phone: '01000000081', name: 'أ', created_from: 'channel' }, { id: CU2, phone: '01000000082', name: 'ب', created_from: 'channel' }] }, { [RATE_URL]: { status: 429, body: {} } });
+  const a = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals([a.res.status, a.body.error], [503, 'busy']);
+  assertEquals(db.row('cs_customers', CU1).bosta_rate_at ?? null, null);
+  const b = await call(deps, { action: 'bosta_rate', customer_id: CU2 }, { jwt: 'jwt-cs' });
+  assertEquals([b.res.status, b.body.error], [503, 'busy']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'no second call while busy');
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.result === 'error').length, 0);
+});
+
 Deno.test('bosta_rate_probe: the rate the site\'s plugin saved on each order (its meta, read from WooCommerce) next to ours — the admin or the sync secret, no phone in the answer', async () => {
   const { deps } = rateSetup({ orders: [
     rateOrder(9501, '01000000051', { bosta_rate: 85, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),

@@ -3,7 +3,7 @@
 // and the writes of a run — each order keeps the rate it took, the customer the latest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ratePhone, phoneKey, rateBody, rateBatches, ratesOf, rateOf, trendOf, ratePlan, askRow, RATE_BATCH, RATE_TRIES, RATE_PATH } from '../../supabase/functions/_shared/bosta-rate.js';
+import { ratePhone, phoneKey, rateBody, rateBatches, ratesOf, rateOf, trendOf, ratePlan, askRow, rateBusy, RATE_BATCH, RATE_TRIES, RATE_PATH, RATE_BUSY, RATE_PAUSE_MS } from '../../supabase/functions/_shared/bosta-rate.js';
 
 test('the phone the way the plugin sends it (+20 and the mobile without its 0); anything but an Egyptian mobile → null', () => {
   assert.equal(RATE_PATH, '/consignee/ranking');
@@ -97,7 +97,7 @@ test('a run\'s writes: each order its own rate and arrow (oldest first), the cus
   assert.deepEqual(cu['01000000003'], { phone: '01000000003', rate: 77.5, state: 'rated', trend: null, at, order_id: 3 });
   assert.deepEqual(cu['01000000004'], { phone: '01000000004', rate: null, state: 'new', trend: null, at, order_id: 4 });
   assert.equal(p.customers.length, 3);
-  assert.deepEqual(p.counts, { rated: 3, new: 1, none: 2, waiting: 1, failed: 1 });
+  assert.deepEqual(p.counts, { rated: 3, new: 1, none: 2, waiting: 1, failed: 1, later: 0 });
 });
 
 test('the customer keeps the arrow of the order that moved it; a «new» answer never wipes a known number', () => {
@@ -116,4 +116,28 @@ test('the one ask of a customer: by its id; an answer → rated / new; no Egypti
   assert.deepEqual(askRow('c-1', { state: 'new', rate: null }, at), { id: 'c-1', phone: null, rate: null, state: 'new', trend: null, at, order_id: null });
   assert.deepEqual(askRow('c-1', null, at), { id: 'c-1', phone: null, rate: null, state: 'none', trend: null, at, order_id: null });
   assert.equal(askRow('', null, at), null);
+});
+
+test('decision 8 — Bosta\'s «too many»: the route rests RATE_PAUSE_MS after a 429 mark; no mark, a bad one or an old one is no rest', () => {
+  assert.equal(RATE_BUSY, 'bosta_rate_busy');
+  assert.equal(RATE_PAUSE_MS, 90000);
+  const at = '2026-12-22T15:09:13.000Z'; const t = Date.parse(at);
+  assert.equal(rateBusy({ at }, t), true);
+  assert.equal(rateBusy({ at }, t + RATE_PAUSE_MS - 1), true);
+  assert.equal(rateBusy({ at }, t + RATE_PAUSE_MS), false);
+  assert.equal(rateBusy({}, t), false);
+  assert.equal(rateBusy(null, t), false);
+  assert.equal(rateBusy({ at: 'x' }, t), false);
+});
+
+test('decision 8 — a run Bosta stopped (429): the phones it never asked are left as they are, no try counted (counts.later); the rest as ever', () => {
+  const at = '2026-12-22T15:09:13.000Z';
+  const orders = [{ id: 1, phone: '01000000001', tries: 0 }, { id: 2, phone: '01000000002', tries: 2 }, { id: 3, phone: '', tries: 0 }];
+  const answers = new Map([['+201000000001', { state: 'rated', rate: 80 }]]);
+  const p = ratePlan(orders, new Map(), answers, at, { unasked: new Set(['+201000000002']) });
+  assert.deepEqual(p.orders.map((o) => [o.id, o.state, o.tries]), [[1, 'rated', 1], [3, 'none', 1]]);
+  assert.deepEqual([p.counts.rated, p.counts.none, p.counts.later, p.counts.waiting], [1, 1, 1, 0]);
+  // without the set a missing answer still counts a try (a call that failed for another reason)
+  const q = ratePlan(orders, new Map(), answers, at);
+  assert.deepEqual(q.orders.find((o) => o.id === 2), { id: 2, rate: null, state: null, trend: null, at: null, tries: 3 });
 });

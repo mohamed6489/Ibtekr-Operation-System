@@ -43,10 +43,11 @@ test('«التتبع»: the cards, the rows of this week, the stage names, the l
   await expect(trk(page).locator('[data-trk-card="out"] .kpi-val')).toHaveText('1');
   await expect(trk(page).locator('[data-trk-card="problem"] .kpi-val')).toHaveText('1'); // 5 days waiting for the courier
   const row = trk(page).locator('[data-trk-row="181668"]');
-  await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('سلوى زيتوني'); await expect(row).toContainText('من 5 أيام');
+  await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('سلوى زيتوني');
   await expect(row.locator('[data-trk-link]')).toHaveAttribute('href', 'https://bosta.co/tracking-shipments?shipment-number=70123456');
   await expect(trk(page).locator('[data-trk-row="180656"]')).toContainText('Some new word'); // a word we do not know yet shows as it is
-  await expect(page.locator('#orders').locator('text=01200007052')).toHaveCount(0); // never a phone
+  // decision 40: the customer's phone under the name — the admin has «رقم العميل», so the whole number (orders_v masks it for the rest)
+  await expect(row.locator('[data-trk-phone]')).toHaveText('01200007052');
 
   await trk(page).locator('[data-trk-card="out"]').click();
   await expect(trk(page).locator('[data-trk-row]')).toHaveCount(1);
@@ -95,7 +96,7 @@ test('the order card shows its shipment from «التتبع»; the tab names eve
   await page.locator('#orders [data-otab="trk"]').click();
   const row = trk(page).locator('[data-trk-row="181668"]');
   await expect(row.locator('td[data-l="العميل"]')).toContainText('سلوى زيتوني');
-  await expect(row.locator('td[data-l="المرحلة"]')).toContainText('مستني المندوب');
+  await expect(row.locator('.trk-mstage')).toContainText('مستني المندوب'); // the card's head says the stage (decision 40)
   // the help line and «تخصيص التقارير» stay above the short reports
   const above = await trk(page).evaluate((el) => { const h = el.querySelector('.trk-head'); const z = el.querySelector('[data-sr-zone]'); return !!(h && z && (h.compareDocumentPosition(z) & Node.DOCUMENT_POSITION_FOLLOWING)); });
   expect(above).toBe(true);
@@ -134,11 +135,14 @@ test('an order with no shipment: no pill, no row in its popup', async ({ page })
 test('decision 18: what needs a hand first, «واقفة» in words, ⋮ on every row; a phone card says the stage on its head', async ({ page }) => {
   await start(page);
   await page.locator('#orders [data-otab="trk"]').click();
-  const ids = await trk(page).locator('[data-trk-row]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-trk-row')));
-  expect(ids[0]).toBe('181668'); // five days waiting for the courier — standing
+  const ids = () => trk(page).locator('[data-trk-row]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-trk-row')));
+  // decision 40: the newest first (Bosta's own order); «المحتاج تدخّل الأول» (decision 18) is one of «ترتيب»'s choices
+  await expect.poll(ids).toEqual(['180656', '180686', '181668']);
+  await trk(page).locator('[data-sm-btn="trk"]').click(); await page.getByRole('option', { name: 'المحتاج تدخّل الأول' }).click();
+  await expect.poll(async () => (await ids())[0]).toBe('181668'); // five days waiting for the courier — standing
   await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveClass(/trk-problem/);
   await expect(trk(page).locator('[data-trk-row="181668"] [data-trk-stuck]')).toHaveText('واقفة');
-  await expect(trk(page).locator('[data-trk-row="181668"] td[data-l="في المرحلة دي"]')).toContainText('من 5 أيام');
+  await expect(trk(page).locator('[data-trk-row="181668"] [data-trk-stuck]')).toHaveAttribute('title', /من 5 أيام/); // the days: its title and «سجل الشحنة»
   await trk(page).locator('[data-trk-row="181668"] .act-col button').click();
   for (const name of ['افتح الأوردر', 'انسخ رقم التتبع']) await expect(page.getByRole('menuitem', { name })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /^افتح التتبع عند/ })).toBeVisible();
@@ -149,7 +153,8 @@ test('decision 18: what needs a hand first, «واقفة» in words, ⋮ on ever
   const row = trk(page).locator('[data-trk-row="181668"]');
   await expect(row.locator('.trk-mstage')).toBeVisible();
   await expect(row.locator('.trk-mstage')).toContainText('مستني المندوب');
-  await expect(row.locator('td.trk-stage-cell')).toBeHidden(); // said once on a phone
+  await expect(row.locator('td.trk-col-stage .trk-tag')).toBeHidden(); // said once on a phone — the cell keeps its small words
+  await expect(row.locator('td.trk-col-stage [data-trk-stuck]')).toBeVisible();
 });
 
 // decision 20 (Safwat 12 Dec — «كمل في فلو الشحن»): «سجل الشحنة» — the shipment's stages, the newest on top, each with its day and
@@ -272,8 +277,8 @@ test('decision 27: «تالفة» — its own card and stage name; ⋮ «غيّ�
   await expect(trk(page).locator('[data-trk-card="damaged"] .kpi-val')).toHaveText('1');
   await expect(trk(page).locator('[data-trk-card="lost"] .kpi-val')).toHaveText('1');
   const row = trk(page).locator('[data-trk-row="180686"]');
-  await expect(row.locator('td.trk-stage-cell')).toContainText('تالفة');
-  await expect(trk(page).locator('[data-trk-row="181668"] td.trk-stage-cell')).toContainText('ضاعت');
+  await expect(row.locator('td.trk-col-stage')).toContainText('تالفة');
+  await expect(trk(page).locator('[data-trk-row="181668"] td.trk-col-stage')).toContainText('ضاعت');
   // decision 36: «تالفة» and «ضاعت / اتلغت» start hidden (8 number cards) — their filter still works
   await expect(trk(page).locator('[data-trk-card="damaged"]')).toBeHidden();
   await page.evaluate(() => window.IBTrackView.setCard('damaged'));
@@ -306,8 +311,11 @@ test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشح
   mock.bostaKey = true;
   await page.locator('#orders [data-otab="trk"]').click();
   const row = (id) => trk(page).locator('[data-trk-row="' + id + '"]');
-  await expect(row(181668).locator('[data-trk-day]')).not.toHaveText('');
-  await expect(row(181668)).toContainText('من يومين');
+  // «في المرحلة دي» left the table (decision 40) — «سجل الشحنة» says the days and the day
+  await page.evaluate(() => window.IBTrackView.history('181668'));
+  const hist = page.locator('[data-trk-hist-modal="181668"] [data-trk-facts]');
+  await expect(hist).toContainText('من يومين'); await expect(hist).toContainText('Pickup requested');
+  await page.locator('[data-trk-hist-modal="181668"]').getByRole('button', { name: 'إغلاق' }).last().click();
   // both Bosta orders are «جاري التنفيذ»: the one out for delivery is «لسه مش قيد الشحن», the one only waiting for the courier is not
   // (decision 33); the manual one is «معلّق» — no
   await expect(row(181668).locator('[data-trk-shipdue]')).toHaveCount(0);
@@ -325,7 +333,7 @@ test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشح
   await stop.locator('[data-trk-stop-ok]').click();
   await expect.poll(() => mock.stopCalls || []).toEqual([[181668]]);
   await expect(page.locator('.busy-pill').last()).toContainText('اتلغت 1 شحنة على بوسطة');
-  await expect(row(181668).locator('td.trk-stage-cell')).toContainText('اتلغت');
+  await expect(row(181668).locator('td.trk-col-stage')).toContainText('اتلغت');
   // the selection bar: «غيّر المرحلة» takes the manual one, a Bosta one is left and said
   await row(180656).locator('[data-bulk-box]').click();
   await row(180686).locator('[data-bulk-box]').click();
@@ -337,7 +345,7 @@ test('decisions 29–32: the stage\'s day, ⋮ stop on Bosta / «قيد الشح
   await form.locator('#stage').click();
   await page.getByRole('option', { name: 'في الطريق', exact: true }).click();
   await form.getByRole('button', { name: 'حفظ' }).click();
-  await expect(row(180656).locator('td.trk-stage-cell')).toContainText('في الطريق');
+  await expect(row(180656).locator('td.trk-col-stage')).toContainText('في الطريق');
   // «حوّلهم لقيد الشحن»: the order the bar fits gets the orders page's own confirm
   await row(180686).locator('[data-bulk-box]').click();
   await bar.locator('[data-bulk-act="ship"]').click();
@@ -364,7 +372,7 @@ test('decision 36: «لسه مفيش بيك أب», a cancelled order that never
   await page.locator('#orders [data-otab="trk"]').click();
   await expect(trk(page).locator('[data-trk-card="nopickup"] .kpi-val')).toHaveText('1');
   await expect(trk(page).locator('[data-trk-card="waiting"] .kpi-val')).toHaveText('1');
-  await expect(trk(page).locator('[data-trk-row="180686"] td.trk-stage-cell')).toContainText('لسه مفيش بيك أب');
+  await expect(trk(page).locator('[data-trk-row="180686"] td.trk-col-stage')).toContainText('لسه مفيش بيك أب');
   // the order of 181668 cancelled while its shipment waits for the courier → it leaves the tab at once
   await page.evaluate(() => { window.OrdersApp.patch('181668', { st: 'ملغي' }); document.dispatchEvent(new CustomEvent('ib:orders')); });
   await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveCount(0);
@@ -372,10 +380,158 @@ test('decision 36: «لسه مفيش بيك أب», a cancelled order that never
   await page.evaluate(() => { window.OrdersApp.patch('180686', { st: 'مكتمل' }); document.dispatchEvent(new CustomEvent('ib:orders')); });
   const row = trk(page).locator('[data-trk-row="180686"]');
   await expect(row.locator('[data-trk-review="final_open"]')).toHaveText('محتاج مراجعة');
-  await expect(row.locator('[data-trk-review-why]')).toContainText('والشحنة لسه «لسه مفيش بيك أب»');
+  await expect(row.locator('[data-trk-review="final_open"]')).toHaveAttribute('title', /والشحنة لسه «لسه مفيش بيك أب»/); // decision 40: the why in its title and ⋮
   await expect(trk(page).locator('[data-trk-card="review"] .kpi-val')).toHaveText('2'); // and 180656: «معلّق» with its shipment on the road;
+  await trk(page).locator('[data-sm-btn="trk"]').click(); await page.getByRole('option', { name: 'المحتاج تدخّل الأول' }).click();
   await expect(trk(page).locator('[data-trk-row]').first()).toHaveAttribute('data-trk-row', '180686');
+  // decision 40: ⋮ «ليه محتاج مراجعة؟» — the why in words, «غيّر حالة الأوردر» from it
   await row.locator('.act-col button').click();
-  await page.getByRole('menuitem', { name: 'غيّر حالة الأوردر' }).click();
+  await page.getByRole('menuitem', { name: 'ليه محتاج مراجعة؟' }).click();
+  const why = page.locator('[data-trk-why-modal="180686"]');
+  await expect(why.locator('[data-trk-why="final_open"]')).toContainText('الأوردر «مكتمل» والشحنة لسه «لسه مفيش بيك أب»');
+  await why.locator('[data-trk-why-fix]').click();
   await expect(page.locator('[data-trk-status-modal="180686"]')).toContainText('محتاج مراجعة');
+});
+
+// decision 40 (Safwat 22 Dec — «سهلة شبه بتاعت بوسطة»): the table like Bosta's — the order · the company · the tracking number · the customer
+// with the phone · the area · the size · the cash · the status · the attempts · the promised day · made · last change; Bosta's own values
+// read by the pull (0286), a manual shipment's Bosta-only cells «—»; the newest first; its own filter and sort; ⋮ «ليه محتاج مراجعة؟» and
+// «سجل الشحنة» carry what left the table; a phone card like Bosta's app
+const ahead = (n) => new Date(Date.now() + n * 86400000).toISOString();
+const INFO = { pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, promise_late: false, info_at: now() }; // live's shape (22 Dec)
+const TRACK40 = () => [
+  { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: daysAgo(1), started_at: daysAgo(2), ...INFO,
+    attempts: 0, promise_at: ahead(2), promise_max_at: ahead(4), carrier_cod: 3541, carrier_created_at: daysAgo(2), carrier_updated_at: daysAgo(1), area_city: 'القاهرة', area_zone: 'مدينة نصر' },
+  { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'failed', carrier_state: 'Delivery failed', stage_at: now(), started_at: daysAgo(4), ...INFO,
+    attempts: 2, promise_at: daysAgo(1), promise_max_at: ahead(1), promise_late: true, carrier_cod: 1002, carrier_created_at: daysAgo(4), carrier_updated_at: now(), area_city: 'الجيزة', area_zone: 'الدقي' },
+  { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'transit', carrier_state: 'In transit', stage_at: daysAgo(1), started_at: daysAgo(6), ...INFO,
+    pkg_handling: null, attempts: 1, promise_at: daysAgo(3), promise_max_at: daysAgo(2), carrier_cod: 0, carrier_created_at: daysAgo(6), carrier_updated_at: daysAgo(1), area_city: 'دمياط', area_zone: null },
+  { order_id: 190001, company: 'cuber', tracking: null, stage: 'transit', carrier_state: null, stage_at: now(), started_at: now(), note: 'المندوب كريم' },
+];
+// a fourth order the stand-in does not have: cash on delivery, a deposit, the governorate by its site code and the area as written
+const ORDER40 = { id: 190001, number: '190001', customer_name: 'محمد هشام', customer_phone: '01102189189', customer_state: 'EG-25', customer_city: 'الدقي', customer_address: null,
+  payment_method: 'cod', payment_title: 'الدفع عند الاستلام', status: 'قيد الشحن', woo_status: 'processing', confirm: 'مؤكد بدون عربون', confirm_at: null, confirm_note: null,
+  deposit: 500, total: 1850, currency: 'EGP', note: null, customer_note: null, cancel: null, ret: null, status_custom: null, bosta_tracking: null, bosta_state: null, bosta_delivery: null,
+  bosta_cod: null, bosta_cod_due: false, bosta_cod_error: null, bosta_district: null, address_set_at: null, came_back: false, bosta_rate: null, bosta_rate_state: null,
+  bosta_rate_trend: null, bosta_rate_at: null, bosta_rate_tries: 0, raw: { id: 190001 }, placed_at: now(), woo_updated_at: now(), synced_at: now(), created_at: now(), updated_at: now() };
+async function start40(page, as = ADMIN) {
+  test.skip(LIVE, 'asserts on the mocked Supabase');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, { tracking: TRACK40(), shippingCompanies: [BOSTA_CO, UBER] });
+  mock.orders.push({ ...ORDER40 });
+  await page.goto('/');
+  await page.fill('#lg-id', as); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'orders'; });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(4);
+}
+const ids40 = (page) => trk(page).locator('[data-trk-row]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-trk-row')));
+
+test('decision 40: Bosta\'s columns — the phone, the area, the size, the cash, the attempts, the promise, made / last change; a manual shipment «—»; the newest first', async ({ page }) => {
+  await start40(page);
+  await expect(trk(page).locator('[data-trk-table] thead th:not(.sel-col):not(.act-col)')).toHaveText(['الأوردر', 'شركة الشحن', 'رقم التتبع', 'العميل', 'المنطقة', 'حجم الشحنة', 'مبلغ التحصيل', 'الحالة', 'المحاولات', 'وقت التوصيل المتوقع', 'تاريخ الإنشاء', 'تاريخ آخر تحديث']);
+  await expect.poll(() => ids40(page)).toEqual(['190001', '181668', '180686', '180656']); // by the day it was made, the newest first
+  await expect(trk(page).locator('[data-sm-btn="trk"]')).toContainText('الأحدث الأول');
+  await expect(trk(page).locator('[data-fm-btn^="auto"], [data-sm-btn^="auto"]')).toHaveCount(0); // its own filter and sort, not the kit's
+  const a = trk(page).locator('[data-trk-row="181668"]');
+  await expect(a.locator('[data-trk-phone]')).toHaveText('01200007052');
+  await expect(a.locator('td.trk-col-area')).toContainText('القاهرة'); await expect(a.locator('td.trk-col-area')).toContainText('مدينة نصر');
+  await expect(a.locator('[data-trk-size="Light"]')).toHaveText('شحنة خفيفة'); // Bosta's own «حجم الشحنة»
+  await expect(a.locator('[data-trk-cash="3541"]')).toHaveText('3,541 ج.م'); await expect(a.locator('.trk-cod')).toHaveText('عند الاستلام');
+  await expect(a.locator('[data-trk-att="0/3"]')).toBeVisible();
+  await expect(a.locator('[data-trk-eta]')).toContainText('بحد أقصى'); await expect(a.locator('[data-trk-late]')).toHaveCount(0);
+  await expect(a.locator('td.trk-col-made .trk-s')).toHaveText(/\d{1,2}:\d{2} [صم]/); // the time under the day
+  // late on its promise, two of three attempts
+  const b = trk(page).locator('[data-trk-row="180686"]');
+  await expect(b.locator('[data-trk-late="late"]')).toHaveText('اتأخر'); await expect(b.locator('[data-trk-att="2/3"]')).toHaveClass(/tone-warn/);
+  await expect(b.locator('td.trk-col-upd')).toContainText('النهارده');
+  // past its latest day; no cash; no handling word — Bosta's package word («Small» = «صغيرة»)
+  const c = trk(page).locator('[data-trk-row="180656"]');
+  await expect(c.locator('[data-trk-late="over"]')).toHaveText('عدّى الميعاد');
+  await expect(c.locator('[data-trk-cash="0"]')).toHaveText('بدون تحصيل');
+  await expect(c.locator('[data-trk-size="Small"]')).toHaveText('صغيرة');
+  // a manual shipment: Bosta's own cells «—», the area from the order (the governorate by its name), the cash = the total less the deposit
+  const d = trk(page).locator('[data-trk-row="190001"]');
+  for (const k of ['size', 'att', 'eta']) await expect(d.locator('td.trk-col-' + k + ' .trk-none')).toHaveText('—');
+  await expect(d.locator('td.trk-col-area')).toContainText('الجيزة'); await expect(d.locator('td.trk-col-area')).toContainText('الدقي');
+  await expect(d.locator('[data-trk-cash="1350"]')).toHaveText('1,350 ج.م');
+  await expect(d.locator('td.trk-col-co')).toContainText('أوبر'); await expect(d.locator('[data-trk-note]')).toHaveText('المندوب كريم');
+  // what left the table: «في المرحلة دي», the company's word, the review's explanation
+  await expect(trk(page).locator('[data-trk-day], td[data-l="في المرحلة دي"], [data-trk-review-why]')).toHaveCount(0);
+  await expect(trk(page).locator('[data-trk-table]')).not.toContainText('Delivery failed');
+  // fits a laptop: no sideways scroll at 1440
+  const fit = await trk(page).locator('[data-trk-table]').evaluate((t) => t.scrollWidth - t.closest('.scroll-x').clientWidth);
+  expect(fit).toBeLessThanOrEqual(1);
+});
+
+test('decision 40: without «رقم العميل» the phone is masked', async ({ page }) => {
+  await start40(page, 'accounts.dev@ibtekr.local');
+  await expect(trk(page).locator('[data-trk-row="181668"] [data-trk-phone]')).toHaveText('012••••7052');
+  await expect(trk(page).locator('[data-trk-table]')).not.toContainText('01200007052');
+});
+
+test('decision 40: its own filter (company · status · area · size · cash · promise) with chips, its own sort', async ({ page }) => {
+  await start40(page);
+  const open = async () => { await trk(page).locator('[data-fm-btn="trk"]').click(); const m = page.locator('[data-fm-menu="trk"]'); await expect(m).toBeVisible(); return m; };
+  let menu = await open();
+  await expect(menu.locator('[data-fm-tab] .fm-tl')).toHaveText(['شركة الشحن', 'الحالة', 'المنطقة', 'حجم الشحنة', 'مبلغ التحصيل', 'وقت التوصيل المتوقع']);
+  await menu.locator('[data-fm="co:bosta"]').click();
+  await expect(menu.locator('[data-fm-apply]')).toHaveText('اعرض 3 شحنة');
+  await menu.locator('[data-fm-apply]').click();
+  await expect.poll(() => ids40(page)).toEqual(['181668', '180686', '180656']);
+  await expect(trk(page).locator('[data-af="trk"]')).toContainText('شركة الشحن: بوسطة');
+  await expect(trk(page).locator('[data-th-sub]')).toContainText('3 من 4 شحنة');
+  await trk(page).locator('[data-af="trk"] [data-af-clear]').click();
+  await expect.poll(() => ids40(page)).toHaveLength(4);
+  menu = await open();
+  await menu.locator('[data-fm-tab="eta"]').click();
+  await expect(menu.locator('[data-fm-key="eta"] .opt')).toHaveText(['اتأخر', 'عدّى الميعاد', 'من غير ميعاد']);
+  await menu.locator('[data-fm="eta:over"]').click(); await menu.locator('[data-fm-apply]').click();
+  await expect.poll(() => ids40(page)).toEqual(['180656']);
+  await trk(page).locator('[data-af="trk"] [data-af-clear]').click();
+  menu = await open();
+  await menu.locator('[data-fm-tab="cash"]').click(); await menu.locator('[data-fm="cash:none"]').click(); await menu.locator('[data-fm-apply]').click();
+  await expect.poll(() => ids40(page)).toEqual(['180656']);
+  await trk(page).locator('[data-af="trk"] [data-af-clear]').click();
+  // «ترتيب»: the cash, the promise
+  await trk(page).locator('[data-sm-btn="trk"]').click(); await page.getByRole('option', { name: 'مبلغ التحصيل الأعلى' }).click();
+  await expect.poll(() => ids40(page)).toEqual(['181668', '190001', '180686', '180656']);
+  await trk(page).locator('[data-sm-btn="trk"]').click(); await page.getByRole('option', { name: 'ميعاد التوصيل الأقرب' }).click();
+  await expect.poll(() => ids40(page)).toEqual(['180656', '180686', '181668', '190001']); // no promise last
+});
+
+test('decision 40: «سجل الشحنة» says what left the table — the days in the stage, the company\'s word, the attempts, the promise', async ({ page }) => {
+  await start40(page);
+  await trk(page).locator('[data-trk-row="180686"] .act-col button').click();
+  await page.getByRole('menuitem', { name: 'سجل الشحنة' }).click();
+  const f = page.locator('[data-trk-hist-modal="180686"] [data-trk-facts]');
+  await expect(f).toContainText('في المرحلة دي'); await expect(f).toContainText('النهارده');
+  await expect(f).toContainText('Delivery failed'); await expect(f).toContainText('2 من 3');
+  await expect(f).toContainText('وقت التوصيل المتوقع'); await expect(f).toContainText('بحد أقصى');
+  await expect(f).toContainText('شحنة خفيفة');
+  await expect(page.locator('[data-trk-hist-modal="180686"]')).not.toContainText('01000007030'); // never a phone in the history
+});
+
+test('decision 40: a phone — a compact card like Bosta\'s app: the order and its stage on top, the facts as tiles with short names', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start40(page);
+  const card = trk(page).locator('[data-trk-row="181668"]');
+  await expect(card.locator('.trk-mstage')).toContainText('مستني المندوب');
+  await expect(card.locator('[data-trk-phone]')).toBeVisible();
+  for (const [k, word] of [['cash', 'التحصيل'], ['eta', 'ميعاد التوصيل'], ['att', 'المحاولات'], ['size', 'الحجم'], ['made', 'اتعملت'], ['upd', 'آخر تحديث']]) {
+    const td = card.locator('td.trk-col-' + k);
+    await expect(td).toBeVisible();
+    expect(await td.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"' + word + '"');
+  }
+  // the box and ⋮ sit inside the card's head; nothing sideways
+  const box = await card.boundingBox(); const sel = await card.locator('td.sel-col').boundingBox(); const act = await card.locator('td.act-col').boundingBox();
+  expect(sel.y).toBeLessThan(box.y + 40); expect(act.y).toBeLessThan(box.y + 40);
+  expect(sel.x).toBeGreaterThan(act.x); // RTL: the box on the right, ⋮ on the left
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the manual shipment: no tracking number line, its company and note
+  const hand = trk(page).locator('[data-trk-row="190001"]');
+  await expect(hand.locator('td.trk-col-trk')).toBeHidden();
+  await expect(hand.locator('td.trk-col-co')).toContainText('أوبر');
 });

@@ -165,7 +165,7 @@ import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
+import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
 import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
@@ -3091,6 +3091,12 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
     try { money = await moneyRun(run.db, (id) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined)) as Json; }
     catch { money = { result: 'error' }; }
   }
+  // decision 40 (Safwat 22 Dec): the carrier's own info for the tracking table — size, attempts, promised days, cash, its times (infoRun)
+  let info: Json = { result: 'skipped' };
+  if (r.result === 'ok' && !only) {
+    try { info = await infoRun(run.db, (id) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined), { now: run.now() }) as Json; }
+    catch { info = { result: 'error' }; }
+  }
   // decisions 29 and 30 (Safwat 15 Dec): a cancelled order's shipment the courier has not taken is stopped on Bosta, and an order whose
   // shipment is with the courier becomes «قيد الشحن» — the pull only (never a member's narrow read), each its own try
   let stopped: Json = { result: 'skipped' }, shipped: Json = { result: 'skipped' }, pickup: Json = { result: 'skipped' };
@@ -3105,8 +3111,8 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
   // it missed (half an hour at most)
   let rates: Json = { result: 'skipped' };
   if (r.result === 'ok' && !only) { try { rates = await ratesRun(run, fetchFn, key); } catch { rates = { result: 'error' }; } }
-  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) }, pickup: { result: pickup.result, ...(pickup.reason ? { reason: pickup.reason } : {}), ...((pickup.counts as Json) ?? {}) }, rates: { result: rates.result, ...(rates.reason ? { reason: rates.reason } : {}), ...((rates.counts as Json) ?? {}) } } });
-  return json(200, { action: 'bosta_track', ...r, money, stopped, shipped, pickup, rates });
+  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, info: { result: info.result, ...(info.reason ? { reason: info.reason } : {}), ...((info.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) }, pickup: { result: pickup.result, ...(pickup.reason ? { reason: pickup.reason } : {}), ...((pickup.counts as Json) ?? {}) }, rates: { result: rates.result, ...(rates.reason ? { reason: rates.reason } : {}), ...((rates.counts as Json) ?? {}) } } });
+  return json(200, { action: 'bosta_track', ...r, money, info, stopped, shipped, pickup, rates });
 }
 
 // ---- 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة»; docs/superpowers/plans/2026-12-22-bosta-rate.md) ----

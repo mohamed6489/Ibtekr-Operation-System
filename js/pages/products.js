@@ -658,10 +658,16 @@
         const S0 = window.IBStudio; if (!S0 || !S0.categoryDelete) { K.toast(MSG.network, 'error'); return; }
         if (st.busy) { K.toast(MSG.busy, 'error'); return; }
         st.busy = true; let r; try { r = await S0.categoryDelete(c.id, c.name); } finally { st.busy = false; }
-        if (r.ok) { st.catOpen.delete(c.id); K.toast('اتحذف القسم «' + c.name + '» من الموقع', 'success'); R(); return; }
+        // Safwat 22 Dec (category-delete plan decision 2): the Arabic products still left in its Arabic twin went with it — said in the toast
+        if (r.ok) { st.catOpen.delete(c.id); K.toast('اتحذف القسم «' + c.name + '» من الموقع' + (r.arLeft ? ' — واتشال كمان من ' + K.n0(r.arLeft) + ' منتج في النسخة العربي كان لسه فيه' : ''), 'success'); R(); return; }
         if (r.reason === 'conflict') {
           const k = r.count != null ? K.n0(r.count) + ' ' : '';
-          catBlocked('القسم «' + c.name + '» ماتحذفش', r.error === 'has_children' ? 'تحته ' + k + 'قسم فرعي على الموقع — احذفهم الأول.' : r.error === 'has_makers' ? 'القسم ده «فئة أساسية» لـ ' + k + 'مبتكر — شيله من بياناتهم الأول.' : 'فيه ' + k + 'منتج على الموقع (ممكن مسودات أو في المهملات) — انقلهم لقسم تاني الأول.');
+          // the products the site itself holds in it, by name (the server sends up to 10): the ones the page does not know of
+          const named = (r.products || []).filter((p) => p && p.name).slice(0, 5).map((p) => '«' + p.name + '»' + (p.sku ? ' (' + p.sku + ')' : '')).join('، ');
+          const more = named && r.count > Math.min(5, (r.products || []).length) ? ' …' : '';
+          const used = named ? (r.where === 'site_ar' ? 'فيه ' + k + 'منتج متعمل بالعربي بس في القسم ده على الموقع: ' : 'فيه ' + k + 'منتج على الموقع في القسم ده: ') + named + more + ' — شيلهم منه الأول.'
+            : 'فيه ' + k + 'منتج على الموقع (ممكن مسودات أو في المهملات) — انقلهم لقسم تاني الأول.';
+          catBlocked('القسم «' + c.name + '» ماتحذفش', r.error === 'has_children' ? 'تحته ' + k + 'قسم فرعي على الموقع — احذفهم الأول.' : r.error === 'has_makers' ? 'القسم ده «فئة أساسية» لـ ' + k + 'مبتكر — شيله من بياناتهم الأول.' : used);
           return;
         }
         K.toast('القسم ماتحذفش — ' + catFail(r), 'error');

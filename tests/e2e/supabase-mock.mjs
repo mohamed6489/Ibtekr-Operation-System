@@ -150,7 +150,8 @@ function readSelect(table, select) {
 const NOT_FILTERS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
 // the in.(…) filters the app sends: alerts.js asks the marks of the loaded alert ids; orders.js the lines / sub-orders of the
 // loaded orders, the images / permalinks of their skus and (Realtime) the names of makers it does not know yet
-const LIKE_FILTERS = { activity_log: ['action'], products: ['permalink'] }; // the HR page's «سجل الحركات»: action=like.hr.% (PostgREST's like, % or * as the wildcard)
+const LIKE_FILTERS = { activity_log: ['action'], products: ['permalink'] };
+const ILIKE_FILTERS = { products: ['sku', 'name'] }; // count-add-piece: «إضافة قطعة» searches the mirror by a part of the SKU or the name (ilike.%x%) // the HR page's «سجل الحركات»: action=like.hr.% (PostgREST's like, % or * as the wildcard)
 const IN_FILTERS = { alert_reads: ['alert_id'], orders_v: ['id'], order_items: ['order_id', 'id'], sub_orders: ['order_id', 'id'], products: ['sku', 'id', 'permalink'], vendors: ['id'], image_imports: ['status'], activity_log: ['action'] }; // image_imports: the sets still to import (0026)
 // products.js (phase 5): the records are the rows that are not Arabic — or=(lang.is.null,lang.neq.ar) is the one `or` it sends
 const OR_FILTERS = { products: { '(lang.is.null,lang.neq.ar)': (r) => r.lang == null || r.lang !== 'ar' } };
@@ -162,7 +163,7 @@ const LT_FILTERS = { orders_v: ['placed_at'] }; // 0182: the archived orders old
 // the horizontal filters of a PostgREST request (eq. everywhere; in.(a,b) on IN_FILTERS, gte. on GTE_FILTERS only) → { match(row) } | { bad: 'param=value' }
 function readFilters(params, table) {
   const f = [...params].filter(([k]) => !NOT_FILTERS.has(k));
-  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LT_FILTERS[table] || []).includes(k) && v.startsWith('lt.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')));
+  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LT_FILTERS[table] || []).includes(k) && v.startsWith('lt.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')) && !((ILIKE_FILTERS[table] || []).includes(k) && v.startsWith('ilike.')));
   const one = ([k, v]) => {
     if (k === 'or') return OR_FILTERS[table][v];
     if (v === 'not.is.null') return (r) => r[k] != null;
@@ -174,6 +175,7 @@ function readFilters(params, table) {
     if (v.startsWith('lte.')) { const t = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) <= t; }
     if (v.startsWith('lt.')) { const t = Date.parse(v.slice(3)); return (r) => Date.parse(r[k]) < t; }
     if (v.startsWith('like.')) { const re = new RegExp('^' + v.slice(5).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*') + '$', 's'); return (r) => re.test(String(r[k] ?? '')); }
+    if (v.startsWith('ilike.')) { const re = new RegExp('^' + v.slice(6).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*').replace(/_/g, '.') + '$', 'is'); return (r) => re.test(String(r[k] ?? '')); }
     const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); return (r) => set.includes(String(r[k]));
   };
   return bad ? { bad: bad.join('=') } : { match: (r) => f.every((p) => one(p)(r)) };
@@ -713,7 +715,11 @@ export async function installSupabaseMock(page, opts = {}) {
             else if (t === 'inv_consolidations') { if (rows.some((x) => x.order_id === r.order_id && x.status === 'open')) return refuse(409, '23505', 'inv_consolidations_open_idx'); rec = { zone: 'T', ...r, status: 'open', carrier: null, since: cairoDay(), created_by: u.id, created_at: now }; }
             else if (t === 'inv_consolidation_items') { const c = mock.inv.inv_consolidations.find((x) => x.id === r.consolidation_id); const it = mock.orderItems.find((x) => String(x.id) === String(r.item_id)); if (!c || c.status !== 'open' || !it || Number(it.order_id) !== Number(c.order_id)) return rls(); rec = { ...r }; }
             else if (t === 'inv_counts') rec = { note: null, ...r, id: rows.reduce((n, x) => Math.max(n, x.id), 0) + 1, status: 'open', started_by: u.id, started_at: now, approved_by: null, approved_at: null, paused_at: null, paused_by: null };
-            else if (t === 'inv_count_lines') { if ((mock.inv.inv_counts.find((x) => x.id === r.count_id) || {}).paused_at) return refuse(403, '42501', 'the count is paused'); rec = { counted: null, note: null, ...r, system: onHand(r.lot_id) }; }
+            else if (t === 'inv_count_lines') { const cnt = mock.inv.inv_counts.find((x) => x.id === r.count_id) || {}; if (cnt.paused_at) return refuse(403, '42501', 'the count is paused');
+              if (cnt.status !== 'open') return refuse(403, '42501', 'the lines of a closed count are frozen'); if (!mock.inv.inv_lots.some((l) => l.id === r.lot_id)) return refuse(409, '23503', 'inv_count_lines_lot_id_fkey');
+              // count-add-piece decision 5: upsert(…, { ignoreDuplicates }) = on conflict (count_id, lot_id) do nothing; a plain insert of a line already there = 23505
+              if (rows.concat(made).some((x) => x.count_id === r.count_id && x.lot_id === r.lot_id)) { if (/resolution=ignore-duplicates/.test(hd.prefer || '')) continue; return refuse(409, '23505', 'inv_count_lines_pkey'); }
+              rec = { counted: null, note: null, ...r, system: onHand(r.lot_id) }; }
             else { if (rows.some((x) => x.code === r.code)) return refuse(409, '23505', 'inv_locations_pkey'); rec = { note: null, ...r }; }
             made.push(rec);
           }

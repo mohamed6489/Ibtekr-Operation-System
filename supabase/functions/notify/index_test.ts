@@ -1558,6 +1558,26 @@ Deno.test('0283: the alert goes out from the number it names — over his thread
   assertEquals(t.db.rows('cs_conversations').length, 1, 'no new thread: his own on wa2');
 });
 
+// Safwat 22 Dec («رقم التنبيه الافتراضي … هحدد انهي رقم»): settings «notif_wa» names the makers' default number — an alert that names none goes
+// out from it over his thread on another number of the kind; the alert's own number wins over it; a default that is not linked is skipped
+Deno.test('the default number of the makers: an alert with no number of its own goes out from it; the alert\'s own wins; not linked → the system picks as before', async () => {
+  const chans = [{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' },
+    { id: 'wa4', name: 'واتساب 4 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected', cap_per_day: 150 }];
+  const run = async (x: any, list: any[]) => {
+    const s = withRules([mkRule({ active: true, ...x })], (seed) => {
+      seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.settings.push({ section: 'notif_wa', data: { customers: 'wa1', vendors: 'wa4' } }); seed.cs_channels = list; mkWait(seed);
+      seed.cs_conversations = [{ id: '00000000-0000-4000-8000-0000000000c2', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: seed.vendors[0].id, external_id: '01099999999', status: 'اتحلت', tags: [], unread: 0, last_in_at: '2026-11-08T07:00:00.000Z', updated_at: '2026-11-08T07:00:00.000Z' }];
+    }, { cs_secret_get: ({ p_name }: any) => LINKS[p_name] ?? null });
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals(s.graph.length, 1, 'one message');
+    return [s.graph[0].headers.authorization, ...s.db.rows('notif_ext_out').map((o: any) => o.channel)];
+  };
+  assertEquals(await run({}, chans), ['Bearer wa-token-4', 'wa4'], 'the default — his thread on wa2 does not hold it');
+  assertEquals(await run({ wa_number: 'wa2' }, chans), ['Bearer wa-token-2', 'wa2'], 'the alert\'s own number over the default');
+  assertEquals(await run({}, [chans[0], { ...chans[1], status: 'disconnected' }]), ['Bearer wa-token-2', 'wa2'], 'the default is not linked: his open thread, as before');
+  assertEquals(await run({}, [chans[0], { ...chans[1], audience: 'customers' }]), ['Bearer wa-token-2', 'wa2'], 'the default became another kind\'s: never used for a maker');
+});
+
 Deno.test('0214: a makers\' number on Meta without its link (paused or unlinked) → not_linked, the row failed; each number its own daily cap — what went out on it today counts', async () => {
   const s = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' }], () => {}, {});
   const r = await cron(s.deps);
@@ -1612,6 +1632,25 @@ Deno.test('0217 «العملاء»: the order\'s own customer gets his message o
   await s.db.from('notif_rules').update({ last_run: '2026-11-08T07:45:00.000Z' }).eq('id', 'r-cu');
   await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
+});
+
+Deno.test('the default number of the customers: the order\'s own customer hears from it — over his thread on another customers\' number; full today → the message waits', async () => {
+  const WA6 = { id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', status: 'connected', cap_per_day: 200, uses: 'both' };
+  const more = (def: any, w6: any = {}) => (seed: any) => {
+    seed.cs_channels.push({ ...WA6, ...w6 }); seed.settings.push({ section: 'notif_wa', data: def });
+    seed.cs_conversations = [{ id: '00000000-0000-4000-8000-0000000000c7', seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: CUS, external_id: '01055555555', status: 'اتحلت', tags: [], unread: 0, updated_at: '2026-11-07T00:00:00Z' }];
+  };
+  const got = async (s: any) => { const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body)); return s.db.rows('notif_ext_out').map((x: any) => [x.result ?? null, x.channel ?? null]); };
+  const s = cuSetup({}, more({ customers: 'wa6', vendors: 'wa2' }));
+  assertEquals(await got(s), [['queued', 'wa6']]);
+  assertEquals(s.db.rows('cs_conversations').map((c: any) => [c.channel, c.status]), [['wa1', 'اتحلت'], ['wa6', 'مستنية العميل']], 'opened on the default; the old thread stays closed');
+  assertEquals(await got(cuSetup({}, more({}))), [['queued', 'wa1']], 'no default saved: his thread, as before');
+  assertEquals(await got(cuSetup({ wa_number: 'wa1' }, more({ customers: 'wa6' }))), [['queued', 'wa1']], 'the alert\'s own number');
+  assertEquals(await got(cuSetup({}, more({ customers: 'wa6' }, { uses: 'auto' }))), [['queued', 'wa1']], 'a number turned to «رد آلي بس» carries no alert');
+  // its daily cap (1) went on another message today: this one waits for tomorrow — it does not jump to the other number
+  const full = cuSetup({}, (seed: any) => { more({ customers: 'wa6' }, { cap_per_day: 1 })(seed);
+    seed.notif_ext_out = [{ id: 1, rule_id: 'r-cu', entity_id: 'old', order_id: 2400, ch: 'whatsapp', title: '', body: 'قبل كده', at: '2026-11-08T06:00:00.000Z', sent_at: '2026-11-08T06:00:00.000Z', result: 'queued', channel: 'wa6' }]; });
+  assertEquals(await got(full), [['queued', 'wa6'], [null, null]], 'kept for tomorrow'); assertEquals(full.db.rows('cs_messages').length, 0);
 });
 
 Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since the last run → his message on a customers\' number, once; an older order, a deleted one, a cancelled one say nothing', async () => {

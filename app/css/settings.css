@@ -668,17 +668,32 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-stat.off .nr-stat-ico{background:var(--color-bg-disabled);color:var(--color-text-secondary)}
 .nr-block-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
 .nr-block-h span{font-size:12px;color:var(--color-text-secondary)}
-/* «وقت الهدوء» — its own tab (Safwat 3 Dec; the box «إرسال برّه الجرس» above the tree is gone): what it is now, the hours and the rest
-   days on the tab itself, «حفظ» at its end */
-.nr-quiet-box{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
+/* «عام» (Safwat 22 Dec — «عايز وقت الهدوء يبقي اسمها عام و كمان … رقم التنبيه الافتراضي … و كل ده عايزه بشكل احترافي و منظم»; the quiet time
+   its own tab since 3 Dec): the default numbers side by side, then the quiet time in a box of the same width — its switch and what holds
+   now on one line, the times and the rest days beside each other under it —, «حفظ» at each section's end */
+.nr-defs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.nr-def,.nr-quiet-box{display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-quiet-h{display:flex;align-items:center;gap:10px}
 .nr-ch-ico{inline-size:32px;block-size:32px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
 .nr-ch-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .nr-ch-t span{font-size:12px;color:var(--color-text-secondary)}
-.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:360px}
-.nr-quiet-acts{display:flex;justify-content:flex-end}
-/* the quiet hours' own switch (Safwat 21 Dec) — above the times, with a line under it */
-.nr-quiet-sw{padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle)}
+.nr-def>.field,.nr-quiet-f .field{max-width:none}
+.nr-def-l{margin:-6px 0 0;font-size:12.5px;line-height:20px;color:var(--color-text-secondary)}
+.nr-def-l.warn{display:flex;align-items:flex-start;gap:6px;margin:0;color:var(--color-orange-text)}
+.nr-def-l.warn .ic{flex:none;margin-top:2px}
+.nr-def-ph{font-variant-numeric:tabular-nums;white-space:nowrap}
+.nr-link{display:inline;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--color-brand-default);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.nr-link:hover{text-decoration-thickness:2px}
+.nr-link:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px;border-radius:4px}
+.nr-gen-acts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:14px}
+.nr-gen-acts .ferr{margin:0;margin-inline-end:auto}
+.nr-quiet-sw{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--color-border-subtle)}
+.nr-quiet-sw .sw-row{flex:1;min-width:0;padding:0;border:0}
+.nr-quiet-f{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px 16px;align-items:start}
+.nr-quiet-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+/* the time box starts where the list beside it does (its label's gap), and the ص / م choice is as tall as both */
+.nr-quiet-times .st-field{gap:4px}
+.nr-quiet-times .st-opt{min-height:26px}
 /* «وقت الإرسال» (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the list of three, the hour under it, the days of
    the month under that — «مرات التكرار» its own section under it; and the recipients' level after the roles */
 .nr-when{display:flex;flex-direction:column;gap:10px;align-items:stretch}
@@ -687,7 +702,7 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-repeat-day{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--color-text-secondary)}
 .nr-aud{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .nr-aud-tag{padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default)}
-@media (max-width:767px){.nr-when>.field{max-width:none}.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:none}.nr-quiet-acts .btn{flex:1}}
+@media (max-width:767px){.nr-when>.field{max-width:none}.nr-defs,.nr-quiet-f,.nr-quiet-times{grid-template-columns:minmax(0,1fr)}.nr-gen-acts .btn{flex:1}}
 .nr-tree{display:flex;flex-direction:column;gap:14px}
 /* the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها») */
 .nr-tabs{margin-bottom:-4px}.nr-tabs .tab{white-space:nowrap}
@@ -737,7 +752,7 @@ div.nr-tog{cursor:default}
    a 2px green frame and the card's shadow); every other box inside the page — the quiet time, a main section and its sub-sections, a
    rule (it keeps its level on its edge) — its own border and the card's shadow only */
 .nr-stat{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
-.nr-quiet-box,.nr-main,.nr-sub,.nr-rule{box-shadow:var(--shadow-card)}
+.nr-def,.nr-quiet-box,.nr-main,.nr-sub,.nr-rule{box-shadow:var(--shadow-card)}
 .nr-form{display:flex;flex-direction:column;gap:14px}
 .nr-sec{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-sec-h{display:flex;align-items:center;gap:8px;color:var(--color-brand-default)}

@@ -380,9 +380,15 @@ test('the lines: each kind lists its own, a number set to the alerts alone is lo
   // «العملاء»: its numbers and the page's channels, in order — and the one set to the alerts alone is locked with its reason
   const cust = S.locator('[data-ars-live-chans="customers"]');
   await expect(cust.locator('[data-ars-ch]')).toHaveCount(7); // wa1 · wa3 · wa4 · ماسنجر وتعليقاته · إنستجرام وتعليقاته
-  await expect(cust.locator('[data-ars-ch="wa1"]')).toContainText('متصل · Meta');
+  // the numbers in a group of their own, the page's channels in another (Safwat 22 Dec — «يقدر يميز بين الارقام و القنوات»)
+  await expect(cust.locator('[data-ars-ch-grp]')).toHaveCount(2);
+  await expect(cust.locator('[data-ars-ch-grp="أرقام واتساب"] [data-ars-ch]')).toHaveCount(3);
+  await expect(cust.locator('[data-ars-ch-grp="قنوات الصفحة"] [data-ars-ch]')).toHaveCount(4);
+  await expect(cust.locator('[data-ars-ch="wa1"]')).toContainText('متصل');
+  await expect(cust.locator('[data-ars-ch="wa1"]')).toContainText('رقم على Meta');
   await expect(S.locator('#ars-ch-wa1')).toBeChecked();
-  await expect(cust.locator('[data-ars-ch="wa4"]')).toContainText('مش مربوط · QR');
+  await expect(cust.locator('[data-ars-ch="wa4"]')).toContainText('مش مربوط');
+  await expect(cust.locator('[data-ars-ch="wa4"]')).toContainText('رقم بالـ QR');
   await expect(cust.locator('[data-ars-ch="wa3"]')).toContainText('للتنبيهات بس');
   await expect(cust.locator('[data-ars-ch="wa3"]')).toHaveAttribute('data-ars-ch-why', 'alerts');
   await expect(S.locator('#ars-ch-wa3')).toBeDisabled(); await expect(S.locator('#ars-ch-wa3')).not.toBeChecked();

@@ -42,20 +42,28 @@ export const useOf = (row) => { const u = isObj(row) ? row.uses : row; return u 
 export const doesUse = (row, use) => (use !== 'alerts' && use !== 'auto') || useOf(row) === 'both' || useOf(row) === use;
 /** the numbers of an audience that do this job, in their number's order */
 const listOf = (rows, audience, use) => waRows(rows).filter((r) => audienceOf(r) === audOf(audience) && doesUse(r, use));
-/** the number the rule asks for (0283): it counts only when it is one of these and linked — or when none of them is linked (then the
- *  message waits on it); else the system picks as it always did, from another number of the same kind only (decision 3) */
+/** the default number of a kind the alerts go out from (settings «notif_wa» — «رقم التنبيه الافتراضي», Safwat 22 Dec;
+ *  docs/superpowers/plans/2026-12-22-alert-wa-number.md decisions 13–15): { customers, vendors } → the ids as the admin saved them, null
+ *  for a kind with none. Whether a number is still one of its kind, does the alerts and is linked is asked at the send (preferOf) */
+export const defaultsOf = (row) => Object.fromEntries(AUDIENCES.map((a) => [a, isObj(row) && isWa(row[a]) ? row[a] : null]));
+/** the numbers asked for, in their order: one id, or a list — the alert's own (0283), then its kind's default */
+export const askedOf = (prefer) => (Array.isArray(prefer) ? prefer : [prefer]).filter((x) => typeof x === 'string' && x !== '');
+/** the number of the asked ones that counts: the first that is one of these and linked — or, when none of the kind is linked, the first
+ *  that is one of these (the message waits on it); else null: the system picks as it always did, from another number of the same kind
+ *  only (decision 3) */
 const preferOf = (list, prefer) => {
-  const want = typeof prefer === 'string' && prefer ? list.find((r) => r.id === prefer) : null;
-  if (!want) return null;
-  return want.status === 'connected' || !list.some((r) => r.status === 'connected') ? want : null;
+  const asked = askedOf(prefer).map((id) => list.find((r) => r.id === id)).filter(Boolean);
+  const live = asked.find((r) => r.status === 'connected');
+  if (live) return live;
+  return asked.length && !list.some((r) => r.status === 'connected') ? asked[0] : null;
 };
 /**
  * the number the system writes from to someone of this audience with no conversation on a linked number of the kind (decision 6):
  * WhatsApp 1 for the customers / WhatsApp 2 for the makers when linked, else the first linked number of the kind; none linked → the
  * kind's home number (wa1 / wa2 — a queued row waits there, like before), or the first number of the kind. The team has no home: its
  * first linked number, else its first number (0215). A number of another kind never.
- * `opt`: { prefer } the number the alert names (0283 — it wins over the pick and over his thread on another number of the kind),
- * { use } the job the number has to do ('alerts' | 'auto' — 0283: a number set to the other job is never picked).
+ * `opt`: { prefer } the number the alert names, or the list of what is asked in its order (the alert's own, then its kind's default) —
+ * it wins over the pick and over his thread on another number of the kind (0283); { use } the job the number has to do ('alerts' | 'auto' — 0283: a number set to the other job is never picked).
  */
 export function numberFor(rows, audience, opt) {
   const o = isObj(opt) ? opt : {};

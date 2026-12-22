@@ -47,6 +47,8 @@ test('the card replaces the contact address; add here + Bosta, add here only the
   // 1) here + Bosta (the box is ticked by default)
   await c.locator('[data-ma-add]').click();
   await expect(modal(page)).toContainText('جهة الاتصال');
+  // Safwat 22 Dec: the native tick is the system's green (html { accent-color }), never the browser's blue
+  expect(await modal(page).locator('[data-ma-bosta] input').evaluate((e) => getComputedStyle(e).accentColor)).toBe('rgb(0, 86, 66)');
   await fillAddress(page, { name: 'أنتيكيانو 1', address: '12 شارع النصر الكبير' });
   await modal(page).getByRole('button', { name: 'احفظ وسجّله على بوسطة' }).click();
   await expect(c.locator('[data-ma-row]')).toHaveCount(1);

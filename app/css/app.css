@@ -17,7 +17,7 @@
   --font:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
 }
 *{box-sizing:border-box}
-html{color-scheme:light}
+html{color-scheme:light;accent-color:var(--color-brand-default)} /* Safwat 22 Dec: every native tick (checkbox, radio, range) in the system's green, not the browser's blue — inherited by every page and popup (tests/tools/accent.test.mjs) */
 body{margin:0;background:var(--color-bg-layout);color:var(--color-text-primary);font-family:var(--font);font-size:14px;line-height:24px;direction:rtl;
   padding-left:0;padding-right:0}
 button,input{font-family:inherit;font-size:inherit;color:inherit}

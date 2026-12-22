@@ -169,10 +169,15 @@
     'EG-17': 'أسيوط', 'EG-18': 'سوهاج', 'EG-19': 'المنيا', 'EG-20': 'قنا', 'EG-21': 'أسوان', 'EG-22': 'الأقصر', 'EG-23': 'البحر الأحمر', 'EG-24': 'الوادي الجديد', 'EG-25': 'الجيزة',
     'EG-26': 'جنوب سيناء', 'EG-27': 'شمال سيناء', 'EG-28': 'مطروح' });
   const govName = (code) => GOV_AR[String(code || '').toUpperCase()] || String(code || '');
-  // the area: Bosta's own names (its city · its zone - district) once read, else the order's governorate and area
+  // the area: Bosta's own names (its city · its zone - district) once read, else the order's governorate and area. Bosta spells a
+  // governorate its own way («القاهره» · «الاسكندريه» · «البحر الاحمر» — read on live 22 Dec), so its city is shown by our name when it is
+  // one of ours (one spelling in the cell and the filter — a manual shipment's governorate comes from the order); a zone stays Bosta's
+  const fold = (w) => String(w || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '');
+  const GOV_FOLD = new Map(Object.values(GOV_AR).map((n) => [fold(n), n]));
+  const govOf = (w) => GOV_FOLD.get(fold(w)) || String(w || '').trim();
   function areaOf(r) {
     const o = orderOf(r.order_id) || {};
-    return { city: r.area_city || govName(o.state), zone: r.area_zone || o.city || '' };
+    return { city: r.area_city ? govOf(r.area_city) : govName(o.state), zone: r.area_zone || o.city || '' };
   }
   // the cash the courier collects (the server's codOf — cash on delivery only, the total less the deposit); a maker's courier by how the
   // customer pays him (0268); Bosta's own amount once read (it may have changed there), else what was sent to Bosta
@@ -186,17 +191,22 @@
     else { const o = orderOf(r.order_id); if (o) v = r.company === 'bosta' && o.bcod != null ? Math.max(0, o.bcod) : codOf(o); }
     return v == null ? null : { amount: v, cod: v > 0 };
   }
-  // the size Bosta's own table shows («حجم الشحنة»): its handling word when it has one («شحنة خفيفة» on every delivery of ours — Safwat's
-  // screenshot, 22 Dec), a bulky package by its package word, else its size word, else its package word («Small» = «صغيرة» — what Bosta
-  // writes under the type); an unknown word as Bosta wrote it (its English in the title)
+  // the size Bosta's own table shows («حجم الشحنة» — Safwat's screenshot, 22 Dec): Bosta's delivery size — «Normal», «Light Bulky» or
+  // «Heavy Bulky» (its API's own list of a delivery's sizes) — a bulky package by its package word, any other «شحنة خفيفة» (what Bosta's
+  // table says for every delivery of ours: packageType «Small», which it writes «صغيرة» under the type). The handling option on a delivery
+  // («OPEN» on every one — the customer may open it) is not a size. The cell's title: the package word in Arabic and the weight.
   const SIZE_AR = Object.freeze({ 'small': 'صغيرة', 'medium': 'متوسطة', 'large': 'كبيرة', 'x-large': 'كبيرة جدًا', 'light bulky': 'شحنة خفيفة كبيرة', 'heavy bulky': 'شحنة تقيلة كبيرة',
-    'parcel': 'طرد', 'document': 'مستند', 'normal': 'عادية', 'light': 'شحنة خفيفة', 'heavy': 'شحنة تقيلة', 'fragile': 'قابلة للكسر' });
+    'parcel': 'طرد', 'document': 'مستند', 'normal': 'شحنة خفيفة', 'light': 'شحنة خفيفة', 'heavy': 'شحنة تقيلة', 'fragile': 'قابلة للكسر' });
+  const NORMAL_WORD = 'شحنة خفيفة';
   const sizeWord = (w) => { const k = String(w || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
     return SIZE_AR[k] || SIZE_AR[k.replace(/ /g, '-')] || (/\blight\b/.test(k) && !/bulky/.test(k) ? SIZE_AR.light : /\bheavy\b/.test(k) && !/bulky/.test(k) ? SIZE_AR.heavy : '') || String(w || ''); };
   function sizeOf(r) {
-    const bulky = /bulky/i.test(r.pkg_type || '');
-    const w = r.pkg_handling || (bulky ? r.pkg_type : r.pkg_size || r.pkg_type);
-    return w ? { key: String(w), word: sizeWord(w) } : null;
+    const type = String(r.pkg_type || '').trim(); const bulky = /bulky/i.test(type);
+    const key = bulky ? type : String(r.pkg_size || type).trim();
+    if (!key) return null;
+    const kg = Number(r.pkg_weight); const pkg = bulky ? '' : sizeWord(key);
+    const note = [pkg && pkg !== NORMAL_WORD ? pkg : '', Number.isFinite(kg) && kg > 0 && r.pkg_weight != null ? String(kg).replace(/\.0+$/, '') + ' كجم' : ''].filter(Boolean).join(' · ');
+    return { key, word: bulky ? sizeWord(type) : NORMAL_WORD, note, bulky };
   }
   // the delivery attempts: Bosta's count of 3 (its own table — numberOfAttempts on a delivery is the count again, not the most); the tone by the count
   const ATTEMPTS_DEFAULT = 3;
@@ -454,7 +464,7 @@
   const allOf = (orderId) => rows.filter((r) => r.order_id === String(orderId)).sort((a, b) => (a.vendor_id ? 1 : 0) - (b.vendor_id ? 1 : 0));
   const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
-    orderOf, GOV_AR, govName, areaOf, codOf, collectOf, SIZE_AR, sizeWord, sizeOf, ATTEMPTS_DEFAULT, attemptsOf, dayWord, timeText, dayFull, promiseOf, createdOf, updatedOf, newest, // decision 40
+    orderOf, GOV_AR, govName, govOf, areaOf, codOf, collectOf, SIZE_AR, sizeWord, sizeOf, ATTEMPTS_DEFAULT, attemptsOf, dayWord, timeText, dayFull, promiseOf, createdOf, updatedOf, newest, // decision 40
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, bostaBalance, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

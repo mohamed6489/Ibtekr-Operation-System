@@ -261,6 +261,12 @@ test('decision 40: the area — Bosta\'s own names once read, else the order\'s 
   const { T } = load({ pageOrders: [{ id: '10', name: 'منى', phone: '010••••1234', state: 'EG-26', city: '', payMethod: 'cod', tot: 2000, dep: 500, bcod: 1500 },
     { id: '11', name: 'هدى', phone: '', state: 'EG-01', city: 'المقطم', payMethod: 'paymob', tot: 900, dep: 0, bcod: null }] });
   assert.deepEqual({ ...T.areaOf({ order_id: '10', area_city: 'جنوب سيناء', area_zone: 'شرم الشيخ' }) }, { city: 'جنوب سيناء', zone: 'شرم الشيخ' });
+  // Bosta spells a governorate its own way (live, 22 Dec): shown by our name — one spelling in the cell and the «المنطقة» filter; a zone stays Bosta's
+  for (const [bosta, ours] of [['القاهره', 'القاهرة'], ['الجيزه', 'الجيزة'], ['الاسكندريه', 'الإسكندرية'], ['الغربيه', 'الغربية'], ['البحر الاحمر', 'البحر الأحمر'],
+    ['بور سعيد', 'بورسعيد'], ['بنى سويف', 'بني سويف'], ['اسوان', 'أسوان'], ['الوادى الجديد', 'الوادي الجديد']]) assert.equal(T.areaOf({ order_id: '10', area_city: bosta }).city, ours, bosta);
+  assert.deepEqual({ ...T.areaOf({ order_id: '11', area_city: 'القاهره', area_zone: 'القاهره الجديده - ماونتن فيو ٣' }) }, { city: 'القاهرة', zone: 'القاهره الجديده - ماونتن فيو ٣' });
+  assert.equal(T.areaOf({ order_id: '10', area_city: 'مكان جديد' }).city, 'مكان جديد', 'a name we do not know shows as Bosta wrote it');
+  assert.equal(T.govOf(' القاهره '), 'القاهرة');
   assert.deepEqual({ ...T.areaOf({ order_id: '10' }) }, { city: 'جنوب سيناء', zone: '' });
   assert.deepEqual({ ...T.areaOf({ order_id: '11' }) }, { city: 'القاهرة', zone: 'المقطم' });
   assert.deepEqual({ ...T.areaOf({ order_id: '99' }) }, { city: '', zone: '' }, 'an order not read yet: nothing');
@@ -285,16 +291,21 @@ test('decision 40: the cash to collect — a maker\'s courier by how the custome
   assert.equal(T.codOf({ pay: 'cod', tot: 1000.555, dep: 0.25 }), 1000.31);
 });
 
-test('decision 40: size, attempts — Bosta\'s words in Arabic (its handling word first — «شحنة خفيفة» as on its own table), the count of 3 and its tone', () => {
+test('decision 40: size, attempts — Bosta\'s delivery size («شحنة خفيفة» for any package but a bulky one, as on its own table), the count of 3 and its tone', () => {
   const { T } = load();
-  // live (22 Dec): packageType «Small», a handling word — Bosta's table says «حجم الشحنة: شحنة خفيفة» and «صغيرة» under the type
-  assert.deepEqual({ ...T.sizeOf({ pkg_type: 'Small', pkg_handling: 'Light' }) }, { key: 'Light', word: 'شحنة خفيفة' });
-  assert.deepEqual({ ...T.sizeOf({ pkg_type: 'Small', pkg_handling: 'LIGHT_HANDLING' }) }, { key: 'LIGHT_HANDLING', word: 'شحنة خفيفة' }, 'Bosta\'s spelling may differ');
-  assert.deepEqual({ ...T.sizeOf({ pkg_type: 'Small' }) }, { key: 'Small', word: 'صغيرة' }, 'no handling word: its package word');
-  assert.deepEqual({ ...T.sizeOf({ pkg_size: 'SMALL', pkg_type: 'Light Bulky' }) }, { key: 'Light Bulky', word: 'شحنة خفيفة كبيرة' }, 'a bulky package says so');
-  assert.deepEqual({ ...T.sizeOf({ pkg_size: 'SMALL', pkg_type: 'Parcel' }) }, { key: 'SMALL', word: 'صغيرة' });
-  assert.deepEqual({ ...T.sizeOf({ pkg_size: '', pkg_type: 'Parcel' }) }, { key: 'Parcel', word: 'طرد' });
-  assert.equal(T.sizeOf({}), null);
+  const z = (r) => { const x = T.sizeOf(r); return x ? [x.key, x.word, x.note] : null; };
+  // live (22 Dec): every delivery of ours is packageType «Small», weight 1, handling option «OPEN» — Bosta's table says «حجم الشحنة: شحنة خفيفة»
+  // (and «صغيرة» under the type); the handling option is not a size
+  assert.deepEqual(z({ pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1 }), ['Small', 'شحنة خفيفة', 'صغيرة · 1 كجم']);
+  assert.deepEqual(z({ pkg_type: 'Small', pkg_weight: '1.00' }), ['Small', 'شحنة خفيفة', 'صغيرة · 1 كجم'], 'the weight as the database gives it');
+  assert.deepEqual(z({ pkg_type: 'Small' }), ['Small', 'شحنة خفيفة', 'صغيرة'], 'no weight: the package word only');
+  assert.deepEqual(z({ pkg_type: 'Light Bulky', pkg_size: 'SMALL', pkg_weight: 12.5 }), ['Light Bulky', 'شحنة خفيفة كبيرة', '12.5 كجم'], 'a bulky package says so');
+  assert.deepEqual(z({ pkg_type: 'Heavy Bulky' }), ['Heavy Bulky', 'شحنة تقيلة كبيرة', '']);
+  assert.deepEqual(z({ pkg_size: 'SMALL', pkg_type: 'Parcel' }), ['SMALL', 'شحنة خفيفة', 'صغيرة']);
+  assert.deepEqual(z({ pkg_size: '', pkg_type: 'Parcel' }), ['Parcel', 'شحنة خفيفة', 'طرد']);
+  assert.deepEqual(z({ pkg_type: 'Normal' }), ['Normal', 'شحنة خفيفة', ''], 'Bosta\'s «Normal» size is the word itself');
+  assert.equal(T.sizeOf({}), null); assert.equal(T.sizeOf({ pkg_handling: 'OPEN' }), null, 'a handling option alone is no size');
+  assert.deepEqual([T.sizeOf({ pkg_type: 'Small' }).bulky, T.sizeOf({ pkg_type: 'Light Bulky' }).bulky], [false, true], 'a bulky package stands out on the page');
   assert.equal(T.sizeWord('Something New'), 'Something New', 'a word we do not know shows as it is');
   const a = (n) => { const x = T.attemptsOf({ attempts: n }); return x ? [x.n, x.max, x.tone] : null; };
   assert.equal(a(null), null);

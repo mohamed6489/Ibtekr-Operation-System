@@ -2290,7 +2290,7 @@ Deno.test('category_create (phase 5.2): products.add; the English category then 
   const { body } = await call(deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
   assertEquals([body.result, body.id, body.ar_id], ['ok', 80, 81]);
   assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ name: 'Lamps', parent: 15, lang: 'en', wpml_language: 'en' }, { name: 'أباجورات', lang: 'ar', wpml_language: 'ar', translation_of: 80 }]); // the parent says no translation: WPML places it
-  assertEquals(db.rows('woo_categories').map((c) => c.id), [80], 'B4: the English term only — the mirror is the default language\'s list');
+  assertEquals(db.rows('woo_categories').map((c) => [c.id, c.ar_id]), [[80, 81]], 'B4: the English term only — the mirror is the default language\'s list; its Arabic twin right away (category-delete plan decision 1)');
   // decision 56: a sub-category's Arabic translation goes under the parent's Arabic translation
   const sub = setup({ routes: { ...routes, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } } }, env: PUSH_ON });
   await call(sub.deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
@@ -2457,6 +2457,7 @@ Deno.test('B4 category_update: the English name and image, then the linked Arabi
   // no translation yet: made like category_create's, under the parent's Arabic term
   const none = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/80': { body: catEn({ translations: { en: 80 } }) }, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } }, 'POST wc/v3/products/categories': { body: catAr({ id: 82 }) } }, env: PUSH_ON });
   assertEquals((await call(none.deps, { action: 'category_update', id: 80, name_ar: 'إضاءة' }, { jwt: 'jwt-padd' })).body.ar, 'made');
+  assertEquals(none.db.rows('woo_categories').find((c: any) => c.id === 80).ar_id, 82, 'the twin just made goes to the mirror right away');
   assertEquals(none.woo.calls.find((c) => c.method === 'POST')!.body, { name: 'إضاءة', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
   // the Arabic PUT answered by the English term (WPML mapped the id): its English name goes straight back, the answer says so
   const mapped = setup({ seed, routes: { ...routes, 'PUT wc/v3/products/categories/81': (c: any) => ({ body: catEn(c.body) }) }, env: PUSH_ON });

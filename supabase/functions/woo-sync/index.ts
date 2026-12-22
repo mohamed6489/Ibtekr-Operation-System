@@ -4015,7 +4015,9 @@ async function categoryCreate(run: Run, args: Json) {
     try { const a = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data; arId = wooId(isObj(a) ? a.id : null); }
     catch (e) { if (!(e instanceof WooError)) throw e; }
   }
-  await writeCategories(ctx, [c]);
+  // the twin in the mirror right away (the English term was answered before its translation existed, and the categories cron comes
+  // every 15 minutes): the Arabic products follow the category from its first minute (syncArCategories — category-delete plan decision 1)
+  await writeCategories(ctx, [arId !== null ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: arId } } : c]);
   await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null } });
   return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, image: catView(c)?.image ?? null });
 }
@@ -4208,7 +4210,7 @@ async function categoryUpdate(run: Run, args: Json) {
     catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_update', result: 'error', reason: wooCode(e) }); }
   }
   // the translation: soft — a failure there is said in the answer (ar), never undoes the English term
-  let ar = 'none';
+  let ar = 'none'; let madeAr: number | null = null;
   if (nameAr || mediaId !== null || 'parent' in enBody) {
     try {
       const a = await catArabic(ctx, id, cur);
@@ -4234,12 +4236,14 @@ async function categoryUpdate(run: Run, args: Json) {
         const parent = wooId(cur.parent) ?? 0;
         let parentAr: number | null = null;
         if (parent) { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); }
-        await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image });
+        const made = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data;
+        madeAr = wooId(isObj(made) ? made.id : null);
         ar = 'made';
       }
     } catch (e) { if (!(e instanceof WooError)) throw e; ar = wooCode(e); }
   }
-  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [c]);
+  // a translation just made: its twin in the mirror right away, as category_create does
+  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [madeAr !== null && madeAr !== id ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: madeAr } } : c]);
   await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar } });
   return json(200, { action: 'category_update', result: 'ok', id, ar, image: catView(c)?.image ?? null });
 }

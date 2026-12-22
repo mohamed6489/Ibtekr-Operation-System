@@ -154,6 +154,10 @@
 .cat-img-prev,.cat-img-none{width:96px;height:96px;border-radius:8px;flex:none}
 .cat-img-prev{object-fit:cover;border:1px solid var(--color-border-subtle)}
 .cat-img-none{display:grid;place-items:center;border:1px dashed var(--color-border-default);font-size:12px;color:var(--color-text-secondary);text-align:center}
+/* Safwat 22 Dec (2026-12-22-category-ai.md): the namer's line under the two names, and the AI image's square preview in its popup */
+.cat-tr:empty{display:none}
+.cat-ai-out{display:flex;justify-content:center}
+.cat-ai-out img{width:min(280px,100%);aspect-ratio:1/1;object-fit:cover;border-radius:10px;border:1px solid var(--color-border-subtle)}
 .cat-parent{margin:0 0 8px}
 .modal .cat-prods{min-width:0}
 /* the ⋮ is brand green everywhere (app.css .ic-more): beige on the green header, and a light hover there */

@@ -300,6 +300,23 @@ Deno.test('create shape size (decision 15, the images tool): the product\'s phot
   assertEquals((await call(deps, { action: 'create', source: 'text', shape: 'size', prompt: 'x', sizes: ['40×50'] }, 'jwt-edit')).body.field, 'source');
 });
 
+Deno.test('create shape category (Safwat 22 Dec — 2026-12-22-category-ai.md decision 4): a square image from the description (and a reference photo when given) in the member\'s folder, the run named «صورة قسم · …»; another shape of size refused', async () => {
+  const { deps, asked, db } = setup({ replies: [{ images: [img()], credits: 75 }, { images: [img()], credits: 20 }] });
+  const r = await call(deps, { action: 'create', source: 'text', shape: 'category', prompt: 'wicker lamps on a wooden table', size: '1080x1080' }, 'jwt-add');
+  assertEquals([r.res.status, r.body.result, r.body.bucket, r.body.paths.length], [200, 'ok', 'ai-images', 1]);
+  assertEquals([asked[0].width, asked[0].height, asked[0].count, asked[0].refs], [1080, 1080, 1, []]);
+  assert(asked[0].prompt.includes('square category image') && asked[0].prompt.endsWith('The image: wicker lamps on a wooden table') && !asked[0].prompt.includes('7:8'), asked[0].prompt);
+  assertEquals([db.rows('ai_runs')[0].label, db.rows('ai_runs')[0].source], ['صورة قسم · wicker lamps on a wooden table', 'tool']);
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(120).fill(7)));
+  const r2 = await call(deps, { action: 'create', source: 'image', shape: 'category', prompt: 'the same lamp, warm light', image: { media_type: 'image/png', data: b64 }, model: 'gemini-2-5-flash' }, 'jwt-add');
+  assertEquals([r2.res.status, asked[1].refs.length], [200, 1]);
+  assert(asked[1].prompt.includes('Use the product in the reference photo as the subject'));
+  assertEquals((await call(deps, { action: 'create', source: 'text', shape: 'category', prompt: 'x', size: '1080x1350' }, 'jwt-add')).body.field, 'size');
+  assertEquals((await call(deps, { action: 'create', source: 'text', shape: 'category' }, 'jwt-add')).body.field, 'prompt');
+  assertEquals((await call(deps, { action: 'create', source: 'text', shape: 'category', prompt: 'x' }, 'jwt-view')).res.status, 401);
+  assertEquals(asked.length, 2, 'nothing asked of the provider for a refused body');
+});
+
 Deno.test('webp (decision 7): the browser\'s WebP of a result replaces the original under the same name — a tool path in the member\'s own folder (the admin any), a studio path with products.add and its batch; the run row\'s path renamed; RIFF/WEBP bytes only; no credits', async () => {
   const WEBP_FULL = new Uint8Array([0x52, 0x49, 0x46, 0x46, 20, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20, 1, 2, 3, 4]);
   const b64 = btoa(String.fromCharCode(...WEBP_FULL));

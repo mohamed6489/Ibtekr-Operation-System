@@ -160,3 +160,18 @@ test('assistant: the report passes through (a malformed entry dropped), never in
   assert.deepEqual(plain(r.report), [{ kind: 'orders', data: { total: 2, rows: [{ number: 1, customer: 'ريهام' }] } }]);
   assert.ok(!JSON.stringify(logs).includes('ريهام'));
 });
+
+// Safwat 22 Dec (2026-12-22-category-ai.md decision 3): a new category's name in the other language while it is typed
+test('categoryName: the ai-content body (the name and the parent\'s path cleaned, the direction), the answer\'s name; logged with the direction only; an empty name or another language refused before any call', async () => {
+  const { A, stub, logs } = load({ responses: { 'fn:ai-content': { data: { result: 'ok', name: 'إضاءة <حدائق>', model: 'claude-haiku-5-5', cost_usd: 0.0005, run_id: 4 }, error: null } } });
+  const r = await A.categoryName('  Garden   <b>Lights</b> ', 'en', 'Home › Lighting %');
+  assert.deepEqual(plain(r), { ok: true, result: 'ok', missing: [], model: 'claude-haiku-5-5', cost: 0.0005, runId: 4, name: 'إضاءة حدائق' });
+  assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args, ['ai-content', { body: { action: 'category_name', name: 'Garden Lights', from: 'en', parent: 'Home › Lighting' } }]);
+  assert.deepEqual(plain(logs), [['product.ai.category', 'en → ar', { entity: 'woo_categories', entity_id: null }]]);
+  assert.ok(!JSON.stringify(logs).includes('Garden') && !JSON.stringify(logs).includes('إضاءة'), 'no name in the activity');
+  assert.deepEqual(plain(await A.categoryName('  ', 'en')), { ok: false, reason: 'invalid' });
+  assert.deepEqual(plain(await A.categoryName('Lamps', 'fr')), { ok: false, reason: 'invalid' });
+  assert.equal(stub.calls.filter((c) => c.op === 'invoke').length, 1);
+  const cap = load({ responses: { 'fn:ai-content': fail(402, { error: 'ai_cap' }) } });
+  assert.equal((await cap.A.categoryName('Lamps', 'en')).reason, 'ai_cap');
+});

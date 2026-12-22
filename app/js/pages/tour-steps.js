@@ -356,6 +356,13 @@
     'delete.lot': { steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد».', btn('جرد جديد')), S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد')),
       S('اضغط «⋮» على سطر القطعة.', () => inTop('button[aria-label^="إجراءات "]'), { any: '.scrim .modal button[aria-label^="إجراءات "]' }), S('اختار «شيل من المخزن».', item('شيل من المخزن')),
       FORM('اختار السبب واضغط زرار التأكيد — القطعة بتطلع من المخزن بحركة مسجّلة.')] },
+    // the count (Safwat 22 Dec — 2026-12-22-count-add-piece.md): a piece found in the hub and not in the system joins the count and enters
+    // with its approval; «إلغاء الجرد» closes a count with nothing changed
+    'count.add': { title: 'إزاي أضيف قطعة لقيتها في الجرد', done: 'القطعة في الجرد — هتدخل المخزن مع «اعتماد المطابقة» ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد» — ولو فيه جرد شغال، «افتح الجرد».', () => one('[data-count-open]') || btn('جرد جديد')()),
+      S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد'), { skip: () => !!one('.modal.cnt-modal') }), S('اضغط «إضافة قطعة».', () => inTop('[data-count-add]')),
+      FORM('دوّر على المنتج بجزء من الـ SKU أو الاسم واختاره (أو «مش على الموقع؟ اكتبها بإيدك»)، واكتب العدد، واضغط «ضيفها للجرد» — القطعة بتبان في الجرد «اتلقت في الجرد» وبتدخل المخزن مع «اعتماد المطابقة».', { fields: '#cnt-fq, #qty' })] },
+    'count.cancel': { title: 'إزاي ألغي الجرد', done: 'الجرد اتلغى — والمخزن زي ما هو ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «إلغاء الجرد» على الجرد الشغّال.', () => one('[data-count-drop]'), { lost: 'مفيش جرد شغال دلوقتي — مفيش حاجة تتلغي.' }),
+      FORM('اتأكد واضغط «إلغاء الجرد» — العدّ اللي اتكتب بيتلغي والمخزن مايتغيّرش، والقطع اللي اتضافت فيه ماتدخلش.')] },
     // البراندات
     'add.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('في ملفه اضغط «إضافة براند».', () => inDrawer('[data-add-brand]')), FORM('اكتب اسم البراند والكود واضغط «حفظ».')] },
     'edit.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('اختار «تعديل».', item('تعديل')),
@@ -744,6 +751,8 @@
   // («اعمل تقرير مخصص» is not «اطلع تقرير»)
   const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
   function newSaid(t) {
+    // the hub's count (22 Dec — 2026-12-22-count-add-piece.md): its cancel, and a piece found in it — before anything else says «قطعة»
+    if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
     if (/فلتر(ه)? (ال)?سريع|فلاتر (ال)?سريعه|quick filter/.test(t)) return DEL_WORD.test(t) || EDIT_W.test(t) ? 'ord.quick.edit' : 'ord.quick';
     if (/ارشيف|ارشف|archive/.test(t)) return /(اطلع|طلع|اخرج|خرج|ارجع|رجع|unarchive)/.test(t) ? 'ord.unarchive' : 'ord.archive';
     if (/حال(ه|ات) (ال)?متابعه/.test(t)) return 'maker.label';

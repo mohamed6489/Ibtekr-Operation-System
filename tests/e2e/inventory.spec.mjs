@@ -445,15 +445,6 @@ test('owner batch 14 Nov decision 10: in an open count — ⋮ changes a lot\'s 
   expect(mock.inv.inv_moves.filter((m) => m.lot_id === L1 && m.type === 'adjust')).toEqual([]);
 });
 
-test('owner batch 14 Nov decision 10: «+ قطعة» in an open count opens «استلام في المخزن»', async ({ page }) => {
-  await openInventory(page);
-  await page.getByRole('button', { name: 'جرد جديد' }).click();
-  await modal(page, 'جرد جديد').getByRole('button', { name: /ابدأ/ }).click();
-  await expect(page.locator('[data-count-add]')).toBeVisible();
-  await page.locator('[data-count-add]').click();
-  await expect(modal(page, 'استلام في المخزن')).toBeVisible();
-});
-
 // hub-adjust (Safwat 19 Dec — «اعدل الكمية فى المخزن حتي لو محجوز و يعرفني انه ده محجوز لانهي اوردر و اقدر افك الحجز»)
 const L9 = 'b7000000-0000-4000-8000-000000000009';
 const heldSeed = () => ({ invLots: [{ id: L9, reason: 'متاح للبيع', status: 'محجوز لأوردر', sku: 'IBTK60120BSHR000011', name: 'سجادة مستطيلة', vendor_id: V1, loc: 'R', cost: 0, mode: 'أمانة' }],
@@ -491,18 +482,142 @@ test('hub-adjust decision 2: «فك الحجز — IB-…» in ⋮ releases the 
   await expect.poll(() => mock.invWrites.filter((w) => w.table === 'inv_moves').map((w) => w.type)).toEqual(['release']);
   await expect.poll(() => mock.patches.find((p) => p.table === 'order_items' && p.id === 5003 && p.pulled !== undefined)).toMatchObject({ pulled: false });
 });
-test('hub-adjust decision 4: «+ قطعة» in an open count makes the piece a line of the count, counted as typed', async ({ page }) => {
+// count-add-piece (Safwat 22 Dec — «اضيف للمخزن حاجة دخلت المخزن و نسيت ادخلها تبقي من ضمن الجرد — اضافة قطعة»;
+// docs/superpowers/plans/2026-12-22-count-add-piece.md). He chose: the found piece enters with the count's approval only (1), a short
+// form with the site's products (2), «إلغاء الجرد» (3); and the count holds the pieces of its zone now (5).
+const FOUND = 'اتلقت في الجرد';
+async function startCount(page, zone) {
+  await page.getByRole('button', { name: 'جرد جديد' }).first().click();
+  const m = modal(page, 'جرد جديد');
+  if (zone) { await m.locator('#zone').click(); await page.getByRole('option', { name: zone }).click(); }
+  await m.getByRole('button', { name: /ابدأ/ }).click();
+  const pop = page.locator('.modal.cnt-modal'); await expect(pop).toBeVisible(); return pop;
+}
+test('count-add-piece decision 5: the count holds its zone — «التصوير P» takes the piece in P only, and «جرد جديد» says how many before it starts', async ({ page }) => {
   await openInventory(page);
-  await page.getByRole('button', { name: 'جرد جديد' }).click();
-  await modal(page, 'جرد جديد').getByRole('button', { name: /ابدأ/ }).click();
-  await page.locator('[data-count-add]').click();
-  const m = modal(page, 'استلام في المخزن');
-  const manual = m.getByRole('button', { name: 'استلام يدوي (من غير أوردر)' }); if (await manual.count()) await manual.click();
-  await m.locator('#name').fill('شنطة لقيتها'); await m.locator('#sku').fill('IBT-AR-1005');
+  await page.getByRole('button', { name: 'جرد جديد' }).first().click();
+  const m = modal(page, 'جرد جديد');
+  await expect(m.locator('[data-count-scope]')).toContainText('هيدخل الجرد 2 منتج (3 قطعة)');
+  await m.locator('#zone').click(); await page.getByRole('option', { name: 'التصوير P' }).click();
+  await expect(m.locator('[data-count-scope]')).toContainText('هيدخل الجرد 1 منتج (1 قطعة)');
+  await m.getByRole('button', { name: /ابدأ/ }).click();
+  await expect.poll(() => mock.inv.inv_count_lines.map((l) => l.lot_id)).toEqual([L2]);
+  expect(mock.inv.inv_counts[0].zone).toBe('التصوير P');
+});
+test('count-add-piece decision 5: a piece that entered the zone after the count started joins it (its quantity now, nothing counted)', async ({ page }) => {
+  await openInventory(page);
+  const pop = await startCount(page);
+  await expect.poll(() => mock.inv.inv_count_lines.length).toBe(2);
+  await pop.locator('[data-count-cancel]').click(); await expect(pop).toHaveCount(0);
+  // another member receives a piece (a lot + its in-move) while the count is open
+  const L3 = 'b7000000-0000-4000-8000-000000000003';
+  mock.inv.inv_lots.push(Object.assign({}, mock.inv.inv_lots[0], { id: L3, sku: 'IBT-AR-1001', name: 'طبق خوص', loc: 'R', created_at: new Date().toISOString() }));
+  mock.inv.inv_moves.push({ id: 990, lot_id: L3, type: 'in', qty: 4, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: null, note: null, by: mock.inv.inv_moves[0].by, at: new Date().toISOString() });
+  await page.evaluate(() => window.IBInventory.load());
+  await page.locator('#pg-inventory [role=tab]', { hasText: 'سجل المخزون' }).click();
+  await page.locator('#pg-inventory [role=tab]', { hasText: 'الجرد' }).click();
+  await expect(page.locator('.toast.show', { hasText: 'دخل الجرد 1 منتج' })).toBeVisible();
+  await expect.poll(() => mock.inv.inv_count_lines.find((l) => l.lot_id === L3)).toMatchObject({ system: 4, counted: null });
+  expect(mock.inv.inv_count_lines).toHaveLength(3);
+  await page.locator('[data-count-open]').click();
+  await expect(page.locator('.modal.cnt-modal tr', { hasText: 'طبق خوص' })).toBeVisible();
+});
+test('count-add-piece decisions 1 and 2: «إضافة قطعة» — the site\'s product by a part of its SKU, a lot with no move and a line «اتلقت في الجرد» (in the system 0); the approval brings it in once', async ({ page }) => {
+  await openInventory(page);
+  const pop = await startCount(page);
+  await pop.locator('[data-count-add]').click();
+  const m = modal(page, 'إضافة قطعة للجرد');
+  await m.locator('#cnt-fq').fill('PAHC');
+  const hit = m.locator('[data-cnt-hit="IBTA4040PAHC000013"]'); await expect(hit).toContainText('Cushion'); await expect(hit).toContainText('Art Craft');
+  await expect(m.locator('[data-cnt-hit="IBTOLDTRAY01"]')).toHaveCount(0); // a trashed product is not offered
+  await hit.click();
+  await expect(m.locator('[data-cnt-picked="IBTA4040PAHC000013"]')).toBeVisible();
+  await m.locator('[data-cnt-repick]').click(); // «غيّر»: back to the search, what was typed kept
+  await expect(m.locator('#cnt-fq')).toHaveValue('PAHC'); await m.locator('[data-cnt-hit="IBTA4040PAHC000013"]').click();
+  await m.locator('#qty').fill('2');
+  await m.getByRole('button', { name: 'ضيفها للجرد' }).click();
+  await expect(m).toHaveCount(0);
+  const lot = () => mock.inv.inv_lots.find((l) => l.note === FOUND);
+  await expect.poll(() => (lot() || {}).sku).toBe('IBTA4040PAHC000013');
+  expect(lot()).toMatchObject({ name: 'Cushion', vendor_id: V1, reason: 'متاح للبيع', status: 'متاح', ref: 'CNT-01', mode: 'أمانة' });
+  expect(mock.inv.inv_moves.filter((x) => x.lot_id === lot().id)).toEqual([]); // not in the hub before the approval
+  await expect.poll(() => mock.inv.inv_count_lines.find((l) => l.lot_id === (lot() || {}).id)).toMatchObject({ system: 0, counted: 2, note: FOUND });
+  // the count shows it as found: in the system 0, the difference + 2
+  const row = pop.locator('tr', { hasText: 'Cushion' });
+  await expect(row).toContainText('اتلقت في الجرد'); await expect(row.locator('[data-cnt-diff]')).toContainText('+ 2');
+  await expect(pop.locator('[data-count-done]')).toContainText('1 قطعة لقيتها');
+  // «مطابقة»: the found pieces as a list of their own, then the approval — one «تسوية جرد» move of + 2 with the line's note
+  await pop.locator('[data-count-match-btn]').click();
+  const rm = modal(page, 'مطابقة الجرد');
+  await expect(rm.locator('[data-count-match-found]')).toContainText('Cushion');
+  await rm.locator('[data-count-approve]').click();
+  await expect.poll(() => mock.inv.inv_moves.filter((x) => x.lot_id === lot().id).map((x) => [x.type, x.qty, x.label, x.note])).toEqual([['adjust', 2, 'تسوية جرد', FOUND]]);
+  expect(mock.inv.inv_counts[0].status).toBe('approved');
+  await expect(page.locator('.toast.show', { hasText: 'ودخلت المخزن 1 قطعة لقيتها' })).toBeVisible();
+  // now it is in the hub: the stock record lists it with its two pieces
+  await page.locator('#pg-inventory [role=tab]', { hasText: 'سجل المخزون' }).click();
+  await expect(rowOf(page, 'Cushion')).toBeVisible();
+});
+test('count-add-piece decision 2: a product already in the count says so — «روح لسطره» opens its line; one typed by hand (not on the site) joins too, and «شيل القطعة من الجرد» takes it out', async ({ page }) => {
+  await openInventory(page);
+  const pop = await startCount(page);
+  await pop.locator('[data-count-add]').click();
+  let m = modal(page, 'إضافة قطعة للجرد');
+  await m.locator('[data-cnt-manual]').click();
+  await m.locator('#sku').fill('IBT-AR-0999');
+  await expect(m.locator('[data-cnt-dup]')).toContainText('سلة كروشيه'); // the hub's own piece — its real number is typed on its line
+  await m.locator('[data-cnt-goline]').click();
+  await expect(m).toHaveCount(0);
+  await expect(pop.locator('[data-count-q]')).toHaveValue('IBT-AR-0999');
+  await expect(pop.locator('input.cnt-in')).toHaveCount(1); await expect(pop.locator('input.cnt-in')).toBeFocused();
+  // typed by hand: the name, the SKU, the maker
+  await pop.locator('[data-count-add]').click();
+  m = modal(page, 'إضافة قطعة للجرد');
+  await m.locator('[data-cnt-manual]').click();
+  await m.locator('#name').fill('كوستر خشب'); await m.locator('#sku').fill('IBT-NEW-0001');
   await m.locator('#vendor').click(); await page.getByRole('option', { name: 'Art Craft' }).click();
-  await m.locator('#qty').fill('2'); await m.getByRole('radio', { name: /^متاح للبيع/ }).click();
-  await m.getByRole('button', { name: 'استلام', exact: true }).click();
-  await expect.poll(() => mock.invWrites.filter((w) => w.table === 'inv_count_lines' && w.op === 'insert' && w.note === 'اتضاف في الجرد').length).toBe(1);
-  const line = mock.invWrites.find((w) => w.table === 'inv_count_lines' && w.note === 'اتضاف في الجرد');
-  expect(line).toMatchObject({ counted: 2 }); expect(line.lot_id).toBe(mock.invWrites.find((w) => w.table === 'inv_lots' && w.op === 'insert').id);
+  await m.getByRole('radio', { name: /^تصوير/ }).click();
+  await m.getByRole('button', { name: 'ضيفها للجرد' }).click();
+  const lot = () => mock.inv.inv_lots.find((l) => l.sku === 'IBT-NEW-0001');
+  await expect.poll(() => (lot() || {}).status).toBe('مستني تصوير');
+  await expect.poll(() => mock.inv.inv_count_lines.find((l) => l.lot_id === lot().id)).toMatchObject({ system: 0, counted: 1 });
+  await pop.locator('[data-count-q]').fill('');
+  const row = pop.locator('tr', { hasText: 'كوستر خشب' }); await expect(row).toContainText('اتلقت في الجرد');
+  // taken out before the approval: counted 0, its lot closed, the line gone from the count
+  await row.getByRole('button', { name: 'إجراءات كوستر خشب' }).click();
+  await page.getByRole('menuitem', { name: 'شيل القطعة من الجرد' }).click();
+  await modal(page, 'من الجرد؟').getByRole('button', { name: 'شيلها من الجرد' }).click();
+  await expect.poll(() => mock.inv.inv_count_lines.find((l) => l.lot_id === lot().id)).toMatchObject({ counted: 0, note: 'اتشالت من الجرد' });
+  await expect.poll(() => lot().closed_at).not.toBeNull();
+  await expect(pop.locator('tr', { hasText: 'كوستر خشب' })).toHaveCount(0);
+  expect(mock.inv.inv_moves.filter((x) => x.lot_id === lot().id)).toEqual([]);
+  // the note alone never hides a line from the approver (the push security review): «اتشالت من الجرد» on a line that still counts
+  // something — its lot open — stays on the count, since the approval would apply it
+  const L4 = 'b7000000-0000-4000-8000-000000000004';
+  mock.inv.inv_lots.push(Object.assign({}, mock.inv.inv_lots[0], { id: L4, sku: 'IBT-AR-1004', name: 'سطر متلعب فيه', note: 'اتلقت في الجرد', closed_at: null, created_at: new Date().toISOString() }));
+  mock.inv.inv_count_lines.push({ count_id: mock.inv.inv_counts[0].id, lot_id: L4, system: 0, counted: 4, note: 'اتشالت من الجرد' });
+  await pop.locator('[data-count-cancel]').click(); await expect(pop).toHaveCount(0);
+  await page.evaluate(() => window.IBInventory.load()); await page.locator('[data-count-open]').click();
+  await expect(page.locator('.modal.cnt-modal tr', { hasText: 'سطر متلعب فيه' })).toBeVisible();
+});
+test('count-add-piece decision 3: «إلغاء الجرد» closes it as cancelled — the hub as it is, the pieces found in it never enter (their lots closed), and a new count can start', async ({ page }) => {
+  await openInventory(page);
+  const pop = await startCount(page);
+  await pop.locator('[data-count-add]').click();
+  const m = modal(page, 'إضافة قطعة للجرد');
+  await m.locator('#cnt-fq').fill('Macrame Cur'); await m.locator('[data-cnt-hit="IBTAMCTOWM200X10014"]').click();
+  await m.getByRole('button', { name: 'ضيفها للجرد' }).click();
+  const lot = () => mock.inv.inv_lots.find((l) => l.note === FOUND);
+  await expect.poll(() => mock.inv.inv_count_lines.filter((l) => l.note === FOUND)).toHaveLength(1);
+  await pop.locator('[data-count-cancel]').click(); await expect(pop).toHaveCount(0);
+  const pg = page.locator('#pg-inventory');
+  await pg.locator('[data-count-drop]').click();
+  const ask = modal(page, 'إلغاء الجرد CNT-01؟'); await expect(ask).toContainText('القطع اللي لقيتها فيه (1) مش هتدخل المخزن');
+  await ask.getByRole('button', { name: 'إلغاء الجرد' }).click();
+  await expect.poll(() => mock.inv.inv_counts[0].status).toBe('cancelled');
+  await expect.poll(() => lot().closed_at).not.toBeNull();
+  expect(mock.inv.inv_moves.filter((x) => x.type === 'adjust')).toEqual([]);
+  await expect(pg).toContainText('مفيش جرد شغال');
+  await startCount(page); // a new count starts
+  await expect.poll(() => mock.inv.inv_counts.filter((c) => c.status === 'open')).toHaveLength(1);
 });

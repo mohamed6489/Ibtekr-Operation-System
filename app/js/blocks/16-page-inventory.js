@@ -104,6 +104,11 @@
   const locName = (c) => (LOCS.find((x) => x[0] === c) || [c, c])[1];
   const placeField = (f, e, set) => { if (!f._locSet) f.loc = placeOf(f.reason);
     return K.field.select('loc', 'المكان (اختياري)', LOC_OPTS(), f, e, (k, v, r) => { f._locSet = true; set(k, v, r); }); };
+  // count-add-piece decision 5 (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-count-add-piece.md): a count's zone is one of the three
+  // places or the whole hub (its label is what inv_counts.zone keeps) — the count holds the pieces that are in it now
+  const ZONES = ['كل المخزن', 'منطقة التجميع T', 'المرتجعات R', 'التصوير P'];
+  const zoneCode = (z) => { const m = /(?:^|\s)([TRP])\s*$/.exec(String(z || '')); return m ? m[1] : ''; };
+  const inZone = (s, z) => { const code = zoneCode(z); return !code || s.loc === code; };
   const STOCK_SORTS = [['new', 'دخل المخزن: الأحدث للأقدم'], ['old', 'دخل المخزن: الأقدم للأحدث'], ['cost-desc', 'السعر: الأعلى للأقل'], ['cost-asc', 'السعر: الأقل للأعلى'], ['qty-desc', 'الكمية: الأكتر للأقل'], ['qty-asc', 'الكمية: الأقل للأكتر'], ['late', 'القاعدة أكتر من اللازم الأول'], ['name', 'الاسم: A → Z']];
   function matchStock(s, f, q) { const A = (k) => f[k] || []; return (!A('reason').length || A('reason').includes(s.reason)) && (!A('status').length || A('status').includes(s.status)) && (!A('vendor').length || A('vendor').includes(s.vendor)) && (!A('loc').length || A('loc').some((l) => String(s.loc).startsWith(l))) && RLp().numPass(s.onHand, A('qty')) && RLp().datePass(s.since, A('since')) && (!A('stay').length || A('stay').some((p) => (p === 'late' ? tooLong(s) : RLp().numPass(age(s), [p])))) && (!q || (s.name + s.sku + (s.ref || '')).toLowerCase().includes(q)); }
   function sortStock(l) { const by = { new: (a, b) => String(b.since).localeCompare(String(a.since)), old: (a, b) => String(a.since).localeCompare(String(b.since)), 'cost-desc': (a, b) => (b.cost || 0) - (a.cost || 0), 'cost-asc': (a, b) => (a.cost || 0) - (b.cost || 0), 'qty-desc': (a, b) => b.onHand - a.onHand, 'qty-asc': (a, b) => a.onHand - b.onHand, late: (a, b) => (tooLong(b) - tooLong(a)) || (age(b) - age(a)), name: (a, b) => String(a.name).localeCompare(String(b.name)) }[st.sort || 'new']; return by ? l.slice().sort(by) : l; }
@@ -350,18 +355,49 @@
   // counting itself is a big popup (openCount below) — nothing is written while the member types.
   const savedDone = (c) => (c.base || 0) + c.lines.filter((l) => l.counted !== '').length;
   const savedDiffs = (c) => c.lines.filter((l) => l.counted !== '' && Number(l.counted) !== l.system).length;
+  // count-add-piece: when the count started (one left open for days said «النهارده»), the pieces found in it (decision 1 — they enter
+  // the hub with the approval) and «إلغاء الجرد» (decision 3)
+  const startedTxt = (c) => { const d = String(c.started || ''); const day = d.slice(0, 10); const t = d.length > 11 ? ' ' + K.t12(d.slice(11, 16)) : ''; return 'بدأ ' + (!day || day === TODAY ? 'النهارده' : K.dshort(day)) + t; };
+  const foundOf = (c) => (c ? c.lines.filter((l) => l.found) : []);
+  const foundTxt = (c) => { const f = foundOf(c); return f.length ? ' · ' + f.length + ' قطعة لقيتها (تدخل مع الاعتماد)' : ''; };
   function countTab() {
     const c = S.count;
-    if (!c) return [K.Section('الجرد', K.Empty('مفيش جرد شغال', 'ابدأ جرد جديد لرف أو للمخزن كله.', Button({ type: 'primary', label: 'جرد جديد', onClick: () => newCount() }))), history()];
+    if (!c) return [K.Section('الجرد', K.Empty('مفيش جرد شغال', 'ابدأ جرد جديد لمكان من الأماكن أو للمخزن كله.', canEdit() ? Button({ type: 'primary', label: 'جرد جديد', onClick: () => newCount() }) : null)), history()];
+    if (!c.paused) setTimeout(syncCount, 0); // decision 5: the pieces of its zone that entered after it started join it
     const done = savedDone(c); const diffs = savedDiffs(c);
-    const prog = () => h('div', { class: 'count-prog' }, h('b', null, 'التقدّم'), h('span', null, done + ' من ' + c.total + ' منتج اتعدّوا · ' + diffs + ' فروق لحد دلوقتي'), U.ProgressBar('brand', c.total ? done / c.total : 0));
+    const prog = () => h('div', { class: 'count-prog' }, h('b', null, 'التقدّم'), h('span', null, done + ' من ' + c.total + ' منتج اتعدّوا · ' + diffs + ' فروق لحد دلوقتي' + foundTxt(c)), U.ProgressBar('brand', c.total ? done / c.total : 0));
+    const drop = canEdit() ? Button({ type: 'text', label: 'إلغاء الجرد', attrs: { 'data-count-drop': '' }, onClick: () => cancelCount() }) : null;
     // comments decision 32 (the owner 15 Nov — «ممكن اوقف الجرد مؤقتاً و اكمله بعدين عايز زر بكده»): a paused count shows what is
     // counted so far and one button — «كمّل الجرد»; no counting and no approval until then (the server refuses both, 0107)
     if (c.paused) { const at = String(c.paused.at || ''); const day = at.slice(0, 10); const when = day ? (day === TODAY ? 'النهارده' : K.dshort(day)) + (at.length > 11 ? ' ' + K.t12(at.slice(11, 16)) : '') : '';
       return [K.Section(c.id + ' — ' + c.zone, [h('div', { 'data-count-paused': '' }, U.InlineNote({ kind: 'warning', children: 'الجرد متوقف مؤقتًا' + (when ? ' من ' + when : '') + (c.paused.by ? ' · بواسطة ' + c.paused.by : '') + ' — العدّ اللي اتسجل محفوظ، ومفيش عدّ ولا اعتماد لحد ما تكمّله.' })), prog()],
-        [canEdit() ? Button({ type: 'primary', label: 'كمّل الجرد', attrs: { 'data-count-resume': '' }, onClick: () => pauseCount(false) }) : null], { sub: 'متوقف مؤقتًا' }), history()]; }
-    return [K.Section(c.id + ' — ' + c.zone, [prog(), h('p', { class: 't-small help', style: 'margin:0' }, 'العدّ بيتم في شاشة الجرد: اكتب الأعداد براحتك و«حفظ» بيسجّلها مرة واحدة، و«مطابقة» بتقارن العدّ بالسيستم وتعتمد الفروق.')],
-      [canEdit() ? Button({ label: 'إيقاف مؤقت', attrs: { 'data-count-pause': '' }, onClick: () => pauseCount(true) }) : null, Button({ type: 'primary', label: canEdit() ? 'افتح الجرد' : 'عرض الجرد', attrs: { 'data-count-open': '' }, onClick: () => openCount() })], { sub: 'بدأ ' + c.started.slice(11) + ' النهارده' }), history()];
+        [drop, canEdit() ? Button({ type: 'primary', label: 'كمّل الجرد', attrs: { 'data-count-resume': '' }, onClick: () => pauseCount(false) }) : null], { sub: startedTxt(c) + ' · متوقف مؤقتًا' }), history()]; }
+    return [K.Section(c.id + ' — ' + c.zone, [prog(), h('p', { class: 't-small help', style: 'margin:0' }, 'العدّ بيتم في شاشة الجرد: اكتب الأعداد براحتك و«حفظ» بيسجّلها مرة واحدة، و«مطابقة» بتقارن العدّ بالسيستم وتعتمد الفروق. لقيت قطعة مش متسجلة؟ «إضافة قطعة» جوه الجرد — بتدخل المخزن مع الاعتماد.')],
+      [drop, canEdit() ? Button({ label: 'إيقاف مؤقت', attrs: { 'data-count-pause': '' }, onClick: () => pauseCount(true) }) : null, Button({ type: 'primary', label: canEdit() ? 'افتح الجرد' : 'عرض الجرد', attrs: { 'data-count-open': '' }, onClick: () => openCount() })], { sub: startedTxt(c) }), history()];
+  }
+  // decision 5: the pieces of the count's zone not in it yet (they entered the hub after it started — or before, while it was paused) join
+  // it as lines with their quantity now (the server's) — once a set (a refusal, a viewer or a paused count change nothing)
+  const joinTried = new Set();
+  function syncCount() {
+    const c = S.count; if (!c || c.paused || !canEdit()) return;
+    const have = new Set(c.lines.map((l) => l.key));
+    const miss = K.stockNow().filter((x) => x.onHand > 0 && !x.closed && inZone(x, c.zone) && !have.has(x.key)); if (!miss.length) return;
+    const sig = (c.dbId || c.id) + ':' + miss.map((x) => x.key).sort().join(','); if (joinTried.has(sig)) return; joinTried.add(sig);
+    const said = 'دخل الجرد ' + miss.length + ' منتج اتسجلوا في المخزن بعد ما بدأ';
+    if (live() && c.dbId) { Promise.resolve(A().joinCount(c.dbId, miss.map((x) => x.key))).then((r) => { if (r && r.ok) { K.toast(said, 'success'); reload(); } }); return; }
+    miss.forEach((x) => c.lines.push({ key: x.key, sku: x.sku, name: x.name, loc: x.loc, system: x.onHand, counted: '', cost: x.cost, note: '' })); c.total = c.lines.length;
+    K.logEvent('stock.count.join', c.id + ' · ' + miss.length); K.toast(said, 'success'); RC();
+  }
+  // decision 3 (Safwat — «ألغيه»): «إلغاء الجرد» — the count closes as cancelled: its counting is dropped and the hub stays as it is; the
+  // pieces found in it never enter (their lots close). A paused count too.
+  function cancelCount() {
+    const c = S.count; if (!c) return; const f = foundOf(c); const counted = c.lines.filter((l) => !l.found && l.counted !== '').length;
+    K.confirm({ title: 'إلغاء الجرد ' + c.id + '؟', okLabel: 'إلغاء الجرد', okType: 'danger', cancelLabel: 'رجوع',
+      text: 'الجرد هيتقفل من غير اعتماد: ' + (counted ? 'العدّ اللي اتكتب فيه (' + counted + ' منتج) هيتلغي، و' : '') + 'المخزن مش هيتغيّر' + (f.length ? '، والقطع اللي لقيتها فيه (' + f.length + ') مش هتدخل المخزن' : '') + '. تقدر تبدأ جرد جديد بعدها.',
+      onOk: () => {
+        if (live() && c.dbId) { saved(A().cancelCount(c.dbId, f.map((l) => l.key)), 'اتلغى ' + c.id).then((r) => { if (r && r.ok) { if (countPop) countPop.shut(); reload(); } }); return; }
+        f.forEach((l) => { const it = S.stock.find((x) => x.key === l.key); if (it) it.closed = true; }); S.count = null; K.logEvent('stock.count.cancel', c.id); K.toast('اتلغى ' + c.id, 'success'); if (countPop) countPop.shut(); R();
+      } });
   }
   // ---- the count's popup: the progress and the search stay on top, the lines scroll under them, the counting is a draft until «حفظ»
   let countPop = null;
@@ -374,19 +410,21 @@
     const search = h('input', { class: 'input', type: 'search', placeholder: 'ابحث بالمنتج أو الـ SKU أو المكان', 'aria-label': 'بحث في الجرد', 'data-count-q': '' });
     search.addEventListener('input', () => { q = search.value.trim(); drawRows(); });
     const progEl = h('div', { class: 'count-prog' });
-    top.append(progEl, h('div', { class: 'cnt-tools' }, search, canEdit() ? Button({ label: '+ قطعة', attrs: { 'data-count-add': '' }, onClick: () => receiveManual({ count: cur() }) }) : null));
+    // count-add-piece decisions 1 and 2: «إضافة قطعة» — a piece found here and not in the system (foundForm)
+    const addBtn = () => Button({ label: 'إضافة قطعة', icon: 'plus', attrs: { 'data-count-add': '' }, onClick: () => foundForm(cur()) });
+    top.append(progEl, h('div', { class: 'cnt-tools' }, search, canEdit() ? addBtn() : null));
     function drawTop() {
       const c = cur(); if (!c) return; const done = (c.base || 0) + c.lines.filter((l) => typed(l) !== '').length; const diffs = c.lines.filter((l) => typed(l) !== '' && Number(typed(l)) !== l.system).length; const n = changed().length;
-      progEl.replaceChildren(h('b', null, 'التقدّم'), h('span', { 'data-count-done': '' }, done + ' من ' + c.total + ' منتج اتعدّوا · ' + diffs + ' فروق لحد دلوقتي' + (n ? ' · ' + n + ' لسه ماتحفظوش' : '')), U.ProgressBar('brand', c.total ? done / c.total : 0));
+      progEl.replaceChildren(h('b', null, 'التقدّم'), h('span', { 'data-count-done': '' }, done + ' من ' + c.total + ' منتج اتعدّوا · ' + diffs + ' فروق لحد دلوقتي' + foundTxt(c) + (n ? ' · ' + n + ' لسه ماتحفظوش' : '')), U.ProgressBar('brand', c.total ? done / c.total : 0));
       if (m) { const sv = m.el.querySelector('[data-count-save]'); if (sv) sv.disabled = busy || !n; }
     }
     const diffOf = (l) => { const v = typed(l); const gone = removedOf(l); const d = v === '' ? null : Number(v) - l.system;
-      return [gone ? K.Tag('orange', String(l.note).split(' — ')[0]) : d == null ? K.Tag('neutral', 'لسه') : d === 0 ? K.Tag('success', 'مطابق') : h('b', { class: d < 0 ? 'neg' : 'pos' }, K.Num((d > 0 ? '+ ' : '− ') + Math.abs(d))), d ? K.Num((d > 0 ? '+ ' : '− ') + K.money(Math.abs(d) * l.cost)) : '—']; };
+      return [gone ? K.Tag('orange', String(l.note).split(' — ')[0]) : d == null ? K.Tag('neutral', 'لسه') : d === 0 ? K.Tag('success', 'مطابق') : h('b', { class: d < 0 ? 'neg' : 'pos' }, K.Num((d > 0 ? '+ ' : '− ') + Math.abs(d))), d && l.cost ? K.Num((d > 0 ? '+ ' : '− ') + K.money(Math.abs(d) * l.cost)) : '—']; }; // a piece of unknown value (a found one): «—», not «+ 0.00»
     const fold = (x) => (K.foldAr ? K.foldAr(String(x || '')) : String(x || '')).toLowerCase();
     function drawRows() {
       const c = cur(); if (!c) return; const f = fold(q); const hit = (l) => !f || [l.name, l.sku, l.loc].some((x) => fold(x).includes(f));
       const list = c.lines.filter(hit);
-      if (!list.length) { box.replaceChildren(U.EmptyState(c.lines.length ? 'مفيش منتج بالبحث ده' : 'مفيش منتجات في الجرد ده', c.lines.length ? 'جرّب اسم تاني أو امسح البحث.' : '«+ قطعة» بيضيف اللي لقيته.')); return; }
+      if (!list.length) { box.replaceChildren(c.lines.length ? U.EmptyState('مفيش منتج بالبحث ده', 'جرّب اسم تاني أو امسح البحث.') : K.Empty('مفيش منتجات في الجرد ده', 'المكان ده مافيهوش قطع في السيستم. لو لقيت قطعة مش متسجلة ضيفها — هتدخل المخزن مع الاعتماد.', canEdit() ? addBtn() : null)); return; }
       box.replaceChildren(U.Table({ cls: 'cnt-table', headers: ['المنتج', 'المكان', 'في السيستم', 'العدد الفعلي', 'الفرق', 'القيمة', 'ملاحظة'].concat(canEdit() ? [''] : []), rows: list.map((l) => {
         const gone = removedOf(l); const dEl = h('span', { 'data-cnt-diff': l.key }); const vEl = h('span', null); const paint = () => { const [d, v] = diffOf(l); dEl.replaceChildren(d); vEl.replaceChildren(v); };
         const inp = h('input', { class: 'cnt-in', inputmode: 'numeric', value: typed(l), disabled: canEdit() ? null : '', title: gone ? 'اتشال جزء من المخزن أثناء الجرد — العدد = اللي فاضل' : null, 'aria-label': 'العدد الفعلي — ' + l.name, 'data-cnt-key': l.key });
@@ -394,7 +432,9 @@
         inp.addEventListener('input', () => { const v = O.toLatin(inp.value).replace(/\D/g, '').slice(0, 5); if (inp.value !== v) inp.value = v; if (v === l.counted) draft.delete(l.key); else draft.set(l.key, v); paint(); drawTop(); });
         inp.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const all = [...box.querySelectorAll('input.cnt-in:not([disabled])')]; const nx = all[all.indexOf(inp) + 1]; if (nx) { nx.focus(); nx.select(); } });
         paint();
-        return [prodCell(l), K.Num(l.loc), String(l.system), inp, dEl, vEl, l.note || '—'].concat(canEdit() ? [countLineMenu(c, l)] : []); }) }));
+        // decision 1: a found piece says so — «في السيستم» 0 until the approval brings it in
+        const prod = l.found ? h('div', { class: 'cnt-found', 'data-cnt-found': l.key }, prodCell(l), K.Tag('brand', 'اتلقت في الجرد')) : prodCell(l);
+        return [prod, K.Num(l.loc), String(l.system), inp, dEl, vEl, l.found ? 'تدخل المخزن مع الاعتماد' : l.note || '—'].concat(canEdit() ? [countLineMenu(c, l)] : []); }) }));
     }
     const fail = (r) => K.toast(r && r.reason === 'forbidden' ? 'ماتحفظش — الجرد متوقف أو الصلاحية مش عندك' : 'ماتحفظش — جرّب تاني', 'error');
     // «حفظ»: the changed lines together; what could not be written stays in the draft
@@ -409,22 +449,27 @@
     // «مطابقة»: what was counted against the system — the lines that differ — then the approval writes a «تسوية جرد» move a difference
     async function reconcile() {
       if (!(await save(true))) return; const c = cur(); if (!c) return;
-      const counted = c.lines.filter((l) => l.counted !== ''); const diff = counted.filter((l) => Number(l.counted) !== l.system); const left = c.lines.length - counted.length;
+      const counted = c.lines.filter((l) => l.counted !== ''); const left = c.lines.length - counted.length;
+      // decision 1: the pieces found in the count are a list of their own — they enter the hub with the approval (+ their number)
+      const found = counted.filter((l) => l.found && Number(l.counted) > 0); const diff = counted.filter((l) => !l.found && Number(l.counted) !== l.system);
       const d = O.countDiff(counted.map((l) => ({ system: l.system, counted: Number(l.counted), cost: l.cost })));
-      const units = diff.reduce((x, l) => x + Number(l.counted) - l.system, 0);
-      const body = [K.Kv([['اتعدّ', counted.length + ' من ' + c.lines.length + ' منتج'], ['مطابق', String(counted.length - diff.length)], ['فيها فرق', String(diff.length)], ['صافي الفرق', (units > 0 ? '+ ' : units < 0 ? '− ' : '') + Math.abs(units) + ' قطعة · ' + K.money(d.value) + ' ج.م']]),
+      const units = counted.reduce((x, l) => x + Number(l.counted) - l.system, 0); const foundUnits = found.reduce((x, l) => x + Number(l.counted), 0);
+      const sign = (x) => (x > 0 ? '+ ' : x < 0 ? '− ' : '');
+      const body = [K.Kv([['اتعدّ', counted.length + ' من ' + c.lines.length + ' منتج'], ['مطابق', String(counted.filter((l) => !l.found && Number(l.counted) === l.system).length)], ['فيها فرق', String(diff.length)]].concat(found.length ? [['قطع لقيتها', found.length + ' (' + foundUnits + ' قطعة) — تدخل المخزن مع الاعتماد']] : []).concat([['صافي الفرق', sign(units) + Math.abs(units) + ' قطعة · ' + K.money(d.value) + ' ج.م']])),
         diff.length ? U.Table({ cls: 'mini-table', headers: ['المنتج', 'في السيستم', 'العدد الفعلي', 'الفرق', 'القيمة'], rows: diff.map((l) => { const x = Number(l.counted) - l.system; return [l.name, String(l.system), String(l.counted), h('b', { class: x < 0 ? 'neg' : 'pos' }, K.Num((x > 0 ? '+ ' : '− ') + Math.abs(x))), K.Num((x > 0 ? '+ ' : '− ') + K.money(Math.abs(x) * l.cost))]; }) })
-          : U.InlineNote({ children: counted.length ? 'كل اللي اتعدّ مطابق للسيستم — مفيش فروق.' : 'لسه مفيش منتج اتعدّ.' }),
-        h('p', { class: 't-small help', style: 'margin:0' }, 'الاعتماد بيعمل حركة «تسوية جرد» لكل فرق وبيقفل الجرد.' + (left ? ' ' + left + ' منتج لسه متعدّش وهيفضل زي ما هو.' : '') + (canApprove() ? '' : ' الاعتماد محتاج صلاحية اعتماد المخزن.'))];
+          : U.InlineNote({ children: counted.length ? (found.length ? 'كل اللي كان في السيستم واتعدّ مطابق — مفيش فروق غير القطع اللي لقيتها.' : 'كل اللي اتعدّ مطابق للسيستم — مفيش فروق.') : 'لسه مفيش منتج اتعدّ.' }),
+        found.length ? h('div', { 'data-count-match-found': '' }, h('h4', { class: 't-h6', style: 'margin:0 0 8px' }, 'القطع اللي لقيتها (' + found.length + ')'), U.Table({ cls: 'mini-table', headers: ['القطعة', 'SKU', 'العدد', 'المكان', 'السبب'], rows: found.map((l) => { const it = S.stock.find((x) => x.key === l.key) || {}; return [l.name, h('span', { dir: 'ltr' }, l.sku || '—'), h('b', { class: 'pos' }, K.Num('+ ' + l.counted)), l.loc || '—', it.reason ? LBI('lotReason', it.reason) : '—']; }) })) : null,
+        h('p', { class: 't-small help', style: 'margin:0' }, 'الاعتماد بيعمل حركة «تسوية جرد» لكل فرق' + (found.length ? ' — والقطع اللي لقيتها بتدخل المخزن بيها —' : '') + ' وبيقفل الجرد.' + (left ? ' ' + left + ' منتج لسه متعدّش وهيفضل زي ما هو.' : '') + (canApprove() ? '' : ' الاعتماد محتاج صلاحية اعتماد المخزن.'))].filter(Boolean);
       let rm = null;
       rm = U.Modal({ title: 'مطابقة الجرد — ' + c.id, share: false, body: [h('div', { class: 'cnt-match', 'data-count-match': '' }, body)],
         footer: [canApprove() ? Button({ type: 'primary', label: 'اعتماد المطابقة', attrs: { 'data-count-approve': '' }, disabled: !counted.length, onClick: () => { rm.close(); approve(c, d); } }) : null, Button({ type: canApprove() ? 'text' : 'primary', label: 'رجوع للجرد', onClick: () => rm.close() })] });
       rm.el.classList.add('wide');
     }
     function approve(c, d) {
-      if (live() && c.dbId) { saved(A().approveCount(c.dbId), 'اتعتمد ' + c.id).then((r) => { if (r.ok) { shut(); reload(); } }); return; }
+      const fn = foundOf(c).filter((l) => Number(l.counted) > 0).length; const okMsg = 'اتعتمد ' + c.id + (fn ? ' — ودخلت المخزن ' + fn + ' قطعة لقيتها' : '');
+      if (live() && c.dbId) { saved(A().approveCount(c.dbId), okMsg).then((r) => { if (r.ok) { shut(); reload(); } }); return; }
       c.lines.filter((l) => l.counted !== '' && Number(l.counted) !== l.system).forEach((l) => move({ key: l.key || l.sku, type: 'adjust', qty: Number(l.counted) - l.system, label: 'تسوية جرد', reason: 'جرد ' + c.id, ref: c.id, note: l.note || '', name: l.name, sku: l.sku }));
-      S.counts.unshift({ id: c.id, date: TODAY, zone: c.zone, by: K.member(K.ME).name, items: d.items, value: d.value, status: 'اتعتمد' }); S.count = null; K.logEvent('stock.count.approve', c.id); K.toast('اتعتمد ' + c.id, 'success'); shut(); R();
+      S.counts.unshift({ id: c.id, date: TODAY, zone: c.zone, by: K.member(K.ME).name, items: d.items, value: d.value, status: 'اتعتمد' }); S.count = null; K.logEvent('stock.count.approve', c.id); K.toast(okMsg, 'success'); shut(); R();
     }
     const shut = () => { const x = m; countPop = null; m = null; if (x) x.close(); };
     // «إلغاء» / × / Esc: counting not saved yet is asked about first
@@ -441,8 +486,10 @@
     }
     m = U.Modal({ title: c0.id + ' — ' + c0.zone, share: false, body: [top, box], canClose: () => { if (busy) return false; if (!changed().length) return true; cancel(); return false; }, onClose: () => { countPop = null; m = null; } });
     m.el.classList.add('cnt-modal'); m.el.dataset.countModal = String(c0.dbId || c0.id);
-    countPop = { refresh() { const c = cur(); if (!c || c.paused) { shut(); return; } [...draft.keys()].forEach((k) => { const l = c.lines.find((x) => x.key === k); if (!l || draft.get(k) === l.counted) draft.delete(k); }); drawRows(); drawTop(); }, forget(k) { draft.delete(k); } };
-    drawRows(); drawTop(); foot();
+    countPop = { refresh() { const c = cur(); if (!c || c.paused) { shut(); return; } [...draft.keys()].forEach((k) => { const l = c.lines.find((x) => x.key === k); if (!l || draft.get(k) === l.counted) draft.delete(k); }); drawRows(); drawTop(); }, forget(k) { draft.delete(k); }, shut: () => shut(),
+      // decision 2: «روح لسطره» — the product's line in the count: the search set to it and its box focused
+      find(sku) { search.value = String(sku || ''); q = search.value.trim(); drawRows(); const f = box.querySelector('input.cnt-in:not([disabled])'); if (f) { f.focus(); f.select(); } } };
+    drawRows(); drawTop(); foot(); setTimeout(syncCount, 0);
     setTimeout(() => { const f = box.querySelector('input.cnt-in:not([disabled])'); if (f) f.focus(); }, 0);
   }
   // «إيقاف مؤقت» / «كمّل الجرد» (comments decision 32). Before 0107 is applied the server has no place for the pause: the counting
@@ -463,18 +510,79 @@
   const REMOVE_REASONS = ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن', 'أخرى'];
   const removeReasons = () => { const S0 = window.IBSettings; const L = S0 && S0.listOf ? S0.listOf('invRemove') : []; return L.length ? L : REMOVE_REASONS; }; // settings-lists-2: «أخرى» last, from the settings
   const removedOf = (l) => /^اتشال /.test(String(l.note || ''));
-  // hub-adjust decision 4 (Safwat 19 Dec — «اضيف للمخزن حاجة دخلت المخزن و نسيت ادخلها تبقي من ضمن الجرد»): the piece «+ قطعة» found
-  // is a line of the count — counted as typed, «اتضاف في الجرد» in its note, «في السيستم» the server's (after its «in» move: no difference)
-  const ADDED_NOTE = 'اتضاف في الجرد';
-  function addToCount(c, key, it, qty) {
-    if (live() && c.dbId) return saved(A().addCountLine(c.dbId, key, qty, ADDED_NOTE), 'القطعة اتضافت للجرد').then(() => RC());
-    if (!c.lines.some((l) => l.key === key)) c.lines.push(Object.assign({ key, system: qty, counted: String(qty), note: ADDED_NOTE }, it)); RC(); return null;
+  // count-add-piece decisions 1 and 2 (Safwat 22 Dec — «اضيف للمخزن حاجة دخلت المخزن و نسيت ادخلها تبقي من ضمن الجرد»; he chose «مع
+  // اعتماد الجرد بس» and «فورم قصير بالبحث»). «إضافة قطعة» in an open count: the product from the site (a part of its SKU or name — the
+  // name, the maker and the photo fill themselves) or typed by hand, the number, the place (the count's zone by default), why it is here
+  // («متاح للبيع» / «تصوير» — a piece of an order or a return is received from «استلام في المخزن», tied to its order) and the ownership.
+  // It is a lot with no move and a line of the count («اتلقت في الجرد», «في السيستم» 0): the approval brings it in, never before. A product
+  // already in the count says so first — «روح لسطره» (its real number is typed there).
+  const FOUND_REASONS = ['متاح للبيع', 'تصوير'];
+  const pickThumb = (src) => (/^https:\/\//.test(String(src || '')) ? h('span', { class: 'thumb' }, h('img', { src, alt: '', loading: 'lazy' })) : h('span', { class: 'thumb', role: 'img', 'aria-label': 'مفيش صورة' }, Icon('box', 'sm')));
+  function foundForm(c) {
+    if (!c || c.paused || !canEdit()) return;
+    const search0 = live() && A() && A().findProducts ? (q) => A().findProducts(q) : null; let seq = 0; let tmr = null;
+    const same = (f) => { const k = String((f.pick ? f.pick.sku : f.sku) || '').trim(); return k ? c.lines.find((l) => String(l.sku || '').trim() === k) || null : null; };
+    const finder = (f, e, set) => {
+      const list = h('div', { class: 'cnt-hits', role: 'listbox', 'aria-label': 'منتجات الموقع', 'data-cnt-hits': '' });
+      const paint = (hits, q) => list.replaceChildren(...(q.length < 2 ? [] : hits === null ? [h('div', { class: 't-small help' }, 'بدوّر في منتجات الموقع…')]
+        : hits.length ? hits.map((p) => h('button', { type: 'button', class: 'cnt-hit', role: 'option', 'data-cnt-hit': p.sku, onClick: () => { f.pick = p; set('pick', p, true); } },
+          pickThumb(p.img), h('span', null, h('b', null, p.name), h('small', { dir: 'ltr' }, p.sku), p.vendor ? h('small', null, p.vendor) : null)))
+          : [h('div', { class: 't-small help' }, 'مفيش منتج على الموقع بالكلام ده — جرّب جزء تاني من الـ SKU أو الاسم، أو «اكتبها بإيدك».')]));
+      const go = (q) => { clearTimeout(tmr); if (q.length < 2 || !search0) { paint([], ''); return; } paint(null, q); const my = ++seq; tmr = setTimeout(() => Promise.resolve(search0(q)).then((hits) => { if (my === seq) paint(hits || [], q); }), 300); };
+      const inp = h('input', { id: 'cnt-fq', type: 'search', placeholder: 'اكتب جزء من الـ SKU أو اسم المنتج', autocomplete: 'off', value: f.q || '' });
+      inp.addEventListener('input', () => { f.q = inp.value; go(inp.value.trim()); });
+      if (String(f.q || '').trim().length >= 2) go(String(f.q).trim());
+      if (!f._fq) { f._fq = true; setTimeout(() => { try { inp.focus(); } catch (x) { /* */ } }, 0); } // the first time only — a redraw keeps the focus where it is
+      return U.FieldShell({ id: 'cnt-fq', label: 'المنتج', required: true, error: e.pick }, h('div', null, h('div', { class: 'input' + (e.pick ? ' err' : '') }, inp), list,
+        Button({ type: 'text', size: 'sm', label: 'مش على الموقع؟ اكتبها بإيدك', attrs: { 'data-cnt-manual': '' }, onClick: () => set('manual', true, true) })));
+    };
+    const picked = (f, set) => { const p = f.pick; return h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'المنتج'),
+      h('div', { class: 'cnt-pick', 'data-cnt-picked': p.sku }, pickThumb(p.img), h('span', null, h('b', null, p.name), h('small', { dir: 'ltr' }, p.sku), h('small', null, p.vendor || 'المبتكر مش معروف')),
+        Button({ type: 'text', size: 'sm', label: 'غيّر', attrs: { 'data-cnt-repick': '' }, onClick: () => { f._fq = false; set('pick', null, true); } }))); };
+    const manual = (f, e, set) => [K.two(K.field.text('name', 'اسم القطعة', f, e, set, { required: true }), K.field.text('sku', 'SKU', f, e, set, { required: true, help: f._owner ? 'المنتج ده على الموقع بتاع «' + f._owner + '»' : undefined,
+        onInput: (v) => { const was = !!same(f); set('sku', v); if (!!same(f) !== was) set('sku', v, true); skuFill(v, f, set); } })), // a SKU already in the count says so at once
+      K.field.select('vendor', 'المبتكر', makerNames(), f, e, set, { required: true }),
+      search0 ? h('div', null, Button({ type: 'text', size: 'sm', label: 'دوّر في منتجات الموقع', attrs: { 'data-cnt-search': '' }, onClick: () => { f.manual = false; set('manual', false, true); } })) : null];
+    const dupNote = (f) => { const l = same(f); if (!l) return null;
+      return h('div', { 'data-cnt-dup': l.key }, U.InlineNote({ kind: 'warning', children: [h('span', null, '«' + l.name + '» في الجرد بالفعل — في السيستم ' + l.system + (l.counted !== '' ? ' واتعدّ ' + l.counted : '') + '. لو اللي عندك أكتر، اكتب العدد الحقيقي في سطره.'), ' ',
+        Button({ type: 'text', size: 'sm', label: 'روح لسطره', attrs: { 'data-cnt-goline': '' }, onClick: () => { if (md) md.close(); if (countPop) countPop.find(l.sku); } })] })); };
+    let md = null;
+    md = K.form({ title: 'إضافة قطعة للجرد — ' + c.id, wide: true, values: { q: '', pick: null, manual: !search0, name: '', sku: '', vendor: '', qty: '1', loc: zoneCode(c.zone), reason: 'متاح للبيع', mode: 'أمانة' },
+      note: U.InlineNote({ children: 'قطعة لقيتها في المخزن ومش متسجلة في السيستم. هتبان في الجرد «في السيستم 0» بعددها، وتدخل المخزن مع «اعتماد المطابقة» — ولو الجرد اتلغى ماتدخلش.' }),
+      fields: (f, e, set) => [f.pick ? picked(f, set) : f.manual ? null : finder(f, e, set)].concat(!f.pick && f.manual ? manual(f, e, set) : [])
+        .concat([dupNote(f),
+          K.two(K.field.text('qty', 'العدد', f, e, set, { required: true, inputmode: 'numeric', help: 'القطع اللي لقيتها من المنتج ده' }), K.field.select('loc', 'المكان', LOC_OPTS(), f, e, set)),
+          K.Radios({ label: 'سبب وجودها *', value: f.reason, onChange: (v) => set('reason', v, true), options: FOUND_REASONS.map((r) => ({ value: r, label: LBI('lotReason', r), hint: REASON_HINT()[r] })) }), e.reason ? h('div', { class: 'err-msg', role: 'alert' }, e.reason) : null,
+          f.reason === 'متاح للبيع' ? K.Radios({ label: 'الملكية', value: f.mode, onChange: (v) => set('mode', v, true), options: [{ value: 'أمانة', label: 'أمانة (فلوس المبتكر بعد البيع)' }, { value: 'ملك', label: 'ملك ابتكر' }] }) : null,
+          h('p', { class: 't-small help', style: 'margin:0' }, 'قطعة لأوردر أو مرتجع؟ دي بتتسجل من «استلام في المخزن» عشان تتربط بالأوردر.')]).filter(Boolean),
+      validate: (f) => { const e = {}; if (!f.pick && !f.manual) e.pick = 'اختار المنتج من النتايج أو اكتبها بإيدك';
+        if (!f.pick && f.manual) { Object.assign(e, K.req(f, ['name', 'sku', 'vendor'])); }
+        const n = Number(O.toLatin(String(f.qty || ''))); if (!Number.isInteger(n) || n < 1 || n > 999) e.qty = 'العدد من 1 لـ 999';
+        if (!FOUND_REASONS.includes(f.reason)) e.reason = 'اختار السبب'; return e; },
+      submitLabel: 'ضيفها للجرد', submit: (f) => {
+        const p = f.pick; const n = Number(O.toLatin(String(f.qty)));
+        const lot = { key: newKey(), sku: String(p ? p.sku : f.sku).trim(), name: String(p ? p.name : f.name).trim(), vendor: p ? p.vendor || '' : f.vendor, vendorId: p ? p.vendorId || null : null,
+          reason: f.reason, status: O.STATUS_BY_REASON[f.reason][0], ref: c.id, since: TODAY, loc: f.loc || null, cost: 0, mode: f.reason === 'متاح للبيع' ? f.mode : undefined };
+        const okMsg = 'القطعة اتضافت للجرد — هتدخل المخزن مع اعتماد المطابقة';
+        if (live() && c.dbId) { saved(A().addFound(c.dbId, lot, n), okMsg).then((r) => { if (r && r.ok) reload(); }); return; }
+        S.stock.unshift(Object.assign({}, lot, { closed: false })); c.lines.push({ key: lot.key, sku: lot.sku, name: lot.name, loc: lot.loc || '—', system: 0, counted: String(n), cost: 0, note: 'اتلقت في الجرد', found: true }); c.total = c.lines.length;
+        K.logEvent('stock.count.found', c.id + ' · ' + lot.sku + ' × ' + n); K.toast(okMsg, 'success'); RC(); } });
+  }
+  // «شيل القطعة من الجرد» on a found line (before the approval): it never enters the hub
+  function dropFound(c, l) {
+    K.confirm({ title: 'شيل «' + l.name + '» من الجرد؟', okLabel: 'شيلها من الجرد', okType: 'danger', cancelLabel: 'رجوع',
+      text: 'القطعة دي اتضافت في الجرد ولسه مادخلتش المخزن — هتتشال من الجرد ومش هتدخل المخزن مع الاعتماد.',
+      onOk: () => { if (countPop) countPop.forget(l.key);
+        if (live() && c.dbId) { saved(A().dropFound(c.dbId, l.key), 'اتشالت من الجرد').then((r) => { if (r && r.ok) reload(); }); return; }
+        c.lines = c.lines.filter((x) => x !== l); c.total = c.lines.length; const it = S.stock.find((x) => x.key === l.key); if (it) it.closed = true; K.logEvent('stock.count.unfound', c.id); K.toast('اتشالت من الجرد', 'success'); RC(); } });
   }
   function countLineMenu(c, l) {
     const lot = () => S.stock.find((x) => x.key === l.key) || null;
+    const place = { label: 'تعديل المكان', icon: 'sliders', run: () => K.form({ title: 'مكان ' + l.name, values: { loc: l.loc && l.loc !== '—' ? l.loc : '' }, fields: (f, e, set) => [K.field.select('loc', 'المكان', LOC_OPTS(), f, e, set)], submitLabel: 'حفظ',
+        submit: (f) => { l.loc = f.loc || '—'; const it = lot(); if (it) it.loc = f.loc || '—'; patchLot(l.key, { loc: f.loc || null }, 'inventory.loc'); K.logEvent('stock.count.loc', l.sku); K.toast('اتغيّر المكان', 'success'); RC(); } }) };
+    if (l.found) return K.RowMenu([place, { label: 'شيل القطعة من الجرد', icon: 'trash', danger: true, run: () => dropFound(c, l) }], 'إجراءات ' + l.name); // decision 1: not in the hub yet
     return K.RowMenu([
-      { label: 'تعديل المكان', icon: 'sliders', run: () => K.form({ title: 'مكان ' + l.name, values: { loc: l.loc || '' }, fields: (f, e, set) => [K.field.select('loc', 'المكان', LOC_OPTS(), f, e, set)], submitLabel: 'حفظ',
-        submit: (f) => { l.loc = f.loc || null; const it = lot(); if (it) it.loc = f.loc || null; patchLot(l.key, { loc: f.loc || null }, 'inventory.loc'); K.logEvent('stock.count.loc', l.sku); K.toast('اتغيّر المكان', 'success'); RC(); } }) },
+      place,
       { label: 'تعديل الحالة', icon: 'edit', run: () => { const it = lot(); const opts = it && O.STATUS_BY_REASON[it.reason] ? O.STATUS_BY_REASON[it.reason].filter((x) => x !== 'مفقود') : []; /* «مفقود» only from «فحص مرتجع» (#39) */ if (!opts.length) { K.toast('مفيش حالات تانية للقطعة دي', 'error'); return; }
         K.form({ title: 'حالة ' + l.name, values: { status: it.status }, fields: (f, e, set) => [K.field.select('status', 'الحالة', opts, f, e, set, { required: true })], submitLabel: 'حفظ',
           submit: (f) => { it.status = f.status; patchLot(l.key, { status: f.status }, 'inventory.status'); K.logEvent('stock.count.status', l.sku); K.toast('اتغيّرت الحالة', 'success'); RC(); } }); } },
@@ -652,8 +760,7 @@
       f._owner = r.vendor || ''; set('_sku', k, true);
     }), 350);
   }
-  function receiveManual(opts) {
-    const inCount = opts && opts.count ? opts.count : null; // hub-adjust decision 4: from an open count, the piece becomes one of its lines
+  function receiveManual() { // count-add-piece: a piece found in a count is «إضافة قطعة» there (foundForm), not a receive
     K.form({ title: 'استلام في المخزن', wide: true, values: { qty: '1', loc: '', mode: 'أمانة' }, note: U.InlineNote({ children: 'السبب مطلوب — هو اللي بيحدد الحالة والخطوة الجاية.' }),
       fields: (f, e, set) => [K.two(K.field.text('name', 'المنتج', f, e, set, { required: true }), K.field.text('sku', 'SKU', f, e, set, { required: true, help: f._owner ? 'المنتج ده على الموقع بتاع «' + f._owner + '»' : undefined, onInput: (v) => { set('sku', v); skuFill(v, f, set); } })), K.two(K.field.select('vendor', 'المبتكر', makerNames(), f, e, set, { required: true }), K.field.text('qty', 'الكمية', f, e, set, { required: true, inputmode: 'numeric' })),
         K.Radios({ label: 'سبب الاستلام *', value: f.reason, onChange: (v) => set('reason', v, true), options: O.REASONS.map((r) => ({ value: r, label: LBI('lotReason', r), hint: REASON_HINT()[r] })) }), e.reason ? h('div', { class: 'err-msg', role: 'alert' }, e.reason) : null,
@@ -668,8 +775,7 @@
       submitLabel: 'استلام', submit: (f, m0) => { if (f._owner && f.vendor && f.vendor !== f._owner && f._okVendor !== f.vendor) { K.confirm({ title: 'المبتكر مختلف', text: 'المنتج ده بتاع «' + f._owner + '» — متأكد إنك عايز تسجّله على «' + f.vendor + '»؟', okLabel: 'أيوه، سجّله على «' + f.vendor + '»', onOk: () => { f._okVendor = f.vendor; const b = m0 && m0.el && [...m0.el.querySelectorAll('.modal-f button')].pop(); if (b) b.click(); } }); return false; }
         const status = O.STATUS_BY_REASON[f.reason][0]; const key = newKey(); const ref = f.order ? (f.reason === 'مرتجع' ? '#' : 'IB-') + O.toLatin(f.order) : null;
         newLot({ key, sku: f.sku.trim(), name: f.name.trim(), vendor: f.vendor, reason: f.reason, status, ref, order: f.reason === 'تجميع أوردر' ? O.toLatin(f.order) : null, since: TODAY, loc: f.loc || null, cost: 0, mode: f.reason === 'متاح للبيع' ? f.mode : undefined, condition: f.reason === 'مرتجع' ? f.condition : undefined, conditionNote: f.reason === 'مرتجع' ? (f.conditionNote || '') : undefined, note: f.reason === 'مرتجع' ? 'استلام يدوي' : '' },
-          { type: 'in', qty: Number(O.toLatin(f.qty)), label: 'دخول — ' + (f.reason === 'متاح للبيع' ? 'للبيع' : f.reason === 'تجميع أوردر' ? 'تجميع' : f.reason), reason: f.reason, ref: ref || '—' },
-          inCount ? (k) => addToCount(inCount, k, { name: f.name.trim(), sku: f.sku.trim(), loc: f.loc || null }, Number(O.toLatin(f.qty))) : null);
+          { type: 'in', qty: Number(O.toLatin(f.qty)), label: 'دخول — ' + (f.reason === 'متاح للبيع' ? 'للبيع' : f.reason === 'تجميع أوردر' ? 'تجميع' : f.reason), reason: f.reason, ref: ref || '—' });
         if (f.reason === 'مرتجع') S.returns.unshift({ name: f.name.trim(), vendor: f.vendor, mode: 'أمانة', sub: ref, type: 'مرتجع للمخزن', reason: 'استلام يدوي · ' + (O.RETURN_CONDITIONS.find((c) => c.value === f.condition) || {}).label, condition: f.condition, conditionNote: f.conditionNote || '', at: 'النهارده', status: 'بانتظار الفحص', effect: '+ ' + f.qty + ' بعد الفحص', key });
         K.logEvent('stock.receive', f.sku + ' × ' + f.qty + ' (' + f.reason + ')'); K.toast('اتسجل الاستلام', 'success'); rerender(); } });
   }
@@ -754,9 +860,13 @@
         K.logEvent('stock.return.inspect', s.name + ' ' + f.result); K.toast('اتسجل الفحص: ' + f.result, 'success'); rerender(); } });
   }
   function newCount() {
-    if (S.count) { st.tab = 'count'; R(); return K.toast('فيه جرد شغال (' + S.count.id + ') — كمّله أو اعتمده الأول'); }
-    K.form({ title: 'جرد جديد', values: { zone: 'كل المخزن' }, fields: (f, e, set) => [K.field.select('zone', 'النطاق', ['كل المخزن', 'منطقة التجميع T', 'المرتجعات R', 'التصوير P'], f, e, set, { required: true }), h('p', { class: 't-small help', style: 'margin:0' }, '«في السيستم» هيتثبت على لحظة البداية. العدّ بيتحفظ تلقائي.')], submitLabel: 'ابدأ الجرد',
-      submit: (f) => { const items = K.stockNow().filter((s) => s.onHand > 0); if (live()) { saved(A().startCount(f.zone, items.map((s) => s.key)), 'بدأ الجرد').then((r) => { if (r.ok) { st.tab = 'count'; reload().then(() => openCount()); } }); return; } S.count = { id: 'CNT-' + String(8 + S.counts.length).padStart(2, '0'), zone: f.zone, started: TODAY + ' ' + K.clockNow(), total: items.length, base: 0, lines: items.map((s) => ({ key: s.key, sku: s.sku, name: s.name, loc: s.loc, system: s.onHand, counted: '', cost: s.cost, note: '' })) }; st.tab = 'count'; K.logEvent('stock.count.start', f.zone); R(); openCount(); } });
+    if (S.count) { st.tab = 'count'; R(); return K.toast('فيه جرد شغال (' + S.count.id + ') — كمّله أو اعتمده أو ألغيه الأول'); }
+    // count-add-piece decision 5: the count's lines are the pieces in its zone (a place or the whole hub) — said before it starts
+    const inIt = (z) => K.stockNow().filter((x) => x.onHand > 0 && !x.closed && inZone(x, z));
+    const howMany = (z) => { const l = inIt(z); return l.length ? 'هيدخل الجرد ' + l.length + ' منتج (' + l.reduce((n, x) => n + x.onHand, 0) + ' قطعة) — اللي في ' + (zoneCode(z) ? 'المكان ده' : 'المخزن كله') + ' دلوقتي.' : 'المكان ده مافيهوش قطع في السيستم دلوقتي — الجرد هيبدأ فاضي، ولو لقيت قطع مش متسجلة ضيفها من «إضافة قطعة».'; };
+    K.form({ title: 'جرد جديد', values: { zone: 'كل المخزن' }, fields: (f, e, set) => [K.field.select('zone', 'النطاق', ZONES, f, e, set, { required: true }), h('p', { class: 't-small help', 'data-count-scope': '', style: 'margin:0' }, howMany(f.zone)),
+      h('p', { class: 't-small help', style: 'margin:0' }, 'في شاشة الجرد بتكتب العدد الفعلي و«حفظ» بيسجّله، و«مطابقة» بتقارنه بالسيستم وتعتمد الفروق. القطع اللي تدخل المكان ده والجرد شغال بتنضم له لوحدها.')], submitLabel: 'ابدأ الجرد',
+      submit: (f) => { const items = inIt(f.zone); if (live()) { saved(A().startCount(f.zone, items.map((x) => x.key)), 'بدأ الجرد').then((r) => { if (r.ok) { st.tab = 'count'; reload().then(() => openCount()); } }); return; } S.count = { id: 'CNT-' + String(8 + S.counts.length).padStart(2, '0'), zone: f.zone, started: TODAY + ' ' + K.clockNow(), total: items.length, base: 0, lines: items.map((x) => ({ key: x.key, sku: x.sku, name: x.name, loc: x.loc, system: x.onHand, counted: '', cost: x.cost, note: '' })) }; st.tab = 'count'; K.logEvent('stock.count.start', f.zone); R(); openCount(); } });
   }
   // phase 7 decision 10 (d) (owner, 4 Nov — «أيوه، بس بتأكيد»): the orders page shows «في المخزن» on a line whose SKU is held
   // «متاح للبيع» with enough available, and its menu offers «اسحب من المخزن»: the team confirms → a reserve move on the lot for the

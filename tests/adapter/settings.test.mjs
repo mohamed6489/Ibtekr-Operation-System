@@ -352,8 +352,8 @@ test('the numbers of the alerts: the WhatsApp ones in their order with their kin
     { id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', phone: '201000000006', status: 'connected', uses: 'both' }]);
   const reads = () => stub.calls.filter((c) => c.op === 'from').map((c) => c.table); const before = reads().length;
   eq(await S.notifNums(), false, 'the same numbers'); eq(reads().slice(before), ['cs_channels'], 'the numbers alone — not the tree');
-  chans = ok(NUMS.concat([{ id: 'wa10', name: 'جديد', audience: 'vendors', kind: 'qr', number: null, status: 'connected', uses: 'both' }]));
-  eq(await S.notifNums(), true); eq(S.notifTreeNow().nums.map((n) => n.id), ['wa1', 'wa2', 'wa6', 'wa10']); eq(S.notifTreeNow().wa2, 'connected', 'the form\'s own word on the makers\' numbers with it');
+  chans = ok(NUMS.concat([{ id: 'wa10', name: 'جديد', audience: 'vendors', kind: 'qr', number: null, status: 'connected', uses: 'none' }]));
+  eq(await S.notifNums(), true); eq(S.notifTreeNow().nums.map((n) => n.id), ['wa1', 'wa2', 'wa6', 'wa10']); eq(S.notifTreeNow().nums.at(-1).uses, 'none', '0285: the campaigns alone — it carries no alert'); eq(S.notifTreeNow().wa2, 'connected', 'the form\'s own word on the makers\' numbers with it');
   chans = { data: null, error: { code: '500', message: 'down' } };
   eq(await S.notifNums(), false); eq(S.notifTreeNow().nums.length, 4); eq(S.notifTreeNow().numsRead, true);
   // the first read itself failed: said as it is (numsRead false), and the next one brings them

@@ -27,10 +27,12 @@ begin
   if not exists (select 1 from public.cs_channels where id = 'wa3') and exists (select 1 from public.cs_wa_state where channel = 'wa3') then
     raise exception 'case its bridge state went with it failed';
   end if;
-  -- never a campaign on it
+  -- never a campaign from it by itself (0285: the campaigns go out on a customers' number the admin gave the job — the scheduling asks for
+  -- it; a WhatsApp number is told by its shape, and a channel that is none of ours is still refused)
+  if exists (select 1 from public.cs_channels where id = 'wa3' and campaigns) then raise exception 'case no campaign on the orders'' number failed'; end if;
   begin
-    insert into public.cs_campaigns (name, channel, body, status) values ('حملة على رقم الأوردرات', 'wa3', 'x', 'مسودة');
-    raise exception 'case no campaign on the orders'' number failed';
+    insert into public.cs_campaigns (name, channel, body, status) values ('حملة على قناة مش عندنا', 'wa100', 'x', 'مسودة');
+    raise exception 'case a campaign on an unknown channel failed';
   exception when check_violation then null;
   end;
   -- an unknown channel is still refused (0214: the WhatsApp numbers by their shape wa1 … wa99 — wa100 is none)

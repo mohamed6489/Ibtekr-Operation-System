@@ -6,6 +6,7 @@
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import '../_shared/campaign-safety.js'; // 0285: why a campaign stopped by itself (globalThis.IBCampSafety.STOP_WHY — one file with the page's)
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 6: Bosta's Wednesday transfer reminders
@@ -1095,6 +1096,12 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   if (M.length) out.push({ id: 'fault:send:' + M[0].id, name: 'إرسال رسايل', state: 'وجود عطل', n: M.length, line: M.length + ' رسالة ماتبعتتش للعملاء', entity: 'cs-inbox' });
   const A = rows(ai);
   if (A.length) out.push({ id: 'fault:ai:' + A[0].id, name: 'الذكاء الاصطناعي', state: 'وجود عطل', n: A.length, line: A.length + ' طلب للذكاء الاصطناعي فشل', entity: 'settings-ai' });
+  // a campaign that stopped by itself (Safwat 22 Dec — 2026-12-22-campaign-safety.md decision 7): one fault a run of it (its id carries when
+  // that run began — the figures of a stopped one still move with the receipts), with why. A member's own «إيقاف مؤقت» is none
+  const camps = await db.from('cs_campaigns').select('id, name, stats, run_from').eq('status', 'متوقفة').gte('updated_at', since).limit(100);
+  const STOP_WHY: Record<string, string> = (globalThis as Json).IBCampSafety.STOP_WHY;
+  for (const k of rows(camps)) { const why = isObj(k.stats) ? STOP_WHY[String(k.stats.stopped ?? '')] : undefined; if (!why) continue;
+    out.push({ id: 'fault:campaign:' + String(k.id) + ':' + String(k.run_from ?? '').slice(0, 19), name: 'الحملات', state: 'وجود عطل', n: 1, line: 'حملة «' + String(k.name ?? '').slice(0, 60) + '» وقفت لوحدها: ' + why + ' — اللي فاضلين لسه مستنيين', entity: 'cs-campaigns' }); }
   // the QR numbers (2026-11-30-wa-orders.md decision 5): a linked number down, or a bridge that stopped answering
   const [st, ch] = await Promise.all([db.from('cs_wa_state').select('channel, status, updated_at, down_since, logout_at'), db.from('cs_channels').select('id, name, kind')]);
   out.push(...waFaults(rows(st), rows(ch), nowMs));

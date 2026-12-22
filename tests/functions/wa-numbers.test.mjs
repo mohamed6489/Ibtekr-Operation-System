@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  WA_RE, isWa, ORDERS, QR_OK, AUDIENCES, AUD_WORD, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, USES, useOf, doesUse, defaultsOf, askedOf, WINDOW_MS, windowOpen, capOf,
+  WA_RE, isWa, ORDERS, QR_OK, AUDIENCES, AUD_WORD, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, USES, useOf, doesUse, doesCampaigns, defaultsOf, askedOf, WINDOW_MS, windowOpen, capOf,
 } from '../../supabase/functions/_shared/wa-numbers.js';
 import { channelLabel } from '../../supabase/functions/_shared/cs-auto.js';
 
@@ -99,10 +99,13 @@ test('0283 — the rule\'s own number, and the job a number does', () => {
   const r = (id, audience, status, uses) => ({ id, audience, status, ...(uses ? { uses } : {}) });
   const rows = [r('wa1', 'customers', 'connected'), r('wa4', 'customers', 'connected'), r('wa5', 'customers', 'disconnected'),
     r('wa6', 'customers', 'connected', 'auto'), r('wa7', 'team', 'connected')];
-  assert.deepEqual(USES, ['alerts', 'auto', 'both']);
+  assert.deepEqual(USES, ['alerts', 'auto', 'both', 'none']);
   assert.equal(useOf({ id: 'wa1' }), 'both', 'no column (before 0283) = both');
   assert.equal(useOf({ uses: 'x' }), 'both'); assert.equal(useOf('alerts'), 'alerts');
   assert.equal(doesUse({ uses: 'alerts' }, 'auto'), false); assert.equal(doesUse({ uses: 'alerts' }, 'alerts'), true);
+  // 0285 (22 Dec): a number for the campaigns alone does neither — no alert goes out of it and the auto-reply never answers on it
+  assert.deepEqual([useOf('none'), doesUse({ uses: 'none' }, 'auto'), doesUse({ uses: 'none' }, 'alerts'), doesUse({ uses: 'none' }, null)], ['none', false, false, true]);
+  assert.deepEqual([doesCampaigns({ id: 'wa6', audience: 'customers', campaigns: true }), doesCampaigns({ id: 'wa6', audience: 'vendors', campaigns: true }), doesCampaigns({ id: 'wa6', audience: 'customers' }), doesCampaigns({ id: 'messenger', campaigns: true })], [true, false, false, false]);
   assert.equal(doesUse({ uses: 'both' }, 'auto'), true); assert.equal(doesUse({ uses: 'auto' }, null), true, 'no job asked: every number');
   // the chosen number wins over the home one
   assert.equal(numberFor(rows, 'customers'), 'wa1');

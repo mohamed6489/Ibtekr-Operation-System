@@ -184,3 +184,12 @@ test('a chat message deleted: «إزاي أمسح رسالة» finds its tour �
   const steps = TS.get('cs.msg.delete').steps; assert.equal(steps.length, 6); assert.ok(steps[steps.length - 1].form);
   assert.ok(TS.textsOf('cs.msg.delete').some((x) => x.includes('مسح من السيستم')));
 });
+
+test('the segments and the campaigns (22 Dec — 2026-12-22-campaign-safety.md): each «إزاي…» finds its tour; an advertising campaign, a delete, a customer blocked and the other «شرايح» stay where they were', () => {
+  const cases = { 'ازاي اعمل حملة': 'camp.add', 'إزاي أبعت حملة واتساب للعملاء': 'camp.add', 'ازاي ابعت رسالة جماعية': 'camp.add', 'ازاي استبعد عملاء من الحملة': 'camp.add', 'ازاي اوقف الحملة': 'camp.pause', 'ازاي اكمل حملة وقفت': 'camp.pause',
+    'ازاي اشغل ارسال الحملات': 'camp.live', 'إزاي أقفل الحملات': 'camp.live', 'ازاي اختار رقم الحملات': 'camp.number', 'ازاي اغير اعدادات منع الحظر': 'camp.safety', 'ازاي احمي الرقم من الحظر': 'camp.safety', 'ازاي اخلي الرقم مايتحظرش': 'camp.safety',
+    'ازاي اعمل شريحة': 'seg.add', 'إزاي أضيف شريحة عملاء جديدة': 'seg.add', 'how اعمل شرايح العملاء': 'seg.add' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  for (const q of ['ازاي اعمل حملة اعلانية', 'ازاي اوقف حملة ميتا', 'ازاي امسح حملة', 'ازاي احظر عميل', 'ازاي اشيل عميل من الحظر', 'ازاي اعدل شرايح الخصم الوهمي', 'ازاي اضيف شريحة قيمة الأوردر']) assert.ok(!/^(camp|seg)\./.test(TS.detect(q)), q + ' → ' + TS.detect(q));
+  for (const id of ['seg.add', 'camp.add', 'camp.pause', 'camp.live', 'camp.number', 'camp.safety']) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.equal(TS.needOf(id), '', id); assert.ok(TS.get(id).done, id); }
+});

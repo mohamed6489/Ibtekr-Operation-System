@@ -11,6 +11,7 @@ const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
   ['the campaigns, the customers, the requests, the hub, the reports and a chat message deleted (19 Dec — 2026-12-19-chat-delete.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$/],
+  ['the customers\' segments and the WhatsApp campaigns (22 Dec — 2026-12-22-campaign-safety.md: a segment, a campaign to its confirmation, its stop, the sending\'s switch, its number, «إعدادات منع الحظر»)', /^(seg|camp)\./],
   ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\./],
   ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
   ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];
@@ -18,7 +19,7 @@ test('every tour belongs to one of the walks below', async ({ page }) => {
   await setup(page); await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());
   expect(ids.filter((id) => !GROUPS.some(([, re]) => re.test(id)))).toEqual([]);
-  expect(ids.length).toBeGreaterThanOrEqual(119); // 101 + phase 2b's 18
+  expect(ids.length).toBeGreaterThanOrEqual(125); // 101 + phase 2b's 18 + the campaigns' 6 (22 Dec)
 });
 for (const [name, re, b2] of GROUPS) {
   test('every tour reaches its real end, step by step — ' + name, async ({ page }) => {

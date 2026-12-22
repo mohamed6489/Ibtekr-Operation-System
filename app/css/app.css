@@ -3418,6 +3418,8 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
   .trk-root .trk-tbl thead tr>.act-col{z-index:3;background:var(--color-brand-default);box-shadow:none}
   .trk-root .trk-tbl tbody tr:nth-child(even)>.act-col{background:var(--color-bg-tint)}
   .trk-root .trk-tbl.sticky-sel tbody tr.is-sel>td:is(:nth-child(-n+2),.act-col){background:var(--color-selected-bg)}
+  /* the order's edge travels with it while the table slides (a collapsed border stays with the grid) */
+  .trk-root .trk-tbl.sticky-col1.sticky-sel tr>:nth-child(2){border-inline-end:0;box-shadow:inset 1px 0 0 var(--color-border-subtle)}
   /* the slide bar over the table — the one under it is a long way down */
   .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0;scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
   .trk-xbar>div{height:1px}

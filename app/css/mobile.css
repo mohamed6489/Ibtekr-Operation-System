@@ -847,3 +847,11 @@
   .cs-inbox.cs-pop{height:auto;flex:1 1 auto}
   .cs-pop-m .cs-inbox.show-chat .cs-chat{position:static;inset:auto;z-index:auto;height:auto;min-height:0}
 }
+
+/* ---------- 51. «عام» in the notifications' settings (Safwat 22 Dec — 2026-12-22-alert-wa-number.md) ----------
+   the time box and its ص / م as tall and as round as the list of the rest days beside them (§21's fields) */
+@media (max-width:1023px){
+  .nr-quiet-times .input.st-hm,.nr-quiet-times .st-seg{box-sizing:border-box;height:48px;min-height:48px;border-radius:var(--m-r-ctl)}
+  .nr-quiet-times .st-seg{border-color:var(--m-line)}
+  .nr-quiet-times .st-opt{min-height:38px}
+}

@@ -320,3 +320,45 @@ test('settings-lists-2: the fixed lists\' shown names, the materials and the gro
   const s4 = await r.S.saveLists({ invRemove: ['اتسرقت'], csTags: ['VIP'] }); assert.equal(s4.ok, true);
   eq([r.S.listOf('invRemove'), r.S.listOf('csTags'), r.S.materials()], [['اتسرقت', 'أخرى'], ['VIP'], [['Oak', 'بلوط'], ['Teak', 'تيك']]]);
 });
+
+// «رقم التنبيه الافتراضي» (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-alert-wa-number.md decisions 13–16)
+const NUMS = [{ id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', number: '201000000006', status: 'connected', uses: 'both' },
+  { id: 'wa2', name: 'المبتكرين', audience: 'vendors', kind: 'meta', number: null, status: 'disconnected', uses: 'alerts' }, { id: 'wa1', name: null, audience: null, kind: 'qr', number: null, status: null, uses: null },
+  { id: 'messenger', name: 'ماسنجر', audience: 'customers', kind: 'meta', number: null, status: 'connected', uses: 'both' }];
+const withWa = (data) => ok(SETTINGS.concat([{ section: 'notif_wa', data, updated_at: null, updated_by: null }]));
+
+test('the default alert numbers: read as saved (a stray value = none), saved by the admin alone in a row of their own — an empty kind leaves the row; nothing else of the settings is written', async () => {
+  const { S, stub, logs } = load({ responses: { settings: withWa({ customers: 'wa6', vendors: 'messenger', team: 'wa4' }) } }); await S.load();
+  eq(S.waDefaults(), { customers: 'wa6', vendors: '' });
+  eq(await S.waDefaultsSave({ customers: 'wa6', vendors: 'wa2' }), { ok: true, wa: { customers: 'wa6', vendors: 'wa2' } });
+  const ups = () => opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').map((c) => c.args[0]);
+  eq(ups().at(-1), { section: 'notif_wa', data: { customers: 'wa6', vendors: 'wa2' } }, 'its own row — never «notif», which the permissions write whole');
+  eq(S.waDefaults(), { customers: 'wa6', vendors: 'wa2' }); eq(logs.at(-1)[0], 'settings.notif_wa.save'); assert.ok(!JSON.stringify(logs.at(-1)).includes('wa6'), 'the names of the keys only in the log');
+  await S.waDefaultsSave({ vendors: '' }); eq(ups().at(-1), { section: 'notif_wa', data: { customers: 'wa6' } }, 'the kind not named stays, the emptied one leaves');
+  await S.waDefaultsSave({ customers: "wa1'; drop" }); eq(ups().at(-1), { section: 'notif_wa', data: {} }, 'a stray value is no number');
+  eq(ups().length, 3);
+  const none = load(); await none.S.load(); eq(none.S.waDefaults(), { customers: '', vendors: '' }, 'no row = the system picks');
+  const ops = load({ role: 'ops', perms: { 'settings.view': 'F', 'settings.team': 'F' } }); await ops.S.load();
+  eq((await ops.S.waDefaultsSave({ customers: 'wa6' })).reason, 'forbidden'); eq(opsOf(ops.stub.calls, 'settings').filter((c) => c.op === 'upsert'), []);
+  const denied = load({ responses: { settings: (calls) => (calls.some((c) => c.op === 'upsert') ? { data: null, error: { code: '42501', message: 'rls' } } : ok(SETTINGS)) } }); await denied.S.load();
+  eq((await denied.S.waDefaultsSave({ customers: 'wa6' })).ok, false); eq(denied.S.waDefaults(), { customers: '', vendors: '' }, 'refused = nothing shown as saved');
+});
+
+test('the numbers of the alerts: the WhatsApp ones in their order with their kind, link and job; read again alone — did anything change? — and a failed read keeps what was known', async () => {
+  let chans = ok(NUMS); const { S, stub } = load({ responses: { cs_channels: () => chans, notif_sections: ok([{ id: 'm', parent_id: null, name: 'م', icon: null, sort: 0 }]), notif_rules: ok([]) } });
+  await S.load(); eq(await S.notifNums(), false, 'nothing to refresh before the tree is read');
+  const t = await S.notifTree(); eq(t.numsRead, true); eq([t.cust, t.wa2, t.team], ['connected', 'disconnected', 'disconnected']);
+  eq(t.nums, [{ id: 'wa1', name: '', audience: 'customers', kind: 'qr', phone: '', status: '', uses: 'both' }, { id: 'wa2', name: 'المبتكرين', audience: 'vendors', kind: 'meta', phone: '', status: 'disconnected', uses: 'alerts' },
+    { id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', phone: '201000000006', status: 'connected', uses: 'both' }]);
+  const reads = () => stub.calls.filter((c) => c.op === 'from').map((c) => c.table); const before = reads().length;
+  eq(await S.notifNums(), false, 'the same numbers'); eq(reads().slice(before), ['cs_channels'], 'the numbers alone — not the tree');
+  chans = ok(NUMS.concat([{ id: 'wa10', name: 'جديد', audience: 'vendors', kind: 'qr', number: null, status: 'connected', uses: 'both' }]));
+  eq(await S.notifNums(), true); eq(S.notifTreeNow().nums.map((n) => n.id), ['wa1', 'wa2', 'wa6', 'wa10']); eq(S.notifTreeNow().wa2, 'connected', 'the form\'s own word on the makers\' numbers with it');
+  chans = { data: null, error: { code: '500', message: 'down' } };
+  eq(await S.notifNums(), false); eq(S.notifTreeNow().nums.length, 4); eq(S.notifTreeNow().numsRead, true);
+  // the first read itself failed: said as it is (numsRead false), and the next one brings them
+  const cut = await S.notifTree(true); eq([cut.nums, cut.numsRead], [[], false]); chans = ok(NUMS); eq(await S.notifNums(), true); eq([S.notifTreeNow().numsRead, S.notifTreeNow().nums.length], [true, 3]);
+  // before 0283 (no `uses` column): the numbers still come, each doing both jobs
+  const old = load({ responses: { cs_channels: (calls) => (/uses/.test(calls[0].args[0]) ? { data: null, error: { code: '42703', message: 'column' } } : ok(NUMS.map(({ uses, ...x }) => x))), notif_sections: ok([]), notif_rules: ok([]) } });
+  await old.S.load(); eq((await old.S.notifTree()).nums.map((n) => n.uses), ['both', 'both', 'both']);
+});

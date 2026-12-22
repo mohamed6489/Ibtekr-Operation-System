@@ -339,9 +339,10 @@
     },
   };
   // the owner 13 Nov (mobile review, decision 1 of docs/superpowers/plans/2026-11-13-mobile-review.md): on a phone the pinned page tabs are one
-  // row that scrolls sideways — the selected tab is brought into view after a render, a tab click / arrow key and a hash change
+  // row that scrolls sideways — the selected tab is brought into view after a render, a tab click / arrow key and a hash change. The tabs of
+  // «الربط بالمنصات» too (Safwat 22 Dec: that page redraws by itself now, and each redraw hid «واتساب» again — 2026-12-03-wa-numbers.md decision 9)
   function tabsInView(root) {
-    (root || document).querySelectorAll('.content > .tabs').forEach((l) => {
+    (root || document).querySelectorAll('.content > .tabs, .integ-tabs > .tabs').forEach((l) => {
       if (l.scrollWidth <= l.clientWidth + 1) return; const a = l.querySelector('[aria-selected="true"]'); if (!a) return;
       const ar = a.getBoundingClientRect(), lr = l.getBoundingClientRect(); if (ar.left >= lr.left - 1 && ar.right <= lr.right + 1) return;
       l.scrollLeft += (ar.left + ar.width / 2) - (lr.left + lr.width / 2);

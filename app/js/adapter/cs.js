@@ -352,7 +352,7 @@
   ]);
   async function load(opt) {
     const cl = c(); if (!cl) return;
-    const g = ++gen; const began = Date.now();
+    const g = ++gen; const began = Date.now(); const w = waWrites;
     if (can().view === 'N') { data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; side = null; kept = null; st = 'ready'; emit(); return; }
     // a light reload (a live signal, the 10 s check) says nothing when it starts: the page already shows its data, and a redraw
     // here made every signal two redraws of the whole chat (Safwat 7 Dec — «رعشة في الشات»)
@@ -384,7 +384,8 @@
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
       attach(customers, notes, ratings, convs);
       const segments = (segRows.data || []).map(toSegment);
-      const channels = {}; (chanRows.data || []).forEach((r) => { channels[r.id] = toChannel(r, now); });
+      let channels = {}; (chanRows.data || []).forEach((r) => { channels[r.id] = toChannel(r, now); });
+      if (w !== waWrites) channels = data.channels; // a number changed while this was reading: the rows read after the change stay
       data.customers = customers; data.convs = convs; data.segments = segments; data.channels = channels;
       data.campaigns = (campRows.data || []).map((r) => toCampaign(r, segments, channels, now));
       rawCs = (settingsRow && !settingsRow.error && settingsRow.data && settingsRow.data.data && typeof settingsRow.data.data === 'object') ? settingsRow.data.data : {};
@@ -398,7 +399,7 @@
     } catch (e) { if (e && e.message === 'stale') return; st = 'error'; side = null; kept = null; }
     emit();
   }
-  function clear() { gen += 1; side = null; kept = null; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
+  function clear() { gen += 1; side = null; kept = null; Object.keys(waOut).forEach((k) => delete waOut[k]); Object.assign(waHeld, { states: null, statesAsk: waAsks, cloud: null, cloudAsk: waAsks, at: 0 }); waMark = ''; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
 
   // ---------- lookups ----------
   const customer = (id) => data.customers.find((x) => x.id === id) || null;
@@ -831,10 +832,47 @@
   // the bridge's numbers: any WhatsApp number whose kind is «qr» (0216 — Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»); the orders' wa3 is gone
   // the admin: the bridge's state per channel (+ the QR while it waits to be scanned) through cs-wa
   async function waStatus() {
-    const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
+    const n = ++waAsks; const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
     const b = r.body; const states = {};
     (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null, history: historyOf(x.history) }; });
+    if (n > waHeld.statesAsk) { waHeld.statesAsk = n; waHeld.states = states; waHeld.at = Date.now(); waTell(); }
     return { ok: true, live: { wa: !!(b.live && b.live.wa), campaigns: !!(b.live && b.live.campaigns) }, states };
+  }
+  // ---------- the WhatsApp numbers as they are now (Safwat 22 Dec — «ببقي مضطر اعمل Refresh عشان اشوف التغيير اللي عملته»;
+  // docs/superpowers/plans/2026-12-03-wa-numbers.md decision 9) ----------
+  // The last answer of the two servers — the bridge's states (cs-wa) and the numbers on Meta (cs-whatsapp) — whoever asked: the settings'
+  // cards, the QR popup and «القنوات» read the same one (waNow), and «ib:wa» says it changed. The answer asked for last is the one kept
+  // (waAsks), and a read of the numbers' rows that began before a write of this page (waWrites) never goes over what the write brought
+  const waHeld = { states: null, statesAsk: 0, cloud: null, cloudAsk: 0, at: 0 }; const waOut = {}; let waAsks = 0; let waWrites = 0; let waMark = '';
+  const waNow = () => ({ states: waHeld.states, cloud: waHeld.cloud, at: waHeld.at, leaving: Object.keys(waOut) });
+  function waTell() {
+    const st0 = waHeld.states ? Object.keys(waHeld.states).map((k) => { const x = waHeld.states[k]; return [k, x.status, x.phone, x.history]; }) : null;
+    const m = JSON.stringify([st0, waHeld.cloud ? waHeld.cloud.numbers.map((n) => [n.id, n.linked, n.status, n.number, n.meta]) : null, Object.keys(waOut)]);
+    if (m === waMark) return; waMark = m; quiet(() => document.dispatchEvent(new CustomEvent('ib:wa')));
+  }
+  // the numbers alone (their rows, the bridge, Meta — three small reads); one asked for while another runs, after a change, runs again after it
+  let waReading = null; let waMore = false;
+  function waRefresh(force) {
+    if (waReading) { if (force) waMore = true; return waReading; }
+    waReading = (async () => { do { waMore = false; await Promise.all([reloadChannels(), waStatus(), waCloudStatus()]); } while (waMore); waReading = null; })();
+    return waReading;
+  }
+  // «إلغاء الربط» of a number by QR is an ask: the bridge carries it out in seconds — a minute at most — so the number's state is read until it
+  // left (every 3 s, then every 6), and after two minutes the page says it did not. waLeft(ch) → true / false when that is known (null: signed out before it was)
+  const WA_OUT_MS = 120000;
+  const waLeft = (channel) => (waOut[channel] ? waOut[channel].left : Promise.resolve(true));
+  function waFollow(channel) {
+    if (waOut[channel]) return;
+    const at = Date.now(); const limit = Number(window.IB_WA_OUT_MS) || WA_OUT_MS; let end; const o = { left: new Promise((r) => { end = r; }) }; waOut[channel] = o; waTell();
+    const look = async () => {
+      const gone = () => waOut[channel] !== o; if (gone()) { end(null); return; } // signed out meanwhile
+      const r = await waStatus(); if (gone()) { end(null); return; }
+      const q = r.ok ? r.states[channel] : null; const left = r.ok && (!q || q.status !== 'connected');
+      if (!left && Date.now() - at < limit) { setTimeout(look, Date.now() - at < 30000 ? 3000 : 6000); return; }
+      delete waOut[channel]; if (left) { waWrites += 1; await reloadChannels(); }
+      waTell(); end(left);
+    };
+    setTimeout(look, 1500);
   }
   // 0219 (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin's ask for a QR number's old conversations — the last 7 / 30 /
   // 90 days; the number is unlinked and scanned again, and what WhatsApp hands the device is kept (cs-wa wa_history). The state of
@@ -848,12 +886,12 @@
     if (!HISTORY_DAYS.includes(Number(days))) return { ok: false, reason: 'invalid', field: 'days' };
     const r = await invoke({ action: 'wa_history', channel, days: Number(days) }, 'cs-wa');
     if (!r.ok) { const why = HISTORY_WHY[r.code]; return why ? { ok: false, reason: 'invalid', message: why } : r; }
-    log('cs.wa.history', channel + ' · ' + Number(days), 'cs_channel', channel); return { ok: true, days: Number(days) };
+    waFollow(channel); log('cs.wa.history', channel + ' · ' + Number(days), 'cs_channel', channel); return { ok: true, days: Number(days) };
   }
   async function waLogout(channel) {
     if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
     const r = await invoke({ action: 'wa_logout', channel }, 'cs-wa'); if (!r.ok) return r;
-    log('cs.wa.logout', channel, 'cs_channel', channel); return { ok: true };
+    waFollow(channel); log('cs.wa.logout', channel, 'cs_channel', channel); return { ok: true };
   }
   // phase 13 T1: the approved Meta template to one number with sample values (cs-whatsapp campaign_test — cs.manage; the channel linked)
   async function campaignTest({ templateId, phone, code, channel } = {}) { // channel: the campaign's own number (22 Dec; WhatsApp 1 without it)
@@ -1050,14 +1088,18 @@
     return { id: String(n.id), name: String(n.name || n.id), aud: n.audience === 'vendors' || n.audience === 'team' ? n.audience : 'customers', kind: n.kind || 'none', status: n.status || 'disconnected', number: n.number || '', linked: n.linked === true,
       meta: m ? { display: m.display || null, name: m.name || null, bizApp: m.biz_app === true ? true : m.biz_app === false ? false : null } : null, error: n.number_error || null, history: toHistory(n.history), contacts: toHistory(n.contacts) }; };
   async function waCloudStatus() {
-    const r = await invoke({ action: 'status' }, WA_FN); if (!r.ok) return r;
-    const b = r.body; if (b.channel) toMetaChannel(b.channel);
+    const w = waWrites; const ask = ++waAsks; const r = await invoke({ action: 'status' }, WA_FN); if (!r.ok) return r;
+    const b = r.body; const fresh = w === waWrites && ask > waHeld.cloudAsk; if (b.channel && fresh) toMetaChannel(b.channel); // (decision 9 above: an answer older than a write of this page changes nothing here)
     const n = b.number && typeof b.number === 'object' ? b.number : null;
     const numbers = (Array.isArray(b.numbers) ? b.numbers : []).filter((x) => x && isWaId(x.id)).map(toNumber); // 0214: every WhatsApp number
-    numbers.forEach((x) => { const ch = data.channels[x.id]; if (!ch) return; const was = ch.status; ch.status = x.status || ch.status; if (x.number) ch.number = x.number; if (was !== ch.status) ch.last = ch.status === 'connected' ? '' : 'مش مربوط'; }); // its state and number — «since» stays
-    emit({ channels: true });
-    return { ok: true, linked: !!b.linked, configured: b.configured !== false, configId: b.config_id === true, verifyConfigured: b.verify_configured !== false, webhookUrl: typeof b.webhook_url === 'string' ? b.webhook_url : null,
+    if (fresh) numbers.forEach((x) => { const ch = data.channels[x.id]; if (!ch) return; const was = ch.status; ch.status = x.status || ch.status; if (x.number) ch.number = x.number; if (was !== ch.status) ch.last = ch.status === 'connected' ? '' : 'مش مربوط'; }); // its state and number — «since» stays
+    const out = { ok: true, linked: !!b.linked, configured: b.configured !== false, configId: b.config_id === true, verifyConfigured: b.verify_configured !== false, webhookUrl: typeof b.webhook_url === 'string' ? b.webhook_url : null,
       number: n ? { display: n.display || null, name: n.name || null, bizApp: n.biz_app === true ? true : n.biz_app === false ? false : null } : null, history: toHistory(b.channel && b.channel.history), contacts: toHistory(b.channel && b.channel.contacts), numbers };
+    if (fresh) { waHeld.cloud = out; waHeld.cloudAsk = ask; waHeld.at = Date.now();
+      // a number another admin added, renamed or removed meanwhile: the page's own rows are read again
+      const own = Object.keys(data.channels).filter(isWaId); const same = own.length === numbers.length && numbers.every((x) => { const ch = data.channels[x.id]; return ch && ch.name === x.name && ch.aud === x.aud && ch.kind === x.kind; });
+      if (st === 'ready' && numbers.length && !same) await reloadChannels(); }
+    emit({ channels: true }); waTell(); return out;
   }
   async function waSync(type, channel) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
@@ -1078,7 +1120,15 @@
     const field = k ? NUM_ERR[k] : null; const code = error && error.code;
     return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,
       message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? AUD_MSG : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'uses' ? USES_MSG : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
-  async function reloadChannels() { const cl = c(); if (!cl) return; try { const { data: rowsC } = await chanRead(cl); const now = Date.now(); const next = {}; (rowsC || []).forEach((r) => { next[r.id] = toChannel(r, now); }); Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true }); } catch (e) { /* the cards keep their last state */ } }
+  async function reloadChannels() {
+    const cl = c(); if (!cl) return; const w = waWrites;
+    try {
+      const { data: rowsC, error } = await chanRead(cl); if (error || !Array.isArray(rowsC) || w !== waWrites) return; // unreadable, or older than a write that reads them itself
+      const now = Date.now(); const next = {}; rowsC.forEach((r) => { next[r.id] = toChannel(r, now); });
+      Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true });
+    } catch (e) { /* the cards keep their last state */ }
+  }
+  const waWrote = () => { waWrites += 1; return reloadChannels(); }; // a write of this page on a number: its rows are read again at once
   async function waNumberAdd({ audience, name, uses } = {}) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (!AUDS.includes(audience)) return { ok: false, reason: 'invalid', field: 'audience', message: AUD_MSG };
@@ -1086,7 +1136,7 @@
     const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
     try { const args = { p_audience: audience, p_name: nm || null }; let r = await cl.rpc('cs_wa_number_add', Object.assign({ p_uses: uses || 'both' }, args));
       if (r.error && String(r.error.code || '') === 'PGRST202') r = await cl.rpc('cs_wa_number_add', args); // before 0283
-      if (r.error) return numFail(r.error); await reloadChannels(); return { ok: true, id: String(r.data) }; }
+      if (r.error) return numFail(r.error); await waWrote(); return { ok: true, id: String(r.data) }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function waNumberSet(channel, { audience, name } = {}) {
@@ -1095,7 +1145,7 @@
     if (!AUDS.includes(audience)) return { ok: false, reason: 'invalid', field: 'audience', message: AUD_MSG };
     const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
     try { const { data: out, error } = await cl.rpc('cs_wa_number_set', { p_channel: channel, p_audience: audience, p_name: nm || null }); if (error) return numFail(error);
-      await reloadChannels(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
+      await waWrote(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
       return { ok: true, moved: Number(out && out.moved) || 0, kept: Number(out && out.kept) || 0, matched: Number(out && out.matched) || 0 }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
@@ -1106,7 +1156,7 @@
     if (!USES.includes(uses)) return { ok: false, reason: 'invalid', field: 'uses', message: USES_MSG };
     try { const { error } = await cl.rpc('cs_wa_number_uses_set', { p_channel: channel, p_uses: uses });
       if (error) return String(error.code || '') === 'PGRST202' ? { ok: false, reason: 'invalid', field: 'uses', message: 'لسه مش متاح — محتاج آخر تحديث للسيستم' } : numFail(error);
-      await reloadChannels(); return { ok: true, uses }; }
+      await waWrote(); return { ok: true, uses }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   // 0216 — «ربط» asks Meta or QR: a number that is not linked turns to the QR bridge (or back to Meta) before it is linked; one linked
@@ -1115,13 +1165,13 @@
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
     if (kind !== 'meta' && kind !== 'qr') return { ok: false, reason: 'invalid', field: 'kind' };
-    try { const { error } = await cl.rpc('cs_wa_number_kind', { p_channel: channel, p_kind: kind }); if (error) return numFail(error); await reloadChannels(); return { ok: true, kind }; }
+    try { const { error } = await cl.rpc('cs_wa_number_kind', { p_channel: channel, p_kind: kind }); if (error) return numFail(error); await waWrote(); return { ok: true, kind }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function waNumberRemove(channel) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
-    try { const { error } = await cl.rpc('cs_wa_number_remove', { p_channel: channel }); if (error) return numFail(error); delete data.channels[channel]; emit({ channels: true }); return { ok: true }; }
+    try { const { error } = await cl.rpc('cs_wa_number_remove', { p_channel: channel }); if (error) return numFail(error); delete data.channels[channel]; emit({ channels: true }); await waWrote(); return { ok: true }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   // a campaign's channel: a WhatsApp number of the customers' (which of them may, the admin says on the number — 0285), and the two of
@@ -1137,7 +1187,7 @@
     if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (isWaId(id)) { // any WhatsApp number on Meta (0214); the makers' number goes back to QR so its next link chooses again
       const w = await invoke({ action: 'disconnect', channel: id }, WA_FN); if (!w.ok) return w;
-      if (w.body.channel) toMetaChannel(w.body.channel); await reloadChannels();
+      if (w.body.channel) toMetaChannel(w.body.channel); await waWrote();
       log('cs.channel.link', 'unlinked', 'cs_channel', id); emit({ channels: true }); return { ok: true, linked: false };
     }
     const r = await invoke({ action: 'disconnect' });
@@ -1444,6 +1494,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberUses, waNumberKind, waNumberRemove, isWaId, memberName, refreshCampaigns, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberUses, waNumberKind, waNumberRemove, isWaId, memberName, refreshCampaigns, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, waNow, waRefresh, waLeft, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

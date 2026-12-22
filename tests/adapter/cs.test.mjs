@@ -34,7 +34,7 @@ const SEG = { id: G1, name: 'VIP راضيين', min_total: '5000.00', min_orders
 const CAMP = { id: 'f0000000-0000-4000-8000-000000000001', name: 'عرض أكتوبر', segment_id: G1, channel: 'wa1', body: 'خصم 10%', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, status: 'مسودة', size: 12, stats: { sent: 3, read: 1 }, created_by: ME, created_at: '2026-10-21T00:00:00Z', updated_at: iso(DAY) };
 const CHANS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected', number: null, cap_per_day: 300, since: null, last_message_at: null, updated_at: null }, { id: 'messenger', name: 'ماسنجر', audience: 'customers', kind: 'meta', status: 'disconnected', number: null, cap_per_day: 1000, since: null, last_message_at: null, updated_at: null }];
 const BASE_PERMS = { 'cs.view': 'F', 'cs.reply': 'F', 'cs.manage': 'F', 'sensitive.customer_phone': 'F', 'orders.view': 'F' };
-function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows = false, win = {} } = {}) {
+function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows = false, win = {}, later = setTimeout } = {}) { // later: a quicker clock for what waits seconds
   const stub = stubClient({ channelThrows, responses: { 'rpc:cs_customers_list': ok(CUST), cs_conversations: ok(CONVS), cs_messages: ok(MSGS), cs_segments: ok([SEG]), cs_campaigns: ok([CAMP]), cs_channels: ok(CHANS),
     cs_customer_notes: ok([{ id: 1, customer_id: C1, text: 'بتحب التغليف كهدية', author: SARA, at: iso(2 * 3600e3) }]), cs_team_ratings: ok([{ id: 1, customer_id: C1, conversation_id: K2, sat: 4, manners: 3, note: null, by_user: ME, at: iso(5 * DAY) }]),
     settings: ok({ data: { routing: 'manual', sla_warn: 5, sla_late: 20 } }), ...responses } });
@@ -45,7 +45,7 @@ function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows
     IBVendors: { store: { get: (id) => (id === V1 ? { id: V1, name: 'Art Craft' } : null) } },
     IbtekrCS: { normPhone: (v) => String(v).replace(/\D/g, ''), validateRatingOverride: (s, r) => (!(s >= 1 && s <= 5) ? 'اختار تقييم' : !r ? 'اكتب السبب' : null), validateTeamRating: (r) => (r && r.sat >= 1 && r.sat <= 5 && r.manners >= 1 && r.manners <= 5 ? {} : { sat: 'x' }), validateSegment: (s, names) => (!String(s.name || '').trim() ? { name: 'اكتب اسم الشريحة' } : names.includes(s.name) ? { name: 'الاسم موجود' } : {}) } };
   Object.assign(window, win); // a page's own piece a test needs beside the adapter (IBCustomerFilters …)
-  runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); } }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date, Number, String, Array, Object, JSON, Map, Set, Math, setTimeout, clearTimeout, Intl, Error });
+  runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); } }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date, Number, String, Array, Object, JSON, Map, Set, Math, setTimeout: later, clearTimeout, Intl, Error });
   return { S: window.IBCS, stub, events, logs };
 }
 const inserted = (stub, table) => opsOf(stub.calls, table).filter((c) => c.op === 'insert').map((c) => c.args[0]);
@@ -592,4 +592,69 @@ test('Safwat 2 Dec — the customers\' two lists are read a page at a time (the 
   assert.equal(S.shownName({ name: 'عميل ماسنجر', phone: '', ig: 'noha' }), '@noha');
   assert.equal(S.shownName({ name: 'عميل إنستجرام', phone: null }), 'عميل إنستجرام');
   assert.equal(S.shownName(null), 'عميل');
+});
+
+// ---------- the WhatsApp numbers as they are now (Safwat 22 Dec; docs/superpowers/plans/2026-12-03-wa-numbers.md decision 9) ----------
+const WA_ROWS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'connected', number: '01000000001', cap_per_day: 250, uses: 'both' }, { id: 'wa6', name: 'العملاء 2', audience: 'customers', kind: 'qr', status: 'connected', number: '01000000006', cap_per_day: 250, uses: 'both' }];
+const waWorld = () => {
+  const W = { rows: WA_ROWS.map((r) => ({ ...r })), states: { wa1: 'connected', wa6: 'connected' }, asked: [], gate: null, cloudGate: null };
+  const later = (f, ms) => setTimeout(f, ms / 100); // three seconds in 30 ms
+  const numbers = () => W.rows.map((r) => ({ id: r.id, name: r.name, audience: r.audience, kind: r.kind, status: r.status, number: r.number, linked: r.kind === 'meta' && r.status === 'connected' }));
+  const x = load({ admin: true, later, win: { IB_WA_OUT_MS: 400 }, responses: {
+    cs_channels: () => ok(W.rows.map((r) => ({ ...r }))),
+    'rpc:cs_wa_number_set': (a) => { const r = W.rows.find((y) => y.id === a.p_channel); r.name = a.p_name; r.audience = a.p_audience; return ok({ moved: 0, kept: 0, matched: 0 }); },
+    'fn:cs-wa': async (o) => { const b = o.body; W.asked.push(b.action); if (b.action === 'wa_logout') return ok({ result: 'ok' }); const said = { ...W.states }; const g = W.gate; W.gate = null; if (g) await g; // what it had read before it was held
+      return ok({ result: 'ok', live: { wa: true }, states: Object.entries(said).map(([channel, status]) => ({ channel, status, phone: status === 'connected' ? '0100000000' + channel.slice(2) : null, updated_at: null })) }); },
+    'fn:cs-whatsapp': async () => { W.asked.push('status'); const said = numbers(); const g = W.cloudGate; W.cloudGate = null; if (g) await g; return ok({ result: 'ok', linked: false, channel: null, numbers: said }); },
+  } });
+  return Object.assign(x, { W });
+};
+const held = () => { let open; const p = new Promise((r) => { open = r; }); return [p, open]; };
+const tick = () => new Promise((r) => setTimeout(r, 5)); // the server has read, and its answer is on the way
+const waEvents = (x) => x.events.filter((e) => e === 'ib:wa').length;
+
+test('decision 9: the last state asked for is the one kept — a slow older answer never goes over a newer one; «ib:wa» only when something changed', async () => {
+  const x = waWorld(); await x.S.load();
+  eq(x.S.waNow(), { states: null, cloud: null, at: 0, leaving: [] });
+  const [gate, open] = held(); x.W.gate = gate;
+  const old = x.S.waStatus(); await tick(); // reads «connected», and is held on the way
+  x.W.states.wa6 = 'logged_out'; await x.S.waStatus();
+  assert.equal(x.S.waNow().states.wa6.status, 'logged_out'); const n = waEvents(x); assert.equal(n, 1);
+  open(); assert.equal((await old).states.wa6.status, 'connected', 'who asked gets his answer'); assert.equal(x.S.waNow().states.wa6.status, 'logged_out');
+  await x.S.waStatus(); assert.equal(waEvents(x), n, 'the same state again says nothing');
+});
+
+test('decision 9: «إلغاء الربط» by QR is followed until the bridge has done it — leaving, then the number\'s row read again; it stops asking after', async () => {
+  const x = waWorld(); await x.S.load();
+  eq(await x.S.waLogout('wa6'), { ok: true }); assert.deepEqual(plain(x.S.waNow().leaving), ['wa6']); assert.equal(waEvents(x), 1);
+  setTimeout(() => { x.W.states.wa6 = 'logged_out'; Object.assign(x.W.rows[1], { status: 'disconnected', number: null }); }, 60);
+  assert.equal(await x.S.waLeft('wa6'), true);
+  eq(x.S.waNow().leaving, []); assert.equal(x.S.waNow().states.wa6.status, 'logged_out');
+  eq([x.S.data.channels.wa6.status, x.S.data.channels.wa6.number, x.S.data.channels.wa1.status], ['disconnected', '', 'connected']);
+  const asks = x.W.asked.length; await new Promise((r) => setTimeout(r, 120)); assert.equal(x.W.asked.length, asks);
+  assert.equal(await x.S.waLeft('wa6'), true, 'nothing on its way: it is what it is');
+});
+
+test('decision 9: a bridge that never answers the unlink — «did not» after its time, and the number is as it was; signed out before that says nothing', async () => {
+  const x = waWorld(); await x.S.load();
+  await x.S.waLogout('wa6'); assert.equal(await x.S.waLeft('wa6'), false); eq(x.S.waNow().leaving, []); assert.equal(x.S.data.channels.wa6.status, 'connected');
+  await x.S.waLogout('wa6'); const left = x.S.waLeft('wa6'); x.S.clear(); assert.equal(await left, null); eq(x.S.waNow(), { states: null, cloud: null, at: 0, leaving: [] }); // and what was on its way lands on nothing
+});
+
+test('decision 9: a rename shows at once and an answer that began before it brings nothing old back; a number another admin added is read in', async () => {
+  const x = waWorld(); await x.S.load();
+  const [gate, open] = held(); x.W.cloudGate = gate; const old = x.S.waCloudStatus(); await tick(); // the servers' answer with the old name, held
+  assert.equal((await x.S.waNumberSet('wa1', { audience: 'customers', name: 'خدمة العملاء' })).ok, true); assert.equal(x.S.data.channels.wa1.name, 'خدمة العملاء');
+  open(); await old; assert.equal(x.S.data.channels.wa1.name, 'خدمة العملاء'); assert.equal(x.S.waNow().cloud, null, 'an answer older than the rename is not kept');
+  x.W.rows.push({ id: 'wa7', name: 'عروض', audience: 'customers', kind: 'meta', status: 'disconnected', number: null, cap_per_day: 250, uses: 'both' });
+  await x.S.waCloudStatus(); assert.equal(x.S.data.channels.wa7.name, 'عروض'); assert.equal(x.S.waNow().cloud.numbers.length, 3);
+});
+
+test('decision 9: a refresh asked for after a change, while one runs, runs again after it; rows that could not be read leave the page as it was', async () => {
+  const x = waWorld(); await x.S.load(); x.W.asked.length = 0;
+  const [gate, open] = held(); x.W.gate = gate; const one = x.S.waRefresh(); await tick(); const two = x.S.waRefresh(true); const three = x.S.waRefresh();
+  open(); await Promise.all([one, two, three]);
+  assert.deepEqual(x.W.asked.filter((a) => a === 'wa_status').length, 2, 'the one that ran, and the one asked for after the change');
+  x.stub.responses.cs_channels = { data: null, error: { code: '500', message: 'down' } };
+  await x.S.waRefresh(); eq(Object.keys(x.S.data.channels), ['wa1', 'wa6']);
 });

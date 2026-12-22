@@ -81,7 +81,7 @@
   }
   const whenCell = (iso, now) => { if (!iso) return dash(); const c = two(T().dayWord(iso, now, { short: true }), T().timeText(iso), 'trk-when'); c.title = T().dayFull(iso); return c; };
   function row(r, now, B) {
-    const o = T().orderOf(r.order_id) || T().nameOf(r.order_id) || {}; const c = companyOf(r); const link = linkOf(r); const days = T().daysIn(r, now);
+    const o = T().orderOf(r.order_id) || T().nameOf(r.order_id) || {}; const c = companyOf(r); const link = linkOf(r);
     const stuck = T().stuck(r, now); const rv = T().reviewOf ? T().reviewOf(r) : null; const ar = T().areaOf(r);
     let k = 0; const td = (...kids) => { const i = k++; return h('td', { 'data-l': HEAD[i], 'data-s': SHORT[COL[i]] || null, class: 'trk-col-' + COL[i] }, ...kids); }; // the column's name on each cell: the table is a stack of cards under 1024px
     // 0268 (ship-money-pickup ب1): a maker's part of a group order is its own row (key «order~maker») with the maker's name under the number
@@ -90,7 +90,7 @@
     const flags = [
       T().waitsBack(r) ? h('span', { class: 'trk-flag gold', 'data-trk-cancelled': '', title: 'الأوردر اتلغى بعد ما الشحنة طلعت مع المندوب — راجعة لينا، وبتتشال من هنا أول ما توصل' }, 'مرتجع') : null,
       rv ? h('span', { class: 'trk-flag red', 'data-trk-review': rv.code, title: reviewText(rv, r) }, 'محتاج مراجعة') : null,
-      stuck ? h('span', { class: 'trk-flag orange', 'data-trk-stuck': '', title: 'في المرحلة دي ' + T().sinceText(days) + (T().stageDay(r) ? ' (' + T().stageDay(r) + ')' : '') }, 'واقفة') : null,
+      stuck ? h('span', { class: 'trk-flag orange', 'data-trk-stuck': '', title: 'في المرحلة دي ' + T().sinceOf(r, now) + (T().stageDay(r) ? ' (' + T().stageDay(r) + ')' : '') }, 'واقفة') : null,
       T().shipDue(r) ? h('span', { class: 'trk-flag gold', 'data-trk-shipdue': '', title: 'المندوب استلم الشحنة والأوردر لسه قبل «قيد الشحن» — بيتحوّل لوحده مع السحب الجاي، إلا الأوردر المتجمّع في المخزن (حوّله من ⋮)' }, 'لسه مش قيد الشحن') : null,
       r.money ? h('span', { class: 'trk-flag muted trk-money', 'data-trk-money': '' }, 'فلوسها اتسجّلت') : moneyDue(r, c),
     ].filter(Boolean);
@@ -305,9 +305,9 @@
     const head = h('div', { class: 'trk-hist-head' }, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
       r.tracking ? h('bdi', { class: 't-small' }, r.tracking) : null, stageTag(r));
     // decision 40: what left the table lives here — how long in this stage, the company's own word, the attempts, the promised day, the size
-    const days = T().daysIn(r, now); const a = T().attemptsOf(r); const z = T().sizeOf(r); const rv = T().reviewOf ? T().reviewOf(r) : null;
+    const a = T().attemptsOf(r); const z = T().sizeOf(r); const rv = T().reviewOf ? T().reviewOf(r) : null;
     const facts = [
-      ['في المرحلة دي', T().sinceText(days) + (T().stageDay(r) ? ' (' + T().stageDay(r) + ')' : '')],
+      ['في المرحلة دي', T().sinceOf(r, now) + (T().stageDay(r) ? ' (' + T().stageDay(r) + ')' : '')],
       r.carrier_state ? ['كلمة ' + c.name, h('bdi', { dir: 'ltr' }, r.carrier_state)] : null,
       a ? ['المحاولات', a.n + ' من ' + a.max] : null,
       r.promise_at ? ['وقت التوصيل المتوقع', T().dayWord(r.promise_at, now) + (r.promise_max_at && T().cairoDay(r.promise_max_at) !== T().cairoDay(r.promise_at) ? ' — بحد أقصى ' + T().dayWord(r.promise_max_at, now) : '')] : null,

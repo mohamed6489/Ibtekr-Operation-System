@@ -591,6 +591,14 @@ test('count-add-piece decision 2: a product already in the count says so — «�
   await expect.poll(() => lot().closed_at).not.toBeNull();
   await expect(pop.locator('tr', { hasText: 'كوستر خشب' })).toHaveCount(0);
   expect(mock.inv.inv_moves.filter((x) => x.lot_id === lot().id)).toEqual([]);
+  // the note alone never hides a line from the approver (the push security review): «اتشالت من الجرد» on a line that still counts
+  // something — its lot open — stays on the count, since the approval would apply it
+  const L4 = 'b7000000-0000-4000-8000-000000000004';
+  mock.inv.inv_lots.push(Object.assign({}, mock.inv.inv_lots[0], { id: L4, sku: 'IBT-AR-1004', name: 'سطر متلعب فيه', note: 'اتلقت في الجرد', closed_at: null, created_at: new Date().toISOString() }));
+  mock.inv.inv_count_lines.push({ count_id: mock.inv.inv_counts[0].id, lot_id: L4, system: 0, counted: 4, note: 'اتشالت من الجرد' });
+  await pop.locator('[data-count-cancel]').click(); await expect(pop).toHaveCount(0);
+  await page.evaluate(() => window.IBInventory.load()); await page.locator('[data-count-open]').click();
+  await expect(page.locator('.modal.cnt-modal tr', { hasText: 'سطر متلعب فيه' })).toBeVisible();
 });
 test('count-add-piece decision 3: «إلغاء الجرد» closes it as cancelled — the hub as it is, the pieces found in it never enter (their lots closed), and a new count can start', async ({ page }) => {
   await openInventory(page);

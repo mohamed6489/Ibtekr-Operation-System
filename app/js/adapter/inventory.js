@@ -158,8 +158,11 @@
         mine.forEach((l) => { if (!lines.some((i) => String(i.id) === String(l.item_id))) rowsOf.push([l.item_id != null ? sidOf(l.item_id) : k, vendorName(l.vendor_id), 'وصل المخزن', l.name || '', l.item_id != null ? String(l.item_id) : null]); });
         consolidations.push({ id: null, derived: true, order: k, customer: custOf.get(k) || '', since: mine.map((l) => l.since).sort()[0], zone: (mine.find((l) => l.loc) || {}).loc || 'T', by: '', subs: rowsOf }); });
       // count-add-piece: a found piece's line is `found` (its lot has no move yet — the approval brings it in); one taken out again
-      // before the approval («اتشالت من الجرد», counted 0, its lot closed) is not a line of the count any more
-      const lotLines = (id) => lines.filter((l) => l.count_id === id && !(l.note === DROPPED && !l.system)).map((l) => { const lot = byKey.get(l.lot_id) || {};
+      // before the approval is not a line of the count any more — only while it can have no effect on the approval: counted 0 (or
+      // not counted), its lot closed and nothing on hand (the note alone is the member's text: a line it marks that still counts
+      // something, or whose lot has pieces, stays in front of the approver — the push security review, 22 Dec)
+      const dropped = (l) => l.note === DROPPED && !l.system && (l.counted == null || Number(l.counted) === 0) && !!(byKey.get(l.lot_id) || {}).closed && !(onHand.get(l.lot_id) || 0);
+      const lotLines = (id) => lines.filter((l) => l.count_id === id && !dropped(l)).map((l) => { const lot = byKey.get(l.lot_id) || {};
         return { key: l.lot_id, sku: lot.sku || '', name: lot.name || '', loc: lot.loc || '—', system: l.system, counted: l.counted == null ? '' : String(l.counted), cost: lot.cost || 0, note: l.note || '', found: l.note === FOUND && !l.system }; });
       countRow = open;
       // comments decision 32 (0107): the open count's pause — who and when. Read on its own and tolerantly: before the migration is

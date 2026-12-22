@@ -41,7 +41,7 @@ import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
 import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
-import { audienceOf, doesUse, waRows } from '../_shared/wa-numbers.js';
+import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -85,7 +85,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general']),
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa']), // «notif_wa»: the default numbers (sendOutside)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, level, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -207,15 +207,17 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
     orderCol = false; return rows(await q('id, ch, rule_id, vendor_id, at'));
   };
   const [mails, was] = await Promise.all([waitOf('email'), waitOf('whatsapp')]);
-  // the number each rule names (0283 — Safwat 22 Dec): its message goes out from it when it is one of the recipient's kind and linked;
-  // else from another number of the same kind, as before (wa-numbers.js preferOf). No column yet (before 0283) → every rule picks itself
+  // the number each rule names (0283 — Safwat 22 Dec), then its kind's default (settings «notif_wa» — «رقم التنبيه الافتراضي», the same
+  // day): the message goes out from the first of them that is one of the recipient's kind and linked; else from another number of the same
+  // kind, as before (wa-numbers.js preferOf). No column yet (before 0283) → every rule goes by the default
   const waNum = new Map<string, string>();
   { const ids = [...new Set(was.map((x) => String(x.rule_id ?? '')).filter(Boolean))];
     if (ids.length) for (const r of rows(await deps.db.from('notif_rules').select('id, wa_number').in('id', ids).limit(OUTSIDE_TICK))) if (typeof r.wa_number === 'string' && r.wa_number) waNum.set(String(r.id), r.wa_number); }
-  const prefOf = (x: Json) => waNum.get(String(x.rule_id ?? '')) ?? null;
   const staleBefore = ctx.nowMs - OUTSIDE_STALE_H * H;
   const live = (x: Json) => Date.parse(String(x.at)) >= staleBefore;
   const cu = (x: Json) => x.order_id != null; // the order's customer's (0217); else the alert's maker's (0213)
+  const def = defaultsOf(ctx.settings.notif_wa);
+  const prefOf = (x: Json) => [waNum.get(String(x.rule_id ?? '')) ?? null, cu(x) ? def.customers : def.vendors];
   const wantMk = open.makers.includes('whatsapp') && was.some((x) => !cu(x) && live(x));
   const wantCu = open.customers.includes('whatsapp') && was.some((x) => cu(x) && live(x));
   let nums: Nums | null = null; let waTake = was; const left = new Map<string, number>(); const cuNums: string[] = [];

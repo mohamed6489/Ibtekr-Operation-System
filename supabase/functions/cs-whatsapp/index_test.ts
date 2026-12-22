@@ -5,6 +5,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { handler, signBody } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+import { campaignRpcs } from '../_test/campaign-rpcs.ts';
 
 const U = { admin: '00000000-0000-4000-8000-0000000000d1', reply: '00000000-0000-4000-8000-0000000000d2', view: '00000000-0000-4000-8000-0000000000d3' };
 const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; reply?: string }> = {
@@ -267,7 +268,8 @@ Deno.test('connect_token: the WABA from the portfolio when the WhatsApp scopes n
   assertEquals([auto.body.linked, auto.body.number.display], [true, '+20 10 40353675']);
 });
 
-// ---------------------------------------------------------------- the campaigns on wa1 through Meta (phase 13 T1, decisions 1–4)
+// ---------------------------------------------------------------- the campaigns through Meta (phase 13 T1, decisions 1–4; any customers'
+// number that does them, with the last look and the automatic stop of the QR ones, since 22 Dec — 2026-12-22-campaign-safety.md decision 10)
 const TPL = { id: '00000000-0000-4000-8000-00000000c0a1', lib: 'customers', name: 'عرض الجمعة', cat: 'عروض', body: 'أهلاً {اسم_العميل} 👋 خصم بكود {كود_الخصم}.', trig_kind: 'campaign', wa_template: 'ibtekr_offer_v1', wa_vars: ['اسم_العميل', 'كود_الخصم'], active: true };
 const CUST = [
   { id: '00000000-0000-4000-8000-00000000c0b1', name: 'نهى عبد الرحمن', phone: '01012345678', consent: true },
@@ -277,10 +279,10 @@ const CUST = [
 const CAMP = { id: '00000000-0000-4000-8000-00000000c0c1', name: 'حملة الجمعة', channel: 'wa1', body: TPL.body, discount_code: 'FRI10', template_id: TPL.id, scheduled_at: '2026-11-05T10:00:00.000Z', cap_per_day: 300, min_delay_s: 20, status: 'مجدولة', size: 3, stats: {} };
 const RECIP = CUST.map((c, i) => ({ id: i + 1, campaign_id: CAMP.id, customer_id: c.id, phone: c.phone, status: 'queued' }));
 const DAY_NOW = '2026-11-09T12:00:00.000Z'; // 14:00 Cairo — inside the 9–22 hours
-function campaignSetup(extra: { live?: boolean; now?: string; routes?: Record<string, Route>; seed?: Record<string, any[]> } = {}) {
-  let n = 0;
+function campaignSetup(extra: { live?: boolean; now?: string; open?: string[]; vault?: Record<string, string>; routes?: Record<string, Route>; seed?: Record<string, any[]> } = {}) {
+  let n = 0; let ref: any = null;
   const routes: Record<string, Route> = { ['POST ' + PHONE_ID + '/messages']: () => ({ body: { messages: [{ id: 'wamid.C' + (++n) }] } }), ...(extra.routes ?? {}) };
-  const s = setup({ vault: linked(), routes, rpc: { sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok' }, seed: { cs_channels: CHANNELS.map((c) => (c.id === 'wa1' ? { ...c, status: 'connected' } : c)), settings: [{ section: 'cs', data: { live: { wa: false, campaigns: extra.live !== false }, auto: { hours: { from: 9, to: 22 } } } }], cs_templates: [TPL], cs_customers: CUST, cs_campaigns: [CAMP], cs_campaign_recipients: RECIP, ...(extra.seed ?? {}) } });
+  const s = setup({ vault: { ...linked(), ...(extra.vault ?? {}) }, routes, rpc: { sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok', ...campaignRpcs(() => ref, () => extra.now ?? DAY_NOW, () => extra.open ?? []) }, seed: { cs_channels: CHANNELS.map((c) => (c.id === 'wa1' ? { ...c, status: 'connected', campaigns: true } : c)), settings: [{ section: 'cs', data: { live: { wa: false, campaigns: extra.live !== false }, auto: { hours: { from: 9, to: 22 } } } }], cs_templates: [TPL], cs_customers: CUST, cs_campaigns: [CAMP], cs_campaign_recipients: RECIP, ...(extra.seed ?? {}) } }); ref = s.db;
   const sleeps: number[] = [];
   const deps = { ...s.deps, now: () => extra.now ?? DAY_NOW, sleep: async (ms: number) => { sleeps.push(ms); } };
   return { ...s, deps, sleeps, graph: s.graph };
@@ -290,7 +292,7 @@ async function tick(deps: any, secret: string | null = 'sync-secret-ok') {
   return { res, body: await res.json() };
 }
 
-Deno.test('campaign_tick (the cron): off → nothing; on → the due campaign runs, up to three approved templates a tick spaced by min_delay_s, each an out row in the customer\'s wa1 conversation; the opted-out customer never gets it', async () => {
+Deno.test('campaign_tick (the cron): off → nothing; on → the due campaign runs, up to three approved templates a tick spaced by min_delay_s, each an automatic row in the customer\'s conversation there (closed until he answers); the opted-out customer never gets it', async () => {
   const off = campaignSetup({ live: false });
   assertEquals((await tick(off.deps)).body, { result: 'ok', skipped: 'off' });
   assertEquals(off.db.row('cs_campaigns', CAMP.id).status, 'مجدولة');
@@ -309,9 +311,9 @@ Deno.test('campaign_tick (the cron): off → nothing; on → the due campaign ru
   assertEquals(recips.map((x: any) => [x.status, x.wa_id ?? null]), [['sent', 'wamid.C1'], ['sent', 'wamid.C2'], ['opted_out', null]]);
   const msgs = on.db.rows('cs_messages');
   assertEquals(msgs.length, 2);
-  assertEquals([msgs[0].kind, msgs[0].author, msgs[0].delivery, msgs[0].external_id, msgs[0].text, msgs[0].meta.recipient_id, msgs[0].meta.tpl], ['out', null, 'sent', 'wamid.C1', 'أهلاً نهى 👋 خصم بكود FRI10.', 1, 'ibtekr_offer_v1']);
+  assertEquals([msgs[0].kind, msgs[0].author, msgs[0].delivery, msgs[0].external_id, msgs[0].text, msgs[0].meta.recipient_id, msgs[0].meta.tpl], ['auto', null, 'sent', 'wamid.C1', 'أهلاً نهى 👋 خصم بكود FRI10.', 1, 'ibtekr_offer_v1']);
   const convs = on.db.rows('cs_conversations');
-  assertEquals(convs.map((c: any) => [c.channel, c.external_id, c.status, c.customer_id]), [['wa1', '01012345678', 'مستنية العميل', CUST[0].id], ['wa1', '01098765432', 'مستنية العميل', CUST[1].id]]);
+  assertEquals(convs.map((c: any) => [c.channel, c.external_id, c.status, c.customer_id]), [['wa1', '01012345678', 'اتحلت', CUST[0].id], ['wa1', '01098765432', 'اتحلت', CUST[1].id]]);
   const k = on.db.row('cs_campaigns', CAMP.id);
   assertEquals([k.status, k.stats.sent, k.stats.opted_out, k.stats.queued], ['خلصت', 2, 1, 0], 'the queue emptied → finished');
   assertEquals((await tick(on.deps)).body.sent, undefined, 'nothing more to send');
@@ -323,7 +325,7 @@ Deno.test('campaign_tick: outside the hours it waits (the due campaign still bec
   assertEquals(night.db.row('cs_campaigns', CAMP.id).status, 'شغالة');
   const noTpl = campaignSetup({ seed: { cs_campaigns: [{ ...CAMP, template_id: null }] } });
   assertEquals((await tick(noTpl.deps)).body.no_template, 1);
-  assertEquals([noTpl.db.row('cs_campaigns', CAMP.id).status, noTpl.db.row('cs_campaigns', CAMP.id).stats.error], ['متوقفة', 'no_template']);
+  assertEquals([noTpl.db.row('cs_campaigns', CAMP.id).status, noTpl.db.row('cs_campaigns', CAMP.id).stats.stopped], ['متوقفة', 'no_template']);
   const capped = campaignSetup({ seed: { cs_campaigns: [{ ...CAMP, cap_per_day: 1 }], cs_campaign_recipients: [...RECIP, { id: 9, campaign_id: CAMP.id, customer_id: CUST[1].id, phone: CUST[1].phone, status: 'sent', at: '2026-11-09T08:00:00.000Z' }] } });
   assertEquals((await tick(capped.deps)).body.cap, 1, 'one already sent today against a cap of one');
   const refused = campaignSetup({ routes: { ['POST ' + PHONE_ID + '/messages']: { status: 400, body: { error: { code: 132000, message: 'param mismatch' } } } } });
@@ -334,12 +336,33 @@ Deno.test('campaign_tick: outside the hours it waits (the due campaign still bec
   const byHand = campaignSetup();
   assertEquals((await call(byHand.deps, { action: 'campaign_tick' }, 'jwt-reply')).res.status, 401);
   assertEquals((await call(byHand.deps, { action: 'campaign_tick' }, 'jwt-admin')).body.sent, 2);
-  // overlapping ticks (security review): a row claimed 30 s ago is another tick's — skipped and counted against the cap; a claim
-  // gone stale (3 minutes) is taken again; the claim is conditional, so a row claimed in between is never sent twice
+  // overlapping ticks (security review): a row claimed 30 s ago is another tick's — skipped and counted against the cap; one claimed three
+  // minutes ago with no word since may have gone: given up, never sent a second time (22 Dec); the claim itself is conditional
   const racing = campaignSetup({ seed: { cs_campaign_recipients: [{ ...RECIP[0], claimed_at: '2026-11-09T11:59:30.000Z' }, { ...RECIP[1], claimed_at: '2026-11-09T11:57:00.000Z' }] } });
   const r2 = await tick(racing.deps);
-  assertEquals([r2.body.sent, racing.graph.calls.filter((c: any) => c.path === PHONE_ID + '/messages').length], [1, 1]);
-  assertEquals(racing.db.rows('cs_campaign_recipients').map((x: any) => x.status), ['queued', 'sent']);
+  assertEquals([r2.body.sent, r2.body.uncertain, racing.graph.calls.filter((c: any) => c.path === PHONE_ID + '/messages').length], [undefined, 1, 0]);
+  assertEquals(racing.db.rows('cs_campaign_recipients').map((x: any) => [x.status, x.error ?? null]), [['queued', null], ['failed', 'uncertain']]);
+});
+
+Deno.test('0285: only the customers\' numbers on Meta that do the campaigns, each from its own number and in the campaigns\' own hours; the last look passes over a customer with his reason and the tick goes on; three refusals in a row stop it', async () => {
+  const none = campaignSetup({ seed: { cs_channels: CHANNELS.map((c) => ({ ...c, status: 'connected' })) } });
+  assertEquals((await tick(none.deps)).body, { result: 'ok', skipped: 'no_number' }); assertEquals(none.db.row('cs_campaigns', CAMP.id).status, 'مجدولة', 'a number without the job starts nothing');
+  // another number (wa6) with its own link; WhatsApp 1 is by QR meanwhile — the bridge's, never this tick's
+  const PH6 = '9988776655'; const six = campaignSetup({ vault: { meta_wa_wa6: JSON.stringify({ ...LINK, phone_id: PH6 }) }, routes: { ['POST ' + PH6 + '/messages']: () => ({ body: { messages: [{ id: 'wamid.SIX' }] } }) },
+    seed: { cs_channels: [{ ...CHANNELS[0], kind: 'qr', status: 'connected', campaigns: true }, { id: 'wa6', name: 'العملاء 2', audience: 'customers', kind: 'meta', status: 'connected', campaigns: true }], cs_campaigns: [CAMP, { ...CAMP, id: '00000000-0000-4000-8000-00000000c0c6', channel: 'wa6', status: 'شغالة' }],
+      cs_campaign_recipients: [{ ...RECIP[0] }, { ...RECIP[0], id: 61, campaign_id: '00000000-0000-4000-8000-00000000c0c6' }] } });
+  assertEquals((await tick(six.deps)).body.sent, 1); assertEquals(six.graph.calls.map((c: any) => c.path), [PH6 + '/messages']);
+  assertEquals([six.db.row('cs_campaigns', CAMP.id).status, six.db.rows('cs_conversations')[0].channel], ['مجدولة', 'wa6']);
+  const down = campaignSetup({ seed: { cs_channels: CHANNELS.map((c) => (c.id === 'wa1' ? { ...c, status: 'error', campaigns: true } : c)) } }); assertEquals((await tick(down.deps)).body, { result: 'ok', skipped: 'disconnected' });
+  // the hours are the campaigns' (settings «campaign_safety»), not the auto-reply's
+  const early = campaignSetup({ seed: { settings: [{ section: 'cs', data: { live: { campaigns: true }, auto: { hours: { from: 0, to: 24 } } } }, { section: 'campaign_safety', data: { from: '15:00', to: '20:00' } }] } });
+  assertEquals((await tick(early.deps)).body, { result: 'ok', skipped: 'hours' }, '14:00 in Cairo');
+  const wait = campaignSetup({ open: [CUST[0].id] });
+  const w = await tick(wait.deps); assertEquals([w.body.sent, w.body.skipped, w.body.opted_out], [1, 1, 1]); assertEquals(wait.sleeps, [], 'one held back is no send: nothing to wait for');
+  assertEquals([wait.db.row('cs_campaign_recipients', 1).status, wait.db.row('cs_campaign_recipients', 1).error], ['skipped', 'open_order']);
+  const bad = campaignSetup({ routes: { ['POST ' + PHONE_ID + '/messages']: { status: 400, body: { error: { code: 131049, message: 'limit' } } } }, seed: { cs_customers: [...CUST.slice(0, 2), { ...CUST[2], consent: true }, { id: '00000000-0000-4000-8000-00000000c0b4', name: 'منى', phone: '01066666666', consent: true }], cs_campaign_recipients: [...RECIP, { id: 4, campaign_id: CAMP.id, customer_id: '00000000-0000-4000-8000-00000000c0b4', phone: '01066666666', status: 'queued' }] } });
+  assertEquals((await tick(bad.deps)).body.failed, 3);
+  assertEquals([bad.db.row('cs_campaigns', CAMP.id).status, bad.db.row('cs_campaigns', CAMP.id).stats.stopped, bad.db.row('cs_campaign_recipients', 4).status], ['متوقفة', 'streak', 'queued']);
 });
 
 Deno.test('a receipt on a campaign message moves the recipient and the campaign\'s figures; a customer\'s message within three days is the campaign\'s reply; campaign_test sends the template to one number for cs.manage only', async () => {
@@ -362,6 +385,11 @@ Deno.test('a receipt on a campaign message moves the recipient and the campaign\
   assertEquals((await call(s.deps, { action: 'campaign_test', template_id: TPL.id, phone: '01011112222' }, 'jwt-reply')).res.status, 401, 'cs.reply without cs.manage');
   assertEquals((await call(s.deps, { action: 'campaign_test', template_id: TPL.id, phone: '12' }, 'jwt-admin')).body.field, 'phone');
   assertEquals((await call(s.deps, { action: 'campaign_test', template_id: '00000000-0000-4000-8000-00000000c0ff', phone: '01011112222' }, 'jwt-admin')).body.field, 'template_id');
+  assertEquals((await call(s.deps, { action: 'campaign_test', template_id: TPL.id, phone: '01011112222', channel: 'wa2' }, 'jwt-admin')).body.field, 'channel', 'the test goes from a customers\' number on Meta — the campaign\'s own (22 Dec)');
+  // «إيقاف»: no more campaigns, it counts against the one it answers, nobody is asked to reply and the auto-reply does not
+  await deliver(s.deps, wa('messages', { contacts: [{ wa_id: '201098765432', profile: { name: 'K' } }], messages: [msg('201098765432', 'wamid.IN2', 'إيقاف', '1762692000')] }));
+  assertEquals([s.db.row('cs_customers', CUST[1].id).consent, s.db.row('cs_campaign_recipients', 2).status, s.db.row('cs_campaign_recipients', 2).error, s.db.row('cs_campaigns', CAMP.id).stats.stops], [false, 'replied', 'stop', 1]);
+  assertEquals([s.db.rows('cs_conversations').find((c: any) => c.external_id === '01098765432').status, s.db.rows('ar_runs').filter((x: any) => x.conversation_id === s.db.rows('cs_conversations').find((c: any) => c.external_id === '01098765432').id).length], ['اتحلت', 0]);
 });
 
 // ---------------------------------------------------------------- attachments (phase 13 T3, decision 6)

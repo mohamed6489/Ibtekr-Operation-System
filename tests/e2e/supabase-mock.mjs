@@ -440,9 +440,9 @@ export async function installSupabaseMock(page, opts = {}) {
       { id: CS_K(15), conversation_id: CS_K(4), kind: 'in', text: 'السعر كام؟', author: null, external_id: '111_c1', delivery: null, meta: { post_id: '111_p1', comment_id: '111_c1' }, created_at: csAgo(30) },
       { id: CS_K(21), conversation_id: CS_K(2), kind: 'out', text: 'إمتى تقدروا تسلّموا الأوردر الفرعي؟', author: ADMIN, external_id: null, delivery: 'read', meta: {}, created_at: csYday(40) }],
     segments: [{ id: CS_K(31), name: 'VIP راضيين', min_total: 1000, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: { sat: [4, 5] }, include_unrated: false, add_ids: [], remove_ids: [], created_by: ADMIN, created_at: T0, updated_at: null }],
-    campaigns: [{ id: CS_K(41), name: 'عرض العملاء المتكررين — أكتوبر', segment_id: CS_K(31), channel: 'wa1', body: 'خصم 10% بالكود {كود_الخصم}', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 2, stats: {}, created_by: ADMIN, created_at: T0, updated_at: null }],
+    campaigns: [{ id: CS_K(41), name: 'عرض العملاء المتكررين — أكتوبر', segment_id: CS_K(31), channel: 'wa1', body: 'خصم 10% بالكود {كود_الخصم}', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 2, stats: {}, exclude_ids: [], skip_open_orders: true, run_from: null, created_by: ADMIN, created_at: T0, updated_at: null }],
     channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب 2 · المبتكرين', 'vendors', 'qr', 150], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
-      .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, uses: 'both', since: null, last_message_at: null, meta: {}, updated_at: null })), // 0283: uses
+      .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, uses: 'both', campaigns: false, since: null, last_message_at: null, meta: {}, updated_at: null })), // 0283: uses · 0285: campaigns
   };
   // 0058 (phase 6.5): one template with a quick key, one quick reply, one rule on it (off), an empty run log
   mock.cs.templates = [{ id: CS_K(61), lib: 'customers', name: 'تأكيد الأوردر', cat: 'حالة الأوردر', tone: 'brand', body: 'أهلاً {اسم_العميل} 👋 أوردرك {رقم_الأوردر} اتأكد بإجمالي {الإجمالي}.', trig_kind: 'auto', trig_on: ['جاري التنفيذ'], trig_when: 'فورًا', channels: 'كل القنوات', quick_key: '/تأكيد', wa_template: 'order_confirmed_v1', wa_vars: ['اسم_العميل', 'رقم_الأوردر', 'الإجمالي'], used: 0, active: true, created_by: ADMIN, created_at: T0, updated_by: null, updated_at: T0 }];
@@ -916,7 +916,9 @@ export async function installSupabaseMock(page, opts = {}) {
         const asked = (url.searchParams.get('select') || '*').split(',').map((x) => x.trim());
         if (!asked.includes('*') && asked.some((c) => (NO_READ[t] || []).includes(c))) return refuse(401, '42501', 'permission denied for table ' + t);
         const pick = (r) => (asked.includes('*') ? strip(r) : Object.fromEntries(asked.map((c) => [c, r[c] === undefined ? null : r[c]])));
-        if (method === 'GET') { const out = pageOf(rows.filter(visible).filter(match), url.searchParams).map(pick); return json(200, single ? out[0] || null : out); }
+        if (method === 'GET') { const all = rows.filter(visible).filter(match); const out = pageOf(all, url.searchParams).map(pick);
+          if (/count=exact/.test(hd.prefer || '')) { const off = Number(url.searchParams.get('offset')) || 0; return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json', 'content-range': (out.length ? off + '-' + (off + out.length - 1) : '*') + '/' + all.length, 'access-control-expose-headers': 'content-range' }, body: JSON.stringify(out) }); }
+          return json(200, single ? out[0] || null : out); }
         if (['cs_channels', 'cs_contacts', 'cs_campaign_recipients', 'cs_auto_runs'].includes(t)) return refuse(401, '42501', 'permission denied for table ' + t);
         const AUTO_T = ['cs_templates', 'cs_quick_replies', 'cs_auto_rules']; // 0058: cs.manage writes; used / runs are the server's
         const b = body(); const rowIn = Array.isArray(b) ? b[0] : b;
@@ -975,7 +977,7 @@ export async function installSupabaseMock(page, opts = {}) {
             if (!manage) return deny();
             if (t === 'cs_segments' && rows.some((r) => r.name.trim().toLowerCase() === String(rowIn.name || '').trim().toLowerCase())) return refuse(409, '23505', 'duplicate key value violates unique constraint "cs_segments_name_idx"');
             if (t === 'cs_campaigns' && !['مسودة', 'مجدولة'].includes(rowIn.status || 'مسودة')) return refuse(403, '42501', 'a member saves a draft or a schedule');
-            const rec = Object.assign(t === 'cs_segments' ? { min_total: null, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: {}, include_unrated: false, add_ids: [], remove_ids: [], filters: {} } : { segment_id: null, channel: 'wa1', body: null, image_path: null, discount_code: null, scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 0 }, rowIn, { id: uid(), stats: {}, created_by: u.id, created_at: now, updated_at: null });
+            const rec = Object.assign(t === 'cs_segments' ? { min_total: null, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: {}, include_unrated: false, add_ids: [], remove_ids: [], filters: {} } : { segment_id: null, channel: 'wa1', body: null, image_path: null, discount_code: null, scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', exclude_ids: [], skip_open_orders: true, run_from: null, size: 0 }, rowIn, { id: uid(), stats: {}, created_by: u.id, created_at: now, updated_at: null });
             if (t === 'cs_segments') delete rec.stats;
             rows.push(rec); const { test_phone, ...logged } = rowIn; mock.csWrites.push({ table: t, op: 'insert', ...logged }); return returning([rec]);
           }
@@ -996,7 +998,7 @@ export async function installSupabaseMock(page, opts = {}) {
               if (b.status === 'اتحلت' && r.status !== 'اتحلت') { b.closed_at = now; b.closed_by = u.id; } else if (b.status && b.status !== 'اتحلت') { b.closed_at = null; b.closed_by = null; }
             }
             if (AUTO_T.includes(t) && ('used' in b || 'runs' in b || 'last_run_at' in b || 'created_by' in b)) return refuse(401, '42501', 'permission denied for table ' + t);
-            if (t === 'cs_campaigns') { if (['شغالة', 'خلصت'].includes(r.status) && ['status', 'body', 'segment_id'].some((k) => k in b && b[k] !== r[k])) return refuse(403, '42501', 'a running or finished campaign is not edited'); if (b.status && !['مسودة', 'مجدولة', 'متوقفة'].includes(b.status)) return refuse(403, '42501', 'a member sets draft, scheduled or paused'); delete b.stats; }
+            if (t === 'cs_campaigns') { const stop = r.status === 'شغالة' && b.status === 'متوقفة'; if (['شغالة', 'خلصت'].includes(r.status) && ['status', 'body', 'segment_id'].some((k) => k in b && b[k] !== r[k] && !(stop && k === 'status'))) return refuse(403, '42501', 'a running or finished campaign is not edited'); if (r.status === 'متوقفة' && b.status === 'مجدولة') { b.run_from = now; const { stopped, ...left } = r.stats || {}; r.stats = left; } if (b.status && !['مسودة', 'مجدولة', 'متوقفة'].includes(b.status)) return refuse(403, '42501', 'a member sets draft, scheduled or paused'); delete b.stats; }
             Object.assign(r, b, { updated_at: now }); const { phone, test_phone, ...logged } = b; mock.csWrites.push({ table: t, op: 'update', id: r.id, ...logged });
           }
           return returning(list);
@@ -1046,6 +1048,22 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, mock.cs.customers.filter((c) => !c.merged_into && c.phone).map((c) => { const os = mock.orders.filter((o) => !o.deleted_at && normPhone(o.customer_phone) === c.phone); if (!os.length) return null;
           return { id: c.id, payments: uniq(os.map((o) => payKind(o.payment_method))), confirms: uniq(os.map((o) => (o.confirm === 'مؤكد بعربون' ? 'deposit' : o.confirm === 'مؤكد بدون عربون' ? 'nodeposit' : null))), sources: uniq(os.map(srcKind)) }; }).filter(Boolean));
       }
+      // 0285 (2026-12-22-campaign-safety.md): who still waits for an order — any order not finished whose shipment was not delivered
+      const campOpen = () => { const DONE = ['مكتمل', 'ملغي', 'استرجاع', 'فشل']; const got = new Set(((mock.ship && mock.ship.track) || []).filter((t) => t.stage === 'delivered' && !t.vendor_id).map((t) => Number(t.order_id)));
+        return mock.cs.customers.filter((c) => !c.merged_into && c.phone && mock.orders.some((o) => !o.deleted_at && normPhone(o.customer_phone) === c.phone && !DONE.includes(o.status) && !got.has(Number(o.id)))).map((c) => c.id); };
+      // … and what the campaigns page reads: is the sending on, the safety settings, each campaigns' number's pace; who waits, who got one
+      // and when, who wrote to us (cs.manage); the orders after a message (orders.view). mock.campPace / mock.campOrders by a test;
+      // mock.campOff = before 0285 (the function is not there)
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_campaign_info') {
+        if (mock.campOff) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.cs_campaign_info without parameters in the schema cache' });
+        if (hasPerm(u, 'cs.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'cs.view is needed' });
+        const set = (k) => (mock.settings.find((x) => x.section === k) || {}).data || null; const cs = set('cs') || {}; const GOT = ['sent', 'delivered', 'read', 'replied', 'ordered']; (mock.campInfo = mock.campInfo || []).push(u.id);
+        const out = { live: !!(cs.live && cs.live.campaigns === true), safety: set('campaign_safety'), pace: Object.fromEntries(mock.cs.channels.filter((c) => /^wa/.test(c.id) && c.audience === 'customers' && c.campaigns).map((c) => [c.id, { day: 0, hour: 0, hour_at: null, sent_at: null, last_id: null, last_at: null, last_bad: false, claimed_at: null, by: {}, ...((mock.campPace || {})[c.id] || {}) }])) };
+        if (isAdmin(u) || hasPerm(u, 'cs.manage') === 'F') Object.assign(out, { open: campOpen(), recent: Object.fromEntries((mock.cs.recipients || []).filter((r) => GOT.includes(r.status) && r.at).sort((a, b) => (a.at < b.at ? -1 : 1)).map((r) => [r.customer_id, r.at])),
+          wrote: [...new Set(mock.cs.conversations.filter((v) => v.customer_id && v.seg === 'customers' && v.platform === 'whatsapp' && v.last_in_at).map((v) => v.customer_id))] });
+        if (hasPerm(u, 'orders.view') !== 'N') out.orders = mock.campOrders || {};
+        return json(200, out);
+      }
       // cs_campaign_schedule (0042, decision 23): cs.manage; a draft / paused campaign; the queued recipients = the picked customers who
       // agreed, are not blocked / merged and have a phone; the campaign «مجدولة» at p_at with its size
       if (method === 'POST' && path === '/rest/v1/rpc/cs_campaign_schedule') {
@@ -1053,9 +1071,11 @@ export async function installSupabaseMock(page, opts = {}) {
         if (hasPerm(u, 'cs.manage') !== 'F') return refuse(403, '42501', 'not allowed');
         const k = mock.cs.campaigns.find((x) => x.id === b.p_id); if (!k) return refuse(400, 'P0002', 'no campaign');
         if (!['مسودة', 'متوقفة'].includes(k.status)) return refuse(400, '22023', 'campaign is ' + k.status);
+        const num = mock.cs.channels.find((c) => c.id === k.channel); if (!num || !/^wa[1-9][0-9]?$/.test(num.id) || num.audience !== 'customers' || !num.campaigns) return refuse(400, '22023', 'invalid: channel'); // 0285
+        const open = new Set(k.skip_open_orders === false ? [] : campOpen());
         const rec = mock.cs.recipients || (mock.cs.recipients = []);
         for (let i = rec.length - 1; i >= 0; i--) if (rec[i].campaign_id === k.id && rec[i].status === 'queued') rec.splice(i, 1);
-        (b.p_customers || []).forEach((id) => { const c = mock.cs.customers.find((x) => x.id === id); if (c && c.phone && c.consent !== false && !c.blocked_at && !c.merged_into) rec.push({ id: rec.length + 1, campaign_id: k.id, customer_id: c.id, phone: c.phone, status: 'queued' }); });
+        (b.p_customers || []).forEach((id) => { const c = mock.cs.customers.find((x) => x.id === id); if (c && c.phone && c.consent !== false && !c.blocked_at && !c.merged_into && !(k.exclude_ids || []).includes(c.id) && !open.has(c.id)) rec.push({ id: rec.length + 1, campaign_id: k.id, customer_id: c.id, phone: c.phone, status: 'queued', at: null, reply: null, error: null }); });
         const n = rec.filter((r) => r.campaign_id === k.id && r.status === 'queued').length; if (!n) return refuse(400, '22023', 'empty audience');
         Object.assign(k, { status: 'مجدولة', scheduled_at: b.p_at || new Date().toISOString(), size: n, updated_at: new Date().toISOString() });
         mock.csWrites.push({ table: 'cs_campaigns', op: 'schedule', id: k.id, size: n });
@@ -1192,7 +1212,7 @@ export async function installSupabaseMock(page, opts = {}) {
       // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old
       // conversations move with the role: a makers' thread by its number when no maker has it; a customers' one to the customer of the
       // number, else a new «عميل واتساب»), remove (an extra number never linked, with no conversation); mock.csWrites keeps each
-      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|kind|remove|uses_set)$/.test(path)) {
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|kind|remove|uses_set|jobs_set)$/.test(path)) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
         const fn = path.slice('/rest/v1/rpc/cs_wa_number_'.length); const nowS = new Date().toISOString();
@@ -1202,7 +1222,7 @@ export async function installSupabaseMock(page, opts = {}) {
           if (!KINDS.includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
           if (b.p_uses != null && b.p_uses !== '' && !USES.includes(b.p_uses)) return refuse(400, '22023', 'invalid: uses'); // 0283
           const top = mock.cs.channels.filter((c) => isWa(c.id)).map((c) => Number(c.id.slice(2))).reduce((a, x) => Math.max(a, x), 3); if (top >= 99) return refuse(400, '22023', 'invalid: too many'); // cs_wa_number_add's words
-          const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, uses: b.p_uses || 'both', since: null, last_message_at: null, meta: {}, updated_at: nowS });
+          const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, uses: b.p_uses || 'both', campaigns: false, since: null, last_message_at: null, meta: {}, updated_at: nowS });
           mock.csWrites.push({ table: 'cs_channels', op: 'number_add', id, audience: b.p_audience }); return json(200, id);
         }
         const ch = mock.cs.channels.find((c) => c.id === b.p_channel && isWa(c.id)); if (!ch) return refuse(400, '22023', 'invalid: channel');
@@ -1211,9 +1231,14 @@ export async function installSupabaseMock(page, opts = {}) {
           if (!USES.includes(b.p_uses)) return refuse(400, '22023', 'invalid: uses');
           ch.uses = b.p_uses; ch.updated_at = nowS; mock.csWrites.push({ table: 'cs_channels', op: 'number_uses', id: ch.id, uses: b.p_uses }); return json(200, null);
         }
+        if (fn === 'jobs_set') { // 0285 — the jobs together with «الحملات» (a customers' number); one job at least
+          if (!USES.concat('none').includes(b.p_uses) || (b.p_uses === 'none' && b.p_campaigns !== true)) return refuse(400, '22023', 'invalid: uses');
+          if (b.p_campaigns === true && ch.audience !== 'customers') return refuse(400, '22023', 'invalid: campaigns');
+          Object.assign(ch, { uses: b.p_uses, campaigns: b.p_campaigns === true, updated_at: nowS }); mock.csWrites.push({ table: 'cs_channels', op: 'number_jobs', id: ch.id, uses: b.p_uses, campaigns: ch.campaigns }); return json(200, null);
+        }
         if (fn === 'set') {
           if (!KINDS.includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
-          const was = ch.audience; let moved = 0, kept = 0, matched = 0;
+          const was = ch.audience; let moved = 0, kept = 0, matched = 0; if (b.p_audience !== 'customers') ch.campaigns = false; // the last: 0285's guard
           const norm = (x) => { const d = String(x || '').replace(/\D/g, ''); return /^20\d{10}$/.test(d) ? '0' + d.slice(2) : d; };
           if (was !== b.p_audience) mock.cs.conversations.filter((v) => v.channel === ch.id && v.seg === was).forEach((v) => { // like the SQL: the thread's number, else its person's
             const pm0 = v.member_id ? mock.profiles.find((x) => x.id === v.member_id) : null; // 0215: a team's thread — its member's phone

@@ -293,16 +293,18 @@ export const retryMs = (fails) => Math.min(60000, 3000 * 2 ** Math.min(5, Math.m
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);
 export const autoGapMs = (rand = Math.random()) => within(20000, 45000, rand);
-// the next pause of the campaign loop: what cs-wa asked (wait_ms), bounded to [2 s, 60 s]; 5 s after a send or when idle. Nothing a
-// campaign can do on this number now (not live, not a customers' number, no campaign running or scheduled — `idle`, 0242): on a proven
-// line the database pokes the number when a campaign is scheduled or turns live, so a check every 15 minutes is enough; without one,
-// once a minute as before
+/** WhatsApp's answer about a number: 'yes' | 'no' (an empty list: it has none) | 'failed' (no answer at all — nothing is known) */
+export const lookupOf = (found) => (!Array.isArray(found) ? 'failed' : found[0] && found[0].exists ? 'yes' : 'no');
+// the next pause of the campaign loop: what cs-wa asked (wait_ms), from 2 s up to a minute — on a proven line up to 15 minutes (1.5.0:
+// a rest between batches is slept through, not asked about every minute); 5 s after a send. Nothing a campaign can do on this number now
+// (not live, not a campaigns' number, no campaign running or scheduled — `idle`, 0242): on a proven line the database pokes the number
+// when a campaign is scheduled or turns live, so a check every 15 minutes is enough; without one, once a minute as before
 export const IDLE_MS = 15 * 60000;
 export const nextCampaignDelay = (answer, instant = false) => {
   const w = Number(answer && answer.wait_ms);
   if (answer && Array.isArray(answer.items) && answer.items.length) return 5000;
   if (answer && (answer.reason === 'not_live' || answer.reason === 'audience' || answer.reason === 'idle')) return instant ? IDLE_MS : 60000;
-  return Number.isFinite(w) && w > 0 ? Math.min(60000, Math.max(2000, w)) : 15000;
+  return Number.isFinite(w) && w > 0 ? Math.min(instant ? IDLE_MS : 60000, Math.max(2000, w)) : 15000;
 };
 
 // ---------------------------------------------------------------- the instant line (0225 — Safwat 6 Dec «ما نخليه لحظي»)

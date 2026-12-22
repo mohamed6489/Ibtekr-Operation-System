@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { MAX_PER_TICK, SAMPLE_VARS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../../supabase/functions/_shared/cs-campaign.js';
-// campaigns on WhatsApp 1 through Meta (phase 13 T1): the pure part of cs-whatsapp's campaign_tick
+import { MAX_PER_TICK, SAMPLE_VARS, campaignParams, campaignPreview, perTick, recipientAfter, templateOk } from '../../supabase/functions/_shared/cs-campaign.js';
+// campaigns on a number linked through Meta (phase 13 T1): the pure part of cs-whatsapp's campaign_tick. The figures and the automatic stop are
+// campaign-safety.js's and the database's since 22 Dec (tests/functions/campaign-safety.test.mjs, supabase/tests/rls_campaign_safety.sql)
 
 const TPL = { name: 'عرض الجمعة', body: 'أهلاً {اسم_العميل} 👋 خصم بكود {كود_الخصم} لحد الخميس.', wa_template: 'ibtekr_offer_v1', wa_vars: ['اسم_العميل', 'كود_الخصم'], active: true };
 
@@ -11,6 +12,7 @@ test('perTick: one a minute at least, three at most, by the campaign\'s pause', 
 test('campaignParams: wa_vars in order — the first name (or «عميلنا»), the code; an unknown variable is missing', () => {
   assert.deepEqual(campaignParams(TPL, { name: 'نهى عبد الرحمن', code: 'EID20' }), { params: ['نهى', 'EID20'], missing: [] });
   assert.deepEqual(campaignParams(TPL, { name: '', code: 'EID20' }), { params: ['عميلنا', 'EID20'], missing: [] });
+  assert.deepEqual(campaignParams(TPL, { name: 'عميل واتساب', code: 'EID20' }).params, ['عميلنا', 'EID20'], '22 Dec: a name the chat made up is not a name');
   assert.deepEqual(campaignParams(TPL, { name: 'نهى' }), { params: ['نهى', ''], missing: ['كود_الخصم'] }, 'no code on the campaign');
   assert.deepEqual(campaignParams({ wa_vars: ['رقم_الأوردر'] }, { name: 'نهى' }), { params: [''], missing: ['رقم_الأوردر'] });
   assert.deepEqual(campaignParams({ wa_vars: [] }, {}), { params: [], missing: [] }); assert.deepEqual(campaignParams(null, {}), { params: [], missing: [] });
@@ -21,16 +23,6 @@ test('campaignPreview: the template body with the values (the message row\'s tex
   assert.equal(campaignPreview(TPL, { name: 'نهى عبد الرحمن', code: 'EID20' }), 'أهلاً نهى 👋 خصم بكود EID20 لحد الخميس.');
   assert.equal(campaignPreview(TPL, { name: '', code: 'EID20' }), 'أهلاً عميلنا 👋 خصم بكود EID20 لحد الخميس.');
   assert.equal(campaignPreview({ name: 'x', body: '' }, {}), 'x');
-});
-
-test('campaignStats + nextStatus: the bridge\'s shape; paused over 2% failures after 20 sends, finished with nothing queued', () => {
-  const s = campaignStats(['sent', 'delivered', 'read', 'read', 'replied', 'failed', 'opted_out', 'queued', 'queued']);
-  assert.deepEqual(s, { sent: 5, delivered: 4, read: 3, replies: 1, failed: 1, opted_out: 1, queued: 2 });
-  assert.equal(nextStatus(s), null, 'under 20 sends: nothing decided');
-  assert.equal(nextStatus(campaignStats(Array(25).fill('sent').concat(['queued']))), null);
-  assert.equal(nextStatus(campaignStats(Array(25).fill('sent').concat(['failed', 'queued']))), 'متوقفة', '1/26 > 2%');
-  assert.equal(nextStatus(campaignStats(Array(25).fill('sent'))), 'خلصت');
-  assert.equal(nextStatus(campaignStats([])), 'خلصت', 'an empty audience finishes');
 });
 
 test('recipientAfter: forward only; a failure before read', () => {

@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
 // The customer-service page (phase 6, block 20 from the v2 prototype on IBCS / 0034): the inbox (list, chat, note, status, close with
-// an outcome), the customers (from the orders + a lead; the profile), the segments (two-step creation), the campaigns (a draft), the
-// channels (all disconnected), the performance, the reports tab and the bell group «رسايل». Mock only: the cases assert the mock's
-// seed and the writes it recorded (mock.csWrites).
+// an outcome), the customers (from the orders + a lead; the profile), the channels (all disconnected), the performance, the reports tab
+// and the bell group «رسايل»; the segments and the campaigns are campaigns.spec.mjs's. Mock only: the cases assert the mock's seed and
+// the writes it recorded (mock.csWrites).
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local'; const ACCOUNTS = 'accounts.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
@@ -108,49 +108,6 @@ test('customers: the list from the orders + the manual lead, KPIs, a new lead, t
   await expect(d).toContainText('181668');
 });
 
-test('segments: a two-step segment (rules → matching customers) is saved; its customers table; delete', async ({ page }) => {
-  await signIn(page, ADMIN, '#cs-segments');
-  const P = pg(page);
-  await expect(P).toContainText('VIP راضيين');
-  await P.locator('[data-seg-new]').click();
-  const f = page.locator('.modal');
-  await f.locator('#name').fill('اشتروا مرة');
-  // Safwat 1 Dec (dec1-requests 4.2): a segment's conditions are the customers' shared filters; Safwat 2 Dec (his drawing of the
-  // customers): eleven of them — «عدد الأوردرات» typed «أكبر من» / «أصغر من»
-  for (const name of ['القنوات', 'تقييم العميل', 'الحالة', 'إجمالي الشراء', 'عدد الأوردرات', 'التقييم', 'تقييم الفريق', 'آخر أوردر', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد'])
-    await expect(f.locator('[data-sg-filters]').getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(f.locator('[data-sg-last]')).toHaveCount(0); // «تاريخ آخر أوردر» is one of the shared conditions now
-  await f.locator('#sg-orders-gt').fill('0'); await f.locator('#sg-orders-lt').fill('2');
-  await expect(f.locator('#sg-count')).toContainText('هيطلع');
-  await f.getByRole('button', { name: 'التالي — العملاء' }).click();
-  await expect(f.locator('[data-seg-step2]')).toBeVisible();
-  const picked = await f.locator('[data-sg-picked]').getAttribute('data-sg-picked');
-  expect(Number(picked)).toBeGreaterThan(0);
-  await f.getByRole('button', { name: /أنشئ الشريحة/ }).click();
-  await expect(P).toContainText('اشتروا مرة');
-  const seg = mock.cs.segments.find((g) => g.name === 'اشتروا مرة');
-  expect(seg).toMatchObject({ filters: { orders: ['gt:0', 'lt:2'] }, min_orders: null, remove_ids: [] });
-  await expect(P.locator('[data-seg-back]')).toBeVisible(); // opened on the new segment
-  await expect(P.locator('table tbody tr').first()).toBeVisible();
-  await P.locator('[data-seg-back]').click();
-  await expect(P.locator('table tbody tr')).toHaveCount(2);
-});
-
-test('6.3 hidden (decision 24): without settings «cs».live the last wizard step\'s «جدولة الحملة» and WhatsApp\'s «ربط» carry soon and stay disabled', async ({ page }) => {
-  await signIn(page, ADMIN, '#cs-campaigns');
-  const P = pg(page);
-  await P.getByRole('button', { name: 'حملة جديدة' }).click();
-  await P.locator('#wz-name').fill('حملة مخفية');
-  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => c.name === 'هدير عميل').map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
-  await P.locator('[data-wz-next]').click(); await P.locator('[data-wz-pick-template]').click(); await page.locator('.modal [data-tpl-pick] [data-tpl]').first().click(); await P.locator('[data-wz-next]').click(); await P.locator('[data-wz-next]').click(); // phase 13 T1: wa1 on Meta → a Meta template
-  await expect(P.locator('[data-wz-next][data-soon]')).toBeDisabled();
-  await expect(P.locator('[data-wz-next] .soon')).toHaveText('soon');
-  await P.getByRole('tab', { name: 'القنوات' }).click();
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled();
-  await expect(P.locator('[data-chan-settings="wa1"]')).toBeVisible(); // decision 26: WhatsApp 1 is on Meta, not the hidden QR — linked from the settings
-  await expect(P.locator('[data-chan-settings="messenger"]')).toBeVisible();
-});
-
 test('6.4 (decisions 21–22, live): «ربط» واتساب 2 shows the bridge\'s QR to the admin, closes once the number is linked', async ({ page }) => {
   mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: true } } });
   let polls = 0;
@@ -162,42 +119,6 @@ test('6.4 (decisions 21–22, live): «ربط» واتساب 2 shows the bridge\
   await expect(page.locator('.modal [data-wa-qr="wa2"]')).toContainText('الأجهزة المرتبطة');
   await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 }); // linked → the window closes by itself
   expect(mock.wa.calls.filter((x) => x === 'wa_status').length).toBeGreaterThanOrEqual(3);
-});
-
-test('campaigns: the wizard saves a draft, then a scheduled campaign with a segment made from the picked customers', async ({ page }) => {
-  mock.settings.push({ section: 'cs', data: { live: { wa: false, campaigns: true } } }); // decision 24: the sending is open in this test
-  await signIn(page, ADMIN, '#cs-campaigns');
-  const P = pg(page);
-  await expect(P).toContainText('عرض العملاء المتكررين — أكتوبر');
-  await P.getByRole('button', { name: 'حملة جديدة' }).click();
-  await P.locator('#wz-name').fill('الجمعة البيضاء');
-  // the picked customers (two without an open complaint or a late order) — the wizard keeps them as a segment of its own
-  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => ['هدير عميل', 'أوردر قديم'].includes(c.name)).map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
-  await P.locator('[data-wz-next]').click();
-  await expect(P.locator('#wz-text')).toBeVisible();
-  await expect(P.locator('#wz-text')).toBeDisabled(); // phase 13 T1: wa1 on Meta — the text is the approved template's
-  await P.locator('[data-wz-pick-template]').click(); await page.locator('.modal [data-tpl-pick] [data-tpl]').first().click();
-  await P.locator('[data-wz-next]').click();
-  await P.locator('[data-wz-next]').click(); // schedule step with defaults (3 days ahead, 7 pm)
-  await P.getByRole('checkbox', { name: /راجعت النص/ }).click();
-  await P.locator('[data-wz-next]').click();
-  await page.locator('.modal').getByRole('button', { name: 'تأكيد وجدولة' }).click();
-  await expect(P.locator('.stepper')).toHaveCount(0); // back to the list once saved
-  await expect(P.locator('.who-cell', { hasText: 'الجمعة البيضاء' })).toBeVisible();
-  const k = mock.cs.campaigns.find((x) => x.name === 'الجمعة البيضاء');
-  expect(k).toMatchObject({ status: 'مجدولة', channel: 'wa1', body: mock.cs.templates[0].body, template_id: mock.cs.templates[0].id });
-  expect(k.scheduled_at).toMatch(/^\d{4}-/);
-  const made = mock.cs.segments.find((g) => g.name === 'الجمعة البيضاء'); expect(made).toBeTruthy(); expect(made.add_ids.length).toBe(2); expect(k.segment_id).toBe(made.id); expect(k.size).toBe(2);
-  // decision 23: the audience frozen on the server (cs_campaign_schedule) — one queued recipient per picked customer
-  expect(mock.csWrites.some((w) => w.op === 'schedule' && w.id === k.id && w.size === 2)).toBe(true);
-  expect(mock.cs.recipients.filter((r) => r.campaign_id === k.id && r.status === 'queued').length).toBe(2);
-  // a draft from the header action
-  await P.getByRole('button', { name: 'حملة جديدة' }).click();
-  await P.locator('#wz-name').fill('مسودة تجريبية');
-  await P.locator('[data-wz-draft]').click();
-  await expect(P.locator('.stepper')).toHaveCount(0);
-  await expect(P.locator('.who-cell', { hasText: 'مسودة تجريبية' })).toBeVisible();
-  expect(mock.cs.campaigns.find((x) => x.name === 'مسودة تجريبية').status).toBe('مسودة');
 });
 
 test('channels (all disconnected; WhatsApp waits for the last stage; the admin sees the Meta setup rows), performance from the loaded conversations, reports tab, the bell group «رسايل»', async ({ page }) => {
@@ -584,49 +505,6 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await expect(page.locator('#pg-settings [data-integ="wa"]')).toContainText('واتساب 1 متصل · +20 10 40353675');
 });
 
-test('phase 13 T1: a campaign on WhatsApp 1 (on Meta) is an approved Meta template — picked from the library, the text locked, a test send, the template kept on the scheduled row; the admin flips the sending switch from the channels tab', async ({ page }) => {
-  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 100 000 0001', calls: [] };
-  await signIn(page, ADMIN, '#cs-channels');
-  const P = pg(page);
-  // the switch: off by default (decision 24) → the admin turns the campaigns on with a confirmation
-  await expect(P.locator('[data-live-switch="campaigns"]')).toHaveAttribute('aria-pressed', 'false');
-  await P.locator('[data-live-switch="campaigns"]').click();
-  await page.locator('.modal').getByRole('button', { name: 'تشغيل' }).click();
-  await expect(P.locator('[data-live-switch="campaigns"]')).toHaveAttribute('aria-pressed', 'true');
-  expect(mock.settings.find((s) => s.section === 'cs').data.live).toMatchObject({ campaigns: true, wa: false });
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // the QR switch stays off
-  // the wizard on wa1 (kind meta in the mock)
-  await go(page, 'campaigns');
-  await P.getByRole('button', { name: 'حملة جديدة' }).click();
-  await P.locator('#wz-name').fill('حملة بقالب');
-  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => c.name === 'هدير عميل').map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
-  await P.locator('[data-wz-next]').click();
-  await expect(P.locator('[data-wz-template]')).toContainText('بقالب معتمد');
-  await expect(P.locator('#wz-text')).toBeDisabled();
-  await P.locator('[data-wz-next]').click(); // without a template: refused
-  await expect(P.locator('[data-wz-template] .err-msg')).toContainText('قالب Meta معتمد');
-  await P.locator('[data-wz-pick-template]').click();
-  await page.locator('.modal [data-tpl-pick] [data-tpl]').first().click();
-  await expect(P.locator('[data-wz-template]')).toContainText('order_confirmed_v1');
-  await expect(P.locator('#wz-text')).toHaveValue(/أوردرك/);
-  // the test send → cs-whatsapp campaign_test with the template and the number
-  await P.locator('[data-wz-test]').click();
-  await page.locator('.modal #phone').fill('01011112222');
-  await page.locator('.modal').getByRole('button', { name: 'ابعت التجربة' }).click();
-  await expect(page.locator('.modal')).toHaveCount(0);
-  expect(mock.waCloud.calls).toContain('campaign_test');
-  expect(mock.waCloud.last.test).toMatchObject({ template: 'order_confirmed_v1', phone_len: 11 });
-  await P.locator('[data-wz-next]').click();
-  await P.locator('[data-wz-next]').click();
-  await P.getByRole('checkbox', { name: /راجعت النص/ }).click();
-  await P.locator('[data-wz-next]').click();
-  await page.locator('.modal').getByRole('button', { name: 'تأكيد وجدولة' }).click();
-  await expect(P.locator('.stepper')).toHaveCount(0);
-  const k = mock.cs.campaigns.find((x) => x.name === 'حملة بقالب');
-  expect(k).toMatchObject({ status: 'مجدولة', channel: 'wa1' });
-  expect(k.template_id).toBe(mock.cs.templates[0].id);
-});
-
 test('phase 13 T3: an attachment goes out on WhatsApp 1 through the channel (the bubble shows it); the pay link of a pending order; an order made from the chat lands as a pay link in the composer; a channel thread without a customer is linked to one', async ({ page }) => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 100 000 0001', calls: [] };
@@ -735,16 +613,12 @@ test('0215: no orders\' number — no «واتساب الأوردرات» card, 
   await m.getByRole('button', { name: '{المنتجات}' }).click();
   await expect(m.locator('#tp-body')).toHaveValue('أهلاً {المنتجات}');
   await m.getByRole('button', { name: 'إلغاء' }).click();
-  // never a campaign's channel
+  // never a campaign's number
   await page.evaluate(() => { location.hash = '#cs-campaigns'; });
   await P.getByRole('button', { name: 'حملة جديدة' }).click();
-  await P.locator('#wz-name').fill('حملة');
-  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => c.name === 'هدير عميل').map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
-  await P.locator('[data-wz-next]').click();
-  await expect(P.locator('.chan-opt').first()).toBeVisible();
-  await expect(P.locator('.chan-opt', { hasText: 'واتساب الأوردرات' })).toHaveCount(0);
-  await expect(P.locator('.chan-opt', { hasText: 'المبتكرين' })).toHaveCount(0); // a customers' number only
-  expect(await page.evaluate(() => window.IBPages.all().cs.api.state.wiz.chans)).not.toContain('wa3');
+  await P.locator('#wz-chan').click(); await expect(page.getByRole('option', { name: /واتساب 1/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /واتساب الأوردرات/ })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: /المبتكرين/ })).toHaveCount(0); // a customers' number only
 });
 
 // 0215 (Safwat 5 Dec «تنبيهات + محادثات»): a team's number — its threads in «الفريق» for the admin only (the member by his profile's
@@ -904,28 +778,4 @@ test('7 Dec: a live reload is one redraw and the chat keeps its place (no jump t
   await P.locator('[data-media-in="' + PIC + '"]').scrollIntoViewIfNeeded();
   await expect(P.locator('[data-media-in="' + PIC + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7100000-0000-4000-8000-000000000901\.jpg/);
   await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
-});
-
-
-test('19 Dec: the campaign picker filters with the customers page «فلتر», chips and a tidy row each', async ({ page }) => {
-  await signIn(page, ADMIN, '#cs-campaigns');
-  await page.getByRole('button', { name: 'حملة جديدة' }).first().click();
-  await pg(page).getByText('فلاتر من العملاء', { exact: true }).first().click();
-  await page.locator('[data-pick-open]').click();
-  const m = page.locator('.modal').last();
-  await expect(m.locator('[data-camp-picker]')).toBeVisible();
-  const all = Number(await m.locator('[data-cpk-count]').getAttribute('data-cpk-count'));
-  await m.locator('[data-fm-btn="cust-camp"]').click();
-  const menu = page.locator('[data-fm-menu="cust-camp"]');
-  await expect(menu.locator('[data-fm-tab] .fm-tl')).toHaveText(['القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد']);
-  await menu.locator('[data-fm-tab]').filter({ hasText: 'تقييم العميل' }).click();
-  await menu.locator('[data-fm^="moods:"]').filter({ hasText: 'متوسط' }).first().click();
-  await menu.locator('[data-fm-apply]').click();
-  await expect(m.locator('[data-af-chip]')).toHaveCount(1);
-  const n = Number(await m.locator('[data-cpk-count]').getAttribute('data-cpk-count'));
-  expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(all);
-  await m.locator('[data-cpk-row]').first().click();
-  await expect(m.locator('[data-cpk-picked]')).toHaveAttribute('data-cpk-picked', '1');
-  await m.locator('[data-cpk-ok]').click();
-  await expect(pg(page).locator('[data-picked-count]')).toContainText('1 عميل مختار');
 });

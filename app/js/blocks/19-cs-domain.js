@@ -37,24 +37,19 @@
     return { value, stars: Math.round(value), parts: parts.map((p) => Object.assign(p, { delta: p.delta === 0 ? 0 : p.delta })) };
   }
   function validateRatingOverride(stars, reason) { if (!(stars >= 1 && stars <= 5)) return 'اختار تقييم من 1 لـ 5'; if (!reason || !String(reason).trim()) return 'سبب التعديل مطلوب'; return null; }
-  function audience(list, f, ex) {
-    const matched = list.filter((c) => (!f.stages || f.stages.includes(c.stage)) && (f.lastOrderWithin == null || (c.lastOrderDays != null && c.lastOrderDays <= f.lastOrderWithin)) && (f.minRating == null || (c.rating || 0) >= f.minRating) && (!f.channel || c.channel === f.channel));
-    const excluded = { consent: 0, blocked: 0, complaint: 0, late: 0, recent: 0 }; const recipients = [];
-    for (const c of matched) {
-      if (!c.consent) { excluded.consent++; continue; }
-      if (c.blocked) { excluded.blocked++; continue; }
-      if (ex.complaint && c.openComplaint) { excluded.complaint++; continue; }
-      if (ex.late && c.lateOrder) { excluded.late++; continue; }
-      if (ex.recent && c.lastCampaignDays != null && c.lastCampaignDays <= 7) { excluded.recent++; continue; }
-      recipients.push(c);
+  // مين هيستلم الحملة (صفوت 22 ديسمبر — docs/superpowers/plans/2026-12-22-campaign-safety.md القرارات 1 و2 و4). c = { id, phone, consent,
+  // blocked, open (عنده أوردر ما استلموش), complaint, last (آخر حملة استلمها) }، ex = { exclude (Set بالاسم), skipOpen, complaint, againDays }.
+  // الأسباب بترتيب السيرفر (cs_campaign_gate — 0285): أول سبب هو اللي بيتقال → { recipients: [ids], out: [{ id, why }], by: { السبب: العدد } }
+  function audience(list, ex, nowMs) {
+    const e = ex || {}; const now = nowMs == null ? Date.now() : nowMs; const left = e.exclude && e.exclude.has ? e.exclude : new Set(e.exclude || []); const days = Number(e.againDays) || 0;
+    const recipients = []; const out = []; const by = {};
+    for (const c of list || []) {
+      const last = days > 0 && c.last ? Date.parse(c.last) : NaN;
+      const why = !c.phone ? 'phone' : !c.consent ? 'opted_out' : c.blocked ? 'blocked' : left.has(c.id) ? 'excluded' : e.skipOpen && c.open ? 'open_order' : e.complaint && c.complaint ? 'complaint' : last > now - days * 864e5 ? 'recent' : '';
+      if (why) { out.push({ id: c.id, why }); by[why] = (by[why] || 0) + 1; } else recipients.push(c.id);
     }
-    return { matched: matched.length, excluded, recipients };
+    return { recipients, out, by };
   }
-  function batches(total, cap, leftToday) { const out = []; let rest = total; const first = Math.min(rest, cap, Math.max(0, leftToday)); out.push(first); rest -= first; while (rest > 0) { const b = Math.min(rest, cap); out.push(b); rest -= b; } return out; }
-  const validateDelay = (s) => (s < 20 ? 'أقل فاصل 20 ثانية' : null);
-  const STOP_RATE = 0.02;
-  const autoStop = ({ sent, blocked = 0, reported = 0 }) => sent > 0 && (blocked + reported) / sent > STOP_RATE;
-  const canCampaignFrom = (ch) => ch === 'wa1';
   function assignNext(agents) { const on = agents.filter((a) => a.online); if (!on.length) return null; return on.reduce((b, a) => (a.open < b.open ? a : b)).id; }
   const uniq = (a) => a.filter((x, i) => a.indexOf(x) === i);
   function mergeProfiles(a, b) {
@@ -189,7 +184,7 @@
     if (t.trigKind === 'auto' && Array.isArray(t.trigOn) && t.trigOn.some((x) => opts.indexOf(trigName(x)) < 0)) e.trigOn = 'فيه مشغّل مش من التصنيف ده';
     return e;
   }
-  const api = { trigName, SLA, slaLevel, nextStatus, windowOpen, templateVars, fillTemplate, withOptOut, OPT_OUT, customerStage, customerRating, validateRatingOverride, audience, batches, validateDelay, autoStop, STOP_RATE, canCampaignFrom, assignNext, mergeProfiles, quickReplies, unreadBy, ruleMatches, sendTime, PLATFORMS, RATE_KEYS, validateTeamRating, teamRatingSummary, segmentMatch, validateSegment, segmentLabel, SEG_LAST: LAST, segmentHasRules: hasRules, TRIGGERS, TRIG_WHEN, triggerText, validateTrigger, normPhone, phoneColumn, matchSheet };
+  const api = { trigName, SLA, slaLevel, nextStatus, windowOpen, templateVars, fillTemplate, withOptOut, OPT_OUT, customerStage, customerRating, validateRatingOverride, audience, assignNext, mergeProfiles, quickReplies, unreadBy, ruleMatches, sendTime, PLATFORMS, RATE_KEYS, validateTeamRating, teamRatingSummary, segmentMatch, validateSegment, segmentLabel, SEG_LAST: LAST, segmentHasRules: hasRules, TRIGGERS, TRIG_WHEN, triggerText, validateTrigger, normPhone, phoneColumn, matchSheet };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.IbtekrCS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 

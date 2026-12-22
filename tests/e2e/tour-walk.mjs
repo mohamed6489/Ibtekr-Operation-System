@@ -134,6 +134,12 @@ export async function setup(page, more) {
     autoreply: { settings: { ...AR_SEED.settings, liveFor: ['customers', 'makers', 'team'] }, learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
+  // the campaigns' tours (22 Dec — 2026-12-22-campaign-safety.md): their own number and the sending on, a segment with somebody to get one
+  // (he waits for no order), and a campaign that is running
+  const K0 = mock.cs.campaigns[0]; mock.cs.segments[0].add_ids = mock.cs.customers.filter((c) => c.name === 'أوردر قديم').map((c) => c.id);
+  mock.cs.channels.push({ ...mock.cs.channels[0], id: 'wa6', name: 'رقم الحملات', audience: 'customers', kind: 'qr', status: 'connected', number: '201000000006', uses: 'none', campaigns: true });
+  mock.cs.campaigns.push({ ...K0, id: 'c1000000-0000-4000-8000-000000000042', name: 'عرض أول السنة', channel: 'wa6', status: 'شغالة', size: 3, scheduled_at: new Date().toISOString(), stats: { sent: 1, delivered: 1, queued: 2 } });
+  if (!mock.settings.some((x) => x.section === 'cs')) mock.settings.push({ section: 'cs', data: { live: { wa: false, campaigns: true } } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
   return mock;
 }

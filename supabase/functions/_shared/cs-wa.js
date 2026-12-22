@@ -1,6 +1,7 @@
 // The WhatsApp numbers by QR through the wa-bridge service (phase 6.4 decisions 21–22; any number since 0216) and the campaigns' sending
 // (6.3 decision 23): the pure part
-// cs-wa uses — the phone of a WhatsApp id and back, the bridge's bodies checked, the campaign's text and pacing. No I/O; tested from
+// cs-wa uses — the phone of a WhatsApp id and back, the bridge's bodies checked, the campaign's text (its pace and its stop are
+// campaign-safety.js's — 22 Dec). No I/O; tested from
 // node (tests/functions/cs-wa.test.mjs) and used by supabase/functions/cs-wa.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -55,8 +56,6 @@ export function downSince({ was, before, status, nowIso }) {
   if (was === 'connected') return before || nowIso;
   return before || null;
 }
-export const STOP_RATE = 0.02; // block 19 CS.STOP_RATE — failures over 2% after STOP_MIN sends pause the campaign
-export const STOP_MIN = 20;
 export const OPT_OUT = 'اكتب «إيقاف» لو مش عايز رسايل عروض.'; // block 19 CS.OPT_OUT, the same words
 
 // 0034 norm_phone / block 19 normPhone: Arabic-Indic digits → ASCII, digits only, 0020… / 20… (12 digits) → local, 1xxxxxxxxx → 01xxxxxxxxx
@@ -245,13 +244,22 @@ export function parseState(b) {
   const phone = b.phone ? normPhone(b.phone) : null;
   return { channel: b.channel, status: b.status, qr_svg: b.status === 'qr' ? svg : null, phone: phone && /^\d{6,15}$/.test(phone) ? phone : null };
 }
-// a customer's message asking to stop the campaigns («إيقاف» / «stop»)
-export const isOptOut = (text) => /^\s*(إيقاف|ايقاف|stop|unsubscribe)\s*[.!]?\s*$/i.test(String(text ?? ''));
+// a customer's message asking to stop the campaigns: «إيقاف» / «stop» — and as people write it: «إيقاف العروض», «وقف الرسايل»,
+// «إلغاء الاشتراك» (22 Dec: one who asked and is still written to is one who reports the number). A word about an order is none
+const OFFERS = '(?:الرسايل|الرسائل|العروض|الإعلانات|الاعلانات)';
+const STOPS = new RegExp('^\\s*(?:(?:إيقاف|ايقاف|stop|unsubscribe)(?:\\s+' + OFFERS + ')?|(?:أوقف|اوقف|أوقفوا|اوقفوا|وقف|وقفوا)\\s+' + OFFERS + '|(?:إلغاء|الغاء)\\s+الاشتراك)\\s*[.!]?\\s*$', 'i');
+export const isOptOut = (text) => STOPS.test(String(text ?? ''));
 
+// the name a campaign calls a customer by: his first name when it is one (letters only), else «عميلنا» — a customer the chat made with no
+// name («عميل واتساب») and one whose name is a number or a link are not called by it (22 Dec)
+const NO_NAME = ['عميل', 'عميل واتساب', 'عميل ماسنجر', 'عميل إنستجرام'];
+export function firstNameOf(name) {
+  const n = String(name ?? '').trim(); const first = n.split(/\s+/)[0] || '';
+  return !n || NO_NAME.includes(n) || !/^[\p{L}\p{M}'’-]{2,30}$/u.test(first) ? 'عميلنا' : first;
+}
 // the campaign's text for one customer: {اسم_العميل} → the first name, {كود_الخصم} → the code; the opt-out line added when missing
 export function campaignText(body, { name, code } = {}) {
-  const first = String(name ?? '').trim().split(/\s+/)[0] || '';
-  const t = String(body ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k === 'اسم_العميل' ? first : k === 'كود_الخصم' ? String(code ?? '') : m)).trim();
+  const t = String(body ?? '').replace(/\{([^{}]+)\}/g, (m, k) => (k === 'اسم_العميل' ? firstNameOf(name) : k === 'كود_الخصم' ? String(code ?? '') : m)).trim();
   return /إيقاف/.test(t) ? t : t + '\n\n' + OPT_OUT;
 }
 // Cairo's midnight before `nowIso`, as an ISO instant (Egypt changes its offset in summer: read it, never assume +2)
@@ -262,14 +270,6 @@ export function cairoDayStart(nowIso) {
   const offset = asUtc - Math.floor(now.getTime() / 1000) * 1000; // Cairo − UTC in ms
   return new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day) - offset).toISOString();
 }
-// may the campaign send its next message now? (the day's cap, the pause after the last one)
-export function paceOk({ sentToday, cap, lastAt, minDelayS, nowMs }) {
-  if (sentToday >= cap) return { ok: false, reason: 'cap' };
-  if (lastAt != null && nowMs - lastAt < minDelayS * 1000) return { ok: false, reason: 'delay', waitMs: minDelayS * 1000 - (nowMs - lastAt) };
-  return { ok: true };
-}
-// pause the campaign when the failures run over STOP_RATE after STOP_MIN sends
-export const shouldStop = ({ sent = 0, failed = 0 }) => sent + failed >= STOP_MIN && failed / (sent + failed) > STOP_RATE;
 // constant-time comparison of the bridge's secret
 export function sameSecret(given, want) {
   const a = String(given ?? ''); const b = String(want ?? '');

@@ -894,6 +894,8 @@
   .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-stage>.trk-tag{display:none}
   .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-flags{gap:4px 12px}
   .trk-root .scroll-x .trk-tbl .trk-col-cust .trk-c{-webkit-line-clamp:1;line-clamp:1}
+  /* the card's cells are as wide as the card: the table's narrow caps (150 / 120) would wrap the phone and the area under the name */
+  .trk-root .scroll-x .trk-tbl :is(.trk-col-cust,.trk-col-area) .trk-2{max-width:none}
 }
 @media (max-width:767px){
   .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;

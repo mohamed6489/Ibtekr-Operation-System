@@ -527,6 +527,8 @@ test('decision 40: a phone — a compact card like Bosta\'s app: the order and i
     await expect(td).toBeVisible();
     expect(await td.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"' + word + '"');
   }
+  // the customer and the area as wide as the card (the table's caps would wrap a longer name's phone under it — live, 22 Dec)
+  for (const k of ['cust', 'area']) expect(await card.locator('td.trk-col-' + k + ' .trk-2').evaluate((e) => getComputedStyle(e).maxWidth)).toBe('none');
   // the box and ⋮ sit inside the card's head; nothing sideways
   const box = await card.boundingBox(); const sel = await card.locator('td.sel-col').boundingBox(); const act = await card.locator('td.act-col').boundingBox();
   expect(sel.y).toBeLessThan(box.y + 40); expect(act.y).toBeLessThan(box.y + 40);

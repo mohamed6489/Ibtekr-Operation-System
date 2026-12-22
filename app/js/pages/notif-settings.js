@@ -739,8 +739,8 @@
   }
   // the tabs: a main section each with its alerts' count (the stopped left out), the critical ones marked
   function mainTabs(mains, active, redraw) {
-    const t = U().Tabs({ items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
-    t.setAttribute('aria-label', 'أقسام التنبيهات'); t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs');
+    const t = K().MainTabs({ label: 'أقسام التنبيهات', items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
+    t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs', 'with-bar'); // longer than the page: a slim bar under it, and it stays where it was scrolled (Safwat 22 Dec — 2026-12-22-tab-row.md)
     t.querySelectorAll('[role=tab]').forEach((b, k) => { b.setAttribute('data-nr-tab', mains[k].id); b.removeAttribute('aria-controls'); });
     return t;
   }

@@ -648,6 +648,16 @@ input::placeholder,textarea::placeholder{text-align:right}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--color-border-default,#C9BFAE) transparent}}
 .tabs,.subtabs,.ntf-nav,.set-nav,.chips,[role=tablist]{scrollbar-width:none}
 .tabs::-webkit-scrollbar,.subtabs::-webkit-scrollbar,.ntf-nav::-webkit-scrollbar,.set-nav::-webkit-scrollbar,.chips::-webkit-scrollbar,[role=tablist]::-webkit-scrollbar{display:none}
+/* …but a row longer than its place, on a computer: a slim bar under it (Safwat 22 Dec — «يحطلي scroll bar رفيع»; `with-bar`): the line stays
+   right under the tabs, the bar a step below it and never gold — gold there is the chosen tab. A finger swipes the row as before, no bar */
+@media (hover:hover) and (pointer:fine){
+  .tabs.with-bar{scrollbar-width:auto;border-bottom:0;background:linear-gradient(var(--color-border-subtle),var(--color-border-subtle)) bottom/100% 1px no-repeat local}
+  .tabs.with-bar::-webkit-scrollbar{display:block;height:12px}
+  .tabs.with-bar::-webkit-scrollbar-track,.tabs.with-bar::-webkit-scrollbar-thumb{border:4px solid transparent;border-radius:999px;background-clip:padding-box}
+  .tabs.with-bar::-webkit-scrollbar-track{background-color:var(--color-bg-tint)}
+  .tabs.with-bar::-webkit-scrollbar-thumb:hover,.tabs.with-bar::-webkit-scrollbar-thumb:active{background-color:var(--color-brand-default)}
+}
+@supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.tabs.with-bar{scrollbar-width:thin}}}
 /* owner 22 Oct: dashboard (Figma 526:35690) */
 .dash-head{align-items:flex-start;gap:16px;flex-wrap:wrap}
 .dash-head .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

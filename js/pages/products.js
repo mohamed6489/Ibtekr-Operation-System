@@ -467,38 +467,165 @@
       im.src = url;
     });
   }
-  // the popup's image: the current one on the site (تعديل) or the square crop picked here; img() / setImg(v) keep the pick
-  function catImageField(img, setImg, cur) {
+  // the popup's image: the current one on the site (تعديل) or the square crop picked here; img() / setImg(v) keep the pick.
+  // ai (category-ai decision 4): «ولّد بالذكاء الاصطناعي» next to «اختار صورة» — the popup catAiImage, its image taken like a picked file
+  function catImageField(img, setImg, cur, ai) {
+    const take = (sq) => { const old = img(); if (old) URL.revokeObjectURL(old.url); setImg(sq); };
     const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-img': '',
       onChange: async (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
         const sq = await squareImage(file); if (!sq) { K.toast('الصورة لازم تكون PNG أو JPG أو WebP (لحد 15 ميجا)', 'error'); return; }
-        const old = img(); if (old) URL.revokeObjectURL(old.url); setImg(sq); } });
+        take(sq); } });
     const now = img(); const src = now ? now.url : safeSrc(cur || '');
+    const I = window.IBImages; const canAi = !!(ai && I && I.create && I.can && I.can().tool);
     return U.FieldShell({ id: 'cat-img', label: 'صورة القسم (مربعة)', help: 'بتتقص مربعة من النص وبتتحط على القسم في الموقع وعلى ترجمته العربي.' },
-      h('div', { class: 'cat-img' }, src ? h('img', { src, alt: '', class: 'cat-img-prev', 'data-cat-img-prev': now ? 'new' : 'site' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة'),
+      h('div', { class: 'cat-img' }, src ? h('img', { src, alt: '', class: 'cat-img-prev', 'data-cat-img-prev': now ? (now.ai ? 'ai' : 'new') : 'site' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة'),
         input, Button({ size: 'sm', label: src ? 'غيّر الصورة' : 'اختار صورة', attrs: { 'data-cat-img-pick': '' }, onClick: () => input.click() }),
+        canAi ? Button({ size: 'sm', icon: 'sparkle', label: 'ولّد بالذكاء الاصطناعي', attrs: { 'data-cat-ai-pick': '' }, onClick: () => catAiImage(ai.hint ? ai.hint() : '', take) }) : null,
         now ? Button({ type: 'text', size: 'sm', label: 'شيل الصورة الجديدة', onClick: () => { URL.revokeObjectURL(now.url); setImg(null); } }) : null));
+  }
+  /* Safwat 22 Dec (2026-12-22-category-ai.md decision 4 — «اقدر اولد الصورة بال ai ب برومت يطلعلي بوب اب توليد صورة اكتب الوصف و ممكن احط
+     صورة مرجعية»): a popup over «قسم جديد» / «تعديل» — the description (required) and a reference photo (optional) → one square image by the
+     images tool (IBImages.create, shape 'category': 1080×1080, kept 800×800 WebP in the member's folder like the tool's), its cost said
+     before «ولّد الصورة». «استخدم الصورة» hands it to the category's popup like a picked file (squareImage): nothing reaches the site
+     before «اعمل القسم» / «احفظ على الموقع». */
+  const AI_WHY = { forbidden: 'الصلاحية دي مش عندك', invalid: 'في قيمة مش مقبولة — راجع الوصف أو الصورة', ai_cap: 'سقف صور الذكاء الاصطناعي للشهر ده خلص — الأدمن يقدر يزوّده من «إعدادات الصور»',
+    busy: 'الذكاء الاصطناعي مشغول دلوقتي — جرّب كمان شوية', not_configured: 'الذكاء الاصطناعي للصور مش متوصّل', ai_error: 'الذكاء الاصطناعي مارجّعش صورة سليمة — جرّب تاني' };
+  function catAiImage(hint, done) {
+    const I = window.IBImages; if (!I || !I.create) { K.toast(MSG.network, 'error'); return; }
+    const S2 = { prompt: '', photo: null, model: '', running: false, result: null, err: '' };
+    const mag = !window.IBSettings || !window.IBSettings.magnificOn || window.IBSettings.magnificOn('tool');
+    const modelId = () => (I.modelOf(S2.model) ? S2.model : I.estModel());
+    const cost = () => {
+      if (!mag) return 'صورة واحدة — بتتحسب على سقف صور الذكاء الاصطناعي الشهري.';
+      const n = I.credits(modelId(), 1); return 'التكلفة ≈ ' + K.n0(n) + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') — صورة واحدة.';
+    };
+    const ref = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-ai-ref': '',
+      onChange: async (e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return;
+        const p = await I.photoOf(fl); if (!p) { K.toast('الصورة دي مش مقروءة — جرّب JPG أو PNG أو WebP', 'error'); return; }
+        S2.photo = p; draw(); } });
+    const drop = () => { if (S2.result) { URL.revokeObjectURL(S2.result.url); S2.result = null; } };
+    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: drop,
+      canClose: () => { if (S2.running) { K.toast('استنى الصورة تخلص', ''); return false; } return true; } });
+    m.el.setAttribute('data-cat-ai', '');
+    async function run() {
+      if (S2.running) return;
+      const prompt = S2.prompt.trim();
+      if (!prompt) { S2.err = 'اكتب وصف الصورة'; draw(); const t = m.el.querySelector('#cat-ai-prompt'); if (t) t.focus(); return; }
+      S2.running = true; S2.err = ''; drop(); draw();
+      const r = await I.create({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, model: mag ? modelId() : undefined, image: S2.photo || null });
+      let res = null;
+      if (r.ok && r.result === 'ok' && r.paths.length) {
+        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
+        if (d.ok && d.blob) res = { blob: d.blob, url: URL.createObjectURL(d.blob) }; else S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني';
+      } else S2.err = !r.ok ? (I.why(r) || AI_WHY[r.reason] || MSG.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر الوصف أو الصورة وجرّب تاني' : AI_WHY.ai_error;
+      S2.running = false;
+      if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; }
+      S2.result = res; draw();
+    }
+    async function use() {
+      const res = S2.result; if (!res) return;
+      const sq = await squareImage(res.blob);
+      if (!sq) { K.toast('ماقدرناش نجهّز الصورة — جرّب تاني', 'error'); return; }
+      sq.ai = true; done(sq); m.close();
+    }
+    function draw() {
+      m.setBody(...[
+        U.Textarea({ id: 'cat-ai-prompt', label: 'وصف الصورة', required: true, value: S2.prompt, rows: 3, error: S2.err && !S2.prompt.trim() ? S2.err : null,
+          placeholder: 'مثال: ' + (hint ? hint + ' — ' : '') + 'أباجورات خوص بيج على ترابيزة خشب جنب شباك، نور دافي وخلفية فاتحة', onInput: (v) => { S2.prompt = v; } }),
+        U.FieldShell({ id: 'cat-ai-refbox', label: 'صورة مرجعية (اختياري)', help: 'لو عايز الصورة لمنتج معيّن — الذكاء الاصطناعي بياخد المنتج من الصورة دي زي ما هو.' },
+          h('div', { class: 'cat-img' }, S2.photo ? h('img', { src: S2.photo.preview, alt: '', class: 'cat-img-prev', 'data-cat-ai-ref-prev': '' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة مرجعية'),
+            ref, Button({ size: 'sm', label: S2.photo ? 'غيّر الصورة' : 'ارفع صورة', attrs: { 'data-cat-ai-ref-pick': '' }, onClick: () => ref.click() }),
+            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); } }) : null)),
+        mag ? U.Select({ id: 'cat-ai-model', label: 'الموديل', search: false, value: modelId(), options: I.MODELS.map((x) => ({ value: x.id, label: x.name + ' — ' + x.credits + ' كريدت' })), onChange: (v) => { S2.model = v; draw(); } }) : null,
+        h('p', { class: 't-small help', 'data-cat-ai-cost': '', style: 'margin:0' }, cost()),
+        S2.running ? U.InlineNote({ children: 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
+        S2.err && S2.prompt.trim() ? U.InlineNote({ kind: 'error', children: S2.err }) : null,
+        S2.result ? h('div', { class: 'cat-ai-out' }, h('img', { src: S2.result.url, alt: 'الصورة اللي اتولدت', 'data-cat-ai-prev': '' })) : null].filter(Boolean));
+      m.setFooter(...[Button({ label: 'إلغاء', onClick: () => { if (!S2.running) m.close(); } }),
+        S2.result ? Button({ label: 'ولّد تاني', disabled: S2.running, attrs: { 'data-cat-ai-again': '' }, onClick: run }) : null,
+        S2.result ? Button({ type: 'primary', label: 'استخدم الصورة', attrs: { 'data-cat-ai-use': '' }, onClick: use })
+          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running, attrs: { 'data-cat-ai-go': '' }, onClick: run })].filter(Boolean));
+    }
+    draw();
+    // the admin's default model (the settings row «ai») — the cost line follows it
+    if (mag && I.settings) I.settings().then((cfg) => { if (cfg && cfg.ok && !S2.model && m.el.isConnected && !S2.running) { S2.model = cfg.model; draw(); } });
+    setTimeout(() => { const t = m.el.querySelector('#cat-ai-prompt'); if (t && m.el.isConnected) t.focus(); });
   }
   const catNameErr = (v, need) => (!String(v || '').trim() ? (need ? 'اكتب الاسم' : null) : /[<>%]/.test(v) ? 'من غير < > %' : String(v).trim().length > 80 ? 'لحد 80 حرف' : null);
   const catFail = (r) => (r.reason === 'push_disabled' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'media_refused' ? 'الموقع مارضيش ياخد الصورة' : r.reason === 'missing' ? 'القسم ده مش موجود على الموقع' : MSG.network);
+  /* Safwat 22 Dec (2026-12-22-category-ai.md decision 3 — «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم و لو حبيت اغيرها تتغير
+     عادي وال slug يتكتب لوحده»): in «قسم جديد» the other name is filled by the AI (IBAI.categoryName — the light model) after a pause in the
+     typing or on leaving the box — only while that box is empty or still holds the last translation (a name the member wrote stays his;
+     emptying a name takes the one made from it away too); the slug follows the English name (a free one when the mirror has it) until he
+     writes his own. «تعديل» has none of it (decision 2: a category's names and link never change by themselves). */
+  const CAT_TR_WAIT = 900;
+  // the slug WordPress makes of an English name (accents out, small letters, digits and «-»); '' when no Latin letter or digit is left
+  const slugOfName = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
+  // a slug no category of the mirror has: the name's own, else «-2», «-3» … after it
+  const freeSlug = (base, L) => { if (!base) return ''; const used = new Set(L.map((c) => c.slug)); if (!used.has(base)) return base; for (let n = 2; n < 100; n += 1) { const x = base.slice(0, 76).replace(/-+$/, '') + '-' + n; if (!used.has(x)) return x; } return base; };
+  const TR_WHY = { forbidden: 'الترجمة بالذكاء الاصطناعي مش متاحة ليك — اكتب الاسم بإيدك', not_configured: 'الذكاء الاصطناعي مش متوصّل — اكتب الاسم بإيدك', ai_cap: 'سقف الذكاء الاصطناعي للشهر ده خلص — اكتب الاسم بإيدك' };
+  function catNamer(L, parentPath) {
+    const auto = { en: false, ar: false }; const asked = { en: '', ar: '' }; let slugHand = false; let off = ''; let t = 0; let tFrom = ''; let ctl = null; let note = ''; let host = null; let F = null; let SET = null;
+    const other = (k) => (k === 'en' ? 'ar' : 'en');
+    const put = (k, v) => { SET(k, v); const n = host && host.querySelector('#' + k); if (n && n.value !== v) n.value = v; };
+    const say = (txt) => { note = txt; const n = host && host.querySelector('[data-cat-tr]'); if (n) n.textContent = txt; };
+    const slug = () => { if (!slugHand) put('slug', freeSlug(slugOfName(F.en), L)); };
+    async function ask(from) {
+      clearTimeout(t); t = 0; tFrom = '';
+      const to = other(from); const text = String(F[from] || '').trim();
+      if (off || !text || text === asked[from] || (String(F[to] || '').trim() && !auto[to])) return;
+      if (ctl) ctl.abort(); const mine = (ctl = new AbortController()); asked[from] = text;
+      say(to === 'ar' ? 'بنترجم الاسم للعربي…' : 'بنترجم الاسم للإنجليزي…');
+      const r = await window.IBAI.categoryName(text, from, parentPath, mine.signal);
+      if (mine !== ctl) return; ctl = null;
+      if (String(F[from] || '').trim() !== text) { asked[from] = ''; return; } // typed on since: the next ask is on its way
+      if (!r.ok) { asked[from] = ''; if (TR_WHY[r.reason]) off = r.reason; say(r.reason === 'cancelled' ? '' : TR_WHY[r.reason] || 'الترجمة ماشتغلتش — اكتب الاسم بإيدك، أو كمّل كتابة وهنجرّب تاني'); return; }
+      if (!r.name || (String(F[to] || '').trim() && !auto[to])) { say(''); return; }
+      put(to, r.name); auto[to] = true; if (to === 'en') slug();
+      say('«' + (to === 'ar' ? 'الاسم بالعربي' : 'الاسم بالإنجليزي') + '» اتكتب بالترجمة — عدّله لو حابب.');
+    }
+    const typed = (k, v) => {
+      SET(k, v); auto[k] = false; const to = other(k);
+      if (!String(v).trim()) { asked[k] = ''; clearTimeout(t); t = 0; if (ctl) { ctl.abort(); ctl = null; } if (auto[to]) { put(to, ''); auto[to] = false; if (to === 'en') slug(); } say(''); }
+      if (k === 'en') slug();
+      if (String(v).trim()) { clearTimeout(t); tFrom = k; t = setTimeout(() => ask(k), CAT_TR_WAIT); }
+    };
+    return {
+      // the form's names (the namer on their input), its line, and the slug that follows the English name
+      fields: (f, e, set) => { F = f; SET = set; return [
+        K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true, onInput: (v) => typed('en', v) }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true, onInput: (v) => typed('ar', v) })),
+        h('p', { class: 't-small help cat-tr', 'data-cat-tr': '', 'aria-live': 'polite', style: 'margin:0' }, note),
+        K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, { dir: 'ltr', placeholder: 'desk-lamps', help: 'بيتكتب لوحده من الاسم الإنجليزي — ونفسه للنسخة العربي', onInput: (v) => { set('slug', v); slugHand = !!String(v).trim(); } })]; },
+      // the popup (its inputs are updated in place — no redraw under the member's typing); leaving a name box asks at once
+      bind: (m) => { host = m.el; m.el.addEventListener('focusout', (e) => { const id = e.target && e.target.id; if (t && id === tFrom) ask(id); }); },
+      // the slug sent: his, else the one made of the English name (the server sends the English term's own to the Arabic too)
+      slugOf: (f) => String(f.slug || '').trim() || freeSlug(slugOfName(f.en), L) || null,
+      stop: () => { clearTimeout(t); t = 0; if (ctl) { ctl.abort(); ctl = null; } off = 'closed'; },
+    };
+  }
   function newCat(parentId) {
     const L = PR().categories(); const parent = parentId ? L.find((c) => c.id === Number(parentId)) || null : null;
     let img = null;
-    K.form({ title: parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد', submitLabel: 'اعمل القسم', values: { en: '', ar: '', slug: '' },
-      onClose: () => { if (img) URL.revokeObjectURL(img.url); },
-      note: U.InlineNote({ kind: 'warning', children: 'القسم بيتعمل على ووكومرس نفسه بالإنجليزي وترجمته العربي' + (parent ? ' تحت ترجمة القسم الأب' : '') + '.' }),
+    // category-ai decision 3: the names translated and the slug made by themselves (no IBAI = the two boxes as before)
+    const N = window.IBAI && window.IBAI.categoryName ? catNamer(L, parent ? catName(parent.path) : '') : null;
+    const form = K.form({ title: parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد', submitLabel: 'اعمل القسم', values: { en: '', ar: '', slug: '' },
+      onClose: () => { if (img) URL.revokeObjectURL(img.url); if (N) N.stop(); },
+      note: U.InlineNote({ kind: 'warning', children: 'القسم بيتعمل على ووكومرس نفسه بالإنجليزي وترجمته العربي' + (parent ? ' تحت ترجمة القسم الأب' : '') + '.' + (N ? ' تكفي كتابة الاسم بلغة واحدة — التانية بتتكتب لوحدها بالذكاء الاصطناعي وتقدر تعدّلها.' : '') }),
       fields: (f, e, set, draw) => [parent ? h('p', { class: 't-small cat-parent', 'data-cat-parent': '' }, 'تحت: ', h('b', null, parent.path)) : null,
-        K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })),
-        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, null)],
+        ...(N ? N.fields(f, e, set) : [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })), slugField(f, e, set)]),
+        catImageField(() => img, (v) => { img = v; draw(); }, null, { hint: () => String(f.en || f.ar || '').trim() })],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const ar = catNameErr(f.ar, true); if (en) e.en = en; if (ar) e.ar = ar; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && L.some((c) => c.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
         const dup = L.find((c) => String(c.parentId || '') === String(parentId || '') && c.name.trim().toLowerCase() === String(f.en).trim().toLowerCase()); if (!e.en && dup) e.en = 'في قسم بنفس الاسم هنا'; return e; },
       submit: (f, m) => { const S0 = window.IBStudio; if (!S0 || !S0.createCategory) { K.toast(MSG.network, 'error'); return false; }
         m._busy = true;
-        S0.createCategory({ name_en: f.en.trim(), name_ar: f.ar.trim(), parent: parentId ? Number(parentId) : 0, slug: String(f.slug || '').trim() || null, image: img ? img.blob : null }).then((r) => { m._busy = false;
-          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? '' : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId ? 'success' : 'error'); R(); }
+        S0.createCategory({ name_en: f.en.trim(), name_ar: f.ar.trim(), parent: parentId ? Number(parentId) : 0, slug: N ? N.slugOf(f) : String(f.slug || '').trim() || null, image: img ? img.blob : null }).then((r) => { m._busy = false;
+          // decision 1: the Arabic translation takes the English slug — said when the site kept another one for it
+          const slugNote = r.ok && r.arId && r.arSlug === 'different' ? ' — بس الموقع إدّى النسخة العربي Slug تاني' : '';
+          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? slugNote : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId && !slugNote ? 'success' : 'error'); R(); }
           else K.toast('القسم ماتعملش — ' + catFail(r), 'error'); });
         return false; } });
+    if (N) N.bind(form);
   }
   /* The assistant's category plan (the owner 15 Nov — 2026-11-15-assistant-categories.md: «اعملي القسم كذا انجليزي و عربي و جواه قسم فرعي
      كذا و كذا … يبني levels الاقسام الفرعية علي حسب شرحي بس يوريني قبل ما يطبق عشان ممكن اعدل وراه و بعدين اعمل نشر»): the assistant's
@@ -628,7 +755,7 @@
       onClose: () => { if (img) URL.revokeObjectURL(img.url); },
       note: U.InlineNote({ kind: 'warning', children: 'التعديل بيتكتب على ووكومرس نفسه — القسم وترجمته العربي.' + (ar ? '' : ' القسم ده مالوش ترجمة عربي لسه: اكتب الاسم العربي وهتتعمل.') }),
       fields: (f, e, set, draw) => [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: !!ar })),
-        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null),
+        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null, { hint: () => String(f.en || f.ar || '').trim() }), // category-ai decision 2: the AI image only
         cur.count != null ? h('p', { class: 't-small help', style: 'margin:0' }, 'على الموقع: ' + K.n0(cur.count) + ' منتج منشور في القسم ده.') : null],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const a = catNameErr(f.ar, !!ar); if (en) e.en = en; if (a) e.ar = a; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && String(f.slug).trim() !== slug0 && PR().categories().some((x) => x.id !== c.id && x.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
@@ -641,7 +768,8 @@
           if (!u.ok) { K.toast('القسم ماتعدّلش — ' + catFail(u), 'error'); return; }
           m.close();
           const arWhy = { not_linked: 'مش مربوطة بالقسم ده على الموقع', mismatch: 'الموقع رد بالقسم الإنجليزي — رجّعنا اسمه زي ما كان', none: 'مالوش ترجمة' };
-          const arNote = (nameAr || img) && u.ar !== 'ok' && u.ar !== 'made' ? ' — الترجمة العربي ماتعدّلتش (' + (arWhy[u.ar] || u.ar) + ')' : '';
+          const arNote = (nameAr || img || slugNew) && u.ar !== 'ok' && u.ar !== 'made' ? ' — الترجمة العربي ماتعدّلتش (' + (arWhy[u.ar] || u.ar) + ')'
+            : u.arSlug === 'different' ? ' — بس الموقع ماخلّاش الـ Slug العربي زي الإنجليزي' : ''; // decision 1: a changed slug goes to the Arabic too
           K.toast('اتعدّل القسم على الموقع' + arNote, arNote ? 'error' : 'success'); R(); });
         return false; } });
   }

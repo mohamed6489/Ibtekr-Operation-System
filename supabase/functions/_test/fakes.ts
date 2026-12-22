@@ -111,7 +111,7 @@ const COLUMNS: Record<string, string[]> = {
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'source_key', 'expires_at', 'rule_id', 'section_id', 'hide_at', 'meta'], // 0056: source_key / expires_at; 0157: rule_id / section_id / hide_at; 0161: meta
   notif_sections: ['id', 'parent_id', 'name', 'icon', 'sort', 'created_at'], // 0157
   reports: ['id', 'name', 'spec', 'shape', 'scope', 'role_id', 'home', 'send', 'last_sent', 'created_by', 'created_at', 'updated_at'], // 0195 (the saved reports)
-  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl', 'customer_tpl', 'customer_min', 'customer_tpl_low', 'customer_tiers'], // 0157, 0162, 0165, 0194, 0212, 0213, 0217, 0277
+  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl', 'customer_tpl', 'customer_min', 'customer_tpl_low', 'customer_tiers', 'wa_number'], // 0157, 0162, 0165, 0194, 0212, 0213, 0217, 0277, 0283
   notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'order_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result', 'channel'], // 0213: the alert's own maker's messages (0214: the number; 0217: or the order's customer's)
   // 0006 + 0056 (phase 11): the read marks and the notifications engine's memory
   alert_reads: ['alert_id', 'user_id', 'read_at'],
@@ -149,7 +149,7 @@ const COLUMNS: Record<string, string[]> = {
   cs_contacts: ['id', 'customer_id', 'platform', 'external_id', 'handle', 'created_at'],
   cs_conversations: ['id', 'seg', 'platform', 'channel', 'customer_id', 'vendor_id', 'member_id', 'handle', 'external_id', 'status', 'assignee', 'outcome', 'tags', 'last_in_at', 'last_out_at', 'waiting_since', 'unread', 'snoozed_until', 'closed_at', 'closed_by', 'created_by', 'created_at', 'updated_at'],
   cs_messages: ['id', 'conversation_id', 'kind', 'text', 'author', 'external_id', 'delivery', 'meta', 'created_at', 'claimed_at', 'revoke_state', 'revoke_at'], // revoke_* and the kind «gone»: 0272
-  cs_channels: ['id', 'name', 'audience', 'kind', 'status', 'number', 'cap_per_day', 'since', 'last_message_at', 'meta', 'updated_at'],
+  cs_channels: ['id', 'name', 'audience', 'kind', 'status', 'number', 'cap_per_day', 'uses', 'since', 'last_message_at', 'meta', 'updated_at'], // 0283: uses
   cs_oauth_states: ['state', 'verifier', 'channel', 'created_by', 'created_at', 'used_at'],
   cs_channel_events: ['id', 'received_at', 'object', 'entry_id', 'status', 'error', 'summary'],
   // 0041 (phase 6.2 decision 19): the posts the comments are on
@@ -182,7 +182,7 @@ const DEFAULTS: Record<string, Row> = {
   sync_state: { value: {} },
   vendor_bank: { method: 'bank' },
   cs_customers: { tags: [], consent: true, auto_consent: true, created_from: 'manual' }, cs_conversations: { status: 'جديدة', tags: [], unread: 0 }, cs_messages: { meta: {} },
-  cs_channels: { status: 'disconnected', cap_per_day: 300, meta: {} }, cs_channel_events: { summary: {} },
+  cs_channels: { status: 'disconnected', cap_per_day: 300, uses: 'both', meta: {} }, cs_channel_events: { summary: {} },
   cs_templates: { lib: 'customers', cat: 'متابعة', tone: 'brand', trig_kind: 'manual', trig_on: [], trig_when: 'فورًا', channels: 'كل القنوات', wa_vars: [], used: 0, active: true }, cs_quick_replies: {},
   cs_auto_rules: { conds: [], action: 'send', delay_min: 0, once: true, ticket_if_silent: false, enabled: false, runs: 0 }, cs_auto_runs: {}, cs_carts: { email: '', phone: '', name: '', total: 0, items: 0, status: 'normal', unsubscribed: false, url: '' }, ticket_events: { kind: 'event', attachments: [] },
   cs_wa_state: { status: 'offline' }, cs_campaigns: { status: 'مسودة', cap_per_day: 300, min_delay_s: 20, size: 0, stats: {} }, cs_campaign_recipients: { status: 'queued' },
@@ -228,7 +228,7 @@ const CHECK: Record<string, Record<string, unknown[]>> = {
   cs_conversations: { seg: ['customers', 'vendors', 'comments', 'team'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'wa12', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
   cs_messages: { kind: ['in', 'out', 'note', 'auto', 'event', 'gone'], delivery: [null, 'queued', 'sent', 'delivered', 'read', 'failed'], revoke_state: [null, 'queued', 'failed'] }, // external_id ≤ 1000 (0037)
   cs_auto_runs: { result: ['sent', 'held', 'skipped', 'failed', 'ticket', 'assigned', 'tagged'] }, cs_carts: { status: ['normal', 'completed', 'lost'] }, cs_auto_rules: { event: ['status', 'sub', 'first', 'afterhours', 'cart', 'transfer'], action: ['send', 'ticket', 'assign', 'tag'] },
-  cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
+  cs_channels: { status: ['disconnected', 'connected', 'error'], uses: ['alerts', 'auto', 'both'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
   vendors: { status: ['active', 'leave', 'inactive'] },
   woo_webhook_events: { status: ['ok', 'ignored', 'duplicate', 'error'] },
   woo_sync_log: { kind: ['webhook', 'sync', 'push', 'manual', 'cron'], direction: [null, 'in', 'out'], result: ['ok', 'error', 'conflict', 'skipped'] },

@@ -36,6 +36,8 @@
   const segFilters = (v) => { const F = window.IBCustomerFilters; return F && F.compact ? F.compact(v) : {}; }; // the filters in force only ({} = none)
   const CAMP_COLS = 'id, name, segment_id, channel, body, image_path, discount_code, scheduled_at, cap_per_day, min_delay_s, status, size, stats, created_by, created_at, updated_at, template_id'; // template_id: 0063 (phase 13 T1 — the Meta template a wa1 campaign sends)
   const CHAN_COLS = 'id, name, audience, kind, status, number, cap_per_day, since, last_message_at, updated_at';
+  // 0283 (Safwat 22 Dec): what a number does — «تنبيهات» / «رد آلي» / «الاتنين»; before the migration the same read without it
+  const chanRead = (cl) => cl.from('cs_channels').select(CHAN_COLS + ', uses').then((r) => (r.error ? cl.from('cs_channels').select(CHAN_COLS) : r));
   const NOTE_COLS = 'id, customer_id, text, author, at';
   const RATING_COLS = 'id, customer_id, conversation_id, sat, manners, note, by_user, at';
   const POST_COLS = 'id, platform, caption, permalink, thumb, kind, posted_at'; // decision 19: the post a comment is on
@@ -242,7 +244,7 @@
   }
   const campColumns = (k) => ({ name: String(k.name || '').trim(), segment_id: k.segId || null, channel: k.channel || 'wa1', body: k.body ? String(k.body) : null, image_path: k.imagePath || null, discount_code: k.discountCode ? String(k.discountCode).trim() : null,
     scheduled_at: k.scheduledAt || null, cap_per_day: num(k.capPerDay) || 300, min_delay_s: num(k.minDelayS) || 20, status: k.status === 'مجدولة' ? 'مجدولة' : k.status === 'متوقفة' ? 'متوقفة' : 'مسودة', size: num(k.size), template_id: k.templateId && /^[0-9a-f-]{36}$/i.test(String(k.templateId)) ? k.templateId : null });
-  const toChannel = (r, now) => ({ id: r.id, name: r.name || r.id, aud: r.audience || 'customers', kind: r.kind || 'none', status: r.status || 'disconnected', number: r.number || '', cap: num(r.cap_per_day), since: r.since || null,
+  const toChannel = (r, now) => ({ id: r.id, name: r.name || r.id, aud: r.audience || 'customers', kind: r.kind || 'none', status: r.status || 'disconnected', number: r.number || '', cap: num(r.cap_per_day), uses: r.uses === 'alerts' || r.uses === 'auto' ? r.uses : 'both', since: r.since || null,
     last: r.last_message_at ? 'آخر رسالة: ' + timeLabel(ms(r.last_message_at), now) : r.status === 'connected' ? '' : 'مش مربوط', updatedAt: r.updated_at || null });
   function toSettings(d) {
     const x = d && typeof d === 'object' ? d : {};
@@ -341,7 +343,7 @@
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
       let light = !!(opt && opt.light && side && kept && Date.now() - side.at < SIDE_MS);
-      const [convRows, chanRows, fresh] = await Promise.all([convsRead(cl, sinceIso, g), cl.from('cs_channels').select(CHAN_COLS), light ? null : readSide(cl, g)]);
+      const [convRows, chanRows, fresh] = await Promise.all([convsRead(cl, sinceIso, g), chanRead(cl), light ? null : readSide(cl, g)]);
       stale(g);
       let rows = fresh;
       if (light) { // a customer the kept list has not: a new chat — the lists are read again
@@ -1012,17 +1014,23 @@
   // changed (the old conversations move with the kind — moved / kept back); an extra number never linked and with no conversation
   // removed. The kinds since 0215: the customers' · the makers' · the team's
   const AUDS = ['customers', 'vendors', 'team']; const AUD_MSG = 'اختار العملاء أو المبتكرين أو الفريق';
-  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full', 'invalid: kind': 'kind' }; // the SQL's words (0214 / 0215 / 0216)
+  // 0283 — what the number does: the alerts only · the auto-reply only · both (the default). A number that does the alerts only never
+  // answers by itself, and one that does the auto-reply only never carries an alert (the engine reads the same column)
+  const USES = ['alerts', 'auto', 'both']; const USES_MSG = 'اختار التنبيهات أو الرد الآلي أو الاتنين';
+  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full', 'invalid: kind': 'kind', 'invalid: uses': 'uses' }; // the SQL's words (0214 / 0215 / 0216)
   const numFail = (error) => { const m = String((error && error.message) || ''); const k = Object.keys(NUM_ERR).find((x) => m.includes(x));
     const field = k ? NUM_ERR[k] : null; const code = error && error.code;
     return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,
-      message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? AUD_MSG : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
-  async function reloadChannels() { const cl = c(); if (!cl) return; try { const { data: rowsC } = await cl.from('cs_channels').select(CHAN_COLS); const now = Date.now(); const next = {}; (rowsC || []).forEach((r) => { next[r.id] = toChannel(r, now); }); Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true }); } catch (e) { /* the cards keep their last state */ } }
-  async function waNumberAdd({ audience, name } = {}) {
+      message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? AUD_MSG : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'uses' ? USES_MSG : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
+  async function reloadChannels() { const cl = c(); if (!cl) return; try { const { data: rowsC } = await chanRead(cl); const now = Date.now(); const next = {}; (rowsC || []).forEach((r) => { next[r.id] = toChannel(r, now); }); Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true }); } catch (e) { /* the cards keep their last state */ } }
+  async function waNumberAdd({ audience, name, uses } = {}) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (!AUDS.includes(audience)) return { ok: false, reason: 'invalid', field: 'audience', message: AUD_MSG };
+    if (uses !== undefined && !USES.includes(uses)) return { ok: false, reason: 'invalid', field: 'uses', message: USES_MSG };
     const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
-    try { const { data: id, error } = await cl.rpc('cs_wa_number_add', { p_audience: audience, p_name: nm || null }); if (error) return numFail(error); await reloadChannels(); return { ok: true, id: String(id) }; }
+    try { const args = { p_audience: audience, p_name: nm || null }; let r = await cl.rpc('cs_wa_number_add', Object.assign({ p_uses: uses || 'both' }, args));
+      if (r.error && String(r.error.code || '') === 'PGRST202') r = await cl.rpc('cs_wa_number_add', args); // before 0283
+      if (r.error) return numFail(r.error); await reloadChannels(); return { ok: true, id: String(r.data) }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function waNumberSet(channel, { audience, name } = {}) {
@@ -1033,6 +1041,16 @@
     try { const { data: out, error } = await cl.rpc('cs_wa_number_set', { p_channel: channel, p_audience: audience, p_name: nm || null }); if (error) return numFail(error);
       await reloadChannels(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
       return { ok: true, moved: Number(out && out.moved) || 0, kept: Number(out && out.kept) || 0, matched: Number(out && out.matched) || 0 }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // 0283 — the number's job on its own (the kind and the name keep 0215's road): the engine reads the column at once
+  async function waNumberUses(channel, uses) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
+    if (!USES.includes(uses)) return { ok: false, reason: 'invalid', field: 'uses', message: USES_MSG };
+    try { const { error } = await cl.rpc('cs_wa_number_uses_set', { p_channel: channel, p_uses: uses });
+      if (error) return String(error.code || '') === 'PGRST202' ? { ok: false, reason: 'invalid', field: 'uses', message: 'لسه مش متاح — محتاج آخر تحديث للسيستم' } : numFail(error);
+      await reloadChannels(); return { ok: true, uses }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   // 0216 — «ربط» asks Meta or QR: a number that is not linked turns to the QR bridge (or back to Meta) before it is linked; one linked
@@ -1369,6 +1387,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberKind, waNumberRemove, isWaId, memberName, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberUses, waNumberKind, waNumberRemove, isWaId, memberName, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

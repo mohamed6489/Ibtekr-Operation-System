@@ -313,7 +313,7 @@ export function outboundPlan({ rules, inserts, gates }) {
     for (const ch of ['email', 'whatsapp']) {
       if (!chs.includes(ch) || !(gates && gates[ch] === true)) continue;
       const k = ch + '|' + a.user_id + '|' + r.id;
-      const g = by.get(k) || { ch, member: String(a.user_id), rule: String(r.id), name: String(r.name || ''), items: [] };
+      const g = by.get(k) || { ch, member: String(a.user_id), rule: String(r.id), name: String(r.name || ''), wa: typeof r.wa_number === 'string' && r.wa_number ? r.wa_number : null, items: [] };
       g.items.push({ title: String(a.title || ''), body: a.body ? String(a.body) : '' }); by.set(k, g);
     }
   }
@@ -321,7 +321,7 @@ export function outboundPlan({ rules, inserts, gates }) {
     const one = g.items.length === 1;
     const title = one ? g.items[0].title : g.name + ' (' + g.items.length + ')';
     const lines = one ? (g.items[0].body ? [g.items[0].body] : []) : g.items.slice(0, OUT_LINES).map((x) => x.title).concat(g.items.length > OUT_LINES ? ['وكمان ' + (g.items.length - OUT_LINES)] : []);
-    return { ch: g.ch, member: g.member, rule: g.rule, title: title.slice(0, 150), body: lines.join(' · ').slice(0, 900), count: g.items.length };
+    return { ch: g.ch, member: g.member, rule: g.rule, wa: g.wa, title: title.slice(0, 150), body: lines.join(' · ').slice(0, 900), count: g.items.length };
   });
 }
 

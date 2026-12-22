@@ -82,6 +82,9 @@ export function notifRoute(c) {
         if (to != null) prev = to;
       }
     }
+    // 0283 (Safwat 22 Dec): the number the alert goes out from — wa1 … wa99 ('' = «تلقائي»)
+    if (p.wa_number != null && p.wa_number !== '' && !/^wa[1-9][0-9]?$/.test(String(p.wa_number))) return refuse(400, '22023', 'invalid: rule');
+    if (p.wa_number === '') p.wa_number = null;
     // 0186: the uploaded icon — a data: URI of a PNG / WebP / JPEG, 20 000 characters at most ('' = none)
     if (p.icon_img != null && p.icon_img !== '' && !(String(p.icon_img).length <= 20000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(p.icon_img)))) return refuse(400, '22023', 'invalid: rule');
     if (p.icon_img === '') p.icon_img = null;

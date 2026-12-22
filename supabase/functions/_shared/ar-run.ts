@@ -13,7 +13,7 @@ import './ar-engine.js';
 import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
 import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, deliver, linksOf, numbersOf, onBridge, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
-import { isWa } from './wa-numbers.js';
+import { doesUse, isWa } from './wa-numbers.js';
 import { normPhone } from './cs-wa.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
@@ -212,6 +212,10 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // it (`chan_off`, logged like «off»); no entry = on. A team's number has no switch (its assistants and approvals)
   const chan: Json = chanOf(s, conv.channel);
   if (aud !== 'team' && chan.on === false) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
+  // and the number's own job (0283 — Safwat 22 Dec «تنبيهات او رد الي او الاتنين»): a number set to the alerts only never answers by
+  // itself, whatever the page's switch says (the same word: the number is shut for the auto-reply)
+  const numsEarly = isWa(conv.channel) ? await numbersOf(deps) : null;
+  if (numsEarly && !doesUse(numsEarly.get(String(conv.channel)), 'auto')) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
   // «قواعد المحادثة» (Safwat 13 Dec — the settings' «سلوك المحادثة», each group its own): the same reply to the same person not again
   // within its gap (the conversation reads as the team's after it — nothing is lost), and at most N requests a day from one conversation
   const rule = convRules(s, aud); const dayStart = (() => { const [y, mo, dd] = c.day.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); })(); // Cairo's midnight
@@ -231,7 +235,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
   // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
-  const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
+  const nums = numsEarly ?? await numbersOf(deps); const { settings } = await autoSettings(deps);
   let hold: string | null = null;
   if (isWa(conv.channel)) {
     const ch = String(conv.channel); const start = dayStart;

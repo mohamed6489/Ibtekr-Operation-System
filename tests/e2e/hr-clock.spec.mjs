@@ -17,9 +17,10 @@ async function endedFor(page) {
   await expect(clock(page).locator('[data-shift-ended]')).toHaveCount(0);
 }
 let mock = null; let pageErrors = [];
-async function start(page, seed = {}) {
+async function start(page, seed = {}, opt = {}) {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
   mock = await installSupabaseMock(page, seed);
+  if (opt.clock) await page.clock.install(); // after the mock (CLAUDE.md): the page's own timers can be run on
   await page.goto('/');
   await page.fill('#lg-id', OPS); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
@@ -61,6 +62,8 @@ test('at 8 hours: «ابدأ وقت إضافي», then ending it asks what was w
   await page.reload(); // the choice holds for this shift
   await expect(clock(page).locator('.clock')).toContainText('وقت إضافي');
   await expect(modal(page, 'اكتمال ساعات العمل')).toHaveCount(0);
+  // 0282 decision 3: the overtime counts from the press — as if it was pressed 7 minutes ago
+  mock.hr.attendance[0].ot_from = new Date(Date.now() - 7 * 60000).toISOString();
   await clock(page).locator('.clock').click();
   await page.locator('.clock-pop').getByRole('button', { name: 'إنهاء الوقت الإضافي' }).click();
   const f = modal(page, 'إنهاء الوقت الإضافي');
@@ -119,7 +122,7 @@ test('decision 24: «ابدأ الدوام» again after «إنهاء الدوا
   expect(calls('hr_clock_in').length).toBe(1);
 });
 
-test('decision 24: a second session that brings the day past 8 hours asks the 8-hour question; the overtime is only the part past 8 hours of the day', async ({ page }) => {
+test('decision 24: a second session that brings the day past 8 hours asks the 8-hour question; 0282 decision 3: the overtime counts from the press, not from the day\'s 8 hours', async ({ page }) => {
   const day = cairoDayOf(Date.now() - 9 * 3600000);
   const first = { member_id: OPS_ID, day, in_at: new Date(Date.now() - 9 * 3600000).toISOString(), out_at: new Date(Date.now() - 4 * 3600000).toISOString(), source: 'clock' }; // 5 hours
   const second = { member_id: OPS_ID, day, in_at: new Date(Date.now() - 190 * 60000).toISOString(), out_at: null, source: 'clock' }; // 3:10 → the day at 8:10
@@ -133,6 +136,8 @@ test('decision 24: a second session that brings the day past 8 hours asks the 8-
     if (!(await page.locator('.clock-pop').isVisible().catch(() => false))) await clock(page).locator('.clock').click();
     await expect(page.locator('.clock-pop').getByRole('button', { name: 'إنهاء الوقت الإضافي' })).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10000 });
+  // pressed 3 minutes ago (as the server keeps it): the 10 minutes since the day's 8 hours before the press are not overtime
+  mock.hr.attendance.find((a) => !a.out_at).ot_from = new Date(Date.now() - 3 * 60000).toISOString();
   await page.locator('.clock-pop').getByRole('button', { name: 'إنهاء الوقت الإضافي' }).click();
   const f = modal(page, 'إنهاء الوقت الإضافي');
   await f.locator('#note').fill('تقفيل شحنة المسا');
@@ -141,8 +146,97 @@ test('decision 24: a second session that brings the day past 8 hours asks the 8-
   if (!restOf(day)) {
     const ot = mock.hr.overtime.filter((o) => o.kind === 'hours');
     expect(ot.length).toBe(1);
-    expect(ot[0].minutes).toBeGreaterThanOrEqual(9); expect(ot[0].minutes).toBeLessThanOrEqual(12); // ≈ 10 minutes past 8 hours of the DAY, not 3:10 − 8:00
+    expect(ot[0].minutes).toBeGreaterThanOrEqual(2); expect(ot[0].minutes).toBeLessThanOrEqual(4); // from the press — not 10 minutes past the day's 8 hours, nor 3:10 − 8:00
   }
+});
+
+// Safwat 21 Dec (0282 — «لسه شغال؟» on the server): the question at the server's time (presence_due), an answer moves it an interval
+// on; no answer within the minute = the session ends AT the check's time (the server's word); a page back from sleep past the check's
+// 5 minutes asks the server without a question; a check answered on another device closes the question here
+const otSeed = (dueAgoSec) => { const inAt = Date.now() - 10 * 3600000; const due = Date.now() - dueAgoSec * 1000;
+  return { due, seed: { hrAttendance: [{ member_id: OPS_ID, day: cairoDayOf(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock',
+    ot_from: new Date(due - 120 * 60000).toISOString(), presence_due: new Date(due).toISOString() }] } }; };
+
+test('0282: «لسه شغال؟» at the server\'s time — «أيوه لسه شغال» moves the next check two hours on', async ({ page }) => {
+  const { due, seed } = otSeed(20);
+  await start(page, seed);
+  const ask = modal(page, 'لسه شغال؟');
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('على ميعاد السؤال');
+  await page.keyboard.press('Escape'); await expect(ask).toBeVisible(); // no way out without an answer
+  await ask.getByRole('button', { name: 'أيوه لسه شغال' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'تمام — كمّل' })).toBeVisible();
+  expect(calls('hr_presence_ok').length).toBe(1);
+  expect(Date.parse(mock.hr.attendance[0].presence_due)).toBe(due + 120 * 60000);
+  expect(mock.hr.attendance[0].out_at).toBeNull();
+  await clock(page).locator('.clock').click();
+  await expect(page.locator('.clock-pop')).toContainText('«لسه شغال؟» الجاي');
+});
+
+test('0282: «لا — أنهي الدوام» records the answer first, then the end\'s form', async ({ page }) => {
+  const { seed } = otSeed(20);
+  await start(page, seed);
+  await modal(page, 'لسه شغال؟').getByRole('button', { name: 'لا — أنهي الدوام' }).click();
+  const f = modal(page, 'إنهاء الوقت الإضافي');
+  await expect(f).toBeVisible();
+  expect(calls('hr_presence_ok').length).toBe(1); // the server ends nothing at the check while the note is typed
+  await f.locator('#note').fill('جرد آخر الشهر');
+  await f.getByRole('button', { name: 'إنهاء الدوام وإرسال للتأكيد' }).click();
+  await expect.poll(() => calls('hr_clock_out').map((c) => c.p_ot_note)).toEqual(['جرد آخر الشهر']);
+  expect(calls('hr_presence_lapse')).toEqual([]);
+});
+
+test('0282: no answer within the minute — the session ends at the check\'s time with the overtime up to it', async ({ page }) => {
+  const { due, seed } = otSeed(20);
+  await start(page, seed, { clock: true });
+  const ask = modal(page, 'لسه شغال؟');
+  await expect(ask).toBeVisible();
+  await page.clock.fastForward('01:05');
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'الدوام خلص تلقائي على ميعاد «لسه شغال؟»' })).toBeVisible();
+  await expect(clock(page).getByRole('button', { name: 'ابدأ الدوام' })).toBeVisible();
+  expect(calls('hr_presence_lapse').map((c) => Date.parse(c.p_due))).toEqual([due]);
+  expect(Date.parse(mock.hr.attendance[0].out_at)).toBe(due);
+  const day = mock.hr.attendance[0].day;
+  const ot = mock.hr.overtime.filter((o) => o.member_id === OPS_ID);
+  expect(ot.length).toBe(1);
+  if (restOf(day)) expect(ot[0]).toMatchObject({ kind: 'rest_day', note: 'انتهى تلقائي — مفيش رد على «لسه شغال؟»' });
+  else expect(ot[0]).toMatchObject({ kind: 'hours', minutes: 120, note: 'انتهى تلقائي — مفيش رد على «لسه شغال؟»', end_at: new Date(due).toISOString() });
+});
+
+test('0282: a page back from sleep more than 5 minutes past the check asks the server — no question, the session ended at the check', async ({ page }) => {
+  const { due, seed } = otSeed(8 * 60);
+  await start(page, seed);
+  await expect(page.locator('.toast', { hasText: 'الدوام خلص تلقائي على ميعاد «لسه شغال؟»' })).toBeVisible();
+  await expect(modal(page, 'لسه شغال؟')).toHaveCount(0);
+  expect(calls('hr_presence_ok')).toEqual([]);
+  expect(calls('hr_presence_lapse').length).toBe(1);
+  expect(Date.parse(mock.hr.attendance[0].out_at)).toBe(due);
+});
+
+test('0282: a check answered on another device closes the question here — nothing ends', async ({ page }) => {
+  const { due, seed } = otSeed(20);
+  await start(page, seed);
+  const ask = modal(page, 'لسه شغال؟');
+  await expect(ask).toBeVisible();
+  mock.hr.attendance[0].presence_due = new Date(due + 120 * 60000).toISOString(); // «أيوه» on the phone
+  await page.evaluate(() => window.IBHR.load());
+  await expect(ask).toHaveCount(0);
+  expect(calls('hr_presence_lapse')).toEqual([]);
+  expect(mock.hr.attendance[0].out_at).toBeNull();
+});
+
+test('0282 decision 3: «ابدأ وقت إضافي» an hour after the day\'s 8 hours starts the overtime at zero', async ({ page }) => {
+  const inAt = Date.now() - 540 * 60000;
+  await start(page, { hrAttendance: [{ member_id: OPS_ID, day: cairoDayOf(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
+  const ask = modal(page, 'اكتمال ساعات العمل');
+  await expect(ask).toContainText('من لحظة ما تدوس «ابدأ وقت إضافي»');
+  await ask.getByRole('button', { name: 'ابدأ وقت إضافي' }).click();
+  await expect(clock(page).locator('.clock')).toContainText('وقت إضافي');
+  await expect(clock(page).locator('.clock .num')).toHaveText(/·\s\+0:0\d$/); // not +1:00 from the day's 8 hours
+  const a = mock.hr.attendance[0];
+  expect(Date.parse(a.presence_due) - Date.parse(a.ot_from)).toBe(120 * 60000); // the first check two hours after the press
 });
 
 // phase 13 decision 25 (0069 — «في حالة اختياره لوقت إضافي يتبعت للأدمن تنبيه ويجيله في تذاكر الفريق طلب بإضافة وقت إضافي ومايتضافش إلا بعد

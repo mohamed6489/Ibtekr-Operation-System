@@ -310,7 +310,7 @@
         cl.rpc('hr_team').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
         rows(cl.from('hr_members').select('member_id, shift_start, shift_end, hire_date, leave_days')), // the notes column is closed (hr_member_notes)
         maybe(cl.from('hr_pay').select('member_id, salary, holdback, allowances')),
-        rows(cl.from('hr_attendance').select('id, member_id, day, in_at, out_at, remote, source, note, by_id, ot_from, ot_ticket').gte('day', since).order('day', { ascending: false }).limit(5000)),
+        rows(cl.from('hr_attendance').select('id, member_id, day, in_at, out_at, remote, source, note, by_id, ot_from, ot_ticket, presence_due').gte('day', since).order('day', { ascending: false }).limit(5000)),
         rows(cl.from('hr_overtime').select('id, member_id, day, start_at, end_at, minutes, kind, note, status, paid_minutes, pay_month, decided_by, decided_at, reason, created_at, ticket_id').gte('day', since).order('created_at', { ascending: false }).limit(3000)),
         rows(cl.from('hr_requests_v').select('id, member_id, type, from_day, to_day, at_time, hours, amount, months, note, status, decided_by, decided_at, reason, created_by, created_at, doc_path, ticket_id').gte('created_at', reqSince).order('created_at', { ascending: false }).limit(3000)),
         rows(cl.from('hr_holidays').select('id, name, day, days, kind, status')),
@@ -376,7 +376,7 @@
     if (!row) return null;
     const same = mine.filter((a) => a.day === row.day);
     const done = same.filter((a) => a.out_at && a.id !== row.id).reduce((n, a) => n + Math.max(0, Math.floor((Date.parse(a.out_at) - Date.parse(a.in_at)) / 60000)), 0);
-    return { id: Number(row.id), day: row.day, in_at: row.in_at, out_at: row.out_at || null, remote: !!row.remote, done, sessions: same.length, ot_from: row.ot_from || null, ot_ticket: row.ot_ticket == null ? null : Number(row.ot_ticket) };
+    return { id: Number(row.id), day: row.day, in_at: row.in_at, out_at: row.out_at || null, remote: !!row.remote, done, sessions: same.length, ot_from: row.ot_from || null, ot_ticket: row.ot_ticket == null ? null : Number(row.ot_ticket), presence_due: row.presence_due || null };
   }
   async function shiftNow() { const { data, error } = await rpc('hr_shift_now', {}); if (error) return fail(error); return { ok: true, shift: data || null }; }
   async function clockIn() { const { data, error } = await rpc('hr_clock_in', {}); if (error) return fail(error); log('hr.shift.start', data && data.remote ? 'عن بُعد' : ''); await load(); return { ok: true, shift: data }; } /* «عن بُعد» is the server's: an approved «شغل عن بُعد» covering today */
@@ -397,6 +397,19 @@
     const t = data && data.ticket ? 'TKT-' + String(data.ticket).padStart(4, '0') : null; log('hr.overtime.begin', t || '', t); await load();
     if (window.IBTickets && window.IBTickets.load) quiet(() => window.IBTickets.load());
     return { ok: true, ticket: t, otFrom: (data && data.ot_from) || null };
+  }
+  // Safwat 21 Dec (0282 — docs/superpowers/plans/2026-12-21-ot-presence.md): «لسه شغال؟» on the server. presenceOk = the member's answer
+  // (the next check an interval on; more than 5 minutes late = the session ended at the check's time); presenceLapse(due) = the page's
+  // minute ran out — the session ends at the check's time, unless another device answered it (confirmed) or the server has not reached it
+  const PRESENCE_LOG = 'تلقائي — مفيش رد على «لسه شغال؟»';
+  const presenceOf = (d) => ({ ok: true, ended: !!d.ended, confirmed: !!d.confirmed, early: !!d.early, due: d.due || null, at: d.at || null, now: d.now || null, overtime: Number(d.overtime) || 0, restDay: !!d.rest_day });
+  async function presenceOk() {
+    const { data, error } = await rpc('hr_presence_ok', {}); if (error) return fail(error);
+    const d = data || {}; if (d.ended && d.at) log('hr.shift.end', PRESENCE_LOG); await load(); return presenceOf(d);
+  }
+  async function presenceLapse(due) {
+    const { data, error } = await rpc('hr_presence_lapse', { p_due: due ? new Date(due).toISOString() : null }); if (error) return fail(error);
+    const d = data || {}; if (d.ended && d.at) log('hr.shift.end', PRESENCE_LOG); await load(); return presenceOf(d);
   }
   async function clockOut(note, at) {
     const args = { p_ot_note: note ? clean(note, 300) : null, p_at: at ? new Date(at).toISOString() : null };
@@ -1136,7 +1149,7 @@
   const logNow = () => logRows;
 
   window.IBHR = { leaveDaysAll, annualLeave, isManager, load, clear, subscribe, unsubscribe, check, state: () => st, data, member, team, everyone, can, decidesOt, settings, hm, span, workDays, workDaysOf, isWorkDay, dayDivisor, scheduleOf, dayMinutes, today, nowMin, addDays, quarterOf, quarterMonths, monthKey, holidayDates, leaveDays, isLeave,
-    shiftNow, myShift, clockIn, clockOut, overtimeBegin, overtimeRequest, setAttendance, endShiftFor, fixOut, request, decide, cancel, overtimeDecide, rateMonth, saveKpis,
+    shiftNow, myShift, clockIn, clockOut, presenceOk, presenceLapse, overtimeBegin, overtimeRequest, setAttendance, endShiftFor, fixOut, request, decide, cancel, overtimeDecide, rateMonth, saveKpis,
     payrollCalc, payrollLines, sheetLines, sheetTotals, payrollMarks, payrollEdit, PAY_FIELDS, PAY_GENERAL, isPayout, payoutMonth, slips, transfer, payMember, advanceGive, otAdjust, payDayOf, evaluate, evalTotal, evalRulesOf, evalBonus, quarterEval, monthTasks, noteAdd, notesOf, NOTE_KINDS, cairoIso, bank, bankSet, bankReveal, payrollOpen, payrollStep, payrollPay, addAdjustment, voidAdjustment, addExtra, decideExtra, meetingCreate, meetingUpdate,
     holidayAdd, holidayUpdate, holidayConfirm, holidayDelete, leaveTypeAdd, bonusRuleAdd, bonusRuleToggle, otPeriodAdd, otPeriodDelete, saveSettings, roleManagerSet, memberManagerSet, roleManager,
     memberCreate, memberPassword, memberInvite, memberDelete, memberUpdate, payUpdate, canEditMember, memberInfoSet, memberEmailSet, upload, addDocument, voidDocument, fileUrl, checkFile, ACCOUNTS, DOC_KINDS, DEFAULTS, MIME, MAX_BYTES,

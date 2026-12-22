@@ -29,7 +29,7 @@ const CLOSED = { hr_members: ['notes'] };
 const COLS = {
   hr_members: ['member_id', 'shift_start', 'shift_end', 'hire_date', 'leave_days', 'notes', 'updated_by', 'updated_at', 'leave_carry', 'leave_carry_year', 'leave_used_open', 'leave_used_open_year'],
   hr_pay: ['member_id', 'salary', 'holdback', 'allowances', 'updated_by', 'updated_at'],
-  hr_attendance: ['id', 'member_id', 'day', 'in_at', 'out_at', 'remote', 'source', 'note', 'by_id', 'updated_at', 'ot_from', 'ot_ticket'],
+  hr_attendance: ['id', 'member_id', 'day', 'in_at', 'out_at', 'remote', 'source', 'note', 'by_id', 'updated_at', 'ot_from', 'ot_ticket', 'presence_due'],
   hr_overtime: ['id', 'member_id', 'day', 'start_at', 'end_at', 'minutes', 'kind', 'note', 'status', 'paid_minutes', 'pay_month', 'decided_by', 'decided_at', 'reason', 'created_at', 'ticket_id'],
   hr_requests_v: ['id', 'code', 'member_id', 'type', 'from_day', 'to_day', 'at_time', 'hours', 'amount', 'months', 'note', 'status', 'decided_by', 'decided_at', 'reason', 'created_by', 'created_at', 'doc_path', 'ticket_id'],
   hr_holidays: ['id', 'name', 'day', 'days', 'kind', 'status', 'created_by', 'created_at'],
@@ -225,7 +225,31 @@ export function hrRoute(c) {
     const dayDone = (member, day, except) => H.attendance.filter((x) => x.member_id === member && x.day === day && x.out_at && x.id !== except).reduce((n, x) => n + minutes(x.in_at, x.out_at), 0);
     const shift = () => { const l = H.attendance.filter((x) => x.member_id === u.id && ((x.out_at == null && Date.parse(x.in_at) > Date.now() - 20 * 3600000) || x.day === today));
       l.sort((x, y) => ((y.out_at == null) - (x.out_at == null)) || (x.in_at < y.in_at ? 1 : -1)); const a = l[0];
-      return a ? { id: a.id, day: a.day, in_at: a.in_at, out_at: a.out_at, remote: a.remote, done: dayDone(u.id, a.day, a.id), sessions: H.attendance.filter((x) => x.member_id === u.id && x.day === a.day).length, ot_from: a.ot_from || null, ot_ticket: a.ot_ticket || null } : null; };
+      return a ? { id: a.id, day: a.day, in_at: a.in_at, out_at: a.out_at, remote: a.remote, done: dayDone(u.id, a.day, a.id), sessions: H.attendance.filter((x) => x.member_id === u.id && x.day === a.day).length, ot_from: a.ot_from || null, ot_ticket: a.ot_ticket || null, presence_due: a.presence_due || null } : null; };
+    // 0282 (Safwat 21 Dec): «لسه شغال؟» on the server — the interval while the check is on (the page's default when the row says nothing),
+    // the member's open session, and the end of a session (0251's rules + decision 3: the overtime from the press, a session begun past
+    // the day's hours whole, none without a press); the end at the check's time is the server's when nobody answered
+    const presEvery = () => { const hs = hrSet(mock); if ('presence' in hs && hs.presence !== true) return null; const n = hs.presenceEvery; return typeof n === 'number' && n >= 15 && n <= 1440 ? Math.trunc(n) : 120; };
+    const plus = (iso, min) => new Date(Date.parse(iso) + min * 60000).toISOString();
+    const openOf = () => H.attendance.filter((x) => x.member_id === u.id && x.out_at == null && Date.parse(x.in_at) > Date.now() - 20 * 3600000).sort((x, y) => (x.in_at < y.in_at ? 1 : -1))[0];
+    const endSession = (a, at, noteIn) => {
+      const out = at && Date.parse(at) < Date.now() ? new Date(Date.parse(at)).toISOString() : now; a.out_at = out; a.updated_at = now;
+      const worked = minutes(a.in_at, out); const note = String(noteIn || '').trim(); const before = dayDone(a.member_id, a.day, a.id); const total = before + worked; // 0068: the DAY past 8 hours
+      if (restDay(H, a.day)) {
+        let otId = null; const ex = H.overtime.find((o) => o.member_id === a.member_id && o.day === a.day && o.kind === 'rest_day'); let tid = null;
+        if (worked > 0 && !ex) { otId = nextId(); tid = a.ot_ticket || otTicket(a.member_id, a.day, true); H.overtime.push({ id: otId, member_id: a.member_id, day: a.day, start_at: a.in_at, end_at: out, minutes: Math.min(worked, 1440), kind: 'rest_day', note: note || 'شغل يوم راحة / عطلة', status: 'مستني', paid_minutes: 0, decided_by: null, decided_at: null, reason: null, created_at: now, ticket_id: tid }); }
+        else if (worked > 0 && ex.status === 'مستني') { ex.minutes = Math.min(ex.minutes + worked, 1440); ex.end_at = out; otId = ex.id; tid = ex.ticket_id || null; }
+        if (tid) otEvent(tid, 'جلسة يوم راحة/عطلة (' + worked + ' دقيقة)');
+        return { worked, day_total: total, overtime_id: otId, overtime: 0, rest_day: true, ticket: tid };
+      }
+      const part = before >= 480 ? worked : a.ot_from ? Math.min(worked, Math.max(0, minutes(Date.parse(a.ot_from) > Date.parse(a.in_at) ? a.ot_from : a.in_at, out))) : 0;
+      let tid = null; let otId = null;
+      if (note && part > 0) { otId = nextId(); tid = a.ot_ticket || otTicket(a.member_id, a.day, false); H.overtime.push({ id: otId, member_id: a.member_id, day: a.day, start_at: new Date(Date.parse(out) - part * 60000).toISOString(), end_at: out, minutes: part, kind: 'hours', note, status: 'مستني', paid_minutes: 0, decided_by: null, decided_at: null, reason: null, created_at: now, ticket_id: tid });
+        otEvent(tid, 'الوقت الإضافي: ' + part + ' دقيقة — مستني موافقة المدير المباشر (التفاصيل في كارت الطلب هنا)'); }
+      else if (a.ot_ticket) { otEvent(a.ot_ticket, 'الدوام خلص من غير وقت إضافي يتسجل'); otClose(a.ot_ticket, 'مش مشكلة', 'مافيش وقت إضافي اتسجل'); }
+      return { worked, day_total: total, overtime_id: otId, overtime: otId ? part : 0, ticket: tid };
+    };
+    const AUTO_END = 'انتهى تلقائي — مفيش رد على «لسه شغال؟»';
     if (f === 'hr_settings') return json(200, active ? ((mock.settings.find((s) => s.section === 'hr') || {}).data || {}) : null);
     // the internal notes (security review 5 Nov): hr.edit F, on the members they see, never their own row
     if (f === 'hr_member_notes') return json(200, editor ? H.members.filter((r) => r.notes != null && r.member_id !== u.id && sees(r.member_id)).map((r) => ({ member_id: r.member_id, notes: r.notes })) : []);
@@ -244,7 +268,8 @@ export function hrRoute(c) {
       // 0068 (decision 24): another session the same day is fine — no «ended»
       const remote = H.requests.some((x) => x.member_id === u.id && x.type === 'شغل عن بُعد' && x.status === 'موافق' && x.from_day <= today && x.to_day >= today); // 0046: the server's, never the caller's
       if ('p_remote' in b) return json(404, { code: 'PGRST202', message: 'Could not find the function public.hr_clock_in(p_remote) in the schema cache' });
-      H.attendance.push({ id: nextId(), member_id: u.id, day: today, in_at: now, out_at: null, remote, source: 'clock', note: null, by_id: u.id, updated_at: now });
+      const every = presEvery(); const past = dayDone(u.id, today, null) >= 480; // 0282: a session begun past the day's hours is in overtime — its first check
+      H.attendance.push({ id: nextId(), member_id: u.id, day: today, in_at: now, out_at: null, remote, source: 'clock', note: null, by_id: u.id, updated_at: now, presence_due: past && every ? plus(now, every) : null });
       return json(200, shift());
     }
     if (f === 'hr_overtime_request') { // 0073 (decision 44): a day in the last 31, Cairo times, never twice for the same time
@@ -268,27 +293,32 @@ export function hrRoute(c) {
       const a = H.attendance.filter((x) => x.member_id === u.id && x.out_at == null && Date.parse(x.in_at) > Date.now() - 20 * 3600000).sort((x, y) => (x.in_at < y.in_at ? 1 : -1))[0];
       if (!a) return bad('shift');
       if (!a.ot_ticket) a.ot_ticket = otTicket(u.id, a.day, restDay(H, a.day)); if (!a.ot_from) a.ot_from = now;
+      const every = presEvery(); if (!a.presence_due && every) a.presence_due = plus(a.ot_from, every); // 0282: the first check, an interval after the press
       return json(200, { ticket: a.ot_ticket, ot_from: a.ot_from });
     }
     if (f === 'hr_clock_out') {
       if (!active) return no();
-      const a = H.attendance.filter((x) => x.member_id === u.id && x.out_at == null && Date.parse(x.in_at) > Date.now() - 20 * 3600000).sort((x, y) => (x.in_at < y.in_at ? 1 : -1))[0];
-      if (!a) return bad('no open shift');
-      const out = b.p_at && Date.parse(b.p_at) < Date.now() ? new Date(Date.parse(b.p_at)).toISOString() : now; a.out_at = out; a.updated_at = now;
-      const worked = minutes(a.in_at, out); const note = String(b.p_ot_note || '').trim(); const total = dayDone(u.id, a.day, a.id) + worked; // 0068: the DAY past 8 hours
-      if (restDay(H, a.day)) {
-        let otId = null; const ex = H.overtime.find((o) => o.member_id === u.id && o.day === a.day && o.kind === 'rest_day'); let tid = null;
-        if (worked > 0 && !ex) { otId = nextId(); tid = a.ot_ticket || otTicket(u.id, a.day, true); H.overtime.push({ id: otId, member_id: u.id, day: a.day, start_at: a.in_at, end_at: out, minutes: Math.min(worked, 1440), kind: 'rest_day', note: note || 'شغل يوم راحة / عطلة', status: 'مستني', paid_minutes: 0, decided_by: null, decided_at: null, reason: null, created_at: now, ticket_id: tid }); }
-        else if (worked > 0 && ex.status === 'مستني') { ex.minutes = Math.min(ex.minutes + worked, 1440); ex.end_at = out; otId = ex.id; tid = ex.ticket_id || null; }
-        if (tid) otEvent(tid, 'جلسة يوم راحة/عطلة (' + worked + ' دقيقة)');
-        return json(200, { worked, day_total: total, overtime_id: otId, overtime: 0, rest_day: true, ticket: tid });
-      }
-      const since = a.ot_from ? Math.max(0, minutes(Date.parse(a.ot_from) > Date.parse(a.in_at) ? a.ot_from : a.in_at, out)) : 0;
-      const part = Math.min(worked, Math.max(total - 480, 0, since)); let tid = null;
-      let otId = null; if (note && part > 0) { otId = nextId(); tid = a.ot_ticket || otTicket(u.id, a.day, false); H.overtime.push({ id: otId, member_id: u.id, day: a.day, start_at: new Date(Date.parse(out) - part * 60000).toISOString(), end_at: out, minutes: part, kind: 'hours', note, status: 'مستني', paid_minutes: 0, decided_by: null, decided_at: null, reason: null, created_at: now, ticket_id: tid });
-        otEvent(tid, 'الوقت الإضافي: ' + part + ' دقيقة — مستني موافقة المدير المباشر (التفاصيل في كارت الطلب هنا)'); }
-      else if (a.ot_ticket) { otEvent(a.ot_ticket, 'الدوام خلص من غير وقت إضافي يتسجل'); otClose(a.ot_ticket, 'مش مشكلة', 'مافيش وقت إضافي اتسجل'); }
-      return json(200, { worked, day_total: total, overtime_id: otId, overtime: otId ? part : 0, ticket: tid });
+      const a = openOf(); if (!a) return bad('no open shift');
+      return json(200, endSession(a, b.p_at, b.p_ot_note));
+    }
+    // 0282: «أيوه لسه شغال» — the next check an interval on; more than 5 minutes late = ended at the check; more than 10 early = nothing
+    if (f === 'hr_presence_ok') {
+      if (!active) return no();
+      const a = openOf(); if (!a) return json(200, { ended: true }); const every = presEvery();
+      if (!every || !a.presence_due) return json(200, { due: null });
+      const due = Date.parse(a.presence_due);
+      if (Date.now() > due + 5 * 60000) return json(200, Object.assign(endSession(a, a.presence_due, AUTO_END), { ended: true, at: a.presence_due }));
+      if (Date.now() < due - 10 * 60000) return json(200, { due: a.presence_due, early: true, now });
+      a.presence_due = plus(a.presence_due, every); a.updated_at = now; return json(200, { due: a.presence_due });
+    }
+    // 0282: the page's minute ran out — ended at the check, unless another device answered it or the server has not reached it
+    if (f === 'hr_presence_lapse') {
+      if (!active) return no();
+      const a = openOf(); if (!a) return json(200, { ended: true });
+      if (!presEvery() || !a.presence_due) return json(200, { due: null });
+      if (b.p_due && Date.parse(a.presence_due) > Date.parse(b.p_due)) return json(200, { due: a.presence_due, confirmed: true });
+      if (Date.now() < Date.parse(a.presence_due)) return json(200, { due: a.presence_due, early: true, now });
+      const at = a.presence_due; return json(200, Object.assign(endSession(a, at, AUTO_END), { ended: true, at }));
     }
     if (f === 'hr_attendance_set') {
       if (!editor) return no(); if (!b.p_member || !b.p_day || !b.p_in || b.p_day > today) return bad('day'); if (!prof(b.p_member)) return nf();

@@ -48,6 +48,8 @@ begin
 end $$;
 reset role;
 select pg_temp.fx_move('s2', 'D', interval '4 hours');
+-- 0282 decision 3: the overtime counts from «ابدأ وقت إضافي» — pressed when the DAY reached 8 hours (3 hours into this session)
+update public.hr_attendance set ot_from = now() - interval '1 hour' where id = (select v::bigint from fx where k = 's2');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000068a3","role":"authenticated"}', true);
 do $$

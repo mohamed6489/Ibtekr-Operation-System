@@ -1881,6 +1881,9 @@ select at, action, entity_id, new_value from public.activity_log where action in
 
 #### 2.7.38 الحملات على واتساب 1 بقوالب Meta — `cs-whatsapp` `campaign_tick` (المرحلة 13 T1، 9 نوفمبر)
 
+**من 22 ديسمبر (`0285`):** المفتاح والرقم و«إعدادات منع الحظر» في تاب «الحملات» نفسه (مش «القنوات»)، والإرسال من أي رقم عملاء عليه «الحملات» —
+الخطوات في آخر `docs/superpowers/plans/2026-12-22-campaign-safety.md`.
+
 الخطة `docs/superpowers/plans/2026-11-09-phase-13-leftovers.md` (قرارات 1–4). الحملة على واتساب 1 وهو على Meta Cloud API = **قالب Marketing معتمد** من
 `cs_templates` (اللي ليه `wa_template`)، والمرسل `cs-whatsapp` بـ cron كل دقيقة؛ أرقام الـ QR فاضلة على الجسر (`cs-wa`).
 

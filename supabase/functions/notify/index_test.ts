@@ -1070,6 +1070,25 @@ Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a 
   for (const a of A) assertFalse(/01[0125]\d{8}/.test(JSON.stringify(a)), 'no phone in an alert');
 });
 
+// 22 Dec (2026-12-22-campaign-safety.md decision 7): a campaign that stopped by itself is told with why, once a run of it; one a member
+// paused, or a stop from before the last run, is not
+Deno.test('faults: a campaign that stopped by itself — its reason in words, once however its figures move, again when it stops after a new start; a member\'s own pause is none', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const K = (n: number) => '00000000-0000-4000-8000-0000000ca00' + n; const at = '2026-11-08T07:50:00.000Z';
+  const s = withRules([rule('r-fault', { name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', at: '00:00', show: 'fixed', hours: 72, roles: ['admin'], last_run: LAST })], (seed) => {
+    seed.cs_campaigns = [
+      { id: K(1), name: 'عرض الشتا', channel: 'wa6', body: 'x', status: 'متوقفة', stats: { sent: 22, stopped: 'stops' }, run_from: '2026-11-08T06:00:00.000Z', updated_at: at },
+      { id: K(2), name: 'بإيد حد', channel: 'wa6', body: 'x', status: 'متوقفة', stats: { sent: 5 }, run_from: '2026-11-08T06:00:00.000Z', updated_at: at },
+      { id: K(3), name: 'من زمان', channel: 'wa6', body: 'x', status: 'متوقفة', stats: { stopped: 'streak' }, run_from: '2026-11-01T06:00:00.000Z', updated_at: '2026-11-01T07:00:00.000Z' }];
+  }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
+  const E = (await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse(NOW))).filter((e) => e.id.startsWith('fault:campaign:'));
+  assertEquals(E.map((e) => [e.id, e.name, e.entity]), [['fault:campaign:' + K(1) + ':2026-11-08T06:00:00', 'الحملات', 'cs-campaigns']]);
+  assert(/حملة «عرض الشتا» وقفت لوحدها: اللي كتبوا «إيقاف» عدّوا النسبة المسموحة/.test(String(E[0].line)), String(E[0].line));
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const told = () => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault' && String(a.entity_id).startsWith('fault:campaign:')).length;
+  const one = told(); assert(one > 0);
+  await s.db.from('cs_campaigns').update({ stats: { sent: 22, read: 9, stopped: 'stops' }, updated_at: '2026-11-08T08:05:00.000Z' }).eq('id', K(1)); await cron(s.deps); assertEquals(told(), one, 'a receipt after the stop tells nothing new');
+});
+
 // 1 Dec: Bosta is its own fault — a rejected key (woo-sync: reason bad_key) names Bosta and where the key goes, never «مزامنة الموقع»;
 // its cron runs every 5 minutes, so each kind is told once a day
 Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it could not check, each told once a day; the site\'s sync counts none of them', async () => {

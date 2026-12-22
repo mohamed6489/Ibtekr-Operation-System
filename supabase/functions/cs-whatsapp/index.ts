@@ -34,21 +34,24 @@
 //     media_url        (cs.view, on a conversation the member sees) { message_id } → a customer's media (meta.media_id) fetched from Meta
 //                      once into the private bucket cs-media (inbound/<message id>), then a signed link (one hour) — phase 13 T3.
 //     send with meta.media (phase 13 T3): the member's attachment in cs-media goes out as an image / document by a signed link.
-//     campaign_test    (cs.manage) { template_id, phone, code? } → the approved Meta template to one number with sample values.
-//     campaign_tick    (the admin; or the cron with X-Sync-Secret, every minute — 0063) → the campaigns on wa1 (phase 13 T1, decisions
-//                      1–3 of docs/superpowers/plans/2026-11-09-phase-13-leftovers.md): nothing while settings «cs».live.campaigns is
-//                      off or outside the auto-reply hours; a due «مجدولة» becomes «شغالة»; each running campaign sends up to
-//                      perTick(min_delay_s) approved templates (cap_per_day by the Cairo day; the consent / block / merge re-checked at
-//                      send time) as `out` rows without an author in the customer's wa1 conversation (meta.campaign_id / recipient_id;
-//                      the receipts update the row and the recipient); failures over 2% after 20 pause it; an emptied queue ends it.
+//     campaign_test    (cs.manage) { template_id, phone, code?, channel? } → the approved Meta template to one number with sample values.
+//     campaign_tick    (the admin; or the cron with X-Sync-Secret, every minute — 0063) → the campaigns of every customers' number here
+//                      that does them (0285 — WhatsApp 1 alone before 22 Dec; phase 13 T1, docs/superpowers/plans/
+//                      2026-11-09-phase-13-leftovers.md, and 2026-12-22-campaign-safety.md decision 10): nothing while settings
+//                      «cs».live.campaigns is off or outside the campaigns' hours; a due «مجدولة» becomes «شغالة»; each running
+//                      campaign sends up to perTick(min_delay_s) approved templates (cap_per_day by the Cairo day; the last look at each
+//                      customer — cs_campaign_gate) as `auto` rows in his conversation (meta.campaign_id / recipient_id; the receipts
+//                      update the row and the recipient); the automatic stop and an emptied queue end it (_shared/campaign-run.ts).
+//                      Meta sets its own limits on a number: the gaps, the rests and the hour's cap are the QR numbers' only.
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (shared with cs-channel), META_WA_CONFIG_ID (the Embedded Signup
 // configuration); the owner sets them. Nothing here logs a token, a phone or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, scopeShapeOf, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
-import { CLAIM_MS, cairoDayStart, isOptOut, normPhone } from '../_shared/cs-wa.js';
+import { CLAIM_MS, isOptOut, normPhone } from '../_shared/cs-wa.js';
 import { audienceOf, isWa, secretName, waRows } from '../_shared/wa-numbers.js';
-import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
-import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
+import { settingsOf, templateBody } from '../_shared/cs-auto.js';
+import { SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
+import { RUNNING, SCHEDULED, type Safety, answered, factsOf, figures, gate, holdBack, lostClaim, markAnswered, optOut, rules, safetyOf, stopFor } from '../_shared/campaign-run.ts';
 import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -169,7 +172,7 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
 }
 // the cron's door (0063): the sync secret of 0008, compared on the server
 async function syncAllowed(deps: Deps, secret: string) { const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret }); return !error && data === true; }
-// settings «cs»: the live switches (decision 24 of phase 6) and the auto-reply sending settings (the hours the campaigns keep too)
+// settings «cs»: the live switches (decision 24 of phase 6) and the auto-reply sending settings (the templates' language)
 async function csSettings(deps: Deps) {
   const { data } = await deps.db.from('settings').select('data').eq('section', 'cs').maybeSingle();
   const d = isObj(data) && isObj(data.data) ? data.data : {}; const l = isObj(d.live) ? d.live : {};
@@ -268,21 +271,21 @@ async function onIn(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const party = await partyOf(deps, ch, phone, ev.name);
   const conv = await conversationOf(deps, ch, phone, party);
   if (!(await put(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: { kind: ev.kind, reply_to: ev.replyTo, at: ev.at, ...(isObj(ev.media) ? { media_id: ev.media.media_id, mime: ev.media.mime } : {}) }, created_at: iso(ev.at, deps) }))) { bump(s, 'duplicates'); return; }
-  const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
+  // «إيقاف» (22 Dec) asks for silence: his thread does not wait for us (a new one is closed, another stays as it was) and the auto-reply
+  // does not answer it
+  const stop = party.seg === 'customers' && isOptOut(ev.text);
+  const next = stop ? (conv.fresh ? 'اتحلت' : conv.status) : conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await setStatus(deps, conv.id, next);
+  if (party.seg === 'customers') { // a makers' / team's number: no campaigns
+    // a message within three days of a campaign send is its reply (phase 13 T1 — as the bridge counts it); «إيقاف»: no more campaigns for
+    // this customer, and it counts against the one he answers. Before the auto-reply, which waits its own time first (22 Dec)
+    const customerId = party.customerId; const hits = await answered(deps.db, customerId, deps.now());
+    if (stop) await optOut(deps.db, customerId, conv.id, deps.now());
+    await markAnswered(deps.db, hits, String(ev.text ?? ''), stop);
+    if (stop) { bump(s, 'messages'); return; }
+  }
   // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3): every number — the customers', the makers' and the team's — by its conversation
   await arInboundSafe(deps, { conversationId: conv.id, channel: ch.id, text: String(ev.text ?? ''), messageId: ev.id ? String(ev.id) : null });
-  if (party.seg !== 'customers') { bump(s, 'messages'); return; } // a makers' / team's number: no campaigns
-  const customerId = party.customerId;
-  if (isOptOut(ev.text)) { // «إيقاف»: no more campaigns for this customer
-    await deps.db.from('cs_customers').update({ consent: false }).eq('id', customerId);
-    await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: deps.now() }).eq('customer_id', customerId).eq('status', 'queued');
-    await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'event', text: 'العميل طلب إيقاف رسايل العروض — اتشال من الحملات', author: null, delivery: null, meta: { opt_out: true }, created_at: deps.now() });
-  } else { // a message within three days of a campaign send is its reply (phase 13 T1 — as the bridge counts it)
-    const since = new Date(Date.parse(deps.now()) - REPLY_WINDOW_DAYS * DAY).toISOString();
-    const { data: hit } = await deps.db.from('cs_campaign_recipients').update({ status: 'replied', reply: String(ev.text).slice(0, 500) }).eq('customer_id', customerId).in('status', ['sent', 'delivered', 'read']).gte('at', since).select('campaign_id');
-    for (const cid of new Set((Array.isArray(hit) ? hit : []).map((x: Json) => String(x.campaign_id)))) await campaignFigures(deps, cid);
-  }
   bump(s, 'messages');
 }
 async function onEcho(deps: Deps, ch: Chan, ev: Json, s: Summary) {
@@ -309,15 +312,7 @@ async function recipientStatus(deps: Deps, m: Json, delivery: string, error: unk
   if (!isObj(r)) return;
   const next = recipientAfter(String(r.status), delivery); if (!next) return;
   await deps.db.from('cs_campaign_recipients').update(next === 'failed' ? { status: 'failed', error: String(error ?? 'wa_failed').replace(/[^\w:.-]/g, '').slice(0, 60) } : { status: next }).eq('id', rid);
-  await campaignFigures(deps, String(r.campaign_id));
-}
-// the figures follow every change (a finished campaign keeps counting its deliveries and replies); the status moves only while running
-async function campaignFigures(deps: Deps, campaignId: string) {
-  const { data: all } = await deps.db.from('cs_campaign_recipients').select('status').eq('campaign_id', campaignId);
-  const stats = campaignStats((Array.isArray(all) ? all : []).map((x: Json) => String(x.status)));
-  await deps.db.from('cs_campaigns').update({ stats }).eq('id', campaignId);
-  const next = nextStatus(stats); if (next) await deps.db.from('cs_campaigns').update({ status: next }).eq('id', campaignId).eq('status', 'شغالة');
-  return stats;
+  await figures(deps.db, String(r.campaign_id), await safetyOf(deps.db)); // a finished campaign keeps counting its deliveries and replies
 }
 async function onContact(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const phone = phoneOfWaId(ev.waId);
@@ -707,16 +702,18 @@ async function mediaUrl(deps: Deps, who: Who, args: Json) {
   } catch (e) { return graphFail(e); }
 }
 
-// ---------------------------------------------------------------- the campaigns on wa1 (phase 13 T1)
+// ---------------------------------------------------------------- the campaigns (phase 13 T1; any customers' number here since 22 Dec)
 const campaignTemplate = async (deps: Deps, id: unknown) => { if (typeof id !== 'string' || !UUID.test(id)) return null; const { data } = await deps.db.from('cs_templates').select('id, name, body, wa_template, wa_vars, active').eq('id', id).maybeSingle(); return templateOk(data) ? data as Json : null; };
-// one template send: the row in the customer's wa1 conversation first (queued, no author), then Graph; the row and the recipient follow
+// one template send: the row in the customer's conversation on this number first (queued, automatic: the thread's status, its waiting and
+// the auto-reply stay as they were; a new one is closed until he answers), then Graph; the row and the recipient follow
 type Target = { cu: Json; phone: string; waId: string; params: string[] };
-// who gets this recipient's send, re-checked at send time (decision 24 of phase 6): a customer who opted out, was blocked or merged
-// since the scheduling never gets it; no phone / a variable without a value → the recipient fails without a Graph call
-async function campaignTarget(deps: Deps, k: Json, tpl: Json, r: Json): Promise<Target | 'opted_out' | 'failed'> {
+// who gets this recipient's send: the last look (cs_campaign_gate — said no, blocked, merged, left out, waiting for an order …), then a
+// phone and a value for every variable of the template — without them the recipient fails and nothing is sent
+async function campaignTarget(deps: Deps, k: Json, tpl: Json, r: Json, safety: Safety): Promise<Target | 'opted_out' | 'skipped' | 'failed'> {
   const now = deps.now();
-  const { data: cu } = r.customer_id ? await deps.db.from('cs_customers').select('id, name, phone, consent, blocked_at, merged_into').eq('id', r.customer_id).maybeSingle() : { data: null };
-  if (!isObj(cu) || cu.consent === false || cu.blocked_at || cu.merged_into) { await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: now, claimed_at: null }).eq('id', r.id); return 'opted_out'; }
+  const why = await gate(deps.db, Number(r.id), safety);
+  if (why) { await holdBack(deps.db, Number(r.id), why, now); return why === 'opted_out' ? 'opted_out' : 'skipped'; }
+  const { data } = await deps.db.from('cs_customers').select('id, name, phone').eq('id', r.customer_id).maybeSingle(); const cu: Json = isObj(data) ? data : { id: r.customer_id };
   const phone = String(r.phone || cu.phone || ''); const waId = phone ? waIdOfPhone(phone) : null;
   const fail = async (code: string) => { await deps.db.from('cs_campaign_recipients').update({ status: 'failed', error: code, at: now, claimed_at: null }).eq('id', r.id); return 'failed' as const; };
   if (!waId) return fail('no_phone');
@@ -724,17 +721,16 @@ async function campaignTarget(deps: Deps, k: Json, tpl: Json, r: Json): Promise<
   if (missing.length) return fail('missing_var');
   return { cu, phone, waId, params };
 }
-async function sendCampaignOne(deps: Deps, link: Link, k: Json, tpl: Json, r: Json, lang: string, t: Target): Promise<'sent' | 'failed'> {
+async function sendCampaignOne(deps: Deps, ch: Chan, link: Link, k: Json, tpl: Json, r: Json, lang: string, t: Target): Promise<'sent' | 'failed'> {
   const now = deps.now(); const { cu, phone, waId, params } = t;
   const fail = async (code: string) => { await deps.db.from('cs_campaign_recipients').update({ status: 'failed', error: code, at: now, claimed_at: null }).eq('id', r.id); return 'failed' as const; };
-  const wa1 = await chanOf(deps, 'wa1'); if (!wa1) throw new Error('cs_channels: wa1');
-  const conv = await conversationOf(deps, wa1, phone, { seg: 'customers', customerId: String(cu.id) }, { status: 'مستنية العميل' });
-  const { data: made, error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: campaignPreview(tpl, { name: cu.name, code: k.discount_code }), author: null, delivery: 'queued', meta: { campaign_id: k.id, recipient_id: r.id, tpl: tpl.wa_template }, created_at: now }).select('id').single();
+  const conv = await conversationOf(deps, ch, phone, { seg: 'customers', customerId: String(cu.id) }, { status: 'اتحلت' });
+  const { data: made, error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'auto', text: campaignPreview(tpl, { name: cu.name, code: k.discount_code }), author: null, delivery: 'queued', meta: { campaign_id: k.id, recipient_id: r.id, tpl: tpl.wa_template }, created_at: now }).select('id').single();
   if (error || !isObj(made)) throw new Error('cs_messages: ' + (error?.code ?? 'insert'));
   try {
     const wamid = sentIdOf(await graph(deps, 'POST', waPath.send(link.phone_id), { token: link.token, body: templateBody(waId, tpl.wa_template, lang, params) }));
     await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: wamid }).eq('id', made.id);
-    await deps.db.from('cs_campaign_recipients').update({ status: 'sent', wa_id: wamid, at: now, claimed_at: null }).eq('id', r.id);
+    await deps.db.from('cs_campaign_recipients').update({ status: 'sent', wa_id: wamid, at: now, error: null, claimed_at: null }).eq('id', r.id);
     return 'sent';
   } catch (e) {
     if (!(e instanceof GraphError)) throw e;
@@ -742,48 +738,59 @@ async function sendCampaignOne(deps: Deps, link: Link, k: Json, tpl: Json, r: Js
     return fail(e.code);
   }
 }
+// one number's campaigns in this tick
+async function numberTick(deps: Deps, ch: Chan, link: Link, lang: string, safety: Safety, startMs: number, s: Summary) {
+  const now = deps.now(); const nowMs = Date.parse(now); const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
+  const { data: running } = await deps.db.from('cs_campaigns').select('id, template_id, discount_code, cap_per_day, min_delay_s').eq('channel', ch.id).eq('status', RUNNING).order('scheduled_at');
+  if (!Array.isArray(running) || !running.length) return;
+  const facts = await factsOf(deps.db, ch.id, now); const today: Json = isObj(facts.by) ? facts.by : {};
+  for (const k of running) {
+    const tpl = await campaignTemplate(deps, k.template_id);
+    if (!tpl) { await stopFor(deps.db, String(k.id), 'no_template', safety); bump(s, 'no_template'); continue; }
+    // a tick may still be sending when the next minute's fires: a row claimed within CLAIM_MS is another tick's (counted against the
+    // cap as in flight), and the claim itself is conditional — a row somebody claimed first is skipped, never sent twice (paid sends).
+    // One claimed longer ago ended with no word: it may have gone, so it is given up («uncertain»), not sent again (22 Dec)
+    const stale = new Date(nowMs - CLAIM_MS).toISOString();
+    const { data: queuedAll } = await deps.db.from('cs_campaign_recipients').select('id, customer_id, phone, claimed_at').eq('campaign_id', k.id).eq('status', 'queued').order('id');
+    const all: Json[] = [];
+    for (const r of Array.isArray(queuedAll) ? queuedAll : []) { if (r.claimed_at && String(r.claimed_at) < stale) { await lostClaim(deps.db, r); bump(s, 'uncertain'); } else all.push(r); }
+    const inFlight = all.filter((r) => r.claimed_at).length;
+    const room = Math.min(perTick(k.min_delay_s), (Number(k.cap_per_day) || 300) - (Number(today[k.id]) || 0) - inFlight);
+    if (!all.length) { await figures(deps.db, String(k.id), safety); bump(s, 'finished'); continue; }
+    if (room <= 0) { bump(s, 'cap'); continue; }
+    let calls = 0; let looks = 0;
+    for (const r of all.filter((x) => !x.claimed_at)) { // the ones held back are not sends: the tick goes on to the next (40 looks at most)
+      if (calls >= room || looks >= 40) break;
+      if (Date.parse(deps.now()) - startMs > TICK_BUDGET_MS) { bump(s, 'budget'); break; }
+      looks += 1;
+      const { data: got } = await deps.db.from('cs_campaign_recipients').update({ claimed_at: deps.now() }).eq('id', r.id).eq('status', 'queued').is('claimed_at', null).select('id');
+      if (!Array.isArray(got) || !got.length) { bump(s, 'raced'); continue; } // another tick took it
+      const t = await campaignTarget(deps, k, tpl, r, safety);
+      if (typeof t === 'string') { bump(s, t); continue; } // no Graph call: no pause
+      if (calls > 0) await sleep((Number(k.min_delay_s) || 20) * 1000);
+      bump(s, await sendCampaignOne(deps, ch, link, k, tpl, r, lang, t)); calls += 1;
+    }
+    await figures(deps.db, String(k.id), safety);
+  }
+}
 export async function campaignTick(deps: Deps): Promise<Json> {
   const startMs = Date.parse(deps.now()); const s: Summary = {};
   const cfg = await csSettings(deps);
   if (!cfg.live.campaigns) return { result: 'ok', skipped: 'off' };
-  const { data: ch } = await deps.db.from('cs_channels').select('kind, status, audience').eq('id', 'wa1').maybeSingle();
-  if (!isObj(ch) || ch.kind !== 'meta') return { result: 'ok', skipped: 'bridge' }; // a QR number: cs-wa's campaign_next sends
-  if (ch.status !== 'connected') return { result: 'ok', skipped: 'disconnected' };
-  if (ch.audience && ch.audience !== 'customers') return { result: 'ok', skipped: 'audience' }; // 0214: WhatsApp 1 turned the makers' — no campaigns from it
-  const link = await linkOf(deps, 'wa1'); if (!link) return { result: 'ok', skipped: 'not_linked' };
-  const now = deps.now(); const nowMs = Date.parse(now);
-  await deps.db.from('cs_campaigns').update({ status: 'شغالة' }).eq('channel', 'wa1').eq('status', 'مجدولة').lte('scheduled_at', now);
-  if (!inHours(cfg.auto, nowMs)) return { result: 'ok', skipped: 'hours' };
-  const { data: running } = await deps.db.from('cs_campaigns').select('id, template_id, discount_code, cap_per_day, min_delay_s').eq('channel', 'wa1').eq('status', 'شغالة').order('scheduled_at');
-  const dayStart = cairoDayStart(now); const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
-  for (const k of Array.isArray(running) ? running : []) {
-    const tpl = await campaignTemplate(deps, k.template_id);
-    if (!tpl) { await deps.db.from('cs_campaigns').update({ status: 'متوقفة', stats: { ...(await campaignFigures(deps, String(k.id))), error: 'no_template' } }).eq('id', k.id); bump(s, 'no_template'); continue; }
-    const { data: done } = await deps.db.from('cs_campaign_recipients').select('id').eq('campaign_id', k.id).in('status', DONE_STATUSES).gte('at', dayStart);
-    // a tick may still be sending when the next minute's fires: a row claimed within CLAIM_MS is another tick's (counted against the
-    // cap as in flight), and the claim itself is conditional — a row somebody claimed first is skipped, never sent twice (paid sends)
-    const stale = new Date(nowMs - CLAIM_MS).toISOString();
-    const { data: queuedAll } = await deps.db.from('cs_campaign_recipients').select('id, customer_id, phone, claimed_at').eq('campaign_id', k.id).eq('status', 'queued').order('id');
-    const all = Array.isArray(queuedAll) ? queuedAll : [];
-    const inFlight = all.filter((r: Json) => r.claimed_at && String(r.claimed_at) >= stale).length;
-    const room = Math.min(perTick(k.min_delay_s), (Number(k.cap_per_day) || 300) - (Array.isArray(done) ? done.length : 0) - inFlight);
-    if (!all.length) { await campaignFigures(deps, String(k.id)); bump(s, 'finished'); continue; }
-    if (room <= 0) { bump(s, 'cap'); continue; }
-    const list = all.filter((r: Json) => !r.claimed_at || String(r.claimed_at) < stale).slice(0, room);
-    let calls = 0;
-    for (const r of list) {
-      if (Date.parse(deps.now()) - startMs > TICK_BUDGET_MS) { bump(s, 'budget'); break; }
-      let claim = deps.db.from('cs_campaign_recipients').update({ claimed_at: deps.now() }).eq('id', r.id).eq('status', 'queued');
-      claim = r.claimed_at ? claim.eq('claimed_at', r.claimed_at) : claim.is('claimed_at', null);
-      const { data: got } = await claim.select('id');
-      if (!Array.isArray(got) || !got.length) { bump(s, 'raced'); continue; } // another tick took it
-      const t = await campaignTarget(deps, k, tpl, r);
-      if (typeof t === 'string') { bump(s, t); continue; } // skipped without a Graph call: no pause
-      if (calls > 0) await sleep((Number(k.min_delay_s) || 20) * 1000);
-      bump(s, await sendCampaignOne(deps, link, k, tpl, r, cfg.auto.waLang, t)); calls += 1;
-    }
-    await campaignFigures(deps, String(k.id));
+  // the customers' numbers on Meta that do the campaigns (0285; before it the column is not there: none). One by QR is cs-wa's
+  const { data: rows, error } = await deps.db.from('cs_channels').select(CHAN_COLS).eq('kind', 'meta').eq('campaigns', true);
+  const nums = error ? [] : waRows(Array.isArray(rows) ? rows : []).filter((c: Json) => audienceOf(c) === 'customers').map(toChan);
+  if (!nums.length) return { result: 'ok', skipped: 'no_number' };
+  const safety = await safetyOf(deps.db); const now = deps.now(); const open = rules.hours(Date.parse(now), safety).open; let held = '';
+  for (const ch of nums) {
+    await deps.db.from('cs_campaigns').update({ status: RUNNING }).eq('channel', ch.id).eq('status', SCHEDULED).lte('scheduled_at', now);
+    const link = ch.status === 'connected' ? await linkOf(deps, ch.id) : null;
+    const why = !open ? 'hours' : ch.status !== 'connected' ? 'disconnected' : !link ? 'not_linked' : '';
+    if (why) { held = why; continue; }
+    await numberTick(deps, ch, link!, cfg.auto.waLang, safety, startMs, s); bump(s, 'numbers');
   }
+  if (!s.numbers) return { result: 'ok', skipped: held };
+  delete s.numbers;
   await logEvent(deps, { object: 'whatsapp', status: 'ok', summary: { campaign_tick: 1, ...s } });
   return { result: 'ok', ...s };
 }
@@ -792,7 +799,8 @@ async function campaignTest(deps: Deps, who: Who, args: Json) {
   const tpl = await campaignTemplate(deps, args.template_id); if (!tpl) return json(400, { error: 'bad_request', field: 'template_id' });
   const waId = typeof args.phone === 'string' ? waIdOfPhone(args.phone) : null; if (!waId) return json(400, { error: 'bad_request', field: 'phone' });
   const code = typeof args.code === 'string' && args.code.trim() ? args.code.trim().slice(0, 40) : SAMPLE_VARS['كود_الخصم'];
-  const link = await linkOf(deps, 'wa1'); if (!link) return json(503, { error: 'not_linked' });
+  const ch = await chanOf(deps, args.channel ?? 'wa1'); if (!ch || audienceOf(ch) !== 'customers' || ch.kind !== 'meta') return json(400, { error: 'bad_request', field: 'channel' }); // the campaign's own number
+  const link = await linkOf(deps, ch.id); if (!link) return json(503, { error: 'not_linked' });
   const { params, missing } = campaignParams(tpl, { name: SAMPLE_VARS['اسم_العميل'], code });
   if (missing.length) return json(400, { error: 'bad_request', field: 'wa_vars' });
   const cfg = await csSettings(deps);

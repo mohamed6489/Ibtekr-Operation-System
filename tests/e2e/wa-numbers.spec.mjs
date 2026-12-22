@@ -271,15 +271,13 @@ test('0219: «تحميل المحادثات القديمة» on a QR number — 
   await expect(qr).toContainText('بنفصل الرقم');
   await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.toast.show')).toContainText('المحادثات القديمة بتتحمّل', { timeout: 15000 });
-  // the card: how the loading goes, and no second ask while it runs
-  await S.locator('button', { hasText: 'حدّث الحالة' }).first().click();
+  // the card: how the loading goes — by itself (decision 9 of 2026-12-03-wa-numbers.md) — and no second ask while it runs
   await expect(card).toContainText('المحادثات القديمة بتتحمّل (240 رسالة لحد دلوقتي)');
   await expect(card.locator('[data-wa-history]')).toHaveCount(0);
   // done: the card counts it, and the button is back
   mock.wa.script = null; // the bridge's story is over: the states stay as set here
   mock.wa.states.wa2.history = { days: 30, state: 'done', count: 1830, chats: 96 };
-  await S.locator('button', { hasText: 'حدّث الحالة' }).first().click();
-  await expect(card).toContainText('اتحمّل 1830 رسالة قديمة في 96 محادثة جديدة');
+  await expect(card).toContainText('اتحمّل 1830 رسالة قديمة في 96 محادثة جديدة', { timeout: 15000 }); // the open tab counts them every 10 s
   await expect(card.locator('[data-wa-history="wa2"]')).toBeVisible();
   // a second ask while one runs is refused by the server with its words
   mock.wa.states.wa2.history = { days: 30, state: 'loading', count: 5, chats: 1 };
@@ -314,7 +312,7 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
   const had = await page.evaluate(() => window.IBCS.data.convs.filter((v) => v.channel === 'wa1').length);
   expect(had).toBeGreaterThan(0);
   // on Meta: connected with its number, the tag says Meta, and «إيقاف مؤقت» is its own
-  await expect(card).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(card).toContainText('متصل · +20 10 40353675');
   await expect(card).toContainText('ربط: Meta (رسمي)');
   await expect(card.locator('[data-integ-pause="wa"]')).toBeVisible();
   // «إلغاء الربط» is Meta's, and says the next link asks again
@@ -339,9 +337,10 @@ test('WhatsApp 1 asks Meta or QR at link time: Meta\'s unlink says so, the popup
   const qr = page.locator('[data-wa-qr="wa1"]');
   await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
-  // linked by QR: the card says so, the tag is QR, no pause, no old-conversations button — and the conversations are all there
-  await S.locator('[data-integ-refresh]').click();
-  await expect(card).toContainText('واتساب 1 متصل · 01040353675 · بالـ QR');
+  // linked by QR: the card says so by itself (decision 9 of 2026-12-03-wa-numbers.md — no «حدّث الحالة»), the tag is QR, no pause, no
+  // old-conversations button — and the conversations are all there
+  await expect(card).toContainText('متصل · 01040353675');
+  await expect(card).toContainText('رقم العملاء · بالـ QR');
   await expect(card).toContainText('ربط: QR');
   await expect(card.locator('[data-integ-pause="wa"]')).toHaveCount(0);
   await expect(card.locator('[data-wa-history]')).toHaveCount(0);
@@ -398,13 +397,197 @@ test('0283: a number is added with its job, and «تعديل» changes it — th
   await expect(c4).toContainText('رد آلي بس');
 });
 
-test('0283: a number with no job at all is refused — «اختار التنبيهات أو الرد الآلي أو الاتنين»', async ({ page }) => {
+test('0283: a number with no job at all is refused — in the words of its kind', async ({ page }) => {
   await signIn(page);
   await social(page);
   await page.locator('#pg-settings [data-wa-add]').click();
   const f = page.locator('.modal').last();
   await jobs(page, 'wa-add-uses', ['alerts', 'auto']); // both off
   await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await expect(f).toContainText('اختار شغلانة واحدة على الأقل'); // the customers' number: three jobs (0285)
+  await f.locator('#aud').click(); await page.getByRole('option', { name: 'المبتكرين' }).click();
+  await f.getByRole('button', { name: 'إضافة الرقم' }).click();
   await expect(f).toContainText('اختار التنبيهات أو الرد الآلي أو الاتنين');
   expect(mock.cs.channels.some((c) => c.id === 'wa4')).toBe(false);
+});
+
+// 0285 (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md decision 8): «الحملات», a third job of a customers' number
+test('0285: «الحملات» on a customers\' number alone — a number of its own for them, or beside the other jobs; turning it to another kind takes them off', async ({ page }) => {
+  await signIn(page);
+  await social(page);
+  const S = page.locator('#pg-settings');
+  await S.locator('[data-wa-add]').click();
+  const f = page.locator('.modal').last();
+  await f.locator('#name').fill('رقم الحملات');
+  await jobs(page, 'wa-add-uses', ['alerts', 'auto', 'camps']); // the campaigns alone
+  await expect(f.locator('#wa-add-uses')).toHaveText('الحملات'); await expect(f).toContainText('للحملات بس');
+  await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => [c.uses, c.campaigns])).toEqual([['none', true]]);
+  await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
+  const c4 = S.locator('[data-integ="wa:wa4"]'); await expect(c4).toContainText('حملات بس');
+  // beside the alerts: said on the card, with the word about a number of its own
+  await S.locator('[data-wa-edit="wa4"]').click(); let e = page.locator('.modal').last(); await expect(e.locator('#wa-uses')).toHaveText('الحملات');
+  await jobs(page, 'wa-uses', ['alerts']); await expect(e).toContainText('الأحسن رقم لوحده ليها'); await e.getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_jobs').map((w) => [w.id, w.uses, w.campaigns])).toEqual([['wa4', 'none', true], ['wa4', 'alerts', true]]); await expect(c4).toContainText('تنبيهات + حملات');
+  // the makers' numbers have no such job, and a number turned to them loses it
+  await S.locator('[data-wa-edit="wa4"]').click(); e = page.locator('.modal').last(); await e.locator('#aud').click(); await page.getByRole('option', { name: 'المبتكرين' }).click();
+  await e.locator('#wa-uses').click(); await expect(page.locator('[data-mp-menu="wa-uses"] [data-mp-opt]')).toHaveCount(2); await page.locator('[data-mp-menu="wa-uses"] [data-mp-done]').click(); await e.getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => mock.cs.channels.filter((c) => c.id === 'wa4').map((c) => [c.audience, c.uses, c.campaigns])).toEqual([['vendors', 'alerts', false]]); await expect(c4).toContainText('تنبيهات بس');
+});
+
+// Safwat 22 Dec («في صفحة الواتساب بالاعدادات ببقي مضطر اعمل Refresh عشان اشوف التغيير اللي عملته … لو عملت الغاء ربط بيفضل ظاهرلي متصل … مش
+// بيغير اسم whatsapp business … لو ضفت رقم مبيظهرش»; docs/superpowers/plans/2026-12-03-wa-numbers.md decision 9): the page shows the numbers
+// as they are now, with no refresh — the other services of the page may be slow, and an unlink by QR is an ask the bridge carries out later
+const slow = (page, fn, ms) => page.route('**/functions/v1/' + fn, async (r) => { await new Promise((x) => setTimeout(x, ms)); await r.fallback(); });
+const qrNumber = (id, name, number, more) => { const row = mock.cs.channels.find((c) => c.id === id); const next = Object.assign({ kind: 'qr', status: 'connected', number, name, since: '2026-12-20T09:00:00Z' }, more); if (row) Object.assign(row, next); else mock.cs.channels.push({ id, audience: 'customers', cap_per_day: 250, uses: 'both', campaigns: false, last_message_at: null, meta: {}, updated_at: '2026-12-20T09:00:00Z', ...next }); };
+
+test('decision 9: «إلغاء الربط» of a number by QR — «بيتفصل…» at once, then «غير متصل» by itself when the bridge has done it; no refresh', async ({ page }) => {
+  qrNumber('wa6', 'العملاء 2', '01000000006');
+  let polls = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa6: { status: 'connected', phone: '01000000006' } }, calls: [], script: (W) => {
+    if (W.logout !== 'wa6') return; polls += 1; // the bridge hears the ask, and a few seconds later the number has left
+    if (polls === 3) { W.states.wa6 = { status: 'logged_out' }; Object.assign(mock.cs.channels.find((c) => c.id === 'wa6'), { status: 'disconnected', number: null, since: null }); }
+  } };
+  await signIn(page); await social(page);
+  const card = page.locator('#pg-settings [data-integ="wa:wa6"]');
+  await expect(card).toContainText('متصل · 01000000006');
+  await card.locator('[data-wa-unlink="wa6"]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'فصل', exact: true }).click();
+  await expect.poll(() => mock.wa.logout).toBe('wa6');
+  // the ask is on its way: the card says so, and offers neither «ربط» (it would answer «اتربط» — the session is still there) nor a second unlink
+  await expect(card).toContainText('بيتفصل');
+  await expect(card.locator('[data-wa-unlink], [data-wa-link]')).toHaveCount(0);
+  await expect(card.locator('[data-wa-edit="wa6"]')).toBeVisible();
+  // done: not linked, «ربط» again, and the page says it — nothing was pressed
+  await expect(card.locator('[data-wa-link="wa6"]')).toBeVisible({ timeout: 20000 });
+  await expect(card).toContainText('غير متصل'); await expect(card).not.toContainText('01000000006');
+  await expect(page.locator('.toast.show')).toContainText('اتفصل العملاء 2');
+  const asked = mock.wa.calls.filter((x) => x === 'wa_status').length;
+  await page.waitForTimeout(4000); // it stops asking once the number has left
+  expect(mock.wa.calls.filter((x) => x === 'wa_status').length).toBe(asked);
+});
+
+test('decision 9: an unlink the bridge never carries out — the card goes back to «متصل» and says why', async ({ page }) => {
+  await page.addInitScript(() => { window.IB_WA_OUT_MS = 5000; }); // two minutes on live
+  qrNumber('wa6', 'العملاء 2', '01000000006');
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa6: { status: 'connected', phone: '01000000006' } }, calls: [], script: null };
+  await signIn(page); await social(page);
+  const card = page.locator('#pg-settings [data-integ="wa:wa6"]');
+  await card.locator('[data-wa-unlink="wa6"]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'فصل', exact: true }).click();
+  await expect(card).toContainText('بيتفصل');
+  await expect(card.locator('[data-wa-unlink="wa6"]')).toBeVisible({ timeout: 20000 });
+  await expect(card).toContainText('متصل · 01000000006');
+  await expect(page.locator('.toast.show')).toContainText('لسه ماتفصلش');
+});
+
+test('decision 9: the first card carries the number\'s own name — an edit shows at once, everywhere on the page', async ({ page }) => {
+  qrNumber('wa1', 'واتساب 1 · العملاء', '01040353675');
+  mock.wa = { states: { wa1: { status: 'connected', phone: '01040353675' }, wa2: { status: 'offline' } }, calls: [], script: null };
+  await signIn(page); await social(page);
+  const S = page.locator('#pg-settings'); const card = S.locator('[data-integ="wa"]');
+  await expect(card.locator('b').first()).toHaveText('واتساب 1 · العملاء');
+  await expect(card).toContainText('رقم العملاء · بالـ QR · تنبيهات + رد آلي'); // the words every number has
+  await expect(card).toContainText('متصل · 01040353675');
+  await expect(S).not.toContainText('WhatsApp Business');
+  await card.locator('[data-wa-edit="wa1"]').click();
+  const f = page.locator('.modal').last();
+  await f.locator('#name').fill('خدمة العملاء'); await f.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(card.locator('b').first()).toHaveText('خدمة العملاء', { timeout: 2000 });
+  await expect(S.locator('.cards').first()).toContainText('خدمة العملاء'); // «منصات متصلة» names it too
+  // the unlink popup and the pages after it use the same name
+  await card.locator('[data-integ-unlink="wa"]').click();
+  await expect(page.locator('.modal').last()).toContainText('فصل خدمة العملاء؟');
+});
+
+test('decision 9: a number added, renamed and removed shows at once — even while the page\'s other services are still answering', async ({ page }) => {
+  await slow(page, 'mkt-ads', 9000); await slow(page, 'ai-images', 9000); // the page waited for the slowest of seven, and dropped a read asked for meanwhile
+  await signIn(page); await social(page);
+  const S = page.locator('#pg-settings');
+  // the numbers are the page's own data: there before the services answer
+  await expect(S.locator('[data-integ="wa:wa2"]')).toBeVisible({ timeout: 3000 });
+  await expect(S.locator('[data-integ="wa"]')).toBeVisible();
+  await S.locator('[data-wa-add]').click();
+  const f = page.locator('.modal').last();
+  await f.locator('#name').fill('العملاء 2'); await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  const c4 = S.locator('[data-integ="wa:wa4"]');
+  await expect(c4).toContainText('العملاء 2', { timeout: 3000 });
+  await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
+  await c4.locator('[data-wa-edit="wa4"]').click();
+  await page.locator('.modal').last().locator('#name').fill('عروض'); await page.locator('.modal').last().getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(c4.locator('b').first()).toHaveText('عروض', { timeout: 3000 });
+  await c4.locator('[data-wa-remove="wa4"]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'حذف الرقم' }).click();
+  await expect(c4).toHaveCount(0, { timeout: 3000 });
+  // the slow answers land after it all, and bring nothing old back
+  await expect(S.locator('[data-itabs] [role=tab]').first()).toHaveText(/\d/, { timeout: 15000 }); // the other tabs count once the services answered
+  await expect(c4).toHaveCount(0); await expect(S.locator('[data-integ="wa:wa2"]')).toBeVisible();
+});
+
+test('decision 9: after the QR is scanned the card says «متصل» by itself, and «+ رقم واتساب» asks the way of linking like «ربط» does', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } });
+  let polls = 0; const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>';
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: (W) => {
+    const row = mock.cs.channels.find((c) => c.id === 'wa4'); if (!row || row.kind !== 'qr') return; polls += 1;
+    if (polls === 1) W.states.wa4 = { status: 'qr', qr_svg: svg };
+    if (polls >= 3) { W.states.wa4 = { status: 'connected', phone: '01000000004' }; row.status = 'connected'; row.number = '01000000004'; }
+  } };
+  await signIn(page); await social(page);
+  const S = page.locator('#pg-settings');
+  await S.locator('[data-wa-add]').click();
+  const f = page.locator('.modal').last(); await f.locator('#name').fill('العملاء 2'); await f.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await page.locator('.modal').last().getByRole('button', { name: 'ربط دلوقتي' }).click();
+  const how = page.locator('.modal').last();
+  await expect(how).toContainText('هتربطه إزاي؟');
+  await how.getByText('بالـ QR', { exact: true }).click(); await how.getByRole('button', { name: 'كمّل' }).click();
+  await expect(page.locator('[data-wa-qr="wa4"] img.wa-qr-img')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
+  const c4 = S.locator('[data-integ="wa:wa4"]');
+  await expect(c4).toContainText('متصل · 01000000004', { timeout: 3000 });
+  await expect(c4.locator('[data-wa-unlink="wa4"]')).toBeVisible();
+});
+
+test('decision 9: «خدمة العملاء › القنوات» follows the same way — «فصل الرقم» says «بيتفصل…» and then «غير متصلة»', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } });
+  qrNumber('wa2', 'واتساب 2 · المبتكرين', '01000000002');
+  let polls = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'connected', phone: '01000000002' } }, calls: [], script: (W) => {
+    if (W.logout !== 'wa2') return; polls += 1;
+    if (polls === 2) { W.states.wa2 = { status: 'logged_out' }; Object.assign(mock.cs.channels.find((c) => c.id === 'wa2'), { status: 'disconnected', number: null, since: null }); }
+  } };
+  await signIn(page);
+  await page.evaluate(() => { location.hash = 'cs-channels'; });
+  const card = page.locator('#pg-cs [data-channel="wa2"]');
+  await expect(card).toContainText('متصلة');
+  await card.locator('[data-chan-disconnect="wa2"]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'فصل', exact: true }).click();
+  await expect(card).toContainText('بيتفصل');
+  await expect(card.locator('[data-chan-disconnect="wa2"]')).toHaveCount(0);
+  await expect(card).toContainText('غير متصلة', { timeout: 20000 });
+  await expect(card.locator('[data-chan-connect="wa2"]')).toBeVisible();
+});
+
+test('decision 9: on a phone the page redraws itself and «واتساب» stays the tab in view; the new number\'s card is there', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page); await social(page);
+  const S = page.locator('#pg-settings'); const on = S.locator('[data-itabs] [role=tab][aria-selected="true"]');
+  const inView = () => on.evaluate((a) => { const l = a.closest('.tabs').getBoundingClientRect(); const r = a.getBoundingClientRect(); return r.left >= l.left - 1 && r.right <= l.right + 1; });
+  await expect(on).toHaveText(/واتساب/); await expect.poll(inView).toBe(true);
+  const id = await page.evaluate(async () => (await window.IBCS.waNumberAdd({ audience: 'customers', name: 'العملاء 2' })).id); // the page hears of it
+  await expect(S.locator('[data-integ="wa:' + id + '"]')).toContainText('العملاء 2'); await expect(on).toHaveText('واتساب · 3'); expect(await inView()).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('decision 9: «إيقاف مؤقت» then «كمّل» on a Meta number — it is «متصل» again by itself (the server called it not linked while it was paused)', async ({ page }) => {
+  qrNumber('wa4', 'العملاء 2', '+20 10 00000004', { kind: 'meta', meta: { waba_id: '1', phone_id: '70000004' } });
+  await signIn(page); await social(page);
+  const S = page.locator('#pg-settings'); const card = S.locator('[data-integ="wa:wa4"]');
+  await expect(card).toContainText('متصل · +20 10 00000004');
+  await card.locator('[data-integ-pause="wa:wa4"]').click();
+  await page.locator('.modal').last().getByRole('button', { name: 'إيقاف', exact: true }).click();
+  await expect(card).toContainText('موقوف مؤقتًا'); await expect(card.locator('.tg-orange')).toHaveText('موقوف مؤقتًا');
+  await S.locator('[data-integ-refresh]').click(); await expect(card).toContainText('موقوف لحد');
+  await card.locator('[data-integ-resume="wa:wa4"]').click();
+  await expect(card).toContainText('متصل · +20 10 00000004');
+  await expect(card.locator('[data-wa-unlink="wa4"]')).toBeVisible();
 });

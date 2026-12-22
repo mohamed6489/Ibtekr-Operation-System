@@ -166,3 +166,41 @@ test('0215: the team\'s WhatsApp — a team\'s number linked: no word by the cha
   await expect(form.locator('[data-nr-channels]')).toContainText('واتساب');
   await expect(form.locator('[data-nr-channels]')).not.toContainText('مفيش رقم واتساب للفريق');
 });
+
+// 0283 (Safwat 22 Dec — «إختيار الرقم اللي ابعت منوا التنبيه … و للفريق خط الفريق»): with WhatsApp picked, the form offers the numbers of
+// the recipient's kind only, each with its state, and the summary says which one; a number set to «رد آلي بس» is never offered, and a
+// saved number that no longer fits the recipient is dropped on its own
+const addNum = (id, audience, status, name, uses) => mock.cs.channels.push({ id, name, audience, kind: 'meta', status, number: null, cap_per_day: 250, uses: uses || 'both', since: null, last_message_at: null, meta: {}, updated_at: null });
+test('0283: the alert says which number it goes out from — the team\'s numbers only, and «رد آلي بس» is not one of them', async ({ page }) => {
+  waOn();
+  addNum('wa5', 'team', 'connected', 'فريق 1');
+  addNum('wa6', 'team', 'disconnected', 'فريق 2');
+  addNum('wa7', 'customers', 'connected', 'عملاء 2');            // another kind: never offered
+  addNum('wa8', 'team', 'connected', 'ردود بس', 'auto');          // the auto-reply's own number: never carries an alert
+  await signIn(page);
+  const form = await edit(page);
+  await form.locator('[data-nr-channels]').getByText(/^واتساب/).click();
+  await expect(form.locator('[data-nr-wa]')).toBeVisible();
+  await form.locator('#nr-wa-number').click();
+  const menu = page.locator('[role=listbox], .menu').last();
+  expect((await menu.getByRole('option').allTextContents()).map((x) => x.trim()))
+    .toEqual(['تلقائي (السيستم يختار)', 'فريق 1 — مربوط', 'فريق 2 — مش مربوط']);
+  await menu.getByRole('option', { name: 'فريق 2 — مش مربوط' }).click();
+  await expect(sum(form, 'channels')).toContainText('من فريق 2');
+  await form.locator('[data-nr-save]').click();
+  await expect(form).toBeHidden();
+  expect(mock.notif.rules.find((r) => r.id === 'r1').wa_number).toBe('wa6');
+});
+test('0283: a saved number that stopped doing the alerts is dropped on its own', async ({ page }) => {
+  waOn();
+  addNum('wa5', 'team', 'connected', 'فريق 1', 'auto');   // the admin moved it to the auto-reply after the rule had picked it
+  mock.notif.rules[0].wa_number = 'wa5';
+  await signIn(page);
+  const form = await edit(page);
+  await form.locator('[data-nr-channels]').getByText(/^واتساب/).click();
+  await expect(form.locator('[data-nr-wa]')).toHaveCount(0);           // no number of the kind does the alerts: nothing to pick
+  await expect(sum(form, 'channels')).not.toContainText('من فريق 1');
+  await form.locator('[data-nr-save]').click();
+  await expect(form).toBeHidden();
+  expect(mock.notif.rules.find((r) => r.id === 'r1').wa_number ?? null).toBe(null);
+});

@@ -35,15 +35,34 @@ export const isMetaWa = (row) => isObj(row) && isWa(row.id) && row.kind === 'met
 export const isQrWa = (row) => isObj(row) && isWa(row.id) && row.kind === 'qr';
 /** the kind of a channel's conversations: a WhatsApp number's own audience (the admin sets it); Messenger / Instagram the customers' */
 export const audienceOf = (row) => (isObj(row) ? audOf(row.audience) : 'customers');
+/** what a number does (0283 — Safwat 22 Dec): «alerts» the alerts only · «auto» the auto-reply only · «both» (the default) */
+export const USES = ['alerts', 'auto', 'both'];
+export const useOf = (row) => { const u = isObj(row) ? row.uses : row; return u === 'alerts' || u === 'auto' ? u : 'both'; };
+/** does this number do this job? `use` is 'alerts' | 'auto'; anything else asks for no job and every number passes */
+export const doesUse = (row, use) => (use !== 'alerts' && use !== 'auto') || useOf(row) === 'both' || useOf(row) === use;
+/** the numbers of an audience that do this job, in their number's order */
+const listOf = (rows, audience, use) => waRows(rows).filter((r) => audienceOf(r) === audOf(audience) && doesUse(r, use));
+/** the number the rule asks for (0283): it counts only when it is one of these and linked — or when none of them is linked (then the
+ *  message waits on it); else the system picks as it always did, from another number of the same kind only (decision 3) */
+const preferOf = (list, prefer) => {
+  const want = typeof prefer === 'string' && prefer ? list.find((r) => r.id === prefer) : null;
+  if (!want) return null;
+  return want.status === 'connected' || !list.some((r) => r.status === 'connected') ? want : null;
+};
 /**
  * the number the system writes from to someone of this audience with no conversation on a linked number of the kind (decision 6):
  * WhatsApp 1 for the customers / WhatsApp 2 for the makers when linked, else the first linked number of the kind; none linked → the
  * kind's home number (wa1 / wa2 — a queued row waits there, like before), or the first number of the kind. The team has no home: its
  * first linked number, else its first number (0215). A number of another kind never.
+ * `opt`: { prefer } the number the alert names (0283 — it wins over the pick and over his thread on another number of the kind),
+ * { use } the job the number has to do ('alerts' | 'auto' — 0283: a number set to the other job is never picked).
  */
-export function numberFor(rows, audience) {
+export function numberFor(rows, audience, opt) {
+  const o = isObj(opt) ? opt : {};
   const aud = audOf(audience);
-  const list = waRows(rows).filter((r) => audienceOf(r) === aud);
+  const list = listOf(rows, aud, o.use);
+  const want = preferOf(list, o.prefer);
+  if (want) return want.id;
   const home = aud === 'vendors' ? 'wa2' : aud === 'team' ? null : 'wa1';
   const live = list.filter((r) => r.status === 'connected');
   const pick = live.find((r) => r.id === home) || live[0] || list.find((r) => r.id === home) || list[0] || null;
@@ -53,14 +72,18 @@ export function numberFor(rows, audience) {
  * a person's conversation the system writes on (decision 6): among his conversations on numbers of the role, the one on a linked number
  * (the latest); none there while the role has a linked number → null (the caller opens one on numberFor's number — a message never
  * waits on a number that is off when another of the role is on); no number of the role linked → his latest of them (it waits there,
- * like before 0214). convs: [{ id, channel, updated_at }]
+ * like before 0214). convs: [{ id, channel, updated_at }]; `opt` as numberFor's — with a `prefer` that counts, only his thread on that
+ * number is used (0283 decision 2: the chosen number wins over a thread on another number of the kind — a new thread is opened there).
  */
-export function conversationFor(convs, rows, audience) {
+export function conversationFor(convs, rows, audience, opt) {
+  const o = isObj(opt) ? opt : {};
   const aud = audOf(audience);
-  const list = waRows(rows).filter((r) => audienceOf(r) === aud);
+  const list = listOf(rows, aud, o.use);
   const byId = new Map(list.map((r) => [r.id, r]));
   const mine = (Array.isArray(convs) ? convs : []).filter((c) => isObj(c) && byId.has(c.channel))
     .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')));
+  const want = preferOf(list, o.prefer);
+  if (want) return mine.find((c) => c.channel === want.id) || null;
   const live = mine.find((c) => byId.get(c.channel).status === 'connected');
   if (live) return live;
   return list.some((r) => r.status === 'connected') ? null : mine[0] || null;

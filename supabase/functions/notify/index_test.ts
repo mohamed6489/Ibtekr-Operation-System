@@ -1534,6 +1534,30 @@ Deno.test('0214: the makers\' number on Meta — the alert\'s message goes out a
   assertEquals(t.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa4']]);
 });
 
+// 0283 (Safwat 22 Dec — «إختيار الرقم اللي ابعت منوا التنبيه»): the rule names its own number — the message goes out from it even when
+// he already has a thread on another number of the kind; a number set to the auto-reply alone never carries an alert
+Deno.test('0283: the alert goes out from the number it names — over his thread on another number of the kind; «رد آلي بس» carries none', async () => {
+  const C2 = '00000000-0000-4000-8000-0000000000c2';
+  const chans = [{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' },
+    { id: 'wa4', name: 'واتساب 4 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected', cap_per_day: 150 }];
+  const thread = (seed: any) => { seed.cs_conversations = [{ id: C2, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: seed.vendors[0].id, external_id: '01099999999', status: 'اتحلت', tags: [], unread: 0, last_in_at: '2026-11-08T07:00:00.000Z', updated_at: '2026-11-08T07:00:00.000Z' }]; };
+  const s = withRules([mkRule({ active: true, wa_number: 'wa4' })], (seed) => {
+    seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = chans; mkWait(seed); thread(seed);
+  }, { cs_secret_get: ({ p_name }: any) => LINKS[p_name] ?? null });
+  await cron(s.deps);
+  assertEquals(s.graph.map((g: any) => [g.url, g.headers.authorization]), [['https://graph.facebook.com/v25.0/444/messages', 'Bearer wa-token-4']], 'the number the rule names, by its own link');
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa4']]);
+  assertEquals(s.db.rows('cs_conversations').map((c: any) => c.channel).sort(), ['wa2', 'wa4'], 'his thread on wa4 is opened — the one on wa2 stays as it is');
+  // the same rule naming a number that stopped doing the alerts: the system picks as before (wa2, his open thread)
+  const t = withRules([mkRule({ active: true, wa_number: 'wa4' })], (seed) => {
+    seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = [chans[0], { ...chans[1], uses: 'auto' }]; mkWait(seed); thread(seed);
+  }, { cs_secret_get: ({ p_name }: any) => LINKS[p_name] ?? null });
+  await cron(t.deps);
+  assertEquals(t.graph.map((g: any) => g.headers.authorization), ['Bearer wa-token-2']);
+  assertEquals(t.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa2']]);
+  assertEquals(t.db.rows('cs_conversations').length, 1, 'no new thread: his own on wa2');
+});
+
 Deno.test('0214: a makers\' number on Meta without its link (paused or unlinked) → not_linked, the row failed; each number its own daily cap — what went out on it today counts', async () => {
   const s = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' }], () => {}, {});
   const r = await cron(s.deps);

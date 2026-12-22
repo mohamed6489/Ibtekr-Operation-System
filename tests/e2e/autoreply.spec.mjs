@@ -366,6 +366,43 @@ test('the switches: each of the three turns on after a confirm and off in one pr
   await expect(P(page)).toContainText('الرد الآلي متوقف'); await expect(P(page)).toContainText('التشغيل من «الإعدادات › الرد الآلي»');
 });
 
+// Safwat 22 Dec («عايز اختار الخطوط اللي يحصل منها الرد … مع امكانية اني اختار اكتر من خط»; the answers: the kind switches stay above the
+// numbers · a number whose job is «تنبيهات بس» shows locked with the reason · «يرد آليًا» leaves the other tab): under each kind its own
+// lines, each with its own switch (`chans.<id>.on` — saved with «حفظ»)
+test('the lines: each kind lists its own, a number set to the alerts alone is locked with its reason, a kind that is off locks its lines, and «حفظ» writes the line', async ({ page }) => {
+  await boot(page, { autoreply: { settings: { ...AR_SEED.settings, live: false, liveFor: ['customers'] } } });
+  const ch = (id, name, audience, kind, uses, status) => ({ id, name, audience, kind, status, number: null, cap_per_day: 300, uses, since: null, last_message_at: null, meta: {}, updated_at: null });
+  mock.cs.channels = mock.cs.channels.map((c) => (['wa1', 'wa2'].includes(c.id) ? { ...c, status: 'connected' } : c))
+    .concat([ch('wa3', 'واتساب 3 · تنبيهات العملاء', 'customers', 'meta', 'alerts', 'connected'), ch('wa4', 'واتساب 4 · العملاء', 'customers', 'qr', 'auto', 'disconnected')]);
+  await signIn(page, ADMIN, '#settings-autoreply');
+  const S = page.locator('[data-set-wrap="autoreply"]');
+  await expect(S.locator('#ars-live-customers')).toBeChecked();
+  // «العملاء»: its numbers and the page's channels, in order — and the one set to the alerts alone is locked with its reason
+  const cust = S.locator('[data-ars-live-chans="customers"]');
+  await expect(cust.locator('[data-ars-ch]')).toHaveCount(7); // wa1 · wa3 · wa4 · ماسنجر وتعليقاته · إنستجرام وتعليقاته
+  await expect(cust.locator('[data-ars-ch="wa1"]')).toContainText('متصل · Meta');
+  await expect(S.locator('#ars-ch-wa1')).toBeChecked();
+  await expect(cust.locator('[data-ars-ch="wa4"]')).toContainText('مش مربوط · QR');
+  await expect(cust.locator('[data-ars-ch="wa3"]')).toContainText('للتنبيهات بس');
+  await expect(cust.locator('[data-ars-ch="wa3"]')).toHaveAttribute('data-ars-ch-why', 'alerts');
+  await expect(S.locator('#ars-ch-wa3')).toBeDisabled(); await expect(S.locator('#ars-ch-wa3')).not.toBeChecked();
+  // a kind that is off: its lines read as locked by it, and the team has no number yet
+  await expect(S.locator('[data-ars-live-chans="makers"] [data-ars-ch="wa2"]')).toContainText('المبتكرين مقفول من فوق');
+  await expect(S.locator('#ars-ch-wa2')).toBeDisabled();
+  await expect(S.locator('[data-ars-live-chans="team"]')).toContainText('مفيش خطوط للنوع ده لسه');
+  // the line's own switch: a draft the page's «حفظ» writes
+  await S.locator('#ars-ch-wa1').click();
+  await expect(S.locator('#ars-ch-wa1')).not.toBeChecked(); await expect(S.locator('[data-ars-dirty]')).toBeVisible();
+  await S.locator('[data-ars-save]').click(); await expect(S.locator('[data-ars-dirty]')).toBeHidden();
+  const chans = () => mock.settings.find((x) => x.section === 'ar').data.chans;
+  expect([chans().wa1.on, chans().wa2.on]).toEqual([false, true]);
+  // «الأرقام والقنوات» keeps the number, its link and its daily cap — who answers is chosen above
+  await S.locator('[data-ars-tab="channels"]').click();
+  await expect(S.locator('.ar-chtable thead')).toContainText('الحد في اليوم');
+  await expect(S.locator('.ar-chtable thead')).not.toContainText('يرد آليًا');
+  await expect(S.locator('.ar-chtable')).toContainText('واتساب 3 · تنبيهات العملاء');
+});
+
 test('the switches: nobody remembered = the master turns the three on, and the page reads as on everywhere', async ({ page }) => {
   await boot(page); await signIn(page, ADMIN, '#settings-autoreply');
   const S = page.locator('[data-set-wrap="autoreply"]'); await expect(S.locator('#ars-live')).not.toBeChecked();
@@ -374,7 +411,7 @@ test('the switches: nobody remembered = the master turns the three on, and the p
   await dlg.getByRole('button', { name: 'شغّل' }).click(); await expect(S.locator('#ars-live')).toBeChecked();
   const d = mock.settings.find((x) => x.section === 'ar').data; expect([d.live, d.liveFor]).toEqual([true, []]);
   for (const a of ['customers', 'makers', 'team']) await expect(S.locator('#ars-live-' + a)).toBeChecked();
-  await expect(S).toContainText('شغّال — الردود بتتبعت على القنوات اللي عليها «يرد آليًا»');
+  await expect(S).toContainText('شغّال — الردود بتتبعت على الخطوط المعلّمة تحت كل نوع');
   await page.evaluate(() => { location.hash = '#autoreply'; }); await ready(page);
   await expect(P(page)).toContainText('الرد الآلي شغّال'); await expect(P(page)).not.toContainText('متوقف');
   // every card of every tab reads as on now (nothing «مش مفعّل»)

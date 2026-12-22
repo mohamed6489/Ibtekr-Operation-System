@@ -217,7 +217,7 @@ test('factsOf: the type, size, attempts, promised dates, times and cash of a del
   const f = factsOf(body);
   assert.deepEqual(f.type, { code: 10, value: 'Send' });
   assert.deepEqual([f.size, f.package, f.weight, f.items, f.handling], ['SMALL', 'Parcel', 2, 3, null]);
-  assert.equal(factsOf({ data: { packageHandlingOption: ' Light ' } }).handling, 'Light');
+  assert.equal(factsOf({ data: { packageHandlingOption: ' OPEN ' } }).handling, 'OPEN');
   assert.deepEqual([f.attempts, f.delivery_attempts, f.return_attempts, f.allowed], [2, 2, 0, 3]);
   assert.deepEqual(f.tries, [{ type: 'DELIVERY', state: 3, at: '2026-12-20T09:00:00.000Z', done: null, code: 1 }]);
   assert.deepEqual([f.order_sla, f.order_late, f.e2e_sla, f.e2e_late], ['2026-12-24T21:59:59.999Z', false, '2026-12-26T21:59:59.000Z', true]);
@@ -238,11 +238,11 @@ test('infoOf (decision 40): the delivery GET in 0286\'s columns — read against
   const { infoOf } = await import('../../supabase/functions/_shared/bosta.js');
   const g = (d) => ({ success: true, data: d });
   // 4355423058 on Safwat's screenshot (22 Dec): «الخميس، 24 ديسمبر · بحد أقصى السبت 26 ديسمبر», 0/3, 2,576 — live's own shape
-  assert.deepEqual(infoOf(g({ specs: { packageType: 'Small', weight: 1, packageDetails: { itemsCount: 4 } }, packageHandlingOption: 'Light', attemptsCount: 0, numberOfAttempts: 0, cod: 2576.456,
+  assert.deepEqual(infoOf(g({ specs: { packageType: 'Small', weight: 1, packageDetails: { itemsCount: 4 } }, packageHandlingOption: 'OPEN', attemptsCount: 0, numberOfAttempts: 0, cod: 2576.456,
     sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-12-31T21:59:59.999Z', isExceededE2ESla: false } },
     scheduledAt: '2026-12-24T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-12-26T21:59:59.999Z', lastChanceToDeliverDate: '2026-12-27T21:59:59.999Z',
     createdAt: '2026-12-20T09:55:11Z', updatedAt: '2026-12-22T18:59:25Z' })), {
-    pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, attempts: 0, promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z', promise_late: false,
+    pkg_size: null, pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1, attempts: 0, promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z', promise_late: false,
     carrier_cod: 2576.46, carrier_created_at: '2026-12-20T09:55:11.000Z', carrier_updated_at: '2026-12-22T18:59:25.000Z', area_city: null, area_zone: null });
   // 2037538039: a return to origin — Bosta has no cod on it («بدون تحصيل»), 2 attempts though numberOfAttempts says 2 too
   const r = infoOf(g({ type: { code: 20, value: 'Return to Origin' }, specs: { packageType: 'Small' }, attemptsCount: 2, numberOfAttempts: 2, deliveryAttemptsLength: 2 }));

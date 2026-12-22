@@ -889,10 +889,13 @@
   .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td:is(.trk-col-cash,.trk-col-eta,.trk-col-att,.trk-col-size,.trk-col-made,.trk-col-upd){align-self:stretch;gap:4px;padding:8px 10px;border-radius:8px;background:var(--color-bg-tint)}
   .trk-root .scroll-x .trk-tbl td[data-s]::before{content:attr(data-s);font-size:11.5px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .trk-root .scroll-x .trk-tbl .trk-size{padding:0;border:0;background:none;color:var(--color-text-primary);font-size:13px}
+  .trk-root .scroll-x .trk-tbl .trk-size.is-bulky{color:var(--color-orange-text);font-weight:600}
   /* under the stage: its small words only (the head says the stage) */
   .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-stage>.trk-tag{display:none}
   .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-flags{gap:4px 12px}
   .trk-root .scroll-x .trk-tbl .trk-col-cust .trk-c{-webkit-line-clamp:1;line-clamp:1}
+  /* the card's cells are as wide as the card: the table's narrow caps (150 / 120) would wrap the phone and the area under the name */
+  .trk-root .scroll-x .trk-tbl :is(.trk-col-cust,.trk-col-area) .trk-2{max-width:none}
 }
 @media (max-width:767px){
   .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;

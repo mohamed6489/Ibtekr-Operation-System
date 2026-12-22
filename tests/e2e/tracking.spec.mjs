@@ -398,12 +398,12 @@ test('decision 36: «لسه مفيش بيك أب», a cancelled order that never
 // read by the pull (0286), a manual shipment's Bosta-only cells «—»; the newest first; its own filter and sort; ⋮ «ليه محتاج مراجعة؟» and
 // «سجل الشحنة» carry what left the table; a phone card like Bosta's app
 const ahead = (n) => new Date(Date.now() + n * 86400000).toISOString();
-const INFO = { pkg_size: null, pkg_type: 'Small', pkg_handling: 'Light', pkg_weight: 1, promise_late: false, info_at: now() }; // live's shape (22 Dec)
+const INFO = { pkg_size: null, pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1, promise_late: false, info_at: now() }; // live's shape (22 Dec)
 const TRACK40 = () => [
   { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: daysAgo(1), started_at: daysAgo(2), ...INFO,
-    attempts: 0, promise_at: ahead(2), promise_max_at: ahead(4), carrier_cod: 3541, carrier_created_at: daysAgo(2), carrier_updated_at: daysAgo(1), area_city: 'القاهرة', area_zone: 'مدينة نصر' },
+    attempts: 0, promise_at: ahead(2), promise_max_at: ahead(4), carrier_cod: 3541, carrier_created_at: daysAgo(2), carrier_updated_at: daysAgo(1), area_city: 'القاهره', area_zone: 'مدينة نصر' }, // Bosta's own spelling
   { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'failed', carrier_state: 'Delivery failed', stage_at: now(), started_at: daysAgo(4), ...INFO,
-    attempts: 2, promise_at: daysAgo(1), promise_max_at: ahead(1), promise_late: true, carrier_cod: 1002, carrier_created_at: daysAgo(4), carrier_updated_at: now(), area_city: 'الجيزة', area_zone: 'الدقي' },
+    attempts: 2, promise_at: daysAgo(1), promise_max_at: ahead(1), promise_late: true, carrier_cod: 1002, carrier_created_at: daysAgo(4), carrier_updated_at: now(), area_city: 'الجيزه', area_zone: 'الدقي' },
   { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'transit', carrier_state: 'In transit', stage_at: daysAgo(1), started_at: daysAgo(6), ...INFO,
     pkg_handling: null, attempts: 1, promise_at: daysAgo(3), promise_max_at: daysAgo(2), carrier_cod: 0, carrier_created_at: daysAgo(6), carrier_updated_at: daysAgo(1), area_city: 'دمياط', area_zone: null },
   { order_id: 190001, company: 'cuber', tracking: null, stage: 'transit', carrier_state: null, stage_at: now(), started_at: now(), note: 'المندوب كريم' },
@@ -438,7 +438,8 @@ test('decision 40: Bosta\'s columns — the phone, the area, the size, the cash,
   const a = trk(page).locator('[data-trk-row="181668"]');
   await expect(a.locator('[data-trk-phone]')).toHaveText('01200007052');
   await expect(a.locator('td.trk-col-area')).toContainText('القاهرة'); await expect(a.locator('td.trk-col-area')).toContainText('مدينة نصر');
-  await expect(a.locator('[data-trk-size="Light"]')).toHaveText('شحنة خفيفة'); // Bosta's own «حجم الشحنة»
+  await expect(a.locator('[data-trk-size="Small"]')).toHaveText('شحنة خفيفة'); // Bosta's own «حجم الشحنة» (its package word and the weight on hover)
+  await expect(a.locator('[data-trk-size="Small"]')).toHaveAttribute('title', 'صغيرة · 1 كجم');
   await expect(a.locator('[data-trk-cash="3541"]')).toHaveText('3,541 ج.م'); await expect(a.locator('.trk-cod')).toHaveText('عند الاستلام');
   await expect(a.locator('[data-trk-att="0/3"]')).toBeVisible();
   await expect(a.locator('[data-trk-eta]')).toContainText('بحد أقصى'); await expect(a.locator('[data-trk-late]')).toHaveCount(0);
@@ -447,11 +448,12 @@ test('decision 40: Bosta\'s columns — the phone, the area, the size, the cash,
   const b = trk(page).locator('[data-trk-row="180686"]');
   await expect(b.locator('[data-trk-late="late"]')).toHaveText('اتأخر'); await expect(b.locator('[data-trk-att="2/3"]')).toHaveClass(/tone-warn/);
   await expect(b.locator('td.trk-col-upd')).toContainText('النهارده');
-  // past its latest day; no cash; no handling word — Bosta's package word («Small» = «صغيرة»)
+  // past its latest day; no cash; Bosta's spelling of a governorate shown by ours (one spelling in the «المنطقة» filter)
   const c = trk(page).locator('[data-trk-row="180656"]');
   await expect(c.locator('[data-trk-late="over"]')).toHaveText('عدّى الميعاد');
   await expect(c.locator('[data-trk-cash="0"]')).toHaveText('بدون تحصيل');
-  await expect(c.locator('[data-trk-size="Small"]')).toHaveText('صغيرة');
+  await expect(c.locator('[data-trk-size="Small"]')).toHaveText('شحنة خفيفة');
+  await expect(b.locator('td.trk-col-area')).toContainText('الجيزة'); await expect(trk(page).locator('[data-trk-table]')).not.toContainText('القاهره');
   // a manual shipment: Bosta's own cells «—», the area from the order (the governorate by its name), the cash = the total less the deposit
   const d = trk(page).locator('[data-trk-row="190001"]');
   for (const k of ['size', 'att', 'eta']) await expect(d.locator('td.trk-col-' + k + ' .trk-none')).toHaveText('—');
@@ -525,6 +527,8 @@ test('decision 40: a phone — a compact card like Bosta\'s app: the order and i
     await expect(td).toBeVisible();
     expect(await td.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"' + word + '"');
   }
+  // the customer and the area as wide as the card (the table's caps would wrap a longer name's phone under it — live, 22 Dec)
+  for (const k of ['cust', 'area']) expect(await card.locator('td.trk-col-' + k + ' .trk-2').evaluate((e) => getComputedStyle(e).maxWidth)).toBe('none');
   // the box and ⋮ sit inside the card's head; nothing sideways
   const box = await card.boundingBox(); const sel = await card.locator('td.sel-col').boundingBox(); const act = await card.locator('td.act-col').boundingBox();
   expect(sel.y).toBeLessThan(box.y + 40); expect(act.y).toBeLessThan(box.y + 40);

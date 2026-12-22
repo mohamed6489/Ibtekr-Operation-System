@@ -65,7 +65,8 @@
     if (!c.cod) return h('span', { class: 'trk-nocash', 'data-trk-cash': '0' }, 'بدون تحصيل');
     return two(h('bdi', { 'data-trk-cash': String(c.amount) }, money(c.amount)), h('span', { class: 'trk-cod', title: 'الدفع عند الاستلام' }, 'عند الاستلام'));
   }
-  function sizeCell(r) { const z = T().sizeOf(r); return z ? h('span', { class: 'trk-size', 'data-trk-size': z.key, title: z.key }, z.word) : dash(); }
+  // the size as plain words like Bosta's table (the same on most rows); a bulky package stands out as a chip. The title: Bosta's package word and the weight
+  function sizeCell(r) { const z = T().sizeOf(r); return z ? h('span', { class: 'trk-size' + (z.bulky ? ' is-bulky' : ''), 'data-trk-size': z.key, title: z.note || z.key }, z.word) : dash(); }
   function attCell(r) {
     const a = T().attemptsOf(r); if (!a) return dash();
     const segs = Array.from({ length: Math.min(a.max, 5) }, (_, i) => h('i', { class: i < a.n ? 'on' : '' }));
@@ -310,7 +311,7 @@
       r.carrier_state ? ['كلمة ' + c.name, h('bdi', { dir: 'ltr' }, r.carrier_state)] : null,
       a ? ['المحاولات', a.n + ' من ' + a.max] : null,
       r.promise_at ? ['وقت التوصيل المتوقع', T().dayWord(r.promise_at, now) + (r.promise_max_at && T().cairoDay(r.promise_max_at) !== T().cairoDay(r.promise_at) ? ' — بحد أقصى ' + T().dayWord(r.promise_max_at, now) : '')] : null,
-      z ? ['حجم الشحنة', z.word] : null,
+      z ? ['حجم الشحنة', z.word + (z.note ? ' — ' + z.note : '')] : null,
       rv ? ['محتاج مراجعة', reviewWhy(rv, r)] : null,
     ].filter(Boolean);
     const factsEl = h('dl', { class: 'trk-hist-facts', 'data-trk-facts': '' }, ...facts.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));

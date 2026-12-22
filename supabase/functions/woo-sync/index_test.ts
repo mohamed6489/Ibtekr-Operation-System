@@ -4599,7 +4599,7 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   const routes: Record<string, any> = {
     'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
     // live's shape (22 Dec): packageType «Small», numberOfAttempts the count again (not the most), the latest day = the next working day after the scheduled one
-    'GET /api/v2/deliveries/business/dI1': one({ type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, packageHandlingOption: 'Light', attemptsCount: 1, numberOfAttempts: 1, cod: 2576,
+    'GET /api/v2/deliveries/business/dI1': one({ type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, packageHandlingOption: 'OPEN', attemptsCount: 1, numberOfAttempts: 1, cod: 2576,
       sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-11-03T21:59:59.999Z', isExceededE2ESla: false } },
       scheduledAt: '2026-10-27T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-10-29T21:59:59.999Z', createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z' }),
     'GET /api/v2/deliveries/business/dI3': one({ specs: { packageType: 'Light Bulky' }, deliveryAttemptsLength: 2, cod: 0, state: { value: 'Delivered' }, createdAt: '2026-10-20T08:00:00.000Z', updatedAt: '2026-10-25T10:00:00.000Z' }),
@@ -4614,7 +4614,7 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
   const a = by(961);
   assertEquals([a.pkg_size, a.pkg_type, a.pkg_handling, a.pkg_weight, a.attempts, a.promise_at, a.promise_max_at, a.promise_late, a.carrier_cod, a.carrier_created_at, a.carrier_updated_at, a.area_city, a.area_zone, a.info_at],
-    [null, 'Small', 'Light', 1, 1, '2026-10-27T21:59:59.999Z', '2026-10-29T21:59:59.999Z', false, 2576, '2026-10-23T09:55:12.000Z', '2026-10-25T11:40:00.000Z', 'القاهرة', 'مدينة نصر', NOW]);
+    [null, 'Small', 'OPEN', 1, 1, '2026-10-27T21:59:59.999Z', '2026-10-29T21:59:59.999Z', false, 2576, '2026-10-23T09:55:12.000Z', '2026-10-25T11:40:00.000Z', 'القاهرة', 'مدينة نصر', NOW]);
   assertEquals('attempts_max' in a, false, 'numberOfAttempts is not the most — Bosta\'s table says «of 3»');
   assertEquals([by(963).pkg_size, by(963).pkg_type, by(963).pkg_handling, by(963).attempts, by(963).carrier_cod, by(963).promise_max_at], [null, 'Light Bulky', null, 2, 0, null]);
   assertEquals([by(962).info_at, by(962).attempts], [ago(5), null], 'read 5 minutes ago — left');

@@ -11,6 +11,8 @@
 //              path goes next to its batch, a product's image to bucket ai-images under the member → { result: 'ok', bucket, path, … }.
 //   'create'   (the images tool; the admin or products.add / products.edit = F) { source: text | image, prompt?, shape, size, count,
 //              model?, image? | product_id? } → 1–4 images in bucket ai-images under the member → { result: 'ok', bucket, paths, … }.
+//              shape 'category' (Safwat 22 Dec — 2026-12-22-category-ai.md): a shop category's square image from «قسم جديد» / «تعديل» —
+//              the description required, a reference photo optional, square sizes only (1080×1080 by default).
 //   'campaign' (phase 9.5.1 «التسويق», decision 8; the admin or marketing.create = F) { campaign_id, piece, slide: null | -1 (a
 //              carousel's cover) | 0..9, model?, size? } → one image of a campaign's piece, its prompt built here from the piece's
 //              fields in mkt_campaigns.state (the goal, the idea, the scene, the Arabic text written into the image, the media's
@@ -413,9 +415,10 @@ async function create(deps: Deps, who: Who, args: Json) {
     }
     if (!refs.length) return json(400, { error: 'bad_request', field: 'image' });
   }
-  const full = shapePrompt(shape, subject, prompt, { sizes });
+  const full = shapePrompt(shape, subject, prompt, { sizes, ref: refs.length > 0 });
   if (!full) return json(400, { error: 'bad_request', field: 'sizes' });
-  const label = line((subject || prompt) + (shape === 'size' ? ' — المقاس' : ''), 200) || 'صورة';
+  // Safwat 22 Dec (2026-12-22-category-ai.md decision 4): a category's image from «قسم جديد» / «تعديل» — named so in «سجل الصور»
+  const label = line((shape === 'category' ? 'صورة قسم · ' : '') + (subject || prompt) + (shape === 'size' ? ' — المقاس' : ''), 200) || 'صورة';
   const base = { created_by: who.uid, action: 'image', source: 'tool', label, product_id: productId };
   return await runImages(deps, base, model, count,
     (prov, m, style) => prov.generate({ model: m, prompt: full + style, width: size.w, height: size.h, count, references: refs }),

@@ -22,7 +22,7 @@
 import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's first and last days (1 Dec) — first, before the other mocks
 import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
-import { parseWrite, parseStudio, parsePrompts, parseExtract, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
+import { parseWrite, parseStudio, parsePrompts, parseExtract, parseCategoryName, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, cleanCategoryName, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
 import { parseAlertWrite, cleanAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
 import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tables, RPCs, team-admin and the bucket hr-docs
@@ -2689,6 +2689,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (req.source === 'image' && !req.image) { const p = product(req.productId); if (!p) return json(404, { error: 'not_found' }); if (!/^https:\/\//.test(p.image_url || '')) return json(400, { error: 'bad_request', field: 'image' }); label = p.name || label; productId = req.productId; }
         else if (req.productId) { const p = product(req.productId); if (!p) return json(404, { error: 'not_found' }); label = p.name || label; productId = req.productId; }
         if (req.shape === 'size') label += ' — المقاس'; // decision 15: the size drawing's run, like the server
+        if (req.shape === 'category') label = 'صورة قسم · ' + label; // category-ai decision 4: a category's image, like the server
         where = (k) => toolPath(u.id, stamp, k, 'png');
       }
       const model = req.model; const planned = creditsFor(model, count);
@@ -2989,6 +2990,23 @@ export async function installSupabaseMock(page, opts = {}) {
         const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : parsed.req.target === 'customer' ? 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
+      }
+      // Safwat 22 Dec (2026-12-22-category-ai.md decision 3): a new category's name in the other language — who makes a category (the admin or
+      // products.add = F), the body and the answer by the server's own parseCategoryName / cleanCategoryName; the answer is
+      // mock.aiAnswer('category_name', req) → { name } (else a small dictionary, then a stock name in the other language); mock.aiFail applies;
+      // one ai_runs row (studio / studio, «قسم · <name>»); mock.aiCalls keeps the name and its direction
+      if (action === 'category_name') {
+        if (!u || !(isAdmin(u) || hasPerm(u, 'products.add') === 'F')) return json(401, { error: 'unauthorized' });
+        const parsed = parseCategoryName(b); if (parsed.error) return json(400, parsed);
+        const req = parsed.req; mock.aiCalls.push({ action, by: u.email, name: req.name, from: req.from, parent: req.parent });
+        const fail = mock.aiFail;
+        if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('category_name', req) : null;
+        const DICT = { 'Desk Lamps': 'أباجورات مكتب', 'Garden Lights': 'إضاءة حدائق', 'أباجورات مكتب': 'Desk Lamps', 'إضاءة حدائق': 'Garden Lights' };
+        const out = cleanCategoryName(a && typeof a.name === 'string' ? a : { name: DICT[req.name] || (req.from === 'en' ? 'قسم ' + req.name : 'Translated Category') }, req.from === 'en' ? 'ar' : 'en');
+        const run = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'studio', source: 'studio', label: 'قسم · ' + req.name, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 300, output_tokens: 20, cost_usd: 0.0005, output: out };
+        mock.aiRuns.push(run);
+        return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.0005, run_id: run.id });
       }
       const may = u && (action === 'write' ? isAdmin(u) || hasPerm(u, 'products.add') === 'F' || hasPerm(u, 'products.edit') === 'F' : action === 'studio' || action === 'prompts' || action === 'extract' ? isAdmin(u) || hasPerm(u, 'products.add') === 'F' : isAdmin(u));
       if (!may) return json(401, { error: 'unauthorized' });
@@ -3295,10 +3313,11 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!mock.pushEnabled) return json(200, { action, result: 'skipped', reason: 'push_disabled' });
         const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/; if (b.slug != null && b.slug !== '' && !SLUG.test(b.slug)) return json(400, { error: 'bad_request', field: 'slug' }); // owner batch 14 Nov decision 9
         if (typeof mock.catCreateFail === 'function' && mock.catCreateFail(b)) return json(502, { error: 'woo_error' }); // a spec's «the site refused this one» (the assistant's category plan)
-        const id = 9500 + mock.wooCategories.length; mock.wooCategories.push({ id, name: b.name_en, slug: b.slug || 'c-' + id, parent_id: b.parent || null, image_url: img ? 'https://woo.test/cat-' + id + '.webp' : null, updated_at: T0 });
+        const id = 9500 + mock.wooCategories.length; const slug = b.slug || 'c-' + id; mock.wooCategories.push({ id, name: b.name_en, slug, parent_id: b.parent || null, image_url: img ? 'https://woo.test/cat-' + id + '.webp' : null, updated_at: T0 });
         const rec = { ...b, by: u.email }; delete rec.image; if (img) rec.image = true; mock.categoriesCreated.push(rec);
-        (mock.catSite = mock.catSite || {})[id] = { ar: b.name_ar || null, image: img ? 'https://woo.test/cat-' + id + '.webp' : null, count: 0 };
-        return json(200, { action, result: 'ok', id, ar_id: b.name_ar ? id + 1 : null, image: img ? 'https://woo.test/cat-' + id + '.webp' : null });
+        // category-ai decision 1: the Arabic translation takes the English slug (mock.arSlugKept = the site kept another one for it)
+        (mock.catSite = mock.catSite || {})[id] = { ar: b.name_ar || null, arSlug: b.name_ar ? (mock.arSlugKept ? 'ar-' + id : slug) : null, image: img ? 'https://woo.test/cat-' + id + '.webp' : null, count: 0 };
+        return json(200, { action, result: 'ok', id, ar_id: b.name_ar ? id + 1 : null, ar_slug: b.name_ar ? (mock.arSlugKept ? 'different' : 'same') : null, slug, image: img ? 'https://woo.test/cat-' + id + '.webp' : null });
       }
       // comments decision 56: category_order — one parent's children in the dragged order (the list must be exactly its children:
       // 409 stale otherwise); the gate; the mirror's menu_order 1, 2, 3 …; mock.categoryWrites records it; mock.catOrderFail = a code
@@ -3331,7 +3350,9 @@ export async function installSupabaseMock(page, opts = {}) {
           if (b.slug) cat.slug = b.slug; if (np !== null) cat.parent_id = np || null;
           (mock.catSite = mock.catSite || {})[cat.id] = site;
           mock.categoryWrites.push({ action, id: cat.id, name_en: b.name_en || null, name_ar: b.name_ar || null, image: !!img, ...(b.slug ? { slug: b.slug } : {}), ...(np !== null ? { parent: np } : {}), by: u.email });
-          return json(200, { action, result: 'ok', id: cat.id, ar: b.name_ar || img ? (had ? 'ok' : 'made') : 'none', image: site.image });
+          // category-ai decision 1: a changed slug goes to the Arabic translation too
+          const arSlug = b.slug && had ? (mock.arSlugKept ? 'different' : 'same') : null; if (arSlug === 'same') site.arSlug = b.slug;
+          return json(200, { action, result: 'ok', id: cat.id, ar: b.name_ar || img ? (had ? 'ok' : 'made') : 'none', ar_slug: arSlug, image: site.image });
         }
         const uses = mock.products.filter((p) => (p.category_ids || []).includes(cat.id)).length; const kids = mock.wooCategories.filter((x) => x.parent_id === cat.id).length;
         const makers = mock.vendors.filter((v) => (v.main_categories || []).includes(cat.id)).length;

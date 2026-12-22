@@ -207,9 +207,10 @@
     const r = await invoke({ action: 'category_create', name_en: row.name_en, name_ar: row.name_ar || null, parent: row.parent || 0, slug: row.slug || undefined, image: await imageOf(row.image) });
     if (!r.ok) return r;
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
-    quiet(() => window.IBProducts && window.IBProducts.addCategory && window.IBProducts.addCategory({ id: r.body.id, name: row.name_en, parent_id: row.parent || null, slug: row.slug || null, image_url: r.body.image || null }));
+    quiet(() => window.IBProducts && window.IBProducts.addCategory && window.IBProducts.addCategory({ id: r.body.id, name: row.name_en, parent_id: row.parent || null, slug: r.body.slug || row.slug || null, image_url: r.body.image || null }));
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.create', '#' + r.body.id + ' · ' + row.name_en, { entity: 'woo_categories', entity_id: String(r.body.id) }));
-    return { ok: true, id: r.body.id, arId: r.body.ar_id || null };
+    // Safwat 22 Dec (category-ai decision 1): arSlug = the Arabic translation's slug against the English one — same · different · unread
+    return { ok: true, id: r.body.id, arId: r.body.ar_id || null, arSlug: r.body.ar_slug || null, slug: r.body.slug || row.slug || null };
   }
   // B4: the categories tab — a category live from the site for «تعديل» → { ok, category: { id, name, parent, count, image }, ar: {…} | null }
   async function categoryGet(id) {
@@ -218,7 +219,8 @@
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || 'network' };
     return { ok: true, category: r.body.category || null, ar: r.body.ar || null };
   }
-  // what changed only ({ id, name_en?, name_ar?, image? }) → { ok, ar: 'ok' | 'made' | 'none' | 'not_linked' | code }
+  // what changed only ({ id, name_en?, name_ar?, image? }) → { ok, ar: 'ok' | 'made' | 'none' | 'not_linked' | code, arSlug } — arSlug when the
+  // slug changed (or a translation was made): the Arabic translation's slug against the English one (category-ai decision 1)
   async function categoryUpdate(row) {
     const r = await invoke({ action: 'category_update', id: Number(row.id), name_en: row.name_en || undefined, name_ar: row.name_ar || undefined, slug: row.slug || undefined, parent: row.parent == null ? undefined : Number(row.parent), image: await imageOf(row.image) });
     if (!r.ok) return r;
@@ -227,7 +229,7 @@
     if (Object.keys(patch).length) quiet(() => window.IBProducts && window.IBProducts.patchCategory && window.IBProducts.patchCategory(Number(row.id), patch));
     const what = [row.name_en ? 'name' : null, row.name_ar ? 'name_ar' : null, row.slug ? 'slug' : null, row.parent != null ? 'parent' : null, row.image ? 'image' : null].filter(Boolean).join(', ');
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.update', '#' + row.id + ' · ' + what, { entity: 'woo_categories', entity_id: String(row.id) }));
-    return { ok: true, ar: r.body.ar || 'none', image: r.body.image || null };
+    return { ok: true, ar: r.body.ar || 'none', arSlug: r.body.ar_slug || null, image: r.body.image || null };
   }
   // comments decision 56 (the owner 15 Nov — the categories' order written to the site): one parent's children in their new order
   // (parent 0 = the main categories) → woo-sync category_order → { ok, moved, ar } | { ok: false, reason: 'stale' | … }

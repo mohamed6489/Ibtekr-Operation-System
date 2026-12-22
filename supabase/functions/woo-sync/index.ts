@@ -3932,6 +3932,35 @@ async function catMedia(run: Run, ctx: Ctx, bytes: Uint8Array, name: string): Pr
 // a category as the page needs it: names, the parent, the site's count and the image's https URL (nothing else of the answer)
 const catView = (c: unknown) => (isObj(c) ? { id: wooId(c.id), name: typeof c.name === 'string' ? c.name : '', parent: wooId(c.parent) ?? 0, count: Number.isInteger(Number(c.count)) ? Number(c.count) : 0,
   image: isObj(c.image) && typeof c.image.src === 'string' && /^https:\/\//.test(c.image.src) ? c.image.src.slice(0, 600) : null } : null);
+// Safwat 22 Dec (category-ai plan decision 1 — «ال slug العربي هو هو الانجليزي مفيش تغيير اتاكد من ده عشان كان بيبعت للموقع 2 مختلفين»):
+// a category's Arabic translation takes the English term's own slug — the one the site answered for it (the member's, or the one
+// WordPress made from the English name). Before, the Arabic POST had no slug and WordPress made one from the Arabic name («باف»).
+// WPML lets two languages share a slug (the site has dozens of such pairs); where the site still answers another one, the slug is
+// asked once more on the Arabic term (PUT ?lang=ar — the request in Arabic), softly: the answer and the log say `ar_slug` —
+// same · different (the site kept its own) · unread (no slug in its answer). A new category and a slug changed from «تعديل» only:
+// the Arabic links of the categories made before stay as they are (decision 2).
+const slugState = (got: unknown, want: string) => (typeof got !== 'string' || !got ? 'unread' : got === want ? 'same' : 'different');
+async function arSlugPut(ctx: Ctx, arId: number, want: string): Promise<string> {
+  try {
+    const put = (await ctx.woo.put(`${CATEGORIES_PATH}/${arId}`, { slug: want }, { lang: 'ar' })).data;
+    // WPML answering another term (it can map an id): the Arabic one did not take it (the English term already has this slug)
+    return isObj(put) && wooId(put.id) === arId ? (slugState(put.slug, want) === 'same' ? 'same' : 'different') : 'different';
+  } catch (e) { if (!(e instanceof WooError)) throw e; return 'different'; } // e.g. duplicate_term_slug: the Arabic keeps its own
+}
+// the Arabic term just made (POST with the English slug): its answer read, and the slug asked once more where it differs
+async function arSlugOf(ctx: Ctx, arId: number, want: string, answer: unknown): Promise<string> {
+  const s = slugState(isObj(answer) ? answer.slug : null, want);
+  return s === 'different' ? await arSlugPut(ctx, arId, want) : s;
+}
+// the Arabic translation made with the English slug: a clean refusal with it (a 4xx — nothing was made) = made as before, from its
+// Arabic name, and `arSlug` says the slug differs; a timeout / 5xx is never posted again (the term may stand already)
+async function arMake(ctx: Ctx, body: Json, enSlug: string | null): Promise<{ a: unknown; arSlug: string | null }> {
+  try { return { a: (await ctx.woo.post(CATEGORIES_PATH, { ...body, ...(enSlug ? { slug: enSlug } : {}) })).data, arSlug: null }; }
+  catch (e) {
+    if (!(e instanceof WooError) || !enSlug || e.status < 400 || e.status >= 500 || [401, 403, 408, 429].includes(e.status)) throw e;
+    return { a: (await ctx.woo.post(CATEGORIES_PATH, body)).data, arSlug: 'different' };
+  }
+}
 // a category's Arabic translation read in Arabic (WPML's `lang`), taken only when it is that term and linked to the English one
 async function catArabic(ctx: Ctx, id: number, en: Json): Promise<Json | null> {
   const arId = wooId(isObj(en.translations) ? en.translations.ar : null);
@@ -4177,20 +4206,26 @@ async function categoryCreate(run: Run, args: Json) {
   catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_create', result: 'error', reason: wooCode(e) }); }
   const id = wooId(isObj(c) ? c.id : null);
   if (id === null) return json(502, { error: 'woo_error' });
-  let arId: number | null = null;
+  // the English term's slug as the site answered it (else the member's) — the Arabic translation takes the same (decision 1)
+  const enSlug = isObj(c) && typeof c.slug === 'string' && c.slug ? c.slug : slug;
+  let arId: number | null = null; let arSlug: string | null = null;
   if (nameAr) {
     // phase 13 decision 56: a sub-category's Arabic translation sits under the parent's Arabic translation (WPML's `translations` on the
     // parent, when the site answers it; else WPML keeps it where it puts it)
     let parentAr: number | null = null;
     if (parent) { try { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); } catch (e) { if (!(e instanceof WooError)) throw e; } }
-    try { const a = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data; arId = wooId(isObj(a) ? a.id : null); }
+    try {
+      const m = await arMake(ctx, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image }, enSlug);
+      arId = wooId(isObj(m.a) ? m.a.id : null);
+      arSlug = m.arSlug ?? (arId !== null && enSlug ? await arSlugOf(ctx, arId, enSlug, m.a) : null);
+    }
     catch (e) { if (!(e instanceof WooError)) throw e; }
   }
   // the twin in the mirror right away (the English term was answered before its translation existed, and the categories cron comes
   // every 15 minutes): the Arabic products follow the category from its first minute (syncArCategories — category-delete plan decision 1)
   await writeCategories(ctx, [arId !== null ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: arId } } : c]);
-  await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null } });
-  return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, image: catView(c)?.image ?? null });
+  await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null, ...(arSlug ? { ar_slug: arSlug } : {}) } });
+  return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, ar_slug: arSlug, slug: enSlug ?? null, image: catView(c)?.image ?? null });
 }
 
 // ---------------------------------------------------------------- the site's updates (comments decision 71)
@@ -4381,8 +4416,11 @@ async function categoryUpdate(run: Run, args: Json) {
     catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_update', result: 'error', reason: wooCode(e) }); }
   }
   // the translation: soft — a failure there is said in the answer (ar), never undoes the English term
-  let ar = 'none'; let madeAr: number | null = null;
-  if (nameAr || mediaId !== null || 'parent' in enBody) {
+  // decision 1: a slug changed from «تعديل» goes on the Arabic translation too (its own PUT after the rest — a refusal of the slug
+  // never undoes the Arabic name, image or parent), and a translation made here takes the English slug
+  const enSlug = isObj(c) && typeof c.slug === 'string' && c.slug ? c.slug : slug ?? (typeof cur.slug === 'string' && cur.slug ? cur.slug : null);
+  let ar = 'none'; let madeAr: number | null = null; let arSlug: string | null = null;
+  if (nameAr || mediaId !== null || 'parent' in enBody || 'slug' in enBody) {
     try {
       const a = await catArabic(ctx, id, cur);
       const arId = isObj(a) ? wooId(a.id) : null;
@@ -4402,21 +4440,23 @@ async function categoryUpdate(run: Run, args: Json) {
             ar = 'mismatch';
           }
         }
+        if ('slug' in enBody && enSlug) arSlug = ar === 'mismatch' ? 'different' : a.slug === enSlug ? 'same' : await arSlugPut(ctx, arId, enSlug);
       } else if (wooId(isObj(cur.translations) ? cur.translations.ar : null) !== null) ar = 'not_linked';
       else if (nameAr) {
         const parent = wooId(cur.parent) ?? 0;
         let parentAr: number | null = null;
         if (parent) { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); }
-        const made = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data;
-        madeAr = wooId(isObj(made) ? made.id : null);
+        const m = await arMake(ctx, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image }, enSlug);
+        madeAr = wooId(isObj(m.a) ? m.a.id : null);
         ar = 'made';
+        arSlug = m.arSlug ?? (madeAr !== null && enSlug ? await arSlugOf(ctx, madeAr, enSlug, m.a) : null);
       }
     } catch (e) { if (!(e instanceof WooError)) throw e; ar = wooCode(e); }
   }
   // a translation just made: its twin in the mirror right away, as category_create does
   if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [madeAr !== null && madeAr !== id ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: madeAr } } : c]);
-  await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar } });
-  return json(200, { action: 'category_update', result: 'ok', id, ar, image: catView(c)?.image ?? null });
+  await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar, ...(arSlug ? { ar_slug: arSlug } : {}) } });
+  return json(200, { action: 'category_update', result: 'ok', id, ar, ar_slug: arSlug, image: catView(c)?.image ?? null });
 }
 
 // category_order { parent, ids } (comments decision 56 — the owner 15 Nov: «الترتيب ال 6 نقط … في الكاتيجوري و يسمع علي الويبسايت ف الاقسام —

@@ -2,13 +2,19 @@
 // customer and the stage it is at (order_tracking — 0236; the server writes, orders.view reads). The tab shows every open shipment and
 // the finished ones (delivered · returned · lost · cancelled) to the end of their week (decision 2 — the week of «الإعدادات › عام»), then
 // they go. The maker's pickup to the warehouse is no shipment here (decision 7). The order's own name and status come from the orders
-// page (OrdersApp.get); an order the page does not hold (an archived one) is read once from orders_v — name and status only, never a
-// phone or an address. The «orders» live signal (0236's triggers, by order id) reads the rows again.
+// page (OrdersApp.get / IBOrders.data); an order the page does not hold (an archived one) is read once from orders_v. Decision 40 (Safwat
+// 22 Dec — the table like Bosta's): the order's phone too (orders_v's own — masked without sensitive.customer_phone, as the orders page
+// shows it), its governorate and area, its payment and cash — never the address line. The «orders» live signal (0236's triggers, by
+// order id) reads the rows again.
 (function () {
   'use strict';
   // 0268 (ship-money-pickup ب1): a shipment is the whole order (vendor_id null — every shipment before, and Bosta's) or one maker's part of a
   // group order; `key` = the order, or «order~maker» for a part — the row's own id in the tab
-  const COLS = 'order_id, vendor_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at, pay, pay_amount';
+  const COLS_0268 = 'order_id, vendor_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at, pay, pay_amount';
+  // 0286 (decision 40): the carrier's own info — the package's words and weight, the attempts, the promised days, the cash, its times and
+  // the drop-off's area
+  const INFO_COLS = 'pkg_size, pkg_type, pkg_handling, pkg_weight, attempts, promise_at, promise_max_at, promise_late, carrier_cod, carrier_created_at, carrier_updated_at, area_city, area_zone, info_at';
+  const COLS = COLS_0268 + ', ' + INFO_COLS;
   const COLS_OLD = 'order_id, company, tracking, link, stage, carrier_state, stage_at, note, started_at, finished_at';
   const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
   const STUCK_DAYS = 3; // decision 15: a shipment standing more than 3 days in one stage
@@ -86,14 +92,35 @@
   const shape = (r) => ({ order_id: String(r.order_id), vendor_id: UUID.test(String(r.vendor_id || '')) ? String(r.vendor_id) : null,
     key: keyOf(r.order_id, UUID.test(String(r.vendor_id || '')) ? String(r.vendor_id) : null), pay: r.pay || null, pay_amount: r.pay_amount == null ? null : Number(r.pay_amount),
     company: String(r.company || ''), tracking: r.tracking || '', link: typeof r.link === 'string' && /^https:\/\//.test(r.link) ? r.link : '',
-    stage: r.stage || null, carrier_state: r.carrier_state || '', stage_at: r.stage_at || r.started_at || null, note: r.note || '', started_at: r.started_at || null, finished_at: r.finished_at || null });
+    stage: r.stage || null, carrier_state: r.carrier_state || '', stage_at: r.stage_at || r.started_at || null, note: r.note || '', started_at: r.started_at || null, finished_at: r.finished_at || null,
+    // decision 40 (0286): the carrier's own info — empty for a manual shipment and before the first read
+    pkg_size: word(r.pkg_size, 40), pkg_type: word(r.pkg_type, 40), pkg_handling: word(r.pkg_handling, 40),
+    pkg_weight: r.pkg_weight == null || !Number.isFinite(Number(r.pkg_weight)) ? null : Number(r.pkg_weight), attempts: intOr(r.attempts, 0),
+    promise_at: isoOr(r.promise_at), promise_max_at: isoOr(r.promise_max_at), promise_late: typeof r.promise_late === 'boolean' ? r.promise_late : null,
+    carrier_cod: r.carrier_cod == null || !Number.isFinite(Number(r.carrier_cod)) ? null : Number(r.carrier_cod),
+    carrier_created_at: isoOr(r.carrier_created_at), carrier_updated_at: isoOr(r.carrier_updated_at), area_city: word(r.area_city, 60), area_zone: word(r.area_zone, 120), info_at: isoOr(r.info_at) });
+  const word = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : '');
+  const intOr = (v, lo) => { const n = Number(v); return v != null && Number.isInteger(n) && n >= lo && n <= 99 ? n : null; };
+  const isoOr = (v) => (v && Number.isFinite(Date.parse(v)) ? String(v) : null);
+  // decision 40: an order the orders page does not hold — its name, status, phone (orders_v's own, masked without the permission), the
+  // governorate's code and the area, its payment and cash (orders_v — never the address line)
+  const ORDER_COLS = 'id, customer_name, status, customer_phone, customer_state, customer_city, payment_method, total, deposit, bosta_cod';
   async function readNames(cl) {
-    const O = window.OrdersApp; const want = rows.map((r) => r.order_id).filter((id) => !names.has(id) && !(O && O.get && quiet(() => O.get(id)))).slice(0, 200);
+    const want = rows.map((r) => r.order_id).filter((id) => !names.has(id) && !pageOrder(id)).slice(0, 200);
     if (!want.length) return;
     try {
-      const { data, error } = await cl.from('orders_v').select('id, customer_name, status').in('id', want.map(Number));
-      if (!error && Array.isArray(data)) data.forEach((o) => names.set(String(o.id), { name: String(o.customer_name || ''), status: String(o.status || '') }));
+      let { data, error } = await cl.from('orders_v').select(ORDER_COLS).in('id', want.map(Number));
+      if (error) ({ data, error } = await cl.from('orders_v').select('id, customer_name, status').in('id', want.map(Number)));
+      if (!error && Array.isArray(data)) data.forEach((o) => names.set(String(o.id), { name: String(o.customer_name || ''), status: String(o.status || ''), phone: String(o.customer_phone || ''),
+        state: String(o.customer_state || ''), city: String(o.customer_city || ''), pay: String(o.payment_method || ''), tot: Number(o.total) || 0, dep: Number(o.deposit) || 0,
+        bcod: o.bosta_cod == null || !Number.isFinite(Number(o.bosta_cod)) ? null : Number(o.bosta_cod) }));
     } catch (e) { /* the number shows alone */ }
+  }
+  // the orders page's own order (IBOrders — its data layer: the phone, governorate, area, payment and cash), or null
+  function pageOrder(id) {
+    const I = window.IBOrders; const d = I && I.data ? quiet(() => I.data()) : null; const list = d && Array.isArray(d.orders) ? d.orders : null;
+    if (!list) { const O = window.OrdersApp; return O && O.get ? quiet(() => O.get(String(id))) || null : null; }
+    return list.find((o) => o && o.id === String(id)) || null;
   }
   // task 4 (decision 11): a manual shipment whose money is recorded (0238 — order_tracking_money; before it, nothing is: the read fails quietly)
   async function readMoney(cl) {
@@ -116,6 +143,7 @@
         const from = addDays(weekStart(), -1); // a day before (Cairo is ahead of UTC); the exact day is checked here
         const q = (cols) => cl.from('order_tracking').select(cols).or('finished_at.is.null,finished_at.gte.' + from + 'T00:00:00Z').order('stage_at', { ascending: false }).limit(2000);
         let { data, error } = await q(COLS);
+        if (error && /pkg_|attempts|promise_|carrier_|area_|info_at/.test(String(error.message || ''))) ({ data, error } = await q(COLS_0268)); // before 0286
         if (error && /vendor_id|pay/.test(String(error.message || ''))) ({ data, error } = await q(COLS_OLD)); // before 0268
         if (error) { if (st !== 'ready') st = 'error'; } else { const ws = weekStart(); rows = (data || []).map(shape).filter((r) => keep(r, ws)); st = 'ready'; await readNames(cl); await readMoney(cl); }
       } catch (e) { if (st !== 'ready') st = 'error'; }
@@ -124,7 +152,88 @@
     return loading;
   }
   const ensure = () => (st === 'idle' || st === 'error' ? load() : Promise.resolve(rows));
-  const nameOf = (id) => { const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null; if (o) return { name: o.name || '', status: o.stc || o.st || '', base: o.st || '' }; const n = names.get(String(id)); return n ? Object.assign({ base: n.status }, n) : null; };
+  const nameOf = (id) => { const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null; if (o) return { name: o.name || '', status: o.stc || o.st || '', base: o.st || '' }; const n = names.get(String(id)); return n ? { name: n.name, status: n.status, base: n.status } : null; };
+  // ---------- decision 40 (Safwat 22 Dec — the table like Bosta's): the cells' own values, pure (tests/adapter/tracking.test.mjs) ----------
+  // the order's facts the table shows: { name, phone, state (the governorate's site code), city (the area), pay (payment method), tot, dep,
+  // bcod (the cash sent to Bosta) } — the orders page's own order, else the one read from orders_v; null = not read yet
+  function orderOf(id) {
+    const a = pageOrder(id);
+    if (a && a.payMethod !== undefined) return { name: a.name || '', phone: a.phone || '', state: a.state || '', city: a.city || '', pay: a.payMethod || '', tot: Number(a.tot) || 0, dep: Number(a.dep) || 0, bcod: a.bcod == null ? null : Number(a.bcod) };
+    const n = names.get(String(id));
+    if (n) return { name: n.name || '', phone: n.phone || '', state: n.state || '', city: n.city || '', pay: n.pay || '', tot: n.tot || 0, dep: n.dep || 0, bcod: n.bcod == null ? null : n.bcod };
+    return a ? { name: a.name || '', phone: a.phone || '', state: '', city: a.city || '', pay: '', tot: Number(a.tot) || 0, dep: Number(a.dep) || 0, bcod: null } : null;
+  }
+  // the governorates by the site's codes (the Bosta plugin's list — woo_states holds their English names), in Arabic like Bosta's table
+  const GOV_AR = Object.freeze({ 'EG-01': 'القاهرة', 'EG-02': 'الإسكندرية', 'EG-03': 'الساحل الشمالي', 'EG-04': 'البحيرة', 'EG-05': 'الدقهلية', 'EG-06': 'القليوبية', 'EG-07': 'الغربية',
+    'EG-08': 'كفر الشيخ', 'EG-09': 'المنوفية', 'EG-10': 'الشرقية', 'EG-11': 'الإسماعيلية', 'EG-12': 'السويس', 'EG-13': 'بورسعيد', 'EG-14': 'دمياط', 'EG-15': 'الفيوم', 'EG-16': 'بني سويف',
+    'EG-17': 'أسيوط', 'EG-18': 'سوهاج', 'EG-19': 'المنيا', 'EG-20': 'قنا', 'EG-21': 'أسوان', 'EG-22': 'الأقصر', 'EG-23': 'البحر الأحمر', 'EG-24': 'الوادي الجديد', 'EG-25': 'الجيزة',
+    'EG-26': 'جنوب سيناء', 'EG-27': 'شمال سيناء', 'EG-28': 'مطروح' });
+  const govName = (code) => GOV_AR[String(code || '').toUpperCase()] || String(code || '');
+  // the area: Bosta's own names (its city · its zone - district) once read, else the order's governorate and area
+  function areaOf(r) {
+    const o = orderOf(r.order_id) || {};
+    return { city: r.area_city || govName(o.state), zone: r.area_zone || o.city || '' };
+  }
+  // the cash the courier collects (the server's codOf — cash on delivery only, the total less the deposit); a maker's courier by how the
+  // customer pays him (0268); Bosta's own amount once read (it may have changed there), else what was sent to Bosta
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const codOf = (o) => (o && o.pay === 'cod' ? Math.max(0, round2((Number(o.tot) || 0) - (Number(o.dep) || 0))) : 0);
+  function collectOf(r) {
+    let v = null;
+    if (r.pay) v = r.pay === 'maker' ? Math.max(0, Number(r.pay_amount) || 0) : 0;
+    // Bosta's own amount once read — none there = nothing to collect (a return to origin: Bosta's table says «بدون تحصيل»)
+    else if (r.company === 'bosta' && r.info_at) v = Math.max(0, Number(r.carrier_cod) || 0);
+    else { const o = orderOf(r.order_id); if (o) v = r.company === 'bosta' && o.bcod != null ? Math.max(0, o.bcod) : codOf(o); }
+    return v == null ? null : { amount: v, cod: v > 0 };
+  }
+  // the size Bosta's own table shows («حجم الشحنة»): its handling word when it has one («شحنة خفيفة» on every delivery of ours — Safwat's
+  // screenshot, 22 Dec), a bulky package by its package word, else its size word, else its package word («Small» = «صغيرة» — what Bosta
+  // writes under the type); an unknown word as Bosta wrote it (its English in the title)
+  const SIZE_AR = Object.freeze({ 'small': 'صغيرة', 'medium': 'متوسطة', 'large': 'كبيرة', 'x-large': 'كبيرة جدًا', 'light bulky': 'شحنة خفيفة كبيرة', 'heavy bulky': 'شحنة تقيلة كبيرة',
+    'parcel': 'طرد', 'document': 'مستند', 'normal': 'عادية', 'light': 'شحنة خفيفة', 'heavy': 'شحنة تقيلة', 'fragile': 'قابلة للكسر' });
+  const sizeWord = (w) => { const k = String(w || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
+    return SIZE_AR[k] || SIZE_AR[k.replace(/ /g, '-')] || (/\blight\b/.test(k) && !/bulky/.test(k) ? SIZE_AR.light : /\bheavy\b/.test(k) && !/bulky/.test(k) ? SIZE_AR.heavy : '') || String(w || ''); };
+  function sizeOf(r) {
+    const bulky = /bulky/i.test(r.pkg_type || '');
+    const w = r.pkg_handling || (bulky ? r.pkg_type : r.pkg_size || r.pkg_type);
+    return w ? { key: String(w), word: sizeWord(w) } : null;
+  }
+  // the delivery attempts: Bosta's count of 3 (its own table — numberOfAttempts on a delivery is the count again, not the most); the tone by the count
+  const ATTEMPTS_DEFAULT = 3;
+  function attemptsOf(r) {
+    if (r.attempts == null) return null;
+    const max = Math.max(ATTEMPTS_DEFAULT, r.attempts); const n = r.attempts; // Bosta's table: «2/3» — of 3 always (the business's own number)
+    return { n, max, tone: n <= 0 ? 'none' : n === 1 ? 'ok' : n >= max ? 'bad' : 'warn' };
+  }
+  // a day the way Bosta's table says it, in Egyptian: «النهارده» · «بكرة» · «امبارح» · «الخميس، 24 ديسمبر» (Cairo); the time «8:59 م».
+  // opts.short (the table's narrow cells): a day in the coming week by its name only («الخميس»), any other by its date («24 ديسمبر»);
+  // the whole day stays in the cell's title (dayFull)
+  const fmt = (t, o) => quiet(() => new Intl.DateTimeFormat('ar-EG-u-nu-latn', Object.assign({ timeZone: 'Africa/Cairo' }, o)).format(t));
+  function dayWord(iso, now, opts = {}) {
+    const d = iso ? cairoDay(iso) : ''; if (!d) return ''; const today = cairoDay(now == null ? Date.now() : now);
+    if (d === today) return 'النهارده'; if (d === addDays(today, 1)) return 'بكرة'; if (d === addDays(today, -1)) return 'امبارح';
+    const t = new Date(iso); const year = d.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {};
+    if (opts.short) return (d > today && d <= addDays(today, 6) ? fmt(t, { weekday: 'long' }) : fmt(t, Object.assign({ day: 'numeric', month: 'long' }, year))) || d;
+    return fmt(t, Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, year)) || d;
+  }
+  const timeText = (iso) => { const t = new Date(iso || ''); if (Number.isNaN(t.getTime())) return '';
+    return fmt(t, { hour: 'numeric', minute: '2-digit', hour12: true }) || ''; };
+  // the whole day and time for a cell's title: «الخميس، 24 ديسمبر 2026 · 8:59 م»
+  const dayFull = (iso) => { const t = new Date(iso || ''); if (Number.isNaN(t.getTime())) return '';
+    return (fmt(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) || '') + ' · ' + timeText(iso); };
+  // the promised delivery: its day, its latest («بحد أقصى …» — when it is another day), and late / past the latest while still open
+  function promiseOf(r, now, opts = {}) {
+    if (!r.promise_at) return null; const t = now == null ? Date.now() : now; const today = cairoDay(t); const day = cairoDay(r.promise_at);
+    const maxDay = r.promise_max_at ? cairoDay(r.promise_max_at) : ''; const open = !done(r);
+    return { day: dayWord(r.promise_at, t, opts), max: maxDay && maxDay !== day ? dayWord(r.promise_max_at, t, opts) : '',
+      late: open && (r.promise_late === true || today > day), over: open && !!maxDay && today > maxDay };
+  }
+  // the shipment's own times: made (Bosta's own once read, else when it opened here) and its last change (Bosta's, else its stage's)
+  const createdOf = (r) => r.carrier_created_at || r.started_at || r.stage_at || null;
+  const updatedOf = (r) => { const a = Date.parse(r.carrier_updated_at || ''); const b = Date.parse(r.stage_at || r.started_at || ''); if (!Number.isFinite(a)) return r.stage_at || r.started_at || null; return Number.isFinite(b) && b > a ? r.stage_at : r.carrier_updated_at; };
+  // decision 40: the table opens newest first (Bosta's own order — by the day it was made); the kit's «ترتيب» changes it
+  const newest = (list) => list.slice().sort((a, b) => (Date.parse(createdOf(b) || '') || 0) - (Date.parse(createdOf(a) || '') || 0) || (Number(b.order_id) - Number(a.order_id)));
+
   // decision 24 (Safwat 14 Dec — «يتشال لما نسجل السبب … نفس نظام الاوردرات»): a shipment whose order reached a final status (its base
   // status: مكتمل · ملغي · استرجاع · فشل — a custom status counts as its base) leaves the tab at once. The order's status comes from the
   // orders page (OrdersApp.get), else orders_v — an order not read yet stays.
@@ -345,6 +454,7 @@
   const allOf = (orderId) => rows.filter((r) => r.order_id === String(orderId)).sort((a, b) => (a.vendor_id ? 1 : 0) - (b.vendor_id ? 1 : 0));
   const byKey = (key) => rows.find((r) => r.key === String(key)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, allOf, byKey, keyOf, PAYS, makerCheck, makerOpen, state: () => st, nameOf, weekStart, count: () => list().length, FINAL, closed, waitsBack, reviewOf, WENT_OUT, nextStatus,
+    orderOf, GOV_AR, govName, areaOf, codOf, collectOf, SIZE_AR, sizeWord, sizeOf, ATTEMPTS_DEFAULT, attemptsOf, dayWord, timeText, dayFull, promiseOf, createdOf, updatedOf, newest, // decision 40
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, appOk, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, cashoutOpen, cashoutCount, bostaBalance, CASH_ACCOUNTS, history, steps, SOURCES, stageDay, canTerminate, shipDue, terminate, TERMINABLE, SHIP_ON, SHIP_FROM };
 })();

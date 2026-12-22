@@ -4,7 +4,7 @@
 // bosta-hook (Bosta's call — a nudge: the state always comes from this read, never from the call). Nothing about a customer is read or
 // written; the answer gives counts and Bosta's words only.
 // deno-lint-ignore-file no-explicit-any
-import { BOSTA_MAX, GONE_WORD, goneOf, moneyOf, oneStateOf, stageOf, statesOf, trackStep } from './bosta.js';
+import { BOSTA_MAX, GONE_WORD, goneOf, infoOf, moneyOf, oneStateOf, stageOf, statesOf, trackStep } from './bosta.js';
 
 const known = (w: string) => stageOf(w) !== null || w.toLowerCase() === 'archived';
 type Read = (ids: string[]) => Promise<{ status: number; body: unknown }>;
@@ -96,6 +96,42 @@ export async function moneyRun(db: any, readOne: ReadOne, opts: { limit?: number
     const { data: res, error: e2 } = await db.rpc('tracking_bosta_money', { p_order: r.order_id, p_cod: m.cod, p_fees: m.fees });
     if (e2) throw new Error(`bosta money write failed (${e2.code ?? 'error'})`);
     if (res && res.recorded) counts.recorded++; else counts.skipped++;
+  }
+  return { result: 'ok', counts };
+}
+
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the carrier's own info on Bosta's shipments — the size, the attempts,
+// the promised days, the cash it collects, its own times (0286's columns, infoOf) — one GET each (deliveries/business/{id}, the money
+// run's own read): the open ones, and the ones finished in the last day whose info is older than their finish, the stalest first,
+// INFO_MAX a run, each at most every INFO_EVERY_MS. The state read before it worked with this key, so a 401 / 403 here is about that one
+// delivery (left; three in a row end the run's reads); a 429 ends them too (the next pull goes on). A write that fails is counted,
+// never thrown — the info sits beside the stage, it is not part of it. Before 0286 the read answers not_ready and nothing is asked.
+export const INFO_MAX = 40;
+export const INFO_EVERY_MS = 25 * 60000;
+const DAY_MS = 86400000;
+export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; limit?: number }) {
+  const counts = { due: 0, read: 0, written: 0, missing: 0, refused: 0, failed: 0 };
+  const now = Date.parse(opts.now);
+  const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, finished_at, info_at').eq('company', 'bosta').is('vendor_id', null)
+    .or('finished_at.is.null,finished_at.gte.' + new Date(now - DAY_MS).toISOString()).limit(400);
+  if (error) return { result: error.code === '42703' ? 'not_ready' : 'error', counts };
+  const at = (v: unknown) => Date.parse(String(v ?? '')) || 0;
+  const due = ((data ?? []) as any[]).filter((r) => typeof r.delivery_id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.delivery_id))
+    .filter((r) => !r.info_at || now - at(r.info_at) >= INFO_EVERY_MS || (r.finished_at && at(r.info_at) < at(r.finished_at)))
+    .sort((a, b) => at(a.info_at) - at(b.info_at)).slice(0, opts.limit ?? INFO_MAX);
+  counts.due = due.length;
+  let refusedRow = 0;
+  for (const r of due) {
+    let x: { status: number; body: unknown };
+    try { x = await readOne(r.delivery_id); } catch { counts.failed++; continue; }
+    if (x.status === 429) return { result: 'ok', reason: 'busy', counts };
+    if (x.status === 401 || x.status === 403) { counts.refused++; if (++refusedRow >= 3) return { result: 'ok', reason: 'refused', counts }; continue; }
+    refusedRow = 0;
+    const info = x.status >= 200 && x.status < 300 ? infoOf(x.body) : null;
+    if (!info) { counts.missing++; continue; }
+    counts.read++;
+    const { error: e } = await db.from('order_tracking').update({ ...info, info_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null);
+    if (e) counts.failed++; else counts.written++;
   }
   return { result: 'ok', counts };
 }

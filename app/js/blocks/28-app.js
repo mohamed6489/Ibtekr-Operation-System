@@ -2107,9 +2107,10 @@
         if (!f.date) errs.date = 'اختار التاريخ';
         if (Object.keys(errs).length) { redraw(); return; }
         window.IBOrders.setDeposit(no, amt, f.account, f.date, f.note || null).then((r) => {
-          if (r && r.ok) { K.toast('اتسجّل عربون IB-' + no + ' في ' + f.account, 'success'); modal.close(); return; }
+          const say = window.IBKit.toast; // (this popup has no K of its own: the deposit was saved and the message crashed — Safwat 22 Dec)
+          if (r && r.ok) { say('اتسجّل عربون IB-' + no + ' في ' + f.account, 'success'); modal.close(); return; }
           const why = r && r.reason === 'missing' ? 'الأوردر ده مش موجود' : r && r.reason === 'invalid' ? (r.field === 'amount' ? 'العربون أكبر من إجمالي الأوردر' : 'البيانات مش صحيحة') : r && r.reason === 'archived' ? 'الأوردر في الأرشيف' : r && r.reason === 'forbidden' ? 'محتاج صلاحية العربون في الأوردرات وإضافة حركة في الحسابات' : 'معرفناش نحفظ — جرّب تاني';
-          K.toast(why, 'error');
+          say(why, 'error');
         });
         return;
       }

@@ -76,7 +76,7 @@ test('an import from «الحسابات»\'s own menu: the rows are reviewed, wr
   await wz.locator('[data-imp-go]').click();
   await expect(wz.locator('.dx-stat.success b')).toHaveText('1');
   await expect.poll(() => mock.accWrites.filter((w) => w.table === 'acc_expenses' && w.op === 'insert').map((w) => Number(w.amount))).toEqual([437]);
-  await wz.getByRole('button', { name: 'إغلاق', exact: true }).click();
+  await wz.locator('.btn-text', { hasText: 'إغلاق' }).click(); // (its × has the same name)
   await expect(page.locator('.modal')).toHaveCount(0);
   await page.locator('#main [role=tab]', { hasText: 'المصروفات' }).first().click();
   await expect(page.locator('#main')).toContainText('437');

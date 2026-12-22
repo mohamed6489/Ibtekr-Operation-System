@@ -243,9 +243,10 @@ test('an alert switched off and deleted from the settings; a sub-section renamed
   const rule = page.locator('[data-nr-rule="r2"]');
   await rule.getByRole('switch').click();
   await expect.poll(() => mock.notif.rules.find((r) => r.id === 'r2').active).toBe(false);
+  await expect(rule).toContainText('متوقف'); // the page read the tree again and drew it: a ⋮ opened before that closes with the redraw
   await rule.getByRole('button', { name: 'إجراءات' }).click(); await page.getByRole('menuitem', { name: 'حذف' }).click();
   await page.getByRole('button', { name: 'احذف' }).click();
-  await expect.poll(() => mock.notif.rules.some((r) => r.id === 'r2')).toBe(false);
+  await expect.poll(() => mock.notif.rules.some((r) => r.id === 'r2')).toBe(false); await expect(rule).toHaveCount(0);
   await page.locator('[data-nr-tab="' + M1 + '"]').click();
   const sub = page.locator('[data-nr-sub="' + S1 + '"]');
   await sub.locator('.nr-sub-h').getByRole('button', { name: 'إجراءات' }).click(); await page.getByRole('menuitem', { name: 'تغيير الاسم' }).click();

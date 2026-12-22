@@ -13,7 +13,7 @@ const OURS = `${ENV.SUPABASE_URL}/functions/v1/woo-webhook`;
 // Member tokens → what has_perm('orders.status') / is_admin() answer for them, plus (phase 3.3) has_perm('vendors.edit') /
 // has_perm('sensitive.commission') for push_vendor: ops = vendors.edit P, vf = vendors follow-up (vendors.edit F, commission N),
 // acct = accounts (nothing). (the last three answer "truthy" values that are not the exact true / 'F' the function requires).
-const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; edit?: unknown; commission?: unknown; bank?: unknown; accounts?: unknown; approve?: unknown; pview?: unknown; pedit?: unknown; pbulk?: unknown; ptrash?: unknown; padd?: unknown; iedit?: unknown; mkt?: unknown; oedit?: unknown }> = {
+const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; edit?: unknown; commission?: unknown; bank?: unknown; accounts?: unknown; approve?: unknown; pview?: unknown; pedit?: unknown; pbulk?: unknown; ptrash?: unknown; padd?: unknown; iedit?: unknown; mkt?: unknown; oedit?: unknown; cs?: unknown }> = {
   'jwt-admin': { perm: 'F', admin: true }, 'jwt-ops': { perm: 'F', admin: false, edit: 'P' }, 'jwt-acct': { perm: 'P', admin: false, edit: 'N', accounts: 'P' },
   'jwt-vf': { perm: 'N', admin: false, edit: 'F', commission: 'N' },
   'jwt-bank': { perm: 'N', admin: false, edit: 'N', bank: 'F' }, // phase 3.5: accounts — sensitive.vendor_bank = F, vendors.edit = N
@@ -27,6 +27,7 @@ const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; e
   'jwt-admin-text': { perm: 'f', admin: 'true' }, 'jwt-admin-one': { perm: 'F ', admin: 1 },
   'jwt-noview': { perm: 'F', admin: false, view: 'N' }, // phase 5.5 decision 10: orders.status F without orders.view — never deletes
   'jwt-mkt': { perm: 'N', admin: false, mkt: 'F' }, // comments decision 71: marketing.create = F (the developer's site check)
+  'jwt-cs': { perm: 'N', admin: false, cs: 'P' }, 'jwt-csf': { perm: 'N', admin: false, cs: 'F' }, // 0284: cs.view (the customer-service panel's one ask)
 };
 
 type Opts = { seed?: Record<string, any[]>; routes?: Record<string, any>; env?: Record<string, string>; secretAnswer?: (ok: boolean) => unknown; fail?: (c: any) => any; storage?: Record<string, Uint8Array>; rpc?: Record<string, (args: any) => unknown> };
@@ -48,7 +49,7 @@ function setup({ seed = {}, routes = {}, env = {}, secretAnswer = (ok) => ok, fa
   const members: any[] = [];
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
-    const client = fakeDb({}, { rpc: m ? { sku_serial_take: () => 1234, has_perm: ({ key }: any) => (key === 'orders.status' ? m.perm : key === 'orders.view' ? m.view ?? (m.perm === 'F' || m.perm === 'P' ? 'F' : 'N') : key === 'vendors.edit' ? m.edit ?? 'N' : key === 'sensitive.commission' ? m.commission ?? 'N' : key === 'sensitive.vendor_bank' ? m.bank ?? 'N' : key === 'accounts.view' ? m.accounts ?? 'N' : key === 'accounts.approve' ? m.approve ?? 'N' : key === 'products.view' ? m.pview ?? 'N' : key === 'products.edit' ? m.pedit ?? 'N' : key === 'products.bulk' ? m.pbulk ?? 'N' : key === 'products.trash' ? m.ptrash ?? 'N' : key === 'products.add' ? m.padd ?? 'N' : key === 'inventory.edit' ? m.iedit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'orders.edit' ? m.oedit ?? (m.perm === 'F' ? 'F' : 'N') : 'N'), is_admin: () => m.admin } : {} });
+    const client = fakeDb({}, { rpc: m ? { sku_serial_take: () => 1234, has_perm: ({ key }: any) => (key === 'orders.status' ? m.perm : key === 'orders.view' ? m.view ?? (m.perm === 'F' || m.perm === 'P' ? 'F' : 'N') : key === 'vendors.edit' ? m.edit ?? 'N' : key === 'sensitive.commission' ? m.commission ?? 'N' : key === 'sensitive.vendor_bank' ? m.bank ?? 'N' : key === 'accounts.view' ? m.accounts ?? 'N' : key === 'accounts.approve' ? m.approve ?? 'N' : key === 'products.view' ? m.pview ?? 'N' : key === 'products.edit' ? m.pedit ?? 'N' : key === 'products.bulk' ? m.pbulk ?? 'N' : key === 'products.trash' ? m.ptrash ?? 'N' : key === 'products.add' ? m.padd ?? 'N' : key === 'inventory.edit' ? m.iedit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'cs.view' ? m.cs ?? 'N' : key === 'orders.edit' ? m.oedit ?? (m.perm === 'F' ? 'F' : 'N') : 'N'), is_admin: () => m.admin } : {} });
     members.push({ jwt, client });
     return client;
   };
@@ -5015,4 +5016,158 @@ Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an
   assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/pickup-locations/NEWB1']);
   assertEquals(db.rows('vendor_addresses').map((r: any) => r.bosta_id), ['OLD9']);
   assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('01012345678') || JSON.stringify(db.rows('woo_sync_log')).includes('النصر'), false, 'no phone, no address in the log');
+});
+
+// ---- 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة»): the customer's delivery success rate, the site plugin's consignee/ranking ----
+const RATE_KEY = 'bk_' + 'r'.repeat(30);
+const RATE_URL = 'POST /api/v2/consignee/ranking';
+const rateOrder = (id: number, phone: string, more: Record<string, unknown> = {}) => ({ id, number: String(id), customer_name: 'عميلة', customer_phone: phone, status: 'جاري التنفيذ', woo_status: 'processing',
+  placed_at: '2026-12-20T10:00:00Z', deleted_at: null, archived_at: null, bosta_rate_tries: 0, ...more });
+const CU1 = '00000000-0000-4000-8000-0000000284c1'; const CU2 = '00000000-0000-4000-8000-0000000284c2'; const CU3 = '00000000-0000-4000-8000-0000000284c3';
+// bosta_rates_put as 0284 writes it: an order once (the first writer wins), the customer only through an order this call wrote, or the one
+// ask (no order) while it has no rate
+function ratesPutFake(box: { db?: any }) {
+  return async ({ p_orders, p_customers }: any) => {
+    const db = box.db; const wrote: number[] = []; let customers = 0;
+    for (const o of p_orders ?? []) {
+      const row = db.row('orders', o.id); if (!row || row.bosta_rate_at) continue;
+      await db.from('orders').update({ bosta_rate: o.rate ?? null, bosta_rate_state: o.state ?? null, bosta_rate_trend: o.trend ?? null, bosta_rate_at: o.at ?? null, bosta_rate_tries: o.tries ?? row.bosta_rate_tries }).eq('id', o.id);
+      wrote.push(Number(o.id));
+    }
+    for (const c of p_customers ?? []) {
+      const row = c.id ? db.row('cs_customers', c.id) : db.rows('cs_customers').find((r: any) => r.phone === c.phone);
+      if (!row) continue;
+      if (c.order_id != null ? !wrote.includes(Number(c.order_id)) : row.bosta_rate_at) continue;
+      await db.from('cs_customers').update({ bosta_rate: c.rate ?? null, bosta_rate_state: c.state, bosta_rate_trend: c.trend ?? null, bosta_rate_at: c.at }).eq('id', row.id);
+      customers++;
+    }
+    return { orders: wrote.length, customers };
+  };
+}
+function rateSetup(seed: Record<string, any[]>, routes: Record<string, any>) {
+  const box: { db?: any } = {};
+  const s = setup({ seed, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: RATE_KEY }) : null), bosta_rates_put: ratesPutFake(box) } });
+  box.db = s.db;
+  return s;
+}
+
+Deno.test('bosta_rates: each waiting order asks Bosta like the plugin (consignee/ranking, +20 phones, one call), keeps its rate, and the customer the latest with the arrow', async () => {
+  const { db, woo, deps } = rateSetup({
+    orders: [
+      rateOrder(9101, '01000000001'), // the customer was at 90 → 60 now: down
+      rateOrder(9102, '0100 000 0002'), // Bosta has no history for him
+      rateOrder(9103, ''), // no phone
+      rateOrder(9104, '01000000004', { archived_at: '2026-12-21T10:00:00Z' }), // in the archive: never asked
+      rateOrder(9105, '01000000005', { placed_at: '2026-07-01T10:00:00Z' }), // an old imported order (before LIVE_FROM): never asked
+      rateOrder(9106, '01000000006', { bosta_rate: 50, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-20T11:00:00Z' }), // rated already
+    ],
+    cs_customers: [{ id: CU1, phone: '01000000001', name: 'أ', created_from: 'orders', bosta_rate: 90, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-01T10:00:00Z' }, { id: CU2, phone: '01000000002', name: 'ب', created_from: 'orders' }],
+  }, { [RATE_URL]: { status: 200, body: { success: true, message: 'Done', data: { consigneesRanking: [{ consigneePhone: '+201000000001', deliverySuccessRate: 60 }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_rates' }, { jwt: 'jwt-ops' })).res.status, 401, 'the run is the admin\'s or the poke\'s');
+  const { res, body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(res.status, 200);
+  const posts = woo.calls.filter((c) => c.method === 'POST');
+  assertEquals(posts.length, 1, 'one call for every phone');
+  assertEquals(posts[0].path, '/api/v2/consignee/ranking');
+  assertEquals(posts[0].headers.authorization, RATE_KEY);
+  assertEquals(posts[0].body, { phoneNumbers: ['+201000000001', '+201000000002'] });
+  assertEquals([db.row('orders', 9101).bosta_rate, db.row('orders', 9101).bosta_rate_state, db.row('orders', 9101).bosta_rate_trend], [60, 'rated', 'down']);
+  assertEquals([db.row('orders', 9102).bosta_rate, db.row('orders', 9102).bosta_rate_state, db.row('orders', 9102).bosta_rate_trend], [null, 'new', null]);
+  assertEquals(db.row('orders', 9103).bosta_rate_state, 'none');
+  assertEquals([db.row('orders', 9104).bosta_rate_at ?? null, db.row('orders', 9105).bosta_rate_at ?? null, db.row('orders', 9104).bosta_rate_tries, db.row('orders', 9105).bosta_rate_tries], [null, null, 0, 0], 'the archive and the old orders are never asked');
+  assertEquals(db.row('orders', 9106).bosta_rate, 50, 'an order keeps the rate it took');
+  assertEquals([db.row('cs_customers', CU1).bosta_rate, db.row('cs_customers', CU1).bosta_rate_trend], [60, 'down'], 'the customer: the latest and its arrow');
+  assertEquals(db.row('cs_customers', CU2).bosta_rate_state, 'new');
+  assertEquals(body.counts.orders, 3);
+  assertEquals([body.counts.rated, body.counts.new, body.counts.none, body.counts.calls, body.counts.failed_calls], [1, 1, 1, 1, 0]);
+  const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates');
+  assertEquals(log.length, 1); assertEquals(log[0].result, 'ok');
+  assertEquals(JSON.stringify(log).includes('01000000'), false, 'no phone in the log');
+  // a second run finds nothing waiting: no call, no log row
+  await call(deps, { action: 'bosta_rates' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1);
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').length, 1);
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3')), false, 'the site is never touched');
+});
+
+Deno.test('bosta_rates: Bosta not answering counts a try and the order waits; the last try is «failed»; an answer of another shape is a failure, never «new»', async () => {
+  const { db, deps } = rateSetup({ orders: [rateOrder(9201, '01000000011'), rateOrder(9202, '01000000012', { bosta_rate_tries: 5 })] },
+    { [RATE_URL]: { status: 200, body: { success: true, data: { ranking: [] } } } });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(body.result, 'error'); assertEquals(body.reason, 'shape');
+  assertEquals([db.row('orders', 9201).bosta_rate_at, db.row('orders', 9201).bosta_rate_tries, db.row('orders', 9201).bosta_rate_state], [null, 1, null], 'waits for the next run');
+  assertEquals([db.row('orders', 9202).bosta_rate_state, db.row('orders', 9202).bosta_rate_tries], ['failed', 6], 'the last try ends it');
+  assertEquals(db.rows('woo_sync_log').find((r: any) => r.action === 'bosta_rates')?.result, 'error', '«وجود عطل» reads it');
+});
+
+Deno.test('bosta_rates: a 401 with a key the neutral read takes is «refused» (Bosta closed the route to the key), with the read refused too it is the key — marked once an hour', async () => {
+  const one = rateSetup({ orders: [rateOrder(9301, '01000000021')] }, { [RATE_URL]: { status: 401, body: { success: false, message: 'Unauthorized' } }, 'GET /api/v2/pickup-locations': { status: 200, body: { success: true, data: { list: [] } } } });
+  const a = await call(one.deps, { action: 'bosta_rates' });
+  assertEquals(a.body.reason, 'refused');
+  assertEquals((await one.db.from('sync_state').select('value').eq('key', 'bosta_bad_key').maybeSingle()).data, null, 'the key is not marked');
+  const two = rateSetup({ orders: [rateOrder(9302, '01000000022')] }, { [RATE_URL]: { status: 401, body: {} }, 'GET /api/v2/pickup-locations': { status: 401, body: {} } });
+  const b = await call(two.deps, { action: 'bosta_rates' });
+  assertEquals(b.body.reason, 'bad_key');
+  const mark = (await two.db.from('sync_state').select('value').eq('key', 'bosta_bad_key').maybeSingle()).data;
+  assert(mark && mark.value.digest, 'the key\'s mark (its digest, never the key)');
+  const again = await call(two.deps, { action: 'bosta_rates' });
+  assertEquals(again.body.reason, 'bad_key'); assertEquals(again.body.result, 'skipped', 'the poke does not call Bosta with it again within the hour');
+});
+
+Deno.test('bosta_rate: the customer-service panel asks once for a customer with no rate — by his phone, stored on him; asked again it answers from what is stored', async () => {
+  const { db, woo, deps } = rateSetup({ cs_customers: [
+    { id: CU1, phone: '01000000031', name: 'أ', created_from: 'channel' },
+    { id: CU2, phone: null, name: 'ب', created_from: 'channel' },
+    { id: CU3, phone: '01000000033', name: 'ج', created_from: 'orders', merged_into: CU1 },
+  ] }, { [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [{ consigneePhone: '+201000000031', deliverySuccessRate: 72.5 }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-pview' })).res.status, 401, 'cs.view is needed');
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: CU1 })).res.status, 401, 'a person\'s ask, never the secret');
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: 'x' }, { jwt: 'jwt-cs' })).res.status, 400);
+  const first = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals(first.res.status, 200);
+  assertEquals([first.body.asked, first.body.rate, first.body.state], [true, 72.5, 'rated']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ phoneNumbers: ['+201000000031'] }]);
+  assertEquals([db.row('cs_customers', CU1).bosta_rate, db.row('cs_customers', CU1).bosta_rate_state], [72.5, 'rated']);
+  const second = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-csf' });
+  assertEquals([second.body.asked, second.body.rate], [false, 72.5]);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'once');
+  const merged = await call(deps, { action: 'bosta_rate', customer_id: CU3 }, { jwt: 'jwt-cs' });
+  assertEquals([merged.body.id, merged.body.rate], [CU1, 72.5], 'a merged customer answers for the one he was merged into');
+  const nophone = await call(deps, { action: 'bosta_rate', customer_id: CU2 }, { jwt: 'jwt-cs' });
+  assertEquals([nophone.body.asked, nophone.body.state], [false, 'none']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'no phone, no call');
+  assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('0100000003'), false, 'no phone in the log');
+});
+
+Deno.test('bosta_rate: Bosta not answering stores nothing (the panel asks again next time); the 30-minute pull runs the waiting orders too', async () => {
+  const { db, deps } = rateSetup({ cs_customers: [{ id: CU1, phone: '01000000041', name: 'أ', created_from: 'channel' }], orders: [rateOrder(9401, '01000000042')], woo_states: [] },
+    { [RATE_URL]: { status: 500, body: {} }, 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { success: true, data: [] } } });
+  const r = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals(r.res.status, 502);
+  assertEquals(db.row('cs_customers', CU1).bosta_rate_at ?? null, null);
+  const t = await call(deps, { action: 'bosta_track' });
+  assertEquals(t.res.status, 200);
+  assert(t.body.rates && t.body.rates.counts && t.body.rates.counts.orders === 1, 'the pull asked for the waiting order');
+  assertEquals(db.row('orders', 9401).bosta_rate_tries, 1);
+});
+
+Deno.test('bosta_rate_probe: the rate the site\'s plugin saved on each order (its meta, read from WooCommerce) next to ours — the admin or the sync secret, no phone in the answer', async () => {
+  const { deps } = rateSetup({ orders: [
+    rateOrder(9501, '01000000051', { bosta_rate: 85, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9502, '01000000052', { bosta_rate: null, bosta_rate_state: 'new', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9503, '01000000053', { bosta_rate: 40, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+  ] }, { 'GET wc/v3/orders': { body: [
+    { id: 9501, meta_data: [{ key: 'bosta_consignee_ranking', value: { consigneePhone: '+201000000051', deliverySuccessRate: 85, isNewCustomer: false } }] },
+    { id: 9502, meta_data: [{ key: 'bosta_consignee_ranking', value: { consigneePhone: '+201000000052', deliverySuccessRate: null, isNewCustomer: true } }] },
+    { id: 9503, meta_data: [{ key: 'other', value: 'x' }] },
+  ] } });
+  assertEquals((await call(deps, { action: 'bosta_rate_probe' }, { jwt: 'jwt-cs' })).res.status, 401);
+  assertEquals((await call(deps, { action: 'bosta_rate_probe', ids: [9501] })).res.status, 200, 'the sync secret may read it too (a check through pg_net)');
+  const { res, body } = await call(deps, { action: 'bosta_rate_probe', ids: [9501, 9502, 9503] }, { jwt: 'jwt-admin' });
+  assertEquals(res.status, 200);
+  const by = Object.fromEntries(body.orders.map((o: any) => [o.order, o]));
+  assertEquals([by[9501].plugin.rate, by[9501].ours.rate, by[9501].same], [85, 85, true]);
+  assertEquals([by[9502].plugin.new, by[9502].ours.state, by[9502].same], [true, 'new', true]);
+  assertEquals([by[9503].plugin, by[9503].same], [null, null], 'the plugin saved nothing on it');
+  assertEquals(JSON.stringify(body).includes('01000000'), false, 'no phone in the answer');
 });

@@ -134,6 +134,12 @@
   const moreOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, r); }); return m; };
   const withMore = (cu, m) => { if (!m) return cu; const r = m.get(cu.id) || {}; cu.payments = strs(r.payments); cu.confirms = strs(r.confirms); cu.sources = strs(r.sources); return cu; };
   const readMore = (cl) => rpcPages(cl, 'cs_customers_more').catch(() => null);
+  // 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة … تحت التقييم»; docs/superpowers/plans/2026-12-22-bosta-rate.md): the customers'
+  // latest Bosta success rate (cs_customers_bosta() — cs.view; the rate, never the phone). cu.brate: { rate, state, trend, at } = read, null =
+  // never asked (the panel asks once — bostaRate), undefined = unknown (the read failed or the migration is not there): nothing shown or asked
+  const readBosta = (cl) => rpcPages(cl, 'cs_customers_bosta').catch(() => null);
+  const bostaOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, { rate: r.rate == null ? null : Number(r.rate), state: r.state || null, trend: r.trend || null, at: r.at || null }); }); return m; };
+  const withBosta = (cu, m) => { if (m) cu.brate = m.get(cu.id) || null; return cu; };
   // Safwat 2 Dec (the customer's address in the register): cs_customers.province is the governorate as the website kept it — its
   // code (EG-01) on most rows — so its name is read from woo_states (0010: any signed-in member reads it; the names the orders page
   // shows). A code the list has no name for, a name typed by hand and an unreadable list all show as they are
@@ -331,7 +337,7 @@
     pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
     cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
     cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
-    readMore(cl), readStates(cl),
+    readMore(cl), readStates(cl), readBosta(cl),
   ]);
   async function load(opt) {
     const cl = c(); if (!cl) return;
@@ -350,7 +356,7 @@
         const known = new Set(((side.rows[0] && side.rows[0].data) || []).map((r) => r.id));
         if (convRows.some((r) => r.customer_id && !known.has(r.customer_id))) { light = false; rows = await readSide(cl, g); stale(g); } else rows = side.rows;
       }
-      const [cu, segRows, campRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = rows;
+      const [cu, segRows, campRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows, bostaRows] = rows;
       const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
       if (!light) side = { at: Date.now(), rows };
       const now = Date.now(); const byConv = new Map();
@@ -362,7 +368,8 @@
       if (light) { const read = new Set(want.map((r) => r.id)); convRows.forEach((r) => { if (!read.has(r.id)) byConv.set(r.id, kept.msgs.get(r.id) || []); }); }
       kept = { stamp: new Map(convRows.map((r) => [r.id, r.updated_at])), msgs: new Map(convRows.map((r) => [r.id, byConv.get(r.id) || []])) };
       const more = moreOf(moreRows); const named = statesOf(stateRows); if (named) states = named; // unreadable: the last list stays
-      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withMore(toCustomer(r, now), more));
+      const rates = bostaOf(bostaRows);
+      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withBosta(withMore(toCustomer(r, now), more), rates));
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
       attach(customers, notes, ratings, convs);
       const segments = (segRows.data || []).map(toSegment);
@@ -569,10 +576,10 @@
 
   // ---------- customers ----------
   async function reloadCustomers() {
-    const cl = c(); const [{ data: rows, error }, moreRows] = await Promise.all([rpcPages(cl, 'cs_customers_list'), readMore(cl)]);
+    const cl = c(); const [{ data: rows, error }, moreRows, bostaRows] = await Promise.all([rpcPages(cl, 'cs_customers_list'), readMore(cl), readBosta(cl)]);
     if (error) throw error;
-    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x])); const more = moreOf(moreRows);
-    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = withMore(toCustomer(r, now), more); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; if (!more) { cu.payments = o.payments; cu.confirms = o.confirms; cu.sources = o.sources; } } return cu; });
+    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x])); const more = moreOf(moreRows); const rates = bostaOf(bostaRows);
+    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = withBosta(withMore(toCustomer(r, now), more), rates); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; if (!more) { cu.payments = o.payments; cu.confirms = o.confirms; cu.sources = o.sources; } if (!rates) cu.brate = o.brate; } return cu; });
     data.customers = list;
   }
   // a lead by hand ({ name, phone?, city?, ig?, source?, … }) → the row (created_from manual) then the list again (the phone comes back as the rule shows it)
@@ -934,6 +941,24 @@
     const r = await invoke({ action: 'order_create', customer_id: customerId, items: list, note: note ? String(note).slice(0, 500) : undefined, conversation_id: conversationId || undefined }, 'woo-sync'); if (!r.ok) return r;
     if (r.body.result === 'skipped') return { ok: false, reason: 'invalid', message: 'الكتابة على الموقع متوقفة (WOO_PUSH_ENABLED) — الأوردر ماتعملش' };
     log('cs.order.create', String(r.body.number || r.body.id) + ' · ' + list.length, 'order', String(r.body.id)); return { ok: true, id: r.body.id, number: String(r.body.number || r.body.id), url: r.body.payment_url || null };
+  }
+  // 0284 (decision 4 — «يسأل مرة لما ملفه يتفتح»): a customer the panel opens with no Bosta rate yet (cu.brate === null) → woo-sync
+  // bosta_rate asks Bosta once for his phone (the server stores it on him — the next opens read it with no call). Once a session for a
+  // customer even when Bosta does not answer (the next session asks again); quiet — no «ثواني…» for a read the member did not ask for
+  const rateAsked = new Set();
+  async function bostaRate(id) {
+    const cu = customer(id);
+    if (!cu || cu.brate !== null || rateAsked.has(id) || can().view === 'N') return { ok: false, reason: 'skip' };
+    rateAsked.add(id);
+    const B = window.IBBusy; const p = invoke({ action: 'bosta_rate', customer_id: id }, 'woo-sync');
+    const r = await (B && typeof B.hush === 'function' ? B.hush(p) : p);
+    const now = customer(id) || cu;
+    // Bosta did not answer: a dash that says so (nothing stored — the next session asks again)
+    if (!r.ok || !r.body) { if (now.brate === null) { now.brate = { rate: null, state: 'failed', trend: null, at: null }; emit({ customer: id }); } return r; }
+    const b = r.body;
+    now.brate = b.state ? { rate: b.rate == null ? null : Number(b.rate), state: b.state, trend: b.trend || null, at: b.at || null } : null;
+    emit({ customer: id });
+    return { ok: true, brate: now.brate };
   }
   // the pay link of a pending order of this customer (woo-sync order_pay_link — read live from WooCommerce)
   async function payLink(orderId, customerId) {
@@ -1383,7 +1408,7 @@
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
     send, note, event, deleteMessages, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, openFor, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaWhy, mediaUrl, shareFile, SHARE_DAYS, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
-    addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
+    addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge, bostaRate,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,

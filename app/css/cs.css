@@ -249,6 +249,10 @@
 .cs-panel .pn-hero .pn-mood-ro{font-weight:600}
 .cs-panel .pn-hero .pn-stars{gap:8px}
 .cs-panel .pn-hero .pn-stars>.t-small{color:var(--color-text-on-brand);opacity:.8}
+/* 0284 «نجاح الاستلام» — the customer's Bosta success rate under «التقييم» (IBBostaRate): the tag keeps its own colours on the green head */
+.cs-panel .pn-hero .pn-brate .brate{font-weight:600}
+.cs-panel .pn-hero .pn-brate .brate .arr{font-weight:700;margin-inline-start:4px}
+.cs-panel .pn-hero .pn-brate>.t-small{color:var(--color-text-on-brand);opacity:.8}
 .cs-panel .pn-hero .pn-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding-top:12px;border-top:1px solid rgba(255,247,239,.2)}
 
 /* ---------- the chat popup (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-chat-popup.md decision 1) ----------

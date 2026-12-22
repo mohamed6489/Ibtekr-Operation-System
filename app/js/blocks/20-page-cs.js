@@ -163,6 +163,19 @@
   const chanOf = (c) => S.channels[chanKey(c)] || null;
   const connected = (c) => { const ch = chanOf(c); return !!ch && ch.status === 'connected'; };
   const ratingOf = (c) => (c.manualRating ? { value: c.manualRating, stars: c.manualRating, manual: true } : CS.customerRating(c));
+  // 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة … في خدمة العملاء تتضاف تحت التقييم»; docs/superpowers/plans/2026-12-22-bosta-rate.md):
+  // the customer's latest Bosta success rate (IBBostaRate — the word, the colour and the arrow). A customer never asked (brate null — no
+  // order since this, decision 4) is asked once now (IBCS.bostaRate — the answer redraws the panel); unknown (undefined) shows a dash
+  const bostaRateEl = (cu) => {
+    const B = window.IBBostaRate; const a = A();
+    if (!B || !cu || cu.brate === undefined) return h('span', { class: 't-small', 'data-brate': 'none' }, '—');
+    if (cu.brate === null) {
+      if (!cu.phone || !a || !a.bostaRate) return h('span', { class: 't-small', 'data-brate': 'none', title: 'مفيش موبايل للعميل' }, '—');
+      setTimeout(() => { a.bostaRate(cu.id); }, 0);
+      return h('span', { class: 't-small', 'data-brate': 'asking' }, 'بنسأل بوسطة…');
+    }
+    return B.el(cu.brate);
+  };
   const stageOf = (c) => CS.customerStage(c);
   const fromSite = (cu) => !!(window.IBCustomerFilters && window.IBCustomerFilters.chansOf(cu).includes('site')); // «الموقع» among his channels (dec1-requests 4.2)
   // ---- تقييم الفريق للعميل: الصفوف من cs_team_ratings (cu.ratings) والمتوسط من السيرفر (مع تقييمات الأوردرات) ----
@@ -847,7 +860,8 @@
         h('div', { class: 'pn-kv', 'data-pn-kv': '' },
           h('span', { class: 'k' }, 'تقييم العميل'), h('div', { class: 'v pn-mood' }, moodField(cu)),
           h('span', { class: 'k' }, 'التاجز'), h('div', { class: 'v tags' }, cu.blocked ? K.Tag('error', 'محظور') : null, cu.tags.filter((t) => t !== stg).map((t) => K.Tag(statusTone(t) || tagTone(t), t)), can().reply ? link('+ تاج', () => addTag(cu)) : (cu.tags.filter((t) => t !== stg).length || cu.blocked ? null : h('span', { class: 't-small' }, '—'))),
-          h('span', { class: 'k' }, 'التقييم'), h('div', { class: 'v pn-stars' }, r ? Stars(r.stars) : null, h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'))),
+          h('span', { class: 'k' }, 'التقييم'), h('div', { class: 'v pn-stars' }, r ? Stars(r.stars) : null, h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات')),
+          h('span', { class: 'k' }, 'نجاح الاستلام'), h('div', { class: 'v pn-brate', 'data-pn-brate': '', title: 'نسبة نجاح استلام العميل لشحناته على بوسطة' }, bostaRateEl(cu))),
         h('div', { class: 'pn-acts' }, can().reply ? link('تعديل التقييم', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
       psec('msg', 'بيانات التواصل', can().manage ? link('تعديل', () => editContact(cu)) : null, [cu.phone ? U.InfoRow({ label: 'واتساب', value: cu.phone, copy: can().phone, onCopy: (v) => copy(v, 'الرقم') }) : null, cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, cu.address ? U.InfoRow({ label: 'العنوان', value: cu.address, copy: true, onCopy: (v) => copy(v, 'العنوان') }) : null]),
       psec('chart', 'أرقام الشراء', null, h('div', { class: 'kvg' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),

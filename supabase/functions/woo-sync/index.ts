@@ -167,7 +167,7 @@ import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } fr
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
 import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
@@ -3439,7 +3439,11 @@ async function bostaProbe(run: Run, args: Json, fetchFn: typeof fetch) {
       ['search', 'POST', BOSTA_API + '/deliveries/search', { businessReference: 'Woocommerce_' + String(o.id), pageLimit: 1 }],
     ] as [string, string, string, unknown][]) {
       if (name === 'by_tracking' && !o.bosta_tracking) continue;
-      try { const x = await bostaCall(fetchFn, key, method, url, body); one[name] = { status: x.status, shape: bostaShape(x.body) as Json }; }
+      try {
+        const x = await bostaCall(fetchFn, key, method, url, body);
+        // decision 40: the values the tracking table reads (no person in them — factsOf), beside the shape
+        one[name] = { status: x.status, shape: bostaShape(x.body) as Json, ...(method === 'GET' ? { facts: bostaFacts(x.body) as Json } : {}) };
+      }
       catch { one[name] = { status: 0 }; }
     }
     out.push(one);

@@ -4467,7 +4467,13 @@ Deno.test('bosta_cod: a shipment Bosta finished (Delivered) is left with its mar
 
 Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone / address back; the admin or the sync secret, never a member', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
-  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5 } };
+  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5,
+    // decision 40: the values the tracking table reads — and a courier and a free reason the facts must leave out
+    type: { code: 10, value: 'Send' }, specs: { packageType: 'Parcel', size: 'SMALL', weight: 1, packageDetails: { itemsCount: 2, description: 'كرسي' } },
+    attemptsCount: 1, deliveryAttemptsLength: 1, numberOfAttempts: 3, star: { name: 'مندوب بوسطة', phone: '01112223334' },
+    attempts: [{ type: 'DELIVERY', state: 2, attemptDate: '2026-12-21T10:00:00.000Z', star: { name: 'مندوب بوسطة', phone: '01112223334' }, exception: { code: 1, reason: 'العميل قال تعالى بكرة' } }],
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-12-26T21:59:59.999Z', isExceededE2ESla: false } },
+    createdAt: '2026-12-20T09:55:12.000Z', updatedAt: '2026-12-22T18:59:00.000Z', flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true } } };
   const routes = { 'GET /api/v2/deliveries/business/d1': { status: 200, body: one }, 'GET /api/v2/deliveries/business/7011': { status: 200, body: one },
     'POST /api/v2/deliveries/search': { status: 200, body: { data: { deliveries: [one.data] } } } };
   const { deps } = setup({ seed: { orders: [{ id: 801, number: '801', placed_at: '2026-10-24T10:00:00Z', bosta_delivery: 'd1', bosta_tracking: '7011', bosta_state: 'Pickup requested', deleted_at: null }] }, routes,
@@ -4477,8 +4483,12 @@ Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone /
   assertEquals(r.res.status, 200);
   const d = r.body.deliveries[0];
   assertEquals([d.order, d.state_here, d.by_delivery.status, d.by_delivery.shape.data.state, d.by_delivery.shape.data.cod, d.by_delivery.shape.data.shipmentFees], [801, 'Pickup requested', 200, { code: 45, value: 'Delivered' }, 850, 62.5]);
+  const f = d.by_delivery.facts;
+  assertEquals([f.type.value, f.size, f.package, f.items, f.attempts, f.allowed, f.order_sla, f.e2e_sla, f.created, f.updated, f.cod, f.flex.amount, f.tries[0].code],
+    ['Send', 'SMALL', 'Parcel', 2, 1, 3, '2026-12-24T21:59:59.999Z', '2026-12-26T21:59:59.999Z', '2026-12-20T09:55:12.000Z', '2026-12-22T18:59:00.000Z', 850, 150, 1]);
+  assertEquals(d.search.facts, undefined, 'the facts are read from a GET only');
   const text = JSON.stringify(r.body);
-  for (const x of ['سارة', '01001234567', 'الهرم']) assertEquals(text.includes(x), false, x);
+  for (const x of ['سارة', '01001234567', 'الهرم', '01112223334', 'تعالى بكرة', 'كرسي']) assertEquals(text.includes(x), false, x);
   assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-admin' })).res.status, 200);
 });
 

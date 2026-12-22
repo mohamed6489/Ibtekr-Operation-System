@@ -452,6 +452,39 @@ export function shapeOf(v, depth = 0, key = '', parent = '') {
   return typeof v;
 }
 
+// the tracking table like Bosta's (decision 40 — Safwat 22 Dec): one delivery's GET (deliveries/business/{id}) → the values the table
+// reads, none of them about a person — the type, the size, the attempts, the promised dates, the times, the cash and the state words.
+// Never the receiver, an address, the courier («star» — his name and phone), a note or an attempt's free reason text. bosta_probe shows
+// it so every value is read from Bosta before the table shows it (the plan's fixed rule); null = Bosta did not answer a delivery.
+export function isoOf(v) {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) { const t = new Date(v); return Number.isNaN(t.getTime()) ? null : t.toISOString(); }
+  if (typeof v !== 'string' || !v.trim() || v.length > 80) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+export function factsOf(body) {
+  const d = isObj(body) && isObj(body.data) ? body.data : null;
+  if (!d) return null;
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const w = (v) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : null);
+  const b = (v) => (typeof v === 'boolean' ? v : null);
+  const sla = isObj(d.sla) ? d.sla : {}; const os = isObj(sla.orderSla) ? sla.orderSla : {}; const es = isObj(sla.e2eSla) ? sla.e2eSla : {};
+  const specs = isObj(d.specs) ? d.specs : {}; const flex = isObj(d.flexShippingInfo) ? d.flexShippingInfo : null;
+  return {
+    type: isObj(d.type) ? { code: n(d.type.code), value: w(d.type.value) } : null,
+    size: w(specs.size), package: w(specs.packageType), weight: n(specs.weight), items: isObj(specs.packageDetails) ? n(specs.packageDetails.itemsCount) : null,
+    attempts: n(d.attemptsCount), delivery_attempts: n(d.deliveryAttemptsLength), return_attempts: n(d.returnAttemptsLength), allowed: n(d.numberOfAttempts),
+    tries: Array.isArray(d.attempts) ? d.attempts.slice(0, 6).map((a) => (isObj(a) ? { type: w(a.type), state: n(a.state), at: isoOf(a.attemptDate), done: isoOf(a.succeededAt),
+      code: isObj(a.exception) ? n(a.exception.code) : null } : null)) : null,
+    order_sla: isoOf(os.orderSlaTimestamp), order_late: b(os.isExceededOrderSla), e2e_sla: isoOf(es.e2eSlaTimestamp), e2e_late: b(es.isExceededE2ESla),
+    scheduled: isoOf(d.scheduledAt), after_scheduled: isoOf(d.nextWorkingDayAfterScheduledAt), after_rescheduled: isoOf(d.nextWorkingDayAfterRescheduledAt),
+    last_chance: isoOf(d.lastChanceToDeliverDate), delayed: b(d.isDelayed),
+    created: isoOf(d.createdAt), updated: isoOf(d.updatedAt), cod: n(d.cod), fees: n(d.shipmentFees),
+    state: isObj(d.state) ? { code: n(d.state.code), value: w(d.state.value), exception: n(d.state.lastExceptionCode) } : null, masked: w(d.maskedState),
+    flex: flex ? { amount: n(flex.amountToBeCollected), collected: b(flex.isAmountCollected), status: w(flex.status), eligible: b(flex.isOrderEligible) } : null,
+  };
+}
+
 // Bosta's own word → our stage (decision 6) — the same table as bosta_stage_of() in 0236 (a test compares them); a word not here → null
 // (the page shows the word itself). The stages: label · waiting · picked · transit · out · delivered · failed · returning · returned ·
 // lost · cancelled; the last four … with delivered end the shipment (STAGE_DONE).

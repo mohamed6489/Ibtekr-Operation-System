@@ -1034,6 +1034,63 @@ Deno.test('products_batch with a brand («نقل لبراند تاني»): one m
   assertFalse(woo.calls.some((c) => 'delete' in (c.body ?? {})), 'never delete');
 });
 
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 1): WPML copies an added category onto the translation,
+// never a removed one — so after a write that set categories, each translation takes exactly the Arabic twins of its product's ones
+const twinCats = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null, ar_id: 16 },
+  { id: 20, name: 'Sofas', slug: 'sofas', parent_id: null, ar_id: 21 }, { id: 77, name: 'Outlet', slug: 'outlet', parent_id: null }];
+
+Deno.test('products_batch with categories: each translation takes the Arabic twins of its product\'s new categories — read as they are now (one list), one write for the ones that differ; an Arabic term that is no twin stays; never left with no category; the mirror and the log (counts only)', async () => {
+  const batches: any[] = []; const puts: any[] = [];
+  const arNow: Record<string, any[]> = { 601: [{ id: 81 }, { id: 16 }, { id: 99 }], 604: [{ id: 21 }], 605: [{ id: 81 }] };
+  const routes = {
+    'POST wc/v3/products/batch': (c: any) => { batches.push(c.body);
+      if (c.body.update[0].id >= 600) return { body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { lang: 'ar', categories: u.categories })) } };
+      return { body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { lang: 'en', categories: u.categories, translations: { en: u.id, ar: u.id + 100 } })) } }; },
+    'GET wc/v3/products': (c: any) => ({ body: String(c.query.include).split(',').map((id: string) => wooProduct(Number(id), 44, { lang: 'ar', categories: arNow[id] })) }),
+    'GET wc/v3/products/601': { body: wooProduct(601, 44, { lang: 'ar', categories: arNow[601] }) },
+    'PUT wc/v3/products/601': (c: any) => { puts.push(c.body); return { body: wooProduct(601, 44, { lang: 'ar', categories: c.body.categories }) }; },
+  };
+  const seed = { woo_categories: twinCats, products: [...prodSeed.products, { id: 504, name: 'Sofa', status: 'publish', lang: 'en', translation_ids: { ar: 604, en: 504 } }, { id: 505, name: 'Mug', status: 'publish', lang: 'en', translation_ids: { ar: 605, en: 505 } }] };
+  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON });
+  // 501 left «Lamps» (80) for «Home» (15) only · 504 still in «Sofas» · 505 now in «Outlet» alone (no Arabic twin)
+  const { res, body } = await call(deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }, { id: 504, categories: [20] }, { id: 505, categories: [77] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.counts.updated, body.ar_categories], [200, 3, 'ok']);
+  assertEquals(batches, [{ update: [{ id: 501, categories: [{ id: 15 }] }, { id: 504, categories: [{ id: 20 }] }, { id: 505, categories: [{ id: 77 }] }] }]);
+  assertEquals(puts, [{ categories: [{ id: 99 }, { id: 16 }] }], '601 leaves «Lamps» in Arabic, keeps the term that is no twin (99); 604 is right already; 605 would be left with none — not written');
+  const list = woo.calls.find((c) => c.method === 'GET' && c.path === 'wc/v3/products')!;
+  assertEquals([list.query.include, list.query.lang, list.query.status], ['601,604,605', 'all', 'any'], 'the translations in one read, as they are now');
+  assertEquals(db.rows('products').find((p: any) => p.id === 601).category_ids, [99, 16], 'the mirror takes the translation\'s answer');
+  const log = db.rows('woo_sync_log').at(-1).detail;
+  assertEquals([log.ar_categories, log.ar_fixed], ['ok', 1]);
+  // every translation right already: the read, no write
+  const right = setup({ seed, env: PUSH_ON, routes: { ...routes, 'GET wc/v3/products/601': { body: wooProduct(601, 44, { lang: 'ar', categories: [{ id: 16 }] }) } } });
+  const rb = await call(right.deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([rb.body.ar_categories, right.woo.calls.filter((c) => c.method !== 'GET').length], ['same', 1]);
+  // a product with no translation, or a batch without categories: nothing asked
+  const lone = setup({ seed, env: PUSH_ON, routes });
+  const lb = await call(lone.deps, { action: 'products_batch', update: [{ id: 502, status: 'draft' }] }, { jwt: 'jwt-pedit' });
+  assertEquals(['ar_categories' in lb.body, lone.woo.calls.filter((c) => c.method === 'GET').length], [false, 0]);
+  // the translation could not be written: the English categories stand, the answer says so
+  const stuck = setup({ seed, env: PUSH_ON, routes: { ...routes, 'PUT wc/v3/products/601': { status: 500, body: { code: 'x' } } } });
+  const sb = await call(stuck.deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([sb.res.status, sb.body.result, sb.body.counts.updated, sb.body.ar_categories], [200, 'ok', 1, 'failed']);
+});
+
+Deno.test('product_save with categories: the translation takes the Arabic twins of the ones just written (the translation named by the site\'s answer when the mirror has none)', async () => {
+  const puts: any[] = [];
+  const routes = {
+    'PUT wc/v3/products/502': (c: any) => ({ body: wooProduct(502, 44, { lang: 'en', categories: c.body.categories, translations: { en: 502, ar: 602 } }) }),
+    'GET wc/v3/products/602': { body: wooProduct(602, 44, { lang: 'ar', categories: [{ id: 81 }] }) },
+    'PUT wc/v3/products/602': (c: any) => { puts.push(c.body); return { body: wooProduct(602, 44, { lang: 'ar', categories: c.body.categories }) }; },
+  };
+  const { db, deps } = setup({ seed: { woo_categories: twinCats, products: prodSeed.products }, routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'product_save', id: 502, fields: { categories: [20] } }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.result, body.ar_categories], [200, 'ok', 'ok']);
+  assertEquals(puts, [{ categories: [{ id: 21 }] }], '«Lamps» off the translation, «Sofas» on');
+  assertEquals(db.rows('products').find((p: any) => p.id === 602).category_ids, [21]);
+  assertEquals(db.rows('woo_sync_log').at(-1).detail.ar_fixed, 1);
+});
+
 Deno.test('products_trash / products_restore: DELETE with no query at all (never force) on the product and its translation; restore = draft; products.trash = F only', async () => {
   const tr = { translations: { ar: 601, en: 501 } };
   const routes = { 'DELETE wc/v3/products/501': { body: wooProduct(501, 44, { status: 'trash', ...tr }) }, 'DELETE wc/v3/products/601': { body: wooProduct(601, 44, { status: 'trash', lang: 'ar' }) },
@@ -2410,26 +2467,28 @@ Deno.test('B4 category_update: the English name and image, then the linked Arabi
   assertEquals((await call(gone.deps, { action: 'category_update', id: 80, name_en: 'Lights' }, { jwt: 'jwt-padd' })).res.status, 404);
 });
 
-Deno.test('B4 category_delete: refused (409, nothing on the site) while a product (any status), a sub-category, a maker\'s main category or the site\'s count uses it; then DELETE force=true on the term and its Arabic translation, and both leave the mirror', async () => {
-  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
-  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]),
+Deno.test('B4 category_delete: refused (409, nothing on the site) while a product (any status), a sub-category, a maker\'s main category or a product the site holds uses it; then DELETE force=true on the term and its Arabic translation, and both leave the mirror', async () => {
+  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
+  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]), 'GET wc/v3/products': page([]),
     'DELETE wc/v3/products/categories/80': { body: { deleted: true } }, 'DELETE wc/v3/products/categories/81': { body: { deleted: true } } };
   const used = async (seed: any, routeOver: any = {}) => { const s = setup({ seed: { woo_categories: mirror, ...seed }, routes: { ...routes, ...routeOver }, env: PUSH_ON }); const r = await call(s.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' }); return [r.res.status, r.body.error, r.body.count, wooWrites(s.woo).length, s.db.rows('woo_categories').length]; };
   assertEquals(await used({ products: [{ id: 9, name: 'Desk lamp', status: 'draft', category_ids: [15, 80] }] }), [409, 'has_products', 1, 0, 2]);
   assertEquals(await used({ products: [{ id: 9, name: 'Desk lamp', status: 'trash', category_ids: [80], trashed_at: NOW }] }), [409, 'has_products', 1, 0, 2], 'the trash too');
+  // decision 2 (Safwat 22 Dec): a product made in Arabic only sits in the Arabic twin — the page counts it in the category (0121)
+  assertEquals(await used({ products: [{ id: 9, name: 'مصباح', status: 'publish', lang: 'ar', category_ids: [81], translation_ids: { ar: 9 } }] }), [409, 'has_products', 1, 0, 2], 'an Arabic-only product');
   assertEquals(await used({ woo_categories: [...mirror, { id: 90, name: 'Desk', slug: 'desk', parent_id: 80 }] }), [409, 'has_children', 1, 0, 3]);
   assertEquals(await used({ vendors: [{ ...vendorRow(44), main_categories: [80] }] }), [409, 'has_makers', 1, 0, 2]);
-  assertEquals(await used({}, { 'GET wc/v3/products/categories/80': { body: catEn({ count: 4 }) } }), [409, 'has_products', 4, 0, 2], 'the site counts products we do not mirror');
   assertEquals(await used({}, { [CATS]: (c: any) => (c.query.parent === '80' ? page([{ id: 91, name: 'Shades', parent: 80 }]) : page([])) }), [409, 'has_children', 1, 0, 2]);
-  assertEquals(await used({}, { 'GET wc/v3/products/categories/81': arRoute(catAr({ count: 2 })) }), [409, 'has_products', 2, 0, 2]);
   assertEquals((await call(setup({ routes }).deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-pedit' })).res.status, 401);
   const off = setup({ seed: { woo_categories: mirror }, routes });
   assertEquals([(await call(off.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' })).body.reason, off.woo.calls.length], ['push_disabled', 0]);
-  const { woo, db, deps } = setup({ seed: { woo_categories: mirror, products: [{ id: 9, name: 'Desk lamp', status: 'publish', category_ids: [15] }] }, routes, env: PUSH_ON });
+  const { woo, db, deps } = setup({ seed: { woo_categories: mirror, products: [{ id: 9, name: 'Desk lamp', status: 'publish', category_ids: [15] }, { id: 609, name: 'مصباح مكتب', status: 'publish', lang: 'ar', category_ids: [81], translation_ids: { ar: 609, en: 9 } }] }, routes, env: PUSH_ON });
   const { body } = await call(deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' });
-  assertEquals([body.result, body.ar], ['ok', 'ok']);
+  assertEquals([body.result, body.ar, body.ar_left], ['ok', 'ok', 0], 'an Arabic translation in the twin in the mirror is no reason (its English product left the category)');
   assertEquals(wooWrites(woo), ['DELETE wc/v3/products/categories/80?force=true', 'DELETE wc/v3/products/categories/81?force=true&lang=ar']);
   assertEquals(woo.calls.find((c) => c.path === CATS.slice(4))!.query, { parent: '80', per_page: '1' });
+  assertEquals(woo.calls.filter((c) => c.method === 'GET' && c.path === 'wc/v3/products').map((c) => c.query), [
+    { category: '80', status: 'any', lang: 'all', per_page: '100', page: '1' }, { category: '81', status: 'any', lang: 'all', per_page: '100', page: '1' }], 'both terms, any status but the trash, every language');
   assertEquals(db.rows('woo_categories').map((c) => c.id), [15]);
   assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 'ok' });
   // gone from the site already: it leaves the mirror, nothing deleted there
@@ -2443,6 +2502,43 @@ Deno.test('B4 category_delete: refused (409, nothing on the site) while a produc
   const refused = setup({ seed: { woo_categories: mirror }, routes: { ...routes, 'DELETE wc/v3/products/categories/80': { status: 500, body: { code: 'term_delete_failed', message: 'x' } } }, env: PUSH_ON });
   const rr = await call(refused.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' });
   assertEquals([rr.body.result, rr.body.reason, refused.db.rows('woo_categories').length, wooWrites(refused.woo)], ['error', 'term_delete_failed', 2, ['DELETE wc/v3/products/categories/80?force=true']]);
+});
+
+Deno.test('category_delete (Safwat 22 Dec — the category-delete plan decision 2): the site is asked which products are in it, not its counts — a stale count is no reason; a product the site holds in the English term, or one made in Arabic only in the twin, refuses it by name; an Arabic product whose English one left the category goes with the delete (ar_left)', async () => {
+  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
+  const base = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]),
+    'DELETE wc/v3/products/categories/80': { body: { deleted: true } }, 'DELETE wc/v3/products/categories/81': { body: { deleted: true } } };
+  const run = async (routes: any) => { const s = setup({ seed: { woo_categories: mirror }, routes: { ...base, ...routes }, env: PUSH_ON }); const r = await call(s.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' }); return { ...r, s }; };
+  const byTerm = (lists: Record<string, any>) => (c: any) => lists[c.query.category] ?? page([]);
+  // the 13 of 19 Dec: both counts say 13, the products have left both terms — deleted
+  const stale = await run({ 'GET wc/v3/products/categories/80': { body: catEn({ count: 13 }) }, 'GET wc/v3/products/categories/81': arRoute(catAr({ count: 13 })), 'GET wc/v3/products': page([]) });
+  assertEquals([stale.body.result, wooWrites(stale.s.woo).length], ['ok', 2], 'a count is no reason');
+  // the English term on a product of the site (one the mirror does not hold): refused by name, the count from X-WP-Total; nothing deleted
+  const lamp = (id: number, extra: any = {}) => ({ id, name: `Desk &amp; Lamp ${id}`, sku: `L-${id}`, lang: 'en', status: 'draft', translations: { en: id, ar: id + 100 }, categories: [{ id: 15 }, { id: 80 }], ...extra });
+  const en = await run({ 'GET wc/v3/products': byTerm({ '80': { body: [lamp(1), lamp(2)], headers: { 'X-WP-Total': '4', 'X-WP-TotalPages': '1' } } }) });
+  assertEquals([en.res.status, en.body.error, en.body.count, en.body.where, en.body.products], [409, 'has_products', 4, 'site', [{ id: 1, name: 'Desk & Lamp 1', sku: 'L-1' }, { id: 2, name: 'Desk & Lamp 2', sku: 'L-2' }]]);
+  assertEquals([wooWrites(en.s.woo), en.s.db.rows('woo_categories').length], [[], 2]);
+  const log = en.s.db.rows('woo_sync_log').at(-1);
+  assertEquals([log.result, log.detail], ['skipped', { reason: 'has_products', count: 4, where: 'site' }], 'no name in the log');
+  // a product under it by a sub-category the tax query takes too (or another language WPML hands back): not the term itself — no reason
+  const child = await run({ 'GET wc/v3/products': byTerm({ '80': page([lamp(3, { categories: [{ id: 90 }] })]), '81': page([lamp(4, { categories: [{ id: 80 }] })]) }) });
+  assertEquals(child.body.result, 'ok');
+  // the Arabic leftovers (translations of English products that left the category): they go with the delete, the answer counts them
+  const left = (id: number) => ({ id, name: `مصباح ${id}`, sku: '', lang: 'ar', status: 'publish', translations: { en: id - 100, ar: id }, categories: [{ id: 81 }, { id: 16 }] });
+  const ar = await run({ 'GET wc/v3/products': byTerm({ '81': page([left(601), left(602), left(603)]) }) });
+  assertEquals([ar.body.result, ar.body.ar, ar.body.ar_left, wooWrites(ar.s.woo)], ['ok', 'ok', 3, ['DELETE wc/v3/products/categories/80?force=true', 'DELETE wc/v3/products/categories/81?force=true&lang=ar']]);
+  assertEquals(ar.s.db.rows('woo_sync_log').at(-1).detail, { ar: 'ok', ar_left: 3 });
+  // a product made in Arabic only, in the twin: a real product of the category — refused by name
+  const own = await run({ 'GET wc/v3/products': byTerm({ '81': page([left(601), { id: 700, name: 'مصباح عربي', sku: 'AR-700', lang: 'ar', translations: { ar: 700 }, categories: [{ id: 81 }] }]) }) });
+  assertEquals([own.res.status, own.body.count, own.body.where, own.body.products, wooWrites(own.s.woo)], [409, 1, 'site_ar', [{ id: 700, name: 'مصباح عربي', sku: 'AR-700' }], []]);
+  // more Arabic products than the scan reads (5 pages of 100): refused, nothing deleted
+  const many = Array.from({ length: 100 }, (_, i) => left(1000 + i));
+  const big = await run({ 'GET wc/v3/products': byTerm({ '81': { body: many, headers: { 'X-WP-Total': '650', 'X-WP-TotalPages': '7' } } }) });
+  assertEquals([big.res.status, big.body.count, big.body.where, wooWrites(big.s.woo)], [409, 650, 'site_ar', []]);
+  assertEquals(big.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products' && c.query.category === '81').map((c: any) => c.query.page), ['1', '2', '3', '4', '5']);
+  // the products could not be read: nothing deleted
+  const down = await run({ 'GET wc/v3/products': { status: 500, body: { code: 'internal_server_error' } } });
+  assertEquals([down.body.result, wooWrites(down.s.woo), down.s.db.rows('woo_sync_log').at(-1).detail.step], ['error', [], 'products']);
 });
 
 Deno.test('B4 woo-api: delCategory sends force=true on a category\'s own route only (and lang=ar for its translation); del stays without a query; put carries a query', async () => {

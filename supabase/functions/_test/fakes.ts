@@ -43,7 +43,7 @@ const COLUMNS: Record<string, string[]> = {
     'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note',
     'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'raw', 'synced_at', 'created_at', 'updated_at', 'customer_state',
     'deleted_at', 'deleted_by', 'delete_reason', // 0033 (phase 5.5 decision 10)
-    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive
+    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'bosta_rate_tries'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive; 0284: the customer's Bosta rate
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'raw', 'updated_at'],
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status',
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245
@@ -145,7 +145,7 @@ const COLUMNS: Record<string, string[]> = {
   inv_moves: ['id', 'lot_id', 'type', 'qty', 'label', 'reason', 'ref', 'note', 'by', 'at'],
   product_stock: ['sku', 'maker_ready', 'site_sync', 'when_out', 'product_id', 'variation_id', 'sync_since', 'site_before', 'pushed', 'pushed_at', 'push_error', 'tried_at', 'updated_at', 'updated_by'],
   // 0034 / 0035 (phase 6.2): the customer-service tables the Meta channel writes
-  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at'],
+  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
   cs_contacts: ['id', 'customer_id', 'platform', 'external_id', 'handle', 'created_at'],
   cs_conversations: ['id', 'seg', 'platform', 'channel', 'customer_id', 'vendor_id', 'member_id', 'handle', 'external_id', 'status', 'assignee', 'outcome', 'tags', 'last_in_at', 'last_out_at', 'waiting_since', 'unread', 'snoozed_until', 'closed_at', 'closed_by', 'created_by', 'created_at', 'updated_at'],
   cs_messages: ['id', 'conversation_id', 'kind', 'text', 'author', 'external_id', 'delivery', 'meta', 'created_at', 'claimed_at', 'revoke_state', 'revoke_at'], // revoke_* and the kind «gone»: 0272
@@ -177,7 +177,7 @@ const COLUMNS: Record<string, string[]> = {
 const DEFAULTS: Record<string, Row> = {
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
-  orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP' },
+  orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },
   order_items: { qty: 1, total: 0, status: '', pulled: false, removed: false },
   sync_state: { value: {} },
   vendor_bank: { method: 'bank' },
@@ -309,6 +309,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'gte') return row[col] != null && String(row[col]) >= String(value); // ISO timestamps of one format
       if (kind === 'lte') return row[col] != null && String(row[col]) <= String(value);
       if (kind === 'gt') return row[col] != null && String(row[col]) > String(value);
+      if (kind === 'lt') return row[col] != null && (typeof row[col] === 'number' && typeof value === 'number' ? (row[col] as number) < value : String(row[col]) < String(value)); // 0284: a count under a cap
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
@@ -392,6 +393,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       gte(col: string, v: unknown) { q.filters.push(['gte', col, v]); return b; },
       lte(col: string, v: unknown) { q.filters.push(['lte', col, v]); return b; },
       gt(col: string, v: unknown) { q.filters.push(['gt', col, v]); return b; },
+      lt(col: string, v: unknown) { q.filters.push(['lt', col, v]); return b; },
       neq(col: string, v: unknown) { q.filters.push(['neq', col, v]); return b; },
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },

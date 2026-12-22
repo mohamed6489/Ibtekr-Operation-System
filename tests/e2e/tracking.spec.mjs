@@ -405,7 +405,7 @@ const TRACK40 = () => [
   { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'failed', carrier_state: 'Delivery failed', stage_at: now(), started_at: daysAgo(4), ...INFO,
     attempts: 2, promise_at: daysAgo(1), promise_max_at: ahead(1), promise_late: true, carrier_cod: 1002, carrier_created_at: daysAgo(4), carrier_updated_at: now(), area_city: 'الجيزه', area_zone: 'الدقي' },
   { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'transit', carrier_state: 'In transit', stage_at: daysAgo(1), started_at: daysAgo(6), ...INFO,
-    pkg_handling: null, attempts: 1, promise_at: daysAgo(3), promise_max_at: daysAgo(2), carrier_cod: 0, carrier_created_at: daysAgo(6), carrier_updated_at: daysAgo(1), area_city: 'دمياط', area_zone: null },
+    pkg_handling: null, attempts: 1, promise_at: daysAgo(3), promise_max_at: daysAgo(2), carrier_cod: 0, carrier_created_at: daysAgo(6), carrier_updated_at: daysAgo(1), area_city: 'دمياط', area_zone: 'دمياط الجديدة - المنطقة الصناعية التالتة بجوار الميناء' },
   { order_id: 190001, company: 'cuber', tracking: null, stage: 'transit', carrier_state: null, stage_at: now(), started_at: now(), note: 'المندوب كريم' },
 ];
 // a fourth order the stand-in does not have: cash on delivery, a deposit, the governorate by its site code and the area as written
@@ -463,9 +463,43 @@ test('decision 40: Bosta\'s columns — the phone, the area, the size, the cash,
   // what left the table: «في المرحلة دي», the company's word, the review's explanation
   await expect(trk(page).locator('[data-trk-day], td[data-l="في المرحلة دي"], [data-trk-review-why]')).toHaveCount(0);
   await expect(trk(page).locator('[data-trk-table]')).not.toContainText('Delivery failed');
-  // fits a laptop: no sideways scroll at 1440
-  const fit = await trk(page).locator('[data-trk-table]').evaluate((t) => t.scrollWidth - t.closest('.scroll-x').clientWidth);
-  expect(fit).toBeLessThanOrEqual(1);
+});
+
+// decision 41 (Safwat 23 Dec, on the live table): every column its width, every value one line with «…» and the whole on hover, each
+// header one line; the table slides sideways in its box with the order and ⋮ fixed, a bar over it in step, and a redraw keeps the slide
+test('decision 41: fixed widths, one line a value with «…» and its whole on hover, sideways slide with the order and ⋮ fixed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start40(page);
+  const t = trk(page).locator('[data-trk-table]');
+  const look = await t.evaluate((tb) => ({ layout: getComputedStyle(tb).tableLayout,
+    heads: [...tb.querySelectorAll('thead th:not(.sel-col):not(.act-col)')].map((th) => [th.textContent.trim(), getComputedStyle(th).whiteSpace, th.scrollWidth - th.clientWidth]),
+    lines: [...tb.querySelectorAll('tbody td .trk-c, tbody td .trk-s')].map((x) => [getComputedStyle(x).whiteSpace, getComputedStyle(x).textOverflow]),
+    slides: tb.closest('.scroll-x').scrollWidth - tb.closest('.scroll-x').clientWidth }));
+  expect(look.layout).toBe('fixed');
+  for (const [name, ws, cut] of look.heads) { expect(ws, name).toBe('nowrap'); expect(cut, name + ' fits its column').toBeLessThanOrEqual(1); }
+  for (const [ws, to] of look.lines) { expect(ws).toBe('nowrap'); expect(to).toBe('ellipsis'); }
+  expect(look.slides).toBeGreaterThan(100); // wider than a 1280 laptop's page: it slides
+  // a long area ends in «…» and says itself whole on hover
+  const zone = trk(page).locator('[data-trk-row="180656"] td.trk-col-area .trk-s');
+  expect(await zone.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
+  await zone.hover();
+  await expect(zone).toHaveAttribute('title', 'دمياط الجديدة - المنطقة الصناعية التالتة بجوار الميناء');
+  const name = trk(page).locator('[data-trk-row="181668"] td.trk-col-cust .trk-c');
+  await name.hover(); await expect(name).not.toHaveAttribute('data-trk-cut', ''); // a whole value gets no title of its own
+  // the order and ⋮ stay in the box when it slides to the far end; the bar over the table slides with it
+  const box = trk(page).locator('[data-trk-box]'); const bar = trk(page).locator('[data-trk-xbar]');
+  await expect(bar).toBeVisible();
+  const end = await box.evaluate((b) => { b.scrollLeft = -(b.scrollWidth - b.clientWidth); return b.scrollLeft; });
+  expect(end).toBeLessThan(-100);
+  await expect.poll(() => bar.evaluate((b) => b.scrollLeft)).toBe(end);
+  const inBox = (sel) => trk(page).locator('[data-trk-row="181668"] ' + sel).evaluate((c) => { const r = c.getBoundingClientRect(); const b = c.closest('.scroll-x').getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; });
+  expect(await inBox('td.trk-col-order')).toBe(true); expect(await inBox('td.act-col')).toBe(true); expect(await inBox('td.sel-col')).toBe(true);
+  expect(await inBox('td.trk-col-cust')).toBe(false); // the middle slid away
+  // the bar moves the box too, and a live redraw keeps where it was slid
+  await bar.evaluate((b) => { b.scrollLeft = -200; });
+  await expect.poll(() => box.evaluate((b) => Math.round(b.scrollLeft))).toBe(-200);
+  await page.evaluate(() => document.dispatchEvent(new Event('ib:tracking')));
+  await expect.poll(() => trk(page).locator('[data-trk-box]').evaluate((b) => Math.round(b.scrollLeft))).toBe(-200);
 });
 
 test('decision 40: without «رقم العميل» the phone is masked', async ({ page }) => {

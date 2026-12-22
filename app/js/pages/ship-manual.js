@@ -145,7 +145,7 @@
     const r = T() && T().list().find((x) => (x.key || x.order_id) === key); const p = pre && typeof pre === 'object' ? pre : {};
     if (!r) { toast(FAIL.missing, 'error'); return; }
     if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
-    const now = Date.now(); const since = T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
+    const now = Date.now(); const since = T().sinceOf ? T().sinceOf(r, now) : T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
     const co = S() && S().get ? S().get(r.company) : null;
     K().form({ title: 'مرحلة شحنة IB-' + orderId,
       note: U().InlineNote({ children: 'دلوقتي: «' + (r.stage ? stageName(r.stage) : (r.carrier_state || '—')) + '»' + (since ? ' — ' + since : '') + (co && co.name ? ' · ' + co.name : '') + (r.note ? ' · ' + r.note : '') }),

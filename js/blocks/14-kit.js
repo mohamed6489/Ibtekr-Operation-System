@@ -331,22 +331,36 @@
       // Safwat 7 Dec (docs/superpowers/plans/2026-12-07-dev-alerts.md decision 4): a render that lands while the member is typing in a field
       // (late data — ib:settings / ib:directory) keeps that field: the new one with the same id gets the focus and the caret back
       const ae = document.activeElement; const keep = ae && ae.id && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
+      const rows = rowsAt(main);
       U.closePopover(); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
       if (keep && !main.contains(document.activeElement)) { const n = main.querySelector('#' + CSS.escape(keep.id)); if (n && !n.disabled) { try { n.focus({ preventScroll: true }); if (keep.s != null && n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); } catch (x) { /* a field without a caret (date / number) keeps the focus only */ } } }
       stdTables(main); // the standard table right away (no beige header for a frame); the columns sweep stays after the render
-      tabsInView(main);
+      rowsBack(main, rows);
       setTimeout(() => sweepColumns(main), 0);
     },
   };
   // the owner 13 Nov (mobile review, decision 1 of docs/superpowers/plans/2026-11-13-mobile-review.md): on a phone the pinned page tabs are one
-  // row that scrolls sideways — the selected tab is brought into view after a render, a tab click / arrow key and a hash change
-  function tabsInView(root) {
-    (root || document).querySelectorAll('.content > .tabs').forEach((l) => {
-      if (l.scrollWidth <= l.clientWidth + 1) return; const a = l.querySelector('[aria-selected="true"]'); if (!a) return;
-      const ar = a.getBoundingClientRect(), lr = l.getBoundingClientRect(); if (ar.left >= lr.left - 1 && ar.right <= lr.right + 1) return;
-      l.scrollLeft += (ar.left + ar.width / 2) - (lr.left + lr.width / 2);
-    });
+  // row that scrolls sideways — the selected tab is brought into view after a render, a tab click / arrow key and a hash change. The tabs of
+  // «الربط بالمنصات» too (Safwat 22 Dec: that page redraws by itself now, and each redraw hid «واتساب» again — 2026-12-03-wa-numbers.md decision 9)
+  function tabInView(l) { // a chosen tab cut at the edge moves in by what it needs only; one out of sight comes to the middle
+    if (l.scrollWidth <= l.clientWidth + 1) return; const a = l.querySelector('[aria-selected="true"]'); if (!a) return;
+    const ar = a.getBoundingClientRect(), lr = l.getBoundingClientRect(); if (ar.left >= lr.left - 1 && ar.right <= lr.right + 1) return;
+    const cut = ar.right > lr.left && ar.left < lr.right && ar.width + 32 < lr.width;
+    l.scrollLeft += !cut ? (ar.left + ar.width / 2) - (lr.left + lr.width / 2) : ar.left < lr.left ? ar.left - lr.left - 32 : ar.right - lr.right + 32;
   }
+  const tabsInView = (root) => (root || document).querySelectorAll('.content > .tabs, .integ-tabs > .tabs').forEach(tabInView);
+  // Safwat 22 Dec («عايز لو اخترت تاب معينة بعد ال scroll يثبت عنده و ميرجعنيش لاول تاب» — the alerts' sections; 2026-12-22-tab-row.md): any
+  // row of tabs inside a page stays where the member scrolled it when the page is drawn again (the new row with the same name and the same
+  // first tab is that row); a tab just chosen, or a row that was not on the screen (new, or drawn while its page was hidden), comes into view
+  const rowsSeen = new WeakSet();
+  const rowKey = (l) => { const f = l.querySelector('[role=tab]'); return (l.getAttribute('aria-label') || '') + '|' + (f ? f.id || f.textContent : ''); };
+  const rowOn = (l) => { const t = [...l.querySelectorAll('[role=tab]')]; const i = t.findIndex((x) => x.getAttribute('aria-selected') === 'true'); return i < 0 ? '' : t[i].id || String(i); };
+  const rowsAt = (main) => [...main.querySelectorAll('[role=tablist]')].filter((l) => rowsSeen.has(l)).map((l) => ({ key: rowKey(l), x: l.scrollLeft, on: rowOn(l) }));
+  const rowsBack = (main, at) => main.querySelectorAll('[role=tablist]').forEach((l) => {
+    if (!l.clientWidth) return; rowsSeen.add(l);
+    const was = at.find((r) => r.key === rowKey(l)); if (was) { l.scrollLeft = was.x; if (was.on === rowOn(l)) return; }
+    tabInView(l);
+  });
   const tabsLater = () => setTimeout(() => tabsInView(document), 0);
   document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('[role=tab]')) tabsLater(); }, true);
   document.addEventListener('keydown', (e) => { if (e.target && e.target.closest && e.target.closest('[role=tablist]')) tabsLater(); }, true);

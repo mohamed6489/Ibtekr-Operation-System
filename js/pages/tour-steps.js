@@ -222,6 +222,13 @@
     S('«المراجعة»: راجع كل قطعة ووافق عليها — أو علّم على الصورة باللي عايز يتعدّل — وبعدين «متابعة للنشر».', atCamp(3, CP_NEXT), { skip: () => campStep() > 3, wait: () => campStep() > 3, hint: 'الزرار بيشتغل لما كل القطع تتوافق' }),
     PICK('«النشر والتحميل»: علّم البوستات اللي عايز تجدولها (المربع في أول كل صف) واختار المنصة والميعاد.', 'main table tbody button.cb', { ready: () => campStep() === 4 }),
     S('اضغط «تأكيد النشر» — فيسبوك وإنستجرام بيتنشروا في ميعادهم، والباقي بيتنزل كفولدر.', atCamp(4, CP_NEXT))];
+  // the WhatsApp campaigns (Safwat 22 Dec — 2026-12-22-campaign-safety.md): the wizard's four steps on the page, who gets it by now
+  const wzStep = () => { const e = one('[data-camp-wizard]'); return e ? Number(e.getAttribute('data-camp-wizard')) : -1; };
+  const atWz = (n, sel) => () => (wzStep() === n ? one(sel) : null);
+  const wzPicked = () => { const e = one('[data-recipients]'); return !!e && Number(e.getAttribute('data-source')) > 0; }; // a source with people in it is chosen
+  const wzNext = (n, text) => S(text, atWz(n, '[data-wz-next]'), { skip: () => wzStep() > n, wait: () => wzStep() > n, hint: 'لو فيه حاجة ناقصة هتظهر تحت خانتها' });
+  const CAMPS = [NAV('cs', 'خدمة العملاء'), TAB('الحملات')];
+  const NEWCAMP = () => one('main [data-camp-new]') || one('[data-m-fab]', 'حملة جديدة');
   // the settings' sections that save as one (a draft): their «حفظ» after the popup
   // (the page marks «تغييرات مش محفوظة» — [data-set-dirty] — until its save lands; nothing changed = nothing to save)
   const setDirty = () => !!one('[data-set-dirty]');
@@ -601,13 +608,48 @@
       S('اضغط «⋮» اللي جنب الرسالة.', () => one(MSG_MORE), { any: MSG_MORE, hint: 'أي رسالة في المحادثة', lost: 'الـ «⋮» اللي جنب الرسايل للأدمن ومديرين خدمة العملاء بس — ومش على التعليقات.' }),
       S('اختار «مسح من السيستم».', itemOn('مسح من السيستم'), { hint: 'أو «مسح لدى الجميع» لرسالة مننا لسه في وقتها، أو «تحديد رسايل» لأكتر من رسالة' }),
       FORM('اقرا التأكيد واضغط «مسح من السيستم» — الرسالة بتختفي من الشات عند كل الفريق ومش بترجع.', { only: 'button' })] },
+    // the segments and the campaigns (Safwat 22 Dec — 2026-12-22-campaign-safety.md): one picker of customers, the wizard to its confirmation,
+    // the stop, the switch, the number and «إعدادات منع الحظر» (the last three are the admin's — their buttons are his alone)
+    'camp.add': { title: 'إزاي أعمل حملة واتساب', done: 'الحملة اتجدولت ✓ — صفحتها بتقولك اتبعتت لمين ومين ماستلمش وليه، و«إيقاف مؤقت» فيها في أي وقت.', steps: CAMPS.concat([
+      S('اضغط «+ حملة جديدة».', NEWCAMP, { skip: () => wzStep() >= 0, prefer: 'below', lost: 'الحملات محتاجة صلاحية «إدارة خدمة العملاء».' }),
+      TYPE('«العملاء»: اكتب «اسم الحملة» — للفريق بس.', atWz(0, '#wz-name'), { skip: () => wzStep() > 0, hint: 'اكتب وبعدين اخرج من الخانة' }),
+      S('اختار هتروح لمين: «شريحة محفوظة» أو «من صفحة العملاء» أو «شيت Excel».', atWz(0, '[data-wz-src="saved"]'), { any: '[data-wz-src]', skip: () => wzStep() > 0 || wzPicked() }),
+      FORM('حدد العملاء من البوكس ده.', { box: () => (wzStep() === 0 ? one('[data-src-block]') : null), primary: () => one('[data-src-block] [data-pick-open], [data-src-block] label.btn'), done: () => wzPicked(), skip: () => wzStep() > 0 || wzPicked() }),
+      LOOK('«مين مايستلمهاش؟»: «اختار عملاء تستبعدهم» بيفتح نفس البوب أب بعملاء الحملة بس، و«ماتبعتش للي عنده أوردر لسه ما استلموش» بيراجع كل واحد قبل رسالته.', atWz(0, '[data-camp-who-not]'), { skip: () => wzStep() > 0 }),
+      wzNext(0, 'اضغط «التالي: الرسالة».'),
+      S('«الرسالة»: الرقم على Meta — اختار القالب المعتمد.', atWz(1, '[data-wz-pick-template]'), { skip: () => wzStep() > 1 || (wzStep() === 1 && (!one('[data-wz-pick-template]') || !!one('#wz-text'))) }),
+      TYPE('«الرسالة»: اكتب الكلام — {اسم_العميل} بيتملي باسم كل عميل، وسطر «إيقاف» بيتضاف لوحده.', atWz(1, '#wz-text'), { skip: () => wzStep() > 1 || !!one('#wz-text[disabled]'), hint: 'اكتب وبعدين اخرج من الخانة — و«ابعت رسالة تجربة» لرقمك الأول' }),
+      wzNext(1, 'اضغط «التالي: الميعاد والحماية».'),
+      LOOK('«الميعاد والحماية»: تبدأ أول ما تأكّد أو في ميعاد — والكارت ده بيقولك السرعة والراحات وهتاخد قد إيه.', atWz(2, '[data-camp-safety-card]'), { skip: () => wzStep() > 2 }),
+      wzNext(2, 'اضغط «التالي: المراجعة».'),
+      S('راجع كل حاجة وعلّم «راجعت العملاء والرسالة والميعاد».', atWz(3, '.csw-ok [role="checkbox"]'), { skip: () => !!one('.csw-ok [role="checkbox"][aria-checked="true"]') }),
+      S('اضغط زرار الإرسال اللي تحت.', atWz(3, '[data-wz-next]:not([disabled])'), { lost: 'الزرار مقفول والسبب مكتوب فوقه — إرسال الحملات مقفول أو مفيش رقم عليه «الحملات» (الاتنين بإيد الأدمن). «حفظ كمسودة» فوق بيحتفظ بيها.' }),
+      FORM('اقرا التأكيد (العدد والرقم والميعاد) واضغط الزرار.', { only: 'button' })]) },
+    'camp.pause': { title: 'إزاي أوقف حملة', done: 'اتوقفت ✓ — مفيش رسالة تانية بتطلع منها، و«تكملة الإرسال» من نفس المكان بتكمّل للباقي.', steps: CAMPS.concat([
+      S('اضغط على الحملة الشغّالة.', () => all('main [data-camp-open]').find((b) => /شغالة|مجدولة/.test(rowOf(b).textContent || '')) || one('main [data-camp-open]'), { any: 'main [data-camp-open]', skip: () => !!one('[data-camp-detail]') }),
+      S('اضغط «إيقاف مؤقت» — بتقف على طول.', () => one('main [data-camp-pause]'), { hint: 'الضغطة دي بتاعتك — أنا مش هضغط حاجة بدالك', lost: 'الحملة دي مش شغّالة ولا مجدولة — ارجع بـ «كل الحملات» واختار واحدة شغّالة.' })]) },
+    'camp.live': { title: 'إزاي أشغّل أو أقفل إرسال الحملات', done: 'اتغيّر ✓ — وهو مقفول أي حملة شغّالة بتقف مكانها وبتكمّل لما تشغّله.', steps: CAMPS.concat([
+      S('اضغط المفتاح اللي في كارت «إرسال الحملات».', () => { const e = one('#camp-live'); return e ? e.closest('button, [role="switch"]') || e : null; }, { prefer: 'below', lost: 'المفتاح ده للأدمن بس — غيره بيشوف حالته.' }),
+      FORM('اقرا اللي هيحصل وأكّد.', { only: 'button' })]) },
+    'camp.number': { title: 'إزاي أختار الرقم اللي الحملات بتطلع منه', done: 'خلاص ✓ — الرقم ده بيظهر في «تطلع من رقم» وإنت بتعمل حملة. والأحسن رقم لوحده ليها: لو اتحظر، رقم خدمة العملاء يفضل شغّال.', steps: CAMPS.concat([
+      S('اضغط «أرقام الحملات».', () => one('main .csc-state [data-camp-jobs-open]'), { prefer: 'below', lost: 'اختيار الرقم للأدمن بس.' }),
+      S('شغّل «الحملات» على الرقم اللي عايزه.', () => inTop('[data-camp-job] [role="switch"]'), { any: '.modal [data-camp-job] [role="switch"]', hint: 'أي رقم — وتقدر تشغّلها على أكتر من واحد' }),
+      FORM('اضغط «تمام».', { only: 'button' })]) },
+    'camp.safety': { title: 'إزاي أغيّر إعدادات منع الحظر', done: 'اتحفظت ✓ — بتمشي على كل الحملات من دلوقتي. ومفيش إعداد بيمنع الحظر 100% على رقم بالـ QR.', steps: CAMPS.concat([
+      S('اضغط «إعدادات منع الحظر».', () => one('main [data-safe-open]'), { prefer: 'below' }),
+      FORM('غيّر السرعة أو الراحات أو الحد في الساعة واليوم أو المواعيد — واضغط «حفظ الإعدادات».', { only: 'button', hint: 'الأدمن بيعدّل، وباقي الفريق بيشوف الأرقام' })]) },
+    'seg.add': { title: 'إزاي أعمل شريحة عملاء', done: 'اتعملت الشريحة ✓ — قايمة ثابتة باللي علّمتهم، وبتختارها وإنت بتعمل حملة. «تعديل العملاء والاسم» بيفتح نفس البوب أب.', steps: [NAV('cs', 'خدمة العملاء'), TAB('شرايح العملاء'),
+      S('اضغط «+ شريحة جديدة».', () => one('main [data-seg-new]'), { prefer: 'below', lost: 'إضافة الشرايح محتاجة صلاحية «إدارة خدمة العملاء».' }),
+      TYPE('اكتب «اسم الشريحة» فوق.', () => inTop('#cpk-name'), { hint: 'اكتب الاسم وبعدين اخرج من الخانة' }),
+      PICK('علّم العملاء اللي عايزهم — بالبحث أو «فلتر»، و«حدد الكل» بيعلّم كل اللي ظاهرين.', '.modal [data-cpk-row] [role="checkbox"]'),
+      S('اضغط «اعمل الشريحة».', () => inTop('[data-cpk-ok]'), { wait: () => !one('.modal [data-camp-picker="segment"]'), waitText: 'بنحفظ…' })] },
     // a custom report (2026-12-01-dec1-requests.md phase 4): «تخصيص التقارير» › «+ تقرير مخصص»
     'report.custom': { title: 'إزاي أعمل تقرير مخصص', done: 'اتحفظ التقرير ✓ — بيظهر في تاب عنصره وفي الصفحة اللي عملته منها، ومن نفس البوب أب يبقى «تقرير ذكي» يتبعت في ميعاد.', steps: [NAV('reports', 'التقارير'),
       S('اضغط «تخصيص التقارير».', () => one('main [data-pn-custom]'), { prefer: 'below', lost: 'زرار «تخصيص التقارير» فوق التقرير — لو مش ظاهر استنى الصفحة تحمّل.' }),
       S('اضغط «+ تقرير مخصص».', () => inTop('[data-rep-new]')),
       FORM('اختار العنصر (الأوردرات · المبتكرين · العملاء …) ونوع البيانات والوضع — الاسم بيتكتب لوحده — والشكل ومين يشوفه، واضغط «حفظ التقرير».')] },
     // a WhatsApp number (2026-12-03-wa-numbers.md / 2026-12-05-wa-three-kinds.md) — the admin's, in «الربط بالمنصات»
-    'add.wa': { title: 'إزاي أضيف رقم واتساب', done: 'اتضاف الرقم ✓ — «ربط دلوقتي» بيفتح صفحة الربط على Meta، أو «ربط» على كارته بعدين (Meta أو QR).', steps: INTEG.concat([
+    'add.wa': { title: 'إزاي أضيف رقم واتساب', done: 'اتضاف الرقم ✓ — «ربط دلوقتي»، أو «ربط» على كارته بعدين: الاتنين بيسألوك على Meta ولا بالـ QR.', steps: INTEG.concat([
       S('افتح تاب «واتساب».', () => one('[data-itabs] [role="tab"]', 'واتساب'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
       S('اضغط «+ رقم واتساب».', () => one('#pg-settings [data-wa-add]'), { prefer: 'below' }),
       FORM('اختار الرقم ده لمين (العملاء · المبتكرين · الفريق) واكتب اسمه لو عايز — واضغط «إضافة الرقم».', { box: waAddBox })]) },
@@ -717,6 +759,16 @@
     }
     if (/(^|\s)سجل (ال)?(عضو|موظف|حضور)|حضور (و ?(ال)?)?انصراف|ايام (ال)?حضور/.test(t)) return 'hr.log'; // («اسجل حضور» = the header's clock)
     if (/(ارقام|رقم) (ال)?(مرتب|مرتبات)|(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?(ارقام|مرتب|بونص|خصومات|سلف)/.test(t)) return 'hr.payedit';
+    // the segments and the campaigns (22 Dec): «حملة» here is WhatsApp's — an advertising one (إعلانية · ميتا …) is marketing's; before
+    // «رقم واتساب» («رقم الحملات») and «الرد الآلي» («اشغل …»)
+    if (/(منع|حمايه|من) (ال)?حظر|حظر (ال)?(رقم|واتساب)|(ي|ا|ما)تحظر/.test(t) && !/عميل|عملاء/.test(t)) return 'camp.safety'; // («احظر عميل» is his own file's)
+    if (/حمله|حملات|(رساله|رسايل|رسائل) جماعي/.test(t) && !/(اعلان|ممول|ميتا|meta|فيسبوك|انستجرام|جوجل|تيك ?توك|ميزاني|(^|\s)ads)/.test(t) && !DEL_WORD.test(t)) {
+      if (/(رقم|ارقام|خط) /.test(t)) return 'camp.number';
+      if (/(ارسال|بعت) (ال)?حملات/.test(t)) return 'camp.live';
+      if (/(اوقف|وقف|ايقاف|اكمل|كمل|استانف)/.test(t)) return 'camp.pause';
+      return /(اشغل|شغل|تشغيل|اقفل|قفل)/.test(t) ? 'camp.live' : 'camp.add';
+    }
+    if (/(^|\s)(ال)?شريحه( (ال)?عملاء)?(\s|$)|شرايح (ال)?عملاء/.test(t) && !/(خصم|سعر|اسعار|قيمه|تنبيه|اوردر)/.test(t) && !DEL_WORD.test(t)) return 'seg.add';
     // the number the alerts go out from (22 Dec) — before «رقم واتساب», which adds one
     if (/(رقم|خط) (ال)?(تنبيه|تنبيهات|اشعارات)|(رقم|خط) (ال)?افتراضي|(رقم|خط) اللي .*(تنبيه|تنبيهات|اشعارات)/.test(t)) return 'set.waDefault';
     if (/(رقم|ارقام) (ال)?واتس(اب)?/.test(t)) return 'add.wa';

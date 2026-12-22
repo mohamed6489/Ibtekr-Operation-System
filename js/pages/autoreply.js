@@ -60,7 +60,7 @@
     const out = [];
     rows.filter((c) => /^wa[1-9][0-9]?$/.test(c.id)).sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2))).forEach((c) => out.push({ id: c.id, plat: 'whatsapp', name: c.name || c.id,
       aud: AUD_OF[c.aud] || ['customers'], kind: c.kind === 'meta' ? 'Meta' : 'QR', status: c.status === 'connected' ? 'connected' : 'disconnected', icon: 'whatsapp', cap: Number(c.cap) || 0,
-      uses: c.uses === 'alerts' || c.uses === 'auto' ? c.uses : 'both' }));
+      uses: ['alerts', 'auto', 'none'].includes(c.uses) ? c.uses : 'both' }));
     const page = (id, plat, name, kind, icon) => { const c = C[id]; if (!c) return; const st = c.status === 'connected' ? 'connected' : 'disconnected';
       out.push({ id, plat, name, aud: ['customers'], kind, status: st, icon, cap: 0, uses: 'both' });
       out.push({ id: plat === 'facebook' ? 'fb_comments' : 'ig_comments', plat, name: plat === 'facebook' ? 'تعليقات فيسبوك' : 'تعليقات إنستجرام', aud: ['customers'], kind, status: st, icon, cap: 0, uses: 'both', comments: true }); };
@@ -72,8 +72,9 @@
     return out;
   }
   const chOf = (id) => CHANNELS.find((c) => c.id === id) || { id, plat: 'whatsapp', name: id, aud: [], icon: 'msg', status: 'connected', uses: 'both' };
-  // a number's job (0283 — cs_channels.uses): «تنبيهات بس» never answers, so its switch here shows locked with that reason
-  const alertsOnly = (c) => /^wa[1-9][0-9]?$/.test(c.id) && c.uses === 'alerts';
+  // a number's job (0283 — cs_channels.uses): «تنبيهات بس» never answers, nor one of the campaigns alone ('none' — 0285), so its switch
+  // here shows locked with that reason
+  const jobLock = (c) => (/^wa[1-9][0-9]?$/.test(c.id) ? { alerts: 'للتنبيهات بس', none: 'للحملات بس' }[c.uses] || '' : '');
   const chansFor = (to) => CHANNELS.filter((c) => c.aud.includes(to)).map((c) => c.id);
   // the platforms' marks the kit has not — in its stroke style (24 × 24); PLATS name them `mark` (pIcon: the page's path, else the kit's)
   const PI = {
@@ -2738,7 +2739,7 @@
     // kind's switch its own numbers and channels, each with its own switch (`chans.<id>.on` — the draft the page's «حفظ» writes). The kind's
     // switch stays above them: closing it closes its numbers at once and opening it brings them back as they were. A number whose job is
     // «تنبيهات بس» (0283) shows locked with the reason — its job changes from «الربط بالمنصات»
-    const chanLockWhy = (c, a) => (!audLive(a) ? TO[a] + ' مقفول من فوق' : alertsOnly(c) ? 'للتنبيهات بس — شغله بيتغيّر من «الربط بالمنصات»' : '');
+    const chanLockWhy = (c, a) => (!audLive(a) ? TO[a] + ' مقفول من فوق' : jobLock(c) ? jobLock(c) + ' — شغله بيتغيّر من «الربط بالمنصات»' : '');
     // Safwat 22 Dec («يقدر يميز بين الارقام و القنوات»): a line says its kind on its own — the WhatsApp numbers in a group of their own
     // and the page's channels in another, each line with its platform's mark, its state as a chip, and how it is linked under the name
     const isWaCh = (c) => /^wa[1-9][0-9]?$/.test(c.id);
@@ -2747,10 +2748,10 @@
     const liveChanRow = (c, a, adm) => { const st = chanSet(c); const why = chanLockWhy(c, a); const linked = c.status === 'connected';
       const row = K.Switch({ id: 'ars-ch-' + c.id, label: c.name, help: why || chanMeta(c), checked: !why && !!st.on, disabled: !adm || !!why,
         onChange: (v) => { st.on = v; mark(); RS(); } });
-      row.classList.add('ars-ch-row'); row.setAttribute('data-ars-ch', c.id); if (why) row.setAttribute('data-ars-ch-why', alertsOnly(c) ? 'alerts' : 'aud');
+      row.classList.add('ars-ch-row'); row.setAttribute('data-ars-ch', c.id); if (why) row.setAttribute('data-ars-ch-why', jobLock(c) ? c.uses : 'aud');
       row.prepend(h('span', { class: 'ars-ch-ic', 'aria-hidden': 'true' }, pIcon(c.icon || 'msg', '')));
       const lab = row.querySelector('.sw-txt > label');
-      if (lab) lab.after(h('span', { class: 'ars-ch-tags' }, alertsOnly(c) ? chanChip('lock', 'للتنبيهات بس') : null, chanChip(linked ? 'ok' : 'off', linked ? 'متصل' : 'مش مربوط')));
+      if (lab) lab.after(h('span', { class: 'ars-ch-tags' }, jobLock(c) ? chanChip('lock', jobLock(c)) : null, chanChip(linked ? 'ok' : 'off', linked ? 'متصل' : 'مش مربوط')));
       return row; };
     const chanGroup = (title, list, a, adm) => (list.length ? h('div', { class: 'ars-ch-grp', 'data-ars-ch-grp': title },
       h('p', { class: 'ars-ch-h' }, h('span', null, title), h('span', { class: 'ars-ch-n' }, list.filter((c) => !chanLockWhy(c, a) && chanSet(c).on).length + ' / ' + list.length + ' شغّال')),

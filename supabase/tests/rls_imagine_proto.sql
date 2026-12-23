@@ -83,10 +83,13 @@ begin
   r := public.imagine_public();
   if not (r ->> 'room_open')::boolean or r ? 'room_week' or r ? 'editors' or r ? 'ai' or (r -> 'sell' ->> 'coupon') is not null then
     raise exception 'case the public config failed: %', r; end if;
-  -- decision 16: woo-sync writes the coupon's name alone; the rest of «sell» kept
+  -- decision 16: woo-sync writes the coupon's name alone; the rest of «sell» kept — the name «imagine» (decision 22, 0297)
   perform public.imagine_sell_coupon_set(true);
   r := public.imagine_public();
-  if r -> 'sell' ->> 'coupon' <> 'takhayal' or r -> 'sell' ->> 'oos' <> 'hide' then raise exception 'case the coupon name failed: %', r; end if;
+  if r -> 'sell' ->> 'coupon' <> 'imagine' or r -> 'sell' ->> 'oos' <> 'hide' then raise exception 'case the coupon name failed: %', r; end if;
+  perform public.imagine_sell_coupon_set(false);
+  if (public.imagine_public() -> 'sell' ->> 'coupon') is not null or public.imagine_public() -> 'sell' ->> 'oos' <> 'hide' then raise exception 'case the coupon name off failed'; end if;
+  perform public.imagine_sell_coupon_set(true);
   -- the weekly limit (25): 25 pictures, then no; one given back = one more
   for i in 1..25 loop if not public.imagine_room_take() then raise exception 'case under the weekly limit failed at %', i; end if; end loop;
   if public.imagine_room_take() then raise exception 'case over the weekly limit failed'; end if;

@@ -352,7 +352,7 @@ render = function(){
 };
 window.addEventListener('hashchange',()=>{ const r=route(); if(!r.startsWith('admin-edit-')&&!r.startsWith('admin-new-')) S.draft=null; });
 
-/* ---- «إعدادات الخصم» (decision 16 — صفوت «رقم ٣»): fixed values on the cart, each a site coupon takhayal-<min>; the admin edits, the
+/* ---- «إعدادات الخصم» (decision 16 — صفوت «رقم ٣»): fixed values on the cart, each a site coupon imagine-<min>; the admin edits, the
    team sees; the customer sees them on entry (tiersStrip) and the checkout link takes the highest the cart reaches. ---- */
 const DW = () => (S.lang === 'en' ? {
   title:'Discount settings', open:'Open the discount settings', sub:'A discount on the customer’s whole «Imagine» cart: the higher the cart’s value, the bigger the discount. Each value is one coupon on the site, applied by itself in the checkout link.',
@@ -380,7 +380,7 @@ function discErr(rows){
   return null;
 }
 function adminDiscounts(){
-  const w=DW(), adm=IBImagineAdmin.isAdmin(), rows=discDraft(), err=discErr(rows), cs=IBImagineAdmin.couponState(), pre=String(S.settings.coupon||'takhayal');
+  const w=DW(), adm=IBImagineAdmin.isAdmin(), rows=discDraft(), err=discErr(rows), cs=IBImagineAdmin.couponState(), pre=String(S.settings.coupon||'imagine');
   const dis=adm?'':'disabled';
   const ex=rows.length?rows[rows.length-1]:null;
   const stTxt=cs.busy?w.syncing:cs.at==null?w.never:cs.ok?`${w.okAt(cs.at.toLocaleTimeString(isAr()?'ar-EG':'en-GB',{hour:'numeric',minute:'2-digit'}))}${cs.counts?' · '+w.counts(cs.counts):''}`:`${w.failed}${cs.message?' — '+esc(cs.message):''}`;

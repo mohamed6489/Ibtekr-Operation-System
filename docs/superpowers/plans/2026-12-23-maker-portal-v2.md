@@ -48,3 +48,16 @@
 
 ## سجل التنفيذ
 - 23 ديسمبر: الخطة.
+- 23 ديسمبر — المرحلة 1 (السيرفر):
+  - `0287` (`portal_requests` + مين يوافق + `portal-files`).
+  - قواعد الطلبات الصافية في `_shared/portal.js`: `requestInput` لكل نوع على بيانات المبتكر نفسه، و`picOf` بالبايتات، و`productsView` / `requestView`.
+  - أكشنز `portal` الجديدة: `products` · `requests` · `request_create` · `request_cancel` — صفوف المبتكر نفسه بس.
+  - مفيش أي كتابة على الموقع ولا Dokan: القرار نفسه في السيستم (`portal_request_decide`).
+  - الاختبارات: `rls_portal_requests.sql` و`tests/functions/portal.test.mjs` و`portal/index_test.ts`.
+- المراجعة الأمنية (23 ديسمبر):
+  - القرار بيعدّي على `has_perm('vendors.view')`، فبياخد التحقق بخطوتين وتجاوزات العضو.
+  - طلب «الحساب البنكي» بيتقري ويتقرر بـ `sensitive.vendor_bank = F` بس.
+  - الطلب نفسه ملاحظة بس: مفيش رقم حساب ولا 8 أرقام ورا بعض (قيد `portal_requests_bank_check` + `requestInput`).
+- مفتوح لصفوت قبل المرحلة 2:
+  1. البوابة تعرض للمبتكر «سعر المبتكر» ونسبة ابتكر زي البروتوتايب؟ النسبة دلوقتي لـ `service_role` بس.
+  2. طلب البنك يفضل طلب للحسابات زي `bank_request` القديم، ولا يبقى طلب بوابة بس؟ الاتنين شغالين دلوقتي.

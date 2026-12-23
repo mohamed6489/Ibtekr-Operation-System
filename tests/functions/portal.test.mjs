@@ -92,3 +92,83 @@ test('resetLink / resetEmail / tokenClaims: the token in the hash, the e-mail wi
   assert.equal(tokenClaims('v1', 'anything', 1).scope, 'full');
   assert.equal(resetTokenOk(tok), true); assert.equal(resetTokenOk('zz'), false);
 });
+
+// ---------------------------------------------------------------- the portal v2: requests (docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
+import { REQ_KINDS, picOf, productsView, requestInput, requestView } from '../../supabase/functions/_shared/portal.js';
+const prods = new Map([[11, { name: 'كومودينو', price: 1000, stock: null }], [12, { name: 'ترابيزة', price: 2500, stock: 3 }]]);
+const ctx = { products: prods, lead: 7, cap: 20, delivery: { cairo: 50, other: 80 }, available: 3000, pendingWithdraw: false, pics: 2 };
+
+test('requestInput: the nine kinds, a stranger kind refused', () => {
+  assert.equal(REQ_KINDS.length, 9);
+  assert.deepEqual(requestInput('hack', {}, ctx), { error: 'bad_request', field: 'kind' });
+});
+
+test('requestInput price: own products only, a new price, a reason', () => {
+  const ok = requestInput('price', { items: [{ id: 11, to: '1,100' }], reason: 'cost' }, ctx);
+  assert.equal(ok.kind, 'price'); assert.deepEqual(ok.details.items, [{ id: 11, name: 'كومودينو', from: 1000, to: 1100 }]);
+  assert.match(ok.summary, /كومودينو — من 1,000 لـ 1,100/);
+  assert.equal(requestInput('price', { items: [{ id: 99, to: 5 }], reason: 'cost' }, ctx).field, 'items', 'not his product');
+  assert.equal(requestInput('price', { items: [{ id: 11, to: 1000 }], reason: 'cost' }, ctx).error, 'same');
+  assert.equal(requestInput('price', { items: [{ id: 11, to: 0 }], reason: 'cost' }, ctx).field, 'to');
+  assert.equal(requestInput('price', { items: [{ id: 11, to: 900 }], reason: 'other' }, ctx).field, 'reasonTxt');
+  assert.equal(requestInput('price', { items: [{ id: 11, to: 900 }, { id: 11, to: 950 }], reason: 'fix' }, ctx).field, 'items', 'twice');
+});
+
+test('requestInput stock: on order / out / a number, something must change', () => {
+  const ok = requestInput('stock', { items: [{ id: 11, to: 5 }, { id: 12, to: 3 }] }, ctx);
+  assert.deepEqual(ok.details.items, [{ id: 11, name: 'كومودينو', from: null, to: 5 }]);
+  assert.equal(requestInput('stock', { items: [{ id: 12, to: 3 }] }, ctx).error, 'same');
+  assert.equal(requestInput('stock', { items: [{ id: 12, to: 1000 }] }, ctx).field, 'to');
+  assert.equal(requestInput('stock', { items: [{ id: 12, to: null }] }, ctx).details.items[0].to, null);
+});
+
+test('requestInput lead / capacity / delivery', () => {
+  assert.equal(requestInput('lead', { days: 10 }, ctx).details.to, 10);
+  assert.equal(requestInput('lead', { days: 7 }, ctx).error, 'same');
+  assert.equal(requestInput('lead', { days: 2 }, ctx).field, 'days');
+  assert.equal(requestInput('capacity', { n: 30, per: 'month' }, ctx).details.per, 'month');
+  assert.equal(requestInput('capacity', { n: 30, per: 'year' }, ctx).field, 'per');
+  assert.equal(requestInput('delivery', { cairo: 50, other: 80 }, ctx).error, 'same');
+  assert.deepEqual(requestInput('delivery', { cairo: 60, other: 90, scope: 'sel', ids: [12] }, ctx).details.ids, [12]);
+  assert.equal(requestInput('delivery', { cairo: 60, other: 90, scope: 'sel', ids: [99] }, ctx).field, 'ids');
+});
+
+test('requestInput withdraw: 500 at least, up to the balance, one at a time', () => {
+  assert.equal(requestInput('withdraw', { amount: 1500 }, ctx).details.amount, 1500);
+  assert.equal(requestInput('withdraw', { amount: 400 }, ctx).error, 'min');
+  assert.equal(requestInput('withdraw', { amount: 4000 }, ctx).error, 'over');
+  assert.equal(requestInput('withdraw', { amount: 1000 }, { ...ctx, pendingWithdraw: true }).error, 'pending');
+});
+
+test('requestInput bank / other: a note only, never an account number', () => {
+  assert.deepEqual(requestInput('bank', { note: 'غيّرت البنك' }, ctx).details, { note: 'غيّرت البنك' });
+  assert.equal(requestInput('bank', { note: 'الحساب 1234 5678 9012' }, ctx).field, 'note');
+  assert.equal(requestInput('other', { text: 'قصير' }, ctx).field, 'text');
+  assert.equal(requestInput('other', { subject: 'صور', text: 'عايز أغيّر صور المنتج' }, ctx).summary, 'صور — عايز أغيّر صور المنتج');
+});
+
+test('requestInput newprod: a name, a category, variants each with a picture and a price', () => {
+  const ok = requestInput('newprod', { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 900, pic: 0 }, { color: 'بيج', price: 950, pic: 1 }] }] }, ctx);
+  assert.equal(ok.details.products[0].vars.length, 2); assert.match(ok.summary, /منتج واحد جديد — كرسي/);
+  assert.equal(requestInput('newprod', { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ price: 900, pic: 0 }] }] }, ctx).field, 'cs');
+  assert.equal(requestInput('newprod', { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 900, pic: 5 }] }] }, ctx).field, 'pic');
+  assert.equal(requestInput('newprod', { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 9, pic: 0 }, { color: 'أسود', price: 9, pic: 1 }] }] }, ctx).error, 'dup');
+  assert.equal(requestInput('newprod', { products: [] }, ctx).field, 'products');
+});
+
+test('picOf: the bytes decide (PNG / JPEG / WebP), anything else or too big is refused', () => {
+  const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64');
+  assert.equal(picOf(png).ext, 'png');
+  const fake = 'data:image/png;base64,' + Buffer.from('<svg>').toString('base64');
+  assert.equal(picOf(fake), null);
+  assert.equal(picOf('https://x/y.png'), null);
+  const big = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2 * 1024 * 1024)]).toString('base64');
+  assert.equal(picOf(big), null);
+});
+
+test('productsView: the English rows only, the maker-ready stock by SKU; requestView has no team names', () => {
+  const v = productsView([{ id: 1, sku: 'IBT1', name: 'A', lang: 'en', status: 'publish', price: '100' }, { id: 2, sku: 'IBT1', name: 'أ', lang: 'ar' }, { id: 3, name: 'B', status: 'trash' }], new Map([['IBT1', 4]]));
+  assert.equal(v.length, 1); assert.equal(v[0].stock, 4); assert.equal(v[0].price, 100);
+  const r = requestView({ id: '5', kind: 'lead', status: 'done', summary: 's', decided_by: 'uuid', details: { to: 9 } });
+  assert.equal(r.id, 5); assert.equal('decided_by' in r, false);
+});

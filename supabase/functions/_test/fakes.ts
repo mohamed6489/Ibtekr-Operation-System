@@ -145,6 +145,7 @@ const COLUMNS: Record<string, string[]> = {
   inv_lots: ['id', 'reason', 'status', 'sku', 'product_id', 'name', 'vendor_id', 'order_id', 'item_id', 'ref', 'loc', 'mode', 'cost', 'condition', 'condition_note', 'note', 'since', 'closed_at', 'created_by', 'created_at', 'updated_at'],
   inv_moves: ['id', 'lot_id', 'type', 'qty', 'label', 'reason', 'ref', 'note', 'by', 'at'],
   product_stock: ['sku', 'maker_ready', 'site_sync', 'when_out', 'product_id', 'variation_id', 'sync_since', 'site_before', 'pushed', 'pushed_at', 'push_error', 'tried_at', 'updated_at', 'updated_by'],
+  portal_requests: ['id', 'vendor_id', 'kind', 'details', 'summary', 'status', 'reply', 'created_at', 'decided_at', 'decided_by', 'cancelled_at'], // 0287
   // 0034 / 0035 (phase 6.2): the customer-service tables the Meta channel writes
   cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
   cs_contacts: ['id', 'customer_id', 'platform', 'external_id', 'handle', 'created_at'],
@@ -176,6 +177,7 @@ const COLUMNS: Record<string, string[]> = {
   ar_states: ['conversation_id', 'item_id', 'step', 'answers', 'flags', 'updated_at'], // the engine's flags of a conversation (2026-12-06-autoreply-live.md phase 3)
 };
 const DEFAULTS: Record<string, Row> = {
+  portal_requests: { status: 'pending', details: {} }, // 0287
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
   orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },
@@ -196,7 +198,7 @@ const DEFAULTS: Record<string, Row> = {
   hr_payroll: { status: 'مسودة' }, inv_consolidations: { status: 'open' }, acc_expenses: { direction: 'withdraw' },
   ar_items: { spec: {}, active: true, sort: 0 }, ar_approvals: { answers: {}, roles: [], level: 'manager', channels: ['bell', 'wa'], after: [], status: 'pending' }, ar_learned: { suggestion: {}, status: 'pending' }, ar_runs: { meta: {} }, ar_states: { step: 0, answers: {}, flags: {} },
 };
-const SERIAL: Record<string, 'int' | 'uuid'> = { vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
+const SERIAL: Record<string, 'int' | 'uuid'> = { portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
   vendor_rates: 'int', vendor_category_rates: 'int', activity_log: 'int', ai_runs: 'int', mkt_trends: 'int', mkt_rival_ads: 'int', image_imports: 'int', image_shares: 'int', shot_prompts: 'int',
   cs_customers: 'uuid', cs_contacts: 'int', cs_conversations: 'uuid', cs_messages: 'uuid', cs_channel_events: 'int', tickets: 'int', cs_templates: 'uuid', cs_quick_replies: 'uuid', cs_auto_rules: 'uuid', cs_auto_runs: 'int', ticket_events: 'int', hr_requests: 'int', hr_overtime: 'int', hr_meetings: 'int', inv_consolidations: 'uuid', acc_expenses: 'uuid', company_docs: 'uuid', cs_campaigns: 'uuid', cs_campaign_recipients: 'int', mkt_posts: 'int', mkt_suggestions: 'int', mkt_requests: 'int', mkt_video_jobs: 'int', alerts: 'int', notif_ext_out: 'int', mkt_agent_chats: 'uuid', mkt_agent_messages: 'int', ar_items: 'uuid', ar_approvals: 'uuid', ar_learned: 'uuid', ar_runs: 'int' };
 const UNIQUE: Record<string, string[][]> = {

@@ -135,3 +135,156 @@ export function tokenClaims(vendorId, scope, nowSec) {
 }
 /** a reset token as the database makes it: 64 hex characters */
 export const resetTokenOk = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
+
+// ---------------------------------------------------------------- the portal v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
+// Every change a maker makes is a request (Safwat 22 Dec): requestInput checks what the portal sent against the maker's own data the
+// Edge Function read (ctx — his products, his making days, his balance) and returns the row's details and its one-line summary, or the
+// first problem. Numbers and names only: never a phone, an address, a card or an IBAN in a request.
+export const REQ_KINDS = ['newprod', 'price', 'stock', 'lead', 'capacity', 'delivery', 'withdraw', 'bank', 'other'];
+export const REQ_REASONS = ['materials', 'cost', 'offer', 'fix', 'other'];
+export const WITHDRAW_MIN = 500;
+export const NEWPROD_MAX = 10; export const VARIANTS_MAX = 20; export const PICS_MAX = 40; export const PIC_BYTES = 2 * 1024 * 1024;
+const money = (n) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n);
+const pl = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? n + ' ' + few : n + ' ' + many);
+const prodsWord = (n) => pl(n, 'منتج واحد', 'منتجين', 'منتجات', 'منتج');
+const posNum = (v) => { const n = Number(typeof v === 'string' ? v.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g, '') : v); return Number.isFinite(n) ? n : NaN; };
+const bad = (field) => ({ error: 'bad_request', field });
+const stockText = (v) => (v == null ? 'تحت الطلب' : v === 0 ? 'خلص' : pl(v, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'));
+const pick = (list, ctx) => {
+  if (!Array.isArray(list) || !list.length || list.length > 200) return null;
+  const out = []; const seen = new Set();
+  for (const it of list) {
+    const id = Number(isObj(it) ? it.id : NaN); const p = ctx.products && ctx.products.get(id);
+    if (!p || seen.has(id)) return null; // a product that is not his (or twice): the whole request is refused
+    seen.add(id); out.push({ it, p, id });
+  }
+  return out;
+};
+
+/** the request the portal sent → { kind, details, summary } | { error, field } (ctx: products Map id → { name, price, stock }, lead, cap,
+ *  delivery { cairo, other }, available, pendingWithdraw) */
+export function requestInput(kind, raw, ctx = {}) {
+  if (!REQ_KINDS.includes(kind)) return bad('kind');
+  const r = isObj(raw) ? raw : {};
+  if (kind === 'price') {
+    const rows = pick(r.items, ctx); if (!rows) return bad('items');
+    const items = [];
+    for (const { it, p, id } of rows) {
+      const to = round2(posNum(it.to)); if (!(to > 0) || to > 10_000_000) return bad('to');
+      if (to === round2(num(p.price))) return { error: 'same', field: 'to' };
+      items.push({ id, name: clean(p.name, 120), from: round2(num(p.price)), to });
+    }
+    if (!REQ_REASONS.includes(r.reason)) return bad('reason');
+    const why = r.reason === 'other' ? clean(r.reasonTxt, 300) : '';
+    if (r.reason === 'other' && !why) return bad('reasonTxt');
+    const summary = items.length === 1 ? items[0].name + ' — من ' + money(items[0].from) + ' لـ ' + money(items[0].to) + ' ج.م' : prodsWord(items.length) + ' — أسعار جديدة';
+    return { kind, details: { items, reason: r.reason, reasonTxt: why || null }, summary: summary.slice(0, 300) };
+  }
+  if (kind === 'stock') {
+    const rows = pick(r.items, ctx); if (!rows) return bad('items');
+    const items = [];
+    for (const { it, p, id } of rows) {
+      const to = it.to == null ? null : posNum(it.to);
+      if (to !== null && (!Number.isInteger(to) || to < 0 || to > 999)) return bad('to');
+      const from = p.stock == null ? null : Number(p.stock);
+      if (from !== to) items.push({ id, name: clean(p.name, 120), from, to });
+    }
+    if (!items.length) return { error: 'same', field: 'items' };
+    const summary = items.length === 1 ? items[0].name + ' — من ' + stockText(items[0].from) + ' لـ ' + stockText(items[0].to) : prodsWord(items.length) + ' — ' + items.map((x) => x.name + ': ' + stockText(x.to)).join('، ');
+    return { kind, details: { items }, summary: summary.slice(0, 300) };
+  }
+  if (kind === 'lead') {
+    const n = posNum(r.days); if (!Number.isInteger(n) || n < 3 || n > 90) return bad('days');
+    if (ctx.lead != null && n === Number(ctx.lead)) return { error: 'same', field: 'days' };
+    return { kind, details: { from: ctx.lead ?? null, to: n }, summary: 'مدة التصنيع ' + n + ' يوم بدل ' + (ctx.lead ?? '—') };
+  }
+  if (kind === 'capacity') {
+    const n = posNum(r.n); if (!Number.isInteger(n) || n < 1 || n > 500) return bad('n');
+    const per = r.per === 'month' ? 'month' : r.per === 'week' ? 'week' : null; if (!per) return bad('per');
+    return { kind, details: { n, per, from: ctx.cap ?? null }, summary: 'الحد الأقصى ' + n + ' قطعة في ' + (per === 'week' ? 'الأسبوع' : 'الشهر') };
+  }
+  if (kind === 'delivery') {
+    const a = posNum(r.cairo), b = posNum(r.other);
+    if (!(a >= 0) || a > 100000) return bad('cairo'); if (!(b >= 0) || b > 100000) return bad('other');
+    const d = ctx.delivery || {};
+    if (a === Number(d.cairo) && b === Number(d.other)) return { error: 'same', field: 'cairo' };
+    const scope = r.scope === 'sel' ? 'sel' : 'all'; let ids = null;
+    if (scope === 'sel') { const rows = pick((Array.isArray(r.ids) ? r.ids : []).map((id) => ({ id })), ctx); if (!rows) return bad('ids'); ids = rows.map((x) => x.id); }
+    return { kind, details: { cairo: round2(a), other: round2(b), scope, ids }, summary: 'القاهرة والجيزة ' + money(a) + ' · باقي المحافظات ' + money(b) + ' ج.م' + (ids ? ' — ' + prodsWord(ids.length) : '') };
+  }
+  if (kind === 'withdraw') {
+    if (ctx.pendingWithdraw) return { error: 'pending', field: 'amount' };
+    const n = round2(posNum(r.amount)); const av = round2(num(ctx.available));
+    if (!(n > 0)) return bad('amount'); if (n < WITHDRAW_MIN) return { error: 'min', field: 'amount' }; if (n > av) return { error: 'over', field: 'amount' };
+    return { kind, details: { amount: n }, summary: 'سحب ' + money(n) + ' ج.م' };
+  }
+  if (kind === 'bank') {
+    const note = clean(r.note, 500);
+    if (/[0-9٠-٩]{8,}/.test(note.replace(/[\s-]/g, ''))) return bad('note'); // the account itself goes through the team, never in a request
+    return { kind, details: { note: note || null }, summary: note ? note.slice(0, 80) : 'تعديل بيانات الحساب البنكي' };
+  }
+  if (kind === 'other') {
+    const subj = clean(r.subject, 80); const text = clean(r.text, 1000);
+    if (text.length < 10) return bad('text');
+    return { kind, details: { subject: subj || null, text }, summary: ((subj ? subj + ' — ' : '') + text).slice(0, 120) };
+  }
+  // newprod: products with variants (Safwat 22 Dec — a card per product, each variant its own picture, colour, size and price)
+  const list = Array.isArray(r.products) ? r.products : [];
+  if (!list.length || list.length > NEWPROD_MAX) return bad('products');
+  const products = []; let pics = 0;
+  for (const p0 of list) {
+    const p = isObj(p0) ? p0 : {};
+    const name = clean(p.name, 120); if (!name) return bad('name');
+    const cat = clean(p.cat, 120); if (!cat) return bad('cat');
+    const vs = Array.isArray(p.vars) ? p.vars : []; if (!vs.length || vs.length > VARIANTS_MAX) return bad('vars');
+    const vars = []; const seen = new Set();
+    for (const v0 of vs) {
+      const v = isObj(v0) ? v0 : {};
+      const color = clean(v.color, 60), size = clean(v.size, 60);
+      if (!color && !size) return bad('cs');
+      const key = color.toLowerCase() + '|' + size.toLowerCase(); if (seen.has(key)) return { error: 'dup', field: 'vars' }; seen.add(key);
+      const price = round2(posNum(v.price)); if (!(price > 0) || price > 10_000_000) return bad('price');
+      const pic = Number(v.pic); if (!Number.isInteger(pic) || pic < 0 || pic >= (ctx.pics ?? 0)) return bad('pic');
+      pics++; vars.push({ color: color || null, size: size || null, price, pic });
+    }
+    products.push({ name, cat, vars });
+  }
+  if (pics > PICS_MAX) return bad('pics');
+  const summary = prodsWord(products.length) + ' جديد — ' + products.map((p) => p.name).join('، ');
+  return { kind, details: { products }, summary: summary.slice(0, 300) };
+}
+
+/** a picture the portal sent for «إضافة منتجات جديدة»: a data: URL of a PNG / JPEG / WebP ≤ 2 MB → { type, ext, bytes } | null */
+export function picOf(dataUrl) {
+  const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
+  if (!m) return null;
+  let bin; try { bin = atob(m[3]); } catch { return null; }
+  if (!bin.length || bin.length > PIC_BYTES) return null;
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  // the bytes say what they are (the type the browser claimed is not enough)
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const jpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const webp = bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WEBP';
+  const type = png ? 'image/png' : jpg ? 'image/jpeg' : webp ? 'image/webp' : null;
+  if (!type) return null;
+  return { type, ext: png ? 'png' : jpg ? 'jpg' : 'webp', bytes };
+}
+
+/** a request as the maker sees it (his own): no team member's name, the reply as written */
+export function requestView(row) {
+  return { id: Number(row.id), kind: String(row.kind), status: String(row.status), summary: String(row.summary ?? ''), reply: row.reply ?? null,
+    at: row.created_at ?? null, decidedAt: row.decided_at ?? null, details: isObj(row.details) ? row.details : {} };
+}
+
+/** the maker's products as the portal shows them: one row per product (the English row — WPML's Arabic twin is not a second product) */
+export function productsView(rows, ready) {
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || r.lang === 'ar' || r.status === 'trash') continue;
+    const sku = r.sku ? String(r.sku) : null;
+    out.push({ id: Number(r.id), sku, name: String(r.name ?? ''), img: r.image_url ?? null, price: r.price == null ? null : round2(num(r.price)),
+      status: String(r.status ?? ''), cats: Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], sold: num(r.total_sales),
+      stock: sku && ready && ready.has(sku) ? ready.get(sku) : null });
+  }
+  return out;
+}

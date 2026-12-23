@@ -28,6 +28,9 @@ alter table public.portal_requests drop constraint if exists portal_requests_kin
 alter table public.portal_requests add constraint portal_requests_kind_check
   check (kind in ('newprod', 'price', 'stock', 'lead', 'capacity', 'delivery', 'withdraw', 'bank', 'other'));
 alter table public.portal_requests drop constraint if exists portal_requests_status_check;
+alter table public.portal_requests drop constraint if exists portal_requests_bank_check;
+alter table public.portal_requests add constraint portal_requests_bank_check
+  check (kind <> 'bank' or ((details - 'note') = '{}'::jsonb and coalesce(details ->> 'note', '') !~ '[0-9]{8,}'));
 alter table public.portal_requests add constraint portal_requests_status_check check (status in ('pending', 'done', 'rejected', 'cancelled'));
 alter table public.portal_requests drop constraint if exists portal_requests_details_check;
 alter table public.portal_requests add constraint portal_requests_details_check
@@ -42,7 +45,8 @@ create index if not exists portal_requests_pending_idx on public.portal_requests
 alter table public.portal_requests enable row level security;
 drop policy if exists portal_requests_select on public.portal_requests;
 create policy portal_requests_select on public.portal_requests for select to authenticated
-  using ((select public.is_admin()) or (select public.has_perm('vendors.view')) <> 'N');
+  using (((select public.is_admin()) or (select public.has_perm('vendors.view')) <> 'N')
+     and (kind <> 'bank' or (select public.is_admin()) or (select public.has_perm('sensitive.vendor_bank')) = 'F'));
 
 -- rule 4: the members read (the policy above); the server writes; nothing for anon
 revoke all on public.portal_requests from anon, authenticated;
@@ -60,13 +64,14 @@ $$;
 -- the member decides a portal request: the admin, or his main role at his level / an extra role at «موظف» is in the approvers
 create or replace function public.portal_req_can_decide() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_admin() or exists (
+  -- has_perm carries the 2FA rule (aal2 when force2fa is on) and the member's own overrides (security review)
+  select public.is_admin() or (public.has_perm('vendors.view') <> 'N' and exists (
     select 1 from public.profiles p cross join lateral (select public.portal_approvers() as acc) x
      where p.id = auth.uid() and p.status = 'active'
        and (coalesce((x.acc -> p.role_id) ? coalesce(p.level, 'employee'), false)
          or exists (select 1 from unnest(coalesce(p.extra_roles, '{}'::text[])) e(rid)
                       join public.roles r on r.id = e.rid and not coalesce(r.hidden, false) and r.id <> 'admin'
-                     where coalesce((x.acc -> e.rid) ? 'employee', false))))
+                     where coalesce((x.acc -> e.rid) ? 'employee', false)))))
 $$;
 
 -- the page's settings: the approvers in force, whether they are the admin's own, the default, and whether this member decides
@@ -128,6 +133,8 @@ begin
   if p_decision = 'rejected' and v_reply is null then raise exception 'invalid: reply' using errcode = '22023'; end if; -- a refusal says why
   select * into v_row from public.portal_requests where id = p_id for update;
   if not found then raise exception 'request not found' using errcode = 'P0002'; end if;
+  if v_row.kind = 'bank' and not (public.is_admin() or public.has_perm('sensitive.vendor_bank') = 'F') then
+    raise exception 'not allowed' using errcode = '42501'; end if; -- bank requests: the vendor_bank permission, as vendor_bank itself
   if v_row.status <> 'pending' then raise exception 'invalid: not pending' using errcode = '22023'; end if;
   update public.portal_requests set status = p_decision, reply = v_reply, decided_at = now(), decided_by = auth.uid()
    where id = p_id returning * into v_row;

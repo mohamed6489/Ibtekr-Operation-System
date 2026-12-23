@@ -161,6 +161,8 @@ begin
   if public.imagine_count('product', '9290001') then raise exception 'case a product in no published look counts failed'; end if;
   if public.imagine_count('look', '00000000000040008000000000000000') then raise exception 'case an unknown look counts failed'; end if;
   if public.imagine_rate_take(repeat('c', 64), 300, 1) then raise exception 'case the global backstop failed'; end if;
+  if exists (select 1 from public.imagine_rate where tag = repeat('d', 64)) or public.imagine_rate_take(repeat('d', 64), 300, 1) or exists (select 1 from public.imagine_rate where tag = repeat('d', 64)) then
+    raise exception 'case no new caller row past the cap failed'; end if;
   if public.imagine_rate_take(repeat('0', 64)) then raise exception 'case the backstop tag is not a caller failed'; end if;
 end $$;
 reset role;

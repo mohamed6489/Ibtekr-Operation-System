@@ -1560,6 +1560,83 @@ test('«ابعت لبوسطة»: «السماح للعميل بفتح الشحن
   expect(pageErrors).toEqual([]);
 });
 
+// 23 Dec (live pickup 15): Bosta made the waybill and refused the courier («You can schedule only one pickup per district per day») and
+// the popup said it raw with «جرّب تاني» (the whole pickup again = a second waybill for the same carton) — now the reason in Arabic and
+// «اطلب المندوب يوم تاني» on the same waybill (the day it was refused on is taken, the next one first); the pickup reopened shows the
+// stuck one first and asks its courier there (Bosta saying no again keeps the popup open); a refused waybill says Bosta's reason
+test('«بيك أب من المبتكر»: a refused courier → «اطلب المندوب يوم تاني» on the same waybill; the stuck pickup first on reopening; Bosta\'s words in Arabic', async ({ page }) => {
+  mock.bostaKey = true;
+  const DAY_NO = 'You can schedule only one pickup per district per day. Please select a different district or date.';
+  mock.pickupRefuse = DAY_NO;
+  await openOrders(page);
+  const next3 = []; for (let i = 1; next3.length < 3; i += 1) { const d = cairoDay(i); if (weekday(d) !== 5) next3.push(d); }
+  const openPickup = async () => {
+    await card(page, '181668').locator('[data-more="s:5001"]').click();
+    await page.locator('#orders #mpop [data-ma="pickup"]').click();
+    const m = page.locator('.modal[role=dialog]').last(); await expect(m).toContainText('بيك أب من Art Craft'); return m;
+  };
+  let m = await openPickup();
+  await expect(m.locator('[data-bp-stuck]')).toHaveCount(0);
+  await m.locator('#wn0').fill('181668');
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  let res = page.locator('.modal[role=dialog]').last();
+  await expect(res.locator('[data-bp-done="partial"] [data-bp-say]')).toContainText('بوسطة بتسمح ببيك أب واحد بس في نفس المنطقة في اليوم');
+  await expect(res.locator('[data-bp-say]')).toContainText('ومفيش بوليصة جديدة هتتعمل');
+  await expect(res).not.toContainText('You can schedule');
+  await expect(res).not.toContainText('جرّب تاني');
+  await expect(res.locator('[data-bp-ok="1"]')).toHaveCount(1);
+  await expect(res.getByRole('button', { name: 'اطبع البوليصات (1)' })).toBeVisible();
+  await res.locator('[data-bp-again]').click();
+  let ag = page.locator('.modal[role=dialog]').last();
+  await expect(ag).toContainText('اطلب المندوب يوم تاني');
+  await expect(ag.locator('[data-bp-again-note]')).toContainText('زي ما هي');
+  await expect(ag.locator('[data-bp-day="1"]')).toHaveAttribute('aria-checked', 'true'); // the refused day is taken in its area
+  await ag.getByRole('button', { name: 'اطلب المندوب' }).click();
+  await expect(res.locator('[data-bp-done="ok"] [data-bp-say]')).toContainText('المندوب اتطلب يوم');
+  await expect(res.locator('[data-bp-again]')).toHaveCount(0);
+  expect(mock.pickupCalls.length).toBe(1); // no second pickup — no new waybill
+  expect(mock.againCalls.at(-1)).toMatchObject({ id: 1, date: next3[1], slot: '10:00 to 13:00' });
+  expect(mock.bostaPickups[0]).toMatchObject({ state: 'sent', pickup_id: 'PKA1', scheduled_date: next3[1] });
+  await res.locator('button.btn', { hasText: 'إغلاق' }).click();
+  // a second refused courier left as it is — the pickup reopened shows it first and asks its courier there
+  m = await openPickup();
+  await m.locator('#wn0').fill('180656');
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  res = page.locator('.modal[role=dialog]').last();
+  await expect(res.locator('[data-bp-done="partial"]')).toBeVisible();
+  await res.locator('button.btn', { hasText: 'إغلاق' }).click();
+  m = await openPickup();
+  const stuck = m.locator('[data-bp-stuck-row="2"]');
+  await expect(stuck).toContainText('بيك أب يوم ' + Number(next3[0].slice(8)) + '/' + Number(next3[0].slice(5, 7)) + ' مالوش مندوب');
+  await expect(stuck).toContainText('بوسطة بتسمح ببيك أب واحد');
+  await expect(m.locator('[data-bp-stuck-row="1"]')).toHaveCount(0); // its courier was asked
+  mock.againRefuse = DAY_NO;
+  await stuck.locator('[data-bp-stuck-go="2"]').click();
+  ag = page.locator('.modal[role=dialog]').last();
+  await ag.getByRole('button', { name: 'اطلب المندوب' }).click();
+  await expect(page.locator('.busy-pill .busy-txt').last()).toContainText('بوسطة رفضت تاني: بوسطة بتسمح ببيك أب واحد');
+  await expect(ag).toBeVisible(); // another day
+  mock.againRefuse = null;
+  await ag.locator('[data-bp-day="2"]').click();
+  await ag.getByRole('button', { name: 'اطلب المندوب' }).click();
+  await expect(page.locator('.modal[role=dialog]', { has: page.locator('[data-bp-again-note]') })).toHaveCount(0);
+  await expect(m.locator('[data-bp-stuck]')).toHaveCount(0);
+  expect(mock.againCalls.at(-1)).toMatchObject({ id: 2, date: next3[2] });
+  expect(mock.pickupCalls.length).toBe(2);
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // Bosta refusing the waybill itself: its reason (the account locked for a negative balance) in Arabic beside it
+  mock.pickupRefuse = null; mock.pickupWaybillRefuse = 'Your Account Is Locked due to negative balance amount';
+  m = await openPickup();
+  await m.locator('#wn0').fill('180600');
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  res = page.locator('.modal[role=dialog]').last();
+  await expect(res.locator('[data-bp-say]')).toContainText('ولا بوليصة اتعملت');
+  await expect(res.locator('[data-bp-why]')).toContainText('بوسطة رفضت — حساب بوسطة مقفول عشان رصيده بالسالب');
+  await expect(res).not.toContainText('Locked');
+  await expect(res.locator('[data-bp-again]')).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
 // 0144: the deposit of an order on Bosta changes → its new cash goes to Bosta at once; Bosta refusing shows on the tracking number
 test('a deposit change on an order on Bosta sends the new cash; a refusal shows «التحصيل على بوسطة مااتحدثش»', async ({ page }) => {
   mock.bostaKey = true;

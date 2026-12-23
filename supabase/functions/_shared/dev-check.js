@@ -144,9 +144,14 @@ function syncCause(text) {
   if (/\b(400|404|409|422)\b|invalid|rest_/i.test(t)) return { cause: 'الموقع رفض البيانات اللي اتبعتت — شكلها مش زي ما هو مستنيه.', fix: 'نشوف الحقل اللي اترفض ونظبط الكود اللي بيبعته.', code: true };
   return { cause: 'خطأ من السيستم نفسه وهو بيكلّم الموقع.', fix: 'نقرا نص الخطأ ونصلّح مكانه.', code: true };
 }
+// the customers' delivery success rate (0284 — a read, never a write): Bosta refused the ask or answered in another shape
+const RATE_READ = { title: 'نسبة نجاح الاستلام ماتقريتش من بوسطة', what: 'السيستم سأل بوسطة عن نسبة نجاح استلام عملاء أوردرات جديدة ومارجعتش',
+  cause: 'بوسطة رفضت السؤال أو ردّت بشكل مختلف (الكود في التفاصيل التقنية) — دي قراية بس، مفيش حاجة اتبعتت.', fix: 'السيستم بيسأل تاني لوحده (لحد 6 مرات للأوردر). لو فضلت تتكرر كل يوم ابعت التفاصيل التقنية في جلسة Claude Code.', where: 'الأوردرات' };
 // Bosta's failures (woo-sync bosta_cod / bosta_send — the row's reason): the key rejected (checked by a neutral read), an edit refused
 // while the key could not be checked, or a delivery Bosta would not change
 const BOSTA_WHY = {
+  'bosta_rates:status': RATE_READ, 'bosta_rates:shape': RATE_READ, 'bosta_rates:refused': RATE_READ, 'bosta_rates:failed': RATE_READ,
+  'bosta_rate:status': RATE_READ, 'bosta_rate:shape': RATE_READ, 'bosta_rate:refused': RATE_READ,
   bad_key: { title: 'بوسطة رفضت مفتاح الربط', what: 'بوسطة بترفض المفتاح اللي في «الربط بالمنصات» — تعديل التحصيل على البوالص واقف، والأوردرات المستنية بتفضل مستنية (السيستم بيجرّب المفتاح مرة كل ساعة).',
     cause: 'مفتاح بوسطة اتغيّر أو اتلغى من حساب بوسطة.', fix: 'اعمل مفتاح جديد من حساب بوسطة وحطه مكان القديم — الأوردرات المستنية بتتبعت لوحدها في خلال 5 دقايق.', where: 'الإعدادات › الربط بالمنصات › بوسطة' },
   unverified: { title: 'بوسطة رفضت تعديل تحصيل والمفتاح ماتأكدش', what: 'بوسطة رفضت تعديل تحصيل، ولما السيستم جه يتأكد من المفتاح بوسطة ماردّتش — فمفيش حاجة اتقررت والأوردرات لسه مستنية',
@@ -157,6 +162,12 @@ const BOSTA_WHY = {
   // three runs) — never asked again by the pull
   stop_refused: { title: 'بوسطة ماقبلتش إلغاء شحنات أوردرات ملغية', what: 'السيستم طلب من بوسطة تلغي شحنات أوردرات اتلغت والمندوب لسه ماخدهاش، وبوسطة رفضت أو ماردّتش 3 مرات — السيستم ساب الشحنات دي ومش هيطلب إلغاءها تاني',
     cause: 'رد بوسطة نفسها (الكود في التفاصيل التقنية) — الشحنة لسه على بوسطة والمندوب ممكن يعدّي عليها.', fix: 'ألغي الشحنات دي من لوحة بوسطة أو من ⋮ صفها في تاب «التتبع» — هي اللي أوردرها «ملغي» ولسه «مستني المندوب».', where: 'الأوردرات › التتبع' },
+  // a maker pickup (23 Dec — live pickup 15): the waybills made and the courier refused («one pickup per district per day», the account
+  // locked) — they wait with no courier until «اطلب المندوب يوم تاني»; or every waybill refused (the reason beside each in the result)
+  'bosta_pickup:pickup': { title: 'بوسطة رفضت طلب المندوب لبيك أب', what: 'بوليصات بيك أب من مبتكر اتعملت على بوسطة بس طلب المندوب اترفض، فالبوليصات مستنية من غير مندوب',
+    cause: 'غالبًا فيه بيك أب تاني في نفس المنطقة في اليوم ده (بوسطة بتسمح بواحد بس في المنطقة في اليوم)، أو حساب بوسطة مقفول.', fix: 'افتح «بيك أب من المبتكر» للمبتكر ده ودوس «اطلب المندوب ليها» واختار يوم تاني — البوليصات زي ما هي ومش هتتعمل تاني.', where: 'ملف المبتكر › بيك أب من المبتكر' },
+  'bosta_pickup:no_waybill': { title: 'بوسطة رفضت بوليصات بيك أب', what: 'السيستم طلب بوليصات بيك أب من مبتكر وبوسطة رفضتها كلها — مفيش بوليصة ولا مندوب',
+    cause: 'السبب مكتوب جنب كل بوليصة في نتيجة البيك أب (زي إن حساب بوسطة مقفول عشان الرصيد بالسالب، أو عنوان ناقص).', fix: 'صلّح السبب وبعدين اعمل البيك أب تاني من ملف المبتكر.', where: 'ملف المبتكر › بيك أب من المبتكر' },
   unreachable: { title: 'بوسطة ماردّتش على السيستم', what: 'السيستم كلّم بوسطة وماردّتش',
     cause: 'بوسطة كانت واقعة أو بطيئة وقت المحاولة.', fix: 'السيستم بيجرّب تاني لوحده. لو فضلت كده دوس «اختبار» على كارت بوسطة.', where: 'الإعدادات › الربط بالمنصات › بوسطة' },
 };
@@ -219,7 +230,10 @@ export function devNotes(input) {
     }
     for (const [k, e] of g) {
       if (/^bosta_/.test(String(e.r.action || ''))) { // Bosta, not the site (1 Dec): none of it is the code's — the key is the owner's to put back
-        const B = BOSTA_WHY[e.err] || BOSTA_WHY.refused;
+        // the action's own words first (23 Dec — a refused pickup courier / the rate read are not «تعديل تحصيل أو بوليصة»)
+        const act = String(e.r.action || '') === 'bosta_pickup_again' ? 'bosta_pickup' : String(e.r.action || '');
+        const err = e.err || (act === 'bosta_pickup' ? (e.step === 'pickup' ? 'pickup' : e.step === 'delivery' ? 'no_waybill' : '') : ''); // a row before the reason: its step
+        const B = BOSTA_WHY[act + ':' + err] || BOSTA_WHY[err] || BOSTA_WHY.refused;
         out.push(note('problem', 'sync:' + key(k), B.title + (e.err === 'bad_key' ? '' : ' ' + times(e.n)),
           { what: B.what + (e.err === 'bad_key' ? '' : ' (' + times(e.n) + ' في آخر 24 ساعة).'), when: ago(e.first, now) + ' — آخر مرة ' + ago(e.last, now), cause: B.cause, fix: B.fix, code: false, where: B.where,
             tech: ['woo_sync_log result=error · ' + k + ' · ' + e.n + 'x', 'first ' + iso(e.first) + ' · last ' + iso(e.last), e.err ? 'reason: ' + e.err : '', e.codes.size ? 'bosta: ' + [...e.codes].join(', ') : ''].filter(Boolean) }, 30 + e.n));

@@ -873,3 +873,56 @@ Deno.test('19 Dec: a reply deleted before the bridge took it is never handed out
   assertEquals(r.body, { result: 'ok', kind: 'duplicate' });
   assertEquals(pic.rows('cs_messages').length, 1, 'no second row');
 });
+
+// the usage plan's step 3 (docs/superpowers/plans/2026-12-14-usage-architecture.md decision 18, 23 Dec): three QR numbers nobody linked
+// (wa5 and wa4 unlinked 20 Dec, wa6 22 Dec) kept their sessions on the bridge — a new QR every ~20 s, 4–5 requests each — and doubled the
+// server's requests. A number waiting for a scan leaves «channels» unless an admin looked at the numbers in the last 15 minutes; the
+// first look after a quiet time pokes the bridge («n»); an old QR is never shown (the number reads «connecting» while it starts again)
+Deno.test('decision 18: a number waiting for a scan is parked while no admin looks; the admin\'s look brings it back at once; an old QR is never shown', async () => {
+  const later = (min: number) => new Date(Date.parse(NOW) + min * 60000).toISOString();
+  const chans = [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', kind: 'qr', status: 'connected' }, { id: 'wa2', name: 'واتساب 2', audience: 'vendors', kind: 'qr', status: 'disconnected' },
+    { id: 'wa4', name: 'واتساب 4', audience: 'team', kind: 'qr', status: 'disconnected' }, { id: 'wa6', name: 'واتساب 6', audience: 'customers', kind: 'qr', status: 'disconnected' },
+    { id: 'wa7', name: 'واتساب 7', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa9', name: 'واتساب 9', audience: 'customers', kind: 'meta', status: 'connected' }];
+  const states = [{ channel: 'wa1', status: 'connected', down_since: null, updated_at: NOW }, { channel: 'wa2', status: 'offline', down_since: null, updated_at: NOW },
+    { channel: 'wa4', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>', down_since: '2026-10-20T13:29:00Z', logout_at: '2026-10-20T13:29:00Z', updated_at: NOW },
+    { channel: 'wa6', status: 'logged_out', down_since: '2026-10-22T13:33:00Z', updated_at: NOW }];
+  const { db, deps, at } = setup({ cs_channels: chans, cs_wa_state: states, sync_state: [] });
+  const list = async () => (await bridge(deps, { action: 'channels' })).body.channels;
+  const pokes = () => db.calls.filter((c: any) => c.op === 'rpc' && c.name === 'wa_poke').map((c: any) => c.args.p_ch);
+  // nobody looked: the two waiting for a scan are parked; the linked, the offline and the one the bridge never reached run
+  assertEquals(await list(), ['wa1', 'wa2', 'wa7']);
+  // the admin looks (the settings' cards / the QR popup): a mark, and the bridge reads its list at once
+  at.now = later(1);
+  const st = await member(deps, { action: 'wa_status' }, 'jwt-admin');
+  assertEquals(st.res.status, 200);
+  assertEquals(pokes(), ['n']);
+  assertEquals(db.row('sync_state', 'wa_wanted', 'key').value, { at: later(1) });
+  assertEquals(await list(), ['wa1', 'wa2', 'wa4', 'wa6', 'wa7']);
+  // the stored QR is 1 minute old … still good; at 2 minutes it is dead: «connecting», no QR
+  assertEquals(st.body.states.find((x: any) => x.channel === 'wa4').qr_svg, '<svg viewBox="0 0 4 4"></svg>');
+  at.now = later(2);
+  const old = (await member(deps, { action: 'wa_status' }, 'jwt-admin')).body.states.find((x: any) => x.channel === 'wa4');
+  assertEquals([old.status, old.qr_svg], ['connecting', null]);
+  assertEquals(pokes(), ['n'], 'a look a minute later: no new poke');
+  assertEquals(db.row('sync_state', 'wa_wanted', 'key').value, { at: later(2) }, 'the mark moves a minute at a time');
+  // its session again: a fresh QR is shown
+  await bridge(deps, { action: 'state', channel: 'wa4', status: 'qr', qr_svg: '<svg viewBox="0 0 8 8"></svg>' });
+  const fresh = (await member(deps, { action: 'wa_status' }, 'jwt-admin')).body.states.find((x: any) => x.channel === 'wa4');
+  assertEquals([fresh.status, fresh.qr_svg], ['qr', '<svg viewBox="0 0 8 8"></svg>']);
+  // 15 minutes with nobody looking: parked again at the bridge's next read; the next look pokes again
+  at.now = later(18);
+  assertEquals(await list(), ['wa1', 'wa2', 'wa7']);
+  await member(deps, { action: 'wa_status' }, 'jwt-admin');
+  assertEquals(pokes(), ['n', 'n']);
+  assertEquals(await list(), ['wa1', 'wa2', 'wa4', 'wa6', 'wa7']);
+  assertEquals((await member(deps, { action: 'wa_status' }, 'jwt-member')).res.status, 401, 'a member never marks');
+});
+
+Deno.test('decision 18: a read that fails parks nothing — the list as it was', async () => {
+  const states = [{ channel: 'wa1', status: 'qr', down_since: null, updated_at: NOW }, { channel: 'wa2', status: 'logged_out', down_since: null, updated_at: NOW }];
+  for (const table of ['cs_wa_state', 'sync_state']) {
+    const { deps } = setup();
+    deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: states, sync_state: [] }, { fail: (c: any) => (c.table === table && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+    assertEquals((await bridge(deps, { action: 'channels' })).body.channels, ['wa1', 'wa2'], table);
+  }
+});

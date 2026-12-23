@@ -1,5 +1,5 @@
 /* «تخيّل مع ابتكر» — the discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): each tier { min: the cart's value from (ج.م),
-   pct } is one site coupon `takhayal-<min>`; the customer sees the tiers on entry and the checkout link takes the highest one the cart
+   pct } is one site coupon `imagine-<min>`; the customer sees the tiers on entry and the checkout link takes the highest one the cart
    reaches. Letter for letter the rules of supabase/functions/_shared/imagine.js (TIERS0 · tiersOf · cartTier —
    tests/functions/imagine-discount.test.mjs compares them). Loaded before app.js on both pages. */
 (function () {

@@ -23,6 +23,13 @@ test('the tiers: the highest the cart reaches; growing values and discounts; one
   assert.equal(srv.tiersOf([{ min: 1000, pct: 8 }, { min: 2000, pct: 5 }]), null, 'a bigger cart never a smaller discount');
   assert.equal(srv.tiersOf([{ min: 1000, pct: 51 }]), null);
   assert.equal(srv.tiersOf(Array.from({ length: 6 }, (_, i) => ({ min: 1000 * (i + 1), pct: i + 1 }))), null, 'up to 5');
-  assert.deepEqual(srv.couponPlan(T).map((c) => [c.code, c.amount, c.minimum_amount]), [['takhayal-10000', '5', '10000'], ['takhayal-20000', '8', '20000'], ['takhayal-40000', '12', '40000']]);
+  assert.deepEqual(srv.couponPlan(T).map((c) => [c.code, c.amount, c.minimum_amount]), [['imagine-10000', '5', '10000'], ['imagine-20000', '8', '20000'], ['imagine-40000', '12', '40000']]);
   assert.deepEqual(srv.couponPlan('bad'), []);
+});
+test('decision 22 (Safwat 23 Dec «خلي الكوبون imagine بدل takhayal»): the coupons are imagine-<value>; a site coupon that only starts the same is not ours', () => {
+  assert.equal(srv.COUPON_PREFIX, 'imagine-');
+  assert.deepEqual(srv.couponPlan([{ min: 7000, pct: 15 }, { min: 15000, pct: 20 }, { min: 35000, pct: 25 }]).map((c) => [c.code, c.amount, c.minimum_amount]),
+    [['imagine-7000', '15', '7000'], ['imagine-15000', '20', '15000'], ['imagine-35000', '25', '35000']]);
+  for (const c of ['imagine-7000', 'IMAGINE-15000', 'imagine-00000002']) assert.equal(srv.isOurCoupon(c), true, c);
+  for (const c of ['imagine-winter', 'imagine-', 'imagine-7000x', 'takhayal-7000', 'summer', null, 7000]) assert.equal(srv.isOurCoupon(c), false, String(c));
 });

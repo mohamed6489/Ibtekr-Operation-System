@@ -4410,6 +4410,81 @@ Deno.test('bosta_pickup: the create answer as the ids list (live 19 Nov), or unr
   }
 });
 
+// «اطلب المندوب يوم تاني» (Safwat 23 Dec — live pickup 15: Bosta made the warehouse waybill and refused the courier, «You can schedule
+// only one pickup per district per day»; the popup's «جرّب تاني» would have made a second waybill for the same carton): the same
+// location's courier asked again on another day — never a new waybill; the row turns «sent»; Bosta saying no keeps it failed
+const AGAIN_KEY = 'bk_' + 'x'.repeat(30);
+const againRow = { id: 15, vendor_id: null, vendor_name: 'Antikiano', location_id: 'MEDO', location_name: 'Medo crafts', scheduled_date: '2026-10-26', slot: '10:00 to 13:00', parcels: 1,
+  delivery_id: 'dW1', tracking: '7001', pickup_id: null, state: 'failed', error: 'pickup: You can schedule only one pickup per district per day. Please select a different district or date.',
+  deliveries: [{ kind: 'warehouse', order_id: null, note: '1001', parcels: 1, delivery: 'dW1', tracking: '7001', cod: 0, error: null, message: null }], created_at: '2026-10-25T10:00:00Z' };
+Deno.test('bosta_pickup_again: the courier for the waybills already made, on another day — no new waybill; the row turns sent; asked once; guards', async () => {
+  const sent = { ...againRow, id: 16, pickup_id: 'PKold', state: 'sent', error: null };
+  const none = { ...againRow, id: 17, delivery_id: null, tracking: null, deliveries: [{ kind: 'warehouse', delivery: null, error: 'refused', message: 'Your Account Is Locked due to negative balance amount' }] };
+  const routes: any = { 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
+  const { db, woo, deps } = setup({ seed: { bosta_pickups: [againRow, sent, none] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const base = { action: 'bosta_pickup_again', id: 15, date: '2026-10-27', slot: '13:00 to 16:00', fragile: true };
+  assertEquals((await call(deps, base)).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, base, { jwt: 'jwt-pview' })).res.status, 401, 'orders.status is needed');
+  assertEquals((await call(deps, base, { jwt: 'jwt-noview' })).res.status, 401, 'orders.view is needed');
+  assertEquals((await call(deps, { ...base, date: '2026-10-24' }, { jwt: 'jwt-ops' })).body.field, 'date', 'a day gone by');
+  assertEquals((await call(deps, { ...base, slot: '9 to 10' }, { jwt: 'jwt-ops' })).body.field, 'slot');
+  assertEquals((await call(deps, { ...base, id: 'x' }, { jwt: 'jwt-ops' })).body.field, 'id');
+  assertEquals((await call(deps, { ...base, id: 16 }, { jwt: 'jwt-ops' })).body.error, 'already', 'a pickup with its courier');
+  assertEquals((await call(deps, { ...base, id: 17 }, { jwt: 'jwt-ops' })).body.error, 'no_waybill', 'no waybill was made — the pickup itself again');
+  assertEquals((await call(deps, { ...base, id: 99 }, { jwt: 'jwt-ops' })).res.status, 404);
+  assertEquals(woo.calls.length, 0, 'nothing asked of Bosta yet');
+  const { res, body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.pickup, body.date, body.slot, body.made], ['ok', 'PK9', '2026-10-27', '13:00 to 16:00', 1]);
+  assertEquals(woo.calls.map((c) => c.method + ' ' + c.path), ['POST /api/v0/pickups'], 'the courier only — no waybill made');
+  assertEquals(woo.calls[0].headers.authorization, AGAIN_KEY);
+  assertEquals(woo.calls[0].body, { scheduledDate: '2026-10-27', scheduledTimeSlot: '13:00 to 16:00', businessLocationId: 'MEDO', packageType: 'Normal', hasBigItems: false, hasFragileItems: true });
+  const row = db.row('bosta_pickups', 15);
+  assertEquals([row.state, row.pickup_id, row.scheduled_date, row.slot, row.error], ['sent', 'PK9', '2026-10-27', '13:00 to 16:00', null]);
+  assertEquals(row.deliveries, againRow.deliveries, 'the waybills as they were');
+  const w = db.writes('bosta_pickups').at(-1);
+  assert(w.filters.some((f: any) => f[0] === 'is' && f[1] === 'pickup_id' && f[2] === null), 'written only while the row has no pickup');
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail], ['bosta_pickup_again', 'ok', { pickup: 15, state: 'sent', made: 1 }]);
+  assertEquals((await call(deps, base, { jwt: 'jwt-ops' })).body.error, 'already', 'asked once');
+  assertEquals(woo.calls.length, 1);
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3') || c.path.includes('deliveries')), false, 'the site never written, no waybill made');
+});
+
+Deno.test('bosta_pickup_again: Bosta says no again → the row stays failed with its words (the day it had); the key refused → bad_key', async () => {
+  const day = 'You can schedule only one pickup per district per day. Please select a different district or date.';
+  const routes: any = { 'POST /api/v0/pickups': { status: 400, body: { success: false, message: day } } };
+  const { db, deps } = setup({ seed: { bosta_pickups: [againRow] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const { res, body } = await call(deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.error, body.step, body.message], ['failed', 'refused', 'pickup', day]);
+  const row = db.row('bosta_pickups', 15);
+  assertEquals([row.state, row.pickup_id, row.scheduled_date], ['failed', null, '2026-10-26'], 'the day it had');
+  assertEquals(row.error, 'pickup: ' + day.slice(0, 150));
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail.reason], ['bosta_pickup_again', 'error', 'pickup']);
+  // the key refused
+  const k = setup({ seed: { bosta_pickups: [againRow] }, routes: { 'POST /api/v0/pickups': { status: 401, body: { message: 'Unauthorized' } } }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const r2 = await call(k.deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' });
+  assertEquals([r2.res.status, r2.body.error], [409, 'bad_key']);
+  assertEquals(k.db.row('bosta_pickups', 15).state, 'failed');
+  // no key at all
+  const n = setup({ seed: { bosta_pickups: [againRow] } });
+  assertEquals((await call(n.deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' })).body.error, 'no_key');
+});
+
+Deno.test('bosta_pickup: a refused courier after the waybills logs its reason (pickup) — the programmer check words it apart', async () => {
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 400, body: { success: false, message: 'You can schedule only one pickup per district per day. Please select a different district or date.' } } };
+  const { db, deps } = setup({ routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const { body } = await call(deps, { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }] }, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.step, body.deliveries[0].delivery], ['partial', 'pickup', 'dL1']);
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail.step, log.detail.reason], ['bosta_pickup', 'error', 'pickup', 'pickup']);
+  assertEquals(db.rows('bosta_pickups').at(-1).state, 'failed');
+});
+
 // the order's address (the owner 19 Nov — «تعديل العنوان و خليه يسمع ف بوسطة و ف الويبسايت»): Bosta's areas list; the address checked
 // against it, kept here, written on the site for an order of one maker only (0079), and sent to the order's Bosta delivery
 Deno.test('order_address: the areas from Bosta, the address here + on the site (one maker only) + on the Bosta delivery; several makers → the site untouched', async () => {
@@ -5579,10 +5654,10 @@ Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now �
   assertEquals(rest.woo.calls.filter((c) => c.method === 'POST').length, 0, 'the route rests: no call');
 });
 
-// «تخيّل» decision 16 (Safwat 23 Dec «كوبون لكل لوك»): one coupon a published look — its pieces only, the look's value as a minimum spend
+// «تخيّل» decision 16 (Safwat 23 Dec «رقم ٣»): one coupon a fixed value on the cart — imagine-<min> (decision 22), a minimum spend of the value
 Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated), the prefix\'s strays to draft (never deleted), the switch in SQL; a person only; WOO_PUSH_ENABLED', async () => {
   const routes = {
-    'GET wc/v3/coupons': { body: [{ id: 7, code: 'takhayal-20000', status: 'publish' }, { id: 8, code: 'takhayal-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }] },
+    'GET wc/v3/coupons': { body: [{ id: 7, code: 'imagine-20000', status: 'publish' }, { id: 8, code: 'imagine-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }, { id: 10, code: 'imagine-winter', status: 'publish' }] },
     'POST wc/v3/coupons': (c: any) => ({ status: 201, body: { id: 70, code: c.body.code } }),
     'PUT wc/v3/coupons/7': () => ({ body: { id: 7 } }), 'PUT wc/v3/coupons/8': () => ({ body: { id: 8 } }),
   };
@@ -5592,12 +5667,12 @@ Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated
   assertEquals((await call(deps, { action: 'imagine_coupons' })).res.status, 401, 'never the sync secret');
   assertEquals((await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-pview' })).res.status, 401, 'not an editor of «تخيّل»');
   const { body } = await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
-  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'takhayal']);
+  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'imagine']);
   const post = woo.calls.find((c: any) => c.method === 'POST')!.body;
-  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['takhayal-10000', 'percent', '5', true, '10000', []]);
+  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['imagine-10000', 'percent', '5', true, '10000', []]);
   const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
   assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
-  assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9')), 'another coupon of the site never touched');
+  assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9') || String(c.path).endsWith('/10')), 'another coupon of the site never touched — «imagine-winter» only starts the same (decision 22)');
   assertEquals(sets, [true], 'only the coupon name, in SQL');
   const off = setup({ routes, rpc: { imagine_cfg: cfg } });
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');

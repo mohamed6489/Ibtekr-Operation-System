@@ -4214,3 +4214,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. الدمج على `main`.
 3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
 4. التأكد (قراية بس، والرد الآلي مقفول): صفوف `ar_runs` الجديدة على واتساب 1 فيها `not_customer` لمبتكر أو عضو، و`meta.code = 'file'` لصورة من غير كلام.
+
+#### 2.7.338 الرد الآلي للعملاء — المرحلة 2 (صفوت 23 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md`؛ `0296`)
+
+1. `0296_ar_customer_info.sql` على الحي (8 ردود، كلمات على 20 رد، ودالتين للسيرفر بس). بعد `0295`.
+2. الدمج على `main`.
+3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
+4. التأكد (قراية بس، والرد الآلي مقفول): `select public.ar_ship_cost('EG-01'), public.ar_sale_count()` بأرقام، و`ar_runs` الجديدة فيها `upset` / `no_words`.
+5. **قبل التشغيل:** صفحة «التسليم والإرجاع» على الموقع تتعدّل لـ 14 يوم (بإيد صفوت).

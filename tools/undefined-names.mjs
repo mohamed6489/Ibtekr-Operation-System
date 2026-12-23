@@ -1,4 +1,4 @@
-// npm run names — a name nobody defined, anywhere in the front end or the WhatsApp bridge.
+// npm run names — a name nobody defined, anywhere in the front end, the design page (design/) or the WhatsApp bridge.
 //
 // JavaScript finds it only when its line runs, so it waits for the one person who presses that button: «الملفات › استيراد من Excel» and
 // «قالب الاستيراد» crashed from every page for five weeks (the settings page's api still named a helper its rebuild had removed), and
@@ -35,10 +35,10 @@ export function check(root) {
     if ((out.errors || []).length) throw new Error('deno lint could not read: ' + out.errors.map((e) => e.file_path || e.filename || e.message).join(', '));
     return out;
   };
-  const page = js('app/js/'); const bridge = js('services/wa-bridge/src/');
+  const page = js('app/js/'); const design = js('design/js/'); const bridge = js('services/wa-bridge/src/');
   const ours = onWindow(page.map((f) => readFileSync(f, 'utf8')));
-  return { files: page.length + bridge.length,
-    found: undefinedNames(lint(page), new Set([...BROWSER, ...ours])).concat(undefinedNames(lint(bridge), new Set(NODE))) };
+  return { files: page.length + design.length + bridge.length,
+    found: undefinedNames(lint(page), new Set([...BROWSER, ...ours])).concat(undefinedNames(lint(design), new Set(BROWSER)), undefinedNames(lint(bridge), new Set(NODE))) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

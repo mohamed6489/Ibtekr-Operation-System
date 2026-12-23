@@ -1,0 +1,84 @@
+// «اعمل تصميمك» — the pure rules of supabase/functions/_shared/design.js (docs/superpowers/plans/2026-12-23-design-editor.md, phase 1)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { CART_PARAM, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, storeOk, storeSign, tokenHash, wooId } from '../../supabase/functions/_shared/design.js';
+
+const NOW = '2026-12-23T12:00:00.000Z', T = Date.parse(NOW) / 1000;
+
+test('a token is 43 url-safe characters, never the same twice, and only its SHA-256 is stored', async () => {
+  const seen = new Set(Array.from({ length: 200 }, () => newToken()));
+  assert.equal(seen.size, 200);
+  for (const t of seen) assert.ok(isToken(t), t);
+  const t = newToken((b) => b.fill(255));
+  assert.equal(t, '_'.repeat(42) + '8', 'no + / = in it');
+  assert.equal(await tokenHash(t), createHash('sha256').update(t).digest('hex'));
+  for (const bad of ['', t + 'x', t.slice(1), t.replace('_', '+'), null, 5, [t]]) assert.equal(isToken(bad), false);
+});
+
+test('ids and languages: only what they may be', () => {
+  assert.ok(isId('5f0c2b1e-7a44-4c1d-9b32-0a1b2c3d4e5f'));
+  for (const bad of ['5f0c2b1e', '5F0C2B1E-7A44-4C1D-9B32-0A1B2C3D4E5F', "x' or 1=1", null, 7]) assert.equal(isId(bad), false);
+  assert.deepEqual([7, '7', '0', 0, -3, 1.5, 'x', '', null, '99999999999999999999'].map(wooId), [7, 7, null, null, null, null, null, null, null, null]);
+  assert.deepEqual(['ar', 'en', 'fr', undefined].map(langOf), ['ar', 'en', 'ar', 'ar']);
+});
+
+test('sameHash: equal digests only', () => {
+  const a = 'a'.repeat(64);
+  assert.equal(sameHash(a, a), true);
+  for (const b of ['b' + a.slice(1), a.slice(1), '', null, a.toUpperCase()]) assert.equal(sameHash(a, b), false);
+});
+
+test('the store signs the purpose, the time and the body: anything changed, old, or signed another way is refused', async () => {
+  const secret = 'shh', body = '{"action":"products"}';
+  const sign = createHmac('sha256', secret).update(`ibtekr-design.v1\n${T}\n${body}`).digest('hex'); // what the PHP side computes
+  assert.equal(await storeSign(secret, T, body), sign);
+  const ok = (o) => storeOk({ secret, time: String(T), sign, body, now: NOW, ...o });
+  assert.equal(await ok({}), true);
+  assert.equal(await ok({ now: '2026-12-23T12:04:59.000Z' }), true);
+  assert.equal(await ok({ now: '2026-12-23T12:05:01.000Z' }), false, 'five minutes and it dies');
+  assert.equal(await ok({ now: '2026-12-23T11:54:00.000Z' }), false);
+  assert.equal(await ok({ body: body + ' ' }), false);
+  assert.equal(await ok({ time: String(T + 1) }), false);
+  assert.equal(await ok({ secret: 'other' }), false);
+  // a webhook's own signature over the same body never opens this door
+  assert.equal(await ok({ sign: createHmac('sha256', secret).update(body).digest('hex') }), false);
+  for (const none of [{ secret: '' }, { secret: undefined }, { sign: null }, { sign: '' }, { time: null }, { time: 'now' }]) assert.equal(await ok(none), false, JSON.stringify(none));
+});
+
+test('the browser addresses: the page’s own, or the list of the trial copy', () => {
+  assert.deepEqual(originsOf({}), ['https://design.ibtekr.club']);
+  assert.deepEqual(originsOf({ DESIGN_ORIGINS: ' https://design.ibtekr.club/ , http://127.0.0.1:4180, *, javascript:x' }), ['https://design.ibtekr.club', 'http://127.0.0.1:4180']);
+  assert.deepEqual(originsOf({ DESIGN_ORIGINS: '*' }), ['https://design.ibtekr.club'], 'never everyone');
+});
+
+test('the way back to the store: the product’s own page and language, always on the linked store', () => {
+  const t = newToken();
+  const u = (store, link) => { const x = cartUrl(store, link, t); return x && new URL(x); };
+  let x = u('https://ibtekr.club', 'https://ibtekr.club/ar/product/magic-mug/');
+  assert.deepEqual([x.origin, x.pathname, x.searchParams.get(CART_PARAM)], ['https://ibtekr.club', '/ar/product/magic-mug/', t]);
+  x = u('https://staging.ibtekr.club/', 'https://ibtekr.club/product/magic-mug/?lang=ar');
+  assert.deepEqual([x.origin, x.searchParams.get('lang'), x.searchParams.get(CART_PARAM)], ['https://staging.ibtekr.club', 'ar', t], 'the mirror may name another host: the linked store wins');
+  x = u('https://ibtekr.club', 'https://evil.test/ar/');
+  assert.equal(x.origin, 'https://ibtekr.club');
+  x = u('https://ibtekr.club', null);
+  assert.deepEqual([x.pathname, x.searchParams.get(CART_PARAM)], ['/', t]);
+  assert.equal(cartUrl('', '/x', t), null);
+  assert.equal(cartUrl('ftp://ibtekr.club', '/x', t), null);
+});
+
+test('Arabic and English are the same product', () => {
+  const p = { id: 147544, translation_ids: { en: 147544, ar: '147545' } };
+  assert.deepEqual([productIn(p, 'ar'), productIn(p, 'en')], [147545, 147544]);
+  assert.deepEqual(idsOf(p), [147544, 147545]);
+  assert.deepEqual([productIn({ id: 5, translation_ids: null }, 'ar'), idsOf({ id: 5 })], [5, [5]]);
+});
+
+test('the store’s file signs exactly what the function checks', () => {
+  const php = readFileSync('tools/wp-snippets/ibtekr-design.php', 'utf8');
+  assert.match(php, /'ibtekr-design\.v1'/);
+  assert.match(php, /hash_hmac\(\s*'sha256'/);
+  assert.match(php, new RegExp(`'${CART_PARAM}'`));
+  assert.match(php, /_ibtekr_design_id/);
+});

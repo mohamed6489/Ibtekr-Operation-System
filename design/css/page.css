@@ -1,0 +1,27 @@
+/* «اعمل تصميمك» — mobile first; every tap target 44px, logical properties only (Arabic and English share one sheet). */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:var(--color-bg-layout);color:var(--color-text-primary);font:16px/1.75 var(--font)}
+img{display:block;max-width:100%}
+button,a{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--color-border-focus);outline-offset:2px}
+.top{background:var(--color-brand-default);padding:env(safe-area-inset-top,0) var(--space-md) 0}
+.home{display:inline-flex;align-items:center;min-height:56px}
+.home:focus-visible{outline-color:var(--color-text-gold)}
+main{flex:1;width:100%;max-width:560px;margin:0 auto;padding:var(--space-lg) var(--space-md) calc(var(--space-lg) + env(safe-area-inset-bottom,0px))}
+h1{font-size:28px;line-height:1.4;font-weight:800;margin:0 0 var(--space-xs2);color:var(--color-brand-default)}
+p{margin:0 0 var(--space-md)}
+.lead{color:var(--color-text-secondary)}
+.piece{display:flex;gap:var(--space-md);align-items:center;margin:0 0 var(--space-lg);padding:var(--space-md);background:var(--color-bg-base);border-radius:var(--radius-md)}
+.piece img{width:88px;height:88px;object-fit:cover;border-radius:var(--radius-sm);background:var(--color-bg-tint);flex:none}
+.piece b{display:block;font-weight:700;line-height:1.5}
+.piece .no{color:var(--color-text-secondary);font-size:14px}
+.num{direction:ltr;unicode-bidi:isolate}
+.acts{display:flex;flex-direction:column;gap:var(--space-sm)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:var(--space-xs2) var(--space-lg);border:1px solid transparent;border-radius:var(--radius-md);background:none;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.btn.main{background:var(--color-action-default);color:var(--color-text-primary)}
+.btn.line{border-color:var(--color-border-default);background:var(--color-bg-base)}
+.btn[aria-disabled=true]{background:var(--color-bg-tint);color:var(--color-text-secondary);cursor:progress}
+@media (hover:hover){.btn.main:not([aria-disabled=true]):hover{background:var(--color-action-hover)}.btn.line:hover{background:var(--color-brand-subtle-bg)}}
+.err{padding:var(--space-sm) var(--space-md);border:1px solid var(--color-error-border);border-radius:var(--radius-md);background:var(--color-error-bg);color:var(--color-error-text)}
+@media (min-width:768px){main{padding-top:56px}h1{font-size:34px}.acts{flex-direction:row}.btn{width:auto;flex:1}}

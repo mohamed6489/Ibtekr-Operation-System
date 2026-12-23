@@ -1,0 +1,64 @@
+// «اعمل تصميمك» — the static page in design/ (docs/superpowers/plans/2026-12-23-design-editor.md): the system's tokens, both languages,
+// and one door out. What the page does is tests/e2e/design-page.spec.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { API } from '../../design/js/config.js';
+import { TEXT } from '../../design/js/text.js';
+
+const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+const files = readdirSync(new URL('../../design/', import.meta.url), { recursive: true }).map(String);
+const csp = (() => { const m = /Content-Security-Policy "([^"]+)"/.exec(read('design/.htaccess')); return Object.fromEntries(m[1].split(';').map((d) => { const [k, ...v] = d.trim().split(/\s+/); return [k, v]; })); })();
+
+test('the colours, sizes and font are the system’s own', () => {
+  const vars = (css) => Object.fromEntries([...css.matchAll(/(--[a-z0-9-]+):\s*([^;}]+)/g)].map((m) => [m[1], m[2].trim().toLowerCase()]));
+  const ours = vars(read('design/css/tokens.css')), app = vars(read('app/css/app.css'));
+  assert.ok(Object.keys(ours).length > 20);
+  for (const [k, v] of Object.entries(ours)) assert.equal(v, app[k], k);
+  const used = [...read('design/css/page.css').matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
+  for (const k of used) assert.ok(k in ours, k + ' is a token');
+  assert.doesNotMatch(read('design/css/page.css'), /#[0-9a-f]{3,8}\b|rgba?\(/i, 'no colour of its own');
+});
+
+test('both languages say the same things', () => {
+  assert.deepEqual(Object.keys(TEXT.en).sort(), Object.keys(TEXT.ar).sort());
+  for (const l of ['ar', 'en']) for (const [k, v] of Object.entries(TEXT[l])) assert.ok(typeof v === 'function' ? v(250).includes('250') : v.trim(), l + '.' + k);
+  for (const k of Object.keys(TEXT.ar)) if (typeof TEXT.ar[k] === 'string') { assert.match(TEXT.ar[k], /[؀-ۿ]/, k); assert.doesNotMatch(TEXT.en[k], /[؀-ۿ]/, k); }
+  const main = read('design/js/main.js');
+  for (const k of Object.keys(TEXT.ar)) assert.match(main, new RegExp(`\\bt\\.${k}\\b`), k + ' is used');
+  for (const [, k] of main.matchAll(/\bt\.([a-zA-Z]+)\b/g)) assert.ok(k in TEXT.ar, 't.' + k + ' exists');
+});
+
+test('one door out: the function’s address, and the same host in the page’s policy', () => {
+  const u = new URL(API);
+  assert.equal(u.protocol, 'https:');
+  assert.equal(u.pathname, '/functions/v1/design');
+  assert.deepEqual(csp['connect-src'], [u.origin]);
+  assert.deepEqual(csp['default-src'], ["'none'"]);
+  assert.deepEqual(csp['script-src'], ["'self'"], 'no inline script and no outside one');
+  assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
+  for (const f of files.filter((x) => /\.(html|css|js)$/.test(x))) {
+    const out = [...read('design/' + f).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]).filter((h) => !['ibtekr.club', u.host].includes(h));
+    assert.deepEqual(out, [], f + ' names no other site');
+  }
+  assert.doesNotMatch(read('design/index.html'), /<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)/i, 'nothing inline');
+});
+
+// a working branch may point the page at the trial copy (a temporary Supabase branch); main is what customers open
+const toMain = [process.env.GITHUB_REF_NAME, process.env.GITHUB_BASE_REF].includes('main');
+test('what goes to main talks to the live project', { skip: !toMain && 'only on main, or a pull request into it' }, () => {
+  assert.equal(new URL(API).origin, /supabaseUrl: '([^']+)'/.exec(read('app/config.js'))[1]);
+});
+
+test('the visit back to the store carries no address of ours (the order keeps its ad), and a token never goes in one', () => {
+  assert.match(read('design/.htaccess'), /Referrer-Policy "no-referrer"/);
+  assert.match(read('design/index.html'), /<meta name="referrer" content="no-referrer">/);
+  for (const f of ['main.js', 'api.js', 'keep.js']) assert.doesNotMatch(read('design/js/' + f), /searchParams\.set|location\.hash|history\.(push|replace)State/, f);
+});
+
+test('every file the page asks for is there, and the fonts come with their licence', () => {
+  const html = read('design/index.html');
+  for (const [, p] of html.matchAll(/(?:href|src)="(?!https?:)([^"]+)"/g)) assert.ok(existsSync(new URL('../../design/' + p, import.meta.url)), p);
+  for (const [, p] of read('design/css/tokens.css').matchAll(/url\(\.\.\/([^)]+)\)/g)) assert.ok(existsSync(new URL('../../design/' + p, import.meta.url)), p);
+  assert.match(read('design/fonts/cairo-OFL.txt'), /SIL OPEN FONT LICENSE Version 1\.1/i);
+});

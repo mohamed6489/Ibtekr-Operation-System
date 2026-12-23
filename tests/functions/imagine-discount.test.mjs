@@ -45,9 +45,10 @@ test('«صمّم أوضتك»: the room takes the lower of its area\'s tier and 
   const T = srv.TIERS0;
   assert.equal(srv.roomPct(10, look(1, 1, 1), 5, T), 5); // 10 m², 3 pieces
   assert.equal(srv.roomPct(45, look(1, 1), 5, T), 5); // a big area with 2 pieces = the 2 pieces' tier
-  assert.equal(srv.roomPct(18, look(9, 9), 5, T), 7); // 18 pieces in 18 m² = the area's tier
-  assert.equal(srv.roomPct(28, look(5, 5), 5, T), 10);
-  assert.equal(srv.roomPct(80, look(9, 9), 5, T), 12);
+  assert.equal(srv.roomPct(18, look(1, 1, 1, 1, 1, 1, 1, 1, 1), 5, T), 7); // 9 pieces in 18 m² = the area's tier
+  assert.equal(srv.roomPct(28, look(1, 1, 1, 1, 1, 1, 1, 1, 1, 1), 5, T), 10);
+  assert.equal(srv.roomPct(80, look(9, 9), 5, T), 5); // two products × 9 copies = 2 distinct pieces (security review)
+  assert.equal(srv.roomPct(80, look(...Array(12).fill(1)), 5, T), 12);
   assert.equal(srv.roomPct(20, look(1), 5, T), 0); // a single piece: the site's price
   assert.equal(srv.roomPct(0, look(3, 3), 5, T), 0); // no area = no tier
 });

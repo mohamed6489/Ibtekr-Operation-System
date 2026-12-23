@@ -544,20 +544,37 @@ function inLookCard(L,has){
 
 /* ================= cart ================= */
 function addToCart(items, lookId){ items.forEach(({id,qty})=>{ const ex=S.cart.find(c=>c.id===id&&c.look===lookId); if(ex) ex.qty+=qty; else S.cart.push({id,qty,look:lookId||null}) }); persist(); }
+// the cart's one discount (decision 16): the site's checkout takes one coupon (individual use), so the first group that earns one —
+// a whole look at its tier, or «صمّم أوضتك»'s room (group «room:<m²>») at the lower of its area's and pieces' tier — else a single
+// piece from a look at the fixed % (S.settings.single; none = 0). buy.js asks the same for the coupon.
+const ROOM_KEY = /^room:(\d+(?:\.\d+)?)$/;
+function cartDiscount(){
+  const by={}; S.cart.forEach(c=>{ if(P(c.id) && c.look)(by[c.look]=by[c.look]||[]).push(c) });
+  for(const [lid,cs] of Object.entries(by)){
+    const m=ROOM_KEY.exec(lid);
+    if(m){ const items=cs.map(c=>({id:c.id,qty:Math.min(9,c.qty)})), pc=window.IBImagineDiscount?IBImagineDiscount.roomPct(+m[1],{items},S.settings.discount,S.settings.tiers):0;
+      if(pc>0 && items.length>=2) return {kind:'room', area:+m[1], items, pct:pc, disc:items.reduce((s,it)=>s+P(it.id).price*it.qty,0)*pc/100}; continue; }
+    const L=lookById(lid); if(!L) continue; const need=lookItems(L).filter(it=>!isOOS(L,it.id)).map(it=>it.id), have=cs.map(c=>c.id);
+    const pc=lookPctOf(L); if(!pc||need.length<2||!need.every(id=>have.includes(id))) continue;
+    const qOf=id=>(lookItems(L).find(it=>it.id===id)||{}).qty||1;
+    return {kind:'look', look:L, pct:pc, disc:cs.reduce((s,c)=>s+P(c.id).price*Math.min(c.qty,qOf(c.id)),0)*pc/100};
+  }
+  const one=Number(S.settings.single)||0;
+  if(one>0){ const inLooks=new Set(S.looks.filter(l=>l.status==='pub').flatMap(l=>l.items.map(it=>it.id)));
+    const c=S.cart.filter(c=>P(c.id)&&inLooks.has(c.id)).sort((a,b)=>P(b.id).price-P(a.id).price)[0];
+    if(c) return {kind:'single', id:c.id, pct:one, disc:P(c.id).price*one/100}; }
+  return null;
+}
 function cartTotals(){
-  let sub=0, disc=0, pct=0; const by={};
-  S.cart.forEach(c=>{ if(!P(c.id)) return; sub+=P(c.id).price*c.qty; if(c.look)(by[c.look]=by[c.look]||[]).push(c) });
-  for(const [lid,cs] of Object.entries(by)){ const L=lookById(lid); if(!L) continue; const need=lookItems(L).filter(it=>!isOOS(L,it.id)).map(it=>it.id), have=cs.map(c=>c.id);
-    const pc=lookPctOf(L); if(disc||!pc||need.length<2||!need.every(id=>have.includes(id))) continue; // one coupon at the site's checkout: the first whole look
-    const qOf=id=>(lookItems(L).find(it=>it.id===id)||{}).qty||1; disc+=cs.reduce((s,c)=>s+P(c.id).price*Math.min(c.qty,qOf(c.id)),0)*pc/100; pct=pc; }
-  return {sub,disc,pct,total:sub-disc};
+  let sub=0; S.cart.forEach(c=>{ if(P(c.id)) sub+=P(c.id).price*c.qty; });
+  const d=cartDiscount(), disc=d?d.disc:0; return {sub,disc,pct:d?d.pct:0,kind:d?d.kind:null,total:sub-disc};
 }
 function renderCart(){
   const t=cartTotals(), items=S.cart.filter(c=>P(c.id));
   layer.innerHTML=`<div class="scrim" data-close-scrim style="place-items:stretch"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="ct">
    <div class="hd"><h2 id="ct" style="font-size:18px;font-weight:800">${L10().cart} <span class="muted num">(${nf(items.reduce((s,c)=>s+c.qty,0))})</span></h2><button class="icon-btn" data-close aria-label="close">${ic('close')}</button></div>
-   <div class="bd">${items.length?items.map(c=>{const p=P(c.id),L=c.look&&lookById(c.look),i=S.cart.indexOf(c);return `<div class="ci"><img src="${pimg(c.id)}" alt=""><div><div class="nm">${esc(pname(p))}</div><div class="xs muted">${L?`${ic('spark','s')} ${esc(lv(L.title))} · `:''}<span class="num">×${nf(c.qty)}</span></div><div class="small" style="font-weight:800">${money(p.price*c.qty)}</div></div><button class="btn btn-ghost btn-s" data-rm="${i}">${L10().remove}</button></div>`}).join(''):`<div class="empty">${ic('cart')}<b>${L10().cartEmpty}</b><p class="small">${L10().cartEmptyS}</p></div>`}</div>
-   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${L10().disc(nf(t.pct))}</span><span>− ${money(t.disc)}</span></div>`:''}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
+   <div class="bd">${items.length?items.map(c=>{const p=P(c.id),L=c.look&&lookById(c.look),i=S.cart.indexOf(c);return `<div class="ci"><img src="${pimg(c.id)}" alt=""><div><div class="nm">${esc(pname(p))}</div><div class="xs muted">${L?`${ic('spark','s')} ${esc(lv(L.title))} · `:ROOM_KEY.test(c.look||'')?`${ic('room','s')} ${isAr()?'أوضتك':'Your room'} ${nf(+ROOM_KEY.exec(c.look)[1])} ${isAr()?'م²':'m²'} · `:''}<span class="num">×${nf(c.qty)}</span></div><div class="small" style="font-weight:800">${money(p.price*c.qty)}</div></div><button class="btn btn-ghost btn-s" data-rm="${i}">${L10().remove}</button></div>`}).join(''):`<div class="empty">${ic('cart')}<b>${L10().cartEmpty}</b><p class="small">${L10().cartEmptyS}</p></div>`}</div>
+   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${t.kind==='single'?(isAr()?`خصم القطعة ${nf(t.pct)}٪`:`Piece discount ${nf(t.pct)}%`):L10().disc(nf(t.pct))}</span><span>− ${money(t.disc)}</span></div>`:''}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
   </aside>`;
 }
 let toastT; function toast(msg){ const el=document.getElementById('toast'); clearTimeout(toastT); el.textContent=msg; el.hidden=false; toastT=setTimeout(()=>el.hidden=true,2800); }
@@ -919,7 +936,7 @@ function runGenOverlay(steps, done){
     <div class="steps-l" style="text-align:start">${steps.map((s,k)=>`<div class="${k<i?'ok':k===i?'on':''}">${ic(k<i?'check':'spark','s')}${s}</div>`).join('')}</div><div class="progress"><i style="width:${i/steps.length*100}%"></i></div></div></div>`; };
   draw(); const tm=setInterval(()=>{ i++; draw(); if(i>=steps.length){ clearInterval(tm); setTimeout(()=>{ layer.innerHTML=''; done(); },250); } }, 420);
 }
-function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); const disc=0; return {sub,n,all,disc,pct:0,total:sub-disc}; } // the studio's room has no coupon on the site (decision 16)
+function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); const items=picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})), pct=window.IBImagineDiscount?IBImagineDiscount.roomPct(areaOf(S.st),{items},S.settings.discount,S.settings.tiers):0, disc=sub*pct/100; return {sub,n,all,disc,pct,total:sub-disc}; } // the room's tier: the lower of its area's and its pieces' (decision 16)
 function whyChips(st, picks){
   const t=L10(), on=picks.filter(x=>x.on), out=[]; if(!on.length) return '';
   const styN=on.filter(x=>P(x.id).styles?.includes(st.style)).length; if(styN) out.push(t.whyStyle(nf(styN),nf(on.length),esc(lv(STYLES.find(s=>s.v===st.style)))));
@@ -948,7 +965,7 @@ function renderStudioRoom(){
    <aside class="panel"><div class="panel-h"><h2>${t.inLook(nf(picks.length))}</h2><span class="tag ${tt.sub<=bmax?'b-ok':'b-warn'}">${tt.sub<=bmax?t.inBudget:t.overBudget}</span></div>
      ${order.filter(sc=>picks.some(x=>x.sec===sc)).map(sc=>`<div class="grp"><h3>${t.secs[sc]}</h3>${picks.map((x,i)=>x.sec===sc?resRow(x,i):'').join('')}</div>`).join('')}
      <div class="sum"><div class="ln"><span>${t.subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-
+       ${tt.pct?`<div class="ln disc"><span>${ic('tag','s')} ${t.disc(nf(tt.pct))}</span><span>− ${money(tt.disc)}</span></div>`:''}
        <div class="ln tot"><span>${t.total}</span><span>${money(tt.total)}</span></div>
        <div class="hint">${ic('wallet','s')} ${t.avgB}: ${money((bmin+bmax)/2)} (${money(bmin)} – ${money(bmax)})</div>
        <div class="btns"><a class="wa" href="https://wa.me/${S.settings.whatsapp}?text=${waText}" target="_blank" rel="noopener">${ic('wa')}${t.waOrder}</a><button class="btn btn-gold" data-st-add ${tt.n?'':'disabled'}>${ic('cart')}${t.addN(nf(tt.n))}</button></div>
@@ -1058,7 +1075,7 @@ document.addEventListener('click', e=>{
   if(d.stTry){ st.pid=+d.stTry; st.anim=true; renderStudioPiece(); return; }
   if(d.stSwap!==undefined){ openStSwap(+d.stSwap); return; }
   if(d.stAlt){ const [i,id]=d.stAlt.split(':').map(Number); st.picks[i].id=id; closeLayer(); toast(L10().replaced); renderStudioRoom(); return; }
-  if('stAdd' in d){ const its=st.picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})); addToCart(its,null); toast(L10().added(nf(its.reduce((a,b)=>a+b.qty,0)))); renderStudioRoom(); return; }
+  if('stAdd' in d){ const its=st.picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})); addToCart(its,'room:'+areaOf(st)); toast(L10().added(nf(its.reduce((a,b)=>a+b.qty,0)))); renderStudioRoom(); return; }
   if(t.id==='notifyMe'){ toast(L10().notified); return; }
 }, true);
 document.addEventListener('change', e=>{

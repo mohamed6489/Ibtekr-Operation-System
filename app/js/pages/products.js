@@ -950,11 +950,7 @@
     // preview — «كل المنتجات» and each category with its count, all checked at the start; a chip's name opens its products under it, each
     // with its own tick. The popup works on what is left checked (everything below is recomputed — rate scopes, makers, the preview).
     const L0 = l.slice(); const C = can();
-    const mainsOf = (p) => { const m = [...new Set(realCats(p).map((c) => c.split(' › ')[0]))]; return m.length ? m : ['من غير قسم']; };
-    const CATS = []; const catN = new Map(); L0.forEach((p) => mainsOf(p).forEach((c) => { if (!catN.has(c)) { catN.set(c, 0); CATS.push(c); } catN.set(c, catN.get(c) + 1); }));
-    CATS.sort((a, b) => catN.get(b) - catN.get(a) || a.localeCompare(b));
-    const pk = { off: new Set(), offP: new Set(), open: null };
-    const isIn = (p) => !pk.offP.has(String(p.id)) && mainsOf(p).some((c) => !pk.off.has(c));
+    let isIn = () => true; let explicitCats = () => null; // the category tree below (Safwat 23 Dec) fills them once the site's categories are read
     let simple, items, scopes, makers, extras, pickedIds;
     // decision 12: the vendor price = the sale price − Dokan's commission on it (the product's own, else the store's / category's)
     // decision 16: «سعر المبتكر» / «نسبة إبتكر» give the new maker price / rate → the sale price by priceFromVendor (the fee before the
@@ -978,7 +974,45 @@
     const catName = (id) => (catBy.get(Number(id)) || {}).name || '#' + id;
     // the owner 17 Nov: the category the records are filtered on is the one whose rate moves (else the deepest one the picked share); an
     // Arabic-only product's terms count as their English category (0121 — PR().categoryEn)
-    const focus = catsAll.filter((c) => st.f.category.includes(c.path)).map((c) => Number(c.id));
+    const focus0 = catsAll.filter((c) => st.f.category.includes(c.path)).map((c) => Number(c.id));
+    // Safwat 23 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 5 — «لما اختار قسم يجيبلي تحته الاقسام الفرعية عشان اقدر احدد هنغير انهي
+    // نسبة في انهي كاتيجوري فرعي»): the chips are the main categories, and an open one shows its sub-categories as a tree (a tick each, + / −
+    // down to the last level, a last level opens its products). A product is in when one of its deepest categories has no unticked step
+    // on its way up and the product itself is ticked. Once something is unticked, «نسبة إبتكر» moves exactly the ticked categories: a
+    // category with all of it ticked moves as one (its subs with a rate of their own follow it — ratePlan), a partly ticked one hands
+    // over to its ticked subs (decision 5, «زي ما معلّم»).
+    const enOf = (id) => { const n = Number(id); if (catBy.has(n)) return n; const e = PR().categoryEn ? PR().categoryEn(n) : null; return e != null && catBy.has(Number(e)) ? Number(e) : null; };
+    const chainOf = (id) => { const l = []; const seen = new Set(); let cur = id; while (cur != null && !seen.has(cur)) { seen.add(cur); l.push(cur); cur = parentOf(cur); } return l; }; // the category up to its main one
+    const NONE = 'none';
+    const leavesOf = new Map(L0.map((p) => { const ids = [...new Set((p.categoryIds || []).map(enOf).filter((c) => c != null))].filter((c) => !/^uncategori[sz]ed$/i.test(catName(c)));
+      const ups = new Set(ids.flatMap((c) => chainOf(c).slice(1))); const lv = ids.filter((c) => !ups.has(c)); return [String(p.id), lv.length ? lv.map(chainOf) : [[NONE]]]; }));
+    const chains = (p) => leavesOf.get(String(p.id)) || [[NONE]];
+    const kids = new Map(); const rootsN = new Map(); const under = new Map(); // node → its children · main → products · node → products under it
+    L0.forEach((p) => chains(p).forEach((ch) => { const root = ch[ch.length - 1];
+      ch.forEach((n, i) => { if (!under.has(n)) under.set(n, new Set()); under.get(n).add(p); if (i + 1 < ch.length) { const up = ch[i + 1]; if (!kids.has(up)) kids.set(up, new Set()); kids.get(up).add(n); } });
+      rootsN.set(root, true); }));
+    const nOf = (n) => (under.get(n) || new Set()).size;
+    const ROOTS = [...rootsN.keys()].sort((a, b) => (a === NONE) - (b === NONE) || nOf(b) - nOf(a) || String(nodeName(a)).localeCompare(String(nodeName(b))));
+    function nodeName(n) { return n === NONE ? 'من غير قسم' : catName(n); }
+    const kidsOf = (n) => [...(kids.get(n) || [])].sort((a, b) => nOf(b) - nOf(a) || String(nodeName(a)).localeCompare(String(nodeName(b))));
+    const pk = { off: new Set(), offP: new Set(), open: null, exp: new Set() };
+    const viaOk = (p, n) => !pk.offP.has(String(p.id)) && chains(p).some((ch) => (n == null || ch.includes(n)) && !ch.some((x) => pk.off.has(x)));
+    isIn = (p) => viaOk(p, null);
+    const stateOf = (n) => { const ps = [...(under.get(n) || [])]; const k = ps.filter((p) => viaOk(p, n)).length; return !k ? 'off' : k === ps.length ? 'on' : 'mixed'; };
+    const direct = (n) => [...(under.get(n) || [])].filter((p) => chains(p).some((ch) => ch[0] === n)); // products whose deepest category is n
+    function tickOn(n) {
+      // a step above that is off comes back on with only this branch under it
+      const ch = n === NONE ? [NONE] : chainOf(n);
+      for (let i = ch.length - 1; i > 0; i--) { const a = ch[i]; if (!pk.off.has(a)) continue; pk.off.delete(a); kidsOf(a).forEach((k) => { if (k !== ch[i - 1]) pk.off.add(k); }); }
+      const down = (x) => { pk.off.delete(x); kidsOf(x).forEach(down); }; down(n);
+      (under.get(n) || new Set()).forEach((p) => pk.offP.delete(String(p.id)));
+    }
+    const toggleNode = (n) => { if (stateOf(n) === 'on') pk.off.add(n); else tickOn(n); };
+    // what «نسبة إبتكر» moves once the ticks were touched: a fully ticked category, else its ticked subs (a last level partly ticked moves as one)
+    const pickCats = (n) => { const s0 = stateOf(n); if (s0 === 'off') return []; if (s0 === 'on') return [n];
+      if (!kidsOf(n).length) return [n]; return kidsOf(n).filter((k) => stateOf(k) !== 'off').flatMap(pickCats); }; // a partly ticked one: its ticked subs (its own ticked products = their price only)
+    explicitCats = () => (pk.off.size || pk.offP.size ? ROOTS.flatMap(pickCats).filter((c) => c !== NONE) : null);
+    const focus = () => explicitCats() || focus0; // [] (nothing to move) stays [] — rateScopes gets explicit too
     const plansOf = (o) => makers.map((mk) => Object.assign({}, mk, { plan: mk.v && mk.v.ratesVisible ? PD.ratePlan(mk.sc, mk.v, o, parentOf) : null }));
     // the owner 17 Nov («يتحسب سعرهم هما كمان»): a category's rate moves for all his products in it — the ones not picked get their price
     // recalculated with it (simple ones with a price; their own rate shifts by the same points)
@@ -986,7 +1020,7 @@
       return PR().list().filter((p) => want.has(String(p.id)) && !pickedIds.has(String(p.id)) && p.type !== 'Variable' && p.sale).map(withRate); };
     function recompute() {
       l = L0.filter(isIn); simple = l.filter((p) => p.type !== 'Variable' && p.sale); items = simple.map(withRate);
-      scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus }) : [];
+      scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus: focus(), explicit: explicitCats() != null }) : [];
         makers = scopes.map((sc) => { const v = Vs.store.get(sc.vendorId); const mine = l.filter((p) => String(p.vendorId) === String(sc.vendorId));
           return { sc, v, name: (v && v.name) || (mine[0] && mine[0].vendor) || 'مبتكر', brands: [...new Set(mine.reduce((a, p) => a.concat(p.brands || []), []))] }; });
       pickedIds = new Set(l.map((p) => String(p.id)));
@@ -1048,27 +1082,55 @@
       const allOn = !pk.off.size && !pk.offP.size;
       const box = (on, mixed, label, toggle) => h('button', { type: 'button', class: 'bp-ck' + (on ? ' on' : '') + (mixed ? ' mixed' : ''), role: 'checkbox', 'aria-checked': mixed ? 'mixed' : String(on), 'aria-label': label, onClick: toggle },
         mixed ? h('span', { class: 'bp-dash', 'aria-hidden': 'true' }) : on ? Icon('check', 'sm') : null);
-      const inCat = (c) => L0.filter((p) => mainsOf(p).includes(c));
-      const catState = (c) => { if (pk.off.has(c)) return 'off'; const ps = inCat(c); const offN = ps.filter((p) => pk.offP.has(String(p.id))).length; return offN === 0 ? 'on' : offN === ps.length ? 'off' : 'mixed'; };
-      const chip = (key, label, n, st, toggle, openable) => h('div', { class: 'bp-cchip' + (st !== 'off' ? ' on' : '') + (openable && pk.open === key ? ' open' : ''), 'data-bp-cat': key },
-        box(st === 'on', st === 'mixed', label, toggle),
-        h('button', { type: 'button', class: 'bp-cname', 'aria-expanded': openable ? String(pk.open === key) : null, disabled: openable ? null : '', onClick: () => { if (!openable) return; pk.open = pk.open === key ? null : key; draw(); } },
-          h('span', null, label), h('span', { class: 'bp-cn' }, U.num('(' + K.n0(n) + ')')), openable ? Icon(pk.open === key ? 'chevU' : 'chevD', 'sm') : null));
-      const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) { CATS.forEach((c) => pk.off.add(c)); } else { pk.off.clear(); pk.offP.clear(); } redo(); }, false)]
-        .concat(CATS.map((c) => chip(c, c, catN.get(c), catState(c), () => { const stc = catState(c); if (stc === 'on') pk.off.add(c); else { pk.off.delete(c); inCat(c).forEach((p) => pk.offP.delete(String(p.id))); } redo(); }, true)));
-      const open = pk.open && CATS.includes(pk.open) ? pk.open : null;
-      const list = open ? h('div', { class: 'bp-cprods', 'data-bp-prods': open }, inCat(open).map((p) => { const on = !pk.off.has(open) && !pk.offP.has(String(p.id));
-        return h('div', { class: 'bp-cprod' + (on ? ' on' : '') }, box(on, false, nameOf(p), () => { if (pk.off.has(open)) { pk.off.delete(open); inCat(open).forEach((x) => pk.offP.add(String(x.id))); pk.offP.delete(String(p.id)); } else if (on) pk.offP.add(String(p.id)); else pk.offP.delete(String(p.id)); redo(); }),
-          Thumb(p.img), h('span', { class: 'bp-cp-t' }, h('b', null, nameOf(p)), h('small', { dir: 'ltr' }, p.sku || '—')), h('span', { class: 'bp-cp-p' }, p.sale ? U.num(K.n0(p.sale) + ' ج.م') : '—')); })) : null;
+      const key = (n) => (n === NONE ? 'من غير قسم' : nodeName(n)); // the chip's key = the main category's name (as before)
+      const chip = (k, label, n, st0, toggle, openable) => h('div', { class: 'bp-cchip' + (st0 !== 'off' ? ' on' : '') + (openable && pk.open === k ? ' open' : ''), 'data-bp-cat': k },
+        box(st0 === 'on', st0 === 'mixed', label, toggle),
+        h('button', { type: 'button', class: 'bp-cname', 'aria-expanded': openable ? String(pk.open === k) : null, disabled: openable ? null : '', onClick: () => { if (!openable) return; pk.open = pk.open === k ? null : k; draw(); } },
+          h('span', null, label), h('span', { class: 'bp-cn' }, U.num('(' + K.n0(n) + ')')), openable ? Icon(pk.open === k ? 'chevU' : 'chevD', 'sm') : null));
+      const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) ROOTS.forEach((r) => pk.off.add(r)); else { pk.off.clear(); pk.offP.clear(); } redo(); }, false)]
+        .concat(ROOTS.map((r) => chip(key(r), key(r), nOf(r), stateOf(r), () => { toggleNode(r); redo(); }, kidsOf(r).length > 0)));
+      // a sub-category row: + / − (when it has subs), its tick, name and count; open = its subs (categories only — no product rows)
+      // the rows look like the «الأقسام» tab (Safwat 23 Dec: «زي صفحة الاقسام سهم و الوان»): the level's beige, «-» / «--» / «---», the arrow
+      // (▾, turned while closed), the count as a pill — the main category is the green head
+      const lvl = (depth) => Math.min(depth + 1, 3);
+      const tog = (n, open) => h('button', { type: 'button', class: 'cat-tog bp-tog', 'aria-expanded': String(open), 'aria-label': (open ? 'اقفل ' : 'افتح ') + nodeName(n),
+        onClick: () => { if (open) pk.exp.delete(n); else pk.exp.add(n); draw(); } }, h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+      const subsWord = (k) => (k === 1 ? 'قسم فرعي' : k === 2 ? 'قسمين فرعيين' : K.n0(k) + ' أقسام فرعية');
+      const pill = (k) => h('span', { class: 'bp-pill' }, U.num(K.n0(k) + ' منتج'));
+      const nodeRow = (n, depth) => { const ks = kidsOf(n); const open = pk.exp.has(n); const s0 = stateOf(n); // categories only (Safwat 23 Dec: «مش عايز منتجات»)
+        const row = h('div', { class: 'bp-node cat-sub lvl-' + lvl(depth) + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': String(n), style: '--d:' + (depth + 1) },
+          box(s0 === 'on', s0 === 'mixed', nodeName(n), () => { toggleNode(n); redo(); }),
+          h('span', { class: 'cat-dash', 'aria-hidden': 'true' }, '-'.repeat(lvl(depth))),
+          ks.length ? tog(n, open) : h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }),
+          h('span', { class: 'bp-nname' }, nodeName(n)), ks.length ? h('span', { class: 'bp-subs' }, U.num(subsWord(ks.length))) : null,
+          h('span', { class: 'grow' }), pill(nOf(n)));
+        if (!open) return [row];
+        return [row].concat(ks.flatMap((k) => nodeRow(k, depth + 1)), ownRow(n, depth + 1)); };
+      // the products sitting in a category that has subs (not in any sub): one row «‹القسم› نفسه» — a category row, not products; while the
+      // category is only partly ticked they get their price only (its own rate moves only when all of it is ticked)
+      function ownRow(n, depth) { const own = direct(n); if (!own.length || !kidsOf(n).length) return [];
+        const k = own.filter((p) => viaOk(p, n)).length; const s0 = !k ? 'off' : k === own.length ? 'on' : 'mixed';
+        const toggle = () => { if (s0 === 'on') own.forEach((p) => pk.offP.add(String(p.id)));
+          else { const offNow = !own.some((p) => viaOk(p, n)) && chainOf(n).some((x) => pk.off.has(x)); if (offNow) { tickOn(n); kidsOf(n).forEach((c) => pk.off.add(c)); } own.forEach((p) => pk.offP.delete(String(p.id))); } redo(); };
+        return [h('div', { class: 'bp-node bp-own-row cat-sub lvl-' + lvl(depth) + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': 'own:' + n, style: '--d:' + (depth + 1) },
+          box(s0 === 'on', s0 === 'mixed', nodeName(n) + ' نفسه', toggle), h('span', { class: 'cat-dash', 'aria-hidden': 'true' }, '-'.repeat(lvl(depth))), h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }),
+          h('span', { class: 'bp-nname' }, '«' + nodeName(n) + '» نفسه'), h('span', { class: 'bp-subs' }, 'من غير قسم فرعي'), h('span', { class: 'grow' }), pill(own.length))]; }
+      const openRoot = ROOTS.find((r) => key(r) === pk.open && kidsOf(r).length);
+      const panel = openRoot == null ? null : h('div', { class: 'bp-tree', role: 'group', 'aria-label': 'الأقسام الفرعية — ' + key(openRoot), 'data-bp-tree': key(openRoot) },
+        h('div', { class: 'bp-tree-head cat-main-h' }, box(stateOf(openRoot) === 'on', stateOf(openRoot) === 'mixed', key(openRoot), () => { toggleNode(openRoot); redo(); }),
+          h('b', { class: 'bp-nname' }, key(openRoot)), h('span', { class: 'bp-subs' }, U.num(subsWord(kidsOf(openRoot).length))), h('span', { class: 'grow' }), pill(nOf(openRoot))),
+        h('div', { class: 'bp-tree-note' }, 'علّم الأقسام الفرعية اللي هتتعدّل — ' + (f0() === 'rate' ? 'نسبة القسم المتعلّم بس هي اللي بتتغيّر' : 'منتجات المتعلّم بس اللي بتتعدّل')),
+        kidsOf(openRoot).flatMap((k) => nodeRow(k, 0)), ownRow(openRoot, 0));
       return U.FieldShell({ id: 'bp-cats', label: h('span', null, 'الأقسام', h('small', { class: 'help' }, U.num(' — ' + K.n0(l.length) + ' من ' + K.n0(L0.length) + ' منتج متحدد'))) },
-        h('div', { class: 'bp-cats-wrap' }, h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips), list));
+        h('div', { class: 'bp-cats-wrap' }, h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips), panel));
     }
+    let f0 = () => '';
     // the owner 16 Nov («كاتب نسبة ابتكر هزودها مثلا 10% ليه ظاهرلي انها هتزيد 4% من 40 بقت 44 بدل 50»): Ibtekr's rate and the fake
     // discount are percentages already — the amount moves them by points (40% + 10 = 50%); «نسبة % / قيمة» is for the maker price only
     const unitOf = (f) => (f.target === 'vendor' ? f.mode : 'value');
     K.form({ title: 'تعديل سعر ' + (simple.length === 1 ? 'منتج' : simple.length + ' منتجات'), wide: 'bp-modal', values: { target: TG[0][0], dir: '1', mode: 'pct', amount: '10' },
       submitLabel: (f) => (f.target === 'rate' && Number(f.amount) > 0 && plansOf({ target: 'rate', mode: unitOf(f), dir: Number(f.dir), amount: Number(f.amount) }).some((x) => x.plan && x.plan.changed) ? 'طبّق السعر والنسبة' : 'طبّق السعر'),
-      fields: (f, e, set, draw) => { const opt = { target: f.target, mode: unitOf(f), dir: Number(f.dir), amount: Number(f.amount) }; const ok = Number(f.amount) > 0;
+      fields: (f, e, set, draw) => { f0 = () => f.target; const opt = { target: f.target, mode: unitOf(f), dir: Number(f.dir), amount: Number(f.amount) }; const ok = Number(f.amount) > 0;
         // the owner 17 Nov («زودلي عمودى لل sku و عمود للمبتكر بشكل احترافي و منظم»): the product with its picture, then its SKU and maker
         const more = f.target === 'rate' && ok ? extrasFor(opt) : []; const shown = items.concat(more);
         const rows = ok ? shown.slice(0, 8).map((p) => { const r = next(p, opt); return [h('span', { class: 'prod bp-prod' }, Thumb(p.img), h('b', null, nameOf(p))), h('span', { dir: 'ltr', class: 'bp-sku' }, p.sku || '—'), h('span', { class: 'bp-maker' }, p.vendor || '—'), !r ? 'مالوش نسبة ظاهرة' : f.target === 'vendor' ? K.n0(p.vendorPrice) + ' ← ' + K.n0(r.vendorPrice) : f.target === 'rate' ? p.rate + '% ← ' + r.rate + '%' : p.disc + '% ← ' + r.disc + '%', r ? K.n0(p.sale) + ' ← ' + K.n0(r.sale) : '—']; }) : [];

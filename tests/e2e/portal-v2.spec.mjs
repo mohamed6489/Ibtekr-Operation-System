@@ -95,7 +95,7 @@ test('a request with a long number in the note is refused by the server and the 
   expect(mock.portal.requests.map((x) => [x.kind, x.details.to, x.details.note])).toEqual([['lead', 12, 'الشغل زاد']]);
 });
 
-// the pilot (Safwat 23 Dec): «زود مؤكد جديد لحالات الاوردارات»
+// the pilot (Safwat 23 Dec): «زود مؤكد جديد لحالات الاوردارات» — and the account menu above the page («المفروض دايما يظهر فوق»)
 test('«مؤكد جديد»: a confirmed line not started shows so (its filter counts it), «قيد التصنيع» starts it on the server; a line of an order not confirmed yet is «غير مؤكد» with nothing to pick', async ({ page }) => {
   await signIn(page);
   await nav(page, 'الأوردرات');
@@ -127,6 +127,23 @@ test('«مؤكد جديد»: a confirmed line not started shows so (its filter c
   const r = await page.evaluate(async () => window.IBPortalAPI.lineStatus(5005, 'قيد التنفيذ'));
   expect([r.ok, r.error]).toEqual([false, 'not_allowed']);
   expect(mock.orderItems.find((x) => x.id === 5005).status).toBe('');
+});
+
+test('the account menu stays above the page on the computer — over the orders\' sticky filter bar too', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signIn(page);
+  await nav(page, 'الأوردرات');
+  await expect(page.locator('#portal .ord-tools')).toBeVisible();
+  await page.locator('#portal .topbar .user-btn').click();
+  const menu = page.locator('#portal .menu.acct');
+  await expect(menu).toBeVisible();
+  // every item of the menu is the element on top at its own point (the sticky bar under it used to cover «خروج»)
+  const hits = await menu.locator('[role=menuitem]').evaluateAll((items) => items.map((it) => {
+    const r = it.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!top && it.contains(top);
+  }));
+  expect(hits.length).toBeGreaterThanOrEqual(2);
+  expect(hits.every(Boolean)).toBe(true);
 });
 
 test.describe('the phone (390 × 844, touch)', () => {

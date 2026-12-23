@@ -75,7 +75,7 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
     // 0245 (Safwat 12 Dec): the maker sees his line's special request (size · colour · price — the price is the line's value) and the
     // note to him with its pictures; the pictures go out as paths here — the function signs them (index.ts) and never passes a path on
     const sp = isObj(it.special) ? it.special : null;
-    out.push({ order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
+    out.push({ id: Number(it.id), order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
       total: round2(num(it.special_total != null ? it.special_total : it.total)),
       special: sp ? { size: sp.size ? String(sp.size) : null, color: sp.color ? String(sp.color) : null, price: sp.price != null ? round2(num(sp.price)) : null } : null,
       specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
@@ -361,5 +361,8 @@ export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
   return { opening, rows, dokan: dokanOpen !== null };
 }
 
-/** the maker's order status on his own line (decision 11 — Safwat to think it over; the rule lives here once he decides) */
-export const MAKER_STATUSES = ['قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للمخزن'];
+/** decision 11 (Safwat 23 Dec): the maker moves his own open line between «قيد التنفيذ» and «جاهز للشحن» (0288) — the team then says
+ *  «للعميل» / «للمخزن»; from «مؤكد» he can start it. Anything else (shipped, cancelled, returned, the team's routes) is the team's. */
+export const MAKER_SET = ['قيد التنفيذ', 'جاهز للشحن'];
+export const MAKER_FROM = ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن'];
+export function lineStatusOk(from, to) { return MAKER_SET.includes(to) && MAKER_FROM.includes(String(from ?? '')) && from !== to; }

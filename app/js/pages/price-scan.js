@@ -9,7 +9,7 @@
      IBPriceScan.card(x, o)               → the answer's card (browser): a product a block — ours, the pound's lowest / highest /
                                              average, the competitors' rows — «مشاركة (شيت)» and «دوّر تاني» (o.again(ids))
      IBPriceScan.shrink(b64)              → browser: an attached photo as a JPEG SerpApi takes (≤ 1024px, ≤ 480 KB) — base64 | null
-   x = { items: [{ id, sku, name, img, price, state, at, matches: [{ source, title, link, price, currency, stock, thumb }], stats:
+   x = { items: [{ id, sku, name, facts (its size and colour, from the page), img, price, state, at, matches: [{ source, title, link, price, currency, stock, thumb }], stats:
    { n, min, max, avg } | null, seen: { all, own, unpriced } | null, uploaded }], left } as IBMarketing.priceScan returns it. */
 (function (root, factory) {
   const api = factory(root);
@@ -94,7 +94,7 @@
     const block = (it) => {
       const s = it.stats; const gap = gapOf(it.price, s); const M = it.matches || [];
       const head = h('div', { class: 'ps-head' }, it.uploaded ? h('span', { class: 'ps-img ps-ph', 'aria-hidden': 'true' }, U.Icon('upload', 'sm')) : pic(it.img, 'ps-img'),
-        h('span', { class: 'ps-name' }, h('b', { dir: 'auto' }, it.name), it.sku ? h('small', { dir: 'ltr' }, it.sku) : it.uploaded ? h('small', null, 'صورة مرفوعة') : null),
+        h('span', { class: 'ps-name' }, h('b', { dir: 'auto' }, it.name), it.facts ? h('small', { class: 'ps-facts' }, it.facts) : null, it.sku ? h('small', { dir: 'ltr' }, it.sku) : it.uploaded ? h('small', null, 'صورة مرفوعة') : null),
         it.price ? h('span', { class: 'ps-ours' }, h('small', null, 'سعرنا'), h('b', { dir: 'ltr' }, n0(it.price)), h('small', null, 'ج.م')) : null);
       if (!isRead(it)) return h('div', { class: 'ps-item off', 'data-ps-item': it.id == null ? 'photo' : String(it.id), 'data-ps-state': it.state }, head, h('p', { class: 'help ps-why' }, STATE_WORD[it.state] || STATE_WORD.failed));
       const stats = s ? h('div', { class: 'ps-stats', 'data-ps-stats': String(s.n) }, [['أقل', s.min], ['أعلى', s.max], ['متوسط', s.avg]].map(([l, v]) => h('span', { class: 'ps-stat' }, h('small', null, l), h('b', { dir: 'ltr' }, n0(v)))),

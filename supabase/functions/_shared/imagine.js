@@ -1,0 +1,117 @@
+// «تخيّل مع ابتكر» — the pure rules of the public page's door (docs/superpowers/plans/2026-12-23-imagine.md, phase 1). No I/O here:
+// the Edge Function `imagine` reads the rows and calls these. Everything the public page receives passes through publicItem / publicLook —
+// the product's public fields only (name, price, picture, link, in stock): never a commission, a cost, a maker or a vendor id.
+
+const KEY = /^[a-z0-9_-]{1,30}$/;
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const listOf = (cfg, k) => (isObj(cfg) && Array.isArray(cfg[k]) ? cfg[k] : []);
+const known = (cfg, k, v) => typeof v === 'string' && KEY.test(v) && listOf(cfg, k).some((o) => isObj(o) && o.v === v);
+
+// the customer's answers, kept to the lists in force (anything else is dropped, not an error)
+export function cleanQuery(body, cfg) {
+  const b = isObj(body) ? body : {};
+  const many = (k, v) => [...new Set((Array.isArray(v) ? v : []).filter((x) => known(cfg, k, x)))].slice(0, 10);
+  return {
+    room: known(cfg, 'rooms', b.room) ? b.room : null,
+    styles: many('styles', b.styles),
+    colors: many('colors', b.colors),
+    budget: known(cfg, 'budgets', b.budget) ? b.budget : null,
+  };
+}
+
+export function budgetOf(cfg, v) {
+  const o = listOf(cfg, 'budgets').find((x) => isObj(x) && x.v === v);
+  if (!o) return null;
+  const min = Number(o.min) || 0;
+  const max = o.max === null || o.max === undefined || o.max === '' ? null : Number(o.max);
+  return { min, max: Number.isFinite(max) ? max : null };
+}
+
+// how well a look fits the answers, 0–100 (only what the customer answered counts): styles 50 · colours 25 · budget 25
+// (inside the range = all of it, up to 15% over = half); the room is a filter, not a score
+export function scoreLook(look, total, q, cfg) {
+  let got = 0, out = 0;
+  const reasons = [];
+  const inter = (a, b) => (Array.isArray(a) ? a : []).filter((x) => (Array.isArray(b) ? b : []).includes(x));
+  if (q.styles.length) { out += 50; const k = inter(q.styles, look.styles); if (k.length) { got += 50 * Math.min(1, k.length / Math.min(2, q.styles.length)); reasons.push('style'); } }
+  if (q.colors.length) { out += 25; if (inter(q.colors, look.colors).length) { got += 25; reasons.push('color'); } }
+  const b = q.budget ? budgetOf(cfg, q.budget) : null;
+  let inBudget = null;
+  if (b) {
+    out += 25;
+    const over = b.max !== null && total > b.max;
+    inBudget = total >= b.min && !over;
+    if (inBudget) { got += 25; reasons.push('budget'); } else if (over && total <= b.max * 1.15) got += 12.5;
+  }
+  return { pct: out ? Math.round((got / out) * 100) : 100, reasons, inBudget };
+}
+
+const https = (u) => { try { const x = new URL(String(u ?? '')); return x.protocol === 'https:' && !x.username && !x.password ? x.toString() : null; } catch { return null; } };
+const text = (s, n) => String(s ?? '').replace(/[<>]/g, '').trim().slice(0, n);
+
+// one piece for the public page: the product row (the mirror) + its Arabic name + the look's dot. null = not on sale (the piece leaves the look)
+export function publicItem(p, arName, dot) {
+  if (!isObj(p) || p.status !== 'publish' || p.trashed_at) return null;
+  const url = https(p.permalink);
+  if (!url) return null;
+  const price = Number(p.price);
+  const d = isObj(dot) && Number.isFinite(Number(dot.x)) && Number.isFinite(Number(dot.y)) ? { x: Number(dot.x), y: Number(dot.y) } : null;
+  return {
+    id: Number(p.id),
+    name: text(arName || p.name, 120),
+    name_en: text(p.name, 120),
+    price: Number.isFinite(price) && price > 0 ? price : null,
+    image: https(p.image_url),
+    url,
+    in_stock: p.stock_status !== 'outofstock',
+    x: d ? d.x : null,
+    y: d ? d.y : null,
+  };
+}
+
+// one look for the public page; null when none of its pieces is on sale any more
+export function publicLook(look, items, image, score) {
+  const list = (Array.isArray(items) ? items : []).filter(Boolean);
+  if (!list.length || !image) return null;
+  const total = list.reduce((s, it) => s + (it.price || 0), 0);
+  return {
+    id: String(look.id),
+    title: text(look.title, 80),
+    title_en: text(look.title_en, 80),
+    descr: text(look.descr, 600),
+    room: look.room,
+    styles: Array.isArray(look.styles) ? look.styles : [],
+    colors: Array.isArray(look.colors) ? look.colors : [],
+    image,
+    items: list,
+    total,
+    pct: score ? score.pct : 100,
+    reasons: score ? score.reasons : [],
+    in_budget: score ? score.inBudget : null,
+  };
+}
+
+// the order on the page: the best fit first, then the team's own order
+export function rankLooks(looks) {
+  return looks.map((l, i) => ({ l, i })).sort((a, b) => (b.l.pct - a.l.pct) || (a.i - b.i)).map((x) => x.l);
+}
+
+const KINDS = ['open', 'room', 'style', 'color', 'budget', 'look', 'product'];
+const LIST_OF = { room: 'rooms', style: 'styles', color: 'colors', budget: 'budgets' };
+// a count from the page: the kind, and a key that names something in the system (a list value, a published look, a product id) — never free text
+export function trackInput(body, cfg) {
+  const b = isObj(body) ? body : {};
+  const kind = String(b.kind ?? '');
+  if (!KINDS.includes(kind)) return null;
+  if (kind === 'open') return { kind, key: '' };
+  if (LIST_OF[kind]) return known(cfg, LIST_OF[kind], b.key) ? { kind, key: b.key } : null;
+  if (kind === 'look') return typeof b.key === 'string' && /^[0-9a-f-]{36}$/.test(b.key) ? { kind, key: b.key.replace(/-/g, '').slice(0, 32) } : null;
+  return /^[0-9]{1,12}$/.test(String(b.key ?? '')) ? { kind, key: String(b.key) } : null;
+}
+
+// the request limit's tag: SHA-256 of the caller + the server's salt + Cairo's day (the raw address is never stored)
+export async function rateTag(ip, salt, day) {
+  const bytes = new TextEncoder().encode(String(ip || 'unknown') + '|' + String(salt || '') + '|' + String(day || ''));
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
+}

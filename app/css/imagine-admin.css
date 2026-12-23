@@ -13,7 +13,7 @@
 .ima-sw { display: inline-flex; gap: 2px; flex: none; }
 .ima-sw i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); display: inline-block; }
 #pg-imagine .ima-link code { display: block; padding: 10px 12px; border-radius: var(--radius-md, 10px); background: var(--color-brand-subtle-bg, #efe3cb); overflow-wrap: anywhere; margin-bottom: 10px; }
-#pg-imagine .ima-acts { gap: 8px; flex-wrap: wrap; }
+#pg-imagine .ima-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } /* Safwat 23 Dec (ui-rhythm R6): «نسخ» · «واتساب» · «افتح صفحة تخيّل» touched — a .row is no flex box by itself */
 #pg-imagine .ima-stats { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
 @media (min-width: 1024px) { #pg-imagine .ima-stats { grid-template-columns: 1fr 1fr; } }
 

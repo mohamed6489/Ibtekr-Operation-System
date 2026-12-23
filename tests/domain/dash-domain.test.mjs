@@ -106,8 +106,11 @@ test('nextMonthDay: today counts, last day, rollover, clamp', () => {
 });
 
 test('packRows fills 12 columns and stretches the last card of each row', () => {
-  assert.deepEqual(DD.packRows(['daily', 'need', 'weeks', 'health']), [['daily', 4], ['need', 8], ['weeks', 7], ['health', 5]]);
-  assert.deepEqual(DD.packRows(['weeks', 'team']), [['weeks', 7], ['team', 5]]);
+  // ui-rhythm decision 3 (Safwat 23 Dec): even spans only — two rows' edges meet or sit a third apart, never 100px off
+  assert.deepEqual(DD.packRows(['daily', 'need', 'weeks', 'health']), [['daily', 4], ['need', 8], ['weeks', 6], ['health', 6]]);
+  assert.deepEqual(DD.packRows(['weeks', 'team']), [['weeks', 6], ['team', 6]]);
+  const spans = DD.packRows(['daily', 'need', 'weeks', 'health', 'money', 'team', 'system', 'activity', 'statements']).map((x) => x[1]);
+  assert.ok(spans.every((n) => n % 2 === 0), 'an odd span: ' + spans.join(','));
   assert.deepEqual(DD.packRows(['money']), [['money', 12]]);
   assert.deepEqual(DD.packRows([]), []);
 });

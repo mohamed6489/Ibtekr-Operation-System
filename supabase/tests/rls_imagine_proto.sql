@@ -44,6 +44,8 @@ begin
   -- the whole-look discount is the admin's (security review): an editor's change refused
   begin perform public.imagine_settings_set('{"sell":{"discount":10,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case an editor changing the discount failed'; exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"sell":null}'::jsonb);
+    raise exception 'case an editor dropping «sell» failed'; exception when insufficient_privilege then null; end;
   -- the settings' shape (the coupon the page sends is dropped: its name is the server's)
   s := public.imagine_settings_set('{"sell":{"discount":5,"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
      "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"room_week":25,"fashion":"hidden",

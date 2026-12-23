@@ -1104,7 +1104,7 @@ test('comment 82 + owner 17 Nov — «تعديل سعر» for one maker at a tim
   await m.locator('#amount').fill('2');
   const b = m.locator('[data-bp-maker="' + VB + '"]');
   await expect(b).toHaveAttribute('data-bp-scope', 'cats');
-  await expect(b.locator('.bp-mk-what')).toContainText('نسبة القسم'); await expect(b.locator('.bp-cat')).toHaveText(['إضاءة']);
+  await expect(b.locator('.bp-mk-what')).toContainText('نسبة القسم'); await expect(b.locator('.bp-cat')).toHaveText(['ديكور › إضاءة']); // decision 6: a sub-category with the categories over it
   await expect(b.locator('.bp-scope')).toHaveText('أقسام بعينها');
   await expect(b.locator('[data-bp-line]')).toHaveCount(1);
   await expect(b.locator('[data-bp-line="151"]')).toContainText('45% ← 47%');
@@ -1159,7 +1159,7 @@ test('owner 17 Nov — «نسبة إبتكر» on a category filter: the filtere
   await m.locator('#amount').fill('2');
   const b = m.locator('[data-bp-maker="' + VB + '"]');
   await expect(b).toHaveAttribute('data-bp-scope', 'cats');
-  await expect(b.locator('.bp-cat')).toHaveText(['إضاءة']);
+  await expect(b.locator('.bp-cat')).toHaveText(['ديكور › إضاءة']);
   await expect(b.locator('[data-bp-line="general"]')).toHaveCount(0);
   await expect(m.locator('[data-bp-extra]')).toHaveAttribute('data-bp-extra', '1');
   await expect(m.locator('.bp-preview')).toContainText('Macrame Lamp');
@@ -1261,7 +1261,8 @@ test('Safwat 19 Dec — «تعديل السعر»: categories as chips (all chec
   await expect(first).not.toHaveClass(/ on/);
   await expect(bar.locator('[data-bp-cat="*"] .bp-ck')).toHaveAttribute('aria-checked', /mixed|false/);
   await first.locator('.bp-ck').click(); await expect(first).toHaveClass(/on/);
-  await first.locator('.bp-cname').click();
+  // decision 6 (Safwat 23 Dec): ticking a main category with sub-categories opens its tree already; else its name opens it
+  if ((await first.locator('.bp-cname').getAttribute('aria-expanded')) !== 'true') await first.locator('.bp-cname').click();
   // Safwat 23 Dec: a main category with sub-categories opens its tree, one without opens its products
   const prods = m.locator('[data-bp-prods="' + key + '"], [data-bp-tree="' + key + '"]'); await expect(prods).toBeVisible();
   const rows = prods.locator('.bp-cprod, .bp-node'); expect(await rows.count()).toBeGreaterThan(0);
@@ -1308,4 +1309,65 @@ test('Safwat 23 Dec — «تعديل السعر»: the main category opens its s
   // «أباجورات» unticked, only «إضاءة نفسه» left → no category moves (price only), never the old «deepest shared» rule
   await tree.locator('[data-bp-node="152"] .bp-ck').click();
   await expect(m.locator('[data-bp-maker] [data-bp-line]')).toHaveCount(0);
+});
+
+// Safwat 23 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 6 — «انت ليه مثبت lighting دي … و خلي كمان البوكس اللي تحت بتاع
+// اقسام بعينها ده يبقي بيتفاعل مع اللي بختاره»; answers «القسم اللي بعلّمه» · «اللي علّمته بالظبط»): ticking a main category opens its
+// tree (the open one closes), unticking it closes it, × closes it, the bar keeps its place; «نسبة إبتكر» moves at the level of the tick
+test('Safwat 23 Dec (6) — «تعديل السعر»: the tree follows the ticked main category, the bar keeps its place, and the rate moves exactly what was ticked', async ({ page }) => {
+  const base = mock.products.find((p) => p.lang === 'en' && p.type === 'simple' && !p.trashed_at && p.vendor_id === mock.vendors[1].id) || mock.products.find((p) => p.lang === 'en' && p.type === 'simple' && !p.trashed_at);
+  const vid = base.vendor_id;
+  mock.wooCategories.push({ id: 42, name: 'LIGHTING', slug: 'lighting-main', parent_id: null, updated_at: base.updated_at }, { id: 245, name: 'Wall Lamp', slug: 'wall-lamp', parent_id: 42, updated_at: base.updated_at },
+    { id: 4750, name: 'Macrame wall lamp', slug: 'macrame-wall-lamp', parent_id: 245, updated_at: base.updated_at });
+  const add = (id, name, cats) => mock.products.push(Object.assign({}, base, { id, sku: 'IBTTREE' + id, name, slug: 'tree-' + id, permalink: base.permalink.replace(/[^/]+\/$/, 'tree-' + id + '/'), raw: { id }, translation_ids: { en: id }, category_ids: cats, vendor_id: vid, sale_price: 1000, regular_price: 1300 }));
+  add(9901, 'Tree Lamp A', [15, 151, 152]); add(9902, 'Tree Lamp B', [15, 151, 152]); add(9904, 'Tree Gift', [22]); add(9905, 'Tree Wall Lamp', [42, 245, 4750]);
+  await openProducts(page);
+  await page.setViewportSize({ width: 560, height: 900 }); // a narrow popup: the chips bar scrolls sideways
+  await page.evaluate((v) => { const P = window.IBPages.all().products.api; P.bulkPrice(window.IBProducts.list().filter((p) => String(p.vendorId) === String(v))); }, vid);
+  const m = page.locator('.modal.bp-modal'); await expect(m).toBeVisible();
+  await m.getByRole('radio', { name: 'نسبة إبتكر' }).click();
+  const bar = m.locator('[data-bp-cats]');
+  // everything out, then tick «LIGHTING» → its tree opens under the bar
+  await bar.locator('[data-bp-cat="*"] .bp-ck').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveCount(0);
+  await bar.locator('[data-bp-cat="LIGHTING"] .bp-ck').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveAttribute('data-bp-tree', 'LIGHTING');
+  await expect(bar.locator('[data-bp-cat="LIGHTING"]')).toHaveClass(/open/);
+  // the ticked main category moves itself
+  const mk = m.locator('[data-bp-maker]').first();
+  await expect(mk.locator('[data-bp-line="42"]')).toBeVisible();
+  // tick «ديكور» → its tree opens and «LIGHTING»'s closes
+  await bar.locator('[data-bp-cat="ديكور"] .bp-ck').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveAttribute('data-bp-tree', 'ديكور');
+  await expect(bar.locator('[data-bp-cat="LIGHTING"]')).not.toHaveClass(/open/);
+  // untick the open one → its tree closes
+  await bar.locator('[data-bp-cat="ديكور"] .bp-ck').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveCount(0);
+  // × on the tree's head closes it
+  await bar.locator('[data-bp-cat="LIGHTING"] .bp-cname').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveAttribute('data-bp-tree', 'LIGHTING');
+  await m.locator('[data-bp-tree-x]').click();
+  await expect(m.locator('[data-bp-tree]')).toHaveCount(0);
+  // the bar keeps its place across a tick, and the chip that opened is fully in view
+  const scrolled = await bar.evaluate((b) => { b.scrollLeft = -(b.scrollWidth - b.clientWidth); return b.scrollLeft; });
+  expect(scrolled).toBeLessThan(0);
+  const last = bar.locator('.bp-cchip').last(); await last.locator('.bp-ck').click();
+  const x1 = await m.locator('[data-bp-cats]').evaluate((b) => b.scrollLeft);
+  expect(x1).toBeLessThan(0);
+  // «exactly what was ticked»: «LIGHTING» out, its tree opened by its name, «Wall Lamp» ticked → «Wall Lamp» moves, not «LIGHTING» it fills
+  const lit = bar.locator('[data-bp-cat="LIGHTING"]');
+  if (/ on\b/.test(await lit.getAttribute('class'))) await lit.locator('.bp-ck').click();
+  await expect(lit).not.toHaveClass(/ on\b/);
+  await expect(m.locator('[data-bp-tree="LIGHTING"]')).toHaveCount(0);
+  await lit.locator('.bp-cname').click();
+  const vis = await m.evaluate((el) => { const b = el.querySelector('[data-bp-cats]').getBoundingClientRect(); const c = el.querySelector('[data-bp-cat="LIGHTING"]').getBoundingClientRect(); return c.left >= b.left - 1 && c.right <= b.right + 1; });
+  expect(vis).toBe(true);
+  await m.locator('[data-bp-tree] [data-bp-node="245"] .bp-ck').click();
+  await expect(m.locator('[data-bp-tree] .bp-tree-head .bp-ck')).toHaveAttribute('aria-checked', 'true'); // «LIGHTING» is full…
+  await expect(mk.locator('[data-bp-line="245"]')).toBeVisible(); // …but «Wall Lamp» is what moves
+  await expect(mk.locator('[data-bp-line="42"]')).toHaveCount(0);
+  // the box names it with the categories over it
+  await expect(mk.locator('[data-bp-pick="245"]')).toHaveText('LIGHTING › Wall Lamp');
+  await expect(mk.locator('[data-bp-line="245"] .bp-move-up')).toHaveText('LIGHTING ›');
+  if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-tree-6.png' });
 });

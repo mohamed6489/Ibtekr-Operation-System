@@ -1361,8 +1361,8 @@
       campaigns: st.wiz ? [Button({ label: 'حفظ كمسودة', attrs: { 'data-wz-draft': '' }, onClick: () => KX().saveDraft() })] : st.campaign ? [] : manage ? [Button({ type: 'brand', icon: 'plus', label: 'حملة جديدة', attrs: { 'data-camp-new': '' }, onClick: () => KX().startWizard() })] : [],
       overview: [h('span', { class: 'chip' }, Icon('cal', 'sm'), 'آخر 30 يوم')], reports: RB() && RB().range ? [RB().range()] : [] }[st.tab] || [];
     const k = st.tab === 'campaigns' && st.campaign ? S.campaigns.find((x) => x.id === st.campaign) : null;
-    const title = st.tab === 'campaigns' && st.wiz ? (st.wiz.id ? 'تعديل الحملة' : 'حملة جديدة') : k ? k.name : 'خدمة العملاء';
-    const sub = st.tab === 'campaigns' && st.wiz ? st.wiz.name : k ? (k.from || '—') + ' · ' + (k.seg || 'من غير شريحة') + ' (' + K.n0(k.size) + ') · ' + k.sub : 'كل محادثات العملاء والمبتكرين من واتساب وماسنجر وإنستجرام وتيك توك في مكان واحد';
+    const title = st.tab === 'campaigns' && st.wiz ? KX().wizTitle() : k ? k.name : 'خدمة العملاء'; // campaign-safety decision 19: the campaign's own name, as it is typed — and nothing under it
+    const sub = st.tab === 'campaigns' && st.wiz ? '' : k ? (k.from || '—') + ' · ' + (k.seg || 'من غير شريحة') + ' (' + K.n0(k.size) + ') · ' + k.sub : 'كل محادثات العملاء والمبتكرين من واتساب وماسنجر وإنستجرام وتيك توك في مكان واحد';
     const rr = RB() && RB().get ? RB().get() : null;
     const body = st.tab === 'overview' ? Overview(last30()) : st.tab === 'inbox' ? [Inbox()] : st.tab === 'customers' ? Customers() : st.tab === 'segments' ? KX().Segments() : st.tab === 'campaigns' ? KX().Campaigns() : st.tab === 'channels' ? Channels() : st.tab === 'reports' ? Performance(rr || last30(), rr ? 'فترة التقارير: ' + rr.from + ' – ' + rr.to : 'آخر 30 يوم') : Performance(last30(), 'آخر 30 يوم');
     const panel = h('div', { class: 'cs-body cs-tab-' + st.tab, role: 'tabpanel' }, body);

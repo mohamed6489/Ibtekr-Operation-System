@@ -702,7 +702,7 @@
   };
   // a smart reply on an element: its one thing's variables (a general one — the person's own only)
   const PVAR = {
-    'customers.orders': ['رقم_الأوردر', 'حالة_الأوردر', 'إجمالي_الأوردر', 'العربون', 'المتبقي'], 'customers.products': ['المنتج', 'السعر', 'المخزون'], 'customers.tickets': ['رقم_الطلب', 'نوع_الطلب', 'حالة_الطلب'],
+    'customers.orders': ['رقم_الأوردر', 'حالة_الأوردر', 'إجمالي_الأوردر', 'العربون', 'المتبقي', 'المحافظة', 'سعر_الشحن', 'المنتج', 'مدة_التوصيل'], 'customers.products': ['المنتج', 'السعر', 'المخزون', 'مدة_التوصيل', 'العروض'], 'customers.tickets': ['رقم_الطلب', 'نوع_الطلب', 'حالة_الطلب'],
     'makers.subs': ['الأوردرات_الفرعية', 'أرقام_الأوردرات'], 'makers.accounts': ['الرصيد', 'طلب_السحب'], 'makers.tickets': ['رقم_الطلب', 'نوع_الطلب', 'حالة_الطلب_الفريق'], 'team.tickets': ['رقم_الطلب', 'نوع_الطلب', 'حالة_الطلب'],
   };
   const VMEAN = {
@@ -714,6 +714,7 @@
     'أرقام_الأوردرات_الفرعية': 'أرقام الأوردرات الفرعية', 'مستني_التبليغ': 'مستنيين تبليغ المبتكر', 'الرصيد': 'الرصيد', 'طلب_السحب': 'آخر طلب سحب', 'مبلغ_الطلب': 'مبلغ طلب السحب', 'حالة_الطلب': 'حالة طلب السحب',
     'نفد': 'عدد اللي نفد', 'باقي_قطعة': 'عدد اللي باقي منه قطعة', 'قرب_يخلص': 'عدد اللي قرب يخلص', 'المخزون': 'متاح / قرب يخلص / نفد',
   };
+  Object.assign(VMEAN, { 'المحافظة': 'المحافظة اللي العميل كتبها (وبيسأله عليها لو ماكتبهاش)', 'سعر_الشحن': 'سعر الشحن المعتاد للمحافظة دي على الموقع', 'مدة_التوصيل': 'مدة تصنيع المنتج وتوصيله', 'العروض': 'اللي عليه خصم على الموقع دلوقتي' });
   Object.assign(VMEAN, { 'حالة_الشحن': 'مرحلة شحنة الأوردر', 'شركة_الشحن': 'شركة الشحن', 'لينك_التتبع': 'لينك تتبع الشحنة', 'أيام_في_المرحلة': 'بقالها قد إيه في المرحلة' });
   Object.assign(VMEAN, { 'حالة_الطلب': 'حالة الطلب (للمبتكر: طلب السحب)', 'رقم_الطلب': 'رقم الطلب', 'نوع_الطلب': 'نوع الطلب', 'حالة_الطلب_الفريق': 'حالة طلبه عند الفريق',
     'الحركات': 'عدد حركات حسابه', 'العرابين': 'العرابين اللي اتخصمت', 'المواصلات': 'المواصلات اللي اتخصمت', 'المفقودات': 'عدد القطع المفقودة', 'الأعضاء': 'أسامي الأعضاء',
@@ -1340,7 +1341,7 @@
     if (to === 'team') { const rp = it && it.kind === 'ask' ? REPORT[it.el + ':' + it.d] : null; return Object.assign(pick, MEMBER, pd(PRODUCTS[0]), { 'السعر': '3,450 ج.م', 'سعر_المبتكر': '2,700 ج.م', 'السعر_قبل_الخصم': '4,100 ج.م' }, { 'المساعد': it ? agentOf(it) : LEAD.team }, REQ_S, { 'الحالة': it && it.el === 'maker' ? 'نشط' : 'متاح للبيع' }, rp ? { 'التقرير': rp[0], 'الملخص': rp[1], 'الملف': rp[2] } : {}, it && it.kind === 'ask' ? TEAM_S[it.el + '.' + it.d] || {} : {}); }
     const p = (sim && sim.product) || PRODUCTS[0]; const o = (sim && sim.order) || ORDERS[0];
     return Object.assign(pick, { 'الاسم': 'منى', 'المنتج': p.n, 'رقم_الأوردر': o.n, 'طرق_الدفع': 'إنستاباي · فودافون كاش · الدفع عند الاستلام', 'السعر_قبل_الخصم': p.n === PRODUCTS[0].n ? '4,100 ج.م' : '1,500 ج.م',
-      'حالة_التأكيد': 'مؤكد بعربون', 'تاريخ_الأوردر': '1 ديسمبر', 'المتبقي': o['الباقي'], 'طريقة_الدفع': 'العربون إنستاباي والباقي عند الاستلام', 'رقم_التتبع': '7845120369', 'حالة_الشحن': 'خرجت للتوصيل', 'شركة_الشحن': 'بوسطة', 'لينك_التتبع': 'https://bosta.co/tracking-shipments?shipment-number=7845120369', 'أيام_في_المرحلة': 'النهارده', 'التأخير': 'في ميعاده', 'المحافظة': 'القاهرة',
+      'حالة_التأكيد': 'مؤكد بعربون', 'تاريخ_الأوردر': '1 ديسمبر', 'المتبقي': o['الباقي'], 'طريقة_الدفع': 'العربون إنستاباي والباقي عند الاستلام', 'رقم_التتبع': '7845120369', 'المحافظة': 'الإسكندرية', 'سعر_الشحن': '160 ج.م', 'مدة_التوصيل': 'من 10 لـ 15 يوم عمل', 'العروض': 'دلوقتي فيه 120 منتج عليهم خصم على الموقع', 'حالة_الشحن': 'خرجت للتوصيل', 'شركة_الشحن': 'بوسطة', 'لينك_التتبع': 'https://bosta.co/tracking-shipments?shipment-number=7845120369', 'أيام_في_المرحلة': 'النهارده', 'التأخير': 'في ميعاده', 'المحافظة': 'القاهرة',
       'الوضع': p['المخزون'] && /نفد/.test(p['المخزون']) ? 'نفد' : 'متاح', 'رقم_الطلب': 'TKT-0142', 'حالة_الطلب': 'جاري العمل', 'نوع_الطلب': 'طلب مرتجع' }, p, o);
   };
   const fill = (t, v) => String(t || '').replace(/\{([^{}]+)\}/g, (m, k) => (v[k] != null && v[k] !== '' ? v[k] : m));
@@ -2441,13 +2442,19 @@
   // each synonym («عايز إحصائية» = «عايز تقرير») — the shared matcher (IBArMatch), on the page's items and its dictionary
   const smartMatch = (to, t) => { const m = AM.smart(RL, to, t, ST.dict); return m && m.via ? Object.assign({}, m, { via: 'بـ «الكلمات المفتاحية» العامة' }) : m; };
   function simUser(text) {
-    if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const cust = SIM.to === 'customers'; const plain = cust ? AM.plain(text) : text; const t = norm(plain); SIM.pick = null; SIM.en = isEn(plain); SIM.lastIn = t; SIM.lastRaw = text;
+    if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const cust = SIM.to === 'customers'; const plain = cust ? AM.plain(text) : text; const t = cust ? AM.words(text) : norm(plain); SIM.pick = null; SIM.en = isEn(plain); SIM.lastIn = t; SIM.lastRaw = text;
     if (SIM.handed) { log('المحادثة عند الفريق دلوقتي، فالسيستم ساكت فيها'); return drawSim(); }
     // a customer's message with no words, and the site's button (2026-12-23-autoreply-customers.md decisions 3 and 4) — as the engine reads them
     const bare = cust ? AM.wordless(text) : '';
+    if (cust && AM.ack(text)) { log('رد من غير سؤال («تمام» · «حاضر») ← السيستم مابيردّش'); return drawSim(); }
     if (bare === 'mark') { log('إيموجي أو ستيكر من غير كلام ← السيستم مابيردّش'); return drawSim(); }
     if (bare === 'file' && !AM.site(RL, 'customers', text, null)) { log('رسالة من غير كلام ← راحت للفريق، والسيستم لسه بيرد لو كتب سؤال'); out('وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال اكتبه وهجاوبك على طول.'); return drawSim(); }
     const mm = cust ? AM.site(RL, 'customers', text, smartMatch(SIM.to, t)) : smartMatch(SIM.to, t);
+    const upset = cust ? AM.upset(t) : '';
+    if (upset && !(upset !== 'money' && mm && mm.r.kind === 'req' && !mm.r.gen && ['problem', 'damaged', 'return', 'exchange', 'cancel'].includes(mm.r.d))) {
+      log('عميل متضايق ← راح للفريق على طول وبيتفتحله طلب، قبل أي رد تاني'); SIM.handed = true;
+      out(SIM.en ? 'We are so sorry about this 🙏 the team has your message now — they will review it and reply here. A photo or your order number helps us solve it faster.' : 'آسفين جدًا على اللي حصل 🙏 رسالتك وصلت للفريق دلوقتي، وهيراجعوها ويردوا عليك هنا. ولو معاك صورة أو رقم الأوردر ابعته عشان نحلها أسرع.'); return drawSim();
+    }
     // v35: a handoff word inside a longer keyword the message matched is that keyword's («امسح الموظف ده» = «حذف عضو»)
     if (AM.handoff(ST.handoff, t, mm)) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');

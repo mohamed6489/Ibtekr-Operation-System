@@ -351,6 +351,13 @@ export function addressOf(loc) {
 
 export const SLOTS = ['10:00 to 13:00', '13:00 to 16:00'];
 
+// a pickup's day: YYYY-MM-DD from today (Cairo) to 30 days on, else null
+function pickupDayOf(v, today) {
+  const date = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  const max = new Date(Date.parse(today + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10);
+  return date && date >= today && date <= max ? date : null;
+}
+
 // the order numbers the member typed (spaces, commas, «IB-», Arabic digits) → unique ids, 30 at most
 export function orderIdsOf(v) {
   const t = Array.isArray(v) ? v.join(' ') : String(v ?? '');
@@ -366,9 +373,8 @@ export function pickupInputOf(a, today) {
   if (!isObj(a)) return { error: 'input' };
   const loc = typeof a.location === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(a.location) ? a.location : null;
   if (!loc) return { error: 'location' };
-  const date = typeof a.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : null;
-  const max = new Date(Date.parse(today + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10);
-  if (!date || date < today || date > max) return { error: 'date' };
+  const date = pickupDayOf(a.date, today);
+  if (!date) return { error: 'date' };
   if (!SLOTS.includes(a.slot)) return { error: 'slot' };
   const orders = orderIdsOf(a.orders);
   const raw = Array.isArray(a.warehouse) ? a.warehouse : (a.warehouse === undefined && !orders.length ? [{ note: a.note, parcels: a.parcels }] : []);
@@ -394,6 +400,26 @@ export function pickupInputOf(a, today) {
   // shipment is Bosta's «Light Bulky» package and always has big items (Bosta's screen ticks and locks it)
   const fragile = a.fragile === true; const bulky = a.bulky === true; const big = bulky || a.big === true;
   return { ok: { location: loc, date, slot: a.slot, receiver, phone, rows, orders, fragile, bulky, big } };
+}
+
+// «اطلب المندوب يوم تاني» (Safwat 23 Dec — live pickup 15: Bosta made the waybill and refused the courier, «You can schedule only one
+// pickup per district per day»): the row whose waybills stand without a courier, another day and slot, Bosta's pickup flags
+// → { ok: { id, date, slot, fragile, bulky, big } } or { error: field }
+export function pickupAgainOf(a, today) {
+  if (!isObj(a)) return { error: 'input' };
+  const id = Number(a.id);
+  if (!Number.isInteger(id) || id <= 0) return { error: 'id' };
+  const date = pickupDayOf(a.date, today);
+  if (!date) return { error: 'date' };
+  if (!SLOTS.includes(a.slot)) return { error: 'slot' };
+  const fragile = a.fragile === true; const bulky = a.bulky === true; const big = bulky || a.big === true;
+  return { ok: { id, date, slot: a.slot, fragile, bulky, big } };
+}
+// the waybills a pickup row made (deliveries with a Bosta delivery id), the old one-waybill row by its delivery_id
+export function pickupMadeWaybills(row) {
+  if (!isObj(row)) return [];
+  const list = (Array.isArray(row.deliveries) ? row.deliveries : []).filter((d) => isObj(d) && typeof d.delivery === 'string' && d.delivery);
+  return list.length ? list : typeof row.delivery_id === 'string' && row.delivery_id ? [{ delivery: row.delivery_id, tracking: row.tracking ?? null }] : [];
 }
 
 // one warehouse waybill of a maker pickup: from the maker's location (businessLocationId) to the warehouse, to the receiver, the

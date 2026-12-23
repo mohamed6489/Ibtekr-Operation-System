@@ -7,6 +7,7 @@
   const API = () => window.IBImagineAPI;
   const SHOP = 'https://ibtekr.club/shop/';
   let state = null;
+  const team = () => document.documentElement.dataset.imagine === 'admin'; // the team's panel counts nothing
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const list = (cfg, k) => (Array.isArray(cfg && cfg[k]) ? cfg[k] : []);
@@ -51,6 +52,8 @@
 
   async function start(S, o) {
     state = { S, render: o.render };
+    // the team's panel (imagine-admin.html — decision 21): its own loading, on the system's session
+    if (team() && window.IBImagineAdmin) return window.IBImagineAdmin.start(S, o);
     const [cfg, cat] = await Promise.all([API().config(), API().catalog()]);
     if (cfg.ok && cfg.on === false) return off(o.app, { title: 'تخيّل جاي قريب', text: 'بنجهّز تجربة جديدة تشوف فيها غرف كاملة من قطع صنّاع ابتكر قبل ما تشتري.', cta: 'روح للمتجر' });
     if (!cfg.ok || !cat.ok) {
@@ -99,13 +102,14 @@
 
   // the counters: a look opened (its route)
   function route() {
+    if (team()) return;
     const h = (location.hash || '').slice(1);
     if (h.startsWith('look-')) { const id = h.slice(5); if (/^[0-9a-f-]{36}$/.test(id)) API().track('look', id); }
     if (h === 'studio') API().track('studio');
   }
   const lookNow = () => { const h = (location.hash || '').slice(1); return h.startsWith('look-') ? h.slice(5) : undefined; };
   document.addEventListener('click', (e) => {
-    if (!state) return;
+    if (!state || team()) return;
     const t = e.target.closest && e.target.closest('button,a'); if (!t) return;
     const d = t.dataset || {};
     if ('addlook' in d || d.buylook || d.add1 || 'stAdd' in d) API().track('cart', d.buylook || lookNow());

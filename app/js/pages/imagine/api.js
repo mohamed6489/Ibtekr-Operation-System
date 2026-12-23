@@ -21,6 +21,7 @@
     looks: (q) => call('looks', q),
     catalog: () => call('catalog'),
     shelf: () => call('shelf'),
+    items: (ids) => call('items', { ids }),
     // counts never block the page and never carry anything typed: a list value, a look id or a product id
     track: (kind, key) => { call('track', key === undefined ? { kind } : { kind, key: String(key) }); },
   };

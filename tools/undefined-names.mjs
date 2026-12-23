@@ -25,6 +25,15 @@ export function undefinedNames(report, known) {
   }).filter((x) => !known.has(x.name));
 }
 
+// pages made of classic scripts sharing one global scope: the later file may use the earlier one's top-level names
+// (the «تخيّل» panel runs the prototype's admin after the customer's app.js — decision 21 in 2026-12-23-imagine.md)
+const SHARED = { 'app/js/pages/imagine/admin.js': ['app/js/pages/imagine/app.js'] };
+export const topNames = (src) => {
+  const out = new Set([...src.matchAll(/(?:^|;\s*)(?:async\s+)?(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+  for (const line of src.split('\n')) if (/^(?:const|let|var)\s/.test(line)) for (const m of line.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=(?!=)/g)) out.add(m[1]);
+  return out;
+};
+
 export function check(root) {
   const js = (dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => String(f).replace(/\\/g, '/')).filter((f) => /\.m?js$/.test(f) && !/(^|\/)(vendor|node_modules)\//.test(f)).map((f) => fileURLToPath(new URL(dir + f, root)));
   const lint = (files) => {
@@ -38,7 +47,10 @@ export function check(root) {
   const page = js('app/js/'); const bridge = js('services/wa-bridge/src/');
   const ours = onWindow(page.map((f) => readFileSync(f, 'utf8')));
   return { files: page.length + bridge.length,
-    found: undefinedNames(lint(page), new Set([...BROWSER, ...ours])).concat(undefinedNames(lint(bridge), new Set(NODE))) };
+    found: undefinedNames(lint(page), new Set([...BROWSER, ...ours])).filter((x) => {
+      const rel = Object.keys(SHARED).find((k) => x.file.endsWith(k)); if (!rel) return true;
+      return !SHARED[rel].some((f) => topNames(readFileSync(fileURLToPath(new URL(f, root)), 'utf8')).has(x.name));
+    }).concat(undefinedNames(lint(bridge), new Set(NODE))) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

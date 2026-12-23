@@ -109,7 +109,7 @@ export function imagineRoute(c) {
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
 const EDITORS_DEF = { designer: ['manager', 'employee'] };
-const lookRow = (l) => Object.assign({ title_en: null, descr: null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
+const lookRow = (l) => Object.assign({ title_en: null, descr: null, descr_en: null, light: null, hero: (l.items && l.items[0] && l.items[0].id) || null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
 // a room picture's bytes for the bucket's signed links: a flat 400×300 PNG (the editor sizes the picture by its own pixels; fixed bytes —
 // the preview copy runs this file in the browser, so no node:zlib)
 const ROOM_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsCAIAAABi1XKVAAADAklEQVR42u3UMQ0AIAwAwepHCwqYkVAFKKkKhjaXnIIfPl4egBZCAsCwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDEsFwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMSwXAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC+DjsO5eAC0YFmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBhiUBYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQGGpQJgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhAYalAmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYMVfo/NMyljwNoAAAAASUVORK5CYII=', 'base64');
@@ -183,7 +183,9 @@ export function imagineAdminRoute(c) {
   if (fn === 'imagine_settings_set') {
     const p = b.p || {};
     for (const k of Object.keys(p)) {
-      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (k === 'sell' && p.sell && (p.sell.discount < 0 || p.sell.discount > 50)) return refuse(400, '22023', 'invalid: sell');
+      if (k === 'questions' && p.questions && !p.questions.some((q) => q.id === 'room')) return refuse(400, '22023', 'invalid: questions');
       if (p[k] === null) { if (k === 'on') I.on = false; else if (k === 'ai') I.ai = null; else if (I.cfg) delete I.cfg[k]; continue; }
       if (k === 'on') I.on = !!p.on; else if (k === 'ai') I.ai = p.ai; else { I.cfg = I.cfg || {}; I.cfg[k] = p[k]; }
     }
@@ -196,11 +198,14 @@ export function imagineAdminRoute(c) {
     if ((p.styles || []).some((s) => !has('styles', s))) return refuse(400, '22023', 'invalid: styles');
     if ((p.colors || []).some((s) => !has('colors', s))) return refuse(400, '22023', 'invalid: colors');
     const items = Array.isArray(p.items) ? p.items : []; const known = new Set((mock.products || []).map((x) => Number(x.id)).concat(I.products.map((x) => x.id)));
-    if (items.length > 5 || new Set(items.map((x) => x.id)).size !== items.length || items.some((x) => !known.has(Number(x.id)))) return refuse(400, '22023', 'invalid: items');
+    if (items.length > 10 || items.some((x) => x.qty != null && (x.qty < 1 || x.qty > 9)) || new Set(items.map((x) => x.id)).size !== items.length || items.some((x) => !known.has(Number(x.id)))) return refuse(400, '22023', 'invalid: items');
     if (items.some((x) => (x.x == null) !== (x.y == null) || x.x < 0 || x.x > 100 || x.y < 0 || x.y > 100)) return refuse(400, '22023', 'invalid: dot');
     if (status === 'pub' && (!p.image_path || !p.room || !items.length)) return refuse(400, '22023', 'invalid: incomplete');
     const now = new Date(Date.now() + I.adminCalls.length).toISOString();
-    const row = { title: String(p.title || '').trim(), title_en: p.title_en || null, descr: p.descr || null, room: p.room || null, styles: p.styles || [], colors: p.colors || [], image_path: p.image_path || null, items: items.map((x) => (x.x == null ? { id: x.id, x: null, y: null } : { id: x.id, x: Math.round(x.x * 10) / 10, y: Math.round(x.y * 10) / 10 })), status, updated_at: now };
+    if (!['draft', 'pub', 'hidden'].includes(status)) return refuse(400, '22023', 'invalid: status');
+    if (p.light && !has('lights', p.light)) return refuse(400, '22023', 'invalid: light');
+    if (p.hero != null && !items.some((x) => Number(x.id) === Number(p.hero))) return refuse(400, '22023', 'invalid: hero');
+    const row = { title: String(p.title || '').trim(), title_en: p.title_en || null, descr: p.descr || null, descr_en: p.descr_en || null, light: p.light || null, hero: p.hero || (items[0] && items[0].id) || null, room: p.room || null, styles: p.styles || [], colors: p.colors || [], image_path: p.image_path || null, items: items.map((x) => (x.x == null ? { id: x.id, qty: x.qty || 1, x: null, y: null } : { id: x.id, qty: x.qty || 1, x: Math.round(x.x * 10) / 10, y: Math.round(x.y * 10) / 10 })), status, updated_at: now };
     if (!p.id) { const id = '0e0a0000-0000-4000-8000-' + String(100 + I.looks.length).padStart(12, '0'); const l = Object.assign({ id, sort: I.looks.length, created_at: now }, row); I.looks.push(l); return json(200, lookRow(l)); }
     const l = I.looks.find((x) => x.id === p.id); if (!l) return refuse(400, 'P0002', 'look not found');
     if (b.p_seen && lookRow(l).updated_at !== b.p_seen) return refuse(409, '40001', 'stale');

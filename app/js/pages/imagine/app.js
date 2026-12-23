@@ -1186,4 +1186,4 @@ document.addEventListener('click', e=>{
 }, true);
 
 /* ================= boot (the server — boot.js) ================= */
-IBImagineBoot.start(S, { render: () => render(), persistKey: KEY, Q0, DEF_SETTINGS, app }).catch(() => { app.innerHTML = '<div class="wrap section"><div class="empty box"><b>تعذّر تحميل البيانات</b><p>اعمل رفريش للصفحة.</p></div></div>'; });
+IBImagineBoot.start(S, { render: () => render(), persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap section"><div class="empty box"><b>تعذّر تحميل البيانات</b><p>اعمل رفريش للصفحة.</p></div></div>'; });

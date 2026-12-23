@@ -206,6 +206,7 @@ function setupV2(fail?: (call: any) => any) {
       { id: 302, sku: 'IBTBI0999', name: 'خدادية', vendor_id: V1, price: 1000, status: 'publish', lang: 'ar' },
       { id: 303, sku: 'IBTRO1000', name: 'Rope', vendor_id: V2, price: 500, status: 'publish', lang: 'en' }],
     product_stock: [{ sku: 'IBTBI0999', maker_ready: 4 }],
+    vendor_rates: [{ id: 1, vendor_id: V1, rate: 30, flat: 0, since: '2026-01-01', commission_type: 'fixed' }], // «سعر المبتكر» 700 for the 1,000 Cushion
     portal_requests: [{ id: 900, vendor_id: V2, kind: 'other', details: { text: 'x' }, summary: 'طلب الآخر', status: 'pending', created_at: NOW }],
   } });
 }
@@ -222,7 +223,7 @@ Deno.test('v2 request_create: checked against his own data, stored as his row, l
   const { deps, db } = setupV2(); const tok = await fullTok();
   let r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 303, to: 600 }], reason: 'cost' } }, tok);
   assertEquals([r.res.status, r.body.field], [400, 'items'], 'another maker\'s product');
-  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 1100 }], reason: 'cost' } }, tok);
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 1100 }], reason: 'cost' } }, tok); // his price 700 → 1,100
   assertEquals(r.res.status, 200); assertEquals(r.body.request.status, 'pending');
   const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
   assertEquals(row.vendor_id, V1); assertEquals(row.details.items[0].to, 1100);
@@ -308,4 +309,21 @@ Deno.test('v2 line_status (decision 11): his open line «قيد التنفيذ»
   r = await call(deps, { action: 'line_status', id: 11, status: 'جاهز للشحن من المبتكر للعميل' }, tok); assertEquals(r.res.status, 409, 'the team\'s route');
   r = await call(deps, { action: 'line_status', id: 12, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 404, 'another maker\'s line');
   r = await call(deps, { action: 'line_status', id: 13, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 409, 'a shipped line');
+});
+
+Deno.test('v2 products / price request (decision 9): «سعر المبتكر» from the rates on the server, no rate in the answer; a price request is in his price', async () => {
+  const s = setup({ more: {
+    products: [{ id: 301, sku: 'IBTBI0999', name: 'Cushion', vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [] }],
+    vendor_rates: [{ id: 1, vendor_id: V1, rate: 30, flat: 0, since: '2026-01-01', commission_type: 'fixed' }],
+  } });
+  const tok = await fullTok();
+  const r = await call(s.deps, { action: 'products' }, tok);
+  assertEquals(r.body.products[0].mp, 700);
+  assert(!/"rate"|commission/.test(JSON.stringify(r.body)), 'no rate goes out');
+  let q = await call(s.deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 700 }], reason: 'cost' } }, tok);
+  assertEquals(q.body.error, 'same', 'the same as his price now');
+  q = await call(s.deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 800 }], reason: 'cost' } }, tok);
+  assertEquals(q.res.status, 200);
+  const row = s.db.rows('portal_requests').find((x: any) => x.id === q.body.request.id);
+  assertEquals([row.details.items[0].from, row.details.items[0].to, row.details.basis], [700, 800, 'maker']);
 });

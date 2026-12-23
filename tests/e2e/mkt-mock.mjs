@@ -930,6 +930,7 @@ function mktAi(c, b) {
     if (pk.tool === 'space') return json(409, { error: 'space' });
     const ed = b.action === 'campaign_edit'; if (ed && !campaignPathOk(camp.id, t.target.img)) return json(400, { error: 'bad_request', field: 'image' });
     if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
+    if (H.imgFail === 'credits_low' && pk.tool === 'magnific') return json(402, { error: 'credits_low', provider: 'magnific' }); // 2026-12-23-ai-models-live.md decision 12
     H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md ? md.type || null : pk.type;
     H.seq += 1; const gp0 = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed); const path = req.end ? gp0.replace('/gen-', '/end-') : gp0;
     // imgPendingWhen({ piece, slide, end }) = only that image answers pending (the R3 run, 14 Dec: one image still on its way, the others made)
@@ -1242,7 +1243,7 @@ function mktVideo(c, b, campaign) {
   if (action === 'tools') { if (b.fresh === true) H.toolsFresh = (H.toolsFresh || 0) + 1;
     // phase ح (decision 56): Magnific's live list (opts.mktVideoTools.live = the normalized models) — the catalog's Magnific tools on it
     const live = Array.isArray(T.live) && linked().includes('magnific') ? { magnific: { at: now, models: T.live } } : null; VT.setLive('magnific', live ? T.live : null);
-    const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: def ? def.tool : T.legacy || 'magnific', def, paused: T.paused || {}, live, news: T.news || {} }); // decision 34: paused { link: until }; 2026-12-23: «جديد»
+    const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: def ? def.tool : T.legacy || 'magnific', def, paused: T.paused || {}, live, news: T.news || {}, low: T.low || [] }); // decision 34: paused { link: until }; 2026-12-23-ai-models-live.md decision 12: low = the account's credits all spent; 2026-12-23: «جديد»
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   if (action === 'presets') return linked().includes('higgsfield') ? json(200, { result: 'ok', presets: H.hfPresets }) : json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // Genjutsu's styles (phase F)
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);

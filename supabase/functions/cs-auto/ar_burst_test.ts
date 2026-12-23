@@ -62,12 +62,12 @@ Deno.test('four messages in forty seconds (the first live customer): one reply �
   const r1 = await s.run(1, 'السلام عليكم', 0);
   s.whileWaiting(() => s.msg(3, 'الكوشن و الكوستر بكام', 28));
   const r2 = await s.run(2, 'ممكن تفاصيل الفاتوره التانيه', 18);
-  s.whileWaiting(() => s.msg(4, 'هو الشحن محسوب مرتين', 37));
+  s.whileWaiting(() => s.msg(4, 'هو الشحن محسوب', 37));
   const r3 = await s.run(3, 'الكوشن و الكوستر بكام', 28);
   for (const r of [r1, r2, r3]) assertEquals([r.what, r.result, r.code], ['hold', 'skipped', 'newer']);
   assertEquals([s.graph.length, s.autos().length, s.flags()], [0, 0, null], 'nothing sent, kept or decided while he was still writing');
 
-  const r4 = await s.run(4, 'هو الشحن محسوب مرتين', 37); // nobody wrote after it
+  const r4 = await s.run(4, 'هو الشحن محسوب', 37); // nobody wrote after it
   assertEquals(s.waits, [40_000, 40_000, 40_000, 40_000]);
   // «بكام» is in his third message: the four read as one — the price asked, no product named
   assertEquals([r4.what, r4.code, r4.result], ['ask', 'need_product', 'sent']);
@@ -99,9 +99,9 @@ Deno.test('a message a decision read already — and said nothing to — is not 
   const a = await s.run(1, 'بكام ده', 0);
   assertEquals([a.what, a.result, a.code], ['hold', 'skipped', 'member']);
   assertEquals(s.flags().upTo, { at: at(0), id: mid(1) });
-  // two minutes later the silence is over: «تمام» alone is nothing the system knows — «بكام ده» is not joined to it
-  await s.msg(2, 'تمام', 120);
-  const b = await s.run(2, 'تمام', 120);
+  // two minutes later the silence is over: «الجو حر النهارده» alone is nothing the system knows — «بكام ده» is not joined to it
+  await s.msg(2, 'الجو حر النهارده', 120);
+  const b = await s.run(2, 'الجو حر النهارده', 120);
   assertEquals(b.what, 'menu');
   assertEquals(s.graph.length, 1);
 });

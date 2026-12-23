@@ -37,9 +37,12 @@
     try { const { data, error } = await c.from('activity_log').select('id, at, action, new_value, actor:profiles(name)').in('action', (Array.isArray(action) ? action : [action]).map(String)).order('at', { ascending: false }).limit(limit); return error ? [] : (data || []).map(toRow); } catch (e) { return []; }
   }
   async function recent(limit = 5) { return (await read(limit)) || []; }
+  // «آخر نشاط» is read again behind the member's back — after his action is logged, and every 5 minutes on the dashboard: no
+  // «بنحمّل…» pill for it (IBBusy.hush; Safwat 23 Dec — the pill showed after a click as if the click were still loading)
+  const behind = (p) => { const B = window.IBBusy; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
   async function refresh() {
     if (!client() || !signedIn()) return;
-    const r = await read(25);
+    const r = await behind(read(25));
     // app.crash is the screen's error report for the developer (crash-guard.js), not something a member did: never in «آخر نشاط»
     rows = r ? r.filter((x) => x.action !== 'app.crash') : rows || [];
     try { document.dispatchEvent(new Event('ib:activity')); } catch (e) { /* a bad listener must not fail the log */ }

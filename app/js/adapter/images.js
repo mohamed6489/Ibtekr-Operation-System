@@ -60,22 +60,36 @@
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         // decision 11: the bridge's 503 not_linked (no Magnific account linked) and its 400 refused (the sign-in code refused) are told apart from the others
-        const reason = b && b.error === 'not_linked' ? 'not_linked' : b && b.error === 'refused' ? 'refused' : b && b.error === 'nothing_sent' ? 'nothing_sent' : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : s === 402 ? 'ai_cap' : s === 409 ? 'done' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : 'network';
-        return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null };
+        // 2026-12-23-ai-models-live.md: a picked platform's model gone from its list (409 model_gone) and a Higgsfield model with no price
+        // (502 quote · why price) told apart too, the platform named (`provider` — never a key)
+        const reason = b && b.error === 'not_linked' ? 'not_linked' : b && b.error === 'refused' ? 'refused' : b && b.error === 'nothing_sent' ? 'nothing_sent' : b && b.error === 'model_gone' ? 'model_gone' : b && b.error === 'quote' && b.why === 'price' ? 'no_price' : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : s === 402 ? 'ai_cap' : s === 409 ? 'done' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : 'network';
+        const prov = b && typeof b.provider === 'string' && /^[a-z_]{2,20}$/.test(b.provider) ? b.provider : b && typeof b.tool === 'string' && /^[a-z_]{2,20}$/.test(b.tool) ? b.tool : null;
+        return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null, provider: prov };
       }
       return { ok: true, body: data };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // the words of a refusal for the pages (not_configured told apart: the secret missing on the server / the provider refusing the key)
+  const PLATFORM = { magnific: 'Magnific (الحساب)', magnific_api: 'Magnific API', higgsfield: 'Higgsfield', openai: 'OpenAI', gemini: 'Gemini' };
   const why = (r) => {
     if (!r || r.ok) return '';
+    // 2026-12-23-ai-models-live.md: a picked platform's refusals in its own words
+    const pn = r.provider && PLATFORM[r.provider];
+    if (r.reason === 'model_gone') return 'الموديل ده اتشال من ' + (pn || 'المنصة') + ' — اختار موديل تاني من القايمة';
+    if (r.reason === 'no_price') return 'Higgsfield مارجّعش سعر للموديل ده — اختار موديل تاني (مفيش صورة بتتعمل من غير سعرها)';
+    if (pn && r.provider !== 'magnific_api') {
+      if (r.reason === 'not_configured' || r.reason === 'not_linked') return pn + ' مش مربوط — الأدمن يربطه من الإعدادات › الربط بالمنصات، أو اختار منصة تانية';
+      if (r.reason === 'ai_cap') return 'سقف صور الشهر على ' + pn + ' خلص — الأدمن يزوّده من الإعدادات › الذكاء الاصطناعي › الصور، أو اختار منصة تانية';
+      if (r.reason === 'busy') return pn + ' مشغول دلوقتي — جرّب كمان شوية';
+    }
+    if (r.provider === 'magnific_api' && r.reason === 'ai_error' && r.status === 402) return 'رصيد كريدت Magnific API خلص — اختار منصة تانية من القايمة، أو اشحن الرصيد من لوحة Magnific API';
     if (r.reason === 'not_configured') return r.configured === false ? 'الـ AI للصور لسه مش متوصّل — مفتاح Magnific API مش متحط (الإعدادات › الربط بالمنصات › Magnific API)، أو ابعت الصور من شريط Magnific (حسابك المربوط) من غير كريدت' : 'Magnific رفض المفتاح' + (r.status ? ' (HTTP ' + r.status + ')' : '') + ' — المفتاح نفسه أو شكل الـ API محتاج يتظبط';
     if (r.reason === 'ai_error' && r.status === 402) return 'رصيد كريدت Magnific API خلص أو الموديل ده مش متاح في الباقة (HTTP 402) — اشحن الرصيد من لوحة Magnific API أو جرّب موديل تاني';
     if (r.reason === 'not_linked') return 'حساب Magnific مش مربوط بالسيستم — الأدمن بيربطه من «إعدادات الصور»';
     return '';
   };
   const log = (detail, entity, id) => quiet(() => window.IBActivity && window.IBActivity.log && window.IBActivity.log('product.ai.image', detail, { entity, entity_id: id == null ? null : String(id) }));
-  const answer = (b) => ({ ok: true, result: b.result === 'refused' ? 'refused' : 'ok', bucket: typeof b.bucket === 'string' ? b.bucket : null, path: typeof b.path === 'string' ? b.path : null,
+  const answer = (b) => ({ ok: true, result: b.result === 'refused' ? 'refused' : b.result === 'pending' ? 'pending' : 'ok', bucket: typeof b.bucket === 'string' ? b.bucket : null, path: typeof b.path === 'string' ? b.path : null,
     paths: Array.isArray(b.paths) ? b.paths.filter((p) => typeof p === 'string') : (typeof b.path === 'string' ? [b.path] : []), credits: Number(b.credits) || 0, model: typeof b.model === 'string' ? b.model : '', runId: b.run_id || null });
   const slotArg = (slot) => (slot && typeof slot === 'object' && slot.color ? 'color:' + String(slot.color).toUpperCase() : Number(slot));
   const slotWord = (slot) => (slot && typeof slot === 'object' && slot.color ? 'color ' + String(slot.color).toUpperCase() : 'slot ' + (Number(slot) + 1));
@@ -147,7 +161,7 @@
     // the three flows: o.color = a Variable's color unit — the shot number with its color (the server reads that color's reference)
     // o.note = the team's instructions for a regenerated shot (the owner 15 Nov — «إعادة توليد»), never logged
     const note = typeof o.note === 'string' ? o.note.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) : '';
-    const r = await invoke(Object.assign({ action: 'generate', batch_id: batchId, index, slot: o.color ? Number(slot) : slotArg(slot), color: o.color || undefined, model: o.model || undefined, note: note || undefined }, sizeArgs(o)));
+    const r = await invoke(Object.assign({ action: 'generate', batch_id: batchId, index, slot: o.color ? Number(slot) : slotArg(slot), color: o.color || undefined, model: o.model || undefined, tool: o.tool || undefined, note: note || undefined }, sizeArgs(o)));
     if (!r.ok) return r;
     const out = await webpAll(answer(r.body));
     log(['studio', '#' + (index + 1), slotWord(slot), out.model].concat(tail(out)).join(' · '), 'studio_batches', batchId);
@@ -172,7 +186,7 @@
   // in bucket ai-images under the member
   async function create(req) {
     const q = req || {};
-    const body = Object.assign({ action: 'create', source: q.source, shape: q.shape, prompt: q.prompt || undefined, count: q.count || 1, model: q.model || undefined }, sizeArgs(q));
+    const body = Object.assign({ action: 'create', source: q.source, shape: q.shape, prompt: q.prompt || undefined, count: q.count || 1, model: q.model || undefined, tool: q.tool || undefined }, sizeArgs(q));
     if (q.image) body.image = { media_type: q.image.media_type, data: q.image.data };
     if (q.productId) body.product_id = Number(q.productId);
     if (q.shape === 'size') body.sizes = Array.isArray(q.sizes) ? q.sizes : []; // decision 15: the product's sizes for the dimension drawing
@@ -456,8 +470,71 @@
     });
   }
 
+  // ---------- 2026-12-23-ai-models-live.md (Safwat — «خليني اختار الموقع و الاداة مش الاداة بس»): the platforms and their models ----------
+  // image_tools → the linked platforms (names only), the paused, Magnific API's «رصيده خلص» (low), the models first seen this week (news)
+  // and the platforms' live lists set on the shared catalog (IBImageTools.setLive — each entry checked there). Read again a minute later.
+  let toolsAt = 0; let toolsLast = null; let toolsRun = null;
+  const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string' && /^[a-z0-9_]{2,30}$/.test(v)) : []);
+  async function tools(o) {
+    const fresh = !!(o && o.fresh === true);
+    if (!fresh && toolsLast && Date.now() - toolsAt < 60000) return toolsLast;
+    if (toolsRun && !fresh) return toolsRun;
+    toolsRun = (async () => {
+      const r = await invoke(Object.assign({ action: 'image_tools', place: 'products' }, fresh ? { fresh: true } : {})); // place: the page asking (read by nothing on the server)
+      if (!r.ok) return r;
+      const b = r.body || {}; const IT = window.IBImageTools;
+      if (IT && IT.setLive && b.live && typeof b.live === 'object') {
+        if (Array.isArray(b.live.magnific)) IT.setLive('magnific', b.live.magnific);
+        if (b.live.higgsfield && typeof b.live.higgsfield === 'object') IT.setLive('higgsfield', b.live.higgsfield);
+      }
+      const paused = {}; if (b.paused && typeof b.paused === 'object' && !Array.isArray(b.paused)) Object.keys(b.paused).forEach((k) => { if (/^[a-z0-9_]{2,30}$/.test(k) && Number.isFinite(Date.parse(b.paused[k]))) paused[k] = b.paused[k]; });
+      const news = {}; if (b.news && typeof b.news === 'object' && !Array.isArray(b.news)) Object.keys(b.news).forEach((k) => { if (/^[a-z0-9_]{2,30}$/.test(k) && Array.isArray(b.news[k])) news[k] = b.news[k].filter((x) => typeof x === 'string').slice(0, 200); });
+      const pdef = b.pdef && typeof b.pdef === 'object' && typeof b.pdef.tool === 'string' ? { tool: b.pdef.tool, model: typeof b.pdef.model === 'string' ? b.pdef.model : null } : null; // decision 8
+      const out = { ok: true, linked: ids(b.linked), paused, low: ids(b.low), news, pdef };
+      toolsLast = out; toolsAt = Date.now(); emit({ tools: true }); return out;
+    })();
+    try { return await toolsRun; } finally { toolsRun = null; }
+  }
+  // model_prices → each model's price from the platform itself (Magnific's credits / Higgsfield's dollars — an image, or a second of video),
+  // asked again while the server says `more` (a few each call); kept here ten minutes. onPart(prices) as they come.
+  const priceKeep = {}; const PRICE_KEEP_MS = 10 * 60 * 1000; const PRICE_ROUNDS = 12;
+  async function prices(tool, kind, onPart) {
+    const k = (kind === 'video' ? 'video' : 'image') + ':' + tool; const kept = priceKeep[k];
+    if (kept && !kept.more && Date.now() - kept.at < PRICE_KEEP_MS) return kept;
+    if (kept && kept.run) return kept.run;
+    const run = (async () => {
+      let last = null;
+      for (let i = 0; i < PRICE_ROUNDS; i++) {
+        const r = await invoke({ action: 'model_prices', kind: kind === 'video' ? 'video' : 'image', tool });
+        if (!r.ok) { if (last) break; return r; }
+        const b = r.body || {}; const p = {}; Object.keys(b.prices || {}).forEach((id) => { const v = Number(b.prices[id]); if (Number.isFinite(v) && v >= 0) p[id] = v; });
+        last = { ok: true, unit: b.unit === 'usd' ? 'usd' : 'credits', per: b.per === 'second' ? 'second' : 'image', prices: p, upto: Array.isArray(b.upto) ? b.upto.filter((x) => typeof x === 'string') : [], none: Array.isArray(b.none) ? b.none.filter((x) => typeof x === 'string') : [], more: b.more === true, at: Date.now() };
+        priceKeep[k] = last; quiet(() => onPart && onPart(last)); emit({ prices: k });
+        if (!last.more) break;
+      }
+      return last;
+    })();
+    priceKeep[k] = Object.assign({}, kept || {}, { run });
+    try { return await run; } finally { if (priceKeep[k] && priceKeep[k].run === run) delete priceKeep[k].run; }
+  }
+  const priceOf = (tool, kind, id) => { const p = priceKeep[(kind === 'video' ? 'video' : 'image') + ':' + tool]; return p && p.prices && Object.prototype.hasOwnProperty.call(p.prices, id) ? { amount: p.prices[id], upto: (p.upto || []).includes(id), unit: p.unit, per: p.per } : p && (p.none || []).includes(id) ? { none: true } : null; };
+  // image_price → the price of this image exactly (its size and its reference count) before «ولّد»
+  async function price(q) {
+    const o = q || {};
+    const r = await invoke({ action: 'image_price', tool: o.tool, model: o.model, size: typeof o.size === 'string' && /^\d{2,5}x\d{2,5}$/.test(o.size) ? o.size : undefined, refs: Number.isInteger(o.refs) ? Math.max(0, Math.min(16, o.refs)) : 0 });
+    if (!r.ok) return r;
+    const b = r.body || {};
+    return { ok: true, tool: b.tool, unit: b.unit === 'usd' ? 'usd' : b.unit === 'free' ? 'free' : 'credits', amount: b.amount == null ? null : Number(b.amount), est: b.est === true, upto: b.upto === true, low: b.low === true, cap: b.cap == null ? null : Number(b.cap), used: b.used == null ? null : Number(b.used) };
+  }
+  // image_fetch → an image the platform had not finished within its request, asked again (the member's own run)
+  async function fetchRun(runId, frame) {
+    const r = await invoke({ action: 'image_fetch', run_id: Number(runId) });
+    if (!r.ok) return r;
+    const a = answer(r.body);
+    return a.result === 'ok' ? await webpAll(a, frame || null) : a;
+  }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

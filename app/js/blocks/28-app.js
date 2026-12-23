@@ -4824,10 +4824,16 @@
     // the meeting of 23 Nov [#1]: the filter = the table's columns — الحالة / البراندات choices, the numbers the five choices, «آخر أوردر» a period
     // («الفئة» / «العقد» / «المتابعة» weren't columns; «العربون» / «المواصلات» / «طلبات مفتوحة» are always «—» here, so no filter)
     const RLv = window.IBTableRules; const lastDay = (v) => { const a = (stats[v.id] || {}).lastAge; if (a == null) return null; const d = new Date(VTODAY() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - a); return d.toISOString().slice(0, 10); };
+    // Safwat 23 Dec: «النسبة» = the rates the makers actually have (20% · 25% …) and «من غير نسبة», not the five number choices;
+    // an old saved pick (has / pos / zero …) still reads as before
+    const rateKey = (v) => (v.rate == null || v.rate === '' || !Number.isFinite(Number(v.rate)) ? 'none' : 'r:' + Number(v.rate));
+    const ratePass = (v, picks) => { const p = picks || []; if (!p.length) return true;
+      const mine = p.filter((x) => x === 'none' || String(x).indexOf('r:') === 0); const old = p.filter((x) => !mine.includes(x));
+      return (mine.length && mine.includes(rateKey(v))) || (old.length && RLv && RLv.numPass(v.rate == null ? null : Number(v.rate), old)); };
     const vPass = (f) => (v) => { const st = stats[v.id] || { open: 0, late: 0, balance: 0, lastAge: null }; return brandPass(f)(v) && (!(f.status || []).length || f.status.includes(v.status))
       && (!(f.label || []).length || f.label.includes(v.label || 'none')) // 0178 «حالة المتابعة» (none = «من غير حالة»)
       && (!(f.cat || []).length || catNames(v).some((n) => f.cat.includes(n))) && (!(f.contract || []).length || f.contract.includes(VD.contractStatus(v, VTODAY())))
-      && (!RLv || (RLv.numPass(v.rate == null ? null : Number(v.rate), f.rate) && RLv.numPass(st.open || 0, f.open) && RLv.numPass(st.late || 0, f.late) && RLv.numPass(Number(st.balance) || 0, f.balance)
+      && ratePass(v, f.rate) && (!RLv || (RLv.numPass(st.open || 0, f.open) && RLv.numPass(st.late || 0, f.late) && RLv.numPass(Number(st.balance) || 0, f.balance)
         && (!(f.last || []).length || RLv.datePass(lastDay(v) || '', f.last)))); };
     const base0 = vfilter(all, stats, { status: 'all', q: state.vfilter.q });
     const list = VD.sortVendors(base0.filter(vPass(state.vf)), stats, state.vsort);
@@ -4849,7 +4855,9 @@
     const NUMO = () => (RLv ? RLv.NUM_OPTS : []);
     const catOpts = () => { const m = new Set(); all.forEach((v) => catNames(v).forEach((n) => m.add(n))); return [...m].sort((a, b) => a.localeCompare(b, 'ar')).map((n) => [n, n]); };
     const labelOpts = () => [['none', 'من غير حالة']].concat((vstore.labels ? vstore.labels() : []).map((l) => [l.id, l.name])); // 0178
-    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'label', label: 'حالة المتابعة', options: labelOpts() }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة', num: true, options: NUMO() }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
+    const rateOpts = () => { const ns = [...new Set(all.map(rateKey).filter((k) => k !== 'none'))].map((k) => Number(k.slice(2))).sort((a, b) => a - b);
+      return ns.map((n) => ['r:' + n, n + '%']).concat(all.some((v) => rateKey(v) === 'none') ? [['none', 'من غير نسبة']] : []); };
+    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'label', label: 'حالة المتابعة', options: labelOpts() }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة', options: rateOpts() }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
     function vFilterBtn() {
       return window.IBKit.FilterMenu({ id: 'vendors', label: 'فلتر المبتكرين', noun: 'مبتكر', groups: VG(), value: state.vf, count: (d) => base0.filter(vPass(d)).length, onApply: (d) => { state.vf = d; state.vpage = 1; renderVendors(); } });
     }

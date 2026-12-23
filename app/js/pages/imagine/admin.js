@@ -93,7 +93,7 @@ function adminEditor(){
   const preview={...D, status:'pub'};
   adminShell(isNew?'admin-new':'admin-library',`
    <div class="page-h"><div><nav class="crumbs" style="padding:0"><a href="#admin-library">${L10().aLibrary}</a>${ic('chev','flip s')}<span>${isNew?L10().edTitleNew:esc(lv(D.title)||L10().edTitle)}</span></nav><h1>${isNew?(kind==='room'?L10().newRoom:L10().newLookF):L10().edTitle}</h1></div>
-     <div class="row">${isNew?'':`<button class="btn btn-danger" data-act="del" data-id="${D.id}">${ic('trash','s')}${L10().delA}</button>`}<a class="btn btn-ghost" href="#admin-library">${L10().discard}</a><button class="btn btn-gold btn-l" id="saveDraft">${ic('check')}${L10().saveD}</button></div></div>
+     <div class="row">${isNew?'':`<button class="btn btn-danger" data-act="del" data-id="${D.id}">${ic('trash','s')}${L10().delA}</button>`}<a class="btn btn-ghost" href="#admin-library">${L10().discard}</a><button class="btn btn-gold" id="saveDraft">${ic('check')}${L10().saveD}</button></div></div>
    <div class="cols">
     <div class="stack" style="gap:18px">
      <section class="box form"><div class="h2">${ic('edit','s')}${L10().secBasic}</div>
@@ -169,7 +169,7 @@ function adminQuestions(){
      <label class="switch"><input type="checkbox" data-qon="${i}" ${q.on?'checked':''}> ${q.on?L10().shown:L10().off}</label></span></div>
      ${q.type==='range'?`<p class="small muted">${L10().from} ${money(q.min)} ${L10().to} ${money(q.max)}</p>`:
       (q.groups||[{opts:q.opts,label:null}]).map((g,gi)=>`${g.label?`<span class="lbl">${esc(lv(g.label))}</span>`:''}<div class="chips">${g.opts.map((o,oi)=>`<span class="chip">${o.sw?`<span class="sw">${o.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}${esc(lv(o))}<button class="x" data-qdel="${i}.${gi}.${oi}" aria-label="${L10().remove}">×</button></span>`).join('')}
-       <span class="row" style="gap:6px"><input class="inp" style="width:150px;min-height:34px" placeholder="${L10().optPh}" id="qadd-${i}-${gi}"><button class="btn btn-line btn-s" data-qadd="${i}.${gi}">${ic('plus','s')}${L10().addOpt}</button></span></div>`).join('')}</div>`).join('')}`);
+       <span class="row" style="gap:6px"><input class="inp r" style="width:150px" placeholder="${L10().optPh}" id="qadd-${i}-${gi}"><button class="btn btn-line btn-s" data-qadd="${i}.${gi}">${ic('plus','s')}${L10().addOpt}</button></span></div>`).join('')}</div>`).join('')}`);
 }
 function adminCommerce(){
   const st=S.settings;

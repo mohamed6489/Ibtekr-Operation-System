@@ -63,20 +63,22 @@ test('the panel: a member who does not edit «تخيّل» sees the refusal, not
   await expect(page.locator('.admin')).toHaveCount(0);
 });
 
-for (const w of [390, 820]) {
+for (const w of [390, 820]) test.describe(`${w}px under a finger`, () => {
+  test.use({ viewport: { width: w, height: 860 }, hasTouch: true, isMobile: true });
   test(`the panel on ${w}px: no sideways scroll`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: 860 });
     await signIn(page, ADMIN);
     await page.goto('/imagine-admin.html#admin-library');
     await expect(page.locator('table.lib tbody tr').first()).toBeVisible();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over).toBeLessThanOrEqual(1);
-    // «إعدادات الخصم» (decision 16): no sideways scroll, inputs of 40px+, the delete button a 44px tap
+    // «إعدادات الخصم» (decision 16): no sideways scroll, the inputs, the coupon's name and the delete button one height — a 44px tap
     await page.goto('/imagine-admin.html#admin-discounts');
     await expect(page.locator('.disc-row')).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     const del = await page.locator('.disc-del').first().boundingBox();
     expect(Math.min(del.width, del.height)).toBeGreaterThanOrEqual(44);
+    const hs = await page.locator('.disc-row').first().locator('input, code, .disc-del').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+    expect(new Set(hs).size, hs.join(' ')).toBe(1);
     await page.screenshot({ path: `test-results/disc-${w}.png`, fullPage: true });
     // the starting looks' card (decision 18) on an empty library: in the screen, its button a 44px tap
     seedShelf();
@@ -87,7 +89,7 @@ for (const w of [390, 820]) {
     expect(go.height).toBeGreaterThanOrEqual(44);
     await page.locator('[data-seed]').screenshot({ path: `test-results/seed-${w}.png` });
   });
-}
+});
 
 test('the panel: edit a look (title, a dot) and a new look with its picture → written to the server', async ({ page }) => {
   await signIn(page, ADMIN);

@@ -432,42 +432,45 @@ function notesCell(o) {
 // حالة الشحن (owner, 22 Dec): on every open order the maker picks one of three «جاهز للشحن» routes — or keeps it «قيد التصنيع»
 const ROUTES = [['mc', 'جاهز للشحن من المبتكر للعميل', 'للعميل'], ['mw', 'جاهز للشحن من المبتكر للمخزن', 'للمخزن']];
 // the maker moves his open line between «قيد التصنيع» and «جاهز للشحن» (portal line_status); once the team picked the way, it is theirs
-const canRoute = (o) => o.open && (o.status === 'قيد التصنيع' || (o.status === 'جاهز للشحن' && !o.routeTeam));
+const canRoute = (o) => o.open && (o.status === 'مؤكد جديد' || o.status === 'قيد التصنيع' || (o.status === 'جاهز للشحن' && !o.routeTeam));
+// the line's place in the dropdown: «مؤكد جديد» (confirmed, not started — shown, never picked again) → «قيد التصنيع» → «جاهز للشحن»
+const ST_DD = { new: ['مؤكد جديد', 'success', 'bell'], making: ['قيد التصنيع', 'info', 'gear'], ready: ['جاهز للشحن', 'gold', 'truck'] };
+const curOf = (o) => (o.status === 'جاهز للشحن' ? 'ready' : o.status === 'مؤكد جديد' ? 'new' : 'making');
 const routeOf = (o) => ROUTES.find((r) => r[0] === o.route);
 // the status of an open order is a dropdown (owner, 22 Dec): قيد التصنيع or one of the three «جاهز للشحن» routes, applied on pick.
 // The menu is appended to <body> with fixed position, so a card or a scrolling table never clips it.
 let routing = false;
 async function setRoute(o, id) {
-  const was = o.status === 'جاهز للشحن' ? 'ready' : 'making'; if (id === was || routing) return;
+  const was = curOf(o); if (id === was || id === 'new' || routing) return;
   routing = true; const r = await API.lineStatus(o.key, id === 'making' ? 'قيد التنفيذ' : 'جاهز للشحن'); routing = false;
   if (!r.ok) { toast(r.error === 'not_allowed' ? 'الحالة اتغيّرت من عند فريق إبتكر — اعمل تحديث للصفحة.' : r.error === 'closed' ? 'الأوردر ده اتقفل — مفيش تغيير عليه.' : r.status === 401 ? 'الجلسة خلصت — ادخل تاني.' : 'ماقدرناش نغيّر الحالة دلوقتي — جرّب تاني.', 'error'); if (r.status === 401) logout(); return; }
   if (id === 'making') Object.assign(o, { status: 'قيد التصنيع', route: null, ss: 'قيد التنفيذ', dl: o.dl || { state: 'ok', days: 0, lead: o.lead || 0 } });
   else Object.assign(o, { status: 'جاهز للشحن', route: null, ss: 'جاهز للشحن', dl: null });
   document.querySelectorAll('.scrim').forEach((x) => x.remove()); document.documentElement.classList.remove('modal-open');
   keepFocus(renderApp); setTimeout(() => { const b = document.querySelector('[data-fk="rt-' + o.key + '"]'); if (b) b.focus({ preventScroll: true }); });
-  toast(id === 'making' ? 'الأوردر ' + o.id + ' رجع «قيد التصنيع».' : 'الأوردر ' + o.id + ': جاهز للشحن — فريق إبتكر هيرتّب الاستلام.', 'success');
+  toast(id === 'making' ? (was === 'new' ? 'الأوردر ' + o.id + ' بقى «قيد التصنيع» — فريق إبتكر عرف إنك بدأت.' : 'الأوردر ' + o.id + ' رجع «قيد التصنيع».') : 'الأوردر ' + o.id + ': جاهز للشحن — فريق إبتكر هيرتّب الاستلام.', 'success');
 }
 // owner, 22 Dec: «ضيف تأكيد» — a pick asks before it changes anything
 function confirmRoute(o, from, to) {
-  const lab = (id) => (id === 'making' ? 'قيد التصنيع' : 'جاهز للشحن');
+  const lab = (id) => ST_DD[id][0];
   Modal({ title: h('span', null, 'تغيّر حالة الأوردر ', ltr('#' + o.id), '؟'), cls: 'rt-confirm',
     body: [h('div', { class: 'od-top' }, ProdCell(P.get(o.pid))),
       h('div', { class: 'rt-ft' }, InfoRow('من', h('span', { class: 'help' }, lab(from))), InfoRow('إلى', h('b', null, lab(to)))),
-      InlineNote({ icon: to === 'making' ? 'gear' : 'truck', children: to === 'making' ? 'الأوردر هيرجع «قيد التصنيع» وعدّاد التأخير هيرجع يشتغل.' : 'فريق إبتكر هيحدد الاستلام — للعميل على طول أو للمخزن — ويرتّبه معاك.' })],
+      InlineNote({ icon: to === 'making' ? 'gear' : 'truck', children: to === 'making' ? (from === 'new' ? 'كده فريق إبتكر هيعرف إنك بدأت تشتغل في الأوردر — ومدة التصنيع شغّالة من تأكيده.' : 'الأوردر هيرجع «قيد التصنيع» وعدّاد التأخير هيرجع يشتغل.') : 'فريق إبتكر هيحدد الاستلام — للعميل على طول أو للمخزن — ويرتّبه معاك.' })],
     footer: (close) => [Button({ type: 'primary', icon: 'check', label: 'تأكيد', attrs: { 'data-fk': 'rt-ok' }, onClick: () => { close(); setRoute(o, to); } }), Button({ type: 'text', label: 'رجوع', attrs: { 'data-fk': 'rt-no' }, onClick: close })] });
 }
 function StatusMenu(o) {
-  const cur = o.status === 'جاهز للشحن' ? 'ready' : 'making';
-  const opts = [['making', 'قيد التصنيع', 'gear'], ['ready', 'جاهز للشحن', 'truck']];
-  const tone = cur === 'making' ? 'info' : 'gold';
-  const btn = h('button', { type: 'button', class: 'st-dd tg-' + tone, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'data-fk': 'rt-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id + ': ' + (cur === 'making' ? 'قيد التصنيع' : 'جاهز للشحن') + ' — غيّرها' },
-    Icon(cur === 'making' ? 'gear' : 'truck', 'sm'), h('span', { class: 'st-dd-t' }, h('b', null, cur === 'making' ? 'قيد التصنيع' : 'جاهز للشحن')), Icon('chevD', 'sm'));
+  const cur = curOf(o);
+  const opts = (cur === 'new' ? ['new', 'making', 'ready'] : ['making', 'ready']).map((id) => [id, ST_DD[id][0], ST_DD[id][2]]);
+  const tone = ST_DD[cur][1];
+  const btn = h('button', { type: 'button', class: 'st-dd tg-' + tone, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'data-fk': 'rt-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id + ': ' + ST_DD[cur][0] + ' — غيّرها' },
+    Icon(ST_DD[cur][2], 'sm'), h('span', { class: 'st-dd-t' }, h('b', null, ST_DD[cur][0])), Icon('chevD', 'sm'));
   let menu = null, act = 0;
   const close = (focus) => { if (!menu) return; menu.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onScroll); if (focus) btn.focus(); };
   const outside = (e) => { if (menu && !menu.contains(e.target) && !btn.contains(e.target)) close(false); };
   const onScroll = (e) => { if (menu && !menu.contains(e.target)) close(false); };
   const mark = () => { [...menu.children].forEach((x, i) => x.classList.toggle('act', i === act)); btn.setAttribute('aria-activedescendant', menu.children[act].id); };
-  const pick = (i) => { const id = opts[i][0]; close(true); if (id !== cur) confirmRoute(o, cur, id); };
+  const pick = (i) => { const id = opts[i][0]; close(true); if (id !== cur && id !== 'new') confirmRoute(o, cur, id); };
   const open = () => {
     act = opts.findIndex((x) => x[0] === cur);
     menu = h('div', { class: 'menu st-menu', role: 'listbox', id: 'stm-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id },
@@ -523,7 +526,7 @@ function openOrder(o) {
     footer: (close) => [Button({ label: 'إغلاق', onClick: close })] });
 }
 const OF = [
-  ['all', 'الكل', () => true], ['open', 'قيد التنفيذ', isOpen], ['risk', 'قابلة للتأخير', riskOf], ['late', 'متأخرة', lateOf],
+  ['all', 'الكل', () => true], ['new', 'مؤكد جديد', (o) => o.status === 'مؤكد جديد'], ['open', 'تحت التنفيذ', isOpen], ['risk', 'قابلة للتأخير', riskOf], ['late', 'متأخرة', lateOf],
   ['done', 'مكتملة', (o) => o.status === 'مكتمل'], ['cancel', 'ملغية', (o) => o.status === 'ملغي'], ['ret', 'مرتجعة', (o) => o.status === 'مرتجع'],
   ['lost', 'مفقودة', (o) => o.status === 'مفقود'], ['ex', 'استبدال', (o) => o.status === 'استبدال']];
 function matchOrder(o, q) {

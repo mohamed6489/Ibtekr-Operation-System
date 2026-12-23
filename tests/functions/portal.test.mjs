@@ -49,8 +49,8 @@ test('makerLines: his lines with their order and sub-order — open while the or
   // (the last 3); the product's 7 → late
   const rows = makerLines({ items, orders, subs, now: NOW, makerLead: 10 });
   assert.deepEqual(rows, [
-    { id: 11, pid: 901, order: '181668', n: '181669', prod: 'Cushion', qty: 2, total: 700, special: null, specialFiles: [], note: '', noteFiles: [], ss: 'قيد التنفيذ', exp: '2026-11-01', open: true, status: 'جاري التنفيذ', delivery: 'risk', age: 12, days: 8, lead: 10, placed: '2026-10-28' },
-    { id: 13, pid: null, order: '180686', n: '180687', prod: 'Vase', qty: 1, total: 300, special: null, specialFiles: [], note: '', noteFiles: [], ss: 'تم الشحن للعميل', exp: null, open: false, status: 'مكتمل', delivery: 'ok', age: 20, days: null, lead: 10, placed: '2026-10-20' },
+    { id: 11, pid: 901, order: '181668', n: '181669', prod: 'Cushion', qty: 2, total: 700, special: null, specialFiles: [], note: '', noteFiles: [], confirmed: true, ss: 'قيد التنفيذ', exp: '2026-11-01', open: true, status: 'جاري التنفيذ', delivery: 'risk', age: 12, days: 8, lead: 10, placed: '2026-10-28' },
+    { id: 13, pid: null, order: '180686', n: '180687', prod: 'Vase', qty: 1, total: 300, special: null, specialFiles: [], note: '', noteFiles: [], confirmed: false, ss: 'تم الشحن للعميل', exp: null, open: false, status: 'مكتمل', delivery: 'ok', age: 20, days: null, lead: 10, placed: '2026-10-20' },
   ]);
   assert.equal(makerLines({ items, orders, subs, now: NOW, makerLead: 10, leads: new Map([['901', 7]]) })[0].delivery, 'late', 'the product\'s own days win');
   assert.equal(makerLines({ items: [{ id: 1, order_id: 5, name: 'x' }], orders: [{ id: 5, status: 'جاري التنفيذ', confirm: 'غير مؤكد', placed_at: '2026-09-01T10:00:00Z' }], subs: [], now: NOW })[0].delivery, 'ok', 'no notify date, not confirmed: no delay');
@@ -228,6 +228,14 @@ test('lineStatusOk (decision 11): «مؤكد» / «قيد التنفيذ» / «�
   assert.equal(lineStatusOk('جاهز للشحن من المبتكر للعميل', 'قيد التنفيذ'), false, 'the team routed it already');
   assert.equal(lineStatusOk('قيد التنفيذ', 'تم الشحن للعميل'), false);
   assert.equal(lineStatusOk('قيد التنفيذ', 'قيد التنفيذ'), false);
+  // the pilot (Safwat 23 Dec — «مؤكد جديد»): a line nobody set yet starts on a confirmed order only
+  for (const f of ['', null, undefined, 'غير مؤكد']) {
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ', true), true, 'confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'جاهز للشحن', true), true, 'confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ', false), false, 'not confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ'), false, 'unknown: ' + f);
+  }
+  assert.equal(lineStatusOk('ملغي', 'قيد التنفيذ', true), false, 'cancelled stays the team\'s');
 });
 
 test('makerPriceOf (decision 9): the product\'s own commission, else the store\'s rate, else the nearest category\'s; the fee comes off too', async () => {

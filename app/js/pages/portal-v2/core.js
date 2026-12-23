@@ -27,8 +27,10 @@
 
   // ---------- domain constants (configurable, like the system's SLA settings) ----------
   const RISK_DAYS = 3;                 // قابل للتأخير = آخر 3 أيام من مدة التصنيع
-  const OPEN = ['قيد التصنيع', 'جاهز للشحن', 'في الشحن'];
+  const OPEN = ['مؤكد جديد', 'قيد التصنيع', 'جاهز للشحن', 'في الشحن']; // «غير مؤكد» is not his work yet
   const STATUS_TONE = {
+    // the pilot (Safwat 23 Dec): «مؤكد جديد» green like «مؤكد» in the system's orders page; «غير مؤكد» an order not confirmed yet
+    'غير مؤكد': ['neutral', 'clockc'], 'مؤكد جديد': ['success', 'bell'],
     'قيد التصنيع': ['info', 'gear'], 'جاهز للشحن': ['gold', 'package'], 'في الشحن': ['brand', 'truck'],
     'مكتمل': ['success', 'check'], 'ملغي': ['neutral', 'close'], 'مرتجع': ['orange', 'undo'], 'مفقود': ['error', 'alert'], 'استبدال': ['info', 'refresh'],
   };
@@ -38,7 +40,7 @@
 
   // delay of an open line: the server's (portal `orders` — the settings' delay rules), never recomputed here
   function delayOf(o) {
-    if (o.status !== 'قيد التصنيع' || !o.dl) return null;
+    if ((o.status !== 'مؤكد جديد' && o.status !== 'قيد التصنيع') || !o.dl) return null;
     const el = o.dl.days == null ? 0 : o.dl.days; const left = o.dl.lead - el;
     return { state: o.dl.state, elapsed: el, lead: o.dl.lead, over: Math.max(0, -left), left };
   }

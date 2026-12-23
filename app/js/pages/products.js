@@ -1090,12 +1090,20 @@
       const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) ROOTS.forEach((r) => pk.off.add(r)); else { pk.off.clear(); pk.offP.clear(); } redo(); }, false)]
         .concat(ROOTS.map((r) => chip(key(r), key(r), nOf(r), stateOf(r), () => { toggleNode(r); redo(); }, kidsOf(r).length > 0)));
       // a sub-category row: + / − (when it has subs), its tick, name and count; open = its subs (categories only — no product rows)
-      const nodeRow = (n, depth) => { const ks = kidsOf(n); const canOpen = ks.length > 0; const open = pk.exp.has(n); const s0 = stateOf(n); // categories only (Safwat 23 Dec: «مش عايز منتجات»)
-        const row = h('div', { class: 'bp-node' + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': String(n), style: '--bp-d:' + depth },
-          canOpen ? h('button', { type: 'button', class: 'bp-tog', 'aria-expanded': String(open), 'aria-label': (open ? 'اقفل ' : 'افتح ') + nodeName(n), onClick: () => { if (open) pk.exp.delete(n); else pk.exp.add(n); draw(); } }, h('span', { 'aria-hidden': 'true' }, open ? '−' : '+')) : h('span', { class: 'bp-tog-sp', 'aria-hidden': 'true' }),
+      // the rows look like the «الأقسام» tab (Safwat 23 Dec: «زي صفحة الاقسام سهم و الوان»): the level's beige, «-» / «--» / «---», the arrow
+      // (▾, turned while closed), the count as a pill — the main category is the green head
+      const lvl = (depth) => Math.min(depth + 1, 3);
+      const tog = (n, open) => h('button', { type: 'button', class: 'cat-tog bp-tog', 'aria-expanded': String(open), 'aria-label': (open ? 'اقفل ' : 'افتح ') + nodeName(n),
+        onClick: () => { if (open) pk.exp.delete(n); else pk.exp.add(n); draw(); } }, h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+      const subsWord = (k) => (k === 1 ? 'قسم فرعي' : k === 2 ? 'قسمين فرعيين' : K.n0(k) + ' أقسام فرعية');
+      const pill = (k) => h('span', { class: 'bp-pill' }, U.num(K.n0(k) + ' منتج'));
+      const nodeRow = (n, depth) => { const ks = kidsOf(n); const open = pk.exp.has(n); const s0 = stateOf(n); // categories only (Safwat 23 Dec: «مش عايز منتجات»)
+        const row = h('div', { class: 'bp-node cat-sub lvl-' + lvl(depth) + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': String(n), style: '--d:' + (depth + 1) },
           box(s0 === 'on', s0 === 'mixed', nodeName(n), () => { toggleNode(n); redo(); }),
-          h('button', { type: 'button', class: 'bp-nname', disabled: canOpen ? null : '', onClick: () => { if (!canOpen) return; if (open) pk.exp.delete(n); else pk.exp.add(n); draw(); } }, nodeName(n)),
-          h('span', { class: 'bp-cn' }, U.num(K.n0(nOf(n)) + ' منتج')));
+          h('span', { class: 'cat-dash', 'aria-hidden': 'true' }, '-'.repeat(lvl(depth))),
+          ks.length ? tog(n, open) : h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }),
+          h('span', { class: 'bp-nname' }, nodeName(n)), ks.length ? h('span', { class: 'bp-subs' }, U.num(subsWord(ks.length))) : null,
+          h('span', { class: 'grow' }), pill(nOf(n)));
         if (!open) return [row];
         return [row].concat(ks.flatMap((k) => nodeRow(k, depth + 1)), ownRow(n, depth + 1)); };
       // the products sitting in a category that has subs (not in any sub): one row «‹القسم› نفسه» — a category row, not products; while the
@@ -1104,13 +1112,14 @@
         const k = own.filter((p) => viaOk(p, n)).length; const s0 = !k ? 'off' : k === own.length ? 'on' : 'mixed';
         const toggle = () => { if (s0 === 'on') own.forEach((p) => pk.offP.add(String(p.id)));
           else { const offNow = !own.some((p) => viaOk(p, n)) && chainOf(n).some((x) => pk.off.has(x)); if (offNow) { tickOn(n); kidsOf(n).forEach((c) => pk.off.add(c)); } own.forEach((p) => pk.offP.delete(String(p.id))); } redo(); };
-        return [h('div', { class: 'bp-node bp-own-row' + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': 'own:' + n, style: '--bp-d:' + depth },
-          h('span', { class: 'bp-tog-sp', 'aria-hidden': 'true' }), box(s0 === 'on', s0 === 'mixed', nodeName(n) + ' نفسه', toggle),
-          h('span', { class: 'bp-nname' }, h('span', null, '«' + nodeName(n) + '» نفسه'), h('small', { class: 'help' }, ' — من غير قسم فرعي')),
-          h('span', { class: 'bp-cn' }, U.num(K.n0(own.length) + ' منتج')))]; }
+        return [h('div', { class: 'bp-node bp-own-row cat-sub lvl-' + lvl(depth) + (s0 !== 'off' ? ' on' : ''), 'data-bp-node': 'own:' + n, style: '--d:' + (depth + 1) },
+          box(s0 === 'on', s0 === 'mixed', nodeName(n) + ' نفسه', toggle), h('span', { class: 'cat-dash', 'aria-hidden': 'true' }, '-'.repeat(lvl(depth))), h('span', { class: 'cat-tog sp', 'aria-hidden': 'true' }),
+          h('span', { class: 'bp-nname' }, '«' + nodeName(n) + '» نفسه'), h('span', { class: 'bp-subs' }, 'من غير قسم فرعي'), h('span', { class: 'grow' }), pill(own.length))]; }
       const openRoot = ROOTS.find((r) => key(r) === pk.open && kidsOf(r).length);
       const panel = openRoot == null ? null : h('div', { class: 'bp-tree', role: 'group', 'aria-label': 'الأقسام الفرعية — ' + key(openRoot), 'data-bp-tree': key(openRoot) },
-        h('div', { class: 'bp-tree-head' }, h('b', null, key(openRoot)), h('small', { class: 'help' }, 'علّم الأقسام الفرعية اللي هتتعدّل — ' + (f0() === 'rate' ? 'نسبة القسم المتعلّم بس هي اللي بتتغيّر' : 'منتجات المتعلّم بس اللي بتتعدّل'))),
+        h('div', { class: 'bp-tree-head cat-main-h' }, box(stateOf(openRoot) === 'on', stateOf(openRoot) === 'mixed', key(openRoot), () => { toggleNode(openRoot); redo(); }),
+          h('b', { class: 'bp-nname' }, key(openRoot)), h('span', { class: 'bp-subs' }, U.num(subsWord(kidsOf(openRoot).length))), h('span', { class: 'grow' }), pill(nOf(openRoot))),
+        h('div', { class: 'bp-tree-note' }, 'علّم الأقسام الفرعية اللي هتتعدّل — ' + (f0() === 'rate' ? 'نسبة القسم المتعلّم بس هي اللي بتتغيّر' : 'منتجات المتعلّم بس اللي بتتعدّل')),
         kidsOf(openRoot).flatMap((k) => nodeRow(k, 0)), ownRow(openRoot, 0));
       return U.FieldShell({ id: 'bp-cats', label: h('span', null, 'الأقسام', h('small', { class: 'help' }, U.num(' — ' + K.n0(l.length) + ' من ' + K.n0(L0.length) + ' منتج متحدد'))) },
         h('div', { class: 'bp-cats-wrap' }, h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips), panel));

@@ -5740,7 +5740,7 @@
         tile({ 'data-rb-default': def == null ? '' : String(def) }, 'النسبة الافتراضية', def == null ? '—' : num(def + '%'),
           def == null ? 'لسه مفيش نسبة متسجلة' : !n ? 'على كل الأقسام' : 'على كل الأقسام ما عدا ' + word(n)),
         tile({ 'data-rb-custom': String(n) }, 'نسب مخصصة', num(String(n)),
-          !byCat ? 'نسبة واحدة لكل الأقسام' : !n ? 'مفيش قسم ليه نسبة خاصة' : n === 1 ? num(custom[0].rate + '%') : num('من ' + custom[n - 1].rate + '% لـ ' + custom[0].rate + '%')));
+          !byCat ? 'نسبة واحدة لكل الأقسام' : !n ? 'مفيش قسم ليه نسبة خاصة' : n === 1 ? num(custom[0].rate + '%') : custom[0].rate === custom[n - 1].rate ? num('كلها ' + custom[0].rate + '%') : num('من ' + custom[n - 1].rate + '% لـ ' + custom[0].rate + '%')));
       const flat = v.rateFlat != null && v.rateFlat > 0 ? h('p', { class: 't-small rb-flat' }, num('+ ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة على كل أوردر')) : null;
       const diff = (r) => { if (def == null || r === def) return h('span', { class: 'rb-diff same' }, 'زي الافتراضية'); const d = Math.round((r - def) * 100) / 100;
         return h('span', { class: 'rb-diff ' + (d > 0 ? 'up' : 'down') }, num((d > 0 ? 'أعلى بـ ' : 'أقل بـ ') + Math.abs(d) + '%')); };

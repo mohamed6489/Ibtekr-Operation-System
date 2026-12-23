@@ -174,3 +174,16 @@ test('a page drawn again under a popup keeps the menu open in it; the page\'s ow
   await page.keyboard.press('Escape');
   expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual(['درج']);
 });
+
+// the top bar's own menus are not the page's: the shift's clock is drawn again on every ib:hr — its menu, open at that moment, goes from the
+// screen with its button and nobody closed it. The page's next render clears what is left of it, or it eats the member's next Esc.
+test('a menu whose own bar was drawn away while it was open leaves no layer behind once a page is drawn: the next Esc is the drawer\'s', async ({ page }) => {
+  await signIn(page); const pg = await page.evaluate(() => window.IBPages.current);
+  await layers(page, ['drawer:درج']);
+  await page.evaluate(() => { const bar = document.createElement('div'); bar.id = 'lk-bar'; document.body.append(bar); });
+  await sel(page, 'lk-bar-sel', 'lk-bar'); await page.locator('#lk-bar-sel').dispatchEvent('click');
+  const box = page.locator('.menu [data-select-search]'); await expect(box).toBeVisible();
+  await page.evaluate(() => document.getElementById('lk-bar').remove()); await expect(box).toHaveCount(0);
+  await page.evaluate((id) => window.IBPages.render(id), pg);
+  await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual(['درج']);
+});

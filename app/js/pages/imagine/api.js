@@ -9,7 +9,7 @@
     try {
       const res = await fetch(String(cfg.supabaseUrl).replace(/\/+$/, '') + '/functions/v1/' + (fn || 'imagine'), {
         method: 'POST', headers: { 'content-type': 'application/json', apikey: cfg.supabaseAnonKey || '' },
-        body: JSON.stringify(Object.assign({ action }, args || {})),
+        body: JSON.stringify(Object.assign({ action }, args || {})), keepalive: action === 'track', // a count rides along when the page leaves (the checkout link)
       });
       let body = null; try { body = await res.json(); } catch (e) { body = null; }
       if (!res.ok) return { ok: false, status: res.status, error: (body && body.error) || 'failed' };

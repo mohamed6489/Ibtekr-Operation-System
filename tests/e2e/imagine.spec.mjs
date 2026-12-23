@@ -151,3 +151,29 @@ test('«الصورة الحقيقية» still running: brought by its key; works
   expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop', 'imagine_shop_fetch']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+// phase 9 (decision 17): «كمّل الشراء» = WooCommerce's own shareable checkout link with every piece (and the look's coupon when the cart
+// holds the whole look and the team set one) — the site itself is not reached in the test
+test('«كمّل الشراء»: the checkout link carries every piece and its quantity; the coupon only for a whole look', async ({ page }) => {
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, coupon: 'TAKHAYAL5', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
+  const went = [];
+  await page.route('https://ibtekr.club/checkout-link/**', (r) => { went.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'text/html', body: '<p>checkout</p>' }); });
+  await page.goto('/imagine.html#look-' + BOHO);
+  await page.locator('[data-addlook]').first().click();
+  await page.locator('#cartBtn').click();
+  await page.locator('#checkout').click();
+  await expect.poll(() => went.length).toBe(1);
+  const u = new URL(went[0]);
+  expect(u.searchParams.get('products').split(',').sort()).toEqual(['132414:1', '133025:1', '170494:1', '173671:1']);
+  expect(u.searchParams.get('coupon')).toBe('TAKHAYAL5');
+  expect(counted('checkout').length).toBe(1);
+  // one piece alone: no coupon
+  await page.goto('/imagine.html#look-' + BOHO);
+  await page.evaluate(() => { localStorage.setItem('imagine-v1', JSON.stringify({ lang: 'ar', cart: [{ id: 170494, qty: 2, look: null }], favs: [], replaced: {} })); });
+  await page.reload();
+  await page.locator('#cartBtn').click();
+  await page.locator('#checkout').click();
+  await expect.poll(() => went.length).toBe(2);
+  const v = new URL(went[1]);
+  expect([v.searchParams.get('products'), v.searchParams.get('coupon')]).toEqual(['170494:2', null]);
+});

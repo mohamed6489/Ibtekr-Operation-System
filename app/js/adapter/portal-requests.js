@@ -27,5 +27,17 @@
     }
     return out;
   }
-  window.IBPortalRequests = { list, decide, pictures, BUCKET };
+  /** the page's settings (portal_settings): the approvers in force, the admin's own or the default, and whether this member decides */
+  async function settings() {
+    const c = cl(); if (!c) return { ok: false, reason: 'offline' };
+    const { data, error } = await c.rpc('portal_settings');
+    return error || !data ? { ok: false, reason: error && error.code === '42883' ? 'not_ready' : 'failed' } : { ok: true, settings: data };
+  }
+  /** the admin: who decides — { role id: [levels] }, {} = the admin only, null = back to the default */
+  async function approversSet(access) {
+    const c = cl(); if (!c) return { ok: false, reason: 'offline' };
+    const { data, error } = await c.rpc('portal_approvers_set', { p_access: access });
+    return error ? { ok: false, reason: error.code === '42501' ? 'forbidden' : 'invalid', message: error.message } : { ok: true, approvers: data };
+  }
+  window.IBPortalRequests = { list, decide, pictures, settings, approversSet, BUCKET };
 })();

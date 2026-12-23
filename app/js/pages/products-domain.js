@@ -186,7 +186,7 @@
       const mine = A.get(vid) || sel; const ids = new Set(sel.map((p) => String(p.id)));
       const whole = mine.every((p) => ids.has(String(p.id)));
       let cats = [];
-      if (!whole && focus.length) {
+      if (!whole && (focus.length || (opt && opt.explicit))) { // explicit = the popup's ticks: an empty list = no category moves (price only)
         cats = focus.filter((c) => sel.some((p) => inCat(p, c)));
         cats = cats.filter((c) => !up(c).some((x) => cats.includes(x)));
       } else if (!whole) {

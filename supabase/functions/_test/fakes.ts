@@ -52,8 +52,8 @@ const COLUMNS: Record<string, string[]> = {
   sync_state: ['key', 'value', 'updated_at'],
   woo_states: ['code', 'name', 'updated_at'],
   order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount',
-    'pkg_size', 'pkg_type', 'pkg_handling', 'pkg_weight', 'attempts', 'promise_at', 'promise_max_at', 'promise_late', 'carrier_cod', 'carrier_created_at', 'carrier_updated_at', 'area_city', 'area_zone', 'info_at'], // 0236 + 0268 + 0286 (decision 40)
-  order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at'], // 0236
+    'pkg_size', 'pkg_type', 'pkg_handling', 'pkg_weight', 'attempts', 'promise_at', 'promise_max_at', 'promise_late', 'carrier_cod', 'carrier_created_at', 'carrier_updated_at', 'area_city', 'area_zone', 'info_at', 'carrier_type'], // 0236 + 0268 + 0286 (decision 40) + 0293 (decision 42)
+  order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at', 'vendor_id'], // 0236 + 0268
   shipping_companies: ['id', 'name', 'kind', 'logo', 'track_url', 'account', 'active', 'builtin', 'sort'], // 0237
   vendor_addresses: ['id', 'vendor_id', 'name', 'first_name', 'last_name', 'phone', 'state', 'state_name', 'district', 'district_name', 'first_line', 'second_line', 'building', 'floor', 'apartment', 'is_store', 'bosta_id', 'bosta_at', 'created_at', 'created_by', 'updated_at'], // 0281
   bosta_pickups: ['id', 'vendor_id', 'vendor_name', 'location_id', 'location_name', 'scheduled_date', 'slot', 'receiver_name', 'note', 'parcels', 'delivery_id', 'tracking', 'pickup_id', 'state', 'error', 'created_by', 'created_at', 'deliveries', 'item_ids', 'lines_done_at', 'source'], // 0144, 0145, 0269
@@ -465,6 +465,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     row: (t: string, id: unknown, key = 'id'): any => clone(tables[t].find((r) => same(r[key], id)) ?? null),
     // a test's own hand taking a row out (what an admin's delete did between two runs) — the functions themselves never delete
     drop: (t: string, id: unknown, key = 'id'): void => { tables[t] = tables[t].filter((r) => !same(r[key], id)); },
+    // a test's own hand changing a row while a function is between its read and its write (another writer, meanwhile)
+    patch: (t: string, id: unknown, values: Row, key = 'id'): void => { const r = tables[t].find((x) => same(x[key], id)); if (r) Object.assign(r, values); },
     writes: (t?: string): any[] => calls.slice(seeded).filter((c) => ['insert', 'upsert', 'update'].includes(c.op) && (!t || c.table === t)),
   };
 }

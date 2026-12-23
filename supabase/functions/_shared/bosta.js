@@ -508,6 +508,7 @@ export function infoOf(body) {
   const kg = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000 ? Math.round(v * 100) / 100 : null);
   return {
     pkg_size: word(f.size), pkg_type: word(f.package), pkg_handling: word(f.handling), pkg_weight: kg(f.weight),
+    carrier_type: word(f.type && f.type.value), // decision 42: Bosta's delivery type — «Return to Origin» walks its words back (stageOf)
     attempts: int(f.attempts ?? f.delivery_attempts, 0),
     promise_at: f.order_sla, promise_max_at: f.after_scheduled, promise_late: f.order_late,
     carrier_cod: money(f.cod), carrier_created_at: f.created, carrier_updated_at: f.updated,
@@ -515,13 +516,16 @@ export function infoOf(body) {
   };
 }
 
-// Bosta's own word → our stage (decision 6) — the same table as bosta_stage_of() in 0236 (a test compares them); a word not here → null
-// (the page shows the word itself). The stages: label · waiting · picked · transit · out · delivered · failed · returning · returned ·
-// lost · cancelled; the last four … with delivered end the shipment (STAGE_DONE).
+// Bosta's own word → our stage (decision 6) — the same table as bosta_stage_of() (0236, 0259, 0293 — a test compares them); a word not
+// here → null (the page shows the word itself). The stages: label · waiting · picked · transit · out · delivered · failed · returning ·
+// returned · lost · damaged · cancelled; delivered and the last four end the shipment (STAGE_DONE).
+// Decision 42 (23 Dec — Bosta's own answer on live): «Picked up from business» (Bosta's state 21) is the courier taking it from us;
+// «Picked up» alone (state 41) is the courier carrying it to the customer — Bosta's own maskedState for it says «Out for delivery», and its
+// word «Out for delivery» never came on our shipments (30 days of the pull: 52 «Picked up», 0 «Out for delivery», 32 delivered).
 export const STAGE_OF = Object.freeze({
   'created': 'label', 'pending': 'label', 'new': 'label',
   'pickup requested': 'waiting', 'route assigned': 'waiting', 'pickup in progress': 'waiting',
-  'picked up from business': 'picked', 'picked up': 'picked',
+  'picked up from business': 'picked', 'picked up': 'out',
   'received at warehouse': 'transit', 'in transit': 'transit', 'in transit between hubs': 'transit', 'at hub': 'transit',
   'out for delivery': 'out',
   'delivered': 'delivered',
@@ -533,7 +537,16 @@ export const STAGE_OF = Object.freeze({
 });
 export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled']);
 export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'damaged', 'cancelled']);
-export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
+// decision 42: a delivery Bosta turned into a return to us («Return to Origin» — its type, read by the 30-minute GET into
+// order_tracking.carrier_type) walks the same words back: every leg before it reaches us — with the courier, at a hub, a failed try — is
+// «returning» («راجعة لينا»), and «Returned to business» ends it. A delivery of any other type (or not read yet) reads the table as it is.
+export const RETURN_TYPES = Object.freeze(['return to origin']);
+const BACK_LEGS = Object.freeze(['waiting', 'picked', 'transit', 'out', 'failed']);
+export const isReturnType = (type) => RETURN_TYPES.includes(String(type ?? '').replace(/\s+/g, ' ').trim().toLowerCase());
+export function stageOf(word, type) {
+  const s = STAGE_OF[String(word ?? '').replace(/\s+/g, ' ').trim().toLowerCase()] ?? null;
+  return s && isReturnType(type) && BACK_LEGS.includes(s) ? 'returning' : s;
+}
 
 // the shipping plan's decisions 29, 30 and 33 (Safwat 15 Dec):
 // · TERMINABLE — a Bosta shipment the courier has not taken yet («Created» / «Pickup requested»), the only ones Bosta's own terminate
@@ -673,11 +686,24 @@ export function trackStep(row, word) {
   if (!isObj(row) || typeof word !== 'string' || !word.trim()) return null;
   const w = word.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (row.carrier_state === w) return null;
-  const known = stageOf(w);
+  const known = stageOf(w, row.carrier_type);
   if (w.toLowerCase() === 'archived') return { stage: row.stage ?? null, carrier_state: w, finished: !!row.finished_at };
   let stage = known ?? row.stage ?? null;
   if (terminable(stage) && row.stage && !terminable(row.stage)) stage = row.stage;
   return { stage, carrier_state: w, finished: !!row.finished_at || STAGE_DONE.includes(stage) };
+}
+
+// decision 42: the stage the row's own word gives now — its type just learned (a delivery Bosta turned into a return), or the table
+// fixed (Bosta's «Picked up» was «picked» before 0293) — null = nothing moves: a finished row, an unknown word, the same stage, or a move
+// into «label» / «waiting»: back to before the courier took it is never (decision 34), and between the two the pickup run decides by
+// Bosta's open pickups (decision 36 — the word stays «Pickup requested» on both). The 30-minute GET (infoRun) asks it for every open
+// shipment it reads.
+export function restage(row) {
+  if (!isObj(row) || row.finished_at || typeof row.carrier_state !== 'string') return null;
+  const want = stageOf(row.carrier_state, row.carrier_type);
+  if (!want || want === row.stage) return null;
+  if (terminable(want) && row.stage) return null;
+  return { stage: want, finished: STAGE_DONE.includes(want) };
 }
 
 // the URL Bosta calls for a delivery the system creates (decision 5): our function + the token (bosta_hook_token — never the secret)

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { installSupabaseMock, LIVE, DEV_PW, USERS } from './supabase-mock.mjs';
+import { cairoStamp, cairoDay } from './cairo.mjs';
 
 // The inventory hub «المخزن» on real data (phase 7, docs/superpowers/plans/2026-11-04-phase-7-inventory.md): the v2 page (block 16)
 // on IBInventory (0044) — the quantities from the moves, receiving writes a lot + its first move, a status change patches the lot,
@@ -487,6 +488,7 @@ test('hub-adjust decision 2: «فك الحجز — IB-…» in ⋮ releases the 
 // docs/superpowers/plans/2026-12-22-count-add-piece.md). He chose: the found piece enters with the count's approval only (1), a short
 // form with the site's products (2), «إلغاء الجرد» (3); and the count holds the pieces of its zone now (5).
 const FOUND = 'اتلقت في الجرد';
+const histRow = (page, id) => page.locator('#pg-inventory table.mini-table tbody tr', { hasText: id });
 async function startCount(page, zone) {
   await page.getByRole('button', { name: 'جرد جديد' }).first().click();
   const m = modal(page, 'جرد جديد');
@@ -559,6 +561,8 @@ test('count-add-piece decisions 1 and 2: «إضافة قطعة» — the site\'s
   await expect.poll(() => mock.inv.inv_moves.filter((x) => x.lot_id === lot().id).map((x) => [x.type, x.qty, x.label, x.note])).toEqual([['adjust', 2, 'تسوية جرد', FOUND]]);
   expect(mock.inv.inv_counts[0].status).toBe('approved');
   await expect(page.locator('.toast.show', { hasText: 'ودخلت المخزن 2 قطعة لقيتها' })).toBeVisible(); // the pieces, not their lines (the live check)
+  // decision 9: in «جرد سابق» its «صافي الفرق» is «—» — the piece found has no value in the system (was «0.00 ج»)
+  await expect(histRow(page, 'CNT-01').locator('td[data-l="أصناف فيها فرق"]')).toHaveText('1'); await expect(histRow(page, 'CNT-01').locator('td[data-l="صافي الفرق"]')).toHaveText('—');
   // now it is in the hub: the stock record lists it with its two pieces — its «المرجع» the count, as text (not a link to the orders)
   await page.locator('#pg-inventory [role=tab]', { hasText: 'سجل المخزون' }).click();
   await expect(rowOf(page, 'Cushion')).toBeVisible();
@@ -644,6 +648,84 @@ test('count-add-piece decision 3: «إلغاء الجرد» closes it as cancell
   await expect.poll(() => lot().closed_at).not.toBeNull();
   expect(mock.inv.inv_moves.filter((x) => x.type === 'adjust')).toEqual([]);
   await expect(pg).toContainText('مفيش جرد شغال');
+  // decision 8 (Safwat 23 Dec): it is in «جرد سابق» — today, who cancelled it (the server's stamp), «—» for the difference, a grey «اتلغى»
+  expect(mock.inv.inv_counts[0].cancelled_by).toBe(USERS.find((u) => u.email === ADMIN).id);
+  const row = histRow(page, 'CNT-01');
+  await expect(row.locator('td[data-l="التاريخ"]')).toHaveText(await page.evaluate((d) => window.IBKit.dshort(d), cairoDay()));
+  await expect(row.locator('td[data-l="بواسطة"]')).toHaveText('صفوت كمال');
+  await expect(row.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('—'); await expect(row.locator('td[data-l="صافي الفرق"]')).toHaveText('—');
+  await expect(row.locator('td[data-l="الحالة"] .tg-neutral')).toHaveText('اتلغى');
   await startCount(page); // a new count starts
   await expect.poll(() => mock.inv.inv_counts.filter((c) => c.status === 'open')).toHaveLength(1);
+});
+// count-add-piece decision 8 (Safwat 23 Dec — «خلي الجرد الملغي يظهر في جرد سابق»; he chose who cancelled it and when, and «—» for the
+// difference): the cancelled counts are listed with the approved ones, newest first; a count cancelled before 0292 with no log row has
+// no date and no name; and before 0292 is applied (no such columns) the hub still loads.
+const closedCounts = (before0292) => { const admin = USERS.find((u) => u.email === ADMIN).id; const ops = USERS.find((u) => u.email === OPS).id;
+  // before 0292 the rows have no such columns at all (the mock answers every column it holds, whatever the select names)
+  const row = (x) => { const r = { note: null, started_by: admin, approved_by: null, approved_at: null, paused_at: null, paused_by: null, cancelled_at: null, cancelled_by: null, ...x };
+    if (before0292) { delete r.cancelled_at; delete r.cancelled_by; } return r; };
+  mock.inv.inv_counts.push(row({ id: 4, zone: 'كل المخزن', status: 'cancelled', started_at: cairoStamp(-9) }),
+    row({ id: 5, zone: 'كل المخزن', status: 'approved', started_at: cairoStamp(-6), approved_by: admin, approved_at: cairoStamp(-5) }),
+    row({ id: 6, zone: 'التصوير P', status: 'cancelled', started_at: cairoStamp(-4), cancelled_at: cairoStamp(-2), cancelled_by: ops }));
+  mock.inv.inv_count_lines.push({ count_id: 5, lot_id: L1, system: 2, counted: 1, note: null }); };
+async function historyOf(page) {
+  await page.locator('#pg-inventory [role=tab]', { hasText: 'الجرد' }).click();
+  await expect(page.locator('#pg-inventory')).toContainText('جرد سابق');
+  return page.locator('#pg-inventory table.mini-table tbody tr');
+}
+test('count-add-piece decision 8: «جرد سابق» lists the cancelled counts with the approved ones, newest first — the day it was cancelled, who cancelled it, «—» for the difference and a grey «اتلغى»', async ({ page }) => {
+  closedCounts();
+  await openInventory(page);
+  const rows = await historyOf(page);
+  await expect(rows.locator('td[data-l="رقم الجرد"]')).toHaveText(['CNT-06', 'CNT-05', 'CNT-04']);
+  const dshort = (n) => page.evaluate((d) => window.IBKit.dshort(d), cairoDay(n));
+  const c6 = histRow(page, 'CNT-06');
+  await expect(c6.locator('td[data-l="التاريخ"]')).toHaveText(await dshort(-2)); // the day it was cancelled, not the day it started
+  await expect(c6.locator('td[data-l="بواسطة"]')).toHaveText(USERS.find((u) => u.email === OPS).name);
+  await expect(c6.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('—'); await expect(c6.locator('td[data-l="صافي الفرق"]')).toHaveText('—');
+  await expect(c6.locator('td[data-l="الحالة"] .tg-neutral')).toHaveText('اتلغى');
+  const c5 = histRow(page, 'CNT-05'); // the approved one as it was
+  await expect(c5.locator('td[data-l="التاريخ"]')).toHaveText(await dshort(-5)); await expect(c5.locator('td[data-l="بواسطة"]')).toHaveText('صفوت كمال');
+  await expect(c5.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('1'); await expect(c5.locator('td[data-l="صافي الفرق"]')).toContainText('260');
+  await expect(c5.locator('td[data-l="الحالة"] .tg-success')).toHaveText('اتعتمد');
+  const c4 = histRow(page, 'CNT-04'); // cancelled before 0292, no log row: no date, no name
+  await expect(c4.locator('td[data-l="التاريخ"]')).toHaveText('—'); await expect(c4.locator('td[data-l="بواسطة"]')).toHaveText('—');
+  await expect(c4.locator('td[data-l="الحالة"]')).toHaveText('اتلغى');
+});
+test('count-add-piece decision 8: before 0292 is applied (no cancelled_at / cancelled_by columns) the hub loads and a cancelled count shows without a date or a name', async ({ page }) => {
+  closedCounts(true); mock.noCountCancel = true;
+  await openInventory(page);
+  const rows = await historyOf(page);
+  await expect(rows.locator('td[data-l="رقم الجرد"]')).toHaveText(['CNT-06', 'CNT-05', 'CNT-04']);
+  await expect(histRow(page, 'CNT-06').locator('td[data-l="التاريخ"]')).toHaveText('—'); await expect(histRow(page, 'CNT-06').locator('td[data-l="بواسطة"]')).toHaveText('—');
+  await expect(histRow(page, 'CNT-06').locator('td[data-l="الحالة"]')).toHaveText('اتلغى');
+  await expect(histRow(page, 'CNT-05').locator('td[data-l="الحالة"]')).toHaveText('اتعتمد');
+});
+// count-add-piece decision 9 (Safwat 23 Dec — «خلي صافي الفرق يكتب «—» زي مطابقة»): an approved count whose difference is only pieces with
+// no value in the system (a piece found in the count) shows «—» for «صافي الفرق», not «0.00 ج»; with a priced difference too, the value is
+// the priced lines' (a hint says the rest has none); a clean count stays «0.00 ج»
+test('count-add-piece decision 9: «صافي الفرق» in «جرد سابق» is «—» when the lines that differ have no value in the system — a priced part is its value with a hint, a clean count «0.00 ج»', async ({ page }) => {
+  const admin = USERS.find((u) => u.email === ADMIN).id; const L5 = 'b7000000-0000-4000-8000-000000000005'; const L6 = 'b7000000-0000-4000-8000-000000000006';
+  const found = (id, sku, ref) => Object.assign({}, mock.inv.inv_lots[0], { id, sku, name: 'قطعة اتلقت ' + ref, ref, cost: 0, note: FOUND, closed_at: null, created_at: new Date().toISOString() });
+  mock.inv.inv_lots.push(found(L5, 'IBT-AR-1005', 'CNT-07'), found(L6, 'IBT-AR-1006', 'CNT-08'));
+  mock.inv.inv_moves.push({ id: 905, lot_id: L5, type: 'adjust', qty: 1, label: 'تسوية جرد', reason: 'جرد CNT-07', ref: 'CNT-07', note: FOUND, by: admin, at: new Date().toISOString() },
+    { id: 906, lot_id: L6, type: 'adjust', qty: 1, label: 'تسوية جرد', reason: 'جرد CNT-08', ref: 'CNT-08', note: FOUND, by: admin, at: new Date().toISOString() });
+  const approved = (id, day) => ({ id, zone: 'كل المخزن', status: 'approved', note: null, started_by: admin, started_at: cairoStamp(day - 1), approved_by: admin, approved_at: cairoStamp(day), paused_at: null, paused_by: null, cancelled_at: null, cancelled_by: null });
+  mock.inv.inv_counts.push(approved(7, -3), approved(8, -2), approved(9, -1));
+  mock.inv.inv_count_lines.push({ count_id: 7, lot_id: L5, system: 0, counted: 1, note: FOUND }, // only a piece found: no value in the system
+    { count_id: 8, lot_id: L1, system: 2, counted: 1, note: null }, { count_id: 8, lot_id: L6, system: 0, counted: 1, note: FOUND }, // − 1 × 260 and a found piece
+    { count_id: 9, lot_id: L1, system: 2, counted: 2, note: null }); // a clean count
+  await openInventory(page);
+  const rows = await historyOf(page);
+  await expect(rows.locator('td[data-l="رقم الجرد"]')).toHaveText(['CNT-09', 'CNT-08', 'CNT-07']);
+  const net = (id) => histRow(page, id).locator('td[data-l="صافي الفرق"]');
+  await expect(histRow(page, 'CNT-07').locator('td[data-l="أصناف فيها فرق"]')).toHaveText('1');
+  await expect(net('CNT-07')).toHaveText('—'); // not «0.00 ج»
+  await expect(net('CNT-07').locator('[data-net-unpriced]')).toHaveAttribute('title', 'الأصناف اللي فيها فرق ملهاش قيمة في السيستم');
+  await expect(histRow(page, 'CNT-08').locator('td[data-l="أصناف فيها فرق"]')).toHaveText('2');
+  await expect(net('CNT-08')).toContainText('260'); await expect(net('CNT-08')).not.toHaveText('—'); // the priced line's value, as «مطابقة» shows it
+  await expect(net('CNT-08').locator('[data-net-unpriced="1"]')).toHaveAttribute('title', 'من غير قيمة الأصناف اللي ملهاش قيمة في السيستم');
+  await expect(histRow(page, 'CNT-09').locator('td[data-l="أصناف فيها فرق"]')).toHaveText('0');
+  await expect(net('CNT-09')).toHaveText(await page.evaluate(() => window.IBKit.money(0) + ' ج')); await expect(net('CNT-09').locator('[data-net-unpriced]')).toHaveCount(0);
 });

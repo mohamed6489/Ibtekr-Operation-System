@@ -1269,6 +1269,9 @@
   // a reload behind the member's back raises no «ثواني…» pill: the signal that follows his own reply made it look like his reply
   // was still loading for as long as the reload took (Safwat 7 Dec — decision 5 of 2026-12-07-cs-chat-steady.md)
   const behind = (p) => { const B = typeof window !== 'undefined' ? window.IBBusy : null; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
+  // the 10 s check's own read too (Safwat 23 Dec — it landed right after a click on another page and «بنحمّل…» showed as if the
+  // click were loading). A query builder sends its request again at every then(): it goes in as one promise, read once
+  const quietRead = (fn) => behind(Promise.resolve().then(fn));
   function onLive() {
     if (hidden()) { missed = true; return; }
     if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + liveGap() - Date.now());
@@ -1283,7 +1286,7 @@
     const cl = c(); if (!cl) return false;
     if (!channel || !live) subscribe();
     try {
-      const { data: rows, error } = await cl.from('cs_conversations').select('updated_at').order('updated_at', { ascending: false }).limit(1);
+      const { data: rows, error } = await quietRead(() => cl.from('cs_conversations').select('updated_at').order('updated_at', { ascending: false }).limit(1));
       if (error || !rows || !rows.length || !rows[0].updated_at) return false;
       const latest = Date.parse(rows[0].updated_at); const mine = data.convs.reduce((m, v) => Math.max(m, Date.parse(v.updatedAt || '') || 0), 0);
       if (!(latest > mine)) return false;

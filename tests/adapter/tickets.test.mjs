@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
 import { stubClient, opsOf } from './stub-supabase.mjs';
+import { fakeBusy } from './fake-busy.mjs';
 // tickets.js (phase 8, 0045) against a stub IBSupabase: the tickets and their recent timeline → the v2 domain's shapes; the writes
 // through ticket_create / ticket_act (and the refetch after), the errors in Arabic, the roles behind canWork / canClose, the files
 // (the member's own folder, images / PDF ≤ 10 MB), the links (order / maker / customer / conversation) and the live line.
@@ -19,13 +20,13 @@ const EVENTS = [
   { id: 2, ticket_id: 1, kind: 'message', at: '2026-11-05T08:00:01Z', actor: OTHER, actor_name: 'سارة', actor_role: 'خدمة العملاء', text: 'اتحاسب 100', old_value: null, new_value: null, attachments: [] },
   { id: 1, ticket_id: 1, kind: 'event', at: '2026-11-05T08:00:00Z', actor: OTHER, actor_name: 'سارة', actor_role: 'خدمة العملاء', text: 'سارة أنشأ التذكرة وعيّنها لدور «الحسابات»', old_value: null, new_value: null, attachments: [] },
 ];
-function load({ responses = {}, perms = { 'tickets.view': 'F', 'tickets.manage': 'F' }, role = 'accounts', realtime = false, prefs = null, extra = [], members = [] } = {}) {
+function load({ responses = {}, perms = { 'tickets.view': 'F', 'tickets.manage': 'F' }, role = 'accounts', realtime = false, prefs = null, extra = [], members = [], busy = null } = {}) {
   const stub = stubClient({ responses: { tickets: ok(TICKETS), ticket_events: ok(EVENTS), ...responses } });
   const events = []; const logs = [];
   const window = { IBSupabase: { client: stub.client }, IB_CONFIG: { realtime },
     IBDirectory: { perm: (k) => perms[k] || 'N', me: () => ({ id: ME, name: 'منى', role_id: role, status: 'active', extra_roles: extra }), members: () => members, roles: () => [{ id: 'admin', name: 'الإدارة' }, { id: 'cs', name: 'خدمة العملاء' }, { id: 'vendors_followup', name: 'متابعة المبتكرين' }, { id: 'accounts', name: 'الحسابات' }, { id: 'ops', name: 'العمليات والشحن' }, { id: 'content', name: 'المحتوى والتصوير' }, { id: 'viewer', name: 'مشاهد' }, { id: 'designer', name: 'التصميم' }, { id: 'developer', name: 'البرمجة' }, { id: 'old', name: 'قديم', hidden: true }] }, // 0128: the teams by their current names
     IBActivity: { log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
-    IBVendors: { store: { findByName: (n) => (n === 'HANDS' ? { id: V1 } : null) } }, IBPrefs: prefs || undefined, crypto: { randomUUID: () => 'abcdef12-0000-4000-8000-000000000000' } };
+    IBVendors: { store: { findByName: (n) => (n === 'HANDS' ? { id: V1 } : null) } }, IBPrefs: prefs || undefined, ...(busy ? { IBBusy: busy } : {}), crypto: { randomUUID: () => 'abcdef12-0000-4000-8000-000000000000' } };
   runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); }, visibilityState: 'visible' }, CustomEvent: class { constructor(t) { this.type = t; } },
     Promise, Date, Number, String, Array, Object, JSON, Map, Set, Math, Error, Blob, setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {} });
   return { T: window.IBTickets, stub, events, logs };
@@ -213,4 +214,23 @@ test('0113 voice notes removed (the owner 17 Nov): no recorder upload in the ada
   const { T } = load();
   eq(typeof T.uploadVoice, 'undefined');
   assert(T.isVoice({ type: 'audio/webm;codecs=opus' })); assert(!T.isVoice({ type: 'image/png' }));
+});
+
+// Safwat 23 Dec («اصلحه»): the 30 s check landed right after a click on another page and «بنحمّل…» showed as if the click were
+// loading. The reads behind the member's back — the check and a teammate's change — go under IBBusy.hush, and each is sent once (a
+// query builder sends its request again at every then(): handed to hush as it is, it would be read twice)
+test('the reads behind the member\'s back — the 30 s check and a teammate\'s change — go under IBBusy.hush, each read sent once', async () => {
+  const busy = fakeBusy(); let newest = null; const heads = []; const full = [];
+  const { T, stub } = load({ busy, realtime: true, responses: { tickets: (q) => {
+    if (q.some((c) => c.op === 'select' && c.args[0] === 'last_update')) { heads.push(busy.st.n); return ok(newest ? [{ last_update: newest }] : []); }
+    full.push(busy.st.n); return ok(TICKETS);
+  } } });
+  await T.load(); assert(full.length && full.every((n) => n === 0), 'the page\'s own load is the member\'s: not hushed'); full.length = 0;
+  newest = '2026-11-05T09:00:00Z'; assert.equal(await T.check(), false, 'nothing newer');
+  eq(heads, [1], 'the check\'s read: once, under the hush'); eq(full, []);
+  newest = '2026-11-06T09:00:00Z'; assert.equal(await T.check(), true, 'a newer ticket: one reload');
+  eq(heads, [1, 1]); eq(full, [1], 'the reload after it: under the hush');
+  await stub.emitBroadcast('changed'); await new Promise((r) => setTimeout(r, 400));
+  eq(full, [1, 1], 'a teammate\'s change: the reload under the hush');
+  assert.equal(busy.st.n, 0, 'nothing left hushed');
 });

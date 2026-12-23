@@ -133,7 +133,7 @@ Deno.test('me / orders / account: the maker\'s own rows only — his brands (sto
   const tokenV1 = await signToken(SECRET, { sub: V1, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
   let r = await call(deps, { action: 'me' }, tokenV1);
   assertEquals(r.res.status, 200);
-  assertEquals(r.body.v, { id: V1, name: 'بيان إيجيبت', phone: '01000000011', email: 'bian.dev@ibtekr.local', status: 'active' });
+  assertEquals(r.body.v, { id: V1, name: 'بيان إيجيبت', phone: '01000000011', email: 'bian.dev@ibtekr.local', status: 'active', lead: 7, cap: null, joined: null });
   assertEquals(r.body.login, { username: 'bian.eg', ownPassword: false, mustChange: true, lastLoginAt: null });
   assertEquals(r.body.brands.map((b: any) => b.name).sort(), ['Bian', 'Old Brand']);
   assertEquals(r.body.bank, { method: 'bank', holder: 'Bian Egypt', bankName: 'NBE', iban: '•••• •••• •••• 0002', account: null, wallet: '•••• •••• •••• 0011' });

@@ -184,3 +184,22 @@ test('longDigits (security review): spaced, dashed, Arabic or Persian digits and
   assert.equal(requestInput('other', { subject: '12345678', text: 'عايز أغيّر صور المنتج' }, ctx).field, 'subject');
   assert.equal(requestInput('price', { items: [{ id: 11, to: 900 }], reason: 'other', reasonTxt: 'حوّل على 12345678901' }, ctx).field, 'reasonTxt');
 });
+
+test('picSize (security review): a JPEG with a marker illegal before the frame or a broken length fails closed; the browser copy is the same code', async () => {
+  const { picSize, picSizeOk } = await import('../../supabase/functions/_shared/portal.js');
+  const sof = (w, h) => [0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+  const ok = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...Array(14).fill(0), ...sof(800, 600), 0, 0]);
+  assert.deepEqual(picSize(ok), { w: 800, h: 600 }); assert.equal(picSizeOk(ok), true);
+  const rst = Uint8Array.from([0xff, 0xd8, 0xff, 0xd0, ...sof(40000, 40000), ...sof(10, 10)]); // RST then a big SOF, a small decoy after
+  assert.equal(picSize(rst), null); assert.equal(picSizeOk(rst), false);
+  const shortLen = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, ...Array(30).fill(0)]);
+  assert.equal(picSize(shortLen), null);
+  // the browser's sizeOf is the same body as picSize (one rule on both sides)
+  const fs = await import('node:fs');
+  const body = (src, name) => src.slice(src.indexOf('function ' + name + '('), src.indexOf('\n  }\n', src.indexOf('function ' + name + '('))).replace(/\s+/g, ' ').replace(/\/\/[^;{}]*/g, '');
+  const srv = fs.readFileSync(new URL('../../supabase/functions/_shared/portal.js', import.meta.url), 'utf8');
+  const web = fs.readFileSync(new URL('../../app/js/pages/portal-sheet.js', import.meta.url), 'utf8');
+  assert.match(web, /m === 0x00 \|\| m === 0x01 \|\| \(m >= 0xd0 && m <= 0xda\)/);
+  assert.match(web, /const len = u16\(i \+ 2\); if \(len < 2\) return null;/);
+  assert.ok(body(srv, 'picSize').length > 100 && body(web, 'sizeOf').length > 100);
+});

@@ -95,6 +95,40 @@ test('a request with a long number in the note is refused by the server and the 
   expect(mock.portal.requests.map((x) => [x.kind, x.details.to, x.details.note])).toEqual([['lead', 12, 'الشغل زاد']]);
 });
 
+// the pilot (Safwat 23 Dec): «زود مؤكد جديد لحالات الاوردارات»
+test('«مؤكد جديد»: a confirmed line not started shows so (its filter counts it), «قيد التصنيع» starts it on the server; a line of an order not confirmed yet is «غير مؤكد» with nothing to pick', async ({ page }) => {
+  await signIn(page);
+  await nav(page, 'الأوردرات');
+  const P = page.locator('#portal');
+  await expect(P.locator('[data-fk="of-new"]')).toContainText('مؤكد جديد');
+  await expect(P.locator('[data-fk="of-new"]')).toContainText('1'); // line 5002 «مؤكد»
+  await expect(P.locator('[data-fk="of-open"]')).toContainText('تحت التنفيذ');
+  const curtain = P.locator('.ord-table tbody tr', { hasText: 'Macrame Curtain' });
+  const feathers = P.locator('.ord-table tbody tr', { hasText: 'Macrame Feathers' });
+  await expect(curtain.locator('[data-fk="rt-5002"]')).toContainText('مؤكد جديد');
+  await expect(feathers).toContainText('غير مؤكد'); // order 180656 «في انتظار الرد»: nothing to start
+  await expect(feathers.locator('[data-fk^="rt-"]')).toHaveCount(0);
+  // the dropdown: «مؤكد جديد» (now) · «قيد التصنيع» · «جاهز للشحن» — the first never picked again
+  await curtain.locator('[data-fk="rt-5002"]').click();
+  await expect(page.locator('.st-menu [role=option]')).toHaveText(['مؤكد جديد', 'قيد التصنيع', 'جاهز للشحن']);
+  await page.locator('[data-fk="rto-making"]').click();
+  await expect(page.locator('.modal')).toContainText('فريق إبتكر هيعرف إنك بدأت');
+  await page.locator('[data-fk="rt-ok"]').click();
+  await toast(page, 'بقى «قيد التصنيع»');
+  expect(mock.orderItems.find((x) => x.id === 5002).status).toBe('قيد التنفيذ');
+  await expect(P.locator('[data-fk="rt-5002"]')).toContainText('قيد التصنيع');
+  await P.locator('[data-fk="rt-5002"]').click();
+  await expect(page.locator('.st-menu [role=option]')).toHaveText(['قيد التصنيع', 'جاهز للشحن']); // no way back to «مؤكد جديد»
+  await page.keyboard.press('Escape');
+  await expect(P.locator('[data-fk="of-new"]')).toContainText('0');
+  // the server holds the line of the order not confirmed (a crafted call)
+  const tok = await page.evaluate(() => sessionStorage.getItem('ib.portal.token'));
+  expect(tok).toBeTruthy();
+  const r = await page.evaluate(async () => window.IBPortalAPI.lineStatus(5005, 'قيد التنفيذ'));
+  expect([r.ok, r.error]).toEqual([false, 'not_allowed']);
+  expect(mock.orderItems.find((x) => x.id === 5005).status).toBe('');
+});
+
 test.describe('the phone (390 × 844, touch)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   test('every screen fits the width, the bottom bar moves between them', async ({ page }) => {

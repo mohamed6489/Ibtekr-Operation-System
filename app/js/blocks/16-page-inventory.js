@@ -471,7 +471,7 @@
       const fn = foundOf(c).reduce((x, l) => x + Math.max(0, Number(l.counted) || 0), 0); const okMsg = 'اتعتمد ' + c.id + (fn ? ' — ودخلت المخزن ' + fn + ' قطعة لقيتها' : ''); // the pieces, not their lines
       if (live() && c.dbId) { saved(A().approveCount(c.dbId), okMsg).then((r) => { if (r.ok) { shut(); reload(); } }); return; }
       c.lines.filter((l) => l.counted !== '' && Number(l.counted) !== l.system).forEach((l) => move({ key: l.key || l.sku, type: 'adjust', qty: Number(l.counted) - l.system, label: 'تسوية جرد', reason: 'جرد ' + c.id, ref: c.id, note: l.note || '', name: l.name, sku: l.sku }));
-      S.counts.unshift({ id: c.id, date: TODAY, zone: c.zone, by: K.member(K.ME).name, items: d.items, value: d.value, status: 'اتعتمد' }); S.count = null; K.logEvent('stock.count.approve', c.id); K.toast(okMsg, 'success'); shut(); R();
+      S.counts.unshift({ id: c.id, date: TODAY, zone: c.zone, by: K.member(K.ME).name, items: d.items, value: d.value, unpriced: d.unpriced, status: 'اتعتمد' }); S.count = null; K.logEvent('stock.count.approve', c.id); K.toast(okMsg, 'success'); shut(); R();
     }
     const shut = () => { const x = m; countPop = null; m = null; if (x) x.close(); };
     // «إلغاء» / × / Esc: counting not saved yet is asked about first
@@ -609,7 +609,11 @@
   }
   // count-add-piece decision 8 (Safwat 23 Dec — «خلي الجرد الملغي يظهر في جرد سابق»): a cancelled count is here too — the date it was cancelled and
   // who cancelled it, «—» for the difference (the hub did not change by it) and a grey «اتلغى»
-  const history = () => K.Section('جرد سابق', U.Table({ cls: 'mini-table', headers: ['رقم الجرد', 'التاريخ', 'النطاق', 'بواسطة', 'أصناف فيها فرق', 'صافي الفرق', 'الحالة'], rows: S.counts.map((c) => [K.Num(c.id), K.dshort(c.date), c.zone, c.by, c.cancelled ? '—' : String(c.items), c.cancelled ? '—' : K.Num(K.money(c.value) + ' ج'), K.Tag(c.cancelled ? 'neutral' : 'success', c.status)]) }), null, { noun: ['جرد', 'عمليات الجرد'] });
+  // count-add-piece decision 9 (Safwat 23 Dec — «خلي صافي الفرق يكتب «—» زي مطابقة»): a difference made only of pieces with no value in the
+  // system (a piece found in the count) is «—», not «0.00 ج» — as the count's «القيمة» and «مطابقة» say it; some of them = the value of the rest
+  const netCell = (c) => { const u = Number(c.unpriced) || 0; if (c.items && u >= c.items) return h('span', { title: 'الأصناف اللي فيها فرق ملهاش قيمة في السيستم', 'data-net-unpriced': '' }, '—');
+    const v = K.Num(K.money(c.value) + ' ج'); return u ? h('span', { title: 'من غير قيمة الأصناف اللي ملهاش قيمة في السيستم', 'data-net-unpriced': String(u) }, v) : v; };
+  const history = () => K.Section('جرد سابق', U.Table({ cls: 'mini-table', headers: ['رقم الجرد', 'التاريخ', 'النطاق', 'بواسطة', 'أصناف فيها فرق', 'صافي الفرق', 'الحالة'], rows: S.counts.map((c) => [K.Num(c.id), K.dshort(c.date), c.zone, c.by, c.cancelled ? '—' : String(c.items), c.cancelled ? '—' : netCell(c), K.Tag(c.cancelled ? 'neutral' : 'success', c.status)]) }), null, { noun: ['جرد', 'عمليات الجرد'] });
   // ---------- إعدادات ----------
 
 

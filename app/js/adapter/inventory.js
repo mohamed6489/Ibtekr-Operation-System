@@ -9,7 +9,8 @@
 //                     condition, conditionNote, at, status, effect, value }
 //   consolidations [{ id, order, customer, subs: [[sid, maker, line status, product, item id]], since, zone, by }] (open ones)
 //   count          the open count { id: 'CNT-n', dbId, zone, started, total, base, lines: [{ key, sku, name, loc, system, counted, cost, note }] } or null
-//   counts         the closed ones, newest first: approved { id, date, zone, by, items, value, status: 'اتعتمد' } and cancelled
+//   counts         the closed ones, newest first: approved { id, date, zone, by, items, value, unpriced, status: 'اتعتمد' } (unpriced = the
+//                     lines that differ with no value in the system — count-add-piece decision 9: all of them = «صافي الفرق» «—») and cancelled
 //                     { id, date, zone, by, items: 0, value: 0, status: 'اتلغى', cancelled: true } — who cancelled it and when (0292;
 //                     date '' and by '—' before the migration)
 //   racks          [{ code, desc, kind, products, pieces }]       invSettings  DEFAULTS ∪ the settings row (cleanSettings)
@@ -188,7 +189,7 @@
       const countsHist = counts.filter((x) => x.status === 'approved' || x.status === 'cancelled').map((x) => { const id = 'CNT-' + String(x.id).padStart(2, '0');
         if (x.status === 'cancelled') return { id, date: x.cancelled_at ? cairo(x.cancelled_at).slice(0, 10) : '', zone: x.zone, by: x.cancelled_at ? nameOf(x.cancelled_by) : '—', items: 0, value: 0, status: 'اتلغى', cancelled: true };
         const ls = lotLines(x.id).filter((l) => l.counted !== ''); const d = O && O.countDiff ? O.countDiff(ls.map((l) => ({ system: l.system, counted: Number(l.counted), cost: l.cost }))) : { items: 0, value: 0 };
-        return { id, date: cairo(x.approved_at).slice(0, 10), zone: x.zone, by: nameOf(x.approved_by), items: d.items, value: d.value, status: 'اتعتمد' }; });
+        return { id, date: cairo(x.approved_at).slice(0, 10), zone: x.zone, by: nameOf(x.approved_by), items: d.items, value: d.value, unpriced: d.unpriced || 0, status: 'اتعتمد' }; });
       const racks = locs.map((l) => ({ code: l.code, desc: l.label, kind: l.kind, products: 0, pieces: 0 }));
       data.settings = Object.assign({}, DEFAULTS, pick((set && set.data && set.data.data) || {}));
       Object.assign(S, { stock, ledger, returns, consolidations, count, counts: countsHist, racks, invSettings: Object.assign({}, data.settings) });

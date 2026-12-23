@@ -3506,3 +3506,49 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 @media (max-width:767px){.vp-f-grid{grid-template-columns:1fr}.vp-sort{flex:1 1 100%}.vp-sort select.input{flex:1}}
 /* the Bosta pickup popup's two tabs «من المبتكر» / «من المخزن» (Safwat 20 Dec): the chosen one green with beige words */
 .chip.bp-tab.on,.chip.bp-tab.on:hover{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base,#FFF7EF);font-weight:700}
+/* Safwat 23 Dec (maker-rate decision 2): «سجل المبتكرين» scrolls sideways instead of squeezing — one-line headings, every column at its
+   own width; the checkbox + maker stay fixed on the right (sticky-sel) and ⋮ fixed on the left */
+@media (min-width:768px){
+  #vendors .vrec-table{width:max-content;min-width:100%}
+  #vendors .vrec-table th{white-space:nowrap}
+  #vendors .vrec-table td{white-space:nowrap;vertical-align:middle}
+  #vendors .vrec-table td .chips.v-tags{min-width:200px;max-width:300px;white-space:normal}
+  #vendors .vrec-table td .chips.v-crates{min-width:220px}
+  #vendors .vrec-table tr>.act-col{position:sticky;inset-inline-end:0;z-index:2;border-inline-start:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+  #vendors .vrec-table thead tr>.act-col{z-index:3;background:var(--color-brand-default)}
+  #vendors .vrec-table tbody tr:nth-child(even)>.act-col{background:var(--color-bg-tint)}
+  #vendors .vrec-table tbody tr.is-sel>.act-col{background:var(--color-selected-bg)}
+}
+.chips.v-crates .crate-chip{gap:6px;max-width:100%}
+.chips.v-crates .crate-chip b{color:var(--color-brand-default);font-weight:700}
+.chips.v-crates .crate-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+/* Safwat 23 Dec (maker-rate decision 1): «نسبة إبتكر» — its own card in the maker's drawer */
+.rate-box .rb-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rate-box .rb-tile{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-tint);min-width:0}
+.rate-box .rb-tile:first-child{border-color:var(--color-brand-default);background:var(--color-bg-base)}
+.rate-box .rb-lab{color:var(--color-text-secondary);font-weight:600}
+.rate-box .rb-big{font-size:28px;line-height:1.15;font-weight:700;color:var(--color-brand-default);text-align:start}
+.rate-box .rb-sub{color:var(--color-text-secondary)}
+.rate-box .rb-flat{margin:0;color:var(--color-text-secondary)}
+.rate-box .rb-tiles{margin-bottom:4px}
+.rate-box .rb-list-wrap{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rate-box .rb-list-h{display:flex;justify-content:space-between;color:var(--color-text-secondary);font-weight:600}
+.rate-box .rb-list{list-style:none;margin:0;padding:0;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.rate-box .rb-row{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:44px}
+.rate-box .rb-row+.rb-row{border-top:1px solid var(--color-border-subtle)}
+.rate-box .rb-row:nth-child(even){background:var(--color-bg-tint)}
+.rate-box .rb-cat{display:flex;flex-direction:column;flex:1;min-width:0}
+.rate-box .rb-path{color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rate-box .rb-name{font-weight:600;overflow-wrap:anywhere}
+.rate-box .rb-cflat{color:var(--color-text-secondary);white-space:nowrap}
+.rate-box .rb-rate{min-width:56px;text-align:center;padding:4px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-on-brand);font-size:14px}
+.rate-box .rb-diff{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base);font-size:12px;font-weight:600;white-space:nowrap}
+.rate-box .rb-diff.up,.rate-box .rb-diff.down{color:var(--color-text-primary)}
+.rate-box .rb-diff.same{color:var(--color-text-secondary)}
+.rate-box .rb-help{margin:0}
+.rate-box .rb-hist{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.rate-box .rb-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.rate-box .rb-steps li{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base)}
+.rate-box .rb-steps li.now{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
+.rate-box .rb-steps li b{color:var(--color-brand-default)}
+@media (max-width:420px){.rate-box .rb-tiles{grid-template-columns:1fr}}

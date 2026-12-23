@@ -332,7 +332,10 @@
       // (late data — ib:settings / ib:directory) keeps that field: the new one with the same id gets the focus and the caret back
       const ae = document.activeElement; const keep = ae && ae.id && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
       const rows = rowsAt(main);
-      U.closePopover(); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
+      // 20 Dec 2026: the render is this page's body — the menus open inside it close with it, a menu open in a popup or a drawer above
+      // the page is the member's and stays (it was closing under their hand whenever an adapter's event redrew the page). The «||»:
+      // a browser holding an older block 10 (the files are not cache-busted) still renders — with the old, wider close
+      (U.closePopoversIn || U.closePopover)(main); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
       if (keep && !main.contains(document.activeElement)) { const n = main.querySelector('#' + CSS.escape(keep.id)); if (n && !n.disabled) { try { n.focus({ preventScroll: true }); if (keep.s != null && n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); } catch (x) { /* a field without a caret (date / number) keeps the focus only */ } } }
       stdTables(main); // the standard table right away (no beige header for a frame); the columns sweep stays after the render
       rowsBack(main, rows);
@@ -985,8 +988,10 @@
   // B5 (11 نوفمبر) كان صف دروب داونز؛ صاحب المشروع 12 نوفمبر رجّعه زرار «فلتر» جنب الترتيب، وجواه المجموعات تابات في شريط بيتسحب
   // (data-fm-btn = id، القايمة data-fm-menu، التاب data-fm-tab، تحته data-fm-key بالبحث data-fm-q والاختيارات data-fm = «مفتاح:قيمة»،
   // data-fm-apply / data-fm-clear).
+  // facets(draft) → { المجموعة: { الاختيار: العدد } } — اختياري: العدد اللي كل اختيار بيدّيه جنبه (data-fm-c)، وبيتحسب تاني مع كل ضغطة
+  // (صفوت 23 ديسمبر: «في الفلتر … عايز يظهر عدد العملاء جنب كل اختيار» — 2026-12-02-customers-element.md قرار 17)
   const fmTab = {}; // the group last opened in each filter (this session)
-  function FilterMenu({ id, groups, value, count, noun, onApply, label }) {
+  function FilterMenu({ id, groups, value, count, noun, onApply, label, facets }) {
     // the owner 12 Nov — one «فلتر» button next to the sort; inside it (the owner, the same day: «الأقسام في تابس جوه كاروسيل ولما أدوس
     // على أي واحدة يفتح تحتيها الاختيارات بتاعتها وخانة بحث») the groups are tabs in a strip that scrolls sideways (the count picked on
     // each), and under the tab picked its search box and its ticks; «مسح» and one «اعرض N <noun>» for all the groups
@@ -996,8 +1001,10 @@
     const pop = U.popover(wrap, btn, (close) => {
       const d = {}; groups.forEach((g) => { d[g.key] = [...(v0[g.key] || [])]; });
       const has = (k, v) => d[k].some((x) => String(x) === String(v));
-      const cnt = h('span', null); const upd = () => { cnt.textContent = count ? 'اعرض ' + count(d) + (noun ? ' ' + noun : '') : 'تطبيق'; };
+      const fig = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : n); // 1,820 — as the page writes its numbers
+      const cnt = h('span', null); const upd = () => { cnt.textContent = count ? 'اعرض ' + fig(count(d)) + (noun ? ' ' + noun : '') : 'تطبيق'; tally(); };
       const items = []; const tabs = {}; const secs = {};
+      const tally = () => { const all = facets ? facets(d) : null; if (all) items.forEach((b) => { const g = b._c && all[b._k]; if (!g) return; const n = Number(g[b._v]) || 0; b._c.textContent = fig(n); b._c.title = fig(n) + (noun ? ' ' + noun : ''); b._c.toggleAttribute('data-zero', !n); }); };
       let cur = groups.some((g) => String(g.key) === fmTab[id]) ? fmTab[id] : String((groups[0] || {}).key);
       // the tab = the kit's chip (the label + the count picked in its badge); the one open is green with beige text (Ibtekr's rules)
       const tabText = (g) => [h('span', { class: 'fm-tl' }, g.label), ...(gN(g, d[g.key]) ? [h('span', { class: 'cnt', 'data-fm-n': '' }, String(gN(g, d[g.key])))] : [])];
@@ -1005,6 +1012,7 @@
       const opt = (g, o) => { const [v, l, depth] = o; const on = has(g.key, v);
         const b = h('button', { type: 'button', class: 'opt multi' + (depth ? ' mp-sub' : ''), role: 'menuitemcheckbox', 'aria-checked': String(on), 'data-fm': g.key + ':' + v },
           h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), h('span', { class: 'mp-l', dir: 'auto' }, (depth ? '-'.repeat(depth) + ' ' : '') + l));
+        if (facets) { b._c = h('span', { class: 'fm-c', 'data-fm-c': '' }); b.append(b._c); }
         b._k = g.key; b._v = v; items.push(b);
         b.addEventListener('click', (e) => { e.stopPropagation(); const a = d[g.key]; const i = a.findIndex((x) => String(x) === String(v)); if (i > -1) a.splice(i, 1); else a.push(v); mark(b); tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
         return b; };
@@ -1092,7 +1100,7 @@
         const list = h('div', { class: 'fm-list' + (T ? ' fm-tree' : ''), role: 'group', 'aria-label': g.label }, T ? T.rows : g.options.map((o) => opt(g, o)));
         const q = h('input', { type: 'search', placeholder: 'دوّر في ' + g.label + '…', 'aria-label': 'دوّر في ' + g.label, 'data-fm-q': String(g.key), autocomplete: 'off' });
         const none = h('p', { class: 't-small help fm-none', hidden: '' }, 'مفيش نتايج');
-        q.addEventListener('input', () => { const k = foldAr(q.value); if (T) { none.hidden = T.paint(k) > 0; return; } let n = 0; [...list.children].forEach((b) => { b.hidden = !!k && !foldAr(b.textContent).includes(k); if (!b.hidden) n++; }); none.hidden = n > 0; });
+        q.addEventListener('input', () => { const k = foldAr(q.value); if (T) { none.hidden = T.paint(k) > 0; return; } let n = 0; [...list.children].forEach((b) => { b.hidden = !!k && !foldAr(b.querySelector('.mp-l').textContent).includes(k); if (!b.hidden) n++; }); none.hidden = n > 0; });
         q.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { const f = [...list.querySelectorAll('.opt')].find((b) => !b.closest('[hidden]')); if (f) { e.preventDefault(); f.focus(); } } });
         secs[String(g.key)] = h('div', { class: 'fm-sec', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, h('label', { class: 'input fm-q' }, Icon('search', 'sm'), q), list, none);
       });

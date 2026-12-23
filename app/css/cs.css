@@ -358,6 +358,9 @@
 .csj-who .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .csj-row .sw-row{padding:0;border:0;gap:10px}
 
+/* the wizard's title is the campaign's own name (decision 19), on one line: a long one ends in «…», so the form never moves under the typing */
+.csw-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-head.row>div:has(>h1>.csw-title){flex:1 1 0;min-width:0}
 .csw-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .csw-cards .opt-card b{display:inline-flex;align-items:center;gap:6px}
 .csw .row.cols2{align-items:start}

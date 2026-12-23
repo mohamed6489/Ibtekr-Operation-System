@@ -355,6 +355,26 @@
     return { sheet: 'المنتجات', head: MAKER_HEAD.slice(), widths: [6, 17, 32, 32, 16, 18, 14], fill: 'FF005642', refCol: 1, rtl: true, rows };
   }
 
+  /**
+   * A maker's «إضافة منتجات جديدة» portal request (0287 details.products) → the rows of the maker's copy, one per variant (Safwat 23 Dec —
+   * «الفريق يقدر ينزلها في شكل شيت نفس اللي بنستلمه من المبتكر»): the variants of a product share its name, so a «شيت جاهز» Variable batch
+   * groups them back by name (groupRows). The portal asks one name: Arabic letters → the Arabic column, else the English one (the studio's AI
+   * fills the other). pic = the variant's picture's index in details.pics; cat = the category the maker wrote (outside the sheet's columns).
+   */
+  function portalRows(details) {
+    const d = details && typeof details === 'object' ? details : {};
+    const rows = [];
+    for (const p of Array.isArray(d.products) ? d.products : []) {
+      const name = String(p && p.name || '').trim(); const ar = /[\u0600-\u06FF]/.test(name);
+      for (const v of Array.isArray(p && p.vars) ? p.vars : []) {
+        const price = Number(v && v.price);
+        rows.push({ nameAr: ar ? name : '', nameEn: ar ? '' : name, colorAr: String(v && v.color || ''), sizeAr: String(v && v.size || ''),
+          vendorPrice: Number.isFinite(price) && price > 0 ? price : '', pic: Number.isInteger(v && v.pic) ? v.pic : null, cat: String(p && p.cat || '') });
+      }
+    }
+    return rows;
+  }
+
   // ---------------------------------------------------------------- the photos → a sheet for the maker (case 3, decision 12)
   /**
    * { type, kinds: { sizes: n, colors: n } (0–5 each), photos: [name…] (one per product, in order) } → template rows to fill:
@@ -479,7 +499,7 @@
     return (clean(maker).slice(0, 60) || 'Products') + (clean(tag) ? ' - ' + clean(tag).slice(0, 30) : '') + ' - ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '.xlsx'; };
 
   return { money, FIELDS, LABELS, NUMERIC, TEMPLATE, HEAD_SIMPLE, HEAD_VARIABLE, PREVIEWS, mapHeaders, readSheet, blankRow, photoIndex, assignPhotos, placePhotos, brandCode3, validCode, sizeCode, skuOf, validSku, skuBase, baseName,
-    groupRows, slugName, imageSku, fileName, siteUrl, pricesOf, rowIssues, sheetOf, makerSheetOf, MAKER_HEAD, photoSig, sigDistance, matchPhotos, photoGaps, SIG_MAX, fitKinds, blankSheetRows, colName, xlsxParts, xlsx, sheetFileName, norm,
+    groupRows, slugName, imageSku, fileName, siteUrl, pricesOf, rowIssues, sheetOf, makerSheetOf, portalRows, MAKER_HEAD, photoSig, sigDistance, matchPhotos, photoGaps, SIG_MAX, fitKinds, blankSheetRows, colName, xlsxParts, xlsx, sheetFileName, norm,
     // settings-lists-2 (2026-11-28-settings-lists-2.md decision 1): the materials the admin set in «الإعدادات › القوائم والحالات › الخامات»
     // (IBSettings.materials() — English · Arabic) when the settings are loaded; the page's own list otherwise (node, the tests)
     get MATERIALS() { try { const S = typeof globalThis !== 'undefined' ? globalThis.IBSettings : null; const m = S && S.materials ? S.materials() : null; if (m && m.length) return m; } catch (e) { /* not loaded */ } return MATERIALS; },

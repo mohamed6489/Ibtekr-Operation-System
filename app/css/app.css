@@ -652,12 +652,14 @@ input::placeholder,textarea::placeholder{text-align:right}
    right under the tabs, the bar a step below it and never gold — gold there is the chosen tab. A finger swipes the row as before, no bar */
 @media (hover:hover) and (pointer:fine){
   .tabs.with-bar{scrollbar-width:auto;border-bottom:0;background:linear-gradient(var(--color-border-subtle),var(--color-border-subtle)) bottom/100% 1px no-repeat local}
-  .tabs.with-bar::-webkit-scrollbar{display:block;height:12px}
-  .tabs.with-bar::-webkit-scrollbar-track,.tabs.with-bar::-webkit-scrollbar-thumb{border:4px solid transparent;border-radius:999px;background-clip:padding-box}
-  .tabs.with-bar::-webkit-scrollbar-track{background-color:var(--color-bg-tint)}
-  .tabs.with-bar::-webkit-scrollbar-thumb:hover,.tabs.with-bar::-webkit-scrollbar-thumb:active{background-color:var(--color-brand-default)}
+  /* …and the strip of tabs inside «فلتر» (his picture of 23 Dec showed the computer's own bar there, with its arrows) */
+  .fm-menu .fm-tabs{scrollbar-width:auto}
+  :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar{display:block;height:12px}
+  :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-track,:is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb{border:4px solid transparent;border-radius:999px;background-clip:padding-box}
+  :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-track{background-color:var(--color-bg-tint)}
+  :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:hover,:is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:active{background-color:var(--color-brand-default)}
 }
-@supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.tabs.with-bar{scrollbar-width:thin}}}
+@supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.tabs.with-bar,.fm-menu .fm-tabs{scrollbar-width:thin}}}
 /* owner 22 Oct: dashboard (Figma 526:35690) */
 .dash-head{align-items:flex-start;gap:16px;flex-wrap:wrap}
 .dash-head .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1802,7 +1804,7 @@ tr.dragging{background:var(--color-bg-tint)}
    each group with its ticks and a search box in a long group */
 .menu.fm-menu{width:340px;max-width:calc(100vw - 32px);max-height:min(72vh,560px);padding:0 0 4px}
 /* the owner 12 Nov: the groups as tabs in a strip that scrolls sideways; the tab picked shows its search and its ticks */
-.fm-menu .fm-tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 10px;scroll-snap-type:x proximity;scrollbar-width:thin;position:sticky;top:0;z-index:1;background:var(--color-bg-elevated);border-bottom:1px solid var(--color-border-subtle)}
+.fm-menu .fm-tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 10px;scroll-snap-type:x proximity;scroll-padding-inline:12px;position:sticky;top:0;z-index:1;background:var(--color-bg-elevated);border-bottom:1px solid var(--color-border-subtle)}
 /* each tab = the kit's .chip (32px, round, subtle border) — the one open green with beige text and its count in the gold badge */
 .fm-menu .fm-tab{flex:0 0 auto;white-space:nowrap;cursor:pointer;font:inherit;font-weight:500;color:var(--color-text-primary);scroll-snap-align:start}
 .fm-menu .fm-tab:hover{border-color:var(--color-brand-default)}
@@ -1913,6 +1915,9 @@ tr.dragging{background:var(--color-bg-tint)}
 /* the tab's search = the kit's .input (36px) with the search icon */
 .fm-menu .fm-q{width:auto;margin:10px 12px 6px;color:var(--color-text-secondary)}
 .fm-menu .fm-list{max-height:260px;overflow:auto;padding:0 4px}
+/* Safwat 23 Dec: how many each choice gives, at the end of its row — the figures line up under each other; a choice with nobody reads quieter */
+.fm-menu .fm-c{margin-inline-start:auto;flex:none;min-width:5ch;text-align:right;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--color-text-primary)}
+.fm-menu .fm-c[data-zero]{font-weight:400;color:var(--color-text-secondary)}
 .fm-menu .fm-none{padding:8px 12px;margin:0}
 .fm-menu .opt[hidden]{display:none}
 .fm-menu .view-foot{position:sticky;bottom:0;background:var(--color-bg-elevated)}
@@ -1968,11 +1973,13 @@ tr.tq-hide{display:none}
 .hr-scope-opt small{color:var(--color-text-secondary);font-size:13px;line-height:1.6}
 @media (max-width:560px){.hr-scope-opts{grid-template-columns:1fr}}
 /* … and the kit's locked menu item (blocks 10 / 14): its reason beside the label, nothing on a press */
+.menu .opt:has(.opt-hint){height:auto;min-height:40px;padding-block:6px} /* a long name and its hint: two lines, not cut */
 .menu .opt.locked{height:auto;min-height:40px;padding-block:6px;color:var(--color-text-secondary);cursor:not-allowed}
 .menu .opt.locked:hover,.menu .opt.locked:focus-visible{background:transparent}
 .menu .opt .opt-main{display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0;line-height:1.5}
 .menu .opt .opt-hint{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
 .menu .opt.locked .opt-hint{color:var(--color-error-text)}
+@media (pointer:coarse){.menu .opt:has(.opt-hint){min-height:44px}}
 /* comments 15 Nov decision 79: the evaluation popup — the member in a head box, the three parts as three boxes, the month's tasks, the score strip */
 .modal.ev-modal{width:min(760px, calc(100vw - 32px))}
 .ev-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);flex-wrap:wrap}

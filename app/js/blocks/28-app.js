@@ -450,14 +450,16 @@
   // owner batch 14 Nov decision 15 («كل دور بيظهرله الحاجات اللي هو محتاجها فعلا لدوره»): a page whose view permission is N is out of
   // the menu, the bottom nav and its sheet, and any way in (a link, an alert, a typed hash) lands on the dashboard; the dashboard and
   // «ملفي» are everyone's. Before the member's rows load nothing is barred (the data is the RLS's either way).
-  const PAGE_PERM = { orders: 'orders.view', vendors: 'vendors.view', accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
+  const PAGE_PERM = { orders: 'orders.view', vendors: 'vendors.view', portal: 'vendors.view' /* «بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3) */, accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
   // the owner 16 Nov (ش30 — «يبقوا ظاهرين للادمنز و للحسابات»): «الموارد البشرية» opens for sensitive.salaries F too (its «المرتبات» tab)
   // 0120: «الذكاء الاصطناعي» opens for anyone who sees one assistant at least — each carries a page's «عرض» (the admin all)
   const AI_PERMS = ['marketing.view', 'inventory.view', 'cs.view', 'vendors.view', 'accounts.view', 'hr.view', 'orders.view', 'products.view', 'tickets.view', 'reports.view'];
   const barredAi = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && AI_PERMS.every((k) => rperm(k) === 'N');
   // the plan 2026-11-17-stores-single.md decision 3: single-seller mode (IBSettings.single — the row «store») has no makers' page
   const singleOn = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
-  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
+  // «تخيّل» (2026-12-23-imagine.md phase 3): the editors' page — imagine_can_edit() (IBImagineData asks it after sign-in; unknown = shown)
+  const barredImagine = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && !!window.IBImagineData && window.IBImagineData.can() === false;
+  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'imagine') return barredImagine(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
   const barNote = () => { if (window.IBKit && window.IBKit.toast) window.IBKit.toast('الصفحة دي مش متاحة لدورك — لو محتاجها كلّم الأدمن'); };
   // the menus follow the member's permissions (the rows land after the first draw, and the roles may change from the settings)
   const navPerms = () => document.querySelectorAll('.sidebar .nav-item[data-page], .bottom-nav .bn-item[data-page]').forEach((b) => { b.hidden = barred(b.dataset.page); });
@@ -513,7 +515,7 @@
   const setNote = (n) => { state.note = n; offToast(accHere(), n); };
 
   // ---------- shell ----------
-  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
+  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
   const soonTag = () => h('span', { class: 'soon' }, 'soon');
   // the owner 17 Nov («الهوية البصرية»): the menu as the admin set it — names, icons, order, the hidden ones out (IBSettings.menuOf on
   // settings_public().brand.menu); a hidden page leaves the menus only (its link and the permissions stay). NAV stays the pages' own.
@@ -1635,6 +1637,8 @@
       return h('div', { class: 'ai-msg ' + m.role }, kids);
     }));
     aiList.scrollTop = aiList.scrollHeight;
+    // 2026-12-23-same-name-products.md decision 9: a pick among a step's products keeps the member where they are; a search shows its matches from their top
+    const step = window.IBChatFlow && window.IBChatFlow.place ? ai.msgs.filter((m) => m.flow && !m.flowOff).pop() : null; if (step) window.IBChatFlow.place(aiList, step.flow);
   }
   // ---- phase 13 decision 23 (owner 10 Nov): the answer is a short summary in the chat; «تفاصيل» opens the data the assistant read as a report
   // in a popup — chips for the totals, a table for each list — with «مشاركة» (WhatsApp / email: the report as text, nothing sent by us).
@@ -6046,7 +6050,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), openVendor: (id) => { go('vendors'); openVendor(id); }, /* «بوابة المبتكرين › المستخدمين» → the maker's file */ aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;
@@ -6057,7 +6061,7 @@
     document.addEventListener('ib:directory', () => { const old = root.querySelector('.topbar .user'); if (old) old.replaceWith(SH.AccountMenu(goHome)); }); // header shows the signed-in member
     // decision 15: the menus follow the permissions; a page the member may not open (a hash typed before the rows landed) goes home
     const permsChanged = () => { navPerms(); if (barred(state.page)) { try { history.replaceState(null, '', '#dashboard'); } catch (e) { /* sandboxed */ } goNow('dashboard'); } };
-    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:settings', navPerms); navPerms();
+    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:imagine', permsChanged); /* «تخيّل»: who edits answered */ document.addEventListener('ib:settings', navPerms); navPerms();
     if (!SH.isLoggedOut()) root.hidden = true;
     let gated = false;
     // a SIGNED_OUT this tab did not start (another tab signed out, or the server ended the session) must wipe memory too: reload as 21-shell.js signOut does

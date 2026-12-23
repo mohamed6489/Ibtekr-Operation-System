@@ -95,6 +95,11 @@
   const listPickDel = S('اختار القايمة من الجنب — اللي فوقها «قايمة بتتعدّل».', () => one('[data-list-tab="cancel"]') || one('[data-list-tab]'), { any: '[data-list-tab]', hint: 'قايمة بتتعدّل', prefer: 'side-l' });
   // an assistant to archive: an added one (they come after the system's in the labels)
   const agentAdded = () => { const L = all('[data-ag-tab]').filter((el) => !el.classList.contains('off')); return L.length ? L[L.length - 1] : null; };
+  // a product by its photo (2026-12-23-product-photo-search.md): the member's own file, then the chat's answer — one more of its answers than
+  // there were at the press (the thing is looked for in every frame, the wait asked only while the step waits)
+  const answers = (() => { const n = () => all('#pg-ai .mk-msg.ai[data-mk-turn]').length; let from = 0; let waits = false; return { see: () => { if (!waits) from = n(); waits = false; }, more: () => { waits = true; return n() > from; } }; })();
+  const inPhoto = (sel) => () => { const L = all('#pg-ai [data-ph-card]'); const c = L[L.length - 1]; return c ? c.querySelector(sel) : null; }; // the last answer's card
+  const photoHit = inPhoto('[data-ph-product]'); const photoNear = inPhoto('[data-ph-near]');
   const listRow = S('اضغط «⋮» على العنصر.', () => one(LIST_MENU), { any: LIST_MENU, lost: 'القايمة دي مفيهاش حاجة تتعدّل — اختار قايمة تانية من الجنب.' });
   const QUICK = S('اضغط «إجراءات سريعة» فوق.', () => one('[data-quick]'), { prefer: 'below' });
   const QMANAGE = [QUICK, S('اختار «إدارة الإجراءات السريعة».', item('إدارة الإجراءات السريعة')),
@@ -228,6 +233,10 @@
   const wzPicked = () => { const e = one('[data-recipients]'); return !!e && Number(e.getAttribute('data-source')) > 0; }; // a source with people in it is chosen
   const wzNext = (n, text) => S(text, atWz(n, '[data-wz-next]'), { skip: () => wzStep() > n, wait: () => wzStep() > n, hint: 'لو فيه حاجة ناقصة هتظهر تحت خانتها' });
   const CAMPS = [NAV('cs', 'خدمة العملاء'), TAB('الحملات')];
+  // «تطلع من رقم» (decision 18): the list, then the number in it — passed when one is chosen (the campaigns' own is, by itself) or there is
+  // none this member may choose
+  const NUM_OPT = '.menu[role="listbox"] .opt:not(.locked)';
+  const wzNum = (o) => [S('اضغط «تطلع من رقم».', atWz(0, '#wz-chan'), o), S('اختار الرقم اللي الحملة تطلع منه.', atWz(0, NUM_OPT), Object.assign({ any: NUM_OPT, hint: 'تحت كل رقم شغلانته — والأحسن رقم للحملات بس' }, o))];
   const NEWCAMP = () => one('main [data-camp-new]') || one('[data-m-fab]', 'حملة جديدة');
   // the settings' sections that save as one (a draft): their «حفظ» after the popup
   // (the page marks «تغييرات مش محفوظة» — [data-set-dirty] — until its save lands; nothing changed = nothing to save)
@@ -361,6 +370,19 @@
     'count.add': { title: 'إزاي أضيف قطعة لقيتها في الجرد', done: 'القطعة في الجرد — هتدخل المخزن مع «اعتماد المطابقة» ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد» — ولو فيه جرد شغال، «افتح الجرد».', () => one('[data-count-open]') || btn('جرد جديد')()),
       S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد'), { skip: () => !!one('.modal.cnt-modal') }), S('اضغط «إضافة قطعة».', () => inTop('[data-count-add]')),
       FORM('دوّر على المنتج بجزء من الـ SKU أو الاسم واختاره (أو «مش على الموقع؟ اكتبها بإيدك»)، واكتب العدد، واضغط «ضيفها للجرد» — القطعة بتبان في الجرد «اتلقت في الجرد» وبتدخل المخزن مع «اعتماد المطابقة».', { fields: '#cnt-fq, #qty' })] },
+    // «تخيّل» (2026-12-23-imagine.md phase 3): a new look, and the page on / off for the customers
+    'imagine.look': { title: 'إزاي أعمل لوك جديد في «تخيّل»', done: 'اللوك اتحفظ — ولو منشور بقى ظاهر للعملاء ✓', steps: [NAV('imagine', 'تخيّل'), TAB('اللوكات'),
+      S('اضغط «لوك جديد».', () => one('[data-ima-new]')),
+      FORM('ارفع صورة الغرفة واكتب العنوان، واختار نوع الغرفة والستايل والألوان، وضيف القطع بالبحث (5 بالكتير) واضغط «حدد مكانها» ودوس على مكانها في الصورة — وبعدين «مسودة» أو «منشور» واضغط «حفظ».', { fields: '#ima-title', primary: () => inTop('[data-ima-save]') })] },
+    'imagine.on': { title: 'إزاي أشغّل صفحة «تخيّل» للعملاء أو أقفلها', done: 'اتحفظ على طول ✓', steps: [NAV('imagine', 'تخيّل'), TAB('الإعدادات'),
+      LOOK('في «صفحة تخيّل» دوس على مفتاح «الصفحة شغالة للعملاء» — بيتحفظ على طول. وتحته لينك الصفحة بـ «نسخ» و«واتساب».', () => one('#ima-on') || one('main .card', 'صفحة تخيّل'))] },
+    // «بوابة المبتكرين» (maker portal v2 phase 3): a maker's request decided, and who decides
+    'portal.decide': { title: 'إزاي أوافق على طلب مبتكر من البوابة أو أرفضه', done: 'القرار اتحفظ — والرد وصل للمبتكر في البوابة ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الطلبات'),
+      S('اضغط على رقم الطلب عشان تشوف اللي المبتكر بعته بالظبط.', () => one('[data-pa-open]'), { lost: 'مفيش طلبات من البوابة دلوقتي.' }),
+      S('نفّذ الطلب بطريقة السيستم العادية الأول، وبعدين اضغط «اتنفّذ» — أو «رفض» لو مش هيتعمل.', () => inTop('[data-pa-done]') || inTop('[data-pa-reject]'), { lost: 'الطلب ده اتقرر خلاص، أو القرار مش من صلاحيتك — شوف «الإعدادات › مين يوافق على الطلبات».' }),
+      FORM('اكتب الرد للمبتكر (والسبب لو رفض) واضغط الزرار — الرد بيوصله في «طلباته» على البوابة.')] },
+    'portal.approvers': { title: 'إزاي أحدد مين يوافق على طلبات البوابة', done: 'اتحفظ — اللي اخترتهم بقوا يقرروا في طلبات المبتكرين ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الإعدادات'),
+      LOOK('في «مين يوافق على الطلبات» اضغط على المستوى جنب الدور عشان يقرر (أو اضغطه تاني تشيله) — بيتحفظ على طول. الأدمن بس اللي بيغيّرها.', () => one('[data-pa-appr]') || one('main .card', 'مين يوافق على الطلبات'))] },
     'count.cancel': { title: 'إزاي ألغي الجرد', done: 'الجرد اتلغى — والمخزن زي ما هو ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «إلغاء الجرد» على الجرد الشغّال.', () => one('[data-count-drop]'), { lost: 'مفيش جرد شغال دلوقتي — مفيش حاجة تتلغي.' }),
       FORM('اتأكد واضغط «إلغاء الجرد» — العدّ اللي اتكتب بيتلغي والمخزن مايتغيّرش، والقطع اللي اتضافت فيه ماتدخلش.')] },
     // البراندات
@@ -390,6 +412,12 @@
     'edit.list': { steps: LISTS.concat([listPick, listRow, S('اختار «تغيير الاسم» (أو «تعديل»).', () => one(MENU, 'تغيير الاسم') || one(MENU, 'تعديل')),
       FORM('اكتب الاسم الجديد واضغط «حفظ» — والترتيب بالسحب من الست نقط.', { only: 'button' })]) },
     'delete.list': { steps: LISTS.concat([listPickDel, listRow, S('اختار «حذف».', item('حذف'), { lost: 'العنصر ده ثابت — مابيتمسحش. اختار عنصر تاني.' }), FORM('أكّد الحذف — اللي اتسجل بيه قبل كده بيفضل.')]) },
+    // 2026-12-23-product-photo-search.md (Safwat 22 Dec): which product a photo is of — the file is the member's own, the answer the chat's
+    'photo.find': { title: 'إزاي أعرف منتج من صورته', done: 'كده عرفت تجيب أي منتج من صورته ✓ — ونفس الحاجة بزرار «بصورة» في أي خطوة بتسأل «أنهي منتج؟».', steps: [NAV('ai', 'الذكاء الاصطناعي'),
+      Object.assign(TAB('خدمة العملاء الذكية'), { lost: 'المساعد ده مش ظاهر ليك — مين يشتغل معاه بيحدده الأدمن من إعدادات المساعد.' }),
+      S('اضغط «دوّر على منتج بصورته» واختار الصورة من جهازك — صورة بعتها العميل أو سكرين شوت، من غير ما تكتب حاجة.', () => { answers.see(); return one('#pg-ai [data-mk-photo]') || one('#pg-ai [data-mk-attach]'); }, { prefer: 'above', wait: answers.more, waitText: 'اختار الصورة — والسيستم بيدوّر عليها لوحده (أول مرة بتاخد ثواني زيادة)' }),
+      S('السيستم مش متأكد أنهي واحد — دوس على المنتج اللي تقصده من الأقرب للصورة.', photoNear, { any: '#pg-ai [data-ph-near]', skip: () => !!photoHit() || !photoNear() }),
+      LOOK('ده المنتج بمقاسه ولونه وسعره والمتاح منه — و«انسخ رد للعميل» بينسخ رد جاهز تلزقه في شاته. لو مش هو، الأقرب له تحته.', photoHit, { skip: () => !photoHit() })] },
     'add.ai': { title: 'إزاي أضيف مساعد ذكاء اصطناعي', steps: [NAV('ai', 'الذكاء الاصطناعي'), S('اضغط «مساعد جديد».', () => one('[data-ai-add]'), { prefer: 'below' }),
       FORM('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — وقواعده وسكيلزه بعد كده من الإعدادات.')] },
     'edit.ai': { title: 'إزاي أغيّر مصادر الذكاء (الشركة لكل نوع محتوى)', done: 'كده شفت مصادر الذكاء كلها ✓ — وكل تغيير فيها بيتحفظ على طول.', steps: AISET.concat([TAB('مصادر الذكاء'),
@@ -414,6 +442,11 @@
       CARD('صلاحية الطلبات الذكية', 'مين يشتغل مع المساعد — الأدوار ومستوياتها (مدير · موظف · مشاهد).'),
       CARD('المخ الخارجي', 'الشركة اللي بترد لما السيستم مايعرفش الإجابة.'), CARD('مدة تخزين المحادثات', 'المحادثات بتتمسح لوحدها بعد المدة دي.'),
       CARD('القواعد', 'قواعد المساعد — «قاعدة جديدة» بتضيف، و«رجّع الافتراضي» بيرجّع الأصل.'), CARD('السكيلز', 'سكيلز المساعد — من «سكيل جديدة».')]) },
+    // 2026-12-23-product-photo-search.md: the photos prepared once — it goes on after the tour, while the system is open
+    'set.photos': { title: 'إزاي أجهّز صور المنتجات عشان نعرف المنتج من صورته', done: 'كده شفت تجهيز صور المنتجات ✓ — وهو شغّال سيب السيستم مفتوح لحد ما يخلص (كمّل شغلك في أي صفحة)، وأي منتج جديد بعدها صوره بتتجهّز لوحدها.', steps: AISET.concat([TAB('المساعدين'),
+      S('اختار «خدمة العملاء الذكية» من الليبلز.', () => one('#pg-settings [data-ag-tab="cs"]'), { skip: () => !!one('#pg-settings [data-ag-tab="cs"][aria-selected="true"]'), prefer: 'below' }),
+      CARD('المنتج من صورته', 'كام صورة جاهزة وكام لسه — بتتجهّز مرة واحدة، وبعدها أي حد في الفريق يعرف المنتج من أي صورة ليه.'),
+      S('اضغط «جهّز صور المنتجات» — ولو وقف في النص بيكمّل من مكانه.', inSet('[data-ph-prepare]'), { skip: () => !!one('#pg-settings [data-ph-set="done"], #pg-settings [data-ph-set="on"]') })]) },
     'add.kb': { title: 'إزاي أضيف قاعدة أو سكيل لمساعد', steps: AISET.concat([TAB('المساعدين'),
       LOOK('اختار المساعد من الليبلز دي.', () => { const t = one('#pg-settings [data-ag-tab]'); return t ? t.parentElement : null; }, { hint: 'اضغط على المساعد — وبعدين «التالي»', prefer: 'below' }),
       S('اضغط «قاعدة جديدة» في كارت «القواعد» — أو «سكيل جديدة» في كارت «السكيلز».', inSet('[data-kb-add="rules"]'), { any: '#pg-settings [data-kb-add]' }),
@@ -619,7 +652,8 @@
     // the stop, the switch, the number and «إعدادات منع الحظر» (the last three are the admin's — their buttons are his alone)
     'camp.add': { title: 'إزاي أعمل حملة واتساب', done: 'الحملة اتجدولت ✓ — صفحتها بتقولك اتبعتت لمين ومين ماستلمش وليه، و«إيقاف مؤقت» فيها في أي وقت.', steps: CAMPS.concat([
       S('اضغط «+ حملة جديدة».', NEWCAMP, { skip: () => wzStep() >= 0, prefer: 'below', lost: 'الحملات محتاجة صلاحية «إدارة خدمة العملاء».' }),
-      TYPE('«العملاء»: اكتب «اسم الحملة» — للفريق بس.', atWz(0, '#wz-name'), { skip: () => wzStep() > 0, hint: 'اكتب وبعدين اخرج من الخانة' }),
+      TYPE('«العملاء»: اكتب «اسم الحملة» — للفريق بس.', atWz(0, '#wz-name'), { skip: () => wzStep() > 0, hint: 'اكتب وبعدين اخرج من الخانة' })]).concat(
+      wzNum({ skip: () => wzStep() > 0 || !!one('[data-camp-chan]:not([data-camp-chan=""]), [data-camp-free="0"]') }), [
       S('اختار هتروح لمين: «شريحة محفوظة» أو «من صفحة العملاء» أو «شيت Excel».', atWz(0, '[data-wz-src="saved"]'), { any: '[data-wz-src]', skip: () => wzStep() > 0 || wzPicked() }),
       FORM('حدد العملاء من البوكس ده.', { box: () => (wzStep() === 0 ? one('[data-src-block]') : null), primary: () => one('[data-src-block] [data-pick-open], [data-src-block] label.btn'), done: () => wzPicked(), skip: () => wzStep() > 0 || wzPicked() }),
       LOOK('«مين مايستلمهاش؟»: «اختار عملاء تستبعدهم» بيفتح نفس البوب أب بعملاء الحملة بس، و«ماتبعتش للي عنده أوردر لسه ما استلموش» بيراجع كل واحد قبل رسالته.', atWz(0, '[data-camp-who-not]'), { skip: () => wzStep() > 0 }),
@@ -630,7 +664,7 @@
       LOOK('«الميعاد والحماية»: تبدأ أول ما تأكّد أو في ميعاد — والكارت ده بيقولك السرعة والراحات وهتاخد قد إيه.', atWz(2, '[data-camp-safety-card]'), { skip: () => wzStep() > 2 }),
       wzNext(2, 'اضغط «التالي: المراجعة».'),
       S('راجع كل حاجة وعلّم «راجعت العملاء والرسالة والميعاد».', atWz(3, '.csw-ok [role="checkbox"]'), { skip: () => !!one('.csw-ok [role="checkbox"][aria-checked="true"]') }),
-      S('اضغط زرار الإرسال اللي تحت.', atWz(3, '[data-wz-next]:not([disabled])'), { lost: 'الزرار مقفول والسبب مكتوب فوقه — إرسال الحملات مقفول أو مفيش رقم عليه «الحملات» (الاتنين بإيد الأدمن). «حفظ كمسودة» فوق بيحتفظ بيها.' }),
+      S('اضغط زرار الإرسال اللي تحت.', atWz(3, '[data-wz-next]:not([disabled])'), { lost: 'الزرار مقفول والسبب مكتوب فوقه — إرسال الحملات مقفول (الأدمن بيشغّله) أو لسه مفيش رقم للحملة. «حفظ كمسودة» فوق بيحتفظ بيها.' }),
       FORM('اقرا التأكيد (العدد والرقم والميعاد) واضغط الزرار.', { only: 'button' })]) },
     'camp.pause': { title: 'إزاي أوقف حملة', done: 'اتوقفت ✓ — مفيش رسالة تانية بتطلع منها، و«تكملة الإرسال» من نفس المكان بتكمّل للباقي.', steps: CAMPS.concat([
       S('اضغط على الحملة الشغّالة.', () => all('main [data-camp-open]').find((b) => /شغالة|مجدولة/.test(rowOf(b).textContent || '')) || one('main [data-camp-open]'), { any: 'main [data-camp-open]', skip: () => !!one('[data-camp-detail]') }),
@@ -638,10 +672,9 @@
     'camp.live': { title: 'إزاي أشغّل أو أقفل إرسال الحملات', done: 'اتغيّر ✓ — وهو مقفول أي حملة شغّالة بتقف مكانها وبتكمّل لما تشغّله.', steps: CAMPS.concat([
       S('اضغط المفتاح اللي في كارت «إرسال الحملات».', () => { const e = one('#camp-live'); return e ? e.closest('button, [role="switch"]') || e : null; }, { prefer: 'below', lost: 'المفتاح ده للأدمن بس — غيره بيشوف حالته.' }),
       FORM('اقرا اللي هيحصل وأكّد.', { only: 'button' })]) },
-    'camp.number': { title: 'إزاي أختار الرقم اللي الحملات بتطلع منه', done: 'خلاص ✓ — الرقم ده بيظهر في «تطلع من رقم» وإنت بتعمل حملة. والأحسن رقم لوحده ليها: لو اتحظر، رقم خدمة العملاء يفضل شغّال.', steps: CAMPS.concat([
-      S('اضغط «أرقام الحملات».', () => one('main .csc-state [data-camp-jobs-open]'), { prefer: 'below', lost: 'اختيار الرقم للأدمن بس.' }),
-      S('شغّل «الحملات» على الرقم اللي عايزه.', () => inTop('[data-camp-job] [role="switch"]'), { any: '.modal [data-camp-job] [role="switch"]', hint: 'أي رقم — وتقدر تشغّلها على أكتر من واحد' }),
-      FORM('اضغط «تمام».', { only: 'button' })]) },
+    'camp.number': { title: 'إزاي أختار الرقم اللي الحملة بتطلع منه', done: 'خلاص ✓ — الحملة هتطلع من الرقم ده أول ما تأكّدها. والأحسن رقم لوحده للحملات: لو اتحظر، رقم خدمة العملاء يفضل شغّال.', steps: CAMPS.concat([
+      S('اضغط «+ حملة جديدة».', NEWCAMP, { skip: () => wzStep() >= 0, prefer: 'below', lost: 'الحملات محتاجة صلاحية «إدارة خدمة العملاء».' })],
+      wzNum({ lost: 'مفيش رقم تقدر تختاره هنا — لو إنت مش الأدمن، هو اللي بيحط «الحملات» على رقم الأول؛ ولو الحملة على خطوة تانية ارجع لـ «العملاء».' })) },
     'camp.safety': { title: 'إزاي أغيّر إعدادات منع الحظر', done: 'اتحفظت ✓ — بتمشي على كل الحملات من دلوقتي. ومفيش إعداد بيمنع الحظر 100% على رقم بالـ QR.', steps: CAMPS.concat([
       S('اضغط «إعدادات منع الحظر».', () => one('main [data-safe-open]'), { prefer: 'below' }),
       FORM('غيّر السرعة أو الراحات أو الحد في الساعة واليوم أو المواعيد — واضغط «حفظ الإعدادات».', { only: 'button', hint: 'الأدمن بيعدّل، وباقي الفريق بيشوف الأرقام' })]) },
@@ -669,14 +702,14 @@
     ['الشركة والفريق', [['general', 'عام', ['set.general']], ['team', 'الفريق والصلاحيات', ['add.role', 'edit.role', 'delete.role', 'edit.teammate']],
       ['hr', 'الموارد البشرية', ['set.hr', 'add.holiday', 'add.leave', 'add.schedule']], ['docs', 'الأوراق الرسمية', ['add.doc']], ['brand', 'الهوية البصرية', ['set.brand']]]],
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa']],
-      ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.images', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
+      ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.images', 'set.aiRules', 'set.agent', 'set.photos', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
       ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.waDefault', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
       ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
-  const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.images': 'img', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
+  const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.images': 'img', 'set.aiRules': 'img', 'set.agent': 'agents', 'set.photos': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
     'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'wa' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
@@ -708,6 +741,7 @@
     ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /(ساعات|وقت) (ال)?هدوء/], ['set.bell', /(ترتيب|ارتب|رتب) (ال)?(اقسام )?(ال)?(جرس|اشعارات|تنبيهات)|واجهه (ال)?(تنبيهات|اشعارات|جرس)/],
     ['edit.teammate', /(دور|مستوي|صلاحيات) (ال)?(عضو|موظف)|صلاحيات مخصصه/],
     ['add.kb', /(اضيف|ضيف|اضف|اعمل|اكتب) (قاعده|سكيل)|(قاعده|سكيل) (جديده? )?(ل|لل)(ال)?مساعد/],
+    ['set.photos', /(اجهز|جهز|تجهيز|نجهز) (ال)?صور (ال)?منتجات|(ال)?صور (ال)?منتجات (لل|ل|عشان )(ال)?بحث/], // 2026-12-23-product-photo-search.md
     ['set.images', /(اداه|ادوات) (ال)?صور (ال)?(كامبين|بوست|بوستات|كاروسيل)|(ال)?صور (ال)?افتراضي|افتراضي (ال)?(بوست|بوستات|كاروسيل)|(اعدادات|اظبط|ظبط) (ادوات )?(ال)?صور (ال)?كامبين/], // phase ي2
     ['set.video', /(اداه|ادوات) (ال)?(فيديو|توليد)|(ال)?فيديو (ال)?افتراضي|افتراضي (ال)?(كامبين|كامبينات|فيديو)|اختبار (ال)?ربط (ال)?(فيديو|اداه|ادوات)|سقف (ال)?(كريدت )?(ال)?فيديو|(اعدادات|اظبط|ظبط) (ال)?فيديو/], // ز2 decision 49
     ['set.aiRules', /(تعليمات|قواعد) (ال)?(صور|فيديو|محتوي)|قواعد (ال)?لقطات|اسلوب (ال)?كتابه/],
@@ -752,7 +786,15 @@
   const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
   function newSaid(t) {
     // the hub's count (22 Dec — 2026-12-22-count-add-piece.md): its cancel, and a piece found in it — before anything else says «قطعة»
+    // «تخيّل»: the customers' page on / off, a new look — before «لوك» / «صفحة» reach anything else
+    if (/تخيل/.test(t) && /(شغل|اشغل|تشغيل|اقفل|قفل|وقف|افتح الصفحه|للعملاء)/.test(t) && !/لوك/.test(t)) return 'imagine.on';
+    if (/تخيل/.test(t) && /(لوك|look|اضيف|ضيف|اعمل|جديد)/.test(t)) return 'imagine.look';
+    // «بوابة المبتكرين»: who decides the portal's requests, then a request approved / rejected — before «طلب» reaches anything else
+    if (/بواب(ه|ات)/.test(t) && /(مين|صلاحي|يوافق علي|بيوافق)/.test(t) && !/(اوافق|ارفض)/.test(t)) return 'portal.approvers';
+    if (/بواب(ه|ات)/.test(t) && /(وافق|موافق|رفض|ارفض|نفذ|اتنفذ|قرار)/.test(t)) return 'portal.decide';
     if (/(^|\s)(ال)?جرد/.test(t)) { if (/(الغي|الغاء|اقفل|قفل)/.test(t)) return 'count.cancel'; if (/(اضيف|ضيف|اضف|اضافه|لقيت|نسيت|ادخل|دخل)/.test(t)) return 'count.add'; }
+    // a product by its photo (23 Dec) — «ادوّر بالصورة» · «أعرف المنتج من صورته»; never «صورة المنتج» that is to change or to make
+    if (/(ادور|دور|ابحث|بحث|البحث|اعرف|الاقي|لاقي|اجيب|اطلع|القي).*((^|\s)(ب|من|لل|ل)?(ال)?صور(ه|ته|تها)(\s|$))/.test(t) && !/(ولد|توليد|كامبين|بوست|اضيف|ضيف|اغير|غير|اعدل|عدل|ارفع|جهز|اجهز)/.test(t)) return 'photo.find';
     if (/فلتر(ه)? (ال)?سريع|فلاتر (ال)?سريعه|quick filter/.test(t)) return DEL_WORD.test(t) || EDIT_W.test(t) ? 'ord.quick.edit' : 'ord.quick';
     if (/ارشيف|ارشف|archive/.test(t)) return /(اطلع|طلع|اخرج|خرج|ارجع|رجع|unarchive)/.test(t) ? 'ord.unarchive' : 'ord.archive';
     if (/حال(ه|ات) (ال)?متابعه/.test(t)) return 'maker.label';

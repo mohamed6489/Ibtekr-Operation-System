@@ -22,12 +22,19 @@ const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && 
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
 const SIGN_SECONDS = 3600;
 const RATE_MAX = 300; // requests an hour from one caller
+const RATE_ALL = 20000; // requests an hour from everyone together (the backstop)
 const LOOKS_MAX = 60;
 
 const cairoDay = (iso: string) => new Date(Date.parse(iso) + 2 * 3600_000).toISOString().slice(0, 10); // the tag's day only (a day's drift is harmless)
-function callerOf(req: Request): string {
-  const f = req.headers.get('x-forwarded-for') ?? '';
-  return (f.split(',')[0] || req.headers.get('cf-connecting-ip') || '').trim().slice(0, 64);
+// the caller as the platform sees it: Cloudflare's own header first, else the last x-forwarded-for entry (the one the proxy appended —
+// the client writes the leftmost ones); only something shaped like an IP counts (security review). The global cap backs it up.
+const IP = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,39})$/i;
+export function callerOf(req: Request): string {
+  const cf = (req.headers.get('cf-connecting-ip') ?? '').trim();
+  if (IP.test(cf)) return cf;
+  const parts = (req.headers.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const last = parts.length ? parts[parts.length - 1] : '';
+  return IP.test(last) ? last : 'unknown';
 }
 
 async function config(deps: Deps) {
@@ -82,7 +89,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     const tag = await rateTag(callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', cairoDay(deps.now()));
-    const { data: ok, error: re } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: RATE_MAX });
+    const { data: ok, error: re } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: RATE_MAX, p_all: RATE_ALL });
     if (re) throw new Error('rate ' + (re.code ?? ''));
     if (ok !== true) return json(429, { error: 'busy' });
     const cfg = await config(deps);

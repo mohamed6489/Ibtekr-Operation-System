@@ -157,6 +157,11 @@ begin
   if not public.imagine_count('room', 'living') or not public.imagine_count('room', 'living') then raise exception 'case a count failed'; end if;
   if public.imagine_count('phone', '0100') or public.imagine_count('product', 'Robert; drop') then raise exception 'case a bad count failed'; end if;
   if (select n from public.imagine_stats where kind = 'room' and key = 'living') <> 2 then raise exception 'case the counter adds up failed'; end if;
+  if public.imagine_count('room', 'garage') then raise exception 'case a room not in the list counts failed'; end if;
+  if public.imagine_count('product', '9290001') then raise exception 'case a product in no published look counts failed'; end if;
+  if public.imagine_count('look', '00000000000040008000000000000000') then raise exception 'case an unknown look counts failed'; end if;
+  if public.imagine_rate_take(repeat('c', 64), 300, 1) then raise exception 'case the global backstop failed'; end if;
+  if public.imagine_rate_take(repeat('0', 64)) then raise exception 'case the backstop tag is not a caller failed'; end if;
 end $$;
 reset role;
 update public.settings set data = data - 'on' where section = 'imagine';

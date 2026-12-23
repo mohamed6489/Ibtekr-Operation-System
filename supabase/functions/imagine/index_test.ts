@@ -4,7 +4,7 @@
 // with no piece left leaves the list, the Arabic name from the translation, the request limit (429), and the anonymous counts.
 // The fake database of ../_test/fakes.ts; no network.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { handler } from './index.ts';
+import { callerOf, handler } from './index.ts';
 import { ENV, NOW, fakeDb, vendorId, vendorRow } from '../_test/fakes.ts';
 
 const CFG = {
@@ -105,4 +105,12 @@ Deno.test('imagine: track counts names from the lists only', async () => {
 Deno.test('imagine: unknown action / bad json', async () => {
   const { call } = setup();
   assertEquals((await call({ action: 'admin' })).status, 400);
+});
+
+Deno.test('imagine: the caller is the platform\'s, not the client\'s leftmost forwarded entry', () => {
+  const r = (h: Record<string, string>) => new Request('https://x/imagine', { method: 'POST', headers: h });
+  assertEquals(callerOf(r({ 'cf-connecting-ip': '198.51.100.4', 'x-forwarded-for': '1.2.3.4' })), '198.51.100.4');
+  assertEquals(callerOf(r({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9' })), '203.0.113.9');
+  assertEquals(callerOf(r({ 'x-forwarded-for': 'not-an-ip' })), 'unknown');
+  assertEquals(callerOf(r({})), 'unknown');
 });

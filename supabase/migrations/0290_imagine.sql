@@ -341,11 +341,16 @@ revoke all on public.imagine_rate from anon, authenticated;
 grant all on public.imagine_rate to service_role;
 
 -- one request from a caller (the salted hash the function makes): true while under p_max this hour; the day-old rows go now and then
-create or replace function public.imagine_rate_take(p_tag text, p_max integer default 300) returns boolean
+-- + a backstop for the whole page (the all-zero tag): p_all requests an hour from everyone together (security review: a spoofed caller
+-- cannot run past it)
+create or replace function public.imagine_rate_take(p_tag text, p_max integer default 300, p_all integer default 20000) returns boolean
 language plpgsql volatile security definer set search_path = public as $$
-declare v_hour timestamptz := date_trunc('hour', now()); v_n int;
+declare v_hour timestamptz := date_trunc('hour', now()); v_n int; v_all int; v_zero text := repeat('0', 64);
 begin
-  if p_tag is null or p_tag !~ '^[0-9a-f]{64}$' then return false; end if;
+  if p_tag is null or p_tag !~ '^[0-9a-f]{64}$' or p_tag = v_zero then return false; end if;
+  insert into public.imagine_rate (tag, hour, n) values (v_zero, v_hour, 1)
+  on conflict (tag, hour) do update set n = public.imagine_rate.n + 1 returning n into v_all;
+  if v_all > greatest(1, coalesce(p_all, 20000)) then return false; end if;
   insert into public.imagine_rate (tag, hour, n) values (p_tag, v_hour, 1)
   on conflict (tag, hour) do update set n = public.imagine_rate.n + 1 returning n into v_n;
   if random() < 0.02 then delete from public.imagine_rate where hour < now() - interval '1 day'; end if;
@@ -358,6 +363,13 @@ create or replace function public.imagine_count(p_kind text, p_key text default 
 language plpgsql volatile security definer set search_path = public as $$
 begin
   if p_kind not in ('open', 'room', 'style', 'color', 'budget', 'look', 'product') or coalesce(p_key, '') !~ '^[a-z0-9_-]{0,40}$' then return false; end if;
+  -- a look / a product counts only when it is a published look / a piece of one (security review: no made-up keys filling the table)
+  if p_kind = 'look' and not exists (select 1 from public.imagine_looks l where l.status = 'pub' and replace(l.id::text, '-', '') = p_key) then return false; end if;
+  if p_kind = 'product' and not exists (select 1 from public.imagine_looks l, jsonb_array_elements(l.items) it
+                                          where l.status = 'pub' and (it ->> 'id') = p_key) then return false; end if;
+  if p_kind in ('room', 'style', 'color', 'budget') and not exists (
+       select 1 from jsonb_array_elements(public.imagine_cfg() -> (case p_kind when 'room' then 'rooms' when 'style' then 'styles' when 'color' then 'colors' else 'budgets' end)) o
+        where o ->> 'v' = p_key) then return false; end if;
   insert into public.imagine_stats (day, kind, key, n) values ((now() at time zone 'Africa/Cairo')::date, p_kind, coalesce(p_key, ''), 1)
   on conflict (day, kind, key) do update set n = public.imagine_stats.n + 1;
   return true;
@@ -366,13 +378,13 @@ $$;
 
 revoke execute on function public.imagine_defaults(), public.imagine_cfg(), public.imagine_can_edit(), public.imagine_list_ok(text, jsonb),
   public.imagine_look_save(jsonb, timestamptz), public.imagine_look_delete(uuid), public.imagine_look_order(uuid[]), public.imagine_settings(),
-  public.imagine_settings_set(jsonb), public.imagine_editors_set(jsonb), public.imagine_public(), public.imagine_rate_take(text, integer),
+  public.imagine_settings_set(jsonb), public.imagine_editors_set(jsonb), public.imagine_public(), public.imagine_rate_take(text, integer, integer),
   public.imagine_count(text, text) from public, anon;
 grant execute on function public.imagine_defaults(), public.imagine_can_edit(), public.imagine_list_ok(text, jsonb),
   public.imagine_look_save(jsonb, timestamptz), public.imagine_look_delete(uuid), public.imagine_look_order(uuid[]), public.imagine_settings(),
   public.imagine_settings_set(jsonb), public.imagine_editors_set(jsonb) to authenticated, service_role;
-revoke execute on function public.imagine_cfg(), public.imagine_public(), public.imagine_rate_take(text, integer), public.imagine_count(text, text) from authenticated;
-grant execute on function public.imagine_cfg(), public.imagine_public(), public.imagine_rate_take(text, integer), public.imagine_count(text, text) to service_role;
+revoke execute on function public.imagine_cfg(), public.imagine_public(), public.imagine_rate_take(text, integer, integer), public.imagine_count(text, text) from authenticated;
+grant execute on function public.imagine_cfg(), public.imagine_public(), public.imagine_rate_take(text, integer, integer), public.imagine_count(text, text) to service_role;
 
 -- ---------------------------------------------------------------- the pictures
 -- private, pictures only, 5 MB; the editors upload / replace / remove under looks/ and read; the public page gets signed links from the server

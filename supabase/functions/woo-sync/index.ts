@@ -173,6 +173,7 @@ import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
 import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
+import { readStatement, statementRows } from '../_shared/dokan-statement.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
@@ -1852,63 +1853,8 @@ async function pullCarts(run: Run) {
   return { installed: true, carts: rows.length - failed.length, bad, failed_rows: failed.length };
 }
 
-// Safwat 20 Dec (the live test of IB-184405): dokan/v1/vendor/reports/statement takes no vendor — it always answers the
-// statement of the store whose keys we hold, so every maker showed the same rows. The maker's own statement is rebuilt from what
-// Dokan answers per maker (read-only, not stored): his orders from the admin log (admin/report-logs?vendor_id — what Dokan
-// credited him, `vendor_earning`, on a completed order; the day it was completed from our order log, else the log's own day) and
-// his approved withdraw requests (reports/withdraws?user_id). The admin log does not reach a maker's old orders (the live check:
-// a maker's withdrawals outran the earnings it lists), so the balance is read back from his balance on Dokan now: a row's balance
-// = now − what the rows after it moved; the opening row = now − every row from `from` on (balanceAtEnd's own rule).
-const DONE_STATUS = /(^|-)completed$/;
-const WD_APPROVED = (s: unknown) => s === 1 || s === '1' || s === 'approved';
-const STATEMENT_LOG_PAGES = 30;
-const STATEMENT_LEAD_DAYS = 120; // an order placed this long before `from` can still be completed in the range
-export function statementRows({ logs = [], withdraws = [], doneOn = new Map(), store, from, to, now }: { logs?: Json[]; withdraws?: Json[]; doneOn?: Map<number, string>; store: number; from: string; to: string; now: number | null }) {
-  const all: Json[] = [];
-  const seen = new Set<number>();
-  for (const r of logs) {
-    if (!isObj(r) || wooId(r.vendor_id) !== store || !DONE_STATUS.test(String(r.order_status ?? '').trim())) continue;
-    const ref = wooId(r.order_id);
-    if (ref !== null) { if (seen.has(ref)) continue; seen.add(ref); }
-    const debit = Math.round((numOrNull(r.vendor_earning) ?? 0) * 100) / 100;
-    all.push({ date: (ref !== null && doneOn.get(ref)) || localTs(r.date), type: 'dokan_orders', title: ref !== null ? `Order #${ref}` : 'Order', debit, credit: 0, ref });
-  }
-  for (const w of withdraws) {
-    if (!isObj(w) || wooId(w.user_id) !== store || !WD_APPROVED(w.status)) continue;
-    const id = wooId(w.id);
-    all.push({ date: localTs(w.date), type: 'dokan_withdraw', title: id !== null ? `Withdraw #${id}` : 'Withdraw', debit: 0, credit: Math.round((numOrNull(w.amount) ?? 0) * 100) / 100, ref: id });
-  }
-  const day = (r: Json) => (typeof r.date === 'string' ? r.date.slice(0, 10) : '');
-  const since = all.filter((r) => day(r) >= from).sort((a, b) => (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : 0));
-  const moved = since.reduce((t, r) => t + r.debit - r.credit, 0);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  let bal = now === null ? null : r2(now - moved);
-  const rows: Json[] = [{ date: from, type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: bal, ref: null }];
-  for (const r of since) {
-    if (bal !== null) bal = r2(bal + r.debit - r.credit);
-    if (day(r) <= to) rows.push({ ...r, balance: bal });
-  }
-  return { rows };
-}
-// a Dokan order id (the maker's sub-order, or the order itself) → the Cairo day + time it became «مكتمل» in our order log
-async function completedOn(run: Run, refs: number[]) {
-  const out = new Map<number, string>();
-  const cairo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const local = (iso: string) => { const p = Object.fromEntries(cairo.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`; };
-  for (let i = 0; i < refs.length; i += 200) {
-    const part = refs.slice(i, i + 200);
-    const { data: subs, error: e1 } = await run.db.from('sub_orders').select('woo_order_id, order_id').in('woo_order_id', part);
-    if (e1) throw new Error(`sub_orders: ${e1.message}`);
-    const parent = new Map<number, number>((subs ?? []).map((x: Json) => [Number(x.woo_order_id), Number(x.order_id)]));
-    const ids = [...new Set(part.map((r) => parent.get(r) ?? r))];
-    const { data: ev, error: e2 } = await run.db.from('order_events').select('order_id, at').in('order_id', ids).eq('kind', 'status').is('item_id', null).eq('new_value', 'مكتمل').order('at', { ascending: true });
-    if (e2) throw new Error(`order_events: ${e2.message}`);
-    const last = new Map<number, string>();
-    for (const x of ev ?? []) last.set(Number(x.order_id), String(x.at));
-    for (const r of part) { const at = last.get(parent.get(r) ?? r); if (at) out.set(r, local(at)); }
-  }
-  return out;
-}
+// the maker's Dokan statement (read from Dokan per maker, not stored): _shared/dokan-statement.js — the portal reads the same (portal v2)
+export { statementRows };
 async function statement(run: Run, args: Json) {
   const vendorId = typeof args.vendor_id === 'string' && UUID.test(args.vendor_id) ? args.vendor_id.toLowerCase() : null;
   const from = typeof args.from === 'string' && ISO_DAY.test(args.from) ? args.from : null;
@@ -1918,21 +1864,9 @@ async function statement(run: Run, args: Json) {
   const { data: row, error } = await run.db.from('vendors').select('id, woo_vendor_id').eq('id', vendorId).maybeSingle();
   if (error) throw new Error(`vendors: ${error.message}`);
   if (!row) return json(404, { error: 'vendor_not_found' });
-  const store = wooId(row.woo_vendor_id);
-  if (store === null) return json(200, { action: 'statement', result: 'no_store', rows: [] });
-  const woo = run.woo();
-  const logs: Json[] = [], withdraws: Json[] = [];
-  const lead = new Date(Date.parse(`${from}T00:00:00Z`) - STATEMENT_LEAD_DAYS * 86400000).toISOString().slice(0, 10);
-  const a = await woo.eachPage('dokan/v1/admin/report-logs', { vendor_id: store, start_date: lead }, (page: Json[]) => { logs.push(...page.filter(isObj)); }, { maxPages: STATEMENT_LOG_PAGES });
-  const b = await woo.eachPage('dokan/v1/reports/withdraws', { user_id: store }, (page: Json[]) => { withdraws.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
-  const refs = [...new Set(logs.filter((r) => wooId(r.vendor_id) === store).map((r) => wooId(r.order_id)).filter((n): n is number => n !== null))];
-  const doneOn = await completedOn(run, refs);
-  // his balance on Dokan now, read live (the mirror is an hour old at most — the fallback)
-  let now: number | null = null;
-  try { const { data } = await woo.get(`dokan/v1/stores/${store}/stats`); now = isObj(data) && isObj(data.others) ? numOrNull(data.others.balance) : null; } catch (e) { if (!(e instanceof WooError)) throw e; }
-  if (now === null) { const { data: bal } = await run.db.from('dokan_balances').select('balance').eq('vendor_id', vendorId).maybeSingle(); now = bal ? numOrNull(bal.balance) : null; }
-  const { rows } = statementRows({ logs, withdraws, doneOn, store, from: from as string, to: to as string, now });
-  return json(200, { action: 'statement', result: 'ok', store, from, to, rows, done: a.done && b.done });
+  const st = await readStatement({ db: run.db, woo: run.woo(), store: wooId(row.woo_vendor_id), vendorId, from: from as string, to: to as string });
+  if (!st) return json(200, { action: 'statement', result: 'no_store', rows: [] });
+  return json(200, { action: 'statement', result: 'ok', store: st.store, from, to, rows: st.rows, done: st.done });
 }
 
 // ---------------------------------------------------------------- withdraw_approve (phase 4.1)

@@ -811,6 +811,25 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .map((x) => ({ id: 'settle:' + x.id, name: vs.get(String(x.vendor_id)) ?? 'مبتكر', state: 'اتقفل حسابه', line: 'اتقفل حساب ' + (vs.get(String(x.vendor_id)) ?? 'مبتكر') + ' — اتحوّل ' + money(Number(x.cash)), entity: 'accounts-makers',
           group: { g: 'vendor', id: String(x.vendor_id), name: vs.get(String(x.vendor_id)) ?? 'مبتكر' }, sm: 'اتحوّل ' + money(Number(x.cash)) }));
     }
+    // the maker portal v2 (phase 3 — docs/superpowers/plans/2026-12-23-maker-portal-v2.md): a request a maker sent from the portal (0287),
+    // new since the last run, or still pending after P days (2). The maker's card with the kind; a bank request's note never goes out
+    // (it is the team's to read under vendor_bank) — the other kinds' summary is the maker's own line (no customer, no account number)
+    case 'makers.portal': {
+      const KIND: Record<string, string> = { newprod: 'إضافة منتجات جديدة', price: 'تغيير السعر', stock: 'تحديث المخزون', lead: 'مدة التصنيع', capacity: 'الحد الأقصى للتصنيع', delivery: 'قيمة التوصيل', withdraw: 'طلب سحب', bank: 'تعديل الحساب البنكي', other: 'طلب آخر' };
+      if (st !== 'new' && st !== 'wait') return [];
+      let q = db.from('portal_requests').select('id, vendor_id, kind, summary, status, created_at').eq('status', 'pending');
+      q = st === 'new' ? q.gte('created_at', since) : q.lte('created_at', new Date(ctx.nowMs - (P ?? 2) * D).toISOString());
+      const R = rows(await q.order('created_at', { ascending: true }).limit(200));
+      if (!R.length) return [];
+      const vs = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(R.map((r) => String(r.vendor_id)))]).limit(500)).map((v) => [String(v.id), String(v.name)]));
+      return R.map((r) => {
+        const n = vs.get(String(r.vendor_id)) ?? 'مبتكر'; const k = KIND[String(r.kind)] ?? 'طلب'; const sum = r.kind === 'bank' ? '' : String(r.summary ?? '').slice(0, 120);
+        const age = Math.max(1, Math.floor((ctx.nowMs - Date.parse(String(r.created_at))) / D));
+        return { id: (st === 'new' ? 'preq:' : 'preqw:') + r.id, name: n, ref: 'REQ-' + r.id, state: st === 'new' ? 'طلب جديد من البوابة' : 'طلب مستني قرار',
+          line: n + ' · ' + k + (sum ? ' — ' + sum : '') + (st === 'wait' ? ' · مستني من ' + age + ' يوم' : ''), entity: 'portal-requests',
+          group: { g: 'vendor', id: String(r.vendor_id), name: n } as Group, sm: k + (st === 'wait' ? ' · مستني من ' + age + ' يوم' : '') } as Ent;
+      });
+    }
     case 'makers.update': {
       const map: Record<string, string[]> = { add: ['vendor.create'], delete: ['vendor.delete', 'vendor.archive', 'vendor.remove'], edit: ['vendor.update', 'vendor.bank', 'vendor.contract', 'vendor.photo'],
         brand: ['vendor.brand', 'vendor.brand.site'], move: ['product.bulk'], status: ['vendor.status'] };

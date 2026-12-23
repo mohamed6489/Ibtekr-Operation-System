@@ -75,7 +75,7 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
     // 0245 (Safwat 12 Dec): the maker sees his line's special request (size · colour · price — the price is the line's value) and the
     // note to him with its pictures; the pictures go out as paths here — the function signs them (index.ts) and never passes a path on
     const sp = isObj(it.special) ? it.special : null;
-    out.push({ order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
+    out.push({ id: Number(it.id), pid: it.product_id != null ? Number(it.product_id) : null, order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
       total: round2(num(it.special_total != null ? it.special_total : it.total)),
       special: sp ? { size: sp.size ? String(sp.size) : null, color: sp.color ? String(sp.color) : null, price: sp.price != null ? round2(num(sp.price)) : null } : null,
       specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
@@ -135,3 +135,277 @@ export function tokenClaims(vendorId, scope, nowSec) {
 }
 /** a reset token as the database makes it: 64 hex characters */
 export const resetTokenOk = (t) => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
+
+// ---------------------------------------------------------------- the portal v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
+// Every change a maker makes is a request (Safwat 22 Dec): requestInput checks what the portal sent against the maker's own data the
+// Edge Function read (ctx — his products, his making days, his balance) and returns the row's details and its one-line summary, or the
+// first problem. Numbers and names only: never a phone, an address, a card or an IBAN in a request.
+export const REQ_KINDS = ['newprod', 'price', 'stock', 'lead', 'capacity', 'delivery', 'withdraw', 'bank', 'other'];
+export const REQ_REASONS = ['materials', 'cost', 'offer', 'fix', 'other'];
+export const WITHDRAW_MIN = 500;
+export const NEWPROD_MAX = 10; export const VARIANTS_MAX = 20; export const PICS_MAX = 40; export const PIC_BYTES = 2 * 1024 * 1024;
+const money = (n) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n);
+const pl = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? n + ' ' + few : n + ' ' + many);
+const prodsWord = (n) => pl(n, 'منتج واحد', 'منتجين', 'منتجات', 'منتج');
+const posNum = (v) => { const n = Number(typeof v === 'string' ? v.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g, '') : v); return Number.isFinite(n) ? n : NaN; };
+const bad = (field) => ({ error: 'bad_request', field });
+// no account, card or phone number in any free text of a request: every Unicode digit counts, separators between digits are ignored
+const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
+export const longDigits = (v) => { // NFKC first (full-width and other look-alike digits), then any non-letter between digits is ignored (security review)
+  const t = String(v ?? '').normalize('NFKC').replace(/[\p{Lm}\p{M}\p{Cf}]/gu, '').replace(ARABIC_DIGITS, '0').replace(/\p{Nd}/gu, '0');
+  return /[0-9]{8,}/.test(t.replace(/(?<=[0-9])[^\p{L}\p{N}]+(?=[0-9])/gu, '')) || /\b[A-Z]{2}[0-9]{2}[A-Z0-9]{10,}\b/i.test(t.replace(/[^\p{L}\p{N}]+/gu, ''));
+};
+const stockText = (v) => (v == null ? 'تحت الطلب' : v === 0 ? 'خلص' : pl(v, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'));
+const pick = (list, ctx) => {
+  if (!Array.isArray(list) || !list.length || list.length > 200) return null;
+  const out = []; const seen = new Set();
+  for (const it of list) {
+    const id = Number(isObj(it) ? it.id : NaN); const p = ctx.products && ctx.products.get(id);
+    if (!p || seen.has(id)) return null; // a product that is not his (or twice): the whole request is refused
+    seen.add(id); out.push({ it, p, id });
+  }
+  return out;
+};
+
+/** the request the portal sent → { kind, details, summary } | { error, field } (ctx: products Map id → { name, price, stock }, lead, cap,
+ *  delivery { cairo, other }, available, pendingWithdraw) */
+export function requestInput(kind, raw, ctx = {}) {
+  if (!REQ_KINDS.includes(kind)) return bad('kind');
+  const r = isObj(raw) ? raw : {};
+  if (kind === 'price') {
+    const rows = pick(r.items, ctx); if (!rows) return bad('items');
+    const items = [];
+    for (const { it, p, id } of rows) {
+      if (p.price == null) return { error: 'no_price', field: 'items' }; // his price unknown (no rate on the system): the team sets it first
+      const to = round2(posNum(it.to)); if (!(to > 0) || to > 10_000_000) return bad('to');
+      if (to === round2(num(p.price))) return { error: 'same', field: 'to' };
+      items.push({ id, name: clean(p.name, 120), from: round2(num(p.price)), to });
+    }
+    if (!REQ_REASONS.includes(r.reason)) return bad('reason');
+    const why = r.reason === 'other' ? clean(r.reasonTxt, 300) : '';
+    if (r.reason === 'other' && !why) return bad('reasonTxt');
+    if (longDigits(why)) return bad('reasonTxt');
+    const summary = items.length === 1 ? items[0].name + ' — من ' + money(items[0].from) + ' لـ ' + money(items[0].to) + ' ج.م' : prodsWord(items.length) + ' — أسعار جديدة';
+    return { kind, details: { items, basis: 'maker', reason: r.reason, reasonTxt: why || null }, summary: summary.slice(0, 300) }; // basis: the prices are «سعر المبتكر»
+  }
+  if (kind === 'stock') {
+    const rows = pick(r.items, ctx); if (!rows) return bad('items');
+    const items = [];
+    for (const { it, p, id } of rows) {
+      const to = it.to == null ? null : posNum(it.to);
+      if (to !== null && (!Number.isInteger(to) || to < 0 || to > 999)) return bad('to');
+      const from = p.stock == null ? null : Number(p.stock);
+      if (from !== to) items.push({ id, name: clean(p.name, 120), from, to });
+    }
+    if (!items.length) return { error: 'same', field: 'items' };
+    const summary = items.length === 1 ? items[0].name + ' — من ' + stockText(items[0].from) + ' لـ ' + stockText(items[0].to) : prodsWord(items.length) + ' — ' + items.map((x) => x.name + ': ' + stockText(x.to)).join('، ');
+    return { kind, details: { items }, summary: summary.slice(0, 300) };
+  }
+  if (kind === 'lead') {
+    const n = posNum(r.days); if (!Number.isInteger(n) || n < 3 || n > 90) return bad('days');
+    if (ctx.lead != null && n === Number(ctx.lead)) return { error: 'same', field: 'days' };
+    return { kind, details: { from: ctx.lead ?? null, to: n }, summary: 'مدة التصنيع ' + n + ' يوم بدل ' + (ctx.lead ?? '—') };
+  }
+  if (kind === 'capacity') {
+    const n = posNum(r.n); if (!Number.isInteger(n) || n < 1 || n > 500) return bad('n');
+    const per = r.per === 'month' ? 'month' : r.per === 'week' ? 'week' : null; if (!per) return bad('per');
+    return { kind, details: { n, per, from: ctx.cap ?? null }, summary: 'الحد الأقصى ' + n + ' قطعة في ' + (per === 'week' ? 'الأسبوع' : 'الشهر') };
+  }
+  if (kind === 'delivery') {
+    const a = posNum(r.cairo), b = posNum(r.other);
+    if (!(a >= 0) || a > 100000) return bad('cairo'); if (!(b >= 0) || b > 100000) return bad('other');
+    const d = ctx.delivery || {};
+    if (a === Number(d.cairo) && b === Number(d.other)) return { error: 'same', field: 'cairo' };
+    const scope = r.scope === 'sel' ? 'sel' : 'all'; let ids = null;
+    if (scope === 'sel') { const rows = pick((Array.isArray(r.ids) ? r.ids : []).map((id) => ({ id })), ctx); if (!rows) return bad('ids'); ids = rows.map((x) => x.id); }
+    return { kind, details: { cairo: round2(a), other: round2(b), scope, ids }, summary: 'القاهرة والجيزة ' + money(a) + ' · باقي المحافظات ' + money(b) + ' ج.م' + (ids ? ' — ' + prodsWord(ids.length) : '') };
+  }
+  if (kind === 'withdraw') {
+    if (ctx.pendingWithdraw) return { error: 'pending', field: 'amount' };
+    const n = round2(posNum(r.amount)); const av = round2(num(ctx.available));
+    if (!(n > 0)) return bad('amount'); if (n < WITHDRAW_MIN) return { error: 'min', field: 'amount' }; if (n > av) return { error: 'over', field: 'amount' };
+    return { kind, details: { amount: n }, summary: 'سحب ' + money(n) + ' ج.م' };
+  }
+  if (kind === 'bank') {
+    const note = clean(r.note, 500);
+    if (longDigits(note)) return bad('note'); // the account itself goes through the team, never in a request
+    return { kind, details: { note: note || null }, summary: note ? note.slice(0, 80) : 'تعديل بيانات الحساب البنكي' };
+  }
+  if (kind === 'other') {
+    const subj = clean(r.subject, 80); const text = clean(r.text, 1000);
+    if (text.length < 10 || longDigits(text)) return bad('text');
+    if (longDigits(subj)) return bad('subject');
+    return { kind, details: { subject: subj || null, text }, summary: ((subj ? subj + ' — ' : '') + text).slice(0, 120) };
+  }
+  // newprod: products with variants (Safwat 22 Dec — a card per product, each variant its own picture, colour, size and price)
+  const list = Array.isArray(r.products) ? r.products : [];
+  if (!list.length || list.length > NEWPROD_MAX) return bad('products');
+  const products = []; let pics = 0;
+  for (const p0 of list) {
+    const p = isObj(p0) ? p0 : {};
+    const name = clean(p.name, 120); if (!name) return bad('name');
+    const cat = clean(p.cat, 120); if (!cat) return bad('cat');
+    const vs = Array.isArray(p.vars) ? p.vars : []; if (!vs.length || vs.length > VARIANTS_MAX) return bad('vars');
+    const vars = []; const seen = new Set();
+    for (const v0 of vs) {
+      const v = isObj(v0) ? v0 : {};
+      const color = clean(v.color, 60), size = clean(v.size, 60);
+      if (!color && !size) return bad('cs');
+      const key = color.toLowerCase() + '|' + size.toLowerCase(); if (seen.has(key)) return { error: 'dup', field: 'vars' }; seen.add(key);
+      const price = round2(posNum(v.price)); if (!(price > 0) || price > 10_000_000) return bad('price');
+      const pic = Number(v.pic); if (!Number.isInteger(pic) || pic < 0 || pic >= (ctx.pics ?? 0)) return bad('pic');
+      pics++; vars.push({ color: color || null, size: size || null, price, pic });
+    }
+    products.push({ name, cat, vars });
+  }
+  if (pics > PICS_MAX) return bad('pics');
+  const summary = prodsWord(products.length) + ' جديد — ' + products.map((p) => p.name).join('، ');
+  return { kind, details: { products }, summary: summary.slice(0, 300) };
+}
+
+/** «ملاحظات لفريق إبتكر» under any request (optional): plain text, 500 at most, never a run of digits (an account or a phone) */
+export function requestNote(raw) {
+  if (raw == null || raw === '') return { note: null };
+  if (typeof raw !== 'string') return bad('note');
+  const note = clean(raw, 500);
+  if (longDigits(note)) return bad('note');
+  return { note: note || null };
+}
+
+/** width × height from a PNG / JPEG / WebP header (null when the header does not say) — read before any decoding */
+export const PIC_MAX_PIXELS = 25_000_000;
+export function picSize(b) {
+  if (!(b instanceof Uint8Array) || b.length < 30) return null;
+  const u16 = (i) => (b[i] << 8) | b[i + 1]; const u32 = (i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+  const le16 = (i) => b[i] | (b[i + 1] << 8); const le24 = (i) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: u32(16), h: u32(20) };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) return null;
+      const m = b[i + 1]; if (m === 0xff) { i++; continue; }
+      if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xda)) return null; // nothing a decoder accepts before the frame: fail closed
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: u16(i + 7), h: u16(i + 5) };
+      const len = u16(i + 2); if (len < 2) return null;
+      i += 2 + len;
+    }
+    return null;
+  }
+  const tag = String.fromCharCode(b[12], b[13], b[14], b[15]);
+  if (tag === 'VP8X') return { w: le24(24) + 1, h: le24(27) + 1 };
+  if (tag === 'VP8L') { const x = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); return { w: (x & 0x3fff) + 1, h: ((x >> 14) & 0x3fff) + 1 }; }
+  if (tag === 'VP8 ') return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
+  return null;
+}
+export const picSizeOk = (b) => { const s = picSize(b); return !!s && s.w > 0 && s.h > 0 && s.w * s.h <= PIC_MAX_PIXELS; };
+
+/** a picture the portal sent for «إضافة منتجات جديدة»: a data: URL of a PNG / JPEG / WebP ≤ 2 MB → { type, ext, bytes } | null */
+export function picOf(dataUrl) {
+  const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
+  if (!m) return null;
+  let bin; try { bin = atob(m[3]); } catch { return null; }
+  if (!bin.length || bin.length > PIC_BYTES) return null;
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  // the bytes say what they are (the type the browser claimed is not enough)
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const jpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const webp = bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WEBP';
+  const type = png ? 'image/png' : jpg ? 'image/jpeg' : webp ? 'image/webp' : null;
+  if (!type) return null;
+  if (!picSizeOk(bytes)) return null; // a huge canvas in a small file (a decompression bomb) never reaches the team's browser
+  return { type, ext: png ? 'png' : jpg ? 'jpg' : 'webp', bytes };
+}
+
+/** a request as the maker sees it (his own): no team member's name, the reply as written */
+export function requestView(row) {
+  return { id: Number(row.id), kind: String(row.kind), status: String(row.status), summary: String(row.summary ?? ''), reply: row.reply ?? null,
+    at: row.created_at ?? null, decidedAt: row.decided_at ?? null, details: isObj(row.details) ? row.details : {} };
+}
+
+/** the deepest category of a product with its parent's name: { leaf, par } (cats: id → { name, parent }) */
+function catPath(ids, cats) {
+  if (!cats || !ids.length) return null;
+  const depth = (id) => { let d = 0, c = cats.get(id); while (c && c.parent && d < 6) { d++; c = cats.get(c.parent); } return d; };
+  const known = ids.filter((id) => cats.has(id)); if (!known.length) return null;
+  const leaf = known.sort((a, b) => depth(b) - depth(a))[0]; const c = cats.get(leaf); const p = c.parent ? cats.get(c.parent) : null;
+  return { leaf: String(c.name ?? ''), par: p ? String(p.name ?? '') : String(c.name ?? '') };
+}
+/** the maker's products as the portal shows them: one row per product (the English row — WPML's Arabic twin is not a second product) */
+export function productsView(rows, ready, cats) {
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || r.lang === 'ar' || r.status === 'trash') continue;
+    const sku = r.sku ? String(r.sku) : null;
+    out.push({ id: Number(r.id), sku, name: String(r.name ?? ''), img: r.image_url ?? null, price: r.price == null ? null : round2(num(r.price)),
+      status: String(r.status ?? ''), cats: Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], sold: num(r.total_sales), url: typeof r.permalink === 'string' && /^https:\/\//.test(r.permalink) ? r.permalink : null,
+      cat: catPath(Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], cats),
+      stock: sku && ready && ready.has(sku) ? ready.get(sku) : null });
+  }
+  return out;
+}
+
+/**
+ * The maker's statement for a range (portal v2 decision 8 — the accounts page's own numbers): Dokan's rows (his share of each completed
+ * order, his approved withdrawals) + our moves on him (عربون · مواصلات · تحصيل المبتكر · أخرى, a «إيداع» correction adds). Each row is
+ * signed for the maker; a transfer counts what reached him (the request less the moves it settled — acc_vendor_settlements.cash), so
+ * the running balance is «الصافي» (0078). His share only, never a rate or a commission (decision 9); a move's note never goes out.
+ * statement: woo-sync statementRows' rows; moves: acc_vendor_moves rows of the maker; cashOf: withdraw id → cash; orderOf: a Dokan
+ * order id (his sub-order) → our order number.
+ */
+export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
+  const day = (v) => String(v ?? '').slice(0, 10);
+  const rows = []; let dokanOpen = null;
+  for (const r of Array.isArray(statement) ? statement : []) {
+    if (!isObj(r)) continue;
+    if (r.type === 'opening_balance') { dokanOpen = r.balance == null ? null : num(r.balance); continue; }
+    const d = day(r.date); if (d < from || d > to) continue;
+    const ref = r.ref == null ? null : Number(r.ref);
+    if (r.type === 'dokan_orders') rows.push({ date: d, kind: 'share', amount: round2(num(r.debit)), order: ref != null && orderOf && orderOf.has(ref) ? orderOf.get(ref) : null, sub: ref });
+    else if (r.type === 'dokan_withdraw') { const c = cashOf && cashOf.has(ref) ? num(cashOf.get(ref)) : num(r.credit); rows.push({ date: d, kind: 'payout', amount: -round2(c), wd: ref }); }
+  }
+  const signed = (m) => (m.direction === 'deposit' ? num(m.amount) : -num(m.amount));
+  const KIND = { 'عربون': 'deposit', 'مواصلات': 'transport', 'تحصيل المبتكر': 'external' };
+  let before = 0;
+  for (const m of Array.isArray(moves) ? moves : []) {
+    if (!isObj(m) || m.voided_at) continue;
+    const d = day(m.on_date);
+    if (d < from) { const open = !m.settled_at || day(m.settled_at) >= from; if (open) before += signed(m); continue; } // still on him when the range starts
+    if (d > to) continue;
+    rows.push({ date: d, kind: m.direction === 'deposit' ? 'other' : (KIND[m.kind] || 'other'), amount: round2(signed(m)), order: m.order_id != null ? String(m.order_id) : null,
+      title: m.kind === 'أخرى' ? clean(m.kind_name, 80) || null : null });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === 'payout') - (b.kind === 'payout')));
+  const opening = dokanOpen == null ? null : round2(dokanOpen + before);
+  let run = opening;
+  for (const r of rows) { if (run !== null) run = round2(run + r.amount); r.balance = run; }
+  return { opening, rows, dokan: dokanOpen !== null };
+}
+
+/** decision 11 (Safwat 23 Dec): the maker moves his own open line between «قيد التنفيذ» and «جاهز للشحن» (0288) — the team then says
+ *  «للعميل» / «للمخزن»; from «مؤكد» he can start it. Anything else (shipped, cancelled, returned, the team's routes) is the team's. */
+export const MAKER_SET = ['قيد التنفيذ', 'جاهز للشحن'];
+export const MAKER_FROM = ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن'];
+export function lineStatusOk(from, to) { return MAKER_SET.includes(to) && MAKER_FROM.includes(String(from ?? '')) && from !== to; }
+
+/**
+ * «سعر المبتكر» of a product (decision 9: the maker sees his share, never the rate): the sale price less Ibtekr's commission — the
+ * product's own commission (product_commissions), else the store's rate, else for «حسب القسم» the nearest category of the product
+ * (or one above it) with a rate of its own, + the fixed fee — the system's own rule (IBProducts.commissionParams). null when unknown.
+ * own: { rate, type, fee } | null · vendor: { rate, flat, type } | null · catRates: category id → { rate, flat } · parentOf: id → parent id
+ */
+export function makerPriceOf(price, cats, { own, vendor, catRates, parentOf }) {
+  const sale = Number(price); if (!Number.isFinite(sale) || sale <= 0) return null;
+  let rate = null, fee = 0;
+  if (own && own.rate != null) { if (own.type === 'flat') { rate = 0; fee = num(own.rate); } else { rate = num(own.rate); fee = num(own.fee); } }
+  else if (vendor && vendor.rate != null) {
+    rate = num(vendor.rate); fee = num(vendor.flat);
+    if (vendor.type === 'category_based' && catRates) {
+      for (const c0 of Array.isArray(cats) ? cats : []) {
+        let c = Number(c0); const seen = new Set(); let hit = null;
+        while (c && !seen.has(c) && !hit) { seen.add(c); const r = catRates.get(c); if (r && r.rate != null) hit = r; c = parentOf ? parentOf.get(c) : null; }
+        if (hit) { rate = num(hit.rate); fee = num(hit.flat); break; }
+      }
+    }
+  }
+  if (rate == null) return null;
+  return round2(sale - (sale * rate / 100 + fee));
+}

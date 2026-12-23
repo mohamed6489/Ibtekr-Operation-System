@@ -52,7 +52,18 @@ test('inspection default, the late rules (consolidation 5 days, photo 14 days), 
 });
 
 test('a count\'s difference: the lines counted differently, the units and the value', () => {
-  assert.deepEqual(O.countDiff([{ system: 5, counted: 4, cost: 450 }, { system: 6, counted: 7, cost: 220 }, { system: 3, counted: 3, cost: 280 }]), { items: 2, units: 0, value: -230 });
+  assert.deepEqual(O.countDiff([{ system: 5, counted: 4, cost: 450 }, { system: 6, counted: 7, cost: 220 }, { system: 3, counted: 3, cost: 280 }]), { items: 2, units: 0, value: -230, unpriced: 0 });
+});
+
+test('count-add-piece decision 9: the lines that differ with no value in the system (a piece found in the count) are counted apart — their value is unknown, not 0', () => {
+  // only a piece found in the count (in the system 0, no cost): one line differs and it has no value — «صافي الفرق» «—»
+  assert.deepEqual(O.countDiff([{ system: 0, counted: 2, cost: 0 }]), { items: 1, units: 2, value: 0, unpriced: 1 });
+  // a found piece with a line that has a value: the value is the priced line's, one line has none
+  assert.deepEqual(O.countDiff([{ system: 2, counted: 1, cost: 260 }, { system: 0, counted: 1, cost: null }]), { items: 2, units: 0, value: -260, unpriced: 1 });
+  // a line with no cost that matches is not a difference; a clean count has none
+  assert.deepEqual(O.countDiff([{ system: 3, counted: 3, cost: 0 }, { system: 2, counted: 2, cost: 260 }]), { items: 0, units: 0, value: 0, unpriced: 0 });
+  // a priced difference that nets to zero is a known 0 (unpriced 0), not «—»
+  assert.deepEqual(O.countDiff([{ system: 2, counted: 3, cost: 100 }, { system: 1, counted: 0, cost: 100 }]), { items: 2, units: 0, value: 0, unpriced: 0 });
 });
 
 test('the ship-ready statuses carry «المبتكر» like the orders (0018) — a waybill is made for them', () => {

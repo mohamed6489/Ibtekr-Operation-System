@@ -400,6 +400,15 @@
     return ITS.r;
   }
   document.addEventListener('ib:settings-links', () => { ITS.at = 0; ITS.failAt = 0; if (window.IBPages.current === 'marketing' && st.view === 'campaign') itLoad(); });
+  // 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec): a generation refused for a platform's credits — «رصيده خلص»
+  // beside it in the image menus (and the account's in the video menu: the same credits make its clips) now, before the next list
+  document.addEventListener('ib:images', (e) => {
+    const t = e && e.detail && typeof e.detail.low === 'string' ? e.detail.low : null; if (!t) return;
+    let changed = false;
+    if (ITS.r && !(ITS.r.low || []).includes(t)) { ITS.r = Object.assign({}, ITS.r, { low: (ITS.r.low || []).concat(t) }); changed = true; }
+    if (t === 'magnific' && VTS.r && !(VTS.r.low || []).includes(t)) { VTS.r = Object.assign({}, VTS.r, { low: (VTS.r.low || []).concat(t) }); changed = true; }
+    if (changed && window.IBPages.current === 'marketing') vtRedraw();
+  });
   const itState = (link) => { const r = ITS.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
   // the tool a type can use now: the linked one that makes it (Magnific first — his order)
   const itFirst = (kind, type) => { const I = ITL(); const r = ITS.r; return r ? I.SHOWN.find((id) => (r.linked || []).includes(id) && I.modelsFor(id, type).length) || null : null; };
@@ -1060,8 +1069,9 @@
   }
   function toolSelect(idp, way, cur, pick) {
     const V = VTL();
+    const vlow = (id) => !!(VTS.r && (VTS.r.low || []).includes(id)); // decision 12: the account's credits all spent — still picked, said
     const opts = V.SHOWN.map((id) => V.tool(id)).filter(Boolean).map((t) => { const no = toolWhy(t, way);
-      return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; });
+      return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || (vlow(t.id) ? 'رصيده خلص' : 'مربوط') }; });
     opts.sort((a, b) => Number(a.locked) - Number(b.locked));
     return U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: cur || '', placeholder: VTS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', search: false, options: opts, onChange: (v) => pick(v) });
   }

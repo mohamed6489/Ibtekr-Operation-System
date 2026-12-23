@@ -261,11 +261,11 @@ export function lookPct(look, discount, tiers) {
 export function couponPlan(looks, prices, discount, tiers) {
   const out = [];
   for (const L of looks || []) {
-    const pct = lookPct(L, discount, tiers);
-    if (!(pct > 0 && pct <= 50)) continue; // a size with 0 % = no coupon for its looks
     const code = couponCode(L && L.id); if (!code) continue;
     const items = (Array.isArray(L.items) ? L.items : []).map((it) => ({ id: Number(it && it.id), qty: Math.min(9, Math.max(1, Number(it && it.qty) || 1)) })).filter((it) => Number.isInteger(it.id) && it.id > 0 && prices.has(it.id));
     if (items.length < 2) continue; // a «look» of one piece has no whole-look discount
+    const pct = lookPct({ items }, discount, tiers); // the tier of the pieces the coupon covers (the sellable ones)
+    if (!(pct > 0 && pct <= 50)) continue; // a tier at 0 % = no coupon
     const total = items.reduce((s, it) => s + Number(prices.get(it.id)) * it.qty, 0);
     if (!(total > 0)) continue;
     out.push({ code, look: L.id, product_ids: [...new Set(items.map((it) => it.id))], amount: String(pct), minimum_amount: String(Math.floor(total)), limit_items: items.reduce((n, it) => n + it.qty, 0),

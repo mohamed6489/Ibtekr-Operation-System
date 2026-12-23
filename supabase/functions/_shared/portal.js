@@ -262,6 +262,30 @@ export function requestInput(kind, raw, ctx = {}) {
   return { kind, details: { products }, summary: summary.slice(0, 300) };
 }
 
+/** width × height from a PNG / JPEG / WebP header (null when the header does not say) — read before any decoding */
+export const PIC_MAX_PIXELS = 25_000_000;
+export function picSize(b) {
+  if (!(b instanceof Uint8Array) || b.length < 30) return null;
+  const u16 = (i) => (b[i] << 8) | b[i + 1]; const u32 = (i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+  const le16 = (i) => b[i] | (b[i + 1] << 8); const le24 = (i) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: u32(16), h: u32(20) };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) return null;
+      const m = b[i + 1]; if (m === 0xff) { i++; continue; }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: u16(i + 7), h: u16(i + 5) };
+      i += 2 + u16(i + 2);
+    }
+    return null;
+  }
+  const tag = String.fromCharCode(b[12], b[13], b[14], b[15]);
+  if (tag === 'VP8X') return { w: le24(24) + 1, h: le24(27) + 1 };
+  if (tag === 'VP8L') { const x = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); return { w: (x & 0x3fff) + 1, h: ((x >> 14) & 0x3fff) + 1 }; }
+  if (tag === 'VP8 ') return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
+  return null;
+}
+export const picSizeOk = (b) => { const s = picSize(b); return !!s && s.w > 0 && s.h > 0 && s.w * s.h <= PIC_MAX_PIXELS; };
+
 /** a picture the portal sent for «إضافة منتجات جديدة»: a data: URL of a PNG / JPEG / WebP ≤ 2 MB → { type, ext, bytes } | null */
 export function picOf(dataUrl) {
   const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
@@ -275,6 +299,7 @@ export function picOf(dataUrl) {
   const webp = bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WEBP';
   const type = png ? 'image/png' : jpg ? 'image/jpeg' : webp ? 'image/webp' : null;
   if (!type) return null;
+  if (!picSizeOk(bytes)) return null; // a huge canvas in a small file (a decompression bomb) never reaches the team's browser
   return { type, ext: png ? 'png' : jpg ? 'jpg' : 'webp', bytes };
 }
 

@@ -26,8 +26,12 @@ test('a new-products request → the maker\'s sheet: seven columns, a row per va
     const r = await window.IBPortalSheet.file(req);
     const bytes = new Uint8Array(await r.blob.arrayBuffer());
     const text = new TextDecoder('latin1').decode(bytes);
-    return { ok: r.ok, name: r.name, missing: r.missing, zip: bytes[0] === 0x50 && bytes[1] === 0x4b, media: (text.match(/xl\/media\/[^"\s]+\.jpeg/g) || []).length > 0,
+    // a 100-megapixel PNG header in a tiny file: never decoded, the cell stays empty (security review)
+    const bomb = new Uint8Array(40); bomb.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10]);
+    window.IBPortalRequests.pictures = async (paths) => paths.map((p, i) => (i === 1 ? bomb : png));
+    const r2 = await window.IBPortalSheet.file(req);
+    return { ok: r.ok, bombSkipped: r2.ok && r2.missing === 1, name: r.name, missing: r.missing, zip: bytes[0] === 0x50 && bytes[1] === 0x4b, media: (text.match(/xl\/media\/[^"\s]+\.jpeg/g) || []).length > 0,
       bad: (await window.IBPortalSheet.file({ id: 8, kind: 'price', details: {} })).reason };
   });
-  expect(out).toMatchObject({ ok: true, name: 'طلب منتجات جديدة 7.xlsx', missing: 0, zip: true, media: true, bad: 'invalid' });
+  expect(out).toMatchObject({ ok: true, bombSkipped: true, name: 'طلب منتجات جديدة 7.xlsx', missing: 0, zip: true, media: true, bad: 'invalid' });
 });

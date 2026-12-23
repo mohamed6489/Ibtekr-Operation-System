@@ -236,7 +236,8 @@ Deno.test('v2 request_create: checked against his own data, stored as his row, l
 
 Deno.test('v2 request_create newprod: pictures by their bytes into portal-files, a fake picture refused', async () => {
   const { deps, db } = setupV2(); const tok = await fullTok();
-  const png = 'data:image/png;base64,' + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 1, 2, 3));
+  const head = new Uint8Array(40); head.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 3, 0x20, 0, 0, 2, 0x58]); // an 800×600 PNG header
+  const png = 'data:image/png;base64,' + btoa(String.fromCharCode(...head));
   const input = { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 900, pic: 0 }] }] };
   let r = await call(deps, { action: 'request_create', kind: 'newprod', input, pics: ['data:image/png;base64,' + btoa('<svg/>')] }, tok);
   assertEquals(r.body.field, 'pics');

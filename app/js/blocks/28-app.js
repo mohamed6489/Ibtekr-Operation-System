@@ -2615,7 +2615,7 @@
         action: Button({ type: 'text', size: 'sm', label: 'جدّد ' + due[0].name, attrs: { 'data-renew-first': '' }, onClick: () => renewSub(due[0]) }) }) : null,
       TableCard({ title: 'الاشتراكات ومواعيد تجديدها', cls: 'own-filter', th: { noun: ['اشتراك', 'الاشتراكات'], count: [shown.length, rows0.length] },
         count: rows0.length + ' اشتراك' + (due.length ? ' · ' + due.length + ' محتاج تجديد' : '') + (others ? ' · ' + others : '') + ' · كل الاشتراكات، مش متأثرة بفترة الصفحة',
-        action: subsFM || addBtn || goneBtn ? h('div', { class: 'row-actions' }, subsFM, subsSM, goneBtn, addBtn) : null, pre: [subsAF, LB.bar()].filter(Boolean),
+        action: subsFM || addBtn || goneBtn ? h('div', { class: 'acts-inline' }, subsFM, subsSM, goneBtn, addBtn) : null, pre: [subsAF, LB.bar()].filter(Boolean), // ui-rhythm decision 2 (Safwat 23 Dec): the kit's group — «بحث» and the columns join it in its order, on one line
         body: !rows0.length ? U.EmptyState('مفيش اشتراكات', 'اضغط «إضافة اشتراك» وسجّل أول اشتراك وميعاد تجديده.')
           : shown.length ? U.Table({ cls: 'subs-tbl', headers, rows, totalRow: subsTotal(shown, headers.length) }) : U.EmptyState('مفيش اشتراكات بالفلتر ده', 'شيل اختيار من الفلتر أو اضغط «مسح الكل».') }),
       TableCard({ title: 'دفعات الاشتراكات في الفترة', count: per + ' · ' + inPer.length + ' دفعة · ' + D.formatMoney(perSum) + ' ج.م',

@@ -10,7 +10,7 @@ globalThis.IBHowTo = loadUmd(new URL('../../app/js/pages/how-to.js', import.meta
 const TS = loadUmd(new URL('../../app/js/pages/tour-steps.js', import.meta.url)); globalThis.IBTourSteps = TS;
 const D = loadUmd(new URL('../../app/js/pages/teach-map-data.js', import.meta.url)); globalThis.IBTeachData = D;
 const M = loadUmd(new URL('../../app/js/pages/teach-map.js', import.meta.url)); globalThis.IBTeachMap = M;
-const MENU = ['dashboard', 'orders', 'vendors', 'accounts', 'inventory', 'products', 'cs', 'autoreply', 'tickets', 'reports', 'marketing', 'ai', 'hr', 'settings'];
+const MENU = ['dashboard', 'orders', 'vendors', 'accounts', 'inventory', 'products', 'cs', 'autoreply', 'tickets', 'reports', 'marketing', 'imagine', 'ai', 'hr', 'settings'];
 
 test('every page of the side menu, «ملفي» and the bar on top are in the map; every entry has its words', () => {
   const pages = M.entries().filter((e) => e.kind === 'page').map((e) => e.page);

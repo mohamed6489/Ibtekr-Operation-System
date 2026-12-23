@@ -64,7 +64,98 @@ export function imagineRoute(c) {
   const out = I.looks.filter((l) => l.status === 'pub' && l.room === q.room).sort((x, y) => x.sort - y.sort).map((l) => {
     const items = l.items.map((it) => { const p = byId.get(it.id); return p ? publicItem(p, p._ar, it) : null; }).filter(Boolean);
     const total = items.reduce((s, it) => s + (it.price || 0), 0);
-    return publicLook(l, items, l.image, scoreLook(l, total, q, cfg));
+    const pic = l.image || (l.image_path ? c.url.origin + '/storage/v1/object/sign/imagine/' + l.image_path + '?token=pub' : null); // a look the team saved: its picture from the bucket
+    return publicLook(l, items, pic, scoreLook(l, total, q, cfg));
   }).filter(Boolean);
   return json(200, { looks: rankLooks(out) });
+}
+
+// ---------------------------------------------------------------- the team's page (phase 3): the RPCs of 0290, the looks and the
+// counters under their RLS (imagine_can_edit), and the private bucket «imagine» (upload / sign / remove under looks/). The rules are
+// the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
+// changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
+const EDITORS_DEF = { designer: ['manager', 'employee'] };
+const lookRow = (l) => Object.assign({ title_en: null, descr: null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
+// a room picture's bytes for the bucket's signed links: a flat 400×300 PNG (the editor sizes the picture by its own pixels; fixed bytes —
+// the preview copy runs this file in the browser, so no node:zlib)
+const ROOM_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsCAIAAABi1XKVAAADAklEQVR42u3UMQ0AIAwAwepHCwqYkVAFKKkKhjaXnIIfPl4egBZCAsCwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDEsFwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMSwXAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC+DjsO5eAC0YFmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBhiUBYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQGGpQJgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhAYalAmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYMVfo/NMyljwNoAAAAASUVORK5CYII=', 'base64');
+export function imagineSigned(c) {
+  const { method, path, mock, route, cors } = c; const I = mock.imagine; if (!I) return null;
+  const m = /^\/storage\/v1\/object\/sign\/imagine\/(.+)$/.exec(path); if (!(method === 'GET' && m)) return null;
+  const key = decodeURIComponent(m[1]); I.objects = I.objects || new Map();
+  return I.objects.has(key) || /^looks\/000[1-5]\.png$/.test(key) ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: ROOM_PNG })
+    : c.json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' });
+}
+export function imagineAdminRoute(c) {
+  const { method, path, json, mock, u, isAdmin, req, url } = c; const I = mock.imagine; if (!I) return null;
+  const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
+  if (!isRpc && !isRest && !st) return null;
+  I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
+  const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+  const eds = () => I.editors || EDITORS_DEF;
+  const canEdit = () => !!u && (isAdmin(u) || (u.status === 'active' && (((eds()[u.role_id] || []).includes(u.level || 'employee')) || (u.extra_roles || []).some((r) => (eds()[r] || []).includes('employee')))));
+  const cfg = () => Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {}, { editors: eds(), ai: Object.assign({ tool: null, model: null }, I.ai || {}) });
+  const settingsOut = () => Object.assign({}, cfg(), { defaults: Object.assign({ on: false }, IMAGINE_DEFAULTS, { editors: EDITORS_DEF, ai: { tool: null, model: null } }), can_edit: true, is_admin: isAdmin(u), editors_custom: !!I.editors });
+  if (st) {
+    if (!u) return json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' });
+    if (!canEdit()) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+    if (method === 'DELETE') { let b = {}; try { b = c.body() || {}; } catch (e) { b = {}; } (b.prefixes || []).forEach((p) => { I.objects.delete(p); I.adminCalls.push(['remove', p]); }); return json(200, (b.prefixes || []).map((name) => ({ name }))); }
+    const key = st[2] ? decodeURIComponent(st[2]) : '';
+    if (st[1]) return json(200, { signedURL: '/object/sign/imagine/' + key + '?token=im-' + (I.objects.size + 1) });
+    if (method === 'POST') {
+      if (!/^looks\/[A-Za-z0-9_.-]{1,120}$/.test(key)) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      let type = (req && req.headers()['content-type']) || ''; const bytes = (req && req.postDataBuffer()) || Buffer.alloc(0);
+      if (/^multipart\/form-data/.test(type)) { const raw = bytes.toString('latin1'); const m = /Content-Type:\s*([^\r\n]+)\r\n\r\n/i.exec(raw); type = m ? m[1].trim() : ''; }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
+      I.objects.set(key, { type, by: u.id }); I.adminCalls.push(['upload', key]); return json(200, { Key: 'imagine/' + key, Id: 'obj-im-' + I.objects.size });
+    }
+    return null;
+  }
+  if (!u) return json(401, { code: 'PGRST301', message: 'JWT could not be decoded' });
+  if (isRest && method === 'GET') {
+    if (!canEdit()) return json(200, []);
+    if (path.endsWith('imagine_stats')) { const from = (url.searchParams.get('day') || '').replace(/^gte\./, ''); return json(200, (I.stats || []).filter((r) => !from || r.day >= from)); }
+    return json(200, I.looks.map(lookRow).sort((a, b) => a.sort - b.sort).map((r) => { const o = Object.assign({}, r); delete o.image; return o; }));
+  }
+  if (!isRpc || method !== 'POST') return null;
+  const fn = path.split('/').pop(); const b = c.body() || {}; I.adminCalls.push([fn, b]);
+  if (fn === 'imagine_can_edit') return json(200, canEdit());
+  if (fn === 'imagine_editors_set') {
+    if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+    I.editors = b.p_access == null ? null : b.p_access; return json(200, eds());
+  }
+  if (!canEdit()) return fn === 'imagine_settings' ? json(200, null) : refuse(403, '42501', 'not allowed');
+  if (fn === 'imagine_settings') return json(200, settingsOut());
+  if (fn === 'imagine_settings_set') {
+    const p = b.p || {};
+    for (const k of Object.keys(p)) {
+      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (p[k] === null) { if (k === 'on') I.on = false; else if (k === 'ai') I.ai = null; else if (I.cfg) delete I.cfg[k]; continue; }
+      if (k === 'on') I.on = !!p.on; else if (k === 'ai') I.ai = p.ai; else { I.cfg = I.cfg || {}; I.cfg[k] = p[k]; }
+    }
+    return json(200, settingsOut());
+  }
+  const C = cfg(); const has = (kind, v) => (C[kind] || []).some((o) => o.v === v);
+  if (fn === 'imagine_look_save') {
+    const p = b.p || {}; const status = p.status || 'draft';
+    if (p.room && !has('rooms', p.room)) return refuse(400, '22023', 'invalid: room');
+    if ((p.styles || []).some((s) => !has('styles', s))) return refuse(400, '22023', 'invalid: styles');
+    if ((p.colors || []).some((s) => !has('colors', s))) return refuse(400, '22023', 'invalid: colors');
+    const items = Array.isArray(p.items) ? p.items : []; const known = new Set((mock.products || []).map((x) => Number(x.id)).concat(I.products.map((x) => x.id)));
+    if (items.length > 5 || new Set(items.map((x) => x.id)).size !== items.length || items.some((x) => !known.has(Number(x.id)))) return refuse(400, '22023', 'invalid: items');
+    if (items.some((x) => (x.x == null) !== (x.y == null) || x.x < 0 || x.x > 100 || x.y < 0 || x.y > 100)) return refuse(400, '22023', 'invalid: dot');
+    if (status === 'pub' && (!p.image_path || !p.room || !items.length)) return refuse(400, '22023', 'invalid: incomplete');
+    const now = new Date(Date.now() + I.adminCalls.length).toISOString();
+    const row = { title: String(p.title || '').trim(), title_en: p.title_en || null, descr: p.descr || null, room: p.room || null, styles: p.styles || [], colors: p.colors || [], image_path: p.image_path || null, items: items.map((x) => (x.x == null ? { id: x.id, x: null, y: null } : { id: x.id, x: Math.round(x.x * 10) / 10, y: Math.round(x.y * 10) / 10 })), status, updated_at: now };
+    if (!p.id) { const id = '0e0a0000-0000-4000-8000-' + String(100 + I.looks.length).padStart(12, '0'); const l = Object.assign({ id, sort: I.looks.length, created_at: now }, row); I.looks.push(l); return json(200, lookRow(l)); }
+    const l = I.looks.find((x) => x.id === p.id); if (!l) return refuse(400, 'P0002', 'look not found');
+    if (b.p_seen && lookRow(l).updated_at !== b.p_seen) return refuse(409, '40001', 'stale');
+    Object.assign(l, row); delete l.image; return json(200, lookRow(l));
+  }
+  if (fn === 'imagine_look_delete') {
+    const i = I.looks.findIndex((x) => x.id === b.p_id); if (i < 0) return refuse(400, 'P0002', 'look not found');
+    const [l] = I.looks.splice(i, 1); return json(200, { id: l.id, image_path: lookRow(l).image_path });
+  }
+  if (fn === 'imagine_look_order') { let n = 0; (b.p_ids || []).forEach((id, i) => { const l = I.looks.find((x) => x.id === id); if (l && l.sort !== i) { l.sort = i; n += 1; } }); return json(200, n); }
+  return null;
 }

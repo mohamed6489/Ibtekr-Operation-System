@@ -90,7 +90,7 @@ async function pageReport(page, pid) {
   }
   return out;
 }
-const GROUPS = [['dashboard', 'orders', 'vendors'], ['accounts', 'inventory'], ['products', 'cs', 'autoreply'], ['tickets', 'reports'], ['marketing', 'ai', 'hr'], ['settings', 'profile']];
+const GROUPS = [['dashboard', 'orders', 'vendors'], ['accounts', 'inventory'], ['products', 'cs', 'autoreply'], ['tickets', 'reports'], ['marketing', 'imagine', 'ai', 'hr'], ['settings', 'profile']];
 test('every page of the menu is in the map — the pages themselves', async ({ page }) => {
   await setup(page); await signIn(page); await page.setViewportSize({ width: 1440, height: 1000 });
   const menu = await page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-item[data-page]')].map((b) => b.dataset.page));

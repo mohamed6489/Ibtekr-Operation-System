@@ -191,10 +191,10 @@ Deno.test('imagine: items = named products in the prototype\'s shape, with the p
 const TIERS = [{ to: 12, pieces: 2, pct: 5 }, { to: 20, pieces: 6, pct: 7 }, { to: 30, pieces: 9, pct: 10 }, { to: null, pieces: 12, pct: 12 }];
 Deno.test('imagine: «صمّم أوضتك» = a one-use coupon for the room\'s own pieces at the lower of its area\'s and pieces\' tier', async () => {
   const { call, posts } = setup({ tiers: TIERS });
-  const r = await call({ action: 'room_coupon', area: 40, items: [{ id: 101, qty: 3 }, { id: 102, qty: 4 }] }); // 40 m² but 7 pieces = 7 %
-  assertEquals([r.status, r.body.coupon, r.body.pct], [200, 'takhayal-r-abc123def456', 7]);
+  const r = await call({ action: 'room_coupon', area: 40, items: [{ id: 101, qty: 3 }, { id: 102, qty: 4 }] }); // 40 m² but 2 distinct pieces = 5 %
+  assertEquals([r.status, r.body.coupon, r.body.pct], [200, 'tkroom-abc123def456', 5]);
   const [path, b] = posts[0];
-  assertEquals([path, b.discount_type, b.amount, b.individual_use, b.product_ids, b.limit_usage_to_x_items, b.usage_limit, b.minimum_amount], ['wc/v3/coupons', 'percent', '7', true, [101, 102], 7, 1, '11000']);
+  assertEquals([path, b.discount_type, b.amount, b.individual_use, b.product_ids, b.limit_usage_to_x_items, b.usage_limit, b.minimum_amount], ['wc/v3/coupons', 'percent', '5', true, [101, 102], 7, 1, '11000']);
   assertEquals(b.date_expires > NOW.slice(0, 10), true);
   // a piece not on sale, a single piece, a bad area: no coupon written
   assertEquals((await call({ action: 'room_coupon', area: 20, items: [{ id: 101 }, { id: 103 }] })).status, 400);

@@ -4290,6 +4290,7 @@ async function imagineCoupons(run: Run) {
       const r = (await ctx.woo.get('wc/v3/coupons', { search: COUPON_PREFIX, per_page: 100, page, status: 'any' })).data;
       const list = Array.isArray(r) ? r.filter((c: Json) => isObj(c) && typeof c.code === 'string' && c.code.toLowerCase().startsWith(COUPON_PREFIX)) : [];
       site = site.concat(list); if (!Array.isArray(r) || r.length < 100) break;
+      if (page === 10) throw new WooError(0, 'too_many', ''); // a list cut short is never read as the whole one (no strays drafted)
     }
   } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'imagine_coupons', result: 'error', reason: wooCode(e) }); }
   const byCode = new Map(site.map((c: Json) => [String(c.code).toLowerCase(), c]));
@@ -4303,7 +4304,7 @@ async function imagineCoupons(run: Run) {
   }
   const want = new Set(plan.map((c: Json) => c.code));
   for (const c of site) {
-    if (want.has(String(c.code).toLowerCase()) || String(c.code).toLowerCase().startsWith('takhayal-r-') || c.status === 'draft' || c.status === 'trash') continue; // a customer's room coupon (imagine room_coupon) is never a stray
+    if (want.has(String(c.code).toLowerCase()) || c.status === 'draft' || c.status === 'trash') continue;
     try { await ctx.woo.put(`wc/v3/coupons/${wooId(c.id)}`, { status: 'draft' }); counts.drafted++; } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
   }
   // the public page's switch: the prefix once every planned coupon is on the site (a failure keeps the links without a coupon)

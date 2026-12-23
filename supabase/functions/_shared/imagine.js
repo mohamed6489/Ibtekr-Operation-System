@@ -267,7 +267,8 @@ export function areaTier(area, tiers) {
 export function roomPct(area, look, discount, tiers) {
   const T = tiersOf(tiers);
   if (!T) return lookPct(look, discount, tiers);
-  const i = Math.min(areaTier(area, T), tierOf(look, T)); return i < 0 ? 0 : T[i].pct;
+  const one = { items: (Array.isArray(look && look.items) ? look.items : []).map((it) => ({ id: it && it.id, qty: 1 })) }; // distinct pieces: cheap copies never raise the tier
+  const i = Math.min(areaTier(area, T), tierOf(one, T)); return i < 0 ? 0 : T[i].pct;
 }
 
 /** looks: the published rows ({ id, title, items: [{ id, qty }] }); prices: Map id → price; discount: % (0–50). */

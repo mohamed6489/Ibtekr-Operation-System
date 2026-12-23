@@ -220,7 +220,7 @@ async function items(deps: Deps, args: Json) {
 // a minimum of the room's value, gone after a day. A few a caller an hour; never without WOO_PUSH_ENABLED; prices from our mirror only.
 const COUPON_PER_CALLER = 6;
 const COUPON_ALL = 2000;
-export const ROOM_PREFIX = 'takhayal-r-';
+export const ROOM_PREFIX = 'tkroom-'; // never under «takhayal-» — the team's coupons sync never lists these (security review)
 async function roomCoupon(deps: Deps, req: Request, cfg: Json, args: Json) {
   const raw = Array.isArray(args.items) ? args.items : null; const area = Number(args.area);
   if (!raw || raw.length < 2 || raw.length > 20 || !(area >= 1 && area <= 500)) return json(400, { error: 'room' });
@@ -237,6 +237,9 @@ async function roomCoupon(deps: Deps, req: Request, cfg: Json, args: Json) {
   const tag = await rateTag('coupon|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', cairoDay(deps.now()));
   const { data: ok, error: re } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: COUPON_PER_CALLER, p_all: COUPON_ALL });
   if (re || ok !== true) return json(429, { error: 'busy' });
+  const allTag = await rateTag('coupon-all', deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', cairoDay(deps.now())); // the coupons' own backstop
+  const { data: ok2, error: re2 } = await deps.db.rpc('imagine_rate_take', { p_tag: allTag, p_max: COUPON_ALL, p_all: RATE_ALL });
+  if (re2 || ok2 !== true) return json(429, { error: 'busy' });
   const { data: ps, error: pe } = await deps.db.from('products').select('id, price, status, stock_status, trashed_at').in('id', items.map((x) => x.id));
   if (pe) throw new Error('products ' + (pe.code ?? ''));
   const price = new Map<number, number>();

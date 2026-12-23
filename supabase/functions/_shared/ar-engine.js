@@ -7,7 +7,7 @@
                 state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open,
                 parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice }
        what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
-       code   — why (ar_runs.code): asked · not_understood · later · out_of_role · hours · member · handed · null
+       code   — why (ar_runs.code): asked · not_understood · later · out_of_role · hours · member · handed · file · no_words · null
        say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
        handoff — null · { mgr: true } (a member's own role manager) · { role, level } (settings.unk.to of the audience)
        learn  — null · { how: menu | human | mgr, message } — «السيستم اتعلّم», the message masked (decision 16)
@@ -52,6 +52,9 @@ import './ar-match.js';
   const REQ_DROP = ['تمام، لغيت الطلب 👌 لو احتجت حاجة تانية ابعتلي.', 'OK, I dropped the request 👌 message me if you need anything else.'];
   // a request's details as they go on: no phone (a run of 8 or more digits), no braces, no markup — an order number stays
   const details = (t) => str(t).replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '•••').replace(/[{}<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  // a customer's picture / voice note / link / «؟؟» with no words (2026-12-23-autoreply-customers.md decision 4)
+  const GOT_IT = ['وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال اكتبه وهجاوبك على طول.'];
+  const QUESTION = /[؟?]/; const QWORD = /^(بكام|بكم|كام|امتي|فين|هل|ايه|ليه|ازاي|مين|how|what|when|where|why)( |$)/;
   const TO_MGR = ['مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «{المدير}»، وهيرد عليك هنا.', "I couldn't answer that 🙏 I sent your question to your manager {المدير}, who will reply here."];
   // decision 5 (Safwat 15 Dec — «طبق نفس الكلام بتاع الكلام الجديد في الرد الالي»): a message nothing matched — «قصدك: …؟» from this
   // audience's own replies first (by the words they share), the pick is learned (ar_phrase_teach); «لأ، حاجة تانية» = the general menu
@@ -63,7 +66,8 @@ import './ar-match.js';
 
   function decide(input) {
     const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
-    const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
+    const mine = aud === 'customers'; // (2026-12-23-autoreply-customers.md: the customers' words without the links and the files' marks)
+    const t = M.norm(mine ? M.plain(raw) : raw); const en = M.isEn(mine ? M.plain(raw) : raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
     const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers · 4b makers)
     const requests = arr(x.requests).includes(aud); // phase 5: this audience's requests are taken (details → «تأكيد» → the approval or the team)
@@ -142,12 +146,23 @@ import './ar-match.js';
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
     }
 
+    // a customer's message with no words (2026-12-23-autoreply-customers.md decision 4): a picture, a voice note, a link or «؟؟» goes to the
+    // team with one line — said once in the silence's hours, and the system still answers the next words he writes; an emoji or a sticker
+    // is no question. (A picture that is a request's details stays its details.)
+    const bare = mine ? M.wordless(raw) : '';
+    if (bare === 'mark') return res({ what: 'hold', code: 'no_words' });
+    if (bare === 'file' && !M.site(items, aud, raw, null) && !(requests && st.req === 'details' && st.pending)) {
+      if (Number(st.fileAt) && now.ms - Number(st.fileAt) < silence) return res({ what: 'hold', code: 'file' });
+      return res({ what: 'handoff', code: 'file', handoff: target(), say: [{ tpl: GOT_IT[0], en: false, choices: [] }], state: { fileAt: now.ms, seen: true } });
+    }
+
     // «قصدك» is offered once: anything typed after it but its choices clears it (and the menu comes instead)
     const meantBefore = !!st.meant; st.meant = false; st.meanText = '';
     // a phrase the system learned from a «قصدك» pick (ai_phrases — x.learned [{ phrase, item }]): the reply it means, when nothing matched
     const learnedHit = () => { const w = ' ' + M.norm(t.replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
       for (const l of arr(x.learned)) { const p = M.norm(l && l.phrase); const r = p && byId(str(l.item)); if (r && w.includes(' ' + p + ' ')) return { r, k: p, sc: 0, nk: p, via: 'learned' }; } return null; };
-    const hit = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
+    const said0 = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
+    const hit = mine ? M.site(items, aud, raw, said0) : said0; // decision 3: the site's button = everything about its product
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
     if ((st.need === 'product' || st.need === 'maker') && st.pending) {
       const r = byId(st.pending); st.need = '';
@@ -158,7 +173,10 @@ import './ar-match.js';
     // a request's details (phase 5): the next message is them — unless it is the handoff word or another thing the system knows
     if (requests && st.req === 'details' && st.pending) {
       const r = byId(st.pending); st.req = '';
-      if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit)) && details(raw)) return confirmReq(r, details(raw));
+      // (a customer's answer names things the replies know — «عايزة لون اخضر بدل الابيض» is no question about the colours: it is the details, and
+      // «تأكيد» shows them first — unless he asks something, thanks, or starts another request. 2026-12-23-autoreply-customers.md decision 6)
+      const other = hit && r && hit.r.id !== r.id && (!mine || hit.r.kind === 'reply' || QUESTION.test(raw) || QWORD.test(t) || (hit.r.kind === 'req' && t.startsWith(hit.nk)));
+      if (r && !other && !(t && M.handoff(s.handoff, t, hit)) && details(raw)) return confirmReq(r, details(raw));
     }
     if (st.req === 'confirm') { st.req = ''; st.reqText = ''; } // anything else than its answer drops the request asked
 

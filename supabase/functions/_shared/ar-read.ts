@@ -97,7 +97,8 @@ export async function answer(deps: Deps, q: AskQuery): Promise<Answer> {
   const el = q.ask.el; const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
   if (el === 'products') {
     const p = await findProduct(deps, q.text, q.en, q.ask.retry ? null : ctx.product);
-    if (!p) return q.ask.retry ? null : { need: 'product' };
+    // (he sent the product's own link and it isn't in the shop any more: asking for «its name or its link» is no answer — the team)
+    if (!p) return q.ask.retry || productQuery(q.text).slug ? null : { need: 'product' };
     return { vars: productVars(p, q.en), ctx: { ...ctx, product: p._id } };
   }
   if (el === 'orders' || el === 'subs') {
@@ -113,6 +114,32 @@ export async function answer(deps: Deps, q: AskQuery): Promise<Answer> {
     return { vars: ticketVars(t, q.en), ctx };
   }
   return null;
+}
+
+/** a customer's reply / request text (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 2): the variables its text names, read for
+ *  him only — his one open order (or the one talked about / picked), its products, the product talked about, his open request.
+ *  `choose` = several open orders and the text is a request about one of them. What isn't known is just not in `vars` (trimAll). */
+export async function customerFill(deps: Deps, q: AskQuery, tpl: string, req: boolean): Promise<{ vars: Json; ctx: Json; order?: string; choose?: Json[] }> {
+  const wants = (k: string) => tpl.includes('{' + k + '}'); const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) }; const out: { vars: Json; ctx: Json; order?: string } = { vars: {}, ctx };
+  if (wants('رقم_الأوردر') || wants('المنتجات') || wants('طريقة_الدفع')) {
+    const r = await customerOrder(deps, q);
+    if (r && 'choose' in r) { if (req) return { ...out, choose: r.choose }; }
+    else if (r) {
+      const v = await orderFacts(deps, r.order, q); const lines = rows(await deps.db.from('order_items').select('name').eq('order_id', r.order.id).eq('removed', false).is('dropped_at', null).limit(2));
+      out.vars = { ...v }; ctx.order = r.order.id; out.order = String(r.order.number ?? '');
+      if (lines.length === 1 && lines[0].name) out.vars['المنتج'] = String(lines[0].name).replace(/[<>{}]/g, '').slice(0, 80);
+      if (wants('طريقة_الدفع')) { const { data: o } = await deps.db.from('orders').select('payment_title').eq('id', r.order.id).maybeSingle();
+        const t = String(isObj(o) ? o.payment_title ?? '' : '').replace(/[<>{}]/g, '').replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '').trim().slice(0, 40); if (t) out.vars['طريقة_الدفع'] = t; }
+    }
+  }
+  if (wants('المنتج') && !out.vars['المنتج'] && (ctx.product != null || productQuery(q.text).slug)) {
+    const p = await findProduct(deps, productQuery(q.text).slug ? q.text : '', q.en, ctx.product); if (p) out.vars['المنتج'] = productVars(p, q.en)['المنتج'];
+  }
+  if ((wants('رقم_الطلب') || wants('حالة_الطلب')) && q.customerId) {
+    const t = rows(await deps.db.from('tickets').select('id, type, status, created_at').eq('cs_customer_id', q.customerId).order('created_at', { ascending: false }).limit(10)).find((x) => TICKET_OPEN.includes(String(x.status)));
+    if (t) out.vars = { ...out.vars, ...ticketVars(t, q.en) };
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- 4b — the maker's own (decisions 25–28)

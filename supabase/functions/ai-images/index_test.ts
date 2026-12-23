@@ -2402,6 +2402,16 @@ Deno.test('phase ي2: image_tools — the linked image tools (names only), the a
   assertEquals(t.body.caps.magnific, { cap: 500, used: 0 }, 'the images\' own cap (image_caps) — not the video\'s 3000, and a video clip\'s 1200 credits not counted');
   assertEquals(t.body.caps.higgsfield, { cap: 12.5, used: 0, unit: 'usd' });
   assertFalse(JSON.stringify(t.body).includes('sk-x'), 'never a key');
+  assertEquals(t.body.pdef, null, 'no products default saved');
+});
+
+Deno.test('2026-12-23-ai-models-live.md decision 8: image_tools tells the products pages the admin\'s products default (settings «ai».image_products) read against the catalog — never the Space, a model the platform no longer has dropped', async () => {
+  const cfgOf = (d: unknown) => imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_products: d } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
+  assertEquals((await call(cfgOf({ tool: 'openai', model: 'gpt-image-2' }).deps, { action: 'image_tools' }, 'jwt-add')).body.pdef, { tool: 'openai', model: 'gpt-image-2' }, 'a member who makes products reads it — the settings row is the admin\'s');
+  assertEquals((await call(cfgOf({ tool: 'magnific_api', model: 'no-such-model' }).deps, { action: 'image_tools' }, 'jwt-add')).body.pdef, { tool: 'magnific_api', model: null }, 'a model gone: the platform kept, its first model on the page');
+  assertEquals((await call(cfgOf({ tool: 'space', model: 'space' }).deps, { action: 'image_tools' }, 'jwt-add')).body.pdef, null, 'the Space is made on Magnific\'s own site — never a products default');
+  assertEquals((await call(cfgOf({ tool: 'nope' }).deps, { action: 'image_tools' }, 'jwt-add')).body.pdef, null);
+  assertEquals((await call(cfgOf('openai').deps, { action: 'image_tools' }, 'jwt-add')).body.pdef, null, 'not an object');
 });
 
 Deno.test('phase ي2: image_quote — the price from the tool before «ولّد»: Magnific\'s simulate_cost on its own arguments (the ratio of the piece, its resolution, the references), OpenAI\'s fixed $, the Space free; an old campaign = no tool', async () => {

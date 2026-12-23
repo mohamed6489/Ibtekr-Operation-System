@@ -47,8 +47,9 @@
   const BY_FN = { 'woo-sync': 'بنكلّم الموقع…', 'ai-content': 'الذكاء الاصطناعي بيشتغل…', 'ai-images': 'بنجهّز الصور…', 'cs-channel': 'بنكلّم ماسنجر وإنستجرام…',
     'cs-whatsapp': 'بنكلّم واتساب…', 'cs-wa': 'بنكلّم واتساب…', 'cs-auto': 'بنشغّل الرد الآلي…', 'mkt-publish': 'بنكلّم المنصات…', 'mkt-ads': 'بنكلّم منصات الإعلانات…',
     'settings-admin': 'بنحفظ الإعدادات…', 'team-admin': 'بنظبط حساب العضو…', notify: 'بنشغّل التنبيهات…' };
-  // reads a page makes on its own (a status, a poll) and the chat panels with their own typing — never a pill
-  const SKIP = new Set(['status', 'wa_status', 'bridge_status', 'video_poll', 'assistant', 'buyer', 'probe', 'check']);
+  // reads a page makes on its own (a status, a poll) and the chat panels with their own typing — never a pill. «map»: «العقل الذكي»
+  // reads it again every 30 s and draws its own loading (Safwat 23 Dec — it said «بنحفظ الإعدادات…» right after a click, for a read)
+  const SKIP = new Set(['status', 'wa_status', 'bridge_status', 'video_poll', 'assistant', 'buyer', 'probe', 'check', 'map']);
   const UPLOAD = 'بنرفع الملف…';
 
   function labelOf(fn, body) {

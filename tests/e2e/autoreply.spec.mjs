@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { INFO, customersAfter } from '../functions/ar-info.mjs';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { AR_SEED } from './ar-mock.mjs';
 
@@ -463,4 +464,17 @@ test('23 Dec — the customers (2026-12-23-autoreply-customers.md): «بيانا
   const sim = page.locator('.modal').last(); const say = async (t) => { const box = sim.locator('textarea, input[type="text"], input:not([type])').last(); await box.fill(t); await box.press('Enter'); };
   await say('مرحباً Ibtekr club، أود الاستفسار عن هذا المنتج: Butterfly Quran https://ibtekr.club/product/butterfly-quran/'); await expect(sim).toContainText('بيانات منتج من الموقع');
   await say('؟؟'); await expect(sim).toContainText('وصلتنا رسالتك');
+});
+
+test('23 Dec — stage 2: «معلومات إبتكر» in the page — no stray or unfilled variable, their words their own; «جرّب المحادثة» reads an upset customer, «تمام» and Franco as the engine does', async ({ page }) => {
+  await boot(page, { autoreply: { items: [...customersAfter(AR_SEED.items), ...AR_SEED.items.filter((r) => r.aud !== 'customers')] } }); await signIn(page, ADMIN); await ready(page);
+  const r = await page.evaluate((ids) => { const A = window.IBPages.all().autoreply.api; const L = A.rules().filter((x) => ids.includes(x.id));
+    return { n: L.length, stray: L.map((x) => A.strayVar(x, x.text + ' ' + x.textEn)).filter(Boolean), left: L.flatMap((x) => A.fill(x.text, A.sampleVars('customers', x)).match(/\{[^{}]+\}/g) || []),
+      other: L.flatMap((x) => x.keys.map((k) => { const m = A.match('customers', k); return m && m.id === x.id ? null : x.name + ': ' + k + ' → ' + (m ? m.name : '-'); })).filter(Boolean) }; }, [...INFO.map((x) => x.id), 'a2230000-0000-4000-8000-000000000080']);
+  expect(r).toEqual({ n: 9, stray: [], left: [], other: [] });
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers'));
+  const sim = page.locator('.modal').last(); const say = async (t) => { const box = sim.locator('textarea, input[type="text"], input:not([type])').last(); await box.fill(t); await box.press('Enter'); };
+  await say('fe ta2seet?'); await expect(sim).toContainText('6 شهور من غير فوائد');
+  await say('تمام'); await expect(sim).toContainText('السيستم مابيردّش');
+  await say('الجودة وحشة مقابل السعر'); await expect(sim).toContainText('آسفين جدًا على اللي حصل');
 });

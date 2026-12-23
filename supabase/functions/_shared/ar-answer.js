@@ -15,6 +15,7 @@
      periodIn(text) / periodRange(key, today, weekStart) / PERIOD_CHOICES / CHOOSE_PERIOD — «النهارده» · «الشهر ده» · «آخر أسبوعين» …
      makerSubsVars(rows, confirmed, en) → { fresh, late, vars: { الجديد, أرقام_الأوردرات, المتأخر, أرقام_المتأخر } }
      pickupVars · balanceVars («الصافي») · withdrawVars · transferVars («دورية التحويل») · movesVars · lostVars · makerProductVars
+     govIn(text, en) · offersLine(p, count, en) — «معلومات إبتكر» for the customers (2026-12-23-autoreply-customers.md)
      MAKER_EMPTY — the plain line when there is nothing to list (never «عندك 0 …: .»)
    Only what the person may hear: the customer's own orders, a published product's public facts — no phone, no address, no maker; the
    maker's own rows — no customer, no bank account, no commission. */
@@ -109,6 +110,7 @@ export function orderVars(o, lines, ctx = {}) {
   // the tracking number and its link (order_tracking; nothing when the order isn't shipped yet — the team answers that)
   const sh = isObj(ctx.ship) ? ctx.ship : null;
   if (sh) {
+    if (['label', 'waiting'].includes(str(sh.stage))) x['لسه_ماخرجش'] = '1';
     put('حالة_الشحن', (SHIP_WORD[str(sh.stage)] || [])[en ? 1 : 0] || ''); put('شركة_الشحن', str(sh.company).slice(0, 40)); put('رقم_التتبع', str(sh.tracking));
     put('لينك_التتبع', /^https:\/\/[^\s<>"']+$/.test(str(sh.link)) ? str(sh.link).slice(0, 300) : '');
     const ms = Date.parse(str(sh.at)); const now = ctx.today ? Date.parse(ctx.today + 'T12:00:00Z') : Date.now();
@@ -145,7 +147,8 @@ export function trimAll(tpl, vars, en = false) {
   const hole = (s) => { for (const m of s.matchAll(VAR)) if (!has(m[1])) return true; return false; };
   const put = (s) => s.replace(VAR, (_m, k) => str(v[k]));
   let t = str(tpl); if (!hole(t)) return put(t).trim();
-  t = t.replace(/\s*\([^()]*\)/g, (m) => (hole(m) ? '' : m))
+  // «تقدر تتابعه من هنا: {لينك}» goes whole with its link
+  t = t.replace(/[^.،—\n🚚]*(?:من هنا|here)\s*:\s*\{[^{}\s]{1,30}\}/gu, (m) => (hole(m) ? '' : m)).replace(/\s*\([^()]*\)/g, (m) => (hole(m) ? '' : m))
     .replace(/\s*(?:يا\s+)?\{(?:الاسم|العميل|العضو)\}/g, (m) => (hole(m) ? '' : m))
     .replace(/\{(المنتج)\}/g, (m, k) => (has(k) ? m : NEUTRAL[k][en ? 1 : 0])).replace(/لـ\s*المنتج/g, 'للمنتج')
     .replace(/\s*\{رقم_الأوردر\}/g, (m) => (hole(m) ? '' : m))
@@ -279,3 +282,37 @@ export const MAKER_EMPTY = {
   moves: ['مفيش حركات اتسجّلت على حسابك {الفترة}.', 'No entries on your account {الفترة}.'],
   lost: ['مفيش قطع اتعلّمت مفقودة ليك {الفترة} 👌', 'No pieces of yours were marked lost {الفترة} 👌'],
 };
+
+// ---------------------------------------------------------------- «معلومات إبتكر» (2026-12-23-autoreply-customers.md decisions 7 and 8)
+// the governorates as a customer writes them (woo_states' codes): [code, his name for it, the words — folded by norm(); a city says its governorate]
+const GOV = [
+  ['EG-23', 'البحر الأحمر', 'البحر الاحمر|الغردقه|الجونه|سفاجا|القصير|مرسي علم|راس غارب|red sea|hurghada|gouna'],
+  ['EG-26', 'جنوب سيناء', 'جنوب سينا(?:ء)?|شرم(?: الشيخ)?|دهب|نويبع|طابا|سانت كاترين|sharm|dahab|south sinai'],
+  ['EG-03', 'الساحل الشمالي', 'الساحل(?: الشمالي)?|مارينا|العلمين|north coast|sahel'],
+  ['EG-28', 'مطروح', 'مطروح|مرسي مطروح|سيوه|الضبعه|matrouh|matruh|siwa'],
+  ['EG-24', 'الوادي الجديد', 'الوادي الجديد|الخارجه|الداخله|new valley'],
+  ['EG-06', 'القليوبية', 'القليوبيه|قليوبيه|بنها|شبرا الخيمه|قليوب|الخانكه|العبور|طوخ|القناطر|qalyubia|kalioubia|banha|obour'],
+  ['EG-02', 'الإسكندرية', 'الاسكندريه|اسكندريه|سكندريه|العجمي|سموحه|برج العرب|alex|alexandria|eskendereya|iskandariya'],
+  ['EG-25', 'الجيزة', 'الجيزه|جيزه|اكتوبر|الشيخ زايد|زايد|المهندسين|الدقي|الهرم|فيصل|العجوزه|امبابه|حدائق الاهرام|البدرشين|نيو جيزه|giza|october|zayed|haram|dokki|mohandessin'],
+  ['EG-01', 'القاهرة', 'القاهره|قاهره|مدينه نصر|التجمع|مصر الجديده|المعادي|الرحاب|مدينتي|الشروق|بدر|حلوان|المقطم|الزمالك|شبرا|عين شمس|المرج|المطريه|الزيتون|العباسيه|وسط البلد|المنيل|النزهه|cairo|nasr city|maadi|tagamo3?|new cairo|rehab|madinaty|heliopolis|shorouk|zamalek|mokattam'],
+  ['EG-05', 'الدقهلية', 'الدقهليه|دقهليه|المنصوره|ميت غمر|طلخا|dakahlia|mansoura'],
+  ['EG-07', 'الغربية', 'الغربيه|غربيه|طنطا|المحله(?: الكبري)?|كفر الزيات|gharbia|tanta|mahalla'],
+  ['EG-09', 'المنوفية', 'المنوفيه|منوفيه|شبين(?: الكوم)?|السادات|منوف|اشمون|قويسنا|monufia|menoufia|sadat'],
+  ['EG-10', 'الشرقية', 'الشرقيه|شرقيه|الزقازيق|العاشر(?: من رمضان)?|بلبيس|sharqia|zagazig|10th of ramadan'],
+  ['EG-04', 'البحيرة', 'البحيره|بحيره|دمنهور|كفر الدوار|رشيد|behira|beheira|damanhour'],
+  ['EG-08', 'كفر الشيخ', 'كفر الشيخ|دسوق|بلطيم|kafr el ?sheikh|kafr alsheikh'],
+  ['EG-14', 'دمياط', 'دمياط|راس البر|damietta|domyat'], ['EG-11', 'الإسماعيلية', 'الاسماعيليه|اسماعيليه|ismailia'], ['EG-12', 'السويس', 'السويس|سويس|العين السخنه|السخنه|suez|sokhna'],
+  ['EG-13', 'بورسعيد', 'بورسعيد|بور سعيد|بورفؤاد|port ?said'], ['EG-15', 'الفيوم', 'الفيوم|فيوم|fayoum'], ['EG-16', 'بني سويف', 'بني سويف|beni suef|bani suif'], ['EG-19', 'المنيا', 'المنيا|منيا|ملوي|menya|minya'],
+  ['EG-17', 'أسيوط', 'اسيوط|assuit|assiut'], ['EG-18', 'سوهاج', 'سوهاج|sohag'], ['EG-20', 'قنا', 'قنا|qena'], ['EG-22', 'الأقصر', 'الاقصر|اقصر|luxor'], ['EG-21', 'أسوان', 'اسوان|aswan'],
+].map(([code, ar, w]) => ({ code, ar, re: new RegExp('(?:^|[^\u0600-\u06FFa-z0-9])(?:و|ب|ل|في)?(?:' + w.split('|').concat(w.split('|').filter((x) => /^ال/.test(x)).map((x) => 'ل' + x.slice(1))).join('|') + ')(?=$|[^\u0600-\u06FFa-z0-9])') }));
+/** the governorate a message names → { code, name }, or null */
+export function govIn(text, en) { const t = norm(text).replace(/[؟،؛]/g, ' '); const g = GOV.find((x) => x.re.test(t)); return g ? { code: g.code, name: en ? GOV_EN[g.code] : g.ar } : null; }
+const GOV_EN = { 'EG-01': 'Cairo', 'EG-02': 'Alexandria', 'EG-03': 'the North Coast', 'EG-04': 'Beheira', 'EG-05': 'Dakahlia', 'EG-06': 'Qalyubia', 'EG-07': 'Gharbia', 'EG-08': 'Kafr El Sheikh', 'EG-09': 'Monufia', 'EG-10': 'Sharqia', 'EG-11': 'Ismailia',
+  'EG-12': 'Suez', 'EG-13': 'Port Said', 'EG-14': 'Damietta', 'EG-15': 'Fayoum', 'EG-16': 'Beni Suef', 'EG-17': 'Assiut', 'EG-18': 'Sohag', 'EG-19': 'Minya', 'EG-20': 'Qena', 'EG-21': 'Aswan', 'EG-22': 'Luxor', 'EG-23': 'the Red Sea', 'EG-24': 'the New Valley', 'EG-25': 'Giza', 'EG-26': 'South Sinai', 'EG-28': 'Matrouh' };
+/** «العروض»: the product talked about when it is on sale now, else how many the shop has on sale — '' when none */
+export function offersLine(p, count, en) {
+  const M = en ? moneyEn : money; const was = isObj(p) ? Number(p.regular_price) : 0; const now = isObj(p) ? Number(p.sale_price) || 0 : 0;
+  if (now > 0 && was > now) return en ? '«' + noPhone(p.name).slice(0, 80) + '» is on sale now: ' + M(now) + ' instead of ' + M(was) : '«' + noPhone(p.name).slice(0, 80) + '» عليه خصم دلوقتي: ' + M(now) + ' بدل ' + M(was);
+  const n = Math.round(Number(count)); if (!(n > 0)) return '';
+  return en ? n.toLocaleString('en-US') + ' products are on sale right now' : 'دلوقتي فيه ' + n.toLocaleString('en-US') + ' منتج عليهم خصم على الموقع';
+}

@@ -74,6 +74,8 @@ async function addMaker(page) {
   }
 }
 const drawer = (page) => page.locator('.drawer[aria-label^="ملف المبتكر"]');
+const rbox = (page) => drawer(page).locator('[data-rate-box]'); // maker-rate decision 1: «نسبة إبتكر» card
+const rbHist = (page) => rbox(page).locator('[data-rb-history] li');
 async function openDrawer(page, id) { await row(page, id).click(); await expect(drawer(page)).toBeVisible(); await expect(page).toHaveURL(new RegExp('#makers/' + id + '$')); return drawer(page); }
 // a makers drawer straight from its hash (an inactive maker is not in the default list)
 async function openByHash(page, id) { await page.evaluate((h) => { location.hash = h; }, 'makers/' + id); await expect(drawer(page)).toBeVisible(); return drawer(page); }
@@ -113,8 +115,10 @@ test('the vendors page lists the sync\'s makers with the team columns and no see
   await expect(row(page, V2)).toContainText('Antikiano');
   await expect(row(page, V1).locator('td').nth(7)).toHaveText('35%'); // the rate effective today (sensitive.commission = F)
   await expect(row(page, V2).locator('td').nth(7)).toHaveText('45%'); // raised in October
-  await expect(row(page, V1).locator('td').nth(8)).toHaveText('2'); // open orders
-  await expect(row(page, V1).locator('td').nth(12)).toHaveText('—'); // طلبات مفتوحة (the meeting of 23 Nov [#24]: «العربون» / «المواصلات» left this table)
+  await expect(row(page, V1).locator('td').nth(8).locator('[data-crate="15"]')).toContainText('30%'); // maker-rate decision 2: «النسبة المخصصة» chips
+  await expect(row(page, V1).locator('td').nth(9)).toHaveText('2'); // open orders
+  if (process.env.SHOT) { await page.setViewportSize({ width: 1280, height: 800 }); const sx = page.locator('#vendors .vrec-table').locator('xpath=..'); await sx.scrollIntoViewIfNeeded(); await sx.screenshot({ path: process.env.SHOT + '/vtable.png' }); await sx.evaluate((e) => { e.scrollLeft = -400; }); await sx.screenshot({ path: process.env.SHOT + '/vtable2.png' }); }
+  await expect(row(page, V1).locator('td').nth(13)).toHaveText('—'); // طلبات مفتوحة (the meeting of 23 Nov [#24]: «العربون» / «المواصلات» left this table)
   await expect(page.locator('#vendors thead')).not.toContainText('العربون'); await expect(row(page, V1).locator('[data-contract]')).toHaveText('مش مرفوع'); await expect(row(page, V2).locator('[data-contract]')).toHaveAttribute('data-contract', /^(uploaded|expiring|expired)$/); // [#23]: Antikiano holds the stored contract, Art Craft none
   await expect(page.locator('#vendors thead')).toContainText('مستحقاته (من تاريخ الانضمام)');
   await expect(page.locator('#vendors')).not.toContainText('Medo .crafts'); // the prototype's seed is gone
@@ -187,8 +191,8 @@ test('the drawer: identity, contact, agreement, contract and the activity log fr
   await expect(info(section(page, 'الهوية'), page, 'الأسماء البديلة')).toHaveText('Antikiano store');
   await expect(info(section(page, 'الهوية'), page, 'الفئة الأساسية')).toHaveText('إكسسوارات ومجوهرات');
   await expect(info(section(page, 'التواصل'), page, 'الهاتف (واتساب)')).toContainText('01000000001');
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'نسبة إبتكر')).toContainText('45%');
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'سجل النسبة')).toContainText('40% من 01/03/2026');
+  await expect(rbox(page).locator('[data-rb-default]')).toContainText('45%');
+  await expect(rbHist(page).first()).toContainText('40%'); await expect(rbHist(page).first()).toContainText('من 01/03/2026');
   await expect(section(page, 'العقد')).toContainText('العقد بينتهي خلال 30 يوم'); // the mock's contract expires 20 days from the clock
   await expect(section(page, 'العقد')).toContainText('ساري حتى ' + await page.evaluate((iso) => window.IbtekrDomain.formatDateLong(iso), CONTRACT_EXPIRES));
   await expect(section(page, 'العقد')).toContainText('PDF');
@@ -237,7 +241,7 @@ test('ops (vendors.edit = P) changes a phone: written, logged with the vendor as
   await drawer(page).getByRole('button', { name: 'المزيد' }).click();
   await expect(page.locator('[role=menu] [role=menuitem]')).toHaveText(['نسخ رابط الملف', 'فتح طلب على المبتكر', 'بيك أب من بوسطة']);
   await page.keyboard.press('Escape');
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'نسبة إبتكر')).toHaveText('—');
+  await expect(rbox(page)).toHaveCount(0); // no sensitive.commission → no rate card
   await expect(drawer(page).locator('.drawer-h')).toContainText('نسبة إبتكر —');
   await expect(row(page, V1).locator('td').nth(7)).toHaveText('—');
 });
@@ -251,7 +255,11 @@ test('the admin toggles the status and sets the rate (no date — decision 12: f
   await expect.poll(() => writes()).toEqual([{ table: 'vendors', op: 'update', id: V1, status: 'inactive' }]);
   await expect.poll(() => acts('vendor.status')).toEqual([{ action: 'vendor.status', entity: 'vendor', entity_id: V1, new_value: 'inactive' }]);
   await expect(rows(page)).toHaveCount(1); // the list shows the active ones
-  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click(); // decision 3: the terms popup has no rate
+  await expect(modal(page).locator('#g-lead')).toBeVisible();
+  await expect(modal(page).locator('#g-rate, #g-ctype, [data-cat-tree]')).toHaveCount(0);
+  await modal(page).getByRole('button', { name: 'إلغاء' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-rate')).toHaveValue('35');
   await expect(modal(page).locator('#g-since')).toHaveCount(0); // no date field (decision 12)
   await modal(page).locator('#g-rate').fill('40');
@@ -259,18 +267,18 @@ test('the admin toggles the status and sets the rate (no date — decision 12: f
   // Art Craft is on category_based (the fixture): the type kept, the default 40, no category changed — one vendor_commission_set (plan 3.4)
   await expect.poll(() => writes().filter((w) => w.table === 'vendor_commission')).toEqual([{ table: 'vendor_commission', vendor_id: V1, type: 'category_based', rate: 40, flat: null, categories: [], since: TODAY, set_by: 'صفوت كمال' }]);
   await expect.poll(() => acts('vendor.rate')).toEqual([{ action: 'vendor.rate', entity: 'vendor', entity_id: V1, new_value: 'حسب الفئة — الأساسية 40%' }]);
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'سجل النسبة')).toContainText('35% من 01/03/2026 ← 40% من ' + dmy(TODAY));
+  await expect(rbHist(page)).toHaveText([/35%\s*من 01\/03\/2026/, new RegExp('40%\\s*من ' + dmy(TODAY))]);
   await expect(drawer(page).locator('.drawer-h')).toContainText('نسبة إبتكر 40%');
   await expect(section(page, 'سجل النشاط')).toContainText('غيّر نسبة إبتكر (حسب الفئة — الأساسية 40%)');
   expect(mock.vendors.find((v) => v.id === V1).commission_pct).toBe(40); // the trigger
   // a second change the same day replaces the day's row (owner, 27 Oct: the rate changes like on Dokan)
-  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-rate')).toHaveValue('40');
   await modal(page).locator('#g-rate').fill('42');
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => writes().filter((w) => w.table === 'vendor_commission').slice(1)).toEqual([{ table: 'vendor_commission', vendor_id: V1, type: 'category_based', rate: 42, flat: null, categories: [], since: TODAY, set_by: 'صفوت كمال' }]);
   await expect(drawer(page).locator('.drawer-h')).toContainText('نسبة إبتكر 42%');
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'سجل النسبة')).toContainText('35% من 01/03/2026 ← 42% من ' + dmy(TODAY));
+  await expect(rbHist(page)).toHaveText([/35%\s*من 01\/03\/2026/, new RegExp('42%\\s*من ' + dmy(TODAY))]);
   expect(mock.vendorRates.filter((r) => r.vendor_id === V1)).toHaveLength(2);
   expect(mock.vendors.find((v) => v.id === V1).commission_pct).toBe(42);
 });
@@ -468,7 +476,7 @@ test('the shares (decision 4): a completed order counts in «حقه من الم�
   await expect(byStatus.locator('tbody tr').nth(1).locator('td').nth(3)).toHaveText('651.30'); // تحت التنفيذ
   await expect(section(page, 'الحركات المالية')).toContainText('بتتسجل من مرحلة الحسابات');
   await expect(info(section(page, 'ملخص حسابه معانا'), page, 'مستحقاته (من تاريخ الانضمام)')).toContainText('651.30 (له)');
-  await expect(row(page, V1).locator('td').nth(10)).toHaveText('651.30');
+  await expect(row(page, V1).locator('td').nth(11)).toHaveText('651.30');
   // Antikiano: 2539 − (1015.60 + 10) on the completed order; the on-hold order is open (its line has no rate: 45% since October)
   await drawer(page).getByRole('button', { name: 'إغلاق' }).first().click();
   await openDrawer(page, V2);
@@ -499,7 +507,7 @@ test('a rename reloads the orders (their makers carry vendors.name) and the draw
   await expect(drawer(page).locator('.drawer-h h2')).toHaveText('Art Craft Studio');
   await tab(page, 'الأوردرات').click();
   await expect(kindTile(page, 'all').locator('.t-h3')).toHaveText('2');
-  await expect(row(page, V1).locator('td').nth(8)).toHaveText('2');
+  await expect(row(page, V1).locator('td').nth(9)).toHaveText('2');
 });
 
 test('a maker name and a note with html render as text in the list, the search and the drawer', async ({ page }) => {
@@ -539,7 +547,7 @@ test('a viewer (vendors.view = P) reads the list and the drawer with nothing to 
   await openDrawer(page, V1);
   await expect(drawer(page).getByRole('button', { name: /^تعديل/ })).toHaveCount(0);
   await expect(info(section(page, 'التواصل'), page, 'الهاتف (واتساب)')).toContainText('01000000003'); // the phone is not a sensitive key (decision 9)
-  await expect(info(section(page, 'الاتفاق التجاري'), page, 'نسبة إبتكر')).toHaveText('—');
+  await expect(rbox(page)).toHaveCount(0); // no sensitive.commission → no rate card
   await drawer(page).getByRole('button', { name: 'المزيد' }).click();
   await expect(page.locator('[role=menu] [role=menuitem]')).toHaveText(['نسخ رابط الملف', 'فتح طلب على المبتكر']);
   await page.keyboard.press('Escape');
@@ -674,7 +682,7 @@ test('5.5 / the owner 12 Nov: «فلتر» next to the sort in the card header h
   await expect(page.locator('#vendors [data-fm-btn="vendors"] .val')).toHaveText('فلتر (1)');
   const menu = page.locator('[data-fm-menu="vendors"]');
   await page.locator('#vendors [data-fm-btn="vendors"]').click();
-  await expect(menu.locator('[data-fm-tab]')).toHaveCount(10); // the meeting of 23 Nov [#1]: the table's columns (phase 3 [#23, #26]: «الأقسام» and «حالة العقد» too; 0178: «حالة المتابعة»)
+  await expect(menu.locator('[data-fm-tab]')).toHaveCount(11); // maker-rate decision 2: «النسبة المخصصة» too; the meeting of 23 Nov [#1]: the table's columns (phase 3 [#23, #26]: «الأقسام» and «حالة العقد» too; 0178: «حالة المتابعة»)
   await menu.locator('[data-fm-tab="status"]').click();
   await expect(menu.locator('[data-fm="status:active"]')).toHaveAttribute('aria-checked', 'true'); // «نشط» — picked by openVendors
   await menu.locator('[data-fm="status:inactive"]').click();

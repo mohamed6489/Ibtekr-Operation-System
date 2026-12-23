@@ -9,7 +9,9 @@ import { expect } from '@playwright/test';
 //   R5  nothing comes out of the page to the side (the page never scrolls sideways — a wide table scrolls inside its own box);
 //   R6  two controls never touch (at least 4px apart).
 // Only what is on the screen counts: the open page and the orders page's own root; a popup, a menu, the side menu and the top bar apart.
-export function audit() {
+// opt — for a page outside the system with class names of its own («تخيّل»'s customer page and its panel, ui-rhythm-imagine.spec.mjs):
+// root = what is measured, ctl / notCtl / skip = that page's own lists in place of the kit's
+export function audit(opt = {}) {
   const out = [];
   const vis = (e) => {
     if (!e || !e.isConnected) return false;
@@ -20,14 +22,14 @@ export function audit() {
     }
     return true;
   };
-  const main = [...document.querySelectorAll('main.content')].find(vis);
+  const main = opt.root ? document.querySelector(opt.root) : [...document.querySelectorAll('main.content')].find(vis);
   const host = document.getElementById('orders');
   const roots = [];
   if (main) roots.push(main);
   // the orders page: its own root, and the tab it gives a slot to (the shipments' — light children of the page's host)
   if (host && host.shadowRoot && vis(host)) { roots.push(host.shadowRoot); if (!(main && main.contains(host))) roots.push(host); }
   const all = (sel) => roots.flatMap((r) => [...r.querySelectorAll(sel)]);
-  const SKIP = '.drawer, .scrim, .modal, .menu, [role=listbox], [role=menu], .ai-panel, [role=dialog], .sidebar, .topbar, .dp, .cal, #dpop, [data-sr-ui], .sr-grips, .ibt-tip, .tch-card, .to-top, [data-m-fab], .busy, .toast, .ntf, .tq-none';
+  const SKIP = opt.skip || '.drawer, .scrim, .modal, .menu, [role=listbox], [role=menu], .ai-panel, [role=dialog], .sidebar, .topbar, .dp, .cal, #dpop, [data-sr-ui], .sr-grips, .ibt-tip, .tch-card, .to-top, [data-m-fab], .busy, .toast, .ntf, .tq-none';
   const out0 = (e) => e.closest(SKIP) || (e.getRootNode && e.getRootNode().host && e.getRootNode().host.closest && e.getRootNode().host.closest(SKIP));
   const R = (e) => e.getBoundingClientRect();
   const trail = (e) => { const out = []; for (let x = e; x && x.nodeType === 1 && out.length < 4; x = x.parentElement) out.push(x.tagName.toLowerCase() + (typeof x.className === 'string' && x.className ? '.' + x.className.trim().split(/\s+/).slice(0, 3).join('.') : '')); return out.join(' < '); };
@@ -46,10 +48,12 @@ export function audit() {
   const inScroller = (e) => { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement || (x.getRootNode && x.getRootNode().host)) { if (!x || x.nodeType !== 1) break; const o = getComputedStyle(x).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden' || o === 'clip') return x; } return null; };
 
   // ---- the controls on the screen (a field counts once: its label box, not the input inside it)
-  const CTL = 'button, a.btn, .select, .date-field, .search-field, .input:not(textarea):not(input), .in, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select, .st-seg';
-  const NOT_CTL = '.card, [data-sr-item], [role=tab], .tab, .chip, [role=option], [role=menuitem], [role=menuitemcheckbox], .opt, .cb, .sw, [role=switch], [role=checkbox], .sr-grip, .grip, [data-grip], .tag, .pill, .badge, .ntf-chip, .seg button, .st-seg button, .nr-role button, .list-chip button, .chip button, .tag button, .pill button, .pager, .star, .kpi, .tq-field input, label.input input, .search-field input, .date-field input, .date-field button, .search-field button, label.input button, .in input, .in button, .in select, .in textarea, .input input, .input button, .input select, .acc-h, summary';
+  const CTL = opt.ctl || 'button, a.btn, .select, .date-field, .search-field, .input:not(textarea):not(input), .in, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select, .st-seg';
+  const NOT_CTL = opt.notCtl || '.card, [data-sr-item], [role=tab], .tab, .chip, [role=option], [role=menuitem], [role=menuitemcheckbox], .opt, .cb, .sw, [role=switch], [role=checkbox], .sr-grip, .grip, [data-grip], .tag, .pill, .badge, .ntf-chip, .seg button, .st-seg button, .nr-role button, .list-chip button, .chip button, .tag button, .pill button, .pager, .star, .kpi, .tq-field input, label.input input, .search-field input, .date-field input, .date-field button, .search-field button, label.input button, .in input, .in button, .in select, .in textarea, .input input, .input button, .input select, .acc-h, summary';
   const ctlsRaw = all(CTL).filter((e) => vis(e) && !out0(e) && !e.matches(NOT_CTL) && !e.closest('table, .tbl, [role=grid], .cs-log, .cs-msgs, .chat, .mk-chat, .pv-chat') && R(e).width >= 16 && R(e).height >= 16);
   const ctls = ctlsRaw.filter((e) => !ctlsRaw.some((o) => o !== e && o.contains(e)));
+  // a page of its own: a «control» as tall as a column is a class name that means something else there — the ruler is blind, never «fine»
+  if (opt.root) ctls.filter((e) => R(e).height > 120).forEach((e) => out.push({ rule: 'R0', where: place(e), what: 'الفحص حسب «' + trail(e).split(' < ')[0] + '» كنترول طوله ' + Math.round(R(e).height) + 'px — ده بوكس مش كنترول' }));
   // neighbours: on one line (their heights overlap by most of the smaller) and close (0–40px apart side to side)
   const BOX_OF = '.card, .kpi, [data-sr-item], .modal, .drawer, .acc-ov-tile, .dash-card, .set-card, .vsection, .list-card, li, tr';
   const boxOf = (e) => e.closest(BOX_OF);
@@ -148,11 +152,11 @@ export function audit() {
 }
 
 // the screen settles, then is measured twice: only what shows both times (a page still drawing its data moves under the ruler)
-export async function auditScreen(page) {
+export async function auditScreen(page, opt = {}) {
   await page.waitForTimeout(500);
-  const one = await page.evaluate(audit);
+  const one = await page.evaluate(audit, opt);
   await page.waitForTimeout(700);
-  const two = await page.evaluate(audit);
+  const two = await page.evaluate(audit, opt);
   const k = (f) => f.rule + '|' + f.where + '|' + f.what;
   const again = new Set(two.map(k));
   return one.filter((f) => again.has(k(f)));

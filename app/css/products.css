@@ -412,3 +412,20 @@
 .pr-who b{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .pr-who small{color:var(--color-text-secondary);font-size:12px}
 .pr-who li.more{border:0;background:none;color:var(--color-text-secondary);font-size:13px}
+/* Safwat 23 Dec (price-cats decision 5): the open main category's sub-categories as a tree under the chips */
+.bp-tree{display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);max-height:340px;overflow:auto;min-width:0}
+.bp-tree-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 12px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-container, #F5EDDC);position:sticky;top:0;z-index:1}
+.bp-node{display:grid;grid-template-columns:28px 20px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:4px 12px;padding-inline-start:calc(12px + var(--bp-d,0) * 22px);border-top:1px solid var(--color-border-subtle);opacity:.65}
+.bp-tree-head + .bp-node{border-top:0}
+.bp-node.on{opacity:1}
+.bp-node .bp-ck{color:var(--color-brand-default)}.bp-node .bp-ck.on,.bp-node .bp-ck.mixed{background:var(--color-brand-default);color:var(--color-bg-base);border-color:var(--color-brand-default)}
+.bp-tog{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--color-border-default);border-radius:6px;background:var(--color-bg-base);color:var(--color-brand-default);font:inherit;font-weight:700;font-size:16px;line-height:1;cursor:pointer;padding:0}
+.bp-tog:hover{background:var(--color-bg-hover)}
+.bp-tog-sp{width:28px}
+.bp-nname{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--color-text-primary);text-align:start;padding:0;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-nname[disabled]{cursor:default}
+.bp-node .bp-cn{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+.bp-tog:focus-visible,.bp-nname:focus-visible{outline:2px solid var(--color-text-gold, #E6BA65);outline-offset:2px}
+.bp-cprods.bp-in{border:0;border-radius:0;max-height:none;overflow:visible;background:var(--color-bg-layout, #FFF3E6);border-top:1px solid var(--color-border-subtle)}
+.bp-cprods.bp-in .bp-cprod{padding-inline-start:calc(12px + var(--bp-d,0) * 22px + 36px)}
+.bp-own{padding:8px 12px;font-size:12px;color:var(--color-text-secondary)}

@@ -66,6 +66,22 @@ test('[#1, #6] the makers filter = the table\'s columns and nothing is on by def
   await expect(page.locator('[data-fm-menu="vendors"] input[data-fm-range^="last:"]')).toHaveCount(2);
 });
 
+test('Safwat 23 Dec: the makers «النسبة» filter lists the rates the makers actually have, not the five number choices', async ({ page }) => {
+  await signIn(page);
+  await menu(page, 'vendors').click();
+  await page.locator('#vendors [role=tab]', { hasText: 'سجل المبتكرين' }).click();
+  await page.locator('#vendors [data-fm-btn="vendors"]').click();
+  await page.locator('[data-fm-menu="vendors"] [data-fm-tab="rate"]').click();
+  const opts = page.locator('[data-fm-menu="vendors"] [data-fm^="rate:"]');
+  await expect(opts.first()).toBeVisible();
+  const vals = await opts.evaluateAll((els) => els.map((e) => e.getAttribute('data-fm')));
+  expect(vals.length).toBeGreaterThan(0);
+  for (const v of vals) expect(v).toMatch(/^rate:(r:\d+(\.\d+)?|none)$/);
+  const nums = vals.filter((v) => v.startsWith('rate:r:')).map((v) => Number(v.slice(7)));
+  expect(nums).toEqual([...nums].sort((a, b) => a - b));
+  await expect(page.locator('[data-fm-menu="vendors"] [data-fm="rate:pos"]')).toHaveCount(0);
+});
+
 test('[#4, #5] a period opens on «هذا الشهر» and its button names the dates — a log too, «كل الفترات» is a choice', async ({ page }) => {
   await signIn(page);
   await at(page, 'reports'); await expect(page.locator('#reports .date-field').first()).toBeVisible();

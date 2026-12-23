@@ -103,7 +103,12 @@
     '.afc-row>.btn{flex:none;order:-1;position:static;scroll-snap-align:start;min-height:44px;padding-inline:14px;margin:0;background:var(--bg-base);box-shadow:0 0 0 1px var(--bd-sub);border-radius:999px}',
     '}',
     /* ---- a touch screen of any width: nothing you tap is under 40px ---- */
-    '@media (min-width:768px) and (pointer:coarse){#dpop{width:340px!important}#dpop .dp{width:auto}#dpop .g{grid-template-columns:repeat(7,44px);justify-content:space-between;width:auto}#dpop .wd{width:44px}#dpop .d{width:44px;height:44px;font-size:15px}#dpop .hd button{min-width:40px;min-height:40px}.ibtn{width:40px;height:40px}.sdd{height:40px;max-height:40px}[data-sc],.sc{height:40px}.in,.sel,.sel2,.btn,.dd.btn{min-height:40px}.ocb{position:relative;width:24px;height:24px;flex-basis:24px}.ocb::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}.car-b{width:44px;height:44px}}'
+    '@media (min-width:768px) and (pointer:coarse){#dpop{width:340px!important}#dpop .dp{width:auto}#dpop .g{grid-template-columns:repeat(7,44px);justify-content:space-between;width:auto}#dpop .wd{width:44px}#dpop .d{width:44px;height:44px;font-size:15px}#dpop .hd button{min-width:40px;min-height:40px}.ibtn{width:40px;height:40px}.sdd{height:40px;max-height:40px}[data-sc],.sc{height:40px}.in,.sel,.sel2,.btn,.dd.btn{min-height:40px}.ocb{position:relative;width:24px;height:24px;flex-basis:24px}.ocb::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}.car-b{width:44px;height:44px}}',
+    /* ---- the status line's arrows take the chips' height at every width (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md R1:
+       the arrow stood 44 next to chips of 32 on a tablet, 32 next to 30 on a small laptop); the touch tap area stays 44 ---- */
+    '.car-b{width:36px;height:36px}@media (max-width:1300px){.car-b{width:30px;height:30px}}',
+    '@media (max-width:1023px){.car-b{width:32px;height:32px;position:relative}.car-b::after{content:"";position:absolute;inset:-6px}}',
+    '@media (min-width:768px) and (pointer:coarse){.car-b{width:40px;height:40px}.car-b::after{inset:-2px}}@media (max-width:767px){.car-b{width:44px;height:44px}.car-b::after{inset:0}}',
   ].join('');
 
   function dress(host) {

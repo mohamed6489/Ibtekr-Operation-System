@@ -3555,3 +3555,17 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 .rate-box .rb-steps li.now{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
 .rate-box .rb-steps li b{color:var(--color-brand-default)}
 @media (max-width:420px){.rate-box .rb-tiles{grid-template-columns:1fr}}
+
+/* ===== One line, one height · boxes apart (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md) =====
+   «راجع اخطاء ال ui في السيستم كله و صلحها … ال مسافات و ال align»: what tests/e2e/ui-rhythm.spec.mjs found on every page and tab.
+   R1 — «بحث» of every table head was 32 next to the 36 of «فلتر» / «ترتيب» / the columns icon: the md size like them (44 on touch, mobile.css),
+   and the head's three text controls one type (13px · 500 — «فلتر» / «ترتيب» were 12px · 400 next to «بحث» at 13px · 500). */
+.tq-btn{height:var(--ctl-md);min-height:var(--ctl-md)}
+:is(.sec-h,.table-title,.cons-h,.trk-head) :is(.tq-btn,.pop-anchor>.select.sm){font-size:13px;font-weight:500}
+/* R1 — a category's row (products › الأقسام): «N منتج» (32) next to its ⋮ (36) — a list row's controls are the sm size, all of them */
+:is(.cat-main-h,.cat-sub) .icon-btn{width:var(--ctl-sm);height:var(--ctl-sm);min-height:var(--ctl-sm)}
+:is(.cat-main-h,.cat-sub) .cat-count{height:var(--ctl-sm);min-height:var(--ctl-sm);display:inline-flex;align-items:center}
+/* R3 — the shipments' tab (orders › التتبع) stacked its parts with no gap: the short reports sat on the table's card. Its parts 24px apart,
+   as every page's blocks are (.content) */
+.trk-root:not([hidden]){display:flex;flex-direction:column;gap:24px}
+.trk-root>.trk-head{margin:0}

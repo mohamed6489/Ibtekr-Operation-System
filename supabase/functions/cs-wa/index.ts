@@ -70,13 +70,43 @@ async function numberRow(deps: Deps, channel: unknown): Promise<NumberRow | null
   const { data } = await deps.db.from('cs_channels').select('id, kind, audience').eq('id', channel).maybeSingle();
   return isObj(data) ? { id: String(data.id), kind: String(data.kind), audience: data.audience ?? null } : null;
 }
+// the numbers waiting for a scan (the usage plan's step 3 — docs/superpowers/plans/2026-12-14-usage-architecture.md decision 18, 23 Dec):
+// a QR number nobody linked (or the admin unlinked) kept its session on the bridge all day — a new QR every ~20 s, each a «state» call
+// of 4–5 database requests: three such numbers (wa5 and wa4 from 20 Dec, wa6 from 22 Dec) doubled the server's requests (≈ 55K → 110K
+// a day) and the logs with them. Now a number whose last state is «qr» / «logged_out» leaves «channels» (the bridge ends its session,
+// silently — no state, no reconnect) unless an admin looked at the numbers in the last WANT_MS (wa_status: the settings' WhatsApp cards
+// and the QR popup ask it every few seconds); the first look after a quiet time pokes the bridge to read its list at once («n»), so the
+// QR comes in seconds. A linked number (connected · connecting · offline) is never parked, nor any number when a read fails.
+export const WANT_MS = 15 * 60000; const WANT_WRITE_MS = 60000; export const QR_FRESH_MS = 60000;
+const WAITS_SCAN = new Set(['qr', 'logged_out']);
+async function wantedAt(deps: Deps): Promise<number | null | undefined> {
+  const { data, error } = await deps.db.from('sync_state').select('value').eq('key', 'wa_wanted').maybeSingle();
+  if (error) return undefined; // unknown — nothing is parked on a failed read
+  return isObj(data) && isObj(data.value) ? ms(data.value.at) : null;
+}
+// the admin looks at the numbers: kept a minute at a time; after a quiet time the bridge reads its list at once
+async function markWanted(deps: Deps) {
+  const now = ms(deps.now())!; const at = await wantedAt(deps);
+  if (at === undefined || (at !== null && now - at < WANT_WRITE_MS)) return;
+  const { error } = await deps.db.from('sync_state').upsert({ key: 'wa_wanted', value: { at: deps.now() }, updated_at: deps.now() }, { onConflict: 'key' });
+  if (error) { console.error(`wa_wanted write failed (${error.code ?? 'error'})`); return; }
+  if (at === null || now - at >= WANT_MS) { const { error: pe } = await deps.db.rpc('wa_poke', { p_ch: 'n' }); if (pe) console.error(`wa_poke failed (${pe.code ?? 'error'})`); }
+}
 // the numbers the bridge runs: every WhatsApp number whose kind is «qr» (a number turned to Meta, or removed, leaves the list — the
-// bridge ends its session; one turned to QR joins it in a minute)
+// bridge ends its session; one turned to QR joins it in a minute) — but one waiting for a scan only while an admin looks (above)
 async function onChannels(deps: Deps) {
   const { data, error } = await deps.db.from('cs_channels').select('id, kind').eq('kind', 'qr');
   // a read that failed is no list (the security review of phase B): an empty answer would end every number the bridge runs
   if (error || !Array.isArray(data)) return json(503, { error: 'unavailable' });
-  const ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  let ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  if (ids.length) {
+    const [st, at] = await Promise.all([deps.db.from('cs_wa_state').select('channel, status').in('channel', ids), wantedAt(deps)]);
+    const wanted = at === undefined || (at !== null && ms(deps.now())! - at < WANT_MS);
+    if (!wanted && !st.error && Array.isArray(st.data)) {
+      const waiting = new Set((st.data as Json[]).filter((r) => WAITS_SCAN.has(String(r.status))).map((r) => String(r.channel)));
+      ids = ids.filter((id: string) => !waiting.has(id));
+    }
+  }
   const line = await liveLine(deps);
   return json(200, { result: 'ok', channels: ids, ...(line ? { live: line } : {}) });
 }
@@ -604,11 +634,15 @@ async function adminOf(req: Request, deps: Deps): Promise<string | null> {
 }
 async function onAdmin(deps: Deps, uid: string, action: string, b: Json) {
   if (action === 'wa_status') {
+    await markWanted(deps); // the numbers waiting for a scan run again while the admin looks (decision 18 of the usage plan)
     const { data } = await deps.db.from('cs_wa_state').select('channel, status, qr_svg, phone, updated_at, history');
     const nowMs = ms(deps.now())!;
+    // a QR is good for seconds (the bridge sends a new one every ~20 s): one older than QR_FRESH_MS is dead — a parked number's last one —
+    // so the number reads «connecting» while its session starts again, never an old QR that fails when scanned
+    const fresh = (r: Json) => (ms(r.updated_at) ?? 0) >= nowMs - QR_FRESH_MS;
     // where an ask for the old conversations stands: its days, state and counts only
     const hist = (h: unknown) => { const x = historyState(h, nowMs); return isObj(h) && x.state ? { days: Number(h.days), state: x.state, count: Number(h.count) || 0, chats: Number(h.chats) || 0 } : null; };
-    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at, history: hist(r.history) })) });
+    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status === 'qr' && !fresh(r) ? 'connecting' : r.status, qr_svg: r.status === 'qr' && fresh(r) ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at, history: hist(r.history) })) });
   }
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   if (num.kind !== 'qr') return json(409, { error: 'not_qr' }); // a number on Meta is unlinked there (cs-whatsapp)

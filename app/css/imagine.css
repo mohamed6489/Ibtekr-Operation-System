@@ -546,3 +546,28 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
 .real-busy{display:grid;justify-items:center;gap:8px;font-weight:700;font-size:14px;width:100%}
 .real-busy .skel{display:block;width:100%;height:10px}
 .canvas.real .base{object-fit:cover}
+
+/* decision 16 — the discount's fixed values on the cart: the strip on entry and the hint under a total */
+.tiers-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--line,#e6dac3);border-radius:14px;background:#fbf6ec}
+.tiers-strip>b{display:flex;align-items:center;gap:6px;font-size:14px}
+.tiers-chips{display:flex;flex-wrap:wrap;gap:8px}
+.tier-chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border-radius:999px;background:#fff;border:1px solid var(--line,#e6dac3);font-size:13px}
+.tier-chip b{color:var(--brand,#005642);font-size:15px}
+.tier-hint{color:var(--ok,#1c7a4a)}
+@media (max-width:600px){.tiers-strip{padding:12px}.tiers-strip>b{width:100%}}
+/* «إعدادات الخصم» in the panel (decision 16) */
+.disc-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1100px){.disc-grid{grid-template-columns:1fr}}
+.disc-ro{display:flex;gap:8px;align-items:center;background:#fbf6ec}
+.disc-rows{display:grid;gap:10px}
+.disc-row{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr) 44px;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e6dac3);border-radius:12px;background:#fff}
+.disc-row .field{margin:0}
+.disc-n{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brand,#005642);color:#f3ebdd;font-weight:800;align-self:center}
+.disc-code code{display:block;min-height:40px;padding:9px 10px;border-radius:10px;background:#f6f1e7;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.disc-del{width:44px;height:44px}
+.disc-err{margin-top:10px;color:#a33;font-size:13px;display:flex;gap:6px;align-items:center}
+.disc-bad{color:#a33}
+@media (max-width:640px){
+  .disc-row{grid-template-columns:32px minmax(0,1fr) 44px;grid-template-areas:"n min del" "n pct del" "n code del"}
+  .disc-row>.disc-n{grid-area:n;align-self:start}.disc-row>.field:nth-of-type(1){grid-area:min}.disc-row>.field:nth-of-type(2){grid-area:pct}.disc-row>.disc-code{grid-area:code}.disc-row>.disc-del{grid-area:del;align-self:start}
+}

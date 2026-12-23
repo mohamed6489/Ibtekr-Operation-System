@@ -5500,37 +5500,26 @@ Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now �
 });
 
 // «تخيّل» decision 16 (Safwat 23 Dec «كوبون لكل لوك»): one coupon a published look — its pieces only, the look's value as a minimum spend
-Deno.test('imagine_coupons: a coupon a published look (made / updated), the prefix\'s strays to draft (never deleted), the switch in settings; a person only; WOO_PUSH_ENABLED', async () => {
-  const L1 = '0e0a0000-0000-4000-8000-000000000001', L2 = '0e0a0000-0000-4000-8000-000000000002';
-  const seed = {
-    imagine_looks: [{ id: L1, title: 'صالة', status: 'pub', items: [{ id: 11, qty: 2 }, { id: 12 }] }, { id: L2, title: 'نوم', status: 'pub', items: [{ id: 13 }, { id: 14 }] }, { id: '0e0a0000-0000-4000-8000-000000000003', title: 'مسودة', status: 'draft', items: [{ id: 11 }, { id: 12 }] }],
-    products: [{ id: 11, price: '1000', status: 'publish' }, { id: 12, price: '500.5', status: 'publish' }, { id: 13, price: '900', status: 'publish' }, { id: 14, price: '100', status: 'publish' }],
-    settings: [{ section: 'imagine', data: { on: true, sell: { discount: 5, whatsapp: '201040353675' } } }],
-  };
+Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated), the prefix\'s strays to draft (never deleted), the switch in SQL; a person only; WOO_PUSH_ENABLED', async () => {
   const routes = {
-    'GET wc/v3/coupons': { body: [{ id: 7, code: 'takhayal-00000002', status: 'publish' }, { id: 8, code: 'takhayal-deadbeef', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }] },
+    'GET wc/v3/coupons': { body: [{ id: 7, code: 'takhayal-20000', status: 'publish' }, { id: 8, code: 'takhayal-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }] },
     'POST wc/v3/coupons': (c: any) => ({ status: 201, body: { id: 70, code: c.body.code } }),
     'PUT wc/v3/coupons/7': () => ({ body: { id: 7 } }), 'PUT wc/v3/coupons/8': () => ({ body: { id: 8 } }),
   };
-  const cfg = () => ({ on: true, sell: { discount: 5, coupon: null, whatsapp: '201040353675' } });
+  const cfg = () => ({ on: true, sell: { discount: 5, coupon: null, whatsapp: '201040353675', tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }] } });
   const sets: boolean[] = [];
-  const { woo, deps } = setup({ seed, routes, env: PUSH_ON, rpc: { imagine_cfg: cfg, imagine_sell_coupon_set: (a: any) => { sets.push(a.p_on); return null; } } });
+  const { woo, deps } = setup({ routes, env: PUSH_ON, rpc: { imagine_cfg: cfg, imagine_sell_coupon_set: (a: any) => { sets.push(a.p_on); return null; } } });
   assertEquals((await call(deps, { action: 'imagine_coupons' })).res.status, 401, 'never the sync secret');
   assertEquals((await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-pview' })).res.status, 401, 'not an editor of «تخيّل»');
   const { body } = await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
-  assertEquals([body.result, body.counts, body.looks, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 2, 'takhayal']);
+  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'takhayal']);
   const post = woo.calls.find((c: any) => c.method === 'POST')!.body;
-  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.product_ids, post.minimum_amount, post.limit_usage_to_x_items], ['takhayal-00000001', 'percent', '5', true, [11, 12], '2500', 3]);
+  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['takhayal-10000', 'percent', '5', true, '10000', []]);
   const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
   assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
   assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9')), 'another coupon of the site never touched');
-  // a single piece alone (sell.single): one coupon on the published looks' pieces, one item
-  const one = setup({ seed, routes, env: PUSH_ON, rpc: { imagine_cfg: () => ({ ...cfg(), sell: { ...cfg().sell, single: 3 } }), imagine_sell_coupon_set: () => null } });
-  await call(one.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
-  const single = one.woo.calls.find((c: any) => c.method === 'POST' && c.body.code === 'takhayal-1')!.body;
-  assertEquals([single.amount, single.limit_usage_to_x_items, single.product_ids.sort()], ['3', 1, [11, 12, 13, 14]]);
   assertEquals(sets, [true], 'only the coupon name, in SQL');
-  const off = setup({ seed, routes, rpc: { imagine_cfg: cfg } });
+  const off = setup({ routes, rpc: { imagine_cfg: cfg } });
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');
   assertEquals(off.woo.calls.length, 0);
 });

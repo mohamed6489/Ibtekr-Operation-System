@@ -163,7 +163,7 @@
 //              {SUPABASE_URL}/functions/v1/woo-webhook; any other webhook on the site (n8n's) is never touched.
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { COUPON_PREFIX, couponPlan, singlePlan } from '../_shared/imagine.js';
+import { COUPON_PREFIX, couponPlan } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
@@ -4269,19 +4269,8 @@ async function imagineCoupons(run: Run) {
   if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'imagine_coupons', result: 'skipped', reason: 'push_disabled' }); }
   const { data: cfg, error: ce } = await run.db.rpc('imagine_cfg');
   if (ce || !isObj(cfg)) return json(503, { error: 'not_ready' });
-  const { data: rows, error: le } = await run.db.from('imagine_looks').select('id, title, items, status').eq('status', 'pub');
-  if (le) return json(503, { error: 'looks' }); // a failed read never drafts the site's coupons
-  const looks = Array.isArray(rows) ? rows : [];
-  const ids = [...new Set(looks.flatMap((l: Json) => (Array.isArray(l.items) ? l.items : []).map((it: Json) => Number(it?.id)).filter((x: number) => Number.isInteger(x) && x > 0)))];
-  const prices = new Map<number, number>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data: ps, error: pe } = await run.db.from('products').select('id, price').in('id', ids.slice(i, i + 200)).eq('status', 'publish').is('trashed_at', null);
-    if (pe) return json(503, { error: 'products' });
-    for (const p of (Array.isArray(ps) ? ps : []) as Json[]) if (Number(p.price) > 0) prices.set(Number(p.id), Number(p.price));
-  }
   const sell: Json = isObj(cfg.sell) ? cfg.sell : {};
-  const plan: Json[] = couponPlan(looks, prices, sell.discount, sell.tiers);
-  const one = singlePlan(looks, prices, sell.single); if (one) plan.push(one); // a single piece alone: the fixed % (none = drafted with the strays)
+  const plan: Json[] = couponPlan(sell.tiers); // one coupon a fixed value on the cart (decision 16 — صفوت «رقم ٣»)
   const ctx = await run.ctx();
   const counts = { made: 0, updated: 0, drafted: 0, failed: 0 };
   let site: Json[] = [];
@@ -4295,7 +4284,7 @@ async function imagineCoupons(run: Run) {
   } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'imagine_coupons', result: 'error', reason: wooCode(e) }); }
   const byCode = new Map(site.map((c: Json) => [String(c.code).toLowerCase(), c]));
   for (const c of plan) {
-    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: c.product_ids, minimum_amount: c.minimum_amount, limit_usage_to_x_items: c.limit_items, description: c.description, status: 'publish' };
+    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: [], minimum_amount: c.minimum_amount, limit_usage_to_x_items: null, description: c.description, status: 'publish' };
     const cur = byCode.get(c.code);
     try {
       if (cur) { await ctx.woo.put(`wc/v3/coupons/${wooId(cur.id)}`, body); counts.updated++; }

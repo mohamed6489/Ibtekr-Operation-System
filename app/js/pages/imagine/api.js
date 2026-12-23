@@ -25,8 +25,6 @@
     // the shopper's room picture (decision 15 — phase 8): ai-images, no sign-in, the team's weekly limit
     real: (body) => call('imagine_shop', body, 'ai-images'),
     realFetch: (runId, key) => call('imagine_shop_fetch', { run_id: runId, key }, 'ai-images'),
-    // «صمّم أوضتك»: a one-use coupon for the room's own pieces (decision 16) — made on the site at «كمّل الشراء»
-    roomCoupon: (area, items) => call('room_coupon', { area, items }),
     // counts never block the page and never carry anything typed: a list value, a look id or a product id
     track: (kind, key) => { call('track', key === undefined ? { kind } : { kind, key: String(key) }); },
   };

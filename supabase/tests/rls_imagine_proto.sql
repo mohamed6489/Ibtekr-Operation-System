@@ -44,10 +44,14 @@ begin
   -- the whole-look discount is the admin's (security review): an editor's change refused
   begin perform public.imagine_settings_set('{"sell":{"discount":10,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case an editor changing the discount failed'; exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"sell":{"discount":5,"tiers":[{"min":5000,"pct":3}],"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
+    raise exception 'case an editor changing the values failed'; exception when insufficient_privilege then null; end;
+  if public.imagine_tiers_ok('[{"min":10000,"pct":8},{"min":20000,"pct":5}]'::jsonb) then raise exception 'case a smaller discount for a bigger cart failed'; end if;
+  if not public.imagine_tiers_ok('[{"min":10000,"pct":5},{"min":20000,"pct":8}]'::jsonb) then raise exception 'case good values failed'; end if;
   begin perform public.imagine_settings_set('{"sell":null}'::jsonb);
     raise exception 'case an editor dropping «sell» failed'; exception when insufficient_privilege then null; end;
   -- the settings' shape (the coupon the page sends is dropped: its name is the server's)
-  s := public.imagine_settings_set('{"sell":{"discount":5,"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
+  s := public.imagine_settings_set('{"sell":{"discount":5,"tiers":[{"min":10000,"pct":5},{"min":20000,"pct":8},{"min":40000,"pct":12}],"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
      "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"room_week":25,"fashion":"hidden",
      "questions":[{"id":"room","on":true},{"id":"budget","on":false,"label":{"ar":"ميزانيتك؟"}}],"range":{"max":200000,"step":500},
      "rules":{"smallMax":12,"medMax":20,"clear":60,"maxPct":40,"chF":8.3,"counts":{"S":{"furniture":2,"rugs":1},"M":{"furniture":3},"L":{"furniture":4}}},

@@ -101,6 +101,14 @@
   // Popovers can nest (a Select inside the notifications panel): a stack, Esc closes the top one, an outside click closes all.
   const popStack = []; let openClose = null; const syncTop = () => { openClose = popStack.length ? popStack[popStack.length - 1].close : null; };
   function closePopover() { if (popStack.length) popStack[popStack.length - 1].close(); }
+  // 20 Dec 2026 (docs/superpowers/plans/2026-12-20-render-popover-scope.md): a page's render replaces that page's body alone
+  // (IBPages.render → main.replaceChildren), so the popovers anchored inside it go with it — but a menu open in a layer above the
+  // page (a popup or a drawer on document.body) is under the member's hand and stays, whatever redraws the page under it. One that left
+  // the screen with its own bar (the top bar's clock, drawn again on every ib:hr) is closed too: what is left of it ate the next Esc
+  function closePopoversIn(root) {
+    if (!root || !root.contains) return closePopover();
+    for (let i = popStack.length - 1; i >= 0; i--) { const p = popStack[i]; if (p.el && (root.contains(p.el) || !p.el.isConnected)) p.close(); }
+  }
   document.addEventListener('mousedown', (e) => { if (popStack.length && !e.target.closest('[data-popover-root]')) while (popStack.length) popStack[popStack.length - 1].close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openClose) { e.stopImmediatePropagation(); closePopover(); } }, true);
 
@@ -561,6 +569,6 @@
     return h('div', { class: 'contract contract-' + status }, Icon(icon, 'sm'), h('div', { class: 'txt' }, h('div', { class: 't-label' }, title), h('div', { class: 't-small' }, sub)), h('div', { class: 'acts' }, actions));
   }
 
-  window.IBUI = { h, num, Icon, Button, IconButton, ShareButton, DrawerCard, shareSpecOf, DetailsModal, shareVia, popover, closePopover, DropdownMenu, Select, FieldShell, Calendar, shiftMonth, DateField, TextInput, Modal, CategoryCard, ProgressBar, KpiTile, BarRow, ChartCard, FreshnessNote, DelayBadge, Textarea, Avatar, VendorLogo, VendorStatus, InfoRow, SecureField, ContractCard, TicketStatus, PriorityTag, TimelineMessage, TimelineEvent, ReplyBox, Drawer, TICKET_STATUS, PRIORITY, InlineNote, EmptyState, Tabs, Table, setModalRoot: (n) => { modalRoot = n; } };
+  window.IBUI = { h, num, Icon, Button, IconButton, ShareButton, DrawerCard, shareSpecOf, DetailsModal, shareVia, popover, closePopover, closePopoversIn, DropdownMenu, Select, FieldShell, Calendar, shiftMonth, DateField, TextInput, Modal, CategoryCard, ProgressBar, KpiTile, BarRow, ChartCard, FreshnessNote, DelayBadge, Textarea, Avatar, VendorLogo, VendorStatus, InfoRow, SecureField, ContractCard, TicketStatus, PriorityTag, TimelineMessage, TimelineEvent, ReplyBox, Drawer, TICKET_STATUS, PRIORITY, InlineNote, EmptyState, Tabs, Table, setModalRoot: (n) => { modalRoot = n; } };
 })();
 

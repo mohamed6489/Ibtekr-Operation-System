@@ -332,7 +332,10 @@
       // (late data — ib:settings / ib:directory) keeps that field: the new one with the same id gets the focus and the caret back
       const ae = document.activeElement; const keep = ae && ae.id && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
       const rows = rowsAt(main);
-      U.closePopover(); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
+      // 20 Dec 2026: the render is this page's body — the menus open inside it close with it, a menu open in a popup or a drawer above
+      // the page is the member's and stays (it was closing under their hand whenever an adapter's event redrew the page). The «||»:
+      // a browser holding an older block 10 (the files are not cache-busted) still renders — with the old, wider close
+      (U.closePopoversIn || U.closePopover)(main); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
       if (keep && !main.contains(document.activeElement)) { const n = main.querySelector('#' + CSS.escape(keep.id)); if (n && !n.disabled) { try { n.focus({ preventScroll: true }); if (keep.s != null && n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); } catch (x) { /* a field without a caret (date / number) keeps the focus only */ } } }
       stdTables(main); // the standard table right away (no beige header for a frame); the columns sweep stays after the render
       rowsBack(main, rows);

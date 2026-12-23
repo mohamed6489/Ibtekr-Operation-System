@@ -66,6 +66,7 @@
       sales: num(r.total_sales) || 0, weight: r.weight || '', descFilled: !!r.desc_filled, shortDescFilled: !!r.short_desc_filled, featured: !!r.featured,
       permalink: r.permalink || '', trashedAt: r.trashed_at || '', modified: r.woo_modified_at || '', lang: r.lang || '',
       attrs: attrsOfRow(r, ar), // 0221
+      attrsOwn: r.attrs && typeof r.attrs === 'object' ? r.attrs : {}, // the row's own terms (English): one colour under its two names is one (IBProductFind — 2026-12-23-same-name-products.md)
     };
   }
   const isRecord = (r) => r.lang !== 'ar' || !enOf(r) || !rows.has(enOf(r));

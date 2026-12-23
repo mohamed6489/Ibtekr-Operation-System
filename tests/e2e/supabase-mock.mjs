@@ -31,6 +31,7 @@ import { settingsState, settingsRoute } from './settings-mock.mjs';
 import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — the shipping companies
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
+import { imagineState, imagineRoute } from './imagine-mock.mjs'; // 0290: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
 import { arState, arRoute } from './ar-mock.mjs'; // «الرد الآلي» on live (0222 / 0223): ar_items / ar_subs / ar_hidden, the readers, the settings row «ar»
@@ -474,6 +475,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 11 (0056): the settings page's server side (settings-mock.mjs settingsState: opts.vault / companyDocs / settingsObjects / sessions / probeOk), st.calls / st.writes; the roles copy of this install
   mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
+  mock.imagine = imagineState(); // 0290
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
   mock.ar = arState(opts); if (mock.ar && !mock.settings.some((x) => x.section === 'ar')) mock.settings.push({ section: 'ar', data: mock.ar.settings, updated_at: new Date(Date.now() - 864e5).toISOString(), updated_by: null });
   mock.thumbs = []; mock.thumbsDown = false; // comments decision 10: woo-sync thumbs
@@ -564,6 +566,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const nt = notifRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (nt) return nt; } // 0157 (opts.notifTree)
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
+    { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0290: «تخيّل» (no sign-in)
     { const pt = portalRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (pt) return pt; } // phase 13 T4: the maker portal (no member token — its own x-portal-token)
     // 0260 — the words the assistants learn (Safwat 15 Dec): ai_brain_words / ai_phrase_teach / ai_phrase_miss / ai_phrase_decide and the
     // admin's read of ai_phrases; the phrase folded without digits (ai_phrase_norm), the meanings of ai_meaning_ok

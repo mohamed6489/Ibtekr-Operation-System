@@ -66,7 +66,7 @@ const BASE_EXPENSES = ['المرتبات', 'الاشتراكات', 'الإعلا
 
 // ---------------------------------------------------------------- the people and the settings
 
-type World = { members: Json[]; roles: Json[]; settings: Record<string, Json>; cache: Map<string, Promise<Ent[]>> };
+type World = { members: Json[]; roles: Json[]; settings: Record<string, Json>; cache: Map<string, Promise<Ent[]>>; reads?: Map<string, Promise<unknown>> };
 async function world(db: Db): Promise<World> {
   const [roles, members, st] = await Promise.all([
     db.from('roles').select('id, name, permissions, level_perms').limit(200),
@@ -75,8 +75,15 @@ async function world(db: Db): Promise<World> {
     db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta', 'notif_eta']),
   ]);
   const settings: Record<string, Json> = {}; for (const r of rows(st)) settings[String(r.section)] = isObj(r.data) ? r.data : {};
-  return { roles: rows(roles), members: rows(members), settings, cache: new Map() };
+  return { roles: rows(roles), members: rows(members), settings, cache: new Map(), reads: new Map() };
 }
+// one read a tick of a table several rules ask the same way (usage plan decision 19 — the assistants' list was asked by every «الذكاء
+// الاصطناعي» rule)
+const onceA = <T>(w: World, key: string, read: () => Promise<T>): Promise<T> => {
+  if (!w.reads) w.reads = new Map();
+  const hit = w.reads.get(key) as Promise<T> | undefined; if (hit) return hit;
+  const p = read(); w.reads.set(key, p); return p;
+};
 const rolesOfMember = (m: Json) => [m.role_id].concat(Array.isArray(m.extra_roles) ? m.extra_roles : []);
 // the members of a team by its id or its current name (a request's «assignee_role» is the team's name — 0128)
 function teamMembers(w: World, role: unknown): string[] {
@@ -687,7 +694,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // (the first division's types — each built-in assistant's own, the designer's «بناء حملة», «باقي المساعدين» — are gone: Safwat 3 Dec
     // «امسحها»; a rule saved on one is no rule — CAT.standing — and 0211 deletes it)
     case 'ai.info': case 'ai.update': {
-      const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
+      const agents = await onceA(w, 'ai_agents', async () => rows(await db.from('ai_agents').select('id, name, perm').limit(100))); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
       const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
       const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
       const seers = (perm: string) => w.members.filter((m) => permOf(m, w.roles, perm) !== 'N').map((m) => String(m.id)); // who sees that assistant

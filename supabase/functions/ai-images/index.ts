@@ -97,7 +97,9 @@ import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaig
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
 import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
 import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
-import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, parseRoomGen, roomPath, roomPathOk, roomPick, roomPrompt } from '../_shared/imagine-room.js'; // «تخيّل»: the room image (decision 12)
+import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, parseRoomGen, parseShopGen, roomPath, roomPathOk, roomPick, roomPrompt, shopPath, shopPathOk, shopPrompt } from '../_shared/imagine-room.js';
+import { rateTag } from '../_shared/imagine.js';
+import { callerOf } from '../_shared/caller.ts'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
 
 // deno-lint-ignore no-explicit-any
@@ -2253,6 +2255,103 @@ async function imagineFetch(deps: Deps, who: Who, args: Json) {
   return json(409, { error: 'closed' });
 }
 
+// ---- «تخيّل» the shopper's own room (part two — decision 15, phase 8): no sign-in, like the public page. Only when the page is on and the
+// team's weekly limit (settings «imagine».room_week — imagine_room_take) has room; a few a caller in an hour (imagine_rate_take on a salted
+// hash). The tool, its price and its cap are the editors' room picture's own (toolImage — the run has no member: created_by null). The
+// shopper's photo is a reference for this request only — never stored or logged here; the picture made passes through the bucket
+// (shop/<uuid>) and is answered as bytes and removed in the same call. A refusal or a failure gives the week's place back.
+const SHOP_PER_CALLER = 4; // pictures an hour from one caller
+const SHOP_ALL = 20000; // the page's own backstop row (imagine_rate_take's shared total — the same as the public page's; the week's limit is the real one)
+const SHOP_POLLS = 120; // «still running?» asks an hour from one caller (their own budget — never the pictures')
+// the tools that take the references inline in the request: the shopper's photo goes to these only — Magnific / Higgsfield keep an upload
+// in the account, so with them the photo is left out (security review)
+const PHOTO_TOOLS = ['openai', 'gemini'];
+// the week's place comes back only when nothing can have been spent: no run was started for this call (refused before the tool — its cap,
+// busy, not linked, a bad request — or its run is the reservation's own «cap» row), or the tool itself refused it. Read from the call's own run (its label carries the call's key), never
+// from the HTTP status: any failure after the tool was asked keeps the place (security review)
+const shopDay = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+async function shopGate(deps: Deps, req: Request, poll = false): Promise<Response | RoomCfg> {
+  const c = await imagineCfg(deps); if (!c) return json(503, { error: 'unavailable' });
+  if (c.cfg.on !== true) return json(403, { error: 'off' });
+  if (!(Number(c.cfg.room_week) > 0)) return json(403, { error: 'closed' });
+  const tag = await rateTag((poll ? 'shoppoll|' : 'shop|') + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
+  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: poll ? SHOP_POLLS : SHOP_PER_CALLER, p_all: SHOP_ALL });
+  if (error || ok !== true) return json(429, { error: 'busy' });
+  return c;
+}
+// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL } (two «still running?» asks at once: the first
+// one gives it, the other finds it gone — 502)
+async function shopDeliver(deps: Deps, path: string): Promise<Response> {
+  const f = shopPathOk(path) ? await download(deps.db, 'imagine', path) : null;
+  try { await deps.db.storage.from('imagine').remove([path]); } catch { /* the cleanup's */ }
+  if (!f) return json(502, { error: 'unavailable' });
+  let bin = ''; for (let i = 0; i < f.bytes.length; i += 0x8000) bin += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000));
+  return json(200, { result: 'ok', image: 'data:' + f.mime + ';base64,' + btoa(bin) });
+}
+const shopLabel = (room: unknown, key: string) => line('تخيّل · عميل · ' + String(room || '') + ' · ' + key.slice(0, 8), 200);
+async function shopAnswer(deps: Deps, res: Response, key: string, refund: boolean, extra0: Json = {}): Promise<Response> {
+  const extra: Json = { ...extra0 }; const show: Json = { ...extra0 }; delete show.__room;
+  let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
+  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') { const d = await shopDeliver(deps, b.path); if (d.status !== 200) return d; return json(200, { ...(await d.json()), ...show }); }
+  if (res.status === 200 && b.result === 'pending') return json(200, { result: 'pending', run_id: b.run_id, key, ...show });
+  // not made: the week's place back — once, from the first call only (a fetch never refunds), and only when nothing was spent
+  if (refund) {
+    const { data: runs, error } = await deps.db.from('ai_runs').select('id, status').eq('label', shopLabel(extra.__room, key)).limit(2);
+    const list = !error && Array.isArray(runs) ? runs : null;
+    if (list && (list.length === 0 || (list.length === 1 && ['refused', 'cap'].includes(list[0].status)))) await deps.db.rpc('imagine_room_take', { p_back: true }); // 'cap': written by the reservation before the tool is asked
+  }
+  if (res.status === 200 && b.result === 'refused') return json(200, { result: 'refused' });
+  return json(res.status === 429 ? 429 : 503, { error: res.status === 429 ? 'busy' : 'unavailable' });
+}
+async function imagineShop(deps: Deps, req: Request, args: Json): Promise<Response> {
+  const c = await shopGate(deps, req); if (c instanceof Response) return c;
+  const parsed = parseShopGen(args, c.cfg); if ('error' in parsed) return json(400, parsed);
+  const q = parsed.req;
+  // the pieces: products on sale on the site only
+  const { data: prods } = await deps.db.from('products').select('id').in('id', q.items).eq('status', 'publish').is('trashed_at', null);
+  const sale = new Set((Array.isArray(prods) ? prods : []).map((p: Json) => Number(p.id)));
+  if (q.items.some((id: number) => !sale.has(id))) return json(400, { error: 'bad_request', field: 'items' });
+  if (c.ai.tool === 'magnific') await imageLiveCatalog(deps);
+  const r = roomPick(c.ai, IT); if ('error' in r) return json(503, { error: 'unavailable' });
+  const pick = r.pick as IPick;
+  const { data: took, error: te } = await deps.db.rpc('imagine_room_take', { p_back: false });
+  if (te || took !== true) return json(429, { error: 'week' });
+  const max = roomRefMax(pick); const refs: Ref[] = []; let base = false; let pieces = 0;
+  const usePhoto = !!parsed.photo && max > 0 && PHOTO_TOOLS.includes(pick.tool);
+  if (usePhoto) { refs.push({ bytes: parsed.photo!.bytes, mime: parsed.photo!.mime } as Ref); base = true; }
+  for (const id of q.items) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; } }
+  const room = (Array.isArray(c.cfg.rooms) ? c.cfg.rooms : []).find((x: Json) => isObj(x) && x.v === q.room);
+  const key = crypto.randomUUID(); const roomName = String(isObj(room) && room.ar ? room.ar : q.room);
+  const runBase = { created_by: null, action: 'image', source: 'tool', label: shopLabel(roomName, key) };
+  let res: Response;
+  try { res = await toolImage(deps, await settingsOf(deps), pick, shopPrompt(q, c.cfg, pieces, base), ROOM_SIZE, { w: ROOM_W, h: ROOM_H }, refs, runBase, (ext) => shopPath(key, ext)!, null, 'imagine'); }
+  catch { res = json(502, { error: 'unavailable' }); }
+  return await shopAnswer(deps, res, key, true, { __room: roomName, ...(parsed.photo ? { photo: usePhoto } : {}) });
+}
+// a shopper's picture still running asked again: the run (no member) whose kept path carries the key the first answer gave
+async function imagineShopFetch(deps: Deps, req: Request, args: Json): Promise<Response> {
+  const c = await shopGate(deps, req, true); if (c instanceof Response) return c;
+  const id = Number(args.run_id); const key = typeof args.key === 'string' ? args.key : '';
+  if (!Number.isInteger(id) || id <= 0 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) return json(400, { error: 'bad_request' });
+  const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
+  const out: Json = isObj(r) && isObj(r.output) ? r.output : {};
+  const path = typeof out.path === 'string' ? out.path : Array.isArray(out.paths) ? out.paths[0] : null;
+  if (!isObj(r) || r.created_by != null || !shopPathOk(path) || !String(path).startsWith('shop/' + key + '.')) return json(404, { error: 'not_found' });
+  if (r.status === 'ok') return await shopDeliver(deps, path!);
+  const ref = typeof out.ref === 'string' ? out.ref : null;
+  if (r.status !== 'pending' || !ref) return json(409, { error: 'closed' });
+  const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
+  let res: Response;
+  try {
+    if (out.provider === 'magnific' && deps.bridge) res = await mgImageWait(deps, await accessToken(deps), id, ref, path!, row, 'imagine');
+    else if (out.provider === 'higgsfield' && hfOn(deps)) res = await hfImageWait(deps, id, ref, path!, row, 'imagine');
+    else res = json(503, { error: 'unavailable' });
+  } catch { res = json(503, { error: 'unavailable' }); }
+  let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
+  if (res.status === 200 && b.result === 'pending') return json(200, { result: 'pending', run_id: id, key });
+  return await shopAnswer(deps, res, key, false);
+}
+
 // ---------------------------------------------------------------- handler
 
 // ---- video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 56 — Safwat 5 Dec: «متحدثين باستمرار بكل
@@ -2347,6 +2446,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try { body = await req.json(); } catch { return json(400, { error: 'bad_json' }); }
   const args: Json = isObj(body) ? body : {};
   const action = typeof args.action === 'string' ? args.action : '';
+  // «تخيّل»: the shopper's room picture — no sign-in (imagineShop's own gate)
+  if (action === 'imagine_shop' || action === 'imagine_shop_fetch') {
+    try { return action === 'imagine_shop' ? await imagineShop(deps, req, args) : await imagineShopFetch(deps, req, args); }
+    catch { return json(503, { error: 'unavailable' }); }
+  }
   const who = await whoIs(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });

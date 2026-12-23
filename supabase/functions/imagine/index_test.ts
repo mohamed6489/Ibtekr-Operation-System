@@ -135,7 +135,7 @@ Deno.test('imagine: catalog = the prototype\'s shape — looks, products (public
   assertEquals(l1.kind, 'room');
   assertEquals(l1.title.ar, 'لوك ' + L1);
   assertEquals(l1.items, [{ id: 101, qty: 1 }, { id: 102, qty: 1 }]);
-  assertEquals(l1.hotspots['101'], { x: 40, y: 60 });
+  assertEquals(l1.hotspots['101'], [40, 60]);
   assertEquals(l1.hero, 101);
   const p = r.body.products['101'];
   assertEquals(p.ar, 'كنبة بامبو');
@@ -169,7 +169,7 @@ Deno.test('imagine: shelf = every product on sale under the home roots, in stock
   assertEquals(Object.keys(b.products), ['301']);
   assertEquals(b.products['301'].dims, { w: 60, d: 50, h: 50 });
   assertEquals(b.products['301'].styles, ['boho', 'natural']);
-  assertEquals(b.products['301'].group, '241');
+  assertEquals(b.products['301'].group, 'furniture');
   assertEquals(b.tree['241'].kids, [4596]);
   assertEquals(b.tree['4596'].n, 1);
   assertEquals(b.roots, [241]);

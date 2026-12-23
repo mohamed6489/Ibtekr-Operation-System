@@ -146,6 +146,8 @@ export function rootOf(catId, cats) {
   return cats.has(id) ? id : null;
 }
 
+// the site's home roots → the prototype's group keys (the look page groups its pieces by these and names them); other roots by their id
+export const ROOT_GROUP = { 241: 'furniture', 42: 'lighting', 3672: 'textiles', 1624: 'decor' };
 const lower = (a) => (Array.isArray(a) ? a : []).map((x) => text(x, 40).toLowerCase()).filter(Boolean);
 // the site's style names → the prototype's keys (the studio and the quiz score on these); a natural material = «natural» too
 const STYLE_KEY = [[/boh/i, 'boho'], [/minimal/i, 'minimal'], [/modern/i, 'modern'], [/rustic|rural/i, 'rustic'], [/vintage|classic/i, 'classic'],
@@ -183,7 +185,8 @@ export function protoProduct(p, arName, maker, cats) {
     url,
     maker: text(maker, 60),
     cat,
-    group: root === null ? null : String(root),
+    group: root === null ? null : (ROOT_GROUP[root] || String(root)),
+    sec: root === null ? null : (ROOT_GROUP[root] || String(root)),
     size: text((Array.isArray(a.size) ? a.size : [])[0], 40),
     dims: dimsOf(a.size),
     styles: stylesOf(a.style, matOf(a.material), p.name),
@@ -194,20 +197,27 @@ export function protoProduct(p, arName, maker, cats) {
   };
 }
 
-// a look in the prototype's shape; the dots as hotspots { id: { x, y } }; null when none of its pieces is on sale or it has no picture
+// a look in the prototype's shape; the dots as hotspots { id: [x, y] } (the prototype's); oos = the first sold-out piece and alt = an in-stock
+// alternative of the same category for it (the page shows / swaps it — «لو قطعة خلصت»); null when none of its pieces is on sale or it has no picture
 export function protoLook(look, products, image) {
   if (!isObj(look) || !image) return null;
   const items = (Array.isArray(look.items) ? look.items : []).filter((it) => products.has(Number(it?.id)))
     .map((it) => ({ id: Number(it.id), qty: Math.min(9, Math.max(1, Number(it.qty) || 1)) }));
   if (!items.length) return null;
   const hotspots = {};
-  for (const it of look.items || []) if (products.has(Number(it?.id)) && Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y)) && it.x !== null && it.y !== null) hotspots[Number(it.id)] = { x: Number(it.x), y: Number(it.y) };
+  for (const it of look.items || []) if (products.has(Number(it?.id)) && Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y)) && it.x !== null && it.y !== null) hotspots[Number(it.id)] = [Number(it.x), Number(it.y)];
   const hero = items.some((it) => it.id === Number(look.hero)) ? Number(look.hero) : items[0].id;
+  const oosId = items.find((it) => products.get(it.id)?.oos)?.id ?? null;
+  let alt = null;
+  if (oosId !== null) {
+    const cat = products.get(oosId)?.cat; const inLook = new Set(items.map((it) => it.id));
+    for (const [id, p] of products) if (!inLook.has(id) && !p.oos && p.cat !== null && p.cat === cat) { alt = id; break; }
+  }
   return {
     id: String(look.id), kind: 'room', room: look.room, light: look.light || null,
     styles: Array.isArray(look.styles) ? look.styles : [], colors: Array.isArray(look.colors) ? look.colors : [],
     title: { ar: text(look.title, 80), en: text(look.title_en, 80) },
     desc: { ar: text(look.descr, 600), en: text(look.descr_en, 600) },
-    items, hero, image, hotspots, status: 'pub',
+    items, hero, image, hotspots, oos: oosId, alt, status: 'pub',
   };
 }

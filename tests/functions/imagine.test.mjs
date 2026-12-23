@@ -106,7 +106,7 @@ test('imagine part two: protoProduct = public fields + the store name, nothing p
   const p = protoProduct({ id: 5, name: 'Nightstand', price: 100, regular_price: 150, permalink: 'https://ibtekr.club/product/n/', status: 'publish',
     stock_status: 'instock', category_ids: [4596], attrs: { size: ['60*50*50 cm'], colors: ['natural wood'], material: ['wood'], style: ['Boho'] },
     image_url: 'https://ibtekr.club/wp-content/uploads/n.jpg', vendor_id: 'v', raw: { cost: 1 } }, 'كومودينو', 'Zana', cats);
-  assert.equal(p.ar, 'كومودينو'); assert.equal(p.maker, 'Zana'); assert.equal(p.group, '241'); assert.equal(p.regular, 150);
+  assert.equal(p.ar, 'كومودينو'); assert.equal(p.maker, 'Zana'); assert.equal(p.group, 'furniture'); assert.equal(p.regular, 150);
   assert.deepEqual(p.dims, { w: 60, d: 50, h: 50 }); assert.equal(p.oos, false);
   for (const k of ['vendor_id', 'raw', 'cost']) assert.ok(!(k in p));
   assert.equal(protoProduct({ id: 6, name: 'x', status: 'draft', permalink: 'https://a/' }, '', '', cats), null);
@@ -116,7 +116,7 @@ test('imagine part two: protoLook keeps the pieces on sale, the dots as hotspots
   const live = new Map([[1, {}], [2, {}]]);
   const l = protoLook({ id: 'a', room: 'living', title: 'صالة', items: [{ id: 1, qty: 2, x: 10, y: 20 }, { id: 2, x: null, y: null }, { id: 3 }], hero: 3 }, live, 'https://s/x.jpg');
   assert.deepEqual(l.items, [{ id: 1, qty: 2 }, { id: 2, qty: 1 }]);
-  assert.deepEqual(l.hotspots, { 1: { x: 10, y: 20 } });
+  assert.deepEqual(l.hotspots, { 1: [10, 20] });
   assert.equal(l.hero, 1); // the hero left the site → the first piece
   assert.equal(protoLook({ id: 'b', items: [{ id: 3 }] }, live, 'https://s/x.jpg'), null);
   assert.equal(protoLook({ id: 'c', items: [{ id: 1 }] }, live, null), null);
@@ -131,4 +131,11 @@ test('imagine part two: the site\'s style / material names → the prototype\'s 
   assert.equal(matOf(['Natural solid oak wood']), 'wood');
   assert.equal(matOf(['Bamboo']), 'rattan');
   assert.equal(matOf([]), '');
+});
+test('imagine part two: a sold-out piece = oos, and an in-stock alternative of its category = alt', () => {
+  const live = new Map([[1, { cat: 5, oos: false }], [2, { cat: 7, oos: true }], [3, { cat: 7, oos: false }], [4, { cat: 7, oos: true }]]);
+  const l = protoLook({ id: 'a', room: 'living', title: 'x', items: [{ id: 1 }, { id: 2 }] }, live, 'https://s/x.jpg');
+  assert.equal(l.oos, 2); assert.equal(l.alt, 3);
+  const none = protoLook({ id: 'b', room: 'living', title: 'x', items: [{ id: 1 }] }, live, 'https://s/x.jpg');
+  assert.equal(none.oos, null); assert.equal(none.alt, null);
 });

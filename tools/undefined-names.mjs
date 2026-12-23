@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const BROWSER = ['document', 'history', 'getComputedStyle', 'Image', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS', 'Node', 'NodeFilter', 'HashChangeEvent', 'ResizeObserver', 'IntersectionObserver', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'TouchEvent', 'FontFace', 'ClipboardItem', 'DOMParser', 'XMLSerializer', 'FileReader', 'HTMLElement', 'Element', 'matchMedia', 'getSelection', 'DataTransfer', 'Audio', 'Option', 'XMLHttpRequest',
+export const BROWSER = ['document', 'history', 'getComputedStyle', 'Image', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS', 'Node', 'NodeFilter', 'HashChangeEvent', 'ResizeObserver', 'IntersectionObserver', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'TouchEvent', 'FontFace', 'ClipboardItem', 'DOMParser', 'XMLSerializer', 'FileReader', 'HTMLElement', 'Element', 'matchMedia', 'getSelection', 'DataTransfer', 'Audio', 'Option', 'XMLHttpRequest', 'innerWidth',
   'module', 'require']; // the domain files run in Node's tests too: `typeof module === 'object'` / `typeof require === 'function'`
 export const NODE = ['process', 'Buffer', '__dirname', '__filename', 'setImmediate', 'clearImmediate', 'global'];
 

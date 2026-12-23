@@ -54,3 +54,17 @@ test('a table that fits its box: ⋮ is still pinned, no shadow at all', async (
   expect(s.xs).toBeNull(); expect(s.pos[2]).toBe('sticky');
   expect(mock.unhandled).toEqual([]);
 });
+
+// the live check 24 Dec (decision 6): an open ⋮ menu is above the pinned ⋮ cells of the rows under it — its last item takes the click
+// (the next rows' cells, at the same level and later, covered it: «… intercepts pointer events»)
+test('an open ⋮ menu stays over the pinned ⋮ cells of the rows under it', async ({ page }) => {
+  const { box } = await open(page, 1100);
+  await box.locator('tbody tr').first().locator('[aria-haspopup="menu"]').click();
+  const items = page.locator('.menu[role=menu] [role=menuitem]'); await expect(items.first()).toBeVisible();
+  // every item, at its two ends and its middle, is the top element there
+  const covered = await page.evaluate(() => [...document.querySelectorAll('.menu[role=menu] [role=menuitem]')].flatMap((el) => {
+    const r = el.getBoundingClientRect(); return [r.left + 6, r.left + r.width / 2, r.right - 6].map((x) => { const top = document.elementFromPoint(x, r.top + r.height / 2); return top && el.contains(top) ? null : el.textContent.trim() + ' @' + Math.round(x); });
+  }).filter(Boolean));
+  expect(covered).toEqual([]);
+  await page.keyboard.press('Escape');
+});

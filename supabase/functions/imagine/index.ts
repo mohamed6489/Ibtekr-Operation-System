@@ -5,6 +5,7 @@
 //   POST { action: 'config' }                                   → { on: false } | { on: true, rooms, styles, colors, budgets, fashion: 'soon' }
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
 //   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
+//   POST { action: 'shelf' }                                    → { products, tree, roots } (the studio's shelf: every product on sale under the home roots)
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -16,7 +17,9 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
 
-const ACTIONS = ['config', 'looks', 'catalog', 'track'];
+const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'track'];
+const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
+const ROOTS = [241, 42, 3672, 1624]; // the home roots on the site: furniture · lighting · textiles · decor (the prototype's data.roots)
 const ALT_MAX = 4; // in-stock alternatives per piece (same category)
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -156,6 +159,55 @@ async function catalog(deps: Deps, cfg: Json) {
   return json(200, { looks, products, tree });
 }
 
+// part two: the studio's shelf — every product on sale under the home roots, the tree with kids and counts (decision 15 / phase 8)
+async function shelf(deps: Deps, cfg: Json) {
+  const roots = (Array.isArray(cfg.roots) ? cfg.roots : ROOTS).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 10);
+  const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(3000);
+  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
+  const kids = new Map<number, number[]>();
+  for (const c of cats.values()) { const p = Number(c.parent_id) || 0; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(Number(c.id)); }
+  const under = new Set<number>(); const stack = roots.filter((r: number) => cats.has(r));
+  while (stack.length) { const id = stack.pop() as number; if (under.has(id)) continue; under.add(id); for (const k of kids.get(id) ?? []) stack.push(k); }
+  const raw: Json[] = [];
+  const ids = [...under];
+  for (let off = 0; raw.length < SHELF_MAX; off += 1000) {
+    const { data, error } = await deps.db.from('products').select(P_COLS).overlaps('category_ids', ids).eq('status', 'publish').is('trashed_at', null)
+      .order('id', { ascending: false }).range(off, off + 999);
+    if (error) throw new Error('shelf ' + (error.code ?? ''));
+    const page = Array.isArray(data) ? data : [];
+    for (const p of page) if (p.lang !== 'ar') raw.push(p);
+    if (page.length < 1000) break;
+  }
+  const arIds = raw.map((p) => Number(p.translation_ids?.ar)).filter(Number.isInteger);
+  const arName = new Map<number, string>();
+  for (let i = 0; i < arIds.length; i += 300) {
+    const { data } = await deps.db.from('products').select('id, name').in('id', arIds.slice(i, i + 300));
+    for (const r of Array.isArray(data) ? data : []) arName.set(Number(r.id), String(r.name ?? ''));
+  }
+  const vIds = [...new Set(raw.map((p) => p.vendor_id).filter(Boolean))];
+  const makers = new Map<string, string>();
+  for (let i = 0; i < vIds.length; i += 300) {
+    const { data } = await deps.db.from('vendors').select('id, name').in('id', vIds.slice(i, i + 300));
+    for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? ''));
+  }
+  const products: Json = {}; const count = new Map<number, number>();
+  for (const p of raw.slice(0, SHELF_MAX)) {
+    const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats);
+    if (!x || x.oos) continue;
+    products[x.id] = x;
+    let c = Number(x.cat); const seen = new Set<number>();
+    while (cats.has(c) && !seen.has(c)) { seen.add(c); count.set(c, (count.get(c) ?? 0) + 1); c = Number(cats.get(c)?.parent_id) || 0; }
+  }
+  const tree: Json = {};
+  for (const id of under) {
+    const c: Json = cats.get(id) ?? {};
+    const ar = Number.isInteger(Number(c.ar_id)) ? String(cats.get(Number(c.ar_id))?.name ?? '') : '';
+    tree[id] = { id, ar: String(ar || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60),
+      parent: Number(c.parent_id) || 0, kids: (kids.get(id) ?? []).filter((k) => under.has(k)), n: count.get(id) ?? 0 };
+  }
+  return json(200, { products, tree, roots: roots.filter((r: number) => tree[r]) });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -174,6 +226,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (!cfg.on) return json(403, { error: 'off' });
     if (action === 'looks') return await looks(deps, cfg, args);
     if (action === 'catalog') return await catalog(deps, cfg);
+    if (action === 'shelf') return await shelf(deps, cfg);
     const t = trackInput(args, cfg);
     if (!t) return json(400, { error: 'track' });
     await deps.db.rpc('imagine_count', { p_kind: t.kind, p_key: t.key });

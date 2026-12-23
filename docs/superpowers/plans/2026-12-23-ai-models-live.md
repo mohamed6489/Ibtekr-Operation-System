@@ -58,14 +58,47 @@
 
 الدفعة الأولى = 1–3 (السيرفر)، التانية = 4–5، التالتة = 6؛ و7 مع كل دفعة.
 
+## اللي اتعمل — الدفعة الأولى (السيرفر)
+
+- **التاسك 1 — الكتالوج والتحديث اليومي و«جديد»:**
+  - `_shared/higgsfield-catalog.js`: `parseDocs` بيطلّع كل endpoint من صفحات Higgsfield (حتى اللي مالوش schema — عشان سطر مكتوب بالإيد
+    مايتحسبش «اتشال»)، و`liveOf` بيدّي الكتالوجين `{ ids, add }` — الأسطر اللي على endpoints النهارده + الجداد مبنيين من الـ schema
+    (صورة بشكل `IBImageTools` وسطر فيديو بشكل `HF_ROWS`)؛ أقل من `MIN_IDS` endpoint = القراية مش سليمة.
+  - `ai-images` بيقراه مع `image_tools` / `video_tools` وأكشناتهم زي قوايم Magnific (يوم، وساعة استنى بعد قراية فاشلة، و`fresh`
+    للأدمن) في sync_state «higgsfield_models»، ويحطه على الكتالوجين (`setLive('higgsfield', …)`).
+  - «جديد» (`_shared/model-news.js`): أول يوم اتشاف فيه كل موديل في `first` جوه الـ sync_state بتاع قايمته، و`news` في رد القوايم =
+    اللي اتشاف من أقل من أسبوع؛ أول قراية لقايمة بتعلّم الكل قديم.
+  - **القرار 10:** `notify` (فحص المبرمج اليومي) بيقرا قوايم الـ sync_state ويحطها على الكتالوجين ويبلّغ بقايمة محاولاتها بتفشل من
+    يومين (`mediaStale` — القايمة اللي محدش فتحها مش مشكلة) وبموديل افتراضي في الإعدادات اتشال من منصته (`mediaGone`).
+- **التاسك 2 — السعر:**
+  - `model_prices { kind, tool }`: سعر كل موديل من المنصة نفسها (Magnific `simulate_cost` · Higgsfield `estimate` — قراية بس) —
+    صورة 1080×1080 بالجودة الأقرب لـ 2k، أو ثانية من مقطع 5 ث (أقرب مدة للموديل) 720p من غير صوت = «من». محفوظ يوم للكل في
+    sync_state «model_prices» (أرقام بس)، عشرة في النداء والصفحة بتسأل تاني طول ما `more`؛ الموديل اللي المنصة مابتسعّروش =
+    «مالوش سعر» اليوم ده، والمنصة واقعة قبل أي سعر = 429 ومفيش حاجة بتتحفظ.
+  - `image_price { tool, model, size, refs }`: السعر بالظبط قبل «ولّد» لأي صفحة (نفس `pickQuote` بتاع الكامبين).
+  - Magnific API: كتالوج الصور فيه أداة `magnific_api` بموديلاته الأربعة (= `IMG_MODELS` — اختبار بيقارنهم) وسعره «تقدير» (`est`)،
+    و402 منه = «رصيده خلص» (sync_state «magnific_api_state») لحد أول صورة تعدّي؛ والكريدت اللي الـ API بيرد بيه هو اللي بيتسجّل.
+  - مراجعة أمنية: موديل صور Higgsfield اتضاف من كتالوج اليوم ومالوش سعر من Higgsfield مابيتعملش (502 `why: price`) — الاحتياطي
+    (0.30$) للأسطر اللي اتقرت صفحاتها بالإيد بس (`hfImgKnown`).
+  - المنتجات: `create` / `generate` بـ `tool` + `model` بيروحوا على طريق الكتالوج (`toolImage` — سعره وسقفه)، والموديل بيتشيّك من
+    الكتالوج مش من الأربعة القديمة (موديل اتشال = 409 `model_gone`)؛ والصورة اللي ماخلصتش جوه الطلب = `image_fetch` لصاحبها مرة —
+    بالـ bucket والمسار اللي السيرفر كتبهم (صف حساب Magnific مصدره «video» من `ai_video_credits_start`).
+- **التاسك 3 — شكل الطلب الرسمي:** الأسطر الجديدة بتعدّي على نفس `higgsfieldInput` / صورة الكتالوج؛ اتجرّب على الكتالوج كله
+  23 ديسمبر: 133 طلب (كل سطر × كل طريقة) والـ schema بتاع كل صفحة قبلهم كلهم.
+
 ## الكتل اللي اتعدّلت
 
-(بتتكتب مع التنفيذ.)
+- الدفعة الأولى: مفيش.
 
 ## الاختبار
 
-(بيتكتب مع التنفيذ.)
+- `tests/functions/higgsfield-catalog.test.mjs` · `tests/functions/model-news.test.mjs` · `tests/domain/image-tools.test.mjs`
+  (Magnific API = `IMG_MODELS`، و`setLive` بتاع Higgsfield) · `tests/functions/dev-check.test.mjs` (القرار 10).
+- Deno `ai-images`: الكتالوج اليومي و«جديد» · `image_price` · Magnific API ورصيده · `create` / `generate` بالمنصة · `image_fetch` ·
+  `model_prices` · السعر في مراجعة الأمان · كل سطر Higgsfield قصاد الـ schema بتاع صفحته (على عينة
+  `tests/fixtures/higgsfield-docs-sample.txt`). Deno `notify`: القرار 10.
 
 ## النشر
 
-(بيتكتب مع التنفيذ.)
+- الدفعة الأولى: مفيش migration — الدمج ثم `ai-images` و`notify` من `main` بالـ workflow «Deploy functions». القوايم بتتقري لوحدها أول
+  ما صفحة تفتحها.

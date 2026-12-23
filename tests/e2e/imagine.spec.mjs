@@ -110,3 +110,44 @@ for (const [w, h] of SIZES) {
     }
   });
 }
+
+// phase 8 (decision 15): «الصورة الحقيقية» on the studio's result — only while the team's weekly limit is set
+async function toRoom(page) {
+  await page.goto('/imagine.html');
+  await page.locator('[data-st-start="room"]').click();
+  await page.locator('[data-st-room="living"]').click();
+  for (let i = 0; i < 6 && !page.url().endsWith('#studio-room'); i++) {
+    for (const sel of ['[data-st-path="room"]', '[data-st-style]', '[data-st-pal]', '[data-st-tier]']) { const l = page.locator(sel).first(); if (await l.count()) await l.click(); }
+    await page.locator('#stNext').click();
+    await page.waitForTimeout(300);
+  }
+  await expect(page).toHaveURL(/#studio-room$/, { timeout: 10000 });
+}
+test('«الصورة الحقيقية»: hidden with no weekly limit; with one — the picture made from the design (no sign-in), the week used up said', async ({ page }) => {
+  await toRoom(page);
+  await expect(page.locator('[data-sview="real"]')).toHaveCount(0);
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 1 });
+  await toRoom(page);
+  await page.locator('[data-sview="real"]').click();
+  await expect(page.locator('.real-box')).toContainText('شوف تصميمك صورة حقيقية');
+  await page.locator('#stReal').click();
+  await expect(page.locator('.canvas.real img')).toBeVisible();
+  const call = mock.imagine.shopCalls[0];
+  expect(call.action).toBe('imagine_shop'); expect(call.room).toBe('living'); expect(call.items.length).toBeGreaterThan(0); expect(call.items.length).toBeLessThanOrEqual(5);
+  expect(call.size).toBeTruthy(); expect(call.photo).toBeUndefined();
+  await expect(page.locator('.canvas.real + .row a[download]')).toBeVisible();
+  // another picture: the week is used up
+  await page.locator('#stReal').click();
+  await expect(page.locator('.real-box')).toContainText('صور الأسبوع ده خلصت');
+});
+test('«الصورة الحقيقية» still running: brought by its key; works on a phone with 44px taps', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 5 }); mock.imagine.shopPending = true;
+  await toRoom(page);
+  await page.locator('[data-sview="real"]').click();
+  const btn = page.locator('#stReal'); expect((await btn.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await btn.click();
+  await expect(page.locator('.canvas.real img')).toBeVisible({ timeout: 15000 });
+  expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop', 'imagine_shop_fetch']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});

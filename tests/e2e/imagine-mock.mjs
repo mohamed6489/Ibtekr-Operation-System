@@ -69,7 +69,7 @@ export function imagineRoute(c) {
   if (!['config', 'looks', 'catalog', 'shelf', 'items', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
   if (I.busy) return json(429, { error: 'busy' });
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
-  if (action === 'config') return json(200, cfg.on ? Object.assign({ fashion: 'soon' }, cfg) : { on: false });
+  if (action === 'config') { const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: Number(cfg.room_week) > 0 }); delete o.room_week; return json(200, cfg.on ? o : { on: false }); }
   if (!cfg.on && !['shelf', 'items'].includes(action)) return json(403, { error: 'off' });
   if (action === 'track') {
     const t = trackInput(b, cfg); if (!t) return json(400, { error: 'track' });
@@ -125,6 +125,20 @@ export function imagineAdminRoute(c) {
   const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
   let gen = null; if (method === 'POST' && path === '/functions/v1/ai-images') { try { gen = c.body() || {}; } catch (e) { gen = {}; } if (!/^imagine_/.test(String(gen.action || ''))) gen = null; }
   if (!isRpc && !isRest && !st && !gen) return null;
+  // phase 8: the shopper's room picture — no sign-in (ai-images imagine_shop / imagine_shop_fetch): the page on and the week's limit
+  // (I.week — the settings' room_week; I.shopPending = the first answer still running); every call kept in I.shopCalls
+  if (gen && /^imagine_shop/.test(gen.action)) {
+    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen)));
+    const week = I.cfg && I.cfg.room_week != null ? I.cfg.room_week : 0;
+    if (!I.on) return json(403, { error: 'off' });
+    if (!(week > 0)) return json(403, { error: 'closed' });
+    const done = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
+    if (gen.action === 'imagine_shop_fetch') return gen.key === I.shopKey ? done() : json(404, { error: 'not_found' });
+    if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
+    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > week) return json(429, { error: 'week' });
+    if (I.shopPending) { I.shopPending = false; I.shopKey = '0123abcd-0000-4000-8000-00000000000a'; return json(200, { result: 'pending', run_id: 77, key: I.shopKey }); }
+    return done();
+  }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   const eds = () => I.editors || EDITORS_DEF;

@@ -797,6 +797,29 @@ Deno.test('the bell\'s redesign: a withdrawal waiting two days and a lost piece 
   for (const a of A) assertFalse(/0109/.test(JSON.stringify(a)), 'no phone in an alert');
 });
 
+// maker portal v2 phase 3 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md): a request a maker sent from the portal — new since the
+// last run, and still pending after P days; the maker's card with the kind; a bank request's note never reaches the alert
+Deno.test('makers › طلبات البوابة: a new portal request and one waiting two days carry their maker and the kind — never the bank note', async () => {
+  const s = withRules([
+    rule('r-pnew', { name: 'طلب جديد من البوابة', element: 'makers', type: 'portal', state: 'new', at: '00:00', roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' }),
+    rule('r-pwait', { name: 'طلب مستني قرار', element: 'makers', type: 'portal', state: 'wait', param: 2, at: '00:00', roles: ['admin'] })],
+  (seed) => {
+    const V = seed.vendors[0].id;
+    seed.portal_requests = [
+      { id: 1, vendor_id: V, kind: 'price', summary: 'كوباية — من 100 لـ 120 ج.م', status: 'pending', details: {}, created_at: '2026-11-08T07:30:00Z' },
+      { id: 2, vendor_id: V, kind: 'bank', summary: 'حسابي في بنك تاني', status: 'pending', details: { note: 'حسابي في بنك تاني' }, created_at: '2026-11-08T07:40:00Z' },
+      { id: 3, vendor_id: V, kind: 'lead', summary: 'مدة التصنيع 12 يوم بدل 7', status: 'pending', details: {}, created_at: '2026-11-04T08:00:00Z' },
+      { id: 4, vendor_id: V, kind: 'stock', summary: 'x', status: 'done', details: {}, created_at: '2026-11-08T07:50:00Z' }];
+  });
+  await cron(s.deps);
+  const A = s.db.rows('alerts');
+  const nw = A.filter((a: any) => a.rule_id === 'r-pnew'); assertEquals(nw.map((a: any) => a.entity_id).sort(), ['preq:1', 'preq:2'], 'the pending ones since the last run');
+  assertEquals(nw[0].meta.g, 'vendor'); assertEquals(nw[0].meta.gname, 'آرت كرافت'); assertEquals(nw[0].entity, 'portal-requests');
+  const bank = nw.find((a: any) => a.entity_id === 'preq:2'); assertFalse(JSON.stringify(bank).includes('بنك تاني'), 'the bank note stays out');
+  const wt = A.filter((a: any) => a.rule_id === 'r-pwait'); assertEquals(wt.map((a: any) => a.entity_id), ['preqw:3']);
+  assert(String(wt[0].meta.sm).includes('مستني من 4 يوم'), wt[0].meta.sm);
+});
+
 Deno.test('0162 several elements in one alert: «فردي» writes each part\'s own alerts apart (x1|…); «تقرير» writes one alert per member with every part\'s things in meta.items, renewed on the next run', async () => {
   const both = [{ element: 'accounts', type: 'real', state: 'negative' }];
   const s = withRules([

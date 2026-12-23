@@ -244,6 +244,10 @@
       { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', dyn: 'sub', states: [S('مؤكد', 'مؤكد جديد'), S('قيد التنفيذ', 'قيد التنفيذ'), S('ملغي', 'ملغي')] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
+      // the maker portal v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 3): a request a maker sent from the portal (0287
+      // portal_requests) — for the team that decides it («بوابة المبتكرين»), never a message to the maker; the kind only (the bank one's note stays out)
+      { id: 'portal', label: 'طلبات البوابة', kind: 'event', maker: false, states: [S('new', 'طلب جديد من البوابة', { level: 'important' }),
+        S('wait', 'طلب مستني قرار', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
       // the team's own work on his record (who changed what) and the follow-up labels («البوابة مابتعرضهاش» — 0178) are the team's: never
       // a message to the maker (0213 — «المبتكرين» في المستلم)
       { id: 'update', label: 'تحديث', kind: 'event', maker: false, states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },

@@ -1,0 +1,109 @@
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, TEST_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
+
+// docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2: the prototype's six screens on the portal function (the mock's
+// portal-mock.mjs on the mock's rows). Antikiano (VND 2) signs in for the first time; his products are Macrame Curtain (published) and
+// Macrame Feathers (a draft). «سعر المبتكر» comes from the server (mock.portal.mp) — the page never sees a rate (decision 9).
+const V2 = 'a0000000-0000-4000-8000-000000000002';
+let mock = null; let pageErrors = [];
+test.beforeEach(async ({ page }) => {
+  test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the calls it recorded)');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, { dokanBalances: [{ vendor_id: V2, woo_vendor_id: 2377, balance: 2000, earning: 2000, sales: 3000, orders: 1, synced_at: '2026-11-08T10:00:00Z' }] }); // what the server lets him withdraw
+  mock.portal.mp = { 9002: 1000 }; // Macrame Feathers: no rate on the system yet → no price
+  // Dokan's statement: the opening balance and his share of an order 3 days ago (sub-order 777 of order 181668)
+  mock.portal.statement = [{ type: 'opening_balance', balance: 0 }, { type: 'dokan_orders', date: cairoDay(-3), debit: 2000, credit: 0, ref: 777, order: '181668' }];
+});
+test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
+
+async function signIn(page) {
+  await page.goto('/portal.html');
+  await page.fill('#pt-user', 'antikiano'); await page.fill('#pt-pw', TEST_PW); await page.locator('[data-pt-login]').click();
+  await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
+  await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');
+}
+const nav = (page, label) => page.locator('#portal .side-nav .nav-item', { hasText: label }).click();
+const toast = (page, text) => expect(page.locator('.toast', { hasText: text })).toBeVisible();
+
+test('المنتجات: his products only with «سعر المبتكر» (no rate anywhere); a price request goes to the server in his price; a product without his price cannot be repriced', async ({ page }) => {
+  await signIn(page);
+  await nav(page, 'المنتجات');
+  const table = page.locator('#portal .prd-table');
+  await expect(table).toContainText('Macrame Curtain'); await expect(table).toContainText('Macrame Feathers');
+  await expect(table).not.toContainText('Cushion'); // another maker's
+  await expect(table.locator('tr', { hasText: 'Macrame Curtain' })).toContainText('1,000');
+  for (const w of ['عمولة', 'نسبة إبتكر', '30%']) expect(await page.locator('#portal').textContent()).not.toContain(w);
+  // Macrame Feathers: no price on the system → no «تغيير السعر»
+  await table.locator('tr', { hasText: 'Macrame Feathers' }).locator('.c-prod').click();
+  await expect(page.locator('.modal [data-q="price"]')).toHaveCount(0);
+  await page.locator('.modal .btn', { hasText: 'إغلاق' }).click();
+  // Macrame Curtain: +10% → 1,100 in his price, the reason, then «إرسال طلب»
+  await table.locator('tr', { hasText: 'Macrame Curtain' }).locator('.c-prod').click();
+  await page.locator('.modal [data-q="price"]').click();
+  await page.fill('[data-fk="bp-amt"]', '10');
+  await page.locator('#bp-reason').click(); await page.locator('.menu [role=option]', { hasText: 'تكلفة التصنيع اتغيّرت' }).click();
+  await page.locator('[data-fk="bp-review"]').click(); await page.locator('[data-fk="bp-send"]').click();
+  await toast(page, 'اتبعت طلب تغيير السعر');
+  const r = mock.portal.requests.at(-1);
+  expect([r.vendor_id, r.kind, r.details.basis, r.details.items]).toEqual([V2, 'price', 'maker', [{ id: 9002, name: 'Macrame Curtain', from: 1000, to: 1100 }]]);
+  await nav(page, 'الطلبات');
+  await expect(page.locator('#portal main')).toContainText('Macrame Curtain — من 1,000 لـ 1,100 ج.م');
+});
+
+test('الحسابات + طلب سحب: the balance from Dokan\'s statement; a withdrawal is a request (pending in «طلبات السحب»), a second one is refused, cancelling frees it; Dokan down still shows our moves', async ({ page }) => {
+  await signIn(page);
+  await nav(page, 'الحسابات');
+  await expect(page.locator('#portal')).toContainText('2,000');
+  await page.locator('#portal .btn', { hasText: 'اطلب سحب' }).first().click();
+  await page.fill('[data-fk="rq-amt"]', '600');
+  await page.locator('.modal [data-rq="submit"]').click();
+  await toast(page, 'اتبعت طلبك');
+  expect(mock.portal.requests.map((x) => [x.kind, x.status, x.details.amount])).toEqual([['withdraw', 'pending', 600]]);
+  await nav(page, 'الحسابات');
+  await expect(page.locator('#portal .wd-table')).toContainText('600'); await expect(page.locator('#portal .wd-table')).toContainText('مستني');
+  // the request form says one is waiting — no «إرسال طلب»
+  await page.locator('#portal .btn', { hasText: 'اطلب سحب' }).first().click();
+  await expect(page.locator('.modal')).toContainText('عندك طلب سحب مستني');
+  await expect(page.locator('.modal [data-rq="submit"]')).toHaveCount(0);
+  await page.locator('.modal [data-rq="cancel"]').click();
+  // cancel it from «طلباتك»
+  await nav(page, 'الطلبات');
+  await page.locator('#portal [data-cancel]').first().click(); await page.locator('[data-rq="cancel-yes"]').click();
+  await toast(page, 'اتلغى الطلب');
+  expect(mock.portal.requests[0].status).toBe('cancelled');
+  // Dokan does not answer: the page opens and says so
+  mock.portal.dokan = 'down';
+  await page.reload();
+  await nav(page, 'الحسابات');
+  await expect(page.locator('#portal')).toContainText('كشف الموقع (Dokan) ماردّش دلوقتي');
+});
+
+test('a request with a long number in the note is refused by the server and the maker reads why', async ({ page }) => {
+  await signIn(page);
+  await nav(page, 'الطلبات');
+  await page.locator('#portal [data-rq="new"]').first().click();
+  await page.locator('[data-fk="rq-type"]').click(); await page.locator('.menu [role=option]', { hasText: 'مدة التصنيع' }).click();
+  await page.fill('[data-fk="rq-days"]', '12');
+  await page.fill('[data-fk="rq-note"]', 'كلموني على 01001234567');
+  await page.locator('.modal [data-rq="submit"]').click();
+  await toast(page, 'متكتبش أرقام حسابات أو تليفونات');
+  expect(mock.portal.requests).toHaveLength(0);
+  await page.fill('[data-fk="rq-note"]', 'الشغل زاد');
+  await page.locator('.modal [data-rq="submit"]').click();
+  await toast(page, 'اتبعت طلبك');
+  expect(mock.portal.requests.map((x) => [x.kind, x.details.to, x.details.note])).toEqual([['lead', 12, 'الشغل زاد']]);
+});
+
+test.describe('the phone (390 × 844, touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  test('every screen fits the width, the bottom bar moves between them', async ({ page }) => {
+    await signIn(page);
+    for (const label of ['الأوردرات', 'المنتجات', 'الحسابات', 'الطلبات', 'نظرة عامة']) {
+      await page.locator('#portal .bottom-nav .bn-item', { hasText: label }).click();
+      await expect(page.locator('#portal .bottom-nav [aria-current=page]')).toContainText(label);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over, label).toBeLessThanOrEqual(1);
+    }
+  });
+});

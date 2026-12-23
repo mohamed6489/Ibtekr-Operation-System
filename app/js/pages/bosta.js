@@ -13,7 +13,8 @@
   'use strict';
   const U = window.IBUI, K = window.IBKit; const { h } = U;
   const O = () => window.IBOrders; const S = () => window.IBSettings;
-  const WHY = { no_key: 'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»', forbidden: 'مالكش صلاحية على بوسطة', no_delivery: 'المحدد لسه ماتبعتش لبوسطة', no_warehouse: 'مفيش عنوان مخزن على بوسطة — اختاره هنا الأول', invalid: 'البيانات ناقصة', network: 'بوسطة مارديتش — جرّب تاني', no_return_address: 'عنوان المرتجع ده ناقص على بوسطة (الشارع أو المدينة أو المنطقة) — اختار عنوان تاني' };
+  const WHY = { no_key: 'مفتاح بوسطة مش متحط — حطه من «الإعدادات › الربط بالمنصات › بوسطة»', forbidden: 'مالكش صلاحية على بوسطة', no_delivery: 'المحدد لسه ماتبعتش لبوسطة', no_warehouse: 'مفيش عنوان مخزن على بوسطة — اختاره هنا الأول', invalid: 'البيانات ناقصة', network: 'بوسطة مارديتش — جرّب تاني', no_return_address: 'عنوان المرتجع ده ناقص على بوسطة (الشارع أو المدينة أو المنطقة) — اختار عنوان تاني',
+    bad_key: 'مفتاح بوسطة اترفض — راجعه في «الإعدادات › الربط بالمنصات › بوسطة»', already: 'المندوب اتطلب للبيك أب ده خلاص', no_waybill: 'البيك أب ده مالوش بوليصات اتعملت', missing: 'البيك أب ده مش موجود' };
   const FIELD = { location: 'اختار عنوان المبتكر على بوسطة', date: 'اختار يوم من التلات أيام الجاية', slot: 'اختار الميعاد', receiver: 'اكتب اسم المستلم', phone: 'رقم موبايل مصري صحيح', note: 'الملاحظة من غير < >', parcels: 'من 1 لـ 99' };
   const fold = (s) => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9ء-ي]+/g, '');
 
@@ -269,9 +270,43 @@
       } });
   }
 
+  // «اطلب المندوب يوم تاني» (Safwat 23 Dec — live pickup 15: Bosta made the waybill and refused the courier, «You can schedule only one
+  // pickup per district per day», and the popup said «جرّب تاني» — the whole pickup again = new waybills for the same cartons): the
+  // courier asked again for the waybills already made, on another day (IBOrders.bostaPickupAgain — never a new waybill). The day it
+  // was refused on is taken in its area, so the next one is offered first; Bosta saying no again keeps the popup open for another day.
+  const dm = (d) => (d ? Number(String(d).slice(8, 10)) + '/' + Number(String(d).slice(5, 7)) : '');
+  const madeOf = (p) => { const l = ((p && p.deliveries) || []).filter((d) => d && d.delivery); return l.length ? l : p && p.delivery_id ? [{ delivery: p.delivery_id }] : []; };
+  // a pickup whose waybills wait with no courier: refused at the courier's request, its waybills made, made in the last 14 days
+  const stuck = (p) => !!p && p.state === 'failed' && !p.pickup_id && madeOf(p).length > 0 && Date.now() - Date.parse(p.created_at || 0) < 14 * 86400000;
+  function again(row, { kinds, onDone } = {}) {
+    const days = pickDays(); const next = days.find((d) => d.value !== row.scheduled_date) || days[0];
+    const n = madeOf(row).length;
+    K.form({
+      title: 'اطلب المندوب يوم تاني', values: { date: next.value, slot: SLOTS[0].value, fragile: !!(kinds && kinds.fragile), bulky: !!(kinds && kinds.bulky), big: !!(kinds && (kinds.big || kinds.bulky)) }, submitLabel: 'اطلب المندوب',
+      note: () => h('p', { class: 't-body', style: 'margin:0 0 8px', 'data-bp-again-note': '' }, (n === 1 ? 'البوليصة اللي اتعملت' : 'الـ ' + n + ' بوليصات اللي اتعملت') + (row.scheduled_date ? ' لبيك أب يوم ' + dm(row.scheduled_date) : '') + (row.location_name ? ' من ' + row.location_name : '') + ' زي ما هي — المندوب بس اللي بيتطلب، ومفيش بوليصة جديدة.'),
+      fields: (f, e, set) => [dayField(f, e, set), kindsField(f, set)],
+      validate: (f) => (pickDays().some((d) => d.value === f.date) ? {} : { date: FIELD.date }),
+      submit: (f, m) => {
+        m._busy = true;
+        (async () => {
+          const b = K.busy('بنطلب المندوب من بوسطة…');
+          const res = await O().bostaPickupAgain({ id: row.id, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big) });
+          m._busy = false;
+          if (!res || !res.ok) { b.fail(res && res.reason === 'refused' ? 'بوسطة رفضت تاني' + (res.message ? ': ' + res.message : '') + ' — اختار يوم تاني' : WHY[res && res.reason] || (res && res.message) || 'بوسطة رفضت الطلب'); return; }
+          const day = (pickDays().find((d) => d.value === f.date) || {}).label || dm(f.date);
+          b.done('المندوب اتطلب يوم ' + day);
+          m.close();
+          row.state = 'sent'; row.pickup_id = res.pickup || 'sent'; row.scheduled_date = f.date;
+          if (onDone) onDone(res, day);
+        })();
+        return false;
+      },
+    });
+  }
+
   async function pickup({ vendorId, vendorName, plan, from, picked } = {}) {
     const b = K.busy('بنجيب عناوين بوسطة…');
-    const [r, past] = await Promise.all([O().bostaLocations(), vendorId ? O().bostaPickups(vendorId) : Promise.resolve([])]);
+    const [r, past] = await Promise.all([O().bostaLocations(), vendorId || from === 'warehouse' ? O().bostaPickups(vendorId || null) : Promise.resolve([])]);
     if (!r || !r.ok) { b.fail(WHY[r && r.reason] || 'معرفناش نقرا عناوين بوسطة'); return; }
     b.close();
     const locs = r.locations || [];
@@ -280,7 +315,17 @@
     // else his name in Bosta's location names
     const MA = window.IBMakerAddresses; const mine = MA && vendorId ? MA.of(vendorId).filter((a) => a.bostaId && locs.some((l) => l.id === a.bostaId)) : [];
     const mineIds = new Set(mine.map((a) => a.bostaId));
-    const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
+    const last = (past || []).find((p) => (!vendorId || p.vendor_id === vendorId) && locs.some((l) => l.id === p.location_id));
+    // 23 Dec: the maker's (or the warehouse's) pickup whose waybills wait with no courier — «اطلب المندوب ليها» before new waybills
+    const stuckBox = (f, set) => {
+      const list = (past || []).filter((p) => stuck(p) && (f.from === 'warehouse' ? p.source === 'warehouse' : p.source !== 'warehouse' && (!vendorId || p.vendor_id === vendorId)));
+      if (!list.length) return null;
+      return h('div', { 'data-bp-stuck': '', role: 'status', style: 'display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:0 0 10px;border:1px solid var(--color-warning-border,#e0a100);border-radius:8px;background:var(--color-warning-bg,#fff7e0)' },
+        ...list.map((p) => { const n = madeOf(p).length; const why = O().bostaSays ? O().bostaSays(p.error) : '';
+          return h('div', { 'data-bp-stuck-row': String(p.id), style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between' },
+            h('span', { class: 't-body' }, h('b', null, 'بيك أب يوم ' + dm(p.scheduled_date) + ' مالوش مندوب'), ' — ' + (n === 1 ? 'بوليصة اتعملت' : n + ' بوليصات اتعملت') + ' على بوسطة وطلب المندوب اترفض' + (why ? ' (' + why + ')' : '') + '. اطلب المندوب ليها بدل ما تعمل بوليصات جديدة.'),
+            U.Button({ label: 'اطلب المندوب ليها', type: 'primary', attrs: { 'data-bp-stuck-go': String(p.id) }, onClick: () => again(p, { kinds: f, onDone: () => set('stuckDone', (f.stuckDone || 0) + 1, true) }) })); }));
+    };
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
     const P = plan && typeof plan === 'object' ? plan : null; const wh = P && P.toWarehouse && P.toWarehouse.orders.length;
     // Safwat 21 Dec («الاوردرات مبتتكتبش تلقائي»): the orders picked in «شحن مع…» are the warehouse tab's waybills as they are
@@ -305,7 +350,7 @@
           ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip bp-tab' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
             onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = sel.join(' '); f.ordersDraft = ''; } else { f.orders = P ? P.toCustomer.join(' ') : ''; f.ordersDraft = ''; if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } } set('from', k, true); } }, t)));
         if (f.from === 'warehouse') {
-          return [tabs,
+          return [stuckBox(f, set), tabs,
             h('p', { class: 't-small', 'data-bp-wh-at': '' }, 'المندوب بيستلم من المخزن: ' + (whOf(f.warehouse) ? label(whOf(f.warehouse)) : '— مفيش مخزن على بوسطة —')),
             dayField(f, e, set), kindsField(f, set),
             h('h4', { class: 't-h4', style: 'margin:12px 0 4px' }, 'بوليصات للعملاء من المخزن'),
@@ -321,6 +366,7 @@
             U.IconButton({ icon: 'trash', label: 'امسح البوليصة', attrs: { 'data-bp-drop': String(i) }, onClick: () => drop(f, i, set) })));
         }
         return [
+          stuckBox(f, set),
           tabs,
           K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).sort((a, b) => (mineIds.has(b.id) ? 1 : 0) - (mineIds.has(a.id) ? 1 : 0)).map((l) => ({ value: l.id, label: (mineIds.has(l.id) ? '★ عنوانه — ' : '') + label(l) }))), f, e, set),
           U.Button({ label: f.location ? '+ عنوان تاني للمبتكر' : '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => {
@@ -372,7 +418,7 @@
             const rw = await O().bostaPickup({ from: 'warehouse', returnTo: f.ret || null, location: f.warehouse, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big), warehouse: [], orders: ids(allOrders(f)).join(' ') });
             m._busy = false;
             if (!rw || (!rw.ok && !rw.partial && !(rw.deliveries && rw.deliveries.length))) { bw.fail(rw && rw.field ? FIELD[rw.field] || WHY.invalid : WHY[rw && rw.reason] || (rw && rw.message) || 'بوسطة رفضت الطلب'); return; }
-            bw.close(); m.close(); done(rw, 'المخزن'); retAfter(rw); return;
+            bw.close(); m.close(); done(rw, 'المخزن', { date: f.date, kinds: f, place: whOf(f.warehouse) ? whOf(f.warehouse).name : '' }); retAfter(rw); return;
           }
           if (admin && f.n && (f.asDefault || f.warehouse !== r.warehouse)) {
             const sv = await S().save('bosta', { warehouse: f.warehouse, receiver: f.asDefault ? String(f.receiver).trim() : r.receiver, phone: f.asDefault ? String(f.phone).trim() : r.phone });
@@ -382,7 +428,7 @@
           const res = await O().bostaPickup({ vendorId, lines: P ? P.lines : [], returnTo: f.ret || null, location: f.location, date: f.date, slot: f.slot, fragile: !!f.fragile, bulky: !!f.bulky, big: !!(f.bulky || f.big), receiver: String(f.receiver || '').trim(), phone: String(f.phone || '').trim(), warehouse: rowsOf(f).map((rw) => ({ note: rw.note, parcels: Number(rw.parcels) })), orders: ids(allOrders(f)).join(' ') });
           m._busy = false;
           if (!res || (!res.ok && !res.partial && !(res.deliveries && res.deliveries.length))) { bb.fail(res && res.field ? FIELD[res.field] || WHY.invalid : WHY[res && res.reason] || (res && res.message) || 'بوسطة رفضت الطلب'); return; }
-          bb.close(); m.close(); done(res, vendorName); retAfter(res);
+          bb.close(); m.close(); done(res, vendorName, { date: f.date, kinds: f, place: (locs.find((l) => l.id === f.location) || {}).name || '' }); retAfter(res);
         })();
         return false;
       },
@@ -390,17 +436,21 @@
   }
   const WHY_ROW = { already: 'متبعت لبوسطة قبل كده', missing: 'الأوردر مش موجود', no_name: 'مفيش اسم للعميل', no_phone: 'مفيش رقم موبايل صحيح', no_address: 'مفيش عنوان', short_address: 'العنوان أقل من 10 حروف', no_city: 'مفيش محافظة ولا منطقة معروفة لبوسطة', refused: 'بوسطة رفضت', unreachable: 'بوسطة مارديتش', bad_key: 'مفتاح بوسطة غلط', no_warehouse: 'مفيش عنوان مخزن' };
   const RET_LINE = { set: ' · عنوان المرتجع اتحط', ignored: ' · بوسطة ماحطتش عنوان المرتجع' };
-  function done(res, vendorName) {
+  function done(res, vendorName, ctx) {
     const list = res.deliveries || []; const okN = list.filter((d) => d.delivery).length;
-    const head = res.ok ? 'البيك أب اتطلب — ' + okN + ' بوليصة' : okN ? 'البوليصات اتعملت والبيك أب لأ' : 'مفيش بوليصة اتعملت';
+    const c = ctx || {};
+    const head = res.ok ? 'البيك أب اتطلب — ' + okN + ' بوليصة' : okN ? 'البوليصات اتعملت والمندوب لأ' : 'مفيش بوليصة اتعملت';
     const line = (d) => h('li', { 'data-bp-waybill': d.kind + ':' + (d.order_id || ''), 'data-bp-ok': d.delivery ? '1' : '0' },
       d.kind === 'order' ? 'للعميل — أوردر ' + d.order_id : 'للمخزن' + (d.note ? ' — ' + d.note : ''),
-      d.delivery ? h('span', null, ' · ', h('b', { dir: 'ltr' }, d.tracking || 'اتعملت'), d.existing ? h('span', { 'data-bp-existing': '' }, ' · متبعتة قبل كده — نفس البوليصة') : d.kind === 'order' ? ' · التحصيل ' + (d.cod || 0) + (RET_LINE[d.ret] || '') : '') : h('span', { style: 'color:var(--color-error-text,#8e0a07)' }, ' · ' + (WHY_ROW[d.error] || d.message || d.error || 'ماتعملتش')));
-    const m = U.Modal({ title: head, body: [
-      h('div', { 'data-bp-done': res.ok ? 'ok' : 'partial' },
-        h('p', { class: 't-body' }, res.ok ? 'بوسطة هتبعت المندوب يستلم من ' + (vendorName || 'المبتكر') + ' في الميعاد.' : okN ? 'البوليصات اتعملت على بوسطة بس طلب المندوب ماتسجلش' + (res.message ? ' (' + res.message + ')' : '') + ' — اطلبه من بوسطة أو جرّب تاني.' : 'ولا بوليصة اتعملت — شوف السبب جنب كل واحدة.'),
-        h('ul', { class: 'dlist' }, ...list.map(line))),
-    ], footer: [U.Button({ label: 'إغلاق', onClick: () => m.close() }), okN ? U.Button({ type: 'primary', label: 'اطبع البوليصات (' + okN + ')', onClick: () => print({ pickups: [res.id] }) }) : null].filter(Boolean) });
+      d.delivery ? h('span', null, ' · ', h('b', { dir: 'ltr' }, d.tracking || 'اتعملت'), d.existing ? h('span', { 'data-bp-existing': '' }, ' · متبعتة قبل كده — نفس البوليصة') : d.kind === 'order' ? ' · التحصيل ' + (d.cod || 0) + (RET_LINE[d.ret] || '') : '') : h('span', { style: 'color:var(--color-error-text,#8e0a07)', 'data-bp-why': '' }, ' · ' + (WHY_ROW[d.error] ? WHY_ROW[d.error] + (d.message ? ' — ' + d.message : '') : d.message || d.error || 'ماتعملتش')));
+    // 23 Dec: the courier refused after the waybills were made — asked again for the same waybills (never «جرّب تاني» = new waybills)
+    const refusedCourier = !res.ok && okN > 0;
+    const say = h('p', { class: 't-body', 'data-bp-say': '' }, res.ok ? 'بوسطة هتبعت المندوب يستلم من ' + (vendorName || 'المبتكر') + ' في الميعاد.' : refusedCourier ? 'البوليصات اتعملت على بوسطة، بس بوسطة رفضت طلب المندوب' + (res.message ? ': ' + res.message : '') + '. اطلب المندوب يوم تاني — نفس البوليصات، ومفيش بوليصة جديدة هتتعمل.' : 'ولا بوليصة اتعملت — شوف السبب جنب كل واحدة.');
+    const box = h('div', { 'data-bp-done': res.ok ? 'ok' : 'partial' }, say, h('ul', { class: 'dlist' }, ...list.map(line)));
+    const askBtn = refusedCourier && res.id ? U.Button({ type: 'primary', label: 'اطلب المندوب يوم تاني', attrs: { 'data-bp-again': '' }, onClick: () => again({ id: res.id, scheduled_date: c.date || '', location_name: c.place || '', deliveries: list }, { kinds: c.kinds, onDone: (_r, day) => {
+      box.setAttribute('data-bp-done', 'ok'); say.textContent = 'المندوب اتطلب يوم ' + day + ' — نفس البوليصات.'; askBtn.remove();
+    } }) }) : null;
+    const m = U.Modal({ title: head, body: [box], footer: [U.Button({ label: 'إغلاق', onClick: () => m.close() }), askBtn, okN ? U.Button({ type: refusedCourier ? 'default' : 'primary', label: 'اطبع البوليصات (' + okN + ')', onClick: () => print({ pickups: [res.id] }) }) : null].filter(Boolean) });
   }
 
   window.IBBosta = { print, pickup, openPdf, returnPicker, sendOptions };

@@ -176,6 +176,7 @@ export function requestInput(kind, raw, ctx = {}) {
     const rows = pick(r.items, ctx); if (!rows) return bad('items');
     const items = [];
     for (const { it, p, id } of rows) {
+      if (p.price == null) return { error: 'no_price', field: 'items' }; // his price unknown (no rate on the system): the team sets it first
       const to = round2(posNum(it.to)); if (!(to > 0) || to > 10_000_000) return bad('to');
       if (to === round2(num(p.price))) return { error: 'same', field: 'to' };
       items.push({ id, name: clean(p.name, 120), from: round2(num(p.price)), to });
@@ -185,7 +186,7 @@ export function requestInput(kind, raw, ctx = {}) {
     if (r.reason === 'other' && !why) return bad('reasonTxt');
     if (longDigits(why)) return bad('reasonTxt');
     const summary = items.length === 1 ? items[0].name + ' — من ' + money(items[0].from) + ' لـ ' + money(items[0].to) + ' ج.م' : prodsWord(items.length) + ' — أسعار جديدة';
-    return { kind, details: { items, reason: r.reason, reasonTxt: why || null }, summary: summary.slice(0, 300) };
+    return { kind, details: { items, basis: 'maker', reason: r.reason, reasonTxt: why || null }, summary: summary.slice(0, 300) }; // basis: the prices are «سعر المبتكر»
   }
   if (kind === 'stock') {
     const rows = pick(r.items, ctx); if (!rows) return bad('items');
@@ -375,3 +376,27 @@ export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
 export const MAKER_SET = ['قيد التنفيذ', 'جاهز للشحن'];
 export const MAKER_FROM = ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن'];
 export function lineStatusOk(from, to) { return MAKER_SET.includes(to) && MAKER_FROM.includes(String(from ?? '')) && from !== to; }
+
+/**
+ * «سعر المبتكر» of a product (decision 9: the maker sees his share, never the rate): the sale price less Ibtekr's commission — the
+ * product's own commission (product_commissions), else the store's rate, else for «حسب القسم» the nearest category of the product
+ * (or one above it) with a rate of its own, + the fixed fee — the system's own rule (IBProducts.commissionParams). null when unknown.
+ * own: { rate, type, fee } | null · vendor: { rate, flat, type } | null · catRates: category id → { rate, flat } · parentOf: id → parent id
+ */
+export function makerPriceOf(price, cats, { own, vendor, catRates, parentOf }) {
+  const sale = Number(price); if (!Number.isFinite(sale) || sale <= 0) return null;
+  let rate = null, fee = 0;
+  if (own && own.rate != null) { if (own.type === 'flat') { rate = 0; fee = num(own.rate); } else { rate = num(own.rate); fee = num(own.fee); } }
+  else if (vendor && vendor.rate != null) {
+    rate = num(vendor.rate); fee = num(vendor.flat);
+    if (vendor.type === 'category_based' && catRates) {
+      for (const c0 of Array.isArray(cats) ? cats : []) {
+        let c = Number(c0); const seen = new Set(); let hit = null;
+        while (c && !seen.has(c) && !hit) { seen.add(c); const r = catRates.get(c); if (r && r.rate != null) hit = r; c = parentOf ? parentOf.get(c) : null; }
+        if (hit) { rate = num(hit.rate); fee = num(hit.flat); break; }
+      }
+    }
+  }
+  if (rate == null) return null;
+  return round2(sale - (sale * rate / 100 + fee));
+}

@@ -18,7 +18,7 @@ import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -279,6 +279,27 @@ async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
   }
   return out;
 }
+// decision 9: «سعر المبتكر» of his products — computed here with the rates (the page never sees one); id → price | null
+async function makerPrices(deps: Deps, vendor: string, rows: Json[]): Promise<Map<number, number | null>> {
+  const today = deps.now().slice(0, 10); const ids = rows.map((r) => Number(r.id));
+  const [{ data: vr }, { data: cr }] = await Promise.all([
+    deps.db.from('vendor_rates').select('rate, flat, commission_type, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }).limit(1),
+    deps.db.from('vendor_category_rates').select('woo_category_id, rate, flat, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }),
+  ]);
+  const own = new Map<number, Json>();
+  for (let i = 0; i < ids.length; i += 200) { const { data } = await deps.db.from('product_commissions').select('product_id, rate, type, fee').in('product_id', ids.slice(i, i + 200)); for (const x of Array.isArray(data) ? data : []) own.set(Number(x.product_id), x); }
+  const catRates = new Map<number, Json>(); for (const x of Array.isArray(cr) ? cr : []) if (!catRates.has(Number(x.woo_category_id))) catRates.set(Number(x.woo_category_id), x); // the latest per category
+  const catIds = [...new Set(rows.flatMap((r) => (Array.isArray(r.category_ids) ? r.category_ids : [])).map(Number))];
+  const parentOf = new Map<number, number | null>(); let todo = catIds;
+  for (let k = 0; k < 6 && todo.length; k++) {
+    const { data } = await deps.db.from('woo_categories').select('id, parent_id').in('id', todo.slice(0, 500));
+    const next: number[] = [];
+    for (const c of Array.isArray(data) ? data : []) { const p = c.parent_id ? Number(c.parent_id) : null; parentOf.set(Number(c.id), p); if (p && !parentOf.has(p)) next.push(p); }
+    todo = next;
+  }
+  const v = Array.isArray(vr) && vr.length ? { rate: vr[0].rate, flat: vr[0].flat, type: vr[0].commission_type } : null;
+  return new Map(rows.map((r) => [Number(r.id), makerPriceOf(r.price, r.category_ids, { own: own.get(Number(r.id)) ?? null, vendor: v, catRates, parentOf })]));
+}
 async function readyOf(deps: Deps, skus: string[]): Promise<Map<string, number>> {
   const m = new Map<string, number>();
   for (let i = 0; i < skus.length; i += 200) {
@@ -295,7 +316,8 @@ async function products(deps: Deps, who: Who) {
   for (let i = 0; i < ids.length; i += 200) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', ids.slice(i, i + 200)); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
   const parents = [...new Set([...cats.values()].map((c) => c.parent).filter((x) => x && !cats.has(x)))];
   if (parents.length) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', parents); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
-  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus), cats) });
+  const mp = await makerPrices(deps, who.vendor, rows.filter((r) => r.lang !== 'ar'));
+  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus), cats).map((p) => ({ ...p, mp: mp.get(p.id) ?? null })) });
 }
 async function requests(deps: Deps, who: Who) {
   const { data, error } = await deps.db.from('portal_requests').select('id, kind, details, summary, status, reply, created_at, decided_at')
@@ -306,9 +328,10 @@ async function requests(deps: Deps, who: Who) {
 async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Promise<Json | null> {
   const ctx: Json = { pics };
   if (kind === 'price' || kind === 'stock' || kind === 'delivery') {
-    const rows = productsView(await ownProducts(deps, who.vendor), null);
+    const raw = await ownProducts(deps, who.vendor); const rows = productsView(raw, null);
+    const mp = kind === 'price' ? await makerPrices(deps, who.vendor, raw.filter((r) => r.lang !== 'ar')) : null;
     const ready = kind === 'stock' ? await readyOf(deps, rows.map((r) => r.sku).filter((x): x is string => !!x)) : null;
-    ctx.products = new Map(rows.map((r) => [r.id, { name: r.name, price: r.price, stock: ready && r.sku && ready.has(r.sku) ? ready.get(r.sku) : null }]));
+    ctx.products = new Map(rows.map((r) => [r.id, { name: r.name, price: mp ? mp.get(r.id) ?? null : r.price, stock: ready && r.sku && ready.has(r.sku) ? ready.get(r.sku) : null }]));
   }
   if (kind === 'lead' || kind === 'capacity') {
     const { data: v } = await deps.db.from('vendors').select('id, lead_days, exec_pieces_max').eq('id', who.vendor).maybeSingle();

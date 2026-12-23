@@ -229,3 +229,14 @@ test('lineStatusOk (decision 11): «مؤكد» / «قيد التنفيذ» / «�
   assert.equal(lineStatusOk('قيد التنفيذ', 'تم الشحن للعميل'), false);
   assert.equal(lineStatusOk('قيد التنفيذ', 'قيد التنفيذ'), false);
 });
+
+test('makerPriceOf (decision 9): the product\'s own commission, else the store\'s rate, else the nearest category\'s; the fee comes off too', async () => {
+  const { makerPriceOf } = await import('../../supabase/functions/_shared/portal.js');
+  assert.equal(makerPriceOf(1000, [], { own: null, vendor: { rate: 30, flat: 0, type: 'fixed' } }), 700);
+  assert.equal(makerPriceOf(1000, [], { own: { rate: 20, type: 'percent', fee: 10 }, vendor: { rate: 30 } }), 790);
+  assert.equal(makerPriceOf(1000, [], { own: { rate: 50, type: 'flat' }, vendor: { rate: 30 } }), 950);
+  const catRates = new Map([[5, { rate: 25, flat: 5 }]]); const parentOf = new Map([[9, 5]]);
+  assert.equal(makerPriceOf(1000, [9], { own: null, vendor: { rate: 30, flat: 0, type: 'category_based' }, catRates, parentOf }), 745, 'the parent category\'s rate');
+  assert.equal(makerPriceOf(1000, [7], { own: null, vendor: { rate: 30, flat: 0, type: 'category_based' }, catRates, parentOf }), 700, 'no category rate → the store\'s');
+  assert.equal(makerPriceOf(1000, [], { own: null, vendor: null }), null);
+});

@@ -4,6 +4,7 @@
 // waiting for its inspection, an order being gathered, requests, attendance / pay / evaluations, a maker's Dokan balance and
 // withdrawal, a campaign in each step, trends, competitors, the site's updates and a week of ads. No real person, order or number:
 // the same made-up makers, members and orders the tests use, with dates that follow today.
+import { IMAGINE_LOOKS, IMAGINE_PRODUCTS } from './imagine-looks.js';
 const V = (n) => 'a0000000-0000-4000-8000-00000000000' + n;            // the stand-in's makers: 1 Art Craft · 2 Antikiano · 3 Bian eg
 const M = (n) => '00000000-0000-4000-8000-00000000000' + n;            // its members: 1 صفوت (admin) · 2 سارة · 3 محمد · 4 منى · 5 هدى
 const LOT = (n) => 'b7000000-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
@@ -183,6 +184,14 @@ export function demoSeed() {
  *  «the product's own photo from the site» has one — the shim draws a product tile for it), and its orders are a little busier. */
 export function demoAfter(mock) {
   if (!mock) return;
+  // «تخيّل» (2026-12-23-imagine.md phase 3): the prototype's 12 rooms with their pieces — on the public page and the team's page
+  if (mock.imagine) {
+    const I = mock.imagine; I.objects = I.objects || new Map();
+    I.products = IMAGINE_PRODUCTS.map((p) => ({ id: p.id, name: p.name, price: p.price, image_url: DEMO_SITE + '/wp-content/uploads/2026/11/p-' + p.id + '.webp', permalink: p.url, status: 'publish', stock_status: p.oos ? 'outofstock' : 'instock', translation_ids: {}, _ar: p.ar }));
+    I.looks = IMAGINE_LOOKS.map((l, i) => { const path = 'looks/demo-' + (i + 1) + '.png'; I.objects.set(path, { type: 'image/png' }); return Object.assign({}, l, { image_path: path, image: null }); });
+    const known = new Set((mock.products || []).map((p) => Number(p.id)));
+    IMAGINE_PRODUCTS.forEach((p) => { if (!known.has(p.id)) (mock.products || []).push({ id: p.id, sku: 'IBT-' + p.id, name: p.name, price: p.price, image_url: DEMO_SITE + '/wp-content/uploads/2026/11/p-' + p.id + '.webp', permalink: p.url, status: 'publish', lang: null, vendor_id: null, trashed_at: null }); });
+  }
   (mock.products || []).forEach((p) => { const slug = (/\/product\/([^/]+)\//.exec(p.permalink || '') || [])[1] || String(p.id); if (p.status !== 'trash') { p.image_url = DEMO_SITE + '/wp-content/uploads/2026/11/' + slug + '.webp'; p.image_count = p.image_count || 1; } });
   // a second brand on Art Craft, so «البراندات» in the makers' record (and its filter) has something to show
   if (mock.brands && !mock.brands.some((b) => b.name === 'Craft Home')) {

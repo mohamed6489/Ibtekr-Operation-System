@@ -370,6 +370,12 @@
     'count.add': { title: 'إزاي أضيف قطعة لقيتها في الجرد', done: 'القطعة في الجرد — هتدخل المخزن مع «اعتماد المطابقة» ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد» — ولو فيه جرد شغال، «افتح الجرد».', () => one('[data-count-open]') || btn('جرد جديد')()),
       S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد'), { skip: () => !!one('.modal.cnt-modal') }), S('اضغط «إضافة قطعة».', () => inTop('[data-count-add]')),
       FORM('دوّر على المنتج بجزء من الـ SKU أو الاسم واختاره (أو «مش على الموقع؟ اكتبها بإيدك»)، واكتب العدد، واضغط «ضيفها للجرد» — القطعة بتبان في الجرد «اتلقت في الجرد» وبتدخل المخزن مع «اعتماد المطابقة».', { fields: '#cnt-fq, #qty' })] },
+    // «تخيّل» (2026-12-23-imagine.md phase 3): a new look, and the page on / off for the customers
+    'imagine.look': { title: 'إزاي أعمل لوك جديد في «تخيّل»', done: 'اللوك اتحفظ — ولو منشور بقى ظاهر للعملاء ✓', steps: [NAV('imagine', 'تخيّل'), TAB('اللوكات'),
+      S('اضغط «لوك جديد».', () => one('[data-ima-new]')),
+      FORM('ارفع صورة الغرفة واكتب العنوان، واختار نوع الغرفة والستايل والألوان، وضيف القطع بالبحث (5 بالكتير) واضغط «حدد مكانها» ودوس على مكانها في الصورة — وبعدين «مسودة» أو «منشور» واضغط «حفظ».', { fields: '#ima-title', primary: () => inTop('[data-ima-save]') })] },
+    'imagine.on': { title: 'إزاي أشغّل صفحة «تخيّل» للعملاء أو أقفلها', done: 'اتحفظ على طول ✓', steps: [NAV('imagine', 'تخيّل'), TAB('الإعدادات'),
+      LOOK('في «صفحة تخيّل» دوس على مفتاح «الصفحة شغالة للعملاء» — بيتحفظ على طول. وتحته لينك الصفحة بـ «نسخ» و«واتساب».', () => one('#ima-on') || one('main .card', 'صفحة تخيّل'))] },
     // «بوابة المبتكرين» (maker portal v2 phase 3): a maker's request decided, and who decides
     'portal.decide': { title: 'إزاي أوافق على طلب مبتكر من البوابة أو أرفضه', done: 'القرار اتحفظ — والرد وصل للمبتكر في البوابة ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الطلبات'),
       S('اضغط على رقم الطلب عشان تشوف اللي المبتكر بعته بالظبط.', () => one('[data-pa-open]'), { lost: 'مفيش طلبات من البوابة دلوقتي.' }),
@@ -780,6 +786,9 @@
   const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
   function newSaid(t) {
     // the hub's count (22 Dec — 2026-12-22-count-add-piece.md): its cancel, and a piece found in it — before anything else says «قطعة»
+    // «تخيّل»: the customers' page on / off, a new look — before «لوك» / «صفحة» reach anything else
+    if (/تخيل/.test(t) && /(شغل|اشغل|تشغيل|اقفل|قفل|وقف|افتح الصفحه|للعملاء)/.test(t) && !/لوك/.test(t)) return 'imagine.on';
+    if (/تخيل/.test(t) && /(لوك|look|اضيف|ضيف|اعمل|جديد)/.test(t)) return 'imagine.look';
     // «بوابة المبتكرين»: who decides the portal's requests, then a request approved / rejected — before «طلب» reaches anything else
     if (/بواب(ه|ات)/.test(t) && /(مين|صلاحي|يوافق علي|بيوافق)/.test(t) && !/(اوافق|ارفض)/.test(t)) return 'portal.approvers';
     if (/بواب(ه|ات)/.test(t) && /(وافق|موافق|رفض|ارفض|نفذ|اتنفذ|قرار)/.test(t)) return 'portal.decide';

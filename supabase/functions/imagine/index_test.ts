@@ -4,7 +4,7 @@
 // with no piece left leaves the list, the Arabic name from the translation, the request limit (429), and the anonymous counts.
 // The fake database of ../_test/fakes.ts; no network.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { callerOf, handler } from './index.ts';
+import { callerOf, handler, ipKey } from './index.ts';
 import { ENV, NOW, fakeDb, vendorId, vendorRow } from '../_test/fakes.ts';
 
 const CFG = {
@@ -113,4 +113,14 @@ Deno.test('imagine: the caller is the platform\'s, not the client\'s leftmost fo
   assertEquals(callerOf(r({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9' })), '203.0.113.9');
   assertEquals(callerOf(r({ 'x-forwarded-for': 'not-an-ip' })), 'unknown');
   assertEquals(callerOf(r({})), 'unknown');
+});
+
+Deno.test('imagine: IPv6 callers by their /64, IPv4-mapped back to IPv4, junk = unknown', () => {
+  assertEquals(ipKey('2001:db8:1:2:aaaa::1'), ipKey('2001:0db8:0001:0002:ffff:1:2:3'));
+  assertEquals(ipKey('2001:db8:1:2::1'), '2001:0db8:0001:0002::/64');
+  assert(ipKey('2001:db8:1:3::1') !== ipKey('2001:db8:1:2::1'));
+  assertEquals(ipKey('::ffff:203.0.113.9'), '203.0.113.9');
+  assertEquals(ipKey('300.1.1.1'), null);
+  assertEquals(ipKey('1:2:3'), null);
+  assertEquals(ipKey('a::b::c'), null);
 });

@@ -348,13 +348,14 @@ language plpgsql volatile security definer set search_path = public as $$
 declare v_hour timestamptz := date_trunc('hour', now()); v_n int; v_all int; v_zero text := repeat('0', 64);
 begin
   if p_tag is null or p_tag !~ '^[0-9a-f]{64}$' or p_tag = v_zero then return false; end if;
-  insert into public.imagine_rate (tag, hour, n) values (v_zero, v_hour, 1)
-  on conflict (tag, hour) do update set n = public.imagine_rate.n + 1 returning n into v_all;
-  if v_all > greatest(1, coalesce(p_all, 20000)) then return false; end if;
+  -- the caller's own count first: one caller spends at most p_max of the page's budget (security review)
   insert into public.imagine_rate (tag, hour, n) values (p_tag, v_hour, 1)
   on conflict (tag, hour) do update set n = public.imagine_rate.n + 1 returning n into v_n;
   if random() < 0.02 then delete from public.imagine_rate where hour < now() - interval '1 day'; end if;
-  return v_n <= greatest(1, coalesce(p_max, 300));
+  if v_n > greatest(1, coalesce(p_max, 300)) then return false; end if;
+  insert into public.imagine_rate (tag, hour, n) values (v_zero, v_hour, 1)
+  on conflict (tag, hour) do update set n = public.imagine_rate.n + 1 returning n into v_all;
+  return v_all <= greatest(1, coalesce(p_all, 20000));
 end
 $$;
 

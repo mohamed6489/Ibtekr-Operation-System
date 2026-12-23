@@ -60,3 +60,8 @@
 /* decision 12: «ولّد صورة الغرفة» — the price line of the popup */
 .ima-gen { display: grid; gap: 12px; }
 .ima-gen-price { margin: 0; min-height: 22px; font-size: var(--font-size-sm, 14px); }
+
+/* «لوحة التحكم»: the prototype's panel (imagine-admin.html — decision 21) inside the page */
+#pg-imagine .ima-frame { display: block; width: 100%; height: calc(100vh - 230px); min-height: 560px; border: 1px solid var(--color-border-default, #e6dac3); border-radius: 12px; background: #fff; box-shadow: var(--shadow-card); }
+#pg-imagine .ima-frame-note { margin: 8px 2px 0; }
+@media (max-width: 767px) { #pg-imagine .ima-frame { height: calc(100vh - 190px); min-height: 480px; border-radius: 8px; } }

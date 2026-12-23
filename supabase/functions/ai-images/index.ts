@@ -1790,6 +1790,13 @@ async function newsFor(deps: Deps, keys: Record<string, string>): Promise<Json> 
 const hfLiveOut = (kind: 'image' | 'video') => (hfLive && isObj(hfLive[kind]) ? { at: hfLive.at, ids: hfLive[kind].ids, add: hfLive[kind].add } : null);
 // the admin's default for new campaigns (settings «ai».image_campaign — the settings' «الصور» tab)
 const imageDefault = (cfg: ImgCfg) => ({ post: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'post'), carousel: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'carousel') });
+// 2026-12-23-ai-models-live.md decision 8: the products pages' default platform and model (settings «ai».image_products — the admin's, from
+// the settings' «الصور» tab) read against the catalog: a platform it knows (never the Space), its model only while the platform has it
+const productsDefault = (cfg: ImgCfg): Json | null => {
+  const d = isObj(cfg.ai) && isObj(cfg.ai.image_products) ? cfg.ai.image_products : null;
+  if (!d || typeof d.tool !== 'string' || d.tool === 'space' || !IT.tool(d.tool)) return null;
+  return { tool: d.tool, model: typeof d.model === 'string' && IT.modelsOf(d.tool).some((m: Json) => m.id === d.model) ? d.model : null };
+};
 async function imageLinked(deps: Deps): Promise<string[]> {
   const linked: string[] = []; let tokens: Tokens | null = null; try { tokens = await tokensOf(deps); } catch { tokens = null; }
   if (tokens) linked.push('magnific', 'space');
@@ -1806,7 +1813,7 @@ async function imageTools(deps: Deps, who: Who) {
   const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
   const hf = hfLiveOut('image');
   return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
-    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: (await apiIsLow(deps)) ? ['magnific_api'] : [] });
+    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: (await apiIsLow(deps)) ? ['magnific_api'] : [], pdef: productsDefault(cfg) });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };

@@ -18,7 +18,7 @@ import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -367,7 +367,9 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
   if (!ctx) return json(503, { error: 'try_again' });
   const input = requestInput(kind, isObj(args.input) ? args.input : {}, ctx);
   if ('error' in input) return json(400, input);
-  const details: Json = { ...input.details };
+  const nt = kind === 'bank' || kind === 'other' ? { note: null } : requestNote(isObj(args.input) ? args.input.note : null); // bank / other: the text is the request
+  if ('error' in nt) return json(400, nt);
+  const details: Json = { ...input.details, ...(nt.note ? { note: nt.note } : {}) };
   if (pics.length) {
     const st = (deps.db as Json).storage; const stamp = Date.parse(deps.now()); const paths: string[] = [];
     for (let i = 0; i < pics.length; i++) {

@@ -263,6 +263,15 @@ export function requestInput(kind, raw, ctx = {}) {
   return { kind, details: { products }, summary: summary.slice(0, 300) };
 }
 
+/** «ملاحظات لفريق إبتكر» under any request (optional): plain text, 500 at most, never a run of digits (an account or a phone) */
+export function requestNote(raw) {
+  if (raw == null || raw === '') return { note: null };
+  if (typeof raw !== 'string') return bad('note');
+  const note = clean(raw, 500);
+  if (longDigits(note)) return bad('note');
+  return { note: note || null };
+}
+
 /** width × height from a PNG / JPEG / WebP header (null when the header does not say) — read before any decoding */
 export const PIC_MAX_PIXELS = 25_000_000;
 export function picSize(b) {

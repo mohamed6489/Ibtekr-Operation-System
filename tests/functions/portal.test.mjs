@@ -94,7 +94,7 @@ test('resetLink / resetEmail / tokenClaims: the token in the hash, the e-mail wi
 });
 
 // ---------------------------------------------------------------- the portal v2: requests (docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
-import { REQ_KINDS, picOf, productsView, requestInput, requestView } from '../../supabase/functions/_shared/portal.js';
+import { REQ_KINDS, picOf, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 const prods = new Map([[11, { name: 'كومودينو', price: 1000, stock: null }], [12, { name: 'ترابيزة', price: 2500, stock: 3 }]]);
 const ctx = { products: prods, lead: 7, cap: 20, delivery: { cairo: 50, other: 80 }, available: 3000, pendingWithdraw: false, pics: 2 };
 
@@ -239,4 +239,13 @@ test('makerPriceOf (decision 9): the product\'s own commission, else the store\'
   assert.equal(makerPriceOf(1000, [9], { own: null, vendor: { rate: 30, flat: 0, type: 'category_based' }, catRates, parentOf }), 745, 'the parent category\'s rate');
   assert.equal(makerPriceOf(1000, [7], { own: null, vendor: { rate: 30, flat: 0, type: 'category_based' }, catRates, parentOf }), 700, 'no category rate → the store\'s');
   assert.equal(makerPriceOf(1000, [], { own: null, vendor: null }), null);
+});
+
+test('requestNote: optional, 500 at most, a run of digits refused however it is spelled', () => {
+  assert.deepEqual(requestNote(undefined), { note: null });
+  assert.deepEqual(requestNote(''), { note: null });
+  assert.deepEqual(requestNote('  الخامة زادت  '), { note: 'الخامة زادت' });
+  assert.deepEqual(requestNote(42), { error: 'bad_request', field: 'note' });
+  assert.deepEqual(requestNote('حسابي ١٢٣٤ ٥٦٧٨ ٩٠'), { error: 'bad_request', field: 'note' });
+  assert.equal(requestNote('x'.repeat(900)).note.length, 500);
 });

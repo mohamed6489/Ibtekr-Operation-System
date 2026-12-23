@@ -203,3 +203,19 @@ test('picSize (security review): a JPEG with a marker illegal before the frame o
   assert.match(web, /const len = u16\(i \+ 2\); if \(len < 2\) return null;/);
   assert.ok(body(srv, 'picSize').length > 100 && body(web, 'sizeOf').length > 100);
 });
+
+test('ledgerView (portal v2 decision 8): Dokan shares + our moves, a transfer at what reached him, the running «الصافي», never a note', async () => {
+  const { ledgerView } = await import('../../supabase/functions/_shared/portal.js');
+  const statement = [{ type: 'opening_balance', balance: 1000 }, { type: 'dokan_orders', date: '2026-12-05 10:00:00', debit: 700, ref: 181669 },
+    { type: 'dokan_withdraw', date: '2026-12-10 09:00:00', credit: 1500, ref: 501 }, { type: 'dokan_orders', date: '2027-01-02', debit: 99, ref: 1 }];
+  const moves = [{ direction: 'withdraw', kind: 'عربون', amount: 200, on_date: '2026-11-20', settled_at: '2026-12-10' }, // open when the range starts
+    { direction: 'withdraw', kind: 'مواصلات', amount: 150, on_date: '2026-12-06', order_id: 181668, note: 'سري' },
+    { direction: 'withdraw', kind: 'تحصيل المبتكر', amount: 300, on_date: '2026-12-07' }, { direction: 'withdraw', kind: 'عربون', amount: 50, on_date: '2026-11-01', settled_at: '2026-11-30' },
+    { direction: 'deposit', kind: 'أخرى', kind_name: 'تصحيح', amount: 20, on_date: '2026-12-08' }, { direction: 'withdraw', kind: 'عربون', amount: 9, on_date: '2026-12-09', voided_at: 'x' }];
+  const v = ledgerView({ statement, moves, cashOf: new Map([[501, 1300]]), orderOf: new Map([[181669, '181668']]), from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(v.opening, 800, 'Dokan 1000 − the عربون still open (the settled one before the range is out)');
+  assert.deepEqual(v.rows.map((r) => [r.kind, r.amount]), [['share', 700], ['transport', -150], ['external', -300], ['other', 20], ['payout', -1300]]);
+  assert.equal(v.rows[0].order, '181668');
+  assert.equal(v.rows[v.rows.length - 1].balance, -230, 'Dokan 1000 + 700 − 1500 = 200, less the open مواصلات + تحصيل (450), plus the correction 20');
+  assert.ok(!JSON.stringify(v).includes('سري'), 'a move\'s note never goes out');
+});

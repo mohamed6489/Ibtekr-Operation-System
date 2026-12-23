@@ -274,3 +274,26 @@ Deno.test('v2 withdraw (security review): a failed read blocks the request; a se
   r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 600 } }, tok);
   assertEquals(r.body.error, 'pending');
 });
+
+Deno.test('v2 ledger (decision 8): Dokan\'s share and transfer + our moves, the order number for his sub-order, no note; Dokan down = the moves still show', async () => {
+  const dokanFetch = (down: boolean) => async (url: string) => {
+    const u = new URL(url);
+    if (down) return new Response('{"code":"x"}', { status: 500 });
+    if (u.pathname.endsWith('/admin/report-logs')) return new Response(JSON.stringify([{ vendor_id: 11, order_id: 181669, order_status: 'wc-completed', vendor_earning: '700', date: '2026-10-20 10:00:00' }, { vendor_id: 12, order_id: 181670, order_status: 'wc-completed', vendor_earning: '50' }]), { status: 200 });
+    if (u.pathname.endsWith('/reports/withdraws')) return new Response('[]', { status: 200 });
+    if (u.pathname.endsWith('/stores/11/stats')) return new Response(JSON.stringify({ others: { balance: 5000 } }), { status: 200 });
+    return new Response('[]', { status: 200 });
+  };
+  for (const down of [false, true]) {
+    const s = setup(); const deps = { ...s.deps, fetch: dokanFetch(down) as any };
+    const r = await call(deps, { action: 'ledger', from: '2026-10-01', to: '2026-10-31' }, await fullTok());
+    assertEquals(r.res.status, 200);
+    assertEquals(r.body.dokan, down ? 'down' : 'ok');
+    const kinds = r.body.rows.map((x: any) => x.kind);
+    assert(kinds.includes('transport') && kinds.includes('deposit'), 'our moves on him in the range');
+    if (!down) { const sh = r.body.rows.find((x: any) => x.kind === 'share'); assertEquals([sh.amount, sh.order], [700, '181668']); assert(!r.body.rows.some((x: any) => x.sub === 181670), 'another maker\'s row'); }
+    assert(!JSON.stringify(r.body).includes('9999'), 'another maker\'s move');
+  }
+  const bad = await call(setup().deps, { action: 'ledger', from: '2025-01-01', to: '2026-10-31' }, await fullTok());
+  assertEquals(bad.res.status, 400);
+});

@@ -323,3 +323,43 @@ export function productsView(rows, ready) {
   }
   return out;
 }
+
+/**
+ * The maker's statement for a range (portal v2 decision 8 — the accounts page's own numbers): Dokan's rows (his share of each completed
+ * order, his approved withdrawals) + our moves on him (عربون · مواصلات · تحصيل المبتكر · أخرى, a «إيداع» correction adds). Each row is
+ * signed for the maker; a transfer counts what reached him (the request less the moves it settled — acc_vendor_settlements.cash), so
+ * the running balance is «الصافي» (0078). His share only, never a rate or a commission (decision 9); a move's note never goes out.
+ * statement: woo-sync statementRows' rows; moves: acc_vendor_moves rows of the maker; cashOf: withdraw id → cash; orderOf: a Dokan
+ * order id (his sub-order) → our order number.
+ */
+export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
+  const day = (v) => String(v ?? '').slice(0, 10);
+  const rows = []; let dokanOpen = null;
+  for (const r of Array.isArray(statement) ? statement : []) {
+    if (!isObj(r)) continue;
+    if (r.type === 'opening_balance') { dokanOpen = r.balance == null ? null : num(r.balance); continue; }
+    const d = day(r.date); if (d < from || d > to) continue;
+    const ref = r.ref == null ? null : Number(r.ref);
+    if (r.type === 'dokan_orders') rows.push({ date: d, kind: 'share', amount: round2(num(r.debit)), order: ref != null && orderOf && orderOf.has(ref) ? orderOf.get(ref) : null, sub: ref });
+    else if (r.type === 'dokan_withdraw') { const c = cashOf && cashOf.has(ref) ? num(cashOf.get(ref)) : num(r.credit); rows.push({ date: d, kind: 'payout', amount: -round2(c), wd: ref }); }
+  }
+  const signed = (m) => (m.direction === 'deposit' ? num(m.amount) : -num(m.amount));
+  const KIND = { 'عربون': 'deposit', 'مواصلات': 'transport', 'تحصيل المبتكر': 'external' };
+  let before = 0;
+  for (const m of Array.isArray(moves) ? moves : []) {
+    if (!isObj(m) || m.voided_at) continue;
+    const d = day(m.on_date);
+    if (d < from) { const open = !m.settled_at || day(m.settled_at) >= from; if (open) before += signed(m); continue; } // still on him when the range starts
+    if (d > to) continue;
+    rows.push({ date: d, kind: m.direction === 'deposit' ? 'other' : (KIND[m.kind] || 'other'), amount: round2(signed(m)), order: m.order_id != null ? String(m.order_id) : null,
+      title: m.kind === 'أخرى' ? clean(m.kind_name, 80) || null : null });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === 'payout') - (b.kind === 'payout')));
+  const opening = dokanOpen == null ? null : round2(dokanOpen + before);
+  let run = opening;
+  for (const r of rows) { if (run !== null) run = round2(run + r.amount); r.balance = run; }
+  return { opening, rows, dokan: dokanOpen !== null };
+}
+
+/** the maker's order status on his own line (decision 11 — Safwat to think it over; the rule lives here once he decides) */
+export const MAKER_STATUSES = ['قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للمخزن'];

@@ -538,3 +538,11 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
   .qty button{min-width:44px;min-height:44px}
   button:not(.dot):not(.tile){min-height:44px}
 }
+
+/* «الصورة الحقيقية» (phase 8 — real.js): the shopper's AI picture in the canvas's place */
+.canvas.real-empty{display:grid;place-items:center;background:var(--tint)}
+.real-box{display:grid;justify-items:center;gap:8px;text-align:center;padding:24px;max-width:420px}
+.real-box>svg{width:32px;height:32px;color:var(--gold)}
+.real-busy{display:grid;justify-items:center;gap:8px;font-weight:700;font-size:14px;width:100%}
+.real-busy .skel{display:block;width:100%;height:10px}
+.canvas.real .base{object-fit:cover}

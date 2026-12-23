@@ -113,8 +113,9 @@ export const INFO_EVERY_MS = 25 * 60000;
 const DAY_MS = 86400000;
 // Decision 42 (23 Dec): the same GET says the delivery's type (Send · Return to Origin) — kept as carrier_type (0293) — and the row's own
 // word is read again with it (restage): a delivery Bosta turned into a return walks its words back as «returning», and a «Picked up» the
-// old table called «picked» becomes «out»; a move is one order_tracking_events row. The first time a Send delivery's type is known, its
-// past «Picked up» steps read «out» too (they were the courier carrying it to the customer); a return's past steps stay as they were.
+// old table called «picked» becomes «out» — a new name for the stage the word was at all along (its time stays, the step that began it
+// takes the name). The first time a Send delivery's type is known, its past «Picked up» steps read «out» too (they were the courier
+// carrying it to the customer); a return's past steps before its current one stay as they were.
 export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; limit?: number }) {
   const counts = { due: 0, read: 0, written: 0, missing: 0, refused: 0, failed: 0, restaged: 0 };
   const now = Date.parse(opts.now);
@@ -139,17 +140,24 @@ export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; li
     const { error: e } = await db.from('order_tracking').update({ ...info, info_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null);
     if (e) { counts.failed++; continue; }
     counts.written++;
-    // the stage moves only on the row as it was read — Bosta's call (bosta-hook) may have moved or finished it while Bosta answered
+    // the stage moves only on the row as it was read — Bosta's call (bosta-hook) may have moved or finished it while Bosta answered.
+    // A restage names the stage the word was at all along, it is no move: the stage's time stays the word's own (stage_at — «واقفة»
+    // counts from it), and the step that began it in «سجل الشحنة» takes the new name (a row with no such step gets one, now)
     const rs = restage({ ...r, carrier_type: info.carrier_type ?? r.carrier_type ?? null }) as { stage: string; finished: boolean } | null;
     if (rs) {
-      const mv: Record<string, unknown> = { stage: rs.stage, stage_at: opts.now, updated_at: opts.now };
+      const mv: Record<string, unknown> = { stage: rs.stage, updated_at: opts.now };
       if (rs.finished) mv.finished_at = opts.now;
       let q = db.from('order_tracking').update(mv).eq('order_id', r.order_id).is('vendor_id', null).is('finished_at', null).eq('carrier_state', r.carrier_state);
       q = r.stage == null ? q.is('stage', null) : q.eq('stage', r.stage);
       const { data: moved, error: me } = await q.select('order_id');
       if (!me && Array.isArray(moved) && moved.length) {
-        await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: rs.stage, carrier_state: r.carrier_state, source: 'pull', at: opts.now });
         counts.restaged++;
+        let lq = db.from('order_tracking_events').select('id').eq('order_id', r.order_id).is('vendor_id', null).eq('carrier_state', r.carrier_state);
+        lq = r.stage == null ? lq.is('stage', null) : lq.eq('stage', r.stage);
+        const { data: began } = await lq.order('at', { ascending: false }).limit(1);
+        const step = Array.isArray(began) && began[0] ? began[0].id : null;
+        if (step != null) await db.from('order_tracking_events').update({ stage: rs.stage }).eq('id', step);
+        else await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: rs.stage, carrier_state: r.carrier_state, source: 'pull', at: opts.now });
       }
     }
     if (!r.carrier_type && info.carrier_type && !isReturnType(info.carrier_type)) {

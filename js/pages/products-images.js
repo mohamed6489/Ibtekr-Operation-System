@@ -43,6 +43,13 @@
   const hash = () => 'products-tool-images' + (S.fromProduct ? '-' + S.fromProduct : '');
   const exit = () => go(S.fromProduct ? 'products-edit-' + S.fromProduct + '-images' : 'products-add');
   const model = () => { const I = IM(); return I && I.modelOf(S.model) ? S.model : I ? I.estModel() : 'seedream-5-pro'; };
+  // 2026-12-23-ai-models-live.md decision 5 (Safwat — «خليني اختار الموقع و الاداة»): the platform, its model and the price before «اعمل
+  // الصور» — the one picker (IBModelPick) for the images made here; «التعديل» (شيل الخلفية · التكبير · الإضاءة) stays on Magnific API
+  // (decision 9) with its own model list. The size the page asks (the TikTok id and «مخصص» as their numbers), a reference photo but in
+  // «نص لصورة»
+  const sizeArg = () => (S.size === 'custom' ? (Number(S.width) || 0) + 'x' + (Number(S.height) || 0) : String(S.size).replace(/[^\dx]/g, ''));
+  let mp = null;
+  const pick = () => { if (!mp && window.IBModelPick) mp = window.IBModelPick.image({ id: 'ig', size: sizeArg, refs: () => (S.tab === 't2i' ? 0 : 1), needRefs: () => S.tab !== 't2i' }); return mp; };
   // the default model from the settings row (the admin's choice), read once
   const readSettings = () => { const I = IM(); if (!I || S.settingsRead) return; S.settingsRead = true; I.settings().then((cfg) => { if (cfg.ok && !S.model) { S.model = cfg.model; R(); } }); };
 
@@ -81,7 +88,20 @@
     S.running = true; S.err = ''; S.sel = new Set(); R();
     let r;
     if (S.tab === 'edit') r = await I.edit({ productId: p.id }, S.op, { model: model(), options: S.op === 'remove_bg' ? { bg: S.bg } : { scale: S.scale } });
-    else if (S.tab === 'size') r = await I.create({ source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), size: S.size, width: S.width, height: S.height, count: S.count, model: model(), productId: p.id });
+    else if (pick() && window.IBModelPick) {
+      const v = pick().value(); if (!v) { S.running = false; K.toast(pick().why() || 'اختار المنصة والموديل', 'error'); R(); return; }
+      const one = (S.tab === 'size' ? { source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), productId: p.id }
+        : { source: S.tab === 't2i' ? 'text' : 'image', prompt: S.prompt.trim(), shape: S.shape, image: S.tab === 'i2i' && S.photo ? S.photo : null, productId: p ? p.id : null });
+      const got = { paths: [], credits: 0, bucket: 'ai-images', model: v.model }; let last = null;
+      for (let n = 0; n < S.count; n += 1) {
+        let x = await I.create(Object.assign({ size: S.size, width: S.width, height: S.height, count: 1, tool: v.tool, model: v.model }, one));
+        if (x.ok && x.result === 'pending' && x.runId) { x = await window.IBModelPick.follow(x.runId, {}); if (x.ok && x.result === 'pending') x = { ok: false, reason: 'pending' }; }
+        last = x; if (!x.ok || x.result !== 'ok') break;
+        got.paths.push(...x.paths); got.credits += x.credits; got.bucket = x.bucket || got.bucket;
+      }
+      r = got.paths.length ? Object.assign({ ok: true, result: 'ok' }, got) : (last || { ok: false, reason: 'ai_error' });
+      if (got.paths.length && last && (!last.ok || last.result !== 'ok')) K.toast('اتعملت ' + got.paths.length + ' بس — ' + (last.ok ? MSG.refused : last.reason === 'pending' ? 'الباقي لسه بيتعمل على المنصة' : errText(last)), 'warning');
+    } else if (S.tab === 'size') r = await I.create({ source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), size: S.size, width: S.width, height: S.height, count: S.count, model: model(), productId: p.id });
     else r = await I.create({ source: S.tab === 't2i' ? 'text' : 'image', prompt: S.prompt.trim(), shape: S.shape, size: S.size, width: S.width, height: S.height, count: S.count, model: model(), image: S.tab === 'i2i' && S.photo ? S.photo : null, productId: p ? p.id : null });
     S.running = false;
     if (!r.ok) { S.err = errText(r); S.result = null; K.toast(S.err, 'error'); R(); return; }
@@ -219,6 +239,7 @@
     const sku = document.getElementById('ig-sku'); const hp = sku && sku.closest('.field') && sku.closest('.field').querySelector('.help'); if (hp) hp.textContent = skuHelp();
     const note = document.querySelector('[data-igprob]'); if (note) note.textContent = problem();
     const cost = document.querySelector('[data-igcost]'); if (cost) cost.textContent = costText();
+    if (S.tab !== 'edit' && mp) mp.check(); // a custom size typed: the exact price asked again
   }
   const costText = () => { const I = IM(); const n = credits(); return 'التكلفة ≈ ' + n + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') بموديل ' + ((I.modelOf(model()) || {}).name || model()); };
   const skuField = () => U.TextInput({ id: 'ig-sku', label: 'SKU المنتج على الموقع', required: S.tab === 'edit' || S.tab === 'size', value: S.sku, dir: 'ltr', help: skuHelp(), onInput: (v) => { S.sku = v; hints(); if (S.tab === 'size') readSizes(product()); } });
@@ -247,9 +268,10 @@
     const I = IM(); const edit = S.tab === 'edit';
     return [edit ? null : U.FieldShell({ id: 'ig-count', label: 'العدد' }, h('div', { class: 'chips' }, [1, 2, 3, 4].map((n) => chipBtn(String(n), S.count === n, () => { S.count = n; R(); }, { 'data-igcount': String(n) })))),
       h('div', { class: 'ig-row' }, edit ? null : U.Select({ id: 'ig-size', label: 'المقاس', options: I.SIZES.map((x) => ({ value: x.id, label: x.label })), value: S.size, onChange: (v) => { S.size = v; R(); } }),
-        U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } })),
+        edit || !pick() ? U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } }) : null),
+      !edit && pick() ? (pick().check(), pick().el) : null,
       !edit && S.size === 'custom' ? h('div', { class: 'ig-custom' }, U.TextInput({ id: 'ig-w', label: 'العرض (px)', value: S.width, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.width = v; hints(); } }), U.TextInput({ id: 'ig-h', label: 'الارتفاع (px)', value: S.height, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.height = v; hints(); } })) : null,
-      h('div', { class: 'ig-cost', 'data-igcost': '' }, costText())];
+      edit || !pick() ? h('div', { class: 'ig-cost', 'data-igcost': '' }, costText()) : null];
   }
   function inputCard() {
     const bad = problem();

@@ -181,6 +181,26 @@ test('the picker of a campaign\'s customers: the ones who cannot get one are sho
   await row(m, 'أوردر قديم').click(); await m.locator('[data-cpk-ok]').click(); await expect(P.locator('[data-picked-count]')).toHaveText('عميل واحد مختار'); await expect(P.locator('[data-pick-edit]')).toBeFocused();
 });
 
+// Safwat 23 Dec («في الفلتر … عايز يظهر عدد العملاء جنب كل اختيار» — 2026-12-02-customers-element.md decision 17)
+test('«فلتر» tells how many customers each choice gives: the number is what «اعرض» says when it is the only one picked in its tab; the other tabs, the search and the list itself narrow it', async ({ page }) => {
+  shop(); cust('هدير عميل').mood = 'سعيد'; seg('اتنين', ['هدير عميل', 'يوسف حامد']); const P = await signIn(page, ADMIN, 'segments'); await P.locator('[data-seg-new]').click(); let m = modal(page);
+  const menu = page.locator('[data-fm-menu="cust-camp"]'); const say = menu.locator('[data-fm-apply]'); const open = async () => { await m.locator('[data-fm-btn="cust-camp"]').click(); await expect(menu).toBeVisible(); };
+  const tab = (k) => menu.locator('[data-fm-tab="' + k + '"]').click(); const nums = async (k) => Object.fromEntries((await menu.locator('[data-fm^="' + k + ':"]').evaluateAll((l) => l.map((b) => [b.getAttribute('data-fm').split(':')[1], b.querySelector('[data-fm-c]').textContent]))).filter(([, n]) => n !== '0'));
+  await open(); expect(await nums('stages')).toEqual({ 'استفسار': '1', 'عميل': '4' }); await expect(say).toHaveText('اعرض 5 عميل');
+  for (const k of ['chans', 'moods', 'stages', 'stars', 'team', 'pay', 'confirm']) { await tab(k);
+    for (const o of await menu.locator('[data-fm^="' + k + ':"]').all()) { const n = await o.locator('[data-fm-c]').innerText(); await o.click(); await expect(say, k).toHaveText('اعرض ' + n + ' عميل'); await o.click(); } }
+  // another tab's pick narrows the numbers at once, its own tab keeps its own; «مسح» brings them back
+  const chans = await nums('chans'); expect(chans).toEqual({ facebook: '1', whatsapp: '1', site: '4' }); await tab('moods'); await menu.locator('[data-fm="moods:سعيد"]').click(); expect(await nums('moods')).toEqual({ 'سعيد': '1', 'متوسط': '4' }); expect(await nums('chans')).toEqual({ facebook: '1', site: '1' }); expect(await nums('stages')).toEqual({ 'عميل': '1' });
+  await menu.locator('[data-fm-clear]').click(); expect(await nums('chans')).toEqual(chans);
+  // the search inside a tab reads the names, never the numbers beside them
+  await tab('chans'); await menu.locator('[data-fm-q="chans"]').fill('0'); await expect(menu.locator('[data-fm-key="chans"] .fm-none')).toBeVisible(); await menu.locator('[data-fm-q="chans"]').fill('واتس'); await expect(menu.locator('[data-fm^="chans:"]:visible .mp-l')).toHaveText(['واتساب']);
+  await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0);
+  // the popup's own search, «كلّمونا على واتساب», and a campaign's customers: the numbers are of who is on the list
+  await m.locator('#cpk-q').fill('يوسف'); await expect(m.locator('[data-cpk-row]')).toHaveCount(1); await open(); expect(await nums('stages')).toEqual({ 'استفسار': '1' }); await page.keyboard.press('Escape'); await m.locator('#cpk-q').fill(''); await expect(m.locator('[data-cpk-row]')).toHaveCount(5);
+  await m.locator('[data-cpk-wrote]').click(); await expect(m.locator('[data-cpk-row]')).toHaveCount(1); await open(); expect(await nums('stages')).toEqual({ 'عميل': '1' }); await page.keyboard.press('Escape'); await m.getByRole('button', { name: 'إلغاء' }).click();
+  await page.evaluate(() => { location.hash = '#cs-campaigns'; }); await start(page, P, 'x', 'اتنين'); await P.locator('[data-exclude-open]').click(); m = modal(page); await expect(m.locator('[data-cpk-row]')).toHaveCount(2); await open(); expect(await nums('stages')).toEqual({ 'استفسار': '1', 'عميل': '1' }); await expect(say).toHaveText('اعرض 2 عميل');
+});
+
 for (const [w, hh] of [[390, 844], [820, 1180]]) {
   test('on ' + w + 'px: the page, the wizard, the picker and the settings stay inside the screen, the buttons in sight', async ({ page }) => {
     await page.setViewportSize({ width: w, height: hh }); shop(); seg('عملاء المعرض', ['سلوى زيتوني', 'هدير عميل', 'أوردر قديم', 'يوسف حامد']); const P = await signIn(page);

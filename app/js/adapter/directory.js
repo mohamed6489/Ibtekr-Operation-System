@@ -60,6 +60,7 @@
     if (P) quiet(() => P.clear());
     if (Ac) quiet(() => Ac.clear());
     if (window.IBProducts) quiet(() => window.IBProducts.clear()); // phase 5: loaded by the products page, forgotten here
+    if (window.IBProductPhotos) quiet(() => window.IBProductPhotos.clear()); // 0290: the prints of the products' photos, loaded by a search
     if (window.IBReportDefs) quiet(() => window.IBReportDefs.clear()); // 0195: the saved reports, loaded when a page asks for them
     if (window.IBCS) quiet(() => window.IBCS.clear()); // phase 6 (unsubscribes too)
     if (window.IBAutoReply) quiet(() => window.IBAutoReply.clear()); // the auto-reply on live (loaded by its page)

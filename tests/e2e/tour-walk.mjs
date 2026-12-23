@@ -78,7 +78,8 @@ export async function walk(page, id, o) {
     if (!st.found) return 'step ' + (st.i + 1) + ' of ' + st.n + ' (' + st.kind + '): nothing on the screen';
     if (st.end) return done();
     // the studio's files are the member's own (a file chooser): the walk ends at them (teacher.spec takes a batch to «ارفع على الموقع»)
-    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens]')); })) return done();
+    // (and the photo searched with, in the customer service assistant's chat — photo-search.spec walks that one to its end with a file)
+    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens], [data-mk-photo]')); })) return done();
     // «الخطوات مطابقة للشاشة» (1 Dec phase 5): every name the step quotes is on the screen while the step is the one
     if (o && o.names) { const miss = await page.evaluate(() => { const tip = document.querySelector('[data-tour-text]'); const text = tip ? tip.textContent : '';
       const seen = [...document.body.children].filter((c) => !c.matches('.ibt-tip, .ibt-hole, script, style')).map((c) => c.innerText || '').join('\n').replace(/\s+/g, ' ');
@@ -117,7 +118,7 @@ export async function setup(page, more) {
   // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
   const day = cairoDay();
-  const mock = await installSupabaseMock(page, { tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
+  const mock = await installSupabaseMock(page, { photos: true, tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
     dokanBalances: [{ vendor_id: V1, woo_vendor_id: 2376, balance: 2500, earning: 9000, sales: 11000, orders: 12, synced_at: '2026-10-27T10:00:00Z' }],
     dokanWithdrawals: [{ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: '2026-10-27T10:00:00Z' }],
     invLots: [{ id: L1, reason: 'متاح للبيع', status: 'متاح', sku: 'IBT-AR-0999', name: 'سلة كروشيه', vendor_id: V1, loc: 'A', cost: 260, mode: 'أمانة' }],

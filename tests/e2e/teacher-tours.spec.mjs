@@ -10,7 +10,7 @@ test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
-  ['the campaigns, the customers, the requests, the hub, the reports and a chat message deleted (19 Dec — 2026-12-19-chat-delete.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$/],
+  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$|^photo\./],
   ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
   // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
   ['«بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3: a request decided, who decides)', /^portal\./, (mock) => { mock.portalRequests = [{ id: 21, vendor_id: mock.vendors[1].id, kind: 'lead', status: 'pending', summary: 'مدة التصنيع 12 يوم بدل 7', reply: null, created_at: '2026-12-22T10:00:00Z', decided_at: null, details: { from: 7, to: 12 } }]; return mock; }],
@@ -22,7 +22,7 @@ test('every tour belongs to one of the walks below', async ({ page }) => {
   await setup(page); await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());
   expect(ids.filter((id) => !GROUPS.some(([, re]) => re.test(id)))).toEqual([]);
-  expect(ids.length).toBeGreaterThanOrEqual(129); // 101 + phase 2b's 18 + the campaigns' 6 + the count's 2 (22 Dec) + the portal's 2 (23 Dec)
+  expect(ids.length).toBeGreaterThanOrEqual(131); // 101 + phase 2b's 18 + the campaigns' 6 + the count's 2 (22 Dec) + the portal's 2 + the photo search's 2 (23 Dec)
 });
 for (const [name, re, b2] of GROUPS) {
   test('every tour reaches its real end, step by step — ' + name, async ({ page }) => {

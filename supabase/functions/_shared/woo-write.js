@@ -727,6 +727,17 @@ export function attrsOf(p) {
   return out;
 }
 
+// The addresses of the product's photos on the site, in its order (0290 — Safwat 22 Dec, the product a photo is of:
+// 2026-12-23-product-photo-search.md): https only, each once, 30 at most. [] = read, none; null = no list in the answer (not read yet —
+// the pull's detailsBackfill asks for those by their ids). product_photos (a row per photo) follows this column by the table's trigger.
+export const PHOTO_MAX = 30;
+export function photosOf(p) {
+  if (!isObj(p)) return null;
+  if (p.type === 'variation') return []; // no product of the register: its photo is its product's
+  if (!Array.isArray(p.images)) return null;
+  return [...new Set(p.images.filter(isObj).map((x) => str(x.src).trim()).filter((u) => /^https:\/\//.test(u) && u.length <= 500))].slice(0, PHOTO_MAX);
+}
+
 function productColumns(p) {
   const tr = isObj(p.translations)
     ? Object.fromEntries(Object.entries(p.translations).filter(([k]) => /^[a-z]{2}$/.test(k)).map(([k, v]) => [k, wooId(v)]).filter(([, v]) => v !== null))
@@ -740,6 +751,7 @@ function productColumns(p) {
     desc_filled: typeof p.description === 'string' ? p.description.trim() !== '' : null,
     short_desc_filled: typeof p.short_description === 'string' ? p.short_description.trim() !== '' : null,
     attrs: attrsOf(p), // 0221
+    photos: photosOf(p), // 0290
   };
 }
 

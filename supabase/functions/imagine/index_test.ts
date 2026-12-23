@@ -175,3 +175,13 @@ Deno.test('imagine: shelf = every product on sale under the home roots, in stock
   assertEquals(b.roots, [241]);
   assert(!b.tree['900']);
 });
+
+Deno.test('imagine: items = named products in the prototype\'s shape, with the page off too (the team\'s panel)', async () => {
+  const { call } = setup({ on: false });
+  const r = await call({ action: 'items', ids: [101, 104, 103, 'x', -1] });
+  assertEquals(r.status, 200);
+  assertEquals(Object.keys(r.body.products).sort(), ['101', '104']);
+  assertEquals(r.body.products['104'].oos, true);
+  assertEquals((await call({ action: 'catalog' })).status, 403); // the customer's catalogue stays shut
+  assertEquals((await call({ action: 'shelf' })).status, 200);
+});

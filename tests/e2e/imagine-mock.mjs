@@ -66,20 +66,21 @@ export function imagineRoute(c) {
   if (!(method === 'POST' && path === '/functions/v1/imagine')) return null;
   const b = c.body() || {}; const action = String(b.action || '');
   const rec = { action }; I.calls.push(rec);
-  if (!['config', 'looks', 'catalog', 'shelf', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
+  if (!['config', 'looks', 'catalog', 'shelf', 'items', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
   if (I.busy) return json(429, { error: 'busy' });
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
   if (action === 'config') return json(200, cfg.on ? Object.assign({ fashion: 'soon' }, cfg) : { on: false });
-  if (!cfg.on) return json(403, { error: 'off' });
+  if (!cfg.on && !['shelf', 'items'].includes(action)) return json(403, { error: 'off' });
   if (action === 'track') {
     const t = trackInput(b, cfg); if (!t) return json(400, { error: 'track' });
     I.counts.push([t.kind, t.key]); return json(200, { ok: true });
   }
   // part two (0292): the prototype's shape — the same rules as the function (protoProduct · protoLook)
-  if (action === 'catalog' || action === 'shelf') {
+  if (action === 'catalog' || action === 'shelf' || action === 'items') {
     const prods = new Map();
     for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), p._ar, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
     const products = Object.fromEntries([...prods].map(([k, v]) => [k, v]));
+    if (action === 'items') { const want = new Set((b.ids || []).map(Number)); return json(200, { products: Object.fromEntries([...prods].filter(([k]) => want.has(k))) }); }
     if (action === 'shelf') {
       const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: [...prods.values()].filter((p) => p.cat === c.id).length };
       return json(200, { products: Object.fromEntries([...prods].filter(([, p]) => !p.oos)), tree, roots: [241, 42, 3672, 1624] });

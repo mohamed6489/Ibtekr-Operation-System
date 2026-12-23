@@ -31,7 +31,8 @@ begin
     "items":[{"id":9292001,"qty":1},{"id":9292002,"qty":2}],"hero":9292002}'::jsonb);
   if r ->> 'light' <> 'macrame' or r ->> 'descr_en' <> 'A cosy room' or (r ->> 'hero')::bigint <> 9292002 or (r -> 'items' -> 1 ->> 'qty')::int <> 2 then
     raise exception 'case the look shape failed: %', r; end if;
-  r := public.imagine_look_save('{"title":"صالة","items":[{"id":9292003}]}'::jsonb);
+  r := public.imagine_look_save('{"title":"صالة","items":[{"id":9292003}],"status":"hidden"}'::jsonb);
+  if r ->> 'status' <> 'hidden' then raise exception 'case a hidden look failed: %', r; end if;
   if (r ->> 'hero')::bigint <> 9292003 or (r -> 'items' -> 0 ->> 'qty')::int <> 1 then raise exception 'case the default hero / qty failed: %', r; end if;
   begin perform public.imagine_look_save('{"title":"x","light":"neon"}'::jsonb); raise exception 'case an unknown light failed';
   exception when invalid_parameter_value then null; end;

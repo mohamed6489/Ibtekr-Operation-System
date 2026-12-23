@@ -59,10 +59,11 @@
     const rows = Object.values(C).filter((c) => c && c.id);
     const out = [];
     rows.filter((c) => /^wa[1-9][0-9]?$/.test(c.id)).sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2))).forEach((c) => out.push({ id: c.id, plat: 'whatsapp', name: c.name || c.id,
-      aud: AUD_OF[c.aud] || ['customers'], kind: c.kind === 'meta' ? 'Meta' : 'QR', status: c.status === 'connected' ? 'connected' : 'disconnected', icon: 'whatsapp', cap: Number(c.cap) || 0 }));
+      aud: AUD_OF[c.aud] || ['customers'], kind: c.kind === 'meta' ? 'Meta' : 'QR', status: c.status === 'connected' ? 'connected' : 'disconnected', icon: 'whatsapp', cap: Number(c.cap) || 0,
+      uses: ['alerts', 'auto', 'none'].includes(c.uses) ? c.uses : 'both' }));
     const page = (id, plat, name, kind, icon) => { const c = C[id]; if (!c) return; const st = c.status === 'connected' ? 'connected' : 'disconnected';
-      out.push({ id, plat, name, aud: ['customers'], kind, status: st, icon, cap: 0 });
-      out.push({ id: plat === 'facebook' ? 'fb_comments' : 'ig_comments', plat, name: plat === 'facebook' ? 'تعليقات فيسبوك' : 'تعليقات إنستجرام', aud: ['customers'], kind, status: st, icon, cap: 0, comments: true }); };
+      out.push({ id, plat, name, aud: ['customers'], kind, status: st, icon, cap: 0, uses: 'both' });
+      out.push({ id: plat === 'facebook' ? 'fb_comments' : 'ig_comments', plat, name: plat === 'facebook' ? 'تعليقات فيسبوك' : 'تعليقات إنستجرام', aud: ['customers'], kind, status: st, icon, cap: 0, uses: 'both', comments: true }); };
     page('messenger', 'facebook', 'ماسنجر', 'صفحة فيسبوك', 'facebook');
     page('instagram', 'instagram', 'رسايل إنستجرام', 'حساب الصفحة', 'instagram');
     CHANNELS = out;
@@ -70,7 +71,10 @@
     PLATS.forEach((p) => { p.linked = p.id === 'tiktok' ? !!(C.tiktok && C.tiktok.status === 'connected') : linked(p.id); });
     return out;
   }
-  const chOf = (id) => CHANNELS.find((c) => c.id === id) || { id, plat: 'whatsapp', name: id, aud: [], icon: 'msg', status: 'connected' };
+  const chOf = (id) => CHANNELS.find((c) => c.id === id) || { id, plat: 'whatsapp', name: id, aud: [], icon: 'msg', status: 'connected', uses: 'both' };
+  // a number's job (0283 — cs_channels.uses): «تنبيهات بس» never answers, nor one of the campaigns alone ('none' — 0285), so its switch
+  // here shows locked with that reason
+  const jobLock = (c) => (/^wa[1-9][0-9]?$/.test(c.id) ? { alerts: 'للتنبيهات بس', none: 'للحملات بس' }[c.uses] || '' : '');
   const chansFor = (to) => CHANNELS.filter((c) => c.aud.includes(to)).map((c) => c.id);
   // the platforms' marks the kit has not — in its stroke style (24 × 24); PLATS name them `mark` (pIcon: the page's path, else the kit's)
   const PI = {
@@ -2718,7 +2722,7 @@
     const liveWrite = (A, list, last, say, tone) => write(A.saveSettings(liveRow(list, last)), () => { const r = liveRow(list, last); S.live = r.live; S.liveFor = r.liveFor; if (r.liveLast) S.liveLast = r.liveLast; K.toast(say, tone); R(); RS(); });
     const liveAsk = (A, list, fresh) => K.confirm({ title: 'تشغيل الرد الآلي لـ«' + audNames(fresh) + '»',
       text: 'من دلوقتي أي رسالة من «' + audNames(fresh) + '» ' + (fresh.every((a) => a === 'team') ? 'على أرقام الفريق هيترد عليها آليًا في أي وقت'
-        : 'على الأرقام والقنوات اللي عليها «يرد آليًا» هيترد عليها آليًا في مواعيد الشغل' + (fresh.includes('team') ? ' (وأرقام الفريق في أي وقت)' : '')) + '. تقدر تقفله في أي وقت من نفس المفتاح.',
+        : 'على الخطوط المعلّمة تحت النوع هيترد عليها آليًا في مواعيد الشغل' + (fresh.includes('team') ? ' (وأرقام الفريق في أي وقت)' : '')) + '. تقدر تقفله في أي وقت من نفس المفتاح.',
       okLabel: 'شغّل', onOk: () => liveWrite(A, list, null, 'الرد الآلي اشتغل لـ«' + audNames(list) + '»', 'success') });
     const liveSet = (v) => {
       const A = liveAdmin(); if (!A) return;
@@ -2731,11 +2735,38 @@
       const next = now.filter((x) => x !== a); liveWrite(A, next, next.length ? null : now, next.length ? 'الرد الآلي اتقفل لـ«' + TO[a] + '»' : 'الرد الآلي اتقفل');
     };
     const LIVE_WHERE = { customers: 'أرقام العملاء وماسنجر وإنستجرام', makers: 'أرقام المبتكرين', team: 'أرقام الفريق' };
+    // the lines the reply goes out on (Safwat 22 Dec — «اختار الخطوط اللي يحصل منها الرد … مع امكانية اني اختار اكتر من خط»): under each
+    // kind's switch its own numbers and channels, each with its own switch (`chans.<id>.on` — the draft the page's «حفظ» writes). The kind's
+    // switch stays above them: closing it closes its numbers at once and opening it brings them back as they were. A number whose job is
+    // «تنبيهات بس» (0283) shows locked with the reason — its job changes from «الربط بالمنصات»
+    const chanLockWhy = (c, a) => (!audLive(a) ? TO[a] + ' مقفول من فوق' : jobLock(c) ? jobLock(c) + ' — شغله بيتغيّر من «الربط بالمنصات»' : '');
+    // Safwat 22 Dec («يقدر يميز بين الارقام و القنوات»): a line says its kind on its own — the WhatsApp numbers in a group of their own
+    // and the page's channels in another, each line with its platform's mark, its state as a chip, and how it is linked under the name
+    const isWaCh = (c) => /^wa[1-9][0-9]?$/.test(c.id);
+    const chanMeta = (c) => (isWaCh(c) ? (c.kind === 'Meta' ? 'رقم على Meta' : 'رقم بالـ QR') : c.comments ? 'التعليقات والردود عليها' : c.kind || '');
+    const chanChip = (cls, text) => h('span', { class: 'ars-ch-chip ' + cls }, text);
+    const liveChanRow = (c, a, adm) => { const st = chanSet(c); const why = chanLockWhy(c, a); const linked = c.status === 'connected';
+      const row = K.Switch({ id: 'ars-ch-' + c.id, label: c.name, help: why || chanMeta(c), checked: !why && !!st.on, disabled: !adm || !!why,
+        onChange: (v) => { st.on = v; mark(); RS(); } });
+      row.classList.add('ars-ch-row'); row.setAttribute('data-ars-ch', c.id); if (why) row.setAttribute('data-ars-ch-why', jobLock(c) ? c.uses : 'aud');
+      row.prepend(h('span', { class: 'ars-ch-ic', 'aria-hidden': 'true' }, pIcon(c.icon || 'msg', '')));
+      const lab = row.querySelector('.sw-txt > label');
+      if (lab) lab.after(h('span', { class: 'ars-ch-tags' }, jobLock(c) ? chanChip('lock', jobLock(c)) : null, chanChip(linked ? 'ok' : 'off', linked ? 'متصل' : 'مش مربوط')));
+      return row; };
+    const chanGroup = (title, list, a, adm) => (list.length ? h('div', { class: 'ars-ch-grp', 'data-ars-ch-grp': title },
+      h('p', { class: 'ars-ch-h' }, h('span', null, title), h('span', { class: 'ars-ch-n' }, list.filter((c) => !chanLockWhy(c, a) && chanSet(c).on).length + ' / ' + list.length + ' شغّال')),
+      ...list.map((c) => liveChanRow(c, a, adm))) : null);
     const liveSwitches = () => { const A = AR(); const adm = !!(A && A.can().admin);
       return [K.Switch({ id: 'ars-live', label: 'الرد الآلي شغّال', help: 'وهو مقفول مفيش أي رد بيتبعت لحد، حتى لو الرد نفسه «شغّال». التشغيل والقفل على طول من غير «حفظ».', checked: liveNow().length > 0, disabled: !adm, onChange: liveSet }),
         h('div', { class: 'ars-live-auds', role: 'group', 'aria-label': 'بيرد على مين', 'data-ars-live-auds': liveNow().join(' ') },
-          h('p', { class: 't-small help ar-p' }, 'بيرد على مين — كل نوع بمفتاحه:'),
-          ...AUDS3.map((a) => K.Switch({ id: 'ars-live-' + a, label: TO[a], help: LIVE_WHERE[a], checked: audLive(a), disabled: !adm, onChange: (v) => audSet(a, v) })))]; };
+          h('p', { class: 't-small help ar-p' }, 'بيرد على مين — كل نوع بمفتاحه، وتحته الخطوط اللي الرد بيطلع منها (علّم اللي انت عايزه، واللي اتقفل مابيردش):'),
+          ...AUDS3.map((a) => { const chs = CHANNELS.filter((c) => c.aud.includes(a));
+            return h('div', { class: 'ars-live-aud', 'data-ars-live-aud': a },
+              K.Switch({ id: 'ars-live-' + a, label: TO[a], help: LIVE_WHERE[a], checked: audLive(a), disabled: !adm, onChange: (v) => audSet(a, v) }),
+              h('div', { class: 'ars-live-chans', 'data-ars-live-chans': a }, chs.length ? [chanGroup('أرقام واتساب', chs.filter(isWaCh), a, adm), chanGroup('قنوات الصفحة', chs.filter((c) => !isWaCh(c)), a, adm)].filter(Boolean)
+                : h('p', { class: 't-small help ar-p' }, 'مفيش خطوط للنوع ده لسه — ضيف رقم من «الربط بالمنصات»'),
+                a === 'team' && chs.length ? h('p', { class: 't-small help ar-p' }, 'المساعدين والموافقات بتوصل على أرقام الفريق في كل الأحوال — المفاتيح دي للرد الآلي بس.') : null)); })),
+        h('p', { class: 't-small help ar-p', 'data-ars-chans-note': '' }, 'مفاتيح الأنواع بتتحفظ على طول، والخطوط بتتحفظ لما تدوس «حفظ» فوق. والرقم بيرد لما شغله يسمح (من «الربط بالمنصات») والمفتاح هنا يبقى شغّال.')]; };
     // «حفظ»: the settings row and the items that followed a default changed on this page (the approval's timeout / channels / after)
     let savingST = false;
     async function saveSettingsNow() {
@@ -2778,8 +2809,7 @@
       const chRows = CHANNELS.map((c) => { const s = chanSet(c); const linked = c.status === 'connected';
         return [h('span', { class: 'ar-chname' }, Icon(c.icon, 'sm'), h('b', null, c.name)), h('span', { class: 'ar-auds' }, c.aud.map((a) => K.Tag(a === 'customers' ? 'brand' : a === 'makers' ? 'gold' : 'info', TO[a]))), linkCell(c),
           K.Tag(linked ? 'success' : 'orange', linked ? 'متصل' : 'مش مربوط'),
-          /^wa/.test(c.id) ? h('label', { class: 'input ar-cap' }, h('input', { id: 'ars-cap-' + c.id, type: 'text', inputmode: 'numeric', dir: 'ltr', value: s.cap, 'aria-label': 'الحد في اليوم — ' + c.name, onInput: (e) => { s.cap = e.target.value; mark(); } })) : h('span', { class: 't-small help' }, 'حسب Meta'),
-          c.aud.length === 1 && c.aud[0] === 'team' ? h('span', { class: 't-small help' }, 'المساعدين والموافقات') : sw(s.on, 'يرد آليًا على ' + c.name, (v) => { s.on = v; })]; });
+          /^wa/.test(c.id) ? h('label', { class: 'input ar-cap' }, h('input', { id: 'ars-cap-' + c.id, type: 'text', inputmode: 'numeric', dir: 'ltr', value: s.cap, 'aria-label': 'الحد في اليوم — ' + c.name, onInput: (e) => { s.cap = e.target.value; mark(); } })) : h('span', { class: 't-small help' }, 'حسب Meta')]; });
       const kw = h('div', { class: 'nr-roles ar-kws' }, ST.handoff.map((k, i) => h('span', { class: 'nr-role' }, k, h('button', { type: 'button', class: 'x', 'aria-label': 'شيل ' + k, onClick: () => { ST.handoff.splice(i, 1); mark(); RS(); } }, '×'))));
       const kwIn = U.TextInput({ id: 'ars-handoff', label: 'ضيف كلمة', placeholder: 'اكتب كلمة ودوس Enter', onInput: () => {} });
       kwIn.querySelector('input').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const v = e.target.value.trim(); if (v && !ST.handoff.includes(v)) { ST.handoff.push(v); mark(); RS(); focusBack('ars-handoff'); } });
@@ -2789,7 +2819,7 @@
       setTimeout(() => { const on = tabs.querySelector('[aria-selected=true]'); const bar = on && on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'center' }); });
       const SEC = {
         general: () => [K.Section('التشغيل', [...liveSwitches(),
-            liveSome() ? tagged('data-ars-live-some', U.InlineNote({ children: 'شغّال لـ«' + liveForText() + '» بس — الردود بتتبعت لهم على أرقامهم، و«' + liveRestText() + '» من غير أي رد.' })) : liveAll() ? U.InlineNote({ children: 'شغّال — الردود بتتبعت على القنوات اللي عليها «يرد آليًا» في «الأرقام والقنوات».' }) : U.InlineNote({ kind: 'warning', children: 'متوقف — مفيش رسالة آلية بتطلع لأي حد دلوقتي.' })], null, { th: false }),
+            liveSome() ? tagged('data-ars-live-some', U.InlineNote({ children: 'شغّال لـ«' + liveForText() + '» بس — الردود بتتبعت لهم على أرقامهم، و«' + liveRestText() + '» من غير أي رد.' })) : liveAll() ? U.InlineNote({ children: 'شغّال — الردود بتتبعت على الخطوط المعلّمة تحت كل نوع.' }) : U.InlineNote({ kind: 'warning', children: 'متوقف — مفيش رسالة آلية بتطلع لأي حد دلوقتي.' })], null, { th: false }),
           K.Section('مواعيد الشغل', [h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-from', label: 'من', value: ST.from, search: false, options: hours, onChange: (v) => { ST.from = v; mark(); } }), U.Select({ id: 'ars-to', label: 'لحد', value: ST.to, search: false, options: hours, onChange: (v) => { ST.to = v; mark(); } })),
             U.Select({ id: 'ars-outside', label: 'برّه المواعيد', value: ST.outside, search: false, options: [{ value: 'note', label: 'يبعت سطر «هنرد عليك الصبح» والباقي يستنى' }, { value: 'normal', label: 'يرد عادي' }, { value: 'off', label: 'مايردش خالص لحد الصبح' }], onChange: (v) => { ST.outside = v; mark(); RS(); } }),
             ST.outside === 'note' ? U.Textarea({ id: 'ars-outside-text', label: 'سطر برّه المواعيد', rows: 2, value: ST.outsideText, maxlength: 300, onInput: (v) => { ST.outsideText = v; mark(); } }) : null,
@@ -2798,8 +2828,8 @@
           K.Section('ردود العملاء من السيستم', [U.Textarea({ id: 'ars-pay', label: 'طرق الدفع للعملاء', rows: 2, value: ST.payMethods, maxlength: 300,
               placeholder: 'مثلًا: إنستاباي · فودافون كاش · الدفع عند الاستلام', onInput: (v) => { ST.payMethods = v; mark(); } }),
             h('p', { class: 't-small help ar-p' }, 'دي اللي بتتكتب مكان {طرق_الدفع} في رد «طريقة الدفع» و«حالة تأكيد الأوردر». فاضية = الاستفسارين دول بيتحوّلوا لخدمة العملاء.')], null, { th: false })],
-        channels: () => [K.Section('الأرقام والقنوات', [U.Table({ cls: 'ar-chtable', headers: ['القناة', 'النوع', 'الربط', 'الحالة', 'الحد في اليوم', 'يرد آليًا'], rows: chRows }),
-            h('p', { class: 't-small help ar-p' }, 'كل رقم بيرد لنوعه بس: أرقام العملاء للعملاء، وأرقام المبتكرين للمبتكرين، ورقم الفريق للمساعدين والموافقات. ورسايل الصفحة لأي حد السيستم عارفه بحسابه المربوط، والتعليقات للعملاء بس. إضافة رقم أو ربط منصة من «الربط بالمنصات».'),
+        channels: () => [K.Section('الأرقام والقنوات', [U.Table({ cls: 'ar-chtable', headers: ['القناة', 'النوع', 'الربط', 'الحالة', 'الحد في اليوم'], rows: chRows }),
+            h('p', { class: 't-small help ar-p' }, 'مين فيهم يرد آليًا بتختاره من «التشغيل» — تحت كل نوع خطوطه. كل رقم بيرد لنوعه بس: أرقام العملاء للعملاء، وأرقام المبتكرين للمبتكرين، ورقم الفريق للمساعدين والموافقات. ورسايل الصفحة لأي حد السيستم عارفه بحسابه المربوط، والتعليقات للعملاء بس. إضافة رقم أو ربط منصة من «الربط بالمنصات».'),
             h('p', { class: 't-small help ar-p', 'data-ar-out24-note': '' }, 'رقم على Meta: رسالة لحد ماكتبلناش في آخر 24 ساعة لازم تبقى قالب متوافق عليه من Meta، وكل رسالة منها بفلوس — والسيستم بيختار القالب لوحده، وعلامة القالب بتظهر جنب الرقم لما يبقى فيه حاجة شغّالة هتبعت عليه برّه الـ 24 ساعة. رقم بالـ QR: بيبعت عادي في أي وقت ببلاش، بحد يومي وفاصل بين الرسايل.'), platSoon()],
             Button({ size: 'sm', icon: 'link', label: 'الربط بالمنصات', onClick: () => { location.hash = '#settings-integrations'; } }), { th: false })],
         approval: () => { const defPills = (id, label, list, on, set, icons) => h('div', { class: 'arx-field', 'data-ars-pills': id }, h('span', { class: 'arx-label', id: id + '-l' }, label),

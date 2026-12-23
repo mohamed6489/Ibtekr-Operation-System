@@ -154,6 +154,10 @@
 .cat-img-prev,.cat-img-none{width:96px;height:96px;border-radius:8px;flex:none}
 .cat-img-prev{object-fit:cover;border:1px solid var(--color-border-subtle)}
 .cat-img-none{display:grid;place-items:center;border:1px dashed var(--color-border-default);font-size:12px;color:var(--color-text-secondary);text-align:center}
+/* Safwat 22 Dec (2026-12-22-category-ai.md): the namer's line under the two names, and the AI image's square preview in its popup */
+.cat-tr:empty{display:none}
+.cat-ai-out{display:flex;justify-content:center}
+.cat-ai-out img{width:min(280px,100%);aspect-ratio:1/1;object-fit:cover;border-radius:10px;border:1px solid var(--color-border-subtle)}
 .cat-parent{margin:0 0 8px}
 .modal .cat-prods{min-width:0}
 /* the ⋮ is brand green everywhere (app.css .ic-more): beige on the green header, and a light hover there */
@@ -382,3 +386,29 @@
 .stk-mk{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .stk-mk>:first-child{flex:1 1 200px;max-width:280px}
 .stk-mk>button{margin-bottom:2px}
+/* product-stock decision 18 (Safwat 21 Dec): the four stock cards over the records filter the table */
+#pg-products .pr-stk-card{cursor:pointer}
+#pg-products .pr-stk-card:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+#pg-products .pr-stk-card.on{background:var(--color-brand-subtle-bg)}
+/* product-stock decision 20 (Safwat 21 Dec — «كارت واحد باختيار»): the product page's one «المخزون» card — «الجاهز فعلًا» first, then
+   «الموقع بياخد المخزون منين؟» as two option cards side by side (one column on a phone), the gap line's list, the site's own fields */
+#pg-products .stk-src{display:flex;flex-direction:column;gap:12px}
+#pg-products .stk-src>.radios{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+#pg-products .stk-src>.radios .radio{min-height:56px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);align-items:center;align-content:center}
+#pg-products .stk-src>.radios .radio>span{font-weight:600}
+#pg-products .stk-src>.radios .radio[aria-checked=true]{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
+#pg-products .stk-src>.radios .radio[disabled]{opacity:.6;cursor:progress}
+#pg-products .stk-gap{display:flex;flex-direction:column;gap:2px}
+#pg-products .stk-gap-l{padding-inline-start:12px}
+#pg-products .stk-src .note .btn{flex:none}
+#pg-products .stk-manual{display:flex;flex-direction:column;gap:4px}
+#pg-products .stk-manual>.sw-row:first-child{padding-top:0}
+#pg-products .stk-mk>p.help{flex-basis:100%;margin:0}
+/* the products named in the delete's confirmation, each by its photo, name, size, colour and SKU (2026-12-23-same-name-products.md) */
+.pr-who{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:min(46vh,360px);overflow:auto}
+.pr-who li{display:flex;align-items:center;gap:10px;padding:6px 8px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.pr-who li>span:last-child{display:flex;flex-direction:column;min-width:0}
+.pr-who .thumb{width:48px;height:55px;flex:none}
+.pr-who b{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.pr-who small{color:var(--color-text-secondary);font-size:12px}
+.pr-who li.more{border:0;background:none;color:var(--color-text-secondary);font-size:13px}

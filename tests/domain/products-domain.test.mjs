@@ -484,3 +484,33 @@ test('decision 82 — ratePlan: the whole maker moves his general rate and each 
   assert.equal(PD.shiftRate(33, { mode: 'value', dir: -1, amount: 40 }), 0);
   assert.equal(PD.bulkPrice({ vendorPrice: 1000, rate: 33, disc: 20 }, { target: 'rate', mode: 'pct', dir: 1, amount: 10 }).rate, 36.3);
 });
+
+// product-stock decision 20 (Safwat 21 Dec — «كارت واحد باختيار»): in «بإيدي» the page says when the site shows something else than the
+// ready pieces (with us + at the maker) — the site's own fields read as the customer sees them
+test('decision 20 — siteShows: a count, on-demand (backorder, or a count taking orders past it), «متاح» with no count, «نفد»', () => {
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: true, stock_quantity: 5, backorders: 'no', stock_status: 'instock' })), { kind: 'count', qty: 5 });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: true, stock_quantity: 3, backorders: 'yes' })), { kind: 'demand', qty: 3 });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: true, stock_quantity: 0, backorders: 'no' })), { kind: 'out', qty: 0 });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: true, stock_quantity: null, backorders: 'no' })), { kind: 'out', qty: 0 });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: false, stock_status: 'onbackorder' })), { kind: 'demand', qty: null });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: false, stock_status: 'instock' })), { kind: 'open', qty: null });
+  assert.deepEqual(plain(PD.siteShows({ manage_stock: false, stock_status: 'outofstock' })), { kind: 'out', qty: null });
+  assert.deepEqual(plain(PD.siteShows(null)), { kind: 'open', qty: null });
+});
+
+test('decision 20 — siteGap: pieces ready = the site must hold that count (with orders past it or not); none ready = only a count is a gap', () => {
+  const count = (n, back = 'no') => ({ manage_stock: true, stock_quantity: n, backorders: back, stock_status: n > 0 ? 'instock' : 'outofstock' });
+  assert.equal(PD.siteGap(count(4), 4), null); // what «تلقائي» with «يبان نفد» writes
+  assert.equal(PD.siteGap(count(4, 'yes'), 4), null); // what «تلقائي» with «يرجع حسب الطلب» writes
+  assert.deepEqual(plain(PD.siteGap(count(8), 4)), { kind: 'count', qty: 8 });
+  assert.deepEqual(plain(PD.siteGap({ manage_stock: false, stock_status: 'instock' }, 1)), { kind: 'open', qty: null }); // Safwat's case: «متاح» with no count, 1 ready
+  assert.deepEqual(plain(PD.siteGap({ manage_stock: false, stock_status: 'onbackorder' }, 2)), { kind: 'demand', qty: null });
+  assert.deepEqual(plain(PD.siteGap(count(0), 3)), { kind: 'out', qty: 0 });
+  // nothing ready: on-demand, «متاح» with no count and «نفد» all agree; a count of pieces we do not have does not
+  assert.equal(PD.siteGap({ manage_stock: false, stock_status: 'onbackorder' }, 0), null);
+  assert.equal(PD.siteGap({ manage_stock: false, stock_status: 'instock' }, 0), null);
+  assert.equal(PD.siteGap(count(0), 0), null);
+  assert.equal(PD.siteGap(count(0, 'yes'), 0), null);
+  assert.deepEqual(plain(PD.siteGap(count(1), 0)), { kind: 'count', qty: 1 });
+  assert.deepEqual(plain(PD.siteGap(count(2), '0')), { kind: 'count', qty: 2 });
+});

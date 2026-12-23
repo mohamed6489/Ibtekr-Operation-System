@@ -109,10 +109,14 @@
 //              for a report that goes out as a PDF / Excel — the browser cannot read them into a file (the site sends no CORS
 //              header). A member with orders.view <> N or products.view <> N, never the sync secret. Only the site's uploads
 //              (_shared/site-image.js), never a redirect; a photo that cannot be read is null. Reads only; nothing is logged.
+//              whole: true (0290 — the search by a photo): 1–24 of them, each photo's copy at its own shape (never one cut square).
+//   'product_photos' {}  (0290, 2026-12-23-product-photo-search.md) the addresses of the products' photos into the mirror for the rows no
+//              pull read yet, 300 a call (GET only) → { read, down }. The admin or products.edit = F, never the sync secret.
 //   'statement' { vendor_id, from, to }  (decision 6) the maker's Dokan statement for the range (at most 400 days),
-//              dokan/v1/vendor/reports/statement, read-only and not stored: rows { date, type, title, debit, credit,
-//              balance, ref } (title scrubbed; ref = Dokan's trn_id, the maker's order for dokan_orders — phase 5.5
-//              decision 13). A member needs accounts.view <> N.
+//              read-only and not stored: rows { date, type, title, debit, credit, balance, ref } rebuilt from his own Dokan
+//              rows (admin/report-logs + reports/withdraws — Safwat 20 Dec: vendor/reports/statement takes no vendor; see
+//              statementRows), ref = the maker's order for dokan_orders; the balance read back from his Dokan balance now. A member
+//              needs accounts.view <> N.
 //   'withdraw_approve' { id }  (phase 4.1, the owner's one write from the accounts page) approves a Dokan withdraw request
 //              that is pending in dokan_withdrawals and still pending on Dokan (GET, then PUT dokan/v1/withdraw/{id}
 //              { status: 'approved' }; else skipped/stale and the mirror corrected); the maker's balance is read again.
@@ -164,20 +168,22 @@ import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
+import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf, LOC_ID, returnCreateOf, returnOf, returnIs, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
-import { isLegacy } from '../_shared/legacy.js';
+import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
+import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
+import { readStatement, statementRows } from '../_shared/dokan-statement.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
 import { OWNED, siteQuantities, skuList } from '../_shared/woo-inventory.js';
 import { STOCK_PUSH_MAX, stockPushPlan } from '../_shared/product-stock.js';
 import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
-import { imageHosts, imageKind, siteImage, thumbCandidates, thumbUrls } from '../_shared/site-image.js';
+import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
 import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, pushStoreFields, retryablePush, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
@@ -192,11 +198,11 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete'];
 const PRODUCT_BATCH_MAX = 100;
 const ACCOUNTS_BATCH = 50; // stats requests per run (one per maker; the hourly cron goes round the list)
 const STATEMENT_MAX_DAYS = 400;
@@ -227,7 +233,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
     if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
-    if (action === 'bosta_send' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
+    if (action === 'bosta_rate') return null; // 0284: a customer's one ask is a person's (the customer-service panel) — the poke / the pull run bosta_rates
+    if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate' || action.startsWith('vendor_address_')) return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
     return !error && data === true ? 'system' : null;
   }
@@ -242,9 +249,17 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   // the owner 19 Nov («ابعت لبوسطة» in the bulk bar): the same people who change an order's status — orders.status = F and orders.view <> N
   // the order's address (the owner 19 Nov): the areas list for whoever sees orders; the write for whoever edits orders (orders.edit F)
   if (action === 'bosta_probe' || action === 'bosta_track') return (await admin()) ? 'member' : null; // read only, shapes only (shipping plan task 1) — the admin or the sync secret
-  if (action === 'bosta_zones') { const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  // 0284 (Safwat 22 Dec): the customers' Bosta rates — the run and the check against the plugin (read only, no phone) are the admin's or the
+  // sync secret's (the poke, the pull, a check through pg_net);
+  // one customer's ask is for whoever sees «خدمة العملاء» (cs.view F / P), the panel that shows it
+  if (action === 'bosta_rates' || action === 'bosta_rate_probe') return (await admin()) ? 'member' : null;
+  if (action === 'bosta_rate') { if (await admin()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'cs.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  // «عناوين المبتكر» (0281): the maker's addresses on Bosta — the admin or vendors.edit F / P (the contact rule), and seeing the makers
+  const addrPerm = async () => { if (await admin()) return true; const { data, error } = await member.rpc('has_perm', { key: 'vendors.edit' }); return !error && (data === 'F' || data === 'P'); };
+  if (action.startsWith('vendor_address_')) return (await addrPerm()) ? 'member' : null;
+  if (action === 'bosta_zones') { if (await addrPerm()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'order_address') { const has = async (key: string) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || data === 'P'); }; if (!(await admin()) && !(await has('orders.edit'))) return null; return (await has('orders.view')) ? 'member' : null; } // the address rule of the orders guard (0007): orders.edit ≠ N
-  if (action === 'bosta_send' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // 0144: the waybill carries the customer's whole phone, so it prints for those who ship (above, with bosta_send); the cash due goes
   // to Bosta for anyone who sees the orders (the server pushes only what its trigger marked — never an amount from the page)
   if (action === 'bosta_cod') { if (await admin()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
@@ -257,6 +272,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'site_speed') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
   // comments decision 10: the photos of a report's products — whoever sees the orders or the products
   if (action === 'thumbs') { for (const key of ['orders.view', 'products.view']) { const { data, error } = await member.rpc('has_perm', { key }); if (!error && (data === 'F' || data === 'P')) return 'member'; } return null; }
+  // 0290: the products' photo addresses into the mirror (GET only) — the admin or products.edit = F, from the settings' «جهّز صور المنتجات»
+  if (action === 'product_photos') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   // phase 4.1 (decision 1): approving a Dokan withdraw request — the admin or accounts.approve = F (has_perm carries aal2)
   if (action === 'withdraw_approve') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // the owner 18 Nov: rejecting one — the same people
@@ -266,7 +283,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   // 0275: the collections of completed orders now (what the cron does every 5 minutes) — the same people; the server takes only what is due
   if (action === 'collect') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // phase 5 (decision 5): reading a product live needs products.view <> N; editing products.edit = F; the trash products.trash = F
-  if (action === 'product_get' || action === 'styles') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'product_get' || action === 'styles' || action === 'site_brands') { const { data, error } = await member.rpc('has_perm', { key: 'products.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'product_save' || action === 'product_images_add') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   if (action === 'products_batch' || action === 'products_vendor') return (await admin()) || (await perm('products.bulk')) ? 'member' : null; // the owner, 28 Oct: bulk edit is its own permission
   if (action === 'products_trash' || action === 'products_restore') return (await admin()) || (await perm('products.trash')) ? 'member' : null;
@@ -276,6 +293,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'style_create' || action === 'style_update') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // B4 (the owner, 11 Nov): the categories tab — reading one for «تعديل», editing and deleting it — the same people who add one
   if (action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order') return (await admin()) || (await perm('products.add')) ? 'member' : null;
+  // Safwat 21 Dec: a site brand deleted from «القوائم والحالات › براندات الموقع» — the same people as the categories (it goes for good)
+  if (action === 'brand_delete') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // phase 12 T2 (decision 9): a copy of a product is a new product — products.add = F, like the studio
   if (action === 'product_duplicate') return (await admin()) || (await perm('products.add')) ? 'member' : null;
   // phase 7 (decision 1 c): the site quantity from the hub — the admin, or inventory.edit = F AND products.edit = F (a person, never the
@@ -448,33 +467,44 @@ async function pullProducts(run: Run) {
   const en: Json = await cursorPull(run, 'products', 'wc/v3/products', PRODUCT_QUERY, write);
   const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { ...PRODUCT_QUERY, lang: 'ar' }, write);
   const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { ...PRODUCT_QUERY, status: 'trash', lang: 'all' }, write);
-  const attrs = await attrsBackfill(run);
+  const { read: attrs } = await detailsBackfill(run);
   return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
 }
 
-// «التفاصيل» of the products (0221 — Safwat 5 Dec): the mirror rows no pull wrote since 0221 (attrs null) read again by their ids,
-// ATTRS_BACKFILL a run (both languages, any status but the trash — GET only), so the colours / sizes / materials / styles come in by
-// themselves over the next runs; an id the site no longer returns is marked read ({}) so it is not asked again. Before 0221 (no column)
-// it asks nothing; the site not answering stops it there (nothing marked, the pull not failed — the next run asks again). → how many
-// rows it read.
-const ATTRS_BACKFILL = 300;
-async function attrsBackfill(run: Run): Promise<number> {
-  const { data, error } = await run.db.from('products').select('id').is('attrs', null).is('trashed_at', null).order('id', { ascending: true }).limit(ATTRS_BACKFILL);
-  if (error || !Array.isArray(data) || !data.length) return 0;
-  const ctx = await run.ctx(); let n = 0;
-  for (let i = 0; i < data.length; i += 100) {
-    const ids = data.slice(i, i + 100).map((r: Json) => wooId(r.id)).filter((x: number | null): x is number => x !== null);
-    if (!ids.length) continue;
-    let r: Json;
-    try { r = await ctx.woo.get('wc/v3/products', { include: ids.join(','), per_page: 100, status: 'any', lang: 'all' }); } catch (e) { if (e instanceof WooError) return n; throw e; }
-    if (!Array.isArray(r.data)) return n;
-    const page: Json[] = r.data.filter(isObj);
-    if (page.length) n += (await writeProducts(ctx, page)).written.length;
-    const got = new Set(page.map((p) => wooId(p.id)));
-    const gone = ids.filter((id) => !got.has(id));
-    if (gone.length) await run.db.from('products').update({ attrs: {} }).in('id', gone).is('attrs', null);
+// What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:
+// 0290, Safwat 22 Dec): the rows no pull wrote since (the column null) read again by their ids, DETAILS_BACKFILL a run (both languages,
+// any status but the trash — GET only), so they come in by themselves over the next runs; one read brings both. An id the site no longer
+// returns is marked read (none) so it is not asked again. Before a column is there it asks nothing for it; the site not answering stops it
+// there (nothing marked, the pull not failed — the next run asks again). → how many rows it read, and whether the site stopped answering.
+const DETAILS_BACKFILL = 300;
+const READ_NONE: Json = { photos: [], attrs: {} };
+async function detailsBackfill(run: Run): Promise<{ read: number; down: boolean }> {
+  let n = 0;
+  for (const col of ['photos', 'attrs']) {
+    if (n >= DETAILS_BACKFILL) break;
+    const { data, error } = await run.db.from('products').select('id').is(col, null).is('trashed_at', null).order('id', { ascending: true }).limit(DETAILS_BACKFILL - n);
+    if (error || !Array.isArray(data) || !data.length) continue;
+    const ctx = await run.ctx();
+    for (let i = 0; i < data.length; i += 100) {
+      const ids = data.slice(i, i + 100).map((r: Json) => wooId(r.id)).filter((x: number | null): x is number => x !== null);
+      if (!ids.length) continue;
+      let r: Json;
+      try { r = await ctx.woo.get('wc/v3/products', { include: ids.join(','), per_page: 100, status: 'any', lang: 'all' }); } catch (e) { if (e instanceof WooError) return { read: n, down: true }; throw e; }
+      if (!Array.isArray(r.data)) return { read: n, down: true };
+      const page: Json[] = r.data.filter(isObj);
+      if (page.length) n += (await writeProducts(ctx, page)).written.length;
+      const got = new Set(page.map((p) => wooId(p.id)));
+      const gone = ids.filter((id) => !got.has(id));
+      if (gone.length) for (const c of Object.keys(READ_NONE)) await run.db.from('products').update({ [c]: READ_NONE[c] }).in('id', gone).is(c, null);
+    }
   }
-  return n;
+  return { read: n, down: false };
+}
+
+// product_photos {} (0290): the same read now, a run of it a call — «جهّز صور المنتجات» in the settings asks till none is left (it counts
+// them itself: product_photos_state), instead of waiting for the pulls. → { read, down (the site stopped answering) }
+async function productPhotos(run: Run): Promise<Response> {
+  return json(200, { action: 'product_photos', result: 'ok', ...(await detailsBackfill(run)) });
 }
 
 // A full products pull (decision 4: the products the cursor missed): every product of both languages by id, from the page
@@ -1696,9 +1726,12 @@ async function settle(run: Run, id: number, source: 'system' | 'dokan', by: stri
 export const COLLECT_NOTE = 'تحصيل مندوب المبتكر من سيستم إبتكر';
 const COLLECT_RETRY_MS = 600_000;
 const COLLECT_LEASE_MS = 180_000;
-export function collectEarning(rows: Json[], ref: number) {
+// the maker's earning on the order = Dokan's own admin log of it (dokan/v1/admin/report-logs — vendor_id + order_id, `vendor_earning`).
+// The live test of IB-184405 (20 Dec) found dokan/v1/vendor/reports/statement takes no vendor at all — it is always the statement of
+// the user the site's keys belong to (the store «Test»), so it never had this maker's earning.
+export function collectEarning(rows: Json[], store: number, ref: number) {
   let earning = 0;
-  for (const r of rows) if (isObj(r) && wooId(r.trn_id) === ref && String(r.trn_type ?? '') === 'dokan_orders') earning += (numOrNull(r.credit) ?? 0) - (numOrNull(r.debit) ?? 0);
+  for (const r of rows) if (isObj(r) && wooId(r.order_id) === ref && wooId(r.vendor_id) === store) earning += numOrNull(r.vendor_earning) ?? 0;
   return Math.floor(Math.round(earning * 100)) / 100;
 }
 async function collectRun(run: Run) {
@@ -1741,11 +1774,8 @@ async function collectRun(run: Run) {
       } else {
         const { data: open } = await run.db.from('dokan_withdrawals').select('id').eq('woo_vendor_id', store).eq('status', 'pending');
         if ((open ?? []).length) { await fail(m, 'pending_exists'); continue; }
-        const from = new Date(Date.parse(String(m.placed_at ?? run.now())) - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-        const to = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-        const rows: Json[] = [];
-        await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => { rows.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
-        const earning = collectEarning(rows, ref);
+        const { data: logs } = await woo.get('dokan/v1/admin/report-logs', { vendor_id: store, order_id: ref, per_page: 20 });
+        const earning = collectEarning(Array.isArray(logs) ? logs.filter(isObj) : [], store, ref);
         if (!(earning > 0)) { await fail(m, 'no_earning'); continue; } // Dokan has not credited it yet — next hour
         // never more than the maker collected: what Dokan owes him beyond it stays in his balance, paid the usual way (security review)
         amount = Math.round(Math.min(earning, Number(m.amount) || 0) * 100) / 100;
@@ -1839,6 +1869,8 @@ async function pullCarts(run: Run) {
   return { installed: true, carts: rows.length - failed.length, bad, failed_rows: failed.length };
 }
 
+// the maker's Dokan statement (read from Dokan per maker, not stored): _shared/dokan-statement.js — the portal reads the same (portal v2)
+export { statementRows };
 async function statement(run: Run, args: Json) {
   const vendorId = typeof args.vendor_id === 'string' && UUID.test(args.vendor_id) ? args.vendor_id.toLowerCase() : null;
   const from = typeof args.from === 'string' && ISO_DAY.test(args.from) ? args.from : null;
@@ -1848,21 +1880,9 @@ async function statement(run: Run, args: Json) {
   const { data: row, error } = await run.db.from('vendors').select('id, woo_vendor_id').eq('id', vendorId).maybeSingle();
   if (error) throw new Error(`vendors: ${error.message}`);
   if (!row) return json(404, { error: 'vendor_not_found' });
-  const store = wooId(row.woo_vendor_id);
-  if (store === null) return json(200, { action: 'statement', result: 'no_store', rows: [] });
-  const woo = run.woo();
-  const out: Json[] = [];
-  const res = await woo.eachPage('dokan/v1/vendor/reports/statement', { vendor_id: store, start_date: from, end_date: to }, (page: Json[]) => {
-    for (const r of page.filter(isObj)) {
-      out.push({ date: localTs(r.trn_date) ?? localTs(r.balance_date) ?? (typeof r.balance_date === 'string' && ISO_DAY.test(r.balance_date) ? r.balance_date : null),
-        type: strOrNull(r.trn_type, 40), title: typeof r.perticulars === 'string' ? woo.scrub(r.perticulars, 120) : strOrNull(r.trn_title, 120),
-        debit: numOrNull(r.debit) ?? 0, credit: numOrNull(r.credit) ?? 0, balance: numOrNull(r.balance),
-        // phase 5.5 decision 13: Dokan's own id of the row (the maker's order for dokan_orders) — the page's period ledger
-        // finds that order's lines in our mirror for the sales; a number or null, nothing else
-        ref: wooId(r.trn_id) });
-    }
-  }, { maxPages: STATEMENT_MAX_PAGES });
-  return json(200, { action: 'statement', result: 'ok', store, from, to, rows: out, done: res.done });
+  const st = await readStatement({ db: run.db, woo: run.woo(), store: wooId(row.woo_vendor_id), vendorId, from: from as string, to: to as string });
+  if (!st) return json(200, { action: 'statement', result: 'no_store', rows: [] });
+  return json(200, { action: 'statement', result: 'ok', store: st.store, from, to, rows: st.rows, done: st.done });
 }
 
 // ---------------------------------------------------------------- withdraw_approve (phase 4.1)
@@ -2103,6 +2123,58 @@ async function syncBrandAttr(run: Run, ctx: Ctx, rows: Json[], ar: Map<number, n
   return { state: failed ? (written ? 'partial' : 'failed') : written ? 'ok' : 'same', written };
 }
 
+// The Arabic translation follows the categories (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-category-delete.md decision 1:
+// «مسح القسم بعد انشاؤه من السيستم فيه مشكلة»): WPML / WCML copies a category added to an English product onto its Arabic translation,
+// but not one taken off it — after «إزالة من القسم» the Arabic product stayed in the Arabic category (the Arabic shop kept showing it
+// there, and the category could not be deleted). So after a write that set a product's categories, each translation is read as it is
+// now and given exactly the Arabic twins (woo_categories.ar_id, 0121) of its English product's categories, as the site answered them;
+// an Arabic term that is no known category's twin is left as it is, and a translation is never left with no category. Soft, like the
+// brand's attribute: the English categories are saved either way → { state: 'ok' | 'same' | 'partial' | 'failed', fixed, rows }
+// (rows = the site's answers for the translations it changed, for the mirror). Counts only in the log.
+async function syncArCategories(run: Run, ctx: Ctx, rows: Json[], ar: Map<number, number>): Promise<{ state: string; fixed: number; rows: Json[] }> {
+  const idOf = (c: unknown) => wooId(isObj(c) ? c.id : null);
+  // the translation: the mirror's, else the one the site's own answer names (WPML's `translations`)
+  const arOf = (r: Json) => { const id = wooId(r.id) as number; const a = ar.get(id) ?? wooId(isObj(r.translations) ? r.translations.ar : null); return a !== null && a !== id ? a : null; };
+  const list = rows.filter((r) => isObj(r) && wooId(r.id) !== null && Array.isArray(r.categories) && arOf(r) !== null);
+  if (!list.length) return { state: 'same', fixed: 0, rows: [] };
+  let fixed = 0, failed = 0; const done: Json[] = [];
+  try {
+    const { data: cats, error } = await run.db.from('woo_categories').select('id, ar_id').not('ar_id', 'is', null).range(0, 9999);
+    if (error) return { state: 'failed', fixed: 0, rows: [] }; // the mirror unreadable (or before 0121): the English write stands
+    const twin = new Map<number, number>();
+    for (const c of cats ?? []) { const a = wooId(c.ar_id); if (a !== null && a !== Number(c.id)) twin.set(Number(c.id), a); }
+    const twins = new Set(twin.values());
+    if (!twins.size) return { state: 'same', fixed: 0, rows: [] };
+    const want = new Map<number, number[]>(); // the translation's id → the twins of its English product's categories
+    for (const r of list) {
+      const en = (r.categories as unknown[]).map(idOf).filter((x): x is number => x !== null);
+      want.set(arOf(r) as number, [...new Set(en.map((x) => twin.get(x)).filter((x): x is number => x != null))]);
+    }
+    const arIdList = [...want.keys()];
+    const got = arIdList.length === 1 ? [(await ctx.woo.get(`wc/v3/products/${arIdList[0]}`)).data]
+      : ((await ctx.woo.get('wc/v3/products', { include: arIdList.join(','), per_page: String(PRODUCT_BATCH_MAX), lang: 'all', status: 'any' })).data ?? []);
+    const update: Json[] = [];
+    for (const p of (Array.isArray(got) ? got : []).filter(isObj)) {
+      const id = wooId(p.id); if (id === null || !want.has(id)) continue;
+      const cur = (Array.isArray(p.categories) ? p.categories : []).map(idOf).filter((x: number | null): x is number => x !== null);
+      const next = [...new Set([...cur.filter((x) => !twins.has(x)), ...(want.get(id) as number[])])];
+      if (!next.length) continue; // never a translation with no category (WooCommerce would put it in «Uncategorized»)
+      if (next.length === cur.length && next.every((x) => cur.includes(x))) continue;
+      update.push({ id, categories: next.map((x) => ({ id: x })) });
+    }
+    for (let i = 0; i < update.length; i += PRODUCT_BATCH_MAX) {
+      const part = update.slice(i, i + PRODUCT_BATCH_MAX);
+      try {
+        if (part.length === 1) { const r = (await ctx.woo.put(`wc/v3/products/${part[0].id}`, { categories: part[0].categories })).data; fixed += 1; if (isObj(r) && wooId(r.id) !== null) done.push(r); continue; }
+        const r = (await ctx.woo.post('wc/v3/products/batch', { update: part })).data;
+        const ok = (isObj(r) && Array.isArray(r.update) ? r.update : []).filter((x: Json) => isObj(x) && !isObj(x.error) && wooId(x.id) !== null);
+        fixed += ok.length; failed += part.length - ok.length; done.push(...ok);
+      } catch (e) { if (!(e instanceof WooError)) throw e; failed += part.length; }
+    }
+  } catch (e) { if (!(e instanceof WooError)) throw e; failed += 1; }
+  return { state: failed ? (fixed ? 'partial' : 'failed') : fixed ? 'ok' : 'same', fixed, rows: done };
+}
+
 // product_get { id }: the product as it is on the site now (+ its Arabic translation's name / descriptions + its
 // variations, up to 100), allow-listed (editView / variationView); the mirror is refreshed on the way.
 async function productGet(run: Run, args: Json) {
@@ -2162,9 +2234,12 @@ async function productSave(run: Run, args: Json) {
   }
   // the brand in both places: the WooCommerce brand just written is the product's «Product Brand» attribute too
   const brandAttr = 'brands' in main.payload && isObj(saved[0]) ? await syncBrandAttr(run, ctx, [saved[0]], arId !== null ? new Map([[id, arId]]) : new Map()) : null;
-  await writeProducts(ctx, saved.filter(isObj));
-  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}) } });
-  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(brandAttr ? { brand_attr: brandAttr.state } : {}) });
+  // the categories: the translation takes the Arabic twins of the ones just written (decision 1 of the category-delete plan)
+  const arCats = 'categories' in main.payload && isObj(saved[0]) ? await syncArCategories(run, ctx, [saved[0]], arId !== null ? new Map([[id, arId]]) : new Map()) : null;
+  await writeProducts(ctx, [...saved.filter(isObj), ...(arCats ? arCats.rows : [])]);
+  const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
+  await logSync(run.db, { ...productEntry(id, 'product_save'), result: varFailed ? 'error' : 'ok', detail: { ...detail, translation: arId !== null, variations_failed: varFailed, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'product_save', result: 'ok', counts: { saved: saved.length, variations: varPayload.length - varFailed, variations_failed: varFailed }, ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_batch { update: [{ id, ...fields }] } (≤ 100): wc/v3/products/batch with `update` only — the batch's
@@ -2197,10 +2272,14 @@ async function productsBatch(run: Run, args: Json) {
   // the brand in both places: every product whose WooCommerce brand this batch set gets its «Product Brand» attribute too
   const branded = new Set(update.filter((u) => 'brands' in u).map((u) => u.id as number));
   const brandAttr = branded.size ? await syncBrandAttr(run, ctx, okRows.filter((r: Json) => branded.has(wooId(r.id) as number)), ar) : null;
-  await writeProducts(ctx, [...okRows, ...arRows]);
+  // the categories: each translation takes the Arabic twins of its product's new categories (decision 1 of the category-delete plan)
+  const categorized = new Set(update.filter((u) => 'categories' in u).map((u) => u.id as number));
+  const arCats = categorized.size ? await syncArCategories(run, ctx, okRows.filter((r: Json) => categorized.has(wooId(r.id) as number)), ar) : null;
+  await writeProducts(ctx, [...okRows, ...arRows, ...(arCats ? arCats.rows : [])]);
   const counts = { updated: okRows.length, failed: ids.length - okRows.length, translations: arRows.length };
-  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}) } });
-  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okRows.some((r: Json) => wooId(r.id) === i)), ...(brandAttr ? { brand_attr: brandAttr.state } : {}) });
+  const catNote = arCats ? { ar_categories: arCats.state, ar_fixed: arCats.fixed } : {};
+  await logSync(run.db, { ...productEntry(null, 'products_batch'), result: counts.failed ? 'error' : 'ok', detail: { ...counts, fields, ids: ids.slice(0, PRODUCT_BATCH_MAX), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...catNote } });
+  return json(200, { action: 'products_batch', result: 'ok', counts, failed_ids: ids.filter((i) => !okRows.some((r: Json) => wooId(r.id) === i)), ...(brandAttr ? { brand_attr: brandAttr.state } : {}), ...(arCats ? { ar_categories: arCats.state } : {}) });
 }
 
 // products_trash { ids } / products_restore { ids } (≤ 100): to the trash = DELETE wc/v3/products/{id} with no query
@@ -2705,7 +2784,7 @@ async function studioUpload(run: Run, args: Json) {
 // studio_sheet { url } (decision 13): a Google Sheets link → { result: 'ok', csv } | { result: 'error', reason: not_published |
 // too_big | unreachable }; a link that is not a Google sheet → 400 bad_link. Read only: no Woo call, nothing stored.
 // thumbs { urls } (comments decision 10): each photo's smallest copy the site has (thumbCandidates), by its own bytes. 8 s and
-// 1.5 MB a photo, 4 MB the whole answer (what is over stays null); four at a time.
+// 1.5 MB a photo, 4 MB the whole answer (what is over stays null); four at a time (eight of the whole-photo copies — a few KB each).
 // bosta_send { ids: [order ids] } (the owner 19 Nov — «ابعت لبوسطة», the bulk bar only): each order as the site's Bosta plugin sends
 // it (_shared/bosta.js) — the whole order, its status as it is, the cash = what is left on the customer (cash on delivery: the total
 // minus the deposit; a paid order 0). The key is Vault's app_bosta (the settings page); without it 409 no_key and nothing is sent.
@@ -2735,30 +2814,73 @@ async function retPick(fetchFn: typeof fetch, key: string, raw: unknown, list?: 
   if (!addr) return { error: 'no_return_address', status: 409 };
   return { loc, addr };
 }
-// the delivery read back: did Bosta keep the return address? 'set' · 'ignored' · 'unread' (Bosta did not answer the read)
+// the delivery read back: did Bosta keep the return address? 'set' (the location too) · 'street' (the street only) · 'ignored' ·
+// 'unread' (Bosta did not answer the read)
 async function retCheck(fetchFn: typeof fetch, key: string, delivery: string, loc: Json): Promise<string> {
   try {
     const x = await bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(delivery));
     const now = x.status >= 200 && x.status < 300 ? returnOf(x.body) : null;
-    return now ? (returnIs(now, loc) ? 'set' : 'ignored') : 'unread';
+    return now ? returnState(now, loc) : 'unread';
   } catch { return 'unread'; }
+}
+// the products' photos per order for «السماح للعميل بفتح الشحنة» (Safwat 21 Dec): the mirror's image of each line's product (the site's
+// own upload — products.image_url), the lines the order still has; order id → [https url]
+async function orderPics(run: Run, lines: Json[]): Promise<Map<number, string[]>> {
+  const live = lines.filter((l) => l.removed !== true && Number(l.product_id) > 0);
+  const pids = [...new Set(live.map((l) => Number(l.product_id)))];
+  const img = new Map<number, string>();
+  if (pids.length) {
+    const { data, error } = await run.db.from('products').select('id, image_url').in('id', pids);
+    if (error) throw new Error(`products read failed (${error.code ?? 'error'})`);
+    for (const p of (data ?? []) as Json[]) if (typeof p.image_url === 'string' && p.image_url) img.set(Number(p.id), p.image_url);
+    // Safwat 21 Dec: «ياخد الصور من السيستم او من الموقع» — a product the mirror has no photo for is read from the site (a read, the first image)
+    const gone = pids.filter((id) => !img.has(id));
+    if (gone.length) {
+      try {
+        const r = (await run.woo().get('wc/v3/products', { include: gone.slice(0, 100).join(','), per_page: 100, status: 'any', lang: 'all' })).data;
+        for (const p of (Array.isArray(r) ? r : []) as Json[]) {
+          const src = Array.isArray(p?.images) && isObj(p.images[0]) ? p.images[0].src : null;
+          if (typeof src === 'string' && src) img.set(Number(p.id), src);
+        }
+      } catch (e) { if (!(e instanceof WooError)) throw e; }
+    }
+  }
+  const out = new Map<number, string[]>();
+  for (const l of live) { const u = img.get(Number(l.product_id)); if (!u) continue; const k = Number(l.order_id); out.set(k, openImagesOf([...(out.get(k) ?? []), u])); }
+  return out;
+}
+// bosta_prep { ids } (Safwat 21 Dec — the popup's two options): per order the shipping on the site (the flex amount it starts with) and
+// how many product photos Bosta would get for «فتح الشحنة»; a read, nothing sent anywhere
+async function bostaPrep(run: Run, args: Json) {
+  const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))] : [];
+  if (!ids.length || ids.length > BOSTA_MAX) return json(400, { error: 'bad_request', field: 'ids' });
+  const { data: rows, error } = await run.db.from('orders').select('id, raw').in('id', ids);
+  if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
+  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, product_id, removed').in('order_id', ids);
+  if (lerr) throw new Error(`order_items read failed (${lerr.code ?? 'error'})`);
+  const pics = await orderPics(run, (lines ?? []) as Json[]);
+  const byId = new Map(((rows ?? []) as Json[]).map((r) => [Number(r.id), r]));
+  return json(200, { action: 'bosta_prep', result: 'ok', orders: ids.filter((id) => byId.has(id)).map((id) => ({ id, ship: shipTotalOf((byId.get(id) as Json).raw), pics: (pics.get(id) ?? []).length })) });
 }
 async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
   const ids = Array.isArray(args.ids) ? [...new Set(args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null))] : [];
   if (!ids.length || ids.length > BOSTA_MAX) return json(400, { error: 'bad_request', field: 'ids' });
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(409, { error: 'no_key' });
+  const opts = sendOptsOf(args) as Json;
+  if (opts.error) return json(400, { error: 'bad_request', field: opts.error });
   const ret = await retPick(fetchFn, key, args.return_to);
   if (ret?.error) return json(Number(ret.status), { error: ret.error, ...(ret.field ? { field: ret.field } : {}) });
   const hook = await hookOf(run);
   const { data: rows, error } = await run.db.from('orders').select('id, number, customer_name, customer_state, customer_address, payment_method, total, deposit, customer_note, customer_phone, bosta_tracking, bosta_district, address_set_at, deleted_at, raw').in('id', ids);
   if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
-  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, name, qty, qty_set, total, total_set, removed').in('order_id', ids);
+  const { data: lines, error: lerr } = await run.db.from('order_items').select('order_id, product_id, name, qty, qty_set, total, total_set, removed').in('order_id', ids);
   if (lerr) throw new Error(`order_items read failed (${lerr.code ?? 'error'})`);
+  const pics = opts.open ? await orderPics(run, (lines ?? []) as Json[]) : new Map<number, string[]>();
   const { data: st } = await run.db.from('woo_states').select('code, name');
   const names: Record<string, string> = {}; for (const r of (st ?? []) as Json[]) if (typeof r.code === 'string' && typeof r.name === 'string') names[r.code.toUpperCase()] = r.name;
   const byId = new Map((rows ?? []).map((r: Json) => [Number(r.id), r]));
-  const results: Json[] = []; const counts: Record<string, number> = { sent: 0, already: 0, failed: 0, ...(ret ? { ret_set: 0, ret_ignored: 0 } : {}) }; let badKey = false;
+  const results: Json[] = []; const counts: Record<string, number> = { sent: 0, already: 0, failed: 0, ...(ret ? { ret_set: 0, ret_street: 0, ret_ignored: 0 } : {}) }; let badKey = false;
   for (const id of ids) {
     const o = byId.get(id) as Json | undefined;
     if (!o || o.deleted_at) { results.push({ id, result: 'missing' }); counts.failed++; continue; }
@@ -2772,10 +2894,20 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
       let body: unknown = null; try { body = await r.json(); } catch { body = null; }
       return { status: r.status, body };
     };
+    const ex = sendExtrasOf(opts, pics.get(id) ?? [], (opts.amounts as Json)[String(id)] ?? shipTotalOf(o.raw)) as Json;
+    if (ex.error) { results.push({ id, result: 'error', reason: ex.error }); counts.failed++; continue; }
     let made: Json;
-    const body = { ...d.body, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+    // Safwat 21 Dec (decision 39): Bosta's dashboard names «موقع إرجاع الشحنة» from the delivery's own businessLocationId (the pickup
+    // AND return location), not from returnAddress — so the chosen return location is the delivery's location too: the courier picks
+    // up there as well (his choice: the orders leave from where they come back to). Without return_to: Bosta's default, as before.
+    const body = { ...d.body, ...(ex.extra as Json), ...(ret ? { businessLocationId: (ret.loc as Json).id, returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
     try { const r = await post('/deliveries/bulk', { deliveries: [body], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
     catch { made = { error: 'unreachable' }; }
+    // Safwat 21 Dec: refused with the location id inside the return address → once more with the spec's plain address
+    if (made.error === 'refused' && ret) {
+      try { const r = await post('/deliveries/bulk', { deliveries: [{ ...body, returnAddress: returnPlainOf(ret.addr) }], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
+      catch { made = { error: 'unreachable' }; }
+    }
     if (made.error === 'bad_answer' || made.error === 'unreachable') { const f = await bostaFind(fetchFn, key, String(d.body.businessReference)); if (f) made = { id: f.id }; } // made on Bosta all the same
     if (made.error) { results.push({ id, result: 'error', reason: made.error, message: made.message ?? null }); counts.failed++; if (made.error === 'bad_key') { badKey = true; break; } continue; }
     let res: Json | null = null;
@@ -2783,14 +2915,16 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     // 0144: the delivery's id (the waybill, the cash edit) and the cash it carries
     const kept = { bosta_delivery: made.id, bosta_cod: d.body.cod, bosta_cod_due: false, bosta_cod_error: null };
     const rt = ret ? await retCheck(fetchFn, key, String(made.id), ret.loc as Json) : null;
-    if (rt === 'set') counts.ret_set++; else if (rt === 'ignored') counts.ret_ignored++;
+    if (rt === 'set') counts.ret_set++; else if (rt === 'street') counts.ret_street++; else if (rt === 'ignored') counts.ret_ignored++;
     const retOut = rt ? { ret: rt } : {};
     if (!res) { const { error: kerr } = await run.db.from('orders').update(kept).eq('id', id); if (kerr) console.error(`bosta delivery save failed (${kerr.code ?? 'error'})`); results.push({ id, result: 'ok', tracking: null, state: null, cod: d.body.cod, delivery: made.id, ...retOut }); counts.sent++; continue; } // created — the tracking number comes with the next sync
     const { error: werr } = await run.db.from('orders').update({ ...kept, bosta_tracking: res.tracking, bosta_state: res.state }).eq('id', id);
     if (werr) console.error(`bosta tracking save failed (${werr.code ?? 'error'})`);
     results.push({ id, result: 'ok', tracking: res.tracking, state: res.state, cod: d.body.cod, delivery: made.id, ...retOut }); counts.sent++;
   }
-  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}) } });
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(ret ? { return_to: true } : {}), ...(opts.open ? { open: true } : {}), ...(opts.flex ? { flex: true } : {}), ...(badKey ? { reason: 'bad_key' } : {}),
+    // Safwat 20 Dec: a refused order says why in the log (our codes only — never Bosta's own text, the address or the phone)
+    ...(counts.failed ? { reasons: results.filter((r) => r.result === 'error' || r.result === 'missing').map((r) => `${r.id}:${String(r.reason ?? r.result).slice(0, 40)}`) } : {}) } });
   return json(200, { action: 'bosta_send', result: 'ok', counts, results });
 }
 
@@ -2907,6 +3041,12 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
     try { money = await moneyRun(run.db, (id) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined)) as Json; }
     catch { money = { result: 'error' }; }
   }
+  // decision 40 (Safwat 22 Dec): the carrier's own info for the tracking table — size, attempts, promised days, cash, its times (infoRun)
+  let info: Json = { result: 'skipped' };
+  if (r.result === 'ok' && !only) {
+    try { info = await infoRun(run.db, (id) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined), { now: run.now() }) as Json; }
+    catch { info = { result: 'error' }; }
+  }
   // decisions 29 and 30 (Safwat 15 Dec): a cancelled order's shipment the courier has not taken is stopped on Bosta, and an order whose
   // shipment is with the courier becomes «قيد الشحن» — the pull only (never a member's narrow read), each its own try
   let stopped: Json = { result: 'skipped' }, shipped: Json = { result: 'skipped' }, pickup: Json = { result: 'skipped' };
@@ -2917,8 +3057,172 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
     try { stopped = await autoTerminate(run, fetchFn, key, readWorked(r)); } catch { stopped = { result: 'error' }; }
     try { shipped = await autoShip(run); } catch { shipped = { result: 'error' }; }
   }
-  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) }, pickup: { result: pickup.result, ...(pickup.reason ? { reason: pickup.reason } : {}), ...((pickup.counts as Json) ?? {}) } } });
-  return json(200, { action: 'bosta_track', ...r, money, stopped, shipped, pickup });
+  // 0284 (Safwat 22 Dec): the orders still waiting for the customer's Bosta rate — the poke of a new order asks first; this catches what
+  // it missed (half an hour at most)
+  let rates: Json = { result: 'skipped' };
+  if (r.result === 'ok' && !only) { try { rates = await ratesRun(run, fetchFn, key); } catch { rates = { result: 'error' }; } }
+  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) }, info: { result: info.result, ...(info.reason ? { reason: info.reason } : {}), ...((info.counts as Json) ?? {}) }, stopped: { result: stopped.result, ...((stopped.counts as Json) ?? {}) }, shipped: { result: shipped.result, ...((shipped.counts as Json) ?? {}) }, pickup: { result: pickup.result, ...(pickup.reason ? { reason: pickup.reason } : {}), ...((pickup.counts as Json) ?? {}) }, rates: { result: rates.result, ...(rates.reason ? { reason: rates.reason } : {}), ...((rates.counts as Json) ?? {}) } } });
+  return json(200, { action: 'bosta_track', ...r, money, info, stopped, shipped, pickup, rates });
+}
+
+// ---- 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة»; docs/superpowers/plans/2026-12-22-bosta-rate.md) ----
+// The customer's delivery success rate on Bosta, the way the site's Bosta plugin asks for it at checkout (bosta-woocommerce 4.5.7 —
+// consignee/ranking with the business key; _shared/bosta-rate.js). Safwat's rules: an order takes the rate when it comes and keeps it,
+// the customer holds the latest and the arrow when a new order moved it, a customer with none is asked once when the screens open him.
+// Reads only on Bosta. The phones go to Bosta (they are its consignees) and nowhere else: no phone in a log, an answer or a row here
+// but the customer's own (cs_customers.phone, as it is).
+const rateCall = (fetchFn: typeof fetch, key: string, phones: string[]) => bostaCall(fetchFn, key, 'POST', BOSTA_API + RATE_PATH, rateBody(phones));
+// a 401 / 403 is the key only when a neutral read with it is refused too (the rule of bosta_cod — 1 Dec); otherwise Bosta refuses this
+// route to the key («refused»: the plugin's own route is not open to it any more) or does not answer
+async function rateRefusal(fetchFn: typeof fetch, key: string): Promise<string> {
+  try { const p = await bostaLocations(fetchFn, key); return p.error === 'bad_key' ? 'bad_key' : p.error ? 'unreachable' : 'refused'; }
+  catch { return 'unreachable'; }
+}
+
+// one run: the orders waiting (the live ones from LIVE_FROM, not deleted nor in the archive, under RATE_TRIES — oldest first, RATE_RUN),
+// their phones asked in calls of RATE_BATCH, the customers' rates now read for the arrows, and every write in one call
+// (bosta_rates_put — an order already rated by another run stays as it is). Counts only in the answer.
+// Bosta's «too many» (429 — decision 8): the run stops there, marks the route busy (RATE_BUSY) and counts no try for the phones it did not
+// ask; while the mark stands no run calls Bosta (a skip, no log row); a 5xx / no answer is «unreachable» (the fault says it retries by itself)
+async function ratesRun(run: Run, fetchFn: typeof fetch, key: string): Promise<Json> {
+  if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) return { result: 'skipped', reason: 'busy', counts: { orders: 0 } };
+  const { data, error } = await run.db.from('orders').select('id, customer_phone, bosta_rate_tries').is('bosta_rate_at', null).is('deleted_at', null).is('archived_at', null)
+    .gte('placed_at', LIVE_FROM).lt('bosta_rate_tries', RATE_TRIES).order('placed_at', { ascending: true }).order('id', { ascending: true }).limit(RATE_RUN);
+  if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
+  const rows = (data ?? []) as Json[];
+  if (!rows.length) return { result: 'ok', counts: { orders: 0 } };
+  const phones = rows.map((o) => ratePhone(o.customer_phone)).filter((p): p is string => !!p);
+  const answers = new Map<string, Json>(); let calls = 0; let failedCalls = 0; let reason: string | null = null; let status: number | null = null; let busy = false;
+  for (const batch of rateBatches(phones)) {
+    calls++;
+    let x: { status: number; body: unknown };
+    try { x = await rateCall(fetchFn, key, batch); } catch { failedCalls++; reason = 'unreachable'; continue; }
+    const m = x.status >= 200 && x.status < 300 ? ratesOf(x.body) : null;
+    if (m) { for (const p of batch) answers.set(p, rateOf(m, p) as Json); continue; }
+    failedCalls++; status = x.status;
+    if (x.status === 429) { busy = true; reason = 'busy'; break; }
+    if (x.status === 401 || x.status === 403) { reason = await rateRefusal(fetchFn, key); if (reason === 'bad_key' || reason === 'refused') break; }
+    else reason = x.status >= 200 && x.status < 300 ? 'shape' : x.status >= 500 ? 'unreachable' : 'status';
+  }
+  if (busy) await setState(run.db, RATE_BUSY, { at: run.now() }, run.now());
+  // the customers' rates now — each order's arrow starts from them (cs_customers.phone = norm_phone)
+  const keys = [...new Set(rows.map((o) => phoneKey(o.customer_phone)).filter((k): k is string => !!k))];
+  const known = new Map<string, number | null>();
+  if (keys.length) {
+    const { data: cus, error: cerr } = await run.db.from('cs_customers').select('phone, bosta_rate').in('phone', keys);
+    if (cerr) throw new Error(`customers read failed (${cerr.code ?? 'error'})`);
+    for (const c of (cus ?? []) as Json[]) known.set(String(c.phone), c.bosta_rate == null ? null : Number(c.bosta_rate));
+  }
+  const unasked = busy ? new Set(phones.filter((p) => !answers.has(p))) : null;
+  const plan = ratePlan(rows.map((o) => ({ id: o.id, phone: o.customer_phone, tries: o.bosta_rate_tries })), known, answers, run.now(), { unasked }) as Json;
+  const { data: put, error: perr } = await run.db.rpc('bosta_rates_put', { p_orders: plan.orders, p_customers: plan.customers });
+  if (perr) throw new Error(`rates write failed (${perr.code ?? 'error'})`);
+  const written = isObj(put) ? put : {};
+  return { result: busy ? (answers.size ? 'ok' : 'skipped') : failedCalls && !answers.size ? 'error' : 'ok', counts: { orders: rows.length, ...(plan.counts as Json), calls, failed_calls: failedCalls, written_orders: Number(written.orders) || 0, written_customers: Number(written.customers) || 0 }, ...(reason ? { reason } : {}), ...(status ? { status } : {}) };
+}
+
+// bosta_rates — the poke of a new order (0284 — the sync secret), or the admin: one run; a key Bosta refused keeps the poke from calling
+// it more than once an hour (the mark of bosta_cod — keyDigest, never the key). A run that read nothing writes no log row.
+async function bostaRates(run: Run, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(run.kind === 'cron' ? 200 : 409, run.kind === 'cron' ? { action: 'bosta_rates', result: 'skipped', reason: 'no_key' } : { error: 'no_key' });
+  const digest = await keyDigest(run, key); const bad = await getState(run.db, BOSTA_BAD_KEY);
+  if (run.kind === 'cron' && bad.digest === digest && Date.parse(run.now()) - Date.parse(String(bad.at ?? '')) < BOSTA_RETRY_MS) return json(200, { action: 'bosta_rates', result: 'skipped', reason: 'bad_key' });
+  let r: Json;
+  try { r = await ratesRun(run, fetchFn, key); }
+  catch (e) { await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_rates', result: 'error', detail: { reason: 'failed' } }); throw e; }
+  if (r.reason === 'bad_key') await setState(run.db, BOSTA_BAD_KEY, { digest, at: run.now() });
+  if (Number((r.counts as Json).orders)) await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_rates', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...(r.status ? { status: r.status } : {}) } });
+  return json(200, { action: 'bosta_rates', ...r });
+}
+
+// bosta_rate { customer_id } — «خدمة العملاء» opened a customer with no rate yet (Safwat, decision 4: «يسأل مرة لما ملفه يتفتح»): Bosta is
+// asked once for the customer's phone, and the answer stays on the customer (bosta_rates_put — never over a rate an order wrote meanwhile);
+// a customer asked before answers from what is stored, with no call. No Egyptian mobile = «none» (never asked). A merged customer
+// answers for the one it was merged into.
+async function bostaRateOne(run: Run, args: Json, fetchFn: typeof fetch) {
+  const asked = typeof args.customer_id === 'string' && UUID.test(args.customer_id) ? args.customer_id : null;
+  if (!asked) return json(400, { error: 'bad_request', field: 'customer_id' });
+  const read = async (id: string) => {
+    const { data, error } = await run.db.from('cs_customers').select('id, phone, merged_into, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at').eq('id', id).maybeSingle();
+    if (error) throw new Error(`customer read failed (${error.code ?? 'error'})`);
+    return data as Json | null;
+  };
+  let cu = await read(asked);
+  if (cu && cu.merged_into) cu = await read(String(cu.merged_into));
+  if (!cu) return json(404, { error: 'not_found' });
+  const answer = (c: Json, didAsk: boolean) => json(200, { action: 'bosta_rate', result: 'ok', asked: didAsk, id: c.id, rate: c.bosta_rate == null ? null : Number(c.bosta_rate), state: c.bosta_rate_state ?? null, trend: c.bosta_rate_trend ?? null, at: c.bosta_rate_at ?? null });
+  if (cu.bosta_rate_at) return answer(cu, false);
+  const rp = ratePhone(cu.phone);
+  let row: Json | null;
+  if (!rp) row = askRow(String(cu.id), null, run.now()) as Json;
+  else {
+    const key = bostaKey(await secretOf(run.db, 'bosta'));
+    if (!key) return json(409, { error: 'no_key' });
+    // Bosta said «too many» a moment ago (decision 8): no call — the panel asks again in a minute
+    if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) return json(503, { error: 'busy' });
+    let x: { status: number; body: unknown };
+    try { x = await rateCall(fetchFn, key, [rp]); } catch { return json(502, { error: 'unreachable' }); }
+    if (x.status === 429) { await setState(run.db, RATE_BUSY, { at: run.now() }, run.now()); return json(503, { error: 'busy' }); }
+    const m = x.status >= 200 && x.status < 300 ? ratesOf(x.body) : null;
+    if (!m) {
+      const why = x.status === 401 || x.status === 403 ? await rateRefusal(fetchFn, key) : x.status >= 200 && x.status < 300 ? 'shape' : x.status >= 500 ? 'unreachable' : 'status';
+      await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'customer', entity_id: null, action: 'bosta_rate', result: 'error', detail: { reason: why, status: x.status } });
+      return json(502, { error: why === 'bad_key' ? 'bad_key' : 'bosta', reason: why });
+    }
+    row = askRow(String(cu.id), rateOf(m, rp), run.now()) as Json;
+  }
+  const { error: perr } = await run.db.rpc('bosta_rates_put', { p_orders: [], p_customers: [row] });
+  if (perr) throw new Error(`rates write failed (${perr.code ?? 'error'})`);
+  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'customer', entity_id: null, action: 'bosta_rate', result: 'ok', detail: { state: row?.state ?? null } });
+  return answer((await read(String(cu.id))) ?? cu, !!rp);
+}
+
+// bosta_rate_probe { ids?, bosta? } — the check Safwat asked for («نتأكد إن الداتا دي جاية من بوسطة مظبوطة»): for up to 10 orders (the ids,
+// or the latest rated ones) the rate the site's Bosta plugin saved on the order at checkout (the order's meta bosta_consignee_ranking — read
+// from WooCommerce, never stored) next to ours. With bosta: true it also asks Bosta now (one call, the busy mark kept) and shows every
+// entry Bosta lists for each order's phone (decision 9 — a phone listed twice). The admin or the sync secret; read only; no phone in the answer.
+async function bostaRateProbe(run: Run, args: Json, fetchFn: typeof fetch) {
+  const only = Array.isArray(args.ids) ? args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null).slice(0, 10) : [];
+  let q = run.db.from('orders').select('id, customer_phone, bosta_rate, bosta_rate_state, bosta_rate_trend, bosta_rate_at').is('deleted_at', null);
+  q = only.length ? q.in('id', only) : q.not('bosta_rate_at', 'is', null).order('bosta_rate_at', { ascending: false });
+  const { data, error } = await q.limit(only.length || 10);
+  if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
+  const ours = (data ?? []) as Json[];
+  if (!ours.length) return json(200, { action: 'bosta_rate_probe', result: 'ok', orders: [] });
+  let site: Json[] = [];
+  try { site = (await run.woo().get('wc/v3/orders', { include: ours.map((o) => o.id).join(','), per_page: ours.length, _fields: 'id,meta_data' })).data as Json[]; }
+  catch (e) { if (e instanceof WooError) return json(502, { error: 'woo_error', status: e.status }); if (e instanceof ConfigError) return json(409, { error: 'not_configured' }); throw e; }
+  const meta = new Map((Array.isArray(site) ? site : []).filter(isObj).map((o) => {
+    const m = (Array.isArray(o.meta_data) ? o.meta_data : []).find((x: unknown) => isObj(x) && (x as Json).key === 'bosta_consignee_ranking') as Json | undefined;
+    const v = m && isObj(m.value) ? m.value as Json : null;
+    return [Number(o.id), v ? { rate: typeof v.deliverySuccessRate === 'number' ? v.deliverySuccessRate : v.deliverySuccessRate == null ? null : Number(v.deliverySuccessRate), new: v.isNewCustomer === true } : null] as const;
+  }));
+  // Bosta now (bosta: true): every entry it lists for each phone — one call for the ≤ 10 phones, never while the route rests (decision 8)
+  let now: Map<string, (number | null)[]> | null = null; let nowWhy: string | null = null;
+  if (args.bosta === true) {
+    const key = bostaKey(await secretOf(run.db, 'bosta'));
+    const phones = [...new Set(ours.map((o) => ratePhone(o.customer_phone)).filter((p): p is string => !!p))];
+    if (!key) nowWhy = 'no_key';
+    else if (rateBusy(await getState(run.db, RATE_BUSY), Date.parse(run.now()))) nowWhy = 'busy';
+    else if (phones.length) {
+      try {
+        const x = await rateCall(fetchFn, key, phones);
+        if (x.status === 429) { await setState(run.db, RATE_BUSY, { at: run.now() }, run.now()); nowWhy = 'busy'; }
+        else { now = x.status >= 200 && x.status < 300 ? rateEntries(x.body) as Map<string, (number | null)[]> | null : null; if (!now) nowWhy = 'status_' + x.status; }
+      } catch { nowWhy = 'unreachable'; }
+    }
+  }
+  const orders = ours.map((o) => {
+    const p = meta.has(Number(o.id)) ? meta.get(Number(o.id)) : undefined;
+    const mine = o.bosta_rate == null ? null : Number(o.bosta_rate);
+    const theirs = p ? p.rate : null;
+    const rp = ratePhone(o.customer_phone);
+    return { order: o.id, plugin: p === undefined ? 'not_read' : p, ours: { rate: mine, state: o.bosta_rate_state ?? null, trend: o.bosta_rate_trend ?? null, at: o.bosta_rate_at ?? null },
+      same: p ? (p.new ? o.bosta_rate_state === 'new' : typeof theirs === 'number' && mine !== null && Math.abs(theirs - mine) < 0.05) : null,
+      ...(args.bosta === true ? { bosta_now: now ? (rp ? now.get(rp) ?? [] : 'no_phone') : nowWhy } : {}) };
+  });
+  return json(200, { action: 'bosta_rate_probe', result: 'ok', orders });
 }
 
 // ---- decision 29: a Bosta shipment stopped (Bosta's own terminate — DELETE deliveries/business/{trackingNumber}/terminate) ----
@@ -3091,7 +3395,11 @@ async function bostaProbe(run: Run, args: Json, fetchFn: typeof fetch) {
       ['search', 'POST', BOSTA_API + '/deliveries/search', { businessReference: 'Woocommerce_' + String(o.id), pageLimit: 1 }],
     ] as [string, string, string, unknown][]) {
       if (name === 'by_tracking' && !o.bosta_tracking) continue;
-      try { const x = await bostaCall(fetchFn, key, method, url, body); one[name] = { status: x.status, shape: bostaShape(x.body) as Json }; }
+      try {
+        const x = await bostaCall(fetchFn, key, method, url, body);
+        // decision 40: the values the tracking table reads (no person in them — factsOf), beside the shape
+        one[name] = { status: x.status, shape: bostaShape(x.body) as Json, ...(method === 'GET' ? { facts: bostaFacts(x.body) as Json } : {}) };
+      }
       catch { one[name] = { status: 0 }; }
     }
     out.push(one);
@@ -3256,6 +3564,137 @@ async function bostaLocationAdd(run: Run, args: Json, fetchFn: typeof fetch) {
   return json(200, { action: 'bosta_location_add', result: 'ok', id: loc ? loc.id : made, location: loc, locations: list });
 }
 
+// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281) ----
+// A maker's addresses live in vendor_addresses; a row on Bosta (bosta_id) is changed here only — Bosta first, then the row — so the
+// two never drift. A person only (the admin or vendors.edit F / P — the contact rule), never the sync secret. The log holds ids and
+// outcomes — never the address, the name or the phone.
+const ADDR_COLS = 'id, vendor_id, name, first_name, last_name, phone, state, state_name, district, district_name, first_line, second_line, building, floor, apartment, is_store, bosta_id, bosta_at';
+async function addrRow(run: Run, id: unknown): Promise<Json | null> {
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await run.db.from('vendor_addresses').select(ADDR_COLS).eq('id', id).maybeSingle();
+  if (error) throw new Error(`vendor_addresses read failed (${error.code ?? 'error'})`);
+  return (data as Json | null) ?? null;
+}
+async function addrVendorOk(run: Run, vendorId: unknown): Promise<boolean> {
+  if (typeof vendorId !== 'string' || !/^[0-9a-f-]{36}$/i.test(vendorId)) return false;
+  const { data } = await run.db.from('vendors').select('id, archived_at').eq('id', vendorId).maybeSingle();
+  return !!data && !(data as Json).archived_at;
+}
+const addrRefused = (x: { status: number; body: unknown }) => (isObj(x.body) && typeof x.body.message === 'string' ? x.body.message.replace(/[<>]/g, '').slice(0, 200) : null);
+// vendor_address_bosta { id } — register a row that is not on Bosta yet (POST /pickup-locations), then stamp its bosta_id
+async function vendorAddressBosta(run: Run, args: Json, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  const row = await addrRow(run, args.id);
+  if (!row) return json(404, { error: 'not_found' });
+  if (row.bosta_id) return json(409, { error: 'already', bosta_id: row.bosta_id });
+  if (!(await addrVendorOk(run, row.vendor_id))) return json(409, { error: 'vendor' });
+  let z: Json; try { z = await bostaZones(run, fetchFn); } catch { return json(502, { error: 'unreachable' }); }
+  if (z.error) return json(502, { error: 'zones' });
+  const names = zoneNamesOf(z.zones, row.state, row.district) as Json | null;
+  if (!names) return json(409, { error: 'missing', field: 'district' });
+  const entry = { kind: 'push', direction: 'out', entity: 'bosta_location', entity_id: String(row.id), action: 'vendor_address_bosta' };
+  let x: { status: number; body: unknown };
+  try { x = await bostaCall(fetchFn, key, 'POST', BOSTA_API + '/pickup-locations', makerLocationBodyOf(row, String(names.city))); }
+  catch { return json(502, { error: 'unreachable' }); }
+  if (x.status === 401 || x.status === 403) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'bad_key' } }); return json(409, { error: 'bad_key' }); }
+  if (x.status < 200 || x.status >= 300) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'refused', status: x.status } }); return json(502, { error: 'refused', message: addrRefused(x) }); }
+  let made = madeLocationIdOf(x.body) as string | null;
+  if (!made) { // the id not in the answer: Bosta's list read again, the new location by its name
+    try { const r = await bostaLocations(fetchFn, key) as Json; if (!r.error) { const { data: taken } = await run.db.from('vendor_addresses').select('bosta_id').not('bosta_id', 'is', null); const used = new Set(((taken ?? []) as Json[]).map((t) => t.bosta_id)); const hit = (r.list as Json[]).filter((l) => String(l.name ?? '').trim() === row.name && !used.has(l.id)); if (hit.length === 1) made = String(hit[0].id); } } catch { /* stays unknown */ }
+  }
+  if (!made) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'no_id' } }); return json(502, { error: 'no_id' }); }
+  const { error } = await run.db.from('vendor_addresses').update({ bosta_id: made, bosta_at: run.now(), state_name: names.state_name, district_name: names.district_name }).eq('id', row.id);
+  if (error) throw new Error(`vendor_addresses write failed (${error.code ?? 'error'})`);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { bosta: made } });
+  return json(200, { action: 'vendor_address_bosta', result: 'ok', id: row.id, bosta_id: made });
+}
+// vendor_address_update { id, name, first, last, phone, address, state, district, building?, floor?, apartment?, landmark? } — a row on
+// Bosta: PUT /pickup-locations/{bosta_id} (the spec's update: locationName, contacts, address without the city), then the row
+async function vendorAddressUpdate(run: Run, args: Json, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  const row = await addrRow(run, args.id);
+  if (!row) return json(404, { error: 'not_found' });
+  if (!row.bosta_id) return json(409, { error: 'not_on_bosta' });
+  if (!(await addrVendorOk(run, row.vendor_id))) return json(409, { error: 'vendor' });
+  const inp = makerAddressOf(args) as Json;
+  if (inp.missing) return json(409, { error: 'missing', field: inp.missing });
+  const next = inp.ok as Json;
+  let z: Json; try { z = await bostaZones(run, fetchFn); } catch { return json(502, { error: 'unreachable' }); }
+  if (z.error) return json(502, { error: 'zones' });
+  const names = zoneNamesOf(z.zones, next.state, next.district) as Json | null;
+  if (!names) return json(409, { error: 'missing', field: 'district' });
+  const entry = { kind: 'push', direction: 'out', entity: 'bosta_location', entity_id: String(row.id), action: 'vendor_address_update' };
+  let x: { status: number; body: unknown };
+  try { x = await bostaCall(fetchFn, key, 'PUT', BOSTA_API + '/pickup-locations/' + encodeURIComponent(String(row.bosta_id)), makerLocationBodyOf(next, null)); }
+  catch { return json(502, { error: 'unreachable' }); }
+  if (x.status === 401 || x.status === 403) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'bad_key' } }); return json(409, { error: 'bad_key' }); }
+  if (x.status === 404) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'gone' } }); return json(409, { error: 'gone' }); }
+  if (x.status < 200 || x.status >= 300) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'refused', status: x.status } }); return json(502, { error: 'refused', message: addrRefused(x) }); }
+  const patch: Json = { ...next, state_name: names.state_name, district_name: names.district_name };
+  const { error } = await run.db.from('vendor_addresses').update(patch).eq('id', row.id);
+  if (error) throw new Error(`vendor_addresses write failed (${error.code ?? 'error'})`);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { bosta: row.bosta_id } });
+  return json(200, { action: 'vendor_address_update', result: 'ok', id: row.id, row: { ...row, ...patch } });
+}
+// vendor_address_delete { id } — a row on Bosta: DELETE /pickup-locations/{bosta_id} (gone there already = fine), then the row
+async function vendorAddressDelete(run: Run, args: Json, fetchFn: typeof fetch) {
+  const row = await addrRow(run, args.id);
+  if (!row) return json(404, { error: 'not_found' });
+  const entry = { kind: 'push', direction: 'out', entity: 'bosta_location', entity_id: String(row.id), action: 'vendor_address_delete' };
+  if (row.bosta_id) {
+    const key = bostaKey(await secretOf(run.db, 'bosta'));
+    if (!key) return json(409, { error: 'no_key' });
+    let x: { status: number; body: unknown };
+    try { x = await bostaCall(fetchFn, key, 'DELETE', BOSTA_API + '/pickup-locations/' + encodeURIComponent(String(row.bosta_id)), undefined); }
+    catch { return json(502, { error: 'unreachable' }); }
+    if (x.status === 401 || x.status === 403) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'bad_key' } }); return json(409, { error: 'bad_key' }); }
+    if (x.status !== 404 && (x.status < 200 || x.status >= 300)) { await logSync(run.db, { ...entry, result: 'error', detail: { reason: 'refused', status: x.status } }); return json(502, { error: 'refused', message: addrRefused(x) }); }
+  }
+  const { error } = await run.db.from('vendor_addresses').delete().eq('id', row.id);
+  if (error) throw new Error(`vendor_addresses delete failed (${error.code ?? 'error'})`);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { bosta: row.bosta_id ?? null } });
+  return json(200, { action: 'vendor_address_delete', result: 'ok', id: row.id });
+}
+// vendor_address_locations — the addresses section's own read of Bosta's locations (the link list, a Bosta address's live values):
+// the makers' locations only — never the warehouse, Bosta's default or the pickup settings (the receiver and his phone); the orders'
+// people keep bosta_locations (security review 21 Dec)
+async function vendorAddressLocations(run: Run, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  let r: Json; try { r = await bostaLocations(fetchFn, key); } catch { return json(502, { error: 'unreachable' }); }
+  if (r.error) return json(r.error === 'bad_key' ? 409 : 502, { error: r.error });
+  const cfg = await bostaSettings(run.db);
+  return json(200, { action: 'vendor_address_locations', result: 'ok', locations: (r.list as Json[]).filter((l) => !l.isDefault && l.id !== cfg.warehouse) });
+}
+// vendor_address_link { vendor_id, bosta_id } — a location already on Bosta becomes the maker's row (its data read from Bosta's list)
+async function vendorAddressLink(run: Run, args: Json, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  if (!(await addrVendorOk(run, args.vendor_id))) return json(409, { error: 'vendor' });
+  if (typeof args.bosta_id !== 'string' || !LOC_ID.test(args.bosta_id)) return json(400, { error: 'bad_request', field: 'bosta_id' });
+  const { data: taken } = await run.db.from('vendor_addresses').select('id, vendor_id').eq('bosta_id', args.bosta_id).maybeSingle();
+  if (taken) return json(409, { error: 'linked', vendor_id: (taken as Json).vendor_id });
+  let r: Json; try { r = await bostaLocations(fetchFn, key); } catch { return json(502, { error: 'unreachable' }); }
+  if (r.error) return json(r.error === 'bad_key' ? 409 : 502, { error: r.error });
+  const loc = (r.list as Json[]).find((l) => l.id === args.bosta_id);
+  if (!loc) return json(404, { error: 'not_on_bosta' });
+  // the warehouse and Bosta's default location are the business's own — never a maker's (security review 21 Dec)
+  const cfg = await bostaSettings(run.db);
+  if (loc.isDefault || loc.id === cfg.warehouse) return json(409, { error: 'warehouse' });
+  let z: Json; try { z = await bostaZones(run, fetchFn); } catch { return json(502, { error: 'unreachable' }); }
+  if (z.error) return json(502, { error: 'zones' });
+  const made = rowFromLocation(loc, z.zones) as Json;
+  if (made.missing) return json(409, { error: 'incomplete', field: made.missing });
+  const { data: had } = await run.db.from('vendor_addresses').select('id').eq('vendor_id', args.vendor_id);
+  const ins = { ...(made.ok as Json), vendor_id: args.vendor_id, bosta_id: args.bosta_id, bosta_at: run.now(), is_store: false };
+  const { data, error } = await run.db.from('vendor_addresses').insert(ins).select(ADDR_COLS).single();
+  if (error) throw new Error(`vendor_addresses write failed (${error.code ?? 'error'})`);
+  await logSync(run.db, { kind: 'push', direction: 'in', entity: 'bosta_location', entity_id: String((data as Json).id), action: 'vendor_address_link', result: 'ok', detail: { bosta: args.bosta_id, first: !((had ?? []) as Json[]).length } });
+  return json(200, { action: 'vendor_address_link', result: 'ok', row: data });
+}
+
 // bosta_pickup { vendor_id?, location, date, slot, receiver, phone, warehouse: [{ note, parcels }], orders: [numbers] } — a maker pickup
 // (0144; several waybills — 0145, the owner 19 Nov): a bosta_pickups row, then the waybills from the maker's location — each warehouse
 // row a delivery to the warehouse (the settings' «bosta».warehouse, else Bosta's default location) to the receiver with its note
@@ -3359,7 +3798,9 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
       const items = ((lines ?? []) as Json[]).filter((l) => Number(l.order_id) === id && l.removed !== true).map((l) => ({ name: l.name, qty: l.qty_set ?? l.qty, amount: l.total_set ?? l.total }));
       const d = deliveryOf({ id, customer_name: o.customer_name, state: o.customer_state, address: o.customer_address, payment_method: o.payment_method, total: o.total, deposit: o.deposit, customer_note: o.customer_note, phone: o.customer_phone, district: o.bosta_district, address_set: !!o.address_set_at, raw: o.raw }, items, names) as Json;
       if (d.error) { made.push({ kind: 'order', order_id: id, error: d.error }); continue; }
-      const c = await create({ ...d.body, businessLocationId: input.location, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) });
+      const cBody = { ...d.body, businessLocationId: input.location, ...(ret ? { returnAddress: ret.addr } : {}), ...(hook ? { webhookUrl: hook } : {}) };
+      let c = await create(cBody);
+      if (c.error === 'refused' && ret) c = await create({ ...cBody, returnAddress: returnPlainOf(ret.addr) }); // Safwat 21 Dec: once more without the id
       if (c.error === 'bad_key') badKey = true;
       if (!c.error && ret) c.ret = await retCheck(fetchFn, key, String(c.delivery), ret.loc as Json);
       if (!c.error) {
@@ -3388,13 +3829,14 @@ const THUMB_MS = 8000; const THUMB_MAX = 1536 * 1024; const THUMBS_TOTAL = 4 * 1
 const b64 = (bytes: Uint8Array) => { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
 
 async function thumbs(run: Run, args: Json, fetchFn: typeof fetch) {
-  const urls = thumbUrls(args.urls) as string[] | null;
+  const whole = args.whole === true; const step = whole ? 8 : 4;
+  const urls = thumbUrls(args.urls, whole ? WHOLE_MAX : THUMBS_MAX) as string[] | null;
   if (!urls) return json(400, { error: 'bad_request', field: 'urls' });
   const hosts = imageHosts(run.env);
   const one = async (raw: string) => {
     const u = siteImage(raw, hosts);
     if (!u) return null;
-    for (const href of thumbCandidates(u) as string[]) {
+    for (const href of (whole ? wholeCandidates(u) : thumbCandidates(u)) as string[]) {
       try {
         const r = await fetchFn(href, { redirect: 'error', signal: AbortSignal.timeout(THUMB_MS) });
         const declared = Number(r.headers.get('content-length'));
@@ -3407,8 +3849,8 @@ async function thumbs(run: Run, args: Json, fetchFn: typeof fetch) {
     return null;
   };
   const images: Json[] = []; let total = 0;
-  for (let i = 0; i < urls.length; i += 4) {
-    const got = await Promise.all(urls.slice(i, i + 4).map(one));
+  for (let i = 0; i < urls.length; i += step) {
+    const got = await Promise.all(urls.slice(i, i + step).map(one));
     got.forEach((g, k) => {
       const fits = !!g && total + g.bytes.length <= THUMBS_TOTAL;
       if (g && fits) total += g.bytes.length;
@@ -3451,6 +3893,35 @@ async function catMedia(run: Run, ctx: Ctx, bytes: Uint8Array, name: string): Pr
 // a category as the page needs it: names, the parent, the site's count and the image's https URL (nothing else of the answer)
 const catView = (c: unknown) => (isObj(c) ? { id: wooId(c.id), name: typeof c.name === 'string' ? c.name : '', parent: wooId(c.parent) ?? 0, count: Number.isInteger(Number(c.count)) ? Number(c.count) : 0,
   image: isObj(c.image) && typeof c.image.src === 'string' && /^https:\/\//.test(c.image.src) ? c.image.src.slice(0, 600) : null } : null);
+// Safwat 22 Dec (category-ai plan decision 1 — «ال slug العربي هو هو الانجليزي مفيش تغيير اتاكد من ده عشان كان بيبعت للموقع 2 مختلفين»):
+// a category's Arabic translation takes the English term's own slug — the one the site answered for it (the member's, or the one
+// WordPress made from the English name). Before, the Arabic POST had no slug and WordPress made one from the Arabic name («باف»).
+// WPML lets two languages share a slug (the site has dozens of such pairs); where the site still answers another one, the slug is
+// asked once more on the Arabic term (PUT ?lang=ar — the request in Arabic), softly: the answer and the log say `ar_slug` —
+// same · different (the site kept its own) · unread (no slug in its answer). A new category and a slug changed from «تعديل» only:
+// the Arabic links of the categories made before stay as they are (decision 2).
+const slugState = (got: unknown, want: string) => (typeof got !== 'string' || !got ? 'unread' : got === want ? 'same' : 'different');
+async function arSlugPut(ctx: Ctx, arId: number, want: string): Promise<string> {
+  try {
+    const put = (await ctx.woo.put(`${CATEGORIES_PATH}/${arId}`, { slug: want }, { lang: 'ar' })).data;
+    // WPML answering another term (it can map an id): the Arabic one did not take it (the English term already has this slug)
+    return isObj(put) && wooId(put.id) === arId ? (slugState(put.slug, want) === 'same' ? 'same' : 'different') : 'different';
+  } catch (e) { if (!(e instanceof WooError)) throw e; return 'different'; } // e.g. duplicate_term_slug: the Arabic keeps its own
+}
+// the Arabic term just made (POST with the English slug): its answer read, and the slug asked once more where it differs
+async function arSlugOf(ctx: Ctx, arId: number, want: string, answer: unknown): Promise<string> {
+  const s = slugState(isObj(answer) ? answer.slug : null, want);
+  return s === 'different' ? await arSlugPut(ctx, arId, want) : s;
+}
+// the Arabic translation made with the English slug: a clean refusal with it (a 4xx — nothing was made) = made as before, from its
+// Arabic name, and `arSlug` says the slug differs; a timeout / 5xx is never posted again (the term may stand already)
+async function arMake(ctx: Ctx, body: Json, enSlug: string | null): Promise<{ a: unknown; arSlug: string | null }> {
+  try { return { a: (await ctx.woo.post(CATEGORIES_PATH, { ...body, ...(enSlug ? { slug: enSlug } : {}) })).data, arSlug: null }; }
+  catch (e) {
+    if (!(e instanceof WooError) || !enSlug || e.status < 400 || e.status >= 500 || [401, 403, 408, 429].includes(e.status)) throw e;
+    return { a: (await ctx.woo.post(CATEGORIES_PATH, body)).data, arSlug: 'different' };
+  }
+}
 // a category's Arabic translation read in Arabic (WPML's `lang`), taken only when it is that term and linked to the English one
 async function catArabic(ctx: Ctx, id: number, en: Json): Promise<Json | null> {
   const arId = wooId(isObj(en.translations) ? en.translations.ar : null);
@@ -3575,6 +4046,108 @@ async function brandSite(run: Run, args: Json) {
   await logActivity(ctx, 'vendor.brand.site', typeof brand.origin_vendor_id === 'string' ? brand.origin_vendor_id : null, ['#' + siteId]);
   return json(200, { action: 'brand_site', result: 'ok', brand: siteId, made, image, attr });
 }
+// ---------------------------------------------------------------- site_brands / brand_delete (Safwat 21 Dec — «اعمل مكان في السيستم
+// امسحه منه و يسمع في الويبسايت»: the test maker's brand stayed on the site after the maker was deleted; plan 2026-12-21-maker-addresses.md
+// decision 11)
+// A term's name as WooCommerce answers it is HTML-escaped («WOOD &amp; ROPE»): shown and searched by its letters
+const termText = (s: unknown) => String(s ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&#8211;|&ndash;/g, '–').replace(/&#215;|&times;/g, '×').trim();
+// site_brands: the site's WooCommerce Brands with how many products each carries (the site's own count) — GET only, page by page; the
+// mirror woo_brands takes the names on the way (nothing is deleted from it here). Whoever sees the products (the settings list
+// «براندات الموقع» reads it). → { result: ok, plugin, brands: [{ id, name, count, parent }] } (a site without WooCommerce Brands: plugin false).
+async function siteBrands(run: Run) {
+  const ctx = await run.ctx();
+  const out: Json[] = [];
+  try {
+    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => {
+      await writeBrands(ctx, page);
+      for (const b of page) {
+        const id = wooId(isObj(b) ? b.id : null); const name = isObj(b) ? termText(b.name) : '';
+        if (id !== null && name) out.push({ id, name: name.slice(0, 120), count: Math.max(0, Math.floor(Number(b.count) || 0)), parent: wooId(b.parent) ?? 0 });
+      }
+    });
+  } catch (e) {
+    if (!(e instanceof WooError)) throw e;
+    if (e.status === 404) return json(200, { action: 'site_brands', result: 'ok', plugin: false, brands: [] });
+    return json(200, { action: 'site_brands', result: 'error', reason: wooCode(e) });
+  }
+  return json(200, { action: 'site_brands', result: 'ok', plugin: true, brands: out });
+}
+// brand_delete { id }: a site brand deleted for good (a term has no trash — force=true, as category_delete) in both places brand_site makes
+// it: the WooCommerce Brands term (and its Arabic translation, when WPML links one), and the «Product Brand» attribute's term (pa_brand) of
+// the same name with its Arabic translation; then the mirror's row. Refused first (409, nothing on the site) while anything still carries
+// it: a product in the mirror (any status, the trash too — brand_ids), a brand under it, the site's own count on the brand, or on any of
+// the attribute's terms. Every read comes before the first delete (a failed read = nothing deleted). The admin or products.add = F (the
+// categories' people); a person only; WOO_PUSH_ENABLED. The system's own brands (a maker's — brands) stay: brand_site puts one back on the
+// site. → { result: ok, id, gone, attr: ok | none | no_attribute | failed, ar: ok | none | failed }; the log holds the id and outcomes only.
+async function brandDelete(run: Run, args: Json) {
+  const id = wooId(args.id);
+  if (id === null) return json(400, { error: 'bad_request', field: 'id' });
+  const entry = { kind: 'push', direction: 'out', entity: 'woo_brands', entity_id: String(id), action: 'brand_delete' };
+  const refuse = async (reason: string, count: number) => { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count } }); return json(409, { error: reason, count }); };
+  const failed = async (e: unknown, step: string) => { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), step } }); return json(200, { action: 'brand_delete', result: 'error', reason: wooCode(e) }); };
+  const q = async (p: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) => { const { data, error } = await p; if (error) throw new Error(`${what}: ${error.message}`); return Array.isArray(data) ? data.length : 0; };
+  const prods = await q(run.db.from('products').select('id').contains('brand_ids', [id]).limit(1000), 'products');
+  if (prods) return await refuse('has_products', prods);
+  const kids = await q(run.db.from('woo_brands').select('id').eq('parent_id', id).limit(1000), 'woo_brands');
+  if (kids) return await refuse('has_children', kids);
+  const { data: mine, error: mErr } = await run.db.from('woo_brands').select('id, name').eq('id', id).maybeSingle();
+  if (mErr) throw new Error(`woo_brands: ${mErr.message}`);
+  if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'brand_delete', result: 'skipped', reason: 'push_disabled' }); }
+  const ctx = await run.ctx();
+  let cur: Json | null = null; let gone = false;
+  try { cur = (await ctx.woo.get(`wc/v3/products/brands/${id}`)).data; }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status === 404 || e.status === 410) gone = true; else return await failed(e, 'read'); }
+  if (!gone && (!isObj(cur) || wooId(cur.id) !== id)) return json(502, { error: 'woo_error' });
+  if (gone && !isObj(mine)) return json(404, { error: 'missing' });
+  const name = termText(gone ? (mine as Json).name : (cur as Json).name);
+  let arBrand: number | null = null;
+  if (!gone) {
+    const c = cur as Json;
+    if ((Number(c.count) || 0) > 0) return await refuse('has_products', Number(c.count));
+    try {
+      const under = (await ctx.woo.get('wc/v3/products/brands', { parent: id, per_page: 1 })).data;
+      if (Array.isArray(under) && under.length) return await refuse('has_children', under.length);
+      const a = wooId(isObj(c.translations) ? c.translations.ar : null);
+      if (a !== null && a !== id) {
+        const t = (await ctx.woo.get(`wc/v3/products/brands/${a}`, { lang: 'ar' })).data;
+        if (isObj(t) && wooId(t.id) === a && (!isObj(t.translations) || wooId(t.translations.en) === id)) {
+          if ((Number(t.count) || 0) > 0) return await refuse('has_products', Number(t.count));
+          arBrand = a;
+        }
+      }
+    } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'read'); }
+  }
+  // the «Product Brand» attribute's terms of the same name — the Arabic list first, so a term both answers name is deleted with lang=ar
+  let attrId: number | null = null; const terms: { id: number; lang: string | null }[] = []; let attr = 'none';
+  if (name) {
+    try {
+      attrId = wooId((await attributeIds(run, ctx)).brand);
+      if (attrId === null) attr = 'no_attribute';
+      else for (const lang of ['ar', null]) {
+        const qq: Record<string, string> = { search: name, per_page: '100' }; if (lang) qq.lang = lang;
+        const list = (await ctx.woo.get(`wc/v3/products/attributes/${attrId}/terms`, qq)).data;
+        for (const t of Array.isArray(list) ? list : []) {
+          if (!isObj(t) || termKey(termText(t.name)) !== termKey(name)) continue;
+          const tid = wooId(t.id); if (tid === null || terms.some((x) => x.id === tid)) continue;
+          if ((Number(t.count) || 0) > 0) return await refuse('has_products', Number(t.count));
+          terms.push({ id: tid, lang });
+        }
+      }
+    } catch (e) { if (!(e instanceof WooError)) throw e; return await failed(e, 'attribute'); }
+  }
+  // the deletes: the brand first (its failure stops here — nothing else goes), then its translation and the attribute's terms (soft)
+  if (!gone) { try { await ctx.woo.delBrand(id); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'delete'); } }
+  let ar = arBrand === null ? 'none' : 'ok';
+  if (arBrand !== null) { try { await ctx.woo.delBrand(arBrand, 'ar'); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) ar = 'failed'; } }
+  if (attrId !== null && terms.length) {
+    attr = 'ok';
+    for (const t of terms) { try { await ctx.woo.delTerm(attrId, t.id, t.lang ?? undefined); } catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) attr = 'failed'; } }
+  }
+  const { error: delErr } = await run.db.from('woo_brands').delete().in('id', arBrand === null ? [id] : [id, arBrand]);
+  if (delErr) throw new Error(`woo_brands: ${delErr.message}`);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { gone, attr, ar, terms: terms.length } });
+  return json(200, { action: 'brand_delete', result: 'ok', id, gone, attr, ar });
+}
 async function categoryCreate(run: Run, args: Json) {
   const name = plainName(args.name_en); const nameAr = args.name_ar == null || args.name_ar === '' ? null : plainName(args.name_ar);
   const parent = args.parent == null || args.parent === 0 ? 0 : wooId(args.parent);
@@ -3594,18 +4167,26 @@ async function categoryCreate(run: Run, args: Json) {
   catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_create', result: 'error', reason: wooCode(e) }); }
   const id = wooId(isObj(c) ? c.id : null);
   if (id === null) return json(502, { error: 'woo_error' });
-  let arId: number | null = null;
+  // the English term's slug as the site answered it (else the member's) — the Arabic translation takes the same (decision 1)
+  const enSlug = isObj(c) && typeof c.slug === 'string' && c.slug ? c.slug : slug;
+  let arId: number | null = null; let arSlug: string | null = null;
   if (nameAr) {
     // phase 13 decision 56: a sub-category's Arabic translation sits under the parent's Arabic translation (WPML's `translations` on the
     // parent, when the site answers it; else WPML keeps it where it puts it)
     let parentAr: number | null = null;
     if (parent) { try { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); } catch (e) { if (!(e instanceof WooError)) throw e; } }
-    try { const a = (await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image })).data; arId = wooId(isObj(a) ? a.id : null); }
+    try {
+      const m = await arMake(ctx, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image }, enSlug);
+      arId = wooId(isObj(m.a) ? m.a.id : null);
+      arSlug = m.arSlug ?? (arId !== null && enSlug ? await arSlugOf(ctx, arId, enSlug, m.a) : null);
+    }
     catch (e) { if (!(e instanceof WooError)) throw e; }
   }
-  await writeCategories(ctx, [c]);
-  await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null } });
-  return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, image: catView(c)?.image ?? null });
+  // the twin in the mirror right away (the English term was answered before its translation existed, and the categories cron comes
+  // every 15 minutes): the Arabic products follow the category from its first minute (syncArCategories — category-delete plan decision 1)
+  await writeCategories(ctx, [arId !== null ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: arId } } : c]);
+  await logSync(run.db, { ...entry, entity_id: String(id), result: 'ok', detail: { ar: arId, image: mediaId !== null, ...(arSlug ? { ar_slug: arSlug } : {}) } });
+  return json(200, { action: 'category_create', result: 'ok', id, ar_id: arId, ar_slug: arSlug, slug: enSlug ?? null, image: catView(c)?.image ?? null });
 }
 
 // ---------------------------------------------------------------- the site's updates (comments decision 71)
@@ -3796,8 +4377,11 @@ async function categoryUpdate(run: Run, args: Json) {
     catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_update', result: 'error', reason: wooCode(e) }); }
   }
   // the translation: soft — a failure there is said in the answer (ar), never undoes the English term
-  let ar = 'none';
-  if (nameAr || mediaId !== null || 'parent' in enBody) {
+  // decision 1: a slug changed from «تعديل» goes on the Arabic translation too (its own PUT after the rest — a refusal of the slug
+  // never undoes the Arabic name, image or parent), and a translation made here takes the English slug
+  const enSlug = isObj(c) && typeof c.slug === 'string' && c.slug ? c.slug : slug ?? (typeof cur.slug === 'string' && cur.slug ? cur.slug : null);
+  let ar = 'none'; let madeAr: number | null = null; let arSlug: string | null = null;
+  if (nameAr || mediaId !== null || 'parent' in enBody || 'slug' in enBody) {
     try {
       const a = await catArabic(ctx, id, cur);
       const arId = isObj(a) ? wooId(a.id) : null;
@@ -3817,19 +4401,23 @@ async function categoryUpdate(run: Run, args: Json) {
             ar = 'mismatch';
           }
         }
+        if ('slug' in enBody && enSlug) arSlug = ar === 'mismatch' ? 'different' : a.slug === enSlug ? 'same' : await arSlugPut(ctx, arId, enSlug);
       } else if (wooId(isObj(cur.translations) ? cur.translations.ar : null) !== null) ar = 'not_linked';
       else if (nameAr) {
         const parent = wooId(cur.parent) ?? 0;
         let parentAr: number | null = null;
         if (parent) { const pc = (await ctx.woo.get(`${CATEGORIES_PATH}/${parent}`)).data; parentAr = wooId(isObj(pc) && isObj(pc.translations) ? pc.translations.ar : null); }
-        await ctx.woo.post(CATEGORIES_PATH, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image });
+        const m = await arMake(ctx, { name: nameAr, lang: 'ar', wpml_language: 'ar', translation_of: id, ...(parentAr ? { parent: parentAr } : {}), ...image }, enSlug);
+        madeAr = wooId(isObj(m.a) ? m.a.id : null);
         ar = 'made';
+        arSlug = m.arSlug ?? (madeAr !== null && enSlug ? await arSlugOf(ctx, madeAr, enSlug, m.a) : null);
       }
     } catch (e) { if (!(e instanceof WooError)) throw e; ar = wooCode(e); }
   }
-  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [c]);
-  await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar } });
-  return json(200, { action: 'category_update', result: 'ok', id, ar, image: catView(c)?.image ?? null });
+  // a translation just made: its twin in the mirror right away, as category_create does
+  if (isObj(c) && wooId(c.id) === id) await writeCategories(ctx, [madeAr !== null && madeAr !== id ? { ...c, translations: { ...(isObj(c.translations) ? c.translations : {}), en: id, ar: madeAr } } : c]);
+  await logSync(run.db, { ...entry, result: 'ok', detail: { name: 'name' in enBody, slug: 'slug' in enBody, parent: 'parent' in enBody, image: mediaId !== null, ar, ...(arSlug ? { ar_slug: arSlug } : {}) } });
+  return json(200, { action: 'category_update', result: 'ok', id, ar, ar_slug: arSlug, image: catView(c)?.image ?? null });
 }
 
 // category_order { parent, ids } (comments decision 56 — the owner 15 Nov: «الترتيب ال 6 نقط … في الكاتيجوري و يسمع علي الويبسايت ف الاقسام —
@@ -3880,50 +4468,99 @@ async function categoryOrder(run: Run, args: Json) {
 }
 
 // category_delete { id }: WooCommerce has no trash for a category, so it goes for good — refused first (409, nothing on the site)
-// while anything still uses it: a product in the mirror (any status, the trash too — the site would take the category off it), a
-// sub-category (ours or the site's), a maker's «الفئة الأساسية» (0080), or the site's own count. Then DELETE force=true on the
-// English term and on its Arabic translation (404 / 410 = already gone), and the rows leave the mirror.
+// while anything still uses it: a product in the mirror (any status, the trash too — the site would take the category off it; and a
+// product made in Arabic only, by the category's Arabic twin — 0121), a sub-category (ours or the site's), a maker's «الفئة
+// الأساسية» (0080), or a product the site itself holds in it. Then DELETE force=true on the English term and on its Arabic
+// translation (404 / 410 = already gone), and the rows leave the mirror.
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 2 — «لما شيلتهم بقا قالي فيه منتجات في القسم شيلها و
+// القسم فاضي قدامي»): the site is asked which products are in the category (both terms, any status but the trash, every language),
+// not how many its counts say — the Arabic twin's count kept the Arabic products whose English product had left the category (WPML
+// copies an added category onto the translation, never a removed one), and a count can be stale. An Arabic product whose English
+// product is no longer in the category is such a leftover: the delete takes the term off it, as off any product, and the answer
+// says how many (ar_left). A product the site holds in the English term, or one made in Arabic only in the Arabic twin, is a real
+// product of the category: refused with up to 10 of their names (never logged).
+const CAT_SCAN_PAGE = 100;
+const CAT_SCAN_PAGES = 5;
+// → { list, total, done }: done = every page was read. firstHit: stop after the first page that holds the term (enough to refuse); a scan
+// that ran out of pages with nothing found is not done — the caller refuses then (never deletes on a partial read)
+async function productsIn(ctx: Ctx, term: number, maxPages: number, firstHit = false): Promise<{ list: Json[]; total: number | null; done: boolean }> {
+  const list: Json[] = []; let total: number | null = null;
+  for (let page = 1; page <= maxPages; page++) {
+    const r = await ctx.woo.get('wc/v3/products', { category: String(term), status: 'any', lang: 'all', per_page: String(CAT_SCAN_PAGE), page: String(page) });
+    if (page === 1) total = Number.isFinite(r.total) ? Number(r.total) : null;
+    const got = (Array.isArray(r.data) ? r.data : []).filter(isObj);
+    // the term itself on the product (a tax query also takes the children's products, and WPML may hand back another language's)
+    list.push(...got.filter((p: Json) => (Array.isArray(p.categories) ? p.categories : []).some((c: Json) => isObj(c) && wooId(c.id) === term)));
+    if (got.length < CAT_SCAN_PAGE || (r.pages !== null && page >= r.pages)) return { list, total, done: true };
+    if (firstHit && list.length) return { list, total, done: false };
+  }
+  return { list, total, done: false };
+}
+const productBrief = (p: Json) => ({ id: wooId(p.id), name: typeof p.name === 'string' ? p.name.replace(/&amp;/g, '&').slice(0, 120) : '', sku: typeof p.sku === 'string' ? p.sku.slice(0, 60) : '' });
+// a product with an English side: English itself, or a translation of an English product (WPML's translations / lang)
+const hasEnglish = (p: Json) => { const id = wooId(p.id); const en = wooId(isObj(p.translations) ? p.translations.en : null); return p.lang === 'en' || (en !== null && en !== id); };
 async function categoryDelete(run: Run, args: Json) {
   const id = wooId(args.id);
   if (id === null) return json(400, { error: 'bad_request' });
   const entry = { kind: 'push', direction: 'out', entity: 'woo_categories', entity_id: String(id), action: 'category_delete' };
-  const refuse = async (reason: string, count: number) => { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count } }); return json(409, { error: reason, count }); };
+  const refuse = async (reason: string, count: number, more: Json = {}) => {
+    await logSync(run.db, { ...entry, result: 'skipped', detail: { reason, count, ...(typeof more.where === 'string' ? { where: more.where } : {}) } });
+    return json(409, { error: reason, count, ...more });
+  };
   const q = async (p: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) => { const { data, error } = await p; if (error) throw new Error(`${what}: ${error.message}`); return Array.isArray(data) ? data.length : 0; };
   const prods = await q(run.db.from('products').select('id').contains('category_ids', [id]).limit(1000), 'products');
-  if (prods) return await refuse('has_products', prods);
+  if (prods) return await refuse('has_products', prods, { where: 'mirror' });
+  // a product made in Arabic only sits in the Arabic twin (0121 — the page counts it in the English category: categoryEn)
+  const twinRow = await run.db.from('woo_categories').select('ar_id').eq('id', id).maybeSingle();
+  const twin = twinRow.error ? null : wooId(isObj(twinRow.data) ? twinRow.data.ar_id : null);
+  if (twin !== null && twin !== id) {
+    const { data: arRows, error: arErr } = await run.db.from('products').select('id, lang, translation_ids').contains('category_ids', [twin]).limit(1000);
+    if (arErr) throw new Error(`products: ${arErr.message}`);
+    const own = (arRows ?? []).filter((r: Json) => !hasEnglish({ id: r.id, lang: r.lang, translations: r.translation_ids }));
+    if (own.length) return await refuse('has_products', own.length, { where: 'mirror' });
+  }
   const kids = await q(run.db.from('woo_categories').select('id').eq('parent_id', id).limit(1000), 'woo_categories');
   if (kids) return await refuse('has_children', kids);
   const makers = await q(run.db.from('vendors').select('id').contains('main_categories', [id]).limit(1000), 'vendors');
   if (makers) return await refuse('has_makers', makers);
   if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'category_delete', result: 'skipped', reason: 'push_disabled' }); }
   const ctx = await run.ctx();
+  const failed = async (e: unknown, step?: string) => { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), ...(step ? { step } : {}) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); };
   let cur: Json;
   try { cur = (await ctx.woo.get(`${CATEGORIES_PATH}/${id}`)).data; }
   catch (e) {
     if (!(e instanceof WooError)) throw e;
     if (e.status === 404 || e.status === 410) { await run.db.from('woo_categories').delete().eq('id', id); await logSync(run.db, { ...entry, result: 'ok', detail: { gone: true } }); return json(200, { action: 'category_delete', result: 'ok', id, gone: true }); }
-    await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) });
+    return await failed(e);
   }
   if (!isObj(cur) || wooId(cur.id) !== id) return json(502, { error: 'woo_error' });
-  const siteCount = Number(cur.count) || 0;
-  if (siteCount > 0) return await refuse('has_products', siteCount);
   let siteKids: unknown = [];
-  try { siteKids = (await ctx.woo.get(CATEGORIES_PATH, { parent: id, per_page: 1 })).data; } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); }
+  try { siteKids = (await ctx.woo.get(CATEGORIES_PATH, { parent: id, per_page: 1 })).data; } catch (e) { return await failed(e); }
   if (Array.isArray(siteKids) && siteKids.length) return await refuse('has_children', siteKids.length);
   // the translation must be read before anything goes: a failed read stops here (nothing deleted, never an orphaned Arabic term)
   let a: Json | null = null;
   try { a = await catArabic(ctx, id, cur); }
-  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e), step: 'ar' } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); } }
-  if (a && (Number(a.count) || 0) > 0) return await refuse('has_products', Number(a.count));
-  try { await ctx.woo.delCategory(id); }
-  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) { await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'category_delete', result: 'error', reason: wooCode(e) }); } }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e, 'ar'); }
   const arId = a ? wooId(a.id) : null;
+  // what the site holds in the category, product by product (decision 2): a failed read stops here too
+  let onEn: { list: Json[]; total: number | null; done: boolean };
+  try { onEn = await productsIn(ctx, id, CAT_SCAN_PAGES, true); } catch (e) { return await failed(e, 'products'); }
+  if (onEn.list.length) return await refuse('has_products', Math.max(onEn.list.length, onEn.total ?? 0), { where: 'site', products: onEn.list.slice(0, 10).map(productBrief) });
+  if (!onEn.done) return await refuse('has_products', onEn.total ?? 0, { where: 'site' }); // more than the scan reads: fail closed
+  let onAr: { list: Json[]; total: number | null; done: boolean } = { list: [], total: 0, done: true };
+  if (arId !== null) { try { onAr = await productsIn(ctx, arId, CAT_SCAN_PAGES); } catch (e) { return await failed(e, 'ar_products'); } }
+  const own = onAr.list.filter((p) => !hasEnglish(p));
+  if (own.length) return await refuse('has_products', own.length, { where: 'site_ar', products: own.slice(0, 10).map(productBrief) });
+  if (!onAr.done) return await refuse('has_products', Math.max(onAr.list.length, onAr.total ?? 0), { where: 'site_ar' }); // too many to look through
+  try { await ctx.woo.delCategory(id); }
+  catch (e) { if (!(e instanceof WooError)) throw e; if (e.status !== 404 && e.status !== 410) return await failed(e); }
   let ar = arId === null ? 'none' : 'ok';
   if (arId !== null) { try { await ctx.woo.delCategory(arId, 'ar'); } catch (e) { if (!(e instanceof WooError)) throw e; ar = e.status === 404 || e.status === 410 ? 'ok' : wooCode(e); } }
   const { error: delErr } = await run.db.from('woo_categories').delete().in('id', arId === null ? [id] : [id, arId]);
   if (delErr) throw new Error(`woo_categories: ${delErr.message}`);
-  await logSync(run.db, { ...entry, result: 'ok', detail: { ar } });
-  return json(200, { action: 'category_delete', result: 'ok', id, ar });
+  const arLeft = onAr.list.length;
+  await logSync(run.db, { ...entry, result: 'ok', detail: { ar, ...(arLeft ? { ar_left: arLeft } : {}) } });
+  return json(200, { action: 'category_delete', result: 'ok', id, ar, ar_left: arLeft });
 }
 
 // ---------------------------------------------------------------- product_images_add (phase 5.4 T8)
@@ -4145,6 +4782,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'push_vendor') return await pushVendor(run, args);
     if (action === 'vendor_photo') return await vendorPhoto(run, args);
     if (action === 'brand_site') return await brandSite(run, args);
+    if (action === 'site_brands') return await siteBrands(run);
+    if (action === 'brand_delete') return await brandDelete(run, args);
     if (action === 'vendor_delete') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await vendorDelete(run, args, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'vendor_store') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await vendorStore(run, args, deps.userDb && jwt ? deps.userDb(jwt) : null); }
     if (action === 'register_webhooks') return await registerWebhooks(run, args);
@@ -4172,14 +4811,24 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'category_order') return await categoryOrder(run, args);
     if (action === 'studio_sheet') return await studioSheet(args, deps.fetch);
     if (action === 'thumbs') return await thumbs(run, args, deps.fetch);
+    if (action === 'product_photos') return await productPhotos(run);
     if (action === 'bosta_send') return await bostaSend(run, args, deps.fetch);
+    if (action === 'bosta_prep') return await bostaPrep(run, args);
     if (action === 'bosta_cod') return await bostaCod(run, args, deps.fetch);
     if (action === 'bosta_awb') return await bostaAwb(run, args, deps.fetch);
     if (action === 'bosta_locations') return await bostaLocationsAction(run, deps.fetch);
     if (action === 'bosta_location_add') return await bostaLocationAdd(run, args, deps.fetch);
+    if (action === 'vendor_address_bosta') return await vendorAddressBosta(run, args, deps.fetch);
+    if (action === 'vendor_address_update') return await vendorAddressUpdate(run, args, deps.fetch);
+    if (action === 'vendor_address_delete') return await vendorAddressDelete(run, args, deps.fetch);
+    if (action === 'vendor_address_link') return await vendorAddressLink(run, args, deps.fetch);
+    if (action === 'vendor_address_locations') return await vendorAddressLocations(run, deps.fetch);
     if (action === 'bosta_zones') return await bostaZonesAction(run, deps.fetch);
     if (action === 'bosta_probe') return await bostaProbe(run, args, deps.fetch);
     if (action === 'bosta_track') return await bostaTrack(run, args, deps.fetch);
+    if (action === 'bosta_rates') return await bostaRates(run, deps.fetch);
+    if (action === 'bosta_rate') return await bostaRateOne(run, args, deps.fetch);
+    if (action === 'bosta_rate_probe') return await bostaRateProbe(run, args, deps.fetch);
     if (action === 'bosta_terminate') return await bostaTerminate(run, args, deps.fetch);
     if (action === 'order_address') return await orderAddress(run, args, deps.fetch);
     if (action === 'bosta_pickup') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await bostaPickup(run, args, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }

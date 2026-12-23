@@ -83,6 +83,22 @@
     return out;
   }
 
+  // Safwat 22 Dec (2026-12-22-category-ai.md decision 3 — «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم»): a new category's name
+  // in the other language while it is typed in «قسم جديد» → { ok, name } ('' = nothing usable: the box stays as it is). The light model
+  // (the `translate` command), on the monthly cap; who makes a category (the admin or products.add = F). Logged as product.ai.category
+  // — the direction only, never the name. `signal` drops an ask the member has typed past.
+  async function categoryName(name, from, parent, signal) {
+    const plainText = (v, max) => String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/[<>%]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    const n = plainText(name, 80);
+    if (!n || (from !== 'en' && from !== 'ar')) return { ok: false, reason: 'invalid' };
+    const p = plainText(parent, 300);
+    const r = await invoke(Object.assign({ action: 'category_name', name: n, from }, p ? { parent: p } : {}), signal);
+    if (!r.ok) return r;
+    const out = Object.assign(answer(r.body), { name: typeof r.body.name === 'string' ? r.body.name.replace(/[<>%]/g, '').trim().slice(0, 80) : '' });
+    log('product.ai.category', from + ' → ' + (from === 'en' ? 'ar' : 'en') + (out.result === 'refused' ? ' · refused' : ''), 'woo_categories', null);
+    return out;
+  }
+
   // phase 12 T1 (decision 8): the header's assistant — one turn: { mode: 'chat' | 'filter', turns: [{ role, text }] (the last one the
   // member's), context: { page, tab, period, vendors, statuses }, signal? } → { ok, result: 'ok' | 'refused', text, actions: [{ name,
   // input }] (the page executes them with its own functions — a money entry is a confirm card there), tools (the data kinds read),
@@ -250,8 +266,10 @@
     const q = req || {}; const r0 = q.rule && typeof q.rule === 'object' ? q.rule : {};
     const part = (x) => ({ element: String((x && x.element) || '').slice(0, 24), type: String((x && x.type) || '').slice(0, 24), state: String((x && x.state) || '').slice(0, 60) });
     const target = q.target === 'maker' || q.target === 'customer' ? q.target : 'team';
-    const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, 600),
+    const MAXD = target === 'customer' ? 4000 : 600; // the customer's message has no length of ours (Safwat 21 Dec)
+    const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, MAXD),
       rule: Object.assign({ name: String(r0.name || '').replace(/[<>]/g, '').slice(0, 80), mode: r0.mode === 'report' ? 'report' : 'single', conds: (Array.isArray(r0.conds) ? r0.conds : []).slice(0, 6).map(part) }, part(r0)) };
+    if (target === 'customer' && q.tier) body.tier = String(q.tier).replace(/[<>{}]/g, '').slice(0, 60); // the tier's range in words
     const notes = cleanNotes(q.notes); if (notes) body.notes = notes; // the member's instructions (IBAIAsk) — never logged
     const r = await invoke(body); if (!r.ok) return r;
     const text = typeof r.body.text === 'string' ? r.body.text.replace(/[<>]/g, '').trim() : '';
@@ -264,5 +282,5 @@
     return text ? Object.assign(answer(r.body), { text, needs }) : { ok: false, reason: 'empty' };
   }
 
-  window.IBAI = { extract, can, write, studio, shotPrompts, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
+  window.IBAI = { extract, can, write, studio, shotPrompts, categoryName, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };
 })();

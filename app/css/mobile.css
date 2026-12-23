@@ -847,3 +847,68 @@
   .cs-inbox.cs-pop{height:auto;flex:1 1 auto}
   .cs-pop-m .cs-inbox.show-chat .cs-chat{position:static;inset:auto;z-index:auto;height:auto;min-height:0}
 }
+
+/* ---------- 51. «عام» in the notifications' settings (Safwat 22 Dec — 2026-12-22-alert-wa-number.md) ----------
+   the time box and its ص / م as tall and as round as the list of the rest days beside them (§21's fields) */
+@media (max-width:1023px){
+  .nr-quiet-times .input.st-hm,.nr-quiet-times .st-seg{box-sizing:border-box;height:48px;min-height:48px;border-radius:var(--m-r-ctl)}
+  .nr-quiet-times .st-seg{border-color:var(--m-line)}
+  .nr-quiet-times .st-opt{min-height:38px}
+}
+
+/* ---------- 52. «الأوردرات › التتبع» — a shipment as a compact card like Bosta's app (Safwat 22 Dec — decision 40 of
+   docs/superpowers/plans/2026-12-07-shipping-tracking.md: «كارت مختصر زي تطبيق بوسطة») ----------
+   the order and its stage on top (the box and ⋮ at its two ends), the company and the tracking number, the customer and the area, then
+   the facts with their short names (data-s): the cash · the promised day · the attempts as tiles, the size · made · last change plain
+   under them (a tablet: the six tiles in one row), and the small words under the stage last. One surface: no sticky first columns and
+   no striped cells (app.css's table rules from 768px). */
+@media (max-width:1023px){
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 8px;align-items:start;padding:12px 14px;
+    grid-template-areas:"order order order order order order" "co co cust cust area area" "trk trk cust cust area area" "cash eta att size made upd" "stage stage stage stage stage stage"}
+  .trk-root .scroll-x .trk-tbl tbody tr.is-sel{background:var(--color-bg-hover)}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td{padding:0;min-width:0;width:auto;border:0;grid-column:auto;grid-row:auto;background:transparent;position:static}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.sel-col{position:absolute;top:12px;inset-inline-start:12px;z-index:3}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.act-col{position:absolute;top:6px;inset-inline-end:6px;z-index:3}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-order{grid-area:order;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:0 36px 10px;border-bottom:1px solid var(--m-line);font-size:14px}
+  .trk-root .scroll-x .trk-tbl td.trk-col-order .trk-part{flex-basis:100%;order:3}
+  .trk-root .scroll-x .trk-tbl td.trk-col-order .trk-mstage{margin:0}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-co{grid-area:co}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-trk{grid-area:trk}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-cust{grid-area:cust}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-area{grid-area:area}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-cash{grid-area:cash}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-eta{grid-area:eta}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-att{grid-area:att}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-size{grid-area:size}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-made{grid-area:made}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-upd{grid-area:upd}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-stage{grid-area:stage}
+  .trk-root .scroll-x .trk-tbl td:is(.trk-col-order,.trk-col-co,.trk-col-trk,.trk-col-cust,.trk-col-area,.trk-col-stage)::before{display:none}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-trk:has(> .trk-none){display:none}
+  /* the facts: small tiles, the short name over the value */
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td:is(.trk-col-cash,.trk-col-eta,.trk-col-att,.trk-col-size,.trk-col-made,.trk-col-upd){align-self:stretch;gap:4px;padding:8px 10px;border-radius:8px;background:var(--color-bg-tint)}
+  .trk-root .scroll-x .trk-tbl td[data-s]::before{content:attr(data-s);font-size:11.5px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .trk-root .scroll-x .trk-tbl .trk-size{padding:0;border:0;background:none;color:var(--color-text-primary);font-size:13px}
+  .trk-root .scroll-x .trk-tbl .trk-size.is-bulky{color:var(--color-orange-text);font-weight:600}
+  /* under the stage: its small words only (the head says the stage) */
+  .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-stage>.trk-tag{display:none}
+  .trk-root .scroll-x .trk-tbl td.trk-col-stage .trk-flags{gap:4px 12px}
+  .trk-root .scroll-x .trk-tbl .trk-col-cust .trk-c{-webkit-line-clamp:1;line-clamp:1}
+  /* the card's cells are as wide as the card: the table's narrow caps (150 / 120) would wrap the phone and the area under the name */
+  .trk-root .scroll-x .trk-tbl :is(.trk-col-cust,.trk-col-area) .trk-2{max-width:none}
+}
+@media (max-width:767px){
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;
+    grid-template-areas:"order order order" "co co trk" "cust cust cust" "area area area" "cash eta att" "size made upd" "stage stage stage"}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td.trk-col-trk{justify-self:end;align-self:center}
+  /* the customer and the area each one line: the name, the phone at the end; the governorate · the area */
+  .trk-root .scroll-x .trk-tbl .trk-col-cust .trk-2{flex-direction:row;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 10px}
+  .trk-root .scroll-x .trk-tbl .trk-col-area .trk-2{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+  .trk-root .scroll-x .trk-tbl .trk-col-area .trk-s{-webkit-line-clamp:1;line-clamp:1}
+  .trk-root .scroll-x .trk-tbl .trk-col-area .trk-s::before{content:"·";margin-inline-end:6px}
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td:is(.trk-col-cash,.trk-col-eta,.trk-col-att){padding:8px}
+  /* the size, made and last change: plain small facts under the tiles, the day and its time on one line */
+  .trk-root .scroll-x .trk-tbl tbody tr[data-trk-row]>td:is(.trk-col-size,.trk-col-made,.trk-col-upd){padding:0 8px;background:none;border-radius:0;gap:2px}
+  .trk-root .scroll-x .trk-tbl :is(.trk-col-made,.trk-col-upd) .trk-2{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 6px}
+  .trk-root .scroll-x .trk-tbl :is(.trk-col-made,.trk-col-upd) .trk-c,.trk-root .scroll-x .trk-tbl .trk-col-size .trk-size{font-size:12.5px;font-weight:500}
+}

@@ -14,7 +14,7 @@ const loginRows = () => [
   { vendor_id: V2, username: 'other', email: 'other.dev@ibtekr.local', pw_mode: 'temp', status: 'active', must_change: false, own_password: true, secret_id: '00000000-0000-4000-8000-00000000c0df', fails: 0 },
 ];
 // the 0065 functions, played in memory on this setup's own rows: the password of bian.eg is Bian2026 until set_own changes it
-function setup(opts: { resend?: boolean; mailFail?: boolean } = {}) {
+function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<string, any[]>; fail?: (call: any) => any } = {}) {
   const LOGINS = loginRows();
   const pw: Record<string, string> = { [V1]: 'Bian2026', [V2]: 'Other999' }; const locked: Record<string, boolean> = {}; const fails: Record<string, number> = {};
   const resets: { vendor: string; token: string; used: boolean }[] = []; const rpcLog: any[] = []; const mails: any[] = [];
@@ -57,7 +57,8 @@ function setup(opts: { resend?: boolean; mailFail?: boolean } = {}) {
     // 0078: #501 covered the 600 of moves and left 100 on the maker (carried); 1,400 was transferred
     acc_vendor_settlements: [{ id: 1, withdraw_id: 501, vendor_id: V1, amount: 2000, moves_net: 600, carry_in: 0, consumed: 600, carry_out: 100, cash: 1400, moves: 1, source: 'dokan', settled_on: '2026-10-20' }],
     dokan_withdrawals: [{ id: 501, woo_vendor_id: 11, vendor_id: V1, amount: 2000, status: 'approved', method: 'bank', requested_at: '2026-10-20T10:00:00' }, { id: 502, woo_vendor_id: 12, vendor_id: V2, amount: 5, status: 'pending', method: 'bank', requested_at: '2026-10-21T10:00:00' }],
-  }, { rpc });
+    ...(opts.more ?? {}),
+  }, { rpc, fail: opts.fail });
   const env = { ...ENV, ...(opts.resend ? { RESEND_API_KEY: 're_test', RESEND_FROM: 'alerts@ibtekr.club', PORTAL_URL: 'https://ops.test/portal.html' } : {}) };
   const fetchFake = async (url: string, init: any) => { mails.push({ url, body: JSON.parse(init.body) }); return new Response(opts.mailFail ? '{"error":1}' : '{"id":"m1"}', { status: opts.mailFail ? 500 : 200 }); };
   const deps = { env, db, now: () => NOW, fetch: fetchFake as any };
@@ -132,7 +133,7 @@ Deno.test('me / orders / account: the maker\'s own rows only — his brands (sto
   const tokenV1 = await signToken(SECRET, { sub: V1, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
   let r = await call(deps, { action: 'me' }, tokenV1);
   assertEquals(r.res.status, 200);
-  assertEquals(r.body.v, { id: V1, name: 'بيان إيجيبت', phone: '01000000011', email: 'bian.dev@ibtekr.local', status: 'active' });
+  assertEquals(r.body.v, { id: V1, name: 'بيان إيجيبت', phone: '01000000011', email: 'bian.dev@ibtekr.local', status: 'active', lead: 7, cap: null, joined: null });
   assertEquals(r.body.login, { username: 'bian.eg', ownPassword: false, mustChange: true, lastLoginAt: null });
   assertEquals(r.body.brands.map((b: any) => b.name).sort(), ['Bian', 'Old Brand']);
   assertEquals(r.body.bank, { method: 'bank', holder: 'Bian Egypt', bankName: 'NBE', iban: '•••• •••• •••• 0002', account: null, wallet: '•••• •••• •••• 0011' });
@@ -195,4 +196,140 @@ Deno.test('the door: an unknown action, bad JSON, GET', async () => {
   assertEquals((await call(deps, { action: 'drop' })).res.status, 400);
   assertEquals((await handler(new Request('http://x/portal', { method: 'POST', body: '{' }), deps)).status, 400);
   assertEquals((await handler(new Request('http://x/portal', { method: 'GET' }), deps)).status, 405);
+});
+
+// ---------------------------------------------------------------- the portal v2 (0287): products and requests — his own only
+function setupV2(fail?: (call: any) => any) {
+  return setup({ fail, more: {
+    products: [
+      { id: 301, sku: 'IBTBI0999', name: 'Cushion', image_url: null, vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [5], total_sales: 3 },
+      { id: 302, sku: 'IBTBI0999', name: 'خدادية', vendor_id: V1, price: 1000, status: 'publish', lang: 'ar' },
+      { id: 303, sku: 'IBTRO1000', name: 'Rope', vendor_id: V2, price: 500, status: 'publish', lang: 'en' }],
+    product_stock: [{ sku: 'IBTBI0999', maker_ready: 4 }],
+    vendor_rates: [{ id: 1, vendor_id: V1, rate: 30, flat: 0, since: '2026-01-01', commission_type: 'fixed' }], // «سعر المبتكر» 700 for the 1,000 Cushion
+    portal_requests: [{ id: 900, vendor_id: V2, kind: 'other', details: { text: 'x' }, summary: 'طلب الآخر', status: 'pending', created_at: NOW }],
+  } });
+}
+const fullTok = (v = V1) => signToken(SECRET, { sub: v, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
+
+Deno.test('v2 products: his English rows with the maker-ready stock, not his twin or another maker', async () => {
+  const { deps } = setupV2();
+  const { res, body } = await call(deps, { action: 'products' }, await fullTok());
+  assertEquals(res.status, 200);
+  assertEquals(body.products.map((p: any) => p.id), [301]); assertEquals(body.products[0].stock, 4);
+});
+
+Deno.test('v2 request_create: checked against his own data, stored as his row, logged with the kind only', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  let r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 303, to: 600 }], reason: 'cost' } }, tok);
+  assertEquals([r.res.status, r.body.field], [400, 'items'], 'another maker\'s product');
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 1100 }], reason: 'cost' } }, tok); // his price 700 → 1,100
+  assertEquals(r.res.status, 200); assertEquals(r.body.request.status, 'pending');
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertEquals(row.vendor_id, V1); assertEquals(row.details.items[0].to, 1100);
+  const log = db.rows('activity_log').find((x: any) => x.action === 'portal.req.create');
+  assertEquals(log.new_value, { kind: 'price' });
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 99999 } }, tok);
+  assertEquals(r.body.error, 'over');
+  r = await call(deps, { action: 'request_create', kind: 'hack', input: {} }, tok);
+  assertEquals(r.body.field, 'kind');
+  // «ملاحظات لفريق إبتكر»: kept on the row, never with a run of digits (an account or a phone)
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 900 }], reason: 'cost', note: 'كلموني 0100 123 4567' } }, tok);
+  assertEquals([r.res.status, r.body.field], [400, 'note']);
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 900 }], reason: 'cost', note: 'الخامة زادت من المورد' } }, tok);
+  assertEquals(r.res.status, 200);
+  assertEquals(db.rows('portal_requests').find((x: any) => x.id === r.body.request.id).details.note, 'الخامة زادت من المورد');
+});
+
+Deno.test('v2 request_create newprod: pictures by their bytes into portal-files, a fake picture refused', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  const head = new Uint8Array(40); head.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 3, 0x20, 0, 0, 2, 0x58]); // an 800×600 PNG header
+  const png = 'data:image/png;base64,' + btoa(String.fromCharCode(...head));
+  const input = { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 900, pic: 0 }] }] };
+  let r = await call(deps, { action: 'request_create', kind: 'newprod', input, pics: ['data:image/png;base64,' + btoa('<svg/>')] }, tok);
+  assertEquals(r.body.field, 'pics');
+  r = await call(deps, { action: 'request_create', kind: 'newprod', input, pics: [png] }, tok);
+  assertEquals(r.res.status, 200);
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertMatch(row.details.pics[0], new RegExp('^' + V1 + '/\\d+-0\\.png$'));
+});
+
+Deno.test('v2 requests / request_cancel: his list only; cancel his pending one, never another maker\'s', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  const made = await call(deps, { action: 'request_create', kind: 'lead', input: { days: 12 } }, tok);
+  const list = await call(deps, { action: 'requests' }, tok);
+  assertEquals(list.body.requests.map((x: any) => x.id), [made.body.request.id]);
+  assert(!('decided_by' in list.body.requests[0]));
+  let r = await call(deps, { action: 'request_cancel', id: 900 }, tok);
+  assertEquals(r.res.status, 409, 'another maker\'s request');
+  assertEquals(db.rows('portal_requests').find((x: any) => x.id === 900).status, 'pending');
+  r = await call(deps, { action: 'request_cancel', id: made.body.request.id }, tok);
+  assertEquals(r.res.status, 200);
+  r = await call(deps, { action: 'request_cancel', id: made.body.request.id }, tok);
+  assertEquals(r.res.status, 409, 'no longer pending');
+  assertEquals((await call(deps, { action: 'requests' })).res.status, 401, 'no token');
+});
+
+Deno.test('v2 withdraw (security review): a failed read blocks the request; a second pending one is refused', async () => {
+  const broken = setupV2((c: any) => (c.table === 'acc_vendor_moves' ? { code: '57014', message: 'timeout' } : null));
+  let r = await call(broken.deps, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+  assertEquals([r.res.status, r.body.error], [503, 'try_again']);
+  assertEquals(broken.db.rows('portal_requests').filter((x: any) => x.kind === 'withdraw').length, 0);
+  const { deps } = setupV2(); const tok = await fullTok();
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, tok);
+  assertEquals(r.res.status, 200);
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 600 } }, tok);
+  assertEquals(r.body.error, 'pending');
+});
+
+Deno.test('v2 ledger (decision 8): Dokan\'s share and transfer + our moves, the order number for his sub-order, no note; Dokan down = the moves still show', async () => {
+  const dokanFetch = (down: boolean) => async (url: string) => {
+    const u = new URL(url);
+    if (down) return new Response('{"code":"x"}', { status: 500 });
+    if (u.pathname.endsWith('/admin/report-logs')) return new Response(JSON.stringify([{ vendor_id: 11, order_id: 181669, order_status: 'wc-completed', vendor_earning: '700', date: '2026-10-20 10:00:00' }, { vendor_id: 12, order_id: 181670, order_status: 'wc-completed', vendor_earning: '50' }]), { status: 200 });
+    if (u.pathname.endsWith('/reports/withdraws')) return new Response('[]', { status: 200 });
+    if (u.pathname.endsWith('/stores/11/stats')) return new Response(JSON.stringify({ others: { balance: 5000 } }), { status: 200 });
+    return new Response('[]', { status: 200 });
+  };
+  for (const down of [false, true]) {
+    const s = setup(); const deps = { ...s.deps, fetch: dokanFetch(down) as any };
+    const r = await call(deps, { action: 'ledger', from: '2026-10-01', to: '2026-10-31' }, await fullTok());
+    assertEquals(r.res.status, 200);
+    assertEquals(r.body.dokan, down ? 'down' : 'ok');
+    const kinds = r.body.rows.map((x: any) => x.kind);
+    assert(kinds.includes('transport') && kinds.includes('deposit'), 'our moves on him in the range');
+    if (!down) { const sh = r.body.rows.find((x: any) => x.kind === 'share'); assertEquals([sh.amount, sh.order], [700, '181668']); assert(!r.body.rows.some((x: any) => x.sub === 181670), 'another maker\'s row'); }
+    assert(!JSON.stringify(r.body).includes('9999'), 'another maker\'s move');
+  }
+  const bad = await call(setup().deps, { action: 'ledger', from: '2025-01-01', to: '2026-10-31' }, await fullTok());
+  assertEquals(bad.res.status, 400);
+});
+
+Deno.test('v2 line_status (decision 11): his open line «قيد التنفيذ» ↔ «جاهز للشحن» only — never another maker\'s, a closed order or a team route', async () => {
+  const { deps, db } = setup(); const tok = await fullTok();
+  let r = await call(deps, { action: 'line_status', id: 11, status: 'جاهز للشحن' }, tok);
+  assertEquals([r.res.status, r.body.status], [200, 'جاهز للشحن']);
+  assertEquals(db.rows('order_items').find((x: any) => x.id === 11).status, 'جاهز للشحن');
+  assertEquals(db.rows('activity_log').find((x: any) => x.action === 'portal.line.status').new_value, { from: 'قيد التنفيذ', to: 'جاهز للشحن' });
+  r = await call(deps, { action: 'line_status', id: 11, status: 'قيد التنفيذ' }, tok); assertEquals(r.res.status, 200, 'back to «قيد التنفيذ»');
+  r = await call(deps, { action: 'line_status', id: 11, status: 'جاهز للشحن من المبتكر للعميل' }, tok); assertEquals(r.res.status, 409, 'the team\'s route');
+  r = await call(deps, { action: 'line_status', id: 12, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 404, 'another maker\'s line');
+  r = await call(deps, { action: 'line_status', id: 13, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 409, 'a shipped line');
+});
+
+Deno.test('v2 products / price request (decision 9): «سعر المبتكر» from the rates on the server, no rate in the answer; a price request is in his price', async () => {
+  const s = setup({ more: {
+    products: [{ id: 301, sku: 'IBTBI0999', name: 'Cushion', vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [] }],
+    vendor_rates: [{ id: 1, vendor_id: V1, rate: 30, flat: 0, since: '2026-01-01', commission_type: 'fixed' }],
+  } });
+  const tok = await fullTok();
+  const r = await call(s.deps, { action: 'products' }, tok);
+  assertEquals(r.body.products[0].mp, 700);
+  assert(!/"rate"|commission/.test(JSON.stringify(r.body)), 'no rate goes out');
+  let q = await call(s.deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 700 }], reason: 'cost' } }, tok);
+  assertEquals(q.body.error, 'same', 'the same as his price now');
+  q = await call(s.deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 800 }], reason: 'cost' } }, tok);
+  assertEquals(q.res.status, 200);
+  const row = s.db.rows('portal_requests').find((x: any) => x.id === q.body.request.id);
+  assertEquals([row.details.items[0].from, row.details.items[0].to, row.details.basis], [700, 800, 'maker']);
 });

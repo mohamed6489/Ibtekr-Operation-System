@@ -5,7 +5,8 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, customerPlan, dayExtras, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import '../_shared/campaign-safety.js'; // 0285: why a campaign stopped by itself (globalThis.IBCampSafety.STOP_WHY — one file with the page's)
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 6: Bosta's Wednesday transfer reminders
@@ -70,7 +71,8 @@ async function world(db: Db): Promise<World> {
   const [roles, members, st] = await Promise.all([
     db.from('roles').select('id, name, permissions, level_perms').limit(200),
     db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status').eq('status', 'active').limit(500),
-    db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta']),
+    // «notif_eta» صف لوحده (Safwat 21 Dec) — من غيره وقت التوصيل بيتحسب بالافتراضي والمحرّك مابيشوفش اللي الأدمن حفظه
+    db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta', 'notif_eta']),
   ]);
   const settings: Record<string, Json> = {}; for (const r of rows(st)) settings[String(r.section)] = isObj(r.data) ? r.data : {};
   return { roles: rows(roles), members: rows(members), settings, cache: new Map() };
@@ -89,7 +91,7 @@ const about = (w: World, id: unknown): string[] => { const m = w.members.find((x
 
 // ---------------------------------------------------------------- the orders and their lines (the delay — the settings' rules)
 
-type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string>; states: Map<string, string> };
+type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string>; states: Map<string, string>; eta: Map<string, string> };
 async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
   const today = ctx.cairo.day; const DR = delayRules((w.settings.makers ?? {}).delay);
   // the total, the deposit, the payment, the source and the governorate: the alert's system variables (2026-12-05-alert-vars.md);
@@ -111,16 +113,40 @@ async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
   const pids = [...new Set(lines.map((x) => x.product_id).filter((x) => x != null))];
   const PL = new Map<string, number>(); for (let i = 0; i < pids.length; i += 500) for (const x of rows(await db.from('product_lead_days').select('product_id, days').in('product_id', pids.slice(i, i + 500)))) PL.set(String(x.product_id), Number(x.days));
   const orderState = new Map<string, string>(); const lineState = new Map<string, string>();
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the longest making days of the
+  // order's products (the product's own, else its maker's, else the default) + the shipping days — the text is the catalogue's (etaOf)
+  const eta = new Map<string, string>(); const etaCfg = w.settings.notif_eta ?? {};
   for (const ord of O) {
     const ov = { confirm: ord.confirm, confirmAt: ord.confirm_at, placedAt: ord.placed_at };
     const mine = lines.filter((x) => String(x.order_id) === String(ord.id));
     const leadOf = (it: Json) => { const vd = it.vendor_id ? V.get(String(it.vendor_id)) : null; return leadBy(it.product_id != null ? PL.get(String(it.product_id)) : null, vd ? vd.lead_days : null, DR); };
     const open = mine.filter((x) => x.vendor_id && !ITEM_DONE.includes(String(x.status)) && lineIsOpen({ siteStatus: (x.sub_order_id != null && SO.get(String(x.sub_order_id))) || ord.woo_status, pulled: x.pulled, status: x.status }));
     const maxLead = open.length ? Math.max(...open.map(leadOf)) : null;
+    const withMaker = mine.filter((x) => x.vendor_id);
+    eta.set(String(ord.id), CAT.etaOf(withMaker.length ? Math.max(...withMaker.map(leadOf)) : null, etaCfg, today) as string);
     orderState.set(String(ord.id), orderDelayOf({ status: ord.status, elapsed: orderElapsed(ov, today, DR), maxLead }, DR) || 'ok');
     for (const it of open) lineState.set(String(it.id), lineDelayOf(lineElapsed({ notifiedAt: it.expected_at, ...ov }, today, DR), leadOf(it), true, DR, ord.status) || 'ok');
   }
-  return { O, lines, V, orderState, lineState, subNo, states };
+  return { O, lines, V, orderState, lineState, subNo, states, eta };
+}
+// «وقت التوصيل المتوقع» for the customers' alerts (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the longest
+// making days of each order's products (the product's own, else its maker's, else the default) → the catalogue's text (etaOf) by order id —
+// `today` (Cairo) is the day the message leaves, which the «تاريخين» shape counts its working days from.
+// Items need `order_id`, `vendor_id` and `product_id`; an order with no maker's line takes the admin's default text.
+async function etaByOrder(db: Db, w: World, items: Json[], today: string): Promise<Map<string, string>> {
+  const DR = delayRules((w.settings.makers ?? {}).delay); const cfg = w.settings.notif_eta ?? {};
+  const mine = items.filter((x) => x && x.vendor_id);
+  const pids = [...new Set(mine.map((x) => x.product_id).filter((x) => x != null))];
+  const vids = [...new Set(mine.map((x) => String(x.vendor_id)))].slice(0, 1000);
+  const PL = new Map<string, number>();
+  for (let i = 0; i < pids.length; i += 500) for (const x of rows(await db.from('product_lead_days').select('product_id, days').in('product_id', pids.slice(i, i + 500)))) PL.set(String(x.product_id), Number(x.days));
+  const V = new Map(vids.length ? rows(await db.from('vendors').select('id, lead_days').in('id', vids).limit(1000)).map((v) => [String(v.id), v.lead_days]) : []);
+  const days = new Map<string, number>();
+  for (const it of mine) { const n = leadBy(it.product_id != null ? PL.get(String(it.product_id)) ?? null : null, V.get(String(it.vendor_id)) ?? null, DR);
+    const k = String(it.order_id); if (!days.has(k) || n > (days.get(k) as number)) days.set(k, n); }
+  const out = new Map<string, string>();
+  for (const id of new Set(items.map((x) => String(x.order_id)))) out.set(id, CAT.etaOf(days.get(id) ?? null, cfg, today) as string);
+  return out;
 }
 // a maker's line's number: its sub-order's on the site, else its order's (an order of one maker has no sub-order)
 const lineNo = (r: OrdersRead, it: Json): string => {
@@ -149,7 +175,7 @@ function custOf(r: OrdersRead, o: Json): { group: Group; o: OrderFacts } {
   const late = names('late');
   return { group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() || 'عميل' },
     o: { status: String(o.status_custom || o.status || ''), dl: r.orderState.get(String(o.id)) || 'ok', subs: new Set(mine.map((it) => String(it.vendor_id))).size, late, risk: names('risk').filter((n) => !late.includes(n)), mk: makerRows(r, mine),
-      x: orderExtras(o, r.lines.filter((it) => String(it.order_id) === String(o.id)), r.states) } };
+      x: orderExtras(o, r.lines.filter((it) => String(it.order_id) === String(o.id)), r.states, r.eta.get(String(o.id))) } };
 }
 // a row per maker in the order (Safwat 25 Nov — «كل فيندور قداموا عدد القطع و حالة التسليم»): his pieces, the status most of his
 // pieces are in, and the worst delay of his lines — the late first, then about to be, then by name
@@ -422,16 +448,17 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       for (const e of E) { const k = main ? String(e.order_id ?? '') : e.item_id == null ? '' : String(e.item_id); if (!k) continue; if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e); }
       const moved = [...last.entries()].filter(([k, e]) => String(e.new_value ?? '') === st && first.get(k) !== st).map(([k]) => Number(k)).filter((n) => Number.isFinite(n));
       if (!moved.length) return [];
-      const lines = main ? [] : rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, name, qty, status').in('id', moved).eq('removed', false).limit(5000)).filter((x) => String(x.status) === st);
+      const lines = main ? [] : rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, sub_order_id, name, qty, status').in('id', moved).eq('removed', false).limit(5000)).filter((x) => String(x.status) === st);
       const oids = main ? moved : [...new Set(lines.map((x) => Number(x.order_id)))];
       if (!oids.length) return [];
       const O = new Map(rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, deleted_at')
         .in('id', oids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
       if (!O.size) return [];
-      const all = main ? rows(await db.from('order_items').select('id, order_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000)) : [];
+      const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000));
+      const eta = await etaByOrder(db, w, all, ctx.cairo.day);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const ent = (o: Json, id: string, L: Json[]): Ent => ({ id, name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: st, line: 'رسالة للعميل · ' + st + ' · ' + ref(o),
-        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states), ...dayExtras(today) } as Record<string, string> });
+        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> });
       if (main) return oids.map((id) => O.get(String(id))).filter((o): o is Json => !!o && (String(o.status) === st || String(o.status_custom ?? '') === st))
         .map((o) => ent(o, 'cus:o:' + o.id + ':' + st, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي')));
       const by = new Map<string, Json[]>();
@@ -448,23 +475,24 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
         .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
       if (!O.length) return [];
-      const all = rows(await db.from('order_items').select('id, order_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
+      const eta = await etaByOrder(db, w, all, ctx.cairo.day);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const valOf = (id: unknown) => all.filter((x) => String(x.order_id) === String(id) && String(x.status) !== 'ملغي').reduce((n, x) => n + (Number(x.special_total ?? x.total) || 0), 0);
       return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
         entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
-        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states), ...dayExtras(today) } as Record<string, string> } as Ent));
+        x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> } as Ent));
     }
     // ---- the sub-orders (a maker's lines in an order)
     case 'subs.status': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => String(it.status) === st).entries()].map(([k, g]) => ({ id: 's:' + k + ':' + st, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: st,
-        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), x: orderExtras(g.order, g.lines, r.states) }));
+        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), x: orderExtras(g.order, g.lines, r.states, r.eta.get(String(g.order.id))) }));
     }
     case 'subs.delay': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => r.lineState.get(String(it.id)) === st).entries()].map(([k, g]) => ({ id: 's:' + k, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: DELAY_WORD[st],
-        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st, x: orderExtras(g.order, g.lines, r.states) }));
+        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st, x: orderExtras(g.order, g.lines, r.states, r.eta.get(String(g.order.id))) }));
     }
     case 'subs.update': {
       if (st === 'new') {
@@ -564,7 +592,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'accounts.bosta': {
       const at = slotOf(today, ctx.cairo.time, (w.settings.bosta ?? {}).cashout); if (!at) return []; // 0267: weekly / daily (the Bosta card)
       const { data: info, error } = await db.rpc('bosta_cashout_info', { p_week: at.week });
-      if (error || !info || info.recorded || !(Number(info.shipments) > 0)) return [];
+      // 0279: the reminder when Bosta holds money for us (the whole «حساب بوسطة» through the day before, past transfers out)
+      if (error || !info || info.recorded || !(Number(info.amount) > 0)) return [];
       return [{ id: 'bcash:' + at.week + ':' + at.slot, name: 'بوسطة', ref: at.week, state: 'بوسطة حولت',
         line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + (info.from ? String(info.from) : 'من الأول') + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
         entity: 'bosta-cashout/' + at.week, x: { 'المبلغ': money(Number(info.amount)) } }];
@@ -715,64 +744,28 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return { id: 'mk:' + st + ':' + vid, name: n, state: DELAY_WORD[st], line: n + ' · ' + s.size + ' أوردر ' + (st === 'late' ? 'متأخر' : 'قابل للتأخير') + ' · ' + (pcs.get(vid) ?? 0) + ' قطعة', entity: 'makers',
             group: ven(v, vid), n: s.size, pcs: pcs.get(vid) ?? 0, st, nums: [...(nos.get(vid) ?? [])].slice(0, NUMS_MAX) }; });
       }
-      // «أوردرات مؤكدة جديدة» / «أوردرات ملغية» (Safwat 2 Dec: «اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات
-      // مؤكدة جديدة … تسمع في التنبيهات بتاعة متابعة المبتكرين في مؤكدة») — read from the orders' own status log. They were read from the
-      // activity log's «order.confirm» row, which names no order (so nothing was ever raised) and which a member's page writes.
-      const E = await eventsSince(db, st === 'confirmed' ? ['confirm'] : ['status', 'item_status'], since);
-      // per order: the move's event (the latest in the window) and, for products cancelled one by one, their lines (null = the whole order)
-      const hit = new Map<string, { ev: number; items: Set<string> | null }>();
-      for (const e of E) {
-        const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
-        if (st === 'confirmed') {
-          // into «مؤكد بعربون» / «مؤكد بدون عربون» from anything that is not confirmed; out of it again in the same window = nothing to say
-          if (isConfirmed(now) && !isConfirmed(was)) hit.set(oid, { ev: Number(e.id), items: null }); else if (!isConfirmed(now)) hit.delete(oid);
-          continue;
-        }
-        if (now !== 'ملغي' || was === 'ملغي') continue;
-        const h = hit.get(oid);
-        if (e.kind === 'status') hit.set(oid, { ev: Number(e.id), items: null });
-        else if (!h) hit.set(oid, { ev: Number(e.id), items: new Set([String(e.item_id)]) });
-        else { h.ev = Math.max(h.ev, Number(e.id)); if (h.items) h.items.add(String(e.item_id)); }
-      }
-      if (!hit.size) return [];
-      const ids = [...hit.keys()].map(Number).filter((n) => Number.isFinite(n));
-      // what the orders are now: still confirmed (not cancelled since) / still cancelled; never a deleted order or an imported old one
-      const O = new Map(rows(await db.from('orders').select('id, number, status, confirm, deleted_at, placed_at').in('id', ids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
-      const its = ids.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('order_id', ids).eq('removed', false).limit(5000)) : [];
-      const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
-      // the maker's sub-order number on the site (the card's number to copy), else the order's
-      const sids = [...new Set(its.map((x) => x.sub_order_id).filter((x) => x != null))];
-      const subNo = new Map(sids.length ? rows(await db.from('sub_orders').select('id, woo_order_id').in('id', sids).limit(3000)).map((x) => [String(x.id), x.woo_order_id == null ? '' : String(x.woo_order_id)]) : []);
-      const out: Ent[] = [];
-      for (const [oid, h] of hit) {
-        const o = O.get(oid); if (!o) continue;
-        if (st === 'confirmed' ? !isConfirmed(o.confirm) || String(o.status) === 'ملغي' : h.items === null && String(o.status) !== 'ملغي') continue;
-        const mine = its.filter((x) => String(x.order_id) === oid && x.vendor_id && (st === 'confirmed' ? String(x.status) !== 'ملغي' : h.items === null || (h.items.has(String(x.id)) && String(x.status) === 'ملغي')));
-        for (const vid of [...new Set(mine.map((x) => String(x.vendor_id)))]) {
-          const L = mine.filter((x) => String(x.vendor_id) === vid); const n = vs.get(vid) ?? 'مبتكر';
-          const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
-          out.push({ id: 'mk:' + st + ':' + h.ev + ':' + vid, name: n, ref: ref(o), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر ' + ref(o), entity: 'orders/' + String(o.number ?? o.id),
-            group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [] });
-        }
-      }
-      return out;
+      // Safwat 21 Dec (0278 — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات مؤكدة جديدة» and «أوردرات ملغية» are gone
+      // from here — a product's status is its own state under «المبتكرين › الأوردرات الفرعية» («مؤكد» moved there in 0204, «ملغي» now)
+      return [];
     }
     // «المبتكرين › الأوردرات الفرعية» (Safwat 2 Dec — his drawing, docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's products in an
-    // order whose status («حالة المنتج» — order_items.status) moved since the last run — into «مؤكد», into «قيد التنفيذ», or to any status
-    // («كل حالات الأوردرات الفرعية») — from the orders' own status log (order_events — never the activity log). «مؤكد جديد» is also the
+    // order whose status («حالة المنتج» — order_items.status) moved since the last run — a state for every status the system has (Safwat
+    // 21 Dec) — from the orders' own status log (order_events — never the activity log). «مؤكد جديد» is also the
     // order itself confirmed («مؤكد بعربون» / «مؤكد بدون عربون» from anything else — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here, 0202):
     // each of its makers. A move back where it started in the window, or a line / an order no longer so now, says nothing; one alert a
     // maker and order (his card), its id the order's and the maker's for «مؤكد جديد» (told once however it came)
     case 'makers.subs': {
-      const want = st === 'confirmed' ? 'مؤكد' : st === 'in_progress' ? 'قيد التنفيذ' : null; if (st !== 'any' && !want) return [];
-      const E = await eventsSince(db, st === 'confirmed' ? ['item_status', 'confirm'] : ['item_status'], since);
+      // Safwat 21 Dec (0278): the state is the product status itself («مؤكد» · «قيد التنفيذ» · «ملغي» · any status the system has, the
+      // admin's added ones too); «مؤكد» alone also means the order itself was confirmed
+      const want = st; const isConf = st === 'مؤكد'; if (!want) return [];
+      const E = await eventsSince(db, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>(); const conf = new Map<string, number>();
       for (const e of E) {
         if (e.kind === 'confirm') { const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
           if (isConfirmed(now) && !isConfirmed(was)) conf.set(oid, Number(e.id)); else if (!isConfirmed(now)) conf.delete(oid); continue; }
         if (e.item_id == null) continue; const k = String(e.item_id); if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e);
       }
-      const moved = [...last.entries()].filter(([k, e]) => { const now = String(e.new_value ?? ''); return now !== first.get(k) && (!want || now === want); });
+      const moved = [...last.entries()].filter(([k, e]) => { const now = String(e.new_value ?? ''); return now !== first.get(k) && now === want; });
       if (!moved.length && !conf.size) return [];
       const ev = new Map(moved.map(([k, e]) => [k, e]));
       const lineIds = moved.map(([k]) => Number(k)).filter((n) => Number.isFinite(n)); const confIds = [...conf.keys()].map(Number).filter((n) => Number.isFinite(n));
@@ -791,15 +784,15 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       for (const x of its) { const o = O.get(String(x.order_id)); if (!o) continue;
         if (x.byOrder && (!isConfirmed(o.confirm) || String(o.status) === 'ملغي')) continue; // the order not confirmed any more / cancelled since
         const k = String(x.order_id) + '|' + String(x.vendor_id); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
-      const word = st === 'confirmed' ? 'مؤكد جديد' : st === 'in_progress' ? 'قيد التنفيذ' : '';
+      const word = isConf ? 'مؤكد جديد' : st;
       return [...by.entries()].map(([k, L]) => { const [oid, vid] = k.split('|'); const o = O.get(oid) as Json; const n = vs.get(vid) ?? 'مبتكر';
         const e = Math.max(...L.map((x) => Number(x.ev) || 0)); const sts = [...new Set(L.filter((x) => !x.byOrder).map((x) => String(x.status)))]; const byOrder = L.some((x) => x.byOrder);
         const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
-        const what = st === 'confirmed' ? (byOrder ? 'اتأكد أوردر ' + ref(o) : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «مؤكد» في أوردر ' + ref(o))
+        const what = isConf ? (byOrder ? 'اتأكد أوردر ' + ref(o) : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «مؤكد» في أوردر ' + ref(o))
           : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «' + sts.join('» / «') + '» في أوردر ' + ref(o);
-        return { id: st === 'confirmed' ? 'mks:confirmed:' + oid + ':' + vid : 'mks:' + st + ':' + e + ':' + vid, name: n, ref: ref(o), state: word || sts.join(' · '), line: n + ' · ' + what,
+        return { id: isConf ? 'mks:confirmed:' + oid + ':' + vid : 'mks:' + st + ':' + e + ':' + vid, name: n, ref: ref(o), state: word || sts.join(' · '), line: n + ' · ' + what,
           entity: 'orders/' + String(o.number ?? o.id), group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [],
-          sm: st === 'confirmed' ? (byOrder ? 'أوردر اتأكد' : 'بقى «مؤكد»') : 'بقى «' + sts.join('» / «') + '»' } as Ent; });
+          sm: isConf ? (byOrder ? 'أوردر اتأكد' : 'بقى «مؤكد»') : 'بقى «' + sts.join('» / «') + '»' } as Ent; });
     }
     case 'makers.accounts': {
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
@@ -817,6 +810,25 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return rows(await db.from('acc_vendor_settlements').select('id, vendor_id, cash, created_at').gte('created_at', since).limit(200))
         .map((x) => ({ id: 'settle:' + x.id, name: vs.get(String(x.vendor_id)) ?? 'مبتكر', state: 'اتقفل حسابه', line: 'اتقفل حساب ' + (vs.get(String(x.vendor_id)) ?? 'مبتكر') + ' — اتحوّل ' + money(Number(x.cash)), entity: 'accounts-makers',
           group: { g: 'vendor', id: String(x.vendor_id), name: vs.get(String(x.vendor_id)) ?? 'مبتكر' }, sm: 'اتحوّل ' + money(Number(x.cash)) }));
+    }
+    // the maker portal v2 (phase 3 — docs/superpowers/plans/2026-12-23-maker-portal-v2.md): a request a maker sent from the portal (0287),
+    // new since the last run, or still pending after P days (2). The maker's card with the kind; a bank request's note never goes out
+    // (it is the team's to read under vendor_bank) — the other kinds' summary is the maker's own line (no customer, no account number)
+    case 'makers.portal': {
+      const KIND: Record<string, string> = { newprod: 'إضافة منتجات جديدة', price: 'تغيير السعر', stock: 'تحديث المخزون', lead: 'مدة التصنيع', capacity: 'الحد الأقصى للتصنيع', delivery: 'قيمة التوصيل', withdraw: 'طلب سحب', bank: 'تعديل الحساب البنكي', other: 'طلب آخر' };
+      if (st !== 'new' && st !== 'wait') return [];
+      let q = db.from('portal_requests').select('id, vendor_id, kind, summary, status, created_at').eq('status', 'pending');
+      q = st === 'new' ? q.gte('created_at', since) : q.lte('created_at', new Date(ctx.nowMs - (P ?? 2) * D).toISOString());
+      const R = rows(await q.order('created_at', { ascending: true }).limit(200));
+      if (!R.length) return [];
+      const vs = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(R.map((r) => String(r.vendor_id)))]).limit(500)).map((v) => [String(v.id), String(v.name)]));
+      return R.map((r) => {
+        const n = vs.get(String(r.vendor_id)) ?? 'مبتكر'; const k = KIND[String(r.kind)] ?? 'طلب'; const sum = r.kind === 'bank' ? '' : String(r.summary ?? '').slice(0, 120);
+        const age = Math.max(1, Math.floor((ctx.nowMs - Date.parse(String(r.created_at))) / D));
+        return { id: (st === 'new' ? 'preq:' : 'preqw:') + r.id, name: n, ref: 'REQ-' + r.id, state: st === 'new' ? 'طلب جديد من البوابة' : 'طلب مستني قرار',
+          line: n + ' · ' + k + (sum ? ' — ' + sum : '') + (st === 'wait' ? ' · مستني من ' + age + ' يوم' : ''), entity: 'portal-requests',
+          group: { g: 'vendor', id: String(r.vendor_id), name: n } as Group, sm: k + (st === 'wait' ? ' · مستني من ' + age + ' يوم' : '') } as Ent;
+      });
     }
     case 'makers.update': {
       const map: Record<string, string[]> = { add: ['vendor.create'], delete: ['vendor.delete', 'vendor.archive', 'vendor.remove'], edit: ['vendor.update', 'vendor.bank', 'vendor.contract', 'vendor.photo'],
@@ -1103,6 +1115,12 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   if (M.length) out.push({ id: 'fault:send:' + M[0].id, name: 'إرسال رسايل', state: 'وجود عطل', n: M.length, line: M.length + ' رسالة ماتبعتتش للعملاء', entity: 'cs-inbox' });
   const A = rows(ai);
   if (A.length) out.push({ id: 'fault:ai:' + A[0].id, name: 'الذكاء الاصطناعي', state: 'وجود عطل', n: A.length, line: A.length + ' طلب للذكاء الاصطناعي فشل', entity: 'settings-ai' });
+  // a campaign that stopped by itself (Safwat 22 Dec — 2026-12-22-campaign-safety.md decision 7): one fault a run of it (its id carries when
+  // that run began — the figures of a stopped one still move with the receipts), with why. A member's own «إيقاف مؤقت» is none
+  const camps = await db.from('cs_campaigns').select('id, name, stats, run_from').eq('status', 'متوقفة').gte('updated_at', since).limit(100);
+  const STOP_WHY: Record<string, string> = (globalThis as Json).IBCampSafety.STOP_WHY;
+  for (const k of rows(camps)) { const why = isObj(k.stats) ? STOP_WHY[String(k.stats.stopped ?? '')] : undefined; if (!why) continue;
+    out.push({ id: 'fault:campaign:' + String(k.id) + ':' + String(k.run_from ?? '').slice(0, 19), name: 'الحملات', state: 'وجود عطل', n: 1, line: 'حملة «' + String(k.name ?? '').slice(0, 60) + '» وقفت لوحدها: ' + why + ' — اللي فاضلين لسه مستنيين', entity: 'cs-campaigns' }); }
   // the QR numbers (2026-11-30-wa-orders.md decision 5): a linked number down, or a bridge that stopped answering
   const [st, ch] = await Promise.all([db.from('cs_wa_state').select('channel, status, updated_at, down_since, logout_at'), db.from('cs_channels').select('id, name, kind')]);
   out.push(...waFaults(rows(st), rows(ch), nowMs));
@@ -1186,10 +1204,11 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 // the alert's own maker's messages come back as `ext` (index.ts keeps them in notif_ext_out and sends them — after the quiet hours)
 // opts.customers (0217 — «العملاء»): the channels open to the customers now (e-mail · WhatsApp — a customers' number linked); the order's own
 // customer's messages come back as `ext` too (their order_id)
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[] } = {}): Promise<Json> {
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').limit(500); // 0263: «أوردر جديد»'s value limit and second message
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number').limit(500); // 0283: the number the alert goes out from
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers').limit(500); // before 0283; 0263 / 0277: «أوردر جديد»'s value tiers and their messages
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // before 0263; 0217: the customer's message
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level
@@ -1201,7 +1220,11 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the
   // saved rows; until it runs they work the same)
   // a rule on a type taken out of the system (the catalogue's GONE — «تقييم العملاء», Safwat 2 Dec) is not run at all
-  const rules = rows(rl).filter((r) => CAT.standing(r)).map((r) => CAT.movedRule(r) as Json); if (!rules.length) return { rules: 0 };
+  let rules = rows(rl).filter((r) => CAT.standing(r)).map((r) => CAT.movedRule(r) as Json);
+  // opts.only (Safwat 20 Dec — «التنبيه يتبعت لحظة الحدث»): the database poked us the moment the thing happened, so this run is that
+  // event's instant rules alone; everything else waits for the round, which still reads the same things since its own last run
+  if (opts.only) rules = fastRules(rules, opts.only) as Json[];
+  if (!rules.length) return { rules: 0 };
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);

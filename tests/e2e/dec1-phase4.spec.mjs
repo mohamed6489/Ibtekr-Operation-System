@@ -298,13 +298,13 @@ test('4.2 — the customers\' table: a column for each filter of the drawing and
   await menu.locator('[data-fm-tab="orders"]').click();
   await expect(menu.locator('[data-fm-key="orders"] .fm-rf .t-small')).toHaveText(['أكبر من', 'أصغر من']); await expect(menu.locator('[data-fm^="orders:"]')).toHaveCount(0); // no five choices here: Safwat's own exception
   await menu.locator('[data-fm-span="orders:0"]').fill('0'); await menu.locator('[data-fm-span="orders:1"]').fill('4');
-  await menu.locator('[data-fm-tab="chans"]').click(); await expect(menu.locator('[data-fm^="chans:"]')).toHaveText(['إكس', 'سناب شات', 'فيسبوك', 'إنستجرام', 'تيك توك', 'جوجل', 'أورجانيك', 'واتساب', 'الموقع']);
-  await menu.locator('[data-fm-tab="stages"]').click(); await expect(menu.locator('[data-fm^="stages:"]')).toHaveText(['استفسار', 'مهتم', 'عميل', 'عميل متكرر', 'VIP']);
-  await menu.locator('[data-fm-tab="moods"]').click(); await expect(menu.locator('[data-fm^="moods:"]')).toHaveText(['جيد', 'متوسط', 'غير جيد']);
-  await menu.locator('[data-fm-tab="stars"]').click(); await expect(menu.locator('[data-fm^="stars:"]')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
-  await menu.locator('[data-fm-tab="team"]').click(); await expect(menu.locator('[data-fm^="team:"]')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
-  await menu.locator('[data-fm-tab="pay"]').click(); await expect(menu.locator('[data-fm^="pay:"]')).toHaveText(['نقدًا عند الاستلام', 'فيزا', 'سهولة (تسهيل نقدي)', 'تقسيط بنكي', 'محفظة إلكترونية']);
-  await menu.locator('[data-fm-tab="confirm"]').click(); await expect(menu.locator('[data-fm^="confirm:"]')).toHaveText(['بعربون', 'بدون عربون']);
+  await menu.locator('[data-fm-tab="chans"]').click(); await expect(menu.locator('[data-fm^="chans:"] .mp-l')).toHaveText(['إكس', 'سناب شات', 'فيسبوك', 'إنستجرام', 'تيك توك', 'جوجل', 'أورجانيك', 'واتساب', 'الموقع']);
+  await menu.locator('[data-fm-tab="stages"]').click(); await expect(menu.locator('[data-fm^="stages:"] .mp-l')).toHaveText(['استفسار', 'مهتم', 'عميل', 'عميل متكرر', 'VIP']);
+  await menu.locator('[data-fm-tab="moods"]').click(); await expect(menu.locator('[data-fm^="moods:"] .mp-l')).toHaveText(['جيد', 'متوسط', 'غير جيد']);
+  await menu.locator('[data-fm-tab="stars"]').click(); await expect(menu.locator('[data-fm^="stars:"] .mp-l')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
+  await menu.locator('[data-fm-tab="team"]').click(); await expect(menu.locator('[data-fm^="team:"] .mp-l')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
+  await menu.locator('[data-fm-tab="pay"]').click(); await expect(menu.locator('[data-fm^="pay:"] .mp-l')).toHaveText(['نقدًا عند الاستلام', 'فيزا', 'سهولة (تسهيل نقدي)', 'تقسيط بنكي', 'محفظة إلكترونية']);
+  await menu.locator('[data-fm-tab="confirm"]').click(); await expect(menu.locator('[data-fm^="confirm:"] .mp-l')).toHaveText(['بعربون', 'بدون عربون']);
   // «آخر أوردر» / «آخر نشاط»: «عدد الأيام قبل» typed, and a period from–to
   await menu.locator('[data-fm-tab="last_order"]').click();
   await expect(menu.locator('[data-fm-days="last_order"]')).toBeVisible(); await expect(menu.locator('[data-fm-key="last_order"]')).toContainText('عدد الأيام قبل'); await expect(menu.locator('[data-fm-key="last_order"]')).toContainText('خلال مدة محددة');

@@ -126,7 +126,7 @@ test('FilterMenu = one «فلتر» button: the panel holds every group, a long 
   await expect(menu.locator('[data-fm-tab] [data-fm-n]')).toHaveText(['1']); // the count picked in the tab's badge
   await expect(menu.locator('[data-fm-tab="s"]')).toHaveClass(/chip/); // the kit's chip
   await expect(menu.locator('[data-fm-tab="s"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(menu.locator('[data-fm-key="s"]')).toBeVisible();
+  await expect(menu.locator('[data-fm-key="s"]')).toBeVisible(); await expect(menu.locator('[data-fm-c]')).toHaveCount(0); // a filter given no numbers draws none
   await expect(menu.locator('[data-fm-key="c"]')).toBeHidden();
   await menu.locator('[data-fm-tab="c"]').click();
   // a group of levels is a tree (the owner 16 Nov — «فلتر الشجرة»): no «-», the sub-level under its branch's + (open when one of it is picked)

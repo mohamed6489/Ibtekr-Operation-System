@@ -14,3 +14,20 @@ To refresh: run that workflow with the new version, then update the version and 
 tarball sha1 `7cef1888311b5011d507794a066041b14669a543` = the registry's `dist.shasum`). Loaded lazily by blocks 10 and 28 (image export).
 To refresh: `npm pack html2canvas@<ver>` outside the repo, check the tarball against `npm view html2canvas@<ver> dist.integrity`,
 copy only `package/dist/html2canvas.min.js` here, then update the version and sha256 here.
+
+`vision-0.10.21/` (2026-12-23-product-photo-search.md — the product a photo is of) is MediaPipe's image engine as Google ships it, unchanged,
+Apache-2.0 (`LICENSE.txt` — `raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.21/LICENSE`). It runs in the member's own browser: it is
+given a picture and answers 1,024 numbers; it calls no address of its own. From `@mediapipe/tasks-vision@0.10.21`
+(`https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.21.tgz`, integrity
+`sha512-TuhKH+credq4zLksGbYrnvJ1aLIWMc5r0UHwzxzql4BHECJwIAoBR61ZrqwGOW6ZmSBIzU1t4VtKj8hbxFaKeA==`):
+
+| file | is | sha256 |
+|---|---|---|
+| `vision_bundle.js` | `package/vision_bundle.mjs` (served as `.js`: every host knows its type) | `40f4123dfcd75cfa58add046919cc6f52fde66f009ff582997c09ba54c6ba27c` |
+| `vision_wasm_internal.js` | `package/wasm/vision_wasm_internal.js` | `4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb` |
+| `vision_wasm_internal.wasm` | `package/wasm/vision_wasm_internal.wasm` | `f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7` |
+| `mobilenet_v3_small.tflite` | the image embedder's model, `https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite` | `bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40` |
+
+Loaded lazily by `js/pages/photo-search.js`, the first time a picture is searched (or the photos are prepared). The `.wasm` and the model are
+cached for a year (`app/.htaccess`), so **a new version goes in a folder of its own name** — and a new engine or model reads other numbers in the
+same photo: `IBPhotoMatch.VERSION` and `product_print_model()` (a migration) change with it, and the photos are prepared again.

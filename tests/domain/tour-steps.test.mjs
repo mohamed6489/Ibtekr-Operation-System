@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 44); assert.equal(new Set(all).size, 44); // 44: «إزاي أظبط أدوات صور الكامبين» (phase ي2) · 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
+  assert.equal(all.length, 46); assert.equal(new Set(all).size, 46); // 46: «إزاي أجهّز صور المنتجات عشان نعرف المنتج من صورته» (23 Dec) · 45: «إزاي أحدد رقم التنبيه الافتراضي» (Safwat 22 Dec) · 44: «إزاي أظبط أدوات صور الكامبين» (phase ي2) · 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -117,7 +117,7 @@ test('a settings word in «إزاي…» finds its section\'s tour (the general 
   const cases = { 'إزاي أضيف عطلة': 'add.holiday', 'ازاي اغير يوم الصرف': 'set.hr', 'إزاي أمسح قاعدة العربون': 'delete.deposit', 'ازاي اضيف قاعدة عربون': 'add.deposit', 'إزاي أشغّل السحب التلقائي': 'set.inventory',
     'ازاي اغير بداية الاسبوع': 'set.general', 'إزاي أغيّر اللوجو': 'set.brand', 'ازاي اشوف سجل النشاط': 'set.activity', 'إزاي أظبط قفل الدخول': 'set.security', 'ازاي اصدر البيانات': 'set.data',
     'إزاي أمسح كل حاجة': 'wipe.data', 'ازاي اضيف نوع اجازة': 'add.leave', 'إزاي أرفع ورقة رسمية': 'add.doc', 'ازاي اضيف قاعدة للمساعد': 'add.kb', 'إزاي أغيّر مصادر الذكاء': 'edit.ai',
-    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اغير وقت الهدوء': 'set.quiet', 'إزاي أرتّب أقسام الجرس': 'set.bell', 'إزاي أظبط الفيديو': 'set.video', 'إزاي أظبط الرد الآلي': 'set.autoreply', 'ازاي اقفل الرد الالي': 'set.autoreply', 'ازاي اختار اداة الفيديو الافتراضية': 'set.video', 'إزاي أغيّر سقف كريدت الفيديو': 'set.video', 'ازاي اعدل تعليمات الفيديو': 'set.aiRules', 'ازاي اغير ترتيب التنبيهات': 'set.bell', 'فين واجهة التنبيهات ازاي': 'set.bell', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
+    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اغير وقت الهدوء': 'set.quiet', 'إزاي أحدد رقم التنبيه الافتراضي': 'set.waDefault', 'ازاي اختار الرقم الافتراضي للعملاء': 'set.waDefault', 'ازاي اغير الرقم اللي التنبيهات بتطلع منه': 'set.waDefault', 'إزاي أضيف رقم واتساب': 'add.wa', 'إزاي أرتّب أقسام الجرس': 'set.bell', 'إزاي أظبط الفيديو': 'set.video', 'إزاي أظبط الرد الآلي': 'set.autoreply', 'ازاي اقفل الرد الالي': 'set.autoreply', 'ازاي اختار اداة الفيديو الافتراضية': 'set.video', 'إزاي أغيّر سقف كريدت الفيديو': 'set.video', 'ازاي اعدل تعليمات الفيديو': 'set.aiRules', 'ازاي اغير ترتيب التنبيهات': 'set.bell', 'فين واجهة التنبيهات ازاي': 'set.bell', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
     // the others stay theirs
     'إزاي أضيف تنبيه': 'add.alert', 'إزاي أعدّل دور': 'edit.role', 'ازاي اربط منصة': 'add.integration', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أسجّل عربون': 'add.money', 'ازاي اطلب اجازة': 'add.hr', 'إزاي أطلع تقرير': 'report' };
   for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
@@ -183,4 +183,20 @@ test('a chat message deleted: «إزاي أمسح رسالة» finds its tour �
   // the customer service page, its «الرسايل» tab, the message's ⋮, the menu's item, then the confirm — the member's own press
   const steps = TS.get('cs.msg.delete').steps; assert.equal(steps.length, 6); assert.ok(steps[steps.length - 1].form);
   assert.ok(TS.textsOf('cs.msg.delete').some((x) => x.includes('مسح من السيستم')));
+});
+
+test('the segments and the campaigns (22 Dec — 2026-12-22-campaign-safety.md): each «إزاي…» finds its tour; an advertising campaign, a delete, a customer blocked and the other «شرايح» stay where they were', () => {
+  const cases = { 'ازاي اعمل حملة': 'camp.add', 'إزاي أبعت حملة واتساب للعملاء': 'camp.add', 'ازاي ابعت رسالة جماعية': 'camp.add', 'ازاي استبعد عملاء من الحملة': 'camp.add', 'ازاي اوقف الحملة': 'camp.pause', 'ازاي اكمل حملة وقفت': 'camp.pause',
+    'ازاي اشغل ارسال الحملات': 'camp.live', 'إزاي أقفل الحملات': 'camp.live', 'ازاي اختار رقم الحملات': 'camp.number', 'ازاي اغير اعدادات منع الحظر': 'camp.safety', 'ازاي احمي الرقم من الحظر': 'camp.safety', 'ازاي اخلي الرقم مايتحظرش': 'camp.safety',
+    'ازاي اعمل شريحة': 'seg.add', 'إزاي أضيف شريحة عملاء جديدة': 'seg.add', 'how اعمل شرايح العملاء': 'seg.add' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  for (const q of ['ازاي اعمل حملة اعلانية', 'ازاي اوقف حملة ميتا', 'ازاي امسح حملة', 'ازاي احظر عميل', 'ازاي اشيل عميل من الحظر', 'ازاي اعدل شرايح الخصم الوهمي', 'ازاي اضيف شريحة قيمة الأوردر']) assert.ok(!/^(camp|seg)\./.test(TS.detect(q)), q + ' → ' + TS.detect(q));
+  for (const id of ['seg.add', 'camp.add', 'camp.pause', 'camp.live', 'camp.number', 'camp.safety']) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.equal(TS.needOf(id), '', id); assert.ok(TS.get(id).done, id); }
+});
+
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-23-product-photo-search.md): a product by its photo — everyone's in the chat; the photos prepared once, the admin's
+test('«إزاي أعرف منتج من صورته» and «إزاي أجهّز صور المنتجات» — their own tours; a product\'s photo to change, to add or to make stays the product\'s', () => {
+  const cases = { 'إزاي أعرف المنتج من صورته': 'photo.find', 'ازاي ادور بالصورة': 'photo.find', 'إزاي ألاقي منتج من سكرين شوت بالصورة': 'photo.find', 'إزاي أجهّز صور المنتجات': 'set.photos', 'ازاي اجهز صور المنتجات للبحث': 'set.photos', 'إزاي أغير صورة المنتج': 'edit.product', 'إزاي أضيف صور للمنتج': 'add.product', 'إزاي أولد صورة لمنتج': 'add.product', 'إزاي أعمل صور للكامبين': 'add.design' };
+  for (const [t, id] of Object.entries(cases)) assert.equal(TS.detect(t), id, t);
+  assert.equal(TS.needOf('photo.find'), ''); assert.equal(TS.needOf('set.photos'), 'admin'); for (const id of ['photo.find', 'set.photos']) { assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.get(id).done, id); }
 });

@@ -24,16 +24,18 @@
 //                     person's own delete marks his message, which stays. This number's messages only
 //     revoked         how a «مسح لدى الجميع» a member asked ended («outbox» hands those beside the replies — `revokes`): done = the
 //                     message is gone here too; not done = the ask ends «failed» with its code
-//     campaign_next   the next campaign message of the channel when the pacing allows (the day's cap in Cairo, the pause); a due
-//                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off, nor on a
-//                     number that is not the customers' (0215)
-//     campaign_result the outcome of one send → the recipient, the campaign's stats; failures over STOP_RATE pause it
+//     campaign_next   the next campaign message of the number when «إعدادات منع الحظر» let it send now (the random gap, the rests, the
+//                     hour's and the day's caps of the whole number, the hours — _shared/campaign-safety.js, 22 Dec) and the last look
+//                     at the customer holds nothing (cs_campaign_gate); a due «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing
+//                     while settings «cs».live.campaigns is off, nor on a number without the job (0285)
+//     campaign_result the outcome of one send → the recipient and the campaign's figures; the automatic stop reads them
 // * The admin (member JWT): wa_status (the states + the QR + where an ask for the old conversations stands), wa_logout { channel }
 //   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, deletedPlan, parseDeleted, revokePlan, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { deletedPlan, parseDeleted, revokePlan, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, parseHistory, parseInbound, parseMedia, parseState, sameSecret } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
+import { RUNNING, SCHEDULED, UNCERTAIN, answered, carries, factsOf, figures, gate, holdBack, lostClaim, markAnswered, optOut, rules, safetyOf, stopFor } from '../_shared/campaign-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -121,6 +123,12 @@ async function onState(deps: Deps, b: Json) {
   if (s.status === 'connected') { patch.number = s.phone; if (was !== 'connected') patch.since = deps.now(); }
   if (s.status === 'logged_out') { patch.number = null; patch.since = null; }
   await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
+  // unlinked — by the admin, or by WhatsApp itself: the campaigns running on it stop, with why. They never go on by themselves from
+  // whatever is linked there next (22 Dec — the page had promised «فصل القناة» stops them)
+  if (s.status === 'logged_out' && was !== 'logged_out') {
+    const { data: runs } = await deps.db.from('cs_campaigns').select('id').eq('channel', s.channel).eq('status', RUNNING);
+    if (Array.isArray(runs) && runs.length) { const safety = await safetyOf(deps.db); for (const k of runs) await stopFor(deps.db, String(k.id), 'logged_out', safety); }
+  }
   return json(200, { result: 'ok', command, history: hs.wanted });
 }
 
@@ -214,6 +222,52 @@ async function wroteSince(deps: Deps, convId: string, at: string): Promise<boole
   const { data, error } = await deps.db.from('cs_messages').select('id').eq('conversation_id', convId).eq('kind', 'in').gte('created_at', at).limit(1);
   return !!error || (Array.isArray(data) && data.length > 0);
 }
+// A campaign's message among the conversations (22 Dec — 2026-12-22-campaign-safety.md decision 9). The phone tells back every message its
+// number sends, and one of a campaign was kept as a reply typed on the phone: a customer waiting for us left «مستنية ردنا», the
+// auto-reply went quiet, and each receiver would have got a thread of his own. It is «رسالة حملة» now (an automatic row).
+//   campaignEcho    the recipient a message of ours is, or null. Its text always carries «إيقاف», so nothing else is looked for. Known by
+//                   WhatsApp's id once campaign_result named it; before that, the one handed over to that phone minutes ago with that very
+//                   text — something typed on the phone to the same person meanwhile is not it
+//   keepCampaign    kept in the customer's thread on this number when he has one; with none, no thread is made …
+//   campaignBefore  … until he answers: then it goes before his answer, at its own time
+const ECHO_MS = 10 * 60 * 1000; const flat = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim();
+async function campaignEcho(deps: Deps, ev: Json): Promise<{ id: number; campaign: string } | null> {
+  if (!ev.phone || !/إيقاف/.test(ev.text)) return null;
+  const { data } = await deps.db.from('cs_campaign_recipients').select('id, campaign_id, customer_id, status, error, wa_id, claimed_at').eq('phone', ev.phone).order('id', { ascending: false }).limit(10);
+  const L: Json[] = Array.isArray(data) ? data : []; const nowMs = ms(deps.now())!;
+  const known = L.find((r) => r.wa_id === ev.id);
+  const r = known ?? L.find((x) => !x.wa_id && (x.status === 'queued' || x.error === UNCERTAIN) && ms(x.claimed_at) != null && nowMs - ms(x.claimed_at)! < ECHO_MS);
+  if (!r) return null;
+  const { data: k } = await deps.db.from('cs_campaigns').select('id, channel, body, discount_code').eq('id', r.campaign_id).maybeSingle();
+  if (!isObj(k) || k.channel !== ev.channel) return null;
+  if (!known) {
+    if (flat(await campaignWords(deps, k, r.customer_id)) !== flat(ev.text)) return null;
+    // it went: the id is kept, and one given up as «uncertain» counts as sent after all
+    await deps.db.from('cs_campaign_recipients').update({ wa_id: ev.id, ...(r.error === UNCERTAIN ? { status: 'sent', error: null } : {}) }).eq('id', r.id).is('wa_id', null);
+  }
+  return { id: Number(r.id), campaign: String(k.id) };
+}
+async function campaignWords(deps: Deps, k: Json, customer: unknown): Promise<string> {
+  const { data: cu } = customer ? await deps.db.from('cs_customers').select('name').eq('id', customer).maybeSingle() : { data: null };
+  return campaignText(k.body, { name: isObj(cu) ? cu.name : null, code: k.discount_code });
+}
+const campaignRow = (convId: string, text: string, id: string | null, at: string, campaign: string, recipient: number, delivery: string) =>
+  ({ conversation_id: convId, kind: 'auto', text, author: null, external_id: id, delivery, meta: { campaign_id: campaign, recipient_id: recipient, kind: 'text' }, created_at: at });
+async function keepCampaign(deps: Deps, ev: Json, camp: { id: number; campaign: string }, at: string) {
+  const { data: conv } = await deps.db.from('cs_conversations').select('id').eq('channel', ev.channel).eq('external_id', ev.phone).maybeSingle();
+  if (isObj(conv)) {
+    const { error } = await deps.db.from('cs_messages').insert(campaignRow(String(conv.id), ev.text, ev.id, at, camp.campaign, camp.id, 'sent'));
+    if (error && error.code !== '23505') fail('cs_messages', error);
+  }
+  return json(200, { result: 'ok', kind: 'campaign' });
+}
+async function campaignBefore(deps: Deps, convId: string, channel: string, r: Json, customer: string) {
+  if (r.wa_id) { const { data: had } = await deps.db.from('cs_messages').select('id').eq('external_id', r.wa_id).maybeSingle(); if (isObj(had)) return; }
+  const { data: k } = await deps.db.from('cs_campaigns').select('id, channel, body, discount_code').eq('id', r.campaign_id).maybeSingle();
+  if (!isObj(k) || k.channel !== channel) return; // sent from another number: that number's thread
+  const { error } = await deps.db.from('cs_messages').insert(campaignRow(convId, await campaignWords(deps, k, customer), r.wa_id ?? null, String(r.at), String(k.id), Number(r.id), 'read'));
+  if (error && error.code !== '23505') fail('cs_messages', error);
+}
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
@@ -221,6 +275,8 @@ async function onInbound(deps: Deps, b: Json) {
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
   const aud = await audienceOf(deps, ev.channel);
+  const camp = ev.fromMe && aud === 'customers' ? await campaignEcho(deps, ev) : null;
+  if (camp) return await keepCampaign(deps, ev, camp, at); // a campaign's message told back: no thread is opened or moved for it
   const who = ev.fromMe ? null : ev.name; // the person's WhatsApp name — all a hidden id shows of him
   // a thread our own phone starts (we wrote first to a number with none) is answered from its first row — nobody waits for us there
   const ours = ev.fromMe ? { status: ANSWERED, at: deps.now() } : undefined;
@@ -273,19 +329,22 @@ async function onInbound(deps: Deps, b: Json) {
   const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: kindMeta(ev), created_at: at });
   if (error?.code === '23505') return json(200, { result: 'ok', kind: 'duplicate' });
   if (error) fail('cs_messages', error);
-  const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
+  // «إيقاف» (22 Dec) asks for silence: his thread is not one that waits for us (a new one is closed, another stays as it was) and the
+  // auto-reply does not answer it — its menu after a «no» is what gets a number reported
+  const stop = customerId != null && isOptOut(ev.text);
+  const next = stop ? (conv.fresh ? 'اتحلت' : conv.status) : conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await deps.db.from('cs_conversations').update({ status: next, snoozed_until: null, updated_at: deps.now() }).eq('id', conv.id);
-  await arInboundSafe(deps, { conversationId: conv.id, channel: ev.channel, text: ev.text, messageId: ev.id ? String(ev.id) : null }); // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3)
   if (customerId) {
-    // a reply to a campaign of the last three days marks its recipient; «إيقاف» stops the campaigns for this customer
-    const since = iso(ms(deps.now())! - 3 * 864e5);
-    if (isOptOut(ev.text)) {
-      await deps.db.from('cs_customers').update({ consent: false }).eq('id', customerId);
-      await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: deps.now() }).eq('customer_id', customerId).eq('status', 'queued');
-      await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'event', text: 'العميل طلب إيقاف رسايل العروض — اتشال من الحملات', author: null, delivery: null, meta: { opt_out: true }, created_at: deps.now() });
-    }
-    await deps.db.from('cs_campaign_recipients').update({ status: 'replied', reply: ev.text.slice(0, 500) }).eq('customer_id', customerId).in('status', ['sent', 'delivered', 'read']).gte('at', since);
+    // a message within three days of a campaign's is its answer: marked on its recipient, with the campaign's message before it when the
+    // thread did not hold it; «إيقاف» stops the campaigns for this customer and counts against the one he answers. Before the auto-reply,
+    // which waits its own time first (22 Dec: the «no» was written after it)
+    const hits = await answered(deps.db, customerId, deps.now());
+    if (hits.length) await campaignBefore(deps, conv.id, ev.channel, hits[0], customerId);
+    if (stop) await optOut(deps.db, customerId, conv.id, deps.now());
+    await markAnswered(deps.db, hits, ev.text, stop);
+    if (stop) return json(200, { result: 'ok', kind: 'in' });
   }
+  await arInboundSafe(deps, { conversationId: conv.id, channel: ev.channel, text: ev.text, messageId: ev.id ? String(ev.id) : null }); // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3)
   return json(200, { result: 'ok', kind: 'in' });
 }
 
@@ -348,7 +407,9 @@ async function onReceipt(deps: Deps, b: Json) {
   if (!ids.length || !to || !(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
   const from = to === 'read' ? ['sent', 'delivered'] : ['sent'];
   await deps.db.from('cs_messages').update({ delivery: to }).in('external_id', ids).eq('kind', 'out').in('delivery', from);
-  await deps.db.from('cs_campaign_recipients').update({ status: to }).in('wa_id', ids).in('status', from);
+  const { data: moved } = await deps.db.from('cs_campaign_recipients').update({ status: to }).in('wa_id', ids).in('status', from).select('campaign_id');
+  const ks = new Set((Array.isArray(moved) ? moved : []).map((r: Json) => String(r.campaign_id)));
+  if (ks.size) { const s = await safetyOf(deps.db); for (const k of ks) await figures(deps.db, k, s); } // the campaign's figures follow (they stood still after its last message)
   return json(200, { result: 'ok' });
 }
 async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
@@ -473,59 +534,63 @@ async function onDeleted(deps: Deps, b: Json) {
 
 // ---------------------------------------------------------------- campaigns
 
+// The campaigns of a number by QR, one message a call and only when the number may send now (22 Dec — 2026-12-22-campaign-safety.md
+// decisions 5–7). What holds it is answered with how long (`why`, `wait_ms`); 15 minutes or more is «idle» too, so a bridge of any
+// version sleeps instead of asking every minute — the database pokes it when a campaign is scheduled, the number gets the job, or the
+// settings change (0242 / 0285).
+const IDLE_MS = 15 * 60000; const LOOKS = 40;
+const hold = (why: string, waitMs: number) => json(200, { result: 'ok', items: [], why, wait_ms: Math.max(1000, Math.round(waitMs)), ...(waitMs >= IDLE_MS ? { reason: 'idle' } : {}) });
 async function onCampaignNext(deps: Deps, b: Json) {
-  if (!(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
+  const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
   if (!(await live(deps)).campaigns) return json(200, { result: 'ok', items: [], reason: 'not_live' });
-  if ((await audienceOf(deps, b.channel)) !== 'customers') return json(200, { result: 'ok', items: [], reason: 'audience' }); // 0215: a campaign goes on a customers' number only
-  const now = deps.now(); const nowMs = ms(now)!;
-  await deps.db.from('cs_campaigns').update({ status: 'شغالة' }).eq('channel', b.channel).eq('status', 'مجدولة').lte('scheduled_at', now);
-  const { data: running, error: runErr } = await deps.db.from('cs_campaigns').select('id, body, discount_code, cap_per_day, min_delay_s').eq('channel', b.channel).eq('status', 'شغالة').order('scheduled_at');
+  if (num.kind === 'meta' || !(await carries(deps.db, num.id))) return json(200, { result: 'ok', items: [], reason: 'audience' }); // a customers' number that does the campaigns (0285)
+  const db = deps.db; const now = deps.now(); const nowMs = ms(now)!;
+  await db.from('cs_campaigns').update({ status: RUNNING }).eq('channel', num.id).eq('status', SCHEDULED).lte('scheduled_at', now);
+  const { data: running, error: runErr } = await db.from('cs_campaigns').select('id, body, discount_code, cap_per_day').eq('channel', num.id).eq('status', RUNNING).order('scheduled_at');
   if (runErr) fail('cs_campaigns', runErr); // a failed read is no «idle»: the bridge asks again soon
-  // nothing running and nothing scheduled on this number: «idle» — the bridge waits for the database's poke (0242) instead of asking again
-  if (!Array.isArray(running) || !running.length) {
-    const { data: later, error: laterErr } = await deps.db.from('cs_campaigns').select('id').eq('channel', b.channel).eq('status', 'مجدولة').limit(1);
+  if (!Array.isArray(running) || !running.length) { // nothing running: «idle», or until the next one's time
+    const { data: later, error: laterErr } = await db.from('cs_campaigns').select('scheduled_at').eq('channel', num.id).eq('status', SCHEDULED).order('scheduled_at').limit(1);
     if (laterErr) fail('cs_campaigns', laterErr);
-    if (!Array.isArray(later) || !later.length) return json(200, { result: 'ok', items: [], reason: 'idle' });
+    const at = Array.isArray(later) && later.length ? ms(later[0].scheduled_at) : null;
+    return at == null ? json(200, { result: 'ok', items: [], reason: 'idle' }) : hold('scheduled', at - nowMs);
   }
-  const dayStart = cairoDayStart(now); const stale = iso(nowMs - CLAIM_MS);
-  let wait: number | null = null;
-  for (const k of Array.isArray(running) ? running : []) {
-    const { data: done } = await deps.db.from('cs_campaign_recipients').select('at').eq('campaign_id', k.id).in('status', ['sent', 'delivered', 'read', 'replied', 'ordered', 'failed']).gte('at', dayStart);
-    const ats = (Array.isArray(done) ? done : []).map((r: Json) => ms(r.at)).filter((t: number | null): t is number => t != null);
-    const pace = paceOk({ sentToday: ats.length, cap: Number(k.cap_per_day) || 300, lastAt: ats.length ? Math.max(...ats) : null, minDelayS: Number(k.min_delay_s) || 20, nowMs });
-    if (!pace.ok) { if (pace.waitMs != null) wait = wait == null ? pace.waitMs : Math.min(wait, pace.waitMs); continue; }
-    const { data: queued } = await deps.db.from('cs_campaign_recipients').select('id, customer_id, phone, claimed_at').eq('campaign_id', k.id).eq('status', 'queued').order('id').limit(10);
-    const list = Array.isArray(queued) ? queued : [];
-    if (!list.length) { await deps.db.from('cs_campaigns').update({ status: 'خلصت' }).eq('id', k.id); continue; }
-    for (const r of list) {
-      if (r.claimed_at && String(r.claimed_at) > stale) continue; // a send in flight
-      const jid = jidOfPhone(r.phone);
-      if (!jid) { await deps.db.from('cs_campaign_recipients').update({ status: 'failed', error: 'no_phone', at: now }).eq('id', r.id); continue; }
-      // re-checked at send time (review of 0042): a status set to «مجدولة» by hand, or a customer who opted out / was blocked or merged
-      // since the scheduling, never gets the message
-      const { data: cu } = r.customer_id ? await deps.db.from('cs_customers').select('name, consent, blocked_at, merged_into').eq('id', r.customer_id).maybeSingle() : { data: null };
-      if (!isObj(cu) || cu.consent === false || cu.blocked_at || cu.merged_into) { await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: now }).eq('id', r.id); continue; }
-      await deps.db.from('cs_campaign_recipients').update({ claimed_at: now }).eq('id', r.id);
-      return json(200, { result: 'ok', items: [{ recipient_id: r.id, campaign_id: k.id, jid, text: campaignText(k.body, { name: cu.name, code: k.discount_code }) }] });
+  const s = await safetyOf(db); const facts = await factsOf(db, num.id, now);
+  const p = rules.pace(facts, s, nowMs); if (!p.ok) return hold(String(p.why), Number(p.waitMs));
+  const by: Json = isObj(facts.by) ? facts.by : {}; let looks = 0; let capped = false;
+  for (const k of running) {
+    if ((Number(by[k.id]) || 0) >= (Number(k.cap_per_day) || 200)) { capped = true; continue; } // this campaign's own cap of the day
+    for (;;) {
+      const { data: queued, error: qErr } = await db.from('cs_campaign_recipients').select('id, customer_id, phone, claimed_at').eq('campaign_id', k.id).eq('status', 'queued').order('id').limit(20);
+      if (qErr) fail('cs_campaign_recipients', qErr);
+      if (!Array.isArray(queued) || !queued.length) { await figures(db, String(k.id), s); break; } // through all of them: finished
+      for (const r of queued) {
+        if (looks >= LOOKS) return hold('looking', 2000); // a long run of customers held back: the rest at the next ask
+        looks += 1;
+        if (r.claimed_at) { await lostClaim(db, r); continue; } // handed over, and no word for two minutes (a newer one holds the pace)
+        const jid = jidOfPhone(r.phone);
+        if (!jid) { await db.from('cs_campaign_recipients').update({ status: 'failed', error: 'no_phone', at: now }).eq('id', r.id).eq('status', 'queued'); continue; }
+        const why = await gate(db, Number(r.id), s);
+        if (why) { await holdBack(db, Number(r.id), why, now); continue; }
+        const text = await campaignWords(deps, k, r.customer_id);
+        const { data: mine } = await db.from('cs_campaign_recipients').update({ claimed_at: now }).eq('id', r.id).eq('status', 'queued').is('claimed_at', null).select('id');
+        if (!Array.isArray(mine) || !mine.length) continue; // another ask took it
+        return json(200, { result: 'ok', items: [{ recipient_id: r.id, campaign_id: k.id, jid, text }] });
+      }
     }
   }
-  return json(200, { result: 'ok', items: [], wait_ms: wait });
+  return hold(capped ? 'cap' : 'next', capped ? rules.tomorrow(nowMs, s) : 2000);
 }
 async function onCampaignResult(deps: Deps, b: Json) {
   const id = Number(b.recipient_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request' });
   const waId = typeof b.wa_id === 'string' && /^[A-Za-z0-9_.:-]{4,200}$/.test(b.wa_id) ? b.wa_id : null;
   const { data: r } = await deps.db.from('cs_campaign_recipients').select('campaign_id').eq('id', id).maybeSingle();
   if (!isObj(r)) return json(404, { error: 'not_found' });
-  await deps.db.from('cs_campaign_recipients').update(b.ok === true ? { status: 'sent', wa_id: waId, at: deps.now(), claimed_at: null } : { status: 'failed', error: String(b.error ?? 'send_failed').replace(/[^\w:.-]/g, '').slice(0, 60), at: deps.now(), claimed_at: null }).eq('id', id);
-  const { data: all } = await deps.db.from('cs_campaign_recipients').select('status').eq('campaign_id', r.campaign_id);
-  const counts: Record<string, number> = {}; (Array.isArray(all) ? all : []).forEach((x: Json) => { counts[x.status] = (counts[x.status] ?? 0) + 1; });
-  const sent = (counts.sent ?? 0) + (counts.delivered ?? 0) + (counts.read ?? 0) + (counts.replied ?? 0) + (counts.ordered ?? 0);
-  const stats = { sent, delivered: (counts.delivered ?? 0) + (counts.read ?? 0) + (counts.replied ?? 0), read: (counts.read ?? 0) + (counts.replied ?? 0), replies: counts.replied ?? 0, failed: counts.failed ?? 0, opted_out: counts.opted_out ?? 0, queued: counts.queued ?? 0 };
-  const patch: Json = { stats };
-  if (shouldStop({ sent, failed: stats.failed })) patch.status = 'متوقفة';
-  else if (!stats.queued) patch.status = 'خلصت';
-  await deps.db.from('cs_campaigns').update(patch).eq('id', r.campaign_id).eq('status', 'شغالة');
-  return json(200, { result: 'ok', stopped: patch.status === 'متوقفة' });
+  const now = deps.now();
+  // (a receipt or an answer that came first is not taken back, and neither is a «sent» whose word was told twice)
+  await deps.db.from('cs_campaign_recipients').update(b.ok === true ? { status: 'sent', ...(waId ? { wa_id: waId } : {}), error: null, at: now, claimed_at: null }
+    : { status: 'failed', error: String(b.error ?? 'send_failed').replace(/[^\w:.-]/g, '').slice(0, 60) || 'send_failed', at: now, claimed_at: null }).eq('id', id).in('status', ['queued', 'failed']);
+  const out = await figures(deps.db, String(r.campaign_id), await safetyOf(deps.db));
+  return json(200, { result: 'ok', stopped: out.stopped != null });
 }
 
 // ---------------------------------------------------------------- the admin

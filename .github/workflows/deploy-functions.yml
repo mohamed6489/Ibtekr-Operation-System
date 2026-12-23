@@ -17,7 +17,7 @@ on:
       function:
         description: 'which function'
         type: choice
-        options: [woo-sync, woo-webhook, ai-content, ai-images, cs-channel, cs-wa, cs-whatsapp, team-admin, mkt-publish, mkt-ads, settings-admin, notify, cs-auto, portal, share-mail, bosta-hook, all]
+        options: [woo-sync, woo-webhook, ai-content, ai-images, cs-channel, cs-wa, cs-whatsapp, team-admin, mkt-publish, mkt-ads, settings-admin, notify, cs-auto, portal, imagine, share-mail, bosta-hook, all]
         default: woo-sync
         required: true
       force:
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PROJECT_REF: fsynculhaupcktzkfkdd
-      ALL_FUNCTIONS: woo-sync woo-webhook ai-content ai-images cs-channel cs-wa cs-whatsapp team-admin mkt-publish mkt-ads settings-admin notify cs-auto portal share-mail bosta-hook
+      ALL_FUNCTIONS: woo-sync woo-webhook ai-content ai-images cs-channel cs-wa cs-whatsapp team-admin mkt-publish mkt-ads settings-admin notify cs-auto portal imagine share-mail bosta-hook
     steps:
       - uses: actions/checkout@v4
       - name: guard

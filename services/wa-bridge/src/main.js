@@ -12,8 +12,9 @@
 // sent from the phone itself) goes to cs-wa «inbound», receipts to «receipt»; the queued replies of the inbox («outbox») are asked
 // for the moment the database says «poke» on the instant line (live.js — 0225; once a minute besides, and every 3 s while the line
 // is not proven), sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
-// 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
-// («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
+// 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's rules allow — the gap,
+// the rests, the hours, the caps («campaign_next» / «campaign_result» — on a customers' number that does the campaigns only) — after the
+// same «typing…» (bridge 1.5.0 — Safwat 22 Dec).
 // Deleting a message (bridge 1.4.0 — Safwat 19 Dec): what is deleted on the phone goes to cs-wa «deleted» by WhatsApp's ids (for
 // everyone — ours, or the person's own — and «for me»; a whole chat cleared on the phone is not a message's delete), and the
 // «مسح لدى الجميع» a member asked comes with «outbox» (`revokes`): our message is deleted on WhatsApp by its key, and «revoked» says
@@ -30,7 +31,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
+import { api, inboundOf, revokedOf, deletedOf, revokeKey, replayedAtLink, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, lookupOf } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -226,6 +227,8 @@ function startChannel(channel) {
     });
   }
 
+  // «typing…» for 2–4 s: an automatic message's and a campaign's
+  const typing = async (jid) => { await st.sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(typingMs()); await st.sock.sendPresenceUpdate('paused', jid).catch(() => {}); };
   // the inbox's queued replies while linked: at the database's poke on a proven line (and once a minute); every 3 s without one
   async function outboxLoop() {
     let got = false; let asked = 0;
@@ -253,7 +256,7 @@ function startChannel(channel) {
           if (m.auto) { // an automatic message: a number on WhatsApp only, «typing…» first, then a pause before the next one
             const [on] = isHiddenJid(m.jid) ? [{ exists: true }] : await st.sock.onWhatsApp(m.jid).catch(() => [null]); // a hidden id wrote to us: it is on WhatsApp
             if (!on || !on.exists) { await call('sent', { id: m.id, ok: false, error: 'not_on_whatsapp' }).catch(() => {}); continue; }
-            await st.sock.sendPresenceUpdate('composing', m.jid).catch(() => {}); await sleep(typingMs()); await st.sock.sendPresenceUpdate('paused', m.jid).catch(() => {});
+            await typing(m.jid);
           }
           try { const r = await st.sock.sendMessage(m.jid, { text: m.text }); await call('sent', { id: m.id, ok: true, wa_id: r && r.key ? r.key.id : null }); }
           catch (e) { await call('sent', { id: m.id, ok: false, error: e && e.message === 'not_on_whatsapp' ? 'not_on_whatsapp' : 'send_failed' }).catch(() => {}); }
@@ -262,18 +265,22 @@ function startChannel(channel) {
       } catch (e) { got = false; log.warn({ channel, status: e.status }, 'outbox'); }
     }
   }
-  // the campaigns, one message at a time, as fast as cs-wa's pacing allows (the day's cap, the pause, the live switch)
+  // the campaigns, one message at a time, when cs-wa's rules let the number send. How each ended is told again when cs-wa did not answer:
+  // one nobody reported is given up there («uncertain») and never sent twice. A look-up WhatsApp did not answer is not «not on
+  // WhatsApp» (1.5.0 — the number would have been left out of the campaigns for 90 days)
   async function campaignLoop() {
+    const tell = (body) => deliver(() => call('campaign_result', body), { waits: [3000, 10000, 30000], alive: () => !st.stopped }).catch((e) => log.warn({ channel, status: e.status }, 'campaign result not said'));
     while (!st.stopped) {
       let wait = 15000;
       if (!st.stopped && st.open && st.sock) {
         try {
           const answer = await call('campaign_next', { channel });
           for (const it of answer.items || []) {
-            const [on] = await st.sock.onWhatsApp(it.jid).catch(() => [null]);
-            if (!on || !on.exists) { await call('campaign_result', { recipient_id: it.recipient_id, ok: false, error: 'not_on_whatsapp' }); continue; }
-            try { const r = await st.sock.sendMessage(it.jid, { text: it.text }); await call('campaign_result', { recipient_id: it.recipient_id, ok: true, wa_id: r && r.key ? r.key.id : null }); }
-            catch { await call('campaign_result', { recipient_id: it.recipient_id, ok: false, error: 'send_failed' }).catch(() => {}); }
+            const on = lookupOf(await st.sock.onWhatsApp(it.jid).catch(() => null));
+            if (on !== 'yes') { await tell({ recipient_id: it.recipient_id, ok: false, error: on === 'no' ? 'not_on_whatsapp' : 'lookup_failed' }); continue; }
+            await typing(it.jid);
+            let r = null; try { r = (await st.sock.sendMessage(it.jid, { text: it.text })) || {}; } catch { /* told below */ }
+            await tell(r ? { recipient_id: it.recipient_id, ok: true, wa_id: r.key ? r.key.id : null } : { recipient_id: it.recipient_id, ok: false, error: 'send_failed' });
           }
           wait = nextCampaignDelay(answer, line.instant());
         } catch (e) { log.warn({ channel, status: e.status }, 'campaign'); }

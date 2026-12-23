@@ -206,7 +206,8 @@ test('bulk stock and price: a quantity for the simple products only; the fake di
   await rowOf(page, 'Cushion').locator('[role=checkbox]').click();
   await rowOf(page, 'Macrame Curtain').locator('[role=checkbox]').click();
   await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
-  await expect(page.locator('.modal')).toContainText('1 منتج Variable برّه التعديل ده');
+  await page.locator('.modal').getByRole('radio', { name: /على الموقع بإيدك/ }).click(); // product-stock decision 17: the site's own quantity
+  await expect(page.locator('.modal')).toContainText('1 منتج برّه التعديل ده');
   await page.fill('.modal #qty', '25');
   await page.locator('.modal').getByRole('button', { name: 'احفظ المخزون' }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
@@ -424,6 +425,7 @@ test('comments 59–61 — «تحويل لفي انتظار المراجعة» o
   // 60: «حسب الطلب» in the bulk stock popup — no quantity and no alert field, and no alert sent
   await page.locator('.bulk-bar').getByRole('button', { name: 'تعديل المخزون' }).click();
   const m = page.locator('.modal');
+  await m.getByRole('radio', { name: /على الموقع بإيدك/ }).click();
   await expect(m.locator('#alert')).toBeVisible();
   await m.getByRole('radio', { name: /حسب الطلب/ }).click();
   await expect(m.locator('#alert')).toHaveCount(0); await expect(m.locator('#qty')).toHaveCount(0);
@@ -817,7 +819,7 @@ test('B4: «الأقسام» — green main cards, beige sub rows with «-» / �
   await dlg.getByRole('button', { name: 'اعمل القسم' }).click();
   await expect(dlg).toHaveCount(0);
   await expect(page.locator('.toast.show')).toContainText('اتعمل القسم «Desk lamps» على الموقع');
-  expect(mock.categoriesCreated).toEqual([{ action: 'category_create', name_en: 'Desk lamps', name_ar: 'أباجورات مكتب', parent: 151, image: true, by: ADMIN }]);
+  expect(mock.categoriesCreated).toEqual([{ action: 'category_create', name_en: 'Desk lamps', name_ar: 'أباجورات مكتب', parent: 151, slug: 'desk-lamps', image: true, by: ADMIN }]); // the slug made of the English name (category-ai decision 3)
   await expect(pg.locator('.cat-sub').filter({ hasText: 'Desk lamps' }).locator('.cat-dash')).toHaveText('--');
   // «قسم رئيسي جديد»: no parent field; a name already there → refused before any call
   await pg.locator('[data-cat-new]').click();
@@ -887,6 +889,119 @@ test('B4: «تعديل» reads the category live and writes what changed; «حذ
 });
 
 // phase 13 decision 62: the products tabs and «نظرة عامة» / «سجل الحركة»
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 2): «حذف» asks the site which products are in the category —
+// a product the page does not hold refuses it by name; the Arabic products still left in its Arabic twin go with it, and the toast says so
+test('category delete (Safwat 22 Dec): the site\'s own products refuse it by name; the Arabic leftovers go with the delete and the toast counts them', async ({ page }) => {
+  await openProducts(page);
+  const pg = page.locator('#pg-products');
+  await page.getByRole('tab', { name: /^الأقسام/ }).click();
+  const sub = (id) => pg.locator(`.cat-sub[data-cat="${id}"]`);
+  await pg.locator('[data-cat-tog="15"]').click(); await sub(151).locator('[data-cat-tog="151"]').click();
+  mock.catSite = { 152: { count: 7, where: 'site', products: [{ id: 901, name: 'Desk Lamp', sku: 'IBT-DL-1' }, { id: 902, name: 'Floor Lamp', sku: '' }] } };
+  await sub(152).getByRole('button', { name: 'إجراءات القسم أباجورات' }).click();
+  await page.getByRole('menuitem', { name: 'حذف' }).click();
+  await page.getByRole('dialog', { name: 'حذف القسم «أباجورات» نهائي؟' }).getByRole('button', { name: 'احذف القسم' }).click();
+  const blocked = page.locator('[data-cat-blocked]');
+  await expect(blocked).toContainText('فيه 7 منتج على الموقع في القسم ده: «Desk Lamp» (IBT-DL-1)، «Floor Lamp» … — شيلهم منه الأول.');
+  await blocked.getByRole('button', { name: 'تمام' }).click();
+  await expect(sub(152)).toHaveCount(1);
+  // the same category once its English products have left it: three Arabic products were still in its twin — deleted, the toast says so
+  mock.catSite = { 152: { count: 0, arLeft: 3 } };
+  await sub(152).getByRole('button', { name: 'إجراءات القسم أباجورات' }).click();
+  await page.getByRole('menuitem', { name: 'حذف' }).click();
+  await page.getByRole('dialog', { name: 'حذف القسم «أباجورات» نهائي؟' }).getByRole('button', { name: 'احذف القسم' }).click();
+  await expect(page.locator('.toast.show')).toContainText('اتحذف القسم «أباجورات» من الموقع — واتشال كمان من 3 منتج في النسخة العربي كان لسه فيه');
+  await expect(sub(152)).toHaveCount(0);
+});
+
+
+test('category-ai (Safwat 22 Dec): «قسم جديد» — the other name by the AI after a pause, the slug made of the English one (a free one), a name or a slug he wrote stays his; the AI image popup (description, reference, cost) gives the square image; «تعديل» has the AI image only', async ({ page }) => {
+  await openProducts(page);
+  const pg = page.locator('#pg-products');
+  await page.getByRole('tab', { name: /^الأقسام/ }).click();
+  const asks = () => mock.aiCalls.filter((c) => c.action === 'category_name').map((c) => [c.name, c.from]);
+  await pg.locator('[data-cat-new]').click();
+  const dlg = page.getByRole('dialog', { name: 'قسم رئيسي جديد' });
+  // the English typed → the Arabic by the AI after the pause, the slug from the English name
+  await dlg.locator('#en').fill('Desk Lamps');
+  await expect(dlg.locator('#ar')).toHaveValue('أباجورات مكتب');
+  await expect(dlg.locator('#slug')).toHaveValue('desk-lamps');
+  await expect(dlg.locator('[data-cat-tr]')).toContainText('«الاسم بالعربي» اتكتب بالترجمة');
+  expect(asks()).toEqual([['Desk Lamps', 'en']]);
+  // the English changed: the Arabic it made follows, and the slug
+  await dlg.locator('#en').fill('Garden Lights');
+  await expect(dlg.locator('#ar')).toHaveValue('إضاءة حدائق');
+  await expect(dlg.locator('#slug')).toHaveValue('garden-lights');
+  // the Arabic written by hand stays his: the English changing asks nothing more
+  await dlg.locator('#ar').fill('كشافات جنينة');
+  await dlg.locator('#en').fill('Garden Lamps');
+  await expect(dlg.locator('#slug')).toHaveValue('garden-lamps');
+  await page.waitForTimeout(1300);
+  await expect(dlg.locator('#ar')).toHaveValue('كشافات جنينة');
+  expect(asks()).toEqual([['Desk Lamps', 'en'], ['Garden Lights', 'en']]);
+  // his own slug stays his
+  await dlg.locator('#slug').fill('my-garden');
+  await dlg.locator('#en').fill('Garden Lights');
+  await expect(dlg.locator('#slug')).toHaveValue('my-garden');
+  // the site keeping another slug for the Arabic translation (decision 1) is said in the toast
+  mock.arSlugKept = true;
+  await dlg.getByRole('button', { name: 'اعمل القسم' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.locator('.toast.show')).toContainText('اتعمل القسم «Garden Lights» على الموقع — بس الموقع إدّى النسخة العربي Slug تاني');
+  expect(mock.categoriesCreated.at(-1)).toMatchObject({ name_en: 'Garden Lights', name_ar: 'كشافات جنينة', slug: 'my-garden' });
+  mock.arSlugKept = false;
+  // the Arabic first: the English by the AI, its slug a free one («lamps» is taken in the mirror)
+  await pg.locator('[data-cat-new]').click();
+  const d2 = page.getByRole('dialog', { name: 'قسم رئيسي جديد' });
+  mock.aiAnswer = (kind, req) => (kind === 'category_name' && req.from === 'ar' ? { name: 'Lamps' } : null);
+  await d2.locator('#ar').fill('أباجورات');
+  await expect(d2.locator('#en')).toHaveValue('Lamps');
+  await expect(d2.locator('#slug')).toHaveValue('lamps-2');
+  await expect(d2.locator('[data-cat-tr]')).toContainText('«الاسم بالإنجليزي» اتكتب بالترجمة');
+  // emptying the Arabic takes the English made from it away too
+  await d2.locator('#ar').fill('');
+  await expect(d2.locator('#en')).toHaveValue('');
+  await expect(d2.locator('#slug')).toHaveValue('');
+  await d2.locator('#ar').fill('أباجورات');
+  await expect(d2.locator('#en')).toHaveValue('Lamps');
+  // the AI image: the description required, a reference photo, the cost → «ولّد الصورة» → its preview → «استخدم الصورة»
+  await d2.locator('[data-cat-ai-pick]').click();
+  const ai = page.locator('[data-cat-ai]');
+  await expect(ai).toBeVisible();
+  await expect(ai.locator('[data-cat-ai-cost]')).toContainText('كريدت Magnific');
+  await expect(ai).not.toContainText('null'); // no empty part drawn as a word
+  await ai.locator('[data-cat-ai-go]').click();
+  await expect(ai).toContainText('اكتب وصف الصورة');
+  expect(mock.imgCalls.filter((c) => c.action === 'create')).toHaveLength(0);
+  await ai.locator('#cat-ai-prompt').fill('أباجورات خوص على ترابيزة خشب');
+  await ai.locator('[data-cat-ai-ref]').setInputFiles({ name: 'ref.png', mimeType: 'image/png', buffer: PNG_4X2 });
+  await expect(ai.locator('[data-cat-ai-ref-prev]')).toBeVisible();
+  await ai.locator('[data-cat-ai-go]').click();
+  await expect(ai.locator('[data-cat-ai-prev]')).toBeVisible();
+  await expect(ai).not.toContainText('null');
+  expect(mock.imgCalls.filter((c) => c.action === 'create').map((c) => [c.shape, c.size, c.count, c.source, !!c.image, c.prompt])).toEqual([['category', '1080x1080', 1, 'image', true, 'أباجورات خوص على ترابيزة خشب']]);
+  expect(mock.aiRuns.at(-1).label).toBe('صورة قسم · أباجورات خوص على ترابيزة خشب');
+  await ai.locator('[data-cat-ai-use]').click();
+  await expect(ai).toHaveCount(0);
+  const prev = d2.locator('[data-cat-img-prev="ai"]');
+  await expect(prev).toBeVisible();
+  await expect.poll(() => prev.evaluate((i) => i.naturalWidth > 0 && i.naturalWidth === i.naturalHeight)).toBe(true);
+  await d2.getByRole('button', { name: 'اعمل القسم' }).click();
+  await expect(d2).toHaveCount(0);
+  await expect(page.locator('.toast.show')).toContainText('اتعمل القسم «Lamps» على الموقع');
+  expect(mock.categoriesCreated.at(-1)).toMatchObject({ name_en: 'Lamps', name_ar: 'أباجورات', slug: 'lamps-2', image: true });
+  // «تعديل» (decision 2): the AI image is there; the names are never translated by themselves
+  const n0 = asks().length;
+  await pg.locator('.cat-main[data-cat="22"]').getByRole('button', { name: 'إجراءات القسم هدايا' }).click();
+  await page.getByRole('menuitem', { name: 'تعديل' }).click();
+  const ed = page.getByRole('dialog', { name: 'تعديل القسم «هدايا»' });
+  await expect(ed.locator('[data-cat-ai-pick]')).toBeVisible();
+  await ed.locator('#en').fill('Gift Boxes');
+  await page.waitForTimeout(1300);
+  expect(asks().length).toBe(n0);
+  await ed.getByRole('button', { name: 'إلغاء' }).click();
+});
+
 test('decision 62: the tabs are نظرة عامة · إضافة · سجل المنتجات · الأقسام · سجل الحركة · التقارير; the overview shows the catalog and the best sellers and categories side by side (B3: no out-of-stock tile or table); the log card has its count and its dropdowns', async ({ page }) => {
   await page.goto('/');
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);

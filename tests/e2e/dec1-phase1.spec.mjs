@@ -173,7 +173,7 @@ test('1.3 — «تقييم العميل»: the column, the picker (جيد / مت
   const fm = page.locator('[data-fm-menu="cust"]');
   await expect(fm.locator('[data-fm-tab="moods"]')).toContainText('تقييم العميل');
   await fm.locator('[data-fm-tab="moods"]').click();
-  await expect(fm.locator('[data-fm^="moods:"]')).toHaveText(['جيد', 'متوسط', 'غير جيد']);
+  await expect(fm.locator('[data-fm^="moods:"] .mp-l')).toHaveText(['جيد', 'متوسط', 'غير جيد']);
   await fm.locator('[data-fm="moods:متضايق"]').click();
   await fm.locator('[data-fm-apply]').dispatchEvent('click');
   await expect(P.locator('.chip, .af-chip', { hasText: 'تقييم العميل: غير جيد' }).first()).toBeVisible();

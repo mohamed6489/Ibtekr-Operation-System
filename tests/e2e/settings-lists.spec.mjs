@@ -235,6 +235,34 @@ test('the owner 18 Nov: «ستايلات المنتجات» in the lists — the
   await expect(sec.locator('[data-style-ar="Modern"]')).toHaveText('حديث');
 });
 
+// Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت» — plan 2026-12-21-maker-addresses.md decision 11): the site's
+// brands with their products in «القوائم والحالات › المنتجات»; one with products is locked («حذف» says why), one without goes from the site
+test('Safwat 21 Dec: «براندات الموقع» in the lists — the site\'s brands with their products; a brand in use locked; an empty one deleted from the site after a confirmation', async ({ page }) => {
+  mock.siteBrands = [{ id: 77, name: 'تجربة Claude عناوين', count: 0 }, { id: 78, name: 'WOOD & ROPE', count: 12 }];
+  await go(page, 'settings-lists');
+  const sec = page.locator('#pg-settings');
+  await sec.locator('[data-list-group="products"] [data-list-tab="brands"]').click();
+  await expect(sec.locator('[data-list-crumb="brands"]')).toContainText('براندات الموقع');
+  await expect(sec.locator('[data-site-brand="78"]')).toHaveText('WOOD & ROPE');
+  await expect(sec.locator('tr', { has: page.locator('[data-site-brand="78"]') })).toContainText('12');
+  await expect(sec.locator('[data-list-tab="brands"] .lst-n')).toHaveText('2');
+  // in use: the item is there but locked with its reason — nothing asked of the site
+  await sec.locator('tr').filter({ has: page.locator('[data-site-brand="78"]') }).locator('button[aria-haspopup=menu]').click();
+  const locked = page.getByRole('menuitem', { name: /حذف/ });
+  await expect(locked).toHaveAttribute('aria-disabled', 'true'); await expect(locked).toBeDisabled();
+  await expect(page.locator('[role=menu]')).toContainText('انقل منتجاته');
+  expect(mock.brandDeletes || []).toEqual([]);
+  await page.keyboard.press('Escape');
+  // empty: the confirmation says what goes, then it is gone from the site and the list
+  await rowMenu(page, sec, '[data-site-brand="77"]', 'حذف');
+  await expect(modal(page)).toContainText('بيتمسح من الموقع نهائي');
+  await modal(page).getByRole('button', { name: 'امسح من الموقع', exact: true }).click();
+  await expect(page.locator('.toast.show')).toContainText('البراند اتمسح من الموقع');
+  expect(mock.brandDeletes).toEqual([77]);
+  await expect(sec.locator('[data-site-brand="77"]')).toHaveCount(0);
+  await expect(sec.locator('[data-site-brand="78"]')).toBeVisible();
+});
+
 // settings-lists-2 (Safwat 28 Nov — docs/superpowers/plans/2026-11-28-settings-lists-2.md): every list of the system in «القوائم والحالات»
 // grouped by its department (each group renamed by the pencil), a fixed list renamed only, a free one added to, the materials in pairs
 test('settings-lists-2: the departments\' groups, «حالة العميل» renamed, a group renamed, a ready tag and a material added', async ({ page }) => {

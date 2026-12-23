@@ -56,7 +56,7 @@
   const day = (v) => (typeof v === 'string' ? v.slice(0, 10) : '');
 
   let st = 'idle';
-  const data = { expenses: [], recovered: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [], subs: [] };
+  const data = { expenses: [], recovered: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [], subs: [], collections: [] };
   const salesCache = new Map(); // 'from|to' → rows | 'loading' | 'error'
   const ordersCache = new Map(); // 'from|to|group' → the orders of that sales group | 'loading' | 'error' (0193)
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:accounts', { detail: detail || {} })));
@@ -144,7 +144,9 @@
       let adRead = Promise.resolve([]); try { if (cl.rpc) adRead = Promise.resolve(cl.rpc('acc_ad_spend', { p_from: adFrom, p_to: adTo })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []); } catch (e) { adRead = Promise.resolve([]); }
       // 0203 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
       const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at, price_usd, plan, kind, name, ends, prior_usd, note').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
-      const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
+      // 0278 (Safwat 21 Dec — «تحصيل خارجي»): each collection with the maker's earning and Ibtekr's share; before the migration none
+      const colRead = Promise.resolve(cl.rpc ? cl.rpc('maker_collections') : null).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
+      const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead; const cols = await colRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
       Object.keys(KINDS).forEach((kind, i) => { data[kind] = (res[i].data || []).map(TO[kind]); });
       // 0250: a recovered expense leaves the expenses (every total) and shows in «مصاريف مستردة» as «مسترد»
@@ -155,6 +157,8 @@
       data.withdrawals = (res[4].data || []).map((r) => ({ id: r.id, store: r.woo_vendor_id, vendorId: r.vendor_id, amount: num(r.amount), charge: num(r.charge), receivable: num(r.receivable), status: r.status, method: r.method || '', internal: r.internal === true, at: r.requested_at || '', syncedAt: r.synced_at }));
       data.settlements = (res[6].data || []).map(toSettlement);
       if (subRows) data.subs = subRows.map(toSub);
+      data.collections = (cols || []).map((r) => ({ moveId: Number(r.move_id), vendorId: r.vendor_id, orderId: r.order_id == null ? null : Number(r.order_id), date: r.on_date || '', amount: num(r.amount),
+        earning: numOrNull(r.earning), share: numOrNull(r.share), settled: r.settled === true, estimated: r.estimated !== false }));
       if (soft) refreshSales(); else { salesCache.clear(); ordersCache.clear(); }
       st = 'ready';
     } catch (e) { if (soft) return; st = 'error'; }
@@ -470,6 +474,6 @@
   function clear() { st = 'idle'; Object.keys(data).forEach((k) => { data[k] = []; }); salesCache.clear(); ledgers.clear(); } // the sign-out wipe — the statements too
 
   window.IBAccounts = { load, clear, state: () => st, rows: (kind) => data[kind].slice(), balances: () => data.balances.slice(), withdrawals: () => data.withdrawals.slice(),
-    settlements: () => data.settlements.slice(), carryOf, createWithdraw,
+    settlements: () => data.settlements.slice(), carryOf, createWithdraw, collections: () => data.collections.map((r) => ({ ...r })),
     add, update, remove, sales, salesFailed, salesOrders, salesOrdersFailed, refreshSales, statement, ledgerOf, loadLedger, dropLedger, lists, addListItem, subs: () => data.subs.map((r) => ({ ...r })), subOf, subsSet, subsRename, approveWithdraw, rejectWithdraw, refreshWithdrawals, refreshing: () => refreshingNow, can, canEdit, toExpense, toVendorMove, toAccountMove, toSettlement, toColumns, KINDS };
 })();

@@ -1523,6 +1523,43 @@ test('decision 25: «عنوان المرتجع» in «ابعت لبوسطة» �
   expect(pageErrors).toEqual([]);
 });
 
+// Safwat 21 Dec: «السماح للعميل بفتح الشحنة» and «تطبيق فليكس شيب» under «عنوان المرتجع» — off by default; flex starts at each
+// order's shipping on the site and is editable; an amount of 0 stops the send; an order with no product photo is refused for «فتح الشحنة»
+test('«ابعت لبوسطة»: «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» with the order\'s shipping, editable; 0 stops it; no photo is said', async ({ page }) => {
+  mock.bostaKey = true; mock.bostaShip = { 180686: 150, 180656: 0 }; mock.bostaPics = { 180656: 0 };
+  await openOrders(page);
+  const sr = (sel) => page.locator('#orders ' + sel);
+  await sr('[data-osel="180686"]').click(); await sr('[data-osel="180656"]').click();
+  await sr('[data-obulk-bosta]').click();
+  const dlg = sr('[data-bosta-dlg]');
+  // below the return address, both off
+  await expect(dlg.locator('[data-bosta-opts]')).toBeVisible();
+  await expect(dlg.locator('#bopen')).not.toBeChecked();
+  await expect(dlg.locator('#bflex')).not.toBeChecked();
+  await expect(dlg.locator('[data-bosta-open-note]')).toContainText('10 ج.م');
+  await expect.poll(() => (mock.prepCalls || []).length).toBe(1);
+  // open: an order whose products have no photo is said
+  await dlg.locator('#bopen').check();
+  await expect(dlg.locator('[data-bosta-open-warn]')).toContainText('IB-180656');
+  // flex: a row per order with its shipping; 180656 has none → the send stops
+  await dlg.locator('#bflex').check();
+  await expect(dlg.locator('[data-bosta-flex-amount="180686"]')).toHaveValue('150');
+  await expect(dlg.locator('[data-bosta-flex-amount="180656"]')).toHaveValue('0');
+  await dlg.locator('[data-cok]').click();
+  await expect(toast(page)).toContainText('اكتب مبلغ الفليكس شيب');
+  await expect(dlg).toBeVisible();
+  expect(mock.bostaCalls || []).toEqual([]);
+  // typed: 180686 → 120, 180656 → 90; the send carries both options and the amounts
+  await dlg.locator('[data-bosta-flex-amount="180686"]').fill('120');
+  await dlg.locator('[data-bosta-flex-amount="180656"]').fill('90');
+  await dlg.locator('[data-cok]').click();
+  const res = sr('[data-bosta-result]');
+  await expect(res.locator('#cdt')).toHaveText('اتبعت 1 أوردر لبوسطة · ماتبعتش 1');
+  await expect(res.locator('[data-bosta-fail="180656"]')).toContainText('مالهاش صور على الموقع');
+  expect(mock.bostaCalls.at(-1)).toMatchObject({ open: true, flex: true, flexAmounts: { 180686: 120, 180656: 90 } });
+  expect(pageErrors).toEqual([]);
+});
+
 // 0144: the deposit of an order on Bosta changes → its new cash goes to Bosta at once; Bosta refusing shows on the tracking number
 test('a deposit change on an order on Bosta sends the new cash; a refusal shows «التحصيل على بوسطة مااتحدثش»', async ({ page }) => {
   mock.bostaKey = true;
@@ -1734,6 +1771,7 @@ test('the in-page search: «بحث» beside «الفترة» opens a full-width 
 // Safwat 20 Dec (docs/superpowers/plans/2026-12-02-order-card-subs.md decision 2): on the desktop the closed card shows the customer
 // block; opening adds the notes and the sub-orders. The arrow sits in the green block, and a click on an empty spot of the beige
 // header or the green block opens / folds the card — a click on a control (the confirmation dropdown) does not.
+// Decision 3 (22 Dec): no line beside the arrow — its column has no inline-start border.
 test('20 Dec: the closed card shows the customer block; an empty spot on the header or the green block opens and folds it', async ({ page }) => {
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'orders'; });
@@ -1745,6 +1783,7 @@ test('20 Dec: the closed card shows the customer block; an empty spot on the hea
   await expect(c.locator('.oh [data-tg]')).toHaveCount(0); // the arrow left the header
   const tg = c.locator('.cust .ctg [data-tg="181668"]');
   await expect(tg).toHaveAttribute('aria-expanded', 'false');
+  expect(await c.locator('.cust .ctg').evaluate((el) => getComputedStyle(el).borderInlineStartWidth)).toBe('0px'); // decision 3
   await c.locator('.cust .band').click({ position: { x: 420, y: 12 } }); // between the payment and «المتبقي»
   await expect(c.locator('.notes')).toBeVisible();
   await expect(tg).toHaveAttribute('aria-expanded', 'true');

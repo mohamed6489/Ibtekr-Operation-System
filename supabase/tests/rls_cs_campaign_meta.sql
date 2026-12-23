@@ -58,8 +58,10 @@ declare kid uuid := current_setting('ibtekr.test_kid', true)::uuid;
 begin
   begin update public.cs_campaigns set template_id = null where id = kid; raise exception 'case a running campaign changes its template failed';
   exception when insufficient_privilege then null; end;
-  begin update public.cs_campaigns set status = 'متوقفة' where id = kid; raise exception 'case a running campaign changes its status failed';
-  exception when insufficient_privilege then null; end; -- 0034's rule, unchanged: the server moves a running campaign
+  begin update public.cs_campaigns set status = 'مسودة' where id = kid; raise exception 'case a running campaign goes back to a draft failed';
+  exception when insufficient_privilege then null; end; -- the server moves a running campaign; a member only stops it (0285)
+  update public.cs_campaigns set status = 'متوقفة' where id = kid;
+  if (select status from public.cs_campaigns where id = kid) <> 'متوقفة' then raise exception 'case a member stops a running campaign failed'; end if;
 end $$;
 
 -- anon: nothing

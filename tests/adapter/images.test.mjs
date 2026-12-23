@@ -283,3 +283,23 @@ test('decision 12 — shotCategories / shotPrompts (reads), promptsSync (the adm
   assert.equal(A.stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body.template_space, 'b24c0027-cdcc-461c-bc94-74a2a275c599');
   assert.deepEqual(plain(A.logs)[0], ['product.ai.bridge.prompts', '38 categories · 112 prompts', { entity: 'settings', entity_id: 'magnific' }]);
 });
+
+// Safwat 22 Dec (2026-12-22-category-ai.md decision 4): a category's image — shape category, square — is framed 800×800 by the WebP step,
+// never cropped to the products' 7:8
+test('category-ai: create with shape category keeps the image square (frameOf with SQUARE → 800×800); the other shapes stay 700×800', async () => {
+  assert.deepEqual(plain(runInNewContext(src + ';window.IBImages.frameOf(1080, 1080, window.IBImages.SQUARE)', { window: {}, document: {}, Promise, Date, Number, String, Array, Object, JSON, Error, Intl, Math, Map, Uint8Array })), { sx: 0, sy: 0, sw: 1080, sh: 1080, w: 800, h: 800 });
+  const sizes = [];
+  const chrome = browser('image/webp');
+  const make = chrome.globals.document.createElement; chrome.globals.document.createElement = (tag) => { const cv = make(tag); sizes.push(cv); return cv; };
+  const fn = ({ body }) => (body.action === 'webp' ? { data: { result: 'ok', bucket: body.bucket, path: body.path.replace(/\.png$/, '.webp') }, error: null }
+    : { data: { result: 'ok', bucket: 'ai-images', path: ME + '/c-1.png', paths: [ME + '/c-1.png'], credits: 20, model: 'gemini-2-5-flash', run_id: 3 }, error: null });
+  const { I, stub } = load({ globals: chrome.globals, responses: { 'fn:ai-images': fn, 'storage:ai-images:download': { data: { size: 3, type: 'image/png', arrayBuffer: async () => new Uint8Array([9]).buffer }, error: null } } });
+  const r = await I.create({ source: 'text', shape: 'category', prompt: 'wicker lamps', size: '1080x1080', count: 1, model: 'gemini-2-5-flash' });
+  assert.deepEqual([r.ok, r.paths], [true, [ME + '/c-1.webp']]);
+  assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args[1].body.action), ['create', 'webp']);
+  assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke')[0].args[1].body, { action: 'create', source: 'text', shape: 'category', prompt: 'wicker lamps', count: 1, model: 'gemini-2-5-flash', size: '1080x1080' });
+  assert.deepEqual(sizes.map((c) => [c.width, c.height]), [[800, 800]], 'square, not 7:8');
+  sizes.length = 0;
+  await I.create({ source: 'text', shape: 'home', prompt: 'a bag' });
+  assert.deepEqual(sizes.map((c) => [c.width, c.height]), [[700, 800]]);
+});

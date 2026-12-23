@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Safwat 3 Dec («عايز اضيف العملاء كعنصر في التنبيهات و يبقا نوع التنبيه "حالة الاوردر الرئيسي و حالة الاوردر الفرعي" … بحيث المستخدم يقدر
 // يحدد تنبيهات تتبعت للعميل مباشرة و الرسالة بتوصل للعميل علي حسب القنوات الارسال اللي المستخدم مختارها» — docs/superpowers/plans/
@@ -78,7 +79,7 @@ test('a new alert on «العملاء»: its three types, the customer in place 
   // his message: the side shows the default as it reaches him (a sample customer); his variables only
   const side = form.locator('[data-nr-side-cu] .nr-mprev-t');
   await expect(side).toHaveText('أهلًا منى\nتحديث على أوردرك رقم 183870: سلة راتان × 2، فازة فخار — «جاهز للشحن من المبتكر للعميل»');
-  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{التاريخ}']);
+  await expect(form.locator('[data-nr-cvar]')).toHaveText(['{العميل}', '{رقم_الأوردر}', '{الحالة}', '{المنتجات}', '{إجمالي_الأوردر}', '{المتبقي}', '{رقم_التتبع}', '{وقت_التوصيل_المتوقع}', '{التاريخ}']);
   await form.locator('#nr-ctpl').fill('يا ');
   await form.locator('[data-nr-cvar="العميل"]').click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('يا {العميل}');
@@ -107,7 +108,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
   await page.locator('.modal[role=dialog]', { hasText: 'رسالة العميل بالذكاء الاصطناعي' }).getByRole('button', { name: 'ابدأ التوليد' }).click();
   await expect(form.locator('#nr-ctpl')).toHaveValue('أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»');
   const call = mock.aiCalls.find((c) => c.action === 'alert');
-  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']]);
+  expect([call.target, call.element, call.type, call.vars]).toEqual(['customer', 'customers', 'order_status', ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']]);
   await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى\nأوردرك 183870 بقى «قيد الشحن»');
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
   const r = mock.notif.rules.find((x) => x.id === 'cu1');
@@ -123,7 +124,7 @@ test('a saved «العملاء» rule: e-mail and a linked customers\' number; �
 
 // Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة
 // تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي»; on it a value limit (2000 to start) and a second message; the side shows both
-test('«حالة الأوردر الرئيسي › أوردر جديد»: the value limit at 2000, the second message under it, the side showing both; saved with them — another state has neither', async ({ page }) => {
+test('«حالة الأوردر الرئيسي › أوردر جديد»: كارت لكل شريحة قيمة برسالتها، الشرايح متصلة لوحدها، والجنب بيعرض كل واحدة — وبتتحفظ معاها', async ({ page }) => {
   await signIn(page);
   await page.locator('[data-nr-add="' + S1 + '"]').click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
@@ -133,27 +134,127 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: the va
   await form.locator('#nr-state').click();
   await expect(page.getByRole('option').first()).toHaveText('أوردر جديد');
   await page.getByRole('option', { name: 'أوردر جديد', exact: true }).click();
-  await expect(form.locator('#nr-cmin')).toHaveValue('2000');
-  await expect(sum(form, 'min')).toHaveText('2,000 ج.م (المنتجات من غير الشحن)');
-  await expect(form.locator('[data-nr-cu-hi]')).toHaveText('لما قيمة المنتجات 2,000 ج.م أو أكتر');
-  await expect(form.locator('[data-nr-side-cu-low] [data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 2,000 ج.م');
-  await form.locator('#nr-ctpl').fill('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
-  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
-  await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك الكبير 183870');
-  await expect(form.locator('[data-nr-side-cu-low] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
-  await form.locator('#nr-cmin').fill('3500');
-  await expect(sum(form, 'min')).toHaveText('3,500 ج.م (المنتجات من غير الشحن)');
-  await expect(form.locator('[data-nr-cu-lo]')).toHaveText('لما القيمة أقل من 3,500 ج.م');
-  await form.locator('#nr-ctpl-low').fill('من {المبتكر}');
+  // من غير شرايح: رسالة واحدة لكل الأوردرات
+  await expect(form.locator('[data-nr-tiers]')).toBeVisible();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(0);
+  await expect(sum(form, 'tiers')).toHaveText('رسالة واحدة لكل الأوردرات');
+  await form.locator('#nr-ctpl').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-side-cu] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
+  // «قسّم الرسالة حسب قيمة الأوردر» = شريحتين، أولهم بيقف عند 2000
+  await form.locator('[data-nr-tier-add]').click();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(2);
+  await expect(form.locator('#nr-cto-0')).toHaveValue('2000');
+  await expect(sum(form, 'tiers')).toHaveText('2 شرايح');
+  // «رسالة العميل» اللي فوق اتشالت (Safwat 21 Dec) — وكلامها اتنقل في الشرايح
+  await expect(form.locator('#nr-ctpl')).toHaveCount(0);
+  await expect(form.locator('#nr-ctier-0')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('#nr-ctier-1')).toHaveValue('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 2,000 ج.م');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 2,000 ج.م فيما فوق');
+  await form.locator('#nr-ctier-0').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await form.locator('#nr-ctier-1').fill('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
+  await expect(form.locator('[data-nr-side-tier="0"] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك 183870');
+  await expect(form.locator('[data-nr-side-tier="1"] .nr-mprev-t')).toHaveText('أهلًا منى — أوردرك الكبير 183870');
+  // الرقم بيتغيّر والكلام بيمشي معاه لوحده
+  await form.locator('#nr-cto-0').fill('3500');
+  await expect(form.locator('[data-nr-tier-w="0"]')).toHaveText('أقل من 3,500 ج.م');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 3,500 ج.م فيما فوق');
+  // شريحة تالتة بتتحط في النص، ومن غير «لحد» الحفظ بيترفض
+  await form.locator('[data-nr-tier-add]').click();
+  await expect(form.locator('[data-nr-tier]')).toHaveCount(3);
   await box(form, 'الواتساب (رقم العملاء)').click();
   await form.locator('[data-nr-save]').click();
+  await expect(form.locator('.nr-foot-err')).toContainText('الشريحة رقم 2');
+  await form.locator('#nr-cto-1').fill('9000');
+  await expect(form.locator('[data-nr-tier-w="1"]')).toHaveText('من 3,500 لحد أقل من 9,000 ج.م');
+  // متغير مش بتاع العميل في رسالة شريحة = رفض باسم الشريحة
+  await form.locator('#nr-ctier-1').fill('من {المبتكر}');
+  await form.locator('[data-nr-save]').click();
   await expect(form.locator('.nr-foot-err')).toContainText('{المبتكر} مش منهم');
-  await form.locator('#nr-ctpl-low').fill('أهلًا {العميل} — أوردرك {رقم_الأوردر}');
+  await form.locator('#nr-ctier-1').fill('أهلًا {العميل} — أوردرك المتوسط {رقم_الأوردر}');
   await form.locator('[data-nr-save]').click();
   await expect(form).toHaveCount(0);
   const r = mock.notif.rules.find((x) => x.name === 'تأكيد أوردر جديد');
-  expect([r.type, r.state, r.customer_min, r.customer_tpl_low]).toEqual(['order_status', 'new', 3500, 'أهلًا {العميل} — أوردرك {رقم_الأوردر}']);
-  // another state of the type: no limit, no second message
+  expect([r.type, r.state]).toEqual(['order_status', 'new']);
+  expect(r.customer_tiers.map((t) => t.to)).toEqual([3500, 9000, null]);
+  expect(r.customer_tiers[2].tpl).toBe('أهلًا {العميل} — أوردرك الكبير {رقم_الأوردر}');
+  expect(r.customer_min).toBe(null);
+  expect(r.customer_tpl || '').toBe(''); // اتشالت مع الشرايح
+  // حالة تانية من النوع: مفيش شرايح خالص
   const f2 = await edit(page, 'cu1');
-  await expect(f2.locator('#nr-cmin')).toHaveCount(0); await expect(f2.locator('#nr-ctpl-low')).toHaveCount(0);
+  await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);
+});
+
+// Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} للسيستم و التنبيهات … و كمان يضيف الاعدادات بتاعتها … و مكانها يبقي فوق قسم
+// رسالة العميل» — docs/superpowers/plans/2026-12-21-estimated-delivery.md)
+test('«وقت التوصيل المتوقع»: a section of its own above «رسالة العميل» — the shipping days, the span and the default text, saved on their own; the variable goes in his message', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  await expect(eta).toBeVisible();
+  // above «رسالة العميل»
+  const order = await form.locator('[data-nr-sec]').evaluateAll((els) => els.map((e) => e.getAttribute('data-nr-sec')));
+  expect(order.indexOf('eta')).toBeGreaterThan(-1);
+  expect(order.indexOf('eta')).toBeLessThan(order.indexOf('msg'));
+  // the default: 7 making days + 3 shipping = «من 10 لـ 15 يوم عمل»
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('من 10 لـ 15 يوم عمل');
+  await eta.locator('#nr-eta-ship').fill('5');
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('من 12 لـ 17 يوم عمل');
+  await eta.locator('#nr-eta-text').fill('من 10 لـ 20 يوم عمل');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect([row.data.ship, row.data.span, row.data.text]).toEqual([5, 5, 'من 10 لـ 20 يوم عمل']);
+  // the variable itself: a button that writes it in his message
+  await eta.locator('[data-nr-eta-var]').click();
+  await expect(form.locator('#nr-ctpl')).toHaveValue(/\{وقت_التوصيل_المتوقع\}/);
+});
+
+// صفوت 21 ديسمبر («يبقي عندي الخيار اني اختار هحط التاريخ ولا الوقت و التاريخ يتكتب بالطريقة دي (2026/12/30 – 2027/01/04)»)
+test('«وقت التوصيل المتوقع»: مفتاح «مدة بالأيام / تاريخين» وأيام مابتتحسبش — والشكل بيتحفظ مع الإعداد', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText('يوم عمل');
+  // الجمعة مستثناة من الأول (زي قاعدة البلجن على الموقع)
+  await expect(eta.locator('[data-nr-eta-off="5"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(eta.locator('[data-nr-eta-off="6"]')).toHaveAttribute('aria-pressed', 'false');
+  await eta.getByRole('radio', { name: 'تاريخين' }).click();
+  await expect(eta.locator('[data-nr-eta-sample]')).toContainText(/\d{4}\/\d{2}\/\d{2} – \d{4}\/\d{2}\/\d{2}/);
+  // السبت كمان
+  await eta.locator('[data-nr-eta-off="6"]').click();
+  await expect(eta.locator('[data-nr-eta-off="6"]')).toHaveAttribute('aria-pressed', 'true');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect([row.data.mode, row.data.off]).toEqual(['date', [5, 6]]);
+});
+
+// صفوت 21 ديسمبر («Holidays and days off» بتاعة البلجن اللي على الموقع): أجازات بعينها مابتتحسبش زي أيام الأسبوع
+test('«وقت التوصيل المتوقع»: أجازات مابتتحسبش — بتتضاف وتتشال وبتتحفظ، واللي عدّى مابيتحفظش', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1');
+  const eta = form.locator('[data-nr-sec="eta"]');
+  const hol = eta.locator('[data-nr-eta-hol]');
+  await expect(hol).toContainText('مفيش أجازات مضافة');
+  const soon = cairoDay(400); const old = cairoDay(-400); // أجازة جاية وأجازة عدّت (بأيام القاهرة)
+  await hol.locator('#nr-eta-hol').fill(old);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await hol.locator('#nr-eta-hol').fill(soon);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await expect(hol.locator('[data-nr-eta-hol-day="' + soon + '"]')).toBeVisible();
+  // اليوم المكرر مابيتضافش تاني
+  await hol.locator('#nr-eta-hol').fill(soon);
+  await hol.locator('[data-nr-eta-hol-add]').click();
+  await expect(hol.locator('[data-nr-eta-hol-day="' + soon + '"]')).toHaveCount(1);
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  const row = () => (mock.settings || []).find((x) => x.section === 'notif_eta');
+  expect(row().data.holidays).toEqual([soon]); // اللي عدّى اتشال وقت الحفظ
+  // والشيل: ضغطة على الشيب
+  await hol.locator('[data-nr-eta-hol-day="' + soon + '"]').click();
+  await expect(hol).toContainText('مفيش أجازات مضافة');
+  await eta.locator('[data-nr-eta-save]').click();
+  await expect(page.locator('.toast, [role=status]').filter({ hasText: 'اتحفظ وقت التوصيل المتوقع' })).toBeVisible();
+  await expect.poll(() => row().data.holidays).toEqual([]);
 });

@@ -87,14 +87,17 @@
   // result stays as the provider made it)
   const canWebp = () => typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof Image === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
   // decision 14 (the owner, 1 Nov): every result ends 700×800 — the provider's 3:4 (or any shape) center-cropped to 7:8, then
-  // scaled; frameOf(w, h) → the source rectangle and the output size
+  // scaled; frameOf(w, h, frame?) → the source rectangle and the output size. A category's image (Safwat 22 Dec —
+  // 2026-12-22-category-ai.md decision 4) ends square: SQUARE, the size of the categories tab's own crop (squareImage — 800 a side)
   const FRAME = { w: 700, h: 800 };
-  function frameOf(w, h) {
-    const sw = Math.min(w, Math.round(h * FRAME.w / FRAME.h)); const sh = Math.min(h, Math.round(w * FRAME.h / FRAME.w));
-    return { sx: Math.round((w - sw) / 2), sy: Math.round((h - sh) / 2), sw, sh, w: FRAME.w, h: FRAME.h };
+  const SQUARE = { w: 800, h: 800 };
+  function frameOf(w, h, frame) {
+    const F = frame && frame.w > 0 && frame.h > 0 ? frame : FRAME;
+    const sw = Math.min(w, Math.round(h * F.w / F.h)); const sh = Math.min(h, Math.round(w * F.h / F.w));
+    return { sx: Math.round((w - sw) / 2), sy: Math.round((h - sh) / 2), sw, sh, w: F.w, h: F.h };
   }
-  // a result's bytes → a WebP Blob (quality WEBP_QUALITY) framed 700×800, or null when the browser cannot
-  function toWebp(blob) {
+  // a result's bytes → a WebP Blob (quality WEBP_QUALITY) framed 700×800 (or `frame`), or null when the browser cannot
+  function toWebp(blob, frame) {
     return new Promise((resolve) => {
       const url = quiet(() => URL.createObjectURL(blob)); if (!url) return resolve(null);
       const done = (v) => { quiet(() => URL.revokeObjectURL(url)); resolve(v); };
@@ -103,7 +106,7 @@
         try {
           const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
           if (!iw || !ih) return done(null);
-          const f = frameOf(iw, ih);
+          const f = frameOf(iw, ih, frame);
           const cv = document.createElement('canvas'); cv.width = f.w; cv.height = f.h;
           const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
           cx.drawImage(im, f.sx, f.sy, f.sw, f.sh, 0, 0, f.w, f.h);
@@ -117,11 +120,11 @@
   const base64Of = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
   // one result → its WebP under the same name on the server (the original removed, the run row renamed) → { ok, path }; a path
   // already .webp stays; any failure leaves the original in place (the caller keeps the path it had)
-  async function webp(bucket, path, runId) {
+  async function webp(bucket, path, runId, frame) {
     if (!path || /\.webp$/i.test(path)) return { ok: true, path };
     if (!canWebp()) return { ok: false, reason: 'unsupported' };
     const d = await download(bucket, path); if (!d.ok) return d;
-    const out = await toWebp(d.blob); if (!out) return { ok: false, reason: 'unsupported' };
+    const out = await toWebp(d.blob, frame); if (!out) return { ok: false, reason: 'unsupported' };
     const data = await base64Of(out); if (data.length > MAX_WEBP_B64) return { ok: false, reason: 'invalid', field: 'image' };
     const r = await invoke({ action: 'webp', bucket, path, run_id: runId || undefined, image: { data } });
     if (!r.ok) return r;
@@ -129,10 +132,10 @@
     return { ok: true, path: typeof r.body.path === 'string' ? r.body.path : path };
   }
   // every path of an answer → WebP where it can be; the ones that cannot stay as they came
-  async function webpAll(out) {
+  async function webpAll(out, frame) {
     if (!out.ok || out.result !== 'ok' || !out.paths.length) return out;
     const paths = out.paths.slice();
-    for (let i = 0; i < paths.length; i++) { const r = await webp(out.bucket || TOOL_BUCKET, paths[i], out.runId); if (r.ok && r.path) paths[i] = r.path; }
+    for (let i = 0; i < paths.length; i++) { const r = await webp(out.bucket || TOOL_BUCKET, paths[i], out.runId, frame); if (r.ok && r.path) paths[i] = r.path; }
     out.paths = paths; out.path = paths[0] || out.path;
     return out;
   }
@@ -175,7 +178,8 @@
     if (q.shape === 'size') body.sizes = Array.isArray(q.sizes) ? q.sizes : []; // decision 15: the product's sizes for the dimension drawing
     const r = await invoke(body);
     if (!r.ok) return r;
-    const out = await webpAll(answer(r.body));
+    // a category's image (category-ai decision 4) stays square: framed 800×800, not 7:8
+    const out = await webpAll(answer(r.body), q.shape === 'category' ? SQUARE : null);
     log(['tool', q.source, q.shape, out.paths.length + ' images', out.model].concat(q.productId ? ['#' + q.productId] : [], tail(out)).join(' · '), 'products', q.productId || null);
     return out;
   }
@@ -453,7 +457,7 @@
   }
 
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, FRAME, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

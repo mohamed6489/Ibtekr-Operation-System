@@ -530,7 +530,7 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 /* 0120: whom a rule / skill is for, under its text */
 .kb-item-t .kb-to { display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;background:var(--color-bg-subtle,#f6efe2);color:var(--color-brand-default,#005642);font-size:12px }
 /* 0125 (agents-brain decision 8): pick several rules / skills — the bar above the groups, the box beside each item, the «افتراضي» tag */
-.kb-items li .kb-pick { margin-top:3px; flex:none; accent-color:var(--color-primary,#005642) }
+.kb-items li .kb-pick { margin-top:3px; flex:none }
 .kb-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; margin-bottom:10px; border-radius:10px; background:var(--color-bg-hover,#F9F0E2) }
 .kb-item-t b .tag { margin-inline-start:6px; font-weight:500; vertical-align:middle }
 /* the owner 17 Nov: «أعد الكتابة بالـ AI» under a rule / skill's details */
@@ -668,15 +668,32 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-stat.off .nr-stat-ico{background:var(--color-bg-disabled);color:var(--color-text-secondary)}
 .nr-block-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
 .nr-block-h span{font-size:12px;color:var(--color-text-secondary)}
-/* «وقت الهدوء» — its own tab (Safwat 3 Dec; the box «إرسال برّه الجرس» above the tree is gone): what it is now, the hours and the rest
-   days on the tab itself, «حفظ» at its end */
-.nr-quiet-box{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
+/* «عام» (Safwat 22 Dec — «عايز وقت الهدوء يبقي اسمها عام و كمان … رقم التنبيه الافتراضي … و كل ده عايزه بشكل احترافي و منظم»; the quiet time
+   its own tab since 3 Dec): the default numbers side by side, then the quiet time in a box of the same width — its switch and what holds
+   now on one line, the times and the rest days beside each other under it —, «حفظ» at each section's end */
+.nr-defs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.nr-def,.nr-quiet-box{display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-quiet-h{display:flex;align-items:center;gap:10px}
 .nr-ch-ico{inline-size:32px;block-size:32px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
 .nr-ch-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .nr-ch-t span{font-size:12px;color:var(--color-text-secondary)}
-.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:360px}
-.nr-quiet-acts{display:flex;justify-content:flex-end}
+.nr-def>.field,.nr-quiet-f .field{max-width:none}
+.nr-def-l{margin:-6px 0 0;font-size:12.5px;line-height:20px;color:var(--color-text-secondary)}
+.nr-def-l.warn{display:flex;align-items:flex-start;gap:6px;margin:0;color:var(--color-orange-text)}
+.nr-def-l.warn .ic{flex:none;margin-top:2px}
+.nr-def-ph{font-variant-numeric:tabular-nums;white-space:nowrap}
+.nr-link{display:inline;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--color-brand-default);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.nr-link:hover{text-decoration-thickness:2px}
+.nr-link:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px;border-radius:4px}
+.nr-gen-acts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:14px}
+.nr-gen-acts .ferr{margin:0;margin-inline-end:auto}
+.nr-quiet-sw{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--color-border-subtle)}
+.nr-quiet-sw .sw-row{flex:1;min-width:0;padding:0;border:0}
+.nr-quiet-f{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px 16px;align-items:start}
+.nr-quiet-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+/* the time box starts where the list beside it does (its label's gap), and the ص / م choice is as tall as both */
+.nr-quiet-times .st-field{gap:4px}
+.nr-quiet-times .st-opt{min-height:26px}
 /* «وقت الإرسال» (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the list of three, the hour under it, the days of
    the month under that — «مرات التكرار» its own section under it; and the recipients' level after the roles */
 .nr-when{display:flex;flex-direction:column;gap:10px;align-items:stretch}
@@ -685,7 +702,7 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-repeat-day{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--color-text-secondary)}
 .nr-aud{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .nr-aud-tag{padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default)}
-@media (max-width:767px){.nr-when>.field{max-width:none}.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:none}.nr-quiet-acts .btn{flex:1}}
+@media (max-width:767px){.nr-when>.field{max-width:none}.nr-defs,.nr-quiet-f,.nr-quiet-times{grid-template-columns:minmax(0,1fr)}.nr-gen-acts .btn{flex:1}}
 .nr-tree{display:flex;flex-direction:column;gap:14px}
 /* the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها») */
 .nr-tabs{margin-bottom:-4px}.nr-tabs .tab{white-space:nowrap}
@@ -735,7 +752,7 @@ div.nr-tog{cursor:default}
    a 2px green frame and the card's shadow); every other box inside the page — the quiet time, a main section and its sub-sections, a
    rule (it keeps its level on its edge) — its own border and the card's shadow only */
 .nr-stat{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
-.nr-quiet-box,.nr-main,.nr-sub,.nr-rule{box-shadow:var(--shadow-card)}
+.nr-def,.nr-quiet-box,.nr-main,.nr-sub,.nr-rule{box-shadow:var(--shadow-card)}
 .nr-form{display:flex;flex-direction:column;gap:14px}
 .nr-sec{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-sec-h{display:flex;align-items:center;gap:8px;color:var(--color-brand-default)}
@@ -870,6 +887,32 @@ div.nr-tog{cursor:default}
 .nr-cu-to{margin-top:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-top-style:solid;border-radius:8px;background:var(--color-bg-tint)}
 .nr-cu-to b{font-size:14px;color:var(--color-text-primary)}
 .nr-ctpl{display:flex;flex-direction:column;gap:8px}
+/* شرايح قيمة الأوردر (صفوت 20 ديسمبر — 2026-12-20-order-value-tiers.md): كارت لكل شريحة فيه حدّها ورسالتها ومتغيراتها */
+.nr-tiers{gap:10px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-tint)}
+.nr-tiers-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--color-brand-default)}
+.nr-tiers-h b{font-size:14px}
+.nr-tiers-h .help{flex:1 1 100%;margin:0;color:var(--color-text-secondary)}
+.nr-tiers-f{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+/* «وقت التوصيل المتوقع» (صفوت 21 ديسمبر): كارت الإعداد فوق «رسالة العميل» */
+.nr-eta{display:flex;flex-direction:column;gap:10px}
+.nr-eta-f{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
+/* أيام مابتتحسبش في «وقت التوصيل المتوقع» (صفوت 21 ديسمبر) — شيبس الكيت */
+.nr-eta-days{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.nr-eta-days .t-label{margin-inline-end:4px}
+.nr-eta-days .chip{cursor:pointer}
+/* «أجازات مابتتحسبش» (صفوت 21 ديسمبر): أيام بعينها جنب أيام الأسبوع — خانة التاريخ وزرارها على سطرهم */
+.nr-eta-hol{align-items:flex-end}
+.nr-eta-holadd{display:flex;align-items:flex-end;gap:6px;margin-inline-start:auto}
+.nr-eta-holadd .field{margin:0}
+.nr-eta-holadd .input{min-width:150px}
+.nr-tier{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:10px;box-shadow:var(--shadow-card)}
+.nr-tier-h{display:flex;align-items:center;gap:8px}
+.nr-tier-h b{font-size:14px;color:var(--color-text-primary)}
+.nr-tier-h .t-small{color:var(--color-text-secondary)}
+.nr-tier-x{margin-inline-start:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);color:var(--color-text-secondary);cursor:pointer}
+.nr-tier-x:hover{background:var(--color-bg-hover);color:var(--color-danger,#b3261e)}
+[data-nr-side-tier] .nr-mprev-t{min-height:60px}
+[data-nr-side-tier] .nr-side-h .t-small{color:var(--color-text-secondary)}
 [data-nr-side-cu] .nr-mprev-t{min-height:72px}
 .nr-role.nr-role-cu{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
 /* the side */
@@ -1032,3 +1075,17 @@ div.nr-tog{cursor:default}
 .hs-slot-add .btn{border:1px dashed var(--color-brand-default, #005642);border-radius:8px;width:100%;justify-content:center;min-height:40px}
 .hs-week{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--color-text-primary, #2e2a1b);background:var(--color-bg-tint, #f0e5cf);border-radius:8px;padding:8px 12px}
 .hs-sched-tbl .hs-lines{display:flex;flex-direction:column;gap:4px}
+
+/* «المنتج من صورته» (2026-12-23-product-photo-search.md) in the customer service assistant's settings: how many photos are ready, and preparing them */
+.ph-set{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.ph-set-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ph-set-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--color-brand-subtle-bg);color:var(--color-brand-default)}
+.ph-set-ic.ok{background:var(--color-success-bg);color:var(--color-success-text)}
+.ph-set-t{display:flex;flex-direction:column;gap:2px;flex:1 1 240px;min-width:0}
+.ph-set-t b{font-size:15px}
+.ph-set-t .help{margin:0;line-height:1.7}
+.ph-set .bar>i{transition:width .3s}
+.ph-set-bad{margin:0}
+.ph-set .linkish{padding:0;border:0;background:none;color:var(--color-brand-default);font:inherit;text-decoration:underline;cursor:pointer}
+@media (pointer:coarse){.ph-set .btn{min-height:44px}.ph-set .linkish{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.ph-set .bar>i{transition:none}}

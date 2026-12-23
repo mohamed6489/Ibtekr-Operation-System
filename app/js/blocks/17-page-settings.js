@@ -171,7 +171,7 @@
         !x.builtin && !x.archived ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'أرشف', onClick: () => agentArchiveAsk(x) }) : null,
         x.archived ? Button({ size: 'sm', icon: 'undo', label: 'رجّعه', onClick: async () => { const r = await M.agentArchive(x.id, false); K.toast(r.ok ? 'رجع' : r.message, r.ok ? 'success' : 'error'); R(); } }) : null].filter(Boolean),
       { th: false, cols: false, sub: 'بيقرا بصلاحيات اللي بيكلّمه، وبيرد من السيستم الأول — ومابينفّذش حاجة لوحده' });
-    const out = [strip, about, AS && AS.accessCard ? AS.accessCard(x, { redraw: R }) : null, AS ? AS.brainCard(x, { live: (p) => provLive('text', p), read: !!LINKS.at, redraw: R }) : null, AS && AS.keepCard ? AS.keepCard(x, { redraw: R }) : null, AS && AS.rulesCard ? AS.rulesCard(x, { redraw: R }) : null, kbAllSec('rules', kbl, live), kbAllSec('skills', kbl, live), AS ? AS.sourcesCard(x, { redraw: R }) : null];
+    const out = [strip, about, x.id === 'cs' && window.IBPhotoCard ? window.IBPhotoCard.settings() : null, AS && AS.accessCard ? AS.accessCard(x, { redraw: R }) : null, AS ? AS.brainCard(x, { live: (p) => provLive('text', p), read: !!LINKS.at, redraw: R }) : null, AS && AS.keepCard ? AS.keepCard(x, { redraw: R }) : null, AS && AS.rulesCard ? AS.rulesCard(x, { redraw: R }) : null, kbAllSec('rules', kbl, live), kbAllSec('skills', kbl, live), AS ? AS.sourcesCard(x, { redraw: R }) : null];
     if (x.id === 'designer') out.push(trendTagsSec());
     if (x.id === 'buyer') out.push(compsSec(), adTagsSec()); // ش44: the competitors and the ad tags
     return out.filter(Boolean);
@@ -387,7 +387,7 @@
   const row = (title, desc, on, set) => h('div', { class: 'set-row' }, h('div', null, h('b', null, title), desc ? h('div', { class: 't-small help' }, desc) : null), h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!!on), 'aria-label': title, onClick: () => { set(!on); LOGV('settings.toggle', title + ' = ' + !on); K.toast((!on ? 'اتفعّل: ' : 'اتقفل: ') + title); R(); } }, h('i')));
   const vrow = (title, desc, ctl) => h('div', { class: 'set-row' }, h('div', null, h('b', null, title), desc ? h('div', { class: 't-small help' }, desc) : null), ctl);
   const pick = (obj, k, id, label, opts, help) => h('div', null, U.Select({ id, label, options: opts.map((x) => ({ value: String(x), label: String(x) })), value: String(obj[k]), onChange: (v) => { obj[k] = v; LOGV('settings.change', label + ' = ' + v); K.toast('اتحفظ'); R(); } }), help ? h('div', { class: 't-small help' }, help) : null);
-  const tagFor = (s) => (s === 'متصل' ? 'success' : s.startsWith('خطأ') ? 'error' : s === 'موقوف مؤقتًا' ? 'warning' : 'neutral');
+  const tagFor = (s) => (s === 'متصل' ? 'success' : s.startsWith('خطأ') ? 'error' : s === 'موقوف مؤقتًا' || s === WA_LEAVING ? 'orange' : 'neutral'); // (the kit has no «warning» tag: the paused ones looked like «غير متصل»)
 
   // ---------- B6 (the owner, 11 Nov — «إعدادات المخزن تتنقل للإعدادات العامة، أضيق وأبسط»): «المخزن» ----------
   // three fixed places (no shelves, no «+ مكان»; optional on receive), the pull by hand + one switch for the auto-pull (off), three
@@ -483,7 +483,7 @@
       roleManagersSec(ro, done),
       ...hrHoursSecs(d, ro),
       K.Section('الانصراف الناقص', [sw('autoMissing', 'انصراف ناقص تلقائي', 'الجلسة اللي ما اتقفلتش لحد آخر اليوم بتتعلّم «انصراف ناقص»')]),
-      K.Section('الأوفر تايم', [sw('countOT', 'احتساب الأوفر تايم', 'لما يتقفل الساعات بتتسجل بس ومابتدخلش المرتب'), sw('presence', 'تأكيد التواجد في الأوفر تايم', 'سؤال «لسه شغال؟» — مفيش رد خلال دقيقة = الدوام بيتقفل على وقت السؤال'),
+      K.Section('الأوفر تايم', [sw('countOT', 'احتساب الأوفر تايم', 'لما يتقفل الساعات بتتسجل بس ومابتدخلش المرتب'), sw('presence', 'تأكيد التواجد في الأوفر تايم', 'سؤال «لسه شغال؟» في الوقت الإضافي — مفيش رد خلال دقيقة، أو السيستم مقفول، = الدوام بيتقفل على ميعاد السؤال'),
         d.presence ? U.Select({ id: 'hs-every', label: 'كل قد إيه', disabled: ro, options: [60, 120, 180, 240].map((x) => ({ value: String(x), label: x === 60 ? 'كل ساعة' : x === 120 ? 'كل ساعتين' : 'كل ' + x / 60 + ' ساعات' })), value: String(d.presenceEvery || 120), onChange: (v) => { d.presenceEvery = Number(v); R(); } }) : null,
         U.Select({ id: 'hs-who', label: 'مين بيأكد الأوفر تايم', disabled: ro, options: [{ value: 'المدير المباشر', label: 'المدير المباشر ← الأدمن بعد 24 ساعة' }, { value: 'الأدمن', label: 'الأدمن على طول' }], value: d.confirmBy || 'المدير المباشر', onChange: (v) => { d.confirmBy = v; R(); } })]),
       K.Section('المرتبات', [U.TextInput({ id: 'hs-payday', label: 'يوم الصرف', value: String(d.payDay == null ? '' : d.payDay), inputmode: 'numeric', disabled: ro, help: 'تحويل المرتب قبل اليوم ده = «تحويل مبكر» لازم له سبب (الشهر القصير = آخر يوم فيه)', onInput: (v) => { d.payDay = v; } }),
@@ -1408,6 +1408,40 @@
       { th: false, sub: 'خاصية Style على الموقع — هي اللي بتظهر في الاستوديو، مرتّبة بعدد المنتجات · الستايل اللي يتضاف أو يتمسح من الموقع بيتحدّث هنا لوحده' });
   }
   let stylesAsked = false; let stylesRead = false;
+  // Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت» — plan 2026-12-21-maker-addresses.md decision 11): the site's
+  // WooCommerce Brands with how many products each carries, read every time the list opens (woo-sync site_brands); «حذف» deletes one from
+  // the site for good in both places (the brand and its «Product Brand» terms, English and Arabic — woo-sync brand_delete), only while no
+  // product carries it; a maker's brand here (brands) stays in his file, and «اعمل البراند على الموقع» there puts it back on the site
+  function brandsSec() {
+    const S1 = window.IBStudio; const admin = isAdminMe();
+    if (S1 && S1.loadBrands && !brandsAsked) { brandsAsked = true; S1.loadBrands(true).then(() => { brandsRead = true; R(); listsLanded(); }, () => { brandsRead = true; R(); listsLanded(); }); }
+    const got = S1 && S1.siteBrands ? S1.siteBrands() : null; const list = got || [];
+    const why = (r) => (r.reason === 'push_disabled' || r.result === 'skipped' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'missing' ? 'البراند ده مش موجود على الموقع'
+      : r.reason === 'conflict' && r.error === 'has_products' ? 'عليه ' + K.n0(r.count || 0) + ' منتج على الموقع — انقل منتجاته لبراند تاني الأول' : r.reason === 'conflict' && r.error === 'has_children' ? 'تحته براندات تانية — امسحها الأول' : 'في مشكلة في الاتصال — جرّب تاني');
+    // the maker whose brand it is here (by its name — the drawer's «اعمل البراند على الموقع» makes the site's brand by that name)
+    const makerOf = (b) => { try { const VS = window.IBVendors && window.IBVendors.store; const sb = VS && VS.brandByName ? VS.brandByName(b.name) : null; const v = sb && sb.owner && VS.get ? VS.get(sb.owner) : null; return v ? v.name : null; } catch (e) { return null; } };
+    const del = (b) => {
+      if (b.count > 0) { K.toast('«' + b.name + '» عليه ' + K.n0(b.count) + ' منتج على الموقع — انقل منتجاته لبراند تاني الأول', 'error'); return; }
+      const mk = makerOf(b);
+      K.confirm({ title: 'تمسح «' + b.name + '» من الموقع؟', okLabel: 'امسح من الموقع', okType: 'danger',
+        text: 'البراند بيتمسح من الموقع نهائي — من «البراندات» ومن خاصية «Brand» بالعربي والإنجليزي، ومفيش منتجات عليه.' + (mk ? ' وهو براند المبتكر «' + mk + '» هنا في السيستم: بيفضل في ملفه، وتقدر ترجّعه على الموقع من هناك.' : ''),
+        onOk: async () => {
+          if (!S1 || !S1.brandDelete) return K.toast('في مشكلة في الاتصال — جرّب تاني', 'error');
+          const r = await S1.brandDelete(b.id, b.name);
+          if (!r.ok) { K.toast('البراند ماتمسحش — ' + why(r), 'error'); if (r.reason === 'conflict' || r.reason === 'missing') S1.loadBrands(true).then(() => { R(); listsLanded(); }, () => {}); return; }
+          K.toast(r.attr === 'failed' || r.ar === 'failed' ? 'البراند اتمسح من الموقع — بس خاصية «Brand» ماتمسحتش كلها (تتمسح من الموقع نفسه)' : 'البراند اتمسح من الموقع', r.attr === 'failed' || r.ar === 'failed' ? 'warning' : 'success');
+          R(); listsLanded();
+        } });
+    };
+    LACT.brands = { ready: () => brandsRead, items: () => list.map((b) => ({ v: String(b.id), label: b.name, hint: K.n0(b.count) + ' منتج', acts: b.count ? [] : ['del'] })),
+      del: (v) => { const b = list.find((x) => String(x.id) === String(v)); if (!b) return 'البراند ده مش موجود على الموقع'; del(b); return ''; } };
+    const rows = list.map((b) => [h('span', { 'data-site-brand': String(b.id) }, b.name), K.Num(b.count),
+      admin ? K.RowMenu([b.count ? { label: 'حذف', icon: 'trash', locked: true, hint: 'عليه ' + K.n0(b.count) + ' منتج — انقل منتجاته لبراند تاني الأول' } : { label: 'حذف', icon: 'trash', danger: true, run: () => del(b) }], 'إجراءات ' + b.name) : null].filter((c) => c !== null));
+    const empty = !brandsRead ? 'بنجيب البراندات من الموقع…' : !got ? 'معرفناش نقرا البراندات من الموقع — جرّب تاني' : S1 && S1.brandsPlugin && !S1.brandsPlugin() ? 'الموقع مافيهوش «WooCommerce Brands»' : 'مفيش براندات على الموقع';
+    return K.Section('براندات الموقع', list.length ? U.Table({ headers: ['البراند', 'المنتجات'].concat(admin ? [''] : []), rows }) : K.Empty(empty, 'البراندات هي «WooCommerce Brands» على منتجات الموقع.'),
+      null, { th: false, sub: 'براندات الموقع بعدد منتجاتها — البراند اللي مالوش منتجات بيتمسح من الموقع من «⋮» (من البراندات ومن خاصية Brand)، والبراند الجديد بيتعمل من ملف المبتكر' });
+  }
+  let brandsAsked = false; let brandsRead = false;
   function lists() {
     const L = C.otherLists; const tabs = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'categories', label: 'فئات المبتكرين' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }];
     const out = [K.SubTabs({ items: tabs, active: st.list, onChange: (id) => { st.list = id; R(); }, label: 'القوائم' })];
@@ -2196,7 +2230,7 @@
   // 0214: a number on Meta pauses by its channel — and WhatsApp 1 by QR has no pause either (the pause holds Meta's key back; 2026-12-19-wa1-qr.md)
   const pauseKeyOf = (p) => (p.waCh ? (p.waKind === 'meta' ? p.waCh : null) : p.id === 'wa' && p.wa1Kind === 'qr' ? null : PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null));
   // WhatsApp 1's card as the number it is (Safwat 19 Dec «عايز اخلي العملاء يبقي بال QR» — 2026-12-19-wa1-qr.md): what waLink / waUnlink take
-  const wa1Of = (p) => ({ waCh: 'wa1', waKind: p && p.wa1Kind === 'qr' ? 'qr' : 'meta', name: waName('wa1') === 'wa1' ? (p && p.name) || 'واتساب 1' : waName('wa1') });
+  const wa1Of = (p) => ({ waCh: 'wa1', waKind: p && p.wa1Kind === 'qr' ? 'qr' : 'meta', name: (p && p.name) || waName('wa1') });
   const pausedMap = () => { const r = SETT() && SETT().section ? SETT().section('integrations') : null; return r && r.paused && typeof r.paused === 'object' ? r.paused : {}; };
   const pausedUntil = (key) => { const v = key ? pausedMap()[key] : null; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) && t > Date.now() ? v : null; };
   const untilLabel = (iso) => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); };
@@ -2205,7 +2239,7 @@
     const m = Object.assign({}, pausedMap()); if (until) m[key] = until; else delete m[key];
     const r = await SETT().save('integrations', { paused: m }); if (!r.ok) { K.toast(r.message || 'تعذّر الحفظ', 'error'); return false; }
     LOGV(until ? 'settings.integration.pause' : 'settings.integration.resume', key); K.toast(until ? 'اتوقف ' + name + ' لحد ' + untilLabel(until) : 'رجع ' + name + ' يشتغل', 'success');
-    buildIntegrations(); R(); return true;
+    buildIntegrations(); R(); if (/^wa\d+$/.test(key)) waAgain(); else loadLinks(true); return true; // its state is asked for again: while it was paused the server called it «not linked»
   }
   function pauseForm(p, key) {
     K.form({ title: 'إيقاف ' + p.name + ' مؤقتًا', values: { span: 'day', until: '' },
@@ -2221,7 +2255,7 @@
   function linkMeta(p) { const A = csA(); if (!A || !A.connectStart) return; A.connectStart(p.id === 'wa' ? 'wa1' : p.id).then((r) => { if (!r.ok) { K.toast(r.reason === 'not_configured' ? 'تطبيق Meta لسه مش متظبط على السيرفر (الأسرار ناقصة)' : r.reason === 'forbidden' ? 'الأدمن بس يقدر يربط' : 'حصلت مشكلة — جرّب تاني', 'error'); return; } location.assign(r.url); }); }
   function unlinkMeta(p) {
     const wa = p.id === 'wa'; K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: wa ? 'الرسايل الجديدة مش هتوصل السيستم لحد ما تربط تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل. والربط الجاي بيسألك تاني: Meta ولا QR.' : 'بيفصل ماسنجر وإنستجرام مع بعض (نفس الصفحة): الرسايل الجديدة مش هتوصل الصندوق لحد ما تربط تاني. المحادثات القديمة بتفضل.', okLabel: 'إلغاء الربط', okType: 'danger',
-      onOk: async () => { const r = await csA().disconnect(wa ? 'wa1' : undefined); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); loadLinks(true); } });
+      onOk: async () => { const r = await csA().disconnect(wa ? 'wa1' : undefined); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); if (wa) waAgain(); else loadLinks(true); } });
   }
   async function linkBridge() { const I = imgA(); if (!I || !I.bridgeLink) return; const r = await I.bridgeLink(); if (!r.ok) { K.toast(r.reason === 'not_configured' ? 'تطبيق السيستم مش متسجّل عند Magnific' : 'حصلت مشكلة — جرّب تاني', 'error'); return; } location.assign(r.url); }
   function unlinkBridge() { K.confirm({ title: 'إلغاء ربط حساب Magnific؟', text: 'الرفع هيرجع للطابور لحد ما تربط حساب تاني.', okLabel: 'إلغاء الربط', okType: 'danger', onOk: async () => { const r = await imgA().bridgeUnlink(); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } K.toast('اتلغى ربط حساب Magnific', 'success'); loadLinks(true); } }); }
@@ -2232,23 +2266,70 @@
   // 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the customers' · the makers' · the team's; the orders' number is gone
   const WA_AUD = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
   const WA_KINDS = [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي' }, { value: 'vendors', label: 'المبتكرين', hint: 'شات المبتكرين + رسايل تنبيهاتهم' }, { value: 'team', label: 'الفريق', hint: 'تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' }];
+  // 0283 (Safwat 22 Dec — «رقم الواتساب اللي يتضاف اقدر احدد اذا كان تنبيهات او رد الي او الاتنين سوا»): the number's job — the engine
+  // reads the same column, so a number set to «التنبيهات» never answers by itself and one set to «الرد الآلي» never carries an alert
+  const WA_USE_WORD = { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات بس', auto: 'رد آلي بس', none: 'حملات بس' };
+  // Safwat 22 Dec («اختار الخط للتنبيهات و الرد الالي او اختار اتنين عن طريق دروب داون باختيار متعدد»): the job is picked as one or
+  // both jobs — «الاتنين» is both of them, and the column stays 'alerts' / 'auto' / 'both'
+  // 0285 (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md decision 8): «الحملات», a third job of a customers' number
+  // (cs_channels.campaigns) — a number of its own keeps customer service running if WhatsApp bans it; 'none' = the campaigns alone
+  const WA_JOBS = [{ value: 'alerts', label: 'التنبيهات' }, { value: 'auto', label: 'الرد الآلي' }];
+  const waJobsFor = (aud) => (aud === 'customers' ? WA_JOBS.concat([{ value: 'camps', label: 'الحملات' }]) : WA_JOBS);
+  const jobsOfUses = (u, camps) => (u === 'alerts' ? ['alerts'] : u === 'auto' ? ['auto'] : u === 'none' ? [] : ['alerts', 'auto']).concat(camps ? ['camps'] : []);
+  const campsOf = (f) => f.aud === 'customers' && (f.jobs || []).indexOf('camps') > -1;
+  const usesOfJobs = (f) => { const j = f.jobs || []; const a = j.indexOf('alerts') > -1; const b = j.indexOf('auto') > -1; return a && b ? 'both' : a ? 'alerts' : b ? 'auto' : campsOf(f) ? 'none' : ''; };
+  const WA_JOB_HELP = { both: 'تنبيهات السيستم بتطلع منه، وبيرد لوحده على اللي بيكلّمه', alerts: 'تنبيهات السيستم بتطلع منه — ومابيردّش لوحده', auto: 'بيرد لوحده — ومفيش تنبيه بيطلع منه', none: 'للحملات بس — لا تنبيهات ولا رد آلي منه' };
+  const waJobHelp = (f) => { const u = usesOfJobs(f); return !u ? (f.aud === 'customers' ? 'اختار شغلانة واحدة أو أكتر' : 'اختار التنبيهات أو الرد الآلي أو الاتنين') : WA_JOB_HELP[u] + (campsOf(f) && u !== 'none' ? '. والحملات بتطلع منه كمان — الأحسن رقم لوحده ليها، عشان لو اتحظر خدمة العملاء تفضل شغّالة' : ''); };
+  const audHelp = (v) => (WA_KINDS.find((x) => x.value === v) || {}).hint || '';
+  const waJobField = (id, f, e, set) => { const opts = waJobsFor(f.aud); return K.MultiPick({ id, label: 'بيشتغل في إيه؟', field: true, required: true, search: false, placeholder: 'اختار', options: opts, value: (f.jobs || []).filter((v) => opts.some((o) => o.value === v)), error: e.jobs, help: waJobHelp(f), onChange: (v) => set('jobs', v, true) }); };
+  const waFormError = (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; if (!usesOfJobs(f)) er.jobs = f.aud === 'customers' ? 'اختار شغلانة واحدة على الأقل' : 'اختار التنبيهات أو الرد الآلي أو الاتنين'; return er; };
+  const waChanOf = (ch) => { const A = csA(); return A && A.data && A.data.channels ? A.data.channels[ch] : null; };
+  const waUsesOf = (ch) => { const c = waChanOf(ch); return c && ['alerts', 'auto', 'none'].includes(c.uses) ? c.uses : 'both'; };
+  const waCampsOf = (ch) => { const c = waChanOf(ch); return !!(c && c.campaigns); };
+  const waJobsWord = (ch) => { const u = waUsesOf(ch); return u === 'none' || !waCampsOf(ch) ? WA_USE_WORD[u] : { both: 'تنبيهات + رد آلي', alerts: 'تنبيهات', auto: 'رد آلي' }[u] + ' + حملات'; };
+  // a number the campaigns have nothing to do with keeps 0283's own road; with them the jobs go together (IBCampaigns.setJobs)
+  const waJobsSave = async (ch, uses, camps, was) => { if (uses === was.uses && camps === was.camps) return { ok: true }; const A = csA(); return !camps && !was.camps ? (A.waNumberUses ? A.waNumberUses(ch, uses) : { ok: true }) : window.IBCampaigns.setJobs(ch, uses, camps); };
   const isExtraWa = (id) => /^wa([4-9]|[1-9][0-9])$/.test(String(id || ''));
-  function waNumberCards(wc, wa) {
-    const nums = wc && Array.isArray(wc.numbers) ? wc.numbers : [];
-    return nums.filter((n) => n.id !== 'wa1').map((n) => {
-      const qr = n.kind !== 'meta'; const q = wa && wa.states ? wa.states[n.id] : null;
-      const on = qr ? (q ? q.status === 'connected' : n.status === 'connected') : n.linked && n.status === 'connected';
-      const pu = qr ? null : pausedUntil(n.id); const disp = (n.meta && n.meta.display) || n.number || (q && q.phone) || '';
-      return { id: 'wa:' + n.id, waCh: n.id, waKind: qr ? 'qr' : 'meta', waAud: n.aud, kind: 'social', conn: qr ? 'QR' : 'Meta (رسمي)', name: n.name, short: n.name, letter: 'W',
-        status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
-        desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta'),
-        last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '') + waHistLine(q && q.history)
-          : q && q.history && q.history.state === 'asked' ? 'مستني تمسح الـ QR تاني عشان المحادثات القديمة تتحمّل'
-          : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR', // 0216: any number asks at link time
-        waHist: qr && q && q.history ? q.history : null,
-        dir: '', secret: null, used: true, link: null, paused: pu };
+  // Safwat 22 Dec («في صفحة الواتساب بالاعدادات ببقي مضطر اعمل Refresh عشان اشوف التغيير اللي عملته» — after an unlink, a rename of the first
+  // card and an added number; decision 9 of the same plan): the page shows the numbers as they are now. Which numbers there are and what
+  // each one is called are the page's own channels (IBCS reads them again right after every change), and its state is the servers' last
+  // answer (IBCS.waNow) — the same words for every number, WhatsApp 1 too; the cards follow «ib:cs» / «ib:wa» by themselves
+  const WA_LEAVING = 'بيتفصل…'; // «إلغاء الربط» by QR was asked: the bridge carries it out within a minute
+  function waRows() {
+    const A = csA(); const now = A && A.waNow ? A.waNow() : {}; const said = now.cloud ? now.cloud.numbers : [];
+    const ch = (A && A.data && A.data.channels) || {}; const own = Object.keys(ch).filter((k) => /^wa\d+$/.test(k)).map((k) => ch[k]);
+    return (own.length ? own : said).slice().sort((x, y) => Number(x.id.slice(2)) - Number(y.id.slice(2))).map((c) => {
+      const qr = c.kind === 'qr'; const n = said.find((x) => x.id === c.id); const q = now.states ? now.states[c.id] : null; const hist = qr && q ? q.history : null;
+      const on = qr ? (q ? q.status === 'connected' : c.status === 'connected') : c.status === 'connected' && (!n || n.linked);
+      const out = (now.leaving || []).includes(c.id); const pu = qr ? null : pausedUntil(c.id); const num = qr ? (q && q.phone) || c.number : (n && n.meta && n.meta.display) || c.number;
+      return { id: c.id, kind: qr ? 'qr' : 'meta', aud: c.aud, name: c.name, paused: pu, leaving: out, hist,
+        status: out ? WA_LEAVING : pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
+        desc: 'رقم ' + (WA_AUD[c.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta') + ' · ' + waJobsWord(c.id),
+        last: out ? 'أمر الفصل اتبعت — بيتنفذ في خلال دقيقة' : pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (num ? ' · ' + num : '') + waHistLine(hist)
+          : hist && hist.state === 'asked' ? 'مستني تمسح الـ QR تاني عشان المحادثات القديمة تتحمّل'
+          : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR' }; // 0216: any number asks at link time
     });
   }
+  // WhatsApp 1 keeps its own card id («wa» — the chat's steps and the pause know it by it); any other number is «wa:<id>»
+  const waCards = () => waRows().map((r) => Object.assign({ id: r.id === 'wa1' ? 'wa' : 'wa:' + r.id, kind: 'social', conn: r.kind === 'qr' ? 'QR' : 'Meta (رسمي)', name: r.name, short: r.name, letter: 'W', status: r.status, desc: r.desc, last: r.last,
+    leaving: r.leaving, paused: r.paused, waHist: r.hist, dir: '', secret: null, used: true, link: null }, r.id === 'wa1' ? { wa1Kind: r.kind } : { waCh: r.id, waKind: r.kind, waAud: r.aud }));
+  const waAgain = () => { const A = csA(); if (A && A.waRefresh) A.waRefresh(true); }; // after a change on a number: the numbers alone, not the page's seven services
+  const waTabOpen = () => window.IBPages.current === 'settings' && st.sec === 'integrations' && !st.integ && st.itab === 'wa';
+  // the tab opened (or come back to) half a minute after the last look: a phone unlinked from its own «الأجهزة المرتبطة», another admin's change
+  const waOpened = () => { const A = csA(); if (A && A.waRefresh && LINKS.at && Date.now() - A.waNow().at > 30000) A.waRefresh(); };
+  // old conversations on their way to a number: its card counts them while the tab is open
+  let waCountT = null;
+  function waCount() {
+    if (waCountT || !waRows().some((r) => r.hist && r.hist.state === 'loading')) return;
+    waCountT = setTimeout(async () => { waCountT = null; const A = csA(); if (!A || !A.waStatus || !waTabOpen() || document.visibilityState === 'hidden') return; await A.waStatus(); if (waTabOpen()) waCount(); }, 10000);
+  }
+  let waShown = '';
+  function waChanged() {
+    const now = JSON.stringify(waRows()); if (now === waShown) return; waShown = now;
+    if (LINKS.at) buildIntegrations(); if (window.IBPages.current === 'settings' && st.sec === 'integrations' && !st.integ) R();
+  }
+  ['ib:cs', 'ib:wa', 'ib:campaigns'].forEach((ev) => document.addEventListener(ev, waChanged));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && waTabOpen()) { waOpened(); waCount(); } });
   const waName = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c ? c.name : ch; };
   const QR_OFF = 'شغّل «ربط واتساب بالـ QR» الأول من «خدمة العملاء › القنوات › مفاتيح الإرسال»';
   // 0219 (Safwat 5 Dec — «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): a number
@@ -2266,7 +2347,7 @@
         if (cs && cs.api && cs.api.qrLive && !cs.api.qrLive()) { K.toast(QR_OFF, 'error'); return false; }
         const A = csA(); const r = A && A.waHistory ? await A.waHistory(ch, Number(f.days)) : { ok: false, message: 'خدمة العملاء مش جاهزة — جرّب تاني' };
         if (!r.ok) { K.toast(r.message || (r.reason === 'forbidden' ? 'الأدمن بس يقدر يحمّل المحادثات القديمة' : 'تعذّر — جرّب تاني'), 'error'); return false; }
-        LOGV('settings.wa.history', ch + ' · ' + f.days); loadLinks(true);
+        LOGV('settings.wa.history', ch + ' · ' + f.days);
         waQr(ch, true);
       } });
   }
@@ -2294,99 +2375,106 @@
         if (p.waKind !== 'qr') {
           const A = csA(); const r = A && A.waNumberKind ? await A.waNumberKind(ch, 'qr') : { ok: false, message: 'خدمة العملاء مش جاهزة — جرّب تاني' };
           if (!r.ok) { K.toast(r.message || 'تعذّر — جرّب تاني', 'error'); return false; }
-          LOGV('settings.wa.kind', ch + ' · qr'); loadLinks(true);
+          LOGV('settings.wa.kind', ch + ' · qr');
         }
         waQr(ch);
       } });
   }
   function waUnlink(p) {
     const ch = p.waCh;
-    if (p.waKind === 'qr') { K.confirm({ title: 'فصل ' + p.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await csA().waLogout(ch); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتبعت أمر الفصل — بيتنفذ في خلال دقيقة', 'success'); loadLinks(true); } }); return; }
+    if (p.waKind === 'qr') { K.confirm({ title: 'فصل ' + p.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const A = csA(); const r = await A.waLogout(ch); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتبعت أمر الفصل — بيتنفذ في خلال دقيقة', 'success');
+      // decision 9: the card says «بيتفصل…» until the bridge has done it (IBCS follows the number), then the page says how it ended
+      const left = await A.waLeft(ch); if (left != null) K.toast(left ? 'اتفصل ' + p.name : p.name + ' لسه ماتفصلش — خدمة واتساب على السيرفر ماردّتش. جرّب تاني بعد شوية', left ? 'success' : 'error'); } }); return; }
     K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: 'الرسايل الجديدة على الرقم ده مش هتوصل السيستم لحد ما تربطه تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل.' + ' والربط الجاي بيسألك تاني: Meta ولا QR.', okLabel: 'إلغاء الربط', okType: 'danger',
-      onOk: async () => { const r = await csA().disconnect(ch); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); loadLinks(true); } });
+      onOk: async () => { const r = await csA().disconnect(ch); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); waAgain(); } });
   }
   // the kind and the name (decision 4): the old conversations move with the kind — the answer says how many moved and stayed
   function waNumEdit(ch) {
     const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; if (!c) { K.toast('الرقم مش موجود — اعمل «حدّث الحالة»', 'error'); return; }
     const defName = 'واتساب ' + String(ch).slice(2) + ' · ' + (WA_AUD[c.aud] || WA_AUD.customers); // the default name follows the kind (0215 cs_wa_default_name)
-    K.form({ title: 'تعديل ' + c.name, values: { aud: WA_AUD[c.aud] ? c.aud : 'customers', name: c.name === defName ? '' : c.name || '' },
+    const was = { uses: waUsesOf(ch), camps: waCampsOf(ch) };
+    K.form({ title: 'تعديل ' + c.name, values: { name: c.name === defName ? '' : c.name || '', aud: WA_AUD[c.aud] ? c.aud : 'customers', jobs: jobsOfUses(was.uses, was.camps) },
       note: U.InlineNote({ children: 'لو غيّرت النوع، المحادثات القديمة بتتنقل معاه: للمبتكرين = المبتكر صاحب الرقم (وإلا برقمه)، وللعملاء = العميل صاحب الرقم (وإلا عميل جديد برقمه)، وللفريق = العضو صاحب الرقم (وإلا برقمه — للأدمن بس).' }),
-      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-aud', value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
-        K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع» — بيظهر في خدمة العملاء' })],
-      validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
+      fields: (f, e, set) => [K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع» — بيظهر في خدمة العملاء' }),
+        K.two(K.field.select('aud', 'الرقم ده لمين؟', WA_KINDS, f, e, set, { required: true, help: audHelp(f.aud) }), waJobField('wa-uses', f, e, set))],
+      validate: waFormError,
       submitLabel: 'حفظ',
       submit: async (f) => {
+        const uses = usesOfJobs(f); const camps = campsOf(f);
         const r = await A.waNumberSet(ch, { audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الحفظ', 'error'); return false; }
-        LOGV('settings.wa.edit', ch + ' · ' + f.aud);
-        K.toast((r.moved ? 'اتحفظ — اتنقلت ' + r.moved + ' محادثة' : 'اتحفظ') + (r.kept ? ' · ' + r.kept + ' محادثة اتفتحت باليد فضلت مكانها' : ''), 'success'); loadLinks(true);
+        const u = await waJobsSave(ch, uses, camps, was); if (!u.ok) { K.toast(u.message || 'اتحفظ النوع — بس «بيشتغل في إيه» مااتحفظش', 'error'); return false; }
+        LOGV('settings.wa.edit', ch + ' · ' + f.aud + ' · ' + uses + (camps ? ' · campaigns' : ''));
+        K.toast((r.moved ? 'اتحفظ — اتنقلت ' + r.moved + ' محادثة' : 'اتحفظ') + (r.kept ? ' · ' + r.kept + ' محادثة اتفتحت باليد فضلت مكانها' : ''), 'success'); waAgain();
       } });
   }
   function waNumAdd() {
     const A = csA(); if (!A || !A.waNumberAdd) { K.toast('خدمة العملاء مش جاهزة — جرّب تاني', 'error'); return; }
-    K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', name: '' },
+    K.form({ title: 'إضافة رقم واتساب', values: { name: '', aud: 'customers', jobs: ['alerts', 'auto'] },
       note: U.InlineNote({ children: 'بعد الإضافة دوس «ربط» واختار: على Meta (رسمي — رقم WhatsApp Business في حساب Meta بتاعك) ولا بالـ QR من موبايل الرقم.' }),
-      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v, true), options: WA_KINDS }),
-        K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع»' })],
-      validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
+      fields: (f, e, set) => [K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع»' }),
+        K.two(K.field.select('aud', 'الرقم ده لمين؟', WA_KINDS, f, e, set, { required: true, help: audHelp(f.aud) }), waJobField('wa-add-uses', f, e, set))],
+      validate: waFormError,
       submitLabel: 'إضافة الرقم',
       submit: async (f) => {
-        const r = await A.waNumberAdd({ audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
-        LOGV('settings.wa.add', r.id + ' · ' + f.aud); await loadLinks(true);
-        K.confirm({ title: 'اتضاف ' + waName(r.id), text: 'تربطه دلوقتي على Meta؟', okLabel: 'ربط دلوقتي', onOk: () => location.assign('wa-connect.html?ch=' + r.id) });
+        const uses = usesOfJobs(f); const camps = campsOf(f);
+        const r = await A.waNumberAdd({ audience: f.aud, name: f.name, uses: uses === 'none' ? 'both' : uses }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
+        if (camps) { const u = await waJobsSave(r.id, uses, true, { uses: '', camps: false }); if (!u.ok) K.toast('اتضاف الرقم — بس «الحملات» مااتعلّمتش عليه: ' + (u.message || 'جرّب من «تعديل»'), 'error'); }
+        LOGV('settings.wa.add', r.id + ' · ' + f.aud + ' · ' + uses + (camps ? ' · campaigns' : '')); waAgain();
+        // (0216: any number asks at link time — the question right after the addition is the card's own «ربط»: Meta or QR)
+        K.confirm({ title: 'اتضاف ' + waName(r.id), text: 'تربطه دلوقتي؟ هيسألك: على Meta (رسمي) ولا بالـ QR.', okLabel: 'ربط دلوقتي', onOk: () => waLink({ waCh: r.id, waKind: 'meta', name: waName(r.id) }) });
       } });
   }
   function waNumRemove(p) {
     K.confirm({ title: 'حذف ' + p.name + '؟', text: 'الرقم بيتشال من السيستم (مااتربطش ومفيش عليه محادثات).', okLabel: 'حذف الرقم', okType: 'danger',
-      onOk: async () => { const r = await csA().waNumberRemove(p.waCh); if (!r.ok) { K.toast(r.message || 'تعذّر الحذف', 'error'); return; } LOGV('settings.wa.remove', p.waCh); K.toast('اتشال ' + p.name, 'success'); loadLinks(true); } });
+      onOk: async () => { const r = await csA().waNumberRemove(p.waCh); if (!r.ok) { K.toast(r.message || 'تعذّر الحذف', 'error'); return; } LOGV('settings.wa.remove', p.waCh); K.toast('اتشال ' + p.name, 'success'); waAgain(); } });
   }
   function buildIntegrations() {
     const cards = LINKS.cards.length ? LINKS.cards : [{ id: 'woo', kind: 'site', name: 'WooCommerce', secret: 'woo', used: true }];
-    const c = LINKS.conns || {}; const cs = c.cs && !c.cs.down ? c.cs : null; const wa = c.wa && !c.wa.down ? c.wa : null; const ads = c.ads && !c.ads.down && c.ads.ads ? c.ads.ads : null; const mg = c.magnific && !c.magnific.down ? c.magnific : null; const nt = c.notify && !c.notify.down ? c.notify : null; const wc = c.waCloud && !c.waCloud.down ? c.waCloud : null;
+    const c = LINKS.conns || {}; const cs = c.cs && !c.cs.down ? c.cs : null; const ads = c.ads && !c.ads.down && c.ads.ads ? c.ads.ads : null; const mg = c.magnific && !c.magnific.down ? c.magnific : null; const nt = c.notify && !c.notify.down ? c.notify : null;
     const list = cards.map((card) => {
       const link = card.secret ? LINKS.links[card.secret] : null; let status = 'غير متصل', last = 'لم يتم الربط بعد', dir = '';
       if (link) { status = link.ready ? (link.test && link.test.ok === false ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = link.linked_at ? 'اتربط ' + ago(link.linked_at) + (link.test ? ' · ' + (link.test.ok ? 'الاختبار نجح' + (link.test.account ? ' · ' + link.test.account : '') : 'الاختبار فشل') : '') : last; if (link.source === 'server') last = 'مربوط من إعدادات السيرفر (من قبل صفحة الإعدادات) — «فصل» بيوقفه'; }
       if (card.id === 'messenger' || card.id === 'instagram') { const ch = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === card.id) : null; status = cs ? (cs.linked ? 'متصل' : 'غير متصل') : 'غير متصل'; last = cs ? (cs.linked ? 'صفحة مربوطة' + (ch && ch.name ? ' · ' + ch.name : '') : 'اربطها من خدمة العملاء › القنوات') : 'خدمة العملاء ماردّتش'; }
-      // 2026-12-19-wa1-qr.md (Safwat 19 Dec «عايز اخلي العملاء يبقي بال QR»): WhatsApp 1 is a number like the others — on Meta or by QR. Its
-      // kind from cs-whatsapp's numbers (else the page's channels), and by QR its state and phone from the bridge
-      let wa1Kind = null;
-      if (card.id === 'wa') { const st1 = wa && wa.states ? wa.states.wa1 : null; const meta = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === 'wa1') : null;
-        const row1 = wc && Array.isArray(wc.numbers) ? wc.numbers.find((n) => n.id === 'wa1') : null; const pg1 = csA() && csA().data && csA().data.channels ? csA().data.channels.wa1 : null;
-        wa1Kind = (row1 ? row1.kind : pg1 ? pg1.kind : 'meta') === 'qr' ? 'qr' : 'meta';
-        const on = wa1Kind === 'qr' ? (st1 ? st1.status === 'connected' : !!row1 && row1.status === 'connected') : (wc && wc.linked) || (meta && meta.status === 'connected') || (st1 && st1.status === 'connected');
-        const num = wa1Kind === 'qr' ? (row1 && row1.number) || (st1 && st1.phone) || '' : wc && wc.number && wc.number.display ? wc.number.display : '';
-        status = on ? 'متصل' : 'غير متصل'; last = on ? 'واتساب 1 متصل' + (num ? ' · ' + num : '') + (wa1Kind === 'qr' ? ' · بالـ QR' : '') : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR'; }
       if (card.kind === 'ads') { const k = card.id === 'metaads' ? 'meta' : card.id === 'googleads' ? 'google' : 'tiktok'; const p = ads && ads.platforms ? ads.platforms[k] : null; status = p && (p.linked || p.configured) ? (p.error ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = p && p.syncedAt ? 'آخر مزامنة ' + ago(p.syncedAt) : p ? 'مش مربوطة — «ربط» من هنا' : 'التسويق ماردّش'; }
       if (card.id === 'magnific') { const api = link && link.ready; const br = mg && mg.linked; status = api || br ? 'متصل' : 'غير متصل'; last = (api ? 'مفتاح API' : 'من غير مفتاح API') + ' · ' + (br ? 'حساب الموقع مربوط' + (mg.account ? ' (' + mg.account + ')' : '') : 'حساب الموقع مش مربوط'); }
       if (card.id === 'resend' && nt) last += (nt.email && nt.email.ready ? ' · محرك التنبيهات جاهز للإيميل' : ''); if (card.id === 'tiktok') { status = 'غير متصل'; last = 'مفيش API رسايل عام'; } else if (card.kind === 'social' && !card.used && !card.waCh) { status = 'غير متصل'; last = 'لسه مفيش أكونت مربوط — اعمل الأكونت وبعدها نوصّله'; }
-      const pk = wa1Kind === 'qr' ? null : PAUSE_KEY[card.id] || (card.kind === 'ads' ? 'ads_tiktok' : null); const pu = pausedUntil(pk); if (pu) { status = 'موقوف مؤقتًا'; last = 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط'; } // (WhatsApp 1 by QR: the pause is Meta's key — none)
+      const pk = PAUSE_KEY[card.id] || (card.kind === 'ads' ? 'ads_tiktok' : null); const pu = pausedUntil(pk); if (pu) { status = 'موقوف مؤقتًا'; last = 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط'; }
       // the owner 17 Nov («خلي ايزي اوردر و شوبيفاي يبقوا سون لو لسة مخلصتهمش»): a store platform the system cannot run on yet (not in
       // IBSettings.STORE_READY) shows «قريبًا» with no link button
       const soon = STORE_SOON.includes(card.id) && !storeReady(card.id); if (soon) { status = 'قريبًا'; last = 'الربط والمزامنة مع ' + card.name + ' بيتجهّزوا — هيتفتحوا أول ما يخلصوا'; }
-      return { soon, id: card.id, kind: card.kind || 'site', conn: wa1Kind ? (wa1Kind === 'qr' ? 'QR' : 'Meta (رسمي)') : CONN_OF[card.id] || 'API', wa1Kind, name: card.name, short: card.name, letter: String(card.name).charAt(0), status, desc: CARD_DESC[card.id] || '', last, dir, secret: card.secret, used: !!card.used, link, paused: pu, bridge: card.id === 'magnific' && mg ? { linked: !!mg.linked, configured: mg.configured !== false } : null };
+      return { soon, id: card.id, kind: card.kind || 'site', conn: CONN_OF[card.id] || 'API', name: card.name, short: card.name, letter: String(card.name).charAt(0), status, desc: CARD_DESC[card.id] || '', last, dir, secret: card.secret, used: !!card.used, link, paused: pu, bridge: card.id === 'magnific' && mg ? { linked: !!mg.linked, configured: mg.configured !== false } : null };
     });
     // the MCP servers and the custom tools the admin linked (names from the links)
     Object.keys(LINKS.links).forEach((n) => { if (!/^(mcp|custom)_/.test(n)) return; const l = LINKS.links[n]; const nm = (l.fields && l.fields.name) || n; list.push({ id: n, kind: 'ai', conn: n.startsWith('mcp_') ? 'MCP' : (l.fields && l.fields.conn) || 'API', name: nm, short: nm, letter: String(nm).charAt(0), status: l.ready ? 'متصل' : 'غير متصل', desc: (l.fields && l.fields.desc) || (n.startsWith('mcp_') ? 'سيرفر MCP — السيستم بيستعمل أدواته' : 'أداة مربوطة'), last: l.linked_at ? 'اتربط ' + ago(l.linked_at) : '', dir: '', secret: n, used: true, link: l, custom: true }); });
     // EasyOrders: listed as a store platform to come (no card on the server yet)
     if (!list.some((x) => x.id === 'easyorders') && !storeReady('easyorders')) list.push({ soon: true, id: 'easyorders', kind: 'site', conn: 'API', name: 'EasyOrders', short: 'EasyOrders', letter: 'E', status: 'قريبًا', desc: 'متجر EasyOrders — الأوردرات والمنتجات', last: 'الربط والمزامنة مع EasyOrders بيتجهّزوا — هيتفتحوا أول ما يخلصوا', dir: '', secret: null, used: false, link: null });
-    // 0214: a card per WhatsApp number after WhatsApp 1's (the cs-whatsapp status lists them; the QR state from the bridge)
-    const wIdx = list.findIndex((x) => x.id === 'wa'); const nums = waNumberCards(wc, wa);
-    if (nums.length) list.splice(wIdx >= 0 ? wIdx + 1 : list.length, 0, ...nums);
+    // the WhatsApp numbers in the place of the server's one card (0214; as they are now — decision 9 above)
+    const wIdx = list.findIndex((x) => x.id === 'wa'); const nums = waCards();
+    if (nums.length) list.splice(wIdx >= 0 ? wIdx : list.length, wIdx >= 0 ? 1 : 0, ...nums);
     C.integrations.splice(0, C.integrations.length, ...list);
   }
-  // the read in flight is shared (the chat's steps wait on it — 2026-11-29-settings-chat.md), and «ib:settings-links» says it landed
-  let linksP = null;
+  // the read in flight is shared (the chat's steps wait on it — 2026-11-29-settings-chat.md), and «ib:settings-links» says it landed. One asked
+  // for after a change while another runs (it began before the change, and waits for the slowest of seven services) runs again after it —
+  // it used to be dropped, and the change stayed unseen until a refresh (Safwat 22 Dec)
+  let linksP = null; let linksMore = false;
   async function loadLinks(force) {
-    if (!SETT() || !isAdminMe()) return; if (loadingLinks) return linksP; if (!force && LINKS.at && Date.now() - LINKS.at < 60000) return;
+    if (!SETT() || !isAdminMe()) return; if (loadingLinks) { if (force) linksMore = true; return linksP; } if (!force && LINKS.at && Date.now() - LINKS.at < 60000) return;
     loadingLinks = true;
     linksP = (async () => {
-      try { const c = await SETT().connections(); const s = c.settings && !c.settings.down && c.settings.ok ? c.settings : null; LINKS = { links: s ? s.links : LINKS.links, cards: s ? s.cards : LINKS.cards, conns: c, at: Date.now() }; buildIntegrations(); } catch (e) { /* the cards keep their last state */ }
+      do {
+        linksMore = false;
+        try { const c = await SETT().connections(); const s = c.settings && !c.settings.down && c.settings.ok ? c.settings : null; LINKS = { links: s ? s.links : LINKS.links, cards: s ? s.cards : LINKS.cards, conns: c, at: Date.now() }; buildIntegrations(); } catch (e) { /* the cards keep their last state */ }
+        if (linksMore && window.IBPages.current === 'settings') R(); // what this one brought shows while the next one runs
+      } while (linksMore);
       loadingLinks = false; if (window.IBPages.current === 'settings') R(); document.dispatchEvent(new Event('ib:settings-links'));
     })();
     return linksP;
   }
   function integrations() {
-    if (!LINKS.at) loadLinks();
-    const I = C.integrations; const con = I.filter((x) => x.status === 'متصل').length, err = I.filter((x) => String(x.status).startsWith('خطأ')).length;
+    if (!LINKS.at) loadLinks(); else if (st.itab === 'wa') waOpened();
+    if (st.itab === 'wa') waCount();
+    const read = LINKS.at > 0; const I = read ? C.integrations : waCards(); // the numbers are the page's own data: there before the services answer
+    const con = I.filter((x) => x.status === 'متصل').length, err = I.filter((x) => String(x.status).startsWith('خطأ')).length;
     // shipping plan task 2 (Safwat 7 Dec «جوه الربط بالمنصات»): «شركات الشحن» is a tab here — window.IBShipCos draws it (0237)
     // Safwat 15 Dec («افصل الواتس في تاب لوحده … و التاب اللي كان فيها هيبقي اسمها وسائل السوشيال ميديا»): WhatsApp 1 and every number = «واتساب»
     const ITABS = [['site', 'الموقع والبيانات'], ['social', 'وسائل السوشيال ميديا'], ['wa', 'واتساب'], ['ads', 'الإعلانات'], ['ai', 'الذكاء الاصطناعي و API'], ['ship', 'شركات الشحن']];
@@ -2394,26 +2482,28 @@
     const tabOf = (x) => (x.kind === 'social' && (x.id === 'wa' || x.waCh) ? 'wa' : x.kind || 'site');
     const tab = ITABS.some(([id]) => id === st.itab) ? st.itab : 'site'; const inTab = I.filter((x) => tabOf(x) === tab); const tabLabel = (ITABS.find(([id]) => id === tab) || [, ''])[1];
     const SUBS = { site: 'الموقع والبيانات اللي السيستم شغال عليها — مفاتيح الموقع بتتجرب الأول وبتتحفظ بعد التأكيد.', social: 'صفحات وحسابات السوشيال ميديا (الرسايل والتعليقات والنشر) — بتتربط وتتفصل وتتوقف من هنا، وخدمة العملاء بتعرض حالتها.', wa: 'أرقام واتساب (العملاء · المبتكرين · الفريق) — كل رقم بيتربط على Meta أو بالـ QR ويتفصل ويتعدّل من هنا.', ads: 'حسابات الإعلانات اللي بتغذّي «التسويق» — بتتربط من هنا، والتسويق بيعرض حالتها.', ai: 'أدوات الذكاء الاصطناعي — المفتاح بيتحفظ في الخزنة (Vault) ومابيظهرش تاني غير آخر 4 حروف.' };
-    const tabs = K.MainTabs({ items: ITABS.map(([id, label]) => ({ id, label: label + ' · ' + (id === 'ship' ? SHIPN() : I.filter((x) => tabOf(x) === id).length) })), active: tab, onChange: (id) => { st.itab = id; R(); }, label: 'أنواع الربط' });
+    const tabs = K.MainTabs({ items: ITABS.map(([id, label]) => ({ id, label: label + (read || id === 'wa' || id === 'ship' ? ' · ' + (id === 'ship' ? SHIPN() : I.filter((x) => tabOf(x) === id).length) : '') })), active: tab, onChange: (id) => { st.itab = id; R(); }, label: 'أنواع الربط' });
     const actions = (p) => {
       const out = [];
       if (p.soon) { out.push(h('button', { type: 'button', class: 'btn btn-sm', disabled: true, 'data-integ-soon': p.id }, 'قريبًا')); return out; } // a store platform not ready yet (the owner 17 Nov)
       if (p.id === 'woo') out.push(Button({ type: p.status === 'متصل' ? 'default' : 'primary', size: 'sm', label: p.status === 'متصل' ? 'الإعدادات' : 'ربط', attrs: { 'data-integ-open': p.id }, onClick: () => { st.integ = 'woo'; R(); window.scrollTo(0, 0); } }));
       else if (p.waCh) { // 0214: a WhatsApp number after WhatsApp 1
         const on = p.status === 'متصل' || !!p.paused;
-        out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-wa-unlink': p.waCh }, onClick: () => waUnlink(p) })
+        out.push(p.leaving ? h('button', { type: 'button', class: 'btn btn-sm', disabled: true, 'data-wa-leaving': p.waCh }, WA_LEAVING) // «ربط» now would find the old session still there
+          : on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-wa-unlink': p.waCh }, onClick: () => waUnlink(p) })
           : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-wa-link': p.waCh }, onClick: () => waLink(p) }));
         out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': p.waCh }, onClick: () => waNumEdit(p.waCh) }));
         // 0219: a number linked by QR — its old conversations (one ask at a time)
         if (p.waKind === 'qr' && p.status === 'متصل' && !(p.waHist && (p.waHist.state === 'asked' || p.waHist.state === 'loading'))) out.push(Button({ size: 'sm', type: 'text', label: 'تحميل المحادثات القديمة', attrs: { 'data-wa-history': p.waCh }, onClick: () => waHistory(p) }));
-        if (!on && isExtraWa(p.waCh)) out.push(Button({ size: 'sm', type: 'text', label: 'حذف الرقم', attrs: { 'data-wa-remove': p.waCh }, onClick: () => waNumRemove(p) }));
+        if (!on && !p.leaving && isExtraWa(p.waCh)) out.push(Button({ size: 'sm', type: 'text', label: 'حذف الرقم', attrs: { 'data-wa-remove': p.waCh }, onClick: () => waNumRemove(p) }));
       }
       else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { // decision 12: the channels link here
         const on = p.status === 'متصل' || !!p.paused;
         // 2026-12-19-wa1-qr.md decisions 1 and 2: WhatsApp 1 asks Meta or QR at link time like every number, and linked by QR its
         // «إلغاء الربط» ends the bridge's session (Meta's unlink is cs-whatsapp's)
         const w1 = p.id === 'wa' ? wa1Of(p) : null;
-        out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-integ-unlink': p.id }, onClick: () => (w1 && w1.waKind === 'qr' ? waUnlink(w1) : unlinkMeta(p)) })
+        out.push(p.leaving ? h('button', { type: 'button', class: 'btn btn-sm', disabled: true, 'data-wa-leaving': 'wa1' }, WA_LEAVING)
+          : on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-integ-unlink': p.id }, onClick: () => (w1 && w1.waKind === 'qr' ? waUnlink(w1) : unlinkMeta(p)) })
           : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-integ-connect': p.id }, onClick: () => (w1 ? waLink(w1) : linkMeta(p)) }));
         if (p.id === 'wa') out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': 'wa1' }, onClick: () => waNumEdit('wa1') })); // 0214: its role and name
       } else if (p.kind === 'social') out.push(K.Tag('neutral', 'مفيش ربط'));
@@ -2431,11 +2521,11 @@
       else if (pk && p.status !== 'غير متصل') out.push(Button({ type: 'text', size: 'sm', label: 'إيقاف مؤقت', attrs: { 'data-integ-pause': p.id }, onClick: () => pauseForm(p, pk) }));
       return out;
     };
-    return [h('div', { class: 'cards' }, K.Stat('منصات متصلة', con, 'من ' + I.length, I.filter((x) => x.status === 'متصل').map((x) => x.short || x.name).join(' · ')), K.Stat('منصات بها خطأ', err, 'من ' + (con + err) + ' متصلة', I.filter((x) => String(x.status).startsWith('خطأ')).map((x) => x.name).join('، ') || '—'), K.Stat('محرك التنبيهات', LINKS.conns && LINKS.conns.notify && !LINKS.conns.notify.down && LINKS.conns.notify.last ? 'شغّال' : '—', LINKS.conns && LINKS.conns.notify && LINKS.conns.notify.last ? 'آخر تشغيلة ' + ago(LINKS.conns.notify.last.at) : 'لسه ما اتشغّلش', '')),
+    return [h('div', { class: 'cards' }, read ? K.Stat('منصات متصلة', con, 'من ' + I.length, I.filter((x) => x.status === 'متصل').map((x) => x.short || x.name).join(' · ')) : K.Stat('منصات متصلة', '—', '', 'بنشوف حالتها…'), read ? K.Stat('منصات بها خطأ', err, 'من ' + (con + err) + ' متصلة', I.filter((x) => String(x.status).startsWith('خطأ')).map((x) => x.name).join('، ') || '—') : K.Stat('منصات بها خطأ', '—', '', 'بنشوف حالتها…'), K.Stat('محرك التنبيهات', LINKS.conns && LINKS.conns.notify && !LINKS.conns.notify.down && LINKS.conns.notify.last ? 'شغّال' : '—', LINKS.conns && LINKS.conns.notify && LINKS.conns.notify.last ? 'آخر تشغيلة ' + ago(LINKS.conns.notify.last.at) : 'لسه ما اتشغّلش', '')),
       h('div', { class: 'integ-tabs', 'data-itabs': '' }, tabs),
       tab === 'ship' && window.IBShipCos ? window.IBShipCos.view({ redraw: R, bosta: I.find((x) => x.id === 'bosta') }) : K.Section(tabLabel, h('div', { class: 'integ-grid' }, tab === 'ai' && window.IBTestModeCard ? window.IBTestModeCard.card(R) : null, inTab.length ? inTab.map((p) => h('div', { class: 'card integ', 'data-integ': p.id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, p.letter), h('div', null, h('b', null, p.name), h('div', { class: 't-small help' }, p.desc)), K.Tag(tagFor(p.status), p.status)),
         p.conn ? h('div', { class: 'integ-conn' }, K.Tag('neutral', 'ربط: ' + p.conn), p.link && p.link.fields && Object.keys(p.link.fields).length ? K.Tag('neutral', Object.keys(p.link.fields).filter((k) => SECRETISH.includes(k)).map((k) => p.link.fields[k]).join(' · ')) : null) : null,
-        h('div', { class: 't-small' }, p.last), h('div', { class: 'acts-inline start' }, actions(p)))) : K.Empty('مفيش منصات في التاب ده', '')),
+        h('div', { class: 't-small' }, p.last), h('div', { class: 'acts-inline start' }, actions(p)))) : read ? K.Empty('مفيش منصات في التاب ده', '') : U.InlineNote({ children: 'بنحمّل حالة المنصات…' })),
         [Button({ type: 'text', size: 'sm', label: 'حدّث الحالة', attrs: { 'data-integ-refresh': '' }, onClick: () => loadLinks(true) }), tab === 'wa' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: 'رقم واتساب', attrs: { 'data-wa-add': '' }, onClick: waNumAdd }) : null, tab === 'ai' || tab === 'site' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: tab === 'ai' ? 'ربط أداة أو سيرفر MCP' : 'ربط منصة تانية', attrs: { 'data-integ-add': tab }, onClick: () => addIntegration(tab) }) : null].filter(Boolean), { sub: SUBS[tab] })];
   }
   function fieldInputs(secret, f, e, set, link) {
@@ -2499,7 +2589,7 @@
   // written — each act opens the popup its button opens (a confirmation where the page asks none: «كمّل», «اختبار», a member's role)
   function chatActs(p) {
     const out = []; const add = (id, label, hint, mode) => out.push({ id, label, hint, mode });
-    if (p.soon) return out;
+    if (p.soon || p.leaving) return out;
     const on = p.status !== 'غير متصل'; const ready = !!(p.link && p.link.ready);
     if (p.id === 'woo') { add('woo', ready ? 'الإعدادات والمفاتيح' : 'ربط الموقع', 'صفحة ربط الموقع جوه الإعدادات — المفاتيح بتتجرب الأول', ready ? 'edit' : 'add');
       if (ready) add('unlink', 'فصل الموقع', 'المفاتيح بتتمسح والمزامنة بتقف', 'delete'); }
@@ -2615,7 +2705,7 @@
   const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
   // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
   const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds']; // 0178: maker = a follow-up label
-  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds'];
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'brands', 'invRemove', 'csTags', 'expenses', 'subKinds'];
   const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
   function chatLists() {
     if (!isAdminMe()) return []; if (!setReady()) return null;
@@ -3532,22 +3622,23 @@
     if (id === 'priorities') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.priority) || ['urgent', 'high', 'normal', 'low']).length;
     if (id === 'categories') return mainCatNames().length;
     if (id === 'styles') return window.IBStudio && window.IBStudio.siteStyles ? (window.IBStudio.siteStyles().length || null) : null;
+    if (id === 'brands') { const b = window.IBStudio && window.IBStudio.siteBrands ? window.IBStudio.siteBrands() : null; return b ? b.length : null; }
     if (id === 'menu') return window.IBNav ? window.IBNav.base().length : null;
   } catch (e) { /* not loaded yet */ } return null; }
   // one list's section (its table and its popups — LACT below) by its id
   const listSec = (id) => (STATUS_LISTS[id] ? statusSec(id) : SAVED_LISTS[id] ? reasonsSec(id) : FIXED_LISTS[id] ? labelSec(id) : id === 'materials' ? materialsSec() : id === 'expenses' ? expensesSec()
-    : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'menu' ? menuSec() : null);
+    : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'brands' ? brandsSec() : id === 'menu' ? menuSec() : null);
   // the lists of «القوائم والحالات» by department (settings-lists-2 decisions 1–3) — read by the lists page and by the developer's chat
   // (2026-11-29-settings-chat.md decision 8: its steps are the same groups and lists, a test compares them)
   const LIST_TABS = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' }, { id: 'ship', label: 'مراحل الشحن' },
       { id: 'maker', label: 'حالات المبتكر' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }, { id: 'categories', label: 'فئات المبتكرين' },
-      { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' },
+      { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' }, { id: 'brands', label: 'براندات الموقع' },
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
       { id: 'mood', label: 'تقييم العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
       { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'subKinds', label: 'أنواع الاشتراكات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
   const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
-      ['products', 'المنتجات', 'package', ['styles', 'materials']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
+      ['products', 'المنتجات', 'package', ['styles', 'materials', 'brands']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
       ['cs', 'خدمة العملاء', 'headset', ['mood', 'conv', 'csTags']], ['tickets', 'طلبات الفريق', 'ticket', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
       ['accounts', 'الحسابات', 'wallet', ['expenses', 'subKinds']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];
   const gName = (g) => { const S0 = SETT(); return S0 && S0.groupName ? S0.groupName(g[0], g[1]) : g[1]; };
@@ -3579,6 +3670,7 @@
     const gp = groupOf(cur); const free = FREE_L.includes(cur);
     const crumb = h('div', { class: 'lst-crumb', 'data-list-crumb': cur }, h('span', { class: 'lst-gi' }, Icon(gp[2], 'sm')), h('span', null, gName(gp)), h('span', { class: 'lst-sep', 'aria-hidden': 'true' }, '›'), h('b', null, label(cur)),
       cur === 'maker' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'mixed' }, 'حالة الحساب ثابتة — وحالات المتابعة بتتعدّل') // 0178
+        : cur === 'brands' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'site' }, 'براندات الموقع — بتتمسح من هنا، والجديد بيتعمل من ملف المبتكر') // Safwat 21 Dec
         : h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
     // the open list in view inside the side menu (it scrolls on its own — the departments are long)
     setTimeout(() => { const on = nav.querySelector('.lst-item.on'); if (on && nav.scrollHeight > nav.clientHeight) { const t = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, t); } }, 0);
@@ -3597,7 +3689,7 @@
   function hydrateMakerRules() { const V = window.IBVendors; const all = V && V.store && V.store.all ? V.store.all() : []; const risk = Number(C.makers.risk) || 9, late = Number(C.makers.late) || 11; C.makerRules.splice(0, C.makerRules.length, ...all.filter((v) => v.status !== 'inactive').map((v) => [v.name, (v.leadDays || 7) + ' يوم', 'يوم ' + risk, 'يوم ' + late, v.leadDays && v.leadDays !== 7 ? 'مدخل يدويًا' : 'الافتراضي', '—'])); }
   function makers() { return makersV6(); } // owner batch 2 decision 17: no per-maker rules — a maker's making days live in his file
 
-  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'wa'; R(); waNumAdd(); }, /* 0214: the numbers' cards in «وسائل التواصل» */ makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
+  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), /* «الملفات» on every page (2026-11-16-data-page.md decision 7): one import for the new and the edited rows — a sheet has no modes any more */ importData: (id, _mode, o) => importWizard(DG().group(id), null, o), templates: (id, _mode, o) => templateDialog(DG().group(id), null, o), setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (a) st.agTab = a; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'wa'; R(); waNumAdd(); }, /* 0214: the numbers' cards in «وسائل التواصل» */ makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
     // the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5): the lists it asks from and the popups it opens
     chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo,
     // phase 2 (decisions 8–11): the lists, the AI

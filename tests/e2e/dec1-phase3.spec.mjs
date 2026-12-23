@@ -167,17 +167,17 @@ test('3.1 a report with a fixed time has no «لحظي»: the day\'s summary, an
   await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا', 'كل 30 دقيقة']);
 });
 
-// Safwat 3 Dec (2026-12-03-quiet-tab.md): the quiet time on its own tab «وقت الهدوء» — the same typed time, the rest days, and its «حفظ»
-// (on once something changed); e-mail and WhatsApp wait for its end, the bell shows at once
-test('3.1 «وقت الهدوء» its own tab: what it is now, the same typed time and the rest days, «حفظ» once something changed — a wrong hour says the right form', async ({ page }) => {
+// Safwat 3 Dec (2026-12-03-quiet-tab.md): the quiet time out of the tree's tab — the same typed time, the rest days, and its «حفظ» (on
+// once something changed); e-mail and WhatsApp wait for its end, the bell shows at once. In «عام» since 22 Dec (2026-12-22-alert-wa-number.md)
+test('3.1 «وقت الهدوء» in «عام»: what it is now, the same typed time and the rest days, «حفظ» once something changed — a wrong hour says the right form', async ({ page }) => {
   await signIn(page, 'settings-notifications');
-  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
-  await expect(page.locator('[data-nf-views] [data-nf-view="quiet"]')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click();
+  await expect(page.locator('[data-nf-views] [data-nf-view="general"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-nr-tree]')).toHaveCount(0); // the tree stays on «تفاصيل التنبيهات»
   const box = page.locator('[data-nr-quiet]');
   await expect(page.locator('#pg-settings .nr-quiet-tab .nr-intro')).toContainText('الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص');
   await expect(box.locator('[data-nr-quiet-text]')).toHaveText('دلوقتي: من 11:00 م إلى 9:00 ص · الجمعة اليوم كله');
-  await expect(box.locator('[data-send-time="nq-from"] [data-st-mode]')).toHaveText(['في ميعاد']);
+  await expect(box.locator('[data-st-mode]')).toHaveCount(0); // the time alone: no «في ميعاد» above it, there is no other choice (Safwat 22 Dec — «منظم»)
   await expect(box.locator('#nq-from-h')).toHaveValue('11'); await expect(box.locator('#nq-to-h')).toHaveValue('9');
   const save = box.locator('[data-nq-save]');
   await expect(save).toBeDisabled(); // nothing changed yet
@@ -203,6 +203,28 @@ test('3.1 «وقت الهدوء» its own tab: what it is now, the same typed ti
   await save.click();
   await expect(box.locator('.ferr')).toHaveText('بداية وقت الهدوء ونهايته نفس الميعاد — غيّر واحد منهم.');
   expect(mock.settings.find((x) => x.section === 'notif').data.quiet.hours).toBe('من 11:00 م إلى 8:30 ص');
+});
+
+// Safwat 21 Dec: «زود زرار تفعيل و اغلاق لاوقات الهدوء» — the switch saves at once (settings «notif».quiet.on), the box says it is off,
+// and the times stay as they are, ready for when it is turned on again
+test('3.1 «وقت الهدوء» switch: on and off saved at once, the box says which, and the hours are kept', async ({ page }) => {
+  await signIn(page, 'settings-notifications');
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click();
+  const box = page.locator('[data-nr-quiet]');
+  const sw = box.locator('#nq-on');
+  await expect(sw).toHaveAttribute('aria-checked', 'true'); // on unless the admin turned it off
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('متوقف — مفيش وقت هدوء');
+  await expect(box.locator('[data-nq-switch]')).toContainText('بيتبعتوا على طول في أي وقت');
+  const saved = () => mock.settings.find((x) => x.section === 'notif').data.quiet;
+  expect(saved().on).toBe(false);
+  expect(saved().hours).toBe('من 11:00 م إلى 9:00 ص'); // the times are kept
+  await expect(box.locator('#nq-from-h')).toHaveValue('11');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('دلوقتي: من 11:00 م إلى 9:00 ص · الجمعة اليوم كله');
+  expect(saved().on).toBe(true);
 });
 
 test('3.1 the same component wherever a send time is picked: a role\'s daily summary («في ميعاد» only) and «ميعاد ملخصي اليومي» in «ملفي» («زي ميعاد الدور» or a typed time)', async ({ page }) => {

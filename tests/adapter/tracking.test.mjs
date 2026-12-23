@@ -6,11 +6,12 @@ const src = readFileSync(new URL('../../app/js/adapter/tracking.js', import.meta
 const block29 = readFileSync(new URL('../../app/js/blocks/29-orders-app.js', import.meta.url), 'utf8');
 const ship = readFileSync(new URL('../../app/js/adapter/shipping.js', import.meta.url), 'utf8');
 
-function load({ rows = [], week = 6, orders = {}, names = [] } = {}) {
+function load({ rows = [], week = 6, orders = {}, names = [], pageOrders = null } = {}) {
   const queries = []; const events = []; const ons = [];
   const client = { from: (t) => { const q = { t, args: [] }; queries.push(q); const self = { select: (c) => { q.cols = c; return self; }, or: (x) => { q.or = x; return self; }, order: () => self, limit: () => self, in: (k, v) => { q.in = v; return self; },
     then: (res, rej) => Promise.resolve({ data: t === 'order_tracking' ? rows : names, error: null }).then(res, rej) }; return self; } };
-  const window = { IBSupabase: { client }, IBSettings: { weekStart: () => week }, OrdersApp: { get: (id) => orders[id] || null }, IBLive: { on: (g, fn) => ons.push(g) } };
+  const window = { IBSupabase: { client }, IBSettings: { weekStart: () => week }, OrdersApp: { get: (id) => orders[id] || null }, IBLive: { on: (g, fn) => ons.push(g) },
+    ...(pageOrders ? { IBOrders: { data: () => ({ orders: pageOrders }) } } : {}) };
   const document = { dispatchEvent: (e) => events.push(e.type) };
   class CustomEvent { constructor(type) { this.type = type; } }
   runInNewContext(src, { window, document, CustomEvent, Promise, JSON, Object, Array, String, Number, Set, Map, Date, Math, Intl });
@@ -54,7 +55,7 @@ test('the cards a shipment counts in, «واقفة» after 3 days in one stage',
   assert.deepEqual([...T.CARDS.filter((c) => !c.off).map((c) => c.id)], ['nopickup', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'review']);
 });
 
-test('loads the open + this week\'s rows, names from the page or orders_v (name and status only), follows the orders signal', async () => {
+test('loads the open + this week\'s rows, names from the page or orders_v (decision 40: no address line), follows the orders signal', async () => {
   const now = new Date(); const old = new Date(now.getTime() - 40 * 86400000).toISOString();
   const { T, queries, events, ons } = load({ rows: [
     { order_id: 5, company: 'bosta', tracking: '7023601', stage: 'out', stage_at: now.toISOString(), finished_at: null },
@@ -65,7 +66,8 @@ test('loads the open + this week\'s rows, names from the page or orders_v (name 
   assert.equal(T.state(), 'ready'); assert.deepEqual([...T.list().map((r) => r.order_id)], ['5', '7']); assert.equal(T.count(), 2);
   const q = queries.find((x) => x.t === 'order_tracking'); assert.match(q.or, /^finished_at\.is\.null,finished_at\.gte\.\d{4}-\d{2}-\d{2}T00:00:00Z$/);
   assert.doesNotMatch(q.cols, /phone|address/);
-  const n = queries.find((x) => x.t === 'orders_v'); assert.equal(n.cols, 'id, customer_name, status'); assert.deepEqual([...n.in], [7]); // the page holds 5
+  // decision 40: the name, status, phone (masked by orders_v), governorate, area, payment and cash — never the address line
+  const n = queries.find((x) => x.t === 'orders_v'); assert.equal(n.cols, 'id, customer_name, status, customer_phone, customer_state, customer_city, payment_method, total, deposit, bosta_cod'); assert.deepEqual([...n.in], [7]); // the page holds 5
   assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ', base: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن', base: 'قيد الشحن' });
   assert.equal(T.list()[1].link, ''); // only an https link
   assert.ok(events.includes('ib:tracking')); assert.deepEqual([...ons], ['orders']);
@@ -252,4 +254,118 @@ test('0268: a part row has its own key; of() is the whole shipment, allOf() ever
   assert.deepEqual(Object.keys(T.makerCheck({ vendor: V1, pay: 'paid', amount: '' }, 1000)), []);
   assert.deepEqual(Object.keys(T.makerCheck({ vendor: '', pay: 'x' }, 1000)).sort(), ['pay', 'vendor']);
   assert.deepEqual([...T.PAYS.map((p) => p.id)], ['instapay', 'wallet', 'maker', 'paid']);
+});
+
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the cells' values
+test('decision 40: the area — Bosta\'s own names once read, else the order\'s governorate in Arabic and its area', () => {
+  const { T } = load({ pageOrders: [{ id: '10', name: 'منى', phone: '010••••1234', state: 'EG-26', city: '', payMethod: 'cod', tot: 2000, dep: 500, bcod: 1500 },
+    { id: '11', name: 'هدى', phone: '', state: 'EG-01', city: 'المقطم', payMethod: 'paymob', tot: 900, dep: 0, bcod: null }] });
+  assert.deepEqual({ ...T.areaOf({ order_id: '10', area_city: 'جنوب سيناء', area_zone: 'شرم الشيخ' }) }, { city: 'جنوب سيناء', zone: 'شرم الشيخ' });
+  // Bosta spells a governorate its own way (live, 22 Dec): shown by our name — one spelling in the cell and the «المنطقة» filter; a zone stays Bosta's
+  for (const [bosta, ours] of [['القاهره', 'القاهرة'], ['الجيزه', 'الجيزة'], ['الاسكندريه', 'الإسكندرية'], ['الغربيه', 'الغربية'], ['البحر الاحمر', 'البحر الأحمر'],
+    ['بور سعيد', 'بورسعيد'], ['بنى سويف', 'بني سويف'], ['اسوان', 'أسوان'], ['الوادى الجديد', 'الوادي الجديد']]) assert.equal(T.areaOf({ order_id: '10', area_city: bosta }).city, ours, bosta);
+  assert.deepEqual({ ...T.areaOf({ order_id: '11', area_city: 'القاهره', area_zone: 'القاهره الجديده - ماونتن فيو ٣' }) }, { city: 'القاهرة', zone: 'القاهره الجديده - ماونتن فيو ٣' });
+  assert.equal(T.areaOf({ order_id: '10', area_city: 'مكان جديد' }).city, 'مكان جديد', 'a name we do not know shows as Bosta wrote it');
+  assert.equal(T.govOf(' القاهره '), 'القاهرة');
+  assert.deepEqual({ ...T.areaOf({ order_id: '10' }) }, { city: 'جنوب سيناء', zone: '' });
+  assert.deepEqual({ ...T.areaOf({ order_id: '11' }) }, { city: 'القاهرة', zone: 'المقطم' });
+  assert.deepEqual({ ...T.areaOf({ order_id: '99' }) }, { city: '', zone: '' }, 'an order not read yet: nothing');
+  assert.equal(T.govName('eg-25'), 'الجيزة'); assert.equal(T.govName('XX'), 'XX');
+  assert.equal(Object.keys(T.GOV_AR).length, 28);
+  assert.equal(T.orderOf('10').phone, '010••••1234', 'the phone as the orders page holds it (masked without the permission)');
+});
+
+test('decision 40: the cash to collect — a maker\'s courier by how the customer pays, Bosta\'s own amount, else the order\'s cash on delivery', () => {
+  const { T } = load({ pageOrders: [{ id: '10', payMethod: 'cod', tot: 2000, dep: 500, bcod: 1400 }, { id: '11', payMethod: 'paymob', tot: 900, dep: 0, bcod: null },
+    { id: '12', payMethod: 'cod', tot: 300, dep: 500, bcod: null }] });
+  const c = (r) => { const x = T.collectOf(r); return x ? [x.amount, x.cod] : null; };
+  assert.deepEqual(c({ order_id: '10', company: 'bosta', carrier_cod: 1350, info_at: '2026-12-22T10:00:00Z' }), [1350, true], 'Bosta\'s own amount once read');
+  assert.deepEqual(c({ order_id: '10', company: 'bosta', carrier_cod: null, info_at: '2026-12-22T10:00:00Z' }), [0, false], 'read, and Bosta has none (a return to origin): «بدون تحصيل»');
+  assert.deepEqual(c({ order_id: '10', company: 'bosta', carrier_cod: null }), [1400, true], 'not read yet: what was sent to Bosta');
+  assert.deepEqual(c({ order_id: '10', company: 'uber' }), [1500, true], 'a manual courier: the total less the deposit');
+  assert.deepEqual(c({ order_id: '11', company: 'own_courier' }), [0, false], 'paid online: nothing to collect');
+  assert.deepEqual(c({ order_id: '12', company: 'uber' }), [0, false], 'a deposit over the total: nothing, never less than 0');
+  assert.deepEqual(c({ order_id: '10', company: 'maker', pay: 'maker', pay_amount: 800 }), [800, true]);
+  assert.deepEqual(c({ order_id: '10', company: 'maker', pay: 'instapay', pay_amount: 800 }), [0, false], 'paid to the bank: the maker\'s courier collects nothing');
+  assert.equal(T.collectOf({ order_id: '77', company: 'uber' }), null, 'the order not read yet');
+  assert.equal(T.codOf({ pay: 'cod', tot: 1000.555, dep: 0.25 }), 1000.31);
+});
+
+test('decision 40: the days in a stage are worded by Cairo\'s calendar (beside the stage\'s date) — the logic keeps whole elapsed days', () => {
+  const { T } = load();
+  const r = { stage: 'delivered', stage_at: '2026-12-22T17:29:00Z' }; // 7:29 م Cairo
+  const late = Date.parse('2026-12-22T21:00:00Z'); const afterMidnight = Date.parse('2026-12-22T22:03:00Z'); // 11:00 م · 12:03 ص Cairo
+  assert.equal(T.sinceOf(r, late), 'النهارده');
+  assert.equal(T.sinceOf(r, afterMidnight), 'من امبارح', 'a stage last night is yesterday after midnight (it read «النهارده (22 ديسمبر)» on live)');
+  assert.equal(T.daysIn(r, afterMidnight), 0, 'the logic\'s count is unchanged');
+  assert.equal(T.sinceOf(r, Date.parse('2026-12-24T09:00:00Z')), 'من يومين');
+  assert.equal(T.sinceOf(r, Date.parse('2026-12-27T09:00:00Z')), 'من 5 أيام');
+  assert.equal(T.sinceOf({ started_at: '2026-12-21T08:00:00Z' }, Date.parse('2026-12-22T08:00:00Z')), 'من امبارح', 'no stage time: the start');
+  assert.equal(T.sinceOf({}, Date.now()), 'النهارده', 'no time at all');
+});
+
+test('decision 40: size, attempts — Bosta\'s delivery size («شحنة خفيفة» for any package but a bulky one, as on its own table), the count of 3 and its tone', () => {
+  const { T } = load();
+  const z = (r) => { const x = T.sizeOf(r); return x ? [x.key, x.word, x.note] : null; };
+  // live (22 Dec): every delivery of ours is packageType «Small», weight 1, handling option «OPEN» — Bosta's table says «حجم الشحنة: شحنة خفيفة»
+  // (and «صغيرة» under the type); the handling option is not a size
+  assert.deepEqual(z({ pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1 }), ['Small', 'شحنة خفيفة', 'صغيرة · 1 كجم']);
+  assert.deepEqual(z({ pkg_type: 'Small', pkg_weight: '1.00' }), ['Small', 'شحنة خفيفة', 'صغيرة · 1 كجم'], 'the weight as the database gives it');
+  assert.deepEqual(z({ pkg_type: 'Small' }), ['Small', 'شحنة خفيفة', 'صغيرة'], 'no weight: the package word only');
+  assert.deepEqual(z({ pkg_type: 'Light Bulky', pkg_size: 'SMALL', pkg_weight: 12.5 }), ['Light Bulky', 'شحنة خفيفة كبيرة', '12.5 كجم'], 'a bulky package says so');
+  assert.deepEqual(z({ pkg_type: 'Heavy Bulky' }), ['Heavy Bulky', 'شحنة تقيلة كبيرة', '']);
+  assert.deepEqual(z({ pkg_size: 'SMALL', pkg_type: 'Parcel' }), ['SMALL', 'شحنة خفيفة', 'صغيرة']);
+  assert.deepEqual(z({ pkg_size: '', pkg_type: 'Parcel' }), ['Parcel', 'شحنة خفيفة', 'طرد']);
+  assert.deepEqual(z({ pkg_type: 'Normal' }), ['Normal', 'شحنة خفيفة', ''], 'Bosta\'s «Normal» size is the word itself');
+  assert.equal(T.sizeOf({}), null); assert.equal(T.sizeOf({ pkg_handling: 'OPEN' }), null, 'a handling option alone is no size');
+  assert.deepEqual([T.sizeOf({ pkg_type: 'Small' }).bulky, T.sizeOf({ pkg_type: 'Light Bulky' }).bulky], [false, true], 'a bulky package stands out on the page');
+  assert.equal(T.sizeWord('Something New'), 'Something New', 'a word we do not know shows as it is');
+  const a = (n) => { const x = T.attemptsOf({ attempts: n }); return x ? [x.n, x.max, x.tone] : null; };
+  assert.equal(a(null), null);
+  assert.deepEqual([a(0), a(1), a(2), a(3), a(4)], [[0, 3, 'none'], [1, 3, 'ok'], [2, 3, 'warn'], [3, 3, 'bad'], [4, 4, 'bad']]);
+});
+
+test('decision 40: the days in Egyptian (Cairo) — النهارده · بكرة · امبارح · «الخميس، 24 ديسمبر»; the promise late / past its latest while open', () => {
+  const { T } = load(); const now = at('2026-12-22T19:00:00Z'); // Tuesday 22 Dec, 21:00 in Cairo
+  assert.equal(T.dayWord('2026-12-22T08:00:00Z', now), 'النهارده');
+  assert.equal(T.dayWord('2026-12-22T22:30:00Z', now), 'بكرة', '00:30 Wednesday in Cairo');
+  assert.equal(T.dayWord('2026-12-21T10:00:00Z', now), 'امبارح');
+  assert.equal(T.dayWord('2026-12-24T21:59:59.999Z', now), 'الخميس، 24 ديسمبر');
+  assert.equal(T.dayWord('2027-01-05T10:00:00Z', now), 'الثلاثاء، 5 يناير 2027', 'another year says it');
+  assert.equal(T.dayWord(null, now), '');
+  assert.equal(T.timeText('2026-12-20T09:55:12Z'), '11:55 ص'); assert.equal(T.timeText(''), '');
+  const p = (r) => { const x = T.promiseOf(r, now); return x ? [x.day, x.max, x.late, x.over] : null; };
+  assert.equal(p({}), null);
+  assert.deepEqual(p({ promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z' }), ['الخميس، 24 ديسمبر', 'السبت، 26 ديسمبر', false, false]);
+  assert.deepEqual(p({ promise_at: '2026-12-22T21:59:59.999Z', promise_max_at: '2026-12-22T21:59:59.999Z' }), ['النهارده', '', false, false], 'the same day once');
+  assert.deepEqual(p({ promise_at: '2026-12-21T21:59:59.999Z', promise_max_at: '2026-12-23T21:59:59.999Z' }), ['امبارح', 'بكرة', true, false], 'past the day, not the latest');
+  assert.deepEqual(p({ promise_at: '2026-12-19T21:59:59.999Z', promise_max_at: '2026-12-20T21:59:59.999Z' }), ['السبت، 19 ديسمبر', 'الأحد، 20 ديسمبر', true, true]);
+  assert.deepEqual(p({ promise_at: '2026-12-24T21:59:59.999Z', promise_late: true }), ['الخميس، 24 ديسمبر', '', true, false], 'Bosta says it is late');
+  assert.deepEqual(p({ stage: 'delivered', promise_at: '2026-12-19T21:59:59.999Z', promise_max_at: '2026-12-20T21:59:59.999Z' }), ['السبت، 19 ديسمبر', 'الأحد، 20 ديسمبر', false, false], 'delivered: no longer late');
+});
+
+test('decision 40: made / last change — Bosta\'s own times once read; newest first by the day it was made', () => {
+  const { T } = load();
+  assert.equal(T.createdOf({ carrier_created_at: '2026-12-20T09:55:12Z', started_at: '2026-12-20T10:00:00Z' }), '2026-12-20T09:55:12Z');
+  assert.equal(T.createdOf({ started_at: '2026-12-20T10:00:00Z' }), '2026-12-20T10:00:00Z');
+  assert.equal(T.updatedOf({ carrier_updated_at: '2026-12-22T18:59:00Z', stage_at: '2026-12-21T17:21:00Z' }), '2026-12-22T18:59:00Z');
+  assert.equal(T.updatedOf({ carrier_updated_at: '2026-12-21T10:00:00Z', stage_at: '2026-12-22T17:21:00Z' }), '2026-12-22T17:21:00Z', 'our stage moved after');
+  assert.equal(T.updatedOf({ stage_at: '2026-12-21T17:21:00Z' }), '2026-12-21T17:21:00Z');
+  const list = [{ order_id: '1', started_at: '2026-12-18T10:00:00Z' }, { order_id: '2', carrier_created_at: '2026-12-21T10:00:00Z', started_at: '2026-12-21T10:05:00Z' }, { order_id: '3', started_at: '2026-12-20T10:00:00Z' }];
+  assert.deepEqual(T.newest(list).map((r) => r.order_id), ['2', '3', '1']);
+});
+
+test('decision 40: the rows read the carrier\'s info (0286) — before it the read falls back without a word', async () => {
+  const fail = { message: 'column order_tracking.pkg_size does not exist', code: '42703' };
+  let n = 0; const queries = [];
+  const client = { from: (t) => { const q = { t }; queries.push(q); const self = { select: (c) => { q.cols = c; return self; }, or: () => self, order: () => self, limit: () => self, in: () => self,
+    then: (res, rej) => Promise.resolve(t === 'order_tracking' && n++ === 0 ? { data: null, error: fail } : { data: t === 'order_tracking' ? [{ order_id: 5, company: 'bosta', stage: 'transit', started_at: '2026-12-20T10:00:00Z' }] : [], error: null }).then(res, rej) }; return self; } };
+  const window = { IBSupabase: { client }, IBSettings: { weekStart: () => 6 }, OrdersApp: { get: () => null }, IBLive: { on: () => {} } };
+  runInNewContext(src, { window, document: { dispatchEvent: () => {} }, CustomEvent: class { constructor(t) { this.type = t; } }, Promise, JSON, Object, Array, String, Number, Set, Map, Date, Math, Intl });
+  const rows = await window.IBTracking.load();
+  assert.equal(rows.length, 1); assert.equal(rows[0].attempts, null); assert.equal(window.IBTracking.state(), 'ready');
+  const reads = queries.filter((q) => q.t === 'order_tracking').map((q) => q.cols);
+  assert.ok(reads[0].includes('pkg_size') && reads[0].includes('area_zone')); assert.ok(!reads[1].includes('pkg_size') && reads[1].includes('vendor_id'));
+  const orderRead = queries.find((q) => q.t === 'orders_v');
+  assert.ok(orderRead && /customer_phone/.test(orderRead.cols) && !/customer_address/.test(orderRead.cols), 'the phone and the area, never the address line');
 });

@@ -23,7 +23,8 @@ function load({ responses = {}, perms = { 'products.view': 'F', 'products.edit':
   const window = { IBSupabase: { client: stub.client }, IBDirectory: { perm: (k) => perms[k] || 'N' },
     IBActivity: { dayBounds: (f, t) => ({ gte: /^\d{4}-\d{2}-\d{2}$/.test(f || '') ? 'G:' + f : null, lte: /^\d{4}-\d{2}-\d{2}$/.test(t || '') ? 'L:' + t : null }), log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
     IBVendors: { store: { get: (id) => (id === V1 ? { id: V1, name: 'Art Craft', ratesVisible: true, rateHistory: [{ since: '2026-01-01', rate: 25 }] } : null) }, rateAt: (v, d) => v.rateHistory[0].rate, today: () => '2026-10-28' } };
-  runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); } }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date, Number, String, Array, Object, JSON, Map, Set, Error });
+  // the stock's own announcements (product-stock decision 20 — a read that failed is announced too) are told apart: «ib:products:stock»
+  runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type + (e.detail && e.detail.stock ? ':stock' : '')); } }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date, Number, String, Array, Object, JSON, Map, Set, Error });
   return { P: window.IBProducts, stub, events, logs };
 }
 
@@ -164,10 +165,25 @@ test('load({ quiet }) (IBLive — 0104): a live re-read stays «ready» (the pag
   events.length = 0;
   const p = P.load({ quiet: true });
   assert.equal(P.state(), 'ready'); assert.equal(events.length, 0, 'no «loading» announcement'); await p;
-  assert.deepEqual(events, ['ib:products'], 'one announcement with the fresh records');
+  assert.deepEqual(events.filter((e) => e === 'ib:products'), ['ib:products'], 'one announcement with the fresh records');
   stub.responses.woo_brands = { data: null, error: { code: '500' } }; events.length = 0;
   await P.load({ quiet: true });
-  assert.equal(P.state(), 'ready'); assert.equal(P.list().length, n); assert.equal(events.length, 0);
+  assert.equal(P.state(), 'ready'); assert.equal(P.list().length, n); assert.deepEqual(events.filter((e) => e === 'ib:products'), []);
+});
+
+// product-stock decision 20: the product page waits on the figures — a read that failed says so (stockFailed) and is announced once,
+// not on every retry; a read that works clears it
+test('loadStock: a failed read → stockFailed and one announcement; failing again stays quiet; a good read clears it', async () => {
+  const { P, stub, events } = load({ responses: { 'rpc:product_stock_list': { data: null, error: { code: '500' } } } });
+  await P.loadStock();
+  assert.equal(P.stockReady(), false); assert.equal(P.stockFailed(), true);
+  assert.deepEqual(events.filter((e) => e === 'ib:products:stock'), ['ib:products:stock']);
+  events.length = 0; await P.loadStock();
+  assert.equal(P.stockFailed(), true); assert.deepEqual(events, [], 'the second failure is not announced again');
+  stub.responses['rpc:product_stock_list'] = ok([{ sku: 'IBTK-1', hub_mine: 2, hub_trust: 1, hub_held: 0, maker_ready: 3 }]);
+  await P.loadStock();
+  assert.equal(P.stockReady(), true); assert.equal(P.stockFailed(), false); assert.deepEqual(events, ['ib:products:stock']);
+  assert.deepEqual([P.stockOf('IBTK-1').hub, P.stockOf('IBTK-1').total], [3, 6]);
 });
 
 // comments decision 80 (the owner 15 Nov): the products' log has the period filter

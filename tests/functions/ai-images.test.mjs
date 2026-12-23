@@ -91,6 +91,22 @@ test('parseCreate: text needs a prompt, image needs a photo or a product, custom
   assert.equal(parseCreate({ source: 'text', shape: 'studio', prompt: 'a mug', size: 'custom', width: 2000, height: 100 }).field, 'size');
 });
 
+// Safwat 22 Dec (2026-12-22-category-ai.md decision 4): a category's square image from «قسم جديد» — the description required, a reference photo
+// optional, square sizes only (1080×1080 by default); its words: the shop menu's square, one subject, even margins, no letters, then the description
+test('category-ai decision 4: parseCreate / shapePrompt for a category\'s image — square only, the description required, the reference photo as its product', () => {
+  const r = parseCreate({ source: 'text', shape: 'category', prompt: 'أباجورات خوص على ترابيزة خشب' }).req;
+  assert.deepEqual([r.shape, r.size, r.prompt], ['category', { w: 1080, h: 1080, id: '1080x1080' }, 'أباجورات خوص على ترابيزة خشب']);
+  assert.equal(parseCreate({ source: 'text', shape: 'category' }).field, 'prompt');
+  assert.equal(parseCreate({ source: 'image', shape: 'category', image: IMG }).field, 'prompt', 'a photo alone is no description');
+  assert.equal(parseCreate({ source: 'text', shape: 'category', prompt: 'x', size: '1080x1350' }).field, 'size', 'square only');
+  assert.equal(parseCreate({ source: 'text', shape: 'category', prompt: 'x', size: 'custom', width: 900, height: 900 }).req.size.id, 'custom');
+  assert.deepEqual(parseCreate({ source: 'image', shape: 'category', prompt: 'x', image: IMG }).req.image, IMG);
+  const plain = shapePrompt('category', '', 'wicker lamps on a wooden table');
+  assert.ok(plain.startsWith('Professional e-commerce product photography') && plain.includes('square category image') && plain.includes('no words or letters') && plain.endsWith('The image: wicker lamps on a wooden table'), plain);
+  assert.ok(!plain.includes('7:8') && !plain.includes('reference photo'), 'no 7:8 crop and no reference without a photo');
+  assert.ok(shapePrompt('category', '', 'x', { ref: true }).includes('Use the product in the reference photo as the subject'));
+});
+
 test('slotPrompt: the product in words + the slot scene, every slot different, inputs cleaned, never a price or a SKU', () => {
   const it = { nameEn: 'Kilim <b>Pouf</b>', material: 'Cotton', style: 'Boho', sizes: ['50×50', '40×40'], vendorPrice: 2000, sku: 'IBTARBE0999' };
   const ps = SLOTS.map((_, k) => slotPrompt(it, k, { brand: 'Art Craft' }));

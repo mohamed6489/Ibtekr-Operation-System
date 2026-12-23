@@ -26,6 +26,9 @@
 //            read from mkt_agent_messages, the admin's instructions from settings.marketing.agents, the buyer's ads numbers read
 //            here; after the answer the server writes the question and the answer (and makes the chat on its first message,
 //            named by it). Text only — nothing runs from a chat; ai_runs action 'marketing', source 'agent'.
+//   'category_name' (Safwat 22 Dec — 2026-12-22-category-ai.md; the admin or products.add = F) { name, from: en | ar, parent? } →
+//            { result: 'ok', name, model, cost_usd, run_id }: a new category's name in the other language («قسم جديد»), the light model;
+//            '' when the answer is not in that language (the page leaves the box). ai_runs studio / studio.
 //   'trends' (comments decision 69; the admin or marketing.create) { focus? } → { result: 'ok', count, model, cost_usd, run_id }:
 //            «آخر التريندات» of the designer — Claude with the web search server tool (the admin's preferred sites from
 //            settings.marketing.trends.sources, if any) answers a JSON list; the rows whose link the search returned are written
@@ -50,7 +53,7 @@ import { planProducts, resolvePlan } from '../_shared/product-plan.js';
 import '../_shared/ads-insight.js';
 import { competitorQueries, dataReadBlock, liveAdsBlock, liveAdsRows, liveAdsUrl, researchBlock, researchOut, researchRequest } from '../_shared/agent-need.js';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { aiSettings, categoryLines, cleanExtract, cleanPrompts, cleanStudio, cleanWrite, costOf, extractRequest, line, parseExtract, parsePrompts, parseStudio, parseWrite, promptsRequest, readAnswer, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
+import { aiSettings, categoryLines, categoryNameRequest, cleanCategoryName, cleanExtract, cleanPrompts, cleanStudio, cleanWrite, costOf, extractRequest, line, parseCategoryName, parseExtract, parsePrompts, parseStudio, parseWrite, promptsRequest, readAnswer, shotPromptRows, studioRequest, usageOf, writeRequest } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { AGENT_NAME } from '../_shared/campaign-draft.js';
 import { LEGACY_AGENTS, agentBase, dataBlock, kbFor, seesOf } from '../_shared/ai-agents.js';
@@ -81,7 +84,7 @@ export type Deps = {
   text?: (provider: string, params: Json) => Promise<Json>; // phase 11: OpenAI / Gemini (the Claude dep stays the Claude path)
 };
 
-const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief'];
+const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief', 'category_name'];
 const STUDIO_BUCKET = 'studio';
 const THROTTLE = 60; // calls of one member in THROTTLE_MINUTES (the studio fills a batch one item at a time)
 const THROTTLE_MINUTES = 10;
@@ -149,7 +152,7 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
   // admin, or its page's permission and its roles × levels): the designer's trends, the buyer's competitor research and his old chat
   const agentCan = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
   const ok = action === 'write' ? (await admin()) || (await perm('products.add')) || (await perm('products.edit'))
-    : action === 'studio' || action === 'prompts' || action === 'extract' ? (await admin()) || (await perm('products.add'))
+    : action === 'studio' || action === 'prompts' || action === 'extract' || action === 'category_name' ? (await admin()) || (await perm('products.add'))
     : action === 'marketing' ? (await admin()) || (await perm('marketing.create'))
     : action === 'trends' || action === 'competitor_brief' ? ((await admin()) || (await perm('marketing.create'))) && (await agentCan(action === 'trends' ? 'designer' : 'buyer'))
     : action === 'buyer' ? ((await admin()) || (await perm('marketing.view', true))) && (await agentCan('buyer'))
@@ -374,6 +377,20 @@ async function prompts(deps: Deps, uid: string, args: Json) {
     out.category = category; out.rows = list.length;
     return true;
   });
+}
+
+// ---------------------------------------------------------------- category_name (Safwat 22 Dec — 2026-12-22-category-ai.md decision 3)
+
+// «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم»: a new category's name in the other language while the member types it in
+// «قسم جديد» (the admin or products.add = F — who makes a category); the light model (the `translate` command), the house style of
+// the products like the studio's translation. ai_runs studio / studio, label «قسم · <name>»; nothing written here (the page's box).
+async function categoryName(deps: Deps, uid: string, args: Json) {
+  const parsed = parseCategoryName(args);
+  if ('error' in parsed) return json(400, parsed);
+  const { req } = parsed;
+  const cfg = await configOf(deps, 'studio', 'translate');
+  const base = { created_by: uid, action: 'studio', source: 'studio', label: line('قسم · ' + req.name, 200) || null };
+  return await runAi(deps, base, cfg, categoryNameRequest(req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanCategoryName(answer, req.from === 'en' ? 'ar' : 'en'));
 }
 
 // ---------------------------------------------------------------- «أعد الكتابة بالـ AI» for a rule / skill (the owner 17 Nov — the admin only;
@@ -1111,7 +1128,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     return action === 'write' ? await write(deps, uid, args) : action === 'prompts' ? await prompts(deps, uid, args) : action === 'marketing' ? await marketing(deps, uid, args) : action === 'buyer' ? await buyer(deps, uid, args) : action === 'agent' ? await agent(deps, uid, args, jwtOf(req), req.signal)
-      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : await studio(deps, uid, args);
+      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : action === 'category_name' ? await categoryName(deps, uid, args) : await studio(deps, uid, args);
   } catch (e) {
     console.error('ai-content failed', e instanceof Error ? e.name : typeof e);
     return json(500, { error: 'failed' });

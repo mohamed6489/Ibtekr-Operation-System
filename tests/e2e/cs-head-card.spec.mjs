@@ -36,7 +36,7 @@ test('the CS panel head: labelled rows, «تقييم العميل» the kit drop
   const P = page.locator('#pg-cs');
   await P.locator('.cs-list .cv').first().click();
   const hero = P.locator('.cs-panel [data-pn-hero]'); await expect(hero).toBeVisible();
-  await expect(hero.locator('[data-pn-kv] > .k')).toHaveText(['تقييم العميل', 'التاجز', 'التقييم']);
+  await expect(hero.locator('[data-pn-kv] > .k')).toHaveText(['تقييم العميل', 'التاجز', 'التقييم', 'نجاح الاستلام']); // 0284: the Bosta rate under the rating
   const sel = hero.locator('.pn-mood button.select'); await expect(sel).toBeVisible();
   await expect(sel).toHaveAttribute('data-mood-pick', /.+/);
   await sel.click();

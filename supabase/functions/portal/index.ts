@@ -15,7 +15,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { withVault } from '../_shared/secrets.js';
 import { emailHtml } from '../_shared/notify.js';
-import { PORTAL_ACTOR, bankNote, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { wooApi } from '../_shared/woo-api.js';
+import { readStatement } from '../_shared/dokan-statement.js';
+import { wooId } from '../_shared/woo-write.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -24,7 +27,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -165,7 +168,7 @@ async function reset(deps: Deps, args: Json) {
 
 async function me(deps: Deps, who: Who) {
   const [{ data: v }, { data: l }, { data: b }, { data: own }, { data: store }] = await Promise.all([
-    deps.db.from('vendors').select('id, name, phone, email, status').eq('id', who.vendor).maybeSingle(),
+    deps.db.from('vendors').select('id, name, phone, email, status, lead_days, exec_pieces_max, joined_at').eq('id', who.vendor).maybeSingle(),
     deps.db.from('vendor_logins').select('vendor_id, username, email, must_change, own_password, last_login_at').eq('vendor_id', who.vendor).maybeSingle(),
     deps.db.from('vendor_bank').select('vendor_id, method, holder, bank_name, iban, account_number, wallet').eq('vendor_id', who.vendor).maybeSingle(),
     deps.db.from('brand_owners').select('brand_id, vendor_id, since').eq('vendor_id', who.vendor),
@@ -177,7 +180,7 @@ async function me(deps: Deps, who: Who) {
   for (const b2 of Array.isArray(store) ? store : []) named.set(String(b2.id), String(b2.name ?? ''));
   const missing = [...ids].filter((id) => !named.has(id));
   if (missing.length) { const { data: more } = await deps.db.from('brands').select('id, name').in('id', missing); for (const b2 of Array.isArray(more) ? more : []) named.set(String(b2.id), String(b2.name ?? '')); }
-  return json(200, { result: 'ok', v: { id: v.id, name: v.name ?? '', phone: v.phone ?? null, email: (isObj(l) ? l.email : null) ?? v.email ?? null, status: v.status ?? 'active' },
+  return json(200, { result: 'ok', v: { id: v.id, name: v.name ?? '', phone: v.phone ?? null, email: (isObj(l) ? l.email : null) ?? v.email ?? null, status: v.status ?? 'active', lead: v.lead_days ?? null, cap: v.exec_pieces_max ?? null, joined: v.joined_at ?? null },
     login: isObj(l) ? { username: l.username, ownPassword: l.own_password === true, mustChange: l.must_change === true, lastLoginAt: l.last_login_at ?? null } : null,
     brands: [...named.values()].filter(Boolean).map((name) => ({ name })), bank: maskedBank(b) });
 }
@@ -189,7 +192,7 @@ async function orders(deps: Deps, who: Who) {
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
   for (let i = 0; i < orderIds.length; i += 100) {
-    const { data } = await deps.db.from('orders').select('id, number, status, confirm, confirm_at, placed_at, deleted_at').in('id', orderIds.slice(i, i + 100)).gte('placed_at', since);
+    const { data } = await deps.db.from('orders').select('id, number, status, confirm, confirm_at, placed_at, deleted_at, customer_state').in('id', orderIds.slice(i, i + 100)).gte('placed_at', since);
     for (const o of Array.isArray(data) ? data : []) ords.push(o);
   }
   // phase 13 decision 52: the making days — the products' own over the maker's «مدة التجهيز»
@@ -199,6 +202,12 @@ async function orders(deps: Deps, who: Who) {
   const { data: me } = await deps.db.from('vendors').select('lead_days').eq('id', who.vendor).maybeSingle();
   const { data: mkRow } = await deps.db.from('settings').select('data').eq('section', 'makers').maybeSingle(); // owner batch 2 decision 17: the delay rules
   const rows = makerLines({ items: Array.isArray(items) ? items : [], orders: ords.filter((o: Json) => !o.deleted_at), subs: Array.isArray(subs) ? subs : [], now: deps.now(), leads, makerLead: me ? me.lead_days : null, rules: (mkRow as Json | null)?.data?.delay ?? null });
+  // decision 10: the governorate only (its name from woo_states) — the line never carries the customer's name, phone or address
+  const codes = [...new Set(ords.map((o: Json) => o.customer_state).filter(Boolean).map(String))];
+  const { data: sts } = codes.length ? await deps.db.from('woo_states').select('code, name').in('code', codes) : { data: [] };
+  const stName = new Map((Array.isArray(sts) ? sts : []).map((x: Json) => [String(x.code), String(x.name)]));
+  const govOf = new Map(ords.map((o: Json) => [String(o.number ?? o.id), o.customer_state ? stName.get(String(o.customer_state)) ?? null : null]));
+  for (const r of rows) (r as Json).gov = govOf.get(String(r.order)) ?? null;
   await signFiles(deps, rows);
   return json(200, { result: 'ok', rows, since: since.slice(0, 10) });
 }
@@ -258,6 +267,189 @@ async function bankRequest(deps: Deps, who: Who, args: Json) {
   return json(200, { ok: true, id: Number(data.id) });
 }
 
+// ---------------------------------------------------------------- the portal v2 (0287 — docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
+// Every change a maker makes is a request (Safwat 22 Dec) that «متابعة المبتكرين» decides in the system (portal_request_decide); this
+// function only writes the maker's own rows, checked against his own data (requestInput) — never anything on the site or on Dokan.
+const PROD_COLS = 'id, sku, name, image_url, vendor_id, price, status, lang, category_ids, total_sales, permalink';
+async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
+  const out: Json[] = [];
+  for (let from = 0; from < 5000; from += 1000) {
+    const { data } = await deps.db.from('products').select(PROD_COLS).eq('vendor_id', vendor).order('id', { ascending: false }).range(from, from + 999);
+    const rows = Array.isArray(data) ? data : []; out.push(...rows); if (rows.length < 1000) break;
+  }
+  return out;
+}
+// decision 9: «سعر المبتكر» of his products — computed here with the rates (the page never sees one); id → price | null
+async function makerPrices(deps: Deps, vendor: string, rows: Json[]): Promise<Map<number, number | null>> {
+  const today = deps.now().slice(0, 10); const ids = rows.map((r) => Number(r.id));
+  const [{ data: vr }, { data: cr }] = await Promise.all([
+    deps.db.from('vendor_rates').select('rate, flat, commission_type, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }).limit(1),
+    deps.db.from('vendor_category_rates').select('woo_category_id, rate, flat, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }),
+  ]);
+  const own = new Map<number, Json>();
+  for (let i = 0; i < ids.length; i += 200) { const { data } = await deps.db.from('product_commissions').select('product_id, rate, type, fee').in('product_id', ids.slice(i, i + 200)); for (const x of Array.isArray(data) ? data : []) own.set(Number(x.product_id), x); }
+  const catRates = new Map<number, Json>(); for (const x of Array.isArray(cr) ? cr : []) if (!catRates.has(Number(x.woo_category_id))) catRates.set(Number(x.woo_category_id), x); // the latest per category
+  const catIds = [...new Set(rows.flatMap((r) => (Array.isArray(r.category_ids) ? r.category_ids : [])).map(Number))];
+  const parentOf = new Map<number, number | null>(); let todo = catIds;
+  for (let k = 0; k < 6 && todo.length; k++) {
+    const { data } = await deps.db.from('woo_categories').select('id, parent_id').in('id', todo.slice(0, 500));
+    const next: number[] = [];
+    for (const c of Array.isArray(data) ? data : []) { const p = c.parent_id ? Number(c.parent_id) : null; parentOf.set(Number(c.id), p); if (p && !parentOf.has(p)) next.push(p); }
+    todo = next;
+  }
+  const v = Array.isArray(vr) && vr.length ? { rate: vr[0].rate, flat: vr[0].flat, type: vr[0].commission_type } : null;
+  return new Map(rows.map((r) => [Number(r.id), makerPriceOf(r.price, r.category_ids, { own: own.get(Number(r.id)) ?? null, vendor: v, catRates, parentOf })]));
+}
+async function readyOf(deps: Deps, skus: string[]): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  for (let i = 0; i < skus.length; i += 200) {
+    const { data } = await deps.db.from('product_stock').select('sku, maker_ready').in('sku', skus.slice(i, i + 200));
+    for (const r of Array.isArray(data) ? data : []) if (r.maker_ready != null) m.set(String(r.sku), Number(r.maker_ready));
+  }
+  return m;
+}
+async function products(deps: Deps, who: Who) {
+  const rows = await ownProducts(deps, who.vendor);
+  const skus = [...new Set(rows.map((r) => r.sku).filter(Boolean).map(String))];
+  const ids = [...new Set(rows.flatMap((r) => (Array.isArray(r.category_ids) ? r.category_ids : [])).map(Number))];
+  const cats = new Map<number, Json>();
+  for (let i = 0; i < ids.length; i += 200) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', ids.slice(i, i + 200)); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
+  const parents = [...new Set([...cats.values()].map((c) => c.parent).filter((x) => x && !cats.has(x)))];
+  if (parents.length) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', parents); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
+  const mp = await makerPrices(deps, who.vendor, rows.filter((r) => r.lang !== 'ar'));
+  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus), cats).map((p) => ({ ...p, mp: mp.get(p.id) ?? null })) });
+}
+async function requests(deps: Deps, who: Who) {
+  const { data, error } = await deps.db.from('portal_requests').select('id, kind, details, summary, status, reply, created_at, decided_at')
+    .eq('vendor_id', who.vendor).order('created_at', { ascending: false }).limit(100);
+  if (error) return json(503, { error: 'not_ready' }); // before 0287 on the database
+  return json(200, { result: 'ok', requests: (Array.isArray(data) ? data : []).map(requestView) });
+}
+async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Promise<Json | null> {
+  const ctx: Json = { pics };
+  if (kind === 'price' || kind === 'stock' || kind === 'delivery') {
+    const raw = await ownProducts(deps, who.vendor); const rows = productsView(raw, null);
+    const mp = kind === 'price' ? await makerPrices(deps, who.vendor, raw.filter((r) => r.lang !== 'ar')) : null;
+    const ready = kind === 'stock' ? await readyOf(deps, rows.map((r) => r.sku).filter((x): x is string => !!x)) : null;
+    ctx.products = new Map(rows.map((r) => [r.id, { name: r.name, price: mp ? mp.get(r.id) ?? null : r.price, stock: ready && r.sku && ready.has(r.sku) ? ready.get(r.sku) : null }]));
+  }
+  if (kind === 'lead' || kind === 'capacity') {
+    const { data: v } = await deps.db.from('vendors').select('id, lead_days, exec_pieces_max').eq('id', who.vendor).maybeSingle();
+    ctx.lead = isObj(v) ? v.lead_days ?? null : null; ctx.cap = isObj(v) ? v.exec_pieces_max ?? null : null;
+  }
+  if (kind === 'withdraw') {
+    const got = await Promise.all([
+      deps.db.from('dokan_balances').select('vendor_id, balance').eq('vendor_id', who.vendor).maybeSingle(),
+      deps.db.from('acc_vendor_moves').select('id, direction, kind, kind_name, amount, voided_at, settled_by').eq('vendor_id', who.vendor).is('voided_at', null),
+      deps.db.from('acc_vendor_settlements').select('id, carry_out').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1),
+      deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('kind', 'withdraw').eq('status', 'pending').limit(1),
+      deps.db.from('dokan_withdrawals').select('id, status').eq('vendor_id', who.vendor).eq('status', 'pending').limit(1),
+    ]);
+    if (got.some((r: Json) => r.error)) return null; // money: a read that failed never lets a request through (security review)
+    const [{ data: bal }, { data: moves }, { data: sets }, { data: open }, { data: wd }] = got;
+    const st = Array.isArray(sets) ? sets : [];
+    ctx.available = makerLedger({ balance: isObj(bal) ? bal.balance : null, moves: Array.isArray(moves) ? moves : [], carry: st.length ? st[0].carry_out : 0 }).net;
+    ctx.pendingWithdraw = (Array.isArray(open) && open.length > 0) || (Array.isArray(wd) && wd.length > 0); // one at a time, here or on Dokan
+  }
+  return ctx;
+}
+async function requestCreate(deps: Deps, who: Who, args: Json) {
+  const kind = String(args.kind ?? ''); if (!REQ_KINDS.includes(kind)) return json(400, { error: 'bad_request', field: 'kind' });
+  // «إضافة منتجات جديدة»: the pictures come as data: URLs; the bytes say what they are, and each goes to the private bucket «portal-files»
+  const rawPics = kind === 'newprod' && Array.isArray(args.pics) ? args.pics : [];
+  if (rawPics.length > 40) return json(400, { error: 'bad_request', field: 'pics' });
+  const pics = rawPics.map(picOf);
+  if (pics.some((p) => !p)) return json(400, { error: 'bad_request', field: 'pics' });
+  const { data: busy, error: busyErr } = await deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('status', 'pending');
+  if (busyErr) return json(503, { error: 'try_again' });
+  if (Array.isArray(busy) && busy.length >= 30) return json(429, { error: 'too_many' }); // 30 open requests at most
+  const ctx = await requestCtx(deps, who, kind, pics.length);
+  if (!ctx) return json(503, { error: 'try_again' });
+  const input = requestInput(kind, isObj(args.input) ? args.input : {}, ctx);
+  if ('error' in input) return json(400, input);
+  const nt = kind === 'bank' || kind === 'other' ? { note: null } : requestNote(isObj(args.input) ? args.input.note : null); // bank / other: the text is the request
+  if ('error' in nt) return json(400, nt);
+  const details: Json = { ...input.details, ...(nt.note ? { note: nt.note } : {}) };
+  if (pics.length) {
+    const st = (deps.db as Json).storage; const stamp = Date.parse(deps.now()); const paths: string[] = [];
+    for (let i = 0; i < pics.length; i++) {
+      const p = pics[i]!; const path = who.vendor + '/' + stamp + '-' + i + '.' + p.ext;
+      const { error } = await st.from('portal-files').upload(path, p.bytes, { contentType: p.type, upsert: false });
+      if (error) return json(500, { error: 'upload' });
+      paths.push(path);
+    }
+    details.pics = paths;
+  }
+  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now() }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
+  if (rpcCode(error) === '23505') return json(400, { error: 'pending', field: 'amount' }); // 0287: one pending withdrawal, even two calls at once
+  if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, request: requestView(data) });
+}
+async function requestCancel(deps: Deps, who: Who, args: Json) {
+  const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  // his own and still pending, in one conditional update (a decision in the same second wins)
+  const { data, error } = await deps.db.from('portal_requests').update({ status: 'cancelled', cancelled_at: deps.now() })
+    .eq('id', id).eq('vendor_id', who.vendor).eq('status', 'pending').select('id');
+  if (error) return json(500, { error: 'failed' });
+  if (!Array.isArray(data) || !data.length) return json(409, { error: 'not_pending' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.cancel', entity: 'portal_requests', entity_id: String(id), new_value: null }); } catch { /* never blocks */ }
+  return json(200, { ok: true });
+}
+
+// decision 8: the statement — Dokan's rows for the maker (read through the site's keys, never stored) + our moves on him; at most 400 days
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+async function ledger(deps: Deps, who: Who, args: Json) {
+  const from = typeof args.from === 'string' && ISO.test(args.from) ? args.from : null; const to = typeof args.to === 'string' && ISO.test(args.to) ? args.to : null;
+  const days = from && to ? (Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000 : NaN;
+  if (!(days >= 0 && days <= 400)) return json(400, { error: 'bad_request', field: 'from' });
+  const [{ data: v }, { data: moves, error: mErr }, { data: sets, error: sErr }] = await Promise.all([
+    deps.db.from('vendors').select('id, woo_vendor_id').eq('id', who.vendor).maybeSingle(),
+    deps.db.from('acc_vendor_moves').select('id, direction, kind, kind_name, amount, on_date, order_id, voided_at, settled_at').eq('vendor_id', who.vendor).is('voided_at', null).lte('on_date', to),
+    deps.db.from('acc_vendor_settlements').select('withdraw_id, cash').eq('vendor_id', who.vendor),
+  ]);
+  if (mErr || sErr) return json(503, { error: 'try_again' });
+  let statement: Json[] = []; let done = true; let dokan = 'ok';
+  try {
+    const st = await readStatement({ db: deps.db, woo: wooApi(deps.env, deps.fetch ?? fetch), store: isObj(v) ? wooId(v.woo_vendor_id) : null, vendorId: who.vendor, from, to });
+    if (st) { statement = st.rows; done = st.done; } else dokan = 'no_store';
+  } catch (e) { console.error('portal ledger: ' + errText(e)); dokan = 'down'; } // the moves still show; the page says Dokan did not answer
+  const subs = [...new Set(statement.filter((r) => r.type === 'dokan_orders' && r.ref != null).map((r) => Number(r.ref)))];
+  const orderOf = new Map<number, string>();
+  for (let i = 0; i < subs.length; i += 200) {
+    const { data: so } = await deps.db.from('sub_orders').select('woo_order_id, order_id').eq('vendor_id', who.vendor).in('woo_order_id', subs.slice(i, i + 200));
+    const ids = [...new Set((Array.isArray(so) ? so : []).map((x: Json) => x.order_id))];
+    const { data: os } = ids.length ? await deps.db.from('orders').select('id, number').in('id', ids) : { data: [] };
+    const num = new Map((Array.isArray(os) ? os : []).map((o: Json) => [String(o.id), String(o.number ?? o.id)]));
+    for (const x of Array.isArray(so) ? so : []) orderOf.set(Number(x.woo_order_id), num.get(String(x.order_id)) ?? String(x.order_id));
+  }
+  for (const r of statement) if (r.type === 'dokan_orders' && r.ref != null && !orderOf.has(Number(r.ref))) orderOf.set(Number(r.ref), String(r.ref)); // his own order on Dokan (no sub-order)
+  const cashOf = new Map((Array.isArray(sets) ? sets : []).map((x: Json) => [Number(x.withdraw_id), Number(x.cash)]));
+  const view = ledgerView({ statement, moves: Array.isArray(moves) ? moves : [], cashOf, orderOf, from: from as string, to: to as string });
+  return json(200, { result: 'ok', from, to, dokan, complete: done, opening: view.opening, rows: view.rows });
+}
+
+// decision 11: the maker's own line, «قيد التنفيذ» ↔ «جاهز للشحن» — straight, not a request (Safwat). His line only, the order alive and
+// not in the archive, the sub-order open; one conditional write on the status he saw (a team change in the same second wins).
+async function lineStatus(deps: Deps, who: Who, args: Json) {
+  const id = Number(args.id); const to = String(args.status ?? '');
+  if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  const { data: it } = await deps.db.from('order_items').select('id, order_id, sub_order_id, vendor_id, status, removed, dropped_at').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
+  if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
+  if (!lineStatusOk(it.status, to)) return json(409, { error: 'not_allowed', status: it.status ?? null });
+  const { data: o } = await deps.db.from('orders').select('id, status, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
+  if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
+  if (it.sub_order_id != null) {
+    const { data: so } = await deps.db.from('sub_orders').select('id, woo_status').eq('id', it.sub_order_id).maybeSingle();
+    if (isObj(so) && so.woo_status && !OPEN_SUB.includes(String(so.woo_status))) return json(409, { error: 'closed' });
+  }
+  const { data: upd, error } = await deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor).eq('status', it.status).select('id');
+  if (error) return json(500, { error: 'failed' });
+  if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.line.status', entity: 'order_items', entity_id: String(id), new_value: { from: it.status, to } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, id, status: to });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -279,6 +471,12 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'me') return await me(deps, who);
     if (action === 'orders') return await orders(deps, who);
     if (action === 'account') return await account(deps, who);
+    if (action === 'products') return await products(deps, who);
+    if (action === 'requests') return await requests(deps, who);
+    if (action === 'request_create') return await requestCreate(deps, who, args);
+    if (action === 'request_cancel') return await requestCancel(deps, who, args);
+    if (action === 'ledger') return await ledger(deps, who, args);
+    if (action === 'line_status') return await lineStatus(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {
     console.error('portal ' + action + ': ' + errText(e));

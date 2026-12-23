@@ -13,7 +13,7 @@ function lookCoupon() {
   for (const [lid, have] of Object.entries(by)) {
     const L = lookById(lid); if (!L || !/^[0-9a-f-]{36}$/.test(String(L.id))) continue;
     const need = lookItems(L).filter((it) => !isOOS(L, it.id)).map((it) => it.id);
-    if (need.length >= 2 && need.every((id) => have.includes(id))) return pre + '-' + String(L.id).replace(/-/g, '').slice(-8);
+    if (need.length >= 2 && lookPctOf(L) > 0 && need.every((id) => have.includes(id))) return pre + '-' + String(L.id).replace(/-/g, '').slice(-8);
   }
   return null;
 }

@@ -48,7 +48,7 @@
     const q = (id) => (S.Q.room || []).find((x) => x.id === id);
     const lst = (id, map) => ((q(id) || {}).opts || []).map(map);
     const out = {
-      sell: { discount: Number(S.settings.discount) || 0, coupon: S.settings.coupon || null, whatsapp: String(S.settings.whatsapp || '').replace(/\D/g, ''), oos: S.settings.oos || 'alt',
+      sell: { discount: Number(S.settings.discount) || 0, ...(Array.isArray(S.settings.tiers) ? { tiers: S.settings.tiers } : {}), coupon: S.settings.coupon || null, whatsapp: String(S.settings.whatsapp || '').replace(/\D/g, ''), oos: S.settings.oos || 'alt',
         name: { ar: (S.settings.name && S.settings.name.ar) || 'تخيّل مع ابتكر', en: (S.settings.name && S.settings.name.en) || '' },
         disclaimer: { ar: (S.settings.disclaimer && S.settings.disclaimer.ar) || '-', en: (S.settings.disclaimer && S.settings.disclaimer.en) || '' } },
       fashion: S.settings.fashion === 'hidden' ? 'hidden' : 'soon',
@@ -93,7 +93,7 @@
   }
   function applySettings(S, cfg, o) {
     const sell = cfg.sell || {};
-    S.settings = Object.assign(clone(o.DEF_SETTINGS), { discount: Number(sell.discount) || 0, coupon: sell.coupon || null, whatsapp: String(sell.whatsapp || ''),
+    S.settings = Object.assign(clone(o.DEF_SETTINGS), { discount: Number(sell.discount) || 0, tiers: Array.isArray(sell.tiers) ? sell.tiers : null, coupon: sell.coupon || null, whatsapp: String(sell.whatsapp || ''),
       oos: sell.oos || 'alt', name: sell.name || o.DEF_SETTINGS.name, disclaimer: sell.disclaimer || o.DEF_SETTINGS.disclaimer, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon' });
     S.Q = window.IBImagineBoot.questions(cfg, o.Q0);
     S.rules = cfg.rules || null; S.roles = cfg.roles || null; S.pals = cfg.pals || null;

@@ -214,7 +214,7 @@ export function protoLook(look, products, image) {
     for (const [id, p] of products) if (!inLook.has(id) && !p.oos && p.cat !== null && p.cat === cat) { alt = id; break; }
   }
   return {
-    id: String(look.id), kind: 'room', room: look.room, light: look.light || null,
+    id: String(look.id), kind: 'room', room: look.room, light: look.light || null, size: ['S', 'M', 'L'].includes(look.size) ? look.size : 'M',
     styles: Array.isArray(look.styles) ? look.styles : [], colors: Array.isArray(look.colors) ? look.colors : [],
     title: { ar: text(look.title, 80), en: text(look.title_en, 80) },
     desc: { ar: text(look.descr, 600), en: text(look.descr_en, 600) },
@@ -228,12 +228,41 @@ export function protoLook(look, products, image) {
 // does little on its own. The site's coupons with the prefix and no published look behind them are put to draft (never deleted).
 export const COUPON_PREFIX = 'takhayal-';
 export const couponCode = (lookId) => (/^[0-9a-f-]{36}$/.test(String(lookId)) ? COUPON_PREFIX + String(lookId).replace(/-/g, '').slice(-8) : null);
+/** The whole-look discount's four tiers (decision 16 — صفوت): by the room's area and its number of pieces. Each { to: up to m²
+ *  (the last null), pieces: from how many pieces, pct }. A look takes the tier of its pieces (the quantities counted); fewer than the
+ *  first tier's pieces = no discount, and a single piece is always the site's price. */
+export const TIERS0 = [{ to: 12, pieces: 2, pct: 5 }, { to: 20, pieces: 6, pct: 7 }, { to: 30, pieces: 9, pct: 10 }, { to: null, pieces: 12, pct: 12 }];
+export function tiersOf(tiers) {
+  if (!Array.isArray(tiers) || tiers.length !== 4) return null;
+  const out = []; let prevTo = 0, prevN = 1;
+  for (let i = 0; i < 4; i++) {
+    const t = tiers[i] || {}, pct = Number(t.pct), n = Number(t.pieces), to = t.to === null || t.to === undefined ? null : Number(t.to);
+    if (!(pct >= 0 && pct <= 50) || !Number.isInteger(n) || n < 2 || n > 40 || n <= prevN) return null;
+    if (i < 3 ? !(to > prevTo && to <= 500) : to !== null) return null;
+    out.push({ to, pieces: n, pct }); prevN = n; if (to !== null) prevTo = to;
+  }
+  return out;
+}
+export const piecesOf = (look) => (Array.isArray(look && look.items) ? look.items : []).reduce((s, it) => s + Math.min(9, Math.max(1, Number(it && it.qty) || 1)), 0);
+/** the tier a look sits in (index 0–3), or -1 under the first; tiers invalid = the one old discount for every look of 2+ pieces */
+export function tierOf(look, tiers) {
+  const T = tiersOf(tiers); if (!T) return -1;
+  const n = piecesOf(look); let at = -1;
+  T.forEach((t, i) => { if (n >= t.pieces) at = i; });
+  return at;
+}
+export function lookPct(look, discount, tiers) {
+  const T = tiersOf(tiers);
+  if (!T) { const d = Number(discount); return piecesOf(look) >= 2 && d >= 0 && d <= 50 ? d : 0; }
+  const i = tierOf(look, T); return i < 0 ? 0 : T[i].pct;
+}
+
 /** looks: the published rows ({ id, title, items: [{ id, qty }] }); prices: Map id → price; discount: % (0–50). */
-export function couponPlan(looks, prices, discount) {
-  const pct = Number(discount);
-  if (!(pct > 0 && pct <= 50)) return [];
+export function couponPlan(looks, prices, discount, tiers) {
   const out = [];
   for (const L of looks || []) {
+    const pct = lookPct(L, discount, tiers);
+    if (!(pct > 0 && pct <= 50)) continue; // a size with 0 % = no coupon for its looks
     const code = couponCode(L && L.id); if (!code) continue;
     const items = (Array.isArray(L.items) ? L.items : []).map((it) => ({ id: Number(it && it.id), qty: Math.min(9, Math.max(1, Number(it && it.qty) || 1)) })).filter((it) => Number.isInteger(it.id) && it.id > 0 && prices.has(it.id));
     if (items.length < 2) continue; // a «look» of one piece has no whole-look discount

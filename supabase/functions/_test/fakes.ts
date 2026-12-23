@@ -138,7 +138,7 @@ const COLUMNS: Record<string, string[]> = {
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
   settings: ['section', 'data', 'updated_at', 'updated_by'],
-  imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at'], // 0291
+  imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at', 'descr_en', 'light', 'hero'], // 0291 · descr_en / light / hero: 0294
   // 0246: the makers' execution limits
   maker_exec: ['vendor_id', 'near_at', 'paused_at', 'product_ids', 'orders', 'pieces', 'back_at', 'armed', 'resumed_at', 'resumed_by', 'updated_at'],
   maker_exec_events: ['id', 'vendor_id', 'kind', 'orders', 'pieces', 'o_max', 'p_max', 'products', 'by', 'at'],
@@ -316,6 +316,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'lt') return row[col] != null && (typeof row[col] === 'number' && typeof value === 'number' ? (row[col] as number) < value : String(row[col]) < String(value)); // 0284: a count under a cap
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
+      if (kind === 'overlaps') return Array.isArray(row[col]) && (value as unknown[]).some((v) => (row[col] as unknown[]).some((x) => same(x, v))); // 0294: any shared value
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
       // «*» is PostgREST's own wildcard in a filter string (`or=(name.ilike.*x*)`), «%» supabase-js's
@@ -402,6 +403,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },
       contains(col: string, v: unknown[]) { q.filters.push(['contains', col, v]); return b; },
+      overlaps(col: string, v: unknown[]) { q.filters.push(['overlaps', col, v]); return b; },
       // «a.gte.2026-…,b.is.null»: each part «column.operator.value» (the value may hold dots — an ISO time)
       or(expr: string) { q.filters.push(['or', null, String(expr).split(',').map((p) => { const m = /^([a-z_]+)\.([a-z]+)\.(.*)$/.exec(p.trim()); if (!m) throw new Error(`fakeDb: unsupported or part ${p}`);
         return [m[2], m[1], m[2] === 'is' && m[3] === 'null' ? null : m[3]]; })]); return b; },

@@ -2882,3 +2882,84 @@ Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost
   assert(A.storage['imagine/' + f.body.path], f.body.path);
   assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine')).res.status, 409, 'closed once kept');
 });
+
+// ---------------------------------------------------------------- «تخيّل»: the shopper's own room (part two — decision 15, phase 8)
+const shopMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string>; week?: number; on?: boolean; rate?: boolean; cap?: boolean } = {}) => {
+  const seed = imgSeed({}); seed.products = seed.products.map((p: any) => ({ ...p, status: 'publish' })).concat([{ id: 4003, sku: 'D', name: 'Draft', lang: 'en', status: 'draft', image_url: null }]);
+  const x = imgMount(seed, o) as any; x.took = 0; x.back = 0; x.rate = [];
+  let left = o.week ?? 2;
+  x.deps.db.rpc = ((orig: any) => async (name: string, args: any) => {
+    if (name === 'imagine_cfg') return { data: { ...ROOM_CFG(ai), on: o.on ?? true, room_week: o.week ?? 2 }, error: null };
+    if (name === 'imagine_rate_take') { x.rate.push(args); return { data: o.rate ?? true, error: null }; }
+    if (name === 'ai_run_start' && o.cap) { await x.deps.db.from('ai_runs').insert({ created_by: null, action: 'image', source: 'tool', label: args.p_row.label, status: 'cap', error: 'ai_cap' }); return { data: { result: 'cap' }, error: null }; }
+    if (name === 'imagine_room_take') { if (args.p_back) { x.back++; left++; return { data: true, error: null }; } if (left <= 0) return { data: false, error: null }; left--; x.took++; return { data: true, error: null }; }
+    return orig(name, args);
+  })(x.deps.db.rpc);
+  return x;
+};
+const PHOTO = 'data:image/jpeg;base64,' + btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1));
+const scall = (deps: any, extra: any = {}) => call(deps, { action: 'imagine_shop', room: 'living', style: 'boho', items: [4001], ...extra }, null);
+
+Deno.test('«تخيّل» phase 8: the shopper\'s room — no sign-in; the page on and the week\'s limit; the request checked; nothing asked of a tool for a refused one', async () => {
+  const A = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' } });
+  for (const [extra, field] of [[{ room: 'kitchen' }, 'room'], [{ style: 'nope' }, 'style'], [{ items: [] }, 'items'], [{ items: [1, 2, 3, 4, 5, 6] }, 'items'], [{ palette: ['red'] }, 'palette'],
+    [{ size: { L: 1, W: 4 } }, 'size'], [{ spot: { x: 120, y: 3 } }, 'spot'], [{ photo: 'data:image/jpeg;base64,AAAA' }, 'photo'], [{ photo: 'https://x.test/a.jpg' }, 'photo'], [{ items: [4003] }, 'items']] as [any, string][]) {
+    const r = await scall(A.deps, extra); assertEquals([r.res.status, r.body.field], [400, field], JSON.stringify(extra));
+  }
+  assertEquals([A.asked.length, A.took], [0, 0]);
+  assertEquals((await scall(shopMount({ tool: 'openai', model: 'gpt-image-2' }, { on: false }).deps)).body.error, 'off');
+  assertEquals((await scall(shopMount({ tool: 'openai', model: 'gpt-image-2' }, { week: 0 }).deps)).body.error, 'closed');
+  assertEquals((await scall(shopMount({ tool: 'openai', model: 'gpt-image-2' }, { rate: false }).deps)).res.status, 429);
+  assertEquals((await scall(shopMount({ tool: null, model: null }).deps)).body.error, 'unavailable', 'no tool = unavailable to the shopper (no inner reason)');
+});
+
+Deno.test('«تخيّل» phase 8: OpenAI — the room made with the shopper\'s photo as the base, answered as bytes and gone from the bucket; the week\'s place taken; no member on the run; no photo in the row', async () => {
+  const A = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [{ images: [img()], credits: null }] });
+  const r = await scall(A.deps, { photo: PHOTO, palette: ['#D7A574'], size: { L: 4, W: 5 }, items: [4001, 4002] });
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body).slice(0, 200));
+  assert(r.body.image.startsWith('data:image/png;base64,'));
+  assertEquals(Object.keys(A.storage).filter((k) => k.startsWith('imagine/shop/')), [], 'nothing kept in the bucket');
+  const q = A.asked[0]; assertEquals(q.refs.length, 2, 'the photo and the piece with a photo'); assertEquals(q.refs[0][0], 'image/jpeg');
+  assert(q.prompt.includes('room itself') && q.prompt.includes('#D7A574') && !q.prompt.includes('4 by 5'), q.prompt); // the size is the photo's own when there is one
+  assertEquals([A.took, r.body.photo, A.rate[0].p_max], [1, true, 4]);
+  const run = A.db.rows('ai_runs').at(-1); assertEquals(run.created_by ?? null, null); assert(/^تخيّل · عميل · ليفينج · [0-9a-f]{8}$/.test(run.label), run.label);
+  assertFalse(JSON.stringify(run).includes('base64'), 'no photo in the run');
+  // the week used up
+  const B = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, week: 1, replies: [{ images: [img()], credits: null }, { images: [img()], credits: null }] });
+  assertEquals((await scall(B.deps)).body.result, 'ok');
+  assertEquals((await scall(B.deps)).body.error, 'week');
+});
+
+Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; Magnific still running = pending with a key, brought once by imagine_shop_fetch with that key only', async () => {
+  const F = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: {} }); // no key = not_configured
+  const f = await scall(F.deps); assertEquals([f.res.status, f.body.error, F.took, F.back], [503, 'unavailable', 1, 1]);
+  const running = new Set<string>(['im-1']);
+  const A = shopMount({ tool: 'magnific', model: NB }, { running });
+  const r = await scall(A.deps, { spot: { x: 40, y: 60 }, photo: PHOTO });
+  assertEquals([r.res.status, r.body.result, r.body.photo], [200, 'pending', false], JSON.stringify(r.body));
+  const up = A.B.bridge.calls.filter((c: any) => c.name === 'creations_request_upload' || c.name === 'creations_upload_image');
+  assert(up.length <= 1, 'the piece\'s photo only — the shopper\'s photo never uploaded to Magnific: ' + up.length);
+  assert(/^[0-9a-f-]{36}$/.test(r.body.key));
+  const fetchIt = (key: string) => call(A.deps, { action: 'imagine_shop_fetch', run_id: r.body.run_id, key }, null);
+  assertEquals((await fetchIt('00000000-0000-4000-8000-000000000000')).res.status, 404, 'another key');
+  assertEquals((await fetchIt(r.body.key)).body.result, 'pending');
+  assertEquals(A.rate.at(-1).p_max, 120, 'polling has its own budget');
+  running.delete('im-1');
+  const g = await fetchIt(r.body.key);
+  assertEquals([g.res.status, g.body.result], [200, 'ok'], JSON.stringify(g.body).slice(0, 200));
+  assert(g.body.image.startsWith('data:image/'));
+  assertEquals(Object.keys(A.storage).filter((k) => k.startsWith('imagine/shop/')), []);
+  assertEquals((await fetchIt(r.body.key)).res.status, 502, 'given once — the file is gone');
+  assertEquals(A.back, 0, 'a fetch never gives the week\'s place back');
+  // a failure after the tool may have charged (502) keeps the week's place
+  const E = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new Error('boom')] as any });
+  const e = await scall(E.deps); assertEquals([e.res.status, e.body.error, E.took, E.back], [503, 'unavailable', 1, 0], JSON.stringify(e.body));
+  // the tool busy after it was asked (429 from the tool) keeps it too; the tool's own refusal gives it back
+  const Bz = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new ProviderError('busy')] as any });
+  const bz = await scall(Bz.deps); assertEquals([bz.res.status, Bz.took, Bz.back], [429, 1, 0], JSON.stringify(bz.body));
+  const Rf = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new ProviderError('refused')] as any });
+  const rf = await scall(Rf.deps); assertEquals([rf.body.result, Rf.took, Rf.back], ['refused', 1, 1], JSON.stringify(rf.body));
+  // the AI's monthly cap reached: the reservation's «cap» row, nothing spent — the place back
+  const Cp = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, cap: true });
+  const cp = await scall(Cp.deps); assertEquals([cp.res.status, Cp.took, Cp.back, Cp.db.rows('ai_runs').at(-1).status], [503, 1, 1, 'cap'], JSON.stringify(cp.body));
+});

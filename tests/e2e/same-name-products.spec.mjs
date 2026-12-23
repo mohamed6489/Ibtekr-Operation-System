@@ -27,7 +27,7 @@ async function login(page) {
   await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
 }
-async function flow(page, text, id) { // the ops assistant's chat, and the steps the message starts
+async function flow(page, text, id) { // the ops assistant's chat, and the steps the message starts (a tab's press draws its chat a moment later: typed before that, the words go into the earlier assistant's box — CI 23 Dec)
   await login(page); await page.evaluate(() => { location.hash = '#ai'; }); await expect(pg(page)).toBeVisible();
   await pg(page).getByRole('tab', { name: /التشغيل/ }).click(); await expect(pg(page).getByRole('tab', { name: /التشغيل/, selected: true })).toBeVisible();
   await pg(page).locator('#mk-ask').fill(text); await pg(page).locator('[data-mk-ask]').click(); const card = pg(page).locator('[data-cf="' + id + '"]'); await expect(card).toBeVisible(); return card;
@@ -78,8 +78,7 @@ test('«عدل منتج»: the size and the colour typed with the name, any orde
 });
 
 test('«أسعار المنافسين»: ten products at most — «ضيفهم كلهم» only when they fit, the rest cannot be pressed at ten; the intro says the prices come here', async ({ page }) => {
-  await login(page); await page.evaluate(() => { location.hash = '#ai'; }); await pg(page).getByRole('tab', { name: /التشغيل/ }).click(); await pg(page).locator('#mk-ask').fill('أسعار المنافسين'); await pg(page).locator('[data-mk-ask]').click();
-  const card = pg(page).locator('[data-cf="priceScan"]'); await expect(card).toBeVisible(); await expect(pg(page).locator('.mk-msg.ai[data-mk-turn]').last()).toContainText('أسعار المنافسين هنا — وتقدر تنزّلها شيت');
+  const card = await flow(page, 'أسعار المنافسين', 'priceScan'); await expect(pg(page).locator('.mk-msg.ai[data-mk-turn]').last()).toContainText('أسعار المنافسين هنا — وتقدر تنزّلها شيت');
   await look(card, 'معلقة حائط مكرمية art craft'); await expect(card.locator('[data-cf-found]')).toContainText('6 منتجات'); await card.locator('[data-cf-all]').click(); await expect(card.locator('[data-cf-pcard]')).toHaveCount(6);
   await look(card, NAME); await pick(page, card, 'color', /خشب/); await expect(card.locator('[data-cf-all]')).toHaveCount(0); await expect(card.locator('[data-cf-all-over]')).toContainText('لحد 10 منتجات في المرة'); // 6 more, room for 4
   const cards = card.locator('[data-cf-product]'); for (const i of [0, 1, 2, 3]) await cards.nth(i).click();

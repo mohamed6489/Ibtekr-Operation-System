@@ -86,6 +86,27 @@ test('Bosta: the key rejected = one note that says where the key goes; a refusal
   assert.ok(r.notes.some((n) => /بوسطة ماردّتش على السيستم/.test(n.title)));
 });
 
+// 23 Dec (live pickup 15 / the rate read of 22 Dec): a refused pickup courier and the rate read are not «تعديل تحصيل أو بوليصة» — their own
+// words; a pickup row before the log's reason reads by its step; the re-request («اطلب المندوب يوم تاني») is the pickup's note
+test('Bosta: a refused pickup courier, refused pickup waybills and the rate read in their own words', () => {
+  const row = (min, action, detail, kind = 'push', direction = 'out') => ({ at: ago(min), kind, direction, entity: 'order', action, detail });
+  let r = run({ sync: [row(60, 'bosta_pickup', { pickup: 15, state: 'failed', made: 1, failed: 0, step: 'pickup' })] }); // before the reason
+  assert.equal(r.notes.length, 1);
+  assert.equal(r.notes[0].title, 'بوسطة رفضت طلب المندوب لبيك أب مرة واحدة');
+  assert.match(r.notes[0].body, /اطلب المندوب ليها/); assert.match(r.notes[0].body, /دي حاجة تعملها إنت: ملف المبتكر › بيك أب من المبتكر/);
+  assert.doesNotMatch(r.notes[0].body, /تعديل تحصيل/); assert.doesNotMatch(r.notes[0].body, /محتاج تعديل في الكود/);
+  r = run({ sync: [row(50, 'bosta_pickup', { pickup: 15, state: 'failed', made: 1, step: 'pickup', reason: 'pickup' }), row(40, 'bosta_pickup_again', { pickup: 15, state: 'failed', made: 1, reason: 'pickup' }),
+    row(30, 'bosta_pickup', { pickup: 14, state: 'failed', made: 0, failed: 1, step: 'delivery', reason: 'no_waybill' })] });
+  assert.deepEqual(r.notes.map((n) => n.title).sort(), ['بوسطة رفضت بوليصات بيك أب مرة واحدة', 'بوسطة رفضت طلب المندوب لبيك أب مرة واحدة', 'بوسطة رفضت طلب المندوب لبيك أب مرة واحدة'].sort());
+  assert.match(r.notes.find((n) => /بوليصات بيك أب/.test(n.title)).body, /حساب بوسطة مقفول/);
+  // the rate read (0284): a read, never a write — never «السيستم بعت لبوسطة»
+  r = run({ sync: [row(20, 'bosta_rates', { orders: 10, calls: 1, failed_calls: 1, reason: 'status', status: 400 }, 'sync', 'in')] });
+  assert.equal(r.notes.length, 1);
+  assert.equal(r.notes[0].title, 'نسبة نجاح الاستلام ماتقريتش من بوسطة مرة واحدة');
+  assert.match(r.notes[0].body, /قراية بس/); assert.doesNotMatch(r.notes[0].body, /تعديل تحصيل أو بوليصة/);
+  assert.match(sessionOf(r.notes[0].body), /bosta_rates\/status · 1x/);
+});
+
 test('the scheduled jobs and the scheduler calls', () => {
   const r = run({ cron: { jobs: [{ name: 'woo-sync-hourly', runs: 24, failed: 3, last_failed_at: ago(20), msg: 'ERROR: function x does not exist' }], http: { failed: 7, codes: { 500: 6, network: 1 }, msg: 'Timeout' } } });
   assert.equal(r.notes.length, 2);

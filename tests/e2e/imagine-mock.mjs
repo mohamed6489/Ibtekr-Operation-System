@@ -2,7 +2,7 @@
 // (not a test file itself). imagineRoute(c) answers POST /functions/v1/imagine the way the real function does — config / looks / track —
 // on mock.imagine's own rows, through the same pure rules (_shared/imagine.js: cleanQuery · scoreLook · publicItem · publicLook ·
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
-import { cleanQuery, publicItem, publicLook, rankLooks, scoreLook, trackInput } from '../../supabase/functions/_shared/imagine.js';
+import { cleanQuery, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, trackInput } from '../../supabase/functions/_shared/imagine.js';
 
 // the defaults of 0291 (imagine_defaults) — the page starts on, so the tests see it
 export const IMAGINE_DEFAULTS = {
@@ -15,19 +15,36 @@ export const IMAGINE_DEFAULTS = {
     { v: 'mono', ar: 'أحادي اللون', en: 'Monochrome', sw: ['#EDEDED', '#8E8E8E', '#2B2B2B'] }],
   budgets: [{ v: 'value', ar: 'اقتصادي', en: 'Value', min: 0, max: 40000 }, { v: 'mid', ar: 'متوسط', en: 'Mid', min: 40000, max: 80000 },
     { v: 'premium', ar: 'فاخر', en: 'Premium', min: 80000, max: null }],
+  // 0294 (part two)
+  lights: [{ v: 'macrame', ar: 'نجفة مكرمية', en: 'Macrame chandelier' }, { v: 'wood', ar: 'إضاءة خشب', en: 'Wooden pendant' }, { v: 'floor', ar: 'أباجورة أرضية', en: 'Floor lamp' },
+    { v: 'wall', ar: 'أبليك حائط', en: 'Wall lights' }, { v: 'natural', ar: 'إضاءة طبيعية', en: 'Natural light' }],
+  range: { max: 150000, step: 1000 },
+  questions: [{ id: 'room', on: true }, { id: 'colors', on: true }, { id: 'styles', on: true }, { id: 'light', on: true }, { id: 'budget', on: true }],
+  sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: null, whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine with Ibtekr' },
+    disclaimer: { ar: 'هذه الصورة مولّدة بالذكاء الاصطناعي وقد لا تعكس بدقة مقاس المنتج أو لونه أو تفاصيل شغله اليدوي. ارجع لصفحة المنتج للتفاصيل الدقيقة.', en: 'This image is AI-generated.' } },
+  room_open: false,
 };
+// the home categories of the site (the studio's shelf)
+const CATS = new Map([[241, { id: 241, name: 'Furniture', parent_id: 0 }], [4482, { id: 4482, name: 'Sofas', parent_id: 241 }], [5015, { id: 5015, name: 'Coffee tables', parent_id: 241 }],
+  [5301, { id: 5301, name: 'Beds', parent_id: 241 }], [3672, { id: 3672, name: 'Textiles', parent_id: 0 }], [4041, { id: 4041, name: 'Rugs', parent_id: 3672 }],
+  [42, { id: 42, name: 'Lighting', parent_id: 0 }], [4106, { id: 4106, name: 'Chandeliers', parent_id: 42 }], [4112, { id: 4112, name: 'Floor lamps', parent_id: 42 }],
+  [1624, { id: 1624, name: 'Decor', parent_id: 0 }]]);
 
 // a room picture with no network: a flat SVG (the real ones are signed links to the private bucket)
 const scene = (hue) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="hsl(${hue},35%,82%)"/><rect y="200" width="400" height="100" fill="hsl(${hue},30%,70%)"/></svg>`);
-const P = (id, name, ar, price, extra = {}) => ({ id, name, price, image_url: null, permalink: `https://ibtekr.club/product/p-${id}/`, status: 'publish', stock_status: 'instock', translation_ids: { ar: id + 1000000 }, _ar: ar, ...extra });
+// a product picture with no network: a flat SVG tile with its initial
+const tile = (id) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${id % 360},30%,78%)"/></svg>`);
+const P = (id, name, ar, price, extra = {}) => ({ id, name, price, regular_price: Math.round(price * 1.3), image_url: null, _img: tile(id), permalink: `https://ibtekr.club/product/p-${id}/`,
+  status: 'publish', stock_status: 'instock', translation_ids: { ar: id + 1000000 }, _ar: ar, _maker: 'Zana', category_ids: [], attrs: {}, ...extra });
 
 export function imagineState() {
   return {
     on: true, busy: false, calls: [], counts: [],
     products: [
-      P(173671, 'Honey Bamboo Sofa', 'كنبة بامبو عسلي', 18500), P(170494, 'Rattan Coffee Table', 'طاولة قهوة خيزران', 4200), P(132414, 'Round Halfa Rug', 'سجادة حلفا دائرية', 2600),
-      P(133025, 'Macrame Chandelier', 'نجفة مكرمية', 3100), P(173669, 'Linen Sofa', 'كنبة كتان', 21000), P(165226, 'Wood Floor Lamp', 'أباجورة خشب', 2900, { stock_status: 'outofstock' }),
-      P(170390, 'Bamboo Bed', 'سرير بامبو', 24000), P(999001, 'Gone Piece', 'قطعة اتشالت', 1000, { status: 'draft' }),
+      P(173671, 'Honey Bamboo Sofa', 'كنبة بامبو عسلي', 18500, { category_ids: [4482], attrs: { size: ['200*90*80 cm'], style: ['Bohemian'], material: ['Bamboo'], colors: ['Beige'] } }), P(170494, 'Rattan Coffee Table', 'طاولة قهوة خيزران', 4200, { category_ids: [5015], attrs: { size: ['90*60*45 cm'], style: ['Bohemian'], material: ['Rattan'] } }), P(132414, 'Round Halfa Rug', 'سجادة حلفا دائرية', 2600, { category_ids: [4041], attrs: { size: ['160*160 cm'], material: ['Fiber'] } }),
+      P(133025, 'Macrame Chandelier', 'نجفة مكرمية', 3100, { category_ids: [4106], attrs: { size: ['50*50*60 cm'], style: ['Bohemian'], material: ['Cotton macrame cord'] } }), P(173669, 'Linen Sofa', 'كنبة كتان', 21000, { category_ids: [4482], attrs: { size: ['220*90*80 cm'], style: ['Modern'], material: ['Wood'] } }), P(165226, 'Wood Floor Lamp', 'أباجورة خشب', 2900, { stock_status: 'outofstock', category_ids: [4112], attrs: { size: ['40*40*150 cm'], material: ['Wood'] } }),
+      P(4112001, 'Rattan Floor Lamp', 'أباجورة خيزران', 3400, { category_ids: [4112], attrs: { size: ['40*40*150 cm'], material: ['Rattan'] } }),
+      P(170390, 'Bamboo Bed', 'سرير بامبو', 24000, { category_ids: [5301], attrs: { size: ['200*180*100 cm'], style: ['Bohemian'], material: ['Bamboo'] } }), P(999001, 'Gone Piece', 'قطعة اتشالت', 1000, { status: 'draft' }),
     ],
     looks: [
       { id: '0e0a0000-0000-4000-8000-000000000001', title: 'صالة بوهو دافية', title_en: 'Warm boho living room', descr: 'صالة مريحة حوالين كنبة بامبو بلون العسل وسجادة حلفا دائرية.', room: 'living',
@@ -49,14 +66,31 @@ export function imagineRoute(c) {
   if (!(method === 'POST' && path === '/functions/v1/imagine')) return null;
   const b = c.body() || {}; const action = String(b.action || '');
   const rec = { action }; I.calls.push(rec);
-  if (!['config', 'looks', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
+  if (!['config', 'looks', 'catalog', 'shelf', 'items', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
   if (I.busy) return json(429, { error: 'busy' });
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
-  if (action === 'config') return json(200, cfg.on ? Object.assign({}, cfg, { fashion: 'soon' }) : { on: false });
-  if (!cfg.on) return json(403, { error: 'off' });
+  if (action === 'config') { const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: Number(cfg.room_week) > 0 }); delete o.room_week; return json(200, cfg.on ? o : { on: false }); }
+  if (!cfg.on && !['shelf', 'items'].includes(action)) return json(403, { error: 'off' });
   if (action === 'track') {
     const t = trackInput(b, cfg); if (!t) return json(400, { error: 'track' });
     I.counts.push([t.kind, t.key]); return json(200, { ok: true });
+  }
+  // part two (0294): the prototype's shape — the same rules as the function (protoProduct · protoLook)
+  if (action === 'catalog' || action === 'shelf' || action === 'items') {
+    const prods = new Map();
+    for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), p._ar, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
+    const products = Object.fromEntries([...prods].map(([k, v]) => [k, v]));
+    if (action === 'items') { const want = new Set((b.ids || []).map(Number)); return json(200, { products: Object.fromEntries([...prods].filter(([k]) => want.has(k))) }); }
+    if (action === 'shelf') {
+      const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: [...prods.values()].filter((p) => p.cat === c.id).length };
+      return json(200, { products: Object.fromEntries([...prods].filter(([, p]) => !p.oos)), tree, roots: [241, 42, 3672, 1624] });
+    }
+    const looks = I.looks.filter((l) => l.status === 'pub').sort((x, y) => x.sort - y.sort).map((l) => {
+      const pic = l.image || (l.image_path ? c.url.origin + '/storage/v1/object/sign/imagine/' + l.image_path + '?token=pub' : null);
+      return protoLook(l, prods, pic);
+    }).filter(Boolean);
+    const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id };
+    return json(200, { looks, products, tree });
   }
   const q = cleanQuery(b, cfg); rec.q = q;
   if (!q.room) return json(400, { error: 'room' });
@@ -75,7 +109,7 @@ export function imagineRoute(c) {
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
 const EDITORS_DEF = { designer: ['manager', 'employee'] };
-const lookRow = (l) => Object.assign({ title_en: null, descr: null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
+const lookRow = (l) => Object.assign({ title_en: null, descr: null, descr_en: null, light: null, hero: (l.items && l.items[0] && l.items[0].id) || null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
 // a room picture's bytes for the bucket's signed links: a flat 400×300 PNG (the editor sizes the picture by its own pixels; fixed bytes —
 // the preview copy runs this file in the browser, so no node:zlib)
 const ROOM_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsCAIAAABi1XKVAAADAklEQVR42u3UMQ0AIAwAwepHCwqYkVAFKKkKhjaXnIIfPl4egBZCAsCwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDEsFwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMSwXAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC+DjsO5eAC0YFmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBhiUBYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQGGpQJgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhAYalAmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYMVfo/NMyljwNoAAAAASUVORK5CYII=', 'base64');
@@ -90,7 +124,30 @@ export function imagineAdminRoute(c) {
   const { method, path, json, mock, u, isAdmin, req, url } = c; const I = mock.imagine; if (!I) return null;
   const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
   let gen = null; if (method === 'POST' && path === '/functions/v1/ai-images') { try { gen = c.body() || {}; } catch (e) { gen = {}; } if (!/^imagine_/.test(String(gen.action || ''))) gen = null; }
+  // decision 16: an editor's save brings the site's whole-look coupons up to date (woo-sync imagine_coupons) — calls kept in I.couponCalls
+  if (method === 'POST' && path === '/functions/v1/woo-sync') {
+    let b = {}; try { b = c.body() || {}; } catch (e) { b = {}; }
+    if (b.action === 'imagine_coupons') {
+      I.couponCalls = (I.couponCalls || 0) + 1;
+      if (!u) return json(401, { error: 'unauthorized' });
+      return json(200, { action: 'imagine_coupons', result: 'ok', counts: { made: 0, updated: 0, drafted: 0, failed: 0 }, looks: I.looks.filter((l) => l.status === 'pub').length, coupon: 'takhayal' });
+    }
+  }
   if (!isRpc && !isRest && !st && !gen) return null;
+  // phase 8: the shopper's room picture — no sign-in (ai-images imagine_shop / imagine_shop_fetch): the page on and the week's limit
+  // (I.week — the settings' room_week; I.shopPending = the first answer still running); every call kept in I.shopCalls
+  if (gen && /^imagine_shop/.test(gen.action)) {
+    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen)));
+    const week = I.cfg && I.cfg.room_week != null ? I.cfg.room_week : 0;
+    if (!I.on) return json(403, { error: 'off' });
+    if (!(week > 0)) return json(403, { error: 'closed' });
+    const done = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
+    if (gen.action === 'imagine_shop_fetch') return gen.key === I.shopKey ? done() : json(404, { error: 'not_found' });
+    if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
+    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > week) return json(429, { error: 'week' });
+    if (I.shopPending) { I.shopPending = false; I.shopKey = '0123abcd-0000-4000-8000-00000000000a'; return json(200, { result: 'pending', run_id: 77, key: I.shopKey }); }
+    return done();
+  }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   const eds = () => I.editors || EDITORS_DEF;
@@ -149,7 +206,9 @@ export function imagineAdminRoute(c) {
   if (fn === 'imagine_settings_set') {
     const p = b.p || {};
     for (const k of Object.keys(p)) {
-      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (k === 'sell' && p.sell && (p.sell.discount < 0 || p.sell.discount > 50)) return refuse(400, '22023', 'invalid: sell');
+      if (k === 'questions' && p.questions && !p.questions.some((q) => q.id === 'room')) return refuse(400, '22023', 'invalid: questions');
       if (p[k] === null) { if (k === 'on') I.on = false; else if (k === 'ai') I.ai = null; else if (I.cfg) delete I.cfg[k]; continue; }
       if (k === 'on') I.on = !!p.on; else if (k === 'ai') I.ai = p.ai; else { I.cfg = I.cfg || {}; I.cfg[k] = p[k]; }
     }
@@ -162,11 +221,14 @@ export function imagineAdminRoute(c) {
     if ((p.styles || []).some((s) => !has('styles', s))) return refuse(400, '22023', 'invalid: styles');
     if ((p.colors || []).some((s) => !has('colors', s))) return refuse(400, '22023', 'invalid: colors');
     const items = Array.isArray(p.items) ? p.items : []; const known = new Set((mock.products || []).map((x) => Number(x.id)).concat(I.products.map((x) => x.id)));
-    if (items.length > 5 || new Set(items.map((x) => x.id)).size !== items.length || items.some((x) => !known.has(Number(x.id)))) return refuse(400, '22023', 'invalid: items');
+    if (items.length > 10 || items.some((x) => x.qty != null && (x.qty < 1 || x.qty > 9)) || new Set(items.map((x) => x.id)).size !== items.length || items.some((x) => !known.has(Number(x.id)))) return refuse(400, '22023', 'invalid: items');
     if (items.some((x) => (x.x == null) !== (x.y == null) || x.x < 0 || x.x > 100 || x.y < 0 || x.y > 100)) return refuse(400, '22023', 'invalid: dot');
     if (status === 'pub' && (!p.image_path || !p.room || !items.length)) return refuse(400, '22023', 'invalid: incomplete');
     const now = new Date(Date.now() + I.adminCalls.length).toISOString();
-    const row = { title: String(p.title || '').trim(), title_en: p.title_en || null, descr: p.descr || null, room: p.room || null, styles: p.styles || [], colors: p.colors || [], image_path: p.image_path || null, items: items.map((x) => (x.x == null ? { id: x.id, x: null, y: null } : { id: x.id, x: Math.round(x.x * 10) / 10, y: Math.round(x.y * 10) / 10 })), status, updated_at: now };
+    if (!['draft', 'pub', 'hidden'].includes(status)) return refuse(400, '22023', 'invalid: status');
+    if (p.light && !has('lights', p.light)) return refuse(400, '22023', 'invalid: light');
+    if (p.hero != null && !items.some((x) => Number(x.id) === Number(p.hero))) return refuse(400, '22023', 'invalid: hero');
+    const row = { title: String(p.title || '').trim(), title_en: p.title_en || null, descr: p.descr || null, descr_en: p.descr_en || null, light: p.light || null, hero: p.hero || (items[0] && items[0].id) || null, room: p.room || null, styles: p.styles || [], colors: p.colors || [], image_path: p.image_path || null, items: items.map((x) => (x.x == null ? { id: x.id, qty: x.qty || 1, x: null, y: null } : { id: x.id, qty: x.qty || 1, x: Math.round(x.x * 10) / 10, y: Math.round(x.y * 10) / 10 })), status, updated_at: now };
     if (!p.id) { const id = '0e0a0000-0000-4000-8000-' + String(100 + I.looks.length).padStart(12, '0'); const l = Object.assign({ id, sort: I.looks.length, created_at: now }, row); I.looks.push(l); return json(200, lookRow(l)); }
     const l = I.looks.find((x) => x.id === p.id); if (!l) return refuse(400, 'P0002', 'look not found');
     if (b.p_seen && lookRow(l).updated_at !== b.p_seen) return refuse(409, '40001', 'stale');

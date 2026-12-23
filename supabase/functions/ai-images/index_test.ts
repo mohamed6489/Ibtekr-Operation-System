@@ -2389,12 +2389,14 @@ const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; en
 const icall = (deps: any, action: string, extra: any = {}) => call(deps, { action, campaign_id: CMP, piece: 'P1', ...extra }, 'jwt-mkt');
 const NB = 'imagen-nano-banana-2-1';
 
-Deno.test('phase ي2: image_tools — the linked image tools (names only), the admin\'s default read against the catalog, the caps; marketing.create only', async () => {
+Deno.test('phase ي2: image_tools — the linked image tools (names only), the admin\'s default read against the catalog, the caps; marketing.create or the products pages (decision 5 of 2026-12-23)', async () => {
   const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_campaign: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2' }, carousel: { type: 'pano', tool: 'openai' } }, video_credits: { magnific: 3000 }, image_caps: { magnific: 500, higgsfield: 12.5 } } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
   await A.db.from('ai_runs').insert({ created_by: U.mkt, action: 'image', source: 'video', tool: 'magnific', status: 'ok', credits: 1200, cost_usd: 0, created_at: NOW });
-  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-add')).res.status, 401);
+  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-view')).res.status, 401, 'view only (P) — no list');
+  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-imagine')).res.status, 401);
+  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-add')).res.status, 200, '2026-12-23-ai-models-live.md decision 5: the products pages pick their platform and model too');
   const t = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
-  assertEquals([t.res.status, t.body.linked], [200, ['magnific', 'space', 'openai']]);
+  assertEquals([t.res.status, t.body.linked], [200, ['magnific', 'space', 'magnific_api', 'openai']], 'decision 3 of 2026-12-23: the API key is a platform of its own');
   assertEquals(t.body.def, { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: null }, carousel: null }, 'OpenAI makes no panorama — no default');
   assertEquals(t.body.caps.magnific, { cap: 500, used: 0 }, 'the images\' own cap (image_caps) — not the video\'s 3000, and a video clip\'s 1200 credits not counted');
   assertEquals(t.body.caps.higgsfield, { cap: 12.5, used: 0, unit: 'usd' });
@@ -2919,5 +2921,83 @@ Deno.test('2026-12-23-ai-models-live.md decisions 1 and 6: Higgsfield\'s catalog
     IT.setLive('higgsfield', null); HV.setLive('higgsfield', null);
     const nt = await call(N.deps, { action: 'image_tools' }, 'jwt-mkt');
     assertEquals([(nt.body.live || {}).higgsfield, IT.live('higgsfield'), HV.live('higgsfield')], [undefined, false, false]);
+  } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
+});
+
+Deno.test('2026-12-23-ai-models-live.md decisions 2, 3 and 5: image_price on any page (the catalog\'s pick, the platform\'s own price); Magnific API a platform with its «رصيده خلص»; a products page\'s create / generate on its picked platform; image_fetch of a late image', async () => {
+  const A = imgMount(imgSeed({}, {}), { env: { OPENAI_API_KEY: 'sk-x' }, replies: [{ images: [img()], credits: 50 }, { images: [img()], credits: 50 }] });
+  // the price of one image before «ولّد» — a products member too; view only = none; a pick the catalog does not hold = said
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'magnific_api', model: 'seedream-5-lite' }, 'jwt-view')).res.status, 401);
+  assertEquals((await call(A.deps, { action: 'image_price' }, 'jwt-add')).body.field, 'tool');
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'space', model: 'space' }, 'jwt-add')).body.field, 'tool', 'the Space is made on Magnific\'s own site — never from a products page');
+  const gone = await call(A.deps, { action: 'image_price', tool: 'magnific', model: 'imagen-gone-9' }, 'jwt-add');
+  assertEquals([gone.res.status, gone.body.error, gone.body.tool], [409, 'model_gone', 'magnific'], 'never another model priced in its place');
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'magnific_api', model: 'seedream-5-lite' }, 'jwt-add')).body, { result: 'ok', tool: 'magnific_api', model: 'seedream-5-lite', unit: 'credits', amount: 50, est: true });
+  const mg = await call(A.deps, { action: 'image_price', tool: 'magnific', model: NB, size: '1080x1350', refs: 2 }, 'jwt-edit');
+  assertEquals([mg.res.status, mg.body.unit, mg.body.amount], [200, 'credits', 55], JSON.stringify(mg.body));
+  const sc = A.B.bridge.calls.filter((c: any) => c.name === 'simulate_cost').at(-1).args.arguments;
+  assertEquals([sc.mode, sc.aspectRatio, sc.references.length], [NB, '4:5', 2], 'Magnific\'s own price for the page\'s size and its reference count');
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'openai', model: 'gpt-image-2' }, 'jwt-add')).body.amount, 0.17);
+  // a products page's image on its picked platform — one image a request; the API key's credits estimated on the images' monthly credits
+  const two = await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a macrame bag', count: 2, tool: 'magnific_api', model: 'seedream-5-lite' }, 'jwt-edit');
+  assertEquals([two.res.status, two.body.field], [400, 'count']);
+  assertEquals((await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: 'imagen-gone-9' }, 'jwt-edit')).res.status, 409);
+  const c = await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a macrame bag', tool: 'magnific_api', model: 'seedream-5-lite' }, 'jwt-edit');
+  assertEquals([c.res.status, c.body.result, c.body.credits, c.body.bucket], [200, 'ok', 50, 'ai-images'], JSON.stringify(c.body));
+  assert(c.body.path.startsWith(U.edit + '/'), 'the member\'s own folder of the images tool');
+  assertEquals(A.asked.at(-1).model, 'seedream-5-lite', 'the picked model — a model name the old four would not know passes on a pick');
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.status, run.model, run.tool, Number(run.credits), run.output.provider], ['ok', 'seedream-5-lite', 'magnific_api', 50, 'magnific_api']);
+  // the studio's slot on its picked platform: the batch's own folder
+  const g = await call(A.deps, { ...GEN, slot: 1, tool: 'magnific_api', model: 'seedream-5-lite' }, 'jwt-add');
+  assertEquals([g.res.status, g.body.result, g.body.bucket], [200, 'ok', 'studio'], JSON.stringify(g.body));
+  assert(g.body.path.startsWith(SB + '/gen-0-1-'), g.body.path);
+  // its credits ran out (402): «رصيده خلص» on the platform — in the list and in the price — until its next image goes through
+  const B = imgMount(imgSeed({}, {}), { replies: [new ProviderError('ai_error', 402, 'no credits'), { images: [img()], credits: 20 }] });
+  const f = await call(B.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag' }, 'jwt-add'); // the old path (no pick) says it too
+  assertEquals([f.res.status, f.body.status], [502, 402], JSON.stringify(f.body));
+  assertEquals((await call(B.deps, { action: 'image_tools' }, 'jwt-add')).body.low, ['magnific_api']);
+  assertEquals((await call(B.deps, { action: 'image_price', tool: 'magnific_api', model: 'gemini-2-5-flash' }, 'jwt-add')).body.low, true);
+  const ok = await call(B.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific_api', model: 'gemini-2-5-flash' }, 'jwt-add');
+  assertEquals([ok.res.status, ok.body.credits], [200, 20], JSON.stringify(ok.body));
+  assertEquals((await call(B.deps, { action: 'image_tools' }, 'jwt-add')).body.low, [], 'charged again — the state goes');
+  // a platform that had not finished within the request: pending, its file brought once by the member who asked (image_fetch)
+  const running = new Set<string>(['im-1']); const P = imgMount(imgSeed({}, {}), { running });
+  const p = await call(P.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: NB }, 'jwt-add');
+  assertEquals([p.res.status, p.body.result], [200, 'pending'], JSON.stringify(p.body));
+  const pr = P.db.rows('ai_runs').at(-1); assertEquals([pr.source, pr.output.bucket, pr.tool], ['video', 'ai-images', 'magnific_img'], 'on the account\'s images cap (its row\'s source is its cap\'s — 0187)');
+  assertEquals((await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-edit')).res.status, 404, 'another member\'s run');
+  assertEquals((await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-mkt')).res.status, 401);
+  assertEquals((await call(P.deps, { action: 'image_fetch', run_id: 'x' }, 'jwt-add')).res.status, 400);
+  running.delete('im-1');
+  const fx = await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-add');
+  assertEquals([fx.res.status, fx.body.result, fx.body.bucket], [200, 'ok', 'ai-images'], JSON.stringify(fx.body));
+  assert(fx.body.path.startsWith(U.add + '/') && P.storage['ai-images/' + fx.body.path], 'kept in the member\'s folder');
+  const again = await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-add');
+  assertEquals([again.res.status, again.body.path], [409, fx.body.path], 'once — the second answer says where it went');
+  // a campaign's run is never a products page's to fetch (its file is a campaign's)
+  const cr = imgMount(imgSeed({ tool: 'magnific', model: NB, type: 'ref' }), { running: new Set(['im-1']) });
+  await icall(cr.deps, 'campaign'); const crun = cr.db.rows('ai_runs').at(-1);
+  await cr.db.from('ai_runs').update({ created_by: U.add }).eq('id', crun.id);
+  assertEquals((await call(cr.deps, { action: 'image_fetch', run_id: crun.id }, 'jwt-add')).res.status, 404);
+});
+
+Deno.test('2026-12-23-ai-models-live.md (security review): a Higgsfield image model added from the catalog of the day is priced by Higgsfield or not made — never held at our reserve; our own rows keep their reserve', async () => {
+  const IT = (globalThis as any).IBImageTools;
+  const DOCS = await Deno.readTextFile(new URL('../../../tests/fixtures/higgsfield-docs-sample.txt', import.meta.url));
+  const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]), { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  (A.deps as any).docs = async () => DOCS;
+  const subs: any[] = [];
+  (A.deps as any).higgsfield = { estimate: async () => { throw new Error('no estimate for images'); }, submit: async (m: string) => { subs.push(m); return 'req-1'; }, status: async () => ({ done: true, url: 'https://d8j0ntlcm91z4.cloudfront.net/out.png' }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
+  try {
+    await call(A.deps, { action: 'image_tools' }, 'jwt-add'); // the day's catalog read: Muse Image 2.0 added
+    assert(IT.modelsOf('higgsfield').some((m: any) => m.id === 'meta/muse-image-2.0/text-to-image'));
+    const q = await call(A.deps, { action: 'image_price', tool: 'higgsfield', model: 'meta/muse-image-2.0/text-to-image' }, 'jwt-add');
+    assertEquals([q.res.status, q.body.error, q.body.why], [502, 'quote', 'price'], JSON.stringify(q.body));
+    const c = await call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'higgsfield', model: 'meta/muse-image-2.0/text-to-image' }, 'jwt-add');
+    assertEquals([c.res.status, c.body.why, subs.length], [502, 'price', 0], 'nothing sent');
+    // one of our own (its page read by hand): the reserve, said so
+    const own = await call(A.deps, { action: 'image_price', tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard' }, 'jwt-add');
+    assertEquals([own.res.status, own.body.amount, own.body.upto], [200, 0.3, true], JSON.stringify(own.body));
   } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
 });

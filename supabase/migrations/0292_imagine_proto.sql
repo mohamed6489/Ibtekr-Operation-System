@@ -2,8 +2,9 @@
 -- docs/superpowers/plans/2026-12-23-imagine.md). Builds on 0291; re-runnable.
 -- * The settings grow to the prototype's: the lighting list, a room picture per room (a product id), the budget slider (max / step / presets),
 --   the questions (order / on / label), «البيع والتنويه» (look discount %, the site coupon's code, WhatsApp, the notice, what a sold-out piece
---   does, the feature's name), fashion («soon» / «hidden»), the weekly limit of customers' room pictures (0 = closed), and the category
---   mapping per room slot («ربط الكاتيجوريز»).
+--   does, the feature's name), fashion («soon» / «hidden»), the weekly limit of customers' room pictures (0 = closed); and the studio's own
+--   settings (decision 21): its rules (room sizes, clearances, pieces per section), its category mapping per room («ربط الكاتيجوريز» —
+--   roles) and the colour palettes per style — none = the prototype's defaults in the page.
 -- * A look grows to the prototype's: its lighting, the English description, the main piece, up to 10 pieces each with a quantity (1–9).
 -- * The anonymous counters take the shopper's actions too (cart · whatsapp · share · save · swap · checkout · notify) — still never a person.
 -- * imagine_room_take: the weekly limit of customers' room pictures (the server only), Cairo's ISO week.
@@ -59,31 +60,6 @@ language sql immutable set search_path = public as $$
         'en', 'This image is AI-generated and may not exactly reflect a product’s size, colour or handmade details. Check the product page for accurate details.')),
     'fashion', 'soon',
     'room_week', 0,
-    'slots', jsonb_build_object(
-      'living', jsonb_build_array(
-        jsonb_build_object('k', 'sofa', 'ar', 'كنبة', 'en', 'Sofa', 'cat', null), jsonb_build_object('k', 'coffee', 'ar', 'طاولة قهوة', 'en', 'Coffee table', 'cat', null),
-        jsonb_build_object('k', 'side', 'ar', 'طاولة جانبية', 'en', 'Side table', 'cat', null), jsonb_build_object('k', 'rug', 'ar', 'سجادة', 'en', 'Rug', 'cat', null),
-        jsonb_build_object('k', 'light', 'ar', 'إضاءة', 'en', 'Lighting', 'cat', null), jsonb_build_object('k', 'wall', 'ar', 'ديكور حائط', 'en', 'Wall decor', 'cat', null),
-        jsonb_build_object('k', 'cush', 'ar', 'خداديات', 'en', 'Cushions', 'cat', null)),
-      'bedroom', jsonb_build_array(
-        jsonb_build_object('k', 'bed', 'ar', 'سرير', 'en', 'Bed', 'cat', null), jsonb_build_object('k', 'night', 'ar', 'كومودينو', 'en', 'Nightstand', 'cat', null),
-        jsonb_build_object('k', 'ward', 'ar', 'دولاب', 'en', 'Wardrobe', 'cat', null), jsonb_build_object('k', 'dress', 'ar', 'تسريحة', 'en', 'Dressing table', 'cat', null),
-        jsonb_build_object('k', 'light', 'ar', 'إضاءة', 'en', 'Lighting', 'cat', null), jsonb_build_object('k', 'rug', 'ar', 'سجادة', 'en', 'Rug', 'cat', null),
-        jsonb_build_object('k', 'mirror', 'ar', 'مراية', 'en', 'Mirror', 'cat', null)),
-      'dining', jsonb_build_array(
-        jsonb_build_object('k', 'set', 'ar', 'طقم سفرة', 'en', 'Dining set', 'cat', null), jsonb_build_object('k', 'light', 'ar', 'إضاءة', 'en', 'Lighting', 'cat', null),
-        jsonb_build_object('k', 'runner', 'ar', 'رانر', 'en', 'Runner', 'cat', null), jsonb_build_object('k', 'serve', 'ar', 'تقديم', 'en', 'Serveware', 'cat', null),
-        jsonb_build_object('k', 'wall', 'ar', 'ديكور حائط', 'en', 'Wall decor', 'cat', null)),
-      'outdoor', jsonb_build_array(
-        jsonb_build_object('k', 'set', 'ar', 'طقم آوت دور', 'en', 'Outdoor set', 'cat', null), jsonb_build_object('k', 'swing', 'ar', 'مرجيحة', 'en', 'Swing', 'cat', null),
-        jsonb_build_object('k', 'ham', 'ar', 'هاموك', 'en', 'Hammock', 'cat', null), jsonb_build_object('k', 'table', 'ar', 'طاولة خارجية', 'en', 'Outdoor table', 'cat', null),
-        jsonb_build_object('k', 'plant', 'ar', 'نباتات', 'en', 'Plants', 'cat', null)),
-      'kids', jsonb_build_array(
-        jsonb_build_object('k', 'crib', 'ar', 'سرير أطفال', 'en', 'Crib', 'cat', null), jsonb_build_object('k', 'chair', 'ar', 'كرسي هزاز', 'en', 'Rocking chair', 'cat', null),
-        jsonb_build_object('k', 'toy', 'ar', 'ألعاب كروشيه', 'en', 'Crochet toys', 'cat', null), jsonb_build_object('k', 'shelf', 'ar', 'رف', 'en', 'Shelf', 'cat', null)),
-      'entry', jsonb_build_array(
-        jsonb_build_object('k', 'console', 'ar', 'كونسول', 'en', 'Console', 'cat', null), jsonb_build_object('k', 'mirror', 'ar', 'مراية', 'en', 'Mirror', 'cat', null),
-        jsonb_build_object('k', 'mat', 'ar', 'دواسة', 'en', 'Doormat', 'cat', null), jsonb_build_object('k', 'light', 'ar', 'إضاءة', 'en', 'Lighting', 'cat', null))),
     'editors', jsonb_build_object('designer', jsonb_build_array('manager', 'employee')),
     'ai', jsonb_build_object('tool', null, 'model', null))
 $$;
@@ -125,7 +101,21 @@ begin
 end
 $$;
 
--- the other settings' shape: range · questions · sell · fashion · room_week · slots
+-- one studio role (a slot of a room — the prototype's R()): k, sec, 1–40 site category ids, and its optional flags
+create or replace function public.imagine_role_ok(x jsonb) returns boolean
+language sql immutable set search_path = public as $$
+  select jsonb_typeof(x) = 'object'
+     and coalesce(x ->> 'k', '') ~ '^[a-z0-9_-]{1,30}$'
+     and coalesce(x ->> 'sec', '') in ('furniture', 'rugs', 'cushions', 'lighting', 'decor')
+     and jsonb_typeof(x -> 'cats') = 'array' and jsonb_array_length(x -> 'cats') between 1 and 40
+     and not exists (select 1 from jsonb_array_elements(x -> 'cats') c where jsonb_typeof(c) <> 'number' or (c #>> '{}')::numeric <= 0 or (c #>> '{}')::numeric <> trunc((c #>> '{}')::numeric))
+     and (not x ? 'ex' or (jsonb_typeof(x -> 'ex') = 'string' and (x ->> 'ex') ~ '^[A-Za-z|]{1,60}$'))
+     and (not x ? 'qty' or (jsonb_typeof(x -> 'qty') = 'number' and (x ->> 'qty')::numeric between 1 and 4))
+     and not exists (select 1 from jsonb_each(x) e where e.key in ('main', 'ceil', 'bed') and jsonb_typeof(e.value) not in ('number', 'boolean'))
+     and not exists (select 1 from jsonb_object_keys(x) k where k not in ('k', 'sec', 'cats', 'main', 'ex', 'qty', 'ceil', 'bed'))
+$$;
+
+-- the other settings' shape: range · questions · sell · fashion · room_week · rules · roles · pals
 create or replace function public.imagine_setting_ok(p_key text, p jsonb) returns boolean
 language plpgsql immutable set search_path = public as $$
 declare x jsonb; seen text[] := '{}'; r text; t text;
@@ -166,18 +156,46 @@ begin
     return jsonb_typeof(p) = 'string' and (p #>> '{}') in ('soon', 'hidden');
   elsif p_key = 'room_week' then
     return jsonb_typeof(p) = 'number' and (p #>> '{}')::numeric = trunc((p #>> '{}')::numeric) and (p #>> '{}')::numeric between 0 and 10000;
-  elsif p_key = 'slots' then
+  elsif p_key = 'rules' then
+    if jsonb_typeof(p) <> 'object' or exists (select 1 from jsonb_object_keys(p) k where k not in ('smallMax', 'medMax', 'clear', 'maxPct', 'chF', 'counts')) then return false; end if;
+    foreach t in array array['smallMax', 'medMax', 'clear', 'maxPct', 'chF'] loop
+      if jsonb_typeof(p -> t) <> 'number' or (p ->> t)::numeric <= 0 or (p ->> t)::numeric > 1000 then return false; end if;
+    end loop;
+    if (p ->> 'smallMax')::numeric >= (p ->> 'medMax')::numeric then return false; end if;
+    if jsonb_typeof(p -> 'counts') <> 'object' then return false; end if;
+    foreach t in array array['S', 'M', 'L'] loop
+      if jsonb_typeof(p -> 'counts' -> t) <> 'object'
+         or exists (select 1 from jsonb_each(p -> 'counts' -> t) e where e.key not in ('furniture', 'rugs', 'cushions', 'lighting', 'decor')
+                      or jsonb_typeof(e.value) <> 'number' or (e.value #>> '{}')::numeric not between 0 and 4 or (e.value #>> '{}')::numeric <> trunc((e.value #>> '{}')::numeric)) then
+        return false; end if;
+    end loop;
+    return not exists (select 1 from jsonb_object_keys(p -> 'counts') k where k not in ('S', 'M', 'L'));
+  elsif p_key = 'roles' then
     if jsonb_typeof(p) <> 'object' then return false; end if;
     for r in select jsonb_object_keys(p) loop
-      if r !~ '^[a-z0-9_-]{1,30}$' or jsonb_typeof(p -> r) <> 'array' or jsonb_array_length(p -> r) > 12 then return false; end if;
+      if r !~ '^[a-z0-9_-]{1,30}$' or jsonb_typeof(p -> r) <> 'object'
+         or exists (select 1 from jsonb_object_keys(p -> r) k where k not in ('furn', 'rug', 'cush', 'light', 'decor')) then return false; end if;
+      for x in select e from (select jsonb_array_elements(case when jsonb_typeof(p -> r -> g) = 'array' then p -> r -> g else jsonb_build_array(p -> r -> g) end) e
+                               from unnest(array['furn', 'rug', 'cush', 'light', 'decor']) g where p -> r ? g) q loop
+        if not public.imagine_role_ok(x) then return false; end if;
+      end loop;
+    end loop;
+    return true;
+  elsif p_key = 'pals' then
+    if jsonb_typeof(p) <> 'object' then return false; end if;
+    for r in select jsonb_object_keys(p) loop
+      if r !~ '^[a-z0-9_-]{1,30}$' or jsonb_typeof(p -> r) <> 'array' or jsonb_array_length(p -> r) not between 1 and 12 then return false; end if;
       seen := '{}';
       for x in select e from jsonb_array_elements(p -> r) e loop
-        if jsonb_typeof(x) <> 'object' or coalesce(x ->> 'k', '') !~ '^[a-z0-9_-]{1,30}$' or (x ->> 'k') = any(seen)
+        if jsonb_typeof(x) <> 'object' or coalesce(x ->> 'id', '') !~ '^[a-z0-9_-]{1,30}$' or (x ->> 'id') = any(seen)
            or coalesce(btrim(x ->> 'ar'), '') = '' or char_length(x ->> 'ar') > 40 or (x ->> 'ar') ~ txt
            or char_length(coalesce(x ->> 'en', '')) > 40 or coalesce(x ->> 'en', '') ~ txt
-           or (coalesce(jsonb_typeof(x -> 'cat'), 'null') <> 'null' and (jsonb_typeof(x -> 'cat') <> 'number' or (x ->> 'cat')::numeric <= 0))
-           or exists (select 1 from jsonb_object_keys(x) k where k not in ('k', 'ar', 'en', 'cat')) then return false; end if;
-        seen := seen || (x ->> 'k');
+           or jsonb_typeof(x -> 'sw') <> 'array' or jsonb_array_length(x -> 'sw') not between 1 and 5
+           or exists (select 1 from jsonb_array_elements(x -> 'sw') c where jsonb_typeof(c) <> 'string' or (c #>> '{}') !~ '^#[0-9A-Fa-f]{6}$')
+           or jsonb_typeof(x -> 'tags') <> 'array' or jsonb_array_length(x -> 'tags') > 20
+           or exists (select 1 from jsonb_array_elements(x -> 'tags') c where jsonb_typeof(c) <> 'string' or char_length(c #>> '{}') not between 1 and 40 or (c #>> '{}') ~ txt)
+           or exists (select 1 from jsonb_object_keys(x) k where k not in ('id', 'ar', 'en', 'sw', 'tags')) then return false; end if;
+        seen := seen || (x ->> 'id');
       end loop;
     end loop;
     return true;
@@ -279,12 +297,12 @@ begin
   if not public.imagine_can_edit() then raise exception 'not allowed' using errcode = '42501'; end if;
   if jsonb_typeof(p) <> 'object' then raise exception 'invalid: input' using errcode = '22023'; end if;
   for k in select jsonb_object_keys(p) loop
-    if k not in ('on', 'rooms', 'styles', 'colors', 'lights', 'budgets', 'ai', 'range', 'questions', 'sell', 'fashion', 'room_week', 'slots') then
+    if k not in ('on', 'rooms', 'styles', 'colors', 'lights', 'budgets', 'ai', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals') then
       raise exception 'invalid: %', k using errcode = '22023'; end if;
     if jsonb_typeof(p -> k) = 'null' then v_drop := v_drop || k; continue; end if;
     if k = 'on' and jsonb_typeof(p -> k) <> 'boolean' then raise exception 'invalid: on' using errcode = '22023'; end if;
     if k in ('rooms', 'styles', 'colors', 'lights', 'budgets') and not public.imagine_list_ok(k, p -> k) then raise exception 'invalid: %', k using errcode = '22023'; end if;
-    if k in ('range', 'questions', 'sell', 'fashion', 'room_week', 'slots') and not public.imagine_setting_ok(k, p -> k) then
+    if k in ('range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals') and not public.imagine_setting_ok(k, p -> k) then
       raise exception 'invalid: %', k using errcode = '22023'; end if;
     if k = 'ai' and (jsonb_typeof(p -> k) <> 'object'
         or coalesce(p -> k ->> 'tool', '') !~ '^[a-z0-9_-]{0,30}$' or char_length(coalesce(p -> k ->> 'model', '')) > 80 or coalesce(p -> k ->> 'model', '') ~ '[<>]'
@@ -369,8 +387,8 @@ begin
 end
 $$;
 
-revoke execute on function public.imagine_setting_ok(text, jsonb), public.imagine_room_take(boolean) from public, anon;
-grant execute on function public.imagine_setting_ok(text, jsonb) to authenticated, service_role;
+revoke execute on function public.imagine_setting_ok(text, jsonb), public.imagine_role_ok(jsonb), public.imagine_room_take(boolean) from public, anon;
+grant execute on function public.imagine_setting_ok(text, jsonb), public.imagine_role_ok(jsonb) to authenticated, service_role;
 revoke execute on function public.imagine_room_take(boolean) from authenticated;
 grant execute on function public.imagine_room_take(boolean) to service_role;
 

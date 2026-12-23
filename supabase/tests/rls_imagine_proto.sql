@@ -44,7 +44,9 @@ begin
   s := public.imagine_settings_set('{"sell":{"discount":10,"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
      "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"room_week":25,"fashion":"hidden",
      "questions":[{"id":"room","on":true},{"id":"budget","on":false,"label":{"ar":"ميزانيتك؟"}}],"range":{"max":200000,"step":500},
-     "slots":{"living":[{"k":"sofa","ar":"كنبة","en":"Sofa","cat":241}]}}'::jsonb);
+     "rules":{"smallMax":12,"medMax":20,"clear":60,"maxPct":40,"chF":8.3,"counts":{"S":{"furniture":2,"rugs":1},"M":{"furniture":3},"L":{"furniture":4}}},
+     "roles":{"living":{"furn":[{"k":"sofa","sec":"furniture","cats":[4482],"main":1,"ex":"outdoor|chair"}],"rug":{"k":"rug","sec":"rugs","cats":[4041]}}},
+     "pals":{"boho":[{"id":"b1","ar":"ترابي دافي","en":"Warm earth","sw":["#EAD9BF","#B9835A","#7A4E2D"],"tags":["beige","natural"]}]}}'::jsonb);
   if (s -> 'sell' ->> 'discount')::int <> 10 or (s ->> 'room_week')::int <> 25 or s ->> 'fashion' <> 'hidden' then raise exception 'case the settings save failed: %', s; end if;
   begin perform public.imagine_settings_set('{"sell":{"discount":60,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case a 60%% discount failed'; exception when invalid_parameter_value then null; end;
@@ -54,7 +56,11 @@ begin
   exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"room_week":-1}'::jsonb); raise exception 'case a negative weekly limit failed';
   exception when invalid_parameter_value then null; end;
-  begin perform public.imagine_settings_set('{"slots":{"living":[{"k":"sofa","ar":"<b>","cat":1}]}}'::jsonb); raise exception 'case a slot with <> failed';
+  begin perform public.imagine_settings_set('{"roles":{"living":{"furn":[{"k":"sofa","sec":"garage","cats":[1]}]}}}'::jsonb); raise exception 'case a role with an unknown section failed';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"rules":{"smallMax":30,"medMax":20,"clear":60,"maxPct":40,"chF":8,"counts":{"S":{},"M":{},"L":{}}}}'::jsonb); raise exception 'case small over medium failed';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"pals":{"boho":[{"id":"b1","ar":"x","sw":["red"],"tags":[]}]}}'::jsonb); raise exception 'case a palette with a bad colour failed';
   exception when invalid_parameter_value then null; end;
   begin perform public.imagine_room_take(); raise exception 'case imagine_room_take is the server''s failed'; exception when insufficient_privilege then null; end;
   perform public.imagine_settings_set('{"on":true}'::jsonb);

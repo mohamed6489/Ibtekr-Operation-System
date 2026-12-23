@@ -67,6 +67,10 @@
       coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open,
     });
     S.Q = questions(cfg, o.Q0);
+    // the studio's own settings (decision 21): the team's, else the prototype's defaults (rules() / roles() / pals() in app.js)
+    if (cfg.rules && typeof cfg.rules === 'object') S.rules = cfg.rules;
+    if (cfg.roles && typeof cfg.roles === 'object') S.roles = cfg.roles;
+    if (cfg.pals && typeof cfg.pals === 'object') S.pals = cfg.pals;
     let sv = null; try { sv = JSON.parse(localStorage.getItem(o.persistKey) || 'null'); } catch (e) { sv = null; }
     if (sv) {
       S.lang = sv.lang === 'en' ? 'en' : 'ar';

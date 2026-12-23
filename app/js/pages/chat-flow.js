@@ -33,6 +33,8 @@
    One name on many products (docs/superpowers/plans/2026-12-23-same-name-products.md — Safwat 22 Dec): the matches with what tells them
    apart (js/pages/product-find.js), how many they are, the maker / size / colour to narrow by, «وريني كمان»; a pick keeps them there, to
    pick another. A step's `all: true` = «ضيف الـ N كلهم» once they are narrowed — never on a delete.
+   «بصورة» (docs/superpowers/plans/2026-12-23-product-photo-search.md — Safwat 22 Dec): a photo of the product — picked, or pasted in the box —
+   is looked for on this device (lists.photoFind: IBPhotoSearch) and its nearest products are the matches; none is picked by itself.
      place(box, state) → the chat's scroll box after a draw: a pick stays where the member was, a new search shows its matches from their
                          top (true = it placed it; the host then leaves its own «go to the end») */
 (function (root, factory) {
@@ -933,7 +935,7 @@
   function skip(st, key) { const s = FLOWS[st.id].steps.find((x) => x.key === key); if (!s || !s.optional) return false; st.skipped[key] = true; st.err = ''; st.draft = ''; return true; }
   function back(st, key) {
     const s = FLOWS[st.id].steps.find((x) => x.key === key); const old = st.values[key];
-    if (s && s.kind === 'products' && old && !old.sheet) { st.picked = itemsOf(old).slice(); st.q = ''; st.nf = {}; st.show = 0; } // «غيّر» the products: the ones picked stay, to add or take off
+    if (s && s.kind === 'products' && old && !old.sheet) { st.picked = itemsOf(old).slice(); st.q = ''; st.nf = {}; st.show = 0; st.photo = null; } // «غيّر» the products: the ones picked stay, to add or take off
     delete st.values[key]; delete st.skipped[key]; st.err = ''; st.draft = ''; st.phase = 'ask'; st.done = false; st.many = null;
   }
   const PF = () => root.IBProductFind || null; // what tells the products of one name apart (product-find.js)
@@ -1160,14 +1162,15 @@
     const F = PF(); const picked = st.picked || (st.picked = []); const has = (p) => picked.some((x) => String(x.id) === String(p.id));
     const full = () => !!s.max && picked.length >= s.max; // a step with a cap (the prices' search: every product is a search of the plan)
     const copy = (p) => Object.assign({}, p, { sku: p.sku || '' });
-    const over = () => { st.q = ''; st.draft = ''; st.nf = {}; st.show = 0; st.fk = ''; }; // the search is over: its box empty, with the focus
-    const look = (t) => { st.q = t; st.draft = t; st.nf = {}; st.show = 0; st.view = { found: true }; }; // a search: its matches from their top
+    const over = () => { st.q = ''; st.draft = ''; st.nf = {}; st.show = 0; st.fk = ''; st.photo = null; }; // the search is over: its box empty, with the focus
+    const look = (t) => { st.q = t; st.draft = t; st.nf = {}; st.show = 0; st.photo = null; st.view = { found: true }; }; // a search: its matches from their top
     // a name of the paste's note answered by a pick leaves it; with none left the note goes at the next pick
     const settle = () => { const m = st.many; if (!m) return; const left = m.several.filter((t) => t !== st.q); st.many = left.length ? { rest: true, from: m.from, added: 0, had: 0, over: 0, missing: [], several: left } : null; };
     const take = (p) => { if (!has(p) && !full()) picked.push(copy(p)); settle(); over(); };
     // SKUs pasted or sent together while the products still load: added now that they are here
     if (st.pendMany) addMany(st, s, L, st.pendMany.parts, st.pendMany.from);
-    let q = st.q || ''; let found = q ? (L.products ? L.products(q) : []) : [];
+    const shot = !st.q && st.photo ? st.photo : null; // a search by a photo (below): its nearest products are the matches, till something is typed
+    let q = st.q || ''; let found = q ? (L.products ? L.products(q) : []) : shot && shot.items ? shot.items : [];
     // Enter while the products still load: added when they land, when it is one product (else its matches to pick from) — what the
     // member typed on in the box since that Enter stays in it (only the text that was added leaves it)
     if (st.pendAdd && found !== null) { const pend = st.pendAdd; const typed = st.draft; const one = oneOf(pend, found); st.pendAdd = '';
@@ -1184,10 +1187,20 @@
       if (L0 === null) st.pendAdd = t;
       look(t); if (TOUCH()) { inp.blur(); st.fk = s.key; } else st.fk = ''; redraw(); // on a phone the keyboard leaves: it would cover the matches
     };
+    // «بصورة» (2026-12-23-product-photo-search.md): the product by its photo — looked for on this device, its nearest ones to pick from. None is
+    // picked by itself: what follows may be a price, or «مسح»
+    const byPhoto = async (file) => {
+      if (!file || !L.photoFind) return; const mine = { busy: true, said: 'بجهّز البحث بالصورة…' }; over(); st.photo = mine; st.fk = s.key; redraw(); // the box is not asked back: on a phone its keyboard would cover the matches
+      let r = null; try { r = await L.photoFind(file, (t) => { mine.said = t; const el = root.document.querySelector('[data-cf-photo-wait] span'); if (el) el.textContent = t; }); } catch (e) { r = { ok: false, message: 'ماقدرتش أدوّر بالصورة — جرّب تاني' }; }
+      if (st.photo !== mine) return; // something else was searched meanwhile
+      st.photo = r.ok ? { items: r.items, kind: r.kind, same: r.same, thumb: r.thumb, said: r.message } : { err: r.message }; st.view = { found: true }; if (r.ok && r.items.length) st.at = 'cf-p-' + r.items[0].id; redraw();
+    };
+    const pickPhoto = () => { const f = h('input', { type: 'file', accept: 'image/*', hidden: true, 'data-cf-photo-in': '' }); f.addEventListener('change', () => { const x = f.files && f.files[0]; f.remove(); byPhoto(x); }); root.document.body.appendChild(f); f.click(); };
     const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه، أو الزق كذا SKU', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
       onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } },
       // a paste of several (a sheet's column — one a line): added at once, the box left as it was
-      onPaste: (e) => { const list = skuList(e.clipboardData ? e.clipboardData.getData('text') : ''); if (list.length < 2) return; e.preventDefault(); many(list, 'paste'); } });
+      onPaste: (e) => { const pics = e.clipboardData ? [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type || '')) : []; if (pics.length && L.photoFind) { e.preventDefault(); byPhoto(pics[0]); return; } // a picture pasted is a search by it
+        const list = skuList(e.clipboardData ? e.clipboardData.getData('text') : ''); if (list.length < 2) return; e.preventDefault(); many(list, 'paste'); } });
     if (!st.sheetOpen) focusOnce(st, s.key, 'cf-in');
     keepBox(st, inp);
     if (st.at) { focusFree(st.at); st.at = ''; }
@@ -1196,7 +1209,7 @@
     const all = Array.isArray(found) ? found : []; let sel = F && st.nf ? F.valid(all, st.nf) : {}; // a pick that is not among them any more is dropped
     let list = F ? F.narrow(all, sel) : all; if (!list.length && all.length) { sel = {}; list = all; } st.nf = sel;
     const picks = Object.keys(sel).length; const fac = F && (all.length > SHOW || picks) ? F.facets(all, sel) : [];
-    const one = all.length > 1 && all.every((p) => p.name === all[0].name) ? all[0].name : ''; // one name for all of them: said once, above
+    const one = !shot && all.length > 1 && all.every((p) => p.name === all[0].name) ? all[0].name : ''; // one name for all of them: said once, above
     // a press inside the step: drawn again where the member is, the keyboard on what was pressed
     const stay = (id) => { const box = inp.closest(SCROLLER); st.at = id || ''; st.view = box ? { top: box.scrollTop } : null; redraw(); };
     // a pick keeps the matches there (another of the same name is a press away), a second press takes it off; the only match = the search is over
@@ -1226,14 +1239,15 @@
     const matches = () => {
       const vis = list.slice(0, Math.max(SHOW, st.show || 0)); const rest = list.length - vis.length;
       const left = list.filter((p) => !has(p)); const room = (s.max || MANY_MAX) - picked.length; const cut = picks > 0 || all.by === 'words'; // narrowed by the pickers, or by the words typed with the name
-      const every = s.all && cut && left.length > 1 ? (left.length <= room
+      const every = s.all && cut && !shot && left.length > 1 ? (left.length <= room
         ? U.Button({ size: 'sm', icon: 'plus', label: left.length === list.length ? (left.length === 2 ? 'ضيف الاتنين' : 'ضيف الـ ' + left.length + ' كلهم') : 'ضيف الباقي (' + left.length + ')', attrs: { 'data-cf-all': String(left.length) },
           onClick: () => { left.forEach((p) => picked.push(copy(p))); settle(); stay('cf-p-' + left[0].id); } })
         : !full() ? h('small', { class: 'help', 'data-cf-all-over': '' }, 'لحد ' + s.max + ' منتجات في المرة — ضيّقهم أكتر أو اختار منهم') : null) : null;
       const more = rest > 0 ? U.Button({ size: 'sm', label: 'وريني كمان (' + rest + ')', attrs: { 'data-cf-more': String(rest) }, onClick: () => { st.show = vis.length + MORE; stay('cf-p-' + list[vis.length].id); } }) : null;
       return h('div', { class: 'cf-res' },
-        all.length > 1 ? h('div', { class: 'cf-found', 'data-cf-found': String(list.length) },
-          h('span', null, h('b', null, (list.length < all.length ? list.length + ' من ' : '') + cnt(all.length)), one ? (norm(one) === norm(q) ? ' بالاسم ده' : [' باسم «', h('bdi', null, one), '»']) : null,
+        shot || all.length > 1 ? h('div', { class: 'cf-found' + (shot ? ' cf-shot' : ''), 'data-cf-found': String(list.length), 'data-cf-shot': shot ? shot.kind : null },
+          shot ? [shot.thumb ? h('img', { class: 'cf-shot-i', src: shot.thumb, alt: '' }) : null, h('span', null, h('b', null, shot.kind !== 'sure' ? 'دول الأقرب للصورة' : (shot.same || []).length > 1 ? 'أول ' + shot.same.length + ' عليهم الصورة دي بالظبط' : 'أول واحد هو اللي في الصورة'),
+            h('small', { class: 'help' }, shot.kind !== 'sure' ? ' — مش متأكد أنهي واحد، قارن بالصورة' : ' — والباقي الأقرب له'))] : h('span', null, h('b', null, (list.length < all.length ? list.length + ' من ' : '') + cnt(all.length)), one ? (norm(one) === norm(q) ? ' بالاسم ده' : [' باسم «', h('bdi', null, one), '»']) : null,
             fac.length && !picks ? h('small', { class: 'help' }, ' — اختار ' + fac.map((f) => f.label).join(' أو ') + ' عشان توصل أسرع') : null),
           h('button', { type: 'button', class: 'sc-edit', 'data-cf-clear': '', onClick: () => { over(); redraw(); } }, 'امسح البحث')) : null,
         fac.length ? h('div', { class: 'cf-nf', 'data-cf-facets': fac.map((f) => f.key).join(' ') }, fac.map(facet)) : null,
@@ -1241,7 +1255,9 @@
         more || every ? h('div', { class: 'cf-row cf-more' }, more, every) : null);
     };
     const res = st.pendMany ? h('p', { class: 'help cf-wait', 'data-cf-loading': 'many' }, worm(), h('span', null, 'بنحمّل المنتجات — هضيف الـ ' + st.pendMany.parts.length + ' SKU أول ما تخلص.'))
-      : !q ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
+      : shot && shot.busy ? h('p', { class: 'help cf-wait', 'data-cf-photo-wait': '' }, worm(), h('span', null, shot.said))
+      : shot && (shot.err || !found.length) ? h('div', { class: 'cf-note' }, U.InlineNote({ kind: shot.err ? 'error' : 'warning', children: h('span', { 'data-cf-photo-none': '' }, shot.err || shot.said || 'مالقيتش منتج شبه الصورة دي.') }))
+      : !q && !shot ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
         : !found.length ? h('p', { class: 'help cf-res', 'data-cf-none': '' }, 'مالقيتش منتج بالكلام ده — جرّب جزء من الاسم أو الـ SKU، ومعاه المقاس أو اللون أو المبتكر لو عايز.')
           : matches();
     // the products picked, right above «التالي»: the box and the matches stay where they are while they grow
@@ -1249,11 +1265,12 @@
       h('span', { class: 'cf-pname' }, h('b', { title: p.name }, p.name), facts ? h('span', { class: 'cf-pfacts' }, facts) : null, p.sku ? h('small', { dir: 'ltr' }, p.sku) : null),
       h('button', { type: 'button', class: 'cf-px', 'aria-label': 'شيل ' + p.name + (p.sku ? ' ' + p.sku : ''), title: 'شيل', 'data-cf-unpick': String(p.id), onClick: () => { st.picked = picked.filter((x) => String(x.id) !== String(p.id)); stay(''); } }, '×')); })) : null;
     const next = U.Button({ size: 'sm', type: 'primary', label: picked.length > 1 ? 'التالي (' + cnt(picked.length) + ')' : 'التالي', disabled: !picked.length, attrs: { 'data-cf-next': s.key },
-      onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; st.many = null; st.q = ''; st.nf = {}; st.show = 0; redraw(); } });
+      onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; st.many = null; st.q = ''; st.nf = {}; st.show = 0; st.photo = null; redraw(); } });
     const sheetBtn = s.sheet === false ? null : U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
     const capped = full() ? h('p', { class: 'help', 'data-cf-max': String(s.max) }, 'دول ' + s.max + ' منتجات — أقصى عدد في المرة. شيل واحد بـ × لو عايز تبدّله.') : null;
     const sheetOn = st.sheetOpen && s.sheet !== false; const note = manyNote(st, s, h, U, (t) => { look(t); redraw(); });
-    return h('div', null, Q, sheetOn ? [sheetPanel(st, s, L, redraw, h, U), note] : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), note, res],
+    return h('div', null, Q, sheetOn ? [sheetPanel(st, s, L, redraw, h, U), note] : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search }),
+      L.photoFind ? U.Button({ size: 'sm', icon: 'image', label: 'بصورة', disabled: !!(shot && shot.busy), attrs: { 'data-cf-photo': '', title: 'دوّر بصورة المنتج — حتى سكرين شوت' }, onClick: pickPhoto }) : null), note, res],
       err, cards, capped, h('div', { class: 'cf-row cf-acts' + (picked.length && all.length > 1 && !sheetOn ? ' stick' : '') }, sheetOn ? null : next, sheetBtn)); // «التالي» stays in sight under a long list
   }
   // the sheet: its kind first (the template follows it), «نزّل القالب», then the file — checked against the template and its rows matched.

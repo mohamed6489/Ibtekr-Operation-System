@@ -818,6 +818,60 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
   .cf-nf > .field { flex:1 1 calc(50% - 4px) }
 }
 @media (pointer:coarse) { .cf-found .sc-edit { min-height:44px;padding-inline:8px } }
+/* «بصورة» in the products step (2026-12-23-product-photo-search.md): the photo searched with, beside what was found of it */
+.cf-found.cf-shot { align-items:center }
+.cf-shot-i { flex:none;width:40px;height:46px;border-radius:8px;object-fit:cover;border:1px solid var(--color-border-subtle) }
+/* «المنتج من صورته» (2026-12-23-product-photo-search.md — Safwat 22 Dec): the answer's card — the product (a big photo to compare with the one
+   sent, its chips, what is available, the maker, the SKU), its buttons, and the nearest ones as pictures under it */
+.ph-card { display:flex;flex-direction:column;gap:12px;margin-top:10px;width:600px;max-width:100%;container:phcard / inline-size }
+.ph-shot { display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-surface,#fff) }
+.ph-from { display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700 } .ph-from .help { font-weight:400 }
+.ph-from-i { flex:none;width:32px;height:36px;border-radius:6px;object-fit:cover;background:var(--color-bg-tint) }
+.ph-hit { display:grid;grid-template-columns:132px minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:8px 14px;align-items:start } .ph-hit > :not(.ph-img) { grid-column:2 }
+.ph-hit > .ph-img { grid-column:1;grid-row:1 / span 3 }
+.ph-img { width:132px;height:151px;border-radius:10px;object-fit:cover;background:var(--color-bg-tint) }
+.ph-none { display:grid;place-items:center;color:var(--color-text-secondary) }
+.ph-b, .ph-f { display:flex;flex-direction:column;min-width:0 } .ph-f:not(.ph-rows) { gap:8px }
+.ph-ok { display:inline-flex;align-items:center;justify-self:start;white-space:nowrap;gap:4px;padding:1px 10px 1px 8px;border:1px solid var(--color-success-border);border-radius:999px;background:var(--color-success-bg);color:var(--color-success-text);font-size:12px;font-weight:700;line-height:22px }
+.ph-ok svg { width:14px;height:14px }
+.ph-name { font-size:16px;line-height:1.5;overflow-wrap:anywhere;text-align:start } .ph-ar { color:var(--color-text-secondary);font-size:13px;line-height:1.6 }
+.ph-chips { display:flex;flex-wrap:wrap;gap:6px }
+.ph-chip { padding:2px 10px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);font-size:13px;line-height:22px }
+.ph-chip.gold { border-color:var(--color-brand-default);background:var(--color-brand-default);color:var(--color-text-gold);font-weight:700 }
+.ph-chip.warn { border-color:var(--color-warning-border);background:var(--color-warning-bg) }
+.ph-kvs { display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;font-size:13px;line-height:1.7 } .ph-kv { display:contents } .ph-kv > small { color:var(--color-text-secondary);font-size:12px;line-height:inherit }
+.ph-st { font-weight:700 } .ph-st.ready { color:var(--color-success-text) } .ph-st.out { color:var(--color-error-text) }
+.ph-sku { display:inline-flex;align-items:center;gap:6px;justify-self:start;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;text-align:left }
+.ph-sku svg { flex:none;width:14px;height:14px;color:var(--color-brand-default) }
+.ph-acts { display:flex;flex-wrap:wrap;gap:8px } .ph-hit > .ph-acts { grid-column:1 / -1;margin-top:4px }
+.ph-rows { display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden }
+.ph-row { display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 10px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer } .ph-row + .ph-row { border-top:1px solid var(--color-border-subtle) }
+.ph-row-t { display:flex;flex-direction:column;flex:1 1 120px;min-width:0 } .ph-row-t b { font-size:14px } .ph-row-t small { color:var(--color-text-secondary);font-size:11px;text-align:right } .ph-row-p { font-weight:700;font-size:14px } .ph-row-s { color:var(--color-text-secondary);font-size:12px }
+.ph-near { display:flex;flex-direction:column;gap:8px;align-items:flex-start } .ph-hit + .ph-near { padding-top:12px;border-top:1px solid var(--color-border-subtle) }
+.ph-tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;width:100% }
+.ph-tile { display:flex;flex-direction:column;gap:2px;min-width:0;padding:0 0 8px;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden;background:var(--color-bg-base);color:inherit;font:inherit;text-align:start;cursor:pointer }
+.ph-tile > :not(.ph-tile-i) { margin-inline:8px }
+.ph-tile-i { width:100%;aspect-ratio:7/8;object-fit:cover;background:var(--color-bg-tint);margin-bottom:6px }
+.ph-tile b { font-size:12px;line-height:1.5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start } .ph-tile small { font-size:12px;line-height:1.5;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.ph-tile-p { font-size:13px;font-weight:700 } .ph-tile-s { font-style:normal;font-size:11px;color:var(--color-warning-text,#7a5300) }
+:is(.ph-tile,.ph-row,.ph-sku):focus-visible { outline:2px solid var(--color-brand-default);outline-offset:-2px }
+@media (hover:hover) { .ph-tile:hover { border-color:var(--color-brand-default) } .ph-row:hover { background:var(--color-bg-hover) } }
+@media (pointer:coarse) { .ph-acts .btn, .ph-near .btn { min-height:44px } .ph-sku { min-height:44px } .ph-row { min-height:48px } }
+/* a narrow card (a phone, the header's popup): the photo beside the name, and its facts — or its sizes — under them at the card's whole width */
+@container phcard (max-width:460px) {
+  .ph-shot { padding:10px } .ph-hit { grid-template-columns:96px minmax(0,1fr);grid-template-rows:none;gap:8px 10px } .ph-hit > :is(.ph-ok,.ph-f) { grid-column:1 / -1 }
+  .ph-hit > .ph-img { grid-row:2;width:96px;height:110px } .ph-b { align-self:center }
+  .ph-tiles { grid-template-columns:repeat(3,minmax(0,1fr));gap:6px } .ph-tile > :not(.ph-tile-i) { margin-inline:6px }
+}
+/* and there the answer takes the chat's whole width: no face beside it */
+@media (max-width:767px) {
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) { max-width:100%;width:100% } :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) > .mk-av { display:none }
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) .mk-col { flex:1 } :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) .mk-msg { width:100% }
+}
+@container aihost (max-width:759px) {
+  :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) { max-width:100%;width:100% } :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) > .mk-av { display:none }
+  :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) .mk-col { flex:1 } :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) .mk-msg { width:100% }
+}
 /* the sheet's review (IBProductSheet.review) */
 .psheet-prod { display:flex;align-items:center;gap:8px }
 .psheet-prod img, .psheet-noimg { width:32px;height:32px;border-radius:6px;object-fit:cover;flex:none;background:var(--color-bg-tint, #f3ecdf) }

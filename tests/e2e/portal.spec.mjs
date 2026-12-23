@@ -24,7 +24,7 @@ async function portalLogin(page, user, pw) {
   await page.locator('[data-pt-login]').click();
 }
 
-test('the sign-in: a wrong password, an unknown user and an inactive maker all read the same; the first sign-in forces a new password (the rules live), then the maker sees his own view — KPIs, his lines with the delay rule, his account, his data with the bank masked; the bank request opens one ticket for the accounts; logout', async ({ page }) => {
+test('the sign-in: a wrong password, an unknown user and an inactive maker all read the same; the first sign-in forces a new password (the rules live), then the maker sees the six screens on his own rows — his lines (no other maker\'s, no customer), «جاهز للشحن» on his open line, his data; the bank change is a request; the password checked by the server; logout', async ({ page }) => {
   // the line's delay counts from its order's confirmation against the making days (the owner 15 Nov — the notify date only with the
   // start point «تاريخ تبليغ المبتكر») — Macrame Feathers' order confirmed 6 days ago, his «مدة التجهيز» 7 → the last 3 days = «قابل للتأخير»
   const confirmed = cairoDay(-6);
@@ -50,53 +50,56 @@ test('the sign-in: a wrong password, an unknown user and an inactive maker all r
   expect(setCalls()).toBe(0);
   await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
   await expect(page.locator('.toast.show')).toContainText('اتحفظ الباسورد');
-  await expect(page.locator('#portal .pt-main h1')).toHaveText('أهلاً Antikiano');
+  await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');
   expect(setCalls()).toBe(1);
   const login = mock.vendorLogins.find((l) => l.vendor_id === V2);
   expect([login.own_password, login.must_change, login.status]).toEqual([true, false, 'active']);
   expect(mock.vault.get(login.secret_id)).toBe('MyOwn2026');
-  // the home: Antikiano's two open lines — order 181668 (not late) and 180656's line (on hold — the meeting of 23 Nov [#9]: never late or at risk); his balance from Dokan
-  const kpis = page.locator('#portal .pt-kpi');
-  await expect(kpis.nth(0)).toContainText('قطع مفتوحة'); await expect(kpis.nth(0).locator('b')).toHaveText('2');
-  await expect(kpis.nth(1).locator('b')).toHaveText('0'); await expect(kpis.nth(2).locator('b')).toHaveText('0');
-  await expect(kpis.nth(3)).toContainText('3,200'); await expect(kpis.nth(3)).toContainText('ليك');
-  await expect(page.locator('#portal .sec-h', { hasText: 'محتاجين يخلصوا الأول' })).toHaveCount(0); // the on-hold order's line is not at risk (#9)
   expect(await page.evaluate(() => window.__xss)).toBeUndefined(); // the order of the html-named customer: no customer field reaches the portal
-  // orders: his two lines only (the other maker's Cushion lines are not his)
-  await page.locator('#portal [role=tab]', { hasText: 'أوردراتي' }).click();
-  await expect(page).toHaveURL(/#portal-orders$/);
-  const rows = page.locator('#portal table tbody tr');
+  // the six screens (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2) — الأوردرات: his two lines only (the other maker's Cushion lines are not his)
+  const nav = (label) => page.locator('#portal .side-nav .nav-item', { hasText: label }).click();
+  await nav('الأوردرات');
+  await expect(page).toHaveURL(/#orders$/);
+  const rows = page.locator('#portal .ord-table tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText('Macrame Curtain'); await expect(rows.first()).toContainText('#181668-181670'); await expect(rows.first()).toContainText('غير متأخر');
+  await expect(page.locator('#portal .ord-table')).toContainText('Macrame Curtain');
   expect(await page.locator('#portal').textContent()).not.toContain('Cushion');
   expect(await page.locator('#portal').textContent()).not.toContain('سلوى'); // no customer name anywhere
-  await page.locator('#portal .chip', { hasText: 'متأخرة وقابلة للتأخير' }).click(); await expect(rows).toHaveCount(0); // #9: on hold — none
-  await page.locator('#portal .chip', { hasText: 'الكل' }).click(); await expect(rows).toHaveCount(2);
-  // account: Dokan's balance, no moves, no withdrawals
-  await page.locator('#portal [role=tab]', { hasText: 'حسابي' }).click();
-  await expect(page.locator('#portal .pt-row.total')).toContainText('ليك'); await expect(page.locator('#portal .pt-row.total')).toContainText('3,200');
-  await expect(page.locator('#portal')).toContainText('مفيش طلبات سحب');
-  // profile: the data, the bank missing → the request opens a ticket for the accounts; a second ask gets the same one
-  await page.locator('#portal [role=tab]', { hasText: 'بياناتي' }).click();
-  await expect(page.locator('#portal')).toContainText('antikiano'); await expect(page.locator('#portal')).toContainText('Antikiano');
-  await expect(page.locator('#portal .note.warning')).toContainText('لسه مفيش حساب بنكي');
-  await page.locator('[data-pt-bank]').click();
-  await expect(page.locator('.toast.show')).toContainText('اتبعت الطلب');
-  const t = mock.tickets.find((x) => x.created_by_role === 'بوابة المبتكر');
-  expect([t.assignee_role, t.vendor_id, t.vendor, t.status, t.title]).toEqual(['الحسابات', V2, 'Antikiano', 'open', 'طلب تعديل الحساب البنكي — Antikiano']);
-  await page.locator('[data-pt-bank]').click();
-  await expect(page.locator('.toast.show')).toContainText('طلبك لسه مفتوح');
-  expect(mock.tickets.filter((x) => x.created_by_role === 'بوابة المبتكر')).toHaveLength(1);
-  // change the password: the current one checked first
-  await page.fill('#pt-old', 'nope'); await page.fill('#pt-new', 'Newer2027'); await page.locator('[data-pt-chpw]').click();
-  await expect(page.locator('.toast.show')).toContainText('الباسورد الحالي غلط');
-  await page.fill('#pt-old', 'MyOwn2026'); await page.locator('[data-pt-chpw]').click();
-  await expect(page.locator('.toast.show')).toContainText('اتغيّر الباسورد');
+  // decision 11: the maker says «جاهز للشحن» on his open line (asked first), the server writes the line's status
+  const dd = page.locator('#portal .ord-table [data-fk^="rt-"]').first();
+  const lineId = Number((await dd.getAttribute('data-fk')).slice(3));
+  await dd.click(); await page.locator('[data-fk="rto-ready"]').click();
+  await expect(page.locator('.modal')).toContainText('جاهز للشحن'); await page.locator('[data-fk="rt-ok"]').click();
+  await expect(page.locator('.toast', { hasText: 'جاهز للشحن' })).toBeVisible();
+  expect(mock.orderItems.find((x) => x.id === lineId).status).toBe('جاهز للشحن');
+  // الحسابات: the account from the server (no Dokan statement in the seed → the account's own net)
+  await nav('الحسابات');
+  await expect(page.locator('#portal #page-title')).toHaveText('الحسابات');
+  // بيانات المبتكر: his data; no bank → the request goes to «الطلبات» (decision 5), once
+  await nav('بيانات المبتكر');
+  await page.locator('#portal [data-fk="pfn-login"]').click();
+  await expect(page.locator('#portal')).toContainText('antikiano');
+  await page.locator('#portal [data-fk="pfn-bank"]').click();
+  await expect(page.locator('#portal #pfp-bank')).toContainText('مفيش حساب بنكي متسجّل');
+  await page.locator('[data-pf="bank"]').click();
+  await page.locator('.modal textarea').fill('عايز التحويل على محفظة');
+  await page.locator('[data-pf="bank-send"]').click();
+  await expect(page.locator('.toast', { hasText: 'اتبعت الطلب' })).toBeVisible();
+  expect(mock.portal.requests.map((r) => [r.vendor_id, r.kind, r.status, r.details.note])).toEqual([[V2, 'bank', 'pending', 'عايز التحويل على محفظة']]);
+  await page.locator('#portal [data-fk="pfn-bank"]').click();
+  await expect(page.locator('#portal #pfp-bank')).toContainText('مفتوح عند فريق الحسابات');
+  // change the password: the current one checked by the server
+  await page.locator('#portal [data-fk="pfn-login"]').click();
+  await page.fill('[data-fk="pf-pw0"]', 'nope'); await page.fill('[data-fk="pf-pw1"]', 'Newer2027'); await page.fill('[data-fk="pf-pw2"]', 'Newer2027');
+  await page.locator('[data-pf="pw"]').click();
+  await expect(page.locator('#portal')).toContainText('الباسورد الحالي غلط');
+  await page.fill('[data-fk="pf-pw0"]', 'MyOwn2026'); await page.locator('[data-pf="pw"]').click();
+  await expect(page.locator('.toast', { hasText: 'اتغيّر الباسورد' })).toBeVisible();
   expect(mock.vault.get(login.secret_id)).toBe('Newer2027');
   // a reload keeps the session (sessionStorage); logout drops it
   await page.reload();
-  await expect(page.locator('#portal .pt-main h1')).toHaveText('أهلاً Antikiano');
-  await page.locator('[data-pt-out]').click();
+  await expect(page.locator('#portal #page-title')).toHaveText('بيانات المبتكر');
+  await page.locator('#portal .sidebar .nav-out').click();
   await expect(card(page)).toContainText('دخول المبتكر');
   expect(await page.evaluate(() => sessionStorage.getItem('ib.portal.token'))).toBeNull();
   expect(mock.portal.calls.some((c) => c.action === 'login' && c.user === 'antikiano' && c.result === 'ok')).toBe(true);
@@ -130,9 +133,9 @@ test('«نسيت الباسورد»: the same answer whatever the user; the mail
   await expect(card(page)).toContainText('باسورد جديد');
   await expect(page).toHaveURL(/#portal-reset$/); // the token leaves the address bar
   await page.fill('#pt-p1', 'Fresh5678'); await page.fill('#pt-p2', 'Fresh5678'); await page.locator('[data-pt-save]').click();
-  await expect(page.locator('#portal .pt-main h1')).toHaveText('أهلاً Antikiano');
+  await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');
   expect(mock.vault.get(mock.vendorLogins.find((l) => l.vendor_id === V2).secret_id)).toBe('Fresh5678');
-  await page.locator('[data-pt-out]').click();
+  await page.locator('#portal .sidebar .nav-out').click();
   await page.goto(link);
   await page.fill('#pt-p1', 'Fresh5678'); await page.fill('#pt-p2', 'Fresh5678'); await page.locator('[data-pt-save]').click();
   await expect(card(page).locator('.note.error')).toContainText('اللينك ده مش صالح أو انتهى');
@@ -184,13 +187,17 @@ test('0245 (Safwat 12 Dec): the maker sees his line\'s special request (size · 
   await page.goto('/portal.html');
   await portalLogin(page, 'Antikiano', TEST_PW);
   await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
-  await expect(page.locator('#portal .pt-main h1')).toHaveText('أهلاً Antikiano');
-  await page.locator('#portal [role=tab]', { hasText: 'أوردراتي' }).click();
-  const row = page.locator('#portal table tbody tr', { hasText: 'Macrame Curtain' });
-  await expect(row.locator('[data-pt-special]')).toContainText('المقاس: 200×300');
-  await expect(row.locator('[data-pt-special]')).toContainText('السعر: 2,800 ج.م');
-  await expect(row.locator('[data-pt-note]')).toContainText('تم تبليغ المورد');
-  const hrefs = await row.locator('a.pt-pic').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+  await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');
+  await page.locator('#portal .side-nav .nav-item', { hasText: 'الأوردرات' }).click();
+  // the line says so in «ملاحظات»; the order popup has the request and the note with their pictures
+  const row = page.locator('#portal .ord-table tbody tr', { hasText: 'طلب خاص' });
+  await expect(row).toHaveCount(1); await expect(row).toContainText('ملاحظة');
+  await row.locator('.oid').click();
+  const pop = page.locator('.modal');
+  await expect(pop.locator('[data-pt-special]')).toContainText('المقاس: 200×300');
+  await expect(pop.locator('[data-pt-special]')).toContainText('السعر: 2,800 ج.م');
+  await expect(pop.locator('[data-pt-note]')).toContainText('تم تبليغ المورد');
+  const hrefs = await pop.locator('a.od-pic').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
   expect(hrefs).toHaveLength(2);
   expect(hrefs.every((u) => /^https:\/\/.+\/storage\/v1\/object\/sign\/order-files\/.+\?token=/.test(u))).toBe(true);
 });

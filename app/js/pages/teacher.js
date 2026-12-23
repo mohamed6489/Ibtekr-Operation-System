@@ -28,7 +28,7 @@
     ['الأوردرات', ['add.order', 'edit.order', 'delete.order', 'ord.quick', 'ord.quick.edit', 'ord.archive', 'ord.unarchive']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']], ['الرسايل', ['cs.msg.delete']],
     ['شرايح العملاء والحملات', ['seg.add', 'camp.add', 'camp.pause', 'camp.live', 'camp.number', 'camp.safety']], // 2026-12-22-campaign-safety.md
-    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot', 'count.add', 'count.cancel']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report', 'report.custom']], ['الجرس', ['bell.read']],
+    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot', 'count.add', 'count.cancel']], ['بوابة المبتكرين', ['portal.decide', 'portal.approvers']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report', 'report.custom']], ['الجرس', ['bell.read']],
     ['الذكاء الاصطناعي', ['add.ai']],
     // «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md phase 2; its quick replies are its settings' — the settings list)
     ['الرد الآلي', ['ar.add.reply', 'ar.add.ask', 'ar.add.req', 'ar.edit', 'ar.delete', 'ar.move', 'ar.sub', 'ar.toggle', 'ar.bulk', 'ar.try', 'ar.learn']]];

@@ -50,7 +50,8 @@
   }
   document.addEventListener('ib:settings-links', () => { if (document.querySelector('[data-is-default]')) load(true); else ST.at = 0; });
 
-  const linkState = (link) => { const r = ST.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return (r.low || []).includes(link) ? 'low' : 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
+  // «رصيده خلص» is a tool's own (decision 12 of 2026-12-23-ai-models-live.md: the account's credits — never the Space on the same link)
+  const linkState = (link, id) => { const r = ST.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return (r.low || []).includes(id || link) ? 'low' : 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
   const STATE_W = { on: 'مربوط', low: 'رصيده خلص', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
   const linkedNow = (s) => s === 'on' || s === 'low'; // decision 3: Magnific API whose last image said 402 is still picked
   // decisions 1 and 2: a model's price from the platform itself (IBImages.prices — asked a minute apart at most) and «جديد»
@@ -70,7 +71,7 @@
     const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
     const K = window.IBKit; const W = window.IbtekrCampWiz; return (W && W.dayLabel ? W.dayLabel(day) : day) + ' ' + (K && K.t12 ? K.t12(hm) : hm); };
   function whyNot(t, type) {
-    const s = linkState(t.link);
+    const s = linkState(t.link, t.id);
     if (s === 'loading') return 'بنقرا الربط…'; if (s === 'paused') return 'موقوف مؤقتًا'; if (s === 'off') return 'مش مربوط';
     if (!I().modelsFor(t.id, type).length) return 'مابتعملش النوع ده';
     return null;
@@ -90,7 +91,7 @@
   const fix = (d) => { const md = I().modelFor(d.tool, d.type, d.model); d.model = md ? md.id : null; d.res = md ? I().resOf(d.tool, md.id, d.res || '2k') : null; };
   function kindRows(kind, d) {
     const U = window.IBUI; const { h } = U; const IT = I(); const ok = usable(d.tool, d.type);
-    const tools = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const no = whyNot(t, d.type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || STATE_W[linkState(t.link)] }; }).sort((a, b) => Number(a.locked) - Number(b.locked));
+    const tools = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const no = whyNot(t, d.type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || STATE_W[linkState(t.link, t.id)] }; }).sort((a, b) => Number(a.locked) - Number(b.locked));
     const md = ok ? IT.modelFor(d.tool, d.type, d.model) : null; const res = md ? md.res || [] : [];
     const kids = [U.Select({ id: 'is-' + kind + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: d.type, search: false, options: IT.TYPES[kind].map((x) => ({ value: x.id, label: x.name })),
         onChange: (v) => { d.type = v; if (!usable(d.tool, v)) d.tool = firstFor(v) || d.tool; fix(d); redraw(); } }),
@@ -152,14 +153,14 @@
     const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const IT = I(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
     const links = o && typeof o.links === 'function' ? o.links() || {} : {};
     const openLinks = () => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations('ai'); };
-    const chip = (link) => { const s = linkState(link); return h('span', { class: 'cw-lnk st-' + s, 'data-is-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s]); };
-    const rows = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const s = linkState(t.link);
+    const chip = (link, id) => { const s = linkState(link, id); return h('span', { class: 'cw-lnk st-' + s, 'data-is-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s]); };
+    const rows = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const s = linkState(t.link, t.id);
       const types = KINDS.flatMap(([k]) => IT.TYPES[k].map((x) => [x.name, IT.modelsFor(t.id, x.id).length])).filter(([, n]) => n > 0).map(([l, n]) => l + ' ' + n0(n));
       const x = linkedNow(s) ? lastTest(t, links) : null;
       const nNew = ST.r && ST.r.news && Array.isArray(ST.r.news[t.id]) ? IT.modelsOf(t.id).filter((m) => ST.r.news[t.id].includes(m.id)).length : 0;
       const src = t.id === 'higgsfield' ? (IT.live(t.id) ? ' (من كتالوج Higgsfield النهارده)' : ' (المكتوبة عندنا لحد ما كتالوج Higgsfield يتقري)') : t.live ? (IT.live(t.id) ? ' (من Magnific نفسه)' : ' (الأساسية لحد ما تتقري من Magnific)') : t.id === 'magnific_api' ? ' (ثابتة — سعرها تقدير)' : '';
       return h('div', { class: 'vs-tool', 'data-is-tool': t.id },
-        h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link)),
+        h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link, t.id)),
         h('div', { class: 'vs-tool-m t-small' }, billOf(t) + ' · ' + n0(IT.modelsOf(t.id).length) + ' موديل' + src + (nNew ? ' · ' : ''), nNew ? h('b', { class: 'ok', 'data-is-new': t.id }, n0(nNew) + ' جديد') : null),
         h('div', { class: 'vs-tool-l t-small help' }, types.join(' · ')),
         h('div', { class: 'vs-tool-c t-small help' }, monthLine(t)),

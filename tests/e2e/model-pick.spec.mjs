@@ -96,3 +96,25 @@ test('no linked platform: «ولّد» says so and asks nothing', async ({ page 
   await expect(ai).toContainText('مفيش منصة مربوطة — الأدمن يربط واحدة من الإعدادات › الربط بالمنصات');
   expect(mock.imgCalls.filter((c) => c.action === 'create')).toHaveLength(0);
 });
+
+// the live test on the site (23 Dec): Higgsfield picked, its models' menu opened while its prices were still landing — the picker drew
+// its box again and the menu shut under the member's hand. The redraw now waits for the menu to close.
+test('a menu of the picker stays open while the prices land; they show once it closes', async ({ page }) => {
+  mock.imgTools = { linked: ['magnific', 'higgsfield'] };
+  let release = null; mock.priceHold = new Promise((r) => { release = r; });
+  const ai = await openNewCategory(page);
+  await ai.locator('#cat-ai-tool').click();
+  await page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Higgsfield/ }).click();
+  await expect(ai.locator('#cat-ai-tool')).toContainText('Higgsfield');
+  await expect.poll(() => (mock.priceCalls || []).filter((c) => c.tool === 'higgsfield').length).toBeGreaterThan(0); // its prices asked — and held
+  await ai.locator('#cat-ai-model').click();
+  const menu = page.locator('.menu[role=listbox]').last();
+  await expect(menu.getByRole('option', { name: /^Soul 2\.0/ })).toBeVisible();
+  release(); mock.priceHold = null;
+  await page.waitForTimeout(1200); // the prices land behind the open menu
+  await expect(menu.getByRole('option', { name: /^Soul 2\.0/ })).toBeVisible(); // still open under the hand
+  await page.keyboard.press('Escape'); await expect(page.locator('.menu[role=listbox]')).toHaveCount(0);
+  // once closed, the box is drawn again with the prices
+  await ai.locator('#cat-ai-model').click();
+  await expect(page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Soul 2\.0/ })).toContainText(/\$0\.04\u2069? للصورة/);
+});

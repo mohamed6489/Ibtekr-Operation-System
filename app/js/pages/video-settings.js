@@ -205,7 +205,9 @@
     const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const VT = V(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
     const links = o && typeof o.links === 'function' ? o.links() || {} : {};
     const openLinks = () => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations('ai'); };
-    const chip = (link) => { const s = linkState(link); return h('span', { class: 'cw-lnk st-' + s, 'data-vs-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s] + (s === 'paused' && ST.r.paused[link] ? ' لحد ' + fmtWhen(ST.r.paused[link]) : '')); };
+    // decision 12 of 2026-12-23-ai-models-live.md: a linked account whose credits are all spent says «رصيده خلص» (still linked — its test stays)
+    const chip = (link, id) => { const s0 = linkState(link); const s = s0 === 'on' && (ST.r.low || []).includes(id || link) ? 'low' : s0;
+      return h('span', { class: 'cw-lnk st-' + s, 'data-vs-state': s }, h('i', { 'aria-hidden': 'true' }), (s === 'low' ? 'رصيده خلص' : STATE_W[s]) + (s === 'paused' && ST.r.paused[link] ? ' لحد ' + fmtWhen(ST.r.paused[link]) : '')); };
     const rows = shownTools().map((t) => { const s = linkState(t.link);
       const ways = VT.TYPES.filter((x) => !x.soon).map((x) => [x.label, VT.modelsFor(t.id, x.way).length]).filter(([, n]) => n > 0).map(([l, n]) => l + ' ' + n0(n));
       const act = s === 'on' ? Button({ size: 'sm', label: ST.testing[t.id] ? 'بنختبر…' : 'اختبار الربط', disabled: !!ST.testing[t.id] || !admin, attrs: { 'data-vs-test': t.id }, onClick: () => runTest(t) })
@@ -214,7 +216,7 @@
       const co = String(t.short || t.name).split(' ')[0]; // the company («Magnific»)
       const lv = t.live && s === 'on' ? (ST.r.live && ST.r.live[t.live] ? 'قايمة الموديلات من ' + co + ' نفسه: ' + n0(VT.tool(t.id).models.length) + ' موديل · اتقرت ' + fmtWhen(ST.r.live[t.live].at) : 'قايمة الموديلات: الأربعة الأساسية لحد ما تتقري من ' + co) : null;
       return h('div', { class: 'vs-tool', 'data-vs-tool': t.id },
-        h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link)),
+        h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link, t.id)),
         h('div', { class: 'vs-tool-m t-small' }, billOf(t) + ' · ' + (ways.join(' · ') || 'مفيش موديلات')),
         lv ? h('div', { class: 'vs-tool-l t-small help', 'data-vs-live': t.id + ':' + (ST.r.live && ST.r.live[t.live] ? 'live' : 'base') }, lv, admin && t.id === 'magnific' ? Button({ type: 'text', size: 'sm', label: ST.fresh ? 'بنقرا…' : 'حدّث القايمة', disabled: !!ST.fresh, attrs: { 'data-vs-fresh': '' }, onClick: () => load(true, true) }) : null) : null,
         h('div', { class: 'vs-tool-c t-small help' }, monthLine(t)),

@@ -569,3 +569,39 @@ test('Safwat 12 Dec: «نسخة 2» on a carousel\'s cover and picture in «ال
   }
   await expect(pg(page).locator('[data-cw-rev="C1-1"] .cw-fields > .tg')).toHaveCount(0); // a first take has none
 });
+
+// 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec — the linked account's credits all spent): «رصيده خلص» is the
+// account's own — the Space on the same link stays «مربوط» — and its test button stays (a read that finds credits takes the state away)
+test('2026-12-23-ai-models-live.md decision 12: the Magnific account out of credits says «رصيده خلص» on its card; the Space on its link stays «مربوط»; the test kept', async ({ page }) => {
+  await start(page, { mktImageTools: { linked: ['magnific', 'space', 'higgsfield'], low: ['magnific'] } });
+  await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'settings-ai'; });
+  await page.locator('#pg-settings').getByRole('tab', { name: 'الصور', exact: true }).click();
+  const tools = page.locator('[data-is-tools]'); await expect(tools).toBeVisible();
+  await expect(tools.locator('[data-is-tool="magnific"] [data-is-state]')).toHaveAttribute('data-is-state', 'low');
+  await expect(tools.locator('[data-is-tool="magnific"]')).toContainText('رصيده خلص');
+  await expect(tools.locator('[data-is-tool="space"] [data-is-state]')).toHaveAttribute('data-is-state', 'on');
+  await expect(tools.locator('[data-is-test="magnific"]')).toBeVisible();
+});
+
+// decision 12 in the campaign: the account refusing for its credits — its own words (no «سقف الشهر»), and «رصيده خلص» beside the tool
+// in the piece's menu at once (the refusal itself says it — no new read of the list)
+test('2026-12-23-ai-models-live.md decision 12: a campaign image refused for the Magnific account\'s credits — its words, and «رصيده خلص» beside the tool at once', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  mock.mkt.imgFail = 'credits_low'; const reads = mock.mkt.imageToolsCalls;
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('رصيد كريدت حساب Magnific خلص');
+  expect(mock.mkt.imageToolsCalls).toBe(reads);
+  await pg(page).locator('.wstepper .stp-b').first().click();
+  const tools = await options(page, 'cw-it-post-tool');
+  expect(tools.find((t) => t.name === 'Magnific (بكريدت الحساب)')).toMatchObject({ locked: false, hint: 'رصيده خلص' });
+  expect(tools.find((t) => t.name === 'Magnific (الـ Space — من غير كريدت)')).toMatchObject({ hint: 'مربوط' });
+});

@@ -98,8 +98,17 @@
       const cap = e.cap != null && e.used != null ? ' — الشهر ده ' + (e.unit === 'usd' ? usd(e.used) + ' من ' + usd(e.cap) : n0(e.used) + ' من ' + n0(e.cap)) : '';
       return 'السعر: ' + (e.upto ? 'لحد ' : '') + amt + (e.est ? ' (تقدير)' : '') + ' — صورة واحدة' + cap + (e.low ? ' · آخر طلب قال «رصيده خلص»' : '');
     }
+    // the live test on the site (23 Dec): a menu of this picker open while the prices or this image's price land — the box drawn again
+    // under the member's hand closed it. A redraw waits for the menu to close (the kit's trigger says aria-expanded) and comes the moment it does
+    let held = null;
+    const hold = () => {
+      if (held || typeof MutationObserver !== 'function') return;
+      held = new MutationObserver(() => { if (box.querySelector('[aria-expanded="true"]')) return; held.disconnect(); held = null; if (box.isConnected) draw(); });
+      held.observe(box, { attributes: true, subtree: true, attributeFilter: ['aria-expanded'] });
+    };
     function draw() {
       const u = U(); if (!u) return;
+      if (box.querySelector('[aria-expanded="true"]')) { hold(); return; }
       if (!S.r) { box.replaceChildren(u.InlineNote({ children: S.err || STATE_W.loading })); return; }
       settle();
       const L = tools().map((t) => { const s = stateOf(t); return { value: t.id, label: t.name, icon: 'sparkle', locked: !(s === 'on' || s === 'low'), hint: STATE_W[s] }; });
@@ -127,6 +136,13 @@
       if (typeof o.onChange === 'function' && S.r) { try { o.onChange(value(), false); } catch (e) { /* the page's own */ } }
     }
     draw(); refresh();
+    // decision 12 (the live test of 23 Dec): a generation refused for its platform's credits — «رصيده خلص» beside it now (IBImages
+    // tells it: ib:images { low }); a picker off the page keeps the word for when it is shown again
+    document.addEventListener('ib:images', (e) => {
+      const t = e && e.detail && typeof e.detail.low === 'string' ? e.detail.low : null;
+      if (!t || !S.r || (S.r.low || []).includes(t)) return;
+      S.r = Object.assign({}, S.r, { low: (S.r.low || []).concat(t) }); if (box.isConnected) draw();
+    });
     return {
       el: box, value, refresh,
       ready: () => !!S.r && !!value() && usable(IT().tool(S.tool) || {}),

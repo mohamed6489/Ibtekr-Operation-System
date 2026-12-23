@@ -153,3 +153,16 @@ test('phase ح decision 56: Magnific\'s models from its live list — the count 
   await expect(line).toHaveAttribute('data-vs-live', 'magnific:base');
   await expect(line).toContainText('الأربعة الأساسية');
 });
+
+// 2026-12-23-ai-models-live.md decision 12: the linked Magnific account's credits all spent (the same credits make its clips) —
+// «رصيده خلص» on its card, the Space on its link «مربوط», its test kept
+test('2026-12-23-ai-models-live.md decision 12: the Magnific account out of credits — «رصيده خلص» on its card, the Space stays «مربوط», the test kept', async ({ page }) => {
+  await start(page, { mktVideoTools: { linked: ['magnific', 'gemini', 'higgsfield'], low: ['magnific'] } });
+  await login(page); await openVideoTab(page);
+  const tools = page.locator('[data-vs-tools]');
+  const state = (id) => tools.locator('[data-vs-tool="' + id + '"] [data-vs-state]').first();
+  await expect(state('magnific')).toHaveAttribute('data-vs-state', 'low');
+  await expect(tools.locator('[data-vs-tool="magnific"]')).toContainText('رصيده خلص');
+  await expect(state('space')).toHaveAttribute('data-vs-state', 'on');
+  await expect(tools.locator('[data-vs-test="magnific"]')).toBeVisible();
+});

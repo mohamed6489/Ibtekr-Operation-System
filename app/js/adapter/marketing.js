@@ -323,6 +323,10 @@
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         const reason = s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'notfound' : s === 402 ? 'ai_cap' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : s === 409 ? 'conflict' : s === 499 ? 'stopped' : 'network';
+        // 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec): a generation refused for a platform's credits (the account's
+        // credits_low, Magnific API's 402) — «رصيده خلص» beside it in the pickers now (ib:images { low }, IBImages's own word)
+        const lowTool = b && b.error === 'credits_low' ? 'magnific' : b && b.provider === 'magnific_api' && b.status === 402 ? 'magnific_api' : null;
+        if (lowTool) quiet(() => document.dispatchEvent(new CustomEvent('ib:images', { detail: { tools: true, low: lowTool } })));
         return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null,
           code: b && typeof b.error === 'string' ? b.error.slice(0, 60) : null, text: b && typeof b.text === 'string' ? b.text.slice(0, 200) : null,
           // the video tools (2026-11-30-video-tools.md): the tool that refused and its credits cap — names and numbers only
@@ -339,6 +343,7 @@
   function aiMessage(r, kind) {
     // the campaign images' own month caps (image_caps — Magnific credits / Higgsfield dollars): said by their tool, from the «الصور» tab
     if (r.reason === 'ai_cap' && kind === 'image' && r.code === 'credit_cap') return 'سقف صور ' + (r.provider === 'higgsfield' ? 'Higgsfield' : 'Magnific') + ' الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي › الصور» أو اختار أداة تانية للقطعة';
+    if (r.code === 'credits_low') return 'رصيد كريدت حساب Magnific خلص — اختار أداة تانية للقطعة، أو اشحن رصيد الحساب من موقع Magnific (مفيش حاجة اتخصمت)'; // decision 12
     if (r.reason === 'ai_cap' && kind === 'image' && (r.provider === 'openai' || r.provider === 'gemini')) return 'سقف الـ AI الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية للقطعة';
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
@@ -559,7 +564,7 @@
       ? Object.assign({}, n && lm && typeof lm.at === 'string' && Number.isFinite(Date.parse(lm.at)) ? { magnific: { at: lm.at, count: n } } : {}, nh ? { higgsfield: { at: typeof lh.at === 'string' ? lh.at : null, count: nh } } : {}) : null;
     // ز2 (decision 46): the admin's default for new campaigns, read against the catalog again here (the page never takes it as said)
     const def = V && V.defaultOf ? V.defaultOf(b.def) : null;
-    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused, live, news: newsOf(b.news) };
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused, live, news: newsOf(b.news), low: arr(b.low) }; // decision 12 of 2026-12-23-ai-models-live.md: the account's credits all spent
   }
   async function videoQuote(cid, piece, scenes) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

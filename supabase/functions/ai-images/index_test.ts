@@ -2367,7 +2367,7 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
 // ---------------------------------------------------------------- phase ي2 / ي3: the campaign's image tools (posts and carousels)
 // (docs/superpowers/plans/2026-12-06-campaign-media-pass.md decisions 12+ — Safwat 6 Dec: «نفس المنطق بتاع الفيديوهات … البوستات و الكاروسيل»)
 const imgSeed = (post: any, carousel: any = {}, settings: any[] = []) => { const s: any = structuredClone(MKT_SEED); const w = s.mkt_campaigns[0].state.w; Object.assign(w.media.post, post); Object.assign(w.media.carousel, carousel); s.mkt_campaigns[0].state.pieces[1].slides = [{ n: 1, idea: 'الغرزة' }, { n: 2, idea: 'القماش' }, { n: 3, idea: 'الكنبة' }]; s.settings = settings; return s; };
-const imgBridge = (o: { running?: Set<string> } = {}) => {
+const imgBridge = (o: { running?: Set<string>; tools?: Record<string, (a: any) => unknown> } = {}) => {
   const running = o.running ?? new Set<string>(); let n = 0;
   const tools: Record<string, (a: any) => unknown> = {
     creations_request_upload: () => ({ url: 'https://put.test/tmp/1', path: 'tmp/1' }),
@@ -2376,11 +2376,12 @@ const imgBridge = (o: { running?: Set<string> } = {}) => {
     images_generate: () => ({ creations: [{ identifier: 'im-' + (++n) }] }),
     images_models_list: () => ({ structuredContent: { models: [] } }),
     creations_wait: (a) => ({ creations: a.identifiers.map((id: string) => ({ identifier: id, status: running.has(id) ? 'in_progress' : 'completed', url: running.has(id) ? null : 'https://pikaso.cdnpk.net/i/' + id + '.png' })) }),
+    ...(o.tools || {}),
   };
   return { bridge: fakeBridge(tools), running };
 };
-const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}) => {
-  const B = imgBridge({ running: o.running }); const x = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: B.bridge, replies: o.replies ?? [], env: o.env ?? {} });
+const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string>; tools?: Record<string, (a: any) => unknown> } = {}) => {
+  const B = imgBridge({ running: o.running, tools: o.tools }); const x = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: B.bridge, replies: o.replies ?? [], env: o.env ?? {} });
   (x.deps as any).providers = { openai: x.deps.provider, gemini: x.deps.provider };
   (x.deps as any).sleep = async () => {};
   (x.deps as any).fetch = (async (url: string) => (/pikaso\.cdnpk\.net/.test(url) || /woo\.test/.test(url) || /put\.test/.test(url) ? new Response(PNG as BlobPart, { status: 200, headers: { 'content-type': 'image/png' } }) : new Response('nope', { status: 404 }))) as any;
@@ -3223,4 +3224,45 @@ Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; 
   // the AI's monthly cap reached: the reservation's «cap» row, nothing spent — the place back
   const Cp = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, cap: true });
   const cp = await scall(Cp.deps); assertEquals([cp.res.status, Cp.took, Cp.back, Cp.db.rows('ai_runs').at(-1).status], [503, 1, 1, 'cap'], JSON.stringify(cp.body));
+});
+
+Deno.test('2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec — the account\'s credits all spent): Magnific refusing images_generate while the account\'s balance is under the price = 402 credits_low, nothing spent, the run says so with its model, and «رصيده خلص» on the account in image_tools, its price and video_tools; a refusal with credits enough stays Magnific\'s own; its next accepted image, the day\'s read of its lists and the admin\'s «اختبار الربط» finding credits take the state away', async () => {
+  let balance: unknown = { plan: { productName: 'Plus', tier: 'magnific', isPaidPlan: true }, credits: { available: 0, totalPlan: 630000, spent: 630000 } }; let refuse = true;
+  const A = imgMount(imgSeed({}, {}), { tools: {
+    images_generate: () => { if (refuse) throw new BridgeError('mcp_error', null, 'Insufficient credits'); return { creations: [{ identifier: 'im-9' }] }; },
+    account_balance: () => balance,
+  } });
+  const ask = () => call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: NB }, 'jwt-add');
+  const lowOf = async () => (await call(A.deps, { action: 'image_tools' }, 'jwt-add')).body.low;
+  const f = await ask();
+  assertEquals([f.res.status, f.body.error, f.body.provider], [402, 'credits_low', 'magnific'], JSON.stringify(f.body));
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.status, run.error, Number(run.credits), run.model, run.tool], ['error', 'credits_low', 0, NB, 'magnific_img'], 'nothing spent — the run says why, with its model');
+  assertFalse(JSON.stringify(f.body).includes('630000'), 'no figure of the account in the answer');
+  assertEquals(await lowOf(), ['magnific']);
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'magnific', model: NB }, 'jwt-add')).body.low, true, 'the exact price says it too');
+  assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-mkt')).body.low, ['magnific'], 'the same credits make its clips');
+  // a refusal while the account has credits enough: Magnific's own words (502), the state gone — the balance said there are credits
+  balance = { credits: { available: 500 } };
+  const o = await ask();
+  assertEquals([o.res.status, o.body.error], [502, 'mcp_error'], JSON.stringify(o.body));
+  assertEquals(await lowOf(), []);
+  // no balance read (the call failing) = the refusal as before and the state as it was
+  balance = null; A.B.bridge.calls.length = 0;
+  const n = await ask(); assertEquals([n.res.status, n.body.error], [502, 'mcp_error']);
+  assert(A.B.bridge.calls.some((c: any) => c.name === 'account_balance'), 'the balance asked only after a refusal');
+  // the admin's «اختبار الربط» finding no credits sets it; an accepted image takes it away
+  balance = { plan: { productName: 'Plus' }, credits: { available: 0 } };
+  assertEquals((await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin')).body.credits.available, 0);
+  assertEquals(await lowOf(), ['magnific']);
+  refuse = false;
+  const ok = await ask();
+  assertEquals([ok.res.status, ok.body.result], [200, 'ok'], JSON.stringify(ok.body));
+  assertEquals(await lowOf(), [], 'a generation accepted — the account has credits again');
+  // an accepted image asks no balance
+  A.B.bridge.calls.length = 0; await ask();
+  assertFalse(A.B.bridge.calls.some((c: any) => c.name === 'account_balance'), 'never a read on the happy path');
+  // the admin's read with credits takes a state away
+  balance = { credits: { available: 0 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), ['magnific']);
+  balance = { credits: { available: 120 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), []);
 });

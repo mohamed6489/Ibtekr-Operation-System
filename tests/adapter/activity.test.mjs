@@ -1,15 +1,16 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
 import { stubClient, opsOf } from './stub-supabase.mjs';
+import { fakeBusy } from './fake-busy.mjs';
 // activity.js against a stub IBSupabase: only auth.* / dashboard.* / profile.2fa.* actions and the six named actions of IBOrders
 // reach rpc('log_activity') until a page is wired to real data; recent() reads activity_log with the actor's name embedded;
 // refresh() caches it and announces ib:activity.
 const src = readFileSync(new URL('../../app/js/adapter/activity.js', import.meta.url), 'utf8');
-function load({ signedIn = true, rows = [] } = {}) {
+function load({ signedIn = true, rows = [], busy = null, onRead = null } = {}) {
   const calls = []; const events = [];
-  const stub = stubClient({ responses: { activity_log: { data: rows, error: null } } });
+  const stub = stubClient({ responses: { activity_log: onRead ? () => { onRead(); return { data: rows, error: null }; } : { data: rows, error: null } } });
   const client = { rpc: (fn, args) => { calls.push(JSON.parse(JSON.stringify({ fn, args }))); /* plain objects of this realm */ return Promise.resolve({ data: null, error: null }); }, from: stub.client.from };
-  const window = { IBSupabase: { client }, IBAuth: { session: () => (signedIn ? { access_token: 't', user: { id: 'u2' } } : null) } };
+  const window = { IBSupabase: { client }, IBAuth: { session: () => (signedIn ? { access_token: 't', user: { id: 'u2' } } : null) }, ...(busy ? { IBBusy: busy } : {}) };
   runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); } }, Event });
   return { log: window.IBActivity.log, A: window.IBActivity, calls, queries: stub.calls, events };
 }
@@ -132,3 +133,13 @@ test('dayBounds: the instants a period of Cairo days covers (winter +2, summer +
   assert.equal(A.inPeriod({ from: '2026-11-16' }, 'x'), true, 'half a period is no period');
 });
 
+
+// Safwat 23 Dec («اصلحه»): «آخر نشاط» is read again right after an action is logged (and every 5 minutes on the dashboard) — behind
+// the member's back, so under IBBusy.hush: the pill showed after a click as if the click were still loading
+test('refresh() reads «آخر نشاط» under IBBusy.hush — the one after a logged action too', async () => {
+  const busy = fakeBusy(); const seen = [];
+  const { A, log } = load({ busy, onRead: () => seen.push(busy.st.n) });
+  await A.refresh(); assert.deepEqual(seen, [1]);
+  await log('dashboard.customize', '7 كارت'); assert.deepEqual(seen, [1, 1], 'the read after the log: under the hush');
+  assert.equal(busy.st.n, 0, 'nothing left hushed');
+});

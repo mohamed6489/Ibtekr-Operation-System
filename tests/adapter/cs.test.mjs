@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
 import { stubClient, opsOf } from './stub-supabase.mjs';
+import { fakeBusy } from './fake-busy.mjs';
 // cs.js (phase 6) against a stub IBSupabase: the customers through the rpc only (never the base table's phone), the conversations
 // of the last 90 days / open with their messages, the segments / campaigns / channels / settings → the v2 prototype's shapes;
 // the writes (messages, status, close with mood + rating, a lead, mood / tags, notes, override, merge, segments, campaigns,
@@ -480,7 +481,9 @@ test('a background reload is hushed: check() hands its reload to IBBusy.hush; th
     responses: { cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) } });
   await S.load(); assert.equal(hushed.length, 0, 'the first load is the member\'s own');
   newest = new Date(Date.now() + 60000).toISOString();
-  assert.equal(await S.check(), true); assert.equal(hushed.length, 1, 'the reload of the 10 s check'); assert.equal(typeof hushed[0].then, 'function');
+  // Safwat 23 Dec: the check's own read too, then the reload — each a promise, never the query builder (it would be sent twice)
+  assert.equal(await S.check(), true); assert.equal(hushed.length, 2, 'the 10 s check\'s own read and the reload after it');
+  assert(hushed.every((p) => Object.prototype.toString.call(p) === '[object Promise]'), 'promises (of either realm), not the query builder');
 });
 
 test('decisions 23–24: settings «cs».live is read (hidden by default) and kept by the settings form; scheduleCampaign needs cs.manage and calls cs_campaign_schedule', async () => {
@@ -657,4 +660,22 @@ test('decision 9: a refresh asked for after a change, while one runs, runs again
   assert.deepEqual(x.W.asked.filter((a) => a === 'wa_status').length, 2, 'the one that ran, and the one asked for after the change');
   x.stub.responses.cs_channels = { data: null, error: { code: '500', message: 'down' } };
   await x.S.waRefresh(); eq(Object.keys(x.S.data.channels), ['wa1', 'wa6']);
+});
+
+// Safwat 23 Dec («اصلحه»): the 10 s check landed right after a click on another page and «بنحمّل…» showed as if the click were
+// loading. Its own read goes under IBBusy.hush like the light reload after it, and is sent once (a query builder sends its request
+// again at every then(): handed to hush as it is, it would be read twice)
+test('the 10 s check reads behind the member\'s back: its own read sent once and the light reload after it, both under IBBusy.hush', async () => {
+  const busy = fakeBusy(); let newest = null; const heads = []; const full = [];
+  const { S } = load({ win: { IBBusy: busy }, responses: { cs_conversations: (q) => {
+    if (q.some((c) => c.op === 'select' && c.args[0] === 'updated_at')) { heads.push(busy.st.n); return ok(newest ? [{ updated_at: newest }] : []); }
+    full.push(busy.st.n); return ok(CONVS);
+  } } });
+  await S.load(); assert(full.length && full.every((n) => n === 0), 'the page\'s own load is the member\'s: not hushed'); full.length = 0;
+  const mine = Math.max(...CONVS.map((r) => Date.parse(r.updated_at || r.created_at)));
+  newest = new Date(mine).toISOString(); assert.equal(await S.check(), false, 'nothing newer');
+  eq(heads, [1], 'the check\'s read: once, under the hush'); eq(full, []);
+  newest = new Date(mine + 60000).toISOString(); assert.equal(await S.check(), true, 'a newer conversation: a light reload');
+  eq(heads, [1, 1]); assert(full.length && full.every((n) => n >= 1), 'the light reload: under the hush');
+  assert.equal(busy.st.n, 0, 'nothing left hushed');
 });

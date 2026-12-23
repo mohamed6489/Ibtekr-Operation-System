@@ -187,7 +187,10 @@ test('«المعلم الذكي»: a campaign\'s tour with no number chosen stop
   await page.evaluate(() => window.IBTour.start('camp.number')); await expect(tip).toContainText('اضغط «تطلع من رقم»'); await P.locator('#wz-chan').click(); await page.getByRole('option', { name: /واتساب 1/ }).click(); await expect(tip).toContainText('الحملة هتطلع من الرقم ده'); await tip.getByRole('button', { name: 'تمام' }).click();
   // a number that carries the campaigns is chosen by itself: straight to the customers
   mock.cs.channels.find((c) => c.id === 'wa1').campaigns = true; await page.evaluate(() => window.IBCS.load()); await page.locator('[data-wz-cancel]').click(); await modal(page).getByRole('button', { name: 'سيبها' }).click();
-  await page.evaluate(() => window.IBTour.start('camp.add')); await P.locator('[data-camp-new]').first().click(); await P.locator('#wz-name').fill('عرض تاني'); await P.locator('#wz-name').press('Tab'); await expect(tip).toContainText('اختار هتروح لمين');
+  // the name typed once the tour is on its step, as a member sees it: a TYPE step passes on a value new since it began, so a name typed
+  // in the frame before it begins (CI's machine, 23 Dec) is its starting value and the step waits for another one
+  await page.evaluate(() => window.IBTour.start('camp.add')); await expect(tip).toContainText('اضغط «+ حملة جديدة»'); await P.locator('[data-camp-new]').first().click();
+  await expect(tip).toContainText('اكتب «اسم الحملة»'); await P.locator('#wz-name').fill('عرض تاني'); await P.locator('#wz-name').press('Tab'); await expect(tip).toContainText('اختار هتروح لمين');
 });
 
 test('a sheet: our customers by phone, the new numbers left out until they are said to have agreed — then they are customers and in the campaign', async ({ page }) => {

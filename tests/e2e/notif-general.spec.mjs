@@ -61,14 +61,14 @@ test('«عام»: the default number over the quiet time; each kind picks from i
   await expect(kind(page, 'vendors').locator('.tg')).toHaveText('مش مربوط');
   await expect(kind(page, 'vendors').locator('[data-nd-line]')).toContainText('لحد ما يتربط، الرسايل بتطلع من رقم تاني من أرقام المبتكرين.');
   await saveOf(page).click();
+  await expect.poll(row).toEqual({ customers: 'wa6', vendors: 'wa5' }); // «حفظ» is disabled from the press on — the row itself says it is saved
   await expect(saveOf(page)).toBeDisabled();
-  expect(row()).toEqual({ customers: 'wa6', vendors: 'wa5' });
   // read back after a refresh
   await page.reload(); await general(page);
   await expect(kind(page, 'customers')).toHaveAttribute('data-nd-value', 'wa6'); await expect(kind(page, 'vendors')).toHaveAttribute('data-nd-value', 'wa5');
   // back to «تلقائي»: the kind leaves the row
   await options(page, 'vendors'); await page.getByRole('option', { name: /^تلقائي/ }).click(); await saveOf(page).click();
-  await expect(saveOf(page)).toBeDisabled(); expect(row()).toEqual({ customers: 'wa6' });
+  await expect.poll(row).toEqual({ customers: 'wa6' }); await expect(saveOf(page)).toBeDisabled();
 });
 
 test('the alert\'s form names the default: a customer\'s alert goes out from it till the alert has a number of its own', async ({ page }) => {

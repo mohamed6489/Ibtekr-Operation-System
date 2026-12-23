@@ -1635,6 +1635,8 @@
       return h('div', { class: 'ai-msg ' + m.role }, kids);
     }));
     aiList.scrollTop = aiList.scrollHeight;
+    // 2026-12-23-same-name-products.md decision 9: a pick among a step's products keeps the member where they are; a search shows its matches from their top
+    const step = window.IBChatFlow && window.IBChatFlow.place ? ai.msgs.filter((m) => m.flow && !m.flowOff).pop() : null; if (step) window.IBChatFlow.place(aiList, step.flow);
   }
   // ---- phase 13 decision 23 (owner 10 Nov): the answer is a short summary in the chat; «تفاصيل» opens the data the assistant read as a report
   // in a popup — chips for the totals, a table for each list — with «مشاركة» (WhatsApp / email: the report as text, nothing sent by us).

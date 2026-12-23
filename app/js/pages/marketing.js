@@ -3322,21 +3322,24 @@
           return { order: r.order_id, stage: r.stage, customer: (o && o.name) || '', stageName: r.stage && S0 && S0.stageName ? S0.stageName(r.stage) : '' }; }); },
       shipStageName: (k) => { const S0 = window.IBShipping; return S0 && S0.stageName ? S0.stageName(k) : k; },
       makers: () => { const Vs = window.IBVendors; if (Vs && Vs.state && Vs.state() === 'idle') Vs.load(); return Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')) : []; },
-      products: (q) => { const PR = window.IBProducts; if (!PR || !PR.list) return []; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
-        const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
-        return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8).map(flowProduct); },
+      // every match, with what tells the products of one name apart (IBProductFind — 2026-12-23-same-name-products.md)
+      products: (q, o) => { const ix = findIndex(); return ix ? window.IBProductFind.find(ix, q, o) : ix === null ? null : []; },
       // several SKUs at once (Safwat 3 Dec — pasted together or a sheet of SKUs): each SKU's product exactly (any case), in their order
-      productsBySku: (skus) => { const PR = window.IBProducts; if (!PR || !PR.list) return skus.map(() => null); if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
-        const by = new Map(); PR.list().forEach((p) => { const k = String(p.sku || '').trim().toLowerCase(); if (k && !by.has(k)) by.set(k, p); });
-        return skus.map((x) => { const p = by.get(String(x).trim().toLowerCase()); return p ? flowProduct(p) : null; }); },
+      productsBySku: (skus) => { const ix = findIndex(); return ix === null ? null : skus.map((x) => (ix ? window.IBProductFind.bySku(ix, x) : null)); },
       // «ارفع شيت» (IBProductSheet): every product record and the categories the sheet's rows are matched to — null while they load
       productRecords: () => { const PR = window.IBProducts; if (!PR || !PR.list) return null; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; } return PR.list(); },
       productCats: () => { const PR = window.IBProducts; return PR && PR.categories ? PR.categories() : []; } };
   }
-  // a product record as the products step holds it — live / priced: what its edit offers (the bulk price popup takes a simple product
-  // with a price and a maker — else its page)
-  const flowProduct = (p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish',
-    priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null, maker: p.vendorId == null ? '' : String(p.vendorId) });
+  // the register ready to search for the products step — built once and kept until the products or the makers' names change; null while
+  // the products load, undefined without a register
+  let findIx = null;
+  function findIndex() {
+    const PR = window.IBProducts; if (!PR || !PR.list || !window.IBProductFind) return undefined;
+    if (PR.state && PR.state() !== 'ready') { findIx = null; if (PR.ensure) PR.ensure(); return null; }
+    if (!findIx) findIx = window.IBProductFind.index(PR.list(), { single: singleOn() });
+    return findIx;
+  }
+  ['ib:products', 'ib:vendors', 'ib:settings'].forEach((ev) => document.addEventListener(ev, () => { findIx = null; }));
   // what the words are read against: the expense kinds, and for the admin the roles' and the members' names (a role or a member said —
   // «عدّل صلاحيات دور العمليات», «غيّر دور أحمد» — 2026-11-29-settings-chat.md)
   function flowCtx() {
@@ -3655,14 +3658,16 @@
     AG.turns[key] = (AG.turns[key] || []).filter((t) => t.id !== 'tmp'); AG.asking = false;
     const FL = AG.flow[key]; if (FL && FL.id === 'priceScan' && FL.phase === 'opened') delete AG.flow[key]; // its steps are done: the answer is the last thing in the chat
     if (!r.ok) { await agLocalTurn(a, q, r.message || 'ماقدرتش أدوّر على الأسعار دلوقتي — جرّب تاني'); return; }
-    await agLocalTurn(a, q, r.text || 'مالقيتش أسعار.', { prices: { items: r.items, left: r.left, state: r.state } });
+    // each product with its size and colour under its name: two of one name are told apart in the answer too
+    const factsOf = (id) => { const PF = window.IBProductFind; const rec = PF && id != null && window.IBProducts && window.IBProducts.get ? window.IBProducts.get(id) : null; return rec ? PF.facts(rec).line : ''; };
+    await agLocalTurn(a, q, r.text || 'مالقيتش أسعار.', { prices: { items: r.items.map((x) => Object.assign({}, x, { facts: factsOf(x.id) })), left: r.left, state: r.state } });
   }
   // the flow's last press: the products picked → the search (returns '' or why not — the card says it)
   function priceOpen(a, x) {
     const items = x && Array.isArray(x.items) ? x.items : []; const ids = items.map((p) => Number(p.id)).filter((n) => Number.isSafeInteger(n) && n > 0);
     if (!ids.length) return 'اختار منتج واحد على الأقل';
     if (AG.asking) return 'استنى الرد اللي شغّال يخلص وبعدين دوّر';
-    agPriceScan(a, 'أسعار المنافسين: ' + items.slice(0, 3).map((p) => p.name).join('، ') + (items.length > 3 ? ' و' + K.n0(items.length - 3) + ' كمان' : ''), { ids });
+    agPriceScan(a, 'أسعار المنافسين: ' + (window.IBProductFind ? window.IBProductFind.names(items, 3) : items.slice(0, 3).map((p) => p.name).join('، ')), { ids });
     return '';
   }
   // «دوّر تاني» on an answer's card: a new search for each of its products — one press is one search (a press repeated, or one
@@ -4034,7 +4039,9 @@
     requestAnimationFrame(() => {
       const el = document.querySelector('[data-mk-agent="' + a + '"] .mk-chat'); if (!el) return;
       agGrow(document.getElementById('mk-ask'));
-      if (fresh && POP.on) { el.scrollTop = 0; AG.atBottom[a] = true; AG.pos[a] = 0; } // the popup's small box: a new chat starts at its welcome line, not under it
+      // the products step says where the chat stands (a pick stays, a new search shows its matches) — the photos landing after leave it there
+      if (FL && window.IBChatFlow.place(el, FL)) { AG.pos[a] = el.scrollTop; AG.atBottom[a] = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }
+      else if (fresh && POP.on) { el.scrollTop = 0; AG.atBottom[a] = true; AG.pos[a] = 0; } // the popup's small box: a new chat starts at its welcome line, not under it
       else if (toEnd) { el.scrollTop = el.scrollHeight; AG.atBottom[a] = true; AG.pos[a] = el.scrollTop; } else el.scrollTop = AG.pos[a] || 0; // a second redraw in the same frame lands where the first put it
       el.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => { if (AG.atBottom[a] !== false) el.scrollTop = el.scrollHeight; }, { once: true }); });
     });

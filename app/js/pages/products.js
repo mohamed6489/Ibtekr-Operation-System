@@ -855,7 +855,15 @@
   function openSite(url) { const u = safeSrc(url); if (!u) return; const w = window.open(u, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; }
 
   // ---------------- actions / popups ----------------
-  const names = (l) => l.slice(0, 5).map((p) => '«' + nameOf(p) + '»').join(' و') + (l.length > 5 ? ' و' + (l.length - 5) + ' كمان' : '');
+  // Safwat 22 Dec (2026-12-23-same-name-products.md): most products share their name with others — two of one name in a sentence carry their
+  // size and SKU, and the delete's confirmation shows each one: its photo, its name, its size, colour and SKU
+  const factsOf = (p) => (window.IBProductFind ? window.IBProductFind.facts(p).line : '');
+  const LTR = (s) => '\u2066' + s + '\u2069'; // a SKU inside an Arabic line
+  const whoIs = (p) => [factsOf(p), p.sku ? LTR(p.sku) : ''].filter(Boolean).join(' · ');
+  const names = (l) => { const twin = (p) => l.some((q) => q !== p && nameOf(q) === nameOf(p)); return l.slice(0, 5).map((p) => '«' + nameOf(p) + '»' + (twin(p) && whoIs(p) ? ' (' + whoIs(p) + ')' : '')).join(' و') + (l.length > 5 ? ' و' + (l.length - 5) + ' كمان' : ''); };
+  const WHO_MAX = 60;
+  const whoList = (l) => h('ul', { class: 'pr-who', 'data-pr-who': String(l.length) }, l.slice(0, WHO_MAX).map((p) => h('li', { 'data-pr-who-id': String(p.id) }, Thumb(p.img), h('span', null, h('b', null, nameOf(p)), whoIs(p) ? h('small', null, whoIs(p)) : null))),
+    l.length > WHO_MAX ? h('li', { class: 'more' }, 'و' + K.n0(l.length - WHO_MAX) + ' كمان') : null);
   // the brand in both places (the owner 15 Nov — comments plan decision 81): the WooCommerce brand is saved either way; when the
   // «Product Brand» attribute did not follow, the member is told (ok / same say nothing)
   const brandAttrNote = (state) => (state === 'no_attribute' ? 'البراند اتحفظ، بس الموقع مافيهوش خاصية Brand (pa_brand) تتحط فيها'
@@ -896,7 +904,8 @@
   }
   function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
   function toTrash(l) {
-    K.confirm({ title: 'مسح ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + '؟', text: 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجعهم خلال ' + PD.TRASH_DAYS + ' يوم.', body: h('p', { class: 't-small help', style: 'margin:0' }, names(l)), okLabel: 'انقل للمهملات', okType: 'danger',
+    const F = window.IBProductFind; const one = l.length === 1;
+    K.confirm({ title: 'مسح ' + (one ? 'المنتج' : F ? F.count(l.length) : l.length + ' منتجات') + '؟', text: (one ? 'هيتنقل لسلة المهملات في ووكومرس ويختفي من الموقع. تقدر ترجّعه خلال ' : 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجّعهم خلال ') + PD.TRASH_DAYS + ' يوم.', body: whoList(l), okLabel: 'انقل للمهملات', okType: 'danger',
       onOk: () => write((pg) => PR().trashIds(l.map((p) => p.id), pg), 'اتنقلوا للمهملات', null, l.length) });
   }
   function restore(l) { write((pg) => PR().restore(l.map((p) => p.id), pg), 'رجعوا كمسودة', null, l.length); }

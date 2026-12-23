@@ -1968,11 +1968,13 @@ tr.tq-hide{display:none}
 .hr-scope-opt small{color:var(--color-text-secondary);font-size:13px;line-height:1.6}
 @media (max-width:560px){.hr-scope-opts{grid-template-columns:1fr}}
 /* … and the kit's locked menu item (blocks 10 / 14): its reason beside the label, nothing on a press */
+.menu .opt:has(.opt-hint){height:auto;min-height:40px;padding-block:6px} /* a long name and its hint: two lines, not cut */
 .menu .opt.locked{height:auto;min-height:40px;padding-block:6px;color:var(--color-text-secondary);cursor:not-allowed}
 .menu .opt.locked:hover,.menu .opt.locked:focus-visible{background:transparent}
 .menu .opt .opt-main{display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0;line-height:1.5}
 .menu .opt .opt-hint{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
 .menu .opt.locked .opt-hint{color:var(--color-error-text)}
+@media (pointer:coarse){.menu .opt:has(.opt-hint){min-height:44px}}
 /* comments 15 Nov decision 79: the evaluation popup — the member in a head box, the three parts as three boxes, the month's tasks, the score strip */
 .modal.ev-modal{width:min(760px, calc(100vw - 32px))}
 .ev-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);flex-wrap:wrap}

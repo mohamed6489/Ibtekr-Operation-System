@@ -343,6 +343,7 @@
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.code === 'model_gone') return MODEL_GONE(r.tool);
+    if (r.code === 'quote') return 'المنصة مارجّعتش سعر للموديل ده — اختار موديل تاني'; // 2026-12-23-ai-models-live.md: no price = nothing made
     // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API's credits
     if (r.code === 'space') return 'القطعة دي على الـ Space — صورها بتتعمل هناك: «ابعت لـ Magnific» وبعدها «هات النتائج»';
     if (r.reason === 'not_configured') {
@@ -387,10 +388,21 @@
     const I = window.IBImageTools;
     const lm = b.live && Array.isArray(b.live.magnific) ? b.live.magnific : null;
     const n = I && I.setLive && lm ? I.setLive('magnific', lm) : 0;
+    // 2026-12-23-ai-models-live.md decision 1: Higgsfield's catalog of today on the shared catalog too (its new models in every menu)
+    const lh = b.live && b.live.higgsfield && typeof b.live.higgsfield === 'object' ? b.live.higgsfield : null;
+    const nh = I && I.setLive && lh ? I.setLive('higgsfield', lh) : 0;
     const def = I && b.def && typeof b.def === 'object' ? { post: I.defaultOf(b.def, 'post') || (b.def.post && I.tool(b.def.post.tool) ? b.def.post : null), carousel: I.defaultOf(b.def, 'carousel') || (b.def.carousel && I.tool(b.def.carousel.tool) ? b.def.carousel : null) } : { post: null, carousel: null };
     const num = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
     const caps = {}; if (b.caps && typeof b.caps === 'object') ['magnific', 'higgsfield'].forEach((k) => { const c = b.caps[k]; if (c && typeof c === 'object') caps[k] = { cap: num(c.cap), used: num(c.used) || 0, unit: c.unit === 'usd' ? 'usd' : 'credits' }; });
-    return { ok: true, linked: arr(b.linked), def, caps, paused, live: n ? { magnific: n } : null };
+    const pdef = b.pdef && typeof b.pdef === 'object' && typeof b.pdef.tool === 'string' && I && I.tool(b.pdef.tool) ? { tool: b.pdef.tool, model: typeof b.pdef.model === 'string' ? b.pdef.model : null } : null; // decision 8: the products' default
+    const live = n || nh ? Object.assign({}, n ? { magnific: n } : {}, nh ? { higgsfield: nh } : {}) : null;
+    return { ok: true, linked: arr(b.linked), def, caps, paused, live, news: newsOf(b.news), low: arr(b.low), pdef };
+  }
+  // decision 1: «جديد» — the models each platform's list first showed less than a week ago (ids only, at most 200 a platform)
+  function newsOf(x) {
+    const out = {}; if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
+    Object.keys(x).forEach((k) => { if (/^[a-z0-9_]{2,30}$/.test(k) && Array.isArray(x[k])) out[k] = x[k].filter((v) => typeof v === 'string' && v.length <= 120).slice(0, 200); });
+    return out;
   }
   async function imageQuote(cid, a) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -540,10 +552,14 @@
     const V = window.IBVideoTools;
     const lm = b.live && b.live.magnific && Array.isArray(b.live.magnific.models) ? b.live.magnific : null;
     const n = V && V.setLive ? V.setLive('magnific', lm ? lm.models : null) : 0;
-    const live = n && lm && typeof lm.at === 'string' && Number.isFinite(Date.parse(lm.at)) ? { magnific: { at: lm.at, count: n } } : null;
+    // 2026-12-23-ai-models-live.md decision 1: Higgsfield's catalog of today (its rows on today's endpoints and the new ones)
+    const lh = b.live && b.live.higgsfield && typeof b.live.higgsfield === 'object' ? b.live.higgsfield : null;
+    const nh = V && V.setLive && lh ? V.setLive('higgsfield', lh) : 0;
+    const live = (n && lm && typeof lm.at === 'string' && Number.isFinite(Date.parse(lm.at))) || nh
+      ? Object.assign({}, n && lm && typeof lm.at === 'string' && Number.isFinite(Date.parse(lm.at)) ? { magnific: { at: lm.at, count: n } } : {}, nh ? { higgsfield: { at: typeof lh.at === 'string' ? lh.at : null, count: nh } } : {}) : null;
     // ز2 (decision 46): the admin's default for new campaigns, read against the catalog again here (the page never takes it as said)
     const def = V && V.defaultOf ? V.defaultOf(b.def) : null;
-    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused, live };
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused, live, news: newsOf(b.news) };
   }
   async function videoQuote(cid, piece, scenes) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -1506,17 +1522,30 @@
       fields: (Array.isArray(ak.fields) ? ak.fields : []).filter((f) => f && f.label).map((f) => ({ label: String(f.label).slice(0, 60), kind: ['text', 'long', 'number', 'date'].includes(f.kind) ? f.kind : 'text' })).slice(0, 8) } : null;
     return { ok: true, ask: ask && (ask.options.length >= 2 || ask.fields.length) ? ask : null, text: typeof b.text === 'string' ? b.text : '', imagePrompt: typeof b.imagePrompt === 'string' ? b.imagePrompt : '', request: rq, campaign: cp, campaignAction: ca, decisions: dc, handoff: hd, forms: fm, page: pg, plan: Array.isArray(b.plan) ? b.plan.slice(0, 10) : [], sources: Array.isArray(b.sources) ? b.sources.slice(0, 12) : [], chat, turns: (Array.isArray(b.turns) ? b.turns : []).map(toTurn) };
   }
-  // the designer's picture from the prompt of its answer (the image credits) — the turn comes back with the image's path
-  async function agentImage(chatId, prompt) {
+  // the designer's picture from the prompt of its answer — the turn comes back with the image's path. 2026-12-23-ai-models-live.md
+  // decision 5: on the platform and model the member picked ({ tool, model } — the catalog's path, its price and cap); a picture the
+  // platform had not finished = { pending, runId }, brought by agentImageFetch («هات الصورة») — its turn lands then
+  async function agentImage(chatId, prompt, pick) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: 'توليد الصور محتاج «التسويق: إنشاء»' };
     const p = String(prompt == null ? '' : prompt).trim().slice(0, 1000); if (!p || !chatId) return { ok: false, reason: 'invalid', field: 'prompt', message: MESSAGES.invalid };
-    const r = await invoke('ai-images', { action: 'agent_image', chat_id: chatId, prompt: p });
+    const r = await invoke('ai-images', Object.assign({ action: 'agent_image', chat_id: chatId, prompt: p }, pick && typeof pick.tool === 'string' ? { tool: pick.tool, model: pick.model } : {}));
+    return agentImageAnswer(r, chatId);
+  }
+  async function agentImageFetch(chatId, runId) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: 'توليد الصور محتاج «التسويق: إنشاء»' };
+    const r = await invoke('ai-images', { action: 'image_fetch', run_id: Number(runId) });
+    if (!r.ok && r.reason === 'conflict') return { ok: false, reason: 'closed', message: 'الصورة دي خلصت أو اتقفلت — لو مش ظاهرة في الشات ولّدها تاني' };
+    return agentImageAnswer(r, chatId, Number(runId));
+  }
+  function agentImageAnswer(r, chatId, runId) {
     if (!r.ok) return Object.assign(r, { message: r.reason === 'notfound' ? 'الشات ده اتمسح أو مش بتاعك' : aiMessage(r, 'image') });
     const b = r.body || {};
+    if (b.result === 'pending') return { ok: true, pending: true, runId: Number(b.run_id) || runId || null };
     if (b.result === 'refused') return { ok: false, reason: 'refused', message: aiMessage({ reason: 'refused' }, 'image') };
     log('agent.image', 'designer · ' + (Number(b.credits) || 0), chatId);
     emit();
-    return { ok: true, turn: b.turn ? toTurn(b.turn) : null, credits: Number(b.credits) || 0 };
+    const usd = Number(b.cost_usd); // a platform paid in dollars (Higgsfield · OpenAI · Gemini) says its price in dollars — credits 0 there
+    return { ok: true, turn: b.turn ? toTurn(b.turn) : null, credits: Number(b.credits) || 0, usd: !(Number(b.credits) > 0) && Number.isFinite(usd) && usd > 0 ? Math.round(usd * 1000) / 1000 : 0 };
   }
   async function agentRename(id, title) {
     const t = clean(title, 80); if (!t) return { ok: false, reason: 'invalid', field: 'title', message: 'اكتب اسم للشات' };
@@ -1919,7 +1948,7 @@
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
-    agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
+    agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentImageFetch, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
     trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, priceScan, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,

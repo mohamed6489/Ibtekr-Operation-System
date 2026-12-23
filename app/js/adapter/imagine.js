@@ -9,14 +9,17 @@
   const BUCKET = 'imagine';
   const MAX_BYTES = 5 * 1024 * 1024;
   const MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-  const COLS = 'id, title, title_en, descr, room, styles, colors, image_path, items, status, sort, created_at, updated_at';
+  const COLS = 'id, title, title_en, descr, descr_en, room, light, hero, styles, colors, image_path, items, status, sort, created_at, updated_at';
   const PCOLS = 'id, sku, name, price, image_url, permalink, status, lang';
   const HTTPS = /^https:\/\//;
   const no = (reason, message, extra) => Object.assign({ ok: false, reason, message }, extra || {});
   // the server's refusals in words (22023 'invalid: <field>' — the field in the editor)
   const FIELD_WORD = { room: 'نوع الغرفة مش من القايمة', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', image: 'الصورة مش صالحة',
-    items: 'القطع: من 1 لـ 5 منتجات من الموقع، من غير تكرار', dot: 'مكان القطعة على الصورة لازم يبقى جوه الصورة', incomplete: 'اللوك المنشور محتاج صورة ونوع غرفة وقطعة واحدة على الأقل',
-    status: 'الحالة مش صالحة', input: 'البيانات مش صالحة', title: 'العنوان من 1 لـ 80 حرف من غير < >' };
+    items: 'القطع: من 1 لـ 10 منتجات من الموقع، من غير تكرار', dot: 'مكان القطعة على الصورة لازم يبقى جوه الصورة', incomplete: 'اللوك المنشور محتاج صورة ونوع غرفة وقطعة واحدة على الأقل',
+    status: 'الحالة مش صالحة', input: 'البيانات مش صالحة', title: 'العنوان من 1 لـ 80 حرف من غير < >',
+    light: 'نوع الإضاءة مش من القايمة', qty: 'الكمية من 1 لـ 9', hero: 'القطعة الأساسية لازم تبقى من قطع اللوك', lights: 'قايمة الإضاءة مش صالحة', budgets: 'قايمة الميزانيات مش صالحة',
+    rooms: 'قايمة الغرف مش صالحة', sell: 'بيانات البيع مش صالحة (الخصم 0–50، الكوبون حروف وأرقام، رقم الواتساب)', questions: 'الأسئلة مش صالحة — سؤال الغرفة لازم يفضل', range: 'مدى الميزانية مش صالح',
+    fashion: 'حالة الفاشون مش صالحة', room_week: 'عدد صور الأسبوع من 0 لـ 10000', rules: 'قواعد التصميم مش صالحة', roles: 'الأدوار مش صالحة', pals: 'لوحات الألوان مش صالحة', ai: 'أداة الصور مش صالحة' };
   function refusal(error) {
     const code = error && error.code; const m = /invalid: (\w+)/.exec((error && error.message) || '');
     if (code === '42501') return no('forbidden', 'التعديل في «تخيّل» مش من صلاحياتك.');
@@ -71,17 +74,17 @@
   /** look = { id?, title, title_en, descr, room, styles, colors, image_path, items: [{ id, x, y }], status }; seen = the updated_at read */
   async function save(look, seen) {
     const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
-    const p = {}; ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status'].forEach((k) => { if (look[k] !== undefined) p[k] = look[k]; });
+    const p = {}; ['id', 'title', 'title_en', 'descr', 'descr_en', 'room', 'light', 'hero', 'styles', 'colors', 'image_path', 'items', 'status'].forEach((k) => { if (look[k] !== undefined) p[k] = look[k]; });
     if (!String(p.title || '').trim() || String(p.title).length > 80 || /[<>]/.test(p.title + (p.title_en || '') + (p.descr || ''))) return no('invalid', FIELD_WORD.title, { field: 'title' });
     const { data, error } = await c.rpc('imagine_look_save', { p, p_seen: look.id ? seen || null : null });
     return error ? refusal(error) : { ok: true, row: data };
   }
-  async function remove(id) {
+  async function remove(id, opt) {
     const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
     const { data, error } = await c.rpc('imagine_look_delete', { p_id: id });
     if (error) return refusal(error);
     const path = data && data.image_path;
-    if (path) { try { await c.storage.from(BUCKET).remove([path]); } catch (e) { /* the row is gone; a file left is the cleanup's */ } }
+    if (path && !(opt && opt.keepFile)) { try { await c.storage.from(BUCKET).remove([path]); } catch (e) { /* the row is gone; a file left is the cleanup's */ } }
     return { ok: true };
   }
   async function order(ids) {
@@ -190,5 +193,16 @@
   }
   /** A room still running asked again (the member's own run). */
   async function roomFetch(runId) { const r = await gen({ action: 'imagine_fetch', run_id: Number(runId) }); return r.ok ? roomAnswer(r.body) : r; }
-  window.IBImagineData = { access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
+  // decision 16: the discount's coupons on the site (one a fixed value on the cart — woo-sync imagine_coupons) after the selling settings change
+  async function coupons() {
+    const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
+    try {
+      const { data, error } = await c.functions.invoke('woo-sync', { body: { action: 'imagine_coupons' } });
+      if (error || !data) return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».');
+      if (data.result === 'skipped') return no('push_disabled', 'الكتابة على الموقع مقفولة — الكوبونات مااتعملتش.');
+      if (data.result !== 'ok') return no('partial', 'كوبون أو أكتر مااتحدّثش على الموقع — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».');
+      return { ok: true, counts: data.counts, coupon: data.coupon };
+    } catch (e) { return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».'); }
+  }
+  window.IBImagineData = { coupons, access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
 })();

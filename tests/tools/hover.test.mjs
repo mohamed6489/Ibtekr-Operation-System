@@ -17,7 +17,7 @@ test('the hover colour is #F9F0E2 and every light hover background uses it', () 
   assert.match(app, /:root\{--color-bg-hover:#F9F0E2\}/);
   const orders = fs.readFileSync(path.join(ROOT, 'app/js/blocks/29-orders-app.js'), 'utf8');
   assert.match(orders, /--bg-hover:#F9F0E2/);
-  const css = fs.readdirSync(path.join(ROOT, 'app/css')).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(ROOT, 'app/css', f), 'utf8'));
+  const css = fs.readdirSync(path.join(ROOT, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'imagine.css' /* the customer's page outside the system — the prototype's own design (2026-12-23-imagine.md decision 13) */).map((f) => fs.readFileSync(path.join(ROOT, 'app/css', f), 'utf8'));
   const ordersCss = orders.slice(orders.indexOf('var CSS="'), orders.indexOf('";', orders.indexOf('var CSS="'))).replace(/\\n/g, '\n');
   const odd = [...css, ordersCss].flatMap(hovers).filter((h) => !KEEP.some((r) => r.test(h.v)));
   assert.deepEqual(odd, []);

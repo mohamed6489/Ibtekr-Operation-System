@@ -99,7 +99,7 @@ export function rankLooks(looks) {
 
 const KINDS = ['open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio'];
 const LIST_OF = { room: 'rooms', style: 'styles', color: 'colors', light: 'lights', budget: 'budgets' };
-const LOOK_ACTS = ['cart', 'wa', 'share', 'save', 'checkout']; // the shopper's actions on a look (0292): the look's id, or none
+const LOOK_ACTS = ['cart', 'wa', 'share', 'save', 'checkout']; // the shopper's actions on a look (0294): the look's id, or none
 // a count from the page: the kind, and a key that names something in the system (a list value, a published look, a product id) — never free text
 export function trackInput(body, cfg) {
   const b = isObj(body) ? body : {};
@@ -122,7 +122,7 @@ export async function rateTag(ip, salt, day) {
   return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-// ---------------------------------------------------------------- part two (0292 — the prototype's shape; decisions 13–20)
+// ---------------------------------------------------------------- part two (0294 — the prototype's shape; decisions 13–20)
 // The catalogue the public page reads in one call: the published looks in the prototype's shape and every product they name (+ the
 // in-stock alternatives of the same category and the rooms' pictures) in the prototype's product shape. Still the public fields only —
 // the maker is the store's name as the site itself shows it on the product page (decision 20); never a phone, a cost or a commission.

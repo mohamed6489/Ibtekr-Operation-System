@@ -84,7 +84,7 @@ test('rateTag: a hash that never carries the address, different per day and salt
   assert.notEqual(a, await rateTag('203.0.113.9', 't', '2026-12-23'));
 });
 
-// ---- part two (0292): the prototype's shape
+// ---- part two (0294): the prototype's shape
 import { dimsOf, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
 test('imagine part two: dimsOf reads the site\'s size forms', () => {
   assert.deepEqual(dimsOf(['60*50*50 cm']), { w: 60, d: 50, h: 50 });

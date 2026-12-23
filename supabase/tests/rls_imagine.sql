@@ -1,6 +1,6 @@
 -- Tests for «تخيّل مع ابتكر» — phase 1 (0291; docs/superpowers/plans/2026-12-23-imagine.md):
 --   * who edits: the admin, the default editors («designer» at manager + employee), the admin's own list; never a suspended member;
---   * the looks: the editors read, nobody writes directly; imagine_look_save checks the lists, the pieces (1–5 — 1–10 from 0292, the site's products, a
+--   * the looks: the editors read, nobody writes directly; imagine_look_save checks the lists, the pieces (1–5 — 1–10 from 0294, the site's products, a
 --     dot in 0–100), a published look is complete, another editor's save in between = stale; delete hands back the picture's path;
 --   * the settings: an editor writes on / the lists (shape checked) but never the editors; the admin writes the editors;
 --   * the public config (the server only): off = { on: false }, on = the lists without the editors / ai;
@@ -61,7 +61,7 @@ begin
   begin perform public.imagine_look_save('{"title":"x","styles":["punk"]}'::jsonb);
     raise exception 'case an unknown style failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_look_save('{"title":"x","items":[{"id":1},{"id":2},{"id":3},{"id":4},{"id":5},{"id":6},{"id":7},{"id":8},{"id":9},{"id":10},{"id":11}]}'::jsonb);
-    raise exception 'case eleven pieces failed (0292: 10 at most)'; exception when invalid_parameter_value then null; end;
+    raise exception 'case eleven pieces failed (0294: 10 at most)'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_look_save('{"title":"x","items":[{"id":12345}]}'::jsonb);
     raise exception 'case a product not on the site failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_look_save('{"title":"x","items":[{"id":9290001},{"id":9290001}]}'::jsonb);

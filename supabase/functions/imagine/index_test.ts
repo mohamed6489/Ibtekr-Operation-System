@@ -146,7 +146,7 @@ Deno.test('imagine: catalog = the prototype\'s shape — looks, products (public
   for (const bad of ['vendor_id', 'raw', 'cost', 'commission', 'image_path', 'phone']) assert(!text.includes(bad), bad + ' leaked');
 });
 
-Deno.test('imagine: track takes the shopper\'s actions (0292) — names only', async () => {
+Deno.test('imagine: track takes the shopper\'s actions (0294) — names only', async () => {
   const { call, counts } = setup();
   assertEquals((await call({ action: 'track', kind: 'cart', key: L1 })).status, 200);
   assertEquals((await call({ action: 'track', kind: 'notify' })).status, 200);

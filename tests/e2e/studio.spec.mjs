@@ -415,12 +415,12 @@ test('studio images (phase 5.4): «ولّد» makes a slot\'s image with the AI 
   await expect(page.locator('#pg-products')).toContainText('2 من 2');
   await next(page, 'التالي: البيانات و SKU'); await next(page, 'التالي: السعر'); await next(page, 'التالي: الصور');
   await expect(page.locator('#pg-products .islot.done')).toHaveCount(0); // the intake photo is the reference only — slot 1 waits for the first generated image (the owner, 1 Nov)
-  await expect(page.locator('#img-model')).toContainText('Seedream 5 Pro');
+  await expect(page.locator('#st-img-model')).toContainText('Seedream 5 Pro'); // 2026-12-23-ai-models-live.md: the one picker (Magnific API here)
   await expect(page.locator('#pg-products .tot-bar')).toContainText('ناقصة');
   // one slot: the generate call carries the batch, the item, the slot and the batch's model; the image lands tagged AI
   await page.locator('#pg-products .islot.empty').first().getByRole('button', { name: 'ولّد', exact: true }).click();
   await expect(page.locator('#pg-products .islot.done')).toHaveCount(1);
-  expect(mock.imgCalls).toEqual([{ action: 'generate', by: OPS, batch_id: SB, index: 0, slot: 0, model: 'seedream-5-pro' }]); // slot 1 of the site = the first generated image
+  expect(mock.imgCalls).toEqual([{ action: 'generate', by: OPS, batch_id: SB, index: 0, slot: 0, model: 'seedream-5-pro', tool: 'magnific_api' }]); // slot 1 of the site = the first generated image
   await expect(page.locator('#pg-products .islot.done .tg', { hasText: 'AI' })).toHaveCount(1);
   await expect(page.locator('#pg-products .st-table tbody tr').first()).toContainText('1 بالـ AI — راجعها');
   await expect.poll(() => (mock.studioBatches[0].state.items[0].slots[0] || '')).toMatch(new RegExp('^' + SB + '/gen-0-0-.*\\.webp$')); // decision 7: the browser's WebP, under the same name
@@ -434,9 +434,10 @@ test('studio images (phase 5.4): «ولّد» makes a slot\'s image with the AI 
   await expect(page.locator('#pg-products .islot.fail').getByRole('button', { name: 'ولّد تاني' })).toBeVisible();
   mock.imgFail = null;
   // the batch's model, then all the missing slots at once: 2 × 4 − 1 done = 7 images, asked with the credits
-  await page.locator('#img-model').click(); await page.getByRole('option', { name: /Seedream 5 Lite/ }).click();
+  await page.locator('#st-img-model').click(); await page.getByRole('option', { name: /Seedream 5 Lite/ }).click();
+  await expect.poll(() => (mock.studioBatches[0].state.imgPick || {}).model).toBe('seedream-5-lite'); // the member's pick kept on the batch
   await page.locator('#pg-products').getByRole('button', { name: 'ولّد كل الصور الناقصة' }).click();
-  await expect(page.locator('.modal')).toContainText('7 صورة · حوالي 350 كريدت');
+  await expect(page.locator('.modal')).toContainText('7 صورة · على Magnific API — Seedream 5 Lite · ≈ 50 كريدت (تقدير) للصورة');
   await page.locator('.modal').getByRole('button', { name: 'ولّد' }).click();
   await expect(page.locator('#pg-products .islot.done')).toHaveCount(8);
   await expect(page.locator('#pg-products .islot.fail')).toHaveCount(0);

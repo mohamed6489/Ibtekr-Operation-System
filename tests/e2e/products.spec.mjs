@@ -968,7 +968,9 @@ test('category-ai (Safwat 22 Dec): «قسم جديد» — the other name by the
   await d2.locator('[data-cat-ai-pick]').click();
   const ai = page.locator('[data-cat-ai]');
   await expect(ai).toBeVisible();
-  await expect(ai.locator('[data-cat-ai-cost]')).toContainText('كريدت Magnific');
+  // 2026-12-23-ai-models-live.md: the platform, its model and this image's price before «ولّد» (the one picker — Magnific API here)
+  await expect(ai.locator('#cat-ai-tool')).toContainText('Magnific API');
+  await expect(ai.locator('[data-mp-price]')).toContainText('كريدت Magnific API (تقدير)');
   await expect(ai).not.toContainText('null'); // no empty part drawn as a word
   await ai.locator('[data-cat-ai-go]').click();
   await expect(ai).toContainText('اكتب وصف الصورة');
@@ -979,7 +981,7 @@ test('category-ai (Safwat 22 Dec): «قسم جديد» — the other name by the
   await ai.locator('[data-cat-ai-go]').click();
   await expect(ai.locator('[data-cat-ai-prev]')).toBeVisible();
   await expect(ai).not.toContainText('null');
-  expect(mock.imgCalls.filter((c) => c.action === 'create').map((c) => [c.shape, c.size, c.count, c.source, !!c.image, c.prompt])).toEqual([['category', '1080x1080', 1, 'image', true, 'أباجورات خوص على ترابيزة خشب']]);
+  expect(mock.imgCalls.filter((c) => c.action === 'create').map((c) => [c.shape, c.size, c.count, c.source, !!c.image, c.prompt, c.tool, c.model])).toEqual([['category', '1080x1080', 1, 'image', true, 'أباجورات خوص على ترابيزة خشب', 'magnific_api', 'seedream-5-pro']]);
   expect(mock.aiRuns.at(-1).label).toBe('صورة قسم · أباجورات خوص على ترابيزة خشب');
   await ai.locator('[data-cat-ai-use]').click();
   await expect(ai).toHaveCount(0);

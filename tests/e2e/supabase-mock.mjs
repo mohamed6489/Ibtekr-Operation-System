@@ -2491,7 +2491,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
       const add = isAdmin(u) || hasPerm(u, 'products.add') === 'F'; const edit = isAdmin(u) || hasPerm(u, 'products.edit') === 'F';
-      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
       if (action.startsWith('bridge_')) {
         // decision 11: the system as the Magnific site's MCP client — the mock keeps the account's state in mock.magnific and answers
         // like the server: status (the tool's members; the admin sees the account), link (the admin → an https sign-in url with a state),
@@ -2692,9 +2692,47 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, { result: 'ok', bucket, path: target });
       }
       if (action === 'probe') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (mock.imgFail === 'not_configured') return json(503, { error: 'not_configured', configured: false }); if (mock.imgFail === 'key_refused') return json(503, { error: 'not_configured', configured: true, status: 401 }); return json(200, { result: 'ok', provider: 'magnific', shape: { credits: 'number', plan: { name: 'string' } }, models: MODEL_IDS }); }
+      // 2026-12-23-ai-models-live.md as ai-images answers it: the products pages' platforms (image_tools — mock.imgTools = { linked, low,
+      // paused, news, pdef, pending, prices, more }), each model's price from its platform (model_prices — mock.priceCalls), this image's
+      // price (image_price), a picked platform's image on the catalog's path (create / generate with tool + model) and a late one (image_fetch)
+      const ITc = globalThis.IBImageTools; const PT = mock.imgTools || {}; const mktM = isAdmin(u) || hasPerm(u, 'marketing.create') === 'F';
+      const pickOf = () => { if (b.tool == null) return null; if (typeof b.tool !== 'string' || !ITc.tool(b.tool) || b.tool === 'space') return { error: json(400, { error: 'bad_request', field: 'tool' }) };
+        if (!ITc.modelsOf(b.tool).some((x) => x.id === b.model)) return { error: json(409, { error: 'model_gone', tool: b.tool }) }; return { tool: b.tool, model: b.model }; };
+      const priceOne = (tool, id) => (PT.prices && PT.prices[tool] && Object.prototype.hasOwnProperty.call(PT.prices[tool], id) ? PT.prices[tool][id] : tool === 'higgsfield' ? 0.04 : tool === 'magnific' ? 55 : null);
+      if (action === 'image_tools') {
+        if (!(add || edit || mktM)) return json(401, { error: 'unauthorized' }); mock.imgToolsCalls = (mock.imgToolsCalls || 0) + 1;
+        return json(200, { result: 'ok', linked: PT.linked || ['magnific_api'], paused: PT.paused || {}, low: PT.low || [], news: PT.news || {}, live: PT.live || null, pdef: PT.pdef || null, def: { post: null, carousel: null }, caps: { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } } });
+      }
+      if (action === 'model_prices') {
+        const kind = b.kind === 'image' || b.kind === 'video' ? b.kind : null; if (!kind) return json(400, { error: 'bad_request', field: 'kind' });
+        if (kind === 'video' ? !mktM : !(add || edit || mktM)) return json(401, { error: 'unauthorized' });
+        if (b.tool !== 'magnific' && b.tool !== 'higgsfield') return json(400, { error: 'bad_request', field: 'tool' });
+        mock.priceCalls = mock.priceCalls || []; mock.priceCalls.push({ by: u.email, kind, tool: b.tool });
+        const ids = ITc.modelsOf(b.tool).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
+        const prices = {}; const none = []; ids.slice(0, upto).forEach((id) => { const v = priceOne(b.tool, id); if (v == null) none.push(id); else prices[id] = v; });
+        return json(200, { result: 'ok', kind, tool: b.tool, unit: b.tool === 'magnific' ? 'credits' : 'usd', per: kind === 'image' ? 'image' : 'second', prices, upto: [], none, more: upto < ids.length });
+      }
+      if (action === 'image_price') {
+        if (!(add || edit || mktM)) return json(401, { error: 'unauthorized' }); const pk = pickOf(); if (!pk) return json(400, { error: 'bad_request', field: 'tool' }); if (pk.error) return pk.error;
+        mock.imgPrices = mock.imgPrices || []; mock.imgPrices.push({ by: u.email, ...pk, size: b.size || null, refs: b.refs || 0 });
+        const m = ITc.model(pk.tool, pk.model);
+        if (pk.tool === 'magnific_api') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'credits', amount: m.credits || null, est: true, ...((PT.low || []).includes('magnific_api') ? { low: true } : {}) });
+        if (pk.tool === 'openai' || pk.tool === 'gemini') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'usd', amount: m.usd ?? null });
+        return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: pk.tool === 'higgsfield' ? 'usd' : 'credits', amount: priceOne(pk.tool, pk.model) });
+      }
+      if (action === 'image_fetch') {
+        if (!(add || edit)) return json(401, { error: 'unauthorized' });
+        const run = mock.aiRuns.find((x) => x.id === Number(b.run_id)); if (!run || run.created_by !== u.id || !run.output || !run.output.bucket) return json(404, { error: 'not_found' });
+        if (run.status !== 'pending') return json(409, { error: 'closed', status: run.status, path: Array.isArray(run.output.paths) ? run.output.paths[0] : null });
+        if (PT.pending > 0) { PT.pending -= 1; return json(200, { result: 'pending', run_id: run.id, provider: run.output.provider }); }
+        const path = run.output.path; (run.output.bucket === 'studio' ? mock.studioObjects : mock.imgObjects).set(path, { type: 'image/png', size: PNG_1PX.length, by: 'ai' });
+        Object.assign(run, { status: 'ok', output: { paths: [path], bucket: run.output.bucket, provider: run.output.provider } });
+        return json(200, { result: 'ok', bucket: run.output.bucket, path, paths: [path], credits: run.credits, run_id: run.id });
+      }
       const may = action === 'generate' ? add : action === 'edit' ? (b.path ? add : edit) : add || edit;
       if (!may) return json(401, { error: 'unauthorized' });
-      const parsed = action === 'generate' ? parseGenerate(b) : action === 'edit' ? parseEdit(b) : parseCreate(b);
+      const picked = action === 'create' || action === 'generate' ? pickOf() : null; if (picked && picked.error) return picked.error;
+      const parsed = action === 'generate' ? parseGenerate(picked ? { ...b, model: null } : b) : action === 'edit' ? parseEdit(b) : parseCreate(picked ? { ...b, model: null } : b);
       if (parsed.error) return json(400, parsed);
       const req = parsed.req;
       mock.imgCalls.push({ action, by: u.email, ...b, image: b.image ? { media_type: b.image.media_type, bytes: String(b.image.data || '').length } : undefined });
@@ -2732,7 +2770,9 @@ export async function installSupabaseMock(page, opts = {}) {
         if (req.shape === 'category') label = 'صورة قسم · ' + label; // category-ai decision 4: a category's image, like the server
         where = (k) => toolPath(u.id, stamp, k, 'png');
       }
-      const model = req.model; const planned = creditsFor(model, count);
+      if (picked && count !== 1) return json(400, { error: 'bad_request', field: 'count' });
+      const model = picked ? picked.model : req.model;
+      const planned = !picked ? creditsFor(model, count) : picked.tool === 'magnific_api' ? (ITc.model('magnific_api', model).credits || 0) : picked.tool === 'magnific' ? (priceOne('magnific', model) || 0) : 0;
       const base = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'image', source, label, product_id: productId, batch_id: batchId, item_index: itemIndex, model, credits: 0, cost_usd: 0, output: null };
       // the cap (0025 ai_image_run_start): this Cairo month's image credits + the planned ones over settings «ai».image_monthly_credits
       const cfg = imageSettings((mock.settings.find((x) => x.section === 'ai') || {}).data, {});
@@ -2744,8 +2784,10 @@ export async function installSupabaseMock(page, opts = {}) {
       if (fail === 'key_refused') { mock.aiRuns.push({ ...base, status: 'error', error: 'not_configured', credits: 0, cost_usd: 0, output: { configured: true, status: 401 } }); return json(503, { error: 'not_configured', configured: true, status: 401 }); }
       if (fail === 'refused') { mock.aiRuns.push({ ...base, status: 'refused', error: 'refused' }); return json(200, { result: 'refused', model, credits: 0, run_id: base.id }); }
       const paths = Array.from({ length: count }, (_, k) => where(k + 1));
+      // a picked platform that had not finished within the request (mock.imgTools.pending > 0): the run kept pending, image_fetch brings it
+      if (picked && picked.tool !== 'magnific_api' && PT.pending > 0) { PT.pending -= 1; const run = { ...base, model, tool: picked.tool, status: 'pending', error: null, credits: planned, cost_usd: 0, output: { provider: picked.tool, ref: 'ref-' + base.id, path: paths[0], bucket } }; mock.aiRuns.push(run); return json(200, { result: 'pending', run_id: run.id, provider: picked.tool }); }
       paths.forEach((k) => (bucket === 'studio' ? mock.studioObjects : mock.imgObjects).set(k, { type: 'image/png', size: PNG_1PX.length, by: 'ai' }));
-      const run = { ...base, status: 'ok', error: null, credits: planned, cost_usd: usdOf(planned), output: { paths, bucket } };
+      const run = { ...base, model, ...(picked ? { tool: picked.tool } : {}), status: 'ok', error: null, credits: planned, cost_usd: picked && picked.tool === 'higgsfield' ? (priceOne('higgsfield', model) || 0) : usdOf(planned), output: { paths, bucket } };
       mock.aiRuns.push(run);
       return json(200, { result: 'ok', bucket, path: paths[0], paths, credits: planned, model, run_id: run.id });
     }

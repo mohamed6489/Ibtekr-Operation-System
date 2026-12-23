@@ -99,6 +99,16 @@ Deno.test('rules: an order rule whose template names system variables writes the
   assertFalse(/0105555|شارع/.test(JSON.stringify(a)), 'no phone, no address');
 });
 
+// usage plan decision 19: a rule with nothing in its state (or no event) this tick writes nothing — its alerts are not asked for
+Deno.test('rules (usage plan decision 19): a rule with nothing to write this tick does not read its alerts; one with something does', async () => {
+  const s = withRules([rule('r-none', { name: 'مستني الرد', element: 'orders', type: 'confirm', state: 'في انتظار الرد', roles: ['admin'] }),
+    rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] })]);
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const reads = s.db.calls.filter((c: any) => c.table === 'alerts' && c.op === 'select' && c.filters.some((f: any) => f[0] === 'eq' && f[1] === 'rule_id'));
+  assertEquals(reads.map((c: any) => c.filters.find((f: any) => f[1] === 'rule_id')[2]), ['r-unconf'], 'only the rule with an order in its state');
+  assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-unconf']);
+});
+
 Deno.test('rules: a «state» rule (an unconfirmed order) → a row per member of its roles who sees orders, under its sub-section; renewed by its repeat; hidden once the order leaves the state', async () => {
   const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', template: '{الرقم} لسه ما اتأكدش — {التفاصيل}' })]);
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));

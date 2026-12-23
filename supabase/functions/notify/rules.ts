@@ -1279,7 +1279,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
           }
         } else if (due && ents) {
           if (ents.length) found = true;
-          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
+          // usage plan decision 19: nothing in the state / no event this tick = nothing to write, so the rule's alerts are not asked for
+          const existing = ents.length ? rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000)) : [];
           const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
           // the alert's own maker (0213): his message on the channels open to him — never the bell; his messages before keep it once

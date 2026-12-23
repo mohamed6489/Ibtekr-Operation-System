@@ -4,6 +4,8 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { loadUmd } from '../helpers/load-umd.mjs';
 const F = loadUmd(new URL('../../app/js/pages/chat-flow.js', import.meta.url));
+const PF = loadUmd(new URL('../../app/js/pages/product-find.js', import.meta.url)); // what tells the products of one name apart (the page's IBProductFind)
+const withFind = (fn) => { const w = typeof self !== 'undefined' ? self : globalThis; w.IBProductFind = PF; try { return fn(); } finally { delete w.IBProductFind; } };
 const KINDS = ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'];
 const d = (t) => F.detect(t, { kinds: KINDS });
 
@@ -101,7 +103,7 @@ test('a maker, an order, a post and a product: their popups', () => {
   F.answer(t, 'product', { items: [chair] }); assert.deepEqual(F.openSpec(t), { trash: { items: [chair] } });
   assert.equal(F.shown(t, F.FLOWS.trash.steps[0]), 'Chair · IBTABC0999');
   const t2 = F.create('trash', {}); F.answer(t2, 'product', { items: [chair, table] });
-  assert.deepEqual(F.openSpec(t2), { trash: { items: [chair, table] } }); assert.equal(F.shown(t2, F.FLOWS.trash.steps[0]), '2 منتجات: Chair، Table');
+  assert.deepEqual(F.openSpec(t2), { trash: { items: [chair, table] } }); assert.equal(F.shown(t2, F.FLOWS.trash.steps[0]), 'منتجين: Chair، Table');
   const t3 = F.create('trash', {}); F.answer(t3, 'product', chair); assert.deepEqual(F.openSpec(t3), { trash: { items: [chair] } }); // one picked alone before
 });
 
@@ -125,6 +127,8 @@ test('addMany: each by its SKU exactly (any case), else by its only match; once 
   assert.equal(F.addMany(st, s, L, ['ibt1001', 'Mirror', 'Curtain', 'NOPE'], 'paste'), true);
   assert.deepEqual(st.picked.map((p) => p.id), [1, 4]); // a name with one product is that product; two = neither
   assert.deepEqual(st.many, { from: 'paste', added: 2, had: 0, over: 0, missing: ['NOPE'], several: ['Curtain'] });
+  const asked = []; F.addMany(F.create('trash', {}), F.FLOWS.trash.steps[0], { productsBySku: (x) => x.map(() => null), products: (q, o) => { asked.push([q, o]); return []; } }, ['Curtain blue beige', 'Mirror'], 'paste');
+  assert.deepEqual(asked, [['Curtain blue beige', { phrase: true }], ['Mirror', { phrase: true }]]); // a paste's names as they were said — never by loose words
   F.addMany(st, { max: 3 }, L, ['IBT1001', 'IBT1002', 'IBT1003'], 'sheet'); // a step capped at 3
   assert.deepEqual(st.picked.map((p) => p.id), [1, 4, 2]); assert.deepEqual([st.many.added, st.many.had, st.many.over], [1, 1, 1]);
   // a SKU's shape is matched by its SKU alone — never by a part of one (a delete): «IBT100» is no product, even with one SKU holding it
@@ -134,6 +138,25 @@ test('addMany: each by its SKU exactly (any case), else by its only match; once 
   assert.equal(F.addMany(st2, F.FLOWS.trash.steps[0], { productsBySku: () => null }, ['IBT1001'], 'paste'), false);
   assert.deepEqual(st2.pendMany, { parts: ['IBT1001'], from: 'paste' }); assert.equal(st2.picked, undefined);
   assert.equal(F.addMany(st2, F.FLOWS.trash.steps[0], L, st2.pendMany.parts, 'paste'), true); assert.equal(st2.pendMany, null); assert.deepEqual(st2.picked.map((p) => p.id), [1]);
+});
+
+// one name on many products (2026-12-23-same-name-products.md, Safwat 22 Dec): the line of the answer says which of them were picked, and
+// «ضيفهم كلهم» is for an edit and the prices — never a delete
+test('the products of one name: the answered line carries what tells them apart; «ضيفهم كلهم» is not for a delete', () => {
+  const p = (id, size, o) => Object.assign({ id, name: 'Wall Hanging', sku: 'IBT' + id, sizes: size ? [PF.sizeOf(size)] : [], colors: [{ k: 'beige', t: 'بيج' }] }, o); const step = F.FLOWS.trash.steps[0];
+  const line = (items) => { const s = F.create('trash', {}); F.answer(s, 'product', { items }); return withFind(() => F.shown(s, step)).replace(/[\u2066-\u2069]/g, ''); };
+  assert.equal(line([p(1, '60*90 cm')]), 'Wall Hanging · 60×90 سم · بيج · IBT1');
+  assert.equal(line([p(1, '60*90 cm'), p(2, '100*200 cm'), p(3, '', { name: 'Mirror' })]), '3 منتجات: Wall Hanging (60×90 سم، 100×200 سم)، Mirror');
+  assert.equal(line([p(1, '60*90 cm'), p(2, '60*90 cm')]), 'منتجين: Wall Hanging (IBT1، IBT2)'); // one size too: their SKUs
+  assert.deepEqual(['trash', 'productEdit', 'priceScan'].map((id) => !!F.FLOWS[id].steps[0].all), [false, true, true]);
+  assert.match(F.FLOWS.priceScan.intro, /هنا — وتقدر تنزّلها شيت/); // the prices come as cards in the chat, the sheet is a press
+});
+test('place: a press inside the matches leaves the chat where the member was; a search stands at its matches; anything else is the chat\'s own', () => {
+  const top = (y) => ({ getBoundingClientRect: () => ({ top: y }) }); const box = (h, y) => ({ scrollTop: 100, clientHeight: h, getBoundingClientRect: () => ({ top: 50 }), querySelector: (q) => (q === '[data-cf-found]' && y != null ? top(y) : null) });
+  const st = { view: { top: 340 } }; const a = box(600, 400); assert.equal(F.place(a, st), true); assert.equal(a.scrollTop, 340); assert.equal(st.view, null); // once
+  const b = box(600, 400); assert.equal(F.place(b, { view: { found: true } }), true); assert.equal(b.scrollTop, 100 + 350 - 72); // the search box in sight above
+  const c = box(340, 400); F.place(c, { view: { found: true } }); assert.equal(c.scrollTop, 100 + 350 - 10); // a phone's small box
+  const d0 = box(600, null); assert.equal(F.place(d0, { view: { found: true } }), false); assert.equal(F.place(d0, { view: null }), false); assert.equal(F.place(null, { view: { top: 1 } }), false); assert.equal(d0.scrollTop, 100);
 });
 
 test('a maker\'s money: «سحب» asks its kind (and «أخرى» its name), «إيداع» a title; the accounts\' maker popup filled', () => {
@@ -186,13 +209,13 @@ test('several products: the bulk edits (publish and draft for a mixed list, by p
   assert.deepEqual(opts([a, Object.assign({}, b, { priced: false })]), ['publish', 'draft', 'category', 'stock', 'brand', 'maker']); // one with no price: no price for all
   const seen = []; opts([a, b], { productMay: (w, n) => { seen.push(n); return true; } }); assert.ok(seen.every((n) => n === 2)); // the count goes to the rights (bulk)
   const s = F.create('productEdit', {}); F.answer(s, 'product', { items: [a, b] });
-  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), '2 منتجات: A، B');
+  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), 'منتجين: A، B');
   F.answer(s, 'what', 'publish'); assert.deepEqual(F.openSpec(s).productEdit.what, 'publish');
   const t = F.create('productEdit', {}); const plan = { items: [{ id: 1, sku: 'A1', name: 'A', change: { sale_price: '90' } }], missing: [], bad: [] };
   F.answer(t, 'product', { items: [{ id: 1, name: 'A', sku: 'A1' }], sheet: { kind: 'prices', label: 'الأسعار', file: 'p.xlsx', plan } });
   assert.equal(F.current(t), null); // no «التعديل» for a sheet
   assert.deepEqual(F.openSpec(t).productEdit.what, 'sheet'); assert.equal(F.openSpec(t).productEdit.product.sheet.plan, plan);
-  assert.equal(F.shown(t, F.FLOWS.productEdit.steps[0], {}), 'شيت «الأسعار» — 1 منتج');
+  assert.equal(F.shown(t, F.FLOWS.productEdit.steps[0], {}), 'شيت «الأسعار» — منتج واحد');
 });
 
 
@@ -596,7 +619,7 @@ test('priceScan: a read flow — one step (the products, capped, a list sheet on
   assert.equal(s.q, 'IBT-MAC-0999', 'the product said is searched at once'); assert.equal(F.current(s).key, 'product');
   const a = { id: 9001, name: 'Cushion', sku: 'IBTA4040', img: '' }; const b = { id: 9002, name: 'Macrame Curtain', sku: 'IBTAMC', img: '' };
   assert.equal(F.answer(s, 'product', { items: [a, b] }), ''); assert.equal(F.current(s), null);
-  assert.equal(F.shown(s, step, {}), '2 منتجات: Cushion، Macrame Curtain');
+  assert.equal(F.shown(s, step, {}), 'منتجين: Cushion، Macrame Curtain');
   assert.deepEqual(F.openSpec(s), { priceScan: { items: [a, b] } });
   // the words of an edit never start it, and nothing in detect does (the page asks IBPriceScan itself)
   for (const t of ['أسعار المنافسين', 'جوجل لينس', 'سعّرلي المنتجات دي']) assert.equal(d(t), null, t);

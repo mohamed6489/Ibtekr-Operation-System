@@ -1429,7 +1429,7 @@ test('price scan — several at once: SKUs pasted together and a sheet of SKUs (
   await expect(flow.locator('[data-cf-sheet-kind]')).toHaveCount(0); await expect(flow.locator('[data-cf-sheet-one="list"]')).toBeVisible();
   await flow.locator('[data-cf-sheet-file]').setInputFiles({ name: 'skus.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU\nIBTB0CSW6RFTM\nIBTA4040PAHC000013\n') });
   await expect(flow.locator('[data-cf-picked]')).toHaveAttribute('data-cf-picked', '3');
-  await expect(flow.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج من الشيت · منتج كان متضاف قبل كده');
+  await expect(flow.locator('[data-cf-many="1"]')).toContainText('اتضاف منتج واحد من الشيت · منتج كان متضاف قبل كده');
   await flow.locator('[data-cf-next="product"]').click();
   expect(mock.mkt.calls.some((c) => c.action === 'price_scan')).toBe(false); // nothing searched before the member's press
   await flow.locator('[data-cf-open="priceScan"]').click();

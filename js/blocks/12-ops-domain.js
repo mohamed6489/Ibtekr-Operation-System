@@ -84,9 +84,11 @@
   const consolidationLate = (days) => days >= INV.consolidationAlertDays;
   const photoOverdue = (days) => days >= INV.photoMaxDays;
   function consolidation(statuses) { const arrived = statuses.filter((s) => s === 'وصل المخزن').length; return { arrived, total: statuses.length, ready: arrived === statuses.length }; }
+  // count-add-piece decision 9 (Safwat 23 Dec — «خلي صافي الفرق يكتب «—» زي مطابقة»): `unpriced` = the lines that differ with no value
+  // in the system (a piece found in the count, a lot with no cost) — their part of `value` is unknown, not 0
   function countDiff(lines) {
     const d = lines.filter((l) => l.counted !== l.system);
-    return { items: d.length, units: d.reduce((s, l) => s + l.counted - l.system, 0), value: r2(d.reduce((s, l) => s + (l.counted - l.system) * l.cost, 0)) };
+    return { items: d.length, units: d.reduce((s, l) => s + l.counted - l.system, 0), value: r2(d.reduce((s, l) => s + (l.counted - l.system) * l.cost, 0)), unpriced: d.filter((l) => !(Number(l.cost) > 0)).length };
   }
 
   // ---------- orders: returns ----------

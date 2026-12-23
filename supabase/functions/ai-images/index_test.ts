@@ -2882,3 +2882,42 @@ Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost
   assert(A.storage['imagine/' + f.body.path], f.body.path);
   assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine')).res.status, 409, 'closed once kept');
 });
+
+Deno.test('2026-12-23-ai-models-live.md decisions 1 and 6: Higgsfield\'s catalog of today — its documentation read a day for image_tools / video_tools, our rows on today\'s endpoints and the new ones; «جديد» a week from the day a model was first seen (none on a first reading); a failed read waits an hour; no reading = our own rows', async () => {
+  const IT = (globalThis as any).IBImageTools;
+  const DOCS = await Deno.readTextFile(new URL('../../../tests/fixtures/higgsfield-docs-sample.txt', import.meta.url));
+  const A = imgMount(imgSeed({}, {}));
+  let reads = 0; let text: string | null = DOCS;
+  (A.deps as any).docs = async () => { reads++; return text; };
+  const at = (iso: string) => { (A.deps as any).now = () => iso; };
+  const kept = () => A.db.rows('sync_state').find((r: any) => r.key === 'higgsfield_models')?.value;
+  try {
+    const t = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
+    assertEquals([t.res.status, reads, t.body.live.higgsfield.ids.length, t.body.live.higgsfield.add.map((m: any) => m.id)], [200, 1, 102, ['meta/muse-image-2.0/edit', 'meta/muse-image-2.0/text-to-image']]);
+    assertEquals(t.body.news.higgsfield, [], 'the first reading marks nothing new');
+    assert(IT.modelsOf('higgsfield').some((m: any) => m.id === 'meta/muse-image-2.0/edit'), 'the server\'s own catalog takes it too');
+    const v = await call(A.deps, { action: 'video_tools' }, 'jwt-mkt');
+    assertEquals([reads, v.body.live.higgsfield.add.length, v.body.news.higgsfield], [1, 8, []], 'the day\'s reading kept for the video too');
+    assert(HV.tool('higgsfield').models.some((m: any) => m.id === 'alibaba/happy-wan/image-to-video'));
+    // a day later a model the pages did not have: «جديد» for a week from that day
+    text = DOCS + '\n# Acme One — Text to image API\nSource: https://docs.higgsfield.ai/docs/models/acme\n\n**Endpoint ID:** `acme/one/text-to-image`\n';
+    at('2026-10-26T13:00:00.000Z');
+    const t2 = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
+    assertEquals([reads, t2.body.news.higgsfield, kept().first['acme/one/text-to-image'], kept().first['minimax/h3/image-to-video']], [2, ['acme/one/text-to-image'], '2026-10-26T13:00:00.000Z', '2000-01-01T00:00:00.000Z']);
+    at('2026-11-03T13:00:00.000Z');
+    assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-mkt')).body.news.higgsfield, [], 'a week later: not new');
+    // a failed read: the kept catalog stays in use, the try marked — no read again within the hour
+    text = null; at('2026-11-04T14:00:00.000Z');
+    const f = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
+    assertEquals([reads, f.body.live.higgsfield.ids.length, kept().tried], [4, 103, '2026-11-04T14:00:00.000Z']);
+    at('2026-11-04T14:30:00.000Z'); await call(A.deps, { action: 'image_tools' }, 'jwt-mkt'); assertEquals(reads, 4, 'within the hour: none');
+    // a reading with too few endpoints (the pages changed shape) = the same as a failure
+    text = '**Endpoint ID:** `acme/one/text-to-image`'; at('2026-11-04T15:01:00.000Z');
+    assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-mkt')).body.live.higgsfield.ids.length, 103);
+    // no catalog ever read (no docs at all) = our own rows, none sent
+    const N = imgMount(imgSeed({}, {}));
+    IT.setLive('higgsfield', null); HV.setLive('higgsfield', null);
+    const nt = await call(N.deps, { action: 'image_tools' }, 'jwt-mkt');
+    assertEquals([(nt.body.live || {}).higgsfield, IT.live('higgsfield'), HV.live('higgsfield')], [undefined, false, false]);
+  } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
+});

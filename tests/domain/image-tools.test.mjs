@@ -22,8 +22,8 @@ test('the types are his answers: a post «بمراجع» · «تصميم بكل�
   assert.equal(I.typeOf('post', 'nope'), 'ref'); assert.equal(I.typeOf('carousel', 'pano'), 'pano');
 });
 
-test('the tools in his order — Magnific on the account, the Space free, Higgsfield, OpenAI, Gemini — each with its unit and account', () => {
-  assert.deepEqual(J(I.TOOLS.map((t) => [t.id, t.unit, t.link])), [['magnific', 'credits', 'magnific'], ['space', 'free', 'magnific'], ['higgsfield', 'usd', 'higgsfield'], ['openai', 'usd', 'openai'], ['gemini', 'usd', 'gemini']]);
+test('the tools in his order — Magnific on the account, the Space free, Higgsfield, Magnific API (2026-12-23-ai-models-live.md decision 3), OpenAI, Gemini — each with its unit and account', () => {
+  assert.deepEqual(J(I.TOOLS.map((t) => [t.id, t.unit, t.link])), [['magnific', 'credits', 'magnific'], ['space', 'free', 'magnific'], ['higgsfield', 'usd', 'higgsfield'], ['magnific_api', 'credits', 'magnific_api'], ['openai', 'usd', 'openai'], ['gemini', 'usd', 'gemini']]);
   for (const t of I.TOOLS) { const ids = t.models.map((m) => m.id); assert.equal(new Set(ids).size, ids.length, t.id + ': no id twice'); }
   // the fixed prices are the direct APIs' (Magnific and Higgsfield price themselves before «ولّد»)
   for (const t of I.TOOLS) for (const m of t.models) assert.equal(m.usd != null, t.id === 'openai' || t.id === 'gemini', t.id + ' ' + m.id);
@@ -101,4 +101,25 @@ test('a piece\'s pick keeps the model picked — before the live list lands, in 
   assert.equal(X.pickOf({}, md('imagen-gone-9')).model, 'imagen-gone-9'); // gone from it: still the one picked (the server refuses it)
   assert.equal(X.pickOf({ tool: 'openai', model: 'gpt-image-0' }, md('imagen-nano-banana-9')).model, 'gpt-image-0'); // a piece's own, the same
   assert.equal(X.pickOf({}, { tool: 'magnific', model: '', type: 'ref' }).model, 'imagen-nano-banana-9'); // none picked: the list's first
+});
+
+test('decision 3: Magnific API keeps its four models with the server\'s ids and credits (our estimate — `est`)', async () => {
+  const { IMG_MODELS } = await import('../../supabase/functions/_shared/ai-images.js');
+  const t = I.tool('magnific_api'); assert.equal(t.est, true);
+  assert.deepEqual(J(t.models.map((m) => [m.id, m.credits])), IMG_MODELS.map((m) => [m.id, m.credits]));
+});
+
+test('decision 6: Higgsfield\'s catalog of today — our rows whose endpoint is still there, then the new ones as the server built them', () => {
+  const G = load(); const known = G.modelsOf('higgsfield').map((m) => m.id);
+  const add = [{ id: 'meta/muse-image-2.0/edit', name: 'Muse Image 2.0 — تعديل', note: 'x', refs: 10, res: ['1k', '2k'], quality: [], ratios: ['auto', '1:1', '16:9'], text: false, hf: { img: 'image_urls', list: true, need: 1 } },
+    { id: 'meta/muse-image-2.0/text-to-image', name: 'Muse Image 2.0', refs: 0, res: ['1k', '2k'], ratios: ['1:1'], hf: { img: null } },
+    { id: 'bad id', name: 'x', hf: {} }, { id: 'not/in/today', name: 'x', hf: {} }];
+  const ids = known.filter((x) => x !== 'z-image/turbo').concat(['meta/muse-image-2.0/edit', 'meta/muse-image-2.0/text-to-image']);
+  assert.equal(G.setLive('higgsfield', { ids, add }), known.length - 1 + 2);
+  assert.equal(G.live('higgsfield'), true);
+  assert.ok(!G.modelsOf('higgsfield').some((m) => m.id === 'z-image/turbo'), 'gone from the catalog = gone from the menu');
+  const e = G.model('higgsfield', 'meta/muse-image-2.0/edit');
+  assert.deepEqual(J([e.refs, e.ratios, e.hf]), [10, ['1:1', '16:9'], { img: 'image_urls', list: true, need: 1 }]);
+  assert.equal(G.supports('higgsfield', 'meta/muse-image-2.0/edit', 'text'), false, 'a model that needs its references is no «تصميم بكلام»');
+  assert.equal(G.setLive('higgsfield', { ids: [], add }), 0); assert.equal(G.live('higgsfield'), false, 'an empty reading leaves our own rows');
 });

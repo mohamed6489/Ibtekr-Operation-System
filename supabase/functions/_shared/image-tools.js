@@ -16,6 +16,11 @@
      IBImageTools.ratioOf(toolId, modelId, size) → the model's aspect ratio nearest to the piece's size («1080x1350» → 4:5)
      IBImageTools.panoRatio(toolId, modelId, size, slides) → the widest ratio the model makes for a panorama of the slides, or null
      IBImageTools.setLive('magnific', models) → the count kept · live(toolId) · imageModelOf(raw) (one of Magnific's images_models_list)
+     IBImageTools.setLive('higgsfield', { ids, add }) → Higgsfield's catalog of today (2026-12-23-ai-models-live.md decision 6 — the server
+                                      reads docs.higgsfield.ai each day, _shared/higgsfield-catalog.js): our rows whose endpoint is still
+                                      there, and the new ones built from their schema (`add`)
+     magnific_api (decision 3 — Safwat: «يفضل منصة بحالته»): Magnific's API key, its four models as before (credits = our estimate of
+                                      one image — `est`; the API answers no figure and no list)
      IBImageTools.defaultOf(raw, kind) → the admin's default for new campaigns (settings «ai».image_campaign) read against the catalog
    Magnific's account (his answer: «حسابي المربوط زي الفيديو»): its models from images_models_list (the server reads it through the
    bridge — setLive), priced by Magnific itself before «ولّد» (simulate_cost on images_generate); its API key stays the studio's and the
@@ -79,12 +84,19 @@
   const TOOLS = freeze([
     freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', short: 'Magnific', unit: 'credits', link: 'magnific', live: true, models: MG_SEED }),
     freeze({ id: 'space', name: 'Magnific (الـ Space — من غير كريدت)', short: 'الـ Space', unit: 'free', link: 'magnific', models: freeze([m({ id: 'space', name: 'على الـ Space', refs: 12, ratios: MG_RATIOS, text: true })]) }),
-    freeze({ id: 'higgsfield', name: 'Higgsfield', short: 'Higgsfield', unit: 'usd', link: 'higgsfield', models: HF }),
+    freeze({ id: 'higgsfield', name: 'Higgsfield', short: 'Higgsfield', unit: 'usd', link: 'higgsfield', live: true, models: HF }),
+    // decision 3: the API key's four (supabase/functions/_shared/ai-images.js IMG_MODELS — the same ids and credits; a test holds them)
+    freeze({ id: 'magnific_api', name: 'Magnific API (بمفتاح الـ API)', short: 'Magnific API', unit: 'credits', link: 'magnific_api', est: true, models: freeze([
+      m({ id: 'seedream-5-pro', name: 'Seedream 5 Pro', note: 'منتجات وتعديل بالمرجعية (2K)', refs: 10, res: freeze(['2k']), ratios: freeze(['1:1', '16:9', '9:16', '2:3']), credits: 75 }),
+      m({ id: 'seedream-5-lite', name: 'Seedream 5 Lite', note: 'أرخص وأسرع', refs: 10, res: freeze(['2k']), ratios: freeze(['1:1', '16:9', '9:16', '2:3']), credits: 50 }),
+      m({ id: 'gemini-2-5-flash', name: 'Google Gemini 2.5 Flash (Nano Banana)', note: 'سريع ورخيص — للتجارب والتعديلات البسيطة', refs: 6, credits: 20 }),
+      m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 16, text: true, credits: 60 }),
+    ]) }),
     freeze({ id: 'openai', name: 'OpenAI (GPT Image)', short: 'OpenAI', unit: 'usd', link: 'openai', models: freeze([m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 8, ratios: freeze(['1:1', '2:3', '3:2']), text: true, usd: 0.17 })]) }),
     freeze({ id: 'gemini', name: 'Google Gemini (Nano Banana)', short: 'Gemini', unit: 'usd', link: 'gemini', models: freeze([m({ id: 'gemini-3-pro-image', name: 'Nano Banana Pro (Gemini 3 Pro Image)', note: 'مراجع وكلام', refs: 6, ratios: MG_RATIOS, text: true, usd: 0.13 }), m({ id: 'gemini-2.5-flash-image', name: 'Nano Banana (Gemini 2.5 Flash Image)', note: 'سريع ورخيص', refs: 6, ratios: MG_RATIOS, usd: 0.04 })]) }),
   ]);
   const SHOWN = freeze(TOOLS.map((t) => t.id));
-  const LIVE = {}; // tool id → models (Magnific's live list)
+  const LIVE = {}; // tool id → models (Magnific's live list, Higgsfield's catalog of today)
   const tool = (id) => TOOLS.find((t) => t.id === id) || null;
   const modelsOf = (id) => { const t = tool(id); if (!t) return []; return (LIVE[id] && LIVE[id].length ? LIVE[id] : t.models); };
   const model = (toolId, modelId) => { const L = modelsOf(toolId); return L.find((x) => x.id === modelId) || L[0] || null; };
@@ -146,9 +158,30 @@
       res: freeze(res), quality: freeze(quality), ratios: freeze(ratios), text, usd: null, wide: wide || undefined,
       rank: rec ? (rec.tier === 'sota' ? 0 : 10) + (Number(rec.rank) || 0) : 50, old: typeof r.replacedBy === 'string' });
   }
+  // ---- Higgsfield's catalog of today (decision 6): one model the server built from its page's schema — null when it does not hold
+  const HF_ID = /^[a-z0-9][a-z0-9._-]{0,60}(\/[a-z0-9][a-z0-9._-]{0,60}){1,5}$/;
+  const strList = (v, re, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && re.test(x)).slice(0, max) : []);
+  function hfImageOf(x) {
+    if (!isObj(x) || typeof x.id !== 'string' || !HF_ID.test(x.id) || typeof x.name !== 'string' || !x.name.trim()) return null;
+    const h = isObj(x.hf) ? x.hf : {}; const img = ['image_urls', 'image_url', 'image_reference_url'].includes(h.img) ? h.img : null;
+    const refs = img && Number.isInteger(x.refs) && x.refs >= 1 && x.refs <= 16 ? x.refs : 0;
+    const need = img && Number.isInteger(h.need) && h.need >= 1 && h.need <= refs ? h.need : 0;
+    const hf = { img, list: img === 'image_urls' }; if (h.q === 'quality') hf.q = 'quality'; if (need) hf.need = need;
+    return m({ id: x.id, name: x.name.trim().slice(0, 60), note: typeof x.note === 'string' ? x.note.slice(0, 80) : '', refs, res: freeze(strList(x.res, /^[0-9.]{1,4}[kKp]$/, 8)),
+      quality: freeze(strList(x.quality, /^[a-z_-]{2,12}$/, 8)), ratios: freeze(strList(x.ratios, /^\d{1,2}(\.\d{1,2})?:\d{1,2}$/, 24)), text: x.text === true, hf: freeze(hf) });
+  }
   /** Magnific's list (normalized here) as the tool's models — the recommended first, the replaced ones last; a list with none kept =
-   *  the catalog's own stays. Returns the count kept. */
+   *  the catalog's own stays. Higgsfield's catalog of today ({ ids, add }): our rows whose endpoint it still has, then the new ones.
+   *  Returns the count kept. */
   function setLive(source, raw) {
+    if (source === 'higgsfield') {
+      const ids = new Set(isObj(raw) && Array.isArray(raw.ids) ? raw.ids.filter((x) => typeof x === 'string') : []);
+      if (!ids.size) { delete LIVE.higgsfield; return 0; }
+      const out = HF.filter((x) => ids.has(x.id)); const seen = new Set(out.map((x) => x.id));
+      (isObj(raw) && Array.isArray(raw.add) ? raw.add : []).map(hfImageOf).forEach((x) => { if (x && ids.has(x.id) && !seen.has(x.id)) { seen.add(x.id); out.push(x); } });
+      if (!out.length) { delete LIVE.higgsfield; return 0; }
+      LIVE.higgsfield = freeze(out); return out.length;
+    }
     if (source !== 'magnific') return 0;
     const L = (Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.models) ? raw.models : []).map((x) => (x && x.ratios ? x : imageModelOf(x))).filter(Boolean);
     const seen = new Set(); const out = [];

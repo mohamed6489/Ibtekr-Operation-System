@@ -38,17 +38,20 @@ test('words → images: the card opens the tool; the shape, the count and the mo
   expect(mock.imgCalls).toEqual([]);
   await page.fill('#ig-prompt', 'a macrame bag on a rattan chair');
   await page.locator('[data-igshape="home"]').click(); await page.locator('[data-igcount="2"]').click();
-  await expect(page.locator('[data-igcost]')).toContainText('150 كريدت');
+  // 2026-12-23-ai-models-live.md: the platform (Magnific API here), its model and this image's price before «اعمل الصور» (the one picker)
+  await expect(page.locator('#ig-tool')).toContainText('Magnific API');
+  await expect(page.locator('[data-mp-price]')).toContainText('75 كريدت Magnific API (تقدير) — صورة واحدة');
   await page.locator('#ig-model').click(); await page.getByRole('option', { name: /Seedream 5 Lite/ }).click();
-  await expect(page.locator('[data-igcost]')).toContainText('100 كريدت');
+  await expect(page.locator('[data-mp-price]')).toContainText('50 كريدت Magnific API');
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(2);
-  expect(mock.imgCalls).toEqual([{ action: 'create', by: OPS, source: 'text', shape: 'home', prompt: 'a macrame bag on a rattan chair', count: 2, model: 'seedream-5-lite', size: '700x800' }]);
+  const one = { action: 'create', by: OPS, source: 'text', shape: 'home', prompt: 'a macrame bag on a rattan chair', count: 1, model: 'seedream-5-lite', tool: 'magnific_api', size: '700x800' };
+  expect(mock.imgCalls).toEqual([one, one]); // the picked platform makes one image a request
   expect([...mock.imgObjects.keys()].every((k) => k.startsWith(OPS_ID + '/'))).toBe(true);
   // decision 7: the browser re-encoded both PNG results as WebP and handed them back (action webp, with the run) — the originals are gone
-  expect(mock.webpCalls.map((c) => [c.by, c.bucket, /\.png$/.test(c.path), c.bytes > 12, c.run_id])).toEqual([[OPS, 'ai-images', true, true, 1], [OPS, 'ai-images', true, true, 1]]);
+  expect(mock.webpCalls.map((c) => [c.by, c.bucket, /\.png$/.test(c.path), c.bytes > 12, c.run_id])).toEqual([[OPS, 'ai-images', true, true, 1], [OPS, 'ai-images', true, true, 2]]);
   expect([...mock.imgObjects.keys()].map((k) => k.slice(-5))).toEqual(['.webp', '.webp']);
-  expect(mock.aiRuns[0].output.paths).toEqual([...mock.imgObjects.keys()]);
+  expect(mock.aiRuns.flatMap((r) => r.output.paths)).toEqual([...mock.imgObjects.keys()]);
   await expect(page.locator('#pg-products')).toContainText('100 كريدت');
   await expect(page.locator('.ig-it img').first()).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/ai-images\//); // the signed URL landed
   // save on a product: the SKU names it, the confirmation, then one product_images_add with the two paths
@@ -67,9 +70,9 @@ test('words → images: the card opens the tool; the shape, the count and the mo
   // «سجل الصور»: the run with its credits; «افتح» brings the images back
   await page.locator('[data-ihistory]').click();
   await expect(page.locator('.modal')).toContainText('a macrame bag');
-  await expect(page.locator('.modal')).toContainText('100');
+  await expect(page.locator('.modal')).toContainText('50');
   await page.locator('.modal [data-ihopen="1"]').click();
-  await expect(page.locator('.ig-it')).toHaveCount(2);
+  await expect(page.locator('.ig-it')).toHaveCount(1);
 });
 
 test('a product\'s photo → images (source image + product_id), an edit of the product\'s photo (upscale → one image), a refusal shown, the product page button opens the tool on the product', async ({ page }) => {
@@ -81,7 +84,7 @@ test('a product\'s photo → images (source image + product_id), an edit of the 
   await page.locator('[data-igshape="detail"]').click();
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(1);
-  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'detail', count: 1, model: 'seedream-5-pro', size: '700x800', product_id: 9001 });
+  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'detail', count: 1, model: 'seedream-5-pro', tool: 'magnific_api', size: '700x800', product_id: 9001 });
   await expect(page.locator('#pg-products')).toContainText('لـ «Cushion»');
   // the edit tab on the same product
   await page.getByRole('tab', { name: 'تعديل الصورة' }).click();
@@ -123,7 +126,7 @@ test('decision 15 — «صورة المقاس» in the tool: a site product by S
   await page.fill('#ig-prompt', 'وضّح الحزام');
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(1);
-  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'size', sizes: ['40×180×30', '30×120'], prompt: 'وضّح الحزام', count: 1, model: 'seedream-5-pro', size: '700x800', product_id: 9001 });
+  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'size', sizes: ['40×180×30', '30×120'], prompt: 'وضّح الحزام', count: 1, model: 'seedream-5-pro', tool: 'magnific_api', size: '700x800', product_id: 9001 });
   await expect(page.locator('#pg-products')).toContainText('لـ «Cushion»');
   expect(mock.aiRuns.map((r) => [r.action, r.source, r.product_id, r.label])).toEqual([['image', 'tool', 9001, 'Cushion — المقاس']]);
 });

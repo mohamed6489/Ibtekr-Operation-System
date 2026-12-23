@@ -81,6 +81,8 @@ async function addMaker(page) {
 const batch = () => mock.studioBatches[0];
 
 test('flow 1 «شيت جاهز» Simple: the sheet + photos by row → maker/brand → SKU generated + AI fill → prices from the rate → shots → photos then sheet to the site as drafts', async ({ page }) => {
+  // 2026-12-23-ai-models-live.md decision 8: two platforms linked, the products' default (Magnific API) taken first
+  mock.imgTools = { linked: ['magnific', 'magnific_api'], pdef: { tool: 'magnific_api', model: 'seedream-5-pro' } };
   await signIn(page, ADMIN);
   await choose(page, 'شيت جاهز', 'Simple');
   await pick(page, '[data-flow-sheet]', { name: 'art craft.csv', mimeType: 'text/csv', buffer: Buffer.from('#,SKU,Product Name EN,Product Name AR,Product Colors,Product Colors AR,Size,Vendor Price,Product Category\n1,,Boho Cushion,مخدة بوهيمي,Beige,بيج,40 × 40 cm,1000,ديكور\n2,,Stripe Pillow,مخدة مخططة,Purple,بنفسجي,,800,ديكور\n') });
@@ -130,6 +132,9 @@ test('flow 1 «شيت جاهز» Simple: the sheet + photos by row → maker/bra
   await expect(page.locator('#pg-products .fl-unit').nth(1)).toContainText('من غير مقاس'); // the second has no size: no drawing
   const gens = mock.imgCalls.filter((c) => c.action === 'generate');
   expect(gens.map((c) => [c.index, c.slot]).sort()).toEqual([[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 0], [1, 1], [1, 2], [1, 3]]);
+  // 2026-12-23-ai-models-live.md decision 5: the batch's platform and model (the one picker above the shots — Magnific API here) on every call
+  await expect(page.locator('#pg-products [data-fl-pick] #fl-img-tool')).toContainText('Magnific API');
+  expect(gens.every((c) => c.tool === 'magnific_api' && c.model === 'seedream-5-pro')).toBe(true);
   expect(batch().state.items[0].refs).toEqual([]); expect(batch().state.items[1].refs.length).toBe(1); // the second photo of a row = a reference
   // the owner 15 Nov: a filled shot has «إعادة توليد» (the instructions popup first, the note sent with the shot) and «تعديل» — the image
   // large, a click puts a numbered point with what to change there, plus a general change → an edit of this very image with the pins
@@ -139,6 +144,22 @@ test('flow 1 «شيت جاهز» Simple: the sheet + photos by row → maker/bra
   await expect(page.locator('[data-ai-ask]')).toContainText('إعادة توليد'); await page.fill('#ai-ask-notes', 'خلفية أفتح'); await page.locator('[data-ai-go]').click();
   await expect.poll(() => mock.imgCalls.filter((c) => c.action === 'generate').pop().note).toBe('خلفية أفتح');
   await expect.poll(() => slot0.locator('img').getAttribute('src')).not.toBe(before);
+  // a platform that had not finished within the request (Magnific's account here): followed, then «هات الصورة الجديدة» on the slot, its
+  // run kept on the batch (state.pend) till it comes
+  mock.imgTools.pending = 99; await page.evaluate(() => { window.IB_FOLLOW_MS = 30; });
+  await page.locator('#pg-products [data-fl-pick] #fl-img-tool').click(); await page.getByRole('option', { name: /Magnific \(بكريدت الحساب\)/ }).click();
+  await expect.poll(() => (batch().state.imgPick || {}).tool).toBe('magnific');
+  const before2 = await slot0.locator('img').getAttribute('src');
+  await slot0.locator('[data-shot-regen]').click(); await page.locator('[data-ai-go]').click();
+  await expect(slot0.locator('[data-shot-fetch]')).toBeVisible({ timeout: 15000 });
+  expect(mock.imgCalls.filter((c) => c.action === 'generate').pop().tool).toBe('magnific');
+  expect(Object.values(batch().state.pend || {})).toHaveLength(1);
+  mock.imgTools.pending = 0;
+  await slot0.locator('[data-shot-fetch]').click();
+  await expect.poll(() => slot0.locator('img').getAttribute('src')).not.toBe(before2);
+  await expect(slot0.locator('[data-shot-fetch]')).toHaveCount(0);
+  await expect.poll(() => Object.keys(batch().state.pend || {}).length).toBe(0);
+  mock.imgTools = null;
   await slot0.locator('[data-shot-edit]').click();
   const ed = page.locator('[data-fl-pin-edit]'); await expect(ed).toBeVisible();
   const stage = ed.locator('[data-pin-stage]'); const box = await stage.boundingBox();

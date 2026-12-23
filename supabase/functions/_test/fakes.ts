@@ -46,7 +46,11 @@ const COLUMNS: Record<string, string[]> = {
     'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'bosta_rate_tries'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive; 0284: the customer's Bosta rate
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'raw', 'updated_at'],
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status',
-    'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245
+    'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files', 'design_id'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245; design_id: 0294
+  // 0294: «اعمل تصميمك» (phase 1 — the design's number from the site to the order line)
+  design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at'],
+  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at'],
+  design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   woo_webhook_events: ['id', 'received_at', 'delivery_id', 'webhook_id', 'topic', 'resource_id', 'status', 'error', 'payload'],
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],
   sync_state: ['key', 'value', 'updated_at'],
@@ -179,6 +183,7 @@ const COLUMNS: Record<string, string[]> = {
 };
 const DEFAULTS: Record<string, Row> = {
   portal_requests: { status: 'pending', details: {} }, // 0287
+  design_products: { shape: 'full', active: false }, designs: { status: 'draft', lang: 'ar', no: 1001 }, // 0294 (the real number is a sequence from 1001)
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
   orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },
@@ -199,10 +204,11 @@ const DEFAULTS: Record<string, Row> = {
   hr_payroll: { status: 'مسودة' }, inv_consolidations: { status: 'open' }, acc_expenses: { direction: 'withdraw' },
   ar_items: { spec: {}, active: true, sort: 0 }, ar_approvals: { answers: {}, roles: [], level: 'manager', channels: ['bell', 'wa'], after: [], status: 'pending' }, ar_learned: { suggestion: {}, status: 'pending' }, ar_runs: { meta: {} }, ar_states: { step: 0, answers: {}, flags: {} },
 };
-const SERIAL: Record<string, 'int' | 'uuid'> = { portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
+const SERIAL: Record<string, 'int' | 'uuid'> = { designs: 'uuid', design_products: 'uuid', portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
   vendor_rates: 'int', vendor_category_rates: 'int', activity_log: 'int', ai_runs: 'int', mkt_trends: 'int', mkt_rival_ads: 'int', image_imports: 'int', image_shares: 'int', shot_prompts: 'int',
   cs_customers: 'uuid', cs_contacts: 'int', cs_conversations: 'uuid', cs_messages: 'uuid', cs_channel_events: 'int', tickets: 'int', cs_templates: 'uuid', cs_quick_replies: 'uuid', cs_auto_rules: 'uuid', cs_auto_runs: 'int', ticket_events: 'int', hr_requests: 'int', hr_overtime: 'int', hr_meetings: 'int', inv_consolidations: 'uuid', acc_expenses: 'uuid', company_docs: 'uuid', cs_campaigns: 'uuid', cs_campaign_recipients: 'int', mkt_posts: 'int', mkt_suggestions: 'int', mkt_requests: 'int', mkt_video_jobs: 'int', alerts: 'int', notif_ext_out: 'int', mkt_agent_chats: 'uuid', mkt_agent_messages: 'int', ar_items: 'uuid', ar_approvals: 'uuid', ar_learned: 'uuid', ar_runs: 'int' };
 const UNIQUE: Record<string, string[][]> = {
+  design_products: [['id'], ['product_id']], designs: [['id'], ['token_hash'], ['order_item_id']], design_links: [['hash']], // 0294
   vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
   woo_webhook_events: [['id'], ['delivery_id']], woo_sync_log: [['id']], sync_state: [['key']], woo_states: [['code']],

@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
-import {
+import { DESIGN_META,
   START_DATE, OPEN_WOO, WOO_FALLBACK, META_KEEP,
   verifySignature, isSubOrder, normalizePhone, redactPII,
   incomingStatus, outgoingWooStatus, splitStatus, mapOrder, mapSubOrder, mapStore, nextCursor,
@@ -120,6 +120,7 @@ test('module is pure: no imports, no environment globals, no clock', () => {
 });
 
 test('constants', () => {
+  assert.equal(DESIGN_META, '_ibtekr_design_id');
   assert.equal(START_DATE, '2026-08-14');
   assert.deepEqual(OPEN_WOO, ['processing', 'pending', 'on-hold']);
   assert.deepEqual(WOO_FALLBACK, { 'delivery-completed': 'مكتمل' }); // phase 9 — Safwat 24 Nov
@@ -424,7 +425,7 @@ test('mapOrder: line items → order_items rows (vendor from the line meta)', ()
   assert.equal(r.items.length, 1);
   const { raw, ...item } = r.items[0];
   assert.deepEqual(item, { id: 9001, order_id: 181668, product_id: 501, sku: 'SC-12', name: 'شمعة معطرة', qty: 2, total: 1002, vendor_id: VENDORS[77],
-    commission_rate: null, commission_fee: null });
+    commission_rate: null, commission_fee: null, design_id: null });
   assert.deepEqual(raw, { id: 9001, product_id: 501, variation_id: 0, name: 'شمعة معطرة', sku: 'SC-12', quantity: 2, price: 501, subtotal: '1002.00', total: '1002.00',
     meta_data: [{ id: 1, key: '_dokan_vendor_id', value: '77' }] });
   noPII(raw, 'item.raw');
@@ -446,6 +447,18 @@ test('mapOrder: commission_rate / commission_fee = the line\'s _dokan_commission
   // the meta stays in raw as well (the backfill of 0011 reads it there for older lines)
   const { raw } = mapOrder(withMeta([{ id: 2, key: '_dokan_commission_rate', value: '35' }]), { statusMap: MAP, vendorsByWooId: VENDORS, now: NOW }).items[0];
   assert.deepEqual(raw.meta_data.map((m) => m.key), ['_dokan_vendor_id', '_dokan_commission_rate']);
+});
+
+test('mapOrder: design_id = the uuid in the line\'s _ibtekr_design_id; anything else is no design, and the number never enters raw (0294)', () => {
+  const D = '5f0c2b1e-7a44-4c1d-9b32-0a1b2c3d4e5f';
+  const line = (value) => { const p = parent(); p.line_items[0].meta_data = [{ id: 1, key: '_dokan_vendor_id', value: '77' }, { id: 2, key: '_ibtekr_design_id', value }]; return mapOrder(p, { statusMap: MAP, vendorsByWooId: VENDORS, now: NOW }); };
+  assert.equal(line(D).items[0].design_id, D);
+  assert.equal(line(` ${D.toUpperCase()} `).items[0].design_id, D);
+  for (const bad of ['', '1001', 'D-1001', `${D}x`, `${D} or 1=1`, 7, null, undefined, { id: D }, [D]]) assert.equal(line(bad).items[0].design_id, null, JSON.stringify(bad));
+  const r = line(D);
+  assert.deepEqual(r.items[0].raw.meta_data.map((m) => m.key), ['_dokan_vendor_id']);
+  assert.deepEqual(r.order.raw.line_items[0].meta_data.map((m) => m.key), ['_dokan_vendor_id']);
+  assert.equal(r.items[0].vendor_id, VENDORS[77], 'the line itself is mapped as always');
 });
 
 test('mapOrder: a single-vendor parent gives its _dokan_vendor_id to lines without one', () => {

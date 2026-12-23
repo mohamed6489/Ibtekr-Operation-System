@@ -3,7 +3,7 @@
 // JS and Web APIs only (crypto.subtle, TextEncoder, btoa); no I/O, no clock (the caller passes `now`),
 // deterministic, inputs never mutated and never aliased by the output. Rows use the column names of 0007_orders.sql
 // (+ 0011_vendors: vendors.joined_at from the store's `registered`, order_items.commission_rate / commission_fee from
-// the line's _dokan_commission_rate / _dokan_additional_fee — the site's own commission on that line).
+// the line's _dokan_commission_rate / _dokan_additional_fee — the site's own commission on that line; + 0294: order_items.design_id).
 // `raw` is built from allow-lists, never by deleting known-bad keys, so nothing personal can reach it through a field
 // nobody listed: the RAW_* fields below (scalars only), billing / shipping cut to city/state/postcode/country, order
 // meta cut to META_KEEP, line_items as `{ id, _dokan_* meta }`, and fixed fields for shipping/coupon/fee/tax lines and
@@ -87,6 +87,11 @@ const dateOnly = (v) => {
 };
 
 const metaValue = (meta, key) => objs(meta).find((e) => e.key === key)?.value;
+// «اعمل تصميمك» (0294): the design the customer made for this line — the site's own code writes it on the line after asking our server;
+// anything that is not a uuid is no design (the line is written all the same)
+export const DESIGN_META = '_ibtekr_design_id';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const designOf = (meta) => { const v = str(metaValue(meta, DESIGN_META)).toLowerCase(); return UUID.test(v) ? v : null; };
 const hasMeta = (meta, key) => objs(meta).some((e) => e.key === key);
 const keeper = (list) => (key) => typeof key === 'string' && list.some((k) => (k.endsWith('*') ? key.startsWith(k.slice(0, -1)) : key === k));
 const keepOrderMeta = keeper(META_KEEP);
@@ -259,6 +264,7 @@ export function mapOrder(wooOrder, ctx) {
     // the site's commission on this line when the order was placed (decision 4 of phase 3); '' / absent → null
     commission_rate: num(metaValue(li.meta_data, COMMISSION.rate)),
     commission_fee: num(metaValue(li.meta_data, COMMISSION.additional_fee)),
+    design_id: designOf(li.meta_data),
     raw: itemRaw(li),
   }));
 

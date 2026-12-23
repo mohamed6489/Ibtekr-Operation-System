@@ -2041,7 +2041,7 @@ const SHOP_POLLS = 120; // «still running?» asks an hour from one caller (thei
 // in the account, so with them the photo is left out (security review)
 const PHOTO_TOOLS = ['openai', 'gemini'];
 // the week's place comes back only when nothing can have been spent: no run was started for this call (refused before the tool — its cap,
-// busy, not linked, a bad request), or the tool itself refused it. Read from the call's own run (its label carries the call's key), never
+// busy, not linked, a bad request — or its run is the reservation's own «cap» row), or the tool itself refused it. Read from the call's own run (its label carries the call's key), never
 // from the HTTP status: any failure after the tool was asked keeps the place (security review)
 const shopDay = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
 async function shopGate(deps: Deps, req: Request, poll = false): Promise<Response | RoomCfg> {
@@ -2072,7 +2072,7 @@ async function shopAnswer(deps: Deps, res: Response, key: string, refund: boolea
   if (refund) {
     const { data: runs, error } = await deps.db.from('ai_runs').select('id, status').eq('label', shopLabel(extra.__room, key)).limit(2);
     const list = !error && Array.isArray(runs) ? runs : null;
-    if (list && (list.length === 0 || (list.length === 1 && list[0].status === 'refused'))) await deps.db.rpc('imagine_room_take', { p_back: true });
+    if (list && (list.length === 0 || (list.length === 1 && ['refused', 'cap'].includes(list[0].status)))) await deps.db.rpc('imagine_room_take', { p_back: true }); // 'cap': written by the reservation before the tool is asked
   }
   if (res.status === 200 && b.result === 'refused') return json(200, { result: 'refused' });
   return json(res.status === 429 ? 429 : 503, { error: res.status === 429 ? 'busy' : 'unavailable' });

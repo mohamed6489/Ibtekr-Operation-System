@@ -2884,13 +2884,14 @@ Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost
 });
 
 // ---------------------------------------------------------------- «تخيّل»: the shopper's own room (part two — decision 15, phase 8)
-const shopMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string>; week?: number; on?: boolean; rate?: boolean } = {}) => {
+const shopMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string>; week?: number; on?: boolean; rate?: boolean; cap?: boolean } = {}) => {
   const seed = imgSeed({}); seed.products = seed.products.map((p: any) => ({ ...p, status: 'publish' })).concat([{ id: 4003, sku: 'D', name: 'Draft', lang: 'en', status: 'draft', image_url: null }]);
   const x = imgMount(seed, o) as any; x.took = 0; x.back = 0; x.rate = [];
   let left = o.week ?? 2;
   x.deps.db.rpc = ((orig: any) => async (name: string, args: any) => {
     if (name === 'imagine_cfg') return { data: { ...ROOM_CFG(ai), on: o.on ?? true, room_week: o.week ?? 2 }, error: null };
     if (name === 'imagine_rate_take') { x.rate.push(args); return { data: o.rate ?? true, error: null }; }
+    if (name === 'ai_run_start' && o.cap) { await x.deps.db.from('ai_runs').insert({ created_by: null, action: 'image', source: 'tool', label: args.p_row.label, status: 'cap', error: 'ai_cap' }); return { data: { result: 'cap' }, error: null }; }
     if (name === 'imagine_room_take') { if (args.p_back) { x.back++; left++; return { data: true, error: null }; } if (left <= 0) return { data: false, error: null }; left--; x.took++; return { data: true, error: null }; }
     return orig(name, args);
   })(x.deps.db.rpc);
@@ -2958,4 +2959,7 @@ Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; 
   const bz = await scall(Bz.deps); assertEquals([bz.res.status, Bz.took, Bz.back], [429, 1, 0], JSON.stringify(bz.body));
   const Rf = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new ProviderError('refused')] as any });
   const rf = await scall(Rf.deps); assertEquals([rf.body.result, Rf.took, Rf.back], ['refused', 1, 1], JSON.stringify(rf.body));
+  // the AI's monthly cap reached: the reservation's «cap» row, nothing spent — the place back
+  const Cp = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, cap: true });
+  const cp = await scall(Cp.deps); assertEquals([cp.res.status, Cp.took, Cp.back, Cp.db.rows('ai_runs').at(-1).status], [503, 1, 1, 'cap'], JSON.stringify(cp.body));
 });

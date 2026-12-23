@@ -4667,9 +4667,9 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
 Deno.test('bosta_track (decision 42): «Picked up» is out for delivery; a return to origin is «returning»; the GET restages and fixes a Send\'s past steps', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const rows = [
-    { order_id: 971, company: 'bosta', delivery_id: 'dJ1', tracking: '7971', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, finished_at: null, checked_at: null, info_at: null },
-    { order_id: 972, company: 'bosta', delivery_id: 'dJ2', tracking: '7972', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, finished_at: null, checked_at: null, info_at: null },
-    { order_id: 973, company: 'bosta', delivery_id: 'dJ3', tracking: '7973', stage: 'transit', carrier_state: 'Received at warehouse', carrier_type: 'Return to Origin', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 971, company: 'bosta', delivery_id: 'dJ1', tracking: '7971', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, stage_at: '2026-10-21T10:00:00Z', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 972, company: 'bosta', delivery_id: 'dJ2', tracking: '7972', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, stage_at: '2026-10-21T11:00:00Z', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 973, company: 'bosta', delivery_id: 'dJ3', tracking: '7973', stage: 'transit', carrier_state: 'Received at warehouse', carrier_type: 'Return to Origin', stage_at: '2026-10-22T08:00:00Z', finished_at: null, checked_at: null, info_at: null },
     // decision 36: «لسه مفيش بيك أب» reads «Pickup requested» too — the pickup run decides it, the GET never moves it to «waiting»
     { order_id: 974, company: 'bosta', delivery_id: 'dJ4', tracking: '7974', stage: 'label', carrier_state: 'Pickup requested', carrier_type: null, finished_at: null, checked_at: null, info_at: null },
   ];
@@ -4696,15 +4696,16 @@ Deno.test('bosta_track (decision 42): «Picked up» is out for delivery; a retur
   assertEquals([r.body.counts.read, r.body.counts.moved], [4, 0], 'the words did not change — the pull\'s step leaves them');
   assertEquals([r.body.info.counts.written, r.body.info.counts.restaged], [4, 3]);
   const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
-  assertEquals([by(971).stage, by(971).carrier_type, by(971).stage_at, by(971).finished_at], ['out', 'Send', NOW, null]);
-  assertEquals([by(972).stage, by(972).carrier_type], ['returning', 'Return to Origin']);
-  assertEquals([by(973).stage, by(973).carrier_type], ['returning', 'Return to Origin']);
+  // a restage names the stage the word was at all along: its time stays the word's own («واقفة» counts from it)
+  assertEquals([by(971).stage, by(971).carrier_type, by(971).stage_at, by(971).finished_at], ['out', 'Send', '2026-10-21T10:00:00Z', null]);
+  assertEquals([by(972).stage, by(972).carrier_type, by(972).stage_at], ['returning', 'Return to Origin', '2026-10-21T11:00:00Z']);
+  assertEquals([by(973).stage, by(973).carrier_type, by(973).stage_at], ['returning', 'Return to Origin', '2026-10-22T08:00:00Z']);
   assertEquals([by(974).stage, by(974).carrier_type], ['label', 'Send'], 'decision 36 keeps its own choice');
   const ev = db.rows('order_tracking_events');
-  assertEquals(ev.filter((e: any) => e.source === 'pull').map((e: any) => [e.order_id, e.stage, e.carrier_state]),
-    [[971, 'out', 'Picked up'], [972, 'returning', 'Picked up'], [973, 'returning', 'Received at warehouse']]);
+  // the step that began the stage takes the new name (no second step); a row with no such step gets one, now
+  assertEquals(ev.filter((e: any) => e.source === 'pull').map((e: any) => [e.order_id, e.stage, e.carrier_state, e.at]), [[973, 'returning', 'Received at warehouse', NOW]]);
   assertEquals(ev.filter((e: any) => e.source === 'hook').map((e: any) => [e.order_id, e.carrier_state, e.stage]),
-    [[971, 'Picked up from business', 'picked'], [971, 'Picked up', 'out'], [972, 'Picked up', 'picked']], 'a Send\'s past «Picked up» reads out; a return\'s stays');
+    [[971, 'Picked up from business', 'picked'], [971, 'Picked up', 'out'], [972, 'Picked up', 'returning']], 'the current step renamed; «Picked up from business» stays «picked»');
   // the next pull: nothing moves again; a return's next word stays «returning» and «Returned to business» ends it
   const r2 = await call(deps, { action: 'bosta_track' });
   assertEquals([r2.body.counts.moved, r2.body.info.counts.restaged ?? 0], [0, 0]);

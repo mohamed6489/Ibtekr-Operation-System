@@ -1,0 +1,1251 @@
+/* بوابة المبتكر v2 — the prototype's additions on the system css (artifact src/maker/extra.css; phase 2 of docs/superpowers/plans/2026-12-23-maker-portal-v2.md) */
+/* بوابة المبتكر — additions on top of the system CSS (base.css + app.css + portal.css). Tokens only; built at 360 first,
+   then checked at 768, 1024, 1366, 1440 and 1600. */
+
+/* ---------- page frame ---------- */
+#portal{overflow-x:clip} /* the system's overflow-x:hidden makes #portal a scroll box and breaks the sticky top bar / side nav */
+html.modal-open{overflow:hidden}
+.skip{position:absolute;inset-inline-start:8px;top:-120px;z-index:100;padding:8px 16px;background:var(--color-bg-base);color:var(--color-brand-default);border-radius:var(--radius-sm);box-shadow:var(--shadow-popover);font-weight:600;text-decoration:none}
+.skip:focus{top:8px}
+h1[tabindex="-1"]:focus,h2[tabindex="-1"]:focus{outline:none}
+.badge{color:var(--color-text-on-brand)}
+.input input{align-self:stretch;height:auto}
+.input .unit{flex:none;color:var(--color-text-secondary)}
+.note-t{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.note-t>.ic{margin-top:4px}
+.stack{display:flex;flex-direction:column;gap:12px;min-width:0}
+.tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+@media (min-width:1600px){#portal .content{width:100%;max-width:1600px;align-self:center}}
+/* system source order puts the tablet 2-column .charts rule after the mobile 1-column one; mobile gets one column again */
+@media (max-width:767px){#portal .charts{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- shell: sidebar (desktop) → rail (tablet) → bottom nav (mobile) ---------- */
+.side-nav{display:flex;flex-direction:column;gap:4px;width:100%}
+.sidebar .logo-mark{display:none}
+.nav-item{position:relative}
+.nav-item .nav-lbl{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nav-item .badge{margin-inline-start:auto}
+.l-short{display:none}
+.nav-out{margin-top:auto}
+.tb-brand{display:none}
+.tb-end{margin-inline-start:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.user-btn{min-height:40px}
+.bn-item .pill{position:relative}
+.bn-item .badge{position:absolute;top:-4px;right:calc(50% + 2px)}
+@media (max-width:1023px){
+  .sidebar .logo-full,.sidebar .brand .tagline{display:none}
+  .sidebar .brand .logo-mark{display:block;width:40px;height:40px} /* the system sizes every sidebar logo 150 wide */
+  .sidebar .brand{align-items:center;padding:4px 0;margin-bottom:8px}
+  .l-full.has-short{display:none}.l-short{display:inline}
+  .nav-item .badge{position:absolute;top:4px;right:calc(50% + 2px);margin:0}
+}
+@media (max-width:767px){
+  .topbar{height:56px;padding:0 8px 0 4px}
+  .tb-brand{display:flex;align-items:center;gap:8px;padding-inline-start:8px;color:var(--color-brand-default);font-weight:700;font-size:15px;line-height:24px;min-width:0;white-space:nowrap}
+  #portal .content{padding:16px 16px 24px;gap:20px}
+}
+
+/* ---------- page head + groups ---------- */
+.page-head{margin-bottom:0}
+.page-head p{max-width:720px}
+.per-seg{min-width:320px}
+.grp{display:flex;flex-direction:column;gap:12px;min-width:0}
+.grp-h{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.grp-t{display:flex;flex-direction:column;min-width:0}
+.grp-t h2{margin:0;color:var(--color-brand-default)}
+.grp-t p{margin:0;color:var(--color-text-secondary)}
+@media (max-width:767px){.page-head .actions .seg,.per-seg{width:100%;min-width:0}}
+
+/* ---------- KPI tiles (buttons that open the detail they sum up) ---------- */
+button.card.kpi{font:inherit;color:inherit;text-align:start;width:100%;align-items:stretch;background:var(--color-bg-base)}
+.kpi-lines{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.kpi-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.card.kpi.kpi-late{border-color:var(--color-error-base)}
+.card.kpi.kpi-late .kpi-val .t-h3{color:var(--color-error-text)}
+.card.kpi.kpi-acc{border-color:var(--color-action-default)}
+.card.kpi.kpi-acc .kpi-val .t-h3{color:var(--color-brand-default)}
+.kpi-note .delay{margin-top:2px}
+
+/* ---------- delivery counter (Figma Delivery counter: badge + days, bar in the delay colour) ---------- */
+.dc{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 8px;min-width:150px;text-align:start}
+.dc>.delay{grid-row:1;grid-column:1}
+.dc>.t-small{grid-row:1;grid-column:2;color:var(--color-text-secondary);white-space:nowrap}
+.dc>.bar{grid-row:2;grid-column:1/-1;height:6px}
+.dc-ok{--tone:var(--color-success-base)}.dc-risk{--tone:var(--color-orange-base)}.dc-late{--tone:var(--color-error-base)}
+.tone-success{--tone:var(--color-success-base)}.tone-orange{--tone:var(--color-orange-base)}.tone-error{--tone:var(--color-error-base)}
+
+/* ---------- tables, desktop ≥1366: the system's standard table (tbl-v2: green header row, zebra rows) ---------- */
+#portal th,#portal td{padding:10px}
+#portal td.c-prod,#portal th.c-prod,#portal td.c-desc,#portal th.c-desc,#portal td.c-det,#portal th.c-det,#portal td.c-reply,#portal th.c-reply{text-align:start}
+#portal td.c-det,#portal td.c-reply,#portal td.c-desc{white-space:normal;min-width:180px;max-width:300px}
+tr[data-open]{cursor:pointer}
+@media (hover:hover){#portal tbody tr[data-open]:hover td{background:var(--color-bg-hover)}}
+#portal tbody tr.is-sel td{background:var(--color-selected-bg)}
+#portal tbody tr.is-new td{background:var(--color-success-bg)}
+.prod{min-width:0}
+.prod .pt{display:flex;flex-direction:column;min-width:0;line-height:20px}
+.prod .pn{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--color-text-primary)}
+.prod small{white-space:nowrap;color:var(--color-text-secondary)}
+.prod.lg .pn{max-width:none;white-space:normal}
+button.oid{border:0;background:transparent;padding:0;font:inherit;font-weight:700;color:var(--color-brand-default);cursor:pointer;border-radius:2px}
+button.oid:hover{text-decoration:underline}
+.oid-cell{display:flex;flex-direction:column;align-items:flex-start;line-height:20px}
+.rq-id{font-weight:700;color:var(--color-brand-default)}
+.st-cell{display:flex;flex-direction:column;align-items:center;gap:2px}
+.st-cell small{font-size:12px;line-height:18px;white-space:normal;max-width:160px}
+.dlv-done{display:flex;flex-direction:column;align-items:flex-start;line-height:18px}
+.cat-path{white-space:nowrap}.cat-path .sep{color:var(--color-text-secondary)}.cat-path b{font-weight:600}
+.buys b{color:var(--color-brand-default);font-weight:700;font-size:15px}
+.led-d{display:flex;flex-direction:column;align-items:flex-start}
+.rq-type-c{display:inline-flex;align-items:center;gap:6px;color:var(--color-text-primary)}
+.rq-type-c .ic{color:var(--color-brand-default)}
+
+/* table card insides: tools (search + filters), result head, table, pager */
+.tc-tools{display:flex;flex-direction:column;gap:12px;padding:16px 24px;border-bottom:1px solid var(--color-border-subtle)}
+.tc-tools .search-field{flex:none;width:100%;max-width:460px;min-width:0}
+.f-stack{display:flex;flex-direction:column;gap:10px}
+.f-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.f-lab{flex:0 0 64px;color:var(--color-text-secondary)}
+.f-row .chips{flex:1 1 0;min-width:0}
+.chip-b{display:inline-flex;align-items:center;gap:6px}
+.chip-b .cnt{font-weight:600}
+.res{display:flex;flex-direction:column;min-width:0}
+.res>.bulk-bar{margin:12px 24px 0}
+.tt-main{align-items:flex-start;min-width:0} /* the system makes it a column: title over the count */
+.tt-main h2{margin:0;color:var(--color-brand-default)}
+.tt-acts{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.table-title>h2{color:var(--color-brand-default)}
+.sort-f{display:flex;align-items:center;gap:8px}
+.sort-f .pop-anchor{min-width:176px}
+.sort-f .select{width:100%}
+.bulk-bar{flex-direction:column;align-items:stretch;gap:8px}
+.bb-top{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.bb-top .btn{margin-inline-start:auto}
+.bb-hint{color:var(--color-text-secondary)}
+.bb-acts{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:1300px){.tc-tools{padding:12px 16px}.res>.bulk-bar{margin:12px 16px 0}}
+
+/* ---------- tables → labelled record cards up to 1365 (the system does it ≤1023; the portal's tables have up to 9 columns).
+   Same grid card as the system (fix 22 Oct): the first column is the card title with a divider under it, the row action sits at
+   the end of the title line, every other cell shows its column label over the value. 4 columns on tablet, 2 or 3 on mobile. ---------- */
+@media (min-width:1024px) and (max-width:1365px){
+  #portal .scroll-x table{min-width:0;display:block;border:0;width:100%}
+  #portal .scroll-x thead{display:none}
+  #portal .scroll-x tbody{display:block}
+  #portal .scroll-x td{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0;border:0;white-space:normal;text-align:start;min-width:0;line-height:20px}
+  #portal .scroll-x td[data-l]:not([data-l=""])::before{content:attr(data-l);font-size:12px;line-height:18px;color:var(--color-text-secondary);font-weight:400;white-space:normal}
+  #portal .scroll-x td:first-child{font-weight:600;color:var(--color-brand-default)}
+  #portal .scroll-x td:first-child::before{display:none}
+  #portal .pager{flex-wrap:wrap;gap:8px}
+}
+@media (max-width:1365px){
+  #portal .scroll-x tbody tr{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px;align-items:start;border:1px solid var(--color-border-default);border-radius:var(--radius-md);padding:10px 12px 12px;margin:0 0 10px;background:var(--color-bg-base)}
+  #portal .scroll-x tbody tr:nth-child(n) td{background:transparent}
+  #portal .scroll-x td{flex:none;width:auto;max-width:none;height:auto}
+  /* the card title: the first column — or the second when the first is the selection checkbox (system rule, same values) */
+  #portal .scroll-x td:first-child,#portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:nth-child(2){grid-column:1/-1;grid-row:1;font-size:14px;line-height:22px;font-weight:600;color:var(--color-brand-default);padding-bottom:8px;border-bottom:1px solid var(--color-border-subtle)}
+  #portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:first-child{position:absolute;top:6px;inset-inline-start:0;border:0;padding:0;grid-column:auto;grid-row:auto;z-index:1}
+  #portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:first-child>.cb{width:44px;height:44px;min-height:44px;padding:0;justify-content:center}
+  #portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:nth-child(2){padding-inline-start:36px}
+  #portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:nth-child(2)::before{display:none}
+  /* the row action (‹ / إلغاء الطلب) in the other top corner; the title keeps clear of it (system rule) */
+  #portal .scroll-x tbody tr>td[data-l=""]:not(:first-child){position:absolute;top:6px;inset-inline-end:6px;grid-column:auto;grid-row:auto;padding:0;border:0;width:auto}
+  #portal .scroll-x tbody tr:has(>td[data-l=""]:not(:first-child):not(.is-empty))>td:first-child{padding-inline-end:48px}
+  #portal .rq-table tbody tr:has(>td.c-act:not(.is-empty))>td:first-child{padding-inline-end:112px}
+  #portal .scroll-x td.is-empty{display:none}
+  #portal .scroll-x tr.is-sel{background:var(--color-selected-bg);border-color:var(--color-brand-default)}
+  #portal .scroll-x tr.is-new{background:var(--color-success-bg);border-color:var(--color-success-border)}
+  #portal .scroll-x td.c-prod::before{display:none}
+  #portal .scroll-x td .prod .pn{max-width:none}
+  #portal .scroll-x .st-cell{align-items:flex-start}
+  #portal .scroll-x .dc{width:100%;max-width:360px}
+  #portal .scroll-x td.c-det,#portal .scroll-x td.c-reply,#portal .scroll-x td.c-desc{min-width:0;max-width:none}
+  /* الأوردرات: the product, the delivery counter and the notes take two columns */
+  #portal .ord-table td.c-prod,#portal .ord-table td.c-dlv,#portal .ord-table td.c-note{grid-column:span 2}
+  /* المنتجات: the product is the title (checkbox in the corner); the category takes two columns */
+  #portal .prd-table td.c-prod .prod{font-size:14px}
+  #portal .prd-table td.c-cat{grid-column:span 2}
+  /* الطلبات */
+  #portal .rq-table td.c-det{grid-column:span 2}
+  #portal .rq-table td.c-reply{grid-column:1/-1}
+  /* the card that holds the list */
+  #portal .tbl-v2>.sec-b{padding:12px}
+  #portal .sec-b>.scroll-x,#portal .tbl-v2>.sec-b>.scroll-x{margin:0;width:100%}
+  #portal .table-card:not(.sec){padding:12px}
+  #portal .table-card:not(.sec)>.tc-tools{padding:0 0 12px}
+  #portal .table-card .table-title{padding:10px 0}
+  #portal .table-card .pager{padding:8px 0 0;border-top:0}
+  #portal .res>.bulk-bar{margin:12px 0 0}
+}
+@media (max-width:1023px){
+  #portal .table-card:not(.sec){padding:12px}
+  .search-field{min-height:44px}
+  .search-field input{align-self:stretch}
+  .chip-b{min-height:44px;padding:0 12px}
+}
+/* touch targets: 44 on touch sizes (checkboxes, order links through a wider hit area), icons inside fields 40 (team rule) */
+.input .icb{width:32px;height:32px;margin-inline-end:-6px;border-radius:var(--radius-sm)}
+@media (max-width:1023px){
+  #portal .cb,.modal .cb{min-height:44px}
+  .input .icb{width:40px;height:40px;margin-inline-end:-10px}
+  button.oid{position:relative}
+  button.oid::after{content:"";position:absolute;inset:-12px -8px}
+}
+
+/* ---------- mobile (≤767): the list cards sit on the page under a plain section heading (no card in a card) ---------- */
+@media (max-width:767px){
+  #portal .scroll-x tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  #portal .ord-table td.c-prod,#portal .ord-table td.c-dlv,#portal .ord-table td.c-note,#portal .rq-table td.c-det,#portal .wd-table td.c-to{grid-column:1/-1}
+  #portal .prd-table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #portal .prd-table td.c-cat{grid-column:1/-1}
+  #portal .scroll-x td.c-prod .prod .thumb{width:48px;height:48px}
+  #portal .scroll-x tr:has(>td:first-child>[role=checkbox]:only-child)>td:first-child{top:12px}
+  #portal .flat-m,#portal .table-card.flat-m:not(.sec){background:transparent;border:0;box-shadow:none;padding:0;border-radius:0;overflow:visible}
+  #portal .flat-m>.sec-h{background:transparent;padding:0 0 10px;border:0;flex-wrap:nowrap;align-items:flex-start}
+  #portal .flat-m>.sec-h>.sec-t{flex:1 1 auto;min-width:0}
+  #portal .flat-m>.sec-h>.acts{flex:none;width:auto}
+  #portal .flat-m>.sec-h>.acts .btn{flex:none}
+  #portal .flat-m>.sec-h h2{color:var(--color-brand-default)}
+  #portal .flat-m>.sec-h .sub{color:var(--color-text-secondary);opacity:1}
+  #portal .flat-m>.sec-b{padding:0}
+  #portal .flat-m .tc-tools{padding:0 0 12px;border:0}
+  #portal .flat-m .table-title{padding:4px 0 10px}
+  #portal .flat-m .pager{padding:4px 0 0}
+  #portal .flat-m .empty{background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+  .f-lab{flex:1 1 100%}
+  .tc-tools .search-field{max-width:none}
+  .tt-acts{width:100%;justify-content:space-between}
+  .sort-f{flex:1 1 auto;justify-content:flex-end}
+  .sort-f .pop-anchor{min-width:0;flex:0 1 200px}
+  .table-title{gap:8px}
+  /* the bulk bar stays reachable above the bottom nav while the maker scrolls the list */
+  #portal .res>.bulk-bar{order:9;position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px) + 8px);z-index:4;margin:8px 0 0;box-shadow:var(--shadow-popover);background:var(--color-bg-base);border-color:var(--color-brand-default)}
+  .bb-hint{display:none}
+  .bb-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .bb-acts .btn{padding:0 6px;min-width:0}
+  .input input,.textarea,.search-field input{font-size:16px}
+  #portal .info-row,.modal .info-row{flex-direction:row;align-items:center;gap:12px}
+  #portal .info-row .lab,.modal .info-row .lab{flex:0 1 auto;min-width:0}
+  #portal .info-row .val,.modal .info-row .val{flex:0 1 auto;justify-content:flex-end;text-align:end}
+  #portal .secure{flex-direction:row;align-items:center}
+}
+
+/* ---------- نظرة عامة ---------- */
+.cols .col .cv{color:var(--color-text-primary);font-weight:600}
+.chart-foot{margin:0}
+.tp{display:flex;align-items:center;gap:8px;min-width:0}
+.tp .thumb{width:32px;height:32px}
+.tp-t{display:flex;flex-direction:column;min-width:0;line-height:18px}
+.tp-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-t small{color:var(--color-text-secondary);font-size:11px}
+.bar-row-label.tp{white-space:normal}
+@media (max-width:767px){.cols{gap:8px}}
+
+/* ---------- order / product details (modals live outside #portal) ---------- */
+.od-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.od-st{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.q-acts{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.q-acts>.t-label{color:var(--color-brand-default)}
+.q-btns{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:767px){.q-btns .btn{flex:1 1 0;min-width:0;padding:0 8px}.od-st{align-items:flex-start;width:100%}.od-st .dc{width:100%}.kv{grid-template-columns:minmax(0,128px) minmax(0,1fr)}.modal-f .btn-text{flex:1}}
+
+/* ---------- الحسابات ---------- */
+.acc-sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 32px;align-items:center}
+.acc-net{display:flex;flex-direction:column;gap:4px;min-width:0}
+.acc-net .lab{color:var(--color-brand-default);font-weight:700}
+.acc-net .kpi-val{align-items:center}
+.acc-net .kpi-val .t-h3{font-size:30px;line-height:42px;color:var(--color-brand-default);font-weight:700}
+.acc-meta{display:flex;flex-direction:column;min-width:0}
+.acc-sum>.note{grid-column:1/-1}
+.info-row.total{border-top:1px solid var(--color-border-default);border-bottom:0;margin-top:4px;padding-top:8px}
+.info-row.total .lab{color:var(--color-text-primary);font-weight:600}
+.info-row.total .val{color:var(--color-brand-default);font-size:16px}
+.acc-box .sec-b{gap:0}
+.acc-cols{align-items:start}
+@media (max-width:767px){.acc-sum{grid-template-columns:minmax(0,1fr);padding:16px}.acc-net .kpi-val .t-h3{font-size:26px;line-height:38px}}
+
+/* ---------- الطلبات ---------- */
+.rq-types{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.rq-type{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base);text-align:start;font:inherit;color:var(--color-text-primary);min-height:44px;cursor:pointer}
+.rq-type:hover{border-color:var(--color-brand-default)}
+.rq-type[aria-checked=true]{border:2px solid var(--color-brand-default);padding:13px;background:var(--color-selected-bg)}
+.rq-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rq-tx b{font-weight:700;color:var(--color-brand-default)}
+.rq-tx small{color:var(--color-text-secondary);font-size:12px;line-height:18px}
+.rq-type .rq-on{position:absolute;top:10px;inset-inline-end:10px;color:var(--color-brand-default)}
+.rq-ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
+.rq-type[aria-checked=true] .rq-ic{background:var(--color-brand-default);color:var(--color-text-on-brand)}
+.rq-form-box{border-top:1px solid var(--color-border-subtle);padding-top:16px}
+.rq-hint{margin:0;text-align:center;padding:8px}
+.rq-form{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rq-f-h{display:flex;align-items:center;gap:10px}
+.rq-f-h h3{margin:0;color:var(--color-brand-default)}
+.step{display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid var(--color-border-subtle);min-width:0}
+.step-h{display:flex;align-items:center;gap:8px}
+.step-h h4{margin:0}
+.step-n{width:24px;height:24px;border-radius:50%;background:var(--color-brand-default);color:var(--color-text-on-brand);display:grid;place-items:center;font-size:12px;line-height:24px;font-weight:700;flex:none}
+.step-help{margin:-4px 0 0}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:640px}
+.form-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wd-box{display:flex;flex-direction:column;padding:4px 12px;border-radius:var(--radius-md);background:var(--color-bg-container);max-width:640px}
+.info-list{display:flex;flex-direction:column;max-width:480px}
+.pp{border:1px solid var(--color-border-default);border-radius:var(--radius-md);background:var(--color-bg-base);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.pp.err{border-color:var(--color-error-base)}
+.pp-h{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--color-border-subtle);flex-wrap:wrap;background:var(--color-bg-container)}
+.pp-h .search-field{flex:1 1 220px;min-width:0}
+.pp-h .pop-anchor{flex:0 1 200px;min-width:0}
+.pp-h .select{width:100%}
+.pp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 8px;border-bottom:1px solid var(--color-border-subtle)}
+.pp-count{color:var(--color-text-secondary)}
+.pp-list{max-height:336px;overflow:auto;overscroll-behavior:contain}
+.pp-row{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:6px 12px;border:0;border-bottom:1px solid var(--color-border-subtle);background:transparent;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.pp-row:last-child{border-bottom:0}
+@media (hover:hover){.pp-row:hover{background:var(--color-bg-hover)}}
+.pp-row[aria-checked=true]{background:var(--color-selected-bg)}
+.pp-row .cb{padding:0;min-height:0;pointer-events:none}
+.pp-row .cb::after{display:none}
+.pp-row[aria-checked=true] .cb i{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand)}
+.pp-row .prod{flex:1 1 auto;min-width:0}
+.pp-row .prod .pn{max-width:none}
+.pp-cur{flex:none;color:var(--color-text-secondary);white-space:nowrap}
+.pp-none{margin:0;padding:16px;text-align:center}
+.pp-err{padding:4px 12px 8px}
+.pct-row{display:flex;align-items:flex-start;gap:8px 12px;flex-wrap:wrap}
+.pct-row .field{flex:0 1 280px}
+.pct-row>.btn{margin-top:28px}
+.pr-list{display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.pr-row{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(160px,220px);align-items:center;gap:8px 16px;padding:10px 12px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+.pr-row:last-child{border-bottom:0}
+.pr-cur,.pr-new{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pr-new .input{width:100%}
+.pr-diff{min-height:20px;font-weight:600}
+.rq-sum{display:flex;align-items:flex-start;gap:12px}
+.rq-sum b{color:var(--color-brand-default)}
+.rq-sum p{margin:2px 0 0}
+.sum-list{margin:0;padding:8px 12px;padding-inline-start:28px;display:flex;flex-direction:column;gap:4px;background:var(--color-bg-container);border-radius:var(--radius-md);max-height:260px;overflow:auto}
+@media (max-width:1023px){
+  .rq-types{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .rq-types>:last-child:nth-child(odd){grid-column:1/-1}
+  .rq-type{flex-direction:row;align-items:center;padding:10px 12px}
+  .rq-type[aria-checked=true]{padding:9px 11px}
+  .rq-type .rq-on{position:static;margin-inline-start:auto}
+}
+@media (max-width:767px){
+  .rq-types{grid-template-columns:minmax(0,1fr)}
+  .fgrid{grid-template-columns:minmax(0,1fr)}
+  .form-acts .btn{flex:1}
+  .rq-form .form-acts{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;margin:0 -12px -12px;padding:12px;background:var(--color-bg-base);border-top:1px solid var(--color-border-subtle);box-shadow:0 -4px 12px rgba(46,42,27,.08)}
+  .pp-h .search-field,.pp-h .pop-anchor{flex:1 1 100%}
+  .pp-list{max-height:300px}
+  .pr-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+  .pr-row>.prod{grid-column:1/-1}
+  .pct-row .field{flex:1 1 100%}
+  .pct-row>.btn{margin-top:0;flex:1 1 100%}
+}
+
+/* ---------- بيانات المبتكر ---------- */
+.prof-card{display:flex;align-items:center;gap:16px;padding:16px 20px}
+.prof-card .vlogo{border-radius:50%;background:var(--color-brand-default);color:var(--color-text-on-brand);border:0}
+.prof-card .title-block{display:flex;flex-direction:column;gap:4px;min-width:0}
+.prof-card h2{margin:0;color:var(--color-brand-default)}
+.pf-note{margin:8px 0 0}
+.pw-form{max-width:460px}
+.pf-grid{align-items:start}
+@media (max-width:767px){.prof-card{padding:16px;align-items:flex-start}}
+
+/* ---------- دخول المبتكر ---------- */
+.lg-seg{width:100%}
+.login-card .field>.seg{width:100%}
+.login-card .help{margin:0}
+.login-card .note{padding:10px 12px}
+.sim{display:flex;flex-direction:column;gap:2px;color:var(--color-text-primary)}
+.sim .code{font-size:18px;letter-spacing:.12em;color:var(--color-brand-default)}
+.demo-hint{display:flex;flex-direction:column;align-items:center;gap:4px}
+.login-card .input:has(.otp-in){height:56px}
+.login-card .input input.otp-in[dir=ltr]{text-align:center;font-size:24px;letter-spacing:.35em;font-weight:700}
+.lg-row.resend{justify-content:space-between}
+.login-card .lg-row .btn-text{padding:0 6px}
+
+@media (prefers-reduced-motion:reduce){.toast{transition:none}html{scroll-behavior:auto}}
+
+/* ---------- overview drill-down popups (owner 22 Dec: every summary tile opens the orders behind it) ---------- */
+.modal.drill{width:640px}
+.modal.drill .modal-b{gap:12px}
+.dr-per{margin:0}
+.dr-sum{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.dr-s{margin:0;padding:8px 12px;border-radius:var(--radius-md);background:var(--color-bg-container);border:1px solid var(--color-border-subtle);display:flex;flex-direction:column;gap:2px;min-width:0}
+.dr-s dt{color:var(--color-text-secondary)}.dr-s dd{margin:0;font-weight:700;font-size:16px;line-height:24px;color:var(--color-text-primary)}
+.dr-s.pos dd{color:var(--color-success-text)}.dr-s.neg dd{color:var(--color-error-text)}.dr-s.warn dd{color:var(--color-orange-text)}
+.dr-sec{display:flex;flex-direction:column;gap:8px}
+.modal .dr-h{margin:0;padding:0;color:var(--color-brand-default)}
+.dr-list{display:flex;flex-direction:column;gap:8px}
+.dr-row{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:6px 12px;align-items:center;width:100%;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-text-primary);text-align:start;font:inherit;cursor:pointer}
+.dr-row:hover{border-color:var(--color-brand-default);background:var(--color-bg-hover)}
+.dr-row .prod{grid-column:1;grid-row:1;display:flex;align-items:center;gap:8px}
+.dr-row .prod .pn{max-width:none;white-space:normal}
+.dr-row .thumb{width:40px;height:40px;flex:none}
+.dr-amt{grid-column:2;grid-row:1;font-weight:700;white-space:nowrap;text-align:end}
+.dr-amt.pos{color:var(--color-success-text)}.dr-amt.neg{color:var(--color-error-text)}
+.dr-go{grid-column:3;grid-row:1;color:var(--color-text-secondary);display:grid;place-items:center}
+.dr-meta{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--color-text-secondary)}
+.dr-meta .tags{display:inline-flex;gap:6px}
+.dr-parts{display:inline-flex;flex-wrap:wrap;gap:4px 10px}
+.dr-calc{border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:4px 12px;background:var(--color-bg-base)}
+.dr-calc .info-row{flex-direction:row;align-items:center}
+.dr-calc .info-row .val{justify-content:flex-end;font-weight:600}
+.dr-total{border-top:2px solid var(--color-brand-default);margin-top:4px}
+.dr-total .lab{color:var(--color-brand-default)!important;font-weight:700}
+.dr-total .val b{font-size:18px;color:var(--color-brand-default)}
+@media (max-width:767px){.dr-row{padding:10px}.dr-row .thumb{width:36px;height:36px}.dr-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.dr-calc .info-row{flex-direction:row;align-items:center}}
+
+/* ---------- مشاركة from a drill popup (system .sh-* share dialog; the number / email is required, no «from» number) ---------- */
+.sh-f{display:contents}
+.sh-modal .modal-f{justify-content:flex-start}
+.sh-modal .sh-hint{margin:0}
+.sh-modal .sh-to{margin-top:0}
+.sh-modal .sh-opt{min-height:56px}
+@media (max-width:767px){.sh-modal .sh-opts{grid-template-columns:repeat(2,minmax(0,1fr))}.sh-modal .sh-3 .sh-opt:last-child{grid-column:1/-1}.sh-modal .modal-f .btn-text{flex:0 0 auto}}
+
+/* ---------- overview period picker (system .dp.range; owner 22 Dec: replaces the 3-way segment; default = the current account half-month) ---------- */
+.ovp-anchor{display:inline-block}
+.ovp-btn{height:auto;min-height:44px;padding:4px 12px;gap:10px;text-align:start;color:var(--color-text-primary)}
+.ovp-t{display:flex;flex-direction:column;line-height:18px;min-width:0}
+.ovp-t b{font-weight:600;color:var(--color-brand-default)}
+.ovp-t .range-label{white-space:nowrap}
+.ovp-anchor .dp.range{inset-inline-start:auto;inset-inline-end:0}
+.ovp-anchor .cal-h .icon-btn:disabled{opacity:.35;cursor:default}
+.ovp-anchor .cal-sp{width:32px}
+.ovp-anchor .day.outside{pointer-events:none}
+.ovp-anchor .presets .radio{height:36px}
+.ovp-anchor .dp-foot .tz{min-width:0}
+@media (min-width:768px) and (max-width:1100px){.ovp-anchor .dp.range{position:fixed;inset-inline:16px;top:64px;width:auto;max-width:none;max-height:calc(100vh - 80px);overflow:auto}}
+@media (max-width:767px){.ovp-anchor .dp.range .day{height:44px}.ovp-anchor{display:block;width:100%}.ovp-btn{width:100%}.ovp-btn .ovp-t{flex:1}}
+
+/* ---------- الأوردرات: sort + a calmer phone layout (owner, 22 Dec: «منظم واحترافي وسهل على الموبايل») ---------- */
+.of-sels{display:none}
+.of-sort-d .pop-anchor{min-width:200px}
+@media (max-width:767px){
+  /* phone toolbar: search on its own row, then الحالة + الترتيب side by side (same options and counts as the chips) */
+  #portal .ord-tools .of-chips,#portal .of-sort-d{display:none}
+  #portal .of-sels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #portal .of-sels .sort-f{flex-direction:column;align-items:stretch;gap:2px;min-width:0}
+  #portal .of-sels .pop-anchor{min-width:0;width:100%;flex:none}
+  #portal .of-sels .select{width:100%;min-height:44px}
+  #portal .of-sels .menu{min-width:100%}
+  #portal .of-sels .of-st .menu{inset-inline-start:0}
+  #portal .of-sels .sort-f:not(.of-st) .menu{inset-inline-start:auto;inset-inline-end:0}
+  /* the order card: title line (# · date) → product → status → value / share / qty in one strip → delivery → notes */
+  #portal .ord-table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;padding:10px 12px 12px}
+  #portal .ord-table td.c-id .oid-cell{flex-direction:row;align-items:baseline;gap:8px;flex-wrap:wrap}
+  #portal .ord-table td.c-prod{order:1;grid-column:1/-1}
+  #portal .ord-table td.c-st{order:2;grid-column:1/-1}
+  #portal .ord-table td.c-st::before{display:none}
+  #portal .ord-table td.c-st .st-cell{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 8px;width:100%}
+  #portal .ord-table td.c-val{order:3}
+  #portal .ord-table td.c-share{order:4}
+  #portal .ord-table td.c-qty{order:5}
+  #portal .ord-table td.c-val,#portal .ord-table td.c-share,#portal .ord-table td.c-qty{background:var(--color-bg-container)!important;padding:6px 8px;border-radius:var(--radius-sm);font-weight:600}
+  #portal .ord-table td.c-dlv{order:6;grid-column:1/-1}
+  #portal .ord-table td.c-note{order:7;grid-column:1/-1}
+  #portal .ord-table td.c-dlv .dc{max-width:none}
+}
+
+/* ---------- حالة الأوردر: «غيّر الحالة» on every open order → قيد التصنيع or one of three «جاهز للشحن» routes (owner, 22 Dec) ---------- */
+.st-cell .rt-btn{margin-top:4px}
+.rt-txt{font-weight:600;color:var(--color-text-primary)}
+.rt-opts{display:flex;flex-direction:column;gap:8px}
+.rt-modal .sh-opt{min-height:52px}
+.od-st .rt-btn{align-self:flex-end}
+@media (max-width:767px){
+  #portal .ord-table td.c-st .rt-btn{margin:0;margin-inline-start:auto;min-height:44px}
+  .od-st .rt-btn{align-self:stretch;min-height:44px}
+}
+
+/* ---------- المنتجات (owner, 22 Dec): categories on top; الحالة + الترتيب dropdowns by the list title; calmer phone cards ---------- */
+.p-sels{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.p-sels .sort-f{flex-direction:column;align-items:stretch;gap:2px}
+.p-sels .pop-anchor{min-width:200px}
+.p-acts{align-items:flex-end}
+@media (max-width:767px){
+  #portal .p-acts{flex-direction:column;align-items:stretch;gap:8px}
+  #portal .p-sels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #portal .p-sels .pop-anchor{min-width:0;width:100%;flex:none}
+  #portal .p-sels .select{width:100%;min-height:44px}
+  #portal .p-sels .menu{min-width:100%}
+  #portal .p-sels .sort-f:not(.p-st) .menu{inset-inline-start:auto;inset-inline-end:0}
+  #portal .p-acts>.cb{align-self:flex-start}
+  /* the product card: title (checkbox · photo · name) → category line → two strips of three facts */
+  #portal .prd-table tbody tr{gap:8px;padding:10px 12px 12px}
+  #portal .prd-table td.c-cat{grid-column:1/-1;margin-top:-2px}
+  #portal .prd-table td.c-cat::before{display:none}
+  #portal .prd-table td.c-cat{color:var(--color-text-secondary);font-size:12px}
+  #portal .prd-table td:is(.c-st,.c-price,.c-buys,.c-lead,.c-cap,.c-stock){background:var(--color-bg-container)!important;padding:6px 8px;border-radius:var(--radius-sm);font-weight:600;min-height:52px}
+}
+/* orders status chips (owner, 22 Dec): no «الحالة» label, the chips sit side by side on one row wherever the width allows */
+.of-chips .chips{flex-wrap:wrap;gap:6px}
+.of-chips .chip{padding:0 12px;gap:6px}
+
+/* ---------- الأقسام الفرعية (owner, 22 Dec): a tinted panel tied to the picked category; same chip size as the categories ---------- */
+.f-stack .f-lab{flex:0 0 96px}
+.f-sub{position:relative;background:var(--color-bg-container);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:8px 12px;align-items:center}
+.f-sub .f-lab{display:flex;flex-direction:column;line-height:18px;color:var(--color-brand-default)}
+.f-sub .f-lab small{font-size:12px;font-weight:400;color:var(--color-text-secondary)}
+.f-sub .chip{background:var(--color-bg-base)}
+.f-sub .chip[aria-pressed=true]{background:var(--color-brand-default)}
+@media (max-width:767px){
+  .f-stack .f-lab{flex:1 1 100%}
+  .f-sub{padding:8px 10px;gap:6px}
+  .f-sub .f-lab{flex-direction:row;align-items:baseline;gap:6px}
+  .f-sub .f-lab small::before{content:"· "}
+}
+
+/* ---------- المنتجات v3 (owner, 22 Dec): summary strip · stock column with «تعديل» · price / stock popups ---------- */
+.p-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.p-sum-b{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:64px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);box-shadow:var(--shadow-card);color:var(--color-text-primary);text-align:start;font:inherit;cursor:pointer}
+.p-sum-b:hover{border-color:var(--color-brand-default)}
+.p-sum-b[aria-pressed=true]{border:2px solid var(--color-brand-default);background:var(--color-brand-subtle-bg)}
+.p-sum-b .ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-container);color:var(--color-brand-default);flex:none}
+.p-sum-b.warn .ic{background:var(--color-orange-bg);color:var(--color-orange-text)}
+.p-sum-b .tx{display:flex;flex-direction:column;min-width:0;line-height:20px}
+.p-sum-b .tx b{font-size:20px;line-height:28px;font-weight:700}
+.p-sum-b .tx small{font-size:12px;color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-cell{display:flex;align-items:center;gap:4px;justify-content:center;flex-wrap:wrap}
+.stk-edit{padding:0 6px}
+/* popups: the owner's buttons — gold «راجع وابعت الطلب» / «احفظ المخزون» with «إلغاء» as text */
+@media (min-width:768px){.modal.bp-modal{width:min(720px,calc(100vw - 32px))}}
+.modal.bp-modal .modal-f{justify-content:flex-start}
+.modal.bp-modal .btn-primary{background:var(--color-action-default);color:var(--color-text-on-action)}
+.modal.bp-modal .btn-primary:hover{background:var(--color-action-hover)}
+.bp-body{display:flex;flex-direction:column;gap:16px}
+.bp-quick{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:var(--radius-md);background:var(--color-bg-container)}
+.bp-quick>.t-label{color:var(--color-brand-default)}
+.bp-q-row{display:flex;gap:8px;align-items:center}
+.bp-q-row .input{width:160px}
+.bp-list{display:flex;flex-direction:column;gap:8px}
+.bp-row{display:grid;grid-template-columns:minmax(0,1fr) 120px 220px;gap:8px 16px;align-items:center;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.bp-row.err{border-color:var(--color-error-border)}
+.bp-row .prod .pn{max-width:none;white-space:normal}
+.bp-cur,.bp-new{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bp-cur{font-weight:600}
+.bs-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bs-ctl .input{width:120px}
+.bs-ctl .input.off{opacity:.55}
+.bp-row.bs .bp-new{grid-column:auto}
+.bp-sum{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.bp-sum li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--radius-sm);background:var(--color-bg-container)}
+.bp-n{display:flex;flex-direction:column;min-width:0;font-weight:600}
+.bp-v{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bp-row:has(.bs-new){grid-template-columns:minmax(0,1fr) 100px 260px}
+@media (max-width:1023px){.p-sum{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media (max-width:767px){
+  .p-sum-b{padding:10px 12px;gap:10px;min-height:56px}
+  .p-sum-b .ic{width:32px;height:32px}
+  .p-sum-b .tx b{font-size:18px;line-height:24px}
+  .bp-row,.bp-row:has(.bs-new){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bp-row .prod,.bp-row .bp-new{grid-column:1/-1}
+  .bp-q-row{flex-wrap:wrap}.bp-q-row .btn{flex:1 1 auto}
+  .bp-row .bp-cur{flex-direction:row;justify-content:space-between;align-items:baseline;grid-column:1/-1}
+  .bp-q-row .input{flex:1;width:auto}
+  .bs-ctl .input{flex:1 1 100px;width:auto}
+  .modal.bp-modal .modal-f .btn-text{flex:0 0 auto}
+  #portal .prd-table td.c-stock{grid-column:span 2}
+  #portal .prd-table td.c-stock .stk-cell{justify-content:space-between;width:100%}
+  #portal .prd-table td.c-stock .stk-edit{min-height:44px}
+  #portal .prd-table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* ---------- تعديل السعر v2 (owner, 22 Dec: like the system, سعر المبتكر only) ---------- */
+.bp-ctrls{display:flex;gap:16px 32px;flex-wrap:wrap}
+.bp-ctrls .field{min-width:0}
+.bp-hint{margin:-8px 0 0}
+.bp-ba{display:flex;flex-direction:column;gap:8px}
+.bp-ba>.t-label{color:var(--color-brand-default)}
+.ba-table{width:100%;border-collapse:collapse;min-width:0}
+.ba-table th{background:var(--color-bg-tint);font-weight:600;padding:10px 12px;text-align:start;white-space:nowrap}
+.ba-table td{padding:10px 12px;border-top:1px solid var(--color-border-subtle);white-space:nowrap;text-align:start}
+.ba-table td.c-prod{white-space:normal}
+.ba{display:inline-flex;align-items:baseline;gap:2px}
+.ba b{color:var(--color-brand-default)}
+.ba-ar{color:var(--color-text-secondary)}
+@media (max-width:767px){
+  .bp-ctrls{flex-direction:column;gap:12px}
+  .bp-ctrls .seg{width:100%}
+  .ba-table thead{display:none}
+  .ba-table,.ba-table tbody{display:block}
+  .ba-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);margin-bottom:8px;background:var(--color-bg-base)}
+  .ba-table td{display:flex;flex-direction:column;gap:2px;padding:0;border:0;white-space:normal}
+  .ba-table td.c-prod{grid-column:1/-1}
+  .ba-table td:not(.c-prod)::before{content:attr(data-l);font-size:12px;color:var(--color-text-secondary)}
+}
+.bp-ctrls .seg-b{white-space:nowrap}
+/* the «بعد» box per product (owner: «او المستخدم يضيف بايدوا قدام كل منتج») */
+.ba-h{display:flex;flex-direction:column;gap:2px}
+.ba-edit{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ba-edit .input{width:150px;height:36px}
+.ba-edit .input.hand{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
+.ba-old{white-space:nowrap}
+.ba-undo{border:0;background:none;padding:0;color:var(--color-brand-default);text-decoration:underline;font:inherit;font-size:12px;cursor:pointer}
+.ba-edit .err-msg{flex-basis:100%}
+@media (max-width:767px){.ba-edit .input{flex:1 1 120px;width:auto;min-height:44px}.ba-undo{min-height:44px}.ba-table tr{grid-template-columns:minmax(0,1fr)}.ba-table td{grid-column:1/-1}}
+
+/* ---------- الأقسام carousels (owner, 22 Dec): main categories = photo tiles, sub-categories = smaller pills, one under the other ---------- */
+.f-stack:has(.car){gap:14px}
+.car{display:flex;flex-direction:column;gap:8px;min-width:0}
+.car-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.car-t{color:var(--color-text-secondary)}
+.car-t small{font-weight:400}
+.car-nav{display:flex;gap:4px}
+.car-arr{width:32px;height:32px;border:1px solid var(--color-border-subtle);border-radius:50%;background:var(--color-bg-base);color:var(--color-brand-default)}
+.car-arr:disabled{opacity:.35;cursor:default}
+.car.fit .car-nav{display:none}
+.car-sub .car-h{min-height:0}
+.car-sub .car-t small{font-size:13px;color:var(--color-text-secondary)}
+.car-track{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:2px;padding:2px 2px 6px;scrollbar-width:thin;overscroll-behavior-x:contain;min-width:0}
+.car-track>*{scroll-snap-align:start;flex:none}
+/* main: photo tiles */
+.cat-tile{display:flex;align-items:center;gap:10px;min-width:164px;height:64px;padding:8px 14px 8px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);box-shadow:var(--shadow-card);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer}
+.cat-tile:hover{border-color:var(--color-brand-default)}
+.cat-tile .ct-img{width:44px;height:44px;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-container);display:grid;place-items:center;color:var(--color-brand-default);flex:none}
+.cat-tile .ct-img img{width:100%;height:100%;object-fit:cover}
+.cat-tile .ct-tx{display:flex;flex-direction:column;line-height:20px;min-width:0}
+.cat-tile .ct-tx b{font-weight:600;white-space:nowrap}
+.cat-tile .ct-tx small{font-size:12px;color:var(--color-text-secondary)}
+.cat-tile[aria-pressed=true]{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand)}
+.cat-tile[aria-pressed=true] .ct-tx small{color:var(--color-text-gold)}
+.cat-tile[aria-pressed=true] .ct-img{box-shadow:0 0 0 2px var(--color-text-gold)}
+/* sub: lighter, smaller, tied to the picked category by a gold rail */
+.car-sub{padding:8px 12px 4px;border-inline-start:3px solid var(--color-action-default);background:var(--color-bg-container);border-radius:0 var(--radius-md) var(--radius-md) 0}
+.car-sub .car-t{color:var(--color-brand-default);font-weight:600}
+.sub-pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+.sub-pill .cnt{font-size:12px;color:var(--color-text-secondary)}
+.sub-pill:hover{border-color:var(--color-brand-default)}
+.sub-pill[aria-pressed=true]{background:var(--color-brand-subtle-bg);border-color:var(--color-brand-default);color:var(--color-brand-default);font-weight:600}
+.sub-pill[aria-pressed=true] .cnt{color:var(--color-brand-default)}
+@media (max-width:1023px){.car-nav{display:none}.car-track{scrollbar-width:none}.car-track::-webkit-scrollbar{display:none}}
+@media (max-width:767px){
+  .cat-tile{min-width:148px;height:60px;padding:6px 12px 6px 8px}
+  .cat-tile .ct-img{width:40px;height:40px}
+  .sub-pill{height:44px}
+  .car-sub{padding:8px 10px 2px}
+  /* the track bleeds to the screen edge so the next tile peeks — a swipe hint */
+  .car-main .car-track{margin-inline:-12px;padding-inline:12px;scroll-padding-inline:12px}
+}
+
+/* ---------- order status dropdown (owner, 22 Dec: «خلي الحالة فيها دروب داون») ---------- */
+.st-dd{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 10px;border:1px solid;border-radius:var(--radius-sm);font:inherit;font-size:13px;line-height:18px;text-align:start;cursor:pointer;max-width:100%}
+.st-dd.tg-info{background:var(--color-brand-subtle-bg);border-color:var(--color-brand-default);color:var(--color-brand-default)}
+.st-dd.tg-gold{background:var(--color-bg-tint);border-color:var(--color-chart-2);color:var(--color-text-primary)}
+.st-dd:hover{box-shadow:0 0 0 2px rgba(0,86,66,.15)}
+.st-dd[aria-expanded=true]{box-shadow:0 0 0 2px var(--color-brand-default)}
+.st-dd-t{display:flex;flex-direction:column;min-width:0}
+.st-dd-t b{font-weight:600;white-space:nowrap}
+.st-dd-t small{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+.st-dd>.ic:last-child{margin-inline-start:auto;opacity:.7}
+.menu.st-menu{position:fixed;inset-inline-start:auto;inset-inline-end:auto;z-index:80;width:max-content;min-width:0;max-width:calc(100vw - 16px)}
+.st-menu .opt{gap:10px;cursor:pointer}
+.st-menu .opt .ic{color:var(--color-brand-default)}
+.st-menu .opt>.ic:last-child{margin-inline-start:auto}
+.st-menu .opt.act{background:var(--color-bg-hover, var(--color-bg-container))}
+.od-st .st-dd{align-self:flex-end}
+
+/* ---------- the order card (≤1365), owner 22 Dec: header (# · date · ‹) → product | status dropdown → value · share · qty strip | delivery → notes ---------- */
+@media (min-width:768px) and (max-width:1365px){
+  #portal .ord-table tbody tr{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 16px;padding:12px 14px 14px}
+  #portal .ord-table td.c-id .oid-cell{flex-direction:row;align-items:baseline;gap:10px;flex-wrap:wrap}
+  #portal .ord-table td.c-prod{order:1;grid-column:span 4;align-self:center}
+  #portal .ord-table td.c-st{order:2;grid-column:span 2;align-items:flex-end;align-self:center}
+  #portal .ord-table td.c-st::before{display:none}
+  #portal .ord-table td.c-st .st-cell{align-items:flex-end;width:100%}
+  #portal .ord-table td.c-val{order:3}
+  #portal .ord-table td.c-share{order:4}
+  #portal .ord-table td.c-qty{order:5}
+  #portal .ord-table td.c-val,#portal .ord-table td.c-share,#portal .ord-table td.c-qty{background:var(--color-bg-container)!important;padding:8px 10px;border-radius:var(--radius-sm);font-weight:600;align-self:stretch}
+  #portal .ord-table td.c-dlv{order:6;grid-column:span 3;align-self:center}
+  #portal .ord-table td.c-dlv .dc{max-width:none}
+  #portal .ord-table td.c-note{order:7;grid-column:1/-1}
+}
+@media (max-width:767px){
+  #portal .ord-table td.c-st .st-cell{flex-direction:column;align-items:stretch}
+  #portal .ord-table td.c-st .st-dd{width:100%;min-height:44px}
+  .menu.st-menu .opt{min-height:48px}
+}
+
+/* status change confirm (owner, 22 Dec) */
+.rt-ft{border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:4px 12px;background:var(--color-bg-base)}
+
+/* ---------- تعديل السعر v3 (owner, 22 Dec): no سعر البيع; two titled parts — all at once (1) or one by one (2) ---------- */
+.bp-part{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.bp-part-h{display:flex;align-items:flex-start;gap:10px}
+.bp-part-h h3{margin:0;color:var(--color-brand-default)}
+.bp-part-h p{margin:0}
+.bp-no{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--color-brand-default);color:var(--color-text-on-brand);font-size:13px;font-weight:700}
+.bp-or{display:flex;align-items:center;gap:12px;color:var(--color-text-secondary);font-size:12px;margin:-4px 0}
+.bp-or::before,.bp-or::after{content:"";flex:1;height:1px;background:var(--color-border-subtle)}
+.bp-part .ba-table th{background:var(--color-bg-container)}
+@media (max-width:767px){.bp-part{padding:12px}}
+/* the price table (owner, 22 Dec: «رتب شكل الجدول و خلي السعر ليفت اليند») */
+.bp-tbl{border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);overflow:hidden}
+.ba-table{table-layout:fixed}
+.ba-table col.ba-c-cur{width:150px}.ba-table col.ba-c-new{width:210px}
+.ba-table th{background:var(--color-bg-container)!important;font-size:13px;color:var(--color-text-secondary)}
+.ba-table tbody tr td{background:var(--color-bg-base)!important;vertical-align:middle}
+.ba-table th.num-c,.ba-table td.num-c{text-align:left}
+.ba-table td.num-c .ba-edit{justify-content:flex-end;flex-direction:column;align-items:flex-end;gap:4px}
+.ba-table td.num-c .ba-edit .input{width:170px}
+.ba-meta{display:flex;align-items:center;gap:10px;min-height:16px}
+.ba-old{color:var(--color-text-secondary);font-weight:500}
+.ba-new{display:inline-flex;align-items:baseline;gap:4px}
+.ba-new b{color:var(--color-brand-default)}
+@media (max-width:767px){
+  .bp-tbl{border:0;border-radius:0;overflow:visible}
+  .ba-table{table-layout:auto}
+  .ba-table tr{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .ba-table td.c-prod{grid-column:1/-1!important}
+  .ba-table td.num-c{grid-column:auto!important;text-align:start}
+  .ba-table td.num-c .ba-edit{align-items:stretch}
+  .ba-table td.num-c .ba-edit{width:100%;min-width:0}
+  .ba-table td.num-c .ba-edit .input{width:100%;min-width:0;flex:none;height:44px}
+  .ba-table td.num-c .ba-edit .input input{min-width:0;width:100%}
+  .ba-table td.num-c{min-width:0}
+}
+
+/* ---------- «فتح طلب» popup (owner, 22 Dec) ---------- */
+@media (min-width:768px){.modal.rq-modal{width:min(760px,calc(100vw - 32px))}}
+.modal.rq-modal .modal-f{justify-content:flex-start}
+.rq-pop{display:flex;flex-direction:column;gap:16px}
+.rq-pop .rq-form{display:flex;flex-direction:column;gap:16px;padding-top:16px;border-top:1px solid var(--color-border-subtle)}
+.rq-type-f .pop-anchor{width:100%}
+.rq-type-f .select{width:100%}
+
+/* the request types as tiles in the popup */
+.rq-type-f{display:flex;flex-direction:column;gap:8px}
+.rq-types-pop{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rq-types-pop .rq-type{padding:10px 12px;flex-direction:row;align-items:center;gap:10px}
+.rq-types-pop .rq-tx small{font-size:12px}
+@media (max-width:767px){.rq-types-pop{grid-template-columns:repeat(2,minmax(0,1fr))}.rq-types-pop .rq-on{display:none}.rq-types-pop .rq-tx small{display:none}}
+
+/* ---------- الحسابات quick reports open their details (owner, 22 Dec) ---------- */
+.cat-card.cat-click{font:inherit;text-align:start;cursor:pointer;width:100%;color:inherit}
+.cat-card.cat-click:hover{border-color:var(--color-brand-default)}
+.cat-card.cat-click .kpi-more{display:inline-flex;align-items:center;gap:4px;color:var(--color-brand-default);font-weight:600;margin-top:auto}
+.acc-box .sec-h .acc-more{color:var(--color-text-on-brand);text-decoration:underline;text-underline-offset:3px}
+.acc-box .sec-h .acc-more:hover{background:rgba(255,247,239,.12)}
+
+/* ---------- إضافة منتجات جديدة (owner, 22 Dec) ---------- */
+.rq-types-pop{grid-template-columns:repeat(3,minmax(0,1fr))}
+.np-list{display:flex;flex-direction:column;gap:12px}
+.np-card{display:flex;flex-direction:column;gap:14px;padding:14px 16px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.np-h{display:flex;align-items:center;gap:10px}
+.np-h-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.np-h h3{margin:0;color:var(--color-brand-default);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-h-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-h .icon-btn{width:44px;height:44px;flex:none}
+/* variants v2 (owner, 22 Dec): one card per product, variants inside — photo · colour · size · price */
+.np-vars-w{display:flex;flex-direction:column;gap:8px}
+.np-vars{display:flex;flex-direction:column;gap:8px}
+.np-var{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container)}
+.np-var.has-err{border-color:var(--color-error-base)}
+.np-var-side{flex:none;display:flex;flex-direction:column;gap:4px;width:96px}
+.np-vimg{position:relative;width:96px;height:96px;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-base);border:1px dashed var(--color-brand-default)}
+.np-vimg.err{border-color:var(--color-error-base);background:var(--color-error-bg)}
+.np-vimg.has{border:0;background:var(--color-bg-tint)}
+.np-vimg img{width:100%;height:100%;object-fit:cover;display:block}
+.np-vimg-add{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--color-brand-default);font-size:12px;font-weight:600;cursor:pointer}
+.np-vimg.err .np-vimg-add{color:var(--color-error-base)}
+.np-vimg-chg{position:absolute;inset-inline:0;bottom:0;min-height:32px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(0,86,66,.85);color:var(--color-text-on-brand);font-size:12px;font-weight:600;cursor:pointer}
+.np-vimg:focus-within{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.np-var-side .err-msg{font-size:12px;text-align:center}
+.np-var-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.np-var-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-height:32px}
+.np-var-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.np-var-no{font-weight:700;font-size:13px;color:var(--color-text-secondary)}
+.np-var-sum{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.np-vs-cs{font-weight:700;color:var(--color-text-primary);overflow-wrap:anywhere}
+.np-vs-p{font-weight:700;color:var(--color-brand-default)}
+.np-var-sum .ph{font-weight:400;color:var(--color-text-tertiary,var(--color-text-secondary))}
+.np-var-x{width:36px;height:36px;margin:-4px}
+.np-var-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.np-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.np-fl{font-size:12px;font-weight:600;color:var(--color-text-secondary)}
+.np-f .input{width:100%}
+.np-f-price input{text-align:left}
+.np-var-add{align-self:stretch;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px dashed var(--color-brand-default);border-radius:var(--radius-md);background:transparent;color:var(--color-brand-default);font:inherit;font-weight:600;cursor:pointer}
+.np-var-add:hover{background:var(--color-bg-hover)}
+.np-more{min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--color-brand-default);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-brand-default);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.np-more:hover{background:var(--color-bg-hover)}
+.np-var-add:focus-visible,.np-more:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+@media (max-width:767px){
+  .rq-types-pop{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .np-card{padding:12px}
+  /* phone: photo + title on the first row, the fields get the card's full width under them */
+  .np-var{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;padding:10px}
+  .np-var-main{display:contents}
+  .np-var-side{width:80px;grid-column:1;grid-row:1}
+  .np-var-h{grid-column:2;grid-row:1;align-self:start}
+  .np-var-sum{flex-direction:column;gap:2px;margin-top:4px}
+  .np-var-f,.np-var-main>.err-msg{grid-column:1 / -1}
+  .np-vimg{width:80px;height:80px}
+  .np-var-f{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .np-f-price{grid-column:1 / -1}
+  .np-var-x{width:44px;height:44px;margin:-8px}
+}
+/* the search spans the full width, lined up with the filters and the list under it (owner, 22 Dec) */
+.tc-tools .search-field{width:100%;max-width:none}
+
+/* ---------- الحسابات v2 (owner, 22 Dec: «منظم واحترافي، بالأخص على الموبايل») ---------- */
+.acc-net-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.acc-net-h .btn{flex:none}
+.acc-eq{display:flex;flex-wrap:wrap;gap:2px 8px;color:var(--color-text-secondary)}
+.acc-eq-f{display:inline-flex;flex-wrap:wrap;gap:2px 6px}
+.acc-box>.sec-h{flex-wrap:nowrap;align-items:flex-start}
+.acc-box>.sec-h>.sec-t{flex:1 1 auto;min-width:0}
+.acc-box>.sec-h>.acts{flex:none;width:auto;margin:0}
+.lf-sel{display:none}
+/* chip carousel (كشف الحساب «النوع»): one row, arrows at its end on desktop, swipe on touch */
+.car-chips,#portal .car.car-chips{display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0;width:100%;max-width:100%}
+.car-chips .car-h{order:2;min-height:0;flex:none}
+.car-chips .car-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.car-chips .car-track{flex:1 1 auto;min-width:0;gap:8px;padding:2px 2px 4px;scroll-snap-type:x proximity}
+.car-chips .car-track>.chip{white-space:nowrap}
+@media (max-width:767px){
+  /* head: the period and «اطلب سحب» on one row */
+  #portal .page-head.row:has(.ovp-anchor) .actions{display:flex;flex-direction:row;gap:8px;width:100%}
+  #portal .page-head.row:has(.ovp-anchor) .actions .ovp-anchor{flex:1 1 auto;min-width:0;width:auto}
+  #portal .page-head.row:has(.ovp-anchor) .actions>.btn{flex:none;padding:0 12px}
+  .acc-sum{gap:10px}
+  .acc-net .kpi-val{margin:2px 0}
+  .acc-eq{flex-direction:column}
+  /* المستحق / الديون: compact header, «التفاصيل» at its end */
+  #portal .acc-box>.sec-h{padding:12px 14px}
+  #portal .acc-box>.sec-h .sub{font-size:12px}
+  #portal .acc-box .acc-more{min-height:44px;padding:0 4px}
+  #portal .acc-box>.sec-b{padding:6px 14px 10px}
+  /* كشف الحساب: the type chips run edge to edge and swipe */
+  #portal .lf-car .car-track{margin-inline:-14px;padding-inline:14px;scroll-padding-inline:14px}
+  /* a movement = 3 short lines: what (+ order) · date & type | amount · balance after */
+  #portal .led-table tbody tr{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px}
+  #portal .led-table td.c-desc{grid-column:1/-1;padding-bottom:6px}
+  #portal .led-table td.c-date{grid-column:1;grid-row:2;flex-direction:row;align-items:center;gap:8px;color:var(--color-text-secondary)}
+  #portal .led-table td.c-kind{grid-column:1;grid-row:3}
+  #portal .led-table td.c-amt{grid-column:2;grid-row:2;align-items:flex-end;font-size:15px}
+  #portal .led-table td.c-bal{grid-column:2;grid-row:3;align-items:flex-end;font-size:12px;color:var(--color-text-secondary)}
+  #portal .led-table td.c-date::before,#portal .led-table td.c-kind::before,#portal .led-table td.c-amt::before{display:none}
+  #portal .led-table td.c-bal::before{content:"الرصيد بعدها";font-size:11px}
+  /* طلبات السحب: amount + status on top, the two dates under; the bank is in the section subtitle */
+  #portal .wd-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:10px 12px}
+  #portal .wd-table td.c-amt{grid-column:1;grid-row:1;border:0;padding:0;font-size:15px}
+  #portal .wd-table td.c-st{grid-column:2;grid-row:1;align-items:flex-end;justify-content:center}
+  #portal .wd-table td.c-st::before{display:none}
+  #portal .wd-table td.c-date{grid-column:1;grid-row:2}
+  #portal .wd-table td.c-paid{grid-column:2;grid-row:2;align-items:flex-end}
+  #portal .wd-table td.c-to{display:none!important}
+}
+@media (max-width:767px){#portal .led-table .led-d{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 8px}}
+
+/* ---------- بيانات المبتكر v2 (owner, 22 Dec: everything of «معلومات المبتكر», «احترافي ومميز، بالأخص على الموبايل») ---------- */
+.pf-hero{position:relative;overflow:hidden;padding:20px 24px;display:flex;flex-direction:column;gap:16px;background:linear-gradient(135deg,var(--color-brand-default) 0%,#0b6b53 100%);border:0;color:var(--color-text-on-brand)}
+.pf-hero::after{content:"";position:absolute;inset-inline-end:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(230,186,101,.14);pointer-events:none}
+.pf-hero-top{display:flex;align-items:center;gap:16px;min-width:0;position:relative;z-index:1}
+.pf-av{width:72px;height:72px;border-radius:16px;flex:none;display:grid;place-items:center;background:var(--color-bg-base);color:var(--color-brand-default);font-size:32px;font-weight:700;box-shadow:0 0 0 3px var(--color-text-gold)}
+.pf-hero-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-hero-t .t-small{color:rgba(255,247,239,.82)}
+.pf-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pf-name h2{margin:0;color:var(--color-text-on-brand)}
+.pf-stats{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;position:relative;z-index:1}
+.pf-stat{margin:0;padding:10px 12px;border-radius:var(--radius-md);background:rgba(255,247,239,.1);border:1px solid rgba(255,247,239,.18);display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-stat dt{font-size:12px;color:rgba(255,247,239,.75)}
+.pf-stat dd{margin:0;font-weight:700;font-size:16px;color:var(--color-text-gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-nav{position:sticky;top:48px;z-index:4;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:-4px 0;background:var(--color-bg-layout);scrollbar-width:none}
+.pf-nav::-webkit-scrollbar{display:none}
+.pf-nav-b{flex:none;height:34px;padding:0 14px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.pf-nav-b:hover{border-color:var(--color-brand-default);color:var(--color-brand-default)}
+.pf-nav-b[aria-selected=true]{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand);font-weight:700}
+.pf-nav-b:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.pf-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.pf-panel[hidden]{display:none}
+@media (min-width:1024px){.pf-panel-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pf-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.pf-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pf-page .sec{scroll-margin-top:110px}
+.pf-page .info-row .val{flex-wrap:wrap;justify-content:flex-end;text-align:end}
+.cp-val{display:inline-flex;align-items:center;gap:4px}
+.cp-btn{width:28px;height:28px;color:var(--color-brand-default)}
+.cp-btn.wa{color:#1f8f4e}
+.pf-social{display:inline-flex;gap:10px;flex-wrap:wrap}
+.pf-soc{display:inline-flex;align-items:center;gap:4px;color:var(--color-brand-default);font-weight:600;text-decoration:none}
+.pf-soc:hover{text-decoration:underline}
+.pf-hist{display:flex;flex-direction:column;align-items:flex-end}
+.pf-note{margin:8px 0 0}
+.pf-brands{display:flex;flex-direction:column;gap:8px}
+.pf-brand{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.pf-b-ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-weight:700;flex:none}
+.pf-b-t{display:flex;flex-direction:column;min-width:0}
+.pf-contract{align-items:center}
+.pf-c-ic{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
+.pf-tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.pf-tl li{display:flex;gap:12px;position:relative;padding:0 0 14px}
+.pf-tl li:not(:last-child)::before{content:"";position:absolute;inset-inline-start:5px;top:14px;bottom:0;width:2px;background:var(--color-border-subtle)}
+.pf-tl li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-dot{width:12px;height:12px;border-radius:50%;background:var(--color-action-default);flex:none;margin-top:6px;box-shadow:0 0 0 3px var(--color-bg-base)}
+@media (max-width:1023px){.pf-cols{grid-template-columns:minmax(0,1fr)}.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:767px){
+  .pf-hero{padding:16px;gap:14px}
+  .pf-av{width:60px;height:60px;font-size:26px;border-radius:14px}
+  .pf-name h2{font-size:22px;line-height:30px}
+  .pf-nav{top:0;margin:0 -12px;padding:8px 12px}
+  .pf-nav-b{height:44px}
+  .pf-page .info-row{flex-direction:column!important;align-items:flex-start!important;gap:2px}
+  .pf-page .info-row .val{justify-content:flex-start;text-align:start}
+  .pf-hist{align-items:flex-start}
+  .cp-btn{width:44px;height:44px}
+  .pf-soc{min-height:44px;padding:0 4px}
+  .pf-contract{flex-wrap:wrap}.pf-contract .acts{width:100%}.pf-contract .acts .btn{flex:1}
+}
+
+
+/* «طلب آخر» (owner, 22 Dec): last tile, full row */
+.rq-types-pop [data-fk="rqt-other"]{grid-column:1 / -1}
+
+/* النظرة العامة — التقارير المختصرة as distribution cards (owner's picture, 22 Dec) */
+.dist-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.dist{display:flex;flex-direction:column;gap:8px}
+.dist-list{display:flex;flex-direction:column}
+.dist-row{width:100%;display:grid;grid-template-columns:minmax(120px,22%) minmax(0,1fr) 170px 16px;align-items:center;gap:14px;min-height:48px;padding:6px 8px;margin:0 -8px;border:0;border-radius:var(--radius-sm);background:transparent;font:inherit;color:var(--color-text-primary);text-align:start;cursor:pointer}
+.dist-row:hover{background:var(--color-bg-hover)}
+.dist-row:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.dist-l{font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dist-bar{height:10px;border-radius:999px;background:var(--color-bg-tint);overflow:hidden;display:flex}
+.dist-bar i{display:block;height:100%;border-radius:999px;background:var(--color-text-secondary)}
+.dist-row.c1 .dist-bar i{background:var(--color-brand-default)}
+.dist-row.c2 .dist-bar i{background:var(--color-text-gold)}
+.dist-row.c3 .dist-bar i{background:var(--color-action-default)}
+.dist-v{font-weight:700;white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+.dist-v small{font-weight:500;color:var(--color-text-secondary);font-size:12px}
+.dist-v .dist-pc{font-weight:600;color:var(--color-text-primary);font-size:14px}
+.dist-go{color:var(--color-text-secondary)}
+.dist-foot{margin:4px 0 0}
+@media (max-width:1023px){.dist-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:767px){
+  .dist-row{grid-template-columns:minmax(0,1fr) auto 16px;grid-template-areas:"l v g" "b b g";gap:6px 10px;padding:8px;min-height:56px}
+  .dist-l{grid-area:l}.dist-v{grid-area:v}.dist-bar{grid-area:b}.dist-go{grid-area:g}
+}
+/* rows with nothing in the period: listed, muted, not tappable */
+.dist-row.zero{cursor:default;color:var(--color-text-secondary)}
+.dist-row.zero:hover{background:transparent}
+.dist-row.zero .dist-v,.dist-row.zero .dist-v .dist-pc{color:var(--color-text-secondary);font-weight:500}
+.dist-row{min-height:44px}
+.dist-foot{text-wrap:pretty}
+
+/* ---------- الحسابات top v4 (owner, 22 Dec): same header on the 3 cards, equation, lines + total bar ---------- */
+#portal .acc-box{display:flex;flex-direction:column;padding:0;overflow:hidden}
+#portal .acc-box>.sec-b{flex:1;display:flex;flex-direction:column;gap:0;padding:0}
+#portal .acc-box .sec-h .acc-more{text-decoration:none;min-height:40px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,247,239,.35)}
+#portal .acc-box .sec-h .acc-more:hover{background:rgba(255,247,239,.14)}
+#portal .acc-sum{gap:0;align-items:stretch}
+#portal .acc-sum>*{width:100%;max-width:none;align-self:stretch;box-sizing:border-box}
+.acc-sum .acc-eq{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.25fr);align-items:stretch;gap:12px;padding:20px}
+.acc-eq-c{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;padding:14px 16px;border-radius:var(--radius-md);background:var(--color-bg-container);border:1px solid var(--color-border-subtle)}
+.acc-eq-l{color:var(--color-text-secondary)}
+.acc-eq-v{font-size:20px;line-height:1.3;color:var(--color-text-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc-eq-v small{font-size:12px;font-weight:500;color:var(--color-text-secondary)}
+.acc-eq-c.neg .acc-eq-v{color:var(--color-error-text)}
+.acc-eq-c.net{background:var(--color-brand-subtle-bg);border-color:var(--color-brand-default);flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:10px}
+.acc-eq-c.net .acc-eq-l{flex-basis:100%;color:var(--color-brand-default);font-weight:700}
+.acc-eq-c.net .acc-eq-v{font-size:28px;color:var(--color-brand-default)}
+.acc-sum .acc-op{align-self:center;font-size:22px;font-weight:700;color:var(--color-text-secondary)}
+.acc-sum .acc-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0;border:0;border-top:1px solid var(--color-border-subtle);background:var(--color-bg-container)}
+.acc-tr{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:14px 20px;min-width:0}
+.acc-tr+.acc-tr{border-inline-start:1px solid var(--color-border-subtle)}
+.acc-tr-l{color:var(--color-text-secondary)}
+.acc-tr-v b{font-variant-numeric:tabular-nums}
+.acc-sum .note{margin:0 20px 16px}
+.acc-lines{display:flex;flex-direction:column;padding:6px 20px}
+.acc-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--color-border-subtle)}
+.acc-line:last-child{border-bottom:0}
+.acc-line-l{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.acc-cnt{padding:0 8px;border-radius:999px;background:var(--color-bg-tint);color:var(--color-text-secondary);line-height:22px;white-space:nowrap}
+.acc-line-v{white-space:nowrap;font-variant-numeric:tabular-nums}
+.acc-total{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:var(--color-brand-subtle-bg);border-top:1px solid var(--color-border-subtle);font-weight:700}
+.acc-total b{font-size:18px;color:var(--color-brand-default);font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc-total b.neg,.acc-line-v.neg{color:var(--color-error-text)}
+#portal .acc-cols{align-items:stretch}
+@media (max-width:1023px){
+  .acc-sum .acc-eq{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .acc-sum .acc-eq>.acc-op:nth-of-type(2){display:none}
+  .acc-eq-c.net{grid-column:1 / -1}
+}
+@media (max-width:767px){
+  .acc-sum .acc-eq{padding:14px;gap:8px}
+  .acc-eq-c{padding:10px 12px}
+  .acc-eq-v{font-size:16px}
+  .acc-eq-c.net .acc-eq-v{font-size:24px}
+  .acc-sum .acc-meta{grid-template-columns:minmax(0,1fr)}
+  .acc-tr{padding:12px 14px}
+  .acc-tr+.acc-tr{border-inline-start:0;border-top:1px solid var(--color-border-subtle)}
+  .acc-lines{padding:4px 14px}
+  .acc-total{padding:12px 14px}
+  .acc-sum .note{margin:0 14px 12px}
+}
+/* v4 polish: one type scale on the 3 cards — labels 13 / lines 15·600 / equation 20·700 / net 28·700 / totals 18·700; 44px targets */
+.acc-eq-c{min-height:84px}
+.acc-eq-l,.acc-tr-l{font-size:13px;letter-spacing:0}
+.acc-line{font-size:15px}
+.acc-line-v{font-weight:600}
+.acc-cnt{font-size:12px}
+.acc-total>span{font-size:15px}
+.acc-tr-v b{font-size:15px}
+@media (max-width:767px){.acc-eq-c{min-height:72px}.acc-line{min-height:48px;font-size:14px}}
+
+/* ---------- النظرة العامة: accordion sections (owner, 22 Dec) — the green header is one big button, a ⌄ box at its end; closed by default ---------- */
+.acc-list{display:flex;flex-direction:column;gap:12px}
+#portal .acc-sec{padding:0;overflow:hidden;display:block}
+#portal .acc-sec>.acc-h{margin:0;padding:0;font:inherit;background:none;border:0}
+.acc-tg{display:flex;align-items:center;gap:14px;width:100%;min-height:72px;padding:14px 20px;border:0;margin:0;background:var(--color-brand-default);color:var(--color-text-on-brand);font:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
+.acc-tg:hover{background:var(--color-brand-hover)}
+.acc-tg:focus-visible{outline:3px solid var(--color-action-default);outline-offset:-3px}
+.acc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.acc-tt{color:var(--color-text-on-brand);margin:0}
+.acc-sub{color:var(--color-text-on-brand);opacity:.82}
+.acc-chev{flex:none;width:44px;height:44px;border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-brand-default);display:grid;place-items:center;transition:transform .2s ease}
+.acc-sec.open .acc-chev{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.acc-chev{transition:none}}
+#portal .acc-sec>.acc-b{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+#portal .acc-sec>.acc-b[hidden]{display:none}
+#portal .acc-sec.flat-m>.acc-b{padding:12px 20px 16px}
+.acc-more-row{display:flex;justify-content:flex-end}
+.acc-chart .cols{margin-top:4px}
+.acc-urgent.has-urgent .acc-tg{box-shadow:inset -4px 0 0 var(--color-action-default)}
+@media (max-width:767px){
+  .acc-list{gap:10px}
+  .acc-tg{padding:12px 14px;min-height:68px;gap:10px}
+  #portal .acc-sec>.acc-b,#portal .acc-sec.flat-m>.acc-b{padding:12px 14px}
+}
+
+/* الأوردرات: search + الحالة + الترتيب stay on screen while scrolling the list (owner, 22 Dec) */
+#portal .ord-tools{position:sticky;top:48px;z-index:5;background:var(--color-bg-base);margin-inline:-16px;padding:12px 16px;border-bottom:1px solid transparent;transition:box-shadow .15s}
+#portal .ord-tools.stuck{border-bottom-color:var(--color-border-subtle);box-shadow:0 6px 12px -8px rgba(46,42,27,.25)}
+@media (max-width:767px){#portal .card .ord-tools,#portal .ord-tools{top:0;margin-inline:-12px;padding:10px 12px 12px;gap:10px}}
+#portal .table-card:has(>.sec-b .ord-tools),#portal .table-card:has(.ord-tools){overflow:clip}
+
+/* ---------- المنتجات: compact product card on the phone (owner, 22 Dec: «قصّر الكارت ≥ 50%») ----------
+   title row (✓ · photo · name / #id · size) → category line → one strip: الحالة · السعر · الشراء · المخزون ✎ */
+@media (max-width:767px){
+  #portal .prd-table tbody tr{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;padding:10px 12px}
+  #portal .prd-table td.c-prod{grid-column:1/-1;padding:0 0 0;border:0;margin:0}
+  #portal .prd-table td.c-prod .prod{gap:10px}
+  #portal .prd-table td.c-prod .thumb,#portal .prd-table td.c-prod img{width:44px;height:44px}
+  #portal .prd-table td.c-prod .pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  #portal .prd-table tbody tr>td:first-child{border-bottom:0;padding-bottom:0}
+  #portal .prd-table td.c-cat{grid-column:1/-1;margin:0 0 4px;padding:0;padding-inline-start:54px;font-size:12px;line-height:16px}
+  #portal .prd-table td:is(.c-st,.c-price,.c-buys,.c-stock){grid-column:span 1;background:transparent!important;min-height:0;padding:6px 0 0;border-radius:0;border-top:1px solid var(--color-border-subtle);font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:2px;min-width:0}
+  #portal .prd-table td:is(.c-st,.c-price,.c-buys,.c-stock)::before{font-size:11px;font-weight:500;line-height:14px;margin:0}
+  #portal .prd-table td.c-st .tag{height:20px;line-height:18px;font-size:11px;padding:0 6px;align-self:flex-start}
+  #portal .prd-table td.c-buys{white-space:nowrap}
+  #portal .prd-table td.c-stock{grid-column:span 1}
+  #portal .prd-table td.c-stock .stk-cell{display:flex;align-items:center;justify-content:space-between;gap:2px;width:100%;min-width:0}
+  #portal .prd-table td.c-stock .stk-cell>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #portal .prd-table td.c-stock .stk-edit{position:relative;min-height:28px;height:28px;width:28px;padding:0;justify-content:center;flex:none;font-size:0;gap:0}
+  #portal .prd-table td.c-stock .stk-edit::after{content:"";position:absolute;inset:-8px}
+  #portal .prd-table td.c-stock .stk-edit .icon{margin:0}
+}
+@media (max-width:767px){
+  #portal .prd-table td.c-prod{border-bottom:0;padding-bottom:0}
+  #portal .prd-table td.c-prod .thumb{width:44px;height:44px;flex:0 0 44px}
+  #portal .prd-table td.c-prod .thumb img{width:100%;height:100%}
+  #portal .prd-table td.c-prod .pt{min-width:0}
+  #portal .prd-table td.c-prod .pt small{font-size:12px;line-height:16px}
+  #portal .prd-table td.c-stock{position:relative;padding-inline-end:30px}
+  #portal .prd-table td.c-stock .stk-cell{display:block}
+  #portal .prd-table td.c-stock .stk-edit{position:absolute;inset-inline-end:0;top:8px}
+  #portal .prd-table td.c-stock .stk-cell>span:first-child,#portal .prd-table td.c-stock .stk-cell>*:not(.stk-edit){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:767px){
+  #portal .prd-table tbody tr>td.c-prod{border-bottom:0!important;padding-bottom:0!important;margin-bottom:0!important}
+  #portal .prd-table tbody tr>td.c-prod .thumb{width:44px!important;height:44px!important;flex:0 0 44px!important}
+  #portal .prd-table tbody tr>td:is(.c-st,.c-price,.c-buys,.c-stock){margin-top:2px}
+}
+@media (max-width:767px){
+  #portal .prd-table tbody tr{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr)}
+  #portal .prd-table tbody tr>td.c-st .tag{height:22px;line-height:20px;font-size:12px;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+/* المنتجات: search + الأقسام + الحالة + الترتيب stick to the top while scrolling (owner, 22 Dec) */
+#portal .prd-tools{position:sticky;top:48px;z-index:5;background:var(--color-bg-base);margin-inline:-16px;padding:12px 16px;border-bottom:1px solid transparent;transition:box-shadow .15s}
+#portal .prd-tools.stuck{border-bottom-color:var(--color-border-subtle);box-shadow:0 6px 12px -8px rgba(46,42,27,.25)}
+#portal .table-card:has(.prd-tools){overflow:clip}
+.p-sels-w{min-width:0}
+@media (min-width:768px){#portal .p-sels-w .p-sels{display:grid;grid-template-columns:repeat(2,minmax(0,260px));gap:8px 12px;justify-content:start}}
+@media (max-width:767px){
+  #portal .card .prd-tools,#portal .prd-tools{top:0;margin-inline:-12px;padding:10px 12px 10px;gap:8px}
+  #portal .prd-tools .car-main>.car-h{display:none}
+  #portal .prd-tools .p-sels .sort-f>.t-small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #portal .prd-tools .p-sels .sort-f{position:relative}
+}
+@media (max-width:767px){#portal .prd-tools .car-main .car-track{margin-inline:0;padding-inline:0;scroll-padding-inline:0}}
+
+/* ---------- الأوردرات: compact order card on the phone (owner, 22 Dec: «قصّر الكارت 50%») ----------
+   #id · date ─ ‹  /  photo · product  /  [التسليم | الحالة ⌄]  /  القيمة · رصيدك · الكمية (one strip, no boxes) */
+@media (max-width:767px){
+  #portal .ord-table tbody tr{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 10px;padding:10px 12px 10px}
+  #portal .ord-table tbody tr>td.c-id{order:0;grid-column:1/-1;padding:0 40px 0 0!important;padding-inline-end:40px!important;padding-inline-start:0!important;border:0!important;margin:0!important;min-height:0}
+  #portal .ord-table td.c-id .oid-cell{flex-direction:row;align-items:baseline;gap:8px;line-height:20px}
+  #portal .ord-table td.c-id .oid{font-size:14px;min-height:0;padding:0}
+  #portal .ord-table td.c-id .t-small{font-size:12px}
+  #portal .ord-table tbody tr>td.c-go{top:2px;inset-inline-end:4px}
+  #portal .ord-table tbody tr>td.c-prod{order:1;grid-column:1/-1;padding:0!important;border:0!important;margin:0!important}
+  #portal .ord-table td.c-prod .prod{gap:10px}
+  #portal .ord-table td.c-prod .thumb{width:40px!important;height:40px!important;flex:0 0 40px!important}
+  #portal .ord-table td.c-prod .thumb img{width:100%;height:100%}
+  #portal .ord-table td.c-prod .pt{min-width:0}
+  #portal .ord-table td.c-prod .pn{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+  #portal .ord-table td.c-prod .pt small{font-size:12px;line-height:16px}
+  /* status ⌄ and the delivery counter side by side */
+  #portal .ord-table tbody tr>td.c-st{order:2;grid-column:span 3;padding:0!important;margin:0;align-self:center}
+  #portal .ord-table td.c-st .st-cell{flex-direction:column;align-items:stretch;gap:4px}
+  #portal .ord-table td.c-st .st-dd{width:100%;min-height:44px;padding:0 10px;font-size:13px}
+  #portal .ord-table td.c-st .st-cell>.help,#portal .ord-table td.c-st .st-cell>.t-small{font-size:11px;line-height:14px}
+  #portal .ord-table tbody tr>td.c-dlv{order:3;grid-column:span 3;padding:0!important;margin:0;align-self:center}
+  #portal .ord-table td.c-dlv::before{display:none}
+  #portal .ord-table td.c-dlv .dc{min-width:0;gap:4px 6px;grid-template-columns:auto minmax(0,1fr)}
+  #portal .ord-table td.c-dlv .dc>.delay{height:22px;font-size:11px;padding:0 6px}
+  #portal .ord-table td.c-dlv .dc>.t-small{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+  #portal .ord-table td.c-dlv .dc>.bar{height:4px}
+  /* القيمة · رصيدك · الكمية: one strip with a hairline on top */
+  #portal .ord-table tbody tr>td:is(.c-val,.c-share,.c-qty){grid-column:span 2;background:transparent!important;border-radius:0;padding:6px 0 0!important;border-top:1px solid var(--color-border-subtle);font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:1px;min-width:0;white-space:nowrap}
+  #portal .ord-table tbody tr>td:is(.c-val,.c-share,.c-qty)::before{font-size:11px;font-weight:500;line-height:14px;margin:0}
+  #portal .ord-table tbody tr>td.c-val{order:4}
+  #portal .ord-table tbody tr>td.c-share{order:5}
+  #portal .ord-table tbody tr>td.c-qty{order:6}
+  #portal .ord-table tbody tr>td.c-note{order:7;grid-column:1/-1;padding:0!important;font-size:12px}
+}
+@media (max-width:767px){
+  #portal .ord-table tbody tr:has(>td.c-dlv.is-empty)>td.c-st{grid-column:1/-1}
+  #portal .ord-table tbody tr:has(>td.c-dlv.is-empty)>td.c-st .st-cell{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  #portal .ord-table tbody tr{row-gap:5px;padding:9px 12px}
+  #portal .ord-table td.c-id .oid-cell{line-height:18px}
+  #portal .ord-table tbody tr>td:is(.c-val,.c-share,.c-qty){padding-top:5px!important}
+}
+@media (max-width:767px){#portal .ord-table td.c-id .oid{min-height:44px;margin-block:-13px;display:inline-flex;align-items:center}}
+
+/* the header always stays on top on phone and tablet (owner, 22 Dec); the sticky search/filter bars sit right under it */
+@media (max-width:1023px){
+  #portal .topbar{position:sticky;top:0;z-index:30}
+  #portal .card .ord-tools,#portal .ord-tools,#portal .card .prd-tools,#portal .prd-tools{top:48px}
+}
+@media (max-width:767px){
+  #portal .card .ord-tools,#portal .ord-tools,#portal .card .prd-tools,#portal .prd-tools{top:56px}
+}
+@media (max-width:1023px){#portal .pf-nav{top:48px;z-index:6}}
+@media (max-width:767px){#portal .pf-nav{top:56px}}
+
+/* الحسابات: the three cards are accordions too (owner, 22 Dec); their bodies keep their own spacing */
+#portal .acc-sec.acc-box>.acc-b{padding:0;gap:0}
+#portal .acc-sec.acc-box .acc-sub b{font-weight:700;opacity:1}
+.acc-d-row{padding:6px 12px;border-top:1px solid var(--color-border-subtle)}
+#portal .acc-cols{align-items:start}
+
+/* الحسابات «إجمالي الأوردرات»: rows one under the other like the overview distribution (owner, 22 Dec), keeping every fact + «التفاصيل» */
+.cat-list{display:flex;flex-direction:column}
+.cat-row{width:100%;display:grid;grid-template-columns:minmax(150px,26%) minmax(0,1fr) 190px auto;align-items:center;gap:6px 16px;min-height:60px;padding:10px 8px;margin:0 -8px;border:0;border-bottom:1px solid var(--color-border-subtle);border-radius:0;background:transparent;font:inherit;color:var(--color-text-primary);text-align:start;cursor:pointer}
+.cat-list>[role=listitem]:last-child .cat-row{border-bottom:0}
+.cat-row:hover{background:var(--color-bg-hover)}
+.cat-row:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:-2px}
+.cr-l{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cr-t{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--color-brand-default)}
+.cr-t .dot{width:10px;height:10px}
+.cr-s{color:var(--color-text-secondary);padding-inline-start:18px}
+.cr-bar{height:10px;border-radius:999px;background:var(--color-bg-tint);overflow:hidden;display:flex}
+.cr-bar i{display:block;height:100%;border-radius:999px;background:var(--tone)}
+.cr-v{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+.cr-v b{font-size:16px}
+.cr-v small{font-size:12px;color:var(--color-text-secondary)}
+.cr-v .cr-pc{font-weight:600;color:var(--color-text-primary)}
+.cr-d{display:inline-flex;align-items:center;gap:2px;color:var(--color-brand-default);font-weight:600;white-space:nowrap}
+@media (max-width:767px){
+  .cat-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l v" "b b" "s d";gap:6px 10px;padding:10px 8px;min-height:44px}
+  .cr-l{display:contents}
+  .cr-t{grid-area:l}.cr-v{grid-area:v}.cr-bar{grid-area:b;height:8px}.cr-s{grid-area:s;padding:0;align-self:center}.cr-d{grid-area:d;min-height:28px}
+}
+@media (max-width:767px){.cat-row .cr-v,.cat-row .cr-d{justify-self:end}}
+
+/* طلباتك: the status chips are sticky (owner, 22 Dec) */
+#portal .rh-tools{position:sticky;top:48px;z-index:5;background:var(--color-bg-base);margin-inline:-16px;padding:8px 16px;border-bottom:1px solid transparent;transition:box-shadow .15s}
+#portal .rh-tools.stuck{border-bottom-color:var(--color-border-subtle);box-shadow:0 6px 12px -8px rgba(46,42,27,.25)}
+#portal .table-card:has(.rh-tools){overflow:clip}
+@media (max-width:767px){#portal .card .rh-tools,#portal .rh-tools{top:56px;margin-inline:-12px;padding:8px 12px}#portal .rh-tools .lf-car .car-track{margin-inline:0;padding-inline:0}}
+
+/* الطلبات: «فتح طلب» full width on phone and tablet (owner, 22 Dec) */
+@media (max-width:1023px){
+  #portal .page-head:has(.rq-new-btn) .actions{width:100%;display:flex}
+  #portal .rq-new-btn{width:100%;flex:1 1 auto;justify-content:center;min-height:48px}
+}
+
+/* اختيار الفترة on the phone (owner, 22 Dec: «الدروب داون بايظة» — its menu opened under the sheet's footer and got cut):
+   no dropdown inside the sheet; the ready-made periods are a row of chips above the calendar */
+@media (max-width:767px){
+  #portal .dp.range .dp-body{display:flex;flex-direction:column}
+  #portal .dp.range .presets{display:flex!important;flex-direction:row;flex-wrap:nowrap;width:auto;gap:8px;padding:12px 16px 4px;border:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;flex:none}
+  #portal .dp.range .presets::-webkit-scrollbar{display:none}
+  #portal .dp.range .presets .radio{flex:none;height:40px;min-height:40px;padding:0 14px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);white-space:nowrap;gap:0}
+  #portal .dp.range .presets .radio>i{display:none}
+  #portal .dp.range .presets .radio[aria-checked=true]{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand);font-weight:700}
+  #portal .dp.range .range-row>.sel-anchor,#portal .dp.range .range-row>.pop-anchor{display:none}
+}
+@media (max-width:767px){#portal .dp.range .presets .radio{width:auto!important;max-width:none;justify-content:center}#portal .dp.range .presets{align-items:center;min-height:56px}}
+@media (max-width:767px){#portal .dp.range .presets .radio{height:44px;min-height:44px}}
+
+/* a dropdown menu that opens above its button when there is no room below (mobile review, 22 Dec) */
+.pop-anchor>.menu.up{top:auto!important;bottom:calc(100% + 4px)!important}
+
+/* ---------- Card elevation (owner, 22 Dec: «شادو للكروت في كل الصفحات بشكل احترافي») ----------
+   one warm two-layer shadow for every surface that sits on the page background; a little more on hover for tappable ones;
+   inner boxes (inside a card) stay flat so the hierarchy reads: page → card → content */
+#portal{--shadow-raise:0 1px 2px rgba(46,42,27,.06),0 4px 14px -2px rgba(46,42,27,.10);--shadow-raise-hover:0 2px 4px rgba(46,42,27,.08),0 10px 24px -6px rgba(46,42,27,.16)}
+#portal .card:not(.flat-m),#portal .p-sum-b,#portal .cat-tile,#portal .np-card{box-shadow:var(--shadow-raise);border-color:var(--color-border-subtle)}
+#portal .card .card{box-shadow:none}
+#portal .scroll-x tbody tr{transition:box-shadow .15s ease}
+@media (max-width:767px){
+  /* the list cards (orders, products, requests, ledger) on the phone */
+  #portal .scroll-x tbody tr{box-shadow:var(--shadow-raise);border-color:var(--color-border-subtle)}
+  #portal .flat-m:not(.acc-sec){box-shadow:none}
+}
+@media (min-width:768px){#portal .flat-m{box-shadow:var(--shadow-raise)}}
+@media (hover:hover){
+  #portal .p-sum-b:hover,#portal .cat-tile:hover,#portal button.cat-card:hover,#portal .acc-sec:hover{box-shadow:var(--shadow-raise-hover)}
+}
+@media (prefers-reduced-motion:reduce){#portal .scroll-x tbody tr{transition:none}}
+@media (min-width:768px) and (max-width:1099px){#portal .scroll-x tbody tr{border-color:var(--color-border-subtle);box-shadow:0 1px 2px rgba(46,42,27,.05)}}
+
+/* ---------- product cards stand apart (owner, 23 Dec — «كروت المنتجات تبان منفصلة … عشان المستخدم ميتلخبطش»):
+   the system's drawer-card look — a green head with the number and the name in cream, the body inset under it, a firmer edge and shadow,
+   and more air between one product and the next */
+body .np-list{gap:20px}
+body .np-card{padding:0;gap:16px;border:1px solid rgba(0,86,66,.28);border-radius:var(--radius-lg,14px);
+  box-shadow:0 1px 2px rgba(46,42,27,.08),0 8px 22px -8px rgba(0,86,66,.28)}
+body .np-card:focus-within{border-color:var(--color-brand-default)}
+body .np-card>.np-h{margin:0;border-radius:calc(var(--radius-lg,14px) - 1px) calc(var(--radius-lg,14px) - 1px) 0 0;padding:12px 16px;min-height:64px;background:var(--color-brand-default);color:var(--color-text-on-brand)}
+body .np-card>:not(.np-h){margin-inline:16px}
+body .np-card>:last-child{margin-bottom:16px}
+body .np-h .bp-no{background:var(--color-bg-base);color:var(--color-brand-default);flex:none}
+body .np-h h3{color:var(--color-text-on-brand)}
+body .np-h .np-h-meta{color:var(--color-text-on-brand);opacity:.82}
+body .np-h .icon-btn{color:var(--color-text-on-brand);background:transparent;border-color:transparent}
+body .np-h .icon-btn:hover{background:rgba(255,247,239,.14)}
+body .np-h .icon-btn:focus-visible{outline:2px solid var(--color-bg-base);outline-offset:-2px}
+@media (max-width:767px){
+  body .np-list{gap:16px}
+  body .np-card>.np-h{padding:10px 12px;min-height:56px}
+  body .np-card>:not(.np-h){margin-inline:12px}
+  body .np-card>:last-child{margin-bottom:12px}
+}
+
+/* «نوع الطلب» as a dropdown (owner, 23 Dec): the field full width, its description under it */
+.rq-type-f{display:flex;flex-direction:column;gap:6px}
+.rq-type-f .sel-anchor,.rq-type-f .select{width:100%}
+.rq-type-help{color:var(--color-text-secondary)}
+/* 0245 in the order popup: the line's special request and the team's note, each with its pictures (signed links) */
+.od-extra{font-size:13px;line-height:20px;padding:8px 10px;border-radius:var(--radius-sm,6px);background:var(--color-bg-tint);overflow-wrap:anywhere}
+.od-extra b{color:var(--color-brand-default)}
+.od-pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.od-pic{display:block;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--color-border-subtle)}
+.od-pic img{width:100%;height:100%;object-fit:cover;display:block}

@@ -7,10 +7,13 @@
 // reset by token. Tokens are plain «pt.<scope>.<vendor id>» strings the page keeps in sessionStorage — the real ones are signed JWTs.
 // Every call lands in mock.portal.calls ({ action, user?, vendor?, result }); the mails Resend would send in mock.portal.mails
 // (to + the link, never a password). mock.portal.resend says whether the server has a Resend key (default true).
-import { makerLedger, makerLines, maskedBank, passwordIssues } from '../../supabase/functions/_shared/portal.js';
+// v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2): products (mock.products of his, «سعر المبتكر» from mock.portal.mp),
+// the requests (mock.portal.requests — the shared requestInput / requestNote decide), the ledger (mock.portal.statement as Dokan's rows +
+// his moves; mock.portal.dokan = 'down' for a Dokan that does not answer) and the line status (decision 11) on mock.orderItems.
+import { ledgerView, lineStatusOk, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 
 export function portalState() {
-  return { calls: [], mails: [], resets: [], resend: true, nextTicket: 9000 };
+  return { calls: [], mails: [], resets: [], resend: true, nextTicket: 9000, requests: [], nextReq: 1, mp: {}, statement: [], dokan: 'ok' };
 }
 
 export function portalRoute(c) {
@@ -81,7 +84,7 @@ export function portalRoute(c) {
     const bank = (mock.vendorBank || []).find((x) => x.vendor_id === me.vendor) || null;
     const owned = new Set((mock.brandOwners || []).filter((o) => o.vendor_id === me.vendor).map((o) => o.brand_id));
     const brands = (mock.brands || []).filter((x) => x.store_vendor_id === me.vendor || owned.has(x.id)).map((x) => ({ name: x.name }));
-    return json(200, { result: 'ok', v: { id: v.id, name: v.name, phone: v.phone || null, email: (login && login.email) || v.email || null, status: v.status }, login: login ? { username: login.username, ownPassword: !!login.own_password, mustChange: !!login.must_change, lastLoginAt: login.last_login_at || null } : null, brands, bank: maskedBank(bank) });
+    return json(200, { result: 'ok', v: { id: v.id, name: v.name, phone: v.phone || null, email: (login && login.email) || v.email || null, status: v.status, lead: v.lead_days ?? null, cap: v.exec_pieces_max ?? null, joined: v.joined_at ?? null }, login: login ? { username: login.username, ownPassword: !!login.own_password, mustChange: !!login.must_change, lastLoginAt: login.last_login_at || null } : null, brands, bank: maskedBank(bank) });
   }
   if (action === 'orders') {
     const subs = mock.subOrders.filter((s) => s.vendor_id === me.vendor); const items = mock.orderItems.filter((i) => i.vendor_id === me.vendor);
@@ -111,6 +114,40 @@ export function portalRoute(c) {
     mock.ticketEvents.push({ id: mock.ticketEvents.reduce((m, e) => Math.max(m, e.id), 0) + 1, ticket_id: id, kind: 'event', at: now, actor: null, actor_name: 'بوابة المبتكر', actor_role: 'بوابة المبتكر', text: 'بوابة المبتكر فتحت الطلب وعيّنته لدور «الحسابات»', old_value: null, new_value: null, attachments: [] });
     mock.activityRows.push({ id: mock.activityRows.length + 1, at: now, actor: null, action: 'portal.bank_request', entity: 'vendor', entity_id: me.vendor, new_value: String(id) });
     return json(200, { ok: true, id });
+  }
+  if (action === 'products') {
+    const rows = (mock.products || []).filter((p) => p.vendor_id === me.vendor);
+    const cats = new Map((mock.wooCategories || []).map((c) => [Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }]));
+    return json(200, { result: 'ok', products: productsView(rows, null, cats).map((p) => ({ ...p, mp: P.mp[p.id] ?? null })) });
+  }
+  if (action === 'requests') return json(200, { result: 'ok', requests: P.requests.filter((r) => r.vendor_id === me.vendor).slice().reverse().map(requestView) });
+  if (action === 'request_create') {
+    const kind = String(b.kind || ''); const pics = Array.isArray(b.pics) ? b.pics : [];
+    if (pics.some((x) => !/^data:image\/(jpeg|png|webp);base64,/.test(String(x)))) return fail(400, 'bad_request', { field: 'pics' });
+    const own = productsView((mock.products || []).filter((p) => p.vendor_id === me.vendor), null);
+    const bal = (mock.acc.dokan_balances || []).find((x) => x.vendor_id === me.vendor) || null; const moves = (mock.acc.acc_vendor_moves || []).filter((m) => m.vendor_id === me.vendor && !m.voided_at);
+    const ctx = { pics: pics.length, products: new Map(own.map((r) => [r.id, { name: r.name, price: kind === 'price' ? P.mp[r.id] ?? null : r.price, stock: null }])), lead: v.lead_days ?? null, cap: v.exec_pieces_max ?? null,
+      available: makerLedger({ balance: bal ? bal.balance : null, moves, carry: 0 }).net, pendingWithdraw: P.requests.some((r) => r.vendor_id === me.vendor && r.kind === 'withdraw' && r.status === 'pending') };
+    const input = requestInput(kind, b.input || {}, ctx); if (input.error) return fail(400, input.error, { field: input.field });
+    const nt = kind === 'bank' || kind === 'other' ? { note: null } : requestNote((b.input || {}).note); if (nt.error) return fail(400, nt.error, { field: nt.field });
+    const row = { id: P.nextReq++, vendor_id: me.vendor, kind, details: { ...input.details, ...(nt.note ? { note: nt.note } : {}), ...(pics.length ? { pics: pics.map((x, i) => me.vendor + '/' + i + '.jpg') } : {}) }, summary: input.summary, status: 'pending', reply: null, created_at: now, decided_at: null };
+    P.requests.push(row); return json(200, { ok: true, request: requestView(row) });
+  }
+  if (action === 'request_cancel') {
+    const r = P.requests.find((x) => x.id === Number(b.id) && x.vendor_id === me.vendor && x.status === 'pending'); if (!r) return fail(409, 'not_pending');
+    r.status = 'cancelled'; return json(200, { ok: true });
+  }
+  if (action === 'ledger') {
+    const moves = (mock.acc.acc_vendor_moves || []).filter((m) => m.vendor_id === me.vendor && !m.voided_at && String(m.on_date || '') <= b.to);
+    if (P.dokan === 'down') { const view = ledgerView({ statement: [], moves, cashOf: new Map(), orderOf: new Map(), from: b.from, to: b.to }); return json(200, { result: 'ok', from: b.from, to: b.to, dokan: 'down', complete: true, opening: view.opening, rows: view.rows }); }
+    const orderOf = new Map(P.statement.filter((r) => r.ref != null).map((r) => [Number(r.ref), String(r.order || r.ref)]));
+    const view = ledgerView({ statement: P.statement, moves, cashOf: new Map(), orderOf, from: b.from, to: b.to });
+    return json(200, { result: 'ok', from: b.from, to: b.to, dokan: 'ok', complete: true, opening: view.opening, rows: view.rows });
+  }
+  if (action === 'line_status') {
+    const it = mock.orderItems.find((i) => i.id === Number(b.id) && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');
+    if (!lineStatusOk(it.status, String(b.status || ''))) return fail(409, 'not_allowed', { status: it.status || null });
+    it.status = String(b.status); return json(200, { ok: true, status: it.status });
   }
   return fail(400, 'unknown_action');
 }

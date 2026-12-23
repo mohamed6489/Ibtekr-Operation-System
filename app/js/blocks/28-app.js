@@ -5307,7 +5307,7 @@
       const opts = (vstore.canToggle() ? (MOVES[v.status] || MOVES.active).map(([st, label]) => ({ value: 'status:' + st, label })) : []).concat([vstore.canRate() ? { value: 'rate', label: 'تغيير النسبة (الأوردرات الجديدة فقط)' } : null, vstore.canPhoto && vstore.canPhoto() ? { value: 'photo', label: 'تغيير صورة المبتكر' } : null, { value: 'copy', label: 'نسخ رابط الملف' }, { value: 'ticket', label: 'فتح طلب على المبتكر' }, window.IBBosta && window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F' ? { value: 'pickup', label: 'بيك أب من بوسطة' } : null, vstore.canRemove && vstore.canRemove() && vstore.deleteVendor ? { value: 'remove', label: 'حذف المبتكر', danger: true } : null].filter(Boolean));
       const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (val) => { close();
         if (val.startsWith('status:')) act(() => vstore.update(id, { status: val.slice(7) }, vstore.actor()), 'اتغيرت الحالة.');
-        if (val === 'rate') editGroup(v, 'terms');
+        if (val === 'rate') editGroup(v, 'rate'); // maker-rate decision 3
         if (val === 'photo') makerPhoto(v); // the owner 16 Nov: «عايز امكانية تعديل اللوجو للبراند او المبتكر»
         if (val === 'copy') copyText(location.href.split('#')[0] + '#makers/' + id, 'رابط الملف');
         if (val === 'pickup') window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name }); // 0144 (the owner 19 Nov): the maker → the warehouse by Bosta
@@ -5362,7 +5362,8 @@
     // (instagram is social.instagram) — the synced fields go to the site right after the save; the terms popup takes the flat fee next to
     // the rate (shown with it, pushed as the maker's commission on the site).
     function editGroup(v, g) {
-      const G = VD.EDIT_GROUPS[g]; const f = { name: v.name, legalName: v.legalName || '', categories: (v.categories || []).slice(), aliases: v.aliases.join('، '), status: v.status, phone: v.phone, altPhone: v.altPhone || '', email: v.email || '', contactName: v.contactName || '', addressParts: VD.cleanAddressParts(v.addressParts), social: Object.assign({}, VD.cleanSocial(v.social)), storeUrl: v.storeUrl || '', leadDays: String(v.leadDays), depositPolicy: v.depositPolicy || '', notes: v.notes || '', rate: v.rate == null ? '' : String(v.rate), flat: v.rateFlat == null ? '' : String(v.rateFlat), since: VTODAY(),
+      // maker-rate decision 3 (Safwat 23 Dec «افصل بوب اب الاتفاق التجاري عن بوب اب الاقسام»): «rate» = the commission's own popup
+      const G = g === 'rate' ? { title: 'نسبة إبتكر' } : VD.EDIT_GROUPS[g]; const f = { name: v.name, legalName: v.legalName || '', categories: (v.categories || []).slice(), aliases: v.aliases.join('، '), status: v.status, phone: v.phone, altPhone: v.altPhone || '', email: v.email || '', contactName: v.contactName || '', addressParts: VD.cleanAddressParts(v.addressParts), social: Object.assign({}, VD.cleanSocial(v.social)), storeUrl: v.storeUrl || '', leadDays: String(v.leadDays), depositPolicy: v.depositPolicy || '', notes: v.notes || '', rate: v.rate == null ? '' : String(v.rate), flat: v.rateFlat == null ? '' : String(v.rateFlat), since: VTODAY(),
         // plan 3.4: the commission type and the figures set by hand per category ({ id: { rate, flat } } as typed)
         ctype: v.commissionType === 'category_based' ? 'category_based' : 'fixed', cat: Object.fromEntries((v.categoryRates || []).map((c) => [c.wooCategoryId, { rate: String(c.rate), flat: c.flat == null ? '' : String(c.flat) }])) };
       // 0246 (Safwat 13 Dec): the maker's own execution limits — empty = the default of «قواعد التنفيذ»
@@ -5390,19 +5391,21 @@
           ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('g-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('g-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), []),
           txt('g-url', 'صفحة المتجر', 'storeUrl', { placeholder: 'https://ibtekr.club/…' }),
           synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ. العنوان في «عناوين المبتكر».' }) : null],
-        terms: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
-          vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'نسبة الفئات اللي مالهاش رقم' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'وبتملا الجدول تحت لأي فئة فاضية' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
+        rate: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
+          vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'النسبة الافتراضية' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'على كل قسم مالوش نسبة مخصصة في الجدول تحت' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
           vstore.canRate() && f.ctype === 'category_based' ? catEditor() : null,
           vstore.canRate() ? U.InlineNote({ kind: 'warning', children: 'لو غيّرت العمولة: بتنطبق على الأوردرات الجديدة بس — الأوردرات القديمة بتفضل بنسبتها.' + (synced ? ' والعمولة بتتبعت للموقع مع الحفظ.' : '') }) : null,
+          ].filter(Boolean),
+        terms: () => [
           two(txt('g-lead', 'مدة التجهيز المتفق عليها (أيام)', 'leadDays', { required: true, inputmode: 'numeric', help: 'بتغذي قاعدة التأخير' }), txt('g-dep', 'سياسة العربون', 'depositPolicy')),
           mx && MX.canEdit() ? two(txt('g-exo', 'الحد الأقصى للأوردرات قيد التنفيذ', 'exOrders', { inputmode: 'numeric', placeholder: String(mxR.orders), error: errs.exOrders, help: 'فاضي = الافتراضي (' + mxR.orders + ') من «إعدادات المبتكرين › قواعد التنفيذ»' }),
             txt('g-exp', 'الحد الأقصى للقطع قيد التنفيذ', 'exPieces', { inputmode: 'numeric', placeholder: String(mxR.pieces), error: errs.exPieces, help: 'فاضي = الافتراضي (' + mxR.pieces + ')' })) : null,
           U.Textarea({ id: 'g-notes', label: 'ملاحظات الاتفاق', value: f.notes, onInput: (x) => { f.notes = x; } })] };
       const body = () => groups[g]().filter(Boolean).concat(errs._form ? U.InlineNote({ kind: 'error', children: errs._form }) : U.InlineNote({ children: 'التعديل بيتسجل في سجل النشاط باسمك.' }));
       function save() {
-        errs = VD.validateGroup(g, Object.assign({}, v, { aliases: v.aliases.join('، ') }), f);
+        errs = g === 'rate' ? {} : VD.validateGroup(g, Object.assign({}, v, { aliases: v.aliases.join('، ') }), f);
         let rateChanged = false; let flat = null; const cats = [];
-        if (g === 'terms' && vstore.canRate()) {
+        if (g === 'rate' && vstore.canRate()) {
           const ar = (s) => String(s).trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
           const raw = ar(f.rate); const fl = ar(f.flat);
           if (fl !== '') { const n = Number(fl); if (!(n >= 0)) errs.flat = 'الرسوم الثابتة رقم من 0 أو أكتر'; else flat = n; }
@@ -5429,7 +5432,8 @@
         if (Object.keys(errs).length) { errs._form = errs._cats || 'راجع الحقول المعلّمة بالأحمر'; m.setBody(...body()); const bad = m.el.querySelector('[aria-invalid=true]'); if (bad) bad.focus(); return; }
         m.close();
         if (exChanged) MX.setLimits(id, f.exOrders, f.exPieces).then((r) => { if (!r.ok) vnotify('error', r.message || 'الحد الأقصى للتنفيذ مااتحفظش'); else draw(); });
-        act(() => { vstore.update(id, VD.groupPatch(g, f), vstore.actor()); if (rateChanged) vstore.setCommission(id, { type: f.ctype, rate: Number(f.rate.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))), flat, categories: f.ctype === 'category_based' ? cats : [] }, vstore.actor()); }, 'اتحفظت ' + G.title + '.');
+        if (g === 'rate' && !rateChanged) return; // nothing changed
+        act(() => { if (g !== 'rate') vstore.update(id, VD.groupPatch(g, f), vstore.actor()); if (rateChanged) vstore.setCommission(id, { type: f.ctype, rate: Number(f.rate.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))), flat, categories: f.ctype === 'category_based' ? cats : [] }, vstore.actor()); }, 'اتحفظت ' + G.title + '.');
       }
       m = U.Modal({ title: G.title + ' — ' + v.name, body: body(), footer: [Button({ type: 'primary', label: 'حفظ', onClick: save }), Button({ label: 'إلغاء', onClick: () => m.close() })] });
       const first = m.el && m.el.querySelector('input'); if (first) first.focus();
@@ -5752,7 +5756,8 @@
         h('p', { class: 't-small help rb-help' }, 'الأقسام الفرعية بتاخد نسبة القسم اللي فوقها إلا لو ليها نسبة خاصة.')) : null;
       const hist = (v.rateHistory || []).length > 1 ? h('div', { class: 'rb-hist', 'data-rb-history': '' }, h('span', { class: 't-small rb-lab' }, 'سجل النسبة'),
         h('ol', { class: 'rb-steps' }, v.rateHistory.map((x, i, a) => h('li', { class: i === a.length - 1 ? 'now' : null }, h('b', { dir: 'ltr' }, num(x.rate + '%')), h('span', { class: 't-small' }, num('من ' + D.formatDateNumeric(x.since))))))) : null;
-      return section({ title: 'نسبة إبتكر', cls: 'rate-box', attrs: { 'data-rate-box': '' } }, editBtn(v, 'terms'), tiles, flat, list, hist,
+      const rateEdit = Button({ type: 'text', size: 'sm', label: 'تعديل', attrs: { 'aria-label': 'تعديل نسبة إبتكر', 'data-edit': 'rate' }, onClick: () => editGroup(v, 'rate') }); // decision 3: its own popup
+      return section({ title: 'نسبة إبتكر', cls: 'rate-box', attrs: { 'data-rate-box': '' } }, rateEdit, tiles, flat, list, hist,
         h('p', { class: 't-small help', style: 'margin:0' }, 'على الأوردرات الجديدة بس.'),
         v.wooVendorId ? U.InlineNote({ children: byCat ? 'النسبة بتتبعت للموقع: نوع العمولة ونسب الأقسام بتتسجل على متجره مع الحفظ.' : 'النسبة بتتبعت للموقع مع الحفظ.' }) : null);
     }

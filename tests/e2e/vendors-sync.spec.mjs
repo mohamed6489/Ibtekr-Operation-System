@@ -181,7 +181,7 @@ test('the push fails (502): saved here, the message, the fields wait in «في �
   await drawer(page).getByRole('button', { name: 'المزيد' }).click();
   await page.locator('[role=menu] [role=menuitem]', { hasText: 'تحويل لـ «في إجازة»' }).click();
   await expect.poll(() => pushes().slice(2)).toEqual([{ vendor_id: V1, fields: ['status'], result: 'ok' }]);
-  await agreement(page).getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-rate')).toHaveValue('35');
   await expect(modal(page).locator('#g-flat')).toHaveValue('');
   await expect(modal(page)).toContainText('والعمولة بتتبعت للموقع');
@@ -236,8 +236,9 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   await expect(rbox(page).locator('li[data-cat-rate="15"]')).toContainText('30%');
   await expect(rbox(page).locator('li[data-cat-rate]')).toHaveCount(1);
   await expect(agreement(page).getByRole('button', { name: 'إضافة عمولة فئة' })).toHaveCount(0);
-  await agreement(page).getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-ctype')).toContainText('حسب الفئة (Category based)');
+  if (process.env.SHOT) await page.locator('.modal').last().screenshot({ path: process.env.SHOT + '/rpop.png' });
   await expect(modal(page).locator('#g-rate')).toHaveValue('35');
   // the top level only: ديكور (hand-set 30) and هدايا (empty, inherits the default 35)
   await expect(modal(page).locator('[data-cat]')).toHaveCount(2);
@@ -282,7 +283,7 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   await expect(rbox(page).locator('li[data-cat-rate="15"] .rb-name')).toHaveText('ديكور'); await expect(rbox(page).locator('li[data-cat-rate="15"] .rb-path')).toHaveCount(0);
   if (process.env.SHOT) { await rbox(page).scrollIntoViewIfNeeded(); await rbox(page).screenshot({ path: process.env.SHOT + '/rbox.png' }); }
   // emptying the child the same day: back to inheriting (a null rate), the day's row replaced
-  await agreement(page).getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await modal(page).locator('[data-cat-toggle="15"]').click();
   await modal(page).locator('[data-cat-toggle="151"]').click();
   await expect(modal(page).locator('#cr-152')).toHaveValue('20');

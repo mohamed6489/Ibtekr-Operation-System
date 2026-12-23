@@ -4,7 +4,7 @@
 // bosta-hook (Bosta's call — a nudge: the state always comes from this read, never from the call). Nothing about a customer is read or
 // written; the answer gives counts and Bosta's words only.
 // deno-lint-ignore-file no-explicit-any
-import { BOSTA_MAX, GONE_WORD, goneOf, infoOf, moneyOf, oneStateOf, stageOf, statesOf, trackStep } from './bosta.js';
+import { BOSTA_MAX, GONE_WORD, goneOf, infoOf, isReturnType, moneyOf, oneStateOf, restage, stageOf, statesOf, trackStep } from './bosta.js';
 
 const known = (w: string) => stageOf(w) !== null || w.toLowerCase() === 'archived';
 type Read = (ids: string[]) => Promise<{ status: number; body: unknown }>;
@@ -15,8 +15,10 @@ export type TrackOnly = { ids?: string[]; tracking?: string[] };
 export const GONE_MAX = 10;
 
 export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'hook'; now: string; only?: TrackOnly; limit?: number; one?: ReadOne }) {
-  const cols = 'order_id, delivery_id, tracking, stage, carrier_state, finished_at';
+  // decision 42: the row's delivery type (0293 — infoRun keeps it) reads a return's words back; before 0293 the read goes on without it
+  let cols = 'order_id, delivery_id, tracking, stage, carrier_state, carrier_type, finished_at';
   const base = () => db.from('order_tracking').select(cols).eq('company', 'bosta').is('vendor_id', null).is('finished_at', null); // 0268: the whole shipment (a part is a maker's)
+  const ask = async (q: () => any) => { const x = await q(); if (!x.error || x.error.code !== '42703' || !cols.includes('carrier_type')) return x; cols = cols.replace(', carrier_type', ''); return await q(); };
   const found: any[] = [];
   const only = opts.only;
   if (only) {
@@ -24,12 +26,12 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
     const tr = (only.tracking ?? []).filter((x) => /^[0-9A-Za-z-]{1,40}$/.test(x)).slice(0, 20);
     for (const [col, list] of [['delivery_id', ids], ['tracking', tr]] as [string, string[]][]) {
       if (!list.length) continue;
-      const { data, error } = await base().in(col, list).limit(40);
+      const { data, error } = await ask(() => base().in(col, list).limit(40));
       if (error) throw new Error(`tracking read failed (${error.code ?? 'error'})`);
       for (const r of (data ?? []) as any[]) if (!found.some((f) => f.order_id === r.order_id)) found.push(r);
     }
   } else {
-    const { data, error } = await base().order('checked_at', { ascending: true, nullsFirst: true }).limit(opts.limit ?? 200);
+    const { data, error } = await ask(() => base().order('checked_at', { ascending: true, nullsFirst: true }).limit(opts.limit ?? 200));
     if (error) throw new Error(`tracking read failed (${error.code ?? 'error'})`);
     found.push(...((data ?? []) as any[]));
   }
@@ -109,10 +111,14 @@ export async function moneyRun(db: any, readOne: ReadOne, opts: { limit?: number
 export const INFO_MAX = 40;
 export const INFO_EVERY_MS = 25 * 60000;
 const DAY_MS = 86400000;
+// Decision 42 (23 Dec): the same GET says the delivery's type (Send · Return to Origin) — kept as carrier_type (0293) — and the row's own
+// word is read again with it (restage): a delivery Bosta turned into a return walks its words back as «returning», and a «Picked up» the
+// old table called «picked» becomes «out»; a move is one order_tracking_events row. The first time a Send delivery's type is known, its
+// past «Picked up» steps read «out» too (they were the courier carrying it to the customer); a return's past steps stay as they were.
 export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; limit?: number }) {
-  const counts = { due: 0, read: 0, written: 0, missing: 0, refused: 0, failed: 0 };
+  const counts = { due: 0, read: 0, written: 0, missing: 0, refused: 0, failed: 0, restaged: 0 };
   const now = Date.parse(opts.now);
-  const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, finished_at, info_at').eq('company', 'bosta').is('vendor_id', null)
+  const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, carrier_type, finished_at, info_at').eq('company', 'bosta').is('vendor_id', null)
     .or('finished_at.is.null,finished_at.gte.' + new Date(now - DAY_MS).toISOString()).limit(400);
   if (error) return { result: error.code === '42703' ? 'not_ready' : 'error', counts };
   const at = (v: unknown) => Date.parse(String(v ?? '')) || 0;
@@ -131,7 +137,24 @@ export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; li
     if (!info) { counts.missing++; continue; }
     counts.read++;
     const { error: e } = await db.from('order_tracking').update({ ...info, info_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null);
-    if (e) counts.failed++; else counts.written++;
+    if (e) { counts.failed++; continue; }
+    counts.written++;
+    // the stage moves only on the row as it was read — Bosta's call (bosta-hook) may have moved or finished it while Bosta answered
+    const rs = restage({ ...r, carrier_type: info.carrier_type ?? r.carrier_type ?? null }) as { stage: string; finished: boolean } | null;
+    if (rs) {
+      const mv: Record<string, unknown> = { stage: rs.stage, stage_at: opts.now, updated_at: opts.now };
+      if (rs.finished) mv.finished_at = opts.now;
+      let q = db.from('order_tracking').update(mv).eq('order_id', r.order_id).is('vendor_id', null).is('finished_at', null).eq('carrier_state', r.carrier_state);
+      q = r.stage == null ? q.is('stage', null) : q.eq('stage', r.stage);
+      const { data: moved, error: me } = await q.select('order_id');
+      if (!me && Array.isArray(moved) && moved.length) {
+        await db.from('order_tracking_events').insert({ order_id: r.order_id, stage: rs.stage, carrier_state: r.carrier_state, source: 'pull', at: opts.now });
+        counts.restaged++;
+      }
+    }
+    if (!r.carrier_type && info.carrier_type && !isReturnType(info.carrier_type)) {
+      await db.from('order_tracking_events').update({ stage: 'out' }).eq('order_id', r.order_id).is('vendor_id', null).eq('stage', 'picked').eq('carrier_state', 'Picked up');
+    }
   }
   return { result: 'ok', counts };
 }

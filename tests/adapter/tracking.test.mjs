@@ -341,7 +341,23 @@ test('decision 40: the days in Egyptian (Cairo) — النهارده · بكرة
   assert.deepEqual(p({ promise_at: '2026-12-21T21:59:59.999Z', promise_max_at: '2026-12-23T21:59:59.999Z' }), ['امبارح', 'بكرة', true, false], 'past the day, not the latest');
   assert.deepEqual(p({ promise_at: '2026-12-19T21:59:59.999Z', promise_max_at: '2026-12-20T21:59:59.999Z' }), ['السبت، 19 ديسمبر', 'الأحد، 20 ديسمبر', true, true]);
   assert.deepEqual(p({ promise_at: '2026-12-24T21:59:59.999Z', promise_late: true }), ['الخميس، 24 ديسمبر', '', true, false], 'Bosta says it is late');
-  assert.deepEqual(p({ stage: 'delivered', promise_at: '2026-12-19T21:59:59.999Z', promise_max_at: '2026-12-20T21:59:59.999Z' }), ['السبت، 19 ديسمبر', 'الأحد، 20 ديسمبر', false, false], 'delivered: no longer late');
+  assert.deepEqual(p({ stage: 'failed', promise_at: '2026-12-21T21:59:59.999Z' }), ['امبارح', '', true, false], 'a failed attempt still heads to the customer');
+});
+
+// decision 43 (Safwat 23 Dec — «أيوه خليه شرطة»): Bosta's day only while the shipment heads to the customer — none once it is done or
+// coming back to us (returning, or its order cancelled after it went out), so no «اتأخر» on a return either
+test('decision 43: no promised day once the shipment is done or coming back; still there on the way to the customer', () => {
+  const { T } = load({ orders: { 9: { name: 'أ', st: 'ملغي' }, 8: { name: 'ب', st: 'قيد الشحن' } } }); const now = at('2026-12-23T18:30:00Z'); // 20:30 in Cairo
+  const day = { promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z' }; // Thursday, latest Saturday
+  const past = { promise_at: '2026-12-22T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z' };
+  const p = (r) => { const x = T.promiseOf(r, now); return x ? [x.day, x.max, x.late, x.over] : null; };
+  for (const stage of ['delivered', 'returned', 'lost', 'damaged', 'cancelled']) assert.equal(p({ stage, ...day }), null, stage);
+  assert.equal(p({ stage: 'delivered', finished_at: '2026-12-23T18:07:07Z', ...day }), null, 'delivered a day early: no «بكرة»');
+  assert.equal(p({ stage: 'transit', finished_at: '2026-12-23T10:00:00Z', ...day }), null, 'finished at all');
+  assert.equal(p({ stage: 'returning', ...past }), null, 'coming back: no «اتأخر» on a return');
+  assert.equal(p({ order_id: 9, stage: 'out', ...past }), null, 'its order cancelled after it went out — «مرتجع»');
+  assert.deepEqual(p({ order_id: 8, stage: 'out', ...day }), ['بكرة', 'السبت، 26 ديسمبر', false, false], 'out to the customer');
+  assert.deepEqual(p({ order_id: 8, stage: 'out', ...past }), ['امبارح', 'السبت، 26 ديسمبر', true, false]);
 });
 
 test('decision 40: made / last change — Bosta\'s own times once read; newest first by the day it was made', () => {

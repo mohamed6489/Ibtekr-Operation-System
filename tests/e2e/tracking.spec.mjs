@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoAt, cairoDay } from './cairo.mjs';
 
 // the shipping plan task 3 (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decisions 1, 2, 8): «الأوردرات › التتبع» —
 // the customers' shipments by stage: the cards count them and a click filters the table, the stage shows its name from «مراحل الشحن»
@@ -548,6 +549,24 @@ test('decision 40: «سجل الشحنة» says what left the table — the days
   await expect(f).toContainText('وقت التوصيل المتوقع'); await expect(f).toContainText('بحد أقصى');
   await expect(f).toContainText('شحنة خفيفة');
   await expect(page.locator('[data-trk-hist-modal="180686"]')).not.toContainText('01000007030'); // never a phone in the history
+});
+
+// decision 41's follow-up (23 Dec): the order popup's «في المرحلة دي» counts Cairo's calendar like «سجل الشحنة» — a stage that began last
+// night is «من امبارح» after midnight, not «النهارده» (whole days: under 24 hours), with its day in brackets; «واقفة» stays on whole days
+test('decision 41 follow-up: the order popup says the stage in Cairo\'s days and its day, like «سجل الشحنة»', async ({ page }) => {
+  const lastNight = cairoAt(cairoDay(-1), '23:59');
+  await start(page, { tracking: [{ order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: lastNight, started_at: lastNight }] });
+  const day = await page.evaluate((at) => window.IBTracking.stageDay({ stage_at: at }), lastNight);
+  expect(day).not.toBe('');
+  await page.evaluate(() => window.OrdersApp.details('181668'));
+  const dlg = page.locator('#orders #cdlg.ddlg');
+  const row = dlg.locator('[data-dship-row]');
+  await expect(row).toContainText('من امبارح (' + day + ')');
+  await expect(row).not.toContainText('النهارده');
+  await expect(row).not.toContainText('واقفة');
+  // «سجل الشحنة» from the same row says the same words
+  await dlg.locator('[data-dhist]').click();
+  await expect(page.locator('[data-trk-hist-modal="181668"] [data-trk-facts]')).toContainText('من امبارح (' + day + ')');
 });
 
 test('decision 40: a phone — a compact card like Bosta\'s app: the order and its stage on top, the facts as tiles with short names', async ({ page }) => {

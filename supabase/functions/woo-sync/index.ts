@@ -4307,7 +4307,10 @@ async function imagineCoupons(run: Run) {
   const on = plan.length > 0 && counts.failed === 0;
   // only the coupon's name is written, in SQL (security review: a team save in between is never overwritten)
   const nextSell = { coupon: on ? COUPON_PREFIX.replace(/-$/, '') : null };
-  if ((sell.coupon ?? null) !== nextSell.coupon) await run.db.rpc('imagine_sell_coupon_set', { p_on: on });
+  if ((sell.coupon ?? null) !== nextSell.coupon) {
+    const { error } = await run.db.rpc('imagine_sell_coupon_set', { p_on: on });
+    if (error) { await logSync(run.db, { ...entry, result: 'error', detail: { ...counts, reason: 'settings' } }); return json(500, { error: 'settings' }); }
+  }
   await logSync(run.db, { ...entry, result: counts.failed ? 'error' : 'ok', detail: { ...counts, looks: plan.length } });
   return json(200, { action: 'imagine_coupons', result: counts.failed ? 'partial' : 'ok', counts, looks: plan.length, coupon: nextSell.coupon });
 }

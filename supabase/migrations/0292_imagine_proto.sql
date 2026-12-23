@@ -302,7 +302,10 @@ begin
   for k in select jsonb_object_keys(p) loop
     if k not in ('on', 'rooms', 'styles', 'colors', 'lights', 'budgets', 'ai', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals') then
       raise exception 'invalid: %', k using errcode = '22023'; end if;
-    if jsonb_typeof(p -> k) = 'null' then v_drop := v_drop || k; continue; end if;
+    -- «sell» dropped back to the default changes the discount too: the admin's (security review)
+    if jsonb_typeof(p -> k) = 'null' then
+      if k = 'sell' and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
+      v_drop := v_drop || k; continue; end if;
     if k = 'on' and jsonb_typeof(p -> k) <> 'boolean' then raise exception 'invalid: on' using errcode = '22023'; end if;
     if k in ('rooms', 'styles', 'colors', 'lights', 'budgets') and not public.imagine_list_ok(k, p -> k) then raise exception 'invalid: %', k using errcode = '22023'; end if;
     if k in ('range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals') and not public.imagine_setting_ok(k, p -> k) then
@@ -313,7 +316,7 @@ begin
       raise exception 'invalid: ai' using errcode = '22023'; end if;
     -- the whole-look discount is money (security review): only the admin changes it; the site coupon's name is the server's (woo-sync)
     if k = 'sell' then
-      if coalesce((p -> 'sell' ->> 'discount')::numeric, 0) is distinct from coalesce((public.imagine_cfg() -> 'sell' ->> 'discount')::numeric, 0)
+      if (p -> 'sell' ->> 'discount')::numeric is distinct from (public.imagine_cfg() -> 'sell' ->> 'discount')::numeric
          and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
       v_put := v_put || jsonb_build_object('sell', (p -> 'sell') - 'coupon'
         || jsonb_build_object('coupon', coalesce(public.imagine_cfg() -> 'sell' -> 'coupon', 'null'::jsonb)));
@@ -417,10 +420,13 @@ end $$;
 -- decision 16: woo-sync writes the coupon's name alone (never the whole row back — a team save in between is kept)
 create or replace function public.imagine_sell_coupon_set(p_on boolean) returns void
 language sql volatile security definer set search_path = public as $$
-  update public.settings set data = jsonb_set(coalesce(data, '{}'::jsonb), '{sell}',
-    coalesce(data -> 'sell', '{}'::jsonb) || jsonb_build_object('coupon', case when p_on then to_jsonb('takhayal'::text) else 'null'::jsonb end)),
-    updated_at = now()
-  where section = 'imagine';
+  insert into public.settings (section, data, updated_at) values ('imagine',
+    jsonb_build_object('sell', (public.imagine_defaults() -> 'sell') || jsonb_build_object('coupon', case when p_on then to_jsonb('takhayal'::text) else 'null'::jsonb end)), now())
+  on conflict (section) do update set data = jsonb_set(
+    case when jsonb_typeof(public.settings.data) = 'object' then public.settings.data else '{}'::jsonb end, '{sell}',
+    (case when jsonb_typeof(public.settings.data -> 'sell') = 'object' then public.settings.data -> 'sell' else public.imagine_defaults() -> 'sell' end)
+      || jsonb_build_object('coupon', case when p_on then to_jsonb('takhayal'::text) else 'null'::jsonb end)),
+    updated_at = now();
 $$;
 revoke execute on function public.imagine_sell_coupon_set(boolean) from public, anon, authenticated;
 grant execute on function public.imagine_sell_coupon_set(boolean) to service_role;

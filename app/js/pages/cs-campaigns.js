@@ -220,17 +220,22 @@
 
     // ======================= الأرقام والإرسال =======================
     const USE_W = { both: 'تنبيهات ورد آلي', alerts: 'تنبيهات', auto: 'رد آلي', none: 'حملات بس' };
+    const ALSO_W = { both: 'شات العملاء والتنبيهات والرد الآلي', alerts: 'شات العملاء والتنبيهات', auto: 'شات العملاء والرد الآلي' }; // اللي بيقف مع الرقم لو اتحظر («حملات بس» = مفيش)
     const connected = (c) => !!c && c.status === 'connected';
     const campNums = () => CI().numbers().filter((c) => c.campaigns);
     const bestNumber = () => { const l = campNums(); return (l.find(connected) || l[0] || {}).id || ''; };
-    const numOf = (w) => S.channels[w.channel] || null;
+    // صفوت 23 ديسمبر (القرار 18): الأدمن بيختار أي رقم عملاء من «تطلع من رقم» على طول، والرقم بياخد «الحملات» وقت ما الحملة تتأكد (launch) مش
+    // وقت الاختيار؛ وغير الأدمن من الأرقام اللي عليها «الحملات» بس (cs_wa_number_jobs_set للأدمن)
+    const mayUse = (c) => !!c && (c.campaigns === true || can().admin);
+    const numOf = (w) => CI().numbers().find((c) => c.id === w.channel) || null;
+    const NO_NUM = 'مفيش رقم واتساب للعملاء — ضيفه من «الإعدادات › الربط بالمنصات › واتساب».';
     const isMeta = (w) => { const c = numOf(w); return !!c && c.kind === 'meta'; };
     const lineTag = (c) => (connected(c) ? K.Tag('success', 'متصل') : K.Tag('orange', 'مش متصل'));
-    /** الأدمن: «الحملات» على أنهي رقم (cs_wa_number_jobs_set) — نفس الاختيار اللي في «الربط بالمنصات › واتساب» */
+    /** «أرقام الحملات» (الأدمن): «الحملات» على أنهي أرقام (cs_wa_number_jobs_set) — نفس الاختيار اللي في «الربط بالمنصات › واتساب» */
     function jobsPopup() {
       const m = U.Modal({ title: 'الحملات تطلع من أنهي رقم؟', body: [], footer: [] }); let busy = '';
       const flip = async (c, on) => { if (busy) return; if (!on && c.uses === 'none') { K.toast('الرقم ده للحملات بس — غيّر شغلانته من «الإعدادات › الربط بالمنصات › واتساب»', 'error'); return; }
-        busy = c.id; draw(); const r = await CI().setJobs(c.id, c.uses || 'both', on); busy = ''; if (done(r, on ? 'الحملات بقت تقدر تطلع من «' + c.name + '»' : 'الحملات اتشالت من «' + c.name + '»')) { if (st.wiz && !numOf(st.wiz)) st.wiz.channel = bestNumber(); R(); } if (m.el.isConnected) draw(); };
+        busy = c.id; draw(); const r = await CI().setJobs(c.id, c.uses || 'both', on); busy = ''; if (done(r, on ? 'الحملات بقت تقدر تطلع من «' + c.name + '»' : 'الحملات اتشالت من «' + c.name + '»')) R(); if (m.el.isConnected) draw(); };
       const draw = () => { const L = CI().numbers();
         m.setBody(h('div', { class: 'stack', 'data-camp-jobs': '' }, U.InlineNote({ children: 'الأحسن رقم لوحده للحملات: لو واتساب حظره، رقم خدمة العملاء والتنبيهات يفضل شغّال.' }),
           L.length ? L.map((c) => h('div', { class: 'csj-row', 'data-camp-job': c.id }, h('div', { class: 'csj-who' }, h('b', null, c.name), h('span', { class: 'r' }, lineTag(c), h('span', { class: 't-small help' }, (c.kind === 'meta' ? 'على Meta' : 'بالـ QR') + ' · ' + USE_W[c.uses || 'both']))),
@@ -248,7 +253,7 @@
     const missingNote = () => U.InlineNote({ kind: 'warning', children: 'الحملات محتاجة تحديث قاعدة البيانات (0285) عشان تتبعت — المسودات بتتحفظ عادي.' });
     /** «إرسال الحملات»: شغّال ولا مقفول، من أنهي رقم، بعت كام النهارده، و«إعدادات منع الحظر» */
     function StateCard() {
-      const I = CI().ensure(); const s = CI().safety(); const nums = campNums(); const admin = can().admin;
+      const I = CI().ensure(); const s = CI().safety(); const nums = campNums(); const admin = can().admin; const any = CI().numbers().length > 0;
       const card = (...kids) => h('section', { class: 'card pad csc-state', 'data-camp-state': I.live ? 'on' : 'off', 'data-pn-id': 'camp-state', 'data-pn-label': 'إرسال الحملات', 'data-pn-kind': 'قسم' }, kids);
       if (I.missing) return card(missingNote());
       const numLine = (c) => { const p = I.pace[c.id] || {}; const day = Number(p.day) || 0;
@@ -256,8 +261,8 @@
       return card(h('div', { class: 'csc-top' }, h('span', { class: 'csf-badge' + (I.live ? '' : ' off') }, Icon('megaphone', 'sm')),
         h('div', { class: 'grow' }, h('h2', { class: 't-h5' }, 'إرسال الحملات'), h('div', { class: 't-small help' }, !I.ready ? 'بنحمّل حالة الإرسال…' : I.live ? 'شغّال — أي حملة ميعادها بييجي بتتبعت لوحدها' : 'مقفول — مفيش حملة بتتبعت' + (admin ? '' : '، والأدمن بيشغّله'))),
         admin ? h('div', { class: 'csc-sw' }, named(K.Switch({ id: 'camp-live', label: I.live ? 'شغّال' : 'مقفول', checked: I.live, disabled: !I.ready, onChange: askLive }), 'إرسال الحملات')) : K.Tag(I.live ? 'success' : 'neutral', I.live ? 'شغّال' : 'مقفول')),
-        nums.length ? h('ul', { class: 'csc-nums' }, nums.map(numLine)) : I.ready ? U.InlineNote({ kind: 'warning', children: 'مفيش رقم عليه «الحملات» لسه — ' + (admin ? 'اختار الرقم اللي هتطلع منه.' : 'الأدمن بيختاره.'), action: admin ? Button({ size: 'sm', label: 'اختار الرقم', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null }) : null,
-        h('div', { class: 'csc-acts' }, Button({ size: 'sm', icon: 'sliders', label: 'إعدادات منع الحظر', attrs: { 'data-safe-open': '' }, onClick: () => UX().open({ onSaved: R }) }), admin && nums.length ? Button({ size: 'sm', type: 'text', label: 'أرقام الحملات', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null, small(RL().describe(s).slice(0, 2).join(' · '))));
+        nums.length ? h('ul', { class: 'csc-nums' }, nums.map(numLine)) : I.ready ? U.InlineNote({ kind: admin && any ? '' : 'warning', children: !admin ? 'مفيش رقم عليه «الحملات» لسه — الأدمن بيختاره.' : any ? 'الرقم بتختاره وإنت بتعمل الحملة — من «تطلع من رقم».' : NO_NUM }) : null,
+        h('div', { class: 'csc-acts' }, Button({ size: 'sm', icon: 'sliders', label: 'إعدادات منع الحظر', attrs: { 'data-safe-open': '' }, onClick: () => UX().open({ onSaved: R }) }), admin && any ? Button({ size: 'sm', type: 'text', label: 'أرقام الحملات', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null, small(RL().describe(s).slice(0, 2).join(' · '))));
     }
 
     // ======================= الحملات =======================
@@ -310,7 +315,7 @@
     function fromCampaign(k) {
       const c = ofCairo(k.scheduledAt);
       return Object.assign({ id: k.id, name: k.name, src: k.segId ? 'saved' : 'filters', segId: k.segId || '', text: k.body || '', code: k.discountCode || '', templateId: k.templateId || null, cap: String(k.capPerDay || 200), exclude: k.exclude.slice(), skipOpen: k.skipOpen },
-        S.channels[k.channel] && S.channels[k.channel].campaigns ? { channel: k.channel } : {}, c ? { when: 'schedule', date: c.date, at: c.at } : {});
+        mayUse(numOf(k)) ? { channel: k.channel } : {}, c ? { when: 'schedule', date: c.date, at: c.at } : {});
     }
     function startWizard(pre) {
       if (!can().manage) { K.toast('مش مسموح — محتاج صلاحية إدارة خدمة العملاء', 'error'); return; }
@@ -373,12 +378,14 @@
     }
     async function keepAsSeg(w) { const ids = srcIds(w); const name = freeName(w.name.trim() || 'شريحة حملة'); const r = await A().saveSegment(Object.assign(segBase(name), { add: ids })); if (!done(r, 'اتحفظت الشريحة «' + name + '» — ' + cuN(ids.length))) return; setSrc(w, { src: 'saved', segId: r.segment.id }); }
 
+    /** «تطلع من رقم»: الدروب داون هو الاختيار (من غير زرار جنبه)؛ تحت كل رقم شغلانته، وتحت الخانة سطر واحد لو فيه حاجة تتقال عن المختار */
     function numberField(w) {
-      const L = CI().numbers(); const some = L.some((c) => c.campaigns); const admin = can().admin; const c = numOf(w);
-      return h('div', { class: 'csw-num', 'data-camp-chan': w.channel || '' }, U.Select({ id: 'wz-chan', label: 'تطلع من رقم', required: true, error: w.errs.channel, search: false, placeholder: some ? 'اختار الرقم' : 'مفيش رقم عليه «الحملات»', value: w.channel,
-        options: L.map((q) => ({ value: q.id, label: q.name + (connected(q) ? '' : ' — مش متصل'), locked: !q.campaigns, hint: q.campaigns ? '' : 'مش عليه «الحملات»' })), onChange: (v) => { w.channel = v; delete w.errs.channel; delete w.errs.template; delete w.errs.text; w.ok = false; R(); } }),
-        !some ? h('div', { class: 't-small help' }, admin ? 'علّم «الحملات» على الرقم اللي هتطلع منه.' : 'الأدمن بيختار الرقم — كمّل واحفظها مسودة.') : c && !connected(c) ? h('div', { class: 't-small help' }, 'الرقم مش متصل دلوقتي — الحملة هتستنى لحد ما يرجع.') : c && c.kind === 'meta' ? h('div', { class: 't-small help' }, 'على Meta — الحملة بقالب معتمد') : null,
-        admin ? Button({ size: 'sm', type: 'text', label: some ? 'غيّر أرقام الحملات' : 'اختار الرقم', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null);
+      const L = CI().numbers(); const free = L.filter(mayUse); const c = mayUse(numOf(w)) ? numOf(w) : null;
+      const line = !L.length ? (can().admin ? NO_NUM : 'مفيش رقم واتساب للعملاء لسه — كمّل واحفظها مسودة.') : !free.length ? 'الأدمن بيختار رقم الحملات — كمّل واحفظها مسودة.'
+        : !c ? '' : !connected(c) ? (c.number ? 'الرقم مش متصل دلوقتي — الحملة هتستنى لحد ما يرجع.' : 'الرقم ده لسه مااتربطش («الإعدادات › الربط بالمنصات › واتساب») — الحملة هتستنى لحد ما يتربط.') : c.kind === 'meta' ? 'على Meta — الحملة بقالب معتمد' : ALSO_W[c.uses || 'both'] ? 'عليه ' + ALSO_W[c.uses || 'both'] + ' كمان — لو واتساب حظره هيقفوا معاه.' : '';
+      return h('div', { class: 'csw-num', 'data-camp-chan': c ? c.id : '', 'data-camp-free': String(free.length) }, U.Select({ id: 'wz-chan', label: 'تطلع من رقم', required: true, error: w.errs.channel, search: false, disabled: !L.length, placeholder: free.length ? 'اختار الرقم' : 'مفيش رقم للحملات', value: c ? c.id : '',
+        options: L.map((q) => ({ value: q.id, label: q.name + (connected(q) ? '' : ' — مش متصل'), locked: !mayUse(q), hint: mayUse(q) ? USE_W[q.uses || 'both'] : 'مش عليه «الحملات»' })), onChange: (v) => { w.channel = v; delete w.errs.channel; delete w.errs.template; delete w.errs.text; w.ok = false; R(); } }),
+        line && !w.errs.channel ? h('div', { class: 't-small help', 'data-camp-chan-line': '' }, line) : null);
     }
     function WhoNot(w, a) {
       const s = CI().safety(); const n = w.exclude.length; const auto = ['المحظورين', 'اللي مش موافقين على رسايل العروض'].concat(s.complaint ? ['اللي عندهم شكوى مفتوحة'] : [], s.againDays ? ['اللي استلموا حملة في آخر ' + UX().daysWord(s.againDays)] : []);
@@ -404,7 +411,7 @@
     const needsCode = (w) => CS.templateVars(w.text).includes('كود_الخصم');
     function testSend(w) {
       const c = numOf(w); const t = wizTemplate(w); const e = textError(w);
-      if (!c) { K.toast('اختار رقم الحملة الأول', 'error'); return; } if (!connected(c)) { K.toast('«' + c.name + '» مش متصل بواتساب دلوقتي', 'error'); return; }
+      if (!mayUse(c)) { K.toast('اختار رقم الحملة الأول', 'error'); return; } if (!connected(c)) { K.toast('«' + c.name + '» مش متصل بواتساب دلوقتي', 'error'); return; }
       if (e) { K.toast(e === 'template' ? 'اختار قالب Meta الأول' : e, 'error'); return; } if (needsCode(w) && !w.code.trim()) { K.toast('حدد قيمة {كود_الخصم} الأول', 'error'); return; }
       K.form({ title: 'ابعت رسالة تجربة', values: { phone: '' }, note: Preview(w), fields: (f, er, set) => [K.field.text('phone', 'رقم الموبايل', f, er, set, { required: true, inputmode: 'tel', dir: 'ltr', help: 'رقم واتساب حقيقي — هيستلمها من «' + c.name + '» دلوقتي' })],
         validate: (f) => (String(f.phone || '').replace(/\D/g, '').length < 10 ? { phone: 'اكتب الرقم كامل' } : {}), submitLabel: 'ابعت التجربة',
@@ -438,12 +445,13 @@
         UX().card(estimate(w, a.total))];
     }
     // ---- المراجعة
-    function readyWhy(w) { const c = numOf(w); const I = CI().state(); if (I.missing) return 'missing'; if (!c || !c.campaigns) return 'number'; return I.ready && !I.live ? 'off' : ''; }
+    function readyWhy(w) { const c = numOf(w); const I = CI().state(); if (I.missing) return 'missing'; if (!mayUse(c)) return 'number'; return I.ready && !I.live ? 'off' : ''; }
     function Review(w, a) {
       const why = readyWhy(w); const admin = can().admin; const c = numOf(w);
       const rows = [['اسم الحملة', w.name], ['تطلع من', c ? c.name + (connected(c) ? '' : ' — مش متصل دلوقتي') : '—'], ['هيستلموا', cuN(a.total) + ' من ' + srcLabel(w)], ['مستبعدين', a.out.length ? cuN(a.out.length) + ' — ' + WHY_ORDER.filter((k) => a.by[k]).map((k) => a.by[k] + ' ' + (a.by[k] === 1 ? UX().SKIP_ONE : UX().SKIP_MANY)[k]).join(' · ') : 'مفيش'], ['تبدأ', whenText(w)], ['هتاخد', UX().lasts(UX().estimateOf(estimate(w, a.total)))], ['لو عندهم أوردر', w.skipOpen ? 'مابتتبعتلهمش' : 'بتتبعتلهم عادي']].concat(w.code && needsCode(w) ? [['كود الخصم', w.code]] : []);
       return [h('h2', { class: 't-h4' }, 'راجع قبل الإرسال'), rows.map(([k, v]) => U.InfoRow({ label: k, value: v })),
-        why === 'missing' ? missingNote() : why === 'number' ? U.InlineNote({ kind: 'warning', children: 'مفيش رقم للحملة — ' + (admin ? 'علّم «الحملات» على رقم.' : 'الأدمن بيختاره؛ احفظها كمسودة دلوقتي.'), action: admin ? Button({ size: 'sm', label: 'اختار الرقم', attrs: { 'data-camp-jobs-open': '' }, onClick: jobsPopup }) : null })
+        why === 'missing' ? missingNote() : why === 'number' ? (CI().numbers().some(mayUse) ? U.InlineNote({ kind: 'warning', children: 'لسه ما اخترتش الرقم — «تطلع من رقم» في أول خطوة.', action: Button({ size: 'sm', label: 'أول خطوة', attrs: { 'data-wz-first': '' }, onClick: () => jump(w, 0) }) })
+          : U.InlineNote({ kind: 'warning', children: admin ? NO_NUM : 'مفيش رقم للحملة — الأدمن بيختاره؛ احفظها كمسودة دلوقتي.' }))
           : why === 'off' ? U.InlineNote({ kind: 'warning', children: 'إرسال الحملات مقفول — ' + (admin ? 'شغّله عشان تتجدول.' : 'الأدمن بيشغّله؛ احفظها كمسودة دلوقتي.'), action: admin ? Button({ size: 'sm', label: 'شغّل الإرسال', attrs: { 'data-wz-live': '' }, onClick: () => askLive(true) }) : null }) : null,
         h('div', { class: 'csw-ok' }, K.Checkbox({ label: 'راجعت العملاء والرسالة والميعاد', checked: w.ok, onChange: (v) => { w.ok = v; delete w.errs.ok; R(); } }), errLine(w.errs.ok))];
     }
@@ -463,6 +471,7 @@
       const e = {};
       if (step === 0) {
         if (!w.name.trim()) e.name = 'اسم الحملة مطلوب';
+        if (!mayUse(numOf(w)) && CI().numbers().some(mayUse)) e.channel = 'اختار الرقم اللي الحملة تطلع منه';
         if (w.src === 'saved' && !w.segId) e.src = 'اختار الشريحة'; else if (w.src === 'filters' && !srcIds(w).length) e.src = 'اختار العملاء من صفحة العملاء';
         else if (w.src === 'file' && !(w.file && !w.file.error && (w.file.matched.length || freshRows(w).length))) e.src = 'ارفع شيت فيه أرقام صحيحة';
         else if (w.src === 'file' && w.fresh === 'db' && freshRows(w).length && !w.freshOk) e.src = 'أكّد إن الأرقام الجديدة وافقوا على رسايل العروض — أو سيبهم برّه الحملة';
@@ -478,13 +487,16 @@
     function next(w) {
       for (let s = 0; s <= w.step; s += 1) { const e = check(w, s); if (Object.keys(e).length) { w.step = s; w.errs = e; R(); focusErr(); return; } } // an earlier step may have changed since (a customer blocked, a segment gone)
       if (w.step < 3) { jump(w, w.step + 1); return; }
-      const why = readyWhy(w); if (why) { K.toast(why === 'off' ? 'إرسال الحملات مقفول' + (can().admin ? '' : ' — الأدمن بيشغّله') : why === 'number' ? 'اختار رقم عليه «الحملات»' : 'محتاجة تحديث قاعدة البيانات (0285)', 'error'); return; }
+      const why = readyWhy(w); if (why) { K.toast(why === 'off' ? 'إرسال الحملات مقفول' + (can().admin ? '' : ' — الأدمن بيشغّله') : why === 'number' ? 'اختار رقم الحملة الأول' : 'محتاجة تحديث قاعدة البيانات (0285)', 'error'); return; }
       const a = audience(w); const c = numOf(w);
       K.confirm({ title: w.when === 'now' ? 'نبدأ الإرسال؟' : 'نجدول الحملة؟', text: cuN(a.total) + ' من «' + c.name + '» · ' + (w.when === 'now' ? 'من دلوقتي' : whenText(w)) + '. تقدر توقفها في أي وقت من صفحتها.', okLabel: w.when === 'now' ? 'ابدأ الإرسال' : 'جدول الحملة', cancelLabel: 'رجوع', onOk: () => launch(w) });
     }
     async function launch(w) {
       if (w.busy) return; w.busy = true; R();
       const r = await persist(w); if (!done(r)) { w.busy = false; R(); return; }
+      // the admin's own pick gets the campaigns here — beside the jobs it has — and by nothing before this: the server takes a campaigns' number only
+      const c = numOf(w); const job = c && !c.campaigns ? await CI().setJobs(c.id, c.uses || 'both', true) : { ok: true };
+      if (!job.ok) { w.busy = false; K.toast('الحملة محفوظة مسودة — ماقدرناش نفعّل «الحملات» على «' + c.name + '». ' + (job.message || 'جرّب تاني.'), 'error'); R(); return; }
       const to = audience(w).recipients; const at = w.when === 'now' ? new Date().toISOString() : new Date(cairoMs(w.date, w.at)).toISOString();
       const s = await A().scheduleCampaign(r.campaign.id, to, at); w.busy = false;
       if (!s.ok) { K.toast(s.reason === 'forbidden' ? 'مش مسموح — محتاج صلاحية إدارة خدمة العملاء' : s.reason === 'invalid' ? 'الحملة ما اتجدولتش — راجع الرقم والعملاء (اتحفظت مسودة)' : 'حصلت مشكلة في الاتصال — الحملة محفوظة مسودة، جرّب تاني', 'error'); R(); return; }

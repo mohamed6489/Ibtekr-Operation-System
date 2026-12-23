@@ -126,12 +126,51 @@ test('«إعدادات منع الحظر»: the fields of the picture with their
   await P.locator('[data-camp-who-not] [data-safe-open]').click(); const w = modal(page); await w.locator('[data-safe-reset]').click(); await expect(w.locator('#csf-gapMin')).toHaveValue('25'); await w.locator('#csf-on').click(); await expect(w.locator('#csf-gapMin')).toBeDisabled(); await expect(w.locator('#csf-againDays')).toBeEnabled();
 });
 
-test('which number: the admin ticks «الحملات» on a customers\' number, and only those can be picked; a campaigns-only number keeps its job', async ({ page }) => {
-  shop(); const P = await signIn(page); await P.locator('[data-camp-jobs-open]').first().click(); const m = modal(page); await expect(m.locator('[data-camp-job]')).toHaveCount(2); // the makers' number is not here
-  await expect(m.locator('[data-camp-job="wa6"]')).toContainText('حملات بس'); await m.locator('#csj-wa6').click(); await expect(page.locator('.toast.show')).toContainText('للحملات بس'); expect(mock.csWrites.some((w) => w.op === 'number_jobs')).toBe(false);
-  await m.getByRole('button', { name: 'تمام' }).click(); await start(page, P, 'x'); await P.locator('#wz-chan').click(); await expect(page.getByRole('option', { name: /واتساب 1/ })).toHaveAttribute('aria-disabled', 'true'); await page.keyboard.press('Escape');
-  await P.locator('[data-camp-chan] [data-camp-jobs-open]').click(); await modal(page).locator('#csj-wa1').click(); await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_jobs').map((w) => [w.id, w.uses, w.campaigns])).toEqual([['wa1', 'both', true]]);
-  await modal(page).getByRole('button', { name: 'تمام' }).click(); await P.locator('#wz-chan').click(); await page.getByRole('option', { name: /واتساب 1/ }).click(); await expect(P.locator('[data-camp-chan="wa1"]')).toContainText('مش متصل');
+// Safwat 23 Dec — «الغي زرار اختار الرقم و خليها اني اختار من ال dropdown علطول» (decision 18)
+const jobs = () => mock.csWrites.filter((w) => w.op === 'number_jobs').map((w) => [w.id, w.uses, w.campaigns]);
+const own = () => Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'qr', status: 'connected', number: '201000000001', uses: 'alerts' });
+test('which number: the admin picks any customers\' number from the list itself, no button beside it; it takes the campaigns when the campaign is confirmed — beside the jobs it has —, not by the picking and not by a draft', async ({ page }) => {
+  shop({ number: null }); own(); mock.cs.channels.push({ ...mock.cs.channels[0], id: 'wa6', name: 'رقم تاني', kind: 'qr', status: 'disconnected', number: null, uses: 'both' }); seg('عملاء المعرض', ['أوردر قديم', 'يوسف حامد']); const P = await signIn(page);
+  await expect(P.locator('[data-camp-state]')).toContainText('الرقم بتختاره وإنت بتعمل الحملة'); await expect(P.getByRole('button', { name: 'اختار الرقم' })).toHaveCount(0); await expect(P.locator('[data-camp-jobs-open]')).toHaveText('أرقام الحملات');
+  await start(page, P, 'حملة ديسمبر', 'عملاء المعرض'); const chan = P.locator('#wz-chan'); await expect(P.locator('[data-camp-chan] button')).toHaveCount(1); await expect(chan).toContainText('اختار الرقم'); // the list and nothing else
+  await next(P); await expect(P.locator('[data-camp-wizard="0"]')).toBeVisible(); await expect(chan).toBeFocused(); await expect(P.locator('[data-camp-chan]')).toContainText('اختار الرقم اللي الحملة تطلع منه');
+  await chan.click(); await expect(page.getByRole('option')).toHaveCount(2); await expect(page.getByRole('option', { disabled: true })).toHaveCount(0); const second = page.getByRole('option', { name: /رقم تاني/ }); await expect(second).toContainText('تنبيهات ورد آلي'); await second.click(); // the makers' number is not there
+  await expect(P.locator('[data-camp-chan="wa6"]')).toContainText('لسه مااتربطش'); await chan.click(); await page.getByRole('option', { name: /واتساب 1/ }).click(); await expect(P.locator('[data-camp-chan-line]')).toHaveText('عليه شات العملاء والتنبيهات كمان — لو واتساب حظره هيقفوا معاه.'); expect(jobs()).toEqual([]);
+  // a draft keeps the pick and gives the number nothing
+  await page.getByRole('button', { name: 'حفظ كمسودة' }).first().click(); await expect(P.locator('[data-camp-open]').filter({ hasText: 'حملة ديسمبر' })).toBeVisible(); expect(mock.cs.campaigns.find((k) => k.name === 'حملة ديسمبر')).toMatchObject({ channel: 'wa1', status: 'مسودة' }); expect(jobs()).toEqual([]);
+  await P.locator('[data-camp-open]').filter({ hasText: 'حملة ديسمبر' }).click(); await P.getByRole('button', { name: 'تكملة التعديل' }).click(); await expect(P.locator('[data-camp-chan="wa1"]')).toBeVisible();
+  // the review: the number is not given the campaigns before the confirm; a refusal leaves the draft and says so
+  await next(P); await P.locator('#wz-text').fill('أهلاً {اسم_العميل}'); await next(P); await P.locator('[data-wz-when="now"]').click(); await next(P); await expect(P.locator('[data-camp-wizard="3"]')).toContainText('واتساب 1'); await P.getByRole('checkbox', { name: /راجعت العملاء/ }).click(); expect(jobs()).toEqual([]);
+  await page.route('**/rest/v1/rpc/cs_wa_number_jobs_set', (r) => r.abort()); await next(P); await modal(page).getByRole('button', { name: 'ابدأ الإرسال' }).click(); await expect(page.locator('.toast', { hasText: 'محفوظة مسودة' })).toContainText('واتساب 1'); expect(mock.cs.campaigns.find((k) => k.name === 'حملة ديسمبر').status).toBe('مسودة');
+  await page.unroute('**/rest/v1/rpc/cs_wa_number_jobs_set'); await next(P); await modal(page).getByRole('button', { name: 'ابدأ الإرسال' }).click(); await expect(P.locator('[data-camp-detail]')).toBeVisible();
+  expect(jobs()).toEqual([['wa1', 'alerts', true]]); const at = (op) => mock.csWrites.findIndex((w) => w.op === op); expect(at('number_jobs')).toBeLessThan(at('schedule')); expect(mock.cs.campaigns.find((k) => k.name === 'حملة ديسمبر')).toMatchObject({ channel: 'wa1', size: 2 });
+  await P.locator('[data-camp-back]').click(); await expect(P.locator('[data-camp-number="wa1"]')).toBeVisible(); // it is a campaigns' number now
+});
+
+test('«أرقام الحملات»: the admin puts the campaigns on a number or takes them off; a campaigns-only number keeps its job', async ({ page }) => {
+  shop(); own(); const P = await signIn(page); await P.locator('[data-camp-jobs-open]').click(); const m = modal(page); await expect(m.locator('[data-camp-job]')).toHaveCount(2); // the makers' number is not here
+  await expect(m.locator('[data-camp-job="wa6"]')).toContainText('حملات بس'); await m.locator('#csj-wa6').click(); await expect(page.locator('.toast.show')).toContainText('للحملات بس'); expect(jobs()).toEqual([]);
+  await m.locator('#csj-wa1').click(); await expect.poll(jobs).toEqual([['wa1', 'alerts', true]]); await expect(P.locator('[data-camp-number]')).toHaveCount(2); await m.locator('#csj-wa1').click(); await expect.poll(jobs).toEqual([['wa1', 'alerts', true], ['wa1', 'alerts', false]]); await m.getByRole('button', { name: 'تمام' }).click();
+  await start(page, P, 'x'); await expect(P.locator('[data-camp-chan="wa6"]')).toBeVisible(); await expect(P.locator('[data-camp-chan-line]')).toHaveCount(0); // a number of its own: nothing stops with it
+});
+
+test('a member who manages the campaigns picks from the numbers that carry them — another is closed, with why; with none the campaign goes on as a draft', async ({ page }) => {
+  shop(); own(); seg('عملاء المعرض', ['أوردر قديم']); mock.profiles.find((p) => p.email === OPS).custom_perms = { 'cs.manage': 'F' }; const P = await signIn(page, OPS); await start(page, P, 'بتاعتي', 'عملاء المعرض'); await expect(P.locator('[data-camp-chan="wa6"]')).toBeVisible();
+  await P.locator('#wz-chan').click(); const closed = page.getByRole('option', { name: /واتساب 1/ }); await expect(closed).toHaveAttribute('aria-disabled', 'true'); await expect(closed).toContainText('مش عليه «الحملات»'); await closed.focus(); await page.keyboard.press('Enter'); await expect(closed).toBeVisible(); await page.keyboard.press('Escape'); await expect(P.locator('[data-camp-chan="wa6"]')).toBeVisible(); // pressed: nothing
+  // the admin took them off it meanwhile: said under the list, the rest goes on as a draft, the last button closed with why
+  mock.cs.channels.find((c) => c.id === 'wa6').campaigns = false; await page.evaluate(() => window.IBCS.load()); await expect(P.locator('[data-camp-chan-line]')).toContainText('الأدمن بيختار رقم الحملات'); await expect(P.locator('[data-camp-chan=""]')).toBeVisible();
+  await next(P); await P.locator('#wz-text').fill('أهلاً'); await next(P); await next(P); await expect(P.locator('[data-camp-wizard="3"]')).toContainText('الأدمن بيختاره؛ احفظها كمسودة'); await expect(P.locator('[data-wz-next]')).toBeDisabled(); expect(jobs()).toEqual([]);
+});
+
+test('«المعلم الذكي»: a campaign\'s tour with no number chosen stops at «تطلع من رقم» and goes on with the pick; with the campaigns\' own number there it passes it by itself', async ({ page }) => {
+  shop({ number: null }); own(); seg('عملاء المعرض', ['أوردر قديم']); const P = await signIn(page); const tip = page.locator('.ibt-tip');
+  await page.evaluate(() => window.IBTour.start('camp.add')); await expect(tip).toContainText('اضغط «+ حملة جديدة»'); await P.locator('[data-camp-new]').first().click(); await expect(tip).toContainText('اكتب «اسم الحملة»'); await P.locator('#wz-name').fill('عرض ديسمبر'); await P.locator('#wz-name').press('Tab');
+  await expect(tip).toContainText('اضغط «تطلع من رقم»'); await P.locator('#wz-chan').click(); await expect(tip).toContainText('اختار الرقم اللي الحملة تطلع منه'); await page.getByRole('option', { name: /واتساب 1/ }).click(); await expect(tip).toContainText('اختار هتروح لمين'); await expect(P.locator('[data-camp-chan="wa1"]')).toBeVisible();
+  // the number's own tour, the wizard open on it: the list, the pick, done
+  await page.evaluate(() => window.IBTour.start('camp.number')); await expect(tip).toContainText('اضغط «تطلع من رقم»'); await P.locator('#wz-chan').click(); await page.getByRole('option', { name: /واتساب 1/ }).click(); await expect(tip).toContainText('الحملة هتطلع من الرقم ده'); await tip.getByRole('button', { name: 'تمام' }).click();
+  // a number that carries the campaigns is chosen by itself: straight to the customers
+  mock.cs.channels.find((c) => c.id === 'wa1').campaigns = true; await page.evaluate(() => window.IBCS.load()); await page.locator('[data-wz-cancel]').click(); await modal(page).getByRole('button', { name: 'سيبها' }).click();
+  await page.evaluate(() => window.IBTour.start('camp.add')); await P.locator('[data-camp-new]').first().click(); await P.locator('#wz-name').fill('عرض تاني'); await P.locator('#wz-name').press('Tab'); await expect(tip).toContainText('اختار هتروح لمين');
 });
 
 test('a sheet: our customers by phone, the new numbers left out until they are said to have agreed — then they are customers and in the campaign', async ({ page }) => {

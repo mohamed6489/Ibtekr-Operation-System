@@ -3516,6 +3516,9 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
   #vendors .vrec-table td .chips.v-crates{min-width:220px}
   #vendors .vrec-table tr>.act-col{position:sticky;inset-inline-end:0;z-index:2;border-inline-start:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
   #vendors .vrec-table thead tr>.act-col{z-index:3;background:var(--color-brand-default)}
+  #vendors .vrec-table tbody tr>:nth-child(-n+2),#vendors .vrec-table tbody tr>.act-col{z-index:4}
+  #vendors .vrec-table thead tr>:nth-child(-n+2),#vendors .vrec-table thead tr>.act-col{z-index:5}
+  #vendors .vrec-table td .chips.v-crates{min-width:300px}
   #vendors .vrec-table tbody tr:nth-child(even)>.act-col{background:var(--color-bg-tint)}
   #vendors .vrec-table tbody tr.is-sel>.act-col{background:var(--color-selected-bg)}
 }

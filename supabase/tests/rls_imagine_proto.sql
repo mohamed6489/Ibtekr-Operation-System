@@ -1,4 +1,4 @@
--- Tests for «تخيّل» part two (0292; docs/superpowers/plans/2026-12-23-imagine.md decisions 13–19):
+-- Tests for «تخيّل» part two (0294; docs/superpowers/plans/2026-12-23-imagine.md decisions 13–19):
 --   * the new settings' shape (range · questions · sell · fashion · room_week · slots · lights), written by an editor only;
 --   * a look's lighting / English description / main piece / up to 10 pieces with a quantity;
 --   * the public config: room_open (never the weekly number), sell, questions, no editors / ai;
@@ -24,7 +24,7 @@ begin
   s := public.imagine_settings();
   if jsonb_array_length(s -> 'lights') <> 5 or (s -> 'sell' ->> 'discount')::int <> 5 or s ->> 'fashion' <> 'soon' or (s ->> 'room_week')::int <> 0 then
     raise exception 'case the defaults failed: %', s; end if;
-  if (s -> 'rooms' -> 0 ->> 'img')::bigint <> 173671 then raise exception 'case the room picture failed'; end if;
+  if (s -> 'rooms' -> 0 ->> 'img')::bigint <> 160246 then raise exception 'case the room picture failed'; end if;
 
   -- a look: lighting, English description, the main piece, quantities
   r := public.imagine_look_save('{"title":"صالة","title_en":"Living","descr_en":"A cosy room","room":"living","light":"macrame",

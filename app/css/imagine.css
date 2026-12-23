@@ -571,3 +571,8 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
   .disc-row{grid-template-columns:32px minmax(0,1fr) 44px;grid-template-areas:"n min del" "n pct del" "n code del"}
   .disc-row>.disc-n{grid-area:n;align-self:start}.disc-row>.field:nth-of-type(1){grid-area:min}.disc-row>.field:nth-of-type(2){grid-area:pct}.disc-row>.disc-code{grid-area:code}.disc-row>.disc-del{grid-area:del;align-self:start}
 }
+/* the starting looks on the panel's overview (decision 18 — panel.js seedCard) */
+.seed-box{display:grid;gap:10px;margin-bottom:18px;border-color:var(--green);box-shadow:0 0 0 1px var(--green-soft)}
+.seed-box>h2{margin:0}
+.seed-box p{margin:0}
+.seed-box .btn{min-height:44px}

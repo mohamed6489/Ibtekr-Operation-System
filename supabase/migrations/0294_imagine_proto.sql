@@ -1,4 +1,4 @@
--- 0292: «تخيّل مع ابتكر» — الجزء التاني، زي البروتوتايب بالظبط (صفوت 23 ديسمبر — القرارات 13–19 في
+-- 0294: «تخيّل مع ابتكر» — الجزء التاني، زي البروتوتايب بالظبط (صفوت 23 ديسمبر — القرارات 13–19 في
 -- docs/superpowers/plans/2026-12-23-imagine.md). Builds on 0291; re-runnable.
 -- * The settings grow to the prototype's: the lighting list, a room picture per room (a product id), the budget slider (max / step / presets),
 --   the questions (order / on / label), «البيع والتنويه» (look discount %, the site coupon's code, WhatsApp, the notice, what a sold-out piece
@@ -15,11 +15,11 @@ language sql immutable set search_path = public as $$
   select jsonb_build_object(
     'on', false,
     'rooms', jsonb_build_array(
-      jsonb_build_object('v', 'living', 'ar', 'غرفة معيشة', 'en', 'Living room', 'img', 173671),
-      jsonb_build_object('v', 'bedroom', 'ar', 'غرفة نوم', 'en', 'Bedroom', 'img', 170390),
-      jsonb_build_object('v', 'dining', 'ar', 'سفرة', 'en', 'Dining', 'img', 171370),
-      jsonb_build_object('v', 'outdoor', 'ar', 'خارجي وجنينة', 'en', 'Outdoor & garden', 'img', 146932),
-      jsonb_build_object('v', 'kids', 'ar', 'أطفال', 'en', 'Kids', 'img', 170457),
+      jsonb_build_object('v', 'living', 'ar', 'غرفة معيشة', 'en', 'Living room', 'img', 160246),
+      jsonb_build_object('v', 'bedroom', 'ar', 'غرفة نوم', 'en', 'Bedroom', 'img', 164477),
+      jsonb_build_object('v', 'dining', 'ar', 'سفرة', 'en', 'Dining', 'img', 179126),
+      jsonb_build_object('v', 'outdoor', 'ar', 'خارجي وجنينة', 'en', 'Outdoor & garden', 'img', 146928),
+      jsonb_build_object('v', 'kids', 'ar', 'أطفال', 'en', 'Kids', 'img', 170458),
       jsonb_build_object('v', 'entry', 'ar', 'مدخل', 'en', 'Entryway', 'img', 179214)),
     'styles', jsonb_build_array(
       jsonb_build_object('v', 'boho', 'ar', 'بوهيمي', 'en', 'Boho'),
@@ -433,7 +433,7 @@ begin
   select pg_get_functiondef('public.data_wipe_map()'::regprocedure) into d;
   if d is null or d like '%imagine_room_week%' then return; end if;
   d := replace(d, '(''logs'', ''imagine_stats'')', '(''logs'', ''imagine_stats''), (''logs'', ''imagine_room_week'')');
-  if d not like '%imagine_room_week%' then raise exception '0292: data_wipe_map has no imagine_stats to sit next to'; end if;
+  if d not like '%imagine_room_week%' then raise exception '0294: data_wipe_map has no imagine_stats to sit next to'; end if;
   execute d;
 end $$;
 

@@ -23,6 +23,7 @@ function adminOverview(){
   const top=[...st].sort((a,b)=>b.atc-a.atc).slice(0,7), max=top[0]?.atc||1, alerts=S.looks.filter(L=>L.oos), pend=pendingImgs();
   adminShell('admin-overview',`
    <div class="page-h"><div><h1>${L10().aOverview}</h1><p class="xs muted">${ic('info','s')} ${IBImagineAdmin.word('sample')}</p></div><a class="btn btn-gold" href="#admin-new-room">${ic('plus')}${L10().aNew}</a></div>
+   ${IBImagineAdmin.seedCard()}
    <div class="kpis"><div class="kpi"><div class="l">${L10().kPub}</div><div class="v num">${nf(pub.length)}</div></div><div class="kpi"><div class="l">${L10().kViews}</div><div class="v num">${nf(views)}</div></div>
      <div class="kpi"><div class="l">${L10().kATC}</div><div class="v num">${nf(atc)}</div></div><div class="kpi"><div class="l">${IBImagineAdmin.word('kWa')}</div><div class="v num">${nf(rev)}</div></div></div>
    <div class="cols">
@@ -34,6 +35,7 @@ function adminOverview(){
        <div class="box"><h2>${L10().stock}</h2>${alerts.length?alerts.map(L=>{const fx=S.replaced[L.id]?.[L.oos];return `<div class="row between" style="padding-block:6px;flex-wrap:nowrap"><span><a href="#admin-edit-${L.id}">${esc(lv(L.title))}</a><br><span class="xs muted">${esc(pname(P(L.oos)))} · ${L10().oos}</span></span><span class="tag ${fx?'b-ok':'b-warn'}">${fx?L10().replaced:L10().altShown}</span></div>`}).join(''):''}
          <p class="xs muted" style="padding-top:6px">${ic('check','s')} ${nf(S.looks.length-alerts.length)} ${isAr()?'تصميم':'designs'}: ${L10().allOk}</p></div>
      </div></div>`);
+  IBImagineAdmin.seedWire(); // the starting looks (decision 18 — panel.js)
 }
 function libRows(){
   const f=S.lib, q=f.q.trim().toLowerCase();

@@ -3,7 +3,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
 // docs/superpowers/plans/2026-12-23-imagine.md: «تخيّل» in the side menu — «لوحة التحكم» (the prototype panel, imagine-admin.html, inside —
 // decision 21; its own tests in imagine-panel.spec.mjs), the settings (on / off, the link, who edits, the AI tool) and the anonymous
-// counters; on 0291 / 0292's rules emulated in imagine-mock.mjs (imagineAdminRoute).
+// counters; on 0291 / 0294's rules emulated in imagine-mock.mjs (imagineAdminRoute).
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 let mock = null; let pageErrors = [];

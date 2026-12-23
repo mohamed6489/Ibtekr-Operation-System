@@ -15,7 +15,7 @@ export const IMAGINE_DEFAULTS = {
     { v: 'mono', ar: 'أحادي اللون', en: 'Monochrome', sw: ['#EDEDED', '#8E8E8E', '#2B2B2B'] }],
   budgets: [{ v: 'value', ar: 'اقتصادي', en: 'Value', min: 0, max: 40000 }, { v: 'mid', ar: 'متوسط', en: 'Mid', min: 40000, max: 80000 },
     { v: 'premium', ar: 'فاخر', en: 'Premium', min: 80000, max: null }],
-  // 0292 (part two)
+  // 0294 (part two)
   lights: [{ v: 'macrame', ar: 'نجفة مكرمية', en: 'Macrame chandelier' }, { v: 'wood', ar: 'إضاءة خشب', en: 'Wooden pendant' }, { v: 'floor', ar: 'أباجورة أرضية', en: 'Floor lamp' },
     { v: 'wall', ar: 'أبليك حائط', en: 'Wall lights' }, { v: 'natural', ar: 'إضاءة طبيعية', en: 'Natural light' }],
   range: { max: 150000, step: 1000 },
@@ -75,7 +75,7 @@ export function imagineRoute(c) {
     const t = trackInput(b, cfg); if (!t) return json(400, { error: 'track' });
     I.counts.push([t.kind, t.key]); return json(200, { ok: true });
   }
-  // part two (0292): the prototype's shape — the same rules as the function (protoProduct · protoLook)
+  // part two (0294): the prototype's shape — the same rules as the function (protoProduct · protoLook)
   if (action === 'catalog' || action === 'shelf' || action === 'items') {
     const prods = new Map();
     for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), p._ar, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }

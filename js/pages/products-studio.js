@@ -76,11 +76,36 @@
   // the admin's default); the path lands in the slot with «AI» (it.imgAI) and the old image in its versions (it.imgHist). A run on
   // more than one slot asks first with the count and the credits. S.imgBusy marks a slot «بيتولد…» or «فشل» while the step shows.
   const IM = () => window.IBImages;
-  const IMG_STOP = { not_configured: 'الـ AI للصور لسه مش متوصّل — مفتاح Magnific بيتحط في إعدادات السيرفر', ai_cap: 'وصلنا لحد كريدت الصور الشهري — كلّم الأدمن', busy: 'الـ AI للصور مشغول دلوقتي — جرّب كمان دقيقة', forbidden: 'محتاج صلاحية «إضافة منتجات»' };
-  const IMG_WHY = { reference: 'المنتج من غير صورة مرجعية — ارفعها في «الاستلام»', refused: 'الـ AI رفض الطلب ده', ai_error: 'الـ AI مارجّعش صورة — جرّب تاني', missing: 'الدفعة اتغيّرت — افتحها تاني', network: 'مشكلة في الاتصال — جرّب تاني' };
+  const IMG_STOP = { not_configured: 'الـ AI للصور لسه مش متوصّل — مفتاح Magnific بيتحط في إعدادات السيرفر', ai_cap: 'وصلنا لحد كريدت الصور الشهري — كلّم الأدمن', busy: 'الـ AI للصور مشغول دلوقتي — جرّب كمان دقيقة', forbidden: 'محتاج صلاحية «إضافة منتجات»', model_gone: 'الموديل ده اتشال من المنصة — اختار موديل تاني', no_price: 'المنصة مارجّعتش سعر للموديل ده — اختار موديل تاني' };
+  const IMG_WHY = { reference: 'المنتج من غير صورة مرجعية — ارفعها في «الاستلام»', refused: 'الـ AI رفض الطلب ده', ai_error: 'الـ AI مارجّعش صورة — جرّب تاني', missing: 'الدفعة اتغيّرت — افتحها تاني', network: 'مشكلة في الاتصال — جرّب تاني', pending: 'الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» كمان شوية' };
   const canImgAI = () => { const I = IM(); return !!(I && I.can().studio); };
-  const imgModel = () => { const I = IM(); const id = S.state && S.state.imgModel; return I && I.modelOf(id) ? id : I ? I.estModel() : 'seedream-5-pro'; };
+  // an AI edit stays on Magnific API (2026-12-23-ai-models-live.md decision 9) — on the picked model when the picked platform is it
+  const imgModel = () => { const I = IM(); const v = S.mp && S.mpFor === S.id ? S.mp.value() : (S.state && S.state.imgPick) || null;
+    if (v && v.tool === 'magnific_api' && I && I.modelOf(v.model)) return v.model;
+    const id = S.state && S.state.imgModel; return I && I.modelOf(id) ? id : I ? I.estModel() : 'seedream-5-pro'; };
   const imgModelName = () => { const I = IM(); const m = I ? I.modelOf(imgModel()) : null; return m ? m.name : imgModel(); };
+  // 2026-12-23-ai-models-live.md decision 5: the batch's platform and model (the one picker — a member's choice kept on the batch as
+  // state.imgPick); none read yet = the default without the picker
+  const wizPick = () => {
+    const MP = window.IBModelPick; if (!MP || !S.id) return null;
+    if (!S.mp || S.mpFor !== S.id) { S.mpFor = S.id;
+      S.mp = MP.image({ id: 'st-img', size: '700x800', refs: () => 1, needRefs: () => true, value: S.state && S.state.imgPick ? S.state.imgPick : null,
+        onChange: (v, byMember) => { if (!byMember || !v || !S.state) return; if (!S.state.imgPick || S.state.imgPick.tool !== v.tool || S.state.imgPick.model !== v.model) { S.state.imgPick = v; touch(); } } }); }
+    return S.mp.el;
+  };
+  // a slot whose platform had not finished: its run on the batch (state.pend) — «هات الصورة» asks it again
+  const pendPut = (j, run) => { if (!S.state) return; S.state.pend = Object.assign({}, S.state.pend || {}); if (run) S.state.pend[bkey(j)] = run; else delete S.state.pend[bkey(j)]; touch(); };
+  const pendGet = (it, slot) => { const p = S.state && S.state.pend; const v = p ? p[bkey({ it, slot })] : null; return Number.isInteger(v) ? v : null; };
+  async function fetchSlot(it, slot) {
+    const run = pendGet(it, slot); const I = IM(); if (!run || !I || S.imgRun) return;
+    S.imgBusy.set(bkey({ it, slot }), 'gen'); R(); const r = await I.fetchRun(run); S.imgBusy.delete(bkey({ it, slot }));
+    if (r.ok && r.result === 'pending') { K.toast('لسه بتتعمل — جرّب كمان شوية', 'info'); R(); return; }
+    pendPut({ it, slot }, null);
+    if (r.ok && r.result === 'ok' && r.path) { pushHist(it, slot, slotGet(it, slot)); slotPut(it, slot, r.path, true); touch(); R(); return; }
+    S.imgBusy.set(bkey({ it, slot }), 'fail:' + (r.reason === 'missing' ? 'الصورة دي اتطلبت من عضو تاني' : (I.why(r) || IMG_WHY[r.reason] || IMG_WHY.ai_error))); R();
+  }
+  const pickV = async () => { const MP = window.IBModelPick; const v = S.mp && S.mpFor === S.id ? S.mp.value() : null;
+    return v || (S.state && S.state.imgPick && typeof S.state.imgPick.tool === 'string' ? S.state.imgPick : null) || (MP && MP.defaultImage ? await MP.defaultImage(true) : null); };
   const isColorSlot = (slot) => !!(slot && typeof slot === 'object');
   const slotKey = (slot) => (isColorSlot(slot) ? 'c' + slot.color : String(slot));
   const slotName = (slot) => (isColorSlot(slot) ? 'صورة اللون ' + colorLabel(slot.color) : (slot + 1) + ' · ' + SLOT_L[slot]);
@@ -113,13 +138,19 @@
     if (!jobs.length) { K.toast(noRef ? IMG_WHY.reference : 'مفيش خانة ناقصة هنا'); return null; }
     const run = async () => {
       const id = S.id; S.imgRun = { done: 0, total: jobs.length }; jobs.forEach((j) => S.imgBusy.set(bkey(j), 'gen')); R();
-      await touch(true);
+      await touch(true); const v = await pickV();
       let done = 0, failed = 0, stop = null, stopWhy = '';
       for (const j of jobs) {
         if (S.id !== id) break;
         const index = S.state.items.indexOf(j.it);
         if (index >= 0) {
-          const r = await I.generate(id, index, j.slot, { model: imgModel() });
+          let r = await I.generate(id, index, j.slot, v ? { tool: v.tool, model: v.model } : { model: imgModel() });
+          // a platform that had not finished within the request: followed a minute and a half more (still running = said on the slot)
+          if (r.ok && r.result === 'pending' && r.runId && window.IBModelPick) {
+            const run = r.runId; pendPut(j, run);
+            r = await window.IBModelPick.follow(run, { alive: () => S.id === id });
+            if (r.ok && r.result === 'pending') r = { ok: false, reason: 'pending' }; else pendPut(j, null);
+          }
           if (r.ok && r.result === 'ok' && r.path) { pushHist(j.it, j.slot, slotGet(j.it, j.slot)); slotPut(j.it, j.slot, r.path, true); S.imgBusy.delete(bkey(j)); done++; }
           else { failed++; S.imgBusy.set(bkey(j), 'fail:' + (r.ok ? IMG_WHY.refused : I.why(r) || IMG_STOP[r.reason] || IMG_WHY[r.field] || IMG_WHY[r.reason] || IMG_WHY.ai_error)); if (!r.ok && IMG_STOP[r.reason]) { stop = r.reason; stopWhy = I.why(r) || IMG_STOP[stop]; } }
         } else S.imgBusy.delete(bkey(j));
@@ -137,7 +168,9 @@
     };
     if (jobs.length === 1) return run();
     const credits = I.credits(imgModel(), jobs.length);
-    K.confirm({ title: title + '؟', text: jobs.length + ' صورة · حوالي ' + credits + ' كريدت Magnific (≈ $' + I.usd(credits).toFixed(2) + ') بموديل ' + imgModelName() + (noRef ? ' · ' + noRef + ' منتج من غير صورة مرجعية بيتعدّى' : '') + '. كل صورة الـ AI يعملها عليها «AI» — راجعها قبل الرفع.', okLabel: 'ولّد', onOk: run });
+    // decision 2: the batch's platform and model with their price (the picker's line) — the old estimate only without a picker
+    const line = window.IBModelPick && S.mp && S.mpFor === S.id && S.mp.value() ? window.IBModelPick.pickLine(S.mp.value()) : '';
+    K.confirm({ title: title + '؟', text: jobs.length + ' صورة · ' + (line || ('حوالي ' + credits + ' كريدت Magnific (≈ $' + I.usd(credits).toFixed(2) + ') بموديل ' + imgModelName())) + (noRef ? ' · ' + noRef + ' منتج من غير صورة مرجعية بيتعدّى' : '') + '. كل صورة الـ AI يعملها عليها «AI» — راجعها قبل الرفع.', okLabel: 'ولّد', onOk: run });
     return null;
   }
   const QUICK_EDITS = [['خلفية أفتح', 'Make the background lighter and cleaner; keep the product exactly as it is'], ['قرّب على الخامة', 'Move closer to the product so its material and texture fill the frame'], ['شيل الظل', 'Remove the hard shadow and keep only a soft natural one'], ['إضاءة عصاري', 'Relight the scene with warm late-afternoon window light']];
@@ -758,7 +791,8 @@
       : why ? h('span', { class: 'slot-img', role: 'img', 'aria-label': label + ' — ' + why, title: why }, Icon('alert'), h('small', null, 'فشل'))
       : h('span', { class: 'slot-img', role: 'img', 'aria-label': label + ' ناقصة' }, Icon('image'), h('small', null, 'ناقصة'));
     const el = h('div', { class: 'islot ' + (gen ? 'gen' : p ? 'done s-done' : why ? 'fail' : 'empty'), 'data-slot': slotKey(slot) }, img, h('small', { class: 'slot-l' }, label),
-      h('div', { class: 'slot-a' }, can && !p ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: why ? 'ولّد تاني' : 'ولّد', disabled: gen || !!S.imgRun, attrs: { 'data-gen': slotKey(slot) }, onClick: one }) : null,
+      h('div', { class: 'slot-a' }, !p && !gen && pendGet(it, slot) ? Button({ size: 'sm', icon: 'download', label: 'هات الصورة', disabled: !!S.imgRun, attrs: { 'data-slot-fetch': slotKey(slot) }, onClick: () => fetchSlot(it, slot) }) : null,
+        can && !p && !pendGet(it, slot) ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: why ? 'ولّد تاني' : 'ولّد', disabled: gen || !!S.imgRun, attrs: { 'data-gen': slotKey(slot) }, onClick: one }) : null,
         Button({ size: 'sm', label: p ? 'بدّل' : 'ارفع', disabled: gen, onClick: up }), p && !gen ? U.IconButton({ icon: 'trash', label: 'شيل ' + label, onClick: () => { pushHist(it, slot, p); slotPut(it, slot, null, false); touch(); R(); } }) : null));
     // drag a numbered slot's image onto another numbered slot of the same item: the two trade places
     if (!isColorSlot(slot)) {
@@ -788,7 +822,7 @@
     const run = S.imgRun;
     const aiBar = can ? h('div', { class: 'acts-inline' }, shareBar(), run ? Tag('orange', 'بيولّد… ' + run.done + ' من ' + run.total) : null,
       Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: 'ولّد كل الصور الناقصة', disabled: !!run || !missing.length, attrs: { 'data-img': 'all' }, onClick: () => genSlots(missing, 'ولّد كل الصور الناقصة') })) : null;
-    const model = can ? U.Select({ id: 'img-model', label: 'موديل الصور', options: I.MODELS.map((m) => ({ value: m.id, label: m.name })), value: imgModel(), help: (I.modelOf(imgModel()) || {}).note || '', onChange: (v) => { S.state.imgModel = v; touch(); R(); } }) : null;
+    const model = can ? (wizPick() || U.Select({ id: 'img-model', label: 'موديل الصور', options: I.MODELS.map((m) => ({ value: m.id, label: m.name })), value: imgModel(), help: (I.modelOf(imgModel()) || {}).note || '', onChange: (v) => { S.state.imgModel = v; touch(); R(); } })) : null;
     return [TotalsBar([['المنتجات', L.length], ['الصور', imgs + ' من ' + L.length * n], ['ناقصة', missing.length, missing.length ? 'orange' : null]], aiBar),
       h('div', { class: 'card img-set' }, U.Select({ id: 'img-count', label: 'عدد الصور لكل منتج', options: [4, 5, 6].map((x) => ({ value: String(x), label: x + ' صور' + (x === 4 ? ' (الأساسي)' : '') })), value: String(n), onChange: (v) => { S.state.imgCount = Number(v); touch(); R(); }, help: '4 خانات أساسية + لحد 2 إضافي' }), model,
         h('div', { class: 'chips slot-rules' }, h('span', { class: 't-small help' }, 'الخانات:'), PD.SLOTS.map((s, k) => Tag('neutral', (k + 1) + ' · ' + s + ': ' + PD.SLOT_HINT[k])))),

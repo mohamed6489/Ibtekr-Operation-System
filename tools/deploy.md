@@ -4190,3 +4190,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 5. **اتأكد** (قراية بس): `select count(*) total, count(print) ready, count(*) filter (where tries >= 3 and print is null) bad from product_photos;` و`select count(*) from products where photos is null and trashed_at is null;` → صفر بعد التجهيز. وفي الشات: ارفع سكرين شوت لأي منتج من الموقع → «لقيته — ده المنتج».
 6. **ملفات المحرك على السيرفر:** أول بحث لو قال «محرك الصور مااشتغلش» يبقى `.wasm` / `.tflite` مش بيتبعتوا بنوعهم أو الـ CSP القديم لسه — `app/.htaccess` فيه `AddType application/wasm .wasm` و`'wasm-unsafe-eval'`.
 7. **الرجوع:** revert للـ PR ونشر الدالتين من الـ commit اللي قبله؛ الجدول والعمود بيفضلوا من غير ما حد يقراهم.
+
+#### 2.7.336 كلمة بوسطة «Picked up» = «خرجت للتوصيل»، والشحنة الراجعة لينا «راجعة لينا» (23 ديسمبر — `docs/superpowers/plans/2026-12-07-shipping-tracking.md` القرار 42؛ `0293`)
+
+1. **طبّق `0293`** على الحي (`apply_migration`) **قبل الدمج**:
+   - عمود `order_tracking.carrier_type` بقيده (من غير grant جديد — القراية من `0236`).
+   - `bosta_stage_of`: «picked up» بقت `out`.
+   - خطوات «Picked up» بتاعة الشحنات اللي اتسلّمت بقت `out`.
+   - مفيش مرحلة صف بتتحرّك هنا.
+2. **ادمج** الـ PR في `main`.
+3. **انشر `woo-sync` من `main`، وبعدها `bosta-hook` من `main`** — الاتنين بيستخدموا `_shared/bosta-track.ts`. لو `bosta-hook` فضل قديم، نداء بوسطة هيرجّع «Picked up» لـ «اتستلمت منا»، والسحب هيرجّعها «خرجت للتوصيل» في كل مرة. `notify` بيستخدم `STAGE_DONE` و`bostaDone` بس، ومااتغيّروش، فمش محتاج نشر.
+4. **اتأكد بعد أول سحبة** (كل 30 دقيقة):
+   - `select order_id, stage, carrier_state, carrier_type from order_tracking where company = 'bosta' and finished_at is null`:
+     - «Picked up» ونوعها «Send» = `out`.
+     - «Return to Origin» = `returning`.
+     - كل الصفوف المفتوحة عليها `carrier_type`.
+   - `woo_sync_log` `bosta_track` فيه `info.restaged` بعدد اللي اتنقلوا.
+5. **الرجوع:** انشر الدالتين من الـ commit اللي قبله. العمود بيفضل من غير ما حد يقراه. و«picked up» بترجع `picked` بـ migration بيرجّع الجدول القديم.

@@ -278,8 +278,10 @@
       if (b && f.box.contains(b) && (NOT_MAIN.test(txt(b)) || /إغلاق|اقفل/.test(b.getAttribute('aria-label') || ''))) run.pressAt = 0;
       return;
     }
-    const x = run.el ? { el: run.el, via: run.via } : null;
-    if (!(s.type || s.pick || s.look) && onEl(path, s, x)) { if (run.via && run.el && path.includes(run.el)) return; pressed(i, x); return; }
+    // the thing ringed — or the one the page drew again for it in the same frame (a chat whose answer just came: the press lands on the new
+    // button before the next frame rings it)
+    const press = !(s.type || s.pick || s.look); const x = run.el && run.el.isConnected ? { el: run.el, via: run.via } : press ? resolve(s) : null;
+    if (press && onEl(path, s, x)) { if (x && x.via && path.includes(x.el)) return; pressed(i, x); return; }
     // the member ran ahead: a later step's thing (a search left as it is and the row's ⋮ pressed) — the tour follows him there
     for (let j = i + 1; j < Math.min(run.g.steps.length, i + 4); j += 1) {
       const t = run.g.steps[j]; if (t.form || t.end) break; if (t.type || t.pick || t.look || skipped(t)) continue;

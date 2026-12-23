@@ -155,7 +155,7 @@ test('«الصورة الحقيقية» still running: brought by its key; works
 // phase 9 (decision 17): «كمّل الشراء» = WooCommerce's own shareable checkout link with every piece (and the look's coupon when the cart
 // holds the whole look and the team set one) — the site itself is not reached in the test
 test('«كمّل الشراء»: the checkout link carries every piece and its quantity; the coupon only for a whole look', async ({ page }) => {
-  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, coupon: 'TAKHAYAL5', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, coupon: 'takhayal', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
   const went = [];
   await page.route('https://ibtekr.club/checkout-link/**', (r) => { went.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'text/html', body: '<p>checkout</p>' }); });
   await page.goto('/imagine.html#look-' + BOHO);
@@ -165,7 +165,7 @@ test('«كمّل الشراء»: the checkout link carries every piece and its q
   await expect.poll(() => went.length).toBe(1);
   const u = new URL(went[0]);
   expect(u.searchParams.get('products').split(',').sort()).toEqual(['132414:1', '133025:1', '170494:1', '173671:1']);
-  expect(u.searchParams.get('coupon')).toBe('TAKHAYAL5');
+  expect(u.searchParams.get('coupon')).toBe('takhayal-' + BOHO.replace(/-/g, '').slice(-8));
   expect(counted('checkout').length).toBe(1);
   // one piece alone: no coupon
   await page.goto('/imagine.html#look-' + BOHO);

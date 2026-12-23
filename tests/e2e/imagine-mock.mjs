@@ -124,6 +124,15 @@ export function imagineAdminRoute(c) {
   const { method, path, json, mock, u, isAdmin, req, url } = c; const I = mock.imagine; if (!I) return null;
   const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
   let gen = null; if (method === 'POST' && path === '/functions/v1/ai-images') { try { gen = c.body() || {}; } catch (e) { gen = {}; } if (!/^imagine_/.test(String(gen.action || ''))) gen = null; }
+  // decision 16: an editor's save brings the site's whole-look coupons up to date (woo-sync imagine_coupons) — calls kept in I.couponCalls
+  if (method === 'POST' && path === '/functions/v1/woo-sync') {
+    let b = {}; try { b = c.body() || {}; } catch (e) { b = {}; }
+    if (b.action === 'imagine_coupons') {
+      I.couponCalls = (I.couponCalls || 0) + 1;
+      if (!u) return json(401, { error: 'unauthorized' });
+      return json(200, { action: 'imagine_coupons', result: 'ok', counts: { made: 0, updated: 0, drafted: 0, failed: 0 }, looks: I.looks.filter((l) => l.status === 'pub').length, coupon: 'takhayal' });
+    }
+  }
   if (!isRpc && !isRest && !st && !gen) return null;
   // phase 8: the shopper's room picture — no sign-in (ai-images imagine_shop / imagine_shop_fetch): the page on and the week's limit
   // (I.week — the settings' room_week; I.shopPending = the first answer still running); every call kept in I.shopCalls

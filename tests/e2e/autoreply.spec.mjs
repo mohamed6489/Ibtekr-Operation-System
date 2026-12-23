@@ -451,3 +451,16 @@ test('a project before 0222: the page says it is not ready yet — no error, not
   await expect(P(page)).toContainText('الرد الآلي لسه ماتجهّزش على السيستم');
   expect(await page.evaluate(() => window.IBAutoReply.missing())).toBe(true);
 });
+
+test('23 Dec — the customers (2026-12-23-autoreply-customers.md): «بيانات منتج من الموقع» in the page, and «جرّب المحادثة» reads the site\'s button and a message with no words as the engine does', async ({ page }) => {
+  const SITE = { id: 'a2940000-0000-4000-8000-000000000001', aud: 'customers', kind: 'ask', name: 'بيانات منتج من الموقع', active: true, sort: 1000, spec: { ...seedOf('customers').find((r) => r.kind === 'ask').spec,
+    el: 'products', d: 'details', modes: [], keys: ['تفاصيل المنتج', 'الاستفسار عن هذا المنتج'], keysEn: ['product details'], text: 'ده «{المنتج}»\nالسعر: {السعر}\nالمقاسات: {المقاسات}', textEn: 'This is «{المنتج}»', choices: [] } };
+  await boot(page, { autoreply: { items: [...AR_SEED.items, SITE] } }); await signIn(page, ADMIN); await ready(page);
+  const r = await page.evaluate(() => { const A = window.IBPages.all().autoreply.api; const it = A.rules().find((x) => x.name === 'بيانات منتج من الموقع');
+    return { stray: A.strayVar(it, it.text), left: (A.fill(it.text, A.sampleVars('customers', it)).match(/\{[^{}]+\}/g) || []), own: it.keys.map((k) => A.match('customers', k).name) }; });
+  expect(r).toEqual({ stray: null, left: [], own: ['بيانات منتج من الموقع', 'بيانات منتج من الموقع'] });
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers'));
+  const sim = page.locator('.modal').last(); const say = async (t) => { const box = sim.locator('textarea, input[type="text"], input:not([type])').last(); await box.fill(t); await box.press('Enter'); };
+  await say('مرحباً Ibtekr club، أود الاستفسار عن هذا المنتج: Butterfly Quran https://ibtekr.club/product/butterfly-quran/'); await expect(sim).toContainText('بيانات منتج من الموقع');
+  await say('؟؟'); await expect(sim).toContainText('وصلتنا رسالتك');
+});

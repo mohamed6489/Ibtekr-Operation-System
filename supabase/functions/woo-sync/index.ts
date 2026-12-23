@@ -4269,12 +4269,14 @@ async function imagineCoupons(run: Run) {
   if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'imagine_coupons', result: 'skipped', reason: 'push_disabled' }); }
   const { data: cfg, error: ce } = await run.db.rpc('imagine_cfg');
   if (ce || !isObj(cfg)) return json(503, { error: 'not_ready' });
-  const { data: rows } = await run.db.from('imagine_looks').select('id, title, items, status, size').eq('status', 'pub');
+  const { data: rows, error: le } = await run.db.from('imagine_looks').select('id, title, items, status').eq('status', 'pub');
+  if (le) return json(503, { error: 'looks' }); // a failed read never drafts the site's coupons
   const looks = Array.isArray(rows) ? rows : [];
   const ids = [...new Set(looks.flatMap((l: Json) => (Array.isArray(l.items) ? l.items : []).map((it: Json) => Number(it?.id)).filter((x: number) => Number.isInteger(x) && x > 0)))];
   const prices = new Map<number, number>();
   for (let i = 0; i < ids.length; i += 200) {
-    const { data: ps } = await run.db.from('products').select('id, price').in('id', ids.slice(i, i + 200)).eq('status', 'publish').is('trashed_at', null);
+    const { data: ps, error: pe } = await run.db.from('products').select('id, price').in('id', ids.slice(i, i + 200)).eq('status', 'publish').is('trashed_at', null);
+    if (pe) return json(503, { error: 'products' });
     for (const p of (Array.isArray(ps) ? ps : []) as Json[]) if (Number(p.price) > 0) prices.set(Number(p.id), Number(p.price));
   }
   const sell: Json = isObj(cfg.sell) ? cfg.sell : {};

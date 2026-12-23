@@ -5579,10 +5579,10 @@ Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now �
   assertEquals(rest.woo.calls.filter((c) => c.method === 'POST').length, 0, 'the route rests: no call');
 });
 
-// «تخيّل» decision 16 (Safwat 23 Dec «كوبون لكل لوك»): one coupon a published look — its pieces only, the look's value as a minimum spend
+// «تخيّل» decision 16 (Safwat 23 Dec «رقم ٣»): one coupon a fixed value on the cart — imagine-<min> (decision 22), a minimum spend of the value
 Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated), the prefix\'s strays to draft (never deleted), the switch in SQL; a person only; WOO_PUSH_ENABLED', async () => {
   const routes = {
-    'GET wc/v3/coupons': { body: [{ id: 7, code: 'takhayal-20000', status: 'publish' }, { id: 8, code: 'takhayal-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }] },
+    'GET wc/v3/coupons': { body: [{ id: 7, code: 'imagine-20000', status: 'publish' }, { id: 8, code: 'imagine-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }, { id: 10, code: 'imagine-winter', status: 'publish' }] },
     'POST wc/v3/coupons': (c: any) => ({ status: 201, body: { id: 70, code: c.body.code } }),
     'PUT wc/v3/coupons/7': () => ({ body: { id: 7 } }), 'PUT wc/v3/coupons/8': () => ({ body: { id: 8 } }),
   };
@@ -5592,12 +5592,12 @@ Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated
   assertEquals((await call(deps, { action: 'imagine_coupons' })).res.status, 401, 'never the sync secret');
   assertEquals((await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-pview' })).res.status, 401, 'not an editor of «تخيّل»');
   const { body } = await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
-  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'takhayal']);
+  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'imagine']);
   const post = woo.calls.find((c: any) => c.method === 'POST')!.body;
-  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['takhayal-10000', 'percent', '5', true, '10000', []]);
+  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['imagine-10000', 'percent', '5', true, '10000', []]);
   const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
   assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
-  assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9')), 'another coupon of the site never touched');
+  assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9') || String(c.path).endsWith('/10')), 'another coupon of the site never touched — «imagine-winter» only starts the same (decision 22)');
   assertEquals(sets, [true], 'only the coupon name, in SQL');
   const off = setup({ routes, rpc: { imagine_cfg: cfg } });
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');

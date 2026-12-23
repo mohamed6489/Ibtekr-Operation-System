@@ -8,6 +8,10 @@
      IBArMatch.match(items, to, t)         → { r, k, sc, nk } — the best active item of the audience `to` whose keyword is in the folded message
      IBArMatch.smart(items, to, t, dict)   → match(), else the message read again with the dictionary's main words ({ …, via: 'dict' })
      IBArMatch.handoff(words, t, hit)      → the «عايز أكلّم حد» word said in the message — not one inside the keyword it matched — or ''
+     IBArMatch.plain(text)                 → the message without its links and its files' marks («[صورة]» …): what the person said
+     IBArMatch.wordless(text)              → '' it has words · 'file' a picture / a voice note / a link / «؟؟» alone · 'mark' an emoji or a sticker alone
+     IBArMatch.site(items, to, text, hit)  → the site's button («أود الاستفسار عن هذا المنتج: … + its link»): a product's link with nothing more
+                                             exact said beside it is the «everything about the product» inquiry, when the audience has it — else `hit`
    An item (the page's and the server's shape of an ar_items row): { to, on, kind: reply | ask | req, keys, keysEn, gen, first, after: { act } }.
    The score (v35): a request 10, a reply that isn't the first-message welcome 6, the welcome 1, a general item 3 — plus the keyword's length,
    30 for a reply that opens a request for the team, 4 for a request that isn't the general one; then the longer phrase that holds the best
@@ -59,7 +63,21 @@
     const mk = hit ? norm(hit.k) : '';
     return mk.length > hand.length && (mk.includes(hand) || bareOf(mk).includes(bareOf(hand))) ? '' : hand;
   }
-  const api = { norm, isEn, bareOf, dictOf, match, smart, handoff };
+  // the customers' messages (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 3 and 4): what the person said, without the
+  // links (a word inside an address — «border», «glass» — is not his) and without the marks the inbox writes for a file
+  const LINK = /https?:\/\/\S+|www\.\S+/gi; const MARK = /\[(?:ستيكر|ذكر في ستوري)\]/g; const FILE = /\[[؀-ۿ ]{2,24}\]/g;
+  const plain = (s) => String(s || '').replace(LINK, ' ').replace(MARK, ' ').replace(FILE, ' ').replace(/[ \t]+/g, ' ').trim();
+  const wordless = (s) => {
+    const raw = String(s || ''); const said = plain(raw); if (/[\p{L}\p{N}]/u.test(said)) return '';
+    return raw.replace(MARK, ' ').search(FILE) >= 0 || raw.search(LINK) >= 0 || /[؟?]/.test(said) ? 'file' : 'mark';
+  };
+  const site = (items, to, s, hit) => {
+    if (!/https?:\/\/\S*\/product\/[^/?#\s]+/i.test(String(s || ''))) return hit;
+    if (hit && !hit.r.gen && !(hit.r.kind === 'reply' && hit.r.first) && !(hit.r.kind === 'reply' && /^(مرحبا|اهلا|السلام|صباح|مساء|هاي|hi|hello)/.test(hit.nk))) return hit;
+    const r = arr(items).find((x) => x && x.to === to && x.on && !x.gen && x.kind === 'ask' && x.el === 'products' && x.d === 'details' && !arr(x.modes).length);
+    return r ? { r, k: 'لينك المنتج', sc: 0, nk: '', via: 'link' } : hit;
+  };
+  const api = { norm, isEn, bareOf, dictOf, match, smart, handoff, plain, wordless, site };
   root.IBArMatch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

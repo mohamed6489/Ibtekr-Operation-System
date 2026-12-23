@@ -4207,3 +4207,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
      - كل الصفوف المفتوحة عليها `carrier_type`.
    - `woo_sync_log` `bosta_track` فيه `info.restaged` بعدد اللي اتنقلوا.
 5. **الرجوع:** انشر الدالتين من الـ commit اللي قبله. العمود بيفضل من غير ما حد يقراه. و«picked up» بترجع `picked` بـ migration بيرجّع الجدول القديم.
+
+#### 2.7.337 الرد الآلي للعملاء — المرحلة 1 (صفوت 23 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md`؛ `0294`)
+
+1. `0294_ar_site_product.sql` على الحي (رد واحد جديد في `ar_items` — من غير جداول ولا دوال).
+2. الدمج على `main`.
+3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
+4. التأكد (قراية بس، والرد الآلي مقفول): صفوف `ar_runs` الجديدة على واتساب 1 فيها `not_customer` لمبتكر أو عضو، و`meta.code = 'file'` لصورة من غير كلام.

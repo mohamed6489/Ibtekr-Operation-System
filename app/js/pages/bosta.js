@@ -4,6 +4,7 @@
 //   IBBosta.print({ ids, pickups })   the waybills of orders / maker pickups as one PDF (Bosta's own, Arabic) — opened to print
 //   IBBosta.returnPicker(slot)   «عنوان المرتجع» for «ابعت لبوسطة» (block 29): a select of Bosta's locations in the slot → { value(),
 //     wait, after(result) } — the shipping plan's decision 14 (14 Dec): the return address goes with the delivery when it is made
+//   IBBosta.sendOptions(slot, ids)   «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» under it (Safwat 21 Dec) → { wait, value(), error() }
 //   IBBosta.pickup({ vendorId, vendorName })   «بيك أب من المبتكر»: the maker's Bosta location → a delivery to the warehouse (the
 //     operations manager by default, the name and the note editable, cash 0) + the courier's visit on a day; then «اطبع البوليصة»
 // The writes go through IBOrders (woo-sync bosta_awb / bosta_locations / bosta_pickup); the warehouse and the receiver by default are
@@ -61,7 +62,7 @@
     sel.append(opt('', 'بنجيب عناوين بوسطة…'));
     const lab = document.createElement('label'); lab.className = 'lb'; lab.htmlFor = 'bret'; lab.textContent = 'عنوان المرتجع';
     const help = document.createElement('div'); help.className = 't-small'; help.setAttribute('data-bosta-ret-help', ''); help.style.cssText = 'color:var(--tx2);margin-top:4px';
-    help.textContent = 'لو الشحنة رجعت، بوسطة بترجّعها على العنوان ده — بيتحدد وهي بتتعمل بس ومايتغيّرش بعدين.';
+    help.textContent = 'المندوب بيستلم الشحنة من العنوان ده، ولو رجعت بوسطة بترجّعها عليه — بيتحدد وهي بتتعمل بس ومايتغيّرش بعدين.';
     const box = document.createElement('div'); box.className = 'fd'; box.setAttribute('data-bosta-ret', ''); box.style.marginTop = '12px'; box.append(lab, sel, help);
     if (slot) slot.replaceChildren(box);
     sel.addEventListener('change', () => { value = sel.value; });
@@ -71,6 +72,67 @@
       if (!r || !r.ok) help.textContent = 'معرفناش نقرا عناوين بوسطة — الشحنة هتتبعت على عنوان المرتجع الافتراضي على بوسطة.';
     });
     return { value: () => value || null, wait, after: retAfter };
+  }
+
+  // «السماح للعميل بفتح الشحنة» and «تطبيق فليكس شيب» (Safwat 21 Dec — the site plugin's two options, under «عنوان المرتجع»): ticked
+  // off by default; open = Bosta lets the customer open the parcel before receiving it (10 EGP on the delivery) with the products'
+  // photos from the site (bosta_prep counts them — an order with none is said, the server leaves it out); flex = what Bosta collects
+  // from a customer who refuses the parcel, per order, starting at the order's shipping on the site and editable.
+  // → { wait, value() → { open, flex, flexAmounts }, error() → a sentence or '' }
+  function sendOptions(slot, ids) {
+    const list = (ids || []).map(String);
+    const ship = {}; const pics = {}; const typed = {};
+    const el = (tag, attrs, text) => { const e = document.createElement(tag); Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; return e; };
+    const tick = (id, attr, label) => {
+      const lab = el('label', { class: 'bopt', for: id }); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;min-height:36px';
+      const cb = el('input', { type: 'checkbox', id, [attr]: '' }); cb.style.cssText = 'width:18px;height:18px;margin:0';
+      lab.append(cb, document.createTextNode(label)); return { lab, cb };
+    };
+    const note = (attr, text) => { const d = el('div', { class: 't-small', [attr]: '' }, text); d.style.cssText = 'color:var(--tx2);margin:2px 26px 0 0'; return d; };
+    const open = tick('bopen', 'data-bosta-open', 'السماح للعميل بفتح الشحنة');
+    const openNote = note('data-bosta-open-note', 'العميل يقدر يفتح الشحنة ويعاين قبل ما يستلم — بوسطة بتاخد رسوم 10 ج.م على عملية التوصيل. صور المنتجات بتتبعت لبوسطة من الموقع لوحدها.');
+    const openWarn = note('data-bosta-open-warn', ''); openWarn.style.color = 'var(--warn,#9a6700)'; openWarn.hidden = true;
+    const flex = tick('bflex', 'data-bosta-flex', 'تطبيق فليكس شيب');
+    const flexNote = note('data-bosta-flex-note', 'لو العميل رفض يستلم، بوسطة بتحصّل منه المبلغ ده — بيبدأ بمصاريف شحن الأوردر على الموقع وتقدر تغيّره.');
+    const rows = el('div', { 'data-bosta-flex-rows': '' }); rows.style.cssText = 'display:grid;gap:6px;margin:6px 26px 0 0'; rows.hidden = true;
+    const drawRows = () => {
+      rows.replaceChildren(...list.map((id) => {
+        const r = el('div', { 'data-bosta-flex-row': id }); r.style.cssText = 'display:flex;align-items:center;gap:8px';
+        const lab = el('label', { for: 'bflex-' + id }, (list.length > 1 ? 'IB-' + id : 'المبلغ')); lab.style.cssText = 'min-width:90px;font-size:13px';
+        const inp = el('input', { type: 'number', id: 'bflex-' + id, min: '0', step: '1', inputmode: 'decimal', dir: 'ltr', class: 'sel2', 'data-bosta-flex-amount': id });
+        inp.style.cssText = 'width:120px'; inp.value = typed[id] != null ? typed[id] : ship[id] != null ? String(ship[id]) : '';
+        inp.addEventListener('input', () => { typed[id] = inp.value; });
+        r.append(lab, inp, el('span', {}, 'ج.م')); return r;
+      }));
+    };
+    const warnPics = () => {
+      const none = list.filter((id) => pics[id] === 0);
+      openWarn.hidden = !open.cb.checked || !none.length;
+      openWarn.textContent = none.length ? (none.length === list.length && list.length === 1 ? 'منتجات الأوردر ده مالهاش صور على الموقع — بوسطة مش هتقبل الخيار ده من غيرها.' : 'مالهمش صور منتج على الموقع (مش هيتبعتوا بالخيار ده): ' + none.map((x) => 'IB-' + x).join('، ')) : '';
+    };
+    open.cb.addEventListener('change', warnPics);
+    flex.cb.addEventListener('change', () => { rows.hidden = !flex.cb.checked; if (flex.cb.checked) drawRows(); });
+    const box = el('div', { class: 'fd', 'data-bosta-opts': '' }); box.style.cssText = 'margin-top:14px;display:grid;gap:4px';
+    box.append(open.lab, openNote, openWarn, flex.lab, flexNote, rows);
+    if (slot) slot.replaceChildren(box);
+    const wait = Promise.resolve(O().bostaPrep ? O().bostaPrep(list) : null).then((r) => {
+      ((r && r.ok && r.orders) || []).forEach((x) => { ship[String(x.id)] = Number(x.ship) || 0; pics[String(x.id)] = Number(x.pics) || 0; });
+      if (!flex.cb.checked) return; rows.querySelectorAll('[data-bosta-flex-amount]').forEach((inp) => { const id = inp.getAttribute('data-bosta-flex-amount'); if (typed[id] == null && ship[id] != null) inp.value = String(ship[id]); });
+    }, () => null).then(warnPics);
+    const amountOf = (id) => { const t = typed[id] != null ? typed[id] : ship[id] != null ? String(ship[id]) : ''; const n = Number(String(t).trim()); return String(t).trim() === '' || !Number.isFinite(n) ? null : n; };
+    return {
+      wait,
+      value() {
+        const v = { open: open.cb.checked, flex: flex.cb.checked };
+        if (v.flex) { v.flexAmounts = {}; list.forEach((id) => { const n = amountOf(id); if (n != null) v.flexAmounts[id] = n; }); }
+        return v;
+      },
+      error() {
+        if (!flex.cb.checked) return '';
+        const bad = list.filter((id) => { const n = amountOf(id); return n == null || !(n > 0) || n > 100000; });
+        return bad.length ? 'اكتب مبلغ الفليكس شيب (أكبر من صفر)' + (list.length > 1 ? ': ' + bad.map((x) => 'IB-' + x).join('، ') : '') : '';
+      },
+    };
   }
 
   // the pickup day — Bosta's own way (the owner 19 Nov, with Bosta's «جدولة استلام» screen: «البيك اب بيتعمل ل 3 ايام بس و الجمعة اجازة
@@ -207,23 +269,27 @@
       } });
   }
 
-  async function pickup({ vendorId, vendorName, plan, from } = {}) {
+  async function pickup({ vendorId, vendorName, plan, from, picked } = {}) {
     const b = K.busy('بنجيب عناوين بوسطة…');
     const [r, past] = await Promise.all([O().bostaLocations(), vendorId ? O().bostaPickups(vendorId) : Promise.resolve([])]);
     if (!r || !r.ok) { b.fail(WHY[r && r.reason] || 'معرفناش نقرا عناوين بوسطة'); return; }
     b.close();
     const locs = r.locations || [];
     const admin = !!(S() && S().can && S().can().admin);
-    // the maker's location: his last pickup, else his name in Bosta's location names
+    // maker-addresses decision 4 (Safwat 21 Dec): the maker's own addresses on Bosta first (the store one first) — then his last pickup,
+    // else his name in Bosta's location names
+    const MA = window.IBMakerAddresses; const mine = MA && vendorId ? MA.of(vendorId).filter((a) => a.bostaId && locs.some((l) => l.id === a.bostaId)) : [];
+    const mineIds = new Set(mine.map((a) => a.bostaId));
     const last = (past || []).find((p) => locs.some((l) => l.id === p.location_id));
     const byName = vendorName ? locs.find((l) => fold(l.name) && (fold(l.name).includes(fold(vendorName)) || fold(vendorName).includes(fold(l.name)))) : null;
     const P = plan && typeof plan === 'object' ? plan : null; const wh = P && P.toWarehouse && P.toWarehouse.orders.length;
-    const start = { ret: retStart(r), location: last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
-      from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
+    // Safwat 21 Dec («الاوردرات مبتتكتبش تلقائي»): the orders picked in «شحن مع…» are the warehouse tab's waybills as they are
+    const sel = [...new Set((Array.isArray(picked) ? picked : P ? P.toCustomer.concat(P.toWarehouse.orders) : []).map(String).filter((x) => /^\d{1,12}$/.test(x)))];
+    const start = { ret: retStart(r), location: mine.length ? mine[0].bostaId : last ? last.location_id : byName ? byName.id : '', warehouse: r.warehouse, date: pickDays()[0].value, slot: SLOTS[0].value, receiver: r.receiver || '', phone: r.phone || '',
+      from: from === 'warehouse' ? 'warehouse' : 'maker', n: from === 'warehouse' ? 0 : P ? (wh ? 1 : 0) : 1, wn0: wh ? P.toWarehouse.note : '', wp0: wh ? String(Math.max(1, P.toWarehouse.parcels)) : '1', orders: from === 'warehouse' ? sel.join(' ') : P ? P.toCustomer.join(' ') : '', ordersDraft: '' };
     const label = (l) => l.name + (l.city ? ' — ' + l.city + (l.district ? '، ' + l.district : '') : '');
     const whOf = (id) => locs.find((l) => l.id === id);
     const allOrders = (f) => String(f.orders || '') + ' ' + String(f.ordersDraft || '');
-    const whSuggest = () => { const D = O().data ? O().data() : null; const L = Array.isArray(D) ? D : (D && Array.isArray(D.orders) ? D.orders : []); return window.IBPickupPlan ? window.IBPickupPlan.warehouseSuggest(L) : []; };
     const ids = (t) => [...new Set((String(t || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []))];
     // 0145 (the owner 19 Nov): several waybills in one pickup — rows to the warehouse (cash 0, a note: the order numbers coming, and the
     // cartons) and orders typed by their numbers that go to their customers straight from the maker
@@ -234,20 +300,16 @@
       note: (f) => h('p', { class: 't-small', style: 'margin:0 0 8px', 'data-bp-note': '' }, 'المندوب بيروح للمبتكر مرة واحدة ويستلم كل البوليصات: اللي جاية المخزن (التحصيل 0)' + (whOf(f.warehouse) ? ' على ' + label(whOf(f.warehouse)) : '') + '، واللي رايحة للعميل على طول (التحصيل = الإجمالي − العربون). وبعدها بتطبعهم كلهم مرة واحدة.'),
       fields: (f, e, set) => {
         // phase د (decisions 24–26): two tabs — from the maker / from the warehouse (the courier comes to the warehouse; waybills to the
-        // customers only, the orders whose products are in the warehouse suggested, «ناقص N» on the ones not all there)
+        // customers only — the orders picked in «شحن مع…» written in, no suggestions (Safwat 21 Dec))
         const tabs = h('div', { class: 'chips', role: 'tablist', 'data-bp-from': f.from, style: 'display:flex;gap:8px;margin:0 0 8px' },
           ...[['maker', 'من المبتكر'], ['warehouse', 'من المخزن']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'chip bp-tab' + (f.from === k ? ' on' : ''), 'aria-selected': f.from === k ? 'true' : 'false', 'data-bp-tab': k,
-            onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = ''; } else if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } set('from', k, true); } }, t)));
+            onClick: () => { if (f.from === k) return; f.from = k; if (k === 'warehouse') { f.n = 0; f.orders = sel.join(' '); f.ordersDraft = ''; } else { f.orders = P ? P.toCustomer.join(' ') : ''; f.ordersDraft = ''; if (!f.n) { f.n = 1; f.wn0 = ''; f.wp0 = '1'; } } set('from', k, true); } }, t)));
         if (f.from === 'warehouse') {
-          const tags = ids(allOrders(f)); const sug = whSuggest().filter((x) => !tags.includes(x.id)).slice(0, 30);
           return [tabs,
             h('p', { class: 't-small', 'data-bp-wh-at': '' }, 'المندوب بيستلم من المخزن: ' + (whOf(f.warehouse) ? label(whOf(f.warehouse)) : '— مفيش مخزن على بوسطة —')),
             dayField(f, e, set), kindsField(f, set),
             h('h4', { class: 't-h4', style: 'margin:12px 0 4px' }, 'بوليصات للعملاء من المخزن'),
             ordersField(f, e, set, null, ids),
-            sug.length ? h('div', { 'data-bp-wh-sugs': '', style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px' }, h('span', { class: 't-small', style: 'width:100%' }, 'اقتراحات — منتجاتهم في المخزن:'),
-              ...sug.map((x) => h('button', { type: 'button', class: 'chip', 'data-bp-wh-sug': x.id, onClick: () => set('orders', tags.concat(x.id).join(' '), true) }, h('span', { dir: 'ltr' }, x.id),
-                x.missing ? h('span', { class: 't-small', 'data-bp-wh-missing': String(x.missing), style: 'color:var(--color-text-danger);margin-inline-start:6px' }, 'ناقص ' + x.missing) : null))) : h('p', { class: 't-small help', 'data-bp-wh-none': '' }, 'مفيش أوردرات منتجاتها في المخزن ومستنية بوسطة.'),
             ids(allOrders(f)).length ? h('div', { 'data-bp-ret': '' }, K.field.select('ret', 'عنوان المرتجع', retOptions(r), f, e, set)) : null,
           ].filter(Boolean);
         }
@@ -260,8 +322,12 @@
         }
         return [
           tabs,
-          K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).map((l) => ({ value: l.id, label: label(l) }))), f, e, set),
-          f.location ? null : U.Button({ label: '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => addLocation(vendorId, vendorName, (loc) => { locs.push(loc); set('location', loc.id, true); }) }),
+          K.field.select('location', 'عنوان المبتكر على بوسطة', [{ value: '', label: '— اختار —' }].concat(locs.filter((l) => l.id !== f.warehouse).sort((a, b) => (mineIds.has(b.id) ? 1 : 0) - (mineIds.has(a.id) ? 1 : 0)).map((l) => ({ value: l.id, label: (mineIds.has(l.id) ? '★ عنوانه — ' : '') + label(l) }))), f, e, set),
+          U.Button({ label: f.location ? '+ عنوان تاني للمبتكر' : '+ ضيف عنوان المبتكر على بوسطة', type: 'text', attrs: { 'data-bp-addloc': '' }, onClick: () => {
+            const UI = window.IBMakerAddrUI; const VSt = window.IBVendors && window.IBVendors.store; const vv = vendorId && VSt ? VSt.get(vendorId) : null;
+            // maker-addresses decision 4: a maker in the system → the address is kept on his page and registered on Bosta (one form)
+            if (UI && vv) { UI.form({ vendor: vv, pre: { name: vv.name + ' ' + (MA.of(vendorId).length + 1), bosta: true }, onSave: (row) => { if (!row || !row.bostaId) return; const loc = { id: row.bostaId, name: row.name, city: row.stateName, district: row.districtName, districtId: row.district, firstLine: row.address }; locs.push(loc); mineIds.add(loc.id); set('location', loc.id, true); } }); return; }
+            addLocation(vendorId, vendorName, (loc) => { locs.push(loc); set('location', loc.id, true); }); } }),
           admin ? K.field.select('warehouse', 'المخزن (اللي بوليصات المخزن رايحاله)', locs.map((l) => ({ value: l.id, label: label(l) })), f, e, (k, v) => set(k, v, true)) : null,
           dayField(f, e, set),
           kindsField(f, set),
@@ -337,5 +403,5 @@
     ], footer: [U.Button({ label: 'إغلاق', onClick: () => m.close() }), okN ? U.Button({ type: 'primary', label: 'اطبع البوليصات (' + okN + ')', onClick: () => print({ pickups: [res.id] }) }) : null].filter(Boolean) });
   }
 
-  window.IBBosta = { print, pickup, openPdf, returnPicker };
+  window.IBBosta = { print, pickup, openPdf, returnPicker, sendOptions };
 })();

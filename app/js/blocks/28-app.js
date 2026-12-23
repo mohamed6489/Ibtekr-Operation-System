@@ -450,14 +450,16 @@
   // owner batch 14 Nov decision 15 («كل دور بيظهرله الحاجات اللي هو محتاجها فعلا لدوره»): a page whose view permission is N is out of
   // the menu, the bottom nav and its sheet, and any way in (a link, an alert, a typed hash) lands on the dashboard; the dashboard and
   // «ملفي» are everyone's. Before the member's rows load nothing is barred (the data is the RLS's either way).
-  const PAGE_PERM = { orders: 'orders.view', vendors: 'vendors.view', accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
+  const PAGE_PERM = { orders: 'orders.view', vendors: 'vendors.view', portal: 'vendors.view' /* «بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3) */, accounts: 'accounts.view', inventory: 'inventory.view', products: 'products.view', cs: 'cs.view', autoreply: 'cs.view', tickets: 'tickets.view', reports: 'reports.view', marketing: 'marketing.view', hr: 'hr.view', settings: 'settings.view' };
   // the owner 16 Nov (ش30 — «يبقوا ظاهرين للادمنز و للحسابات»): «الموارد البشرية» opens for sensitive.salaries F too (its «المرتبات» tab)
   // 0120: «الذكاء الاصطناعي» opens for anyone who sees one assistant at least — each carries a page's «عرض» (the admin all)
   const AI_PERMS = ['marketing.view', 'inventory.view', 'cs.view', 'vendors.view', 'accounts.view', 'hr.view', 'orders.view', 'products.view', 'tickets.view', 'reports.view'];
   const barredAi = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && AI_PERMS.every((k) => rperm(k) === 'N');
   // the plan 2026-11-17-stores-single.md decision 3: single-seller mode (IBSettings.single — the row «store») has no makers' page
   const singleOn = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
-  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
+  // «تخيّل» (2026-12-23-imagine.md phase 3): the editors' page — imagine_can_edit() (IBImagineData asks it after sign-in; unknown = shown)
+  const barredImagine = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && !!window.IBImagineData && window.IBImagineData.can() === false;
+  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'imagine') return barredImagine(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
   const barNote = () => { if (window.IBKit && window.IBKit.toast) window.IBKit.toast('الصفحة دي مش متاحة لدورك — لو محتاجها كلّم الأدمن'); };
   // the menus follow the member's permissions (the rows land after the first draw, and the roles may change from the settings)
   const navPerms = () => document.querySelectorAll('.sidebar .nav-item[data-page], .bottom-nav .bn-item[data-page]').forEach((b) => { b.hidden = barred(b.dataset.page); });
@@ -473,9 +475,16 @@
   // phase 9: vendorsOf(list) is the same derivation for another seed's makers (the reports page's range — VendorsReportView)
   // 0078 (the owner, 11 Nov): «الصافي» = رصيد Dokan − the moves not settled yet (a «سحب» deducts even below zero, a «إيداع» corrects)
   // − what the last settlement left on the maker; a settled move was counted in the approved request (Dokan lowered its balance)
+  const colShares = () => { const by = new Map(); (ACC() && ACC().collections ? ACC().collections() : []).forEach((c) => by.set(String(c.moveId), c)); return by; };
   const vendorsOf = (list) => { const by = {}; transportRows(true).forEach((r) => { if (r.vendor) by[r.vendor] = (by[r.vendor] || 0) + r.amount; });
     const open = store.vendorMoves.filter((m) => m.settledBy == null && !(m.type === 'مواصلات' && m.direction === 'withdraw'));
-    return D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {}); };
+    const out = D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {});
+    // Safwat 21 Dec (decision 12, 0278 — «تحصيل خارجي»): what the maker's courier collected counts as Ibtekr's share only (the rest is
+    // his earning on that order), from the first day; what a settled collection left on him (the carry) shows in the same column —
+    // `collectWait` = the open collections' share (an ordinary withdrawal never settles them — they wait for their own request)
+    const shareOf = colShares(); return out.map((v) => { const mine = open.filter((m) => m.vendor === v.name && m.type === D.COLLECT && m.direction === 'withdraw');
+      const full = mine.reduce((t, m) => t + (Number(m.amount) || 0), 0); const wait = D.round2(mine.reduce((t, m) => { const c = shareOf.get(String(m.id)); return t + (c && c.share != null ? c.share : Number(m.amount) || 0); }, 0));
+      return { ...v, collect: D.round2(wait + (v.carry || 0)), collectWait: wait, carry: 0, balance: D.round2(v.balance + full - wait) }; }); };
   const vendorsNow = () => vendorsOf(SEED.vendors);
   // Safwat 14 Dec (cs-head-card decision 4 — a maker's message alert shows «حسابه زي نبذه عنوا»): his net now (the accounts page's own
   // number — Dokan − the open moves − the carry) and his pending withdrawal; nothing for a member the accounts page is barred to
@@ -506,7 +515,7 @@
   const setNote = (n) => { state.note = n; offToast(accHere(), n); };
 
   // ---------- shell ----------
-  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
+  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
   const soonTag = () => h('span', { class: 'soon' }, 'soon');
   // the owner 17 Nov («الهوية البصرية»): the menu as the admin set it — names, icons, order, the hidden ones out (IBSettings.menuOf on
   // settings_public().brand.menu); a hidden page leaves the menus only (its link and the permissions stay). NAV stays the pages' own.
@@ -1628,6 +1637,8 @@
       return h('div', { class: 'ai-msg ' + m.role }, kids);
     }));
     aiList.scrollTop = aiList.scrollHeight;
+    // 2026-12-23-same-name-products.md decision 9: a pick among a step's products keeps the member where they are; a search shows its matches from their top
+    const step = window.IBChatFlow && window.IBChatFlow.place ? ai.msgs.filter((m) => m.flow && !m.flowOff).pop() : null; if (step) window.IBChatFlow.place(aiList, step.flow);
   }
   // ---- phase 13 decision 23 (owner 10 Nov): the answer is a short summary in the chat; «تفاصيل» opens the data the assistant read as a report
   // in a popup — chips for the totals, a table for each list — with «مشاركة» (WhatsApp / email: the report as text, nothing sent by us).
@@ -1990,6 +2001,10 @@
     const tr = kind === 'accountMoves' && (f.transfer === true || (!!existing && existing.benKind === 'account'));
     const trIn = tr && !!existing && existing.direction === 'deposit';
     if (trIn) { f.account = existing.beneficiary || ''; f.toAccount = existing.account || ''; }
+    // the live test 20 Dec: the server writes the other side's note «تحويل من / إلى ‹الحساب› — ‹الملاحظة›» — read back without it, and an
+    // edit from the deposit side saves on its withdraw side (pairId) so the note is never prefixed twice
+    if (tr && existing) f.note = String(f.note || '').replace(/^(?:تحويل (?:من|إلى) [^—]+ — ?)+/, '').replace(/^تحويل (?:من|إلى) [^—]+$/, '');
+    const viaPair = trIn && existing.pairId != null;
     if (kind === 'expenses' && f.subName && !f.subKind) f.subKind = subTermsOf(f.subName).kind;
     if (kind === 'expenses' && !f.subCycle) f.subCycle = f.subName ? subCycle({ name: f.subName, note: f.subNote }) : '1y';
     let errs = {}; let modal = null;
@@ -2096,9 +2111,10 @@
         if (!f.date) errs.date = 'اختار التاريخ';
         if (Object.keys(errs).length) { redraw(); return; }
         window.IBOrders.setDeposit(no, amt, f.account, f.date, f.note || null).then((r) => {
-          if (r && r.ok) { K.toast('اتسجّل عربون IB-' + no + ' في ' + f.account, 'success'); modal.close(); return; }
+          const say = window.IBKit.toast; // (this popup has no K of its own: the deposit was saved and the message crashed — Safwat 22 Dec)
+          if (r && r.ok) { say('اتسجّل عربون IB-' + no + ' في ' + f.account, 'success'); modal.close(); return; }
           const why = r && r.reason === 'missing' ? 'الأوردر ده مش موجود' : r && r.reason === 'invalid' ? (r.field === 'amount' ? 'العربون أكبر من إجمالي الأوردر' : 'البيانات مش صحيحة') : r && r.reason === 'archived' ? 'الأوردر في الأرشيف' : r && r.reason === 'forbidden' ? 'محتاج صلاحية العربون في الأوردرات وإضافة حركة في الحسابات' : 'معرفناش نحفظ — جرّب تاني';
-          K.toast(why, 'error');
+          say(why, 'error');
         });
         return;
       }
@@ -2107,8 +2123,8 @@
       if (kind === 'expenses') res = D.validateExpense(Object.assign(raw, { keep: existing && existing.category }));
       else if (kind === 'vendorMoves') res = D.validateVendorMovement(raw);
       else if (asVendorMove()) { res = D.validateVendorMovement(Object.assign({}, raw, { vendor: f.benName })); const b = D.validateAccountMovement(raw); if (b.errors.account) res.errors.account = b.errors.account; if (!f.benName) res.errors.benName = 'اختار المبتكر'; delete res.errors.vendor; }
-      else if (tr) { res = D.validateAccountMovement(Object.assign(raw, { benKind: 'account' }, trIn ? { direction: 'deposit', account: f.toAccount, toAccount: f.account } : { direction: 'withdraw' }));
-        if (trIn) { const ea = res.errors.account; const et = res.errors.toAccount; delete res.errors.account; delete res.errors.toAccount; if (ea) res.errors.toAccount = ea; if (et) res.errors.account = et; } // the deposit side: «من» is its beneficiary
+      else if (tr) { res = D.validateAccountMovement(Object.assign(raw, { benKind: 'account' }, trIn && !viaPair ? { direction: 'deposit', account: f.toAccount, toAccount: f.account } : { direction: 'withdraw' }));
+        if (trIn && !viaPair) { const ea = res.errors.account; const et = res.errors.toAccount; delete res.errors.account; delete res.errors.toAccount; if (ea) res.errors.toAccount = ea; if (et) res.errors.account = et; } // the deposit side: «من» is its beneficiary
         const note = String(f.note || '').replace(/[<>]/g, '').trim().slice(0, 500); res.value.note = note || null; }
       else res = D.validateAccountMovement(Object.assign(raw, { benKind: f.benKind || null }));
       if (needAcc) { const ae = D.validateMoneyAccount(f.account, accRequired); if (ae) res.errors.account = ae; else res.value.account = f.account || null; }
@@ -2122,11 +2138,11 @@
       if (Object.keys(res.errors).length) { errs = res.errors; redraw(); return; }
       // the owner 19 Nov: an account going below zero saves with a warning (a second «احفظ برضه»)
       const money = res.value.account || null;
-      const prev = existing ? (kind === 'accountMoves' ? existing : existing.account ? { account: existing.account, direction: existing.direction, amount: existing.amount } : null) : null;
+      const prev = existing ? (viaPair ? { account: existing.beneficiary, direction: 'withdraw', amount: existing.amount } : kind === 'accountMoves' ? existing : existing.account ? { account: existing.account, direction: existing.direction, amount: existing.amount } : null) : null;
       const after = money ? D.overdraftOf(accountsNow().balances, money, res.value.direction || direction, res.value.amount, prev) : null;
       if (after != null && !f.warned) { f.warned = true; errs = { _warn: 'رصيد «' + money + '» هيبقى ' + D.formatMoney(after) + ' ج.م (بالسالب) بعد الحركة دي. لو الرصيد الحقيقي لسه ماتسجّلش، اضغط «احفظ برضه».' }; redraw(); return; }
       if (asVendorMove()) adapter.add('vendorMoves', res.value);
-      else if (existing) adapter.update(kind, existing.id, res.value); else adapter.add(kind, res.value);
+      else if (existing) adapter.update(kind, viaPair ? existing.pairId : existing.id, res.value); else adapter.add(kind, res.value);
       // 0209: a new payment is the subscription's terms now (its price, plan, kind — the next renewal starts from them); an edit of the
       // latest one too, an edit of an older one never
       if (kind === 'expenses' && direction !== 'deposit' && f.category === SUBS_CAT && res.value.subName) {
@@ -2901,7 +2917,7 @@
     const rep = VD.vendorReport(orders, v && vstore.namesOf ? vstore.namesOf(v.id) : [name], seed.balance);
     // 0078: the deductions not settled yet (the transport too: seed.transport is the open «مواصلات»)
     return Object.assign(VD.accountBrief({ name, report: rep, deposits: seed.deposits || 0, transport: seed.transport || 0, balance: seed.balance || 0, request: wdOf(name) }),
-      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, collect: seed.collect || 0, open: D.openOf(seed) });
+      { dokanBalance: seed.dokanBalance == null ? null : seed.dokanBalance, vendorId: v ? v.id : null, hasStore: !!(v && v.wooVendorId), other: seed.other || 0, corrections: seed.corrections || 0, carry: seed.carry || 0, collect: seed.collect || 0, collectWait: seed.collectWait || 0, open: D.round2(D.openOf(seed) - (seed.collectWait || 0)) });
   }
   const canSettle = (b) => !!(b.vendorId && b.hasStore && AC() && AC().can().approve && !(b.request && b.request.status === 'pending'));
   // ---- the maker's short report and «تقفيل الحساب»: one popup (2026-11-15-comments.md decisions 10 and 11) ----
@@ -2924,7 +2940,28 @@
   // under them when they are not zero, so the net still adds up
   const briefTiles = (b, fmt) => [{ key: 'dokan', label: 'رصيد Dokan', value: b.dokanBalance == null ? '—' : fmt(b.dokanBalance) + ' ج.م' }, { key: 'deposits', label: 'العرابين', value: fmt(b.deposits) + ' ج.م' },
     { key: 'transport', label: 'المواصلات', value: fmt(b.transport) + ' ج.م' }, { key: 'corrections', label: 'إيداع خارجي', value: fmt(b.corrections) + ' ج.م' }, { key: 'net', label: 'صافي الرصيد', value: fmt(b.balance) + ' ج.م' }];
-  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل المبتكر ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
+  const briefExtra = (b, fmt) => [b.collect ? 'تحصيل خارجي (نصيب إبتكر) ' + fmt(b.collect) + ' ج.م' : '', b.other ? 'ديون أخرى ' + fmt(b.other) + ' ج.م' : '', b.carry ? 'متبقي من آخر تسوية ' + fmt(b.carry) + ' ج.م' : ''].filter(Boolean).join(' · '); // 0268 (ب6): the courier's collection
+  // Safwat 21 Dec (decision 12 — «تحصيل خارجي»): the maker's collections, each with what was collected, his earning on that order and
+  // Ibtekr's share (0278 maker_collections — a settled one from its own Dokan request, an open one from the order's lines at Dokan's
+  // rate: «تقديري لحد ما الأوردر يكتمل»); the table in «تقرير المبتكر» and «فاتورة المبتكر», and the rows of their share
+  const COL_HEAD = ['رقم الأوردر', 'التاريخ', 'اللي اتحصّل (ج.م)', 'حق المبتكر (ج.م)', 'نصيب إبتكر (ج.م)', 'الحالة'];
+  const collectsOf = (vid) => (vid && ACC() && ACC().collections ? ACC().collections().filter((c) => c.vendorId === vid) : []).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.moveId - a.moveId));
+  const colState = (c) => (c.settled ? 'اتسوّى' : 'مستني «مكتمل» (تقديري)');
+  const colTotals = (l) => ({ amount: D.round2(l.reduce((t, c) => t + c.amount, 0)), earning: D.round2(l.reduce((t, c) => t + (c.earning || 0), 0)), share: D.round2(l.reduce((t, c) => t + (c.share == null ? c.amount : c.share), 0)) });
+  function collectTable(vid) {
+    const l = collectsOf(vid); if (!l.length) return null; const fmt = (n) => D.formatMoney(n); const t = colTotals(l);
+    return [h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'التحصيل الخارجي'), h('span', { class: 't-small' }, 'اللي مندوب المبتكر حصّله من العميل — نصيب إبتكر بس متحسوب في الصافي')),
+      h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-collect': '' }, h('thead', null, h('tr', null, COL_HEAD.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, l.map((c) => { const tr = h('tr', { class: c.orderId ? 'dt-click' : '', tabindex: c.orderId ? '0' : null, role: c.orderId ? 'button' : null, 'data-vb-col': c.moveId },
+            h('td', { 'data-l': COL_HEAD[0], class: 'nw' }, h('bdi', { dir: 'ltr' }, c.orderId ? '#' + c.orderId : '—')), h('td', { 'data-l': COL_HEAD[1], class: 'nw' }, c.date ? D.formatDateNumeric(c.date) : '—'),
+            h('td', { 'data-l': COL_HEAD[2], class: 'nw' }, num(fmt(c.amount))), h('td', { 'data-l': COL_HEAD[3], class: 'nw' }, c.earning == null ? '—' : num(fmt(c.earning))),
+            h('td', { 'data-l': COL_HEAD[4], class: 'nw' }, h('b', null, num(fmt(c.share == null ? c.amount : c.share)))), h('td', { 'data-l': COL_HEAD[5] }, h('span', { class: 'tg tg-' + (c.settled ? 'success' : 'orange') }, colState(c))));
+          if (c.orderId) { const go = () => peekOrder(c.orderId); tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; })
+          .concat([h('tr', { class: 'dt-total' }, h('td', null, 'الإجمالي'), h('td', { class: 'nw' }, num(l.length + ' أوردر')), h('td', { class: 'nw' }, num(fmt(t.amount))), h('td', { class: 'nw' }, num(fmt(t.earning))), h('td', { class: 'nw' }, h('b', null, num(fmt(t.share)))), h('td', { class: 'dt-empty' }, ''))])))),
+      h('p', { class: 't-small help' }, 'نصيب إبتكر = اللي اتحصّل ناقص حق المبتكر. «تقديري» = من عمولة الأوردر، لحد ما الأوردر يبقى «مكتمل» ويتحسب حق المبتكر على Dokan.')];
+  }
+  const collectSummary = (vid) => { const l = collectsOf(vid); if (!l.length) return []; const t = colTotals(l); const fmt = (n) => D.formatMoney(n);
+    return [{ label: 'التحصيل الخارجي — اللي اتحصّل', value: fmt(t.amount) + ' ج.م' }, { label: 'التحصيل الخارجي — حق المبتكر', value: fmt(t.earning) + ' ج.م' }, { label: 'التحصيل الخارجي — نصيب إبتكر', value: fmt(t.share) + ' ج.م' }]; };
   // Safwat 19 Dec (wd-menu decisions 1–3): the orders a withdrawal pays for. Dokan never says which, so by date — the orders that
   // became «مكتمل» after the maker's previous approved withdrawal (its day, as «حسابات المبتكرين» counts them — sinceOf) up to this
   // request's day (a request still waiting: today); «تسوية دلوقتي» = since his last approved one up to today (req null)
@@ -3100,8 +3137,10 @@
     }
     // the deductions not settled yet — folded: the numbers above already carry their totals
     function movesBox(b) {
-      const mv = openMoves(); if (!mv.length && !b.carry) return null;
-      const rows = mv.map((x) => [D.formatDateNumeric(x.date), x.direction === 'deposit' ? 'إيداع خارجي' : 'سحب', x.typeName || x.type, (x.direction === 'deposit' ? '+' : '−') + fmt(x.amount)]).concat(b.carry ? [['—', 'متبقي', 'من آخر تسوية', '−' + fmt(b.carry)]] : []);
+      const mv = openMoves(); const left = D.round2((b.collect || 0) - (b.collectWait || 0) + (b.carry || 0)); if (!mv.length && !left) return null; const shares = colShares();
+      const rows = mv.map((x) => { const c = x.type === D.COLLECT ? shares.get(String(x.id)) : null; const amt = c && c.share != null ? c.share : x.amount;
+        return [D.formatDateNumeric(x.date), x.direction === 'deposit' ? 'إيداع خارجي' : 'سحب', x.type === D.COLLECT ? 'تحصيل خارجي — نصيب إبتكر' : x.typeName || x.type, (x.direction === 'deposit' ? '+' : '−') + fmt(amt)]; })
+        .concat(left ? [['—', 'سحب', 'تحصيل خارجي — نصيب إبتكر من أوردرات اتسوّت', '−' + fmt(left)]] : []);
       return h('details', { class: 'vb-moves', 'data-vb-moves': '', open: settle ? '' : false }, h('summary', null, 'الحركات اللي لسه ماتصفّتش (' + rows.length + ')'),
         h('table', { class: 'vlo-table dt-table' }, h('thead', null, h('tr', null, ['التاريخ', 'الحركة', 'البيان', 'المبلغ (ج.م)'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c, k) => h('td', { 'data-l': ['التاريخ', 'الحركة', 'البيان', 'المبلغ (ج.م)'][k], class: 'nw' }, num(c))))))));
     }
@@ -3111,7 +3150,7 @@
       const v = vstore.findByName(name); const req = reqOf(b); const extra = briefExtra(b, fmt); const sc = shareCols(b.rows, makerShares(b.rows, screenLines(), v), fmt); const rz = reasonsOf(b.rows);
       return { title, name: (settle ? 'تقفيل حساب ' : 'تقرير ') + name, phone: v && v.phone, email: v && v.email,
         sub: [req ? 'طلب سحب ' + req.id + ' · ' + VD.wdLabel(req.status) + ' · ' + fmt(req.amount) + ' ج.م' : 'مفيش طلب سحب حالي', b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ')'].join(' · '),
-        summary: briefTiles(b, fmt).map((t) => ({ label: t.label, value: t.value })), headers: [HEAD[0], HEAD[1], SHARE_HEAD, HEAD[3]].concat(rz.on ? [REASON_HEAD] : []), rows: b.rows.map((x, i) => [{ text: x.prod, img: prodImage(x.sku) }, oidText(x), sc.cells[i], x.status].concat(rz.on ? [rz.rs[i] || '—'] : [])),
+        summary: briefTiles(b, fmt).map((t) => ({ label: t.label, value: t.value })).concat(collectSummary(b.vendorId)), headers: [HEAD[0], HEAD[1], SHARE_HEAD, HEAD[3]].concat(rz.on ? [REASON_HEAD] : []), rows: b.rows.map((x, i) => [{ text: x.prod, img: prodImage(x.sku) }, oidText(x), sc.cells[i], x.status].concat(rz.on ? [rz.rs[i] || '—'] : [])),
         total: b.rows.length ? ['الإجمالي', b.orders + ' أوردر', { text: fmt(sc.total), n: sc.total }, ''].concat(rz.on ? [''] : []) : null, empty: 'مفيش أوردرات مكتملة أو ملغية للمبتكر ده.',
         note: 'حق المبتكر = قيمة المنتج ناقص عمولة إبتكر عليه، والملغي صفر.' + (sc.hidden ? ' «—» = حق المبتكر مش ظاهر لك (برّه الإجمالي).' : '') + ' العرابين والمواصلات متخصومة من الرصيد.' + (extra ? ' ' + extra + '.' : '') };
     }
@@ -3122,7 +3161,7 @@
         mode ? null : h('p', { class: 't-small vb-sub' }, num(b.orders + ' أوردر (مكتمل ' + b.completed + ' · ملغي ' + b.cancelled + ') بقيمة ' + fmt(b.value) + ' ج.م')),
         h('div', { class: 'vb-tiles', 'data-vb-tiles': '' }, briefTiles(b, fmt).map((t) => h('div', { class: 'vb-tile' + (t.key === 'net' ? ' net' : ''), 'data-vb-tile': t.key }, h('span', { class: 't-small' }, t.label), h('b', null, num(t.value))))),
         extra ? h('p', { class: 't-small vb-extra', 'data-vb-extra': '' }, num('وكمان: ' + extra + ' — متحسوبين في الصافي.')) : null,
-        reqBox(b), movesBox(b),
+        reqBox(b), movesBox(b), ...(collectTable(b.vendorId) || []),
         ...(mode ? perSection() : [h('div', { class: 'vb-h' }, h('h3', { class: 't-h5' }, 'الأوردرات'), h('span', { class: 't-small' }, 'اضغط على أي أوردر يفتحه')),
         b.rows.length ? h('div', { class: 'vb-table-wrap' }, h('table', { class: 'vlo-table dt-table vb-table', 'data-vb-table': '' }, h('thead', null, h('tr', null, HD.map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', null, b.rows.map((x, i) => { const tr = h('tr', { class: 'dt-click', tabindex: '0', role: 'button' }, h('td', { 'data-l': HEAD[0] }, prodThumb(x.sku, x.prod)), h('td', { 'data-l': HEAD[1], class: 'nw' }, h('span', { class: 'vr-oid' }, h('bdi', { dir: 'ltr' }, oidText(x)))),
@@ -3203,7 +3242,7 @@
   // المواصلات − خصومات تانية + تصحيحات − متبقي من تسوية = الصافي (the three middle ones only when a maker has one); the request
   // column says what is open on Dokan («مستني الموافقة» + its amount); the orders by period live in «كشف بالفترة».
   const LOST = () => window.IBLost;
-  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل خارجي من المبتكر'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'], ['carry', 'متبقي من تسوية'],
+  const VCOLS = [['name', 'المبتكر'], ['pct', 'نسبة إبتكر'], ['dokan', 'رصيد Dokan'], ['dep', 'العرابين'], ['tr', 'المواصلات'], ['col', 'تحصيل خارجي'], ['oth', 'ديون أخرى'], ['cor', 'إيداع خارجي'],
     ['bal', 'الصافي'], ['cdone', 'أوردرات مكتملة'], ['ccan', 'أوردرات ملغية'], ['cret', 'أوردرات مرتجعة'], ['lost', 'مفقودات'], ['wd', 'حالة طلب السحب'], ['wdamt', 'قيمة طلب السحب'], ['last', 'آخر طلب سحب'], ['act', 'إجراءات']]; // the meeting of 23 Nov [#19]: the status and the amount, two columns
   // phase 5.5 decision 4 (owner 31 Oct 16:38): the maker's latest Dokan request (any status but rejected / cancelled) — the date and how many days ago
   const lastWd = (name) => { const id = makerId(name); if (!id || !AC()) return null;
@@ -3257,7 +3296,8 @@
   function VendorsView() {
     const PR = accPer(); const PM = periodMoves(PR); const AE = accAtEnd(PR);
     const atEnd = (v) => { const e = AE && v.id ? AE.by.get(v.id) : null; return e ? { balance: e.balance, dokanBalance: e.dokan } : {}; };
-    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }; return Object.assign({}, v, p, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
+    // decision 12 (Safwat 21 Dec): «تحصيل خارجي» = what is Ibtekr's still on the maker (open shares + what a settled one left), not the period's moves
+    const list = vendorsNow().filter(shownMaker).map((v) => { const p = PM[v.name] || { deposits: 0, transport: 0, other: 0, corrections: 0, collect: 0 }; return Object.assign({}, v, p, { collect: v.collect || 0 }, atEnd(v)); }); const s = D.vendorSummary(list); const activeN = list.filter(makerActive).length; const sort = SORTS.find((x) => x.value === state.sort);
     const sorted = D.sortVendors(list, sort.key, sort.dir).filter(wdFilterOk);
     const wdFiltered = (state.wdFilter || 'all') !== 'all';
     const fmt = (n) => D.formatMoney(n); const money = (n) => num(fmt(n));
@@ -3365,12 +3405,12 @@
           const all = (await histLines(v, [].concat(g.completed, g.cancelled, g.refunded).map((x) => x.id))).map(fill); const byG = (k) => { const ids = new Set(g[k].map((x) => String(x.id))); return all.filter((r) => ids.has(String(r.id))); };
           const mineOf = (l) => D.round2(l.reduce((x, r) => x + (r.mine == null ? 0 : r.mine), 0)); const n0 = (x) => Math.abs(Number(x) || 0);
           const sub = sinceTxt(v) + ' لحد ' + D.formatDateNumeric(TODAY);
-          const share = mineOf(byG('completed')); const ext = n0(v.external); const ded = D.round2(n0(v.deposits) + n0(v.transport) + n0(v.other) + ext); const net = Number(v.balance) || 0;
+          const share = mineOf(byG('completed')); const ext = n0(v.collect); const ded = D.round2(n0(v.deposits) + n0(v.transport) + n0(v.other) + ext); const net = Number(v.balance) || 0;
           // [label, count, signed value, kind] — kind: 'in' (his) · 'out' (taken from him) · 'info' (not in the balance) · 'net'
           const rows = [['حق المبتكر من الأوردرات المكتملة', g.completed.length, share, 'in'],
             ['حقه من الأوردرات الملغية', g.cancelled.length, mineOf(byG('cancelled')), 'info'], ['حقه من الأوردرات المرتجعة', g.refunded.length, mineOf(byG('refunded')), 'info'],
             ['العرابين', 0, -n0(v.deposits), 'out'], ['المواصلات', 0, -n0(v.transport), 'out'], ['ديون أخرى', 0, -n0(v.other), 'out'],
-            ['تحصيل خارجي — نسبة إبتكر', 0, -ext, 'out'], ['إيداع خارجي', 0, n0(v.corrections), 'in'], ['متبقي من آخر تسوية', 0, -n0(v.carry), 'out']]
+            ['تحصيل خارجي — نصيب إبتكر', collectsOf(makerId(v.name)).filter((c) => !c.settled).length, -ext, 'out'], ['إيداع خارجي', 0, n0(v.corrections), 'in']]
             .filter(([, c, val]) => c || Number(val));
           const sign = (x, kind) => (kind === 'info' ? D.formatMoney(x) : (x > 0 ? '+ ' : x < 0 ? '− ' : '') + D.formatMoney(Math.abs(x)));
           const kpi = (label, value, tone, attr) => h('div', { class: 'inv-kpi tone-' + tone + (Number(value) ? '' : ' zero'), [attr]: '' }, h('span', { class: 'l' }, label), h('b', { dir: 'ltr' }, D.formatMoney(value)), h('small', null, 'ج.م'));
@@ -3384,10 +3424,11 @@
             h('p', { class: 'inv-foot' }, 'الصافي من حساب المبتكر دلوقتي (رصيد Dokan بعد الخصومات اللي لسه ماتصفّتش) — الأرقام اللي فوق حقه من أوردرات الفترة دي بس.'));
           const lines = byG('completed'); const done = new Map(g.completed.map((x) => [String(x.id), x])); let m = null;
           const ordTable = lines.length ? settleTable(lines, done, 'completed', () => m.close(), true) : U.EmptyState('مفيش أوردرات مكتملة', 'مفيش أوردرات اتكمّلت للمبتكر ده من آخر طلب سحب اتوافق عليه (أو من البداية لو مفيش).');
-          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : ordTable); };
-          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }], active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => { const on = t.id === 'tab-' + id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }); draw(); } });
+          const colPane = h('div', { class: 'inv-col' }, ...(collectTable(makerId(v.name)) || [U.EmptyState('مفيش تحصيل خارجي', 'مندوب المبتكر ماحصّلش فلوس من عميل.')])); const colN = collectsOf(makerId(v.name)).length;
+          let tab = 'sum'; const pane = h('div'); const draw = () => { pane.replaceChildren(tab === 'sum' ? sumTable : tab === 'col' ? colPane : ordTable); };
+          const tabs = U.Tabs({ items: [{ id: 'sum', label: 'الملخص' }, { id: 'orders', label: 'الأوردرات المكتملة', count: lines.length }].concat(colN ? [{ id: 'col', label: 'التحصيل الخارجي', count: colN }] : []), active: tab, onChange: (id) => { tab = id; tabs.querySelectorAll('.tab').forEach((t) => { const on = t.id === 'tab-' + id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }); draw(); } });
           draw(); const title = 'فاتورة المبتكر — ' + v.name;
-          const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
+          const spec = () => { const x = settleShare(title, sub, lines, done, 'completed', vv, rows.map(([a, c, val, kind]) => ({ label: a + (c ? ' (' + c + ' أوردر)' : ''), value: sign(val, kind) + ' ج.م' })).concat(collectSummary(makerId(v.name))).concat([{ label: 'الصافي دلوقتي', value: sign(net, 'net') + ' ج.م' }]), true); return x; };
           const head = h('div', { class: 'inv-head' }, h('b', null, v.name), h('span', null, sub));
           m = U.Modal({ title, body: h('div', { class: 'inv-body' }, head, tabs, pane), share: false,
             footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(spec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
@@ -3415,7 +3456,7 @@
         return TableCard({ title: 'حسابات المبتكرين', count: '', th: { noun: ['مبتكر', 'المبتكرين'], when: D.formatDateNumeric(PR.from) + ' – ' + D.formatDateNumeric(PR.to), total: pend + ' طلب مستني الموافقة' + (wdFiltered ? ' · ' + (WD_FILTERS.find((x) => x.value === state.wdFilter) || {}).label : '') }, action: refreshDokanBtn(),
           body: !sorted.length ? U.EmptyState(wdFiltered ? 'مفيش مبتكرين عندهم طلبات سحب' : 'مفيش مبتكرين', wdFiltered ? 'اضغط «تحديث من Dokan» تجيب الطلبات الجديدة، أو رجّع الفلتر لـ «الكل».' : '') : U.Table({ cls: 'vendors-table', headers: cols.map(([, lb]) => lb), rows: sorted.map((v) => cols.map(([k]) => CELL[k](v))), totalRow: cols.map(([k]) => TOT[k]) }) });
       })(),
-      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − التحصيل الخارجي من المبتكر (اللي مندوبه حصّله من العميل) − الديون الأخرى + الإيداع الخارجي − المتبقي من آخر تسوية، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
+      sourceNote('المصدر: رصيد Dokan وطلبات السحب (بيتحدّثوا كل ساعة، ورصيد المبتكر أول ما أوردره يتقفل، و«تحديث من Dokan» بيجيبهم دلوقتي) + الحركات المتسجلة هنا في الفترة (العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات بتاريخها) — رصيد Dokan والصافي دلوقتي، والصافي بيخصم الحركات اللي لسه ماتصفّتش كلها · الصافي = رصيد Dokan − العرابين − المواصلات − التحصيل الخارجي (نصيب إبتكر من اللي مندوب المبتكر حصّله من العميل) − الديون الأخرى + الإيداع الخارجي، وبيبقى بالسالب لو الخصومات أكبر · Dokan مابيعرفش الخصومات دي، فطلب السحب بيبقى بكل رصيد Dokan، ولما يتوافق عليه بتتصفّى منه واللي بيتحوّل للمبتكر = الطلب − الخصومات · الأوردرات بالفترة في «كشف بالفترة»'),
     ].filter(Boolean);
   }
 
@@ -5050,10 +5091,7 @@
         f.mkStore ? [
           U.TextInput({ id: 'v-shop', label: 'رابط المتجر', dir: 'ltr', value: shop, error: errs.shopUrl, help: 'ibtekr.club/store/' + (shop || '…') + ' — حروف إنجليزي صغيرة وأرقام و -', onInput: (x) => { f.shopUrl = x.trim().toLowerCase(); f.shopTouched = true; } }),
           two(txt('v-first', 'الاسم الأول', 'first', { maxlength: 60 }), txt('v-last', 'الاسم الأخير', 'last', { maxlength: 60 })),
-          h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'العنوان'),
-          two(sub('v-street1', VD.label(VD.ADDRESS_LABELS, 'street_1'), 'addressParts', 'street_1', { maxlength: 120 }), sub('v-street2', VD.label(VD.ADDRESS_LABELS, 'street_2'), 'addressParts', 'street_2', { maxlength: 120 })),
-          two(sub('v-city', VD.label(VD.ADDRESS_LABELS, 'city'), 'addressParts', 'city', { maxlength: 80 }), sub('v-state', VD.label(VD.ADDRESS_LABELS, 'state'), 'addressParts', 'state', { maxlength: 80 })),
-          two(sub('v-zip', VD.label(VD.ADDRESS_LABELS, 'zip'), 'addressParts', 'zip', { maxlength: 20, dir: 'ltr' }), sub('v-country', VD.label(VD.ADDRESS_LABELS, 'country'), 'addressParts', 'country', { maxlength: 2, dir: 'ltr', placeholder: 'EG' })),
+          // maker-addresses decision 3 (Safwat 21 Dec): the store's address is «عنوان المتجر» in the «العناوين» step (IBMakerAddrUI)
           f.showSocial ? [h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'سوشيال (روابط تبدأ بـ https://)'),
             ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('v-s-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('v-s-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), [])]
             : Button({ type: 'text', size: 'sm', icon: 'plus', label: 'السوشيال (اختياري)', attrs: { 'data-v-social': '' }, onClick: () => { f.showSocial = true; draw(); } }),
@@ -5116,7 +5154,8 @@
     // الدخول - بيانات المتجر - بيانات الحساب البنكي و العقد»): a new maker is added in steps — «التالي» checks the step's own fields, the
     // done steps are a click back, the last step's button adds the maker (every step checked again; the first with a mistake opens).
     // «بيانات المتجر» is a step only for who may make the store on the site. Editing a maker stays one form.
-    const STEPS = existing ? [] : [['maker', 'بيانات المبتكر'], ['login', 'بيانات الدخول'], canStoreMk ? ['store', 'بيانات المتجر'] : null, ['bank', 'الحساب البنكي والعقد']].filter(Boolean);
+    if (!existing && !f.addrDrafts) f.addrDrafts = []; // maker-addresses decision 3: the addresses typed before the maker exists
+    const STEPS = existing ? [] : [['maker', 'بيانات المبتكر'], window.IBMakerAddrUI ? ['addr', 'العناوين'] : null, ['login', 'بيانات الدخول'], canStoreMk ? ['store', 'بيانات المتجر'] : null, ['bank', 'الحساب البنكي والعقد']].filter(Boolean);
     let step = 0;
     const arN = (x) => String(x == null ? '' : x).trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
     function stepErrs(id) {
@@ -5164,7 +5203,7 @@
       const noteEl = errs._form ? U.InlineNote({ kind: 'error', children: errs._form, action: dup ? Button({ type: 'text', size: 'sm', label: 'افتح ملفه', attrs: { 'data-open-dup': '' }, onClick: () => { const d = dup; modal.close(); openVendor(d.id); } }) : null }) : U.InlineNote({ children: existing ? 'التعديل بيتسجل في سجل النشاط باسمك.' : 'هيتسجل بـ Vendor ID ثابت، والأوردرات هتربط بيه مش بالاسم.' });
       const sid = existing ? null : STEPS[step][0]; const last = existing || step === STEPS.length - 1;
       const fields = (existing ? [...makerPart, ...editPart, noteEl]
-        : [stepper(), h('div', { class: 'mk-step', 'data-mk-body': sid }, ...[sid === 'maker' ? makerPart : sid === 'login' ? loginPart : sid === 'store' ? storePart : bankPart].flat().filter(Boolean)), errs._form || last ? noteEl : null]).flat().filter(Boolean);
+        : [stepper(), h('div', { class: 'mk-step', 'data-mk-body': sid }, ...[sid === 'maker' ? makerPart : sid === 'addr' ? [fsec('عناوين المبتكر', 'أماكن الاستلام — تقدر تضيف أكتر من عنوان وتسجّلهم على بوسطة'), window.IBMakerAddrUI.draftsBlock(f.addrDrafts, draw, () => f.name)] : sid === 'login' ? loginPart : sid === 'store' ? storePart : bankPart].flat().filter(Boolean)), errs._form || last ? noteEl : null]).flat().filter(Boolean);
       modal.setBody(...fields);
       modal.setFooter(...[Button({ type: 'primary', label: existing ? 'حفظ التعديلات' : last ? 'إضافة المبتكر' : 'التالي', attrs: existing ? null : { 'data-mk-next': last ? 'add' : 'next' }, onClick: last ? submit : next }),
         !existing && step > 0 ? Button({ label: 'السابق', attrs: { 'data-mk-prev': '' }, onClick: () => goStep(step - 1) }) : null, Button({ label: 'إلغاء', onClick: modal.close })].filter(Boolean));
@@ -5188,7 +5227,7 @@
         // the owner, 11 Nov: the commission as on Dokan, and the store's fields (sent to the site with the store)
         commission: vstore.canRate() ? { type: f.ctype, flat: f.flat, categories: f.ctype === 'category_based' ? Object.entries(f.cat).map(([id, c]) => ({ id: Number(id), rate: c.rate, flat: c.flat })) : [] } : null,
         ...(canStoreMk && f.mkStore ? { contactName: [f.first, f.last].map((x) => String(x || '').trim()).filter(Boolean).join(' '),
-          ...(Object.entries(f.addressParts).some(([k, x]) => k !== 'country' && String(x || '').trim()) ? { addressParts: Object.assign({}, f.addressParts) } : {}), // typed only (the country alone is the default)
+          ...(window.IBMakerAddrUI && window.IBMakerAddrUI.draftParts(f.addrDrafts) ? { addressParts: window.IBMakerAddrUI.draftParts(f.addrDrafts) } : {}), // maker-addresses decision 3: the store draft
           ...(Object.values(f.social).some((x) => String(x || '').trim()) ? { social: Object.assign({}, f.social) } : {}) } : {}) };
       const storeOpts = canStoreMk && f.mkStore ? { password: f.password, shopUrl: f.shopUrl || shopOf(f.username), notify: f.notify, trusted: f.trusted, featured: f.featured } : null;
       const STEP = { categories: 'الفئة الأساسية', rate: 'النسبة', login: 'بيانات الدخول', password: 'الباسورد المؤقت', bank: 'الحساب البنكي' };
@@ -5205,6 +5244,12 @@
           storeNote = sr.ok ? (sr.adopted ? ' · اتربط بمتجره اللي على الموقع (#' + sr.store + ') — باسورد حسابه على الموقع زي ما كان.' : ' · واتعمل متجره على الموقع (#' + sr.store + ')' + (sr.commission ? ' بالعمولة' : '') + '.') : ' · المتجر على الموقع ماتعملش: ' + (sr.message || VMSG[sr.reason] || 'جرّب تاني') + ' — تقدر تعمله بعدين من ملفه.';
           if (!sr.ok) miss.push('المتجر على الموقع');
         } else if (storeOpts) { storeOpts.password = ''; storeNote = ' · المتجر على الموقع مستني بيانات الدخول — اعمله من ملفه بعد ما تكمّلها.'; }
+        // maker-addresses decision 3: his addresses (the flagged ones registered on Bosta as pickup locations)
+        if (window.IBMakerAddrUI && f.addrDrafts && f.addrDrafts.length) {
+          const ar = await window.IBMakerAddrUI.saveDrafts(v.id, f.addrDrafts).catch(() => ({ saved: 0, bosta: 0, failed: ['العناوين'] }));
+          storeNote += ' · العناوين: ' + ar.saved + (ar.bosta ? ' (على بوسطة ' + ar.bosta + ')' : '') + (ar.failed.length ? ' — ماتحفظش: ' + ar.failed.join('، ') : '') + '.';
+          if (ar.failed.length) miss.push('العناوين');
+        }
         // the owner 16 Nov (decision 6): his brand (the automatic one, his name) on the site in both places, with its own picture
         if (canBrandSite) {
           const b = (vstore.allBrands ? vstore.allBrands() : []).find((x) => x.origin === String(v.id));
@@ -5321,14 +5366,11 @@
           synced ? U.InlineNote({ children: 'الاسم والحالة بيتبعتوا لمتجره على الموقع مع الحفظ.' }) : null],
         contact: () => [two(txt('g-phone', 'الهاتف (واتساب)', 'phone', { required: true, inputmode: 'tel', placeholder: '01xxxxxxxxx' }), txt('g-alt', 'هاتف بديل', 'altPhone', { inputmode: 'tel', placeholder: '01xxxxxxxxx' })),
           two(txt('g-email', 'الإيميل', 'email', { inputmode: 'email' }), txt('g-contact', 'اسم صاحب المتجر', 'contactName', { maxlength: 120, help: 'زي ما هو على الموقع (الاسم الأول والأخير)' })),
-          h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'العنوان (الاستلام)'),
-          two(sub('g-street1', VD.label(VD.ADDRESS_LABELS, 'street_1'), 'addressParts', 'street_1', { maxlength: 120 }), sub('g-street2', VD.label(VD.ADDRESS_LABELS, 'street_2'), 'addressParts', 'street_2', { maxlength: 120 })),
-          two(sub('g-city', VD.label(VD.ADDRESS_LABELS, 'city'), 'addressParts', 'city', { maxlength: 80 }), sub('g-state', VD.label(VD.ADDRESS_LABELS, 'state'), 'addressParts', 'state', { maxlength: 80 })),
-          two(sub('g-zip', VD.label(VD.ADDRESS_LABELS, 'zip'), 'addressParts', 'zip', { maxlength: 20, dir: 'ltr' }), sub('g-country', VD.label(VD.ADDRESS_LABELS, 'country'), 'addressParts', 'country', { maxlength: 2, dir: 'ltr', placeholder: 'EG' })),
+          // maker-addresses decision 2 (Safwat 21 Dec): the address left «التواصل» for its own card «عناوين المبتكر»
           h('div', { class: 't-label', style: 'color:var(--color-text-secondary)' }, 'سوشيال (روابط تبدأ بـ https://)'),
           ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('g-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('g-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), []),
           txt('g-url', 'صفحة المتجر', 'storeUrl', { placeholder: 'https://ibtekr.club/…' }),
-          synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والعنوان والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ.' }) : null],
+          synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ. العنوان في «عناوين المبتكر».' }) : null],
         terms: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
           vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'نسبة الفئات اللي مالهاش رقم' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'وبتملا الجدول تحت لأي فئة فاضية' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
           vstore.canRate() && f.ctype === 'category_based' ? catEditor() : null,
@@ -5652,7 +5694,6 @@
     // 0031 (the owner, 2 Nov): a store gone from the site — the sync marks the maker (site_removed_at, inactive), never deletes it
     const siteOffTag = (v) => (v.siteRemovedAt ? h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع') : v.status === 'inactive' && v.wooVendorId ? h('span', { class: 'tg tg-error', 'data-site-off': '' }, 'موقوف على الموقع') : null);
     // the zip and the country (not part of the joined address text), when the parts carry them
-    const addressExtra = (v) => { const p = v.addressParts || {}; return p.zip || p.country ? U.InfoRow({ label: 'الرمز البريدي / الدولة', value: h('span', { dir: 'ltr' }, [p.zip, p.country].filter(Boolean).join(' · ')) }) : null; };
     // the social row: one link per filled key, opening in a new tab; a value that is not https:// (never, after the adapter) shows as text
     function socialLinks(v) {
       const s = v.social || {}; const items = VD.SOCIAL_KEYS.filter(([k]) => s[k]).map(([k, label]) => (HTTPS.test(s[k]) ? h('a', { class: 'social-a', href: s[k], target: '_blank', rel: 'noopener noreferrer', title: s[k], 'data-social': k }, label) : h('span', { class: 'social-a', 'data-social': k }, label + ': ' + s[k])));
@@ -5727,7 +5768,8 @@
           section('الهوية', editBtn(v, 'identity'), U.InfoRow({ label: 'الاسم المعروض', value: v.name }), U.InfoRow({ label: 'الاسم التجاري', value: v.legalName }), U.InfoRow({ label: 'الفئة الأساسية', value: v.category }), U.InfoRow({ label: 'الأسماء البديلة', value: v.aliases.join('، ') }), U.InfoRow({ label: 'تاريخ الانضمام', value: num(D.formatDateLong(v.joinedAt)) }), U.InfoRow({ label: 'الحالة', value: U.VendorStatus(v.status) }), U.InfoRow({ label: 'المتابعة', value: h('span', { 'data-v-follow': '' }, (MLB() && MLB().chip(v)) || '—') })), // Safwat 19 Dec (confirmed-word decision 10): the follow-up label under the status
           section('التواصل', editBtn(v, 'contact'), U.InfoRow({ label: 'الهاتف (واتساب)', value: v.phone ? h('span', { class: 'wa-ph' }, num(v.phone), h('a', { class: 'wa-a', href: waHref(v.phone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب ' + v.name, title: 'فتح واتساب', 'data-wa-chat': 'vendor', onClick: (e) => { const O = window.IBChatOpen; if (O && O.can()) { e.preventDefault(); O.vendor(v.id); } } /* 2026-12-15-chat-popup.md: the chat popup */ }, Icon('whatsapp', 'sm'))) : null, copy: true, onCopy: () => copy(v.phone, 'الهاتف') }), U.InfoRow({ label: 'هاتف بديل', value: v.altPhone ? h('span', { class: 'wa-ph' }, num(v.altPhone), h('a', { class: 'wa-a', href: waHref(v.altPhone), target: '_blank', rel: 'noopener', 'aria-label': 'واتساب — هاتف بديل', title: 'فتح واتساب' }, Icon('whatsapp', 'sm'))) : null, copy: !!v.altPhone, onCopy: () => copy(v.altPhone, 'هاتف بديل') }), U.InfoRow({ label: 'الإيميل', value: v.email, copy: true, onCopy: copy }),
             // phase 3.3 (decision 6 a): the store owner's name, the address from its parts (the typed text of a maker without parts), the social links, the sync lines
-            U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'العنوان (الاستلام)', value: VD.addressText(v.addressParts) || v.address }), addressExtra(v), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
+            U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
+          window.IBMakerAddrUI ? window.IBMakerAddrUI.section(v, { section, redraw: draw }) : null, // maker-addresses decision 2: the addresses' own card
           loginSection(),
           section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'نسبة إبتكر', value: !canRate ? '—' : v.rate == null ? 'لسه مفيش نسبة متسجلة' : num((v.commissionType === 'category_based' ? 'حسب الفئة — الفئات اللي مالهاش رقم ' : '') + v.rate + '% (على الأوردرات الجديدة فقط)' + (v.rateFlat != null && v.rateFlat > 0 ? ' + ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة' : '')) }), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), ...execRows(v), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), canRate && v.rateHistory.length > 1 ? U.InfoRow({ label: 'سجل النسبة', value: num(v.rateHistory.map((x) => x.rate + '% من ' + D.formatDateNumeric(x.since)).join(' ← ')) }) : null,
             ...categoryRatesBlock(v)),
@@ -6008,7 +6050,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), openVendor: (id) => { go('vendors'); openVendor(id); }, /* «بوابة المبتكرين › المستخدمين» → the maker's file */ aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;
@@ -6019,7 +6061,7 @@
     document.addEventListener('ib:directory', () => { const old = root.querySelector('.topbar .user'); if (old) old.replaceWith(SH.AccountMenu(goHome)); }); // header shows the signed-in member
     // decision 15: the menus follow the permissions; a page the member may not open (a hash typed before the rows landed) goes home
     const permsChanged = () => { navPerms(); if (barred(state.page)) { try { history.replaceState(null, '', '#dashboard'); } catch (e) { /* sandboxed */ } goNow('dashboard'); } };
-    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:settings', navPerms); navPerms();
+    document.addEventListener('ib:directory', permsChanged); document.addEventListener('ib:imagine', permsChanged); /* «تخيّل»: who edits answered */ document.addEventListener('ib:settings', navPerms); navPerms();
     if (!SH.isLoggedOut()) root.hidden = true;
     let gated = false;
     // a SIGNED_OUT this tab did not start (another tab signed out, or the server ended the session) must wipe memory too: reload as 21-shell.js signOut does

@@ -66,6 +66,7 @@
       sales: num(r.total_sales) || 0, weight: r.weight || '', descFilled: !!r.desc_filled, shortDescFilled: !!r.short_desc_filled, featured: !!r.featured,
       permalink: r.permalink || '', trashedAt: r.trashed_at || '', modified: r.woo_modified_at || '', lang: r.lang || '',
       attrs: attrsOfRow(r, ar), // 0221
+      attrsOwn: r.attrs && typeof r.attrs === 'object' ? r.attrs : {}, // the row's own terms (English): one colour under its two names is one (IBProductFind — 2026-12-23-same-name-products.md)
     };
   }
   const isRecord = (r) => r.lang !== 'ar' || !enOf(r) || !rows.has(enOf(r));
@@ -410,19 +411,21 @@
   // product_stock_list → per SKU: the hub's pieces ready for sale by owner (mine = «ملك ابتكر», trust = the maker's «أمانة»; on hand
   // less what orders hold), what orders hold, and the maker's ready pieces the team typed. A SKU with nothing anywhere = made to order.
   // Read with the products and again when the hub changes (its own event — inventory moves signal «inventory», not «products»).
-  let stockMap = new Map(); let stockOk = false; let stockAsk = 0;
+  // decision 20: a read that failed is said (stockFailed) and announced, so a page waiting on the figures can offer «جرّب تاني»
+  let stockMap = new Map(); let stockOk = false; let stockAsk = 0; let stockBad = false;
   async function loadStock() {
     const cl = c(); if (!cl || perm('products.view') === 'N') return; const g = ++stockAsk;
+    const failed = () => { const was = stockBad; stockOk = false; stockBad = true; if (!was) emit({ stock: true }); }; // announced once, not on every retry
     try {
       const { data, error } = await cl.rpc('product_stock_list'); if (g !== stockAsk) return;
-      if (error || !Array.isArray(data)) { stockOk = false; return; }
+      if (error || !Array.isArray(data)) { failed(); return; }
       // stage 2 (0273): a hub piece a new order took but nobody pulled yet (hub_pending) is held already — off the «أمانة» first
       ownMap = null; stockMap = new Map(data.map((r) => { let mine = num(r.hub_mine) || 0; let trust = num(r.hub_trust) || 0; const pend = Math.max(num(r.hub_pending) || 0, 0);
         const off = Math.min(pend, trust + mine); const t = Math.min(off, trust); trust -= t; mine -= off - t;
         return [String(r.sku), { mine, trust, held: (num(r.hub_held) || 0) + off, maker: num(r.maker_ready) || 0, sync: !!r.site_sync, whenOut: r.when_out === 'out' ? 'out' : 'demand',
           productId: num(r.product_id), variationId: num(r.variation_id), pushed: r.pushed && typeof r.pushed === 'object' ? r.pushed : null, pushedAt: r.pushed_at || null, pushError: r.push_error || null }]; }));
-      stockOk = true; emit({ stock: true });
-    } catch (e) { stockOk = false; }
+      stockOk = true; stockBad = false; emit({ stock: true });
+    } catch (e) { if (g === stockAsk) failed(); }
   }
   // one SKU's stock: { mine, trust, hub (= mine + trust), held, maker, total (ready anywhere), sync, whenOut, kind }
   // kind: 'hub' (pieces with us) · 'maker' (only at the maker) · 'demand' (made to order)
@@ -437,7 +440,13 @@
     if (ownMap) return ownMap;
     const bySku = new Map(); list().forEach((p) => { if (p.sku) bySku.set(p.sku, p.id); });
     ownMap = new Map();
-    stockMap.forEach((x, sku) => { let k = sku; while (k) { if (bySku.has(k)) { const id = bySku.get(k); ownMap.set(id, (ownMap.get(id) || []).concat(sku)); break; } const i = k.lastIndexOf('-'); k = i > 0 ? k.slice(0, i) : ''; } });
+    const put = (id, sku) => ownMap.set(id, (ownMap.get(id) || []).concat(sku));
+    // decision 16 (Safwat 21 Dec): a variation's SKU with its size glued on, no «-» («…000112S» under «…000112») — the longest product SKU
+    // it starts with, when what is left is a short size / colour code (1–3 letters — never digits: «…0001» + «12» would be another serial)
+    const skus = [...bySku.keys()].sort((a, b) => b.length - a.length);
+    stockMap.forEach((x, sku) => { let k = sku; while (k) { if (bySku.has(k)) { put(bySku.get(k), sku); return; } const i = k.lastIndexOf('-'); k = i > 0 ? k.slice(0, i) : ''; }
+      const base = skus.find((b) => b.length >= 6 && sku.length > b.length && sku.startsWith(b) && /^[A-Za-z]{1,3}$/.test(sku.slice(b.length)));
+      if (base) put(bySku.get(base), sku); });
     return ownMap;
   }
   function stockFor(p) {
@@ -480,7 +489,7 @@
   async function pushStock(skus) { const l = (skus || []).filter((k) => stockOf(k).sync); if (!l.length) return null; const r = await invoke({ action: 'stock_push', skus: l }); await loadStock(); return r; }
   if (typeof document.addEventListener === 'function') document.addEventListener('ib:inventory', () => { if (st === 'ready') loadStock(); });
   window.IBProducts = {
-    load, ensure, refresh, clear, state: () => st, list, stockOf, stockFor, stockReady: () => stockOk, setMakerStock, setSiteSync, pushStock, loadStock, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
+    load, ensure, refresh, clear, state: () => st, list, stockOf, stockFor, stockReady: () => stockOk, stockFailed: () => stockBad && !stockOk, setMakerStock, setSiteSync, pushStock, loadStock, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
     categoryEn,
     categories: () => [...cats.values()].map((x) => ({ id: Number(x.id), name: x.name, parentId: x.parent_id ? Number(x.parent_id) : null, path: catPath(x.id), slug: x.slug || '', image: /^https:\/\//.test(x.image_url || '') ? x.image_url : null, order: Number(x.menu_order) > 0 ? Number(x.menu_order) : 0, arId: Number(x.ar_id) > 0 ? Number(x.ar_id) : null })).sort((a, b) => a.path.localeCompare(b.path)),
     // comments decision 56: the categories can be ordered from the page (the mirror keeps the site's order); a parent's children in
@@ -495,6 +504,7 @@
     // B4 (11 Nov): the categories tab — a new name and a deleted category show at once (the mirror follows on the server)
     renameCategory: (id, name) => { const x = cats.get(Number(id)); if (x) { cats.set(Number(id), Object.assign({}, x, { name })); emit({ categories: true }); } },
     removeCategory: (id) => { if (cats.delete(Number(id))) emit({ categories: true }); },
+    removeBrand: (id) => { if (brands.delete(Number(id))) emit({ brands: true }); }, // a site brand deleted from the settings (Safwat 21 Dec)
     fetchLive, save, batch, duplicate, leadDays, setLeadDays, // phase 13 decision 52
     loadLog, log: () => prodLog, LOG_ACTIONS, // phase 13 decision 62
     trashIds: (ids, onProgress) => moveTrash(ids, false, onProgress), restore: (ids, onProgress) => moveTrash(ids, true, onProgress),

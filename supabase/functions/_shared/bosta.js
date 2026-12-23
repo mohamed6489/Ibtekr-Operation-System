@@ -99,6 +99,61 @@ export function deliveryOf(order, items, names) {
   return { body };
 }
 
+// ---- «السماح للعميل بفتح الشحنة» and «فليكس شيب» on the send (Safwat 21 Dec — the plugin's two options in «ابعت لبوسطة»; Bosta's own
+// spec docs.bosta.co/api/api.yaml, BusinessadddeliveryRequest, the body of deliveries/bulk too): allowToOpenPackage needs 1–10 photo
+// URLs in deliveryImages (type ALLOW_TO_OPEN_THE_PACKAGE — else Bosta's 2150 «Product images are required»); flexShippingInfo
+// { isOrderEligible, amountToBeCollected } = what Bosta collects from a customer who refuses the parcel — the order's shipping by
+// default (raw.shipping_total), the member may type another per order. Bosta charges the open option itself (10 EGP on the delivery).
+export const OPEN_IMAGES_MAX = 10;
+export const FLEX_MAX = 100000;
+// the order's shipping on the site (raw.shipping_total), 0 when none
+export function shipTotalOf(raw) {
+  const n = num(isObj(raw) ? raw.shipping_total : 0);
+  return n > 0 ? round2(n) : 0;
+}
+// the product photos Bosta may show: https links only, no duplicates, 10 at most
+export function openImagesOf(urls) {
+  const out = [];
+  for (const u of Array.isArray(urls) ? urls : []) {
+    if (typeof u !== 'string' || u.length > 600 || !/^https:\/\/[^\s<>"']+$/.test(u) || out.includes(u)) continue;
+    out.push(u);
+    if (out.length >= OPEN_IMAGES_MAX) break;
+  }
+  return out;
+}
+// the options the page asked: { open, flex, amounts: { <order id>: number } } → { open, flex, amounts } or { error: field }
+export function sendOptsOf(a) {
+  if (!isObj(a)) return { open: false, flex: false, amounts: {} };
+  if (a.open !== undefined && typeof a.open !== 'boolean') return { error: 'open' };
+  if (a.flex !== undefined && typeof a.flex !== 'boolean') return { error: 'flex' };
+  const amounts = {};
+  if (a.flex_amounts !== undefined && a.flex_amounts !== null) {
+    if (!isObj(a.flex_amounts)) return { error: 'flex_amounts' };
+    for (const [k, v] of Object.entries(a.flex_amounts)) {
+      const n = Number(v);
+      if (!/^\d{1,12}$/.test(k) || typeof v !== 'number' || !Number.isFinite(n) || n < 0 || n > FLEX_MAX) return { error: 'flex_amounts' };
+      amounts[k] = round2(n);
+    }
+  }
+  return { open: a.open === true, flex: a.flex === true, amounts };
+}
+// the two options on one delivery body: { extra } or { error: 'no_images' | 'flex_zero' }
+export function sendExtrasOf(opts, images, flexAmount) {
+  const extra = {};
+  if (opts && opts.open) {
+    const imgs = openImagesOf(images);
+    if (!imgs.length) return { error: 'no_images' };
+    extra.allowToOpenPackage = true;
+    extra.deliveryImages = [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: imgs }];
+  }
+  if (opts && opts.flex) {
+    const n = round2(num(flexAmount));
+    if (!(n > 0)) return { error: 'flex_zero' };
+    extra.flexShippingInfo = { isOrderEligible: true, amountToBeCollected: n };
+  }
+  return { extra };
+}
+
 // ---- the address from the system (the owner 19 Nov: «ضيفلي هنا تعديل العنوان و خليه يسمع ف بوسطة و ف الويبسايت»; answers: an order of
 // several makers is written here and on Bosta only — the parent on the site never (0079) —, the address + governorate + area) ----
 
@@ -217,6 +272,11 @@ export function awbOf(status, data) {
 // AddressCreateDelivery_returnAddress: firstLine (more than 5 characters), city and districtId required; secondLine, buildingNumber,
 // floor, apartment optional. A location missing one of the three is never sent half (null → the page says so). The server reads the
 // delivery back after it (returnOf / returnIs) and says when Bosta did not keep it — never a guess.
+// Safwat 21 Dec: Bosta's dashboard names the return by the location id it pinned on the address (its default «مكتب فيصل» when we
+// sent the street alone — the waybill was right, the dashboard was not). So the chosen location's id rides inside the returnAddress
+// (Bosta's own read-back carries returnAddress.businessLocationId) — never the top-level businessLocationId, which is the PICKUP
+// location too. The spec's create shape does not list it, so a create Bosta refuses with it is tried once more without it
+// (returnPlainOf) — the waybill stays right either way, and the read-back says 'street' when only the street was kept.
 export const LOC_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // loc = a location of locationsOf → the create body's returnAddress, or null
 export function returnCreateOf(loc) {
@@ -224,7 +284,19 @@ export function returnCreateOf(loc) {
   const a = addressOf(loc);
   const city = isObj(loc) ? (loc.cityEn || loc.city || '') : '';
   if (!a || String(a.firstLine).length <= 5 || !city || !a.districtId) return null;
-  return { ...a, city };
+  return { ...a, city, businessLocationId: loc.id };
+}
+// the same address without the location id — the spec's create shape exactly (the retry when Bosta refused the one with the id)
+export function returnPlainOf(addr) {
+  if (!isObj(addr)) return null;
+  const { businessLocationId: _id, ...rest } = addr;
+  return rest;
+}
+// the read-back against the chosen location: 'set' (Bosta kept the location — the dashboard names it) · 'street' (the street only —
+// the waybill is right, the dashboard names another location) · 'ignored'
+export function returnState(now, loc) {
+  if (!returnIs(now, loc)) return 'ignored';
+  return now.location && isObj(loc) && now.location === loc.id ? 'set' : 'street';
 }
 // GET deliveries/business/{id} → { location (the return location's id or null), line, district, done (Bosta finished the shipment) }
 // or null
@@ -378,6 +450,69 @@ export function shapeOf(v, depth = 0, key = '', parent = '') {
   if (ECHO_IN.test(parent) && ECHO_WORD.test(key) && (typeof v === 'number' || (typeof v === 'string' && v.length <= 60))) return v;
   if (typeof v === 'number' && MONEY.test(key)) return v;
   return typeof v;
+}
+
+// the tracking table like Bosta's (decision 40 — Safwat 22 Dec): one delivery's GET (deliveries/business/{id}) → the values the table
+// reads, none of them about a person — the type, the size, the attempts, the promised dates, the times, the cash, the state words and the
+// drop-off's area by Bosta's own names (its city — the governorate —, zone and district). Never the receiver, the street, building,
+// floor, apartment or landmark, the courier («star» — his name and phone), a note or an attempt's free reason text. bosta_probe shows
+// it so every value is read from Bosta before the table shows it (the plan's fixed rule); null = Bosta did not answer a delivery.
+export function isoOf(v) {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) { const t = new Date(v); return Number.isNaN(t.getTime()) ? null : t.toISOString(); }
+  if (typeof v !== 'string' || !v.trim() || v.length > 80) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+export function factsOf(body) {
+  const d = isObj(body) && isObj(body.data) ? body.data : null;
+  if (!d) return null;
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const w = (v) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : null);
+  const b = (v) => (typeof v === 'boolean' ? v : null);
+  const sla = isObj(d.sla) ? d.sla : {}; const os = isObj(sla.orderSla) ? sla.orderSla : {}; const es = isObj(sla.e2eSla) ? sla.e2eSla : {};
+  const specs = isObj(d.specs) ? d.specs : {}; const flex = isObj(d.flexShippingInfo) ? d.flexShippingInfo : null;
+  // the drop-off's area: a place's Arabic name, else its own (an object { name, nameAr } or a plain word); the address lines never
+  const drop = isObj(d.dropOffAddress) ? d.dropOffAddress : {};
+  const place = (v) => (isObj(v) ? w(v.nameAr) || w(v.name) : w(v));
+  const zone = [...new Set([place(drop.zone), place(drop.district)].filter(Boolean))];
+  return {
+    type: isObj(d.type) ? { code: n(d.type.code), value: w(d.type.value) } : null,
+    size: w(specs.size), package: w(specs.packageType), weight: n(specs.weight), items: isObj(specs.packageDetails) ? n(specs.packageDetails.itemsCount) : null,
+    handling: w(d.packageHandlingOption),
+    attempts: n(d.attemptsCount), delivery_attempts: n(d.deliveryAttemptsLength), return_attempts: n(d.returnAttemptsLength), allowed: n(d.numberOfAttempts),
+    tries: Array.isArray(d.attempts) ? d.attempts.slice(0, 6).map((a) => (isObj(a) ? { type: w(a.type), state: n(a.state), at: isoOf(a.attemptDate), done: isoOf(a.succeededAt),
+      code: isObj(a.exception) ? n(a.exception.code) : null } : null)) : null,
+    order_sla: isoOf(os.orderSlaTimestamp), order_late: b(os.isExceededOrderSla), e2e_sla: isoOf(es.e2eSlaTimestamp), e2e_late: b(es.isExceededE2ESla),
+    scheduled: isoOf(d.scheduledAt), after_scheduled: isoOf(d.nextWorkingDayAfterScheduledAt), after_rescheduled: isoOf(d.nextWorkingDayAfterRescheduledAt),
+    last_chance: isoOf(d.lastChanceToDeliverDate), delayed: b(d.isDelayed),
+    created: isoOf(d.createdAt), updated: isoOf(d.updatedAt), cod: n(d.cod), fees: n(d.shipmentFees),
+    state: isObj(d.state) ? { code: n(d.state.code), value: w(d.state.value), exception: n(d.state.lastExceptionCode) } : null, masked: w(d.maskedState),
+    flex: flex ? { amount: n(flex.amountToBeCollected), collected: b(flex.isAmountCollected), status: w(flex.status), eligible: b(flex.isOrderEligible) } : null,
+    area: { city: place(drop.city), zone: zone.length ? zone.join(' - ').slice(0, 120) : null },
+  };
+}
+
+// decision 40: the carrier's info on our shipment — 0286's columns — from one delivery's GET (factsOf's values in our names); null when
+// Bosta said nothing usable. Read against Bosta's own table on live (the plan's decision 40, 22 Dec — three deliveries Safwat's
+// screenshot shows): the day it promised = the order SLA, its latest («بحد أقصى») = the next working day after the scheduled one (the
+// end-to-end SLA is a later day Bosta's table does not show); the attempts = attemptsCount (else deliveryAttemptsLength) — of 3, always:
+// numberOfAttempts is the count again, not the most; the cash = cod as Bosta has it now (none = nothing to collect: a return to origin
+// says «بدون تحصيل» there); the package words as Bosta keeps them (its type «Small», its handling option, the weight) — the page names
+// them. The area by Bosta's own Arabic names (city · zone - district); nothing about a person.
+export function infoOf(body) {
+  const f = factsOf(body);
+  if (!f) return null;
+  const int = (v, lo) => (Number.isInteger(v) && v >= lo && v <= 99 ? v : null);
+  const word = (v) => (typeof v === 'string' && v ? v.slice(0, 40) : null);
+  const money = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9 ? Math.round(v * 100) / 100 : null);
+  const kg = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000 ? Math.round(v * 100) / 100 : null);
+  return {
+    pkg_size: word(f.size), pkg_type: word(f.package), pkg_handling: word(f.handling), pkg_weight: kg(f.weight),
+    attempts: int(f.attempts ?? f.delivery_attempts, 0),
+    promise_at: f.order_sla, promise_max_at: f.after_scheduled, promise_late: f.order_late,
+    carrier_cod: money(f.cod), carrier_created_at: f.created, carrier_updated_at: f.updated,
+    area_city: f.area.city, area_zone: f.area.zone,
+  };
 }
 
 // Bosta's own word → our stage (decision 6) — the same table as bosta_stage_of() in 0236 (a test compares them); a word not here → null
@@ -565,6 +700,7 @@ export function hookIdsOf(body) {
 
 // task 5 (decision 12): a delivered shipment's money from Bosta itself — GET deliveries/business/{id} → { data: { cod, shipmentFees } }
 // (the names read with bosta_probe, 12 Dec). null = Bosta did not say (the shipment waits for the next pull); never a guess.
+// 0279 (decision 13 — Safwat 21 Dec): a returned shipment = Bosta's fees only (cod 0 — nothing was collected; Bosta charges a return).
 export function moneyOf(body) {
   const d = isObj(body) && isObj(body.data) ? body.data : null;
   if (!d) return null;
@@ -572,7 +708,9 @@ export function moneyOf(body) {
   const fees = typeof d.shipmentFees === 'number' && Number.isFinite(d.shipmentFees) ? d.shipmentFees : NaN;
   if (!Number.isFinite(cod) || !Number.isFinite(fees) || cod < 0 || fees < 0 || cod > 1e9 || fees > 1e6) return null;
   const state = isObj(d.state) && typeof d.state.value === 'string' ? d.state.value.trim().toLowerCase() : '';
-  if (stageOf(state) !== 'delivered') return null;
+  const stage = stageOf(state);
+  if (stage === 'returned') return { cod: 0, fees: Math.round(fees * 100) / 100, returned: true };
+  if (stage !== 'delivered') return null;
   return { cod: Math.round(cod * 100) / 100, fees: Math.round(fees * 100) / 100 };
 }
 
@@ -604,4 +742,56 @@ export function locationBodyOf(i, city) {
   if (i.floor) address.floor = i.floor;
   if (i.apartment) address.apartment = i.apartment;
   return { locationName: i.name, contacts: [{ firstName: i.first, lastName: i.last, phone: i.phone, isDefault: true }], address };
+}
+
+// ---- «عناوين المبتكر» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-maker-addresses.md; 0281 vendor_addresses) ----
+// A maker's pickup address as the page types it → the row's columns, or { missing: field }. The same floor as Bosta's own form
+// (locationInputOf) plus the landmark («علامة مميزة» = the address's secondLine). The governorate and area are Bosta's own list's
+// (state = the city code, district = the area id) — checked against zonesOf by the server before anything is written.
+export function makerAddressOf(a) {
+  if (!isObj(a)) return { missing: 'input' };
+  const b = locationInputOf({ name: a.name, first: a.first, last: a.last, phone: a.phone, address: a.address, state: a.state, district: a.district, building: a.building, floor: a.floor, apartment: a.apartment });
+  if (b.missing) return b;
+  const land = a.landmark == null || a.landmark === '' ? '' : plain(a.landmark, 200);
+  if (land === null) return { missing: 'landmark' };
+  const i = b.ok;
+  return { ok: { name: i.name, first_name: i.first, last_name: i.last, phone: i.phone, state: i.state, district: i.district, first_line: i.address,
+    second_line: land || null, building: i.building || null, floor: i.floor || null, apartment: i.apartment || null } };
+}
+// the address's names from Bosta's list (zonesOf): { state_name, district_name, city (English — the create's city) } or null when the
+// governorate / area is not Bosta's
+export function zoneNamesOf(zones, state, district) {
+  const c = (Array.isArray(zones) ? zones : []).find((z) => z && z.code === state);
+  const d = c && Array.isArray(c.areas) ? c.areas.find((x) => x && x.id === district) : null;
+  return c && d ? { state_name: c.name || null, district_name: d.name || null, city: c.en || c.name } : null;
+}
+// a vendor_addresses row → Bosta's pickup-location body (the spec's POST /pickup-locations; the PUT takes the same minus the city)
+export function makerLocationBodyOf(row, city) {
+  const address = { districtId: row.district, firstLine: row.first_line };
+  if (city) address.city = city;
+  if (row.second_line) address.secondLine = row.second_line;
+  if (row.building) address.buildingNumber = row.building;
+  if (row.floor) address.floor = row.floor;
+  if (row.apartment) address.apartment = row.apartment;
+  return { locationName: row.name, contacts: [{ firstName: row.first_name, lastName: row.last_name, phone: row.phone, isDefault: true }], address };
+}
+// the id Bosta gave a new pickup location (the spec answers data.pickupId; older answers _id / id / locationId)
+export function madeLocationIdOf(body) {
+  const d = isObj(body) && isObj(body.data) ? body.data : {};
+  return ['pickupId', '_id', 'id', 'locationId'].map((k) => d[k]).find((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)) ?? null;
+}
+// a Bosta location (locationsOf) linked to a maker → a row, the governorate from the zones by its English name (Bosta's city name);
+// { missing: field } when Bosta's location lacks what the row needs (it stays unlinked — the page says which)
+export function rowFromLocation(loc, zones) {
+  if (!isObj(loc)) return { missing: 'input' };
+  const c = (Array.isArray(zones) ? zones : []).find((z) => z && (z.en === loc.cityEn || z.name === loc.city));
+  if (!c) return { missing: 'state' };
+  const d = (c.areas || []).find((x) => x && x.id === loc.districtId);
+  if (!d) return { missing: 'district' };
+  const who = String(loc.contact || '').trim().split(/\s+/).filter(Boolean);
+  const phone = String(loc.phone || '').replace(/[\s-]/g, '').replace(/^\+?20/, '0');
+  const r = makerAddressOf({ name: String(loc.name || '').slice(0, 60), first: who[0] || loc.name, last: who.slice(1).join(' ') || who[0] || loc.name, phone,
+    address: loc.firstLine, state: c.code, district: d.id, building: loc.building, floor: loc.floor, apartment: loc.apartment, landmark: loc.secondLine });
+  if (r.missing) return r;
+  return { ok: Object.assign(r.ok, { state_name: c.name || null, district_name: d.name || null }) };
 }

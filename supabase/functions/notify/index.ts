@@ -10,6 +10,12 @@
 //     alert_state upserts, the external sends (e-mail by Resend with the Vault key app_resend, WhatsApp from a team's number — 0215:
 //     queued for the bridge on QR, on Meta free text in the 24-hour window else the approved template named in the settings) and the
 //     digests. Each external send is counted — never a text, a number or an address.
+//   POST { action: 'tick', fast: 'orders' | 'approvals' | 'makers' } with X-Sync-Secret (the database's own poke — 0276 / 0280, the triggers on `orders`
+//     and `ar_approvals`, and `order_events` for the maker's sub-orders — at most one poke of each kind every 20 seconds, 60 for the
+//     maker's): the same engine, on that event's «لحظي» rules alone — the order's customer gets his message the moment the order
+//     comes in, the maker his the moment his product is confirmed, and the approval's alert the moment the request waits, instead
+//     of at the next quarter of an hour. Nothing else of the round runs here (no reports, snapshots, clean-up or backup), and a poke that
+//     finds a round in flight simply leaves: the round reads the same things since its own last run.
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (the admin) → the last tick (sync_state «notify»), the channels' readiness (Resend key / WhatsApp link / template).
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
@@ -34,8 +40,8 @@ import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
-import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
-import { audienceOf, waRows } from '../_shared/wa-numbers.js';
+import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerKey, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
+import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -79,7 +85,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general']),
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa']), // «notif_wa»: the default numbers (sendOutside)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, level, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -135,7 +141,7 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
   }
   for (const x of was) {
     const m = people.get(String(x.member)); if (!m || !links) { counts.no_contact++; continue; }
-    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room).catch(() => ({ status: 'failed', channel: null }));
+    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room, { prefer: typeof x.wa === 'string' ? x.wa : null }).catch(() => ({ status: 'failed', channel: null }));
     if ((r.status === 'sent' || r.status === 'queued') && r.channel) used.set(r.channel, (used.get(r.channel) ?? 0) + 1);
     if (r.status === 'sent' || r.status === 'queued') { counts.whatsapp++; if (r.status === 'queued') counts.queued++; } else counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
@@ -197,13 +203,21 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
   let orderCol = true; // before 0217 notif_ext_out has no order_id: the makers' rows still go
   const waitOf = async (ch: string) => {
     const q = (cols: string) => deps.db.from('notif_ext_out').select(cols).eq('ch', ch).is('sent_at', null).order('at', { ascending: true }).limit(OUTSIDE_TICK);
-    const r = await q('id, ch, vendor_id, order_id, at'); if (!r.error) return rows(r);
-    orderCol = false; return rows(await q('id, ch, vendor_id, at'));
+    const r = await q('id, ch, rule_id, vendor_id, order_id, at'); if (!r.error) return rows(r);
+    orderCol = false; return rows(await q('id, ch, rule_id, vendor_id, at'));
   };
   const [mails, was] = await Promise.all([waitOf('email'), waitOf('whatsapp')]);
+  // the number each rule names (0283 — Safwat 22 Dec), then its kind's default (settings «notif_wa» — «رقم التنبيه الافتراضي», the same
+  // day): the message goes out from the first of them that is one of the recipient's kind and linked; else from another number of the same
+  // kind, as before (wa-numbers.js preferOf). No column yet (before 0283) → every rule goes by the default
+  const waNum = new Map<string, string>();
+  { const ids = [...new Set(was.map((x) => String(x.rule_id ?? '')).filter(Boolean))];
+    if (ids.length) for (const r of rows(await deps.db.from('notif_rules').select('id, wa_number').in('id', ids).limit(OUTSIDE_TICK))) if (typeof r.wa_number === 'string' && r.wa_number) waNum.set(String(r.id), r.wa_number); }
   const staleBefore = ctx.nowMs - OUTSIDE_STALE_H * H;
   const live = (x: Json) => Date.parse(String(x.at)) >= staleBefore;
   const cu = (x: Json) => x.order_id != null; // the order's customer's (0217); else the alert's maker's (0213)
+  const def = defaultsOf(ctx.settings.notif_wa);
+  const prefOf = (x: Json) => [waNum.get(String(x.rule_id ?? '')) ?? null, cu(x) ? def.customers : def.vendors];
   const wantMk = open.makers.includes('whatsapp') && was.some((x) => !cu(x) && live(x));
   const wantCu = open.customers.includes('whatsapp') && was.some((x) => cu(x) && live(x));
   let nums: Nums | null = null; let waTake = was; const left = new Map<string, number>(); const cuNums: string[] = [];
@@ -212,13 +226,13 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
     const settings = autoSettingsOf(isObj(ctx.settings.cs) ? ctx.settings.cs.auto : null);
     const auto = await autoSentToday(deps, ctx.nowMs);
     const room = async (ch: string) => { if (!left.has(ch)) left.set(ch, Math.max(0, numberCapOf(settings, N, ch) - await waUsedToday(deps, ctx.nowMs, ch, auto))); return left.get(ch) ?? 0; };
-    if (wantCu) for (const r of N.values()) if (audienceOf(r) === 'customers' && r.status === 'connected') { cuNums.push(String(r.id)); await room(String(r.id)); }
-    const numOf = wantMk ? await makerNumbers(deps, N, was.filter((x) => !cu(x) && live(x)).map((x) => String(x.vendor_id))) : new Map<string, string | null>();
+    if (wantCu) for (const r of N.values()) if (audienceOf(r) === 'customers' && r.status === 'connected' && doesUse(r, 'alerts')) { cuNums.push(String(r.id)); await room(String(r.id)); }
+    const numOf = wantMk ? await makerNumbers(deps, N, was.filter((x) => !cu(x) && live(x)).map((x) => ({ vendor: String(x.vendor_id), prefer: prefOf(x) }))) : new Map<string, string | null>();
     waTake = [];
     for (const x of was) {
       if (!live(x)) { waTake.push(x); continue; } // stale → its result below
       if (cu(x)) { if (!wantCu || cuNums.some((ch) => (left.get(ch) ?? 0) > 0)) waTake.push(x); continue; } // every customers' number full today → waits
-      const ch = wantMk ? numOf.get(String(x.vendor_id)) ?? null : null;
+      const ch = wantMk ? numOf.get(makerKey(String(x.vendor_id), prefOf(x))) ?? null : null;
       if (!ch) { waTake.push(x); continue; } // no makers' number → its result below
       const n = await room(ch); if (n <= 0) continue;
       left.set(ch, n - 1); waTake.push(x);
@@ -250,7 +264,7 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       }
       else {
         links ??= await linksOf(deps, nums ?? await numbersOf(deps));
-        const r = await customerSend(deps, links, o, String(x.body), String(x.rule_id), template, 'ar', roomNow).catch(() => ({ status: 'failed', channel: null }));
+        const r = await customerSend(deps, links, o, String(x.body), String(x.rule_id), template, 'ar', roomNow, { prefer: prefOf(x) }).catch(() => ({ status: 'failed', channel: null }));
         channel = r.channel; res = r.status;
         if ((res === 'sent' || res === 'queued') && channel) left.set(channel, (left.get(channel) ?? 1) - 1);
       }
@@ -260,11 +274,13 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
       else if (x.ch === 'email') res = await sendEmail(deps, env, String(v.email ?? ''), String(x.title || ''), String(x.body), signature);
       else {
         links ??= await linksOf(deps, nums ?? await numbersOf(deps));
-        const r = await makerSend(deps, links, v, String(x.body), String(x.rule_id), template).catch(() => ({ status: 'failed', channel: null }));
+        const r = await makerSend(deps, links, v, String(x.body), String(x.rule_id), template, 'ar', { prefer: prefOf(x) }).catch(() => ({ status: 'failed', channel: null }));
         channel = r.channel; res = r.status;
       }
     }
     if (res === 'capped') { await deps.db.from('notif_ext_out').update({ sent_at: null }).eq('id', x.id); counts.capped++; continue; } // his number full today: back in line
+    // a message that never went out says so in the log — the rule and the reason only, never a phone or a body (Safwat 21 Dec)
+    if (res !== 'sent' && res !== 'queued') console.error('notify outside ' + String(x.ch) + ' ' + res + ' rule ' + String(x.rule_id ?? '').slice(0, 8) + (cu(x) ? ' customer' : ' maker'));
     await deps.db.from('notif_ext_out').update({ result: res, ...(channel ? { channel } : {}) }).eq('id', x.id);
     counts[res] = (counts[res] ?? 0) + 1;
   }
@@ -315,10 +331,33 @@ async function backupNow(deps: Deps): Promise<Response> {
 
 // ---------------------------------------------------------------- the tick
 
-export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Response> {
+// one engine run at a time (decision 5 of the instant alerts' plan — Safwat 20 Dec): a poke's run leaves if a round is in flight, and
+// a round waits a few seconds for a poke's run and then goes anyway (a round is never skipped). Before 0276 there is no claim: every
+// run goes as it always did.
+async function runClaim(deps: Deps, kind: string, tries: number): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await deps.db.rpc('notify_run_claim', { p_kind: kind }); if (r.error) return false; if (r.data === true) return true; } catch { return false; }
+    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 3000));
+  }
+  return false;
+}
+const runFree = async (deps: Deps) => { try { await deps.db.rpc('notify_run_free'); } catch { /* before 0276, or the claim went with its ttl */ } };
+
+export async function tick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
+  const fast = typeof opts.fast === 'string' && opts.fast ? opts.fast : null;
+  if (opts.dry) return await runTick(deps, opts); // a preview writes nothing, so it holds nothing
+  const claimed = await runClaim(deps, fast ? 'fast' : 'tick', fast ? 1 : 3);
+  if (fast && !claimed) return json(200, { result: 'skipped', reason: 'busy', fast }); // the round is working: it reads this event too
+  try { return await runTick(deps, opts); } finally { if (claimed) await runFree(deps); }
+}
+
+async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null } = {}): Promise<Response> {
+  // «التنبيه يتبعت لحظة الحدث» (Safwat 20 Dec): a poke's run is that event's instant rules alone — no reports, no snapshots, no
+  // clean-up and no backup; the round that comes after still does all of those
+  const fast = typeof opts.fast === 'string' && opts.fast ? opts.fast : null;
   const ctx = await context(deps);
   // usage plan decision 16 (15 Dec): the night's backup is asked for from here, before anything below can fail (a dry run asks nothing)
-  const backup = opts.dry ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
+  const backup = opts.dry || fast ? null : await backupStart(deps, ctx).catch((e) => { console.error('notify backup start: ' + quiet(e)); return null; });
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
   // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
@@ -328,14 +367,14 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
   // below read it, so an instant rule tells a member added, edited, suspended … on this same tick (a dry run writes nothing)
-  const members = opts.dry ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
+  const members = opts.dry || fast ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
   // «الرد الآلي › تحديث» (Safwat 6 Dec): the replies and the master switch the same way (sync_state «ar_changes»)
-  const autoreply = opts.dry ? null : await arChangeLog(deps, ctx).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
+  const autoreply = opts.dry || fast ? null : await arChangeLog(deps, ctx).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
   const gates = gatesOf(ctx.notif); const outside = await outsideChannels(deps, gates).catch((): Outside => ({ makers: [], customers: [] })); // 0213: the makers' channels open now; 0217: the customers'
-  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates, quiet: quietOn, heldSince, outside: outside.makers, customers: outside.customers });
+  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { dry: opts.dry, gates, quiet: quietOn, heldSince: fast ? null : heldSince, outside: outside.makers, customers: outside.customers, only: fast });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
   if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
-  if (!quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' });
+  if (!fast && !quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' }); // the waiting ones are the round's to send
   // the outbound channels: the rules' messages of this tick (e-mail / WhatsApp, each behind its switch) — counts kept, never a text
   const outbound = Array.isArray(rules.outbound) ? rules.outbound : []; delete rules.outbound;
   if (outbound.length) rules.sent = await sendOut(deps, ctx, outbound).catch((e) => { console.error('notify send: ' + quiet(e)); return { failed: outbound.length }; });
@@ -343,6 +382,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const ext = Array.isArray(rules.ext) ? rules.ext : []; delete rules.ext;
   if (ext.length) rules.planned = await keepOutside(deps, ext).catch((e) => { console.error('notify outside: ' + quiet(e)); return 0; });
   if (!quietOn) { const out = await sendOutside(deps, ctx, outside).catch((e) => { console.error('notify outside send: ' + quiet(e)); return null; }); if (out && Object.values(out).some((n) => Number(n) > 0)) rules.outside = out; }
+  if (fast) return json(200, { result: 'ok', fast, at: ctx.now, notif: rules });
   // the saved reports that are «ذكي» too (0195 — Safwat 1 Dec, dec1-requests 4.1): each reaches its people's bell at its time
   const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late
@@ -689,7 +729,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
     if ((action !== 'tick' && action !== 'backup_start') || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return action === 'backup_start' ? await backupNow(deps) : await tick(deps); } catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
+    try { return action === 'backup_start' ? await backupNow(deps) : await tick(deps, { fast: typeof args.fast === 'string' ? args.fast : null }); } catch (e) { console.error('notify ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const admin = await adminOf(req, deps); if (!admin) return json(401, { error: 'unauthorized' });
   if (action !== 'tick' && action !== 'status' && action !== 'rules' && action !== 'backup_start') return json(400, { error: 'unknown_action' });

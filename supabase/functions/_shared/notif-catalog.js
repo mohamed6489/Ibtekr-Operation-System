@@ -50,7 +50,9 @@
     // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0204): a newly confirmed order is the sub-orders' «مؤكد جديد»
-    if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
+    // Safwat 21 Dec (0278): the sub-orders' states are the product statuses themselves — the two old ids and «أوردرات ملغية» land on theirs
+    if (e === 'makers' && t === 'making' && (s === 'confirmed' || s === 'cancelled')) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'ملغي'];
+    if (e === 'makers' && t === 'subs' && (s === 'confirmed' || s === 'in_progress')) return ['makers', 'subs', s === 'confirmed' ? 'مؤكد' : 'قيد التنفيذ'];
     // Safwat 5 Dec («الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218): a return waiting for its inspection is «تحديث»'s
     if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
     // Safwat 15 Dec (0263): «أوردر جديد» is a state of «حالة الأوردر الرئيسي» — not a type of its own
@@ -232,13 +234,20 @@
       // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
       // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', maker: true, types: [
-      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
-      // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — «مؤكد جديد» (the order confirmed,
-      // or his products' status «حالة المنتج» moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here), «قيد التنفيذ», or any
-      // status at all; one alert a maker and order, from the orders' own status log
-      { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', states: [S('confirmed', 'مؤكد جديد'), S('in_progress', 'قيد التنفيذ'), S('any', 'كل حالات الأوردرات الفرعية')] },
+      // Safwat 21 Dec («شيل الاوردر الملغي من حالة التصنيع» — docs/superpowers/plans/2026-12-21-sub-status-alerts.md): «أوردرات ملغية»
+      // is gone from here — a cancelled product is one of the sub-order's own statuses below
+      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' })] },
+      // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — one alert a maker and order,
+      // from the orders' own status log. Safwat 21 Dec: a state for every product status the system has (`dyn` — a status the admin adds
+      // is a state of its own), instead of «مؤكد جديد» / «قيد التنفيذ» / «كل حالات الأوردرات الفرعية»; «مؤكد» keeps its own meaning (the
+      // order confirmed, or his products moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here in 0204)
+      { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', dyn: 'sub', states: [S('مؤكد', 'مؤكد جديد'), S('قيد التنفيذ', 'قيد التنفيذ'), S('ملغي', 'ملغي')] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
+      // the maker portal v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 3): a request a maker sent from the portal (0287
+      // portal_requests) — for the team that decides it («بوابة المبتكرين»), never a message to the maker; the kind only (the bank one's note stays out)
+      { id: 'portal', label: 'طلبات البوابة', kind: 'event', maker: false, states: [S('new', 'طلب جديد من البوابة', { level: 'important' }),
+        S('wait', 'طلب مستني قرار', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
       // the team's own work on his record (who changed what) and the follow-up labels («البوابة مابتعرضهاش» — 0178) are the team's: never
       // a message to the maker (0213 — «المبتكرين» في المستلم)
       { id: 'update', label: 'تحديث', kind: 'event', maker: false, states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },
@@ -375,14 +384,9 @@
       if (Array.isArray(r.roles) && r.roles.length) return 'تنبيه «العملاء» بيوصل للعميل صاحب الأوردر بس — من غير أدوار';
       if ((r.mode || 'single') !== 'single' || (Array.isArray(r.conds) && r.conds.length)) return 'تنبيه «العملاء» عنصر واحد و«فردي» بس';
       if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
-      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
       if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
-      if (customerSplit(r)) {
-        if (r.customer_min == null || r.customer_min === '') return 'اكتب حد القيمة (ج.م)';
-        const n = Number(r.customer_min); if (!Number.isFinite(n) || n < 1 || n > CUSTOMER_MIN_MAX) return 'حد القيمة رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
-        const cl = String(r.customer_tpl_low == null ? '' : r.customer_tpl_low); if (cl.length > CUSTOMER_MSG_MAX || /[<>]/.test(cl)) return 'رسالة العميل (أقل من الحد) لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
-        if (customerForeign(cl)) return 'رسالة العميل (أقل من الحد) بمتغيراته هو بس — {' + customerForeign(cl) + '} مش منهم';
-      }
+      if (customerSplit(r)) { const e = tiersError(r); if (e) return e; }
     }
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
     const mk = r.makers === true;
@@ -443,6 +447,7 @@
     { key: 'طريقة_الدفع', of: 'order', mean: 'طريقة الدفع (نقدًا عند الاستلام، فيزا …)', en: 'how the order is paid (cash on delivery, card …) in Arabic', sample: 'نقدًا عند الاستلام' },
     { key: 'تاريخ_الأوردر', of: 'order', mean: 'يوم الأوردر', en: 'the day the order was placed (DD/MM/YYYY)', sample: '01/12/2026' },
     { key: 'تاريخ_التأكيد', of: 'order', mean: 'يوم تأكيد الأوردر (فاضي لو لسه)', en: 'the day the order was confirmed (DD/MM/YYYY) — empty when not yet', sample: '02/12/2026' },
+    { key: 'وقت_التوصيل_المتوقع', of: 'order', mean: 'وقت التوصيل المتوقع («من 10 لـ 15 يوم عمل») — من مدد تصنيع منتجات الأوردر وأيام الشحن', en: 'the expected delivery time as a span of working days («من 10 لـ 15 يوم عمل») — from the making days of the order\'s products plus the shipping days', sample: 'من 10 لـ 15 يوم عمل' },
     { key: 'عدد_القطع', of: 'order', mean: 'عدد القطع في الأوردر', en: 'the order\'s pieces in words («قطعتين», «5 قطع»)', sample: '4 قطع' },
     { key: 'المنتجات', of: 'order', mean: 'المنتجات بأعدادها', en: 'the order\'s products with their counts («name × 2، …»)', sample: 'سلة راتان × 2، فازة فخار' },
     { key: 'رقم_التتبع', of: 'order', mean: 'رقم تتبع بوسطة (فاضي لو لسه ماتبعتش)', en: 'the Bosta tracking number — empty when not sent to Bosta yet', sample: '7845120369' },
@@ -610,19 +615,113 @@
   // own customer — his own message, his variables only: his first name, his order's number, the status it moved into, its products and money,
   // its tracking, the day — never a phone, an address or a maker; a part whose variables all came out empty goes with its words
   const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
-  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ'];
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the making days of the order's
+  // products (the longest) plus the shipping days, as a span of working days; no making days at all = the admin's own default text.
+  // cfg = settings «notif_eta» { ship, span, text } — the engine and the page read the same rule
+  // `mode`: «أيام» = the span in days as words, «تاريخ» = the two days themselves (Safwat 21 Dec — «يبقي عندي الخيار اني اختار هحط
+  // التاريخ ولا الوقت … (2026/12/30 – 2027/01/04)»); `off` = the days of the week that are not counted (isodow: Mon 1 … Sun 7), the
+  // Friday of the site's own «Estimate Delivery» rule to start — the admin keeps them the same as the site's
+  // `holidays` (Safwat 21 Dec — «Holidays and days off» بتاعة البلجن اللي على الموقع): single days that are not counted either (the Eid,
+  // a public holiday) — the admin keeps them the same as the site's; a day that passed is dropped on the next save
+  const ETA_DEF = Object.freeze({ ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام', mode: 'days', off: Object.freeze([5]), holidays: Object.freeze([]) });
+  const ETA_MAX = 200; // the default text's length
+  const ETA_HOLIDAYS_MAX = 60; // how many single days the admin may keep
+  const ETA_MODES = Object.freeze([['days', 'مدة بالأيام'], ['date', 'تاريخين']]);
+  const etaDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? '' : v).trim()); if (!m) return ''; const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return Number.isFinite(d.getTime()) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m[0] : ''; };
+  function etaCfgOf(cfg) {
+    const c = cfg && typeof cfg === 'object' ? cfg : {};
+    const num = (v, d, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= max ? n : d; };
+    const t = String(c.text == null ? '' : c.text).replace(/[<>]/g, '').trim().slice(0, ETA_MAX);
+    const off = Array.isArray(c.off) ? [...new Set(c.off.map((d) => Math.round(Number(d))).filter((d) => d >= 1 && d <= 7))].sort() : ETA_DEF.off.slice();
+    const hol = Array.isArray(c.holidays) ? [...new Set(c.holidays.map(etaDay).filter(Boolean))].sort().slice(0, ETA_HOLIDAYS_MAX) : [];
+    return { ship: num(c.ship, ETA_DEF.ship, 60), span: num(c.span, ETA_DEF.span, 60), text: t || ETA_DEF.text,
+      mode: c.mode === 'date' ? 'date' : 'days', off: off.length < 7 ? off : [], holidays: hol };
+  }
+  // a day as «YYYY-MM-DD» → the day N working days after it, the days in `off` and the single days in `holidays` passed over (never more
+  // than a few years of them)
+  function etaAdd(day, n, off, holidays) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || '')); if (!m) return null;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (!Number.isFinite(d.getTime())) return null;
+    const skip = Array.isArray(off) ? off : []; const hol = Array.isArray(holidays) ? holidays : [];
+    let left = Math.max(0, Math.round(Number(n) || 0)); let guard = 0;
+    while (left > 0 && guard++ < 3000) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+      if (!skip.includes(dow) && !hol.includes(etaDate(d).replace(/\//g, '-'))) left--; }
+    return d;
+  }
+  const etaDate = (d) => (d ? String(d.getUTCFullYear()) + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0') : '');
+  /**
+   * The expected delivery as its text — days = the order's longest making days (null / 0 = the default text), `today` = the day it is
+   * sent («YYYY-MM-DD» in Cairo) for the dates. In «تاريخين»: today + (making + shipping) working days, then the span after it.
+   */
+  function etaOf(days, cfg, today) {
+    const c = etaCfgOf(cfg); const n = Math.round(Number(days));
+    if (!Number.isFinite(n) || n <= 0) return c.text;
+    const from = n + c.ship;
+    if (c.mode === 'date') {
+      const a = etaAdd(today, from, c.off, c.holidays); if (!a) return c.text;
+      if (c.span <= 0) return etaDate(a);
+      const b = etaAdd(etaDate(a).replace(/\//g, '-'), c.span, c.off, c.holidays);
+      return etaDate(a) + ' – ' + etaDate(b || a);
+    }
+    return c.span > 0 ? 'من ' + from + ' لـ ' + (from + c.span) + ' يوم عمل' : from + ' يوم عمل';
+  }
+  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ'];
   const CUSTOMER_MSG = Object.freeze({
     order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر', // «حالة الأوردر الرئيسي › أوردر جديد»
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
-  const CUSTOMER_MSG_MAX = 600;
-  // «أوردر جديد» (Safwat 15 Dec): its message splits by the value of the order's products (no shipping) — `customer_min` (ج.م) and over
-  // = the message, under = `customer_tpl_low` (empty = the message itself); no limit saved = one message
-  const CUSTOMER_MIN_DEF = 2000; const CUSTOMER_MIN_MAX = 10000000;
+  // (Safwat 21 Dec — «شيل الـ limited character»): the customer's message has no length of ours any more — what is left is WhatsApp's own
+  // body limit (4096), so a message that is written here always leaves. The box has no counter and stops nothing; the check is on save only
+  const CUSTOMER_MSG_MAX = 4000;
+  // «أوردر جديد» (Safwat 15 Dec, then 20 Dec — «المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»; 2026-12-20-order-value-tiers.md): its
+  // message splits by the value of the order's products (no shipping) into chained tiers — `customer_tiers` [{ to, tpl }]: a tier reaches
+  // up to `to` (not in it) and the next one starts there, the last `to: null` = «فيما فوق»; an empty `tpl` = «رسالة العميل» itself. The
+  // old pair (`customer_min` + `customer_tpl_low`, 0263) reads as two tiers, so a rule saved before 0277 keeps working. No tiers = one
+  // message for every order. On «أوردر جديد» only
+  const CUSTOMER_MIN_DEF = 2000; const CUSTOMER_MIN_MAX = 10000000; const CUSTOMER_TIERS_MAX = 10;
   const customerSplit = (r) => customerRule(r) && r.type === 'order_status' && r.state === 'new';
-  const customerLow = (rule, ent) => { if (!customerSplit(rule) || rule.customer_min == null || rule.customer_min === '') return false;
-    const min = Number(rule.customer_min); const v = Number(ent && ent.val); return Number.isFinite(min) && Number.isFinite(v) && v < min; };
+  const tierTo = (t) => (t && t.to != null && t.to !== '' && Number.isFinite(Number(t.to)) ? Number(t.to) : null);
+  /** The rule's value tiers as the form and the engine read them: [{ to, tpl }] — `customer_tiers`, else the old pair, else []. */
+  function tiersOf(rule) {
+    if (!customerSplit(rule)) return [];
+    const raw = rule && rule.customer_tiers;
+    if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ to: tierTo(t), tpl: t && typeof t.tpl === 'string' ? t.tpl : '' }));
+    const min = rule && rule.customer_min != null && rule.customer_min !== '' ? Number(rule.customer_min) : null;
+    if (min == null || !Number.isFinite(min)) return [];
+    return [{ to: min, tpl: typeof rule.customer_tpl_low === 'string' ? rule.customer_tpl_low : '' }, { to: null, tpl: '' }];
+  }
+  /** The tier an order's value falls in — the first one it is under (`to` null = the last), else null. */
+  const tierOf = (rule, val) => { const v = val == null || val === '' ? NaN : Number(val); if (!Number.isFinite(v)) return null;
+    for (const t of tiersOf(rule)) if (t.to == null || v < t.to) return t; return null; };
+  /** The value is under a tier that has a top — «أقل من الحد» of the old pair. */
+  const customerLow = (rule, ent) => { const t = tierOf(rule, ent && ent.val); return !!(t && t.to != null); };
+  /** What is wrong with the rule's tiers — a sentence, else ''. Chained: each `to` over the one before, the last with none. */
+  function tiersError(r) {
+    const ts = Array.isArray(r && r.customer_tiers) ? r.customer_tiers : null;
+    if (!ts || !ts.length) { // nothing saved: the old pair still reads (0263)
+      if (r && r.customer_min != null && r.customer_min !== '') { const n = Number(r.customer_min);
+        if (!Number.isFinite(n) || n < 1 || n > CUSTOMER_MIN_MAX) return 'حد القيمة رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م'; }
+      return '';
+    }
+    if (ts.length < 2) return 'الشرايح اتنين على الأقل — أو شيلهم وخلي رسالة واحدة لكل الأوردرات';
+    if (ts.length > CUSTOMER_TIERS_MAX) return 'الشرايح لحد ' + CUSTOMER_TIERS_MAX + ' شرايح';
+    let prev = 0;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i] || {}; const no = 'الشريحة رقم ' + (i + 1) + ': '; const to = tierTo(t); const last = i === ts.length - 1;
+      if (last) { if (to != null) return no + 'آخر شريحة «فيما فوق» من غير حد أعلى'; }
+      else if (to == null) return no + 'اكتب «لحد» (ج.م)';
+      else if (to < 1 || to > CUSTOMER_MIN_MAX) return no + '«لحد» رقم من 1 لـ ' + CUSTOMER_MIN_MAX.toLocaleString('en-US') + ' ج.م';
+      else if (to <= prev) return no + '«لحد» لازم يبقى أكبر من ' + prev.toLocaleString('en-US') + ' ج.م';
+      const tpl = String(t.tpl == null ? '' : t.tpl);
+      if (tpl.length > CUSTOMER_MSG_MAX || /[<>]/.test(tpl)) return no + 'الرسالة من غير < > — ولحد ' + CUSTOMER_MSG_MAX + ' حرف (حد واتساب نفسه)';
+      if (customerForeign(tpl)) return no + 'الرسالة بمتغيرات العميل بس — {' + customerForeign(tpl) + '} مش منهم';
+      if (to != null) prev = to;
+    }
+    return '';
+  }
   // his first name as he typed it at checkout — a name only: letters (any script, with their marks; a ' or - inside), up to 40; a word with
   // digits, dots, colons, slashes … (a link, a number) = none and its line goes — the message leaves from our own number to the order's phone
   const firstName = (s) => { const w = String(s == null ? '' : s).trim().split(/\s+/)[0] || ''; return w.length <= 40 && /^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(w) ? w : ''; };
@@ -631,15 +730,15 @@
     const g = ent && ent.group && ent.group.g === 'customer' && ent.group.id != null ? ent.group : null; if (!g) return { title: '', body: '' };
     const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
     const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
-    for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
-    const low = customerLow(rule, ent) && typeof rule.customer_tpl_low === 'string' && rule.customer_tpl_low.trim() ? rule.customer_tpl_low : '';
-    const tpl = low || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
-    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
+    for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'وقت_التوصيل_المتوقع', 'التاريخ']) v[k] = x[k] || '';
+    const tier = tierOf(rule, ent && ent.val); const own = tier && typeof tier.tpl === 'string' && tier.tpl.trim() ? tier.tpl : '';
+    const tpl = own || (rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[customerSplit(rule) ? 'order_new' : rule && rule.type] || CUSTOMER_MSG.order_status));
+    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, CUSTOMER_MSG_MAX);
     return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
   }
   /** The form's sample of the customer's message (منى, her order and its products). */
   const customerSample = (rule, stateLabel, val) => customerText(rule, { ref: '183870', val: val == null ? 1250 : val, state: String(stateLabel || 'جاهز للشحن'), group: { g: 'customer', id: 'sample', name: 'منى أحمد' },
-    x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'التاريخ': '05/12/2026' } }).body;
+    x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'وقت_التوصيل_المتوقع': 'من 10 لـ 15 يوم عمل', 'التاريخ': '05/12/2026' } }).body;
   /** A customer's message that names a variable not his ({المبتكر} …) — the first such name, else null. */
   const customerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!CUSTOMER_MSG_VARS.includes(m[1])) return m[1]; return null; };
   /** The template's lines as the card draws them: [[{ kind, text, items? }]] — the empty ones left out; a makers part has its rows. */
@@ -741,7 +840,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_HOLIDAYS_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

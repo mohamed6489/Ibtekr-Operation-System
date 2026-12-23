@@ -3,7 +3,7 @@
 // the maker's message only for an alert about one maker, and the answer cleaned to the rule's own variables, the lines and the box's limit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINES_MAX, MEAN, PROPOSE_MAX, TEAM_MAX, alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
+import { LINES_MAX, MEAN, PROPOSE_MAX, TEAM_MAX, alertWriteRequest, cleanAlertWrite, nearVar, parseAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
 
 const C = globalThis.IBNotifCatalog;
 const ORDER = { name: 'أوردر متأخر', element: 'orders', type: 'delay', state: 'late', mode: 'single', conds: [] };
@@ -100,4 +100,35 @@ test('the answer: a variable not added yet stays and is asked; a proposed one is
   assert.equal(many.needs.length, PROPOSE_MAX, 'at most three asks for data with no variable');
   const mk = parseAlertWrite({ target: 'maker', rule: MAKER }, C.EXTRA_KEYS).req;
   assert.deepEqual(cleanAlertWrite({ text: 'أهلاً {المبتكر} · {إجمالي_الأوردر}', propose: [{ name: 'كود', why: 'x' }] }, mk), T('أهلاً {المبتكر}'), 'the maker\'s message asks nothing and carries none');
+});
+
+// صفوت 21 ديسمبر («المفروض لما يشوف المتغيرات و علي اساسها يكتب الرسالة … و لو انا كتبتلك متغير غلط تفهمه و تكتب الصح»)
+const CUST = { name: 'تأكيد أوردر جديد', element: 'customers', type: 'order_status', state: 'new', mode: 'single', conds: [] };
+
+test('رسالة العميل: المتغيرات بأمثلتها، ومدى الشريحة، ومن غير حد حروف في التعليمات', () => {
+  const { req } = parseAlertWrite({ target: 'customer', rule: CUST, tier: 'أقل من 2,000 ج.م', draft: 'أهلًا {العميل}' });
+  assert.equal(req.tier, 'أقل من 2,000 ج.م'); assert.equal(req.max, C.CUSTOMER_MSG_MAX);
+  const r = alertWriteRequest(req, { model: 'm', effort: 'low' });
+  const user = r.messages[0].content[0].text; const system = r.system[0].text;
+  assert.match(user, /<tier>\nthis message goes only to the orders whose value is: أقل من 2,000 ج\.م/);
+  assert.match(user, /\{المنتجات\} — [^\n]+\(e\.g\. /, 'كل متغير بمعناه ومثاله');
+  assert.match(user, /\{العميل\} — the customer's first name[^\n]*\(e\.g\. منى\)/);
+  assert.match(user, /Build the text around the <variables>/);
+  assert.match(user, /put the one he meant from the list in its place/, 'المتغير الغلط في المسودة بيتصلّح');
+  assert.match(system, /Keep it short — at most 6 lines/); assert.doesNotMatch(system, /At most 4000 characters/);
+  // من غير شريحة: مفيش سطر مدى
+  assert.doesNotMatch(alertWriteRequest(parseAlertWrite({ target: 'customer', rule: CUST }).req, { model: 'm', effort: 'low' }).messages[0].content[0].text, /<tier>/);
+  // المدى من الصفحة بيتنضّف، والفريق والمبتكر مالهمش شريحة
+  assert.equal(parseAlertWrite({ target: 'customer', rule: CUST, tier: 'من <b>500</b> {x}' }).req.tier, 'من b500/b x');
+  assert.equal(parseAlertWrite({ target: 'team', rule: ORDER, tier: 'أقل من 2,000' }).req.tier, '');
+});
+
+test('المتغير الغلط في رد الذكاء الاصطناعي بيبقى اللي قصده — واللي مالوش مقابل بيتشال', () => {
+  const { req } = parseAlertWrite({ target: 'customer', rule: CUST });
+  const a = cleanAlertWrite({ text: 'أهلًا {اسم العميل}\nأوردرك {رقم الاوردر} — {الاجمالي}\nالتوصيل {تاريخ التوصيل}\nرقمك {التليفون}' }, req);
+  assert.equal(a.text, 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} — {إجمالي_الأوردر}\nالتوصيل {وقت_التوصيل_المتوقع}\nرقمك');
+  assert.deepEqual(a.needs, []);
+  assert.equal(nearVar('العميل', C.CUSTOMER_MSG_VARS), 'العميل');
+  assert.equal(nearVar('حاجة_مالهاش_مقابل', C.CUSTOMER_MSG_VARS), '');
+  assert.equal(nearVar('الاوردر', C.CUSTOMER_MSG_VARS), '', 'اللي يحتمل أكتر من متغير مابيتخمّنش');
 });

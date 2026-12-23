@@ -18,6 +18,7 @@ insert into public.cs_customers (id, phone, name, consent, blocked_at, created_f
   ('00000000-0000-4000-8000-0000000000b2', '01011112222', 'رافضة', false, null, 'manual'),
   ('00000000-0000-4000-8000-0000000000b3', '01011112223', 'محظورة', true, now(), 'manual'),
   ('00000000-0000-4000-8000-0000000000b4', null, 'من غير رقم', true, null, 'manual');
+update public.cs_channels set audience = 'customers', campaigns = true where id = 'wa1'; -- 0285: the campaigns go out on a number that does them
 insert into public.cs_campaigns (id, name, channel, body, status) values
   ('00000000-0000-4000-8000-0000000000c1', 'حملة تجربة', 'wa1', 'أهلا {اسم_العميل}', 'مسودة'),
   ('00000000-0000-4000-8000-0000000000c2', 'حملة شغالة', 'wa1', 'x', 'مسودة');

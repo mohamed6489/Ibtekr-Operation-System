@@ -1,7 +1,7 @@
 
 /* صفحة خدمة العملاء (المرحلة 6 — من الـ prototype v2، artifact «نظام إبتكر» 2 نوفمبر، على بيانات حقيقية عبر IBCS):
    صندوق موحّد (العملاء · المبتكرين · التعليقات + تاب لكل منصة)، الشات والكومبوزر (رد / ملاحظة داخلية / نافذة 24 ساعة)،
-   لوحة العميل والمبتكر، سجل العملاء (CRM) وملف العميل، شرايح العملاء، الحملات (مسودة / مجدولة في 6.1)، القنوات (كلها غير متصلة
+   لوحة العميل والمبتكر، سجل العملاء (CRM) وملف العميل، شرايح العملاء والحملات (الاتنين IBCsCampaigns — app/js/pages/cs-campaigns.js)، القنوات (كلها غير متصلة
    لحد 6.2 / 6.4)، الأداء والتقارير، ومجموعة «رسايل» في الجرس. القواعد في الكتلة 19 (IbtekrCS)، والداتا والكتابة كلها عبر IBCS
    (app/js/adapter/cs.js). المرحلة 6.5 (8 نوفمبر): صفحة «الرد الآلي» بتاعة الـ v6 (القوالب · الردود السريعة · قواعد الرد الآلي) على IBCS.data.templates /
    quick / rules / auto، واقتراحات «/» وزرار «قالب» في الكومبوزر؛ الإرسال التلقائي نفسه على السيرفر (Edge Function cs-auto) ورا مفتاح الأدمن. */
@@ -24,7 +24,7 @@
   // ======================= data: IBCS.data (live) + the parts the page keeps for itself =======================
   // S.customers / convs / segments / campaigns / channels are the adapter's arrays (same objects — a write through IBCS updates them
   // and ib:cs re-renders); vendors are built from IBVendors + IBOrders; templates / quick / rules / auto are the adapter's too (phase 6.5).
-  const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
+  const CHAN_USE = { wa2: 'الاستخدام: شات المبتكرين', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
   const CHAN_WHO = { wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · على Meta (رسمي) أو بالـ QR — الاختيار وقت الربط', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
   const EMPTY = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: {} };
   const STATIC = { recipients: [], blocked: [] };
@@ -153,7 +153,9 @@
   const waOf = (aud) => Object.keys(S.channels).filter((k) => isWaCh(k) && (S.channels[k].aud || 'customers') === aud).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
   const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : aud === 'team' ? '' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
   const AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
-  const chanUse = (id, c) => (isWaCh(id) ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : c.aud === 'team' ? 'الاستخدام: تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
+  // a customers' number: the chat always, and the jobs the admin ticked on it (0283 — alerts / auto-reply; 0285 — the campaigns)
+  const custJobs = (c) => ['الشات'].concat(c.uses === 'auto' || c.uses === 'both' ? ['الرد الآلي'] : [], c.uses === 'alerts' || c.uses === 'both' ? ['التنبيهات'] : [], c.campaigns ? ['الحملات'] : []).join(' + ');
+  const chanUse = (id, c) => (isWaCh(id) ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : c.aud === 'team' ? 'الاستخدام: تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' : 'الاستخدام: ' + custJobs(c) + ' · العملاء') : CHAN_USE[id] || '');
   // a number turned to QR is not «ربط رسمي من Meta» — WhatsApp 1 too, now that it links by QR (Safwat 19 Dec; 2026-12-19-wa1-qr.md decision 6)
   const chanWho = (id, c) => (isWaCh(id) && id !== 'wa2' && c && c.kind === 'qr' ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · بالـ QR من موبايل الرقم' : CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : ''));
   // 0215: the team's threads are the admin's only and none of the customer service's numbers (the reports, the overview, the auto-reply's)
@@ -163,13 +165,26 @@
   const chanOf = (c) => S.channels[chanKey(c)] || null;
   const connected = (c) => { const ch = chanOf(c); return !!ch && ch.status === 'connected'; };
   const ratingOf = (c) => (c.manualRating ? { value: c.manualRating, stars: c.manualRating, manual: true } : CS.customerRating(c));
+  // 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة … في خدمة العملاء تتضاف تحت التقييم»; docs/superpowers/plans/2026-12-22-bosta-rate.md):
+  // the customer's latest Bosta success rate (IBBostaRate — the word, the colour and the arrow). A customer never asked (brate null — no
+  // order since this, decision 4) is asked once now (IBCS.bostaRate — the answer fills this cell alone: ib:cs-brate below, decision 7);
+  // unknown (undefined) shows a dash
+  const bostaRateEl = (cu) => {
+    const B = window.IBBostaRate; const a = A();
+    if (!B || !cu || cu.brate === undefined) return h('span', { class: 't-small', 'data-brate': 'none' }, '—');
+    if (cu.brate === null) {
+      if (!cu.phone || !a || !a.bostaRate) return h('span', { class: 't-small', 'data-brate': 'none', title: 'مفيش موبايل للعميل' }, '—');
+      setTimeout(() => { a.bostaRate(cu.id); }, 0);
+      return h('span', { class: 't-small', 'data-brate': 'asking' }, 'بنسأل بوسطة…');
+    }
+    return B.el(cu.brate);
+  };
   const stageOf = (c) => CS.customerStage(c);
   const fromSite = (cu) => !!(window.IBCustomerFilters && window.IBCustomerFilters.chansOf(cu).includes('site')); // «الموقع» among his channels (dec1-requests 4.2)
   // ---- تقييم الفريق للعميل: الصفوف من cs_team_ratings (cu.ratings) والمتوسط من السيرفر (مع تقييمات الأوردرات) ----
   const teamList = (cu) => (cu && Array.isArray(cu.ratings) ? cu.ratings : []);
   const r1 = (n) => Math.round(n * 10) / 10;
   const teamOf = (cu) => { if (!cu || !cu.ratingCount) return { count: 0, avg: null, overall: null, last: null }; const avg = { sat: cu.ratingSat == null ? null : r1(cu.ratingSat), manners: cu.ratingManners == null ? null : r1(cu.ratingManners) }; const vals = Object.values(avg).filter((x) => x != null); return { count: cu.ratingCount, avg, overall: vals.length ? r1(vals.reduce((a, x) => a + x, 0) / vals.length) : null, last: teamList(cu)[0] || null }; };
-  const segs = () => S.segments;
   const inSeg = (cu, g) => CS.segmentMatch(cu, g, teamOf(cu), today());
   if (window.IBQuick) window.IBQuick.handle('cs-customers', () => { const f = st.cust; const o = {}; ['q', 'stage', 'tag', 'rating', 'prov', 'chan'].forEach((k) => { if (f[k]) o[k] = f[k]; }); if (f.problems) o.problems = true; return o; }, (q) => { const f = st.cust;
     if (q.mode === 'segment') { st.tab = 'segments'; st.segs.open = q.seg || ''; st.segs.picked.clear(); try { history.replaceState(null, '', '#cs-segments'); } catch (e) { /* */ } R(); return; }
@@ -519,7 +534,7 @@
     const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? (live ? null : ['في الطابور — هتتبعت لما القناة تتربط', '']) : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
     // the row names its message (Safwat 19 Dec — docs/superpowers/plans/2026-12-19-chat-delete.md: IBCsDelete finds it by that)
     return h('div', { class: 'brow ' + side, 'data-mid': m.id != null ? String(m.id) : null }, h('div', { class: 'bub b-' + kind },
-      m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
+      m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' && m.campaign ? h('div', { class: 'bh t-small', 'data-bub-camp': m.campaign }, Icon('megaphone', 'sm'), 'رسالة حملة' + ((S.campaigns.find((k) => k.id === m.campaign) || {}).name ? ' «' + S.campaigns.find((k) => k.id === m.campaign).name + '»' : '')) : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
       att, hideText ? null : body, h('div', { class: 'meta t-small' }, m.author ? h('span', null, m.author) : null, h('span', null, m.time), dl ? h('span', { class: dl[1] }, dl[0]) : null)));
   }
   const agents = () => (A() ? A().agents() : []);
@@ -847,7 +862,8 @@
         h('div', { class: 'pn-kv', 'data-pn-kv': '' },
           h('span', { class: 'k' }, 'تقييم العميل'), h('div', { class: 'v pn-mood' }, moodField(cu)),
           h('span', { class: 'k' }, 'التاجز'), h('div', { class: 'v tags' }, cu.blocked ? K.Tag('error', 'محظور') : null, cu.tags.filter((t) => t !== stg).map((t) => K.Tag(statusTone(t) || tagTone(t), t)), can().reply ? link('+ تاج', () => addTag(cu)) : (cu.tags.filter((t) => t !== stg).length || cu.blocked ? null : h('span', { class: 't-small' }, '—'))),
-          h('span', { class: 'k' }, 'التقييم'), h('div', { class: 'v pn-stars' }, r ? Stars(r.stars) : null, h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'))),
+          h('span', { class: 'k' }, 'التقييم'), h('div', { class: 'v pn-stars' }, r ? Stars(r.stars) : null, h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات')),
+          h('span', { class: 'k' }, 'نجاح الاستلام'), h('div', { class: 'v pn-brate', 'data-pn-brate': '', 'data-cu': cu.id, title: 'نسبة نجاح استلام العميل لشحناته على بوسطة' }, bostaRateEl(cu))),
         h('div', { class: 'pn-acts' }, can().reply ? link('تعديل التقييم', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
       psec('msg', 'بيانات التواصل', can().manage ? link('تعديل', () => editContact(cu)) : null, [cu.phone ? U.InfoRow({ label: 'واتساب', value: cu.phone, copy: can().phone, onCopy: (v) => copy(v, 'الرقم') }) : null, cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, cu.address ? U.InfoRow({ label: 'العنوان', value: cu.address, copy: true, onCopy: (v) => copy(v, 'العنوان') }) : null]),
       psec('chart', 'أرقام الشراء', null, h('div', { class: 'kvg' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),
@@ -955,10 +971,15 @@
   const CFx = () => window.IBCustomerFilters;
   const CF_KEYS = () => (CFx() ? CFx().KEYS : []);
   const sharedOf = (f) => { const o = {}; CF_KEYS().forEach((k) => { o[k] = f[k] || []; }); return o; };
-  function matchFilters(f) {
+  // the search box and the criteria kept from before the shared ones; the shared ones are IBCustomerFilters'
+  function plainOf(f) {
     const q = String(f.q || '').trim().toLowerCase();
-    return S.customers.filter((cu) => (!q || (cu.name + ' ' + cu.phone + ' ' + (cu.ig || '') + ' ' + (cu.orderList || []).map((o) => o[0]).join(' ')).toLowerCase().includes(q)) && (!f.stage || moodOf(cu) === f.stage) && (!f.tag || cu.tags.includes(f.tag)) && (!f.rating || ((ratingOf(cu) || { stars: 0 }).stars >= Number(f.rating))) && (!f.prov || cu.province === f.prov) && (!f.chan || cu.channels.includes(f.chan)) && (!f.problems || cu.lateOpen || cu.openComplaints) && (!(f.provs || []).length || f.provs.includes(cu.province)) && (!CFx() || CFx().match(cu, sharedOf(f), today())));
+    return (cu) => (!q || (cu.name + ' ' + cu.phone + ' ' + (cu.ig || '') + ' ' + (cu.orderList || []).map((o) => o[0]).join(' ')).toLowerCase().includes(q)) && (!f.stage || moodOf(cu) === f.stage) && (!f.tag || cu.tags.includes(f.tag)) && (!f.rating || ((ratingOf(cu) || { stars: 0 }).stars >= Number(f.rating))) && (!f.prov || cu.province === f.prov) && (!f.chan || cu.channels.includes(f.chan)) && (!f.problems || cu.lateOpen || cu.openComplaints) && (!(f.provs || []).length || f.provs.includes(cu.province));
   }
+  function matchFilters(f) { const plain = plainOf(f); const F0 = CFx(); const sh = sharedOf(f); const day = today(); return S.customers.filter((cu) => plain(cu) && (!F0 || F0.match(cu, sh, day))); }
+  // Safwat 23 Dec («عايز يظهر عدد العملاء جنب كل اختيار» — 2026-12-02-customers-element.md decision 17): how many customers each choice
+  // gives, of the ones the search, the list itself (keep — a campaign's customers) and the other filters leave
+  const facetsOf = (f, keep) => (CFx() ? CFx().facets(S.customers.filter(plainOf(f)).filter(keep || (() => true)), sharedOf(f), today()) : null);
   const filterDesc = (f) => [f.q ? 'بحث «' + f.q + '»' : '', f.stage ? 'الحالة: ' + f.stage : '', f.tag ? 'التاج: ' + f.tag : '', f.rating ? 'التقييم ' + f.rating + '+' : '', f.prov ? 'المحافظة: ' + f.prov : '', f.chan ? 'القناة: ' + (PL[f.chan] ? PL[f.chan][0] : f.chan) : '', f.problems ? 'عندهم مشكلة' : ''].concat(CFx() ? CFx().describe(sharedOf(f)) : []).filter(Boolean).join(' · ');
   const CUST_SORTS = [['recent', 'آخر تعامل: الأحدث للأقدم'], ['oldest', 'آخر تعامل: الأقدم للأحدث'], ['rating_desc', 'التقييم: الأعلى للأقل'], ['rating_asc', 'التقييم: الأقل للأعلى'], ['orders_desc', 'مرات الشراء: الأكتر للأقل'], ['orders_asc', 'مرات الشراء: الأقل للأكتر']];
   const lastAct = (cu) => (cu.lastActive ? Date.parse(cu.lastActive) || 0 : 0);
@@ -971,8 +992,9 @@
   // a list of choices counts each one picked, a typed filter (the numbers, the days) once
   const custFilterCount = (f) => (f.rating ? 1 : 0) + (f.provs || []).length + (f.problems ? 1 : 0) + CF_KEYS().reduce((n, k) => n + (CFx().kindOf(k) === 'pick' ? (f[k] || []).length : (f[k] || []).length ? 1 : 0), 0);
   const CUST_CLEAR = () => Object.assign({ q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, provs: [] }, CFx() ? CFx().blank() : {});
-  function custChips(f, rows, redraw) {
-    const RR = redraw || R; const n = (patch) => matchFilters(Object.assign(CUST_CLEAR(), patch)).length; const chips = [];
+  // keep(cu): the picker's list is not everybody (a campaign's customers) — the counts are inside it
+  function custChips(f, rows, redraw, keep) {
+    const RR = redraw || R; const n = (patch) => matchFilters(Object.assign(CUST_CLEAR(), patch)).filter(keep || (() => true)).length; const chips = [];
     const ch = (key, label, patch, reset) => chips.push({ key, label, count: n(patch), remove: () => { reset(); f.page = 1; RR(); } });
     if (f.q) ch('q', 'بحث: ' + f.q, { q: f.q }, () => { f.q = ''; });
     if (f.rating) ch('rating', 'التقييم: ' + f.rating + ' نجوم وأكتر', { rating: f.rating }, () => { f.rating = ''; });
@@ -988,7 +1010,7 @@
   // the kit's «فلتر» button (the owner 12 Nov — back from B5's row). The meeting of 23 Nov [#1]: on «عملاء إبتكر» the groups are the
   // table's columns (القنوات · الحالة · الأوردرات · إجمالي الشراء · آخر أوردر · التقييم · تقييم الفريق · آخر نشاط); the segment picker
   // (seg) keeps its audience criteria (المحافظة, «عندهم مشكلة», the rating threshold) — it picks people, it is not a table's filter
-  function custFilterMenu(f, onApply, seg, idk) {
+  function custFilterMenu(f, onApply, seg, idk, keep) {
     const F0 = CFx(); const SH = F0 ? F0.groups() : [];
     const provs = [...new Set(S.customers.map((x) => x.province).filter((x) => x && x !== '—'))];
     // the shared ones in the table's order (القنوات · تقييم العميل · الحالة · عدد الأوردرات · إجمالي الشراء · آخر أوردر · التقييم · تقييم الفريق ·
@@ -998,7 +1020,7 @@
     const toF = (d) => { const o = F0 ? F0.clean(raw(d)) : {}; if (seg) { o.provs = (d.provs || []).slice(); o.problems = (d.problems || []).length > 0; o.rating = ''; } return o; };
     const value = F0 ? F0.toMenu(sharedOf(f)) : {}; if (seg) { value.provs = f.provs || []; value.problems = f.problems ? ['1'] : []; }
     const el = K.FilterMenu({ id: idk ? 'cust-' + idk : seg ? 'cust-seg' : 'cust', label: 'فلتر العملاء', noun: 'عميل', groups, value,
-      count: (d) => matchFilters(Object.assign({}, f, toF(d))).length,
+      count: (d) => matchFilters(Object.assign({}, f, toF(d))).filter(keep || (() => true)).length, facets: (d) => facetsOf(Object.assign({}, f, toF(d)), keep),
       onApply: (d) => { const bad = F0 ? F0.error(raw(d)) : null; if (bad) K.toast(bad, 'error');
         Object.assign(f, toF(d)); f.page = 1; if (f.picked) f.picked.clear(); if (onApply) onApply(); else R(); } });
     el.classList.add('cfm'); return el;
@@ -1024,190 +1046,14 @@
       return { title: 'متوسط التقييم — ' + (avg == null ? '—' : avg + ' من 5'), sub: 'توزيع التقييم على ' + K.n0(n) + ' عميل عندهم أوردرات', summary: [{ label: 'المتوسط', value: avg == null ? '—' : avg + ' من 5' }, { label: 'عملاء متقيّمين', value: K.n0(n) }, { label: 'أقل من 4', value: low.map((x) => x.name).slice(0, 8).join('، ') || '—' }], headers: ['التقييم', 'عدد العملاء', 'النسبة'], rows: d.map(([st_, c]) => [st_ + ' ★', K.n0(c), pctS(c, n)]), note: 'التقييم = 5 − (1 × رفض استلام) − (0.4 × مرتجع) − (0.2 × شكوى مفتوحة) − (0.2 × أوردر مفتوح متأخر)، أقل حاجة 1. التعديل اليدوي محتاج سبب.', source: 'IbtekrCS.customerRating على أرقام الأوردرات' }; },
     custProblems: () => { const l = S.customers.filter((x) => x.lateOpen || x.openComplaints);
       return { title: 'عملاء عندهم مشكلة — ' + l.length, sub: 'أوردر مفتوح متأخر أو شكوى مفتوحة · اضغط على العميل يفتح ملفه', summary: [{ label: 'أوردر متأخر', value: String(l.filter((x) => x.lateOpen).length) }, { label: 'شكوى مفتوحة', value: String(l.filter((x) => x.openComplaints).length) }], headers: ['العميل', 'المشكلة', 'الموبايل', 'الأوردرات', 'آخر أوردر', 'آخر نشاط'], rows: l.map((cu) => [cu.name, [cu.lateOpen ? cu.lateOpen + ' أوردر متأخر' : '', cu.openComplaints ? cu.openComplaints + ' شكوى مفتوحة' : ''].filter(Boolean).join(' + '), cu.phone || '—', String(cu.orders), cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم', whenLabel(cu.lastActive)]), onRow: (i) => profile(l[i]), source: 'الأوردرات المفتوحة 11+ يوم والمحادثات المفتوحة بتاج «شكوى»' }; },
-    campRows: () => { const list = S.campaigns.filter((k) => k.sent).map((k) => ({ id: k.id, name: k.name, sent: k.sent, delivered: k.delivered || k.sent, read: k.read || 0, replies: k.replies || 0, orders: k.orders || 0, revenue: k.revenue || 0 }));
-      const tot = list.reduce((a, x) => { ['sent', 'delivered', 'read', 'replies', 'orders', 'revenue'].forEach((f) => { a[f] += x[f]; }); return a; }, { sent: 0, delivered: 0, read: 0, replies: 0, orders: 0, revenue: 0 }); return { list, tot }; },
-    camp: (focus) => { const { list, tot } = DET.campRows(); const T = { sent: 'رسايل اتبعتت — ' + K.n0(tot.sent), read: 'نسبة القراءة — ' + pctS(tot.read, tot.delivered), replies: 'ردود — ' + K.n0(tot.replies), orders: 'أوردرات من الحملات — ' + tot.orders };
-      const sum = { sent: [{ label: 'اتبعتت', value: K.n0(tot.sent) }, { label: 'اتسلمت', value: K.n0(tot.delivered) }, { label: 'موصلتش', value: K.n0(tot.sent - tot.delivered) }], read: [{ label: 'اتقرت', value: K.n0(tot.read) }, { label: 'من اللي اتسلمت', value: K.n0(tot.delivered) }, { label: 'النسبة', value: pctS(tot.read, tot.delivered) }], replies: [{ label: 'ردود', value: K.n0(tot.replies) }, { label: 'من اللي قروا', value: pctS(tot.replies, tot.read) }], orders: [{ label: 'أوردرات', value: String(tot.orders) }, { label: 'الإيراد', value: K.n0(tot.revenue) + ' ج.م' }, { label: 'متوسط الأوردر', value: K.n0(tot.revenue / (tot.orders || 1)) + ' ج.م' }] }[focus];
-      return { title: T[focus], sub: 'كل حملة اتبعتت · اضغط على الحملة يفتح تفاصيلها', summary: sum, headers: ['الحملة', 'اتبعتت', 'اتسلمت', 'اتقرت', 'ردود', 'أوردرات', 'الإيراد'], rows: list.map((x) => [x.name, K.n0(x.sent), K.n0(x.delivered), K.n0(x.read), K.n0(x.replies), String(x.orders), K.n0(x.revenue) + ' ج.م']).concat([['الإجمالي', K.n0(tot.sent), K.n0(tot.delivered), K.n0(tot.read), K.n0(tot.replies), String(tot.orders), K.n0(tot.revenue) + ' ج.م']]), onRow: (i) => { const x = list[i]; if (x && x.id) { st.tab = 'campaigns'; st.campaign = x.id; R(); window.scrollTo(0, 0); } }, empty: 'لسه مفيش حملات اتبعتت — الإرسال بيبدأ مع ربط القنوات.', source: 'cs_campaigns.stats (بيتحدث مع الإرسال)' }; },
   };
   const teamCell = (cu) => { const t = teamOf(cu); if (!t.count) return h('span', { class: 't-small help', 'data-team': '0' }, '—');
     return h('span', { class: 'team-cell', 'data-team': String(t.overall), title: CS.RATE_KEYS.map(([k, l]) => l + ' ' + (t.avg[k] == null ? '—' : t.avg[k])).join(' · ') + ' · ' + t.count + ' تقييم' }, U.Icon('star', 'sm'), K.Num(String(t.overall)), h('small', { class: 't-small help' }, '(' + t.count + ')')); };
-  const loadXLSX = () => (window.XLSX ? Promise.resolve(window.XLSX) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'js/vendor/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.append(sc); }));
-  const SHEET_SAMPLE = '﻿الاسم,الموبايل\nنهى عبد الرحمن,01012345678\nعميل جديد,01099999999\n';
-  // a sheet (Excel / CSV) → IbtekrCS.matchSheet against the loaded customers → cb({ name, matched, missing, newRows, invalid, total, header, error? })
-  function readSheetFile(file, cb) {
-    const done_ = (text) => { const X = window.IbtekrDataX; const parsed = X.parseCSV(text); cb(Object.assign({ name: file.name }, CS.matchSheet(parsed, S.customers))); };
-    if (/\.(xlsx|xls)$/i.test(file.name)) loadXLSX().then((XL) => file.arrayBuffer().then((buf) => { const wb = XL.read(buf, { type: 'array' }); done_(XL.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: '\t' })); })).catch(() => cb({ name: file.name, error: 'معرفناش نقرا ملف Excel هنا — احفظه CSV وارفعه تاني.', matched: [], missing: [], newRows: [], total: 0 }));
-    else file.text().then(done_);
-  }
-  const sheetNote = (res) => (res.error ? U.InlineNote({ kind: 'error', children: res.error }) : U.InlineNote({ kind: res.missing.length || res.invalid ? 'warning' : null, children: h('span', { 'data-sheet-res': '' }, 'لقينا ' + res.matched.length + ' عميل من ' + res.total + ' صف (عمود «' + res.header + '»)' + (res.missing.length ? ' · ' + res.missing.length + ' رقم مش عندنا: ' + res.missing.slice(0, 5).join('، ') + (res.missing.length > 5 ? '…' : '') : '') + (res.invalid ? ' · ' + res.invalid + ' رقم مش صحيح' : '')) }));
-  // ======================= شرايح العملاء (owner 28 Oct) — saved through IBCS.saveSegment =======================
-  const segCustomers = (g) => S.customers.filter((cu) => inSeg(cu, g));
-  const saveSeg = (g, okMsg) => A().saveSegment(g).then((r) => { if (done(r, okMsg)) R(); return r; });
-  const segBase = (name) => ({ name, minTotal: '', minOrders: '', moods: [], last: '', lastFrom: '', lastTo: '', ranges: {}, includeUnrated: false, add: [], remove: [], filters: {} });
-  // شريحة جديدة / تعديل شريحة على مرحلتين (owner 1 Nov): 1) الشروط  2) العملاء المطابقين متحددين تلقائي → تشيل اللي مش عايزه
-  function editSegment(g0) {
-    const g = g0 || null; const rg = (k) => ((g && g.ranges && g.ranges[k]) || [1, 5]);
-    // Safwat 1 Dec [#5] (dec1-requests 4.2): the conditions = the customers' six shared filters (ff.cf — IBCustomerFilters.fields); a
-    // segment kept on the conditions before them opens with those in the same filters («تقييم العميل», «عدد الأوردرات من N», «إجمالي الشراء»)
-    let cf0 = CFx() ? CFx().clean(g && g.filters) : {};
-    if (g && CFx()) { if (!cf0.moods.length && Array.isArray(g.moods) && g.moods.length) cf0.moods = g.moods.slice();
-      if (!cf0.orders.length && g.minOrders !== '' && g.minOrders != null) cf0.orders = [String(g.minOrders), '']; if (!cf0.total.length && g.minTotal !== '' && g.minTotal != null) cf0.total = [String(g.minTotal)];
-      // Safwat 2 Dec: «آخر أوردر» is one of the shared conditions («عدد الأيام قبل» / «خلال مدة محددة») — the one kept before it opens in them
-      if (!cf0.last_order.length && g.last) { const L0 = (CS.SEG_LAST || {})[g.last];
-        cf0.last_order = g.last === 'range' ? ['within:' + (g.lastFrom || '') + '..' + (g.lastTo || '')] : !L0 ? [] : L0[2] === Infinity ? ['before:' + L0[1]] : ['within:last' + L0[2]]; }
-      cf0 = CFx().clean(cf0); }
-    const v = { step: 1, name: g ? g.name : '', cf: cf0, includeUnrated: !!(g && g.includeUnrated), last: '', lastFrom: '', lastTo: '', q: '' };
-    CS.RATE_KEYS.forEach(([k]) => { v[k + 'Lo'] = String(rg(k)[0]); v[k + 'Hi'] = String(rg(k)[1]); });
-    const toSeg = (ff) => { const ranges = {}; CS.RATE_KEYS.forEach(([k]) => { ranges[k] = [Number(ff[k + 'Lo']), Number(ff[k + 'Hi'])]; }); return { name: (ff.name || '').trim(), minTotal: '', minOrders: '', ranges, includeUnrated: !!ff.includeUnrated, moods: [], filters: Object.assign({}, ff.cf), last: ff.last || '', lastFrom: ff.last === 'range' ? ff.lastFrom || '' : '', lastTo: ff.last === 'range' ? ff.lastTo || '' : '', add: [], remove: [] }; };
-    const others = segs().filter((x) => x !== g).map((x) => x.name);
-    const stars = ['1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x + ' ★' }));
-    const matchOf = (ff) => S.customers.filter((cu) => CS.segmentMatch(cu, toSeg(ff), teamOf(cu), today()));
-    const countTxt = (ff) => { const sg = toSeg(ff); const bad = Object.keys(CS.validateSegment(sg, others)).filter((x) => x !== 'name').length; if (bad) return 'كمّل الشروط عشان تشوف عدد العملاء.'; if (!CS.segmentHasRules(sg)) return 'حط شرط واحد على الأقل من شروط العملاء (أو تقييم الفريق بالتفصيل) عشان تشوف عدد العملاء.'; return 'هيطلع ' + matchOf(ff).length + ' عميل — ' + CS.segmentLabel(sg); };
-    const refresh = (ff) => { const el = document.getElementById('sg-count'); if (el) el.textContent = countTxt(ff); };
-    let chosen = null; let redraw = null; const seen = new Set();
-    const steps = (ff) => h('ol', { class: 'seg-steps', 'aria-label': 'خطوات الشريحة' }, [[1, 'الشروط'], [2, 'العملاء']].map(([n, l]) => h('li', { class: ff.step === n ? 'cur' : ff.step > n ? 'done' : '', 'aria-current': ff.step === n ? 'step' : null }, h('span', { class: 'n' }, String(n)), h('span', null, l))));
-    K.form({ title: g ? 'تعديل شريحة — ' + g.name : 'شريحة جديدة', wide: true, values: v,
-      note: (ff) => h('div', { class: 'stack' }, steps(ff), ff.step === 1 ? U.InlineNote({ children: h('span', { id: 'sg-count', 'aria-live': 'polite' }, countTxt(ff)) }) : null),
-      fields: (ff, e, set, draw) => { redraw = draw;
-        if (ff.step === 2) {
-          const all = matchOf(ff); const q = ff.q.trim().toLowerCase(); const shown = all.filter((cu) => !q || (cu.name + ' ' + (cu.phone || '')).toLowerCase().includes(q)); const allOn = all.length && all.every((cu) => chosen.has(cu.id));
-          const srch = h('input', { type: 'search', id: 'sg-q', value: ff.q, placeholder: 'ابحث بالاسم أو الرقم', 'aria-label': 'بحث في العملاء المطابقين' }); srch.addEventListener('input', () => { set('q', srch.value, true); });
-          return [h('div', { class: 'stack', 'data-seg-step2': '' },
-            h('div', { class: 'row-f' }, h('b', { 'data-sg-picked': String(chosen.size) }, chosen.size + ' من ' + all.length + ' عميل متحددين'), h('span', { class: 'grow' }), all.length ? Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + all.length + ')', attrs: { 'data-sg-all': '' }, onClick: () => { all.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } }) : null),
-            h('p', { class: 't-small help', style: 'margin:0' }, CS.segmentLabel(toSeg(ff)) + ' · العملاء المطابقين متحددين تلقائي — شيل علامة اللي مش عايزه في الشريحة.'),
-            all.length > 6 ? h('label', { class: 'search search-field' }, Icon('search', 'sm'), srch) : null,
-            all.length ? h('div', { class: 'pick-list seg-pick', role: 'group', 'aria-label': 'العملاء المطابقين' }, shown.map((cu) => { const r = ratingOf(cu); return h('label', { class: 'pick-row', 'data-sg-row': cu.id },
-              K.Checkbox({ small: true, label: '', checked: chosen.has(cu.id), onChange: (x) => { x ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
-              U.Avatar(cuName(cu)), h('span', { class: 'pick-who' }, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')), h('span', { class: 'grow' }),
-              h('span', { class: 't-small help' }, cu.lastOrderDays == null ? 'مفيش أوردرات' : 'آخر أوردر من ' + cu.lastOrderDays + ' يوم'), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu))); }))
-              : K.Empty('مفيش عملاء مطابقين للشروط دي', 'ارجع غيّر الشروط — أو احفظ الشريحة فاضية وضيف عملاء بالإيد بعدين.'),
-            !chosen.size && all.length ? U.InlineNote({ kind: 'warning', children: 'مفيش ولا عميل متحدد — الشريحة هتتحفظ فاضية.' }) : null)];
-        }
-        return [K.field.text('name', 'اسم الشريحة', ff, e, set, { required: true, placeholder: 'مثلاً: VIP راضيين' }),
-          h('fieldset', { class: 'blk', 'data-sg-filters': '' }, h('legend', null, 'شروط العملاء'),
-            CFx() ? CFx().fields(ff.cf, () => set('cf', ff.cf, true), 'sg', () => refresh(ff)) : null,
-            h('p', { class: 't-small help', style: 'margin:0' }, 'نفس فلاتر جدول العملاء والتقارير — الفلتر اللي تسيبه فاضي مالوش شرط.'),
-            e.filters ? h('div', { class: 'err-msg', role: 'alert' }, e.filters) : null),
-          h('fieldset', { class: 'blk seg-rates' }, h('legend', null, 'تقييم الفريق بالتفصيل (الرضا والأخلاق)'),
-            CS.RATE_KEYS.map(([k, l]) => h('div', { class: 'seg-rate' + (e[k] ? ' has-err' : '') }, h('span', { class: 't-label' }, l),
-              K.field.select(k + 'Lo', 'من', stars, ff, e, (kk, x) => set(kk, x, true)), K.field.select(k + 'Hi', 'لحد', stars, ff, e, (kk, x) => set(kk, x, true)),
-              e[k] ? h('div', { class: 'err-msg', role: 'alert' }, e[k]) : null)),
-            K.Switch({ id: 'sg-unrated', label: 'ضم العملاء اللي لسه ما اتقيّموش', help: 'من 1 لحد 5 = من غير شرط على التقييم', checked: ff.includeUnrated, onChange: (x) => set('includeUnrated', x, true) })),
-          e.rules ? U.InlineNote({ kind: 'error', children: e.rules }) : null]; },
-      validate: (ff) => (ff.step === 1 ? CS.validateSegment(toSeg(ff), others) : {}),
-      extraFooter: (ff) => (ff.step === 2 ? Button({ type: 'text', icon: 'chevR', label: 'رجوع للشروط', attrs: { 'data-sg-back': '' }, onClick: () => { ff.step = 1; redraw(); } }) : null),
-      submitLabel: (ff) => (ff.step === 1 ? 'التالي — العملاء' : g ? 'احفظ الشريحة' : 'أنشئ الشريحة (' + (chosen ? chosen.size : 0) + ' عميل)'),
-      submit: (ff) => {
-        // step 1 → 2 stays in the form (a sync `false`); the save itself is async and the form closes meanwhile
-        if (ff.step === 1) { const all = matchOf(ff); const prevRemoved = chosen ? all.map((cu) => cu.id).filter((id) => seen.has(id) && !chosen.has(id)) : g && Array.isArray(g.remove) ? g.remove : []; all.forEach((cu) => seen.add(cu.id)); chosen = new Set(all.map((cu) => cu.id).filter((id) => !prevRemoved.includes(id))); if (g && Array.isArray(g.add)) g.add.forEach((id) => { if (all.some((cu) => cu.id === id)) chosen.add(id); }); ff.step = 2; ff.q = ''; redraw(); return false; }
-        const sg = toSeg(ff); const all = matchOf(ff); sg.remove = all.filter((cu) => !chosen.has(cu.id)).map((cu) => cu.id); sg.add = g && Array.isArray(g.add) ? g.add.filter((id) => !all.some((cu) => cu.id === id)) : [];
-        if (g) sg.id = g.id; const n = chosen.size;
-        A().saveSegment(sg).then((r) => { if (!done(r)) return;
-          if (!g) { st.tab = 'segments'; st.segs.open = r.segment.id; st.segs.picked.clear(); try { history.replaceState(null, '', '#cs-segments'); } catch (e) { /* */ } }
-          st.cust.picked.clear(); K.toast(g ? 'اتحفظت الشريحة' : 'اتعملت شريحة «' + sg.name + '» فيها ' + n + ' عميل', 'success'); R(); });
-        return true; } });
-  }
-  function delSegment(g) {
-    const m = U.Modal({ title: 'مسح شريحة «' + g.name + '»؟', body: [h('p', { style: 'margin:0' }, 'الشريحة بس هتتمسح — العملاء والتقييمات مش هيتأثروا.')], footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'danger', label: 'امسح الشريحة', attrs: { 'data-seg-del-ok': '' }, onClick: async () => { m.close(); const r = await A().deleteSegment(g.id); if (!done(r, 'اتمسحت الشريحة')) return; st.cust.seg = ''; if (st.segs.open === g.id) st.segs.open = ''; R(); } })] });
-  }
-  const NEW_SEG = '__new';
-  function addToSegment(ids) {
-    const L = segs();
-    K.form({ title: 'إضافة ' + ids.length + ' عميل لشريحة', values: { seg: L[0] ? L[0].id : NEW_SEG, newName: '' },
-      note: U.InlineNote({ children: 'العميل بيتضاف للشريحة بالإيد حتى لو مش مطابق لشروطها — وتقدر تشيله بعدين من تاب «شرايح العملاء».' }),
-      fields: (ff, e, set) => [K.field.select('seg', 'الشريحة', L.map((x) => ({ value: x.id, label: x.name + ' · ' + segCustomers(x).length + ' عميل' })).concat([{ value: NEW_SEG, label: '+ إضافة شريحة جديدة' }]), ff, e, (k, v) => set(k, v, true), { required: true }),
-        ff.seg === NEW_SEG ? K.field.text('newName', 'اسم الشريحة', ff, e, set, { required: true, placeholder: 'مثلاً: عملاء معرض ديسمبر', help: 'شريحة يدوية — فيها العملاء اللي اخترتهم بس، وتقدر تزود عليها شروط بعدين.' }) : null],
-      validate: (ff) => { if (!ff.seg) return { seg: 'اختار شريحة' }; if (ff.seg !== NEW_SEG) return {}; const n = String(ff.newName || '').trim(); if (!n) return { newName: 'اكتب اسم الشريحة' }; if (L.some((x) => x.name.trim().toLowerCase() === n.toLowerCase())) return { newName: 'فيه شريحة بنفس الاسم' }; return {}; },
-      submitLabel: 'ضيف للشريحة',
-      submit: async (ff) => {
-        const made = ff.seg === NEW_SEG; const g = made ? segBase(String(ff.newName).trim()) : Object.assign({}, L.find((x) => x.id === ff.seg)); if (!g) return;
-        g.add = (g.add || []).slice(); g.remove = (g.remove || []).filter((id) => !ids.includes(id)); let n = 0;
-        ids.forEach((id) => { if (g.add.indexOf(id) < 0 && (made || !segCustomers(g).some((cu) => cu.id === id))) { g.add.push(id); n++; } });
-        const r = await A().saveSegment(g); if (!done(r)) return;
-        st.cust.picked.clear(); K.toast(made ? 'اتعملت شريحة «' + g.name + '» فيها ' + n + ' عميل' : n ? 'اتضاف ' + n + ' عميل لـ «' + g.name + '»' : 'كلهم في الشريحة أصلاً', 'success'); R(); } });
-  }
-  function saveAsSegment(ids) {
-    const L = segs(); const desc = [filterDesc(st.cust), (st.cust.moods || []).length ? 'الحالة: ' + st.cust.moods.join(' أو ') : '', (st.cust.provs || []).length ? 'المحافظة: ' + st.cust.provs.map(provName).join('، ') : ''].filter(Boolean).join(' · ');
-    K.form({ title: 'حفظ ' + ids.length + ' عميل كشريحة جديدة', values: { name: '' },
-      note: U.InlineNote({ children: 'شريحة يدوية: فيها العملاء دول بس' + (desc ? ' (اخترتهم بـ ' + desc + ')' : '') + ' — من غير قواعد، فمش هتتغير لوحدها. تقدر تضيف أو تشيل عملاء أو تحط قواعد بعدين من «شرايح العملاء».' }),
-      fields: (ff, e, set) => [K.field.text('name', 'اسم الشريحة', ff, e, set, { required: true, placeholder: 'مثلاً: عملاء معرض ديسمبر' })],
-      validate: (ff) => { const n = String(ff.name || '').trim(); if (!n) return { name: 'اكتب اسم الشريحة' }; if (L.some((x) => x.name.trim().toLowerCase() === n.toLowerCase())) return { name: 'فيه شريحة بنفس الاسم' }; return {}; },
-      submitLabel: 'حفظ الشريحة',
-      submit: async (ff) => { const g = Object.assign(segBase(String(ff.name).trim()), { add: ids.slice() }); const r = await A().saveSegment(g); if (!done(r)) return;
-        st.cust.picked.clear(); K.toast('اتعملت شريحة «' + g.name + '» فيها ' + ids.length + ' عميل', 'success'); st.tab = 'segments'; st.segs.open = r.segment.id; st.segs.picked.clear(); try { history.replaceState(null, '', '#cs-segments'); } catch (e) { /* */ } R(); } });
-  }
-  function removeFromSegment(g, ids) {
-    const n = Object.assign({}, g, { add: (g.add || []).filter((id) => !ids.includes(id)), remove: [...new Set((g.remove || []).concat(ids))] });
-    st.segs.picked.clear(); saveSeg(n, 'اتشال ' + ids.length + ' عميل من «' + g.name + '»');
-  }
-  function pickCustomersFor(g) {
-    const inIt = new Set(segCustomers(g).map((cu) => cu.id));
-    const f = { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], page: 1 };
-    const chosen = new Set(); let m = null; let t = null;
-    const draw = () => {
-      const rows = matchFilters(f); const free = rows.filter((cu) => !inIt.has(cu.id)); const allOn = free.length && free.every((cu) => chosen.has(cu.id)); const nf = custFilterCount(f);
-      const srch = h('input', { type: 'search', id: 'spk-q', value: f.q, placeholder: 'ابحث بالاسم أو رقم التليفون أو رقم الأوردر', 'aria-label': 'بحث في العملاء', autocomplete: 'off' });
-      srch.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { const pos = srch.selectionStart; f.q = srch.value; draw(); const n = document.getElementById('spk-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* */ } } }, 200); });
-      m.setBody(h('div', { class: 'stack', 'data-seg-picker': '' },
-        h('div', { class: 'toolbar wrap', 'data-seg-pick-filters': '' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), srch), custFilterMenu(f, draw, true), nf || f.q ? Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-spk-clear': '' }, onClick: () => { Object.assign(f, { q: '', rating: '', problems: false, moods: [], provs: [], chans: [] }); draw(); } }) : null),
-        h('div', { class: 'row-f' }, h('b', { 'data-spk-count': String(rows.length) }, rows.length + ' عميل' + (nf || f.q ? ' بالبحث والفلتر' : '')), h('span', { class: 't-small help' }, '· ' + rows.filter((cu) => inIt.has(cu.id)).length + ' في الشريحة أصلاً' + (chosen.size ? ' · محدد ' + chosen.size + ' للإضافة' : '')), h('span', { class: 'grow' }),
-          free.length ? Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + free.length + ')', attrs: { 'data-spk-all': '' }, onClick: () => { free.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } }) : null),
-        rows.length ? h('div', { class: 'pick-list seg-pick', role: 'group', 'aria-label': 'العملاء' }, rows.map((cu) => { const r = ratingOf(cu); const already = inIt.has(cu.id);
-          return h('label', { class: 'pick-row' + (already ? ' is-in' : ''), 'data-spk-row': cu.id },
-            K.Checkbox({ small: true, label: '', checked: already || chosen.has(cu.id), disabled: already, onChange: (v) => { if (already) return; v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
-            U.Avatar(cuName(cu)), h('span', { class: 'pick-who' }, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')),
-            h('span', { class: 'pick-meta' }, already ? K.Tag('brand', 'في الشريحة') : null, r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu)))); }))
-          : K.Empty('مفيش عملاء بالبحث أو الفلتر ده', 'غيّر البحث أو امسح الفلاتر.')));
-      m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ضيف (' + chosen.size + ')', disabled: !chosen.size, attrs: { 'data-seg-add-ok': '' }, onClick: () => { const ids = [...chosen]; const n = Object.assign({}, g, { add: [...new Set((g.add || []).concat(ids))], remove: (g.remove || []).filter((id) => !ids.includes(id)) }); m.close(); saveSeg(n, 'اتضاف ' + ids.length + ' عميل لـ «' + g.name + '»'); } }));
-    };
-    m = U.Modal({ title: 'إضافة عملاء لـ «' + g.name + '»', body: [], footer: [] }); m.el.classList.add('wide'); draw();
-  }
-  function sheetIntoSegment(g) {
-    let res = null; let m = null;
-    const draw = () => {
-      const inp = h('input', { type: 'file', id: 'seg-file', class: 'sr-file', accept: '.csv,.tsv,.txt,.xlsx,.xls', onChange: () => { if (inp.files[0]) readSheetFile(inp.files[0], (r) => { res = r; draw(); }); } });
-      m.setBody(h('div', { class: 'stack' }, h('label', { class: 'drop cp-drop', for: 'seg-file' }, Icon('upload'), h('b', null, res && res.name ? 'غيّر الشيت (' + res.name + ')' : 'ارفع شيت العملاء'), h('small', null, 'Excel أو CSV · لازم يكون فيه عمود «الموبايل» — بنطابق بالرقم'), inp),
-        h('div', { class: 'row-f' }, Button({ size: 'sm', type: 'text', icon: 'download', label: 'نزّل نموذج الشيت', onClick: () => K.saveFile('نموذج-عملاء.csv', SHEET_SAMPLE, 'text/csv') })),
-        res ? sheetNote(res) : null));
-      const n = res && res.matched ? res.matched.length : 0;
-      m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ضيف ' + n + ' عميل', disabled: !n, attrs: { 'data-seg-sheet-ok': '' }, onClick: () => { const ids = res.matched; const nn = Object.assign({}, g, { add: [...new Set((g.add || []).concat(ids))], remove: (g.remove || []).filter((id) => !ids.includes(id)) }); m.close(); saveSeg(nn, 'اتضاف ' + n + ' عميل من الشيت لـ «' + g.name + '»'); } }));
-    };
-    m = U.Modal({ title: 'إضافة عملاء من شيت — «' + g.name + '»', body: [], footer: [] }); draw();
-  }
-  function Segments() {
-    const L = segs(); const open = L.find((x) => x.id === st.segs.open); const manage = can().manage;
-    if (open) {
-      const rows = segCustomers(open); const picked = [...st.segs.picked];
-      return [h('div', { class: 'toolbar' }, Button({ type: 'text', label: '‹ كل الشرايح', attrs: { 'data-seg-back': '' }, onClick: () => { st.segs.open = ''; st.segs.picked.clear(); R(); } }), h('b', null, open.name), K.Tag('brand', rows.length + ' عميل')),
-        U.InlineNote({ children: CS.segmentLabel(open) || 'شريحة يدوية — العملاء اللي بتضيفهم بس.' }),
-        picked.length ? h('div', { class: 'bulk', role: 'region', 'aria-label': 'إجراءات جماعية' }, h('b', null, picked.length + ' عملاء متحددين'), h('span', { class: 'grow' }),
-          manage ? Button({ size: 'sm', type: 'danger', label: 'شيل من الشريحة', attrs: { 'data-seg-rm': '' }, onClick: () => removeFromSegment(open, picked) }) : null,
-          IconButton({ icon: 'close', label: 'إلغاء التحديد', onClick: () => { st.segs.picked.clear(); R(); } })) : null,
-        K.TableSection({ title: 'عملاء الشريحة', noun: ['عميل', 'العملاء'], total: ((open.add || []).length) + ' متضافين بالإيد · ' + ((open.remove || []).length) + ' متشالين',
-          actions: manage ? [Button({ type: 'brand', size: 'sm', icon: 'plus', label: 'إضافة عملاء', attrs: { 'data-seg-add': '' }, onClick: () => pickCustomersFor(open) }), Button({ size: 'sm', icon: 'upload', label: 'إضافة من شيت', attrs: { 'data-seg-sheet': '' }, onClick: () => sheetIntoSegment(open) }), Button({ size: 'sm', label: 'تعديل الشروط', onClick: () => editSegment(open) })] : [],
-          body: rows.length ? U.Table({ headers: [K.Checkbox({ small: true, label: '', checked: !!rows.length && picked.length === rows.length, onChange: (v) => { rows.forEach((x) => (v ? st.segs.picked.add(x.id) : st.segs.picked.delete(x.id))); R(); } }), 'العميل', 'الحالة', 'الأوردرات', 'إجمالي الشراء', 'التقييم', 'إزاي دخل الشريحة', ''],
-            rows: rows.map((cu) => { const r = ratingOf(cu); const manual = (open.add || []).indexOf(cu.id) > -1; return [
-              K.Checkbox({ small: true, label: '', checked: st.segs.picked.has(cu.id), onChange: (v) => { v ? st.segs.picked.add(cu.id) : st.segs.picked.delete(cu.id); R(); } }),
-              h('button', { type: 'button', class: 'who-cell', onClick: () => profile(cu) }, U.Avatar(cuName(cu)), h('span', null, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—'))),
-              moodPick(cu), K.Num(String(cu.orders)), cu.total ? K.Num(K.n0(cu.total) + ' ج.م') : '—', r ? Stars(r.stars) : '—',
-              K.Tag(manual ? 'gold' : 'neutral', manual ? 'اتضاف بالإيد' : 'بالشروط'),
-              K.RowMenu([{ label: 'الملف الكامل', run: () => profile(cu) }, manage ? { label: 'شيل من الشريحة', danger: true, run: () => removeFromSegment(open, [cu.id]) } : null].filter(Boolean), 'إجراءات ' + cu.name)]; }) })
-            : K.Empty('الشريحة فاضية', 'ضيف عملاء بالإيد أو عدّل شروطها.', manage ? Button({ type: 'primary', label: 'إضافة عملاء', onClick: () => pickCustomersFor(open) }) : null) })];
-    }
-    const SB = K.Bulk({ key: 'cs-segs', ids: L.map((g) => g.id), noun: 'شريحة', render: R, actions: [
-      { id: 'camp', label: 'حملة على المحدد', icon: 'send', run: (ids) => { const cs = [...new Set(L.filter((g) => ids.includes(g.id)).flatMap((g) => segCustomers(g).map((c) => c.id)))]; SB.clear(); st.tab = 'campaigns'; startWizard({ fromIds: cs, pickDesc: 'من ' + ids.length + ' شرايح' }); } },
-      { id: 'merge', label: 'دمج في شريحة جديدة', icon: 'plus', run: (ids, done_) => { const gs = L.filter((g) => ids.includes(g.id)); if (gs.length < 2) { K.toast('اختار شريحتين أو أكتر للدمج', 'error'); return; } K.form({ title: 'دمج ' + gs.length + ' شرايح في شريحة جديدة', values: { name: gs.map((g) => g.name).join(' + ') }, submitLabel: 'اعمل الشريحة', note: h('p', { class: 't-small help', style: 'margin:0' }, 'الشريحة الجديدة يدوية فيها كل عملاء الشرايح دي دلوقتي (' + new Set(gs.flatMap((g) => segCustomers(g).map((c) => c.id))).size + ' عميل) — الشرايح الأصلية مش هتتمسح.'), fields: (f, e, set) => [K.field.text('name', 'اسم الشريحة', f, e, set, { required: true })], validate: (f) => K.req(f, ['name']), submit: async (f) => { const g = Object.assign(segBase(f.name.trim()), { add: [...new Set(gs.flatMap((x) => segCustomers(x).map((c) => c.id)))] }); const r = await A().saveSegment(g); if (done(r)) done_('اتعملت شريحة «' + f.name.trim() + '»'); } }); } },
-      { id: 'export', label: 'تصدير العملاء', icon: 'download', run: (ids, done_) => { const cs = [...new Map(L.filter((g) => ids.includes(g.id)).flatMap((g) => segCustomers(g).map((c) => [c.id, [g.name, c.name, c.phone || '', moodL(c), c.orders, c.total || 0]]))).values()]; K.xlsxExport('ibtekr-segments-' + today() + '.xlsx', 'عملاء الشرايح', [['الشريحة', 'العميل', 'الموبايل', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء']].concat(cs)); done_(); } },
-      manage ? { id: 'del', label: 'مسح', icon: 'trash', danger: true, run: (ids, done_) => K.confirm({ title: 'مسح ' + ids.length + ' شرايح؟', text: 'الشرايح بس هتتمسح — العملاء والتقييمات مش هيتأثروا. الحملات اللي اتبعتت مش هتتأثر.', okLabel: 'امسح', okType: 'danger', onOk: async () => { for (const id of ids) await A().deleteSegment(id); done_('اتمسحت ' + ids.length + ' شرايح'); R(); } }) } : null].filter(Boolean) });
-    return [K.TableSection({ title: 'شرايح العملاء', noun: ['شريحة', 'الشرايح'], sub: 'الشريحة بتتبني بشروط أو بإضافة عملاء بالإيد، وبتستعملها في الحملات',
-      actions: manage ? [Button({ type: 'brand', size: 'sm', icon: 'plus', label: 'شريحة جديدة', attrs: { 'data-seg-new': '' }, onClick: () => editSegment() })] : [],
-      body: L.length ? [SB.bar(), U.Table({ headers: [SB.head(), 'الشريحة', 'الشروط', 'عملاء', 'متضافين بالإيد', 'متشالين', ''],
-        rows: L.map((g) => [SB.box(g.id, g.name), h('button', { type: 'button', class: 'who-cell', onClick: () => { st.segs.open = g.id; st.segs.picked.clear(); R(); } }, h('b', null, g.name)),
-          h('span', { class: 't-small' }, CS.segmentLabel(g) || 'يدوية'), K.Num(String(segCustomers(g).length)), K.Num(String((g.add || []).length)), K.Num(String((g.remove || []).length)),
-          K.RowMenu([{ label: 'فتح الشريحة', run: () => { st.segs.open = g.id; R(); } }, manage ? { label: 'تعديل الشروط', run: () => editSegment(g) } : null, manage ? { label: 'إضافة عملاء', run: () => pickCustomersFor(g) } : null, manage ? { label: 'مسح الشريحة', danger: true, run: () => delSegment(g) } : null].filter(Boolean), 'إجراءات ' + g.name)]) })]
-        : K.Empty('مفيش شرايح لسه', 'اعمل شريحة بشروط (قيمة شراء، أوردرات، تقييم) أو ضيف عملاء بالإيد.', manage ? Button({ type: 'primary', label: 'شريحة جديدة', onClick: () => editSegment() }) : null) })];
-  }
+  // ======================= «شرايح العملاء» و«الحملات» =======================
+  // Safwat 22 Dec (docs/superpowers/plans/2026-12-22-campaign-safety.md): the segments, the campaigns and the one customers picker are
+  // IBCsCampaigns (app/js/pages/cs-campaigns.js — not a block); it is given what this page owns once and drawn here. KX() = its pieces
+  let kx = null;
+  const KX = () => (kx = kx || window.IBCsCampaigns.create({ S, st, R, A, C, can, today, done, inSeg, ratingOf, moodOf, moodL, moodTone, moodPick, cuName, Stars, profile, matchFilters, custFilterMenu, custChips, custFilterCount, CUST_CLEAR, filterDesc, lastAct, provName, pickTemplate, TemplateCard }));
   // Safwat 2 Dec (his drawing of the customers — «يفضل نفس المعلومات دي بالاضافة لعنوان العميل يتضافو في سجل عملاء»): the register carries
   // every piece of the drawing — where his orders came from among «القنوات» (a word beside the channels he talks to us on, which stay
   // buttons), how he paid, how his orders were confirmed — and his address
@@ -1226,9 +1072,9 @@
     const picked = [...f.picked]; const avg = avgRating(); const problems = all.filter((x) => x.lateOpen || x.openComplaints).length;
     return [h('div', { class: 'cards' }, K.Stat('إجمالي العملاء', K.n0(all.length), 'عميل', 'من الأوردرات + الإضافة اليدوية', undefined, DET.custTotal), K.Stat('عملاء متكررين', buyers().length ? String(Math.round(repeaters().length / buyers().length * 100)) : '0', '%', 'اشتروا مرتين أو أكتر', undefined, DET.custRepeat), K.Stat('متوسط التقييم', avg == null ? '—' : String(avg), 'من 5', 'محسوب تلقائي', undefined, DET.custRating), K.Stat('عملاء عندهم مشكلة', String(problems), 'عميل', 'أوردر متأخر أو شكوى مفتوحة', undefined, DET.custProblems)),
       picked.length ? h('div', { class: 'bulk', role: 'region', 'aria-label': 'إجراءات جماعية' }, h('b', null, picked.length + ' عملاء متحددين'), picked.length < rows.length ? Button({ size: 'sm', type: 'text', label: 'حدد كل النتايج (' + rows.length + ')', attrs: { 'data-bulk-all': '' }, onClick: () => { rows.forEach((cu) => f.picked.add(cu.id)); R(); } }) : null, h('span', { class: 'grow' }),
-        manage ? Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'حفظ كشريحة جديدة', attrs: { 'data-bulk-newseg': '' }, onClick: () => saveAsSegment(picked) }) : null,
+        manage ? Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'حفظ كشريحة جديدة', attrs: { 'data-bulk-newseg': '' }, onClick: () => KX().saveAsSegment(picked) }) : null,
         reply ? Button({ size: 'sm', label: 'إضافة تاج', attrs: { 'data-bulk-tag': '' }, onClick: () => K.form({ title: 'إضافة تاج لـ ' + picked.length + ' عملاء', values: { tag: '' }, fields: (ff, e, set) => [K.field.text('tag', 'التاج', ff, e, set, { required: true })], validate: (ff) => K.req(ff, ['tag']), submit: async (ff) => { const t = ff.tag.trim(); for (const id of picked) { const cu = C(id); if (cu && !cu.tags.includes(t)) await A().setTags(cu.id, cu.tags.concat([t])); } f.picked.clear(); K.toast('اتضاف التاج', 'success'); R(); } }) }) : null,
-        manage ? Button({ size: 'sm', label: 'إضافة لشريحة موجودة', attrs: { 'data-bulk-seg': '' }, onClick: () => addToSegment(picked) }) : null, manage ? Button({ size: 'sm', label: 'إضافة لحملة', onClick: () => { startWizard({ fromIds: picked }); } }) : null,
+        manage ? Button({ size: 'sm', label: 'إضافة لشريحة موجودة', attrs: { 'data-bulk-seg': '' }, onClick: () => KX().addToSegment(picked) }) : null, manage ? Button({ size: 'sm', label: 'إضافة لحملة', onClick: () => { KX().startWizard({ fromIds: picked }); } }) : null,
         Button({ size: 'sm', label: 'تصدير', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [CUST_SHEET_HEAD].concat(picked.map(C).filter(Boolean).map(custSheetRow))) }), IconButton({ icon: 'close', label: 'إلغاء التحديد', onClick: () => { f.picked.clear(); R(); } })) : null,
       // the owner 13 Nov (2026-11-13-table-head.md): the head like «سجل المخزون» — «فلتر» and «ترتيب» in it, the search in its row; the «فلاتر العملاء» card is gone
       K.TableSection({ title: 'عملاء إبتكر', cls: 'own-filter', noun: ['عميل', 'العملاء'], count: [rows.length, all.length], total: problems + ' عندهم مشكلة', actions: [Button({ size: 'sm', icon: 'download', label: 'تصدير القايمة', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [CUST_SHEET_HEAD].concat(rows.map(custSheetRow))) }), custFilterMenu(f), pickMenu('الترتيب', CUST_SORTS, f.sort || 'recent', (v) => { f.sort = v; R(); }, 'csort', (cur) => 'ترتيب: ' + (cur ? cur[1] : ''))], body: h('div', null, h('div', { class: 'toolbar', 'data-cust-filters': '' }, custSearch(f)), custChips(f, rows), rows.length ? U.Table({ cls: 'cs-cust', headers: [K.Checkbox({ small: true, label: '', checked: picked.length && picked.length === rows.length, onChange: (v) => { rows.forEach((x) => (v ? f.picked.add(x.id) : f.picked.delete(x.id))); R(); } }), 'العميل', 'القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد', 'العنوان', ''],
@@ -1279,217 +1125,6 @@
     }
     draw(); setTimeout(() => { const b = d.el.querySelector('button'); if (b) b.focus(); });
   }
-  // ======================= campaigns (6.1: drafts and schedules — the sending comes with the channels, 6.3) =======================
-  const CAMP_TONE = { 'خلصت': 'success', 'مجدولة': 'info', 'شغالة': 'brand', 'مسودة': 'neutral', 'متوقفة': 'orange' };
-  const campStatus = (k, status, msg) => A().setCampaignStatus(k.id, status).then((r) => { if (done(r, msg)) R(); });
-  function Campaigns() {
-    if (st.wiz) return Wizard();
-    if (st.campaign) { const k = S.campaigns.find((x) => x.id === st.campaign); if (!k) { st.campaign = null; } else return CampaignDetails(k); }
-    const list = S.campaigns; const manage = can().manage; // the status filter is the kit's «فلتر» in the table's head (2026-11-13-table-head.md)
-    const { tot } = DET.campRows(); const anyChan = Object.values(S.channels).some((c) => c.status === 'connected');
-    const pick = (ids) => S.campaigns.filter((k) => ids.includes(k.id));
-    const CB = K.Bulk({ key: 'cs-camps', ids: list.map((k) => k.id), noun: 'حملة', render: R, actions: [
-      manage ? { id: 'pause', label: 'إيقاف مؤقت', icon: 'eyeoff', run: async (ids, done_) => { const l = pick(ids).filter((k) => ['شغالة', 'مجدولة'].includes(k.status)); if (!l.length) { K.toast('مفيش حملة شغالة أو مجدولة في المحدد', 'error'); return; } for (const k of l) await A().setCampaignStatus(k.id, 'متوقفة'); done_('اتوقفت ' + l.length + ' حملة مؤقتًا'); R(); } } : null,
-      manage ? { id: 'resume', label: 'استئناف', icon: 'refresh', run: async (ids, done_) => { const l = pick(ids).filter((k) => k.status === 'متوقفة'); if (!l.length) { K.toast('مفيش حملة متوقفة في المحدد', 'error'); return; } for (const k of l) await A().setCampaignStatus(k.id, 'مجدولة'); done_('رجعت ' + l.length + ' حملة مجدولة'); R(); } } : null,
-      manage ? { id: 'dup', label: 'نسخ كمسودة', icon: 'copy', run: async (ids, done_) => { for (const k of pick(ids)) await A().saveCampaign(Object.assign({}, k, { id: null, name: k.name + ' (نسخة)', status: 'مسودة', scheduledAt: null })); done_('اتعمل ' + ids.length + ' نسخة كمسودة'); R(); } } : null,
-      { id: 'export', label: 'تصدير', icon: 'download', run: (ids, done_) => { K.xlsxExport('ibtekr-campaigns-' + today() + '.xlsx', 'الحملات', [['الحملة', 'الشريحة', 'الحالة', 'اتبعتت', 'اتقرت', 'ردود', 'أوردرات', 'الإيراد']].concat(pick(ids).map((k) => [k.name, k.seg, k.status, k.sent || 0, k.read || 0, k.replies || 0, k.orders || 0, k.revenue || 0]))); done_(); } },
-      manage ? { id: 'del', label: 'مسح المسودات', icon: 'trash', danger: true, run: (ids, done_) => { const l = pick(ids).filter((k) => k.status === 'مسودة'); if (!l.length) { K.toast('المسح للمسودات بس — الحملات اللي اتجدولت أو اتبعتت بتفضل في السجل', 'error'); return; } K.confirm({ title: 'مسح ' + l.length + ' مسودة؟', text: l.map((k) => k.name).join(' · '), okLabel: 'امسح', okType: 'danger', onOk: async () => { for (const k of l) await A().deleteCampaign(k.id); done_('اتمسحت ' + l.length + ' مسودة'); R(); } }); } } : null].filter(Boolean) });
-    return [h('div', { class: 'cards' }, K.Stat('رسايل اتبعتت', K.n0(tot.sent), 'رسالة', 'من كل الحملات', 'positive', () => DET.camp('sent')), K.Stat('نسبة القراءة', tot.delivered ? String(Math.round(tot.read / tot.delivered * 100)) : '—', '%', 'من الرسايل اللي اتسلمت', 'positive', () => DET.camp('read')), K.Stat('ردود', K.n0(tot.replies), 'رد', tot.read ? Math.round(tot.replies / tot.read * 100) + '% من اللي قروا' : '—', 'negative', () => DET.camp('replies')), K.Stat('أوردرات من الحملات', String(tot.orders), 'أوردر', 'إيراد ' + K.n0(tot.revenue) + ' ج.م', 'positive', () => DET.camp('orders'))),
-      anyChan ? null : U.InlineNote({ kind: 'warning', children: 'مفيش قناة مربوطة لسه — الحملات بتتحفظ كمسودات ومجدولة، والإرسال بيبدأ لما القنوات تتربط (Meta في المرحلة الجاية، واتساب في الآخر).', action: Button({ size: 'sm', label: 'القنوات', onClick: () => { st.tab = 'channels'; R(); } }) }),
-      list.length ? h('section', { class: 'card tbl-card', 'data-th-noun': 'حملة|الحملات' }, h('div', { class: 'table-title' }, h('h2', { class: 't-h4' }, 'الحملات')), CB.bar(), U.Table({ headers: [CB.head(), 'الحملة', 'الشريحة', 'الحالة', 'اتبعتت', 'اتقرت', 'ردود', 'أوردرات', 'الإيراد', ''], rows: list.map((k) => [CB.box(k.id, k.name), h('button', { type: 'button', class: 'who-cell', onClick: () => { st.campaign = k.id; R(); window.scrollTo(0, 0); } }, h('span', null, h('b', null, k.name), h('span', { class: 't-small' }, k.sub))), (k.seg || '—') + ' · ' + K.n0(k.size), K.Tag(CAMP_TONE[k.status] || 'neutral', k.status), K.Num(k.sent ? K.n0(k.sent) : '—'), K.Num(k.read ? K.n0(k.read) : '—'), K.Num(k.replies ? String(k.replies) : '—'), K.Num(k.orders ? String(k.orders) : '—'), k.revenue ? K.Num(K.n0(k.revenue) + ' ج.م') : '—',
-        K.RowMenu([{ label: 'التفاصيل', run: () => { st.campaign = k.id; R(); } }, manage && k.status === 'مسودة' ? { label: 'تكملة التعديل', run: () => startWizard(fromCampaign(k)) } : null, manage ? { label: 'نسخ كحملة جديدة', run: () => startWizard(Object.assign(fromCampaign(k), { id: null, name: k.name + ' (نسخة)' })) } : null].filter(Boolean))]) })) : K.Empty(S.campaigns.length ? 'مفيش حملات بالحالة دي' : 'مفيش حملات لسه', S.campaigns.length ? 'غيّر الفلتر أو ابدأ حملة جديدة.' : 'ابدأ حملة: شريحة + رسالة + جدولة — وبتتبعت لما القناة تتربط.'),
-      h('p', { class: 't-small src-note' }, '«متوقفة» = اتوقفت بالإيد أو تلقائي لما نسبة الحظر أو البلاغات تعدّي ' + CS.STOP_RATE * 100 + '%. تقدر تكمّلها بعد المراجعة.')];
-  }
-  const audienceList = () => S.customers.map((cu) => ({ id: cu.id, stage: stageOf(cu), consent: cu.consent, blocked: !!cu.blocked, openComplaint: cu.openComplaints > 0, lateOrder: cu.lateOpen > 0, lastOrderDays: cu.lastOrderDays, rating: (ratingOf(cu) || { value: 0 }).value, channel: cu.channels.includes('whatsapp') || cu.phone ? 'wa1' : 'other' })); // a phone = reachable on WhatsApp 1
-  const fromCampaign = (k) => ({ id: k.id, name: k.name, src: k.segId ? 'saved' : 'filters', segId: k.segId || '', chans: [k.channel], text: k.body || '', code: k.discountCode || '', templateId: k.templateId || null, when: k.scheduledAt ? 'schedule' : 'now', date: k.scheduledAt ? k.scheduledAt.slice(0, 10) : '', time: k.scheduledAt ? timeOpt(k.scheduledAt) : '7:00 م', delay: String(k.minDelayS || 20), cap: String(k.capPerDay || 200) });
-  const TIMES = [['10:00 ص', 10], ['1:00 م', 13], ['5:00 م', 17], ['7:00 م', 19], ['8:00 م', 20], ['9:00 م', 21]];
-  const timeOpt = (iso) => { const hh = new Date(iso).getHours(); const o = TIMES.find((t) => t[1] === hh); return o ? o[0] : '7:00 م'; };
-  const schedIso = (date, time) => { const t = TIMES.find((x) => x[0] === time); const d = new Date(date + 'T00:00:00'); d.setHours(t ? t[1] : 19, 0, 0, 0); return d.toISOString(); };
-  function startWizard(pre) {
-    const p0 = pre || {}; if (p0.fromIds) { p0.src = 'filters'; p0.picked = p0.fromIds.slice(); p0.pickDesc = p0.pickDesc || 'اتحددوا من صفحة العملاء'; delete p0.fromIds; }
-    const d = new Date(Date.now() + 3 * 864e5);
-    st.wiz = Object.assign({ id: null, step: 0, chans: Object.keys(S.channels).filter((k) => S.channels[k].aud === 'customers' && S.channels[k].kind !== 'none').slice(0, 1), name: '', src: 'saved', segId: (segs()[0] || {}).id || '', picked: [], pickDesc: '', file: null, fileSave: 'campaign', ex: { complaint: true, late: true, recent: true }, text: '', code: '', when: 'schedule', date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), time: '7:00 م', delay: '20', cap: '200', batches: true, quiet: true, measure: 'أوردرات خلال 7 أيام من الرسالة', ok: false, errs: {} }, p0);
-    st.tab = 'campaigns'; st.campaign = null; try { history.replaceState(null, '', '#cs-campaigns'); } catch (e) { /* */ } R(); window.scrollTo(0, 0);
-  }
-  const chanPlat = (id) => (id.startsWith('wa') ? 'whatsapp' : id);
-  // phase 13 T1 (decision 1): a campaign on WhatsApp 1 while it sits on Meta's Cloud API is an approved Meta template, never free text
-  const waMeta = (w) => campChans(w).includes('wa1') && !!(S.channels.wa1 && S.channels.wa1.kind === 'meta');
-  const metaTemplates = () => S.templates.filter((t) => t.lib === 'customers' && t.active && t.waTemplate);
-  const wizTemplate = (w) => (w.templateId ? S.templates.find((t) => t.id === w.templateId) || null : null);
-  function pickMetaTemplate(w) {
-    const list = metaTemplates();
-    if (!list.length) { K.toast('مفيش قالب Meta معتمد في مكتبة العملاء — ضيف اسم القالب في «الإعدادات › الرد الآلي › القوالب» الأول'); return; }
-    const m = U.Modal({ title: 'اختار قالب Meta المعتمد', body: [h('div', { class: 't-small help' }, 'الحملة على واتساب 1 بتتبعت بالقالب زي ما Meta اعتمدته — المتغيرات {اسم_العميل} و{كود_الخصم} بتتملا لكل عميل.'), h('div', { class: 'tgrid', 'data-tpl-pick': '' }, list.map((t) => TemplateCard(t, { selected: t.id === w.templateId, onClick: () => { m.close(); w.templateId = t.id; w.text = t.body; delete w.errs.template; delete w.errs.text; R(); } })))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] }); m.el.classList.add('wide');
-  }
-  function testSend(w) {
-    const t = wizTemplate(w); if (!waMeta(w) || !t) { K.toast('رسالة التجربة بتتبعت على واتساب 1 بقالب Meta معتمد — اختار القالب الأول'); return; }
-    K.form({ title: 'ابعت رسالة تجربة', values: { phone: '', code: w.code || '' }, fields: (f, e, set) => [K.field.text('phone', 'رقم الموبايل', f, e, set, { required: true, inputmode: 'tel', dir: 'ltr', help: 'رقم واتساب حقيقي — بيستلم القالب «' + t.name + '» بقيم تجريبية' }), K.field.text('code', 'قيمة {كود_الخصم}', f, e, set)],
-      validate: (f) => { const er = K.req(f, ['phone']); if (f.phone && String(f.phone).replace(/\D/g, '').length < 10) er.phone = 'رقم مش كامل'; return er; }, submitLabel: 'ابعت التجربة',
-      submit: async (f) => { const r = await A().campaignTest({ templateId: t.id, phone: f.phone, code: f.code }); if (done(r, 'اتبعتت رسالة التجربة بالقالب «' + (r.template || t.waTemplate) + '»')) return; } });
-  }
-  const campChans = (w) => (Array.isArray(w.chans) && w.chans.length ? w.chans : []);
-  const chansLabel = (w) => campChans(w).map((id) => (S.channels[id] ? S.channels[id].name : id)).join(' + ') || '—';
-  function chanHint(id, c) {
-    if (c.status !== 'connected') return 'مش متصلة دلوقتي — الرسايل هتستنى في الطابور لحد ما تتربط';
-    if (id.startsWith('wa') && c.aud === 'vendors') return 'رقم المبتكرين — العملاء هيستلموا من رقم غير اللي بيكلمونا عليه';
-    if (id === 'messenger' || id === 'instagram') return 'سياسة Meta: بيوصل بس للي كلمونا آخر 24 ساعة — الباقي بيتسجل «موصلتش»';
-    return 'العملاء بيستلموا من نفس الرقم اللي بيكلمونا عليه';
-  }
-  function chanPicker(w) {
-    const on = campChans(w);
-    const toggle = (id, v) => { const L = on.slice(); const i = L.indexOf(id); if (v && i < 0) L.push(id); if (!v && i > -1) L.splice(i, 1); w.chans = L; delete w.errs.chans; R(); };
-    return h('fieldset', { class: 'blk', 'data-camp-chans': '' }, h('legend', null, 'هتتبعت من (تقدر تختار أكتر من قناة)'),
-      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && (!isWaCh(id) || (c.aud || 'customers') === 'customers') && (!A().CAMPAIGN_CHANNELS || A().CAMPAIGN_CHANNELS.includes(id))).map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
-      w.errs.chans ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.chans) : null,
-      h('div', { class: 't-small help' }, 'لو العميل موجود على أكتر من قناة مختارة، بيستلم مرة واحدة بس — من أول قناة في الترتيب.'));
-  }
-  function wizBase(w) {
-    if (w.src === 'saved') { const g = segs().find((x) => x.id === w.segId); return g ? segCustomers(g).map((cu) => cu.id) : []; }
-    if (w.src === 'filters') return (w.picked || []).slice();
-    return w.file && w.file.matched ? w.file.matched.slice() : [];
-  }
-  function wizAudience(w) {
-    const ids = wizBase(w); const plats = [...new Set(campChans(w).map(chanPlat))];
-    const reach = (id) => { const cu = C(id); return !!cu && (cu.channels.some((p) => plats.indexOf(p) > -1) || (plats.indexOf('whatsapp') > -1 && !!cu.phone)); };
-    const base = audienceList().filter((a) => ids.indexOf(a.id) > -1 && reach(a.id));
-    const r = CS.audience(base, {}, w.ex);
-    const notWa = ids.length - base.length;
-    const fresh = w.src === 'file' && w.file && w.file.newRows && plats.indexOf('whatsapp') > -1 ? w.file.newRows.length : 0;
-    return { ids, matched: ids.length + fresh, notWa, excluded: r.excluded, recipients: r.recipients, fresh, total: r.recipients.length + fresh };
-  }
-  function srcLabel(w) {
-    if (w.src === 'saved') { const g = segs().find((x) => x.id === w.segId); return g ? 'شريحة «' + g.name + '»' : 'شريحة'; }
-    if (w.src === 'filters') return 'عملاء مختارين' + (w.pickDesc ? ' (' + w.pickDesc + ')' : '');
-    return 'شيت ' + (w.file && w.file.name ? '«' + w.file.name + '»' : '') + (w.file && w.file.newRows && w.file.newRows.length ? ' · ' + w.file.newRows.length + ' رقم جديد ' + (w.fileSave === 'db' ? 'هيتسجلوا في العملاء' : 'للحملة دي بس') : '');
-  }
-  // Safwat 19 Dec: the campaign's customers are picked with the customers page's own «فلتر» (the 11 shared filters), a search, the
-  // filters as chips, and one tidy row per customer (checkbox · avatar · name over phone · rating · customer rating)
-  function pickForCampaign(w) {
-    const f = Object.assign(CUST_CLEAR(), { page: 1 }); const chosen = new Set(w.picked || []); let m = null; let t = null;
-    const draw = () => {
-      const rows = matchFilters(f); const allOn = rows.length && rows.every((cu) => chosen.has(cu.id)); const nf = custFilterCount(f) || !!f.q;
-      const srch = h('input', { type: 'search', id: 'cpk-q', value: f.q || '', placeholder: 'ابحث بالاسم أو رقم التليفون أو رقم الأوردر', 'aria-label': 'بحث في العملاء', autocomplete: 'off' });
-      srch.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { const pos = srch.selectionStart; f.q = srch.value; draw(); const n = document.getElementById('cpk-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* */ } } }, 200); });
-      m.setBody(h('div', { class: 'stack cpk', 'data-camp-picker': '' },
-        h('div', { class: 'cpk-bar', 'data-cpk-filters': '' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), srch), custFilterMenu(f, draw, false, 'camp')),
-        nf ? custChips(f, rows, draw) : null,
-        h('div', { class: 'cpk-sum' }, h('span', null, h('b', { 'data-cpk-count': String(rows.length) }, rows.length.toLocaleString('en-US')), ' عميل ' + (nf ? 'بالبحث والفلتر' : 'في صفحة العملاء')),
-          h('span', { class: 'cpk-dot', 'aria-hidden': 'true' }, '·'), h('span', { 'data-cpk-picked': String(chosen.size) }, h('b', null, String(chosen.size)), ' متحددين'), h('span', { class: 'grow' }),
-          rows.length ? Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + rows.length + ')', attrs: { 'data-cpk-all': '' }, onClick: () => { rows.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } }) : null,
-          chosen.size ? Button({ size: 'sm', type: 'text', label: 'شيل التحديد', attrs: { 'data-cpk-none': '' }, onClick: () => { chosen.clear(); draw(); } }) : null),
-        rows.length ? h('div', { class: 'cpk-list', role: 'group', 'aria-label': 'العملاء' }, rows.map((cu) => { const r = ratingOf(cu); const on = chosen.has(cu.id);
-          return h('label', { class: 'cpk-row' + (on ? ' on' : ''), 'data-cpk-row': cu.id },
-            K.Checkbox({ small: true, label: '', checked: on, onChange: (v) => { v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
-            U.Avatar(cuName(cu)), h('span', { class: 'cpk-who' }, h('b', null, cuName(cu)), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')),
-            h('span', { class: 'cpk-meta' }, r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu)))); }))
-          : K.Empty('مفيش عملاء بالبحث أو الفلتر ده', 'غيّر البحث أو امسح الفلاتر.')));
-      m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'حفظ (' + chosen.size + ' عميل)', disabled: !chosen.size, attrs: { 'data-cpk-ok': '' }, onClick: () => { w.picked = [...chosen]; w.pickDesc = filterDesc(f) || 'اختيار يدوي'; delete w.errs.src; m.close(); R(); } }));
-    };
-    m = U.Modal({ title: 'اختار عملاء الحملة من صفحة العملاء', body: [], footer: [] }); m.el.classList.add('wide'); draw();
-  }
-  function srcBlock(w, set) {
-    if (w.src === 'saved') {
-      const L = segs();
-      return h('div', { class: 'stack', 'data-src-block': 'saved' }, U.Select({ id: 'wz-seg', label: 'اختر الشريحة', required: true, error: w.errs.src, options: [{ value: '', label: L.length ? 'اختار شريحة…' : 'مفيش شرايح محفوظة' }].concat(L.map((g) => ({ value: g.id, label: g.name + ' · ' + segCustomers(g).length + ' عميل' }))), value: w.segId, onChange: (v) => set('segId', v) }),
-        Button({ size: 'sm', type: 'text', icon: 'plus', label: 'شريحة جديدة', onClick: () => editSegment() }));
-    }
-    if (w.src === 'filters') {
-      const n = (w.picked || []).length;
-      return h('div', { class: 'src-pick', 'data-src-block': 'filters' }, n ? h('div', { class: 'row-f' }, Icon('users', 'sm'), h('b', { 'data-picked-count': '' }, n + ' عميل مختار'), w.pickDesc ? h('span', { class: 't-small help' }, w.pickDesc) : null, h('span', { class: 'grow' }), Button({ size: 'sm', label: 'تعديل', attrs: { 'data-pick-edit': '' }, onClick: () => pickForCampaign(w) }))
-        : h('div', { class: 'row-f' }, h('span', { class: 't-small help' }, 'لسه ما اخترتش عملاء.'), h('span', { class: 'grow' }), Button({ size: 'sm', type: 'primary', label: 'اختار من صفحة العملاء', attrs: { 'data-pick-open': '' }, onClick: () => pickForCampaign(w) })),
-        w.errs.src ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.src) : null);
-    }
-    const fl = w.file; const inp = h('input', { type: 'file', id: 'wz-file', class: 'sr-file', accept: '.csv,.tsv,.txt,.xlsx,.xls', onChange: () => { if (inp.files[0]) readSheetFile(inp.files[0], (r) => { w.file = r; delete w.errs.src; R(); }); } });
-    const fresh = fl && fl.newRows ? fl.newRows.length : 0;
-    return h('div', { class: 'stack', 'data-src-block': 'file' },
-      h('div', { class: 'upload-box' }, Icon('upload'), h('div', { class: 'grow' }, h('b', null, fl && fl.name ? fl.name : 'ارفع شيت العملاء'), h('div', { class: 't-small help' }, 'Excel أو CSV · لازم يكون فيه عمود «الموبايل» — وعمود «الاسم» اختياري')),
-        h('label', { class: 'btn btn-default sm', for: 'wz-file' }, fl ? 'غيّر الملف' : 'رفع ملف', inp),
-        Button({ size: 'sm', type: 'text', icon: 'download', label: 'تحميل القالب', onClick: () => K.saveFile('قالب-عملاء-الحملة.csv', SHEET_SAMPLE, 'text/csv') })),
-      fl ? (fl.error ? U.InlineNote({ kind: 'error', children: fl.error }) : h('div', { class: 'sheet-review', 'data-sheet-review': '' },
-        h('div', { class: 'kvg three' }, [['عملاء مسجلين عندنا', fl.matched.length], ['أرقام جديدة', fresh], ['أرقام غلط (اتشالت)', fl.invalid || 0]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v)))))),
-        fresh ? K.Radios({ label: 'الأرقام الجديدة (' + fresh + ') — نعمل فيها إيه؟', value: w.fileSave, onChange: (v) => set('fileSave', v), options: [{ value: 'campaign', label: 'للحملة دي بس — متتسجلش في العملاء', hint: 'مش هيتبعتلهم في 6.1 — الإرسال للأرقام الجديدة بييجي مع القناة' }, { value: 'db', label: 'ضيفهم لقاعدة بيانات العملاء', hint: 'بيتعملهم ملف عميل بالاسم والرقم ويبانوا في صفحة العملاء' }] }) : null,
-        fresh ? U.InlineNote({ kind: 'warning', children: 'الأرقام الجديدة لازم تكون لناس وافقوا على رسايل العروض — أرقام مستوردة من برّه بتعرّض الرقم للحظر.' }) : null)) : null,
-      w.errs.src ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.src) : null);
-  }
-  // the campaign row from the wizard: its audience is kept as a segment (the saved one, or one made now from the picked / sheet customers)
-  async function persistCampaign(w, status) {
-    const aud = wizAudience(w); let segId = w.src === 'saved' ? w.segId : null;
-    if (w.src === 'file' && w.fileSave === 'db' && w.file && w.file.newRows && w.file.newRows.length) { const imp = await A().importCustomers(w.file.newRows.map((r) => ({ phone: r.phone, name: r.name, source: 'شيت حملة «' + w.name + '»' }))); if (imp.ok && imp.added) K.toast('اتضاف ' + imp.added + ' عميل جديد من الشيت'); }
-    if (!segId && aud.ids.length) { const L = segs(); const nm = w.name.trim() || 'شريحة حملة'; let name = nm; let k2 = 2; while (L.some((x) => x.name === name)) name = nm + ' (' + (k2++) + ')'; const r = await A().saveSegment(Object.assign(segBase(name), { add: aud.ids.slice() })); if (r.ok) segId = r.segment.id; }
-    const k = { id: w.id || null, name: w.name.trim(), segId, channel: campChans(w)[0] || 'wa1', body: w.text, discountCode: w.code, templateId: waMeta(w) ? w.templateId || null : null, scheduledAt: status === 'مجدولة' ? (w.when === 'now' ? new Date().toISOString() : schedIso(w.date, w.time)) : null, capPerDay: Number(w.cap) || 200, minDelayS: Number(w.delay) || 20, status, size: aud.total };
-    return A().saveCampaign(k);
-  }
-  function Wizard() {
-    const w = st.wiz; const labels = ['الشريحة', 'الرسالة', 'الجدولة والحماية', 'مراجعة وإرسال']; const aud = wizAudience(w); const n = aud.total;
-    const waSel = campChans(w).filter((k) => S.channels[k]);
-    const ch = { left: waSel.length ? waSel.reduce((a, k) => a + Number(S.channels[k].cap || 200), 0) : 200 }; const bt = CS.batches(n, Number(w.cap) || 200, ch.left); const set = (k, v) => { w[k] = v; delete w.errs[k]; R(); };
-    const stepper = h('ol', { class: 'stepper', 'aria-label': 'خطوات الحملة' }, labels.map((l, i) => h('li', { class: i < w.step ? 'done' : i === w.step ? 'cur' : '', 'aria-current': i === w.step ? 'step' : false }, h('span', { class: 'dot' }, i < w.step ? Icon('check', 'sm') : String(i + 1)), h('span', null, l))));
-    const preview = () => h('div', { class: 'tp-prev' }, h('div', { class: 't-label' }, 'معاينة'), h('div', { class: 'brow out' }, h('div', { class: 'bub b-out' }, h('div', { class: 'tx' }, CS.fillTemplate(CS.withOptOut(w.text || ' '), { 'اسم_العميل': 'نهى', 'كود_الخصم': w.code }).text))));
-    const sumRow = (k, v) => h('div', { class: 'sum-r' }, h('span', { class: 't-small' }, k), h('b', null, v));
-    let form = [], side = [];
-    if (w.step === 0) {
-      form = [U.TextInput({ id: 'wz-name', label: 'اسم الحملة', required: true, value: w.name, error: w.errs.name, onInput: (v) => { w.name = v; } }),
-        K.Radios({ label: 'مصدر العملاء', options: [{ value: 'saved', label: 'شريحة محفوظة', hint: 'من تاب «شرايح العملاء»' }, { value: 'filters', label: 'فلاتر من العملاء', hint: 'بتفتح صفحة العملاء وتختار منها' }, { value: 'file', label: 'رفع ملف Excel', hint: 'شيت فيه أرقام الموبايل' }], value: w.src, onChange: (v) => set('src', v) }),
-        srcBlock(w, set),
-        h('fieldset', { class: 'blk' }, h('legend', null, 'استبعاد تلقائي (لحماية الرقم وسمعة البراند)'), K.Checkbox({ label: 'مش موافقين على رسايل التسويق (إجباري)', checked: true, disabled: true, onChange: () => {} }), K.Checkbox({ label: 'المحظورين (إجباري)', checked: true, disabled: true, onChange: () => {} }), K.Checkbox({ label: 'عندهم شكوى مفتوحة', checked: w.ex.complaint, onChange: (v) => { w.ex.complaint = v; R(); } }), K.Checkbox({ label: 'عندهم أوردر متأخر أو قابل للتأخير', checked: w.ex.late, onChange: (v) => { w.ex.late = v; R(); } }), K.Checkbox({ label: 'اتبعتلهم حملة في آخر 7 أيام', checked: w.ex.recent, onChange: (v) => { w.ex.recent = v; R(); } }))];
-      const ex = aud.excluded; const why = [aud.notWa ? aud.notWa + ' مش على القنوات المختارة' : '', ex.consent ? ex.consent + ' مش موافقين' : '', ex.blocked ? ex.blocked + ' محظورين' : '', ex.complaint ? ex.complaint + ' شكوى مفتوحة' : '', ex.late ? ex.late + ' أوردر متأخر' : '', ex.recent ? ex.recent + ' حملة قريبة' : ''].filter(Boolean);
-      side = [sumRow('المصدر', srcLabel(w)), sumRow('القنوات', chansLabel(w)), sumRow('عملاء في المصدر', K.n0(aud.matched)), sumRow('مستبعدين', String(aud.matched - n)), h('div', { 'data-recipients': String(n) }, sumRow('هيستلموا', K.n0(n) + ' عميل')), why.length ? U.InlineNote({ children: 'أسباب الاستبعاد: ' + why.join(' · ') }) : null,
-        n ? Button({ type: 'text', size: 'sm', label: 'عرض القايمة (' + n + ')', onClick: () => K.toast(aud.recipients.map((x) => (C(x.id) || {}).name).filter(Boolean).concat(aud.fresh ? [aud.fresh + ' رقم جديد'] : []).join('، ')) }) : null,
-        w.src !== 'saved' && aud.ids.length && can().manage ? Button({ size: 'sm', label: 'حفظ كشريحة', attrs: { 'data-wz-saveseg': '' }, onClick: async () => { const nm = w.name.trim() || 'شريحة حملة'; const L = segs(); let name = nm; let k2 = 2; while (L.some((x) => x.name === name)) name = nm + ' (' + (k2++) + ')'; const r = await A().saveSegment(Object.assign(segBase(name), { add: aud.ids.slice() })); if (!done(r, 'اتحفظت الشريحة «' + name + '» — ' + aud.ids.length + ' عميل')) return; w.src = 'saved'; w.segId = r.segment.id; R(); } }) : null];
-    } else if (w.step === 1) {
-      const meta = waMeta(w); const tpl = wizTemplate(w);
-      form = [chanPicker(w),
-        meta ? h('div', { class: 'blk', 'data-wz-template': '' }, h('div', { class: 't-label' }, 'قالب Meta المعتمد *'), tpl ? h('div', { class: 'row-f' }, K.Tag('success', 'قالب Meta'), h('b', null, tpl.name), h('span', { class: 't-small', dir: 'ltr' }, tpl.waTemplate)) : h('div', { class: 't-small help' }, 'واتساب 1 شغال على Meta: الحملة بتتبعت بقالب معتمد (مش نص حر) — اختاره من المكتبة.'),
-          h('div', { class: 'acts-inline start' }, Button({ size: 'sm', type: tpl ? 'default' : 'primary', label: tpl ? 'غيّر القالب' : 'اختار قالب Meta', attrs: { 'data-wz-pick-template': '' }, onClick: () => pickMetaTemplate(w) })), w.errs.template ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.template) : null) : null,
-        (() => { const ta = U.Textarea({ id: 'wz-text', label: meta ? 'نص القالب (زي ما Meta اعتمدته)' : 'نص الرسالة', required: !meta, value: w.text, error: w.errs.text, rows: 5, maxlength: 1024, help: meta ? 'النص من القالب — بيتعدل من «الرد الآلي › القوالب» وبعدها Meta تعتمده تاني' : w.text.length + ' / 1024 · «اكتب إيقاف» بيتضاف تلقائي لو مش موجود · المتغيرات: {اسم_العميل} {كود_الخصم}', onInput: (v) => { if (!meta) w.text = v; } }); if (meta) { const el = ta.querySelector('textarea'); if (el) el.disabled = true; } return ta; })(),
-        CS.templateVars(w.text).includes('كود_الخصم') ? U.TextInput({ id: 'wz-code', label: 'قيمة {كود_الخصم}', required: true, value: w.code, error: w.errs.code, help: 'متغير مش موجود في بيانات العميل — لازم تحدد قيمته للحملة.', onInput: (v) => { w.code = v; } }) : null,
-        h('div', { class: 'row-f' }, meta ? null : Button({ label: 'قالب جاهز', icon: 'file', onClick: () => pickTemplate({ seg: 'customers' }, (t) => { w.text = t.body; R(); }) }), Button({ label: 'ابعت رسالة تجربة', attrs: { 'data-wz-test': '' }, onClick: () => testSend(w) }))];
-      side = [preview(), sumRow('الشريحة', K.n0(n) + ' عميل')];
-    } else if (w.step === 2) {
-      const days = bt.length; const bl = bt.map((b, i) => b + (i === 0 ? ' أول يوم' : i === 1 ? ' تاني يوم' : ' يوم ' + (i + 1))).join(' · ');
-      form = [K.Radios({ label: 'إمتى', options: [{ value: 'now', label: 'أول ما القناة تتربط' }, { value: 'schedule', label: 'جدولة' }], value: w.when, onChange: (v) => set('when', v) }),
-        w.when === 'schedule' ? h('div', { class: 'row cols2' }, U.DateField({ id: 'wz-date', label: 'التاريخ', required: true, value: w.date, today: today(), onChange: (v) => set('date', v) }), U.Select({ id: 'wz-time', label: 'الساعة', required: true, options: TIMES.map((x) => ({ value: x[0], label: x[0] })), value: w.time, onChange: (v) => set('time', v) })) : null,
-        w.when === 'schedule' ? h('div', { class: 't-small' }, 'أحسن وقت للقراءة عندنا: 7–9 م') : null,
-        h('fieldset', { class: 'blk' }, h('legend', null, 'حماية الرقم'), h('div', { class: 'row cols2' }, U.TextInput({ id: 'wz-delay', label: 'أقل فاصل بين الرسايل (ثانية)', value: w.delay, error: w.errs.delay, inputmode: 'numeric', help: 'عشوائي من القيمة دي لحد 60 ثانية · أقل من 20 ممنوع', onInput: (v) => { w.delay = v; } }), U.TextInput({ id: 'wz-cap', label: 'حد أقصى في اليوم', value: w.cap, inputmode: 'numeric', help: 'حد القنوات المختارة: ' + ch.left, onInput: (v) => { w.cap = v; } })),
-          K.Checkbox({ label: 'بعتها على دفعات: ' + bl, checked: w.batches, onChange: (v) => set('batches', v) }), K.Checkbox({ label: 'إيقاف تلقائي لو نسبة الحظر أو البلاغات عدّت ' + CS.STOP_RATE * 100 + '%', checked: true, disabled: true, onChange: () => {} }), K.Checkbox({ label: 'متبعتش بعد 10 م (الرسايل الفاضلة تتأجل لتاني يوم 9 ص)', checked: w.quiet, onChange: (v) => set('quiet', v) })),
-        U.Select({ id: 'wz-measure', label: 'قياس النتيجة', options: ['أوردرات خلال 7 أيام من الرسالة', 'أوردرات بكود الخصم بس', 'ردود بس'].map((x) => ({ value: x, label: x })), value: w.measure, onChange: (v) => set('measure', v) })];
-      side = [sumRow('الشريحة', K.n0(n) + ' عميل'), sumRow('البداية', w.when === 'now' ? 'أول ما القناة تتربط' : K.dlabel(w.date) + ' · ' + w.time), sumRow('المدة المتوقعة', days === 1 ? 'يوم واحد' : days + ' أيام (' + bt.join(' + ') + ')'), U.InlineNote({ children: 'الإرسال نفسه بيشتغل لما القنوات تتربط — الحملة بتتحفظ مجدولة وبتبدأ في ميعادها أو أول ما القناة تشتغل.' })];
-    } else {
-      form = [h('h2', { class: 't-h4' }, 'راجع قبل الحفظ'), [['اسم الحملة', w.name], ['هتتبعت من', chansLabel(w)], ['العملاء', K.n0(n) + ' عميل · ' + srcLabel(w)], ['المستبعدين', String(aud.matched - n) + ' (من غير القناة + موافقات + شكاوى + أوردرات متأخرة + حملة قريبة)'], ['الرسالة', (w.text || '').slice(0, 80) + ((w.text || '').length > 80 ? '…' : '') + (CS.templateVars(w.text).includes('كود_الخصم') ? ' · كود ' + w.code : '')], ['الجدولة', (w.when === 'now' ? 'أول ما القناة تتربط' : K.dlabel(w.date) + ' ' + w.time) + ' · ' + bt.length + ' دفعات · فاصل ' + w.delay + '–60 ثانية'], ['الإيقاف التلقائي', 'حظر/بلاغات > ' + CS.STOP_RATE * 100 + '% أو فصل القناة']].map(([k, v]) => U.InfoRow({ label: k, value: v })),
-        K.Checkbox({ label: 'راجعت النص والشريحة وموافق على الجدولة', checked: w.ok, onChange: (v) => set('ok', v) }), w.errs.ok ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.ok) : null];
-      side = [preview()];
-    }
-    const next = () => {
-      w.errs = {};
-      if (w.step === 0 && !w.name.trim()) w.errs.name = 'اسم الحملة مطلوب';
-      if (w.step === 0) { if (w.src === 'saved' && !w.segId) w.errs.src = 'اختار الشريحة';
-        else if (w.src === 'filters' && !(w.picked || []).length) w.errs.src = 'اختار العملاء من صفحة العملاء';
-        else if (w.src === 'file' && !(w.file && !w.file.error && (w.file.matched.length || (w.file.newRows || []).length))) w.errs.src = 'ارفع شيت فيه أرقام صحيحة';
-        else if (!wizAudience(w).total) w.errs.src = 'كل العملاء اتستبعدوا — مفيش حد هيستلم'; } // computed now: the state may have changed since the render
-      if (w.step === 1) { if (!campChans(w).length) w.errs.chans = 'اختار قناة واحدة على الأقل'; if (waMeta(w) && !wizTemplate(w)) w.errs.template = 'اختار قالب Meta معتمد — واتساب 1 مابيبعتش نص حر'; if (!w.text.trim()) w.errs.text = 'نص الرسالة مطلوب'; if (CS.templateVars(w.text).includes('كود_الخصم') && !w.code.trim()) w.errs.code = 'حدد قيمة الكود'; }
-      if (w.step === 2) { const er = CS.validateDelay(Number(w.delay)); if (er) w.errs.delay = er; if (w.when === 'schedule' && !w.date) w.errs.date = 'اختار التاريخ'; }
-      if (w.step === 3 && !w.ok) w.errs.ok = 'أكّد إنك راجعت قبل الحفظ';
-      if (Object.keys(w.errs).length) { R(); setTimeout(() => { const f = document.querySelector('#pg-cs [aria-invalid=true]'); if (f) f.focus(); }); return; }
-      if (w.step < 3) { w.step++; R(); window.scrollTo(0, 0); return; }
-      if (!live().campaigns) { SOON('إرسال الحملات'); return; }
-      K.confirm({ title: 'نجدول الحملة؟', text: K.n0(n) + ' رسالة من ' + chansLabel(w) + ' · ' + (w.when === 'now' ? 'أول ما القناة تتربط' : K.dlabel(w.date) + ' ' + w.time) + '. هتقدر توقفها في أي وقت من صفحة الحملة.', okLabel: 'تأكيد وجدولة', cancelLabel: 'رجوع',
-        // قرار 23: الحملة بتتحفظ مسودة، وبعدها الجمهور بيتثبّت على السيرفر (cs_campaign_schedule — الأرقام والموافقة من عندنا) وبتبقى مجدولة
-        onOk: async () => { const r = await persistCampaign(w, 'مسودة'); if (!done(r)) return; const at = w.when === 'now' ? new Date().toISOString() : schedIso(w.date, w.time);
-          const s2 = await A().scheduleCampaign(r.campaign.id, wizAudience(w).recipients.map((x) => x.id), at); if (!done(s2, 'الحملة اتجدولت لـ ' + K.n0(s2.size || 0) + ' عميل')) return; K.notify({ title: 'حملة «' + w.name + '» اتجدولت', link: '#cs-campaigns', kind: 'cs' }); st.wiz = null; R(); } });
-    };
-    return [stepper, h('div', { class: 'wiz' }, h('section', { class: 'card wiz-form' }, form), h('aside', { class: 'card wiz-side' }, h('h3', { class: 't-h5' }, w.step === 1 || w.step === 3 ? 'معاينة وملخص' : 'ملخص الحملة'), side)),
-      h('div', { class: 'wiz-nav' }, Button({ label: 'السابق', disabled: w.step === 0, onClick: () => { w.step--; R(); } }), Button({ type: 'text', label: 'إلغاء', onClick: () => K.confirm({ title: 'إلغاء الحملة؟', text: 'التعديلات اللي مش محفوظة هتضيع.', okLabel: 'إلغاء الحملة', okType: 'danger', cancelLabel: 'رجوع', onOk: () => { st.wiz = null; R(); } }) }), h('span', { class: 'grow' }), w.step === 3 && !live().campaigns ? soonBtn('جدولة الحملة', { 'data-wz-next': '', 'data-soon': '' }) : Button({ type: 'primary', label: w.step === 3 ? 'جدولة الحملة' : 'التالي: ' + labels[w.step + 1], attrs: { 'data-wz-next': '' }, onClick: next }))];
-  }
-  function CampaignDetails(k) {
-    const pct = k.size ? (k.sent || 0) / k.size : 0; const manage = can().manage;
-    return [h('div', { class: 'row-f' }, Button({ type: 'text', size: 'sm', icon: 'chevR', label: 'كل الحملات', onClick: () => { st.campaign = null; R(); } })),
-      h('section', { class: 'card pad' }, h('div', { class: 'row-f' }, K.Tag(CAMP_TONE[k.status] || 'neutral', k.status), h('b', null, K.n0(k.sent || 0) + ' من ' + K.n0(k.size) + ' اتبعتت'), h('span', { class: 'grow' }), h('span', { class: 't-small' }, k.sub)), U.ProgressBar('brand', pct),
-        manage ? h('div', { class: 'acts-inline' }, k.status === 'مسودة' ? Button({ size: 'sm', type: 'primary', label: 'تكملة التعديل', onClick: () => startWizard(fromCampaign(k)) }) : null, k.status === 'شغالة' || k.status === 'مجدولة' ? Button({ size: 'sm', label: 'إيقاف مؤقت', onClick: () => campStatus(k, 'متوقفة', 'اتوقفت مؤقتًا') }) : k.status === 'متوقفة' ? Button({ size: 'sm', type: 'primary', label: 'تكملة', onClick: () => campStatus(k, 'مجدولة', 'رجعت مجدولة') }) : null, k.status === 'مسودة' ? Button({ size: 'sm', type: 'danger', label: 'مسح المسودة', onClick: () => K.confirm({ title: 'مسح المسودة؟', text: k.name, okType: 'danger', okLabel: 'امسح', onOk: async () => { const r = await A().deleteCampaign(k.id); if (done(r, 'اتمسحت')) { st.campaign = null; R(); } } }) }) : null) : null),
-      h('div', { class: 'cards' }, K.Stat('اتسلمت', K.n0(k.delivered || 0), 'رسالة', k.sent ? Math.round((k.delivered || 0) / k.sent * 100) + '% من اللي اتبعتت' : '—'), K.Stat('اتقرت', K.n0(k.read || 0), 'رسالة', k.delivered ? Math.round((k.read || 0) / k.delivered * 100) + '% من اللي اتسلمت' : '—'), K.Stat('ردود', String(k.replies || 0), 'رد', 'بتدخل صندوق الرسايل بتاج الحملة'), K.Stat('أوردرات', String(k.orders || 0), 'أوردر', 'إيراد ' + K.n0(k.revenue || 0) + ' ج.م')),
-      K.Section('الرسالة', h('div', { class: 'brow out' }, h('div', { class: 'bub b-out' }, h('div', { class: 'tx' }, k.body || '—'))), null, { sub: (k.from || '—') + ' · ' + (k.seg || 'من غير شريحة') + ' · ' + K.n0(k.size) + ' عميل' + (k.discountCode ? ' · كود ' + k.discountCode : '') }),
-      K.TableSection({ title: 'المستلمين', sub: 'بيتسجلوا مع الإرسال', body: K.Empty('لسه مفيش مستلمين', 'قايمة المستلمين وحالة كل رسالة بتتسجل لما الحملة تتبعت من القناة.') })];
-  }
-
   // ======================= channels (in the page until the settings page — connecting comes with 6.2 / 6.4) =======================
   // 6.4 (قرار 21): ربط واتساب بالـ QR — الـ QR بتولّده خدمة wa-bridge وبيوصل للأدمن بس عبر cs-wa؛ الشاشة بتسأل كل 3 ثواني لحد ما يتربط
   // again (0219 — Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): the
@@ -1502,9 +1137,9 @@
     const draw = (x) => {
       if (again && x && x.status !== 'connected') left = true;
       if (again && x && !left) { box.replaceChildren(h('p', { class: 't-small help' }, 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…')); return; }
-      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); R(); return; }
+      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); A().waRefresh(true); return; }
       if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + '§2.7.17' + ').')); return; }
-      if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
+      if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); A().waRefresh(true); return; } // 2026-12-03-wa-numbers.md decision 9: the number's row is read again — its card says «متصل» here and in the settings
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
     };
@@ -1513,7 +1148,8 @@
     poll();
   }
   function waDisconnect(id, c) {
-    K.confirm({ title: 'فصل ' + c.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني بـ QR. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await A().waLogout(id); done(r, 'اتبعت أمر الفصل — بيتنفذ في خلال دقيقة'); } });
+    K.confirm({ title: 'فصل ' + c.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني بـ QR. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await A().waLogout(id); if (!done(r, 'اتبعت أمر الفصل — بيتنفذ في خلال دقيقة')) return;
+      const left = await A().waLeft(id); if (left != null) K.toast(left ? 'اتفصل ' + c.name : c.name + ' لسه ماتفصلش — خدمة واتساب على السيرفر ماردّتش. جرّب تاني بعد شوية', left ? 'success' : 'error'); } });
   }
   function Channels() {
     const ch = S.channels; const tone = { connected: 'success', error: 'error', disconnected: 'neutral' }; const lbl = { connected: 'متصلة', error: 'فصلت', disconnected: 'غير متصلة' };
@@ -1526,6 +1162,7 @@
     const wa = st.wa && st.wa.ok && ch.wa1 && ch.wa1.kind === 'meta' ? st.wa : null; // 2026-12-19-wa1-qr.md decision 6: Meta's section only while the number is on Meta (turned to QR in this visit, the page still held what it had read)
     const page = meta && meta.page ? meta.page : null;
     const anyMeta = ['messenger', 'instagram'].some((k) => ch[k] && ch[k].status === 'connected');
+    const leaving = (id) => !!(A().waNow && A().waNow().leaving.includes(id)); // «فصل الرقم» was asked — the bridge carries it out within a minute (decision 9 of 2026-12-03-wa-numbers.md)
     const toSettings = (tab) => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations(tab); else location.hash = '#settings-integrations'; };
     const connect = (id, c) => {
       if (c.kind === 'qr') { waConnect(id, c); return; }
@@ -1554,17 +1191,19 @@
     const waRows = !admin || !wa ? null : [['ربط واتساب على السيرفر', wa.configured && wa.configId ? 'META_WA_CONFIG_ID موجود ✓' : 'META_WA_CONFIG_ID ناقص ✗'], ['Callback URL (WhatsApp ← Configuration)', wa.webhookUrl || '—'], ['الرقم المربوط', wa.number ? (wa.number.display || '—') + (wa.number.name ? ' · ' + wa.number.name : '') : '—'], ['شغال على تطبيق WhatsApp Business', !wa.number ? '—' : wa.number.bizApp === true ? 'أيوه ✓ (الموبايل والسيستم مع بعض)' : wa.number.bizApp === false ? 'لأ ✗' : 'مقدرناش نقراه من Meta'], ['المحادثات القديمة (آخر 6 شهور)', histText]];
     return [U.InlineNote({ kind: anyMeta ? 'success' : undefined, children: anyMeta ? 'ماسنجر' + (ch.instagram && ch.instagram.status === 'connected' ? ' وإنستجرام' : '') + ' متصل' + (page ? ' بصفحة «' + page.name + '»' : '') + ' — الرسايل والتعليقات بتوصل الصندوق والردود بتتبعت من هنا. التطبيق في وضع التطوير: رسايل أعضاء التطبيق (Testers) بس لحد التحويل للحي. وأي رقم واتساب (العملاء · المبتكرين · الفريق) بيتربط من «الإعدادات › الربط بالمنصات»: على Meta (رسمي) ولا بالـ QR.'
       : 'ربط ماسنجر وإنستجرام (Meta) وواتساب 1 من «الإعدادات › الربط بالمنصات» — الأدمن بيسجّل دخول فيسبوك ويختار صفحة Ibtekr Club، وبعدها الرسايل والتعليقات بتوصل الصندوق. وأي رقم واتساب (العملاء · المبتكرين · الفريق) بيتربط من «الإعدادات › الربط بالمنصات»: على Meta (رسمي) ولا بالـ QR.' }),
-      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || chanWho(id, c))), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
+      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || chanWho(id, c))), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), leaving(id) ? K.Tag('orange', 'بيتفصل…') : K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
         h('div', { class: 't-small' }, c.last || ''), h('div', { class: 't-small help' }, chanUse(id, c)), c.cap ? h('div', { class: 't-small help' }, 'الحد اليومي: ' + K.n0(c.cap)) : null,
         h('div', { class: 't-small help' }, 'بيشتغل عليها: كل فريق خدمة العملاء (التخصيص من الإعدادات)'),
         c.status === 'connected' && c.since ? h('div', { class: 't-small help' }, 'متصلة من ' + A().timeLabel(Date.parse(c.since))) : null,
-        h('div', { class: 'acts-inline start' }, c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // 0216: any number by QR waits on the QR switch
+        h('div', { class: 'acts-inline start' }, leaving(id) ? null : c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // 0216: any number by QR waits on the QR switch
           // owner batch 2 decision 12: Meta (Messenger / Instagram / WhatsApp 1) links, unlinks and pauses from «الإعدادات › الربط بالمنصات»
           : c.kind === 'meta' ? (admin ? Button({ size: 'sm', type: c.status === 'connected' ? 'text' : 'default', label: 'الربط من الإعدادات', attrs: { 'data-chan-settings': id }, onClick: () => toSettings(id.startsWith('wa') ? 'wa' : 'social') }) : null)
           : c.status === 'connected' ? (c.kind === 'qr' ? Button({ size: 'sm', label: 'فصل الرقم', disabled: !admin, attrs: { 'data-chan-disconnect': id }, onClick: () => waDisconnect(id, c) }) : null) : Button({ type: 'primary', size: 'sm', label: 'ربط', disabled: !admin, attrs: { 'data-chan-connect': id }, onClick: () => connect(id, c) }))))),
       // phase 13 T1 (decision 3): the live switches of phase 6 decision 24 — the admin flips them here instead of SQL; both off by default
-      admin ? K.Section('مفاتيح الإرسال (الأدمن)', [['campaigns', 'إرسال الحملات', 'الحملات المجدولة بتتبعت فعلًا (واتساب 1 بقالب Meta معتمد عبر cs-whatsapp، وأرقام الـ QR عبر الجسر). متوقف = الجدولة بتقول «قريبًا» ومفيش رسالة بتخرج.'], ['wa', 'ربط واتساب بالـ QR', 'زرار «ربط» بالـ QR لأي رقم واتساب من الجسر على السيرفر — محتاج الجسر شغال (tools/deploy.md §2.7.17).']].map(([key, t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help' }, d)),
-        Button({ size: 'sm', type: live()[key] ? 'default' : 'primary', label: live()[key] ? 'متوقف' : 'شغّل', attrs: { 'data-live-switch': key, 'aria-pressed': String(!!live()[key]) }, onClick: () => K.confirm({ title: (live()[key] ? 'إيقاف' : 'تشغيل') + ' «' + t + '»؟', text: live()[key] ? 'مفيش رسالة جديدة هتخرج لحد ما تشغّله تاني.' : (key === 'campaigns' ? 'الحملات اللي جه ميعادها هتبدأ تتبعت في الدقيقة الجاية — كل رسالة قالب على واتساب 1 ليها تكلفة عند Meta.' : '«ربط» بالـ QR هيشتغل لأي رقم واتساب (من «الإعدادات › الربط بالمنصات»).'), okLabel: live()[key] ? 'إيقاف' : 'تشغيل', okType: live()[key] ? 'danger' : undefined, onOk: async () => { const r = await A().setLive({ [key]: !live()[key] }); if (done(r, live()[key] ? 'اتشغّل' : 'اتوقف')) R(); } }) }))), null, { sub: 'الافتراضي متوقف — القرار لصاحب المشروع (قرار 24 في خطة المرحلة 6)' }) : null,
+      // Safwat 22 Dec (2026-12-22-campaign-safety.md decision 12): the campaigns' switch is on «الحملات» itself, beside its number and its safety
+      admin ? K.Section('مفاتيح الإرسال (الأدمن)', [h('div', { class: 'set-row' }, h('div', null, h('b', null, 'إرسال الحملات'), h('div', { class: 't-small help' }, (live().campaigns ? 'شغّال' : 'مقفول') + ' — المفتاح والرقم و«إعدادات منع الحظر» في تاب «الحملات».')), Button({ size: 'sm', label: 'افتح الحملات', attrs: { 'data-open-campaigns': '' }, onClick: () => { st.tab = 'campaigns'; try { history.replaceState(null, '', '#cs-campaigns'); } catch (e) { /* */ } R(); } })),
+        h('div', { class: 'set-row' }, h('div', null, h('b', null, 'ربط واتساب بالـ QR'), h('div', { class: 't-small help' }, 'زرار «ربط» بالـ QR لأي رقم واتساب من الجسر على السيرفر — محتاج الجسر شغال (tools/deploy.md §2.7.17).')),
+          Button({ size: 'sm', type: live().wa ? 'default' : 'primary', label: live().wa ? 'متوقف' : 'شغّل', attrs: { 'data-live-switch': 'wa', 'aria-pressed': String(!!live().wa) }, onClick: () => K.confirm({ title: (live().wa ? 'إيقاف' : 'تشغيل') + ' «ربط واتساب بالـ QR»؟', text: live().wa ? 'مفيش رقم جديد هيتربط بالـ QR لحد ما تشغّله تاني.' : '«ربط» بالـ QR هيشتغل لأي رقم واتساب (من «الإعدادات › الربط بالمنصات»).', okLabel: live().wa ? 'إيقاف' : 'تشغيل', okType: live().wa ? 'danger' : undefined, onOk: async () => { const r = await A().setLive({ wa: !live().wa }); if (done(r, live().wa ? 'اتشغّل' : 'اتوقف')) R(); } }) }))], null, { sub: 'الأدمن بس بيشغّلهم' }) : null,
       waRows ? K.Section('واتساب 1 على Meta (الأدمن)', h('div', { 'data-wa-setup': '' }, waRows.map(([t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help', dir: /^(http|META|—|\+)/.test(d) ? 'ltr' : 'rtl' }, d))))), wa && wa.linked ? [Button({ size: 'sm', label: 'اطلب المحادثات القديمة تاني', attrs: { 'data-wa-sync': 'history' }, onClick: () => A().waSync('history').then((r) => { if (done(r, 'اتطلب — Meta بتبعتها مرة واحدة بس في خلال 24 ساعة من الربط')) { st.wa = null; R(); } }) })] : null, { sub: 'الخطوات بالتفصيل في tools/deploy.md §2.7.18 — نفس تطبيق Meta، ومنتج WhatsApp عليه' }) : null,
       igRows ? K.Section('رسايل إنستجرام (الأدمن)', h('div', { 'data-ig-probe': '' }, igRows.map(([t, d, k]) => h('div', { class: 'set-row', 'data-ig-row': k }, h('div', null, h('b', null, t), h('div', { class: 't-small help ig-' + k }, d))))),
         [Button({ size: 'sm', label: 'افحص تاني', attrs: { 'data-ig-recheck': '' }, onClick: () => { st.meta = null; R(); } })], { sub: 'فحص قراية بس — مفيش أي تعديل على تطبيق Meta من هنا. الخطوات بالتفصيل في tools/deploy.md §2.7.154' }) : null,
@@ -1719,20 +1358,20 @@
     if (can().view === 'N') return [K.PageHead('خدمة العملاء', 'كل محادثات العملاء والمبتكرين في مكان واحد'), K.Empty('مش مسموح', 'صفحة خدمة العملاء محتاجة صلاحية «عرض خدمة العملاء».')];
     const manage = can().manage; const reply = can().reply;
     const actions = { inbox: reply ? [Button({ type: 'brand', icon: 'plus', label: 'رسالة جديدة', onClick: () => newMessage() })] : [], customers: manage ? [Button({ type: 'brand', icon: 'plus', label: 'إضافة عميل', onClick: addCustomer })] : [], segments: [], channels: [],
-      campaigns: st.wiz ? [Button({ label: 'حفظ كمسودة', attrs: { 'data-wz-draft': '' }, onClick: async () => { const w = st.wiz; if (!w.name.trim()) { w.errs = { name: 'اسم الحملة مطلوب' }; R(); return; } const r = await persistCampaign(w, 'مسودة'); if (!done(r, 'اتحفظت كمسودة')) return; st.wiz = null; R(); } })] : st.campaign ? [] : manage ? [Button({ type: 'brand', icon: 'plus', label: 'حملة جديدة', onClick: () => startWizard() })] : [],
+      campaigns: st.wiz ? [Button({ label: 'حفظ كمسودة', attrs: { 'data-wz-draft': '' }, onClick: () => KX().saveDraft() })] : st.campaign ? [] : manage ? [Button({ type: 'brand', icon: 'plus', label: 'حملة جديدة', attrs: { 'data-camp-new': '' }, onClick: () => KX().startWizard() })] : [],
       overview: [h('span', { class: 'chip' }, Icon('cal', 'sm'), 'آخر 30 يوم')], reports: RB() && RB().range ? [RB().range()] : [] }[st.tab] || [];
     const k = st.tab === 'campaigns' && st.campaign ? S.campaigns.find((x) => x.id === st.campaign) : null;
-    const title = st.tab === 'campaigns' && st.wiz ? (st.wiz.id ? 'تعديل الحملة' : 'حملة جديدة') : k ? k.name : 'خدمة العملاء';
-    const sub = st.tab === 'campaigns' && st.wiz ? st.wiz.name : k ? (k.from || '—') + ' · ' + (k.seg || 'من غير شريحة') + ' (' + K.n0(k.size) + ') · ' + k.sub : 'كل محادثات العملاء والمبتكرين من واتساب وماسنجر وإنستجرام وتيك توك في مكان واحد';
+    const title = st.tab === 'campaigns' && st.wiz ? KX().wizTitle() : k ? k.name : 'خدمة العملاء'; // campaign-safety decision 19: the campaign's own name, as it is typed — and nothing under it
+    const sub = st.tab === 'campaigns' && st.wiz ? '' : k ? (k.from || '—') + ' · ' + (k.seg || 'من غير شريحة') + ' (' + K.n0(k.size) + ') · ' + k.sub : 'كل محادثات العملاء والمبتكرين من واتساب وماسنجر وإنستجرام وتيك توك في مكان واحد';
     const rr = RB() && RB().get ? RB().get() : null;
-    const body = st.tab === 'overview' ? Overview(last30()) : st.tab === 'inbox' ? [Inbox()] : st.tab === 'customers' ? Customers() : st.tab === 'segments' ? Segments() : st.tab === 'campaigns' ? Campaigns() : st.tab === 'channels' ? Channels() : st.tab === 'reports' ? Performance(rr || last30(), rr ? 'فترة التقارير: ' + rr.from + ' – ' + rr.to : 'آخر 30 يوم') : Performance(last30(), 'آخر 30 يوم');
+    const body = st.tab === 'overview' ? Overview(last30()) : st.tab === 'inbox' ? [Inbox()] : st.tab === 'customers' ? Customers() : st.tab === 'segments' ? KX().Segments() : st.tab === 'campaigns' ? KX().Campaigns() : st.tab === 'channels' ? Channels() : st.tab === 'reports' ? Performance(rr || last30(), rr ? 'فترة التقارير: ' + rr.from + ' – ' + rr.to : 'آخر 30 يوم') : Performance(last30(), 'آخر 30 يوم');
     const panel = h('div', { class: 'cs-body cs-tab-' + st.tab, role: 'tabpanel' }, body);
     // «تخصيص اللوحة» (phase 10 decision 22, as in the v5 prototype): every tab but the inbox and the reports — and not inside the
     // campaign wizard or an open campaign (their steps are not blocks to hide)
     const custom = st.tab !== 'reports' && st.tab !== 'inbox' && !(st.tab === 'campaigns' && (st.wiz || st.campaign));
     if (custom) setTimeout(() => K.applyPanelPrefs('cs:' + st.tab, panel), 0);
     const DA = window.IBDataActions;
-    return [K.PageHead(title, sub, [].concat(custom ? [K.PanelButton('cs:' + st.tab, 'خدمة العملاء — ' + ((TABS.find(([id]) => id === st.tab) || [, ''])[1]), () => panel, R)] : [], DA && DA.PAGES && DA.PAGES.cs ? [DA.Menu(DA.PAGES.cs, () => 'customers', () => (manage && (st.tab === 'customers' || st.tab === 'segments') ? [{ value: 'seg-new', label: 'إضافة شريحة جديدة', icon: 'filter', run: () => editSegment() }] : []))] : [], actions)),
+    return [K.PageHead(title, sub, [].concat(custom ? [K.PanelButton('cs:' + st.tab, 'خدمة العملاء — ' + ((TABS.find(([id]) => id === st.tab) || [, ''])[1]), () => panel, R)] : [], DA && DA.PAGES && DA.PAGES.cs ? [DA.Menu(DA.PAGES.cs, () => 'customers', () => (manage && (st.tab === 'customers' || st.tab === 'segments') ? [{ value: 'seg-new', label: 'إضافة شريحة جديدة', icon: 'filter', run: () => KX().editSegment() }] : []))] : [], actions)),
       K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label })), active: st.tab, label: 'أقسام خدمة العملاء', onChange: (id) => { st.tab = id; st.wiz = null; st.campaign = null; try { history.replaceState(null, '', '#cs-' + id); } catch (e) { /* */ } R(); } }), panel];
   }
   // phase 13 decision 36: pre = the AI assistant's values; the member reviews and presses «إضافة» (the confirmation)
@@ -1756,7 +1395,7 @@
     const chans = Object.entries(S.channels).filter(([, c]) => c.status === 'error').map(([id, c]) => ({ key: 'ch:' + id, title: c.name + ' فصلت', sub: 'الرسايل الجديدة مش بتوصل — اضغط لإعادة الربط', meta: 'الآن', tone: 'error', icon: 'alert', run: go(() => { st.tab = 'channels'; }) }));
     const waiting = csConvs().filter((c) => CS.slaLevel(c.status, c.waiting) !== 'none').sort((a, b) => b.waiting - a.waiting).map((c) => { const cu = c.who && c.seg === 'customers' ? C(c.who) : null; return { own: c.assignee && c.assignee !== 'غير معيّنة' ? { member: c.assignee } : { role: 'خدمة العملاء' }, key: 'sla:' + c.id, title: whoName(c) + ' · ' + chanLabel(c).split(' · ')[0], sub: 'مستنية ردنا من ' + c.waiting + ' دقيقة' + (CS.slaLevel(c.status, c.waiting) === 'late' ? ' (عدّت الهدف ' + CS.SLA.late + ')' : '') + (cu && cu.orderList[0] && cu.orderList[0][3] && cu.orderList[0][3] !== 'OnTime' ? ' · عندها أوردر ' + cu.orderList[0][0] + ' ' + (cu.orderList[0][3] === 'Late' ? 'متأخر' : 'قابل للتأخير') : ''), meta: 'منذ ' + c.waiting + ' دقيقة', tone: CS.slaLevel(c.status, c.waiting) === 'late' ? 'orange' : 'warning', icon: 'msg', run: open(c) }; });
     const mentions = S.convs.flatMap((c) => c.msgs.filter((m) => m.t === 'note' && /@/.test(m.text)).map((m) => ({ key: 'mn:' + m.id, title: m.author + ' ذكر ' + (m.text.match(/@\S+/) || [''])[0], sub: 'في محادثة «' + whoName(c) + '»: ' + m.text.replace(/@\S+\s?/, '').slice(0, 60), meta: m.time, tone: 'neutral', icon: 'at', run: open(c) })));
-    const camps = S.campaigns.filter((k) => k.status === 'شغالة' || k.status === 'متوقفة').map((k) => ({ key: 'cp:' + k.id, title: 'حملة «' + k.name + '» ' + (k.status === 'شغالة' ? 'شغالة' : 'متوقفة'), sub: K.n0(k.sent) + ' اتبعتت · ' + k.replies + ' رد · ' + k.orders + ' أوردرات', meta: '', tone: k.status === 'شغالة' ? 'neutral' : 'error', icon: 'megaphone', run: go(() => { st.tab = 'campaigns'; st.campaign = k.id; }) }));
+    const camps = S.campaigns.filter((k) => k.status === 'شغالة' || k.status === 'متوقفة').map((k) => ({ key: 'cp:' + k.id, title: 'حملة «' + k.name + '» ' + (k.status === 'شغالة' ? 'شغالة' : 'متوقفة'), sub: K.n0(k.sent) + ' اتبعتت · ' + k.replies + ' رد' + (k.status === 'متوقفة' && k.stopped && window.IBCampSafety ? ' · ' + (window.IBCampSafety.STOP_WHY[k.stopped] || '') : ''), meta: '', tone: k.status === 'شغالة' ? 'neutral' : 'error', icon: 'megaphone', run: go(() => { st.tab = 'campaigns'; st.campaign = k.id; }) }));
     const all = chans.concat(waiting, mentions, camps);
     return { id: 'messages', label: 'رسايل', icon: 'msg', unit: 'تنبيه', all: go(() => { st.tab = 'inbox'; }), allLabel: 'فتح صندوق الرسايل', empty: 'مفيش رسايل مستنياك.',
       // the tabs do not overlap (the bell counts every tab but «الكل»): late ones under «متأخرة» only
@@ -1764,11 +1403,15 @@
   }
   document.addEventListener('ib:tickets', () => liveRedraw(false)); // phase 8: the panels' tickets
   document.addEventListener('ib:cs', () => liveRedraw(true));
+  document.addEventListener('ib:wa', () => { if (st.tab === 'channels') liveRedraw(false); }); // a number's state changed (the settings' cards follow the same event)
+  // 0284 decision 7: Bosta's answer fills the rate's own cells (the page's panel and the chat popup's) — no redraw of the page under the member
+  document.addEventListener('ib:cs-brate', (e) => { const id = e && e.detail && e.detail.id; const cu = id ? C(id) : null; if (!cu) return; document.querySelectorAll('[data-pn-brate]').forEach((el) => { if (el.getAttribute('data-cu') === String(id)) el.replaceChildren(bostaRateEl(cu)); }); });
   function liveRedraw(notify) {
     const ta = document.activeElement && document.activeElement.id === 'cs-ta' ? document.activeElement : null; const pos = ta ? [ta.selectionStart, ta.selectionEnd] : null;
     R();
     if (pos) { const n = taEl(); if (n) { n.focus(); try { n.setSelectionRange(pos[0], pos[1]); } catch (e) { /* not a text field */ } } }
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
+  document.addEventListener('ib:campaigns', () => { if (st.tab === 'campaigns') liveRedraw(false); }); // the sending's state, the numbers' pace, who waits for an order (IBCampaigns)
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
     api: api0 = { notifSection, state: st, data: S, /* 2026-12-15-chat-popup.md: the conversation in a popup over any page */ chatPopup, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });

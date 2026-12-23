@@ -28,7 +28,10 @@ export const usdOf = (credits) => Math.round((Number(credits) || 0) * CREDIT_USD
 
 // The studio's slots (the page's PD.SLOTS, same order) and the images tool's shapes
 export const SLOTS = ['closeup', 'environment', 'feature', 'sizes', 'extra1', 'extra2'];
-export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size']; // size (decision 15, the images tool): the dimension drawing of a site product
+export const SHAPES = ['studio', 'home', 'detail', 'hand', 'custom', 'size', 'category']; // size (decision 15, the images tool): the dimension drawing of a site product
+// category (Safwat 22 Dec — 2026-12-22-category-ai.md decision 4: «اقدر اولد الصورة بال ai ب برومت … اكتب الوصف و ممكن احط صورة مرجعية»):
+// a shop category's square image from «قسم جديد» / «تعديل» — the member's description (required), a reference photo if any, square only
+export const CATEGORY_SIZE = '1080x1080';
 export const MAX_SIZES = 10;
 export const EDIT_OPS = ['instruction', 'remove_bg', 'upscale', 'relight'];
 export const SOURCES = ['text', 'image'];
@@ -141,8 +144,9 @@ export function parseCreate(b) {
   if (!SOURCES.includes(b.source)) return bad('source');
   if (!SHAPES.includes(b.shape)) return bad('shape');
   const prompt = line(b.prompt, MAX_PROMPT);
-  if ((b.shape === 'custom' || b.source === 'text') && !prompt) return bad('prompt');
-  const size = sizeOf(b.size == null ? PRODUCT_SIZE : b.size, b.width, b.height); if (!size) return bad('size');
+  if ((b.shape === 'custom' || b.shape === 'category' || b.source === 'text') && !prompt) return bad('prompt');
+  const size = sizeOf(b.size == null ? (b.shape === 'category' ? CATEGORY_SIZE : PRODUCT_SIZE) : b.size, b.width, b.height); if (!size) return bad('size');
+  if (b.shape === 'category' && size.w !== size.h) return bad('size'); // a category's image is square
   const count = b.count == null ? 1 : b.count;
   if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) return bad('count');
   const model = modelArg(b.model); if (!model) return bad('model');
@@ -217,6 +221,9 @@ export function flowShotPrompt(item, shot, ctx = {}) {
     : null;
   return scene ? [BASE, subject + '.', scene, FRAME_NOTE].join(' ') : null;
 }
+// a shop category's image (decision 4): square, one clear subject, calm at a small size — the site shows the category's name itself
+export const CATEGORY_NOTE = 'A square category image for an online shop menu: one clear subject that shows what the category holds (one product or a small styled group of that kind of product), centered with even empty margins on all four sides, a calm warm background that still reads at a small size, nothing important near the edges, no words or letters anywhere.';
+const CATEGORY_REF = 'Use the product in the reference photo as the subject, exactly as it is (its shape, colors and materials unchanged).';
 /** The images tool's prompt from its shape: a scene around the product (from its photo or its name) or the user's own words. */
 export function shapePrompt(shape, subject, extra, opts = {}) {
   const s = line(subject, 160) || 'the handmade product';
@@ -224,6 +231,8 @@ export function shapePrompt(shape, subject, extra, opts = {}) {
   // decision 15: the dimension drawing — the same words as the studio flow's fourth shot (magnific-bridge sizePrompt), the member's notes after
   if (shape === 'size') { const p = sizePrompt(opts.sizes); return p ? [p, more].filter(Boolean).join(' ') : null; }
   if (shape === 'custom') return [BASE, FRAME_NOTE, more].filter(Boolean).join(' ');
+  // decision 4: no product of the site behind it — the member's description is the subject, the reference photo (if any) its product
+  if (shape === 'category') return [BASE, CATEGORY_NOTE, opts.ref ? CATEGORY_REF : '', more ? 'The image: ' + more : ''].filter(Boolean).join(' ');
   const scene = shape === 'studio' ? `${s} centered on a clean warm cream studio background, soft natural window light, gentle shadow.`
     : shape === 'home' ? `${s} in its place in a warm modern Egyptian home, lifestyle scene, afternoon daylight, plants in the background.`
     : shape === 'detail' ? `A close detail shot of ${s}: the material, the handmade craft and texture, shallow depth of field.`

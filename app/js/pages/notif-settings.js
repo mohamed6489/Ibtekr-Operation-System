@@ -10,8 +10,9 @@
   // the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها»); `tab` = the open one, `want` = a new
   // main section's name to open once it is read back
   // `view` (Safwat 3 Dec): «تفاصيل التنبيهات» (the tree and its alerts) or «واجهة التنبيهات» (the bell's order); `face` = the main section
-  // whose sub-sections the face shows; `kb` = the row whose six dots a key was pressed on (its save gives them the focus back)
-  const state = { tab: null, want: null, view: 'details', face: null, kb: null, quiet: null };
+  // whose sub-sections the face shows; `kb` = the row whose six dots a key was pressed on (its save gives them the focus back); `quiet` /
+  // `wa` = what is typed / picked in «عام» and not saved yet, `gen` = the default numbers' box on the screen and when they were read last
+  const state = { tab: null, want: null, view: 'details', face: null, kb: null, quiet: null, wa: null, gen: { el: null, at: 0 } };
   const say = (r, ok) => { const k = K(); if (r && r.ok) { if (ok) k.toast(ok); } else k.toast((r && r.message) || 'ماتحفظش — جرّب تاني', 'error'); };
   const t12 = (hhmm) => (K() && K().t12 ? K().t12(hhmm) : hhmm);
   // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
@@ -21,7 +22,9 @@
   // 1، 15 كل شهر» (the days are its repeat)
   const whenOf = (r) => { const c = C(); return c.whenOf ? c.whenOf(r) : isNow(r) ? 'now' : 'time'; };
   const whenText = (r) => { const w = whenOf(r); return w === 'day' ? t12(r.at) + ' · يوم ' + (r.days || []).join('، ') + ' كل شهر' : (w === 'now' ? 'لحظي' : t12(r.at)) + ' · ' + repeatText(r); };
-  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر وقت الهدوء.';
+  // Safwat 20 Dec (docs/superpowers/plans/2026-12-20-instant-alerts.md): «أوردر جديد» and a request waiting for an approval poke the
+  // engine the moment they happen (0276) — every other instant alert is still the round's, so the help says both plainly
+  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — الأوردر الجديد وطلب الموافقة في ثانيتهم، وأي حاجة تانية في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة). الإيميل والواتساب بيستنوا لآخر وقت الهدوء.';
   // who in the roles (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): IBNotifCatalog.reaches
   const AUD_HELP = { all: 'كل أعضاء الأدوار دي — المديرين والموظفين والمشاهدين.',
     manager: 'المديرين بس — اللي مستواهم «مدير» في دورهم الأساسي. والإدارة بيوصلها دايمًا لو هي في المستلم.',
@@ -41,6 +44,14 @@
   const ownerOf = (x) => { const c = C(); return c && c.ownerOf ? c.ownerOf(x.element, x.type, x.state) : null; };
   const ownerRow = (id) => { const M = window.IBMarketing; return M && M.agentOf ? M.agentOf(id) : null; };
   const ownerName = (id) => { const a = ownerRow(id); const c = C(); return (a && a.name) || (c && c.ownerName ? c.ownerName(id) : '') || id; };
+
+  // the WhatsApp numbers of a kind that carry alerts (0283 — one set to «رد آلي بس» carries none) and its default among them («رقم التنبيه
+  // الافتراضي» in «عام» — Safwat 22 Dec, docs/superpowers/plans/2026-12-22-alert-wa-number.md): the engine asks the same (wa-numbers.js)
+  const numsNow = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return t && Array.isArray(t.nums) ? t.nums : []; };
+  const carries = (n) => n.uses !== 'auto' && n.uses !== 'none'; // «رد آلي بس» (0283) and «حملات بس» (0285) carry no alert
+  const alertNums = (aud) => numsNow().filter((n) => n.audience === aud && carries(n));
+  const defNum = (aud) => { const id = ST() && ST().waDefaults ? ST().waDefaults()[aud] : ''; return (id && alertNums(aud).find((n) => n.id === id)) || null; };
+  const numName = (n) => n.name || n.id;
 
   // ---------- the section names (add / rename)
   function nameForm(title, value, onSave) {
@@ -98,7 +109,8 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '', customer_tpl: '', customer_min: null, customer_tpl_low: '', customer_tiers: null, wa_number: '' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    if (f.wa_number == null) f.wa_number = '';
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
@@ -164,28 +176,46 @@
     // «أوردر جديد» (Safwat 15 Dec — «لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة تانية»): a value limit (ج.م, the order's
     // products without shipping — 2000 to start) and a second message under it; the side shows both
     const split = () => !!(c.customerSplit && c.customerSplit(f));
-    const minN = () => { const n = Number(f.customer_min); return f.customer_min != null && f.customer_min !== '' && Number.isFinite(n) ? n : null; };
-    const cuSampleOf = (low) => { const st = curState(); const m = minN(); return c.customerSample ? c.customerSample(f, st ? st.label : '', split() && m != null ? (low ? Math.max(0, m - 1) : m) : undefined) : ''; };
-    const minWord = () => (minN() != null ? K().n0(minN()) + ' ج.م (المنتجات من غير الشحن)' : '');
-    const hiWord = () => (minN() != null ? 'لما قيمة المنتجات ' + K().n0(minN()) + ' ج.م أو أكتر' : 'اكتب حد القيمة');
-    const loWord = () => (minN() != null ? 'لما القيمة أقل من ' + K().n0(minN()) + ' ج.م' : 'أقل من الحد');
-    const cuPrev = () => { const t = cuSampleOf(false);
+    // the value tiers (Safwat 20 Dec — «المستخدم يقدر يضيف قيم مختلفة برسايل مختلفة»; 2026-12-20-order-value-tiers.md): chained on their
+    // own — the first from 0, every tier's top is the next one's start, the last «فيما فوق»; none saved = one message for every order
+    const tiers = () => (Array.isArray(f.customer_tiers) ? f.customer_tiers : []);
+    const tierNum = (t) => { const n = Number(t && t.to); return t && t.to != null && t.to !== '' && Number.isFinite(n) ? n : null; };
+    const tierFrom = (i) => (i === 0 ? 0 : tierNum(tiers()[i - 1]));
+    const tierWord = (i) => { const from = tierFrom(i); const to = tierNum(tiers()[i]); const n0 = (x) => K().n0(x);
+      if (to == null) return from == null ? 'الباقي' : 'من ' + n0(from) + ' ج.م فيما فوق';
+      if (from == null || from === 0) return 'أقل من ' + n0(to) + ' ج.م';
+      return 'من ' + n0(from) + ' لحد أقل من ' + n0(to) + ' ج.م'; };
+    // a sample order inside the tier: just under its top, else just over its start
+    const tierVal = (i) => { const from = tierFrom(i); const to = tierNum(tiers()[i]);
+      return to != null ? Math.max(0, to - 1) : (from == null ? 1250 : from + 500); };
+    const cuSampleOf = (i) => { const st = curState(); return c.customerSample ? c.customerSample(f, st ? st.label : '', i == null ? undefined : tierVal(i)) : ''; };
+    const tiersWord = () => (!split() ? '' : tiers().length ? tiers().length + ' شرايح' : 'رسالة واحدة لكل الأوردرات');
+    const cuPrev = () => {
       const set = (sel, v) => body.querySelectorAll(sel).forEach((x) => { x.textContent = v; });
-      set('[data-nr-cu-hi]', hiWord()); set('[data-nr-cu-lo]', loWord()); set('[data-nr-sum="min"] dd', minWord() || 'لسه');
+      set('[data-nr-sum="tiers"] dd', tiersWord() || 'لسه');
+      body.querySelectorAll('[data-nr-tier-w]').forEach((x) => { x.textContent = tierWord(Number(x.getAttribute('data-nr-tier-w'))); });
+      const t = cuSampleOf(tiers().length ? 0 : null);
       body.querySelectorAll('[data-nr-customer-prev] .nr-mprev-t, [data-nr-side-cu] .nr-mprev-t').forEach((p) => { p.textContent = t; });
-      body.querySelectorAll('[data-nr-side-cu-low] .nr-mprev-t').forEach((p) => { p.textContent = cuSampleOf(true); });
+      body.querySelectorAll('[data-nr-side-tier]').forEach((x) => { const i = Number(x.getAttribute('data-nr-side-tier'));
+        const h1 = x.querySelector('[data-nr-side-tier-w]'); if (h1) h1.textContent = tierWord(i);
+        const p1 = x.querySelector('.nr-mprev-t'); if (p1) p1.textContent = cuSampleOf(i); });
       const d = body.querySelector('[data-nr-ctpl-default]'); if (d && (f.customer_tpl || '').trim()) d.remove(); };
-    // the three boxes a variable or the AI writes in: «نص التنبيه» (500), «رسالة المبتكر» and «رسالة العميل» (600 each)
+    // the boxes a variable or the AI writes in: «نص التنبيه» (500), «رسالة المبتكر» and «رسالة العميل» (600 each) — and a tier's own message (boxDef)
     const BOX = { team: { sel: '#nr-tpl', key: 'template', name: 'نص التنبيه', max: () => 500, prev: () => livePrev() },
       maker: { sel: '#nr-mtpl', key: 'maker_tpl', name: 'رسالة المبتكر', max: () => c.MAKER_MSG_MAX || 600, prev: () => mkPrev() },
-      customer: { sel: '#nr-ctpl', key: 'customer_tpl', name: 'رسالة العميل', max: () => c.CUSTOMER_MSG_MAX || 600, prev: () => cuPrev() },
-      customer_low: { sel: '#nr-ctpl-low', key: 'customer_tpl_low', name: 'رسالة العميل (أقل من الحد)', max: () => c.CUSTOMER_MSG_MAX || 600, prev: () => cuPrev() } };
-    const boxOf = (which) => (which === true || which === 'maker' ? 'maker' : which === 'customer' || which === 'customer_low' ? which : 'team');
+      customer: { sel: '#nr-ctpl', key: 'customer_tpl', name: 'رسالة العميل', max: () => c.CUSTOMER_MSG_MAX || 4000, prev: () => cuPrev() } };
+    const boxOf = (which) => (which === true || which === 'maker' ? 'maker' : which === 'customer' || /^tier:\d+$/.test(String(which)) ? which : 'team');
+    // the box a key names — the four above, or a tier's message (its text lives on the tier itself, not on a field of the rule)
+    const boxDef = (k) => { const m = /^tier:(\d+)$/.exec(String(k || '')); if (!m) { const b = BOX[k] || BOX.team;
+        return Object.assign({ get: () => String(f[b.key] == null ? '' : f[b.key]), set: (v) => { f[b.key] = v; } }, b); }
+      const i = Number(m[1]);
+      return { sel: '#nr-ctier-' + i, key: null, name: 'رسالة الشريحة ' + (i + 1), max: () => c.CUSTOMER_MSG_MAX || 4000, prev: () => cuPrev(),
+        get: () => { const t = tiers()[i]; return String(t && t.tpl != null ? t.tpl : ''); }, set: (v) => { const t = tiers()[i]; if (t) t.tpl = v; } }; };
     // a variable put where the caret is in its box (the chips under it) — the box's letters kept
-    const putVar = (x, which) => { const b = BOX[boxOf(which)]; const ta = body.querySelector(b.sel); if (!ta) return; const v = '{' + x + '}'; const max = b.max();
+    const putVar = (x, which) => { const b = boxDef(boxOf(which)); const ta = body.querySelector(b.sel); if (!ta) return; const v = '{' + x + '}'; const max = b.max();
       const s = ta.selectionStart == null ? ta.value.length : ta.selectionStart; const e = ta.selectionEnd == null ? s : ta.selectionEnd;
       if (ta.value.length - (e - s) + v.length > max) { K().toast(b.name + ' وصل لآخره (' + max + ' حرف)', 'error'); return; }
-      ta.focus(); ta.setRangeText(v, s, e, 'end'); f[b.key] = ta.value; b.prev(); };
+      ta.focus(); ta.setRangeText(v, s, e, 'end'); b.set(ta.value); b.prev(); };
     // «اكتب بالذكاء الاصطناعي» (Safwat 3 Dec — «حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي»; 2026-12-03-alert-ai-text.md): the
     // instructions popup first (IBAIAsk), then ai-content «alert» writes the box from the rule — a draft in it is rewritten, an empty one
     // written from scratch — in the rule's own variables (the maker's message: his only). It fills the box; «حفظ» is the admin's
@@ -199,19 +229,21 @@
       invalid: 'اختار العنصر والنوع والوضع صح الأول', empty: 'الذكاء الاصطناعي مارجّعش نص — جرّب تاني أو اكتب تعليمات أوضح' };
     const AI_HINT = { team: 'مثال: اسم العميل في الأول والتأخير في سطر لوحده', maker: 'مثال: خليها ودودة وقصيرة واذكر أرقام أوردراته', customer: 'مثال: رسالة قصيرة ودودة بحالة أوردره ورقم التتبع' };
     const aiWrite = async (which) => {
-      const k = boxOf(which); const b = BOX[k];
+      const k = boxOf(which); const b = boxDef(k); const target = k === 'team' || k === 'maker' ? k : 'customer';
       if (aiBusy || !window.IBAI || !window.IBAI.alertText || !window.IBAIAsk) return;
       if (!f.element || !f.type || !f.state) { K().toast('اختار العنصر والنوع والوضع الأول', 'error'); return; }
-      const draft = String(f[b.key] || '').trim();
+      const draft = b.get().trim();
       const a = await window.IBAIAsk({ title: b.name + ' بالذكاء الاصطناعي',
         intro: draft ? 'نسخة أوضح من الكلام اللي في الخانة بنفس المتغيرات — وبتراجعها قبل «حفظ».' : 'نص من الأول من اسم التنبيه ووضعه بمتغيراته — وبتراجعه قبل «حفظ».',
-        placeholder: AI_HINT[k === 'customer_low' ? 'customer' : k] });
+        placeholder: AI_HINT[target] });
       if (!a || !body.isConnected) return;
       aiBusy = k; draw();
-      const r = await window.IBAI.alertText({ target: k === 'customer_low' ? 'customer' : k, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds }, draft, notes: a.notes });
+      const ti = /^tier:(\d+)$/.exec(k); // the tier's own range — the writer knows who reads this one
+      const r = await window.IBAI.alertText({ target, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds },
+        draft, notes: a.notes, tier: ti ? tierWord(Number(ti[1])) : '' });
       aiBusy = null; if (!body.isConnected) return; // the form was closed meanwhile — nothing to fill
       if (!r.ok) { draw(); K().toast(AI_WHY[r.reason] || 'حصلت مشكلة — جرّب تاني', 'error'); return; }
-      f[b.key] = r.text.slice(0, b.max()); if (k === 'team') needs = Array.isArray(r.needs) ? r.needs.slice() : [];
+      b.set(r.text.slice(0, b.max())); if (k === 'team') needs = Array.isArray(r.needs) ? r.needs.slice() : [];
       draw(); K().toast(k === 'team' && needs.length ? 'اتكتب بالذكاء الاصطناعي — محتاج موافقتك على متغيرات تحت الخانة' : 'اتكتب بالذكاء الاصطناعي — راجعه ودوس «حفظ»', 'success');
       const ta = body.querySelector(b.sel); if (ta) ta.focus();
     };
@@ -261,7 +293,7 @@
       const pop = U().popover(wrap, btn, (close) => U().DropdownMenu({ role: 'menu', options: left.map((x) => ({ value: x.key, label: '{' + x.key + '} — ' + x.mean })), onSelect: (k) => { close(); addVars([k], 'caret'); } }));
       btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
     };
-    const aiBtn = (which) => { const k = boxOf(which); const busy = aiBusy === k; const has = !!String(f[BOX[k].key] || '').trim();
+    const aiBtn = (which) => { const k = boxOf(which); const busy = aiBusy === k; const has = !!boxDef(k).get().trim();
       return h('div', { class: 'nr-ai-row' }, U().Button({ size: 'sm', icon: 'sparkle', label: busy ? 'بيكتب…' : has ? 'أعد الكتابة بالذكاء الاصطناعي' : 'اكتب بالذكاء الاصطناعي',
         disabled: !!aiBusy, attrs: { 'data-nr-ai': k, 'aria-busy': busy ? 'true' : 'false' }, onClick: () => aiWrite(k) })); };
     const howText = (st, now, when) => (f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
@@ -276,6 +308,29 @@
     // the team's WhatsApp goes from a team's number only (0215 — Safwat 5 Dec): none linked = nothing goes, the form says so
     const teamOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.team === 'string' && t.team !== 'connected'); };
     const TEAM_OFF = ' (مفيش رقم واتساب للفريق مربوط)';
+    // «الرقم اللي بيتبعت منه» (0283 — Safwat 22 Dec): the numbers of the recipient's kind that do the alerts. The customers' alert goes
+    // from a customers' number, the maker's from a makers' one and the team's from a team's one — never from another kind's; a rule that
+    // goes to the team and to the maker at once picks one of them, and the other kind picks itself as before.
+    const WA_AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
+    const waAuds = () => (cuEl() ? ['customers'] : [].concat(f.roles.length ? ['team'] : [], f.makers ? ['vendors'] : []));
+    const waList = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; const auds = waAuds();
+      return (t && Array.isArray(t.nums) ? t.nums : []).filter((n) => auds.includes(n.audience) && carries(n)); };
+    // the saved number that no longer fits the recipient (its kind changed, or it became «رد آلي بس») is dropped on its own — the engine
+    // would skip it anyway, so the form never shows a number that says nothing
+    const waFit = () => (waList().some((n) => n.id === f.wa_number) ? f.wa_number : '');
+    const waName = (id) => { const n = waList().find((x) => x.id === id); return n ? numName(n) : ''; };
+    // no number of its own = the default of the recipient's kind («عام» — Safwat 22 Dec), said by its name; none there = the system picks
+    const waDefs = () => waAuds().map((a) => [a, defNum(a)]).filter(([, n]) => n);
+    const waAuto = () => { const D = waDefs(); return !D.length ? 'تلقائي (السيستم يختار)' : 'الافتراضي — ' + (waAuds().length === 1 ? numName(D[0][1]) : D.map(([a, n]) => WA_AUD_W[a] + ': ' + numName(n)).join('، ')); };
+    const waFrom = () => { if (!f.channels.includes('whatsapp')) return ''; if (waFit()) return ' — من ' + waName(waFit()); const D = waDefs(); return D.length === 1 && waAuds().length === 1 ? ' — من ' + numName(D[0][1]) + ' (الافتراضي)' : ''; };
+    const waRow = () => { if (!f.channels.includes('whatsapp')) return null; const L = waList(); if (!L.length) return null;
+      const many = new Set(L.map((n) => n.audience)).size > 1;
+      return h('div', { class: 'nr-fld', 'data-nr-wa': '' }, U().Select({ id: 'nr-wa-number', label: 'يتبعت من أنهي رقم؟', value: waFit(),
+        options: [{ value: '', label: waAuto() }].concat(L.map((n) => ({ value: n.id,
+          label: (many ? WA_AUD_W[n.audience] + ' · ' : '') + numName(n) + (n.status === 'connected' ? ' — مربوط' : ' — مش مربوط') }))),
+        onChange: (v) => { f.wa_number = v; draw(); } }),
+        h('p', { class: 't-small help', style: 'margin:0', 'data-nr-wa-help': '' }, !waFit() && waDefs().length ? 'رقم التنبيه الافتراضي بيتغيّر من تاب «عام» — أو اختار رقم للتنبيه ده لوحده.'
+          : waFit() ? 'الرسالة بتطلع من الرقم ده. لو مش مربوط ساعتها، بتطلع من رقم تاني من نفس النوع.' : 'السيستم بيختار الرقم — أو حدّد رقم افتراضي من تاب «عام»، أو رقم للتنبيه ده لوحده.')); };
     const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — مفيش رقم واتساب للمبتكرين مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
       return L.length ? 'المبتكر صاحب الحدث بتوصله رسالته على ' + L.join(' و') + ' — والجرس للفريق بس.' : 'اختار الواتساب أو الإيميل عشان المبتكر يوصله حاجة — الجرس للفريق بس.'; };
     // «العملاء» (0217): his WhatsApp goes from a customers' number only (WhatsApp 1 or another customers' number — QR or Meta) and waits on
@@ -283,21 +338,22 @@
     const custOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.cust === 'string' && t.cust !== 'connected'); };
     const CU_CH = { whatsapp: 'الواتساب (رقم العملاء)', email: 'الإيميل (لو عامل حساب على الموقع)' };
     const cuChLabel = (k) => CU_CH[k] + (k === 'whatsapp' ? (custOff() ? ' — مفيش رقم واتساب للعملاء مربوط' : '') : !gates().email ? ' (مقفول)' : '');
-    const CU_NOW_HELP = 'بيتبعت أول ما الأوردر يدخل الحالة — المحرك بيلف كل 15 دقيقة، في أي ساعة. والرسايل بتستنى لآخر وقت الهدوء.';
+    const CU_NOW_HELP = 'بيتبعت أول ما الأوردر يدخل الحالة — «أوردر جديد» في ثانيته، وباقي الحالات في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة). والرسايل بتستنى لآخر وقت الهدوء.';
     const cuHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
       return L.length ? 'العميل صاحب الأوردر بتوصله رسالته على ' + L.join(' و') + ' — مرة واحدة لكل أوردر يدخل الحالة دي.' : 'اختار الواتساب أو الإيميل عشان العميل يوصله حاجة.'; };
     // the customer's side: his message as it will reach him (a sample customer), every choice in a line, and how it is sent
     const cuSide = (st, when) => {
       const chans = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : when === 'day' ? t12(f.at) + ' · يوم ' + (f.days || []).join('، ') + ' كل شهر' : when === 'now' ? 'لحظي' : t12(f.at) + ' · كل يوم';
-      const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['when', 'الإرسال', time], ['channels', 'القنوات', chans.join(' · ')], ['roles', 'المستلم', 'العميل صاحب الأوردر']]
-        .concat(split() ? [['min', 'حد القيمة', minWord()]] : []);
+      const ts = split() ? tiers() : [];
+      const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['when', 'الإرسال', time], ['channels', 'القنوات', chans.join(' · ') + waFrom()], ['roles', 'المستلم', 'العميل صاحب الأوردر']]
+        .concat(split() ? [['tiers', 'شرايح القيمة', tiersWord()]] : []);
       return h('aside', { class: 'nr-side', 'aria-label': 'رسالة العميل وملخص التنبيه' },
-        h('div', { class: 'nr-side-card', 'data-nr-side-cu': '' }, h('div', { class: 'nr-side-h' }, U().Icon('msg', 'sm'), h('b', null, 'هتوصل للعميل كده')),
-          split() ? h('b', { class: 't-small', 'data-nr-cu-hi': '' }, hiWord()) : null,
-          st ? h('p', { class: 'nr-mprev-t' }, cuSampleOf(false)) : h('p', { class: 'nr-side-empty' }, 'اختار نوع التنبيه والوضع — وهتشوف هنا الرسالة زي ما هتوصل للعميل.')),
-        split() ? h('div', { class: 'nr-side-card', 'data-nr-side-cu-low': '' }, h('div', { class: 'nr-side-h' }, U().Icon('msg', 'sm'), h('b', { 'data-nr-cu-lo': '' }, loWord())),
-          h('p', { class: 'nr-mprev-t' }, cuSampleOf(true))) : null,
+        ts.length ? ts.map((t, i) => h('div', { class: 'nr-side-card', 'data-nr-side-tier': i },
+          h('div', { class: 'nr-side-h' }, U().Icon('msg', 'sm'), h('b', null, 'الشريحة ' + (i + 1)), h('span', { class: 't-small', 'data-nr-side-tier-w': '' }, tierWord(i))),
+          h('p', { class: 'nr-mprev-t' }, cuSampleOf(i))))
+          : h('div', { class: 'nr-side-card', 'data-nr-side-cu': '' }, h('div', { class: 'nr-side-h' }, U().Icon('msg', 'sm'), h('b', null, 'هتوصل للعميل كده')),
+            st ? h('p', { class: 'nr-mprev-t' }, cuSampleOf(null)) : h('p', { class: 'nr-side-empty' }, 'اختار نوع التنبيه والوضع — وهتشوف هنا الرسالة زي ما هتوصل للعميل.')),
         h('div', { class: 'nr-side-card', 'data-nr-summary': '' }, h('div', { class: 'nr-side-h' }, U().Icon('checkCircle', 'sm'), h('b', null, 'ملخص التنبيه')),
           h('dl', { class: 'nr-sum' }, rows.map(([k, l, v]) => h('div', { class: 'nr-sum-row' + (v ? '' : ' miss'), 'data-nr-sum': k }, h('dt', null, l), h('dd', null, v || 'لسه')))),
           h('p', { class: 'nr-how' }, U().Icon('send', 'sm'), h('span', { 'data-nr-cu-how': '' }, cuHow()))));
@@ -309,7 +365,7 @@
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : whenText(f);
       const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['mode', 'الطريقة', (f.mode || 'single') === 'report' ? 'تقرير' : 'فردي'],
         ['level', 'الأهمية', st ? lvName + (f.level ? '' : ' (تلقائي)') : ''], ['when', 'الإرسال', time], ['show', 'الظهور', showText(f)],
-        ['channels', 'القنوات', chans.join(' · ')],
+        ['channels', 'القنوات', chans.join(' · ') + waFrom()],
         ['roles', 'المستلم', [f.roles.length ? f.roles.map(roleName).join('، ') + (AUD_TAG[aud] ? ' — ' + AUD_TAG[aud] : '') : '', f.makers ? 'المبتكرين (صاحب الحدث)' : ''].filter(Boolean).join(' + ')]];
       return h('aside', { class: 'nr-side', 'aria-label': 'شكل التنبيه وملخصه' },
         h('div', { class: 'nr-side-card', 'data-nr-side-prev': '' }, h('div', { class: 'nr-side-h' }, U().Icon('bell', 'sm'), h('b', null, 'شكله في الجرس')),
@@ -325,38 +381,138 @@
         h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, ['whatsapp', 'email'].map((k) => K().Checkbox({ label: cuChLabel(k), checked: f.channels.includes(k),
           onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }))),
         h('p', { class: 't-small help', style: 'margin:0', 'data-nr-cu-ch-help': '' }, 'العميل عمره ما يوصله على الجرس. والإيميل بيروح بس للي عامل حساب على الموقع — على إيميل الأوردر، ومابيتخزنش عندنا.')),
+      waRow(),
       h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
         h('div', { class: 'nr-makers on nr-cu-to', 'data-nr-customer-to': '' }, h('b', null, 'العميل صاحب الأوردر بس'),
           h('p', { class: 't-small help', style: 'margin:0' }, 'كل أوردر بيدخل الحالة دي بتوصل لصاحبه رسالة واحدة بس — حتى لو رجع ودخلها تاني. والعميل المحظور أو اللي قافل «الرسايل التلقائية» مابيوصلوش حاجة.')))];
+    // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the system's own setting above
+    // «رسالة العميل» — the shipping days added to the longest making days of the order's products, the span, and the text that goes out
+    // when the order has no making days at all. Saved on its own (settings «notif_eta» — the admin), not with the rule
+    let etaF = null; // what the boxes hold until «حفظ»
+    const etaNow = () => { const S = window.IBSettings; return etaF || (S && S.etaCfg ? S.etaCfg() : (c.ETA_DEF || { ship: 3, span: 5, text: '' })); };
+    // the day it would leave on (Cairo) — the dates count their working days from it
+    const etaToday = () => { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); } catch (e) { return new Date().toISOString().slice(0, 10); } };
+    const etaSample = () => { const S = window.IBSettings; const lead = (S && S.delayRules ? S.delayRules().lead : 7) || 7;
+      return c.etaOf ? c.etaOf(lead, etaNow(), etaToday()) : ''; };
+    // the days of the week that are not counted — the same ones the site's «Estimate Delivery» rule skips (الجمعة عند صفوت)
+    const ETA_DAYS = [[6, 'السبت'], [7, 'الأحد'], [1, 'الاتنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
+    const etaOffSet = (d) => { const now = etaNow(); const off = (now.off || []).includes(d) ? (now.off || []).filter((x) => x !== d) : (now.off || []).concat([d]);
+      etaF = Object.assign({}, now, { off: off.sort() }); draw(); const b = body.querySelector('[data-nr-eta-off="' + d + '"]'); if (b) b.focus(); };
+    // «أجازات مابتتحسبش» (Safwat 21 Dec — «Holidays and days off» بتاعة البلجن اللي على الموقع): أيام بعينها (العيد، إجازة رسمية) زي
+    // أيام الأسبوع المستثناة بالظبط؛ بتتكتب هنا وبتتحفظ مع باقي الإعداد، واللي عدّى بيتشال وقت الحفظ
+    let etaHol = ''; // the day being written, until «ضيف»
+    const etaHolFocus = () => { const b = body.querySelector('[data-nr-eta-hol-add]'); if (b) b.focus(); };
+    const etaHolAdd = () => { const now = etaNow(); const d = String(etaHol || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { K().toast('اكتب تاريخ الأجازة الأول', 'error'); return; }
+      const have = now.holidays || [];
+      if (have.includes(d)) { etaHol = ''; draw(); etaHolFocus(); return; }
+      if (have.length >= (c.ETA_HOLIDAYS_MAX || 60)) { K().toast('وصلت لأقصى عدد أجازات', 'error'); return; }
+      etaF = Object.assign({}, now, { holidays: have.concat([d]).sort() }); etaHol = ''; draw(); etaHolFocus(); };
+    const etaHolDel = (d) => { const now = etaNow(); etaF = Object.assign({}, now, { holidays: (now.holidays || []).filter((x) => x !== d) }); draw(); etaHolFocus(); };
+    const etaHolText = (d) => String(d || '').replace(/-/g, '/');
+    const etaCard = () => { const v = etaNow();
+      return h('div', { class: 'nr-eta', 'data-nr-eta': '' },
+        h('div', { class: 'nr-grid2' },
+          U().TextInput({ id: 'nr-eta-ship', label: 'أيام الشحن', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.ship),
+            attrs: { 'data-nr-eta-ship': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { ship: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } }),
+          U().TextInput({ id: 'nr-eta-span', label: 'هامش التأخير (بيتزاد على الرقم الأقل)', suffix: 'يوم', type: 'number', inputmode: 'numeric', dir: 'ltr', value: String(v.span),
+            attrs: { 'data-nr-eta-span': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { span: String(x).trim() === '' ? '' : Number(x) }); etaLine(); } })),
+        U().TextInput({ id: 'nr-eta-text', label: 'الوقت الافتراضي (لو المنتجات مالهاش مدة تصنيع)', value: v.text, maxlength: c.ETA_MAX || 200,
+          attrs: { 'data-nr-eta-text': '' }, onInput: (x) => { etaF = Object.assign({}, etaNow(), { text: x }); etaLine(); } }),
+        // «الوقت ولا التاريخ» (Safwat 21 Dec): the same variable, written as a span of days or as the two days themselves
+        h('div', { class: 'nr-opts', 'data-nr-eta-mode': v.mode },
+          K().Radios({ name: 'nr-eta-mode', label: 'شكله في الرسالة', value: v.mode,
+            options: (c.ETA_MODES || [['days', 'مدة بالأيام'], ['date', 'تاريخين']]).map(([k, l]) => ({ value: k, label: l })),
+            onChange: (x) => { etaF = Object.assign({}, etaNow(), { mode: x }); draw(); const b = body.querySelector('[data-nr-eta-mode] [role=radio][aria-checked="true"]'); if (b) b.focus(); } })),
+        h('div', { class: 'nr-eta-days', 'data-nr-eta-days': '' }, h('span', { class: 't-label' }, 'أيام مابتتحسبش'),
+          ETA_DAYS.map(([d, l]) => h('button', { type: 'button', class: 'chip' + ((v.off || []).includes(d) ? ' on' : ''), 'data-nr-eta-off': d,
+            'aria-pressed': (v.off || []).includes(d) ? 'true' : 'false', onClick: () => etaOffSet(d) }, l))),
+        h('div', { class: 'nr-eta-days nr-eta-hol', 'data-nr-eta-hol': '' }, h('span', { class: 't-label' }, 'أجازات مابتتحسبش'),
+          (v.holidays || []).map((d) => h('button', { type: 'button', class: 'chip on', 'data-nr-eta-hol-day': d, title: 'شيل الأجازة دي',
+            onClick: () => etaHolDel(d) }, etaHolText(d) + ' ×')),
+          (v.holidays || []).length ? null : h('span', { class: 't-small help' }, 'مفيش أجازات مضافة'),
+          h('div', { class: 'nr-eta-holadd' },
+            U().TextInput({ id: 'nr-eta-hol', label: 'تاريخ الأجازة', type: 'date', dir: 'ltr', value: etaHol,
+              onInput: (x) => { etaHol = String(x || '').trim(); } }),
+            U().Button({ size: 'sm', variant: 'secondary', icon: 'plus', label: 'ضيف أجازة', attrs: { 'data-nr-eta-hol-add': '' }, onClick: etaHolAdd }))),
+        h('p', { class: 't-small help', style: 'margin:0' }, 'بيتحسب من أطول مدة تصنيع في منتجات الأوردر (المنتج، وإلا المبتكر، وإلا الافتراضي في «قواعد التأخير») + أيام الشحن'
+          + (v.mode === 'date' ? '، والتاريخ بيتعد من يوم ما الرسالة تتبعت — خلّي الأيام دي زي اللي في البلجن على الموقع.' : '.')),
+        h('div', { class: 'nr-eta-f' },
+          h('p', { class: 't-small', style: 'margin:0', 'data-nr-eta-sample': '' }, 'دلوقتي: ' + etaSample()),
+          U().Button({ size: 'sm', icon: 'check', label: 'حفظ وقت التوصيل', attrs: { 'data-nr-eta-save': '' }, onClick: etaDo })),
+        h('div', { class: 'nr-vars t-small' }, h('span', null, 'في الرسالة:'),
+          h('button', { type: 'button', class: 'nr-var', 'data-nr-eta-var': '', title: 'حط {وقت_التوصيل_المتوقع} في الرسالة', onClick: () => putVar('وقت_التوصيل_المتوقع', split() && tiers().length ? 'tier:0' : 'customer') }, '{وقت_التوصيل_المتوقع}')));
+    };
+    async function etaDo() {
+      const S = window.IBSettings; if (!S || !S.etaSave) return;
+      // الأجازات اللي عدّت مابتعملش حاجة — بتتشال وقت الحفظ (الأيام بتوقيت القاهرة)
+      const now = etaNow(); const today = etaToday();
+      const r = await S.etaSave(Object.assign({}, now, { holidays: (now.holidays || []).filter((d) => d >= today) }));
+      if (r && r.ok) { etaF = null; etaHol = ''; K().toast('اتحفظ وقت التوصيل المتوقع'); draw(); } else K().toast(((r && r.message) || 'مااتحفظش'), 'error');
+    }
+    const etaLine = () => { const el = body.querySelector('[data-nr-eta-sample]'); if (el) el.textContent = 'دلوقتي: ' + etaSample(); };
     // his own message: his variables only — the side shows it as it will reach him
-    const cuMsg = () => h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
+    const cuMsg = () => (split() && tiers().length ? cuTiers() : h('div', { class: 'nr-ctpl', 'data-nr-customer-msg': '' },
       h('div', { class: 'nr-tpl' },
-        U().Textarea({ id: 'nr-ctpl', label: 'رسالة العميل', value: f.customer_tpl || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
+        U().Textarea({ id: 'nr-ctpl', label: 'رسالة العميل', value: f.customer_tpl || '', rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
           onInput: (v) => { f.customer_tpl = v; cuPrev(); } }),
         !(f.customer_tpl || '').trim() && f.type ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-ctpl-default': '', onClick: () => { f.customer_tpl = (c.CUSTOMER_MSG && (c.CUSTOMER_MSG[f.type] || c.CUSTOMER_MSG.order_status)) || ''; draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط الرسالة الأساسية')) : null),
       f.type ? aiBtn('customer') : null,
       h('div', { class: 'nr-vars t-small', 'data-nr-cvars': '' }, h('span', null, 'متغيرات العميل — اضغط على واحد يتحط في الرسالة:'),
         (c.CUSTOMER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-cvar': x, title: 'حط {' + x + '} في الرسالة', onClick: () => putVar(x, 'customer') }, '{' + x + '}'))),
       h('small', { class: 'help' }, 'من غير تليفون ولا عنوان ولا اسم مبتكر — اسمه الأول وأوردره بس. والجزء اللي متغيراته فاضية بيختفي بكلامه.'),
-      split() ? cuLow() : null);
-    // «أوردر جديد»: the value limit and the message under it (empty = the message above for every order)
-    const cuLow = () => h('div', { class: 'nr-ctpl nr-ctpl-low', 'data-nr-customer-low': '' },
-      U().TextInput({ id: 'nr-cmin', label: 'حد القيمة', suffix: 'ج.م', type: 'number', inputmode: 'numeric', dir: 'ltr', value: f.customer_min == null ? '' : String(f.customer_min), placeholder: String(c.CUSTOMER_MIN_DEF || 2000),
-        help: 'قيمة المنتجات في الأوردر من غير الشحن — لو قد الحد أو أكتر بتتبعت الرسالة اللي فوق، ولو أقل بتتبعت الرسالة اللي تحت',
-        onInput: (v) => { f.customer_min = String(v).trim() === '' ? '' : Number(v); cuPrev(); } }),
-      h('div', { class: 'nr-tpl' },
-        U().Textarea({ id: 'nr-ctpl-low', label: 'رسالة العميل (أقل من الحد)', value: f.customer_tpl_low || '', maxlength: c.CUSTOMER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = نفس الرسالة اللي فوق لكل الأوردرات',
-          onInput: (v) => { f.customer_tpl_low = v; cuPrev(); } })),
-      aiBtn('customer_low'),
-      h('div', { class: 'nr-vars t-small', 'data-nr-cvars-low': '' }, h('span', null, 'متغيرات العميل:'),
-        (c.CUSTOMER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-cvar-low': x, title: 'حط {' + x + '} في الرسالة', onClick: () => putVar(x, 'customer_low') }, '{' + x + '}'))));
+      split() ? cuTiers() : null));
+    // «أوردر جديد» (Safwat 20 Dec): a card per value tier — its top, its own message and its variables; the one before it ends where it
+    // starts on its own, and the last is «فيما فوق». No tiers = «رسالة العميل» above for every order
+    const MAXT = () => c.CUSTOMER_TIERS_MAX || 10;
+    // the message moves with the tiers (Safwat 21 Dec — «شيل رسالة العملاء في حالة الاوردر الجديد لانها موجودة في رسالة الشريحة»): turning
+    // the tiers on copies «رسالة العميل» into every tier that has none and empties it, so nothing sends from a box that is not on the screen;
+    // turning them off brings the first tier's message back in its place
+    const tiersSet = (v) => {
+      const base = String(f.customer_tpl == null ? '' : f.customer_tpl);
+      if (v && v.length) { if (base.trim()) { v.forEach((t) => { if (!String(t && t.tpl ? t.tpl : '').trim()) t.tpl = base; }); f.customer_tpl = ''; } }
+      else if (!base.trim()) { const first = tiers()[0]; f.customer_tpl = first && typeof first.tpl === 'string' ? first.tpl : ''; }
+      f.customer_tiers = v && v.length ? v : null; f.customer_min = null; f.customer_tpl_low = ''; draw(); };
+    const tierCard = (t, i) => { const ts = tiers(); const last = i === ts.length - 1;
+      return h('div', { class: 'nr-tier', 'data-nr-tier': i },
+        h('div', { class: 'nr-tier-h' }, h('b', null, 'الشريحة ' + (i + 1)), h('span', { class: 't-small', 'data-nr-tier-w': i }, tierWord(i)),
+          ts.length > 2 ? h('button', { type: 'button', class: 'nr-tier-x', 'data-nr-tier-del': i, title: 'شيل الشريحة',
+            onClick: () => { ts.splice(i, 1); tiersSet(ts.slice()); } }, U().Icon('trash', 'sm')) : null),
+        last ? h('p', { class: 't-small help', style: 'margin:0' }, 'آخر شريحة — أي أوردر قيمته من كده وفوق')
+          : U().TextInput({ id: 'nr-cto-' + i, label: 'لحد (أقل من)', suffix: 'ج.م', type: 'number', inputmode: 'numeric', dir: 'ltr',
+            value: t.to == null ? '' : String(t.to), attrs: { 'data-nr-tier-to': i },
+            onInput: (v) => { t.to = String(v).trim() === '' ? '' : Number(v); cuPrev(); } }),
+        h('div', { class: 'nr-tpl' },
+          U().Textarea({ id: 'nr-ctier-' + i, label: 'رسالة الشريحة', value: t.tpl || '', rows: 4,
+            placeholder: 'فاضي = الرسالة الأساسية', onInput: (v) => { t.tpl = v; cuPrev(); } })),
+        f.type ? aiBtn('tier:' + i) : null,
+        h('div', { class: 'nr-vars t-small' }, h('span', null, 'متغيرات العميل:'),
+          (c.CUSTOMER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-cvar-tier': i + ':' + x,
+            title: 'حط {' + x + '} في رسالة الشريحة', onClick: () => putVar(x, 'tier:' + i) }, '{' + x + '}'))));
+    };
+    const cuTiers = () => { const ts = tiers();
+      return h('div', { class: 'nr-ctpl nr-tiers', 'data-nr-tiers': '' },
+        h('div', { class: 'nr-tiers-h' }, U().Icon('msg', 'sm'), h('b', null, 'قيمة الأوردر'),
+          h('span', { class: 't-small help' }, 'قيمة المنتجات من غير الشحن — كل شريحة ليها رسالتها، واللي بعدها بتبدأ من آخرها')),
+        ts.length ? ts.map((t, i) => tierCard(t, i)) : h('p', { class: 't-small help', style: 'margin:0' }, 'من غير شرايح: كل الأوردرات بتاخد «رسالة العميل» اللي فوق.'),
+        h('div', { class: 'nr-tiers-f' },
+          ts.length < MAXT() ? U().Button({ size: 'sm', icon: 'plus', label: ts.length ? 'إضافة شريحة' : 'قسّم الرسالة حسب قيمة الأوردر',
+            attrs: { 'data-nr-tier-add': '' }, onClick: () => { const n = tiers().slice();
+              if (!n.length) tiersSet([{ to: c.CUSTOMER_MIN_DEF || 2000, tpl: '' }, { to: null, tpl: '' }]);
+              else { n.splice(n.length - 1, 0, { to: '', tpl: '' }); tiersSet(n); } } }) : null,
+          ts.length ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-tiers-off': '',
+            onClick: () => { tiersSet(null); } }, U().Icon('undo', 'sm'), h('span', null, 'شيل الشرايح — رسالة واحدة')) : null));
+    };
+    if (split() && !Array.isArray(f.customer_tiers) && f.customer_min != null && f.customer_min !== '') { // 0263's limit reads as two tiers
+      f.customer_tiers = [{ to: Number(f.customer_min), tpl: f.customer_tpl_low || '' }, { to: null, tpl: '' }]; f.customer_min = null; f.customer_tpl_low = ''; }
+    if (split() && tiers().length && String(f.customer_tpl == null ? '' : f.customer_tpl).trim()) { // a rule saved with both: the message goes in its tiers
+      const base = f.customer_tpl; f.customer_tiers = tiers().map((t) => ({ to: t.to, tpl: String(t.tpl || '').trim() ? t.tpl : base })); f.customer_tpl = ''; }
     // a refused save says why beside «حفظ» (the footer stays in sight wherever the form is scrolled)
     let m = null;
     const syncErr = () => { const foot = m && m.el ? m.el.querySelector('.modal-f') : null; if (!foot) return; const cur = foot.querySelector('.nr-foot-err');
       if (cur) cur.remove(); if (err) foot.prepend(h('p', { class: 'ferr t-small nr-foot-err', role: 'alert' }, U().Icon('alert', 'sm'), h('span', null, err))); };
     const draw = () => {
       const st = curState(); step = 0;
-      if (split() && f.customer_min == null) f.customer_min = c.CUSTOMER_MIN_DEF || 2000; // «أوردر جديد» starts at 2000 (Safwat 15 Dec)
       const many = f.conds.length > 0;
       // a report with a fixed time («تقرير», a summary of the day) has «في ميعاد» only
       const fixed = c.fixedTime ? c.fixedTime(f) : false; if (fixed) f.instant = false;
@@ -423,7 +579,8 @@
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'القنوات'),
               h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
                 const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
-                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? ' (مقفول)' : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+            waRow(),
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
               h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
@@ -438,7 +595,8 @@
             h('div', { class: 'nr-aud nr-opts', 'data-nr-audience': aud },
               K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
               h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
-          cu ? sec('msg', 'msg', 'رسالة العميل', 'اللي هتوصل للعميل — بمتغيراته هو بس', cuMsg()) : sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
+          cu ? sec('eta', 'truck', 'وقت التوصيل المتوقع', '{وقت_التوصيل_المتوقع} في رسايل العملاء كلها — إعداد للسيستم كله', etaCard()) : null,
+          cu ? sec('msg', 'msg', 'رسالة العميل', (split() && tiers().length ? 'رسالة لكل شريحة من قيمة الأوردر' : 'اللي هتوصل للعميل') + ' — بمتغيراته هو بس', cuMsg()) : sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
             // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
             // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
             // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own
@@ -484,9 +642,12 @@
       if (f.instant !== true && atErr) { err = atErr; syncErr(); return; } // what is typed is not a time: the line says the right form
       const pend = !cuEl() && c.tplPending ? c.tplPending(f, f.template, on()) : null; // 2026-12-05-alert-vars.md (the team's card only)
       if (pend) { err = pend.why === 'unfit' ? '{' + pend.key + '} مش للتنبيه ده — بيصلح لتنبيهات الأوردر بس' : '{' + pend.key + '} لسه مااتضافش للسيستم — دوس «ضيفه للسيستم» أو شيله من النص'; syncErr(); return; }
+      f.wa_number = waFit();
       const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; syncErr(); } } })] });
     m.el.classList.add('nr-modal');
     if (ST() && ST().ensure && !(ST().data && ST().data.loaded)) ST().ensure().then(() => { if (body.isConnected) draw(); }).catch(() => {});
+    // the numbers again: one added or linked after the page was read shows here too (drawn only when something changed)
+    if (ST() && ST().notifNums) ST().notifNums().then((ch) => { if (ch && body.isConnected) draw(); }).catch(() => {});
     return m;
   }
 
@@ -578,8 +739,8 @@
   }
   // the tabs: a main section each with its alerts' count (the stopped left out), the critical ones marked
   function mainTabs(mains, active, redraw) {
-    const t = U().Tabs({ items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
-    t.setAttribute('aria-label', 'أقسام التنبيهات'); t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs');
+    const t = K().MainTabs({ label: 'أقسام التنبيهات', items: mains.map((m) => ({ id: m.id, label: m.name, count: m.subs.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0) })), active, onChange: (id) => { state.tab = id; redraw(true); } });
+    t.setAttribute('data-nr-tabs', ''); t.classList.add('nr-tabs', 'with-bar'); // longer than the page: a slim bar under it, and it stays where it was scrolled (Safwat 22 Dec — 2026-12-22-tab-row.md)
     t.querySelectorAll('[role=tab]').forEach((b, k) => { b.setAttribute('data-nr-tab', mains[k].id); b.removeAttribute('aria-controls'); });
     return t;
   }
@@ -592,11 +753,70 @@
   const QUIET_DAYS = ['الجمعة', 'الجمعة والسبت', 'لا يوجد'];
   const quietOf = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const q = n && n.quiet && typeof n.quiet === 'object' ? n.quiet : {}; const S = SEND();
     const m = /من\s+(\d{1,2}:\d{2}\s*[صم])\s+إلى\s+(\d{1,2}:\d{2}\s*[صم])/.exec(String(q.hours || ''));
-    return { q, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
+    return { q, on: q.on !== false, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
   const quietText = (x) => 'من ' + SEND().toAr(x.from) + ' إلى ' + SEND().toAr(x.to) + (x.days === 'لا يوجد' ? '' : ' · ' + x.days + ' اليوم كله');
-  // «وقت الهدوء» — its own tab (Safwat 3 Dec: «شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة سميها وقت الهدوء و انفقل وقت الهدوء
-  // هناك»): the hours and the rest days in which the e-mail and the WhatsApp wait for their end — the bell shows at once. The form is on the
-  // tab itself; what is typed stays across the page's own draws (state.quiet) till «حفظ», which is on only once something changed.
+  // «عام» (Safwat 22 Dec — «عايز وقت الهدوء يبقي اسمها عام و كمان يضاف سكشن جديد فوق وقت الهدوء هيبقي لرقم التنبيه الافتراضي واحد للعملاء …
+  // و هكذا في المبتكرين»; docs/superpowers/plans/2026-12-22-alert-wa-number.md decisions 12–16): the default number the customers' and the
+  // makers' WhatsApp alerts go out from, then the quiet time — both what holds for every alert, not one of them.
+  const DEF_KINDS = [{ aud: 'customers', icon: 'headset', title: 'العملاء', to: 'للعملاء', sub: 'رسايل العميل عن أوردره' }, { aud: 'vendors', icon: 'users', title: 'المبتكرين', to: 'للمبتكرين', sub: 'رسايل المبتكر صاحب الحدث' }];
+  const defKinds = () => DEF_KINDS.filter((k) => k.aud !== 'vendors' || !(ST().single && ST().single())); // a seller without makers (0127)
+  const phoneOf = (n) => (/^\d{8,15}$/.test(n.phone) ? '+' + n.phone : n.phone);
+  // the number the system picks from by itself (wa-numbers.js numberFor): the kind's first number when it is linked, else the first linked
+  const autoNum = (aud, live) => live.find((n) => n.id === (aud === 'vendors' ? 'wa2' : 'wa1')) || live[0] || null;
+  const openWa = () => { const p = window.IBPages.all().settings; if (p && p.api && p.api.openIntegrations) p.api.openIntegrations('wa'); else location.hash = '#settings-integrations'; };
+  function defaultsView(R) {
+    const intro = h('p', { class: 'nr-intro' }, U().Icon('msg', 'sm'), h('span', null, 'تنبيهات الواتساب بتطلع من الرقم اللي تختاره هنا — إلا التنبيه اللي محدد له رقم لوحده في «تفاصيل التنبيهات».'));
+    const admin = !!(ST().can && ST().can().admin); const wrap = h('div', { 'data-nd': '', 'data-set-instant': '' }, intro);
+    if (!admin || !ST().waDefaults) { wrap.append(h('p', { class: 't-small help', style: 'margin:0' }, 'بيتغيّر من الإدارة بس.')); return wrap; }
+    // read again as the tab comes to the screen (a number may have been added or linked since), and drawn only when something changed
+    const back = !(state.gen.el && state.gen.el.isConnected); state.gen.el = wrap;
+    if (ST().notifNums && (back || Date.now() - state.gen.at > 60000)) { state.gen.at = Date.now(); ST().notifNums().then((ch) => { if (ch) R(); }).catch(() => {}); }
+    const saved = ST().waDefaults(); const f = state.wa || (state.wa = { v: {}, err: '' }); const kinds = defKinds();
+    const tree = ST().notifTreeNow ? ST().notifTreeNow() : null; const unread = !!tree && tree.numsRead === false; // the numbers did not load: never «no number on the system»
+    const has = (aud, id) => alertNums(aud).some((n) => n.id === id);
+    const val = (aud) => { const x = f.v[aud] !== undefined ? f.v[aud] : saved[aud]; return x && has(aud, x) ? x : ''; };
+    // a kind with no number to pick from keeps what was saved (its number may do the alerts again)
+    const next = () => Object.fromEntries(kinds.map(({ aud }) => [aud, alertNums(aud).length ? val(aud) : saved[aud]]));
+    const dirty = () => { const n = next(); return kinds.some(({ aud }) => n[aud] !== saved[aud]); };
+    const box = h('div', { class: 'nr-defs' }); const foot = h('div', { class: 'nr-gen-acts' }); wrap.append(box, foot);
+    const link = (label, act) => [' ', h('button', { type: 'button', class: 'nr-link', 'data-nd-link': '', onClick: act || openWa }, label)];
+    const again = async (e) => { e.currentTarget.disabled = true; try { await ST().notifNums(); } catch (x) { /* said again under it */ } R(); };
+    const card = ({ aud, icon, title, to, sub }) => {
+      const L = alertNums(aud); const live = L.filter((n) => n.status === 'connected'); const n = L.find((x) => x.id === val(aud)) || null; const auto = autoNum(aud, live);
+      const gone = L.length > 0 && !!saved[aud] && f.v[aud] === undefined && !has(aud, saved[aud]);
+      // the chip: is the number the messages go out from linked — the picked one, or the one the system picks
+      const on = n ? n.status === 'connected' : !!auto; const tag = !L.length ? null : on ? K().Tag('success', 'متصل') : K().Tag('orange', 'مش مربوط');
+      const line = unread ? ['أرقام الواتساب ماتقرتش دلوقتي.', link('جرّب تاني', again)]
+        : !L.length ? [numsNow().some((x) => x.audience === aud) ? 'أرقام ' + title + ' كلها «رد آلي بس» — غيّر شغل رقم منهم عشان يبعت تنبيهات.' : 'مفيش رقم واتساب ' + to + ' على السيستم لسه.', link('افتح «الربط بالمنصات»')]
+        : !live.length ? ['مفيش رقم مربوط من أرقام ' + title + ' — رسايلهم على الواتساب واقفة لحد ما تربط رقم.', link('اربط رقم')]
+        : n && n.status !== 'connected' ? ['لحد ما يتربط، الرسايل بتطلع من رقم تاني من أرقام ' + title + '.', link('اربطه')]
+        : n ? [n.kind === 'meta' ? 'رقم على Meta' : 'رقم بالـ QR', n.phone ? [' · ', h('bdi', { dir: 'ltr', class: 'nr-def-ph' }, phoneOf(n))] : null]
+        : [live.length === 1 ? 'السيستم بيختار لوحده — دلوقتي من «' + numName(auto) + '».' : 'السيستم بيختار لوحده — الرقم اللي بيكلّمنا عليه، وإلا «' + numName(auto) + '».'];
+      return h('div', { class: 'nr-def', 'data-nd-kind': aud, 'data-nd-value': val(aud) },
+        h('div', { class: 'nr-quiet-h' }, h('span', { class: 'nr-ch-ico' }, U().Icon(icon, 'sm')), h('div', { class: 'nr-ch-t' }, h('b', null, title), h('span', null, sub)), tag),
+        L.length ? U().Select({ id: 'nd-' + aud, label: 'بتتبعت من رقم', value: val(aud), search: false,
+          options: [{ value: '', label: 'تلقائي — السيستم يختار' }].concat(L.map((x) => ({ value: x.id, label: numName(x), hint: (x.status === 'connected' ? 'متصل' : 'مش مربوط') + ' · ' + (x.kind === 'meta' ? 'على Meta' : 'بالـ QR') }))),
+          onChange: (v) => { f.v[aud] = v; f.err = ''; draw(); const b = box.querySelector('#nd-' + aud); if (b) b.focus(); } }) : null,
+        h('p', { class: 'nr-def-l', 'data-nd-line': '' }, line),
+        gone ? h('p', { class: 'nr-def-l warn', 'data-nd-gone': '' }, U().Icon('alert', 'sm'), h('span', null, 'الرقم اللي كان متحدد مابقاش بيبعت تنبيهات ' + to + ' — اختار رقم تاني، أو احفظ «تلقائي».')) : null);
+    };
+    const save = async (btn) => {
+      btn.disabled = true; btn.setAttribute('data-nd-busy', '');
+      const r = await ST().waDefaultsSave(next());
+      if (r && r.ok) { state.wa = null; K().toast('اتحفظ رقم التنبيه الافتراضي'); } else f.err = (r && r.message) || 'ماتحفظش — جرّب تاني';
+      R();
+    };
+    const draw = () => {
+      box.replaceChildren(...kinds.map(card));
+      foot.replaceChildren(...[f.err ? h('p', { class: 'ferr t-small', role: 'alert' }, f.err) : null,
+        U().Button({ type: 'primary', label: 'حفظ', disabled: !dirty(), attrs: { 'data-nd-save': '' }, onClick: (e) => save(e.currentTarget) })].filter(Boolean));
+    };
+    draw(); return wrap;
+  }
+  // «وقت الهدوء» (Safwat 3 Dec: «شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة … و انفقل وقت الهدوء هناك»): the hours and the rest
+  // days in which the e-mail and the WhatsApp wait for their end — the bell shows at once. Its switch and what holds now on one line, the
+  // times and the days side by side under it (Safwat 22 Dec — «كل ده عايزه بشكل احترافي و منظم»); what is typed stays across the page's own
+  // draws (state.quiet) till «حفظ», which is on only once something changed.
   function quietView(R) {
     const admin = !!(ST().can && ST().can().admin); const cur = quietOf();
     const f = state.quiet || (state.quiet = { from: cur.from, to: cur.to, days: cur.days, d1: {}, d2: {}, e1: null, e2: null, err: '' });
@@ -610,20 +830,32 @@
       if (r && r.ok) { state.quiet = null; K().toast('اتحفظ وقت الهدوء'); } else f.err = (r && r.message) || 'ماتحفظش — جرّب تاني';
       R();
     };
-    const fields = admin ? h('div', { class: 'nr-form', 'data-nq-form': '' },
-      h('div', { class: 'row cols2', 'data-nq-times': '' },
-        SEND().field({ id: 'nq-from', label: 'من', value: { at: f.from }, draft: f.d1, instant: false, touched: !!f.e1, onChange: (v) => { if (v.at) f.from = v.at; f.e1 = v.error || null; sync(); } }),
-        SEND().field({ id: 'nq-to', label: 'إلى', value: { at: f.to }, draft: f.d2, instant: false, touched: !!f.e2, onChange: (v) => { if (v.at) f.to = v.at; f.e2 = v.error || null; sync(); } })),
-      U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; sync(); } }),
-      ...(f.err ? [h('p', { class: 'ferr t-small', role: 'alert' }, f.err)] : [])) : h('p', { class: 't-small help', style: 'margin:0' }, 'بيتغيّر من الإدارة بس.');
+    const time = (id, label, at, draft, err, set) => SEND().field({ id, label, value: { at }, draft, instant: false, compact: true, touched: !!err, onChange: (v) => { set(v); sync(); } });
+    const fields = admin ? h('div', { class: 'nr-quiet-f', 'data-nq-form': '' },
+      h('div', { class: 'nr-quiet-times', 'data-nq-times': '' },
+        time('nq-from', 'من', f.from, f.d1, f.e1, (v) => { if (v.at) f.from = v.at; f.e1 = v.error || null; }),
+        time('nq-to', 'إلى', f.to, f.d2, f.e2, (v) => { if (v.at) f.to = v.at; f.e2 = v.error || null; })),
+      U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; sync(); } })) : h('p', { class: 't-small help', style: 'margin:0' }, 'بيتغيّر من الإدارة بس.');
     if (admin) saveBtn = U().Button({ type: 'primary', label: 'حفظ', disabled: !dirty(), attrs: { 'data-nq-save': '' }, onClick: save });
-    // data-set-instant: the tab has its own «حفظ» — typing here is not an unsaved change of the settings page (no save bar)
-    return h('div', { class: 'nr-quiet-tab', 'data-set-instant': '' },
+    // the switch itself (Safwat 21 Dec — «زود زرار تفعيل و اغلاق لاوقات الهدوء»): saved at once, and off means the e-mail and the
+    // WhatsApp go out any hour (the engine's quietOn — settings «notif».quiet.on)
+    const toggle = async (v) => {
+      if (state.quietBusy) return; state.quietBusy = true; R();
+      // the hours and the days as they show now go with it — a row that never had them keeps what the tab says
+      const r = await ST().save('notif', { quiet: Object.assign({}, cur.q, { on: !!v, days: cur.days, hours: 'من ' + SEND().toAr(cur.from) + ' إلى ' + SEND().toAr(cur.to) }) });
+      state.quietBusy = false;
+      if (r && r.ok) { f.err = ''; K().toast(v ? 'وقت الهدوء اشتغل' : 'وقت الهدوء اتوقف'); } else f.err = (r && r.message) || 'ماتحفظش — جرّب تاني';
+      R();
+    };
+    const sw = h('div', { class: 'nr-quiet-sw', 'data-nq-switch': '' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')), K().Switch({
+      id: 'nq-on', label: 'وقت الهدوء شغّال', checked: cur.on, disabled: !admin || !!state.quietBusy,
+      help: [h('span', { 'data-nr-quiet-text': '' }, cur.on ? 'دلوقتي: ' + quietText(cur) : 'متوقف — مفيش وقت هدوء'), cur.on ? null : ' — الإيميل والواتساب بيتبعتوا على طول في أي وقت'],
+      onChange: toggle }));
+    // data-set-instant: the section has its own «حفظ» — typing here is not an unsaved change of the settings page (no save bar)
+    return h('div', { class: 'nr-quiet-tab', 'data-nr-quiet': '', 'data-set-instant': '' },
       h('p', { class: 'nr-intro' }, U().Icon('clock', 'sm'), h('span', null, 'في وقت الهدوء الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.')),
-      h('div', { class: 'nr-quiet-box', 'data-nr-quiet': '' },
-        h('div', { class: 'nr-quiet-h' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')),
-          h('div', { class: 'nr-ch-t' }, h('b', null, 'الوقت والأيام'), h('span', { 'data-nr-quiet-text': '' }, 'دلوقتي: ' + quietText(cur)))),
-        fields, saveBtn ? h('div', { class: 'nr-quiet-acts' }, saveBtn) : null));
+      h('div', { class: 'nr-quiet-box' }, sw, fields),
+      saveBtn ? h('div', { class: 'nr-gen-acts' }, f.err ? h('p', { class: 'ferr t-small', role: 'alert' }, f.err) : null, saveBtn) : null);
   }
   // the numbers on top: the sections, the alerts on, off and critical
   function summary(tree) {
@@ -638,8 +870,8 @@
   // ترتيب اقسام الاشعارات الرئيسية و الفرعية في ترتيب الظهور في الدروب داون بتاع الهيدر»): the bell's order — the main sections, and the
   // sub-sections of the one picked — each dragged by its grip (or ↑ ↓ on it) and saved at once (notif_section_order — الإدارة); beside
   // them the bell as it will show, «الكل» always first. The settings' tabs follow the same order (one `sort`).
-  // «وقت الهدوء» the third (Safwat 3 Dec)
-  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات'], ['quiet', 'وقت الهدوء']];
+  // «عام» the third (Safwat 22 Dec — «وقت الهدوء» till then, its own tab since 3 Dec)
+  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات'], ['general', 'عام']];
   const activeN = (list) => list.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0);
   function faceView(tree, redraw) {
     const admin = !!(ST().can && ST().can().admin);
@@ -701,12 +933,13 @@
     // the open tab: a main section just added, else the one picked, else the first
     const wanted = state.want ? tree.mains.find((m) => m.name === state.want) : null; if (wanted) { state.tab = wanted.id; state.want = null; }
     let at = tree.mains.findIndex((m) => m.id === state.tab); if (at < 0) at = 0; const active = tree.mains[at];
-    // three tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was —, «واجهة التنبيهات» — the bell's order — and «وقت الهدوء»
+    // three tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was —, «واجهة التنبيهات» — the bell's order — and «عام» — what holds
+    // for every alert: the default numbers and the quiet time (Safwat 22 Dec)
     const views = K().MainTabs({ items: VIEWS.map(([id, label]) => ({ id: 'nf-' + id, label })), active: 'nf-' + state.view, label: 'التنبيهات', onChange: (id) => { state.view = id.slice(3); R(); } });
     views.setAttribute('data-nf-views', ''); views.querySelectorAll('[role=tab]').forEach((b, k) => b.setAttribute('data-nf-view', VIEWS[k][0]));
     if (state.view === 'face') return [views, K().Section('واجهة التنبيهات', [faceView(tree, redraw)], null, { th: false })];
-    if (state.view === 'quiet') return [views, K().Section('وقت الهدوء', [quietView(R)], null, { th: false })];
-    // «إرسال برّه الجرس» is no longer above the tree (Safwat 3 Dec): the quiet time has its own tab, each alert its channels
+    if (state.view === 'general') return [views, K().Section('رقم التنبيه الافتراضي', [defaultsView(R)], null, { th: false }), K().Section('وقت الهدوء', [quietView(R)], null, { th: false })];
+    // «إرسال برّه الجرس» is no longer above the tree (Safwat 3 Dec): the quiet time is in «عام», each alert its channels
     return [views, K().Section('أقسام التنبيهات', [
       h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, 'الجرس بيتعرض بنفس التقسيمة دي بالظبط: كل قسم رئيسي مجموعة، وأقسامه الفرعية فلاتر، وتحت كل فرعي تنبيهاته.')),
       summary(tree),

@@ -12,7 +12,7 @@ begin
   if public.notif_rule_moved('products', 'returns', 'wait') <> array['products', 'update', 'wait'] then raise exception 'case moved wait failed'; end if;
   if public.notif_rule_moved('products', 'stock', 'out') <> array['products', 'stock', 'out'] or public.notif_rule_moved('products', 'update', 'trash') <> array['products', 'update', 'trash']
     then raise exception 'case the quantity and the updates stay failed'; end if;
-  if public.notif_rule_moved('makers', 'making', 'confirmed') <> array['makers', 'subs', 'confirmed'] or public.notif_rule_moved('ai', 'buyer', 'post') <> array['ai', 'update', 'post_publish']
+  if public.notif_rule_moved('makers', 'making', 'confirmed') <> array['makers', 'subs', 'مؤكد'] or public.notif_rule_moved('ai', 'buyer', 'post') <> array['ai', 'update', 'post_publish']
     then raise exception 'case the moves before stay failed'; end if;
   insert into public.notif_sections (name) values ('مخزن تجريبي') returning id into m;
   insert into public.notif_sections (name, parent_id) values ('مرتجع يحتاج فحص', m) returning id into s;

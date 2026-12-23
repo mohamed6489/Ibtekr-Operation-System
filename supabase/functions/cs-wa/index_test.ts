@@ -5,17 +5,20 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+import { campaignRpcs } from '../_test/campaign-rpcs.ts';
 
 const SECRET = 'b'.repeat(40);
 const ADMIN = '00000000-0000-4000-8000-0000000000d1';
 // the bridge's numbers since 0215: WhatsApp 1 and 2 (the orders' number wa3 is gone — Safwat 5 Dec «شيل رقم الاوردرات»)
-const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' }];
+// 0285: WhatsApp 1 does the campaigns here (the admin's choice on the number — none does by itself)
+const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected', campaigns: true }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' }];
 const STATE = [{ channel: 'wa1', status: 'offline', down_since: null }, { channel: 'wa2', status: 'offline', down_since: null }];
-function setup(seed: Record<string, any[]> = {}, liveCampaigns = true) {
-  const db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed });
+function setup(seed: Record<string, any[]> = {}, liveCampaigns = true, open: () => string[] = () => []) {
+  const at = { now: NOW }; // a test moves the clock: `at.now` (the senders' and the database's together)
+  const db: any = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed }, { rpc: campaignRpcs(() => db, () => at.now, open) });
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin' } });
-  const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => NOW, userDb, userId: async (jwt: string) => (jwt === 'jwt-admin' ? ADMIN : jwt === 'jwt-member' ? '00000000-0000-4000-8000-0000000000d2' : null) };
-  return { db, deps };
+  const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => at.now, userDb, userId: async (jwt: string) => (jwt === 'jwt-admin' ? ADMIN : jwt === 'jwt-member' ? '00000000-0000-4000-8000-0000000000d2' : null) };
+  return { db, deps, at };
 }
 async function bridge(deps: any, body: any, secret = SECRET) {
   const res = await handler(new Request('http://x/cs-wa', { method: 'POST', headers: { 'content-type': 'application/json', 'x-bridge-secret': secret }, body: JSON.stringify(body) }), deps);
@@ -117,32 +120,129 @@ Deno.test('outbox: the queued messages of the channel with the WhatsApp id, clai
   assertEquals(db.rows('cs_messages')[0].delivery, 'read');
 });
 
-Deno.test('campaigns: nothing while not live; a due one starts, pacing by the day\'s cap and the pause, the text filled, the send-time re-check, results and the auto stop', async () => {
-  const K = 'c0000000-0000-4000-8000-000000000002';
-  const C1 = '00000000-0000-4000-8000-0000000000c1'; const C2 = '00000000-0000-4000-8000-0000000000c2'; const C3 = '00000000-0000-4000-8000-0000000000c3';
-  const seed = {
-    cs_customers: [{ id: C1, phone: '01011112221', name: 'نهى حسن', consent: true, created_from: 'orders' }, { id: C2, phone: '01011112222', name: 'علي', consent: false, created_from: 'orders' }, { id: C3, phone: '01011112223', name: 'سارة', consent: true, created_from: 'orders' }],
-    cs_campaigns: [{ id: K, name: 'عرض', channel: 'wa1', body: 'أهلا {اسم_العميل} كود {كود_الخصم}', discount_code: 'IB10', status: 'مجدولة', scheduled_at: '2026-10-25T11:00:00.000Z', cap_per_day: 300, min_delay_s: 20 }],
-    cs_campaign_recipients: [{ id: 1, campaign_id: K, customer_id: C1, phone: '01011112221', status: 'queued' }, { id: 2, campaign_id: K, customer_id: C2, phone: '01011112222', status: 'queued' }, { id: 3, campaign_id: K, customer_id: C3, phone: '01011112223', status: 'queued' }],
-  };
+// The campaigns by QR under the safety settings (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md). NOW is 3 PM in Cairo
+const K1 = 'c0000000-0000-4000-8000-000000000002'; const K2 = 'c0000000-0000-4000-8000-000000000004';
+const cid = (n: number) => '00000000-0000-4000-8000-0000000c' + String(n).padStart(4, '0');
+const people = (n: number, more: (i: number) => any = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: cid(i + 1), phone: '0101111' + String(2001 + i), name: ['نهى حسن', 'علي', 'سارة'][i] ?? 'عميل واتساب', consent: true, created_from: 'orders', ...more(i) }));
+const queue = (n: number, more: (i: number) => any = () => ({}), k = K1) => Array.from({ length: n }, (_, i) => ({ id: i + 1, campaign_id: k, customer_id: cid(i + 1), phone: '0101111' + String(2001 + i), status: 'queued', ...more(i) }));
+const camp = (more: any = {}) => ({ id: K1, name: 'عرض', channel: 'wa1', body: 'أهلا {اسم_العميل} كود {كود_الخصم}', discount_code: 'IB10', status: 'مجدولة', scheduled_at: '2026-10-25T11:00:00.000Z', cap_per_day: 300, ...more });
+const plus = (s: number) => new Date(Date.parse(NOW) + s * 1000).toISOString();
+const ask = async (deps: any, channel = 'wa1') => (await bridge(deps, { action: 'campaign_next', channel })).body;
+const recip = (db: any, id: number) => db.row('cs_campaign_recipients', id);
+
+Deno.test('campaigns: nothing while the sending is off, or on a number without the job; a due one starts, its words filled; the random gap holds the next; the last look; the results; finished', async () => {
+  const seed = { cs_customers: people(3, (i) => (i === 1 ? { consent: false } : {})), cs_campaigns: [camp()], cs_campaign_recipients: queue(3) };
   const off = setup(structuredClone(seed), false);
-  assertEquals((await bridge(off.deps, { action: 'campaign_next', channel: 'wa1' })).body, { result: 'ok', items: [], reason: 'not_live' });
-  const { db, deps } = setup(structuredClone(seed));
-  const first = await bridge(deps, { action: 'campaign_next', channel: 'wa1' });
-  assertEquals(db.row('cs_campaigns', K).status, 'شغالة');
-  assertEquals(first.body.items[0].jid, '201011112221@s.whatsapp.net');
-  assert(first.body.items[0].text.startsWith('أهلا نهى كود IB10'));
-  assert(first.body.items[0].text.includes('إيقاف'), 'the opt-out line');
+  assertEquals(await ask(off.deps), { result: 'ok', items: [], reason: 'not_live' });
+  const none = setup({ ...structuredClone(seed), cs_channels: [{ ...CHANNELS[0], campaigns: false }, CHANNELS[1]] });
+  assertEquals(await ask(none.deps), { result: 'ok', items: [], reason: 'audience' }); assertEquals(none.db.row('cs_campaigns', K1).status, 'مجدولة', 'a number without the job starts nothing');
+  const { db, deps, at } = setup(structuredClone(seed));
+  const first = await ask(deps);
+  assertEquals([db.row('cs_campaigns', K1).status, first.items.length, first.items[0].recipient_id, first.items[0].jid], ['شغالة', 1, 1, '201011112001@s.whatsapp.net']);
+  assert(first.items[0].text.startsWith('أهلا نهى كود IB10')); assert(first.items[0].text.includes('إيقاف'), 'the opt-out line');
+  assertEquals((await ask(deps)).why, 'gap', 'one in flight holds the next');
   await bridge(deps, { action: 'campaign_result', recipient_id: 1, ok: true, wa_id: '3EB0DDD1' });
-  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa1' })).body.items, [], 'the 20-second pause');
-  // later: the customer who withdrew consent since the scheduling is skipped at send time (opted_out), the next one goes
-  const later = { ...deps, now: () => '2026-10-25T12:01:00.000Z' };
-  const next = await bridge(later, { action: 'campaign_next', channel: 'wa1' });
-  assertEquals(db.rows('cs_campaign_recipients').find((r: any) => r.id === 2).status, 'opted_out');
-  assertEquals(next.body.items[0].recipient_id, 3);
-  await bridge(later, { action: 'campaign_result', recipient_id: 3, ok: false, error: 'not_on_whatsapp' });
-  const k = db.row('cs_campaigns', K);
-  assertEquals([k.stats.sent, k.stats.failed, k.stats.opted_out, k.status], [1, 1, 1, 'خلصت']);
+  at.now = plus(20); const held = await ask(deps); assertEquals([held.items, held.why], [[], 'gap']); assert(held.wait_ms > 0 && held.wait_ms <= 40000, String(held.wait_ms));
+  at.now = plus(19.5); assert(Math.abs((await ask(deps)).wait_ms - held.wait_ms - 500) < 5, 'the same gap whenever the bridge asks');
+  at.now = plus(61); // the longest gap is over: the one who withdrew since the scheduling is passed over, the next goes
+  const next = await ask(deps);
+  assertEquals([recip(db, 2).status, next.items[0].recipient_id], ['opted_out', 3]);
+  await bridge(deps, { action: 'campaign_result', recipient_id: 3, ok: false, error: 'not_on_whatsapp' });
+  const k = db.row('cs_campaigns', K1); assertEquals([k.stats.sent, k.stats.failed, k.stats.opted_out, k.status], [1, 1, 1, 'خلصت']);
+  assertEquals((await ask(deps)).reason, 'idle');
+});
+
+Deno.test('campaigns: the last look — left out by name, blocked, waiting for an order, an open complaint, a campaign last week, a number that is not on WhatsApp: each passed over with its reason, the rest goes in one ask', async () => {
+  const { db, deps } = setup({
+    cs_customers: people(8, (i) => (i === 1 ? { blocked_at: NOW } : {})),
+    cs_conversations: [{ id: '00000000-0000-4000-8000-0000000000a4', seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: cid(4), external_id: '01011112004', status: 'مستنية العميل', tags: ['شكوى'] }],
+    cs_campaigns: [camp({ status: 'شغالة', exclude_ids: [cid(1)] }), camp({ id: K2, name: 'قبلها', status: 'خلصت' })],
+    cs_campaign_recipients: [...queue(8), { id: 21, campaign_id: K2, customer_id: cid(5), phone: '01011112005', status: 'read', at: '2026-10-20T10:00:00.000Z' }, { id: 22, campaign_id: K2, customer_id: cid(6), phone: '01011112006', status: 'failed', error: 'not_on_whatsapp', at: '2026-09-20T10:00:00.000Z' }, { id: 23, campaign_id: K2, customer_id: cid(7), phone: '01011112007', status: 'sent', at: '2026-10-10T10:00:00.000Z' }],
+  }, true, () => [cid(3)]);
+  const got = await ask(deps);
+  assertEquals(got.items[0].recipient_id, 7, 'the first who may get it (his last campaign was fifteen days ago)');
+  assertEquals([1, 2, 3, 4, 5, 6].map((i) => [recip(db, i).status, recip(db, i).error]), [['skipped', 'excluded'], ['skipped', 'blocked'], ['skipped', 'open_order'], ['skipped', 'complaint'], ['skipped', 'recent'], ['skipped', 'no_whatsapp']]);
+  await bridge(deps, { action: 'campaign_result', recipient_id: 7, ok: true, wa_id: '3EB0SSS7' });
+  assertEquals([db.row('cs_campaigns', K1).stats.skipped, db.row('cs_campaigns', K1).stats.queued, db.row('cs_campaigns', K1).status], [6, 1, 'شغالة'], 'the ones passed over are counted by themselves, never as failures');
+});
+
+Deno.test('campaigns: the number\'s own caps and rests over every campaign on it, the hours, and what holds it is said with how long — 15 minutes or more is «idle» too', async () => {
+  const sent = (n: number, min: number, k = K1, from = 100) => Array.from({ length: n }, (_, i) => ({ id: from + i, campaign_id: k, customer_id: null, phone: '010', status: 'sent', at: new Date(Date.parse(NOW) - (min + (n - i) * 0.1) * 60e3).toISOString() }));
+  const base = { cs_customers: people(2), cs_campaigns: [camp({ status: 'شغالة' }), camp({ id: K2, name: 'تانية', status: 'خلصت' })] };
+  const hour = setup({ ...base, cs_campaign_recipients: [...queue(2), ...sent(25, 30), ...sent(15, 20, K2, 200)] });
+  const h = await ask(hour.deps); assertEquals([h.items, h.why, h.reason], [[], 'hour', 'idle'], 'forty in the hour, both campaigns together');
+  const rest = setup({ ...base, cs_campaign_recipients: [...queue(2), ...sent(20, 1)] });
+  const r = await ask(rest.deps); assertEquals([r.items, r.why, r.reason], [[], 'rest', undefined]); assert(r.wait_ms > 200e3 && r.wait_ms < 300e3, String(r.wait_ms));
+  rest.at.now = plus(300); assertEquals((await ask(rest.deps)).items.length, 1, 'after the five minutes');
+  const day = setup({ ...base, settings: [{ section: 'cs', data: { live: { campaigns: true } } }, { section: 'campaign_safety', data: { perDay: 30, perHour: 200, batchRest: 0, rest50: 0, rest100: 0 } }], cs_campaign_recipients: [...queue(2), ...sent(30, 120)] });
+  const d = await ask(day.deps); assertEquals([d.items, d.why, d.reason], [[], 'day', 'idle']); assertEquals(d.wait_ms, 18 * 3600e3, '9 AM tomorrow, Cairo');
+  const night = setup({ ...base, cs_campaign_recipients: queue(2) }); night.at.now = '2026-10-25T20:30:00.000Z';
+  assertEquals([(await ask(night.deps)).why, (await ask(night.deps)).items], ['hours', []], 'half past eleven at night: nothing leaves');
+  // the campaign\'s own cap of the day: another one on the number goes on
+  const own = setup({ cs_customers: people(3), cs_campaigns: [camp({ status: 'شغالة', cap_per_day: 5 }), camp({ id: K2, name: 'تانية', status: 'شغالة', scheduled_at: '2026-10-25T11:30:00.000Z' })],
+    cs_campaign_recipients: [...queue(2), ...queue(1, () => ({ id: 50, customer_id: cid(3) }), K2), ...sent(5, 90)] });
+  assertEquals((await ask(own.deps)).items[0].recipient_id, 50);
+});
+
+Deno.test('campaigns: a send nobody reported is given up as «uncertain» and never sent again; a late word corrects it', async () => {
+  const { db, deps, at } = setup({ cs_customers: people(2), cs_campaigns: [camp({ status: 'شغالة' })], cs_campaign_recipients: queue(2) });
+  assertEquals((await ask(deps)).items[0].recipient_id, 1);
+  at.now = plus(200); const b = await ask(deps);
+  assertEquals([recip(db, 1).status, recip(db, 1).error, b.items[0].recipient_id], ['failed', 'uncertain', 2], 'the next one, not the same person twice');
+  await bridge(deps, { action: 'campaign_result', recipient_id: 1, ok: true, wa_id: '3EB0LATE' });
+  assertEquals([recip(db, 1).status, recip(db, 1).error, recip(db, 1).wa_id], ['sent', null, '3EB0LATE']);
+});
+
+Deno.test('campaigns: stopped by themselves — three refused in a row, ten numbers in a row not on WhatsApp, the share of «إيقاف», the number unlinked — with why; one failure among the first does not', async () => {
+  const one = setup({ cs_customers: people(5), cs_campaigns: [camp({ status: 'شغالة' })], cs_campaign_recipients: queue(5) });
+  for (let i = 1; i <= 3; i += 1) {
+    one.at.now = plus(i * 130); assertEquals((await ask(one.deps)).items[0]?.recipient_id, i, 'two minutes after a failure');
+    await bridge(one.deps, { action: 'campaign_result', recipient_id: i, ok: false, error: 'send_failed' });
+    if (i === 1) { assertEquals(one.db.row('cs_campaigns', K1).status, 'شغالة'); one.at.now = plus(i * 130 + 61); const w = await ask(one.deps); assertEquals([w.items, w.why], [[], 'error'], 'a longer wait after a failure'); }
+  }
+  assertEquals([one.db.row('cs_campaigns', K1).status, one.db.row('cs_campaigns', K1).stats.stopped], ['متوقفة', 'streak']); one.at.now = plus(900); assertEquals((await ask(one.deps)).items, []);
+  const wrong = setup({ cs_customers: people(12), cs_campaigns: [camp({ status: 'شغالة' })], cs_campaign_recipients: queue(12, (i) => (i < 9 ? { status: 'failed', error: 'not_on_whatsapp', at: plus(-900 + i * 60) } : {})) });
+  assertEquals((await ask(wrong.deps)).items[0].recipient_id, 10); await bridge(wrong.deps, { action: 'campaign_result', recipient_id: 10, ok: false, error: 'not_on_whatsapp' });
+  assertEquals([wrong.db.row('cs_campaigns', K1).status, wrong.db.row('cs_campaigns', K1).stats.stopped], ['متوقفة', 'numbers']);
+  const gone = setup({ cs_customers: people(2), cs_campaigns: [camp({ status: 'شغالة' }), camp({ id: K2, name: 'مستنية', status: 'مجدولة', scheduled_at: '2026-10-30T10:00:00.000Z' })], cs_campaign_recipients: queue(2) });
+  await bridge(gone.deps, { action: 'state', channel: 'wa1', status: 'logged_out' });
+  assertEquals([gone.db.row('cs_campaigns', K1).status, gone.db.row('cs_campaigns', K1).stats.stopped, gone.db.row('cs_campaigns', K2).status], ['متوقفة', 'logged_out', 'مجدولة'], 'WhatsApp unlinked the number: it stops; one for later waits');
+});
+
+Deno.test('campaigns: what the phone tells back is «رسالة حملة» — no thread for the ones without one, a customer who waits for us still waits; his answer opens the thread with the campaign\'s message before it', async () => {
+  const V = '00000000-0000-4000-8000-0000000000a5'; const words = 'أهلا نهى كود IB10\n\nاكتب «إيقاف» لو مش عايز رسايل عروض.';
+  const { db, deps, at } = setup({ cs_customers: people(2), cs_campaigns: [camp({ status: 'شغالة' })], cs_campaign_recipients: queue(2), cs_conversations: [{ id: V, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: cid(1), external_id: '01011112001', status: 'مستنية ردنا', tags: [] }] });
+  const it = (await ask(deps)).items[0]; assertEquals(it.text.replace(/\s+/g, ' '), words.replace(/\s+/g, ' '));
+  // the echo comes before the result: known by its words on that phone, minutes after it was handed over
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112001@s.whatsapp.net', id: '3EB0ECH1', fromMe: true, text: it.text })).body, { result: 'ok', kind: 'campaign' });
+  const m = db.rows('cs_messages')[0]; assertEquals([m.kind, m.meta.campaign_id, m.meta.recipient_id, m.external_id, db.row('cs_conversations', V).status, recip(db, 1).wa_id], ['auto', K1, 1, '3EB0ECH1', 'مستنية ردنا', '3EB0ECH1']);
+  await bridge(deps, { action: 'campaign_result', recipient_id: 1, ok: true, wa_id: '3EB0ECH1' });
+  // typed on the phone meanwhile: a reply as ever
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112001@s.whatsapp.net', id: '3EB0TYP1', fromMe: true, text: 'ثواني وهرد — إيقاف التنفيذ لحد بكرة' })).body.kind, 'echo');
+  assertEquals(db.row('cs_conversations', V).status, 'مستنية العميل');
+  // the second has no thread: none is made …
+  at.now = plus(70); const two = (await ask(deps)).items[0]; assertEquals(two.recipient_id, 2);
+  await bridge(deps, { action: 'campaign_result', recipient_id: 2, ok: true, wa_id: '3EB0ECH2' });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112002@s.whatsapp.net', id: '3EB0ECH2', fromMe: true, text: two.text })).body.kind, 'campaign');
+  assertEquals(db.rows('cs_conversations').length, 1);
+  await bridge(deps, { action: 'receipt', channel: 'wa1', ids: ['3EB0ECH2'], status: 'read' }); assertEquals([recip(db, 2).status, db.row('cs_campaigns', K1).stats.read], ['read', 1], 'the figures follow a receipt after the last message too');
+  // … until he answers
+  at.now = plus(3600); await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112002@s.whatsapp.net', id: '3EB0ANS2', text: 'بكام؟', at: Date.parse(at.now) / 1000 });
+  const v2 = db.rows('cs_conversations').find((c: any) => c.external_id === '01011112002');
+  assertEquals(db.rows('cs_messages').filter((x: any) => x.conversation_id === v2.id).sort((a: any, b: any) => (a.created_at < b.created_at ? -1 : 1)).map((x: any) => [x.kind, x.external_id]), [['auto', '3EB0ECH2'], ['in', '3EB0ANS2']]);
+  assertEquals([recip(db, 2).status, recip(db, 2).reply, db.row('cs_campaigns', K1).stats.replies], ['replied', 'بكام؟', 1]);
+});
+
+Deno.test('«إيقاف» after a campaign: no more for him from any campaign, it counts against this one, his thread waits for nobody and the auto-reply says nothing', async () => {
+  const { db, deps } = setup({ settings: [{ section: 'cs', data: { live: { campaigns: true } } }, { section: 'ar', data: { live: true } }], cs_customers: people(1), cs_campaigns: [camp({ status: 'خلصت' }), camp({ id: K2, name: 'جاية', status: 'مجدولة', scheduled_at: '2026-10-30T10:00:00.000Z' })],
+    cs_campaign_recipients: [{ ...queue(1)[0], status: 'delivered', at: '2026-10-25T10:00:00.000Z', wa_id: '3EB0OUT1' }, ...queue(1, () => ({ id: 9 }), K2)] });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112001@s.whatsapp.net', id: '3EB0NO1', text: 'ايقاف العروض' })).body, { result: 'ok', kind: 'in' });
+  assertEquals([db.row('cs_customers', cid(1)).consent, recip(db, 9).status, recip(db, 1).status, recip(db, 1).error, db.row('cs_campaigns', K1).stats.stops], [false, 'opted_out', 'replied', 'stop', 1]);
+  assertEquals([db.rows('cs_conversations')[0].status, db.rows('ar_runs').length], ['اتحلت', 0], 'nobody is asked to answer it');
+  assert(db.rows('cs_messages').some((m: any) => m.kind === 'event' && m.meta.opt_out));
+  // in a thread that was waiting for us it stays so
+  await db.from('cs_conversations').update({ status: 'مستنية ردنا' }).eq('external_id', '01011112001');
+  await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201011112001@s.whatsapp.net', id: '3EB0NO2', text: 'stop' }); assertEquals(db.rows('cs_conversations')[0].status, 'مستنية ردنا');
 });
 
 Deno.test('campaigns: a number with nothing running or scheduled is «idle» (0242 — the bridge waits for the poke); a later one is not', async () => {
@@ -150,25 +250,14 @@ Deno.test('campaigns: a number with nothing running or scheduled is «idle» (02
   assertEquals((await bridge(none.deps, { action: 'campaign_next', channel: 'wa1' })).body, { result: 'ok', items: [], reason: 'idle' });
   const later = setup({ cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000a', name: 'y', channel: 'wa1', body: 'y', status: 'مجدولة', scheduled_at: '2026-10-30T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] });
   const b = (await bridge(later.deps, { action: 'campaign_next', channel: 'wa1' })).body;
-  assertEquals([b.items, b.reason], [[], undefined], 'a campaign due later keeps the number asking');
+  assertEquals([b.items, b.reason, b.why], [[], 'idle', 'scheduled'], 'a campaign days away: idle too (22 Dec) — the bridge asks every 15 minutes, whatever its version');
+  const soon = setup({ cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000c', name: 's', channel: 'wa1', body: 's', status: 'مجدولة', scheduled_at: '2026-10-25T12:05:00.000Z', cap_per_day: 10 }] });
+  assertEquals(await ask(soon.deps), { result: 'ok', items: [], why: 'scheduled', wait_ms: 300000 }, 'in five minutes: it waits those');
   // a read that failed is no «idle» (the review): the bridge would sleep 15 minutes on a number whose campaign is running
   const failing = setup();
   failing.deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000b', name: 'z', channel: 'wa1', body: 'z', status: 'شغالة', scheduled_at: '2026-10-20T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] }, { fail: (c: any) => (c.table === 'cs_campaigns' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
   const out = await bridge(failing.deps, { action: 'campaign_next', channel: 'wa1' });
   assertEquals([out.res.status >= 500, out.body.reason], [true, undefined], JSON.stringify(out.body));
-});
-
-Deno.test('campaigns: the day\'s cap holds the rest for tomorrow; failures over 2% after 20 sends pause the campaign', async () => {
-  const K = 'c0000000-0000-4000-8000-000000000003';
-  const rec = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, campaign_id: K, customer_id: null, phone: '0101111' + String(2000 + i), status: i < 19 ? 'sent' : i < 20 ? 'failed' : 'queued', at: i < 20 ? '2026-10-25T11:59:00.000Z' : null }));
-  const { db, deps } = setup({ cs_campaigns: [{ id: K, name: 'k', channel: 'wa1', body: 'x', status: 'شغالة', scheduled_at: '2026-10-25T10:00:00.000Z', cap_per_day: 20, min_delay_s: 1 }], cs_campaign_recipients: rec });
-  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa1' })).body.items, [], 'the cap of the day (Cairo)');
-  await db.from('cs_campaigns').update({ cap_per_day: 100 }).eq('id', K);
-  const n = await bridge({ ...deps, now: () => '2026-10-25T12:00:30.000Z' }, { action: 'campaign_next', channel: 'wa1' });
-  assertEquals(n.body.items.length, 0, 'a recipient without a customer is never sent (the send-time check needs one)');
-  assertEquals(db.rows('cs_campaign_recipients').find((r: any) => r.id === 21).status, 'opted_out');
-  await bridge(deps, { action: 'campaign_result', recipient_id: 22, ok: false, error: 'x' });
-  assertEquals(db.row('cs_campaigns', K).status, 'متوقفة', '2 failed of 21 > 2%');
 });
 
 Deno.test('decision 26: wa1 on the Cloud API (kind meta) — the bridge neither feeds it, sends from it nor changes its state; its session is told to log out', async () => {

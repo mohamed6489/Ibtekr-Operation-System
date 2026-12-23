@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, firstNameOf, cairoDayStart, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -34,17 +34,20 @@ test('the campaign text: the first name, the code, the opt-out line once; «إي
   assert.equal(campaignText('أهلا {اسم_العميل}! كود {كود_الخصم}', { name: 'نهى حسن', code: 'IB10' }), 'أهلا نهى! كود IB10\n\n' + OPT_OUT);
   assert.equal(campaignText('عرض — اكتب إيقاف للإلغاء', {}), 'عرض — اكتب إيقاف للإلغاء');
   assert.ok(isOptOut(' إيقاف ')); assert.ok(isOptOut('STOP')); assert.ok(!isOptOut('مش عايز أوقف الأوردر'));
+  // 22 Dec: as people write it — a customer still written to after asking is one who reports the number
+  for (const t of ['ايقاف الرسايل', 'إيقاف العروض.', 'وقف الرسائل', 'اوقفوا الإعلانات', 'الغاء الاشتراك', 'stop']) assert.ok(isOptOut(t), t);
+  for (const t of ['وقف', 'إلغاء', 'الغاء الأوردر', 'وقف الأوردر', 'إيقاف الأوردر لو سمحت', 'عايز العروض']) assert.ok(!isOptOut(t), t);
 });
 
-test('the pacing: the day starts at Cairo midnight (summer and winter), the cap and the pause; the auto stop', () => {
+test('the name a campaign calls a customer by: the first name, or «عميلنا» for a name that is none (22 Dec)', () => {
+  assert.equal(firstNameOf('نهى عبد الرحمن'), 'نهى'); assert.equal(firstNameOf("D'Arcy X"), "D'Arcy");
+  for (const n of ['', null, 'عميل', 'عميل واتساب', 'عميل إنستجرام', '01012345678', 'https://x.y', '🌸', 'م']) assert.equal(firstNameOf(n), 'عميلنا', String(n));
+  assert.equal(campaignText('أهلا {اسم_العميل}', { name: 'عميل واتساب' }), 'أهلا عميلنا\n\n' + OPT_OUT);
+});
+
+test('the day of the caps starts at Cairo midnight (summer and winter)', () => {
   assert.equal(cairoDayStart('2026-11-04T05:00:00Z'), '2026-11-03T22:00:00.000Z', 'winter: +2');
   assert.equal(cairoDayStart('2026-07-04T05:00:00Z'), '2026-07-03T21:00:00.000Z', 'summer: +3');
-  assert.deepEqual(paceOk({ sentToday: 300, cap: 300, lastAt: null, minDelayS: 20, nowMs: 0 }), { ok: false, reason: 'cap' });
-  assert.equal(paceOk({ sentToday: 1, cap: 300, lastAt: 1000, minDelayS: 20, nowMs: 11000 }).reason, 'delay');
-  assert.deepEqual(paceOk({ sentToday: 1, cap: 300, lastAt: 1000, minDelayS: 20, nowMs: 21000 }), { ok: true });
-  assert.ok(!shouldStop({ sent: 10, failed: 5 }), 'not before 20 sends');
-  assert.ok(shouldStop({ sent: 95, failed: 5 }));
-  assert.ok(!shouldStop({ sent: 99, failed: 1 }));
 });
 
 test('the bridge secret: constant-time, never a short one', () => {

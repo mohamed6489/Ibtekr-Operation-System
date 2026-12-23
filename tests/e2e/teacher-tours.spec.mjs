@@ -10,7 +10,12 @@ test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
-  ['the campaigns, the customers, the requests, the hub, the reports and a chat message deleted (19 Dec — 2026-12-19-chat-delete.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$/],
+  ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$|^photo\./],
+  ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
+  ['«تخيّل» (2026-12-23-imagine.md phase 3: a new look, the page on / off)', /^imagine\./],
+  // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
+  ['«بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3: a request decided, who decides)', /^portal\./, (mock) => { mock.portalRequests = [{ id: 21, vendor_id: mock.vendors[1].id, kind: 'lead', status: 'pending', summary: 'مدة التصنيع 12 يوم بدل 7', reply: null, created_at: '2026-12-22T10:00:00Z', decided_at: null, details: { from: 7, to: 12 } }]; return mock; }],
+  ['the customers\' segments and the WhatsApp campaigns (22 Dec — 2026-12-22-campaign-safety.md: a segment, a campaign to its confirmation, its stop, the sending\'s switch, its number, «إعدادات منع الحظر»)', /^(seg|camp)\./],
   ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\./],
   ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
   ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];
@@ -18,12 +23,12 @@ test('every tour belongs to one of the walks below', async ({ page }) => {
   await setup(page); await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());
   expect(ids.filter((id) => !GROUPS.some(([, re]) => re.test(id)))).toEqual([]);
-  expect(ids.length).toBeGreaterThanOrEqual(119); // 101 + phase 2b's 18
+  expect(ids.length).toBeGreaterThanOrEqual(133); // 101 + phase 2b's 18 + the campaigns' 6 + the count's 2 (22 Dec) + the portal's 2 + the photo search's 2 + «تخيّل»'s 2 (23 Dec)
 });
 for (const [name, re, b2] of GROUPS) {
   test('every tour reaches its real end, step by step — ' + name, async ({ page }) => {
     test.setTimeout(300000);
-    const mock = b2 ? seed2b(await setup(page, MORE_2B)) : await setup(page); await signIn(page); // phase 2b's own data (its walk alone)
+    const mock = typeof b2 === 'function' ? b2(await setup(page)) : b2 ? seed2b(await setup(page, MORE_2B)) : await setup(page); await signIn(page); // phase 2b's own data (its walk alone)
     const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null; // a debugging run: TOUR_IDS=bulk.brand,bulk.maker
     const ids = (await page.evaluate(() => window.IBTourSteps.ids())).filter((id) => re.test(id) && (!only || only.includes(id)));
     const res = {};

@@ -100,28 +100,32 @@ test('a maker with no location on Bosta: add it from the pickup popup and it bec
   await expect(page.locator('.modal[role=dialog]')).toHaveCount(1);
   expect(mock.locationCalls[0]).toMatchObject({ name: 'مبتكر جديد خالص', phone: '01012345678', state: 'EG-01', district: 'dNasr' });
   await expect(dlg(page).locator('#location')).toContainText('مبتكر جديد خالص');
-  await expect(dlg(page).locator('[data-bp-addloc]')).toHaveCount(0);
+  await expect(dlg(page).locator('[data-bp-addloc]')).toHaveText('+ عنوان تاني للمبتكر'); // maker-addresses decision 8: another address any time
 });
 
-// phase د (decisions 24–26): «من المخزن» — the orders whose products are in the warehouse suggested («ناقص N» on the ones not all
-// there), the waybills to the customers only, the courier asked at the warehouse
-test('«من المخزن»: the suggestions with «ناقص N», the waybills to the customers, the courier at the warehouse', async ({ page }) => {
+// phase د (decisions 24–26) + Safwat 21 Dec: «من المخزن» — the picked orders written in, no suggestions; the waybills to the
+// customers only, the courier asked at the warehouse
+test('«من المخزن»: the picked orders written in (no suggestions), the waybills to the customers, the courier at the warehouse', async ({ page }) => {
   await start(page, (m) => {
     m.orderItems.find((x) => x.id === 5003).status = 'وصل المخزن';
     m.orderItems.find((x) => x.id === 5005).status = 'وصل المخزن';
-    m.orderItems.push({ ...m.orderItems.find((x) => x.id === 5005), id: 5099, status: '', name: 'Macrame 2' });
   });
   await page.evaluate(() => window.IBBosta.pickup({ from: 'warehouse' }));
-  const m = dlg(page);
+  let m = dlg(page);
   await expect(m.locator('[data-bp-tab="warehouse"]')).toHaveAttribute('aria-selected', 'true');
   await expect(m.locator('[data-bp-wh-at]')).toContainText('مكتب فيصل');
-  await expect(m.locator('[data-bp-wh-sug]')).toHaveCount(2);
-  await expect(m.locator('[data-bp-wh-sug]').first()).toHaveAttribute('data-bp-wh-sug', '180686'); // all there first
-  await expect(m.locator('[data-bp-wh-sug="180656"] [data-bp-wh-missing]')).toHaveText('ناقص 1');
+  await expect(m.locator('[data-bp-wh-sug]')).toHaveCount(0); // no suggestions (Safwat 21 Dec)
+  await expect(m.locator('[data-bp-wh-none]')).toHaveCount(0);
   await expect(m.locator('[data-bp-row]')).toHaveCount(0); // no waybill to the warehouse here
   await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
   await expect(m).toContainText('اختار أوردر واحد على الأقل');
-  await m.locator('[data-bp-wh-sug="180686"]').click();
+  await page.keyboard.press('Escape');
+  // the orders picked in «شحن مع…» are there already — on the tab from the start and when the tab is switched to
+  await page.evaluate(() => window.IBBosta.pickup({ from: 'warehouse', picked: ['180686'] }));
+  m = dlg(page);
+  await expect(m.locator('[data-bp-tag]')).toHaveText(['180686×']);
+  await m.locator('[data-bp-tab="maker"]').click();
+  await m.locator('[data-bp-tab="warehouse"]').click();
   await expect(m.locator('[data-bp-tag]')).toHaveText(['180686×']);
   await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
   await expect(page.locator('[data-bp-done]')).toBeVisible();

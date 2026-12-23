@@ -5,10 +5,14 @@ const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي
 const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/; const URL_RE = /^https:\/\/[^\s<>"']+$/;
 const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
 
+// 0286 (decision 40): what the pull reads from Bosta for each of its shipments — none until it is read
+const INFO_NONE = { pkg_size: null, pkg_type: null, pkg_handling: null, pkg_weight: null, attempts: null, promise_at: null, promise_max_at: null, promise_late: null, carrier_cod: null,
+  carrier_created_at: null, carrier_updated_at: null, area_city: null, area_zone: null, info_at: null };
+
 export function shippingState(opts = {}) {
   const MAKER = { id: 'maker', name: 'مندوب المبتكر', kind: 'manual', logo: null, track_url: null, account: 'حساب البنك', active: true, builtin: true, sort: 9 };
   return { rows: (opts.shippingCompanies || (opts.trackMakers ? [BOSTA, MAKER] : [BOSTA])).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
-    track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
+    track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...INFO_NONE, ...r })), // 0236's order_tracking (task 3)
     events: (opts.trackEvents || []).map((e) => ({ carrier_state: null, by_member: null, ...e })), // decision 20: 0236's order_tracking_events
     money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []), makers: opts.trackMakers || {}, makerMoney: [],
     cashWeek: opts.bostaWeek || null, cash: opts.bostaCash || [], bostaBalance: opts.bostaBalance || 0 }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders

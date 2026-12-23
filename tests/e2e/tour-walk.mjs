@@ -78,7 +78,8 @@ export async function walk(page, id, o) {
     if (!st.found) return 'step ' + (st.i + 1) + ' of ' + st.n + ' (' + st.kind + '): nothing on the screen';
     if (st.end) return done();
     // the studio's files are the member's own (a file chooser): the walk ends at them (teacher.spec takes a batch to «ارفع على الموقع»)
-    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens]')); })) return done();
+    // (and the photo searched with, in the customer service assistant's chat — photo-search.spec walks that one to its end with a file)
+    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens], [data-mk-photo]')); })) return done();
     // «الخطوات مطابقة للشاشة» (1 Dec phase 5): every name the step quotes is on the screen while the step is the one
     if (o && o.names) { const miss = await page.evaluate(() => { const tip = document.querySelector('[data-tour-text]'); const text = tip ? tip.textContent : '';
       const seen = [...document.body.children].filter((c) => !c.matches('.ibt-tip, .ibt-hole, script, style')).map((c) => c.innerText || '').join('\n').replace(/\s+/g, ' ');
@@ -117,7 +118,7 @@ export async function setup(page, more) {
   // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
   const day = cairoDay();
-  const mock = await installSupabaseMock(page, { tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
+  const mock = await installSupabaseMock(page, { photos: true, tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
     dokanBalances: [{ vendor_id: V1, woo_vendor_id: 2376, balance: 2500, earning: 9000, sales: 11000, orders: 12, synced_at: '2026-10-27T10:00:00Z' }],
     dokanWithdrawals: [{ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: '2026-10-27T10:00:00Z' }],
     invLots: [{ id: L1, reason: 'متاح للبيع', status: 'متاح', sku: 'IBT-AR-0999', name: 'سلة كروشيه', vendor_id: V1, loc: 'A', cost: 260, mode: 'أمانة' }],
@@ -134,6 +135,12 @@ export async function setup(page, more) {
     autoreply: { settings: { ...AR_SEED.settings, liveFor: ['customers', 'makers', 'team'] }, learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
+  // the campaigns' tours (22 Dec — 2026-12-22-campaign-safety.md): their own number and the sending on, a segment with somebody to get one
+  // (he waits for no order), and a campaign that is running
+  const K0 = mock.cs.campaigns[0]; mock.cs.segments[0].add_ids = mock.cs.customers.filter((c) => c.name === 'أوردر قديم').map((c) => c.id);
+  mock.cs.channels.push({ ...mock.cs.channels[0], id: 'wa6', name: 'رقم الحملات', audience: 'customers', kind: 'qr', status: 'connected', number: '201000000006', uses: 'none', campaigns: true });
+  mock.cs.campaigns.push({ ...K0, id: 'c1000000-0000-4000-8000-000000000042', name: 'عرض أول السنة', channel: 'wa6', status: 'شغالة', size: 3, scheduled_at: new Date().toISOString(), stats: { sent: 1, delivered: 1, queued: 2 } });
+  if (!mock.settings.some((x) => x.section === 'cs')) mock.settings.push({ section: 'cs', data: { live: { wa: false, campaigns: true } } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
   return mock;
 }

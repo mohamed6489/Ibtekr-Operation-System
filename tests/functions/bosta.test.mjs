@@ -201,6 +201,59 @@ test('shapeOf: keys and kinds only — the state words and money numbers stay, a
   assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
 });
 
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the values one delivery's GET gives the table, and nothing about a person
+test('factsOf: the type, size, attempts, promised dates, times and cash of a delivery — never the receiver, the courier or a reason', async () => {
+  const { factsOf, isoOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const body = { success: true, data: { _id: 'd9', receiver: { fullName: 'سارة', phone: '01000000000' }, star: { name: 'كريم', phone: '01111111111' },
+    type: { code: 10, value: 'Send' }, specs: { size: 'SMALL', packageType: 'Parcel', weight: 2, packageDetails: { itemsCount: 3, description: 'ترابيزة' } },
+    attemptsCount: 2, deliveryAttemptsLength: 2, numberOfAttempts: 3, returnAttemptsLength: 0,
+    attempts: [{ type: 'DELIVERY', state: 3, attemptDate: '2026-12-20T09:00:00Z', star: { name: 'كريم' }, exception: { code: 1, reason: 'مش بيرد على التليفون' } }],
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: 'Sat Dec 26 2026 23:59:59 GMT+0200', isExceededE2ESla: true } },
+    scheduledAt: '2026-12-23T08:00:00Z', isDelayed: false, createdAt: '2026-12-20T09:55:12Z', updatedAt: 1766429940000, cod: 2576, shipmentFees: 94.5,
+    state: { code: 24, value: ' Received at  warehouse ', lastExceptionCode: 1, exception: [{ reason: 'سبب' }] }, maskedState: 'In progress',
+    flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true },
+    dropOffAddress: { city: { _id: 'c1', name: 'South Sinai', nameAr: 'جنوب سيناء' }, zone: { name: 'Sharm', nameAr: 'شرم الشيخ' }, district: { name: 'Naama', nameAr: 'خليج نعمة' },
+      firstLine: '٧ شارع السلام', buildingNumber: '12', floor: '3', apartment: '9', secondLine: 'جنب الصيدلية' } } };
+  const f = factsOf(body);
+  assert.deepEqual(f.type, { code: 10, value: 'Send' });
+  assert.deepEqual([f.size, f.package, f.weight, f.items, f.handling], ['SMALL', 'Parcel', 2, 3, null]);
+  assert.equal(factsOf({ data: { packageHandlingOption: ' OPEN ' } }).handling, 'OPEN');
+  assert.deepEqual([f.attempts, f.delivery_attempts, f.return_attempts, f.allowed], [2, 2, 0, 3]);
+  assert.deepEqual(f.tries, [{ type: 'DELIVERY', state: 3, at: '2026-12-20T09:00:00.000Z', done: null, code: 1 }]);
+  assert.deepEqual([f.order_sla, f.order_late, f.e2e_sla, f.e2e_late], ['2026-12-24T21:59:59.999Z', false, '2026-12-26T21:59:59.000Z', true]);
+  assert.deepEqual([f.scheduled, f.delayed, f.created, f.updated], ['2026-12-23T08:00:00.000Z', false, '2026-12-20T09:55:12.000Z', '2025-12-22T18:59:00.000Z']);
+  assert.deepEqual([f.cod, f.fees, f.masked], [2576, 94.5, 'In progress']);
+  assert.deepEqual(f.state, { code: 24, value: 'Received at warehouse', exception: 1 });
+  assert.deepEqual(f.flex, { amount: 150, collected: false, status: 'NOT_DUE', eligible: true });
+  assert.deepEqual(f.area, { city: 'جنوب سيناء', zone: 'شرم الشيخ - خليج نعمة' });
+  assert.deepEqual(factsOf({ data: { dropOffAddress: { city: { name: 'Cairo' }, zone: { name: 'Nasr City' }, district: 'Nasr City' } } }).area, { city: 'Cairo', zone: 'Nasr City' }, 'the English name when no Arabic; the same word once');
+  const text = JSON.stringify(f);
+  for (const x of ['سارة', '01000000000', 'كريم', '01111111111', 'التليفون', 'ترابيزة', 'سبب', 'السلام', 'الصيدلية']) assert.ok(!text.includes(x), x);
+  assert.equal(factsOf({ success: false }), null);
+  assert.equal(factsOf(null), null);
+  assert.deepEqual([isoOf(''), isoOf('not a date'), isoOf(0), isoOf('x'.repeat(90))], [null, null, null, null]);
+});
+
+test('infoOf (decision 40): the delivery GET in 0286\'s columns — read against Bosta\'s own table on live: the latest day = the next working day after the scheduled one, no «most» from numberOfAttempts; values out of range are left', async () => {
+  const { infoOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const g = (d) => ({ success: true, data: d });
+  // 4355423058 on Safwat's screenshot (22 Dec): «الخميس، 24 ديسمبر · بحد أقصى السبت 26 ديسمبر», 0/3, 2,576 — live's own shape
+  assert.deepEqual(infoOf(g({ specs: { packageType: 'Small', weight: 1, packageDetails: { itemsCount: 4 } }, packageHandlingOption: 'OPEN', attemptsCount: 0, numberOfAttempts: 0, cod: 2576.456,
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-12-31T21:59:59.999Z', isExceededE2ESla: false } },
+    scheduledAt: '2026-12-24T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-12-26T21:59:59.999Z', lastChanceToDeliverDate: '2026-12-27T21:59:59.999Z',
+    createdAt: '2026-12-20T09:55:11Z', updatedAt: '2026-12-22T18:59:25Z' })), {
+    pkg_size: null, pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1, attempts: 0, promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z', promise_late: false,
+    carrier_cod: 2576.46, carrier_created_at: '2026-12-20T09:55:11.000Z', carrier_updated_at: '2026-12-22T18:59:25.000Z', area_city: null, area_zone: null });
+  // 2037538039: a return to origin — Bosta has no cod on it («بدون تحصيل»), 2 attempts though numberOfAttempts says 2 too
+  const r = infoOf(g({ type: { code: 20, value: 'Return to Origin' }, specs: { packageType: 'Small' }, attemptsCount: 2, numberOfAttempts: 2, deliveryAttemptsLength: 2 }));
+  assert.deepEqual([r.attempts, r.carrier_cod, 'attempts_max' in r], [2, null, false]);
+  const b = infoOf(g({ deliveryAttemptsLength: 1, specs: { packageType: 'Light Bulky' } }));
+  assert.deepEqual([b.attempts, b.pkg_size, b.pkg_type, b.pkg_handling, b.promise_at, b.promise_max_at, b.carrier_cod], [1, null, 'Light Bulky', null, null, null, null]);
+  const c = infoOf(g({ attemptsCount: 150, cod: 5e12, specs: { size: 'X'.repeat(70), weight: 5000 }, packageHandlingOption: 'Y'.repeat(70) }));
+  assert.deepEqual([c.attempts, c.carrier_cod, c.pkg_size.length, c.pkg_weight, c.pkg_handling.length], [null, null, 40, null, 40]);
+  assert.equal(infoOf({ success: false, message: 'Delivery not found' }), null);
+});
+
 test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0259) says the same for every word', async () => {
   const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
   const { readFileSync, readdirSync } = await import('node:fs');
@@ -237,7 +290,8 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
   assert.deepEqual(B.moneyOf({ success: true, data: { cod: 1550, shipmentFees: 122.5, state: { value: 'Delivered' } } }), { cod: 1550, fees: 122.5 });
   assert.deepEqual(B.moneyOf({ data: { shipmentFees: 110.824, state: { value: 'Delivered' } } }), { cod: 0, fees: 110.82 }, 'no cod = a prepaid order');
   assert.equal(B.moneyOf({ data: { cod: 300, state: { value: 'Delivered' } } }), null, 'no fees = waits');
-  assert.equal(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } }), null, 'a return is never counted');
+  assert.deepEqual(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } }), { cod: 0, fees: 90, returned: true }, '0279: a return = its fees, the collection never counted');
+  assert.equal(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Out for delivery' } } }), null, 'not done yet = waits');
   assert.equal(B.moneyOf({ data: { cod: '300', shipmentFees: 90, state: { value: 'Delivered' } } }), null);
   assert.equal(B.moneyOf({ data: { cod: -1, shipmentFees: 90, state: { value: 'Delivered' } } }), null);
   assert.equal(B.moneyOf(null), null);
@@ -248,14 +302,20 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
 test('returnCreateOf / returnOf / returnIs: the spec\'s create-body address; read back by the id or the street', async () => {
   const { returnCreateOf, returnOf, returnIs } = await import('../../supabase/functions/_shared/bosta.js');
   const WH = { id: 'WH1', firstLine: 'شارع فيصل', cityEn: 'Giza', city: 'الجيزة', districtId: 'dst1', building: '10' };
-  assert.deepEqual(returnCreateOf(WH), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
+  assert.deepEqual(returnCreateOf(WH), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' });
   assert.equal(returnCreateOf({ ...WH, cityEn: '' }).city, 'الجيزة', 'the Arabic city name when Bosta gave no English one');
   assert.equal(returnCreateOf({ ...WH, firstLine: 'فيصل' }), null, '5 characters or less — Bosta refuses it');
   assert.equal(returnCreateOf({ ...WH, firstLine: '' }), null, 'no street — never a half address');
   assert.equal(returnCreateOf({ ...WH, districtId: '' }), null, 'no area');
   assert.equal(returnCreateOf({ ...WH, cityEn: '', city: '' }), null, 'no city');
   assert.equal(returnCreateOf({ ...WH, id: 'a b' }), null); assert.equal(returnCreateOf('WH1'), null);
-  assert.equal('businessLocationId' in returnCreateOf(WH), false, 'not in the spec\'s create shape');
+  // Safwat 21 Dec: the location id rides inside the return address so Bosta's dashboard names it; the plain spec shape is the retry
+  const { returnPlainOf, returnState } = await import('../../supabase/functions/_shared/bosta.js');
+  assert.deepEqual(returnPlainOf(returnCreateOf(WH)), { firstLine: 'شارع فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' });
+  assert.equal(returnPlainOf(null), null);
+  assert.equal(returnState({ location: 'WH1', line: 'شارع فيصل', district: 'dst1' }, WH), 'set');
+  assert.equal(returnState({ location: 'FAISAL', line: 'شارع فيصل', district: 'dst1' }, WH), 'street', 'the street kept, the dashboard names another location');
+  assert.equal(returnState({ location: 'OLD', line: 'شارع تاني', district: 'dst1' }, WH), 'ignored');
   assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x', district: { _id: 'd9' } } } }), { location: 'L1', line: 'x', district: 'd9', done: false });
   assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, line: '', district: '', done: true });
   assert.equal(returnOf({}), null);
@@ -371,4 +431,47 @@ test('shipPlan: «جاري التنفيذ» / «جاهز للشحن» with the s
   ];
   assert.deepEqual(shipPlan(rows, orders, [6]), [2], '1 is only waiting for the courier (decision 33)');
   assert.deepEqual(shipPlan(rows.concat([{ order_id: 8, stage: 'picked', finished_at: null }]), orders.concat([{ id: 8, status: 'جاري التنفيذ' }]), [6]), [2, 8], 'picked up = shipping');
+});
+
+// Safwat 21 Dec: «السماح للعميل بفتح الشحنة» + «تطبيق فليكس شيب» on the send (Bosta's spec — BusinessadddeliveryRequest)
+test('send options: open needs product photos (1–10 https), flex the order\'s shipping or a typed amount above 0', async () => {
+  const B = await import('../../supabase/functions/_shared/bosta.js');
+  assert.equal(B.shipTotalOf({ shipping_total: '150.00' }), 150);
+  assert.equal(B.shipTotalOf({ shipping_total: '0' }), 0);
+  assert.equal(B.shipTotalOf(null), 0);
+  const many = Array.from({ length: 12 }, (_, i) => 'https://ibtekr.club/wp-content/uploads/a' + i + '.webp');
+  assert.equal(B.openImagesOf(many.concat(many)).length, 10);
+  assert.deepEqual(B.openImagesOf(['http://x.com/a.jpg', 'javascript:alert(1)', 'https://x.com/a b.jpg', 'https://x.com/ok.jpg']), ['https://x.com/ok.jpg']);
+  assert.deepEqual(B.sendOptsOf({}), { open: false, flex: false, amounts: {} });
+  assert.deepEqual(B.sendOptsOf({ open: true, flex: true, flex_amounts: { 180686: 120.555 } }), { open: true, flex: true, amounts: { 180686: 120.56 } });
+  assert.equal(B.sendOptsOf({ open: 'yes' }).error, 'open');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { 1: -1 } }).error, 'flex_amounts');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { 1: '100' } }).error, 'flex_amounts');
+  assert.equal(B.sendOptsOf({ flex: true, flex_amounts: { abc: 1 } }).error, 'flex_amounts');
+  assert.deepEqual(B.sendExtrasOf({ open: false, flex: false }, [], 0), { extra: {} });
+  assert.deepEqual(B.sendExtrasOf({ open: true }, [], 0), { error: 'no_images' });
+  assert.deepEqual(B.sendExtrasOf({ open: true }, ['https://x.com/a.jpg']).extra, { allowToOpenPackage: true, deliveryImages: [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: ['https://x.com/a.jpg'] }] });
+  assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 0), { error: 'flex_zero' });
+  assert.deepEqual(B.sendExtrasOf({ flex: true }, [], 150).extra, { flexShippingInfo: { isOrderEligible: true, amountToBeCollected: 150 } });
+});
+
+// «عناوين المبتكر» (Safwat 21 Dec — 0280): the row from the page, the names from Bosta's zones, a Bosta location as a row
+test('makerAddressOf / zoneNamesOf / makerLocationBodyOf / madeLocationIdOf / rowFromLocation', async () => {
+  const { makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation } = await import('../../supabase/functions/_shared/bosta.js');
+  const a = { name: 'أنتيكيانو 1', first: 'محمد', last: 'علي', phone: '+20 101 234 5678', address: '12 شارع النصر الكبير', state: 'EG-01', district: 'dNasr', floor: '2', landmark: 'جنب البنك' };
+  assert.deepEqual(makerAddressOf(a).ok, { name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', building: null, floor: '2', apartment: null });
+  assert.deepEqual(makerAddressOf({ ...a, phone: '123' }), { missing: 'phone' });
+  assert.deepEqual(makerAddressOf({ ...a, address: 'قصير' }), { missing: 'address' });
+  assert.deepEqual(makerAddressOf({ ...a, landmark: '<b>' }), { missing: 'landmark' });
+  const Z = [{ code: 'EG-01', name: 'القاهرة', en: 'Cairo', areas: [{ id: 'dNasr', name: 'مدينة نصر' }] }];
+  assert.deepEqual(zoneNamesOf(Z, 'EG-01', 'dNasr'), { state_name: 'القاهرة', district_name: 'مدينة نصر', city: 'Cairo' });
+  assert.equal(zoneNamesOf(Z, 'EG-01', 'dX'), null);
+  const row = makerAddressOf(a).ok;
+  assert.deepEqual(makerLocationBodyOf(row, 'Cairo'), { locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }], address: { districtId: 'dNasr', firstLine: '12 شارع النصر الكبير', city: 'Cairo', secondLine: 'جنب البنك', floor: '2' } });
+  assert.equal('city' in makerLocationBodyOf(row, null).address, false, 'the update has no city (the spec)');
+  assert.equal(madeLocationIdOf({ data: { pickupId: 'v4iObQ9Bc' } }), 'v4iObQ9Bc');
+  assert.equal(madeLocationIdOf({ data: {} }), null);
+  const loc = { id: 'L1', name: 'antekama', cityEn: 'Cairo', city: 'القاهرة', districtId: 'dNasr', firstLine: 'شارع كفر الباشا 10', secondLine: '', building: '3', contact: 'يوسف جو', phone: '+201030073426' };
+  assert.deepEqual(rowFromLocation(loc, Z).ok, { name: 'antekama', first_name: 'يوسف', last_name: 'جو', phone: '01030073426', state: 'EG-01', district: 'dNasr', first_line: 'شارع كفر الباشا 10', second_line: null, building: '3', floor: null, apartment: null, state_name: 'القاهرة', district_name: 'مدينة نصر' });
+  assert.deepEqual(rowFromLocation({ ...loc, districtId: 'dX' }, Z), { missing: 'district' });
 });

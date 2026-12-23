@@ -38,12 +38,12 @@ const COLUMNS: Record<string, string[]> = {
     // 0021 (phase 5): the mirror columns
     'lang', 'translation_ids', 'type', 'regular_price', 'sale_price', 'stock_quantity', 'stock_status', 'manage_stock', 'backorders',
     'low_stock_amount', 'total_sales', 'category_ids', 'brand_ids', 'image_count', 'weight', 'featured', 'desc_filled', 'short_desc_filled',
-    'woo_modified_at', 'trashed_at', 'attrs'], // attrs: 0221 («التفاصيل» — the site's colours / sizes / materials / styles)
+    'woo_modified_at', 'trashed_at', 'attrs', 'photos'], // attrs: 0221 («التفاصيل» — the site's colours / sizes / materials / styles)
   orders: ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'payment_method',
     'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note',
     'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'raw', 'synced_at', 'created_at', 'updated_at', 'customer_state',
     'deleted_at', 'deleted_by', 'delete_reason', // 0033 (phase 5.5 decision 10)
-    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive
+    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at', 'bosta_rate_tries'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive; 0284: the customer's Bosta rate
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'raw', 'updated_at'],
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status',
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245
@@ -51,10 +51,13 @@ const COLUMNS: Record<string, string[]> = {
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],
   sync_state: ['key', 'value', 'updated_at'],
   woo_states: ['code', 'name', 'updated_at'],
-  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount'], // 0236 + 0268
+  order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by', 'id', 'vendor_id', 'pay', 'pay_amount',
+    'pkg_size', 'pkg_type', 'pkg_handling', 'pkg_weight', 'attempts', 'promise_at', 'promise_max_at', 'promise_late', 'carrier_cod', 'carrier_created_at', 'carrier_updated_at', 'area_city', 'area_zone', 'info_at'], // 0236 + 0268 + 0286 (decision 40)
   order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at'], // 0236
   shipping_companies: ['id', 'name', 'kind', 'logo', 'track_url', 'account', 'active', 'builtin', 'sort'], // 0237
+  vendor_addresses: ['id', 'vendor_id', 'name', 'first_name', 'last_name', 'phone', 'state', 'state_name', 'district', 'district_name', 'first_line', 'second_line', 'building', 'floor', 'apartment', 'is_store', 'bosta_id', 'bosta_at', 'created_at', 'created_by', 'updated_at'], // 0281
   bosta_pickups: ['id', 'vendor_id', 'vendor_name', 'location_id', 'location_name', 'scheduled_date', 'slot', 'receiver_name', 'note', 'parcels', 'delivery_id', 'tracking', 'pickup_id', 'state', 'error', 'created_by', 'created_at', 'deliveries', 'item_ids', 'lines_done_at', 'source'], // 0144, 0145, 0269
+  bosta_pickup_fees: ['pickup_id', 'day', 'amount', 'move_id', 'created_at'], // 0279
   // 0019 (phase 4): the read-only Dokan mirrors of the accounts page
   dokan_withdrawals: ['id', 'woo_vendor_id', 'vendor_id', 'amount', 'charge', 'receivable', 'status', 'method', 'requested_at', 'synced_at', 'internal'],
   dokan_balances: ['vendor_id', 'woo_vendor_id', 'balance', 'earning', 'sales', 'orders', 'synced_at'],
@@ -109,7 +112,7 @@ const COLUMNS: Record<string, string[]> = {
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'source_key', 'expires_at', 'rule_id', 'section_id', 'hide_at', 'meta'], // 0056: source_key / expires_at; 0157: rule_id / section_id / hide_at; 0161: meta
   notif_sections: ['id', 'parent_id', 'name', 'icon', 'sort', 'created_at'], // 0157
   reports: ['id', 'name', 'spec', 'shape', 'scope', 'role_id', 'home', 'send', 'last_sent', 'created_by', 'created_at', 'updated_at'], // 0195 (the saved reports)
-  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl', 'customer_tpl', 'customer_min', 'customer_tpl_low'], // 0157, 0162, 0165, 0194, 0212, 0213, 0217
+  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl', 'customer_tpl', 'customer_min', 'customer_tpl_low', 'customer_tiers', 'wa_number'], // 0157, 0162, 0165, 0194, 0212, 0213, 0217, 0277, 0283
   notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'order_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result', 'channel'], // 0213: the alert's own maker's messages (0214: the number; 0217: or the order's customer's)
   // 0006 + 0056 (phase 11): the read marks and the notifications engine's memory
   alert_reads: ['alert_id', 'user_id', 'read_at'],
@@ -135,6 +138,7 @@ const COLUMNS: Record<string, string[]> = {
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
   settings: ['section', 'data', 'updated_at', 'updated_by'],
+  imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at'], // 0291
   // 0246: the makers' execution limits
   maker_exec: ['vendor_id', 'near_at', 'paused_at', 'product_ids', 'orders', 'pieces', 'back_at', 'armed', 'resumed_at', 'resumed_by', 'updated_at'],
   maker_exec_events: ['id', 'vendor_id', 'kind', 'orders', 'pieces', 'o_max', 'p_max', 'products', 'by', 'at'],
@@ -142,12 +146,13 @@ const COLUMNS: Record<string, string[]> = {
   inv_lots: ['id', 'reason', 'status', 'sku', 'product_id', 'name', 'vendor_id', 'order_id', 'item_id', 'ref', 'loc', 'mode', 'cost', 'condition', 'condition_note', 'note', 'since', 'closed_at', 'created_by', 'created_at', 'updated_at'],
   inv_moves: ['id', 'lot_id', 'type', 'qty', 'label', 'reason', 'ref', 'note', 'by', 'at'],
   product_stock: ['sku', 'maker_ready', 'site_sync', 'when_out', 'product_id', 'variation_id', 'sync_since', 'site_before', 'pushed', 'pushed_at', 'push_error', 'tried_at', 'updated_at', 'updated_by'],
+  portal_requests: ['id', 'vendor_id', 'kind', 'details', 'summary', 'status', 'reply', 'created_at', 'decided_at', 'decided_by', 'cancelled_at'], // 0287
   // 0034 / 0035 (phase 6.2): the customer-service tables the Meta channel writes
-  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at'],
+  cs_customers: ['id', 'phone', 'name', 'ig', 'city', 'province', 'address', 'address2', 'mood', 'tags', 'consent', 'auto_consent', 'source', 'created_from', 'blocked_at', 'blocked_by', 'merged_into', 'created_by', 'created_at', 'updated_at', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
   cs_contacts: ['id', 'customer_id', 'platform', 'external_id', 'handle', 'created_at'],
   cs_conversations: ['id', 'seg', 'platform', 'channel', 'customer_id', 'vendor_id', 'member_id', 'handle', 'external_id', 'status', 'assignee', 'outcome', 'tags', 'last_in_at', 'last_out_at', 'waiting_since', 'unread', 'snoozed_until', 'closed_at', 'closed_by', 'created_by', 'created_at', 'updated_at'],
   cs_messages: ['id', 'conversation_id', 'kind', 'text', 'author', 'external_id', 'delivery', 'meta', 'created_at', 'claimed_at', 'revoke_state', 'revoke_at'], // revoke_* and the kind «gone»: 0272
-  cs_channels: ['id', 'name', 'audience', 'kind', 'status', 'number', 'cap_per_day', 'since', 'last_message_at', 'meta', 'updated_at'],
+  cs_channels: ['id', 'name', 'audience', 'kind', 'status', 'number', 'cap_per_day', 'uses', 'campaigns', 'since', 'last_message_at', 'meta', 'updated_at'], // 0283: uses · 0285: campaigns
   cs_oauth_states: ['state', 'verifier', 'channel', 'created_by', 'created_at', 'used_at'],
   cs_channel_events: ['id', 'received_at', 'object', 'entry_id', 'status', 'error', 'summary'],
   // 0041 (phase 6.2 decision 19): the posts the comments are on
@@ -155,7 +160,7 @@ const COLUMNS: Record<string, string[]> = {
   // 0042 (phase 6.3 + 6.4): WhatsApp by QR and the campaigns' sending
   cs_wa_state: ['channel', 'status', 'qr_svg', 'phone', 'command', 'updated_at', 'down_since', 'logout_at', 'history'], // down_since / logout_at — 0180
   cs_wa_poke: ['id', 'topic'], // 0225 — the secret topic of the bridge's instant line
-  cs_campaigns: ['id', 'name', 'segment_id', 'channel', 'body', 'image_path', 'discount_code', 'scheduled_at', 'cap_per_day', 'min_delay_s', 'test_phone', 'status', 'size', 'stats', 'created_by', 'created_at', 'updated_at', 'template_id'],
+  cs_campaigns: ['id', 'name', 'segment_id', 'channel', 'body', 'image_path', 'discount_code', 'scheduled_at', 'cap_per_day', 'min_delay_s', 'test_phone', 'status', 'size', 'stats', 'created_by', 'created_at', 'updated_at', 'template_id', 'exclude_ids', 'skip_open_orders', 'run_from'], // 0285
   cs_campaign_recipients: ['id', 'campaign_id', 'customer_id', 'phone', 'status', 'at', 'reply', 'wa_id', 'error', 'claimed_at'],
   // 0058 (phase 6.5): the auto-reply page's tables and the engine's run log; 0045 ticket_events (the engine opens tickets as the server)
   cs_templates: ['id', 'lib', 'name', 'cat', 'tone', 'body', 'trig_kind', 'trig_on', 'trig_when', 'channels', 'quick_key', 'wa_template', 'wa_vars', 'used', 'active', 'created_by', 'created_at', 'updated_by', 'updated_at'],
@@ -173,30 +178,32 @@ const COLUMNS: Record<string, string[]> = {
   ar_states: ['conversation_id', 'item_id', 'step', 'answers', 'flags', 'updated_at'], // the engine's flags of a conversation (2026-12-06-autoreply-live.md phase 3)
 };
 const DEFAULTS: Record<string, Row> = {
+  portal_requests: { status: 'pending', details: {} }, // 0287
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
-  orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP' },
+  orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },
   order_items: { qty: 1, total: 0, status: '', pulled: false, removed: false },
   sync_state: { value: {} },
   vendor_bank: { method: 'bank' },
   cs_customers: { tags: [], consent: true, auto_consent: true, created_from: 'manual' }, cs_conversations: { status: 'جديدة', tags: [], unread: 0 }, cs_messages: { meta: {} },
-  cs_channels: { status: 'disconnected', cap_per_day: 300, meta: {} }, cs_channel_events: { summary: {} },
+  cs_channels: { status: 'disconnected', cap_per_day: 300, uses: 'both', campaigns: false, meta: {} }, cs_channel_events: { summary: {} },
   cs_templates: { lib: 'customers', cat: 'متابعة', tone: 'brand', trig_kind: 'manual', trig_on: [], trig_when: 'فورًا', channels: 'كل القنوات', wa_vars: [], used: 0, active: true }, cs_quick_replies: {},
   cs_auto_rules: { conds: [], action: 'send', delay_min: 0, once: true, ticket_if_silent: false, enabled: false, runs: 0 }, cs_auto_runs: {}, cs_carts: { email: '', phone: '', name: '', total: 0, items: 0, status: 'normal', unsubscribed: false, url: '' }, ticket_events: { kind: 'event', attachments: [] },
-  cs_wa_state: { status: 'offline' }, cs_campaigns: { status: 'مسودة', cap_per_day: 300, min_delay_s: 20, size: 0, stats: {} }, cs_campaign_recipients: { status: 'queued' },
+  cs_wa_state: { status: 'offline' }, cs_campaigns: { status: 'مسودة', cap_per_day: 300, min_delay_s: 20, size: 0, stats: {}, exclude_ids: [], skip_open_orders: true }, cs_campaign_recipients: { status: 'queued' },
   mkt_trends: { platform: 'web', thumb_tries: 0 }, // 0118
   bosta_pickups: { state: 'new', parcels: 1 }, // 0144
+  vendor_addresses: { is_store: false }, // 0281
   mkt_posts: { src: 'system', how: 'download', status: 'مجدول', was_live: false, attempts: 0, images: [], caption: '', caption_orig: '', tags: '' },
   mkt_suggestions: { platform: 'meta', status: 'pending', data: {} }, mkt_requests: { status: 'جديد' }, mkt_video_jobs: { status: 'queued', data: {} }, mkt_agent_chats: { title: 'شات جديد' }, mkt_agent_messages: { text: '', images: [], source: null, shared: [] },
   notif_ext_out: { title: '' }, alert_state: { sent_count: 0, channel_log: [] }, tickets: { status: 'open', attachments: [], reopen_count: 0 }, hr_requests: { status: 'جديد' }, hr_overtime: { status: 'مستني', kind: 'hours', paid_minutes: 0 }, hr_meetings: { status: 'مطلوب', goals: [] },
   hr_payroll: { status: 'مسودة' }, inv_consolidations: { status: 'open' }, acc_expenses: { direction: 'withdraw' },
   ar_items: { spec: {}, active: true, sort: 0 }, ar_approvals: { answers: {}, roles: [], level: 'manager', channels: ['bell', 'wa'], after: [], status: 'pending' }, ar_learned: { suggestion: {}, status: 'pending' }, ar_runs: { meta: {} }, ar_states: { step: 0, answers: {}, flags: {} },
 };
-const SERIAL: Record<string, 'int' | 'uuid'> = { order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
+const SERIAL: Record<string, 'int' | 'uuid'> = { portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
   vendor_rates: 'int', vendor_category_rates: 'int', activity_log: 'int', ai_runs: 'int', mkt_trends: 'int', mkt_rival_ads: 'int', image_imports: 'int', image_shares: 'int', shot_prompts: 'int',
   cs_customers: 'uuid', cs_contacts: 'int', cs_conversations: 'uuid', cs_messages: 'uuid', cs_channel_events: 'int', tickets: 'int', cs_templates: 'uuid', cs_quick_replies: 'uuid', cs_auto_rules: 'uuid', cs_auto_runs: 'int', ticket_events: 'int', hr_requests: 'int', hr_overtime: 'int', hr_meetings: 'int', inv_consolidations: 'uuid', acc_expenses: 'uuid', company_docs: 'uuid', cs_campaigns: 'uuid', cs_campaign_recipients: 'int', mkt_posts: 'int', mkt_suggestions: 'int', mkt_requests: 'int', mkt_video_jobs: 'int', alerts: 'int', notif_ext_out: 'int', mkt_agent_chats: 'uuid', mkt_agent_messages: 'int', ar_items: 'uuid', ar_approvals: 'uuid', ar_learned: 'uuid', ar_runs: 'int' };
 const UNIQUE: Record<string, string[][]> = {
-  order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
+  vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
   woo_webhook_events: [['id'], ['delivery_id']], woo_sync_log: [['id']], sync_state: [['key']], woo_states: [['code']],
   vendor_rates: [['id'], ['vendor_id', 'since']], vendor_category_rates: [['id'], ['vendor_id', 'woo_category_id', 'since']], woo_categories: [['id']], activity_log: [['id']],
@@ -225,7 +232,7 @@ const CHECK: Record<string, Record<string, unknown[]>> = {
   cs_conversations: { seg: ['customers', 'vendors', 'comments', 'team'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'wa12', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
   cs_messages: { kind: ['in', 'out', 'note', 'auto', 'event', 'gone'], delivery: [null, 'queued', 'sent', 'delivered', 'read', 'failed'], revoke_state: [null, 'queued', 'failed'] }, // external_id ≤ 1000 (0037)
   cs_auto_runs: { result: ['sent', 'held', 'skipped', 'failed', 'ticket', 'assigned', 'tagged'] }, cs_carts: { status: ['normal', 'completed', 'lost'] }, cs_auto_rules: { event: ['status', 'sub', 'first', 'afterhours', 'cart', 'transfer'], action: ['send', 'ticket', 'assign', 'tag'] },
-  cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
+  cs_channels: { status: ['disconnected', 'connected', 'error'], uses: ['alerts', 'auto', 'both', 'none'] }, cs_campaigns: { status: ['مسودة', 'مجدولة', 'شغالة', 'متوقفة', 'خلصت'] }, cs_campaign_recipients: { status: ['queued', 'sent', 'delivered', 'read', 'replied', 'ordered', 'failed', 'opted_out', 'skipped'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
   vendors: { status: ['active', 'leave', 'inactive'] },
   woo_webhook_events: { status: ['ok', 'ignored', 'duplicate', 'error'] },
   woo_sync_log: { kind: ['webhook', 'sync', 'push', 'manual', 'cron'], direction: [null, 'in', 'out'], result: ['ok', 'error', 'conflict', 'skipped'] },
@@ -306,6 +313,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'gte') return row[col] != null && String(row[col]) >= String(value); // ISO timestamps of one format
       if (kind === 'lte') return row[col] != null && String(row[col]) <= String(value);
       if (kind === 'gt') return row[col] != null && String(row[col]) > String(value);
+      if (kind === 'lt') return row[col] != null && (typeof row[col] === 'number' && typeof value === 'number' ? (row[col] as number) < value : String(row[col]) < String(value)); // 0284: a count under a cap
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
@@ -382,13 +390,14 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       upsert(rows: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) { q.op = 'upsert'; q.rows = Array.isArray(rows) ? rows : [rows]; q.onConflict = o.onConflict ?? 'id'; q.ignore = !!o.ignoreDuplicates; return b; },
       update(patch: Row) { q.op = 'update'; q.patch = patch; return b; },
       // B4: the one delete a function makes — a category gone from the site leaves the mirror (woo-sync category_delete)
-      delete() { if (table !== 'woo_categories' && table !== 'vendors') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; },
+      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; },
       eq(col: string, v: unknown) { q.filters.push(['eq', col, v]); return b; },
       in(col: string, v: unknown[]) { q.filters.push(['in', col, v]); return b; },
       is(col: string, v: unknown) { q.filters.push(['is', col, v]); return b; },
       gte(col: string, v: unknown) { q.filters.push(['gte', col, v]); return b; },
       lte(col: string, v: unknown) { q.filters.push(['lte', col, v]); return b; },
       gt(col: string, v: unknown) { q.filters.push(['gt', col, v]); return b; },
+      lt(col: string, v: unknown) { q.filters.push(['lt', col, v]); return b; },
       neq(col: string, v: unknown) { q.filters.push(['neq', col, v]); return b; },
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },

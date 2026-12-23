@@ -54,19 +54,17 @@ test('«أوردر جديد»: the products\' value (no shipping) picks the mess
   assert.match(C.customerSample(R, 'أوردر جديد', 2000), /وصل$/); assert.match(C.customerSample(R, 'أوردر جديد', 1999), /الصغير/);
 });
 
-test('ruleError on «أوردر جديد»: the limit is needed, a whole positive number up to 10,000,000; the second message ≤ 600, his variables only', () => {
+test('ruleError on «أوردر جديد»: a saved limit stays a number; no limit and no tiers is one message (0277)', () => {
   const R = { ...RULE, state: 'new', customer_min: 2000, customer_tpl_low: 'أهلًا {العميل}' };
   assert.equal(C.ruleError(R, {}), null);
-  assert.match(String(C.ruleError({ ...R, customer_min: '' }, {})), /اكتب حد القيمة/);
-  assert.match(String(C.ruleError({ ...R, customer_min: null }, {})), /اكتب حد القيمة/);
+  assert.equal(C.ruleError({ ...R, customer_min: '' }, {}), null, 'no limit = one message for every order');
+  assert.equal(C.ruleError({ ...R, customer_min: null }, {}), null);
   assert.match(String(C.ruleError({ ...R, customer_min: 0 }, {})), /حد القيمة رقم/);
   assert.match(String(C.ruleError({ ...R, customer_min: 20000000 }, {})), /حد القيمة رقم/);
-  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'أهلًا <b>' }, {})), /أقل من الحد/);
-  assert.match(String(C.ruleError({ ...R, customer_tpl_low: 'من {المبتكر}' }, {})), /\{المبتكر\} مش منهم/);
   assert.equal(C.ruleError({ ...RULE, customer_min: null }, {}), null, 'another state needs no limit');
 });
 
-test('ruleError: the customer alone — no role, «فردي» with one element, WhatsApp / e-mail only, his message ≤ 600 with his variables only', () => {
+test('ruleError: the customer alone — no role, «فردي» with one element, WhatsApp / e-mail only, his message with his variables only and no length of ours', () => {
   assert.equal(C.ruleError(RULE, {}), null);
   assert.equal(C.ruleError({ ...RULE, channels: ['whatsapp', 'email'], instant: false, customer_tpl: 'أهلًا {العميل} · {رقم_الأوردر}' }, {}), null);
   assert.match(String(C.ruleError({ ...RULE, roles: ['cs'] }, {})), /من غير أدوار/);
@@ -75,8 +73,10 @@ test('ruleError: the customer alone — no role, «فردي» with one element, 
   assert.match(String(C.ruleError({ ...RULE, channels: ['bell'] }, {})), /الواتساب أو الإيميل بس/);
   assert.match(String(C.ruleError({ ...RULE, channels: ['bell', 'whatsapp'] }, {})), /الواتساب أو الإيميل بس/, 'the customer never gets the bell');
   assert.match(String(C.ruleError({ ...RULE, channels: [] }, {})), /الواتساب أو الإيميل بس/);
-  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا <b>' }, {})), /600 حرف من غير < >/);
-  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(601) }, {})), /600 حرف/);
+  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا <b>' }, {})), /< >/);
+  // الحد بقى حد واتساب نفسه (صفوت 21 ديسمبر — «شيل الـ limited character»)
+  assert.ok(!C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(1200) }, {}), '1200 حرف بتعدّي');
+  assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'ا'.repeat(4001) }, {})), /4000 حرف/);
   assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'أهلًا {المبتكر}' }, {})), /\{المبتكر\} مش منهم/);
   assert.match(String(C.ruleError({ ...RULE, customer_tpl: 'رقمك {التليفون}' }, {})), /\{التليفون\} مش منهم/);
   // a report's data type of the element stays the reports' only

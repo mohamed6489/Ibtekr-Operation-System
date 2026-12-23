@@ -201,16 +201,30 @@ test('the owner, 11 Nov: «المتجر على الموقع» — the admin adds
   await expect(m.getByText('صورة المتجر', { exact: true })).toBeVisible(); await expect(m.getByText('صورة البراند', { exact: true })).toBeVisible();
   await m.locator('[data-v-brand-photo]').setInputFiles({ name: 'brand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
   await expect(m.locator('[data-v-brand-prev] img')).toHaveCount(1);
+  // maker-addresses decision 3 (Safwat 21 Dec): «العناوين» — the store address (Dokan) and registered on Bosta after the maker is made
+  mock.bostaKey = true;
+  await toStep(page, 'addr');
+  await m.locator('[data-ma-draft-add]').click();
+  const am = page.locator('.modal[role=dialog]').last();
+  await expect(am.locator('[data-ma-store] input')).toBeChecked();
+  await am.locator('#name').fill('Wood & Rope 1');
+  await am.locator('#state').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'القاهرة' }).click();
+  await am.locator('#district').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'مدينة نصر' }).click();
+  await am.locator('#address').fill('12 شارع النصر الكبير'); await am.locator('#floor').fill('2');
+  await am.locator('#first').fill('سلمى'); await am.locator('#last').fill('علي'); await am.locator('#phone').fill('01012345678');
+  await am.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(m.locator('[data-ma-draft]')).toHaveCount(1);
+  await expect(m.locator('[data-ma-draft]')).toContainText('هيتسجّل على بوسطة');
   await toStep(page, 'login'); await m.locator('#v-login-email').fill('wood.dev@ibtekr.local');
   await m.locator('[data-genpw]').click();
   const pw = await m.locator('#v-login-pw').inputValue();
   await toStep(page, 'store');
+  await expect(m.locator('#v-street1')).toHaveCount(0); // the store's address is the «العناوين» step's store one
   await expect(m.getByRole('switch', { name: 'اعمل له متجر على الموقع' })).toHaveCount(0); // the owner 16 Nov: always with the maker
   await expect(m.locator('#v-shop')).toHaveValue('wood-rope'); // from the username
   await expect(m.getByRole('switch', { name: 'نشر المنتجات مباشرة' })).toHaveAttribute('aria-checked', 'false');
   await expect(m.getByRole('switch', { name: 'ابعت إيميل للمبتكر بحسابه' })).toHaveAttribute('aria-checked', 'true');
   await m.locator('#v-first').fill('سلمى'); await m.locator('#v-last').fill('علي');
-  await m.locator('#v-city').fill('الجيزة');
   await m.getByRole('switch', { name: 'نشر المنتجات مباشرة' }).click();
   // a shop URL with spaces is refused on the page, nothing written
   await m.locator('#v-shop').fill('wood rope');
@@ -225,7 +239,10 @@ test('the owner, 11 Nov: «المتجر على الموقع» — the admin adds
   // the commission whole (the flat fee → vendor_commission_set, no plain vendor_rates insert), before the store was asked
   expect(mock.vendorRates.filter((r) => r.vendor_id === NEW1).map((r) => [r.rate, r.flat, r.commission_type])).toEqual([[40, 5, 'fixed']]);
   expect(writes().filter((w) => w.op === 'insert').map((w) => w.table)).toEqual(['vendors', 'vendor_logins']);
-  expect(writes().find((w) => w.table === 'vendors' && w.op === 'insert')).toMatchObject({ contact_name: 'سلمى علي', address_parts: { city: 'الجيزة', country: 'EG' } });
+  expect(writes().find((w) => w.table === 'vendors' && w.op === 'insert')).toMatchObject({ contact_name: 'سلمى علي', address_parts: { street_1: '12 شارع النصر الكبير، الدور 2', city: 'شرق - مدينة نصر', state: 'القاهرة', country: 'EG' } });
+  // … and the address saved on his page, registered on Bosta
+  await expect.poll(() => (mock.vendorAddresses || []).map((a) => [a.vendor_id, a.name, a.is_store, !!a.bosta_id])).toEqual([[NEW1, 'Wood & Rope 1', true, true]]);
+  await expect(note(page)).toContainText('العناوين: 1 (على بوسطة 1)');
   await expect(note(page)).toContainText('اتضاف المبتكر Wood & Rope');
   await expect(note(page)).toContainText('واتعمل متجره على الموقع (#901) بالعمولة');
   // … and his brand on the site in both places, with its picture

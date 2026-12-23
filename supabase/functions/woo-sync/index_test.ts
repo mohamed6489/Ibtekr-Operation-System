@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 // woo-sync handler tests: fake Woo fetch + in-memory Supabase clients (service and per-member) from ../_test/fakes.ts.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
-import { handler, internalRequest } from './index.ts';
+import { collectEarning, handler, internalRequest } from './index.ts';
 import { cairoDate } from '../_shared/woo-write.js';
 import { bankDigest } from '../_shared/woo-core.js';
 import { ConfigError, wooApi } from '../_shared/woo-api.js';
@@ -13,7 +13,7 @@ const OURS = `${ENV.SUPABASE_URL}/functions/v1/woo-webhook`;
 // Member tokens → what has_perm('orders.status') / is_admin() answer for them, plus (phase 3.3) has_perm('vendors.edit') /
 // has_perm('sensitive.commission') for push_vendor: ops = vendors.edit P, vf = vendors follow-up (vendors.edit F, commission N),
 // acct = accounts (nothing). (the last three answer "truthy" values that are not the exact true / 'F' the function requires).
-const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; edit?: unknown; commission?: unknown; bank?: unknown; accounts?: unknown; approve?: unknown; pview?: unknown; pedit?: unknown; pbulk?: unknown; ptrash?: unknown; padd?: unknown; iedit?: unknown; mkt?: unknown; oedit?: unknown }> = {
+const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; edit?: unknown; commission?: unknown; bank?: unknown; accounts?: unknown; approve?: unknown; pview?: unknown; pedit?: unknown; pbulk?: unknown; ptrash?: unknown; padd?: unknown; iedit?: unknown; mkt?: unknown; oedit?: unknown; cs?: unknown }> = {
   'jwt-admin': { perm: 'F', admin: true }, 'jwt-ops': { perm: 'F', admin: false, edit: 'P' }, 'jwt-acct': { perm: 'P', admin: false, edit: 'N', accounts: 'P' },
   'jwt-vf': { perm: 'N', admin: false, edit: 'F', commission: 'N' },
   'jwt-bank': { perm: 'N', admin: false, edit: 'N', bank: 'F' }, // phase 3.5: accounts — sensitive.vendor_bank = F, vendors.edit = N
@@ -27,6 +27,7 @@ const MEMBERS: Record<string, { perm: unknown; admin: unknown; view?: unknown; e
   'jwt-admin-text': { perm: 'f', admin: 'true' }, 'jwt-admin-one': { perm: 'F ', admin: 1 },
   'jwt-noview': { perm: 'F', admin: false, view: 'N' }, // phase 5.5 decision 10: orders.status F without orders.view — never deletes
   'jwt-mkt': { perm: 'N', admin: false, mkt: 'F' }, // comments decision 71: marketing.create = F (the developer's site check)
+  'jwt-cs': { perm: 'N', admin: false, cs: 'P' }, 'jwt-csf': { perm: 'N', admin: false, cs: 'F' }, // 0284: cs.view (the customer-service panel's one ask)
 };
 
 type Opts = { seed?: Record<string, any[]>; routes?: Record<string, any>; env?: Record<string, string>; secretAnswer?: (ok: boolean) => unknown; fail?: (c: any) => any; storage?: Record<string, Uint8Array>; rpc?: Record<string, (args: any) => unknown> };
@@ -48,7 +49,7 @@ function setup({ seed = {}, routes = {}, env = {}, secretAnswer = (ok) => ok, fa
   const members: any[] = [];
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
-    const client = fakeDb({}, { rpc: m ? { sku_serial_take: () => 1234, has_perm: ({ key }: any) => (key === 'orders.status' ? m.perm : key === 'orders.view' ? m.view ?? (m.perm === 'F' || m.perm === 'P' ? 'F' : 'N') : key === 'vendors.edit' ? m.edit ?? 'N' : key === 'sensitive.commission' ? m.commission ?? 'N' : key === 'sensitive.vendor_bank' ? m.bank ?? 'N' : key === 'accounts.view' ? m.accounts ?? 'N' : key === 'accounts.approve' ? m.approve ?? 'N' : key === 'products.view' ? m.pview ?? 'N' : key === 'products.edit' ? m.pedit ?? 'N' : key === 'products.bulk' ? m.pbulk ?? 'N' : key === 'products.trash' ? m.ptrash ?? 'N' : key === 'products.add' ? m.padd ?? 'N' : key === 'inventory.edit' ? m.iedit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'orders.edit' ? m.oedit ?? (m.perm === 'F' ? 'F' : 'N') : 'N'), is_admin: () => m.admin } : {} });
+    const client = fakeDb({}, { rpc: m ? { sku_serial_take: () => 1234, has_perm: ({ key }: any) => (key === 'orders.status' ? m.perm : key === 'orders.view' ? m.view ?? (m.perm === 'F' || m.perm === 'P' ? 'F' : 'N') : key === 'vendors.edit' ? m.edit ?? 'N' : key === 'sensitive.commission' ? m.commission ?? 'N' : key === 'sensitive.vendor_bank' ? m.bank ?? 'N' : key === 'accounts.view' ? m.accounts ?? 'N' : key === 'accounts.approve' ? m.approve ?? 'N' : key === 'products.view' ? m.pview ?? 'N' : key === 'products.edit' ? m.pedit ?? 'N' : key === 'products.bulk' ? m.pbulk ?? 'N' : key === 'products.trash' ? m.ptrash ?? 'N' : key === 'products.add' ? m.padd ?? 'N' : key === 'inventory.edit' ? m.iedit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'cs.view' ? m.cs ?? 'N' : key === 'orders.edit' ? m.oedit ?? (m.perm === 'F' ? 'F' : 'N') : 'N'), is_admin: () => m.admin } : {} });
     members.push({ jwt, client });
     return client;
   };
@@ -461,16 +462,29 @@ Deno.test('accounts: the balances go round the makers ACCOUNTS_BATCH at a time (
   assertEquals(db.rows('dokan_balances').length, 52);
 });
 
-Deno.test('statement: the maker\'s Dokan statement for a range, read-only and not stored; accounts.view <> N; a bad range → 400', async () => {
-  const routes = { 'GET dokan/v1/vendor/reports/statement': (c: any) => (c.query.vendor_id === '44' && c.query.start_date === '2026-10-01' && c.query.end_date === '2026-10-27'
-    ? page([{ id: 1, vendor_id: 44, trn_id: null, trn_type: 'opening_balance', perticulars: 'Opening Balance', debit: 0, credit: 0, balance: 300, trn_date: '', balance_date: '2026-10-01', status: '', trn_title: 'Opening', url: '' },
-      { id: 2, vendor_id: 44, trn_id: 55, trn_type: 'dokan_orders', perticulars: 'Order #55 للعميل 01000000777', debit: 500, credit: 0, balance: 800, trn_date: '2026-10-05 10:00:00', balance_date: '2026-10-05', status: 'wc-completed', trn_title: 'Order', url: '' }])
-    : page([])) };
-  const { db, woo, deps } = setup({ routes });
+Deno.test('statement (Safwat 20 Dec): the maker\'s own rows from the admin log + his withdrawals — not vendor/reports/statement; read-only, not stored; accounts.view <> N; a bad range → 400', async () => {
+  const routes = {
+    'GET dokan/v1/admin/report-logs': (c: any) => (c.query.vendor_id === '44' ? page([
+      { id: 1, order_id: 55, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '500', date: '2026-09-20 10:00:00' },
+      { id: 2, order_id: 56, vendor_id: 44, order_status: 'wc-completed', vendor_earning: '200.50', date: '2026-10-03 09:00:00' },
+      { id: 3, order_id: 57, vendor_id: 44, order_status: 'wc-processing', vendor_earning: '900', date: '2026-10-04 09:00:00' },
+      { id: 4, order_id: 58, vendor_id: 99, order_status: 'wc-completed', vendor_earning: '700', date: '2026-10-04 09:00:00' }]) : page([])),
+    'GET dokan/v1/reports/withdraws': (c: any) => (c.query.user_id === '44' ? page([
+      { id: 9, user_id: 44, amount: '300', status: 1, date: '2026-10-10 12:00:00', details: 'bank 123456789012' },
+      { id: 10, user_id: 44, amount: '50', status: 0, date: '2026-10-11 12:00:00' },
+      { id: 11, user_id: 44, amount: '40', status: 2, date: '2026-10-12 12:00:00' }]) : page([])),
+    'GET dokan/v1/vendor/reports/statement': () => { throw new Error('the store-wide statement is never read'); },
+    'GET dokan/v1/stores/44/stats': { body: { others: { balance: '400.5' }, revenue: {} } },
+  };
+  const { db, woo, deps } = setup({ routes, seed: { sub_orders: [{ id: 'so-56', order_id: 7056, woo_order_id: 56, vendor_id: vendorId(44) }],
+    order_events: [{ id: 1, order_id: 7056, item_id: null, kind: 'status', new_value: 'مكتمل', at: '2026-10-06T08:00:00Z' }],
+    dokan_balances: [{ vendor_id: vendorId(44), woo_vendor_id: 44, balance: 1 }] } });
   const { res, body } = await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-acct' });
   assertEquals(res.status, 200);
-  assertEquals(body.rows.map((r: any) => [r.date, r.type, r.debit, r.credit, r.balance, r.ref]), [['2026-10-01', 'opening_balance', 0, 0, 300, null], ['2026-10-05 10:00:00', 'dokan_orders', 500, 0, 800, 55]]);
-  assertFalse(JSON.stringify(body).includes('01000000777'), 'the title is scrubbed');
+  assertEquals(body.rows.map((r: any) => [String(r.date).slice(0, 10), r.type, r.debit, r.credit, r.balance, r.ref]),
+    [['2026-10-01', 'opening_balance', 0, 0, 500, null], ['2026-10-06', 'dokan_orders', 200.5, 0, 700.5, 56], ['2026-10-10', 'dokan_withdraw', 0, 300, 400.5, 9]]);
+  assertEquals(woo.calls.find((c) => c.path === 'dokan/v1/admin/report-logs')?.query.start_date, '2026-06-03', 'the log from 120 days before the range');
+  assertFalse(JSON.stringify(body).includes('123456789012'), 'no bank details');
   assertEquals(db.writes().length, 0, 'nothing is stored');
   assert(woo.calls.every((c) => c.method === 'GET'));
   assertEquals((await call(deps, { action: 'statement', vendor_id: vendorId(44), from: '2026-10-01', to: '2026-10-27' }, { jwt: 'jwt-ops' })).res.status, 401, 'accounts.view N');
@@ -781,7 +795,7 @@ Deno.test('0221: products.attrs — the colours, sizes, materials and styles by 
   const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(801, 44, { attributes: attrs }), wooProduct(802, 44, { attributes: [] })])
     : c.query.lang || c.query.status ? page([]) : page([wooProduct(501, 44, { attributes: attrs })])) };
   const seed = { products: [{ id: 801, name: 'Old', status: 'publish', lang: 'en' }, { id: 802, name: 'Old 2', status: 'draft', lang: 'ar' }, { id: 803, name: 'Gone', status: 'publish', lang: 'en' },
-    { id: 804, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 805, name: 'Read', status: 'publish', lang: 'en', attrs: { colors: ['Red'] } }] };
+    { id: 804, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 805, name: 'Read', status: 'publish', lang: 'en', attrs: { colors: ['Red'] }, photos: [] }] };
   const { db, woo, deps } = setup({ routes, seed });
   const { body } = await call(deps, { action: 'products' });
   const want = { colors: ['Black', 'Beige'], size: ['40×180 cm'], material: ['خشب bزان/b'], style: ['Bohemian'] }; // no brand, no markup, each name once
@@ -799,6 +813,35 @@ Deno.test('0221: products.attrs — the colours, sizes, materials and styles by 
   const d = setup({ routes: down, seed: { products: [{ id: 901, name: 'Unread', status: 'publish', lang: 'en' }] } });
   const r2 = await call(d.deps, { action: 'products' });
   assertEquals([r2.res.status, r2.body.counts.products.attrs, d.db.row('products', 901).attrs ?? null], [200, 0, null]);
+});
+
+// Safwat 22 Dec (0290 — the product a photo is of): the addresses of a product's photos go to the mirror (https, each once, in the site's
+// order), a variation has none, the rows no pull read yet are read by their ids — by the pull, or now by «جهّز صور المنتجات»
+Deno.test('0290: products.photos — the pull writes them; product_photos reads the unread rows now; products.edit = F or the admin, never the secret; the site down stops it', async () => {
+  const U = 'https://woo.test/wp-content/uploads/2026/12/'; const images = [{ id: 1, src: U + 'a.webp' }, { id: 2, src: U + 'b.webp' }, { id: 3, src: U + 'a.webp' }, { id: 4, src: 'http://woo.test/no.webp' }, { id: 5 }];
+  const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(811, 44, { images }), wooProduct(812, 44, { images: [] })]) : c.query.lang || c.query.status ? page([]) : page([wooProduct(501, 44, { images })])) };
+  const seed = { products: [{ id: 811, name: 'Old', status: 'publish', lang: 'en', attrs: {} }, { id: 812, name: 'No photo', status: 'draft', lang: 'en', attrs: {} }, { id: 813, name: 'Gone', status: 'publish', lang: 'en', attrs: {} },
+    { id: 814, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 815, name: 'Read', status: 'publish', lang: 'en', attrs: {}, photos: [U + 'x.webp'] }] };
+  const one = setup({ routes, seed: structuredClone(seed) }); await call(one.deps, { action: 'products' });
+  assertEquals(one.db.row('products', 501).photos, [U + 'a.webp', U + 'b.webp'], 'the delta pull writes them'); assertEquals(one.db.row('products', 811).photos, [U + 'a.webp', U + 'b.webp'], 'and reads the unread ones');
+  const { db, woo, deps } = setup({ routes, seed });
+  assertEquals((await call(deps, { action: 'product_photos' })).res.status, 401, 'never the sync secret'); assertEquals((await call(deps, { action: 'product_photos' }, { jwt: 'jwt-pview' })).res.status, 401, 'a viewer does not read the site'); assertEquals(woo.calls.length, 0);
+  const { res, body } = await call(deps, { action: 'product_photos' }, { jwt: 'jwt-admin' });
+  assertEquals([res.status, body], [200, { action: 'product_photos', result: 'ok', read: 2, down: false }]);
+  const inc = woo.calls.filter((c) => c.query.include); assertEquals(inc.map((c) => [c.method, c.path, c.query.include]), [['GET', 'wc/v3/products', '811,812,813']], 'one read, of the unread rows only');
+  assertEquals([811, 812, 813, 814, 815].map((id) => db.row('products', id).photos ?? null), [[U + 'a.webp', U + 'b.webp'], [], [], null, [U + 'x.webp']], 'none, gone = read with none; the trash left; the read kept');
+  const down = setup({ routes: { 'GET wc/v3/products': { status: 500, body: { code: 'x' } } }, seed: { products: [{ id: 901, name: 'Unread', status: 'publish', lang: 'en' }] } });
+  assertEquals((await call(down.deps, { action: 'product_photos' }, { jwt: 'jwt-admin' })).body, { action: 'product_photos', result: 'ok', read: 0, down: true }); assertEquals(down.db.row('products', 901).photos ?? null, null, 'nothing marked');
+});
+
+Deno.test('thumbs { whole }: each photo at its own shape — WordPress\'s «medium» by the shapes the site\'s photos have, then the original; never the square one first; up to 24 of them', async () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1]); const P = '/wp-content/uploads/2026/12/'; const U = 'https://woo.test' + P;
+  const { woo, deps } = setup({ routes: { ['GET ' + P + 'rug-263x300.webp']: { bytes: PNG }, ['GET ' + P + 'wide-300x263.webp']: { bytes: PNG }, ['GET ' + P + 'odd.webp']: { bytes: PNG } } });
+  const { body } = await call(deps, { action: 'thumbs', whole: true, urls: [U + 'rug.webp', U + 'wide.webp', U + 'odd.webp'] }, { jwt: 'jwt-pview' });
+  assertEquals(body.images.map((x: any) => x.type), ['image/png', 'image/png', 'image/png']);
+  assertEquals(woo.calls.filter((c) => c.path.includes('rug')).map((c) => c.path), [P + 'rug-263x300.webp']); assertEquals(woo.calls.some((c) => /150x150|300x300/.test(c.path)), false);
+  assertEquals(woo.calls.filter((c) => c.path.includes('odd')).at(-1)!.path, P + 'odd.webp');
+  const many = Array.from({ length: 25 }, (_, i) => U + 'rug.webp?' + i); assertEquals((await call(deps, { action: 'thumbs', whole: true, urls: many }, { jwt: 'jwt-pview' })).res.status, 400); assertEquals((await call(deps, { action: 'thumbs', urls: many.slice(0, 13) }, { jwt: 'jwt-pview' })).res.status, 400);
 });
 
 Deno.test('product_get: the product live (allow-listed: no meta, no store address), its Arabic name / descriptions, its variations; products.view <> N; never the secret', async () => {
@@ -1019,6 +1062,63 @@ Deno.test('products_batch with a brand («نقل لبراند تاني»): one m
   const list = woo.calls.find((c) => c.method === 'GET' && c.path === 'wc/v3/products')!;
   assertEquals([list.query.include, list.query.lang], ['601,604', 'all'], 'the translations in one read');
   assertFalse(woo.calls.some((c) => 'delete' in (c.body ?? {})), 'never delete');
+});
+
+// Safwat 22 Dec (docs/superpowers/plans/2026-12-22-category-delete.md decision 1): WPML copies an added category onto the translation,
+// never a removed one — so after a write that set categories, each translation takes exactly the Arabic twins of its product's ones
+const twinCats = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null, ar_id: 16 },
+  { id: 20, name: 'Sofas', slug: 'sofas', parent_id: null, ar_id: 21 }, { id: 77, name: 'Outlet', slug: 'outlet', parent_id: null }];
+
+Deno.test('products_batch with categories: each translation takes the Arabic twins of its product\'s new categories — read as they are now (one list), one write for the ones that differ; an Arabic term that is no twin stays; never left with no category; the mirror and the log (counts only)', async () => {
+  const batches: any[] = []; const puts: any[] = [];
+  const arNow: Record<string, any[]> = { 601: [{ id: 81 }, { id: 16 }, { id: 99 }], 604: [{ id: 21 }], 605: [{ id: 81 }] };
+  const routes = {
+    'POST wc/v3/products/batch': (c: any) => { batches.push(c.body);
+      if (c.body.update[0].id >= 600) return { body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { lang: 'ar', categories: u.categories })) } };
+      return { body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { lang: 'en', categories: u.categories, translations: { en: u.id, ar: u.id + 100 } })) } }; },
+    'GET wc/v3/products': (c: any) => ({ body: String(c.query.include).split(',').map((id: string) => wooProduct(Number(id), 44, { lang: 'ar', categories: arNow[id] })) }),
+    'GET wc/v3/products/601': { body: wooProduct(601, 44, { lang: 'ar', categories: arNow[601] }) },
+    'PUT wc/v3/products/601': (c: any) => { puts.push(c.body); return { body: wooProduct(601, 44, { lang: 'ar', categories: c.body.categories }) }; },
+  };
+  const seed = { woo_categories: twinCats, products: [...prodSeed.products, { id: 504, name: 'Sofa', status: 'publish', lang: 'en', translation_ids: { ar: 604, en: 504 } }, { id: 505, name: 'Mug', status: 'publish', lang: 'en', translation_ids: { ar: 605, en: 505 } }] };
+  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON });
+  // 501 left «Lamps» (80) for «Home» (15) only · 504 still in «Sofas» · 505 now in «Outlet» alone (no Arabic twin)
+  const { res, body } = await call(deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }, { id: 504, categories: [20] }, { id: 505, categories: [77] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.counts.updated, body.ar_categories], [200, 3, 'ok']);
+  assertEquals(batches, [{ update: [{ id: 501, categories: [{ id: 15 }] }, { id: 504, categories: [{ id: 20 }] }, { id: 505, categories: [{ id: 77 }] }] }]);
+  assertEquals(puts, [{ categories: [{ id: 99 }, { id: 16 }] }], '601 leaves «Lamps» in Arabic, keeps the term that is no twin (99); 604 is right already; 605 would be left with none — not written');
+  const list = woo.calls.find((c) => c.method === 'GET' && c.path === 'wc/v3/products')!;
+  assertEquals([list.query.include, list.query.lang, list.query.status], ['601,604,605', 'all', 'any'], 'the translations in one read, as they are now');
+  assertEquals(db.rows('products').find((p: any) => p.id === 601).category_ids, [99, 16], 'the mirror takes the translation\'s answer');
+  const log = db.rows('woo_sync_log').at(-1).detail;
+  assertEquals([log.ar_categories, log.ar_fixed], ['ok', 1]);
+  // every translation right already: the read, no write
+  const right = setup({ seed, env: PUSH_ON, routes: { ...routes, 'GET wc/v3/products/601': { body: wooProduct(601, 44, { lang: 'ar', categories: [{ id: 16 }] }) } } });
+  const rb = await call(right.deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([rb.body.ar_categories, right.woo.calls.filter((c) => c.method !== 'GET').length], ['same', 1]);
+  // a product with no translation, or a batch without categories: nothing asked
+  const lone = setup({ seed, env: PUSH_ON, routes });
+  const lb = await call(lone.deps, { action: 'products_batch', update: [{ id: 502, status: 'draft' }] }, { jwt: 'jwt-pedit' });
+  assertEquals(['ar_categories' in lb.body, lone.woo.calls.filter((c) => c.method === 'GET').length], [false, 0]);
+  // the translation could not be written: the English categories stand, the answer says so
+  const stuck = setup({ seed, env: PUSH_ON, routes: { ...routes, 'PUT wc/v3/products/601': { status: 500, body: { code: 'x' } } } });
+  const sb = await call(stuck.deps, { action: 'products_batch', update: [{ id: 501, categories: [15] }] }, { jwt: 'jwt-pedit' });
+  assertEquals([sb.res.status, sb.body.result, sb.body.counts.updated, sb.body.ar_categories], [200, 'ok', 1, 'failed']);
+});
+
+Deno.test('product_save with categories: the translation takes the Arabic twins of the ones just written (the translation named by the site\'s answer when the mirror has none)', async () => {
+  const puts: any[] = [];
+  const routes = {
+    'PUT wc/v3/products/502': (c: any) => ({ body: wooProduct(502, 44, { lang: 'en', categories: c.body.categories, translations: { en: 502, ar: 602 } }) }),
+    'GET wc/v3/products/602': { body: wooProduct(602, 44, { lang: 'ar', categories: [{ id: 81 }] }) },
+    'PUT wc/v3/products/602': (c: any) => { puts.push(c.body); return { body: wooProduct(602, 44, { lang: 'ar', categories: c.body.categories }) }; },
+  };
+  const { db, deps } = setup({ seed: { woo_categories: twinCats, products: prodSeed.products }, routes, env: PUSH_ON });
+  const { res, body } = await call(deps, { action: 'product_save', id: 502, fields: { categories: [20] } }, { jwt: 'jwt-pedit' });
+  assertEquals([res.status, body.result, body.ar_categories], [200, 'ok', 'ok']);
+  assertEquals(puts, [{ categories: [{ id: 21 }] }], '«Lamps» off the translation, «Sofas» on');
+  assertEquals(db.rows('products').find((p: any) => p.id === 602).category_ids, [21]);
+  assertEquals(db.rows('woo_sync_log').at(-1).detail.ar_fixed, 1);
 });
 
 Deno.test('products_trash / products_restore: DELETE with no query at all (never force) on the product and its translation; restore = draft; products.trash = F only', async () => {
@@ -2213,19 +2313,20 @@ Deno.test('studio_upload (the owner, 2 Nov): a size typed as numbers gets «cm»
 });
 
 Deno.test('category_create (phase 5.2): products.add; the English category then its Arabic translation; woo_categories written; names with tags refused', async () => {
-  const routes = { 'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: 'ar-81', parent: 0 } : { id: 80, name: c.body.name, slug: 'lamps', parent: c.body.parent } }) };
+  // the site keeps the slug it is given (WPML lets two languages share one — Safwat 22 Dec, category-ai decision 1)
+  const routes = { 'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: c.body.slug ?? 'ar-81', parent: 0 } : { id: 80, name: c.body.name, slug: 'lamps', parent: c.body.parent } }) };
   const { woo, db, deps } = setup({ routes, env: PUSH_ON });
   assertEquals((await call(deps, { action: 'category_create', name_en: 'Lamps' }, { jwt: 'jwt-pedit' })).res.status, 401);
   assertEquals((await call(deps, { action: 'category_create', name_en: '<b>x</b>' }, { jwt: 'jwt-padd' })).res.status, 400);
   const { body } = await call(deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
-  assertEquals([body.result, body.id, body.ar_id], ['ok', 80, 81]);
-  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ name: 'Lamps', parent: 15, lang: 'en', wpml_language: 'en' }, { name: 'أباجورات', lang: 'ar', wpml_language: 'ar', translation_of: 80 }]); // the parent says no translation: WPML places it
-  assertEquals(db.rows('woo_categories').map((c) => c.id), [80], 'B4: the English term only — the mirror is the default language\'s list');
+  assertEquals([body.result, body.id, body.ar_id, body.ar_slug, body.slug], ['ok', 80, 81, 'same', 'lamps']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ name: 'Lamps', parent: 15, lang: 'en', wpml_language: 'en' }, { name: 'أباجورات', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80 }]); // the parent says no translation: WPML places it; the English term's slug as the site answered it
+  assertEquals(db.rows('woo_categories').map((c) => [c.id, c.ar_id]), [[80, 81]], 'B4: the English term only — the mirror is the default language\'s list; its Arabic twin right away (category-delete plan decision 1)');
   // decision 56: a sub-category's Arabic translation goes under the parent's Arabic translation
   const sub = setup({ routes: { ...routes, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } } }, env: PUSH_ON });
   await call(sub.deps, { action: 'category_create', name_en: 'Lamps', name_ar: 'أباجورات', parent: 15 }, { jwt: 'jwt-padd' });
   assertEquals(sub.woo.calls.map((c) => [c.method, c.path]), [['POST', 'wc/v3/products/categories'], ['GET', 'wc/v3/products/categories/15'], ['POST', 'wc/v3/products/categories']]);
-  assertEquals(sub.woo.calls[2].body, { name: 'أباجورات', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
+  assertEquals(sub.woo.calls[2].body, { name: 'أباجورات', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
   // a top category: no read of a parent
   const top = setup({ routes, env: PUSH_ON });
   await call(top.deps, { action: 'category_create', name_en: 'Gifts', name_ar: 'هدايا' }, { jwt: 'jwt-padd' });
@@ -2246,7 +2347,7 @@ const wooWrites = (woo: any) => woo.calls.filter((c: any) => c.method !== 'GET')
 
 Deno.test('B4 category_create: a square image (base64, checked by its bytes) → wp/v2/media → `image: { id }` on the English term and its translation; not an image → 400 before any call; no Application Password → media_refused, no category', async () => {
   const routes = { 'POST wp/v2/media': { body: { id: 700, source_url: 'https://woo.test/cat.webp' } },
-    'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, parent: 0 } : { id: 80, name: c.body.name, slug: 'decor', parent: 0, image: { id: 700, src: 'https://woo.test/cat.webp' } } }) };
+    'POST wc/v3/products/categories': (c: any) => ({ body: c.body.wpml_language === 'ar' ? { id: 81, name: c.body.name, slug: c.body.slug, parent: 0 } : { id: 80, name: c.body.name, slug: 'decor', parent: 0, image: { id: 700, src: 'https://woo.test/cat.webp' } } }) };
   const bad = setup({ routes, env: WP_ENV });
   const r400 = await call(bad.deps, { action: 'category_create', name_en: 'Decor', image: { data: NOT_IMAGE } }, { jwt: 'jwt-padd' });
   assertEquals([r400.res.status, r400.body.field, bad.woo.calls.length], [400, 'image', 0]);
@@ -2258,7 +2359,8 @@ Deno.test('B4 category_create: a square image (base64, checked by its bytes) →
   assertEquals([woo.calls[0].body, woo.calls[0].headers['content-type'], /^attachment; filename="category-Decor-\d+\.webp"$/.test(woo.calls[0].headers['content-disposition'])], [{ bytes: 20 }, 'image/webp', true]);
   assertEquals([woo.calls[1].body.image, woo.calls[2].body.image], [{ id: 700 }, { id: 700 }]);
   assertEquals(db.rows('woo_categories').map((c) => c.id), [80]);
-  assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: true });
+  assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: true, ar_slug: 'same' });
+  assertEquals(woo.calls[2].body.slug, 'decor', 'category-ai decision 1: the translation takes the English slug');
   const noPass = setup({ routes, env: PUSH_ON });
   const np = await call(noPass.deps, { action: 'category_create', name_en: 'Decor', image: { data: WEBP } }, { jwt: 'jwt-padd' });
   assertEquals([np.body.result, np.body.reason, noPass.woo.calls.length, noPass.db.rows('woo_categories').length], ['error', 'media_refused', 0, 0]);
@@ -2387,7 +2489,8 @@ Deno.test('B4 category_update: the English name and image, then the linked Arabi
   // no translation yet: made like category_create's, under the parent's Arabic term
   const none = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/80': { body: catEn({ translations: { en: 80 } }) }, 'GET wc/v3/products/categories/15': { body: { id: 15, name: 'Home', parent: 0, translations: { en: 15, ar: 16 } } }, 'POST wc/v3/products/categories': { body: catAr({ id: 82 }) } }, env: PUSH_ON });
   assertEquals((await call(none.deps, { action: 'category_update', id: 80, name_ar: 'إضاءة' }, { jwt: 'jwt-padd' })).body.ar, 'made');
-  assertEquals(none.woo.calls.find((c) => c.method === 'POST')!.body, { name: 'إضاءة', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 });
+  assertEquals(none.db.rows('woo_categories').find((c: any) => c.id === 80).ar_id, 82, 'the twin just made goes to the mirror right away');
+  assertEquals(none.woo.calls.find((c) => c.method === 'POST')!.body, { name: 'إضاءة', slug: 'lamps', lang: 'ar', wpml_language: 'ar', translation_of: 80, parent: 16 }); // category-ai decision 1: the English slug
   // the Arabic PUT answered by the English term (WPML mapped the id): its English name goes straight back, the answer says so
   const mapped = setup({ seed, routes: { ...routes, 'PUT wc/v3/products/categories/81': (c: any) => ({ body: catEn(c.body) }) }, env: PUSH_ON });
   assertEquals((await call(mapped.deps, { action: 'category_update', id: 80, name_ar: 'إضاءة' }, { jwt: 'jwt-padd' })).body.ar, 'mismatch');
@@ -2397,26 +2500,28 @@ Deno.test('B4 category_update: the English name and image, then the linked Arabi
   assertEquals((await call(gone.deps, { action: 'category_update', id: 80, name_en: 'Lights' }, { jwt: 'jwt-padd' })).res.status, 404);
 });
 
-Deno.test('B4 category_delete: refused (409, nothing on the site) while a product (any status), a sub-category, a maker\'s main category or the site\'s count uses it; then DELETE force=true on the term and its Arabic translation, and both leave the mirror', async () => {
-  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
-  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]),
+Deno.test('B4 category_delete: refused (409, nothing on the site) while a product (any status), a sub-category, a maker\'s main category or a product the site holds uses it; then DELETE force=true on the term and its Arabic translation, and both leave the mirror', async () => {
+  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
+  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]), 'GET wc/v3/products': page([]),
     'DELETE wc/v3/products/categories/80': { body: { deleted: true } }, 'DELETE wc/v3/products/categories/81': { body: { deleted: true } } };
   const used = async (seed: any, routeOver: any = {}) => { const s = setup({ seed: { woo_categories: mirror, ...seed }, routes: { ...routes, ...routeOver }, env: PUSH_ON }); const r = await call(s.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' }); return [r.res.status, r.body.error, r.body.count, wooWrites(s.woo).length, s.db.rows('woo_categories').length]; };
   assertEquals(await used({ products: [{ id: 9, name: 'Desk lamp', status: 'draft', category_ids: [15, 80] }] }), [409, 'has_products', 1, 0, 2]);
   assertEquals(await used({ products: [{ id: 9, name: 'Desk lamp', status: 'trash', category_ids: [80], trashed_at: NOW }] }), [409, 'has_products', 1, 0, 2], 'the trash too');
+  // decision 2 (Safwat 22 Dec): a product made in Arabic only sits in the Arabic twin — the page counts it in the category (0121)
+  assertEquals(await used({ products: [{ id: 9, name: 'مصباح', status: 'publish', lang: 'ar', category_ids: [81], translation_ids: { ar: 9 } }] }), [409, 'has_products', 1, 0, 2], 'an Arabic-only product');
   assertEquals(await used({ woo_categories: [...mirror, { id: 90, name: 'Desk', slug: 'desk', parent_id: 80 }] }), [409, 'has_children', 1, 0, 3]);
   assertEquals(await used({ vendors: [{ ...vendorRow(44), main_categories: [80] }] }), [409, 'has_makers', 1, 0, 2]);
-  assertEquals(await used({}, { 'GET wc/v3/products/categories/80': { body: catEn({ count: 4 }) } }), [409, 'has_products', 4, 0, 2], 'the site counts products we do not mirror');
   assertEquals(await used({}, { [CATS]: (c: any) => (c.query.parent === '80' ? page([{ id: 91, name: 'Shades', parent: 80 }]) : page([])) }), [409, 'has_children', 1, 0, 2]);
-  assertEquals(await used({}, { 'GET wc/v3/products/categories/81': arRoute(catAr({ count: 2 })) }), [409, 'has_products', 2, 0, 2]);
   assertEquals((await call(setup({ routes }).deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-pedit' })).res.status, 401);
   const off = setup({ seed: { woo_categories: mirror }, routes });
   assertEquals([(await call(off.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' })).body.reason, off.woo.calls.length], ['push_disabled', 0]);
-  const { woo, db, deps } = setup({ seed: { woo_categories: mirror, products: [{ id: 9, name: 'Desk lamp', status: 'publish', category_ids: [15] }] }, routes, env: PUSH_ON });
+  const { woo, db, deps } = setup({ seed: { woo_categories: mirror, products: [{ id: 9, name: 'Desk lamp', status: 'publish', category_ids: [15] }, { id: 609, name: 'مصباح مكتب', status: 'publish', lang: 'ar', category_ids: [81], translation_ids: { ar: 609, en: 9 } }] }, routes, env: PUSH_ON });
   const { body } = await call(deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' });
-  assertEquals([body.result, body.ar], ['ok', 'ok']);
+  assertEquals([body.result, body.ar, body.ar_left], ['ok', 'ok', 0], 'an Arabic translation in the twin in the mirror is no reason (its English product left the category)');
   assertEquals(wooWrites(woo), ['DELETE wc/v3/products/categories/80?force=true', 'DELETE wc/v3/products/categories/81?force=true&lang=ar']);
   assertEquals(woo.calls.find((c) => c.path === CATS.slice(4))!.query, { parent: '80', per_page: '1' });
+  assertEquals(woo.calls.filter((c) => c.method === 'GET' && c.path === 'wc/v3/products').map((c) => c.query), [
+    { category: '80', status: 'any', lang: 'all', per_page: '100', page: '1' }, { category: '81', status: 'any', lang: 'all', per_page: '100', page: '1' }], 'both terms, any status but the trash, every language');
   assertEquals(db.rows('woo_categories').map((c) => c.id), [15]);
   assertEquals(db.rows('woo_sync_log').at(-1).detail, { ar: 'ok' });
   // gone from the site already: it leaves the mirror, nothing deleted there
@@ -2430,6 +2535,51 @@ Deno.test('B4 category_delete: refused (409, nothing on the site) while a produc
   const refused = setup({ seed: { woo_categories: mirror }, routes: { ...routes, 'DELETE wc/v3/products/categories/80': { status: 500, body: { code: 'term_delete_failed', message: 'x' } } }, env: PUSH_ON });
   const rr = await call(refused.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' });
   assertEquals([rr.body.result, rr.body.reason, refused.db.rows('woo_categories').length, wooWrites(refused.woo)], ['error', 'term_delete_failed', 2, ['DELETE wc/v3/products/categories/80?force=true']]);
+});
+
+Deno.test('category_delete (Safwat 22 Dec — the category-delete plan decision 2): the site is asked which products are in it, not its counts — a stale count is no reason; a product the site holds in the English term, or one made in Arabic only in the twin, refuses it by name; an Arabic product whose English one left the category goes with the delete (ar_left)', async () => {
+  const mirror = [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15, ar_id: 81 }, { id: 15, name: 'Home', slug: 'home', parent_id: null }];
+  const base = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()), [CATS]: page([]),
+    'DELETE wc/v3/products/categories/80': { body: { deleted: true } }, 'DELETE wc/v3/products/categories/81': { body: { deleted: true } } };
+  const run = async (routes: any) => { const s = setup({ seed: { woo_categories: mirror }, routes: { ...base, ...routes }, env: PUSH_ON }); const r = await call(s.deps, { action: 'category_delete', id: 80 }, { jwt: 'jwt-padd' }); return { ...r, s }; };
+  const byTerm = (lists: Record<string, any>) => (c: any) => lists[c.query.category] ?? page([]);
+  // the 13 of 19 Dec: both counts say 13, the products have left both terms — deleted
+  const stale = await run({ 'GET wc/v3/products/categories/80': { body: catEn({ count: 13 }) }, 'GET wc/v3/products/categories/81': arRoute(catAr({ count: 13 })), 'GET wc/v3/products': page([]) });
+  assertEquals([stale.body.result, wooWrites(stale.s.woo).length], ['ok', 2], 'a count is no reason');
+  // the English term on a product of the site (one the mirror does not hold): refused by name, the count from X-WP-Total; nothing deleted
+  const lamp = (id: number, extra: any = {}) => ({ id, name: `Desk &amp; Lamp ${id}`, sku: `L-${id}`, lang: 'en', status: 'draft', translations: { en: id, ar: id + 100 }, categories: [{ id: 15 }, { id: 80 }], ...extra });
+  const en = await run({ 'GET wc/v3/products': byTerm({ '80': { body: [lamp(1), lamp(2)], headers: { 'X-WP-Total': '4', 'X-WP-TotalPages': '1' } } }) });
+  assertEquals([en.res.status, en.body.error, en.body.count, en.body.where, en.body.products], [409, 'has_products', 4, 'site', [{ id: 1, name: 'Desk & Lamp 1', sku: 'L-1' }, { id: 2, name: 'Desk & Lamp 2', sku: 'L-2' }]]);
+  assertEquals([wooWrites(en.s.woo), en.s.db.rows('woo_categories').length], [[], 2]);
+  const log = en.s.db.rows('woo_sync_log').at(-1);
+  assertEquals([log.result, log.detail], ['skipped', { reason: 'has_products', count: 4, where: 'site' }], 'no name in the log');
+  // a product under it by a sub-category the tax query takes too (or another language WPML hands back): not the term itself — no reason
+  const child = await run({ 'GET wc/v3/products': byTerm({ '80': page([lamp(3, { categories: [{ id: 90 }] })]), '81': page([lamp(4, { categories: [{ id: 80 }] })]) }) });
+  assertEquals(child.body.result, 'ok');
+  // the Arabic leftovers (translations of English products that left the category): they go with the delete, the answer counts them
+  const left = (id: number) => ({ id, name: `مصباح ${id}`, sku: '', lang: 'ar', status: 'publish', translations: { en: id - 100, ar: id }, categories: [{ id: 81 }, { id: 16 }] });
+  const ar = await run({ 'GET wc/v3/products': byTerm({ '81': page([left(601), left(602), left(603)]) }) });
+  assertEquals([ar.body.result, ar.body.ar, ar.body.ar_left, wooWrites(ar.s.woo)], ['ok', 'ok', 3, ['DELETE wc/v3/products/categories/80?force=true', 'DELETE wc/v3/products/categories/81?force=true&lang=ar']]);
+  assertEquals(ar.s.db.rows('woo_sync_log').at(-1).detail, { ar: 'ok', ar_left: 3 });
+  // a product made in Arabic only, in the twin: a real product of the category — refused by name
+  const own = await run({ 'GET wc/v3/products': byTerm({ '81': page([left(601), { id: 700, name: 'مصباح عربي', sku: 'AR-700', lang: 'ar', translations: { ar: 700 }, categories: [{ id: 81 }] }]) }) });
+  assertEquals([own.res.status, own.body.count, own.body.where, own.body.products, wooWrites(own.s.woo)], [409, 1, 'site_ar', [{ id: 700, name: 'مصباح عربي', sku: 'AR-700' }], []]);
+  // more Arabic products than the scan reads (5 pages of 100): refused, nothing deleted
+  const many = Array.from({ length: 100 }, (_, i) => left(1000 + i));
+  const big = await run({ 'GET wc/v3/products': byTerm({ '81': { body: many, headers: { 'X-WP-Total': '650', 'X-WP-TotalPages': '7' } } }) });
+  assertEquals([big.res.status, big.body.count, big.body.where, wooWrites(big.s.woo)], [409, 650, 'site_ar', []]);
+  assertEquals(big.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products' && c.query.category === '81').map((c: any) => c.query.page), ['1', '2', '3', '4', '5']);
+  // the English term: pages of products that are not in the term itself (a sub-category's, another language's) past what the scan
+  // reads — refused, never deleted on a partial read; a later page that holds it stops the scan there
+  const others = Array.from({ length: 100 }, (_, i) => lamp(2000 + i, { categories: [{ id: 15 }] }));
+  const longEn = await run({ 'GET wc/v3/products': byTerm({ '80': { body: others, headers: { 'X-WP-Total': '720', 'X-WP-TotalPages': '8' } } }) });
+  assertEquals([longEn.res.status, longEn.body.count, longEn.body.where, wooWrites(longEn.s.woo)], [409, 720, 'site', []]);
+  assertEquals(longEn.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products' && c.query.category === '80').map((c: any) => c.query.page), ['1', '2', '3', '4', '5']);
+  const second = await run({ 'GET wc/v3/products': (c: any) => (c.query.category === '80' ? { body: c.query.page === '2' ? [lamp(3000)] : others, headers: { 'X-WP-Total': '300', 'X-WP-TotalPages': '3' } } : page([])) });
+  assertEquals([second.res.status, second.body.products, second.s.woo.calls.filter((c: any) => c.method === 'GET' && c.path === 'wc/v3/products').map((c: any) => c.query.page)], [409, [{ id: 3000, name: 'Desk & Lamp 3000', sku: 'L-3000' }], ['1', '2']]);
+  // the products could not be read: nothing deleted
+  const down = await run({ 'GET wc/v3/products': { status: 500, body: { code: 'internal_server_error' } } });
+  assertEquals([down.body.result, wooWrites(down.s.woo), down.s.db.rows('woo_sync_log').at(-1).detail.step], ['error', [], 'products']);
 });
 
 Deno.test('B4 woo-api: delCategory sends force=true on a category\'s own route only (and lang=ar for its translation); del stays without a query; put carries a query', async () => {
@@ -3340,12 +3490,75 @@ Deno.test('owner batch 14 Nov (decision 9): category_create / category_update ta
   const { body } = await call(deps, { action: 'category_update', id: 80, parent: 20, slug: 'lights' }, { jwt: 'jwt-padd' });
   assertEquals(body.result, 'ok');
   const puts = woo.calls.filter((c) => c.method === 'PUT');
-  assertEquals(puts.map((c) => [c.path, c.body]), [['wc/v3/products/categories/80', { slug: 'lights', parent: 20 }], ['wc/v3/products/categories/81', { parent: 21 }]]);
+  // category-ai decision 1 (Safwat 22 Dec): the slug changed from «تعديل» goes on the Arabic translation too, in its own PUT after the rest
+  assertEquals(puts.map((c) => [c.path, c.body, c.query.lang ?? null]), [['wc/v3/products/categories/80', { slug: 'lights', parent: 20 }, null], ['wc/v3/products/categories/81', { parent: 21 }, 'ar'], ['wc/v3/products/categories/81', { slug: 'lights' }, 'ar']]);
+  assertEquals([body.ar, body.ar_slug, db.rows('woo_sync_log').at(-1).detail.ar_slug], ['ok', 'same', 'same']);
   assertEquals(db.rows('woo_categories').find((c) => c.id === 80)!.parent_id, 20);
   // back to a main category (0): the translation goes to the top too
   const top = setup({ seed, routes, env: PUSH_ON });
   await call(top.deps, { action: 'category_update', id: 80, parent: 0 }, { jwt: 'jwt-padd' });
   assertEquals(top.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ parent: 0 }, { parent: 0 }]);
+});
+
+Deno.test('category-ai decision 1 (Safwat 22 Dec — «ال slug العربي هو هو الانجليزي»): category_create gives the Arabic translation the English term\'s slug as the site answered it; another slug answered → asked once more in Arabic (PUT ?lang=ar); refused → different, the category stands; the POST with it refused (4xx) → made as before without it; a 5xx never posted twice', async () => {
+  const made = (arAnswer: (c: any) => any, extra: Record<string, any> = {}) => setup({ routes: { 'POST wc/v3/products/categories': (c: any) => (c.body.wpml_language === 'ar' ? arAnswer(c) : { body: { id: 80, name: c.body.name, slug: c.body.slug ?? 'garden-lights', parent: 0 } }), ...extra }, env: PUSH_ON });
+  // the site makes the English slug from the name (none given): the Arabic takes that one, and keeps it
+  const a = made((c) => ({ body: { id: 81, name: c.body.name, slug: c.body.slug, parent: 0 } }));
+  const ra = await call(a.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([ra.body.result, ra.body.ar_id, ra.body.ar_slug, ra.body.slug, a.woo.calls[1].body.slug], ['ok', 81, 'same', 'garden-lights', 'garden-lights']);
+  assertEquals(a.db.rows('woo_sync_log').at(-1).detail, { ar: 81, image: false, ar_slug: 'same' });
+  // another slug answered (a suffix): one PUT on the Arabic term, in Arabic, with the English slug
+  const b = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': (c: any) => ({ body: { id: 81, name: 'إضاءة حدائق', slug: c.body.slug, parent: 0 } }) });
+  const rb = await call(b.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق', slug: 'garden-lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rb.body.ar_slug, wooWrites(b.woo)], ['same', ['POST wc/v3/products/categories', 'POST wc/v3/products/categories', 'PUT wc/v3/products/categories/81?lang=ar']]);
+  assertEquals(b.woo.calls[2].body, { slug: 'garden-lights' });
+  // that PUT refused (duplicate_term_slug): the slug differs, the category and its translation stand (the twin in the mirror)
+  const c3 = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': { status: 400, body: { code: 'duplicate_term_slug', message: 'x' } } });
+  const rc = await call(c3.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([rc.body.result, rc.body.ar_id, rc.body.ar_slug, c3.db.rows('woo_sync_log').at(-1).detail], ['ok', 81, 'different', { ar: 81, image: false, ar_slug: 'different' }]);
+  assertEquals(c3.db.rows('woo_categories').map((x: any) => [x.id, x.ar_id]), [[80, 81]]);
+  // WPML answering the English term for the Arabic id: the Arabic did not take it
+  const m = made(() => ({ body: { id: 81, name: 'إضاءة حدائق', slug: 'garden-lights-2', parent: 0 } }), { 'PUT wc/v3/products/categories/81': (c: any) => ({ body: { id: 80, name: 'Garden Lights', slug: c.body.slug, parent: 0 } }) });
+  assertEquals((await call(m.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' })).body.ar_slug, 'different');
+  // the Arabic POST with the slug refused (a 4xx — nothing made): made as before, from its Arabic name
+  const d = made((c) => (c.body.slug ? { status: 400, body: { code: 'term_exists', message: 'x' } } : { body: { id: 81, name: c.body.name, slug: '%d8%a5', parent: 0 } }));
+  const rd = await call(d.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([rd.body.ar_id, rd.body.ar_slug, d.woo.calls.filter((x) => x.method === 'POST').map((x) => x.body.slug ?? null)], [81, 'different', [null, 'garden-lights', null]]);
+  // a 5xx (or a timeout) on it: never posted again — the term may stand already; the category stands without its translation id
+  const e = made(() => ({ status: 503, body: { code: 'down' } }));
+  const re = await call(e.deps, { action: 'category_create', name_en: 'Garden Lights', name_ar: 'إضاءة حدائق' }, { jwt: 'jwt-padd' });
+  assertEquals([re.body.result, re.body.ar_id, re.body.ar_slug, e.woo.calls.filter((x) => x.method === 'POST').length], ['ok', null, null, 2]);
+  // no Arabic name: nothing in Arabic, no slug state
+  const f = made(() => ({ body: {} }));
+  const rf = await call(f.deps, { action: 'category_create', name_en: 'Garden Lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rf.body.ar_id, rf.body.ar_slug, f.woo.calls.length], [null, null, 1]);
+});
+
+Deno.test('category-ai decision 1: category_update — a changed slug goes on the Arabic translation in its own PUT (a refusal leaves its name); a name change alone never touches the Arabic slug (the categories made before keep their links — decision 2)', async () => {
+  const seed = { woo_categories: [{ id: 80, name: 'Lamps', slug: 'lamps', parent_id: 15 }] };
+  const routes = { 'GET wc/v3/products/categories/80': { body: catEn() }, 'GET wc/v3/products/categories/81': arRoute(catAr()),
+    'PUT wc/v3/products/categories/80': (c: any) => ({ body: catEn(c.body) }), 'PUT wc/v3/products/categories/81': (c: any) => ({ body: catAr(c.body) }) };
+  const n = setup({ seed, routes, env: PUSH_ON });
+  const rn = await call(n.deps, { action: 'category_update', id: 80, name_en: 'Lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rn.body.ar, rn.body.ar_slug], ['ok', null]);
+  assertEquals(n.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ name: 'Lights' }, { name: 'إضاءة' }]);
+  // the slug and the Arabic name: the name first, then the slug alone
+  const s2 = setup({ seed, routes, env: PUSH_ON });
+  const rs = await call(s2.deps, { action: 'category_update', id: 80, slug: 'lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rs.body.ar, rs.body.ar_slug], ['ok', 'same']);
+  assertEquals(s2.woo.calls.filter((c) => c.method === 'PUT').map((c) => [c.path, c.body]), [['wc/v3/products/categories/80', { slug: 'lights' }], ['wc/v3/products/categories/81', { name: 'إضاءة' }], ['wc/v3/products/categories/81', { slug: 'lights' }]]);
+  // the Arabic refusing the slug: its name stands, the answer says the slug differs
+  const r2 = setup({ seed, routes: { ...routes, 'PUT wc/v3/products/categories/81': (c: any) => (c.body.slug ? { status: 400, body: { code: 'duplicate_term_slug', message: 'x' } } : { body: catAr(c.body) }) }, env: PUSH_ON });
+  const rr = await call(r2.deps, { action: 'category_update', id: 80, slug: 'lights', name_ar: 'إضاءة' }, { jwt: 'jwt-padd' });
+  assertEquals([rr.body.result, rr.body.ar, rr.body.ar_slug, r2.db.rows('woo_sync_log').at(-1).detail.ar_slug], ['ok', 'ok', 'different', 'different']);
+  // the Arabic term already holding the new slug: no PUT for it
+  const h = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/81': arRoute(catAr({ slug: 'lights' })) }, env: PUSH_ON });
+  const rh = await call(h.deps, { action: 'category_update', id: 80, slug: 'lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rh.body.ar_slug, h.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.path)], ['same', ['wc/v3/products/categories/80']]);
+  // a translation that is not linked: nothing in Arabic
+  const loose = setup({ seed, routes: { ...routes, 'GET wc/v3/products/categories/81': { body: catEn() } }, env: PUSH_ON });
+  const rl = await call(loose.deps, { action: 'category_update', id: 80, slug: 'lights' }, { jwt: 'jwt-padd' });
+  assertEquals([rl.body.ar, rl.body.ar_slug, loose.woo.calls.filter((c) => c.method === 'PUT').map((c) => c.path)], ['not_linked', null, ['wc/v3/products/categories/80']]);
 });
 
 Deno.test('vendor_store (owner batch 14 Nov): the follow-up update failing on the way leaves the fields pending for the next sync — the store stands', async () => {
@@ -3680,6 +3893,75 @@ Deno.test('brand_site: the brand made on WooCommerce Brands with its picture, th
   assertEquals(off.woo.calls.length, 0);
 });
 
+// Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت»): the site's brands with their counts (a read — products.view),
+// and a brand deleted for good in both places brand_site makes it — refused first while anything carries it, every read before the
+// first delete, the admin or products.add = F, never the secret, WOO_PUSH_ENABLED
+Deno.test('site_brands / brand_delete: the brands read with their counts; a brand in use refused before any delete; the brand and its pa_brand terms (English, Arabic) deleted with force=true; the mirror follows', async () => {
+  const terms: any[] = [{ id: 6001, name: 'Karam &amp; Co', count: 0 }, { id: 6002, name: 'Karam &amp; Co', count: 0, lang: 'ar' }, { id: 6003, name: 'Other', count: 3 }];
+  const termsRoute = (c: any) => ({ body: terms.filter((t) => (c.query.lang === 'ar' ? t.lang === 'ar' : !t.lang)).filter((t) => !c.query.search || t.name.replace('&amp;', '&').includes(c.query.search)) });
+  const BRANDS = 'GET wc/v3/products/brands';
+  const routes: any = { ...ATTRS,
+    [BRANDS]: (c: any) => (c.query.parent ? page([]) : page([{ id: 77, name: 'Karam &amp; Co', slug: 'karam', count: 0, parent: 0 }, { id: 78, name: 'Big', slug: 'big', count: 12, parent: 0 }])),
+    'GET wc/v3/products/brands/77': { body: { id: 77, name: 'Karam &amp; Co', count: 0, parent: 0 } },
+    'GET wc/v3/products/attributes/13/terms': termsRoute,
+    'DELETE wc/v3/products/brands/77': { body: { deleted: true } },
+    'DELETE wc/v3/products/attributes/13/terms/6001': { body: { deleted: true } }, 'DELETE wc/v3/products/attributes/13/terms/6002': { body: { deleted: true } } };
+  const mirror = [{ id: 77, name: 'Karam &amp; Co', slug: 'karam', parent_id: null }, { id: 78, name: 'Big', slug: 'big', parent_id: null }];
+  // the read: whoever sees the products; the names as the site shows them, the counts, the mirror takes the names
+  const rd = setup({ seed: { woo_brands: [] }, routes });
+  assertEquals((await call(rd.deps, { action: 'site_brands' })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(rd.deps, { action: 'site_brands' }, { jwt: 'jwt-bank' })).res.status, 401, 'products.view N');
+  const list = await call(rd.deps, { action: 'site_brands' }, { jwt: 'jwt-pview' });
+  assertEquals([list.body.result, list.body.plugin, list.body.brands], ['ok', true, [{ id: 77, name: 'Karam & Co', count: 0, parent: 0 }, { id: 78, name: 'Big', count: 12, parent: 0 }]]);
+  assertEquals(rd.db.rows('woo_brands').map((b: any) => b.id), [77, 78]);
+  assertEquals(wooWrites(rd.woo), [], 'a read writes nothing on the site');
+  // a site without WooCommerce Brands: none, not an error
+  assertEquals((await call(setup({ routes: {} }).deps, { action: 'site_brands' }, { jwt: 'jwt-pview' })).body, { action: 'site_brands', result: 'ok', plugin: false, brands: [] });
+  // the delete: refused first while anything carries the brand — nothing deleted on the site, the mirror kept
+  const used = async (seed: any, over: any = {}) => { const s = setup({ seed: { woo_brands: mirror, ...seed }, routes: { ...routes, ...over }, env: PUSH_ON }); const r = await call(s.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' }); return [r.res.status, r.body.error, r.body.count, wooWrites(s.woo).length, s.db.rows('woo_brands').length]; };
+  assertEquals(await used({ products: [{ id: 9, name: 'Cup', status: 'trash', brand_ids: [77], trashed_at: NOW }] }), [409, 'has_products', 1, 0, 2], 'a product in the mirror — the trash too');
+  assertEquals(await used({ woo_brands: [...mirror, { id: 79, name: 'Karam Kids', slug: 'kk', parent_id: 77 }] }), [409, 'has_children', 1, 0, 3]);
+  assertEquals(await used({}, { 'GET wc/v3/products/brands/77': { body: { id: 77, name: 'Karam &amp; Co', count: 2 } } }), [409, 'has_products', 2, 0, 2], 'the site counts products we do not mirror');
+  assertEquals(await used({}, { [BRANDS]: (c: any) => (c.query.parent === '77' ? page([{ id: 80, name: 'Sub', parent: 77 }]) : page([])) }), [409, 'has_children', 1, 0, 2]);
+  terms[1].count = 4; assertEquals(await used({}), [409, 'has_products', 4, 0, 2], 'the Arabic attribute term carries products'); terms[1].count = 0;
+  // who: the admin or products.add = F; never the secret; the switch off = nothing asked of the site
+  assertEquals((await call(setup({ seed: { woo_brands: mirror }, routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-pedit' })).res.status, 401, 'products.edit is not enough');
+  assertEquals((await call(setup({ seed: { woo_brands: mirror }, routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 77 })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(setup({ routes, env: PUSH_ON }).deps, { action: 'brand_delete', id: 'x' }, { jwt: 'jwt-padd' })).res.status, 400);
+  const off = setup({ seed: { woo_brands: mirror }, routes });
+  assertEquals([(await call(off.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' })).body.reason, off.woo.calls.length], ['push_disabled', 0]);
+  // done: the brand, then its terms — the Arabic one with lang=ar —, all force=true; the mirror loses the brand; the log holds no name
+  const { woo, db, deps } = setup({ seed: { woo_brands: mirror, products: [{ id: 9, name: 'Mug', status: 'publish', brand_ids: [78] }] }, routes, env: PUSH_ON });
+  const done = await call(deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([done.body.result, done.body.gone, done.body.attr, done.body.ar], ['ok', false, 'ok', 'none']);
+  assertEquals(wooWrites(woo), ['DELETE wc/v3/products/brands/77?force=true', 'DELETE wc/v3/products/attributes/13/terms/6002?force=true&lang=ar', 'DELETE wc/v3/products/attributes/13/terms/6001?force=true']);
+  assertEquals(woo.calls.filter((c: any) => c.path === 'wc/v3/products/attributes/13/terms').map((c: any) => c.query.search), ['Karam & Co', 'Karam & Co'], 'searched by its letters, not its HTML');
+  assertEquals(db.rows('woo_brands').map((b: any) => b.id), [78]);
+  assert(!JSON.stringify(db.rows('woo_sync_log')).includes('Karam'), 'no name in the log');
+  // a brand already gone from the site: its terms still go by the mirror's name, the mirror row too
+  const gone = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'GET wc/v3/products/brands/77': { status: 404, body: { code: 'woocommerce_rest_term_invalid' } } }, env: PUSH_ON });
+  const g = await call(gone.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([g.body.result, g.body.gone, wooWrites(gone.woo).length, gone.db.rows('woo_brands').map((b: any) => b.id)], ['ok', true, 2, [78]]);
+  // the attribute could not be read: nothing deleted anywhere
+  const down = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'GET wc/v3/products/attributes/13/terms': { status: 500, body: { code: 'internal_server_error' } } }, env: PUSH_ON });
+  const d = await call(down.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([d.body.result, wooWrites(down.woo), down.db.rows('woo_brands').length], ['error', [], 2]);
+  // the site refuses the brand's delete: the terms stay, the mirror keeps it
+  const refused = setup({ seed: { woo_brands: mirror }, routes: { ...routes, 'DELETE wc/v3/products/brands/77': { status: 500, body: { code: 'term_delete_failed' } } }, env: PUSH_ON });
+  const rf = await call(refused.deps, { action: 'brand_delete', id: 77 }, { jwt: 'jwt-padd' });
+  assertEquals([rf.body.result, rf.body.reason, wooWrites(refused.woo), refused.db.rows('woo_brands').length], ['error', 'term_delete_failed', ['DELETE wc/v3/products/brands/77?force=true'], 2]);
+});
+
+Deno.test('woo-api: delBrand / delTerm send force=true on a brand\'s / an attribute term\'s own route only (lang=ar for a translation); bad ids refused before any call', async () => {
+  const woo = fakeWoo({ 'DELETE wc/v3/products/brands/5': { body: {} }, 'DELETE wc/v3/products/attributes/13/terms/6': { body: {} } });
+  const api = wooApi(ENV, woo.fetch);
+  await api.delBrand(5); await api.delBrand('5', 'ar'); await api.delTerm(13, 6); await api.delTerm('13', '6', 'ar');
+  assertEquals(woo.calls.map((c) => [c.method, c.path, c.query]), [['DELETE', 'wc/v3/products/brands/5', { force: 'true' }], ['DELETE', 'wc/v3/products/brands/5', { force: 'true', lang: 'ar' }], ['DELETE', 'wc/v3/products/attributes/13/terms/6', { force: 'true' }], ['DELETE', 'wc/v3/products/attributes/13/terms/6', { force: 'true', lang: 'ar' }]]);
+  for (const bad of ['x', 0, -1, 1.5, '5/../products/9']) { let err: unknown = null; try { await api.delBrand(bad); } catch (e) { err = e; } assert(err instanceof ConfigError, String(bad)); }
+  for (const [a, t] of [[0, 6], [13, 'x'], ['13/../9', 6]]) { let err: unknown = null; try { await api.delTerm(a, t); } catch (e) { err = e; } assert(err instanceof ConfigError, String([a, t])); }
+  assertEquals(woo.calls.length, 4);
+});
+
 // the owner 16 Nov (plan 2026-11-16 decision 7): «حذف المبتكر» — the admin only, a reason; the store deleted on the site with its
 // products reassigned to the site's admin (never without reassign); here deleted, or archived when something points at him; the
 // site refusing = nothing changed here; a store already gone counts as deleted
@@ -3785,6 +4067,7 @@ Deno.test('bosta_send: the key from the settings, each order to Bosta like the p
   assertEquals(res.status, 200);
   assertEquals(body.counts, { sent: 1, already: 1, failed: 1 });
   assertEquals(body.results.map((x: any) => [x.id, x.result, x.tracking ?? x.reason]), [[501, 'ok', '7099001'], [502, 'already', '7011111'], [503, 'error', 'no_city']]);
+  assertEquals(db.rows('woo_sync_log').filter((l: any) => l.action === 'bosta_send').at(-1).detail.reasons, ['503:no_city'], 'the log says why (our code only)');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
   assertEquals(sent.length, 1);
   assertEquals(sent[0].headers.authorization, KEY);
@@ -3795,6 +4078,55 @@ Deno.test('bosta_send: the key from the settings, each order to Bosta like the p
   assertEquals(db.row('orders', 501).bosta_tracking, '7099001');
   assertEquals([db.row('orders', 501).bosta_delivery, db.row('orders', 501).bosta_cod], ['d1', 1000], '0144: the delivery and its cash');
   assertEquals(woo.calls.some((c) => c.path.includes('wc/v3/orders')), false, 'the site order is never written');
+});
+
+// Safwat 21 Dec: «السماح للعميل بفتح الشحنة» (allowToOpenPackage + the products' photos from the mirror) and «فليكس شيب» (the order's
+// shipping on the site, or the typed amount); bosta_prep reads them for the popup; an order without a photo / with 0 is refused unsent
+Deno.test('bosta_send open + flex: the photos and the amount in the create body; bosta_prep reads the shipping and the photo count', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = (ship: string) => ({ shipping_total: ship, billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' }, meta_data: [{ key: '_billing_area', value: 'dst-77' }] });
+  const base = { status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 200, bosta_tracking: null, deleted_at: null };
+  const orders = [{ id: 701, number: '701', ...base, raw: raw('150.00') }, { id: 702, number: '702', ...base, raw: raw('0') }, { id: 703, number: '703', ...base, raw: raw('80') }];
+  const order_items = [{ order_id: 701, product_id: 11, name: 'Lamp', qty: 1, total: 1000, removed: false }, { order_id: 702, product_id: 12, name: 'Vase', qty: 1, total: 1000, removed: false }, { order_id: 703, product_id: 11, name: 'Lamp', qty: 1, total: 1000, removed: false }];
+  const products = [{ id: 11, image_url: 'https://ibtekr.club/wp-content/uploads/lamp.webp' }, { id: 12, image_url: null }];
+  const { woo, deps } = setup({ seed: { orders, order_items, products, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: { createdDeliveriesIds: ['d1'], failedDeliveries: [] } } },
+      'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'd1', uniqueBusinessReference: 'WC_701', trackingNumber: 7099001, state: { value: 'Pickup requested' } }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_prep', ids: [701] })).res.status, 401, 'never the sync secret');
+  const prep = await call(deps, { action: 'bosta_prep', ids: [701, 702, 703] }, { jwt: 'jwt-ops' });
+  assertEquals(prep.body.orders, [{ id: 701, ship: 150, pics: 1 }, { id: 702, ship: 0, pics: 0 }, { id: 703, ship: 80, pics: 1 }]);
+  assertEquals((await call(deps, { action: 'bosta_send', ids: [701], flex: true, flex_amounts: { 701: -5 } }, { jwt: 'jwt-ops' })).res.status, 400);
+  const { body } = await call(deps, { action: 'bosta_send', ids: [701, 702], open: true, flex: true }, { jwt: 'jwt-ops' });
+  assertEquals(body.results.map((x: any) => [x.id, x.result, x.reason ?? null]), [[701, 'ok', null], [702, 'error', 'no_images']]);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].body.deliveries[0].allowToOpenPackage, true);
+  assertEquals(sent[0].body.deliveries[0].deliveryImages, [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: ['https://ibtekr.club/wp-content/uploads/lamp.webp'] }]);
+  assertEquals(sent[0].body.deliveries[0].flexShippingInfo, { isOrderEligible: true, amountToBeCollected: 150 });
+  // the typed amount wins; flex alone sends no photos; 0 is refused
+  const two = await call(deps, { action: 'bosta_send', ids: [703], flex: true, flex_amounts: { 703: 95 } }, { jwt: 'jwt-ops' });
+  assertEquals(two.body.counts.sent, 1);
+  const last = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!;
+  assertEquals([last.body.deliveries[0].flexShippingInfo, last.body.deliveries[0].allowToOpenPackage], [{ isOrderEligible: true, amountToBeCollected: 95 }, undefined]);
+});
+
+// Safwat 21 Dec «ياخد الصور من السيستم او من الموقع»: a product the mirror has no photo for gets its first image from the site
+Deno.test('bosta_send open: a product without a photo in the system takes its photo from the site', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = { shipping_total: '90', billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' }, meta_data: [{ key: '_billing_area', value: 'dst-77' }] };
+  const orders = [{ id: 711, number: '711', status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 200, bosta_tracking: null, deleted_at: null, raw }];
+  const order_items = [{ order_id: 711, product_id: 12, name: 'Vase', qty: 1, total: 1000, removed: false }];
+  const { woo, deps } = setup({ seed: { orders, order_items, products: [{ id: 12, image_url: null }], woo_states: [{ code: 'EG-25', name: 'Giza' }] }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'GET wc/v3/products': { status: 200, body: [{ id: 12, images: [{ src: 'https://ibtekr.club/wp-content/uploads/vase.webp' }] }] },
+      'POST /api/v2/deliveries/bulk': { status: 200, body: { data: { createdDeliveriesIds: ['d1'], failedDeliveries: [] } } },
+      'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'd1', uniqueBusinessReference: 'WC_711', trackingNumber: 7099011, state: { value: 'Pickup requested' } }] } } } });
+  const prep = await call(deps, { action: 'bosta_prep', ids: [711] }, { jwt: 'jwt-ops' });
+  assertEquals(prep.body.orders, [{ id: 711, ship: 90, pics: 1 }]);
+  const { body } = await call(deps, { action: 'bosta_send', ids: [711], open: true }, { jwt: 'jwt-ops' });
+  assertEquals(body.results.map((x: any) => x.result), ['ok']);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk');
+  assertEquals(sent[0].body.deliveries[0].deliveryImages, [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: ['https://ibtekr.club/wp-content/uploads/vase.webp'] }]);
+  assertEquals(woo.calls.some((c) => c.method !== 'GET' && c.path.includes('wc/v3')), false, 'the site is only read');
 });
 
 // 0144 (the owner 19 Nov): the cash follows the deposit (bosta_cod — the cron or the page, only what the trigger marked due), the
@@ -3952,21 +4284,37 @@ Deno.test('bosta_send return_to: the location\'s address in the create body (the
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').length, 0, 'nothing sent before the address is sure');
   const { res, body } = await call(deps, { action: 'bosta_send', ids: [521, 522], return_to: 'WH1' }, { jwt: 'jwt-ops' });
   assertEquals(res.status, 200);
-  assertEquals(body.counts, { sent: 2, already: 0, failed: 0, ret_set: 1, ret_ignored: 1 });
-  assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'set'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed');
+  assertEquals(body.counts, { sent: 2, already: 0, failed: 0, ret_set: 0, ret_street: 1, ret_ignored: 1 });
+  assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'street'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed — the street without the location id is «street»');
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
-  assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' })));
+  assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' })), 'Safwat 21 Dec: the location id inside the return address — Bosta\'s dashboard names it');
+  assertEquals(sent.map((d: any) => d.businessLocationId), ['WH1', 'WH1'], 'decision 39: the delivery\'s own location = the chosen return location (Bosta\'s dashboard names it; the courier picks up there too)');
   assertEquals(sent[0].dropOffAddress.firstLine, '12 شارع الهرم الرئيسي', 'the customer\'s address untouched');
   assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0, 'no edit — the address goes with the creation');
   const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_send').at(-1);
-  assertEquals([log.detail.ret_set, log.detail.ret_ignored, log.detail.return_to], [1, 1, true]);
+  assertEquals([log.detail.ret_street, log.detail.ret_ignored, log.detail.return_to], [1, 1, true]);
   assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('فيصل'), false, 'no address in the log');
   // without return_to: Bosta's default, as before — no location read
   const reads = woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length;
   const plain = await call(deps, { action: 'bosta_send', ids: [523] }, { jwt: 'jwt-ops' });
   assertEquals([plain.body.counts, plain.body.results[0].ret], [{ sent: 1, already: 0, failed: 0 }, undefined]);
-  assertEquals('returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], false);
+  assertEquals(['returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], 'businessLocationId' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0]], [false, false], 'no return chosen — Bosta\'s default location');
   assertEquals(woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length, reads);
+});
+
+Deno.test('bosta_send return_to (Safwat 21 Dec): Bosta refuses the return address with the location id → once more with the spec\'s plain address', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };
+  const orders = [{ id: 531, number: '531', status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 500, deposit: 0, bosta_tracking: null, deleted_at: null, raw }];
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: RET_LOCS },
+    'POST /api/v2/deliveries/bulk': (c: any) => ('businessLocationId' in c.body.deliveries[0].returnAddress ? { status: 400, body: { message: 'returnAddress.businessLocationId is not allowed' } } : { status: 200, body: { data: { createdDeliveriesIds: ['dR'], failedDeliveries: [] } } }),
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dR', trackingNumber: 7100, state: { value: 'Pickup requested' } }] } },
+    'GET /api/v2/deliveries/business/dR': { status: 200, body: { data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'WH1' } } } } };
+  const { woo, deps } = setup({ seed: { orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const { body } = await call(deps, { action: 'bosta_send', ids: [531], return_to: 'WH1' }, { jwt: 'jwt-ops' });
+  assertEquals([body.counts.sent, body.counts.failed, body.results[0].ret], [1, 0, 'set']);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0].returnAddress);
+  assertEquals([sent.length, 'businessLocationId' in sent[0], 'businessLocationId' in sent[1]], [2, true, false]);
 });
 
 Deno.test('bosta_pickup return_to: the orders to their customers carry the return address, the warehouse waybills never; read back', async () => {
@@ -3986,7 +4334,7 @@ Deno.test('bosta_pickup return_to: the orders to their customers carry the retur
   assertEquals(body.result, 'ok');
   assertEquals(body.deliveries.map((d: any) => [d.kind, d.ret ?? null]), [['warehouse', null], ['order', 'set']]);
   const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
-  assertEquals(['returnAddress' in sent[0], sent[1].returnAddress], [false, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' }]);
+  assertEquals(['returnAddress' in sent[0], sent[1].returnAddress, sent[1].businessLocationId], [false, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10', businessLocationId: 'WH1' }, 'ZAAN'], 'the pickup stays from the maker; the return names the warehouse');
   // warehouse rows only: return_to not needed, never checked
   const only = await call(deps, { ...input, orders: '', return_to: 'NOPE' }, { jwt: 'jwt-ops' });
   assertEquals(only.body.result, 'ok');
@@ -4213,7 +4561,13 @@ Deno.test('bosta_cod: a shipment Bosta finished (Delivered) is left with its mar
 
 Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone / address back; the admin or the sync secret, never a member', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
-  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5 } };
+  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5,
+    // decision 40: the values the tracking table reads — and a courier and a free reason the facts must leave out
+    type: { code: 10, value: 'Send' }, specs: { packageType: 'Parcel', size: 'SMALL', weight: 1, packageDetails: { itemsCount: 2, description: 'كرسي' } },
+    attemptsCount: 1, deliveryAttemptsLength: 1, numberOfAttempts: 3, star: { name: 'مندوب بوسطة', phone: '01112223334' },
+    attempts: [{ type: 'DELIVERY', state: 2, attemptDate: '2026-12-21T10:00:00.000Z', star: { name: 'مندوب بوسطة', phone: '01112223334' }, exception: { code: 1, reason: 'العميل قال تعالى بكرة' } }],
+    sla: { orderSla: { orderSlaTimestamp: '2026-12-24T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-12-26T21:59:59.999Z', isExceededE2ESla: false } },
+    createdAt: '2026-12-20T09:55:12.000Z', updatedAt: '2026-12-22T18:59:00.000Z', flexShippingInfo: { amountToBeCollected: 150, isAmountCollected: false, status: 'NOT_DUE', isOrderEligible: true } } };
   const routes = { 'GET /api/v2/deliveries/business/d1': { status: 200, body: one }, 'GET /api/v2/deliveries/business/7011': { status: 200, body: one },
     'POST /api/v2/deliveries/search': { status: 200, body: { data: { deliveries: [one.data] } } } };
   const { deps } = setup({ seed: { orders: [{ id: 801, number: '801', placed_at: '2026-10-24T10:00:00Z', bosta_delivery: 'd1', bosta_tracking: '7011', bosta_state: 'Pickup requested', deleted_at: null }] }, routes,
@@ -4223,8 +4577,12 @@ Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone /
   assertEquals(r.res.status, 200);
   const d = r.body.deliveries[0];
   assertEquals([d.order, d.state_here, d.by_delivery.status, d.by_delivery.shape.data.state, d.by_delivery.shape.data.cod, d.by_delivery.shape.data.shipmentFees], [801, 'Pickup requested', 200, { code: 45, value: 'Delivered' }, 850, 62.5]);
+  const f = d.by_delivery.facts;
+  assertEquals([f.type.value, f.size, f.package, f.items, f.attempts, f.allowed, f.order_sla, f.e2e_sla, f.created, f.updated, f.cod, f.flex.amount, f.tries[0].code],
+    ['Send', 'SMALL', 'Parcel', 2, 1, 3, '2026-12-24T21:59:59.999Z', '2026-12-26T21:59:59.999Z', '2026-12-20T09:55:12.000Z', '2026-12-22T18:59:00.000Z', 850, 150, 1]);
+  assertEquals(d.search.facts, undefined, 'the facts are read from a GET only');
   const text = JSON.stringify(r.body);
-  for (const x of ['سارة', '01001234567', 'الهرم']) assertEquals(text.includes(x), false, x);
+  for (const x of ['سارة', '01001234567', 'الهرم', '01112223334', 'تعالى بكرة', 'كرسي']) assertEquals(text.includes(x), false, x);
   assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-admin' })).res.status, 200);
 });
 
@@ -4252,6 +4610,56 @@ Deno.test('bosta_track (shipping plan task 1): the open Bosta rows move on from 
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.source]), [[901, 'out', 'pull'], [902, 'delivered', 'pull'], [903, 'waiting', 'pull']]);
 });
 
+// decision 40 (Safwat 22 Dec — the tracking table like Bosta's): the pull reads each open Bosta shipment's own info — size, attempts,
+// promised days, cash, its times — into 0286's columns: the stalest first, a fresh one left, one finished in the last day after its info
+// read again, a maker's part and an old finished one never; nothing about a person stored; a 429 ends the reads (the next pull goes on)
+Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, promised days, cash, times — on the open shipments; fresh left; a 429 stops', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const ago = (min: number) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const rows = [
+    { order_id: 961, company: 'bosta', delivery_id: 'dI1', tracking: '7961', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 962, company: 'bosta', delivery_id: 'dI2', tracking: '7962', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, info_at: ago(5) },
+    { order_id: 963, company: 'bosta', delivery_id: 'dI3', tracking: '7963', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(120), checked_at: null, info_at: ago(180) },
+    { order_id: 964, company: 'bosta', delivery_id: 'dI4', tracking: '7964', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(3 * 1440), checked_at: null, info_at: ago(4 * 1440) },
+    { order_id: 965, company: 'bosta', delivery_id: 'dI5', tracking: '7965', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null, info_at: null, vendor_id: '00000000-0000-4000-8000-000000000044', id: 99 },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { receiver: { fullName: 'منى أحمد', phone: '01099998888' }, star: { name: 'كريم المندوب', phone: '01111111111' },
+    dropOffAddress: { firstLine: '12 شارع النصر', city: { name: 'Cairo', nameAr: 'القاهرة' }, zone: { name: 'Nasr City', nameAr: 'مدينة نصر' } }, state: { code: 24, value: 'Received at warehouse' }, ...o } } });
+  const routes: Record<string, any> = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    // live's shape (22 Dec): packageType «Small», numberOfAttempts the count again (not the most), the latest day = the next working day after the scheduled one
+    'GET /api/v2/deliveries/business/dI1': one({ type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, packageHandlingOption: 'OPEN', attemptsCount: 1, numberOfAttempts: 1, cod: 2576,
+      sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false }, e2eSla: { e2eSlaTimestamp: '2026-11-03T21:59:59.999Z', isExceededE2ESla: false } },
+      scheduledAt: '2026-10-27T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-10-29T21:59:59.999Z', createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z' }),
+    'GET /api/v2/deliveries/business/dI3': one({ specs: { packageType: 'Light Bulky' }, deliveryAttemptsLength: 2, cod: 0, state: { value: 'Delivered' }, createdAt: '2026-10-20T08:00:00.000Z', updatedAt: '2026-10-25T10:00:00.000Z' }),
+  };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.info.result, r.body.info.counts.due, r.body.info.counts.written], ['ok', 2, 2]);
+  const gets = woo.calls.filter((c: any) => c.method === 'GET' && /deliveries\/business\/dI/.test(c.path)).map((c: any) => c.path.split('/').pop());
+  assertEquals(gets, ['dI1', 'dI3'], 'never read first, then the stalest; the fresh, the old finished and the maker\'s part are not asked');
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  const a = by(961);
+  assertEquals([a.pkg_size, a.pkg_type, a.pkg_handling, a.pkg_weight, a.attempts, a.promise_at, a.promise_max_at, a.promise_late, a.carrier_cod, a.carrier_created_at, a.carrier_updated_at, a.area_city, a.area_zone, a.info_at],
+    [null, 'Small', 'OPEN', 1, 1, '2026-10-27T21:59:59.999Z', '2026-10-29T21:59:59.999Z', false, 2576, '2026-10-23T09:55:12.000Z', '2026-10-25T11:40:00.000Z', 'القاهرة', 'مدينة نصر', NOW]);
+  assertEquals('attempts_max' in a, false, 'numberOfAttempts is not the most — Bosta\'s table says «of 3»');
+  assertEquals([by(963).pkg_size, by(963).pkg_type, by(963).pkg_handling, by(963).attempts, by(963).carrier_cod, by(963).promise_max_at], [null, 'Light Bulky', null, 2, 0, null]);
+  assertEquals([by(962).info_at, by(962).attempts], [ago(5), null], 'read 5 minutes ago — left');
+  assertEquals(by(965).info_at, null, 'a maker\'s part is no Bosta shipment of ours');
+  const text = JSON.stringify(db.rows('order_tracking')) + JSON.stringify(db.rows('woo_sync_log'));
+  for (const x of ['منى', '01099998888', 'كريم', '01111111111', 'النصر']) assertEquals(text.includes(x), false, x);
+  // a 429: the run's reads end; the row asked waits for the next pull
+  const t2 = setup({ seed: { order_tracking: [{ ...rows[0] }, { ...rows[2] }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'GET /api/v2/deliveries/business/dI1': { status: 429, body: { message: 'Too many requests' } }, 'GET /api/v2/deliveries/business/dI3': routes['GET /api/v2/deliveries/business/dI3'] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r2 = await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([r2.body.info.result, r2.body.info.reason, r2.body.info.counts.written], ['ok', 'busy', 0]);
+  assertEquals(t2.woo.calls.filter((c: any) => /deliveries\/business\/dI3/.test(c.path)).length, 0, 'nothing asked after the 429');
+  assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
+});
+
 Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from Bosta\'s own cod and shipmentFees; Bosta silent = waits; a refused key stops', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const recorded: any[] = [];
@@ -4269,8 +4677,9 @@ Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from 
     } });
   const r = await call(deps, { action: 'bosta_track' });
   assertEquals(r.body.money.result, 'ok');
-  assertEquals(r.body.money.counts, { due: 3, recorded: 1, waiting: 2, skipped: 0 }, 'no fees or not delivered on Bosta = waits; a bad id is never asked');
-  assertEquals(recorded, [{ p_order: 951, p_cod: 1550, p_fees: 122.5 }]);
+  assertEquals(r.body.money.counts, { due: 3, recorded: 2, waiting: 1, skipped: 0 }, 'no fees on Bosta = waits; a bad id is never asked');
+  // 0279: a return = its fees only (cod 0 — the collection is never counted)
+  assertEquals(recorded, [{ p_order: 951, p_cod: 1550, p_fees: 122.5 }, { p_order: 953, p_cod: 0, p_fees: 90 }]);
   assertEquals(JSON.stringify(r.body).includes('0100'), false, 'nothing about the customer comes back');
   // a refused key: the money run stops
   const r2 = await call(setup({ seed: { order_tracking: [], order_tracking_events: [] }, routes: { ...routes, 'GET /api/v2/deliveries/business/dM1': { status: 401, body: {} } },
@@ -4342,7 +4751,8 @@ Deno.test('bosta_track (decision 35): a delivery the read drops is asked by its 
   assertEquals([by(983).stage, by(983).finished_at], ['waiting', null], 'Bosta silent = left for the next pull');
   assertEquals([by(984).stage, by(984).carrier_state], ['transit', 'Route Assigned'], 'never back to «مستني المندوب»');
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.carrier_state, e.source]).sort(), [[981, 'cancelled', 'Terminated', 'pull'], [982, 'out', 'Out for delivery', 'pull'], [984, 'transit', 'Route Assigned', 'pull']]);
-  assertEquals(woo.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/v2/deliveries/')).map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
+  // decision 40: the info run reads every open shipment by its delivery id (dG…) after this — the dropped ones' own GET is by the number
+  assertEquals(woo.calls.filter((c) => c.method === 'GET' && /^\/api\/v2\/deliveries\/business\/\d+$/.test(c.path)).map((c) => c.path).sort(), ['/api/v2/deliveries/business/7981', '/api/v2/deliveries/business/7982', '/api/v2/deliveries/business/7983'], 'only the dropped ones, by their tracking number');
   assertEquals(JSON.stringify(r.body).includes('0100') || JSON.stringify(db.rows('woo_sync_log')).includes('سارة'), false, 'nothing about the customer kept');
 });
 
@@ -4577,7 +4987,7 @@ Deno.test('accounts (0268 ب4): a completed order the maker\'s courier collected
   const posted: any[] = []; const puts: any[] = [];
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7002, trn_type: 'dokan_orders', credit: 700, debit: 0 }, { trn_id: 6000, trn_type: 'dokan_orders', credit: 99, debit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7002, vendor_id: 44, vendor_earning: '700.00' }, { order_id: 6000, vendor_id: 44, vendor_earning: '99.00' }, { order_id: 7002, vendor_id: 2376, vendor_earning: '50.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank', note: c.body.note } }; },
     'PUT dokan/v1/withdraw/9901': (c: any) => { puts.push(c.body); return { body: { id: 9901, user: { id: 44 }, amount: 700, status: 'approved' } }; } };
   const rpc = { maker_collect_due: () => dueNow, acc_settle_collect: (a: any) => { settled.push(a); dueNow = []; return { withdraw_id: a.p_withdraw }; } };
@@ -4603,7 +5013,7 @@ Deno.test('accounts (0268 ب4): Dokan has not credited the order yet / a pending
   let reads = 0;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page([]); } };
+    'GET dokan/v1/admin/report-logs': () => { reads++; return { body: [] }; } };
   const s = setup({ routes, rpc: { maker_collect_due: () => due }, env: PUSH_ON });
   const r = await call(s.deps, { action: 'accounts' });
   assertEquals(r.body.counts.collect.counts.failed, 1);
@@ -4624,7 +5034,7 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   const posted: any[] = []; const settled: any[] = []; let settleFails = true;
   const routes: Record<string, any> = { 'GET dokan/v1/withdraw': page([]),
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } }, 'GET dokan/v1/stores/2376/stats': { body: { others: { balance: 0 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': page([{ trn_id: 7202, trn_type: 'dokan_orders', credit: 700, debit: 0 }]),
+    'GET dokan/v1/admin/report-logs': { body: [{ order_id: 7202, vendor_id: 44, vendor_earning: '700.00' }] },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9902, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'GET dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } },
     'PUT dokan/v1/withdraw/9902': { body: { id: 9902, user: { id: 44 }, amount: 500, status: 'approved' } } };
@@ -4641,13 +5051,21 @@ Deno.test('accounts (0268 ب4): never more than the maker collected, and a retry
   assertEquals([posted.length, settled], [1, [{ p_withdraw: 9902, p_move: 503 }]]);
 });
 
+// the live test of IB-184405 (20 Dec): the earning is Dokan's admin log of the order (the statement route takes no vendor at all)
+Deno.test('collectEarning: the vendor_earning of the order\'s own log rows for that maker only', () => {
+  const rows = [{ order_id: 184405, vendor_id: 6, vendor_earning: '34370.00' }, { order_id: 184405, vendor_id: 1, vendor_earning: '500.00' },
+    { order_id: 999, vendor_id: 6, vendor_earning: '300.00' }, { order_id: 184405, vendor_id: 6, vendor_earning: 'x' }];
+  assertEquals(collectEarning(rows, 6, 184405), 34370);
+  assertEquals(collectEarning([], 6, 7), 0);
+});
+
 // 0275 (Safwat 20 Dec — IB-184405): the collection's own action (the 5-minute cron), a try again after 10 minutes, one run at a time
 Deno.test('collect (0275): its own action settles at once; a run already going is not doubled; a failure tries again after 10 minutes', async () => {
   const due = [{ move_id: 504, vendor_id: vendorId(44), woo_vendor_id: 44, order_id: 7301, amount: 800, sub_id: 7301, placed_at: '2026-10-20T10:00:00Z' }];
   let credited = false; let reads = 0; const posted: any[] = []; const settled: any[] = [];
   const routes: Record<string, any> = {
     'GET dokan/v1/stores/44/stats': { body: { others: { balance: 900 }, revenue: {} } },
-    'GET dokan/v1/vendor/reports/statement': () => { reads++; return page(credited ? [{ trn_id: 7301, trn_type: 'dokan_orders', credit: 720, debit: 0 }] : []); },
+    'GET dokan/v1/admin/report-logs': (c: any) => { reads++; return { body: credited && c.query.vendor_id === '44' && c.query.order_id === '7301' ? [{ order_id: 7301, vendor_id: 44, vendor_earning: '720.00' }] : [] }; },
     'POST dokan/v1/withdraw': (c: any) => { posted.push(c.body); return { body: { id: 9903, user: { id: 44 }, amount: c.body.amount, status: 'pending', method: 'bank' } }; },
     'PUT dokan/v1/withdraw/9903': { body: { id: 9903, user: { id: 44 }, amount: 720, status: 'approved' } } };
   let dueNow = due;
@@ -4745,6 +5163,24 @@ Deno.test('bosta_pickup from the warehouse (د1) and the pull after the courier 
   assertEquals([r.body.pickup.counts.warehouse, calls.map((c) => c.p_pickup)], [1, [row.id]]);
 });
 
+// 0279 (decision 13 — Safwat 21 Dec): every pickup the courier picked up on the account costs its fee once — ours or one made on Bosta
+Deno.test('bosta_track: the pickup fee of every picked-up pickup from 22 Dec, once (bosta_pickup_fees); an open one or an older one is not charged', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const fees: any[] = [];
+  const routes: any = { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/pickups/search': { status: 200, body: { success: true, data: { list: [
+      { _id: 'PF1', state: 'Picked up', scheduledDate: '12/22/2026, 00:00:00' },
+      { _id: 'PF2', state: 'Route Assigned', scheduledDate: '12/23/2026, 00:00:00' },
+      { _id: 'PF3', state: 'Picked up', scheduledDate: '12/20/2026, 00:00:00' },
+      { _id: 'PF4', state: 'Picked up', scheduledDate: '12/23/2026, 00:00:00' }] } } } };
+  const { deps } = setup({ seed: { order_tracking: [], order_tracking_events: [], bosta_pickup_fees: [{ pickup_id: 'PF4', day: '2026-12-23' }] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null),
+      bosta_pickup_fee: (a: any) => { fees.push(a); return { recorded: a.p_pickup, move: 9, amount: 70 }; } } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.pickup.result, r.body.pickup.counts.fees], ['ok', 1]);
+  assertEquals(fees, [{ p_pickup: 'PF1', p_day: '2026-12-22' }]);
+});
+
 // ---------------------------------------------------------------- stock_push (Safwat 19 Dec — product stock stage 2, 0273)
 Deno.test('stock_push: each due SKU on its site entity (a product + its translation, or a variation) — the site read first (its SKU, what it had); a sale the system has not taken yet waits; switched off = put back; products.edit or the sync secret; WOO_PUSH_ENABLED', async () => {
   const seed = {
@@ -4788,4 +5224,277 @@ Deno.test('stock_push: each due SKU on its site entity (a product + its translat
   assertEquals((await call(deps, { action: 'stock_push' }, { jwt: 'jwt-pview' })).res.status, 401);
   const gate = setup({ seed, routes, rpc: { product_stock_due: () => due } });
   assertEquals((await call(gate.deps, { action: 'stock_push' })).body, { action: 'stock_push', result: 'skipped', reason: 'push_disabled' });
+});
+
+// «عناوين المبتكر» (Safwat 21 Dec — 0280): register a row on Bosta, edit it (Bosta first), delete it (Bosta then the row), link a
+// location already on Bosta; a person with vendors.edit F / P only
+Deno.test('vendor_address_* (0280): register / update / delete on Bosta, link an existing location; vendors.edit only', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const V = '11111111-1111-4111-8111-111111111111';
+  const zoning = { data: [{ cityCode: 'EG-01', cityName: 'Cairo', cityOtherName: 'القاهرة', dropOffAvailability: true, districts: [
+    { districtId: 'dNasr', districtName: 'Nasr City', districtOtherName: 'مدينة نصر', dropOffAvailability: true }] }] };
+  const row = { id: '22222222-2222-4222-8222-222222222222', vendor_id: V, name: 'أنتيكيانو 1', first_name: 'محمد', last_name: 'علي', phone: '01012345678', state: 'EG-01', district: 'dNasr', first_line: '12 شارع النصر الكبير', second_line: 'جنب البنك', floor: '2', is_store: true, bosta_id: null };
+  let listed: any[] = [{ _id: 'OLD9', locationName: 'antekama', contactPerson: { name: 'يوسف جو', phone: '+201030073426' }, address: { city: { name: 'Cairo', nameAr: 'القاهرة' }, district: { _id: 'dNasr', nameAr: 'مدينة نصر' }, firstLine: 'شارع كفر الباشا 10', buildingNumber: '3' } }];
+  const routes: any = { 'GET /api/v2/cities/getAllDistricts': { status: 200, body: zoning },
+    'GET /api/v2/pickup-locations': () => ({ status: 200, body: { data: { list: listed } } }),
+    'POST /api/v2/pickup-locations': (c: any) => { listed = [...listed, { _id: 'NEWB1', locationName: c.body.locationName }]; return { status: 200, body: { success: true, data: { pickupId: 'NEWB1' } } }; },
+    'PUT /api/v2/pickup-locations/NEWB1': { status: 200, body: { success: true } },
+    'DELETE /api/v2/pickup-locations/NEWB1': { status: 200, body: { success: true } } };
+  const { db, woo, deps } = setup({ seed: { vendors: [{ id: V, name: 'أنتيكيانو', status: 'active' }], vendor_addresses: [row] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-acct' })).res.status, 401, 'vendors.edit N');
+  // register
+  const reg = await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-ops' });
+  assertEquals([reg.res.status, reg.body.bosta_id], [200, 'NEWB1']);
+  const posted = woo.calls.filter((c) => c.method === 'POST' && c.path === '/api/v2/pickup-locations').map((c) => c.body);
+  assertEquals(posted, [{ locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { districtId: 'dNasr', firstLine: '12 شارع النصر الكبير', city: 'Cairo', secondLine: 'جنب البنك', floor: '2' } }]);
+  assertEquals([db.row('vendor_addresses', row.id).bosta_id, db.row('vendor_addresses', row.id).district_name], ['NEWB1', 'مدينة نصر']);
+  assertEquals((await call(deps, { action: 'vendor_address_bosta', id: row.id }, { jwt: 'jwt-ops' })).body.error, 'already', 'never twice');
+  // update: a field wrong = nothing sent; then the PUT (no city — the spec's update) and the row
+  const upd = { action: 'vendor_address_update', id: row.id, name: 'أنتيكيانو 1', first: 'محمد', last: 'علي', phone: '01012345678', address: '14 شارع النصر الكبير', state: 'EG-01', district: 'dNasr', apartment: '5' };
+  assertEquals((await call(deps, { ...upd, phone: '12' }, { jwt: 'jwt-ops' })).body, { error: 'missing', field: 'phone' });
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0);
+  const u = await call(deps, upd, { jwt: 'jwt-ops' });
+  assertEquals(u.res.status, 200);
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ locationName: 'أنتيكيانو 1', contacts: [{ firstName: 'محمد', lastName: 'علي', phone: '01012345678', isDefault: true }],
+    address: { districtId: 'dNasr', firstLine: '14 شارع النصر الكبير', apartment: '5' } }]);
+  assertEquals([db.row('vendor_addresses', row.id).first_line, db.row('vendor_addresses', row.id).second_line], ['14 شارع النصر الكبير', null]);
+  // link an existing location (antekama) to the maker; twice = linked
+  const ln = await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' });
+  assertEquals([ln.res.status, ln.body.row.bosta_id, ln.body.row.first_name, ln.body.row.phone, ln.body.row.state], [200, 'OLD9', 'يوسف', '01030073426', 'EG-01']);
+  assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'OLD9' }, { jwt: 'jwt-ops' })).body.error, 'linked');
+  // the warehouse / Bosta's default is never a maker's; the section's own list leaves it out
+  listed = [...listed, { _id: 'WHD', locationName: 'مكتب فيصل', isDefault: true, address: { firstLine: 'فيصل' } }];
+  assertEquals((await call(deps, { action: 'vendor_address_link', vendor_id: V, bosta_id: 'WHD' }, { jwt: 'jwt-ops' })).body.error, 'warehouse');
+  const ls = await call(deps, { action: 'vendor_address_locations' }, { jwt: 'jwt-ops' });
+  assertEquals([ls.res.status, ls.body.locations.some((l: any) => l.id === 'WHD'), 'receiver' in ls.body], [200, false, false]);
+  assertEquals((await call(deps, { action: 'bosta_locations' }, { jwt: 'jwt-vf' })).res.status, 401, 'the pickup list stays the orders\' people\'s');
+  // delete: Bosta then the row
+  const del = await call(deps, { action: 'vendor_address_delete', id: row.id }, { jwt: 'jwt-ops' });
+  assertEquals(del.res.status, 200);
+  assertEquals(woo.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['/api/v2/pickup-locations/NEWB1']);
+  assertEquals(db.rows('vendor_addresses').map((r: any) => r.bosta_id), ['OLD9']);
+  assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('01012345678') || JSON.stringify(db.rows('woo_sync_log')).includes('النصر'), false, 'no phone, no address in the log');
+});
+
+// ---- 0284 (Safwat 22 Dec — «نسبة نجاح استلام العميل من بوسطة»): the customer's delivery success rate, the site plugin's consignee/ranking ----
+const RATE_KEY = 'bk_' + 'r'.repeat(30);
+const RATE_URL = 'POST /api/v2/consignee/ranking';
+const rateOrder = (id: number, phone: string, more: Record<string, unknown> = {}) => ({ id, number: String(id), customer_name: 'عميلة', customer_phone: phone, status: 'جاري التنفيذ', woo_status: 'processing',
+  placed_at: '2026-12-20T10:00:00Z', deleted_at: null, archived_at: null, bosta_rate_tries: 0, ...more });
+const CU1 = '00000000-0000-4000-8000-0000000284c1'; const CU2 = '00000000-0000-4000-8000-0000000284c2'; const CU3 = '00000000-0000-4000-8000-0000000284c3';
+// bosta_rates_put as 0284 writes it: an order once (the first writer wins), the customer only through an order this call wrote, or the one
+// ask (no order) while it has no rate
+function ratesPutFake(box: { db?: any }) {
+  return async ({ p_orders, p_customers }: any) => {
+    const db = box.db; const wrote: number[] = []; let customers = 0;
+    for (const o of p_orders ?? []) {
+      const row = db.row('orders', o.id); if (!row || row.bosta_rate_at) continue;
+      await db.from('orders').update({ bosta_rate: o.rate ?? null, bosta_rate_state: o.state ?? null, bosta_rate_trend: o.trend ?? null, bosta_rate_at: o.at ?? null, bosta_rate_tries: o.tries ?? row.bosta_rate_tries }).eq('id', o.id);
+      wrote.push(Number(o.id));
+    }
+    for (const c of p_customers ?? []) {
+      const row = c.id ? db.row('cs_customers', c.id) : db.rows('cs_customers').find((r: any) => r.phone === c.phone);
+      if (!row) continue;
+      if (c.order_id != null ? !wrote.includes(Number(c.order_id)) : row.bosta_rate_at) continue;
+      await db.from('cs_customers').update({ bosta_rate: c.rate ?? null, bosta_rate_state: c.state, bosta_rate_trend: c.trend ?? null, bosta_rate_at: c.at }).eq('id', row.id);
+      customers++;
+    }
+    return { orders: wrote.length, customers };
+  };
+}
+function rateSetup(seed: Record<string, any[]>, routes: Record<string, any>) {
+  const box: { db?: any } = {};
+  const s = setup({ seed, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: RATE_KEY }) : null), bosta_rates_put: ratesPutFake(box) } });
+  box.db = s.db;
+  return s;
+}
+
+Deno.test('bosta_rates: each waiting order asks Bosta like the plugin (consignee/ranking, +20 phones, one call), keeps its rate, and the customer the latest with the arrow', async () => {
+  const { db, woo, deps } = rateSetup({
+    orders: [
+      rateOrder(9101, '01000000001'), // the customer was at 90 → 60 now: down
+      rateOrder(9102, '0100 000 0002'), // Bosta has no history for him
+      rateOrder(9103, ''), // no phone
+      rateOrder(9104, '01000000004', { archived_at: '2026-12-21T10:00:00Z' }), // in the archive: never asked
+      rateOrder(9105, '01000000005', { placed_at: '2026-07-01T10:00:00Z' }), // an old imported order (before LIVE_FROM): never asked
+      rateOrder(9106, '01000000006', { bosta_rate: 50, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-20T11:00:00Z' }), // rated already
+    ],
+    cs_customers: [{ id: CU1, phone: '01000000001', name: 'أ', created_from: 'orders', bosta_rate: 90, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-01T10:00:00Z' }, { id: CU2, phone: '01000000002', name: 'ب', created_from: 'orders' }],
+  }, { [RATE_URL]: { status: 200, body: { success: true, message: 'Done', data: { consigneesRanking: [{ consigneePhone: '+201000000001', deliverySuccessRate: 60 }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_rates' }, { jwt: 'jwt-ops' })).res.status, 401, 'the run is the admin\'s or the poke\'s');
+  const { res, body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(res.status, 200);
+  const posts = woo.calls.filter((c) => c.method === 'POST');
+  assertEquals(posts.length, 1, 'one call for every phone');
+  assertEquals(posts[0].path, '/api/v2/consignee/ranking');
+  assertEquals(posts[0].headers.authorization, RATE_KEY);
+  assertEquals(posts[0].body, { phoneNumbers: ['+201000000001', '+201000000002'] });
+  assertEquals([db.row('orders', 9101).bosta_rate, db.row('orders', 9101).bosta_rate_state, db.row('orders', 9101).bosta_rate_trend], [60, 'rated', 'down']);
+  assertEquals([db.row('orders', 9102).bosta_rate, db.row('orders', 9102).bosta_rate_state, db.row('orders', 9102).bosta_rate_trend], [null, 'new', null]);
+  assertEquals(db.row('orders', 9103).bosta_rate_state, 'none');
+  assertEquals([db.row('orders', 9104).bosta_rate_at ?? null, db.row('orders', 9105).bosta_rate_at ?? null, db.row('orders', 9104).bosta_rate_tries, db.row('orders', 9105).bosta_rate_tries], [null, null, 0, 0], 'the archive and the old orders are never asked');
+  assertEquals(db.row('orders', 9106).bosta_rate, 50, 'an order keeps the rate it took');
+  assertEquals([db.row('cs_customers', CU1).bosta_rate, db.row('cs_customers', CU1).bosta_rate_trend], [60, 'down'], 'the customer: the latest and its arrow');
+  assertEquals(db.row('cs_customers', CU2).bosta_rate_state, 'new');
+  assertEquals(body.counts.orders, 3);
+  assertEquals([body.counts.rated, body.counts.new, body.counts.none, body.counts.calls, body.counts.failed_calls], [1, 1, 1, 1, 0]);
+  const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates');
+  assertEquals(log.length, 1); assertEquals(log[0].result, 'ok');
+  assertEquals(JSON.stringify(log).includes('01000000'), false, 'no phone in the log');
+  // a second run finds nothing waiting: no call, no log row
+  await call(deps, { action: 'bosta_rates' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1);
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').length, 1);
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3')), false, 'the site is never touched');
+});
+
+Deno.test('bosta_rates: Bosta not answering counts a try and the order waits; the last try is «failed»; an answer of another shape is a failure, never «new»', async () => {
+  const { db, deps } = rateSetup({ orders: [rateOrder(9201, '01000000011'), rateOrder(9202, '01000000012', { bosta_rate_tries: 5 })] },
+    { [RATE_URL]: { status: 200, body: { success: true, data: { ranking: [] } } } });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(body.result, 'error'); assertEquals(body.reason, 'shape');
+  assertEquals([db.row('orders', 9201).bosta_rate_at, db.row('orders', 9201).bosta_rate_tries, db.row('orders', 9201).bosta_rate_state], [null, 1, null], 'waits for the next run');
+  assertEquals([db.row('orders', 9202).bosta_rate_state, db.row('orders', 9202).bosta_rate_tries], ['failed', 6], 'the last try ends it');
+  assertEquals(db.rows('woo_sync_log').find((r: any) => r.action === 'bosta_rates')?.result, 'error', '«وجود عطل» reads it');
+});
+
+Deno.test('bosta_rates: a 401 with a key the neutral read takes is «refused» (Bosta closed the route to the key), with the read refused too it is the key — marked once an hour', async () => {
+  const one = rateSetup({ orders: [rateOrder(9301, '01000000021')] }, { [RATE_URL]: { status: 401, body: { success: false, message: 'Unauthorized' } }, 'GET /api/v2/pickup-locations': { status: 200, body: { success: true, data: { list: [] } } } });
+  const a = await call(one.deps, { action: 'bosta_rates' });
+  assertEquals(a.body.reason, 'refused');
+  assertEquals((await one.db.from('sync_state').select('value').eq('key', 'bosta_bad_key').maybeSingle()).data, null, 'the key is not marked');
+  const two = rateSetup({ orders: [rateOrder(9302, '01000000022')] }, { [RATE_URL]: { status: 401, body: {} }, 'GET /api/v2/pickup-locations': { status: 401, body: {} } });
+  const b = await call(two.deps, { action: 'bosta_rates' });
+  assertEquals(b.body.reason, 'bad_key');
+  const mark = (await two.db.from('sync_state').select('value').eq('key', 'bosta_bad_key').maybeSingle()).data;
+  assert(mark && mark.value.digest, 'the key\'s mark (its digest, never the key)');
+  const again = await call(two.deps, { action: 'bosta_rates' });
+  assertEquals(again.body.reason, 'bad_key'); assertEquals(again.body.result, 'skipped', 'the poke does not call Bosta with it again within the hour');
+});
+
+Deno.test('bosta_rate: the customer-service panel asks once for a customer with no rate — by his phone, stored on him; asked again it answers from what is stored', async () => {
+  const { db, woo, deps } = rateSetup({ cs_customers: [
+    { id: CU1, phone: '01000000031', name: 'أ', created_from: 'channel' },
+    { id: CU2, phone: null, name: 'ب', created_from: 'channel' },
+    { id: CU3, phone: '01000000033', name: 'ج', created_from: 'orders', merged_into: CU1 },
+  ] }, { [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [{ consigneePhone: '+201000000031', deliverySuccessRate: 72.5 }] } } } });
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-pview' })).res.status, 401, 'cs.view is needed');
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: CU1 })).res.status, 401, 'a person\'s ask, never the secret');
+  assertEquals((await call(deps, { action: 'bosta_rate', customer_id: 'x' }, { jwt: 'jwt-cs' })).res.status, 400);
+  const first = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals(first.res.status, 200);
+  assertEquals([first.body.asked, first.body.rate, first.body.state], [true, 72.5, 'rated']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ phoneNumbers: ['+201000000031'] }]);
+  assertEquals([db.row('cs_customers', CU1).bosta_rate, db.row('cs_customers', CU1).bosta_rate_state], [72.5, 'rated']);
+  const second = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-csf' });
+  assertEquals([second.body.asked, second.body.rate], [false, 72.5]);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'once');
+  const merged = await call(deps, { action: 'bosta_rate', customer_id: CU3 }, { jwt: 'jwt-cs' });
+  assertEquals([merged.body.id, merged.body.rate], [CU1, 72.5], 'a merged customer answers for the one he was merged into');
+  const nophone = await call(deps, { action: 'bosta_rate', customer_id: CU2 }, { jwt: 'jwt-cs' });
+  assertEquals([nophone.body.asked, nophone.body.state], [false, 'none']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'no phone, no call');
+  assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('0100000003'), false, 'no phone in the log');
+});
+
+Deno.test('bosta_rate: Bosta not answering stores nothing (the panel asks again next time); the 30-minute pull runs the waiting orders too', async () => {
+  const { db, deps } = rateSetup({ cs_customers: [{ id: CU1, phone: '01000000041', name: 'أ', created_from: 'channel' }], orders: [rateOrder(9401, '01000000042')], woo_states: [] },
+    { [RATE_URL]: { status: 500, body: {} }, 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { success: true, data: [] } } });
+  const r = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals(r.res.status, 502);
+  assertEquals(db.row('cs_customers', CU1).bosta_rate_at ?? null, null);
+  const t = await call(deps, { action: 'bosta_track' });
+  assertEquals(t.res.status, 200);
+  assert(t.body.rates && t.body.rates.counts && t.body.rates.counts.orders === 1, 'the pull asked for the waiting order');
+  assertEquals(db.row('orders', 9401).bosta_rate_tries, 1);
+});
+
+Deno.test('bosta_rates (decision 8): Bosta\'s «too many» (429) stops the run — the phones it did not ask count no try, the route rests (no call, no log row), and it is no fault', async () => {
+  // 21 orders → two calls: the first answered, the second «too many»
+  const orders = Array.from({ length: 21 }, (_, i) => rateOrder(9601 + i, '010000006' + String(i).padStart(2, '0')));
+  let n = 0;
+  const { db, woo, deps } = rateSetup({ orders }, { [RATE_URL]: (c: any) => (++n === 1
+    ? { status: 200, body: { success: true, data: { consigneesRanking: c.body.phoneNumbers.map((p: string) => ({ consigneePhone: p, deliverySuccessRate: 80 })) } } }
+    : { status: 429, body: { message: 'Too Many Requests' } }) });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals([body.result, body.reason, body.counts.rated, body.counts.later, body.counts.waiting], ['ok', 'busy', 20, 1, 0]);
+  assertEquals(db.row('orders', 9601).bosta_rate, 80);
+  assertEquals([db.row('orders', 9621).bosta_rate_at ?? null, db.row('orders', 9621).bosta_rate_tries], [null, 0], 'not asked — no try counted');
+  const mark = (await db.from('sync_state').select('value').eq('key', 'bosta_rate_busy').maybeSingle()).data;
+  assert(mark && mark.value.at, 'the route is marked busy');
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').map((r: any) => [r.result, r.detail.reason]), [['ok', 'busy']], 'no error row — «وجود عطل» does not read it');
+  // while the mark stands: no call to Bosta and no log row
+  const again = await call(deps, { action: 'bosta_rates' });
+  assertEquals([again.body.result, again.body.reason], ['skipped', 'busy']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 2);
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_rates').length, 1);
+  // nothing answered before the 429: «skipped», still no error row
+  const one = rateSetup({ orders: [rateOrder(9631, '01000000631')] }, { [RATE_URL]: { status: 429, body: {} } });
+  const r = await call(one.deps, { action: 'bosta_rates' });
+  assertEquals([r.body.result, r.body.reason, one.db.row('orders', 9631).bosta_rate_tries], ['skipped', 'busy', 0]);
+  assertEquals(one.db.rows('woo_sync_log').filter((x: any) => x.result === 'error').length, 0);
+});
+
+Deno.test('bosta_rates (decision 8): an old busy mark does not stop a run; a 5xx is «unreachable» (the fault says it retries by itself) and counts a try', async () => {
+  const { db, woo, deps } = rateSetup({ orders: [rateOrder(9701, '01000000071')], sync_state: [{ key: 'bosta_rate_busy', value: { at: '2026-10-25T11:58:00.000Z' } }] }, { [RATE_URL]: { status: 503, body: {} } });
+  const { body } = await call(deps, { action: 'bosta_rates' });
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'the mark is two minutes old: Bosta is asked');
+  assertEquals([body.result, body.reason], ['error', 'unreachable']);
+  assertEquals(db.row('orders', 9701).bosta_rate_tries, 1);
+});
+
+Deno.test('bosta_rate (decision 8): a 429 answers «busy» and marks the route — the next ask calls no one while it stands; nothing stored, no error row', async () => {
+  const { db, woo, deps } = rateSetup({ cs_customers: [{ id: CU1, phone: '01000000081', name: 'أ', created_from: 'channel' }, { id: CU2, phone: '01000000082', name: 'ب', created_from: 'channel' }] }, { [RATE_URL]: { status: 429, body: {} } });
+  const a = await call(deps, { action: 'bosta_rate', customer_id: CU1 }, { jwt: 'jwt-cs' });
+  assertEquals([a.res.status, a.body.error], [503, 'busy']);
+  assertEquals(db.row('cs_customers', CU1).bosta_rate_at ?? null, null);
+  const b = await call(deps, { action: 'bosta_rate', customer_id: CU2 }, { jwt: 'jwt-cs' });
+  assertEquals([b.res.status, b.body.error], [503, 'busy']);
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').length, 1, 'no second call while busy');
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.result === 'error').length, 0);
+});
+
+Deno.test('bosta_rate_probe: the rate the site\'s plugin saved on each order (its meta, read from WooCommerce) next to ours — the admin or the sync secret, no phone in the answer', async () => {
+  const { deps } = rateSetup({ orders: [
+    rateOrder(9501, '01000000051', { bosta_rate: 85, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9502, '01000000052', { bosta_rate: null, bosta_rate_state: 'new', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9503, '01000000053', { bosta_rate: 40, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+  ] }, { 'GET wc/v3/orders': { body: [
+    { id: 9501, meta_data: [{ key: 'bosta_consignee_ranking', value: { consigneePhone: '+201000000051', deliverySuccessRate: 85, isNewCustomer: false } }] },
+    { id: 9502, meta_data: [{ key: 'bosta_consignee_ranking', value: { consigneePhone: '+201000000052', deliverySuccessRate: null, isNewCustomer: true } }] },
+    { id: 9503, meta_data: [{ key: 'other', value: 'x' }] },
+  ] } });
+  assertEquals((await call(deps, { action: 'bosta_rate_probe' }, { jwt: 'jwt-cs' })).res.status, 401);
+  assertEquals((await call(deps, { action: 'bosta_rate_probe', ids: [9501] })).res.status, 200, 'the sync secret may read it too (a check through pg_net)');
+  const { res, body } = await call(deps, { action: 'bosta_rate_probe', ids: [9501, 9502, 9503] }, { jwt: 'jwt-admin' });
+  assertEquals(res.status, 200);
+  const by = Object.fromEntries(body.orders.map((o: any) => [o.order, o]));
+  assertEquals([by[9501].plugin.rate, by[9501].ours.rate, by[9501].same], [85, 85, true]);
+  assertEquals([by[9502].plugin.new, by[9502].ours.state, by[9502].same], [true, 'new', true]);
+  assertEquals([by[9503].plugin, by[9503].same], [null, null], 'the plugin saved nothing on it');
+  assertEquals(JSON.stringify(body).includes('01000000'), false, 'no phone in the answer');
+  assertEquals(by[9501].bosta_now, undefined, 'Bosta is asked only with bosta: true');
+});
+
+Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now — every entry it lists for each order\'s phone (a phone listed twice shows both), no phone in the answer; never while the route rests', async () => {
+  const { woo, deps } = rateSetup({ orders: [
+    rateOrder(9511, '01000000061', { bosta_rate: 96.3, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+    rateOrder(9512, '01000000062', { bosta_rate: 50, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' }),
+  ] }, {
+    'GET wc/v3/orders': { body: [{ id: 9511, meta_data: [] }, { id: 9512, meta_data: [] }] },
+    [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [{ consigneePhone: '+201000000061', deliverySuccessRate: 96.3 }, { consigneePhone: '+201000000061', deliverySuccessRate: 0 }] } } },
+  });
+  const { body } = await call(deps, { action: 'bosta_rate_probe', ids: [9511, 9512], bosta: true }, { jwt: 'jwt-admin' });
+  const by = Object.fromEntries(body.orders.map((o: any) => [o.order, o]));
+  assertEquals(by[9511].bosta_now, [96.3, 0], 'both entries, in Bosta\'s order');
+  assertEquals(by[9512].bosta_now, [], 'not listed now');
+  assertEquals(woo.calls.filter((c) => c.method === 'POST').map((c) => c.body), [{ phoneNumbers: ['+201000000061', '+201000000062'] }], 'one call');
+  assertEquals(JSON.stringify(body).includes('01000000'), false, 'no phone in the answer');
+  const rest = rateSetup({ orders: [rateOrder(9513, '01000000063', { bosta_rate: 1, bosta_rate_state: 'rated', bosta_rate_at: '2026-12-22T09:00:00Z' })], sync_state: [{ key: 'bosta_rate_busy', value: { at: '2026-10-25T11:59:30.000Z' } }] },
+    { 'GET wc/v3/orders': { body: [{ id: 9513, meta_data: [] }] }, [RATE_URL]: { status: 200, body: { success: true, data: { consigneesRanking: [] } } } });
+  const b = await call(rest.deps, { action: 'bosta_rate_probe', ids: [9513], bosta: true }, { jwt: 'jwt-admin' });
+  assertEquals(b.body.orders[0].bosta_now, 'busy');
+  assertEquals(rest.woo.calls.filter((c) => c.method === 'POST').length, 0, 'the route rests: no call');
 });

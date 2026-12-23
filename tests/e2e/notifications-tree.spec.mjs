@@ -153,7 +153,7 @@ test('«الإعدادات › التنبيهات»: a main section, a sub-secti
   await expect(form.locator('#nr-param')).toHaveValue('200'); // the state's number (the floor) with its default
   // e-mail and WhatsApp pickable (Safwat 24 Nov); their channels are off here (settings «notif».channels), and the label says so
   await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' })).toContainText('(مقفول)');
-  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'واتساب' })).toContainText('واقف لحد تشغيل الـ API');
+  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'واتساب' })).toContainText('(مقفول)'); // Safwat 21 Dec: الواتساب اشتغل — «(مقفول)» زي أي قناة مفتاحها واقف
   await form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' }).click();
   await form.locator('[data-nr-roles] [role=checkbox]', { hasText: 'حسابات' }).click();
   await form.locator('#nr-tpl').fill('الحق الفلوس قربت تخلص — {التفاصيل}');
@@ -243,9 +243,10 @@ test('an alert switched off and deleted from the settings; a sub-section renamed
   const rule = page.locator('[data-nr-rule="r2"]');
   await rule.getByRole('switch').click();
   await expect.poll(() => mock.notif.rules.find((r) => r.id === 'r2').active).toBe(false);
+  await expect(rule).toContainText('متوقف'); // the page read the tree again and drew it: a ⋮ opened before that closes with the redraw
   await rule.getByRole('button', { name: 'إجراءات' }).click(); await page.getByRole('menuitem', { name: 'حذف' }).click();
   await page.getByRole('button', { name: 'احذف' }).click();
-  await expect.poll(() => mock.notif.rules.some((r) => r.id === 'r2')).toBe(false);
+  await expect.poll(() => mock.notif.rules.some((r) => r.id === 'r2')).toBe(false); await expect(rule).toHaveCount(0);
   await page.locator('[data-nr-tab="' + M1 + '"]').click();
   const sub = page.locator('[data-nr-sub="' + S1 + '"]');
   await sub.locator('.nr-sub-h').getByRole('button', { name: 'إجراءات' }).click(); await page.getByRole('menuitem', { name: 'تغيير الاسم' }).click();
@@ -263,7 +264,7 @@ test('«إرسال برّه الجرس» is out of «تفاصيل التنبيه
   await expect(page.locator('#pg-settings')).not.toContainText('إرسال برّه الجرس');
   const before = mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data));
   expect(await page.evaluate(() => (window.IBSettings.section('notif') || {}).channels || null)).toBeFalsy(); // off as a whole here
-  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click(); await expect(page.locator('[data-nr-quiet]')).toBeVisible();
   await page.locator('[data-nf-views] [data-nf-view="details"]').click();
   await expect(page.locator('[data-nr-tree]')).toBeVisible();
   expect(mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data))).toEqual(before); // the tabs write nothing
@@ -834,4 +835,61 @@ test('Safwat 13 Dec — the alert popup\'s order status has every main status; �
   await page.locator('[role=option]').first().click();
   await reason.getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => mock.orders.find((o) => o.id === 180656).status).toBe('ملغي');
+});
+
+// Safwat 22 Dec («عايز لو اخترت تاب معينة بعد ال scroll يثبت عنده و ميرجعنيش لاول تاب ويحطلي scroll bar رفيع» —
+// docs/superpowers/plans/2026-12-22-tab-row.md): his thirteen main sections make a row longer than the page. Every press draws the page
+// again, and the row used to start over from its first tab — the chosen one out of sight, and nothing to scroll the row with
+const MANY = ['متابعة المبتكرين', 'العمليات والشحن', 'الرسائل', 'الرد الآلي', 'الحسابات', 'طلبات الفريق', 'المنتجات', 'المخزون', 'مساعدين الذكاء الاصطناعي', 'التقارير الذكية', 'التصميم والتصوير'];
+const manySections = (notif) => MANY.forEach((name, i) => notif.sections.push({ id: '00000000-0000-4000-8000-0000000006' + String(i).padStart(2, '0'), parent_id: null, name, icon: null, sort: i + 2 }));
+// the row found and read (or moved) in one step on the page: a redraw between finding it and reading it would read the old one
+const tabRow = (page, q = '[data-nr-tabs]') => page.evaluate((sel) => { const l = document.querySelector(sel); const a = l.querySelector('[aria-selected="true"]'); const r = a.getBoundingClientRect(); const L = l.getBoundingClientRect(); const b = getComputedStyle(l, '::-webkit-scrollbar');
+  return { x: Math.round(l.scrollLeft), on: a.textContent.replace(/\d+$/, '').trim(), inView: r.left >= L.left - 1 && r.right <= L.right + 1, more: l.scrollWidth - l.clientWidth, bar: [getComputedStyle(l).scrollbarWidth, b.display, b.height] }; }, q);
+const moveRow = (page, x, q = '[data-nr-tabs]') => page.evaluate(([sel, to]) => { const l = document.querySelector(sel); l.scrollLeft = to === 'end' ? -l.scrollWidth : to; return Math.round(l.scrollLeft); }, [q, x]);
+
+test('tab row: a section chosen far along the row keeps the row where it was; a redraw by itself, a half-hidden tab, coming back from «عام» and ← →; a slim bar under it', async ({ page }) => {
+  manySections(mock.notif);
+  await signIn(page, 'settings-notifications');
+  const row = page.locator('[data-nr-tabs]'); await expect(row.getByRole('tab')).toHaveCount(13);
+  const r0 = await tabRow(page); expect(r0.more).toBeGreaterThan(300); // longer than its place
+  expect(r0.bar).toEqual(['auto', 'block', '12px']); // the slim bar, for a mouse
+  // scrolled to its end, a tab there pressed: it opens and the row does not move
+  const end = await moveRow(page, 'end'); expect(end).toBeLessThan(-300);
+  await row.getByRole('tab', { name: 'التقارير الذكية' }).click();
+  await expect.poll(async () => { const r = await tabRow(page); return [r.on, r.inView, Math.abs(r.x - end) <= 2]; }).toEqual(['التقارير الذكية', true, true]);
+  // looking along the row while the page draws itself (a setting read again): the row stays under the member's eyes
+  await moveRow(page, -120);
+  expect(await page.evaluate(() => { const was = document.querySelector('[data-nr-tabs]'); document.dispatchEvent(new CustomEvent('ib:settings')); return was.isConnected; })).toBe(false); // drawn again
+  expect(await tabRow(page)).toMatchObject({ x: -120, on: 'التقارير الذكية', inView: false });
+  // a tab cut in half by the edge, pressed on the half that shows: it comes in whole, and the row moves by what that needs only
+  const cut = await page.evaluate(() => { const l = document.querySelector('[data-nr-tabs]'); l.scrollLeft = 0; const L = l.getBoundingClientRect(); const t = [...l.querySelectorAll('[role=tab]')].find((x) => x.getBoundingClientRect().left < L.left - 20); let r = t.getBoundingClientRect();
+    l.scrollLeft += r.left + r.width / 2 - L.left; r = t.getBoundingClientRect(); return { name: t.textContent.replace(/\d+$/, '').trim(), x: Math.round(l.scrollLeft), w: r.width, half: Math.round(r.left - L.left + r.width / 2), at: [L.left + r.width / 4, r.top + r.height / 2] }; });
+  expect(Math.abs(cut.half)).toBeLessThanOrEqual(1); // half of it is out
+  await page.mouse.click(cut.at[0], cut.at[1]);
+  await expect.poll(async () => { const r = await tabRow(page); return [r.on, r.inView]; }).toEqual([cut.name, true]);
+  const moved = Math.abs((await tabRow(page)).x - cut.x); expect(moved).toBeGreaterThan(cut.w / 2 - 2); expect(moved).toBeLessThan(cut.w / 2 + 40);
+  // another view and back: the chosen section is the one in sight, not the first
+  await row.getByRole('tab', { name: 'التقارير الذكية' }).click(); await expect.poll(async () => (await tabRow(page)).on).toBe('التقارير الذكية');
+  await page.locator('[data-nf-view="general"]').click(); await expect(row).toHaveCount(0);
+  await page.locator('[data-nf-view="details"]').click(); await expect(row).toBeVisible(); expect(await tabRow(page)).toMatchObject({ on: 'التقارير الذكية', inView: true });
+  // the arrows go on from tab to tab, the focus with them (RTL: → is the one before)
+  await row.getByRole('tab', { name: 'التقارير الذكية' }).focus();
+  for (const name of ['مساعدين الذكاء الاصطناعي', 'المخزون']) { await page.keyboard.press('ArrowRight'); await expect(row.getByRole('tab', { name })).toBeFocused(); expect(await tabRow(page)).toMatchObject({ on: name, inView: true }); }
+});
+
+test('tab row on a phone: no bar, the row swiped as before — and a list chosen far along «القوائم والحالات» stays in sight', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ baseURL, locale: 'ar-EG', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const m = await installSupabaseMock(page, { notifTree: { ...JSON.parse(JSON.stringify(TREE)) } }); manySections(m.notif);
+  await signIn(page, 'settings-notifications');
+  const row = page.locator('[data-nr-tabs]'); await expect(row.getByRole('tab')).toHaveCount(13);
+  expect((await tabRow(page)).bar.slice(0, 2)).toEqual(['none', 'none']);
+  await moveRow(page, 'end');
+  await row.getByRole('tab', { name: 'المخزون' }).tap(); await expect.poll(async () => { const r = await tabRow(page); return [r.on, r.inView]; }).toEqual(['المخزون', true]);
+  await page.evaluate(() => { location.hash = 'settings-lists'; }); const nav = page.locator('[data-lists-nav]'); await expect(nav).toBeVisible();
+  await moveRow(page, 'end', '[data-lists-nav]'); const last = nav.getByRole('tab').last(); const id = await last.getAttribute('data-list-tab');
+  await last.tap(); await expect(nav.locator('[data-list-tab="' + id + '"]')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(async () => (await tabRow(page, '[data-lists-nav]')).inView).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errors).toEqual([]); expect(m.unhandled).toEqual([]); await ctx.close();
 });

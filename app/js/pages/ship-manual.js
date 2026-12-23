@@ -74,7 +74,7 @@
           if (f.company === BOSTA) { // the pickup popup filled — the member asks for the courier there
             const ords = ordersOf(ask ? parseIds(f.orders) : list); const mk = window.IBPickupPlan.makersOf(ords); const v = mk.length === 1 ? mk[0] : mk.find((x) => x.id === f.vendor);
             m._busy = false; m.close();
-            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id) });
+            window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name, plan: window.IBPickupPlan.plan(ords, v.id), picked: ords.map((o) => String(o.id)) });
             return false;
           }
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
@@ -145,7 +145,7 @@
     const r = T() && T().list().find((x) => (x.key || x.order_id) === key); const p = pre && typeof pre === 'object' ? pre : {};
     if (!r) { toast(FAIL.missing, 'error'); return; }
     if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
-    const now = Date.now(); const since = T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
+    const now = Date.now(); const since = T().sinceOf ? T().sinceOf(r, now) : T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
     const co = S() && S().get ? S().get(r.company) : null;
     K().form({ title: 'مرحلة شحنة IB-' + orderId,
       note: U().InlineNote({ children: 'دلوقتي: «' + (r.stage ? stageName(r.stage) : (r.carrier_state || '—')) + '»' + (since ? ' — ' + since : '') + (co && co.name ? ' · ' + co.name : '') + (r.note ? ' · ' + r.note : '') }),

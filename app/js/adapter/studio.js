@@ -174,8 +174,10 @@
       if (error || !data) {
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
-        // B4: a category still in use answers 409 { error: has_products | has_children | has_makers, count } — said as it is
-        if (s === 409) return { ok: false, reason: 'conflict', error: b && typeof b.error === 'string' ? b.error : 'conflict', count: b && Number.isInteger(b.count) ? b.count : null, ...(b && b.field ? { field: String(b.field) } : {}) };
+        // B4: a category still in use answers 409 { error: has_products | has_children | has_makers, count } — said as it is;
+        // Safwat 22 Dec (category-delete plan decision 2): with the products the site itself holds in it — { id, name, sku }, up to 10
+        if (s === 409) return { ok: false, reason: 'conflict', error: b && typeof b.error === 'string' ? b.error : 'conflict', count: b && Number.isInteger(b.count) ? b.count : null, ...(b && b.field ? { field: String(b.field) } : {}),
+          ...(b && typeof b.where === 'string' ? { where: b.where } : {}), ...(b && Array.isArray(b.products) ? { products: b.products.filter((p) => p && typeof p === 'object').slice(0, 10).map((p) => ({ id: Number(p.id) || null, name: String(p.name || '').slice(0, 120), sku: String(p.sku || '').slice(0, 60) })) } : {}) };
         return { ok: false, reason: s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : 'network', field: b && b.field ? String(b.field) : null };
       }
       return { ok: true, body: data };
@@ -205,9 +207,10 @@
     const r = await invoke({ action: 'category_create', name_en: row.name_en, name_ar: row.name_ar || null, parent: row.parent || 0, slug: row.slug || undefined, image: await imageOf(row.image) });
     if (!r.ok) return r;
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
-    quiet(() => window.IBProducts && window.IBProducts.addCategory && window.IBProducts.addCategory({ id: r.body.id, name: row.name_en, parent_id: row.parent || null, slug: row.slug || null, image_url: r.body.image || null }));
+    quiet(() => window.IBProducts && window.IBProducts.addCategory && window.IBProducts.addCategory({ id: r.body.id, name: row.name_en, parent_id: row.parent || null, slug: r.body.slug || row.slug || null, image_url: r.body.image || null }));
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.create', '#' + r.body.id + ' · ' + row.name_en, { entity: 'woo_categories', entity_id: String(r.body.id) }));
-    return { ok: true, id: r.body.id, arId: r.body.ar_id || null };
+    // Safwat 22 Dec (category-ai decision 1): arSlug = the Arabic translation's slug against the English one — same · different · unread
+    return { ok: true, id: r.body.id, arId: r.body.ar_id || null, arSlug: r.body.ar_slug || null, slug: r.body.slug || row.slug || null };
   }
   // B4: the categories tab — a category live from the site for «تعديل» → { ok, category: { id, name, parent, count, image }, ar: {…} | null }
   async function categoryGet(id) {
@@ -216,7 +219,8 @@
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || 'network' };
     return { ok: true, category: r.body.category || null, ar: r.body.ar || null };
   }
-  // what changed only ({ id, name_en?, name_ar?, image? }) → { ok, ar: 'ok' | 'made' | 'none' | 'not_linked' | code }
+  // what changed only ({ id, name_en?, name_ar?, image? }) → { ok, ar: 'ok' | 'made' | 'none' | 'not_linked' | code, arSlug } — arSlug when the
+  // slug changed (or a translation was made): the Arabic translation's slug against the English one (category-ai decision 1)
   async function categoryUpdate(row) {
     const r = await invoke({ action: 'category_update', id: Number(row.id), name_en: row.name_en || undefined, name_ar: row.name_ar || undefined, slug: row.slug || undefined, parent: row.parent == null ? undefined : Number(row.parent), image: await imageOf(row.image) });
     if (!r.ok) return r;
@@ -225,7 +229,7 @@
     if (Object.keys(patch).length) quiet(() => window.IBProducts && window.IBProducts.patchCategory && window.IBProducts.patchCategory(Number(row.id), patch));
     const what = [row.name_en ? 'name' : null, row.name_ar ? 'name_ar' : null, row.slug ? 'slug' : null, row.parent != null ? 'parent' : null, row.image ? 'image' : null].filter(Boolean).join(', ');
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.update', '#' + row.id + ' · ' + what, { entity: 'woo_categories', entity_id: String(row.id) }));
-    return { ok: true, ar: r.body.ar || 'none', image: r.body.image || null };
+    return { ok: true, ar: r.body.ar || 'none', arSlug: r.body.ar_slug || null, image: r.body.image || null };
   }
   // comments decision 56 (the owner 15 Nov — the categories' order written to the site): one parent's children in their new order
   // (parent 0 = the main categories) → woo-sync category_order → { ok, moved, ar } | { ok: false, reason: 'stale' | … }
@@ -239,14 +243,16 @@
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.order', (Number(parent) ? '#' + Number(parent) : 'main') + ' · ' + list.length + ' categories', { entity: 'woo_categories', entity_id: Number(parent) ? String(Number(parent)) : null }));
     return { ok: true, moved: Number(r.body.moved) || 0, ar: r.body.ar || 'none' };
   }
-  // for good (no trash for a category on WooCommerce) → { ok } | { ok: false, reason: 'conflict', error: has_products | has_children | has_makers, count }
+  // for good (no trash for a category on WooCommerce) → { ok, ar, arLeft } | { ok: false, reason: 'conflict', error: has_products |
+  // has_children | has_makers, count, where?, products? } — arLeft: the Arabic products that were still in its Arabic twin after their
+  // English product had left it (the delete took the term off them — category-delete plan decision 2)
   async function categoryDelete(id, name) {
     const r = await invoke({ action: 'category_delete', id: Number(id) });
     if (!r.ok) return r;
     if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
     quiet(() => window.IBProducts && window.IBProducts.removeCategory && window.IBProducts.removeCategory(Number(id)));
     quiet(() => window.IBActivity && window.IBActivity.log('product.category.delete', '#' + id + (name ? ' · ' + name : ''), { entity: 'woo_categories', entity_id: String(id) }));
-    return { ok: true, ar: r.body.ar || 'none' };
+    return { ok: true, ar: r.body.ar || 'none', arLeft: Number(r.body.ar_left) || 0 };
   }
 
   // a Google Sheets link (decision 13: published to the web, or shared with anyone) → { ok, csv }: read by woo-sync, never by
@@ -286,12 +292,42 @@
     return { ok: true, id: r.body.id, arId: r.body.arId || null, ar: r.body.ar || 'none' };
   }
 
-  function clear() { gen++; st = 'idle'; batches = []; colors = []; nextSerial = null; urls.clear(); styles = null; stylesP = null; }
+  // Safwat 21 Dec («اعمل مكان في السيستم امسحه منه و يسمع في الويبسايت» — plan 2026-12-21-maker-addresses.md decision 11): the site's
+  // WooCommerce Brands with how many products each carries — woo-sync `site_brands` (a read: products.view), every time the list opens;
+  // null while not known, [] on a site without WooCommerce Brands (plugin false)
+  let brands = null; let brandsP = null; let brandsPlugin = true;
+  function siteBrands() { return brands; }
+  async function loadBrands(force) {
+    if (brands && !force) return brands;
+    if (!brandsP) brandsP = (async () => {
+      const r = await invoke({ action: 'site_brands' });
+      const list = r.ok && r.body && r.body.result === 'ok' && Array.isArray(r.body.brands) ? r.body.brands : null;
+      if (list) { brandsPlugin = r.body.plugin !== false; brands = list.filter((x) => x && Number.isInteger(x.id) && typeof x.name === 'string' && x.name.trim()).map((x) => ({ id: x.id, name: x.name.trim(), count: Math.max(0, Number(x.count) || 0), parent: Number(x.parent) || 0 })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)); emit({ brands: true }); }
+      brandsP = null; return brands || [];
+    })();
+    return brandsP;
+  }
+  // a site brand deleted for good (WooCommerce has no trash for a term): the brand and the «Product Brand» attribute's terms of its name
+  // (English and Arabic) — woo-sync brand_delete (the admin or products.add = F, WOO_PUSH_ENABLED); refused while products carry it
+  // → { ok, attr, ar } | { ok: false, reason: 'conflict', error: has_products | has_children, count } | { ok: false, reason: 'push_disabled' | … }
+  async function brandDelete(id, name) {
+    const r = await invoke({ action: 'brand_delete', id: Number(id) });
+    if (!r.ok) return r;
+    if (r.body.result !== 'ok') return { ok: false, reason: r.body.reason || r.body.result };
+    if (brands) brands = brands.filter((b) => b.id !== Number(id));
+    quiet(() => window.IBProducts && window.IBProducts.removeBrand && window.IBProducts.removeBrand(Number(id)));
+    quiet(() => window.IBActivity && window.IBActivity.log('product.brand.delete', '#' + id + (name ? ' · ' + name : ''), { entity: 'woo_brands', entity_id: String(id) }));
+    emit({ brands: true });
+    return { ok: true, attr: r.body.attr || 'none', ar: r.body.ar || 'none', gone: r.body.gone === true };
+  }
+
+  function clear() { gen++; st = 'idle'; batches = []; colors = []; nextSerial = null; urls.clear(); styles = null; stylesP = null; brands = null; brandsP = null; brandsPlugin = true; }
 
   window.IBStudio = {
     load, ensure, clear, state: () => st, can, BUCKET,
     batches: () => batches.slice(), colors: () => colors.slice(), nextSerial: () => nextSerial,
     open, create, save, archive, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
+    siteBrands, loadBrands, brandDelete, brandsPlugin: () => brandsPlugin, // the site's brands («القوائم والحالات › براندات الموقع» — Safwat 21 Dec)
     media, bytesOf, // the three flows (14 Nov)
     categoryGet, categoryUpdate, categoryDelete, categoryOrder, // B4 (11 Nov): the categories tab · categoryOrder: comments decision 56
   };

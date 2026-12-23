@@ -832,5 +832,26 @@ button.ar-wa-b:disabled{opacity:.5;cursor:default}
 /* the switches (Safwat 15 Dec — «اقدر اوقفه و اشغله زي ما انا عايز»): one for each of العملاء · المبتكرين · الفريق under the master one */
 .ars-live-auds{margin-inline-start:16px;padding-inline-start:16px;border-inline-start:2px solid var(--color-brand-subtle-bg,#efe3cb)}
 .ars-live-auds>.ar-p{margin:12px 0 0}
-.ars-live-auds>.sw-row:last-child{border-bottom:0}
-@media (max-width:767px){.ars-live-auds{margin-inline-start:0;padding-inline-start:12px}.ars-live-auds .sw{flex:none}}
+.ars-live-auds>.ars-live-aud:last-child>.ars-live-chans>.sw-row:last-child,.ars-live-auds>.ars-live-aud:last-child>.sw-row:last-child{border-bottom:0}
+/* the lines of each kind (Safwat 22 Dec): one step deeper than its switch, and the locked one reads as locked */
+.ars-live-chans{margin-inline-start:14px;padding-inline-start:14px;border-inline-start:1px dashed var(--color-border,#e5dcc9)}
+.ars-live-chans>.ar-p{margin:8px 0 0}
+.ars-live-chans .sw[disabled]{opacity:.5}
+[data-ars-chans-note]{margin:12px 0 0}
+/* Safwat 22 Dec: the numbers in a group of their own, the page's channels in another — a line with its mark, its state and how it is linked */
+.ars-ch-grp{margin-top:10px}
+.ars-ch-grp .ars-ch-row:last-child{border-bottom:0}
+.ars-ch-h{display:flex;align-items:center;gap:8px;margin:0 0 2px;font-size:12px;font-weight:700;color:var(--color-text-muted,#7a6a52)}
+.ars-ch-h::after{content:"";flex:1;height:1px;background:var(--color-border,#e5dcc9)}
+.ars-ch-n{order:3;font-weight:400;white-space:nowrap}
+.ars-ch-row{align-items:center;gap:10px}
+.ars-ch-ic{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default,#005642)}
+.ars-ch-ic .ic{width:16px;height:16px}
+.ars-ch-row .sw-txt{flex:1;min-width:0;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px 8px}
+.ars-ch-row .sw-txt>.t-small{flex-basis:100%;margin:0}
+.ars-ch-tags{display:inline-flex;align-items:center;gap:4px}
+.ars-ch-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;line-height:18px;border:1px solid transparent}
+.ars-ch-chip.ok{background:rgba(0,86,66,.08);border-color:rgba(0,86,66,.2);color:var(--color-brand-default,#005642)}
+.ars-ch-chip.off{background:var(--color-bg-subtle,#f4ece0);border-color:var(--color-border,#e5dcc9);color:var(--color-text-muted,#7a6a52)}
+.ars-ch-chip.lock{background:#fdf3e2;border-color:#e8d5b3;color:#8a6116}
+@media (max-width:767px){.ars-live-auds{margin-inline-start:0;padding-inline-start:12px}.ars-live-auds .sw{flex:none}.ars-live-chans{margin-inline-start:0;padding-inline-start:10px}.ars-ch-ic{width:26px;height:26px}}

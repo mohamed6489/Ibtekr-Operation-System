@@ -30,7 +30,7 @@ begin
   begin update public.notif_rules set customer_min = 0 where id = r; raise exception 'case a limit of 0 refused failed'; exception when check_violation then null; end;
   begin update public.notif_rules set customer_min = 20000000 where id = r; raise exception 'case a limit over 10,000,000 refused failed'; exception when check_violation then null; end;
   begin update public.notif_rules set customer_tpl_low = 'أهلًا <b>' where id = r; raise exception 'case a second message with < > refused failed'; exception when check_violation then null; end;
-  begin update public.notif_rules set customer_tpl_low = repeat('ا', 601) where id = r; raise exception 'case a second message over 600 refused failed'; exception when check_violation then null; end;
+  begin update public.notif_rules set customer_tpl_low = repeat('ا', 4001) where id = r; raise exception 'case a second message over 4000 refused failed'; exception when check_violation then null; end;   -- 0279
   perform set_config('t262.rule', r::text, true);
 end $$;
 

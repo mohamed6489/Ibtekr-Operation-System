@@ -320,3 +320,21 @@ test('ش38 money: Arabic / Persian digits, commas, the decimal marks and a typed
   for (const [v, n] of ok) assert.equal(F.money(v), n, String(v));
   for (const v of ['', 'abc', '12a', '1.2.3', null, undefined, NaN]) assert.equal(F.money(v), null, String(v));
 });
+
+test('portalRows (Safwat 23 Dec): a maker\'s «إضافة منتجات جديدة» request → the maker\'s copy, read back by a «شيت جاهز» batch as it is', () => {
+  const details = { products: [
+    { name: 'كرسي خشب', cat: 'أثاث', vars: [{ color: 'أسود', size: null, price: 900, pic: 0 }, { color: 'بيج', size: null, price: 950, pic: 1 }] },
+    { name: 'Wall Shelf', cat: 'ديكور', vars: [{ color: null, size: '60 سم', price: 400, pic: 2 }] }], pics: ['a', 'b', 'c'] };
+  const rows = F.portalRows(details);
+  assert.equal(rows.length, 3);
+  assert.deepEqual([rows[0].nameAr, rows[0].nameEn, rows[0].colorAr, rows[0].vendorPrice, rows[0].pic], ['كرسي خشب', '', 'أسود', 900, 0]);
+  assert.deepEqual([rows[2].nameAr, rows[2].nameEn, rows[2].sizeAr], ['', 'Wall Shelf', '60 سم']);
+  const sh = F.makerSheetOf({ rows });
+  assert.deepEqual(sh.head, F.MAKER_HEAD);
+  const back = F.readSheet([sh.head, ...sh.rows.map((r) => r.map((c) => (c == null ? '' : String(c))))]);
+  const list = back.rows || back;
+  assert.equal(list.length, 3);
+  const g = F.groupRows(list, 'Variable');
+  assert.deepEqual(g.map((x) => x.rows.length), [2, 1], 'the chair\'s two colours one product, the shelf alone');
+  assert.deepEqual(F.portalRows(null), []);
+});

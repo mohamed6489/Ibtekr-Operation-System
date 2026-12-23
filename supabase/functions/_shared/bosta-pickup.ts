@@ -3,7 +3,7 @@
 // requests (_shared/bosta-pickup.js). Read only on Bosta: GET pickups/search. A read that fails changes nothing
 // (the rows stay as they are); each change is one order_tracking_events row (source «pull»). Counts only back — no customer data.
 // deno-lint-ignore-file no-explicit-any
-import { LINE_MOVABLE, linePlan, linesDue, warehouseDue, makerLocsOf, oursOf, pickupPlan, pickupTotal, pickupsOf } from './bosta-pickup.js';
+import { FEES_FROM, LINE_MOVABLE, feesDue, linePlan, linesDue, warehouseDue, makerLocsOf, oursOf, pickupPlan, pickupTotal, pickupsOf } from './bosta-pickup.js';
 
 type Read = () => Promise<{ status: number; body: unknown }>;
 // Safwat 19 Dec («وسّع القراية لكل طلبات البيك أب»): every pickup on the account, page after page (50 a page) until Bosta's
@@ -12,7 +12,7 @@ type Read = () => Promise<{ status: number; body: unknown }>;
 // read could cover it) — the «waiting» moves still happen.
 export const PICKUP_PAGES = 40;
 export async function pickupRun(db: any, reads: { page: (n: number) => ReturnType<Read> }, opts: { now: string; shipped?: (ids: number[]) => Promise<void> }) {
-  const counts = { rows: 0, label: 0, waiting: 0, pickups: 0, total: null as number | null, pages: 0, partial: false, lines: 0, warehouse: 0 };
+  const counts = { rows: 0, label: 0, waiting: 0, pickups: 0, total: null as number | null, pages: 0, partial: false, lines: 0, warehouse: 0, fees: 0 };
   const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, started_at, finished_at')
     .eq('company', 'bosta').is('vendor_id', null).is('finished_at', null).in('stage', ['label', 'waiting']).limit(500);
   if (error) return { result: 'error', reason: 'read', counts };
@@ -24,7 +24,10 @@ export async function pickupRun(db: any, reads: { page: (n: number) => ReturnTyp
   if (ours.error) return { result: 'error', reason: 'read', counts };
   const ourRows = (ours.data ?? []) as any[];
   const waitLines = ourRows.some((r) => !r.lines_done_at && r.pickup_id && ((Array.isArray(r.item_ids) && r.item_ids.length) || r.source === 'warehouse'));
-  if (!rows.length && !waitLines) return { result: 'ok', counts };
+  // 0279: the pickup fees read the account's pickups every pull (a pickup made on Bosta itself costs too); before 0279 nothing to record
+  let feeIds: string[] | null = null;
+  { const f = await db.from('bosta_pickup_fees').select('pickup_id').gte('day', FEES_FROM).limit(1000); if (!f.error) feeIds = ((f.data ?? []) as any[]).map((r) => String(r.pickup_id)); }
+  if (!rows.length && !waitLines && feeIds === null) return { result: 'ok', counts };
   const pickups: any[] = [];
   const seen = new Set<string>();
   let total: number | null = null, done = false, empty = 0;
@@ -54,6 +57,14 @@ export async function pickupRun(db: any, reads: { page: (n: number) => ReturnTyp
     const row = rows.find((r) => r.order_id === p.order_id);
     await db.from('order_tracking_events').insert({ order_id: p.order_id, stage: p.stage, carrier_state: row?.carrier_state ?? null, source: 'pull', at: opts.now });
     if (p.stage === 'label') counts.label++; else counts.waiting++;
+  }
+  // 0279: the pickup fee of every pickup the courier picked up (from FEES_FROM), once a pickup — a partial read still records what it saw
+  if (feeIds !== null) {
+    for (const f of feesDue(pickups, feeIds) as { id: string; day: string }[]) {
+      const { data: res, error: ef } = await db.rpc('bosta_pickup_fee', { p_pickup: f.id, p_day: f.day });
+      if (ef) throw new Error(`pickup fee write failed (${ef.code ?? 'error'})`);
+      if (res && res.recorded) counts.fees++;
+    }
   }
   // ج4: the products of a pickup the courier took — once a pickup (lines_done_at)
   for (const due of linesDue(ourRows, pickups) as { id: number; item_ids: number[] }[]) {

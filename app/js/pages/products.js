@@ -87,8 +87,16 @@
   // «عند المبتكر» (the maker's ready pieces the team typed), or «بالطلب» (nothing ready: made to order — whatever the site says);
   // the site's «نفد» stays a line of its own. The filter takes the same words.
   const REAL = { hub: 'عندنا', maker: 'عند المبتكر', demand: 'بالطلب' }; const SITE_OUT = 'نفد على الموقع';
+  // Safwat 21 Dec (docs/superpowers/plans/2026-12-19-product-stock.md decision 14): «عندنا» splits by who owns the pieces — «أمانة»
+  // (the maker's, paid after the sale) and «ملك ابتكر» (paid for) — in the filter, the cards over the records and the bulk popup
+  const HUB = { trust: 'عندنا — أمانة', mine: 'عندنا — ملك ابتكر' }; const HELD = 'محجوز لأوردرات';
+  const STOCK_OPTS = [HUB.trust, HUB.mine, REAL.maker, REAL.demand, HELD, SITE_OUT];
   const realOf = (p) => { const R = PR(); return R && R.stockFor ? R.stockFor(p) : { kind: 'demand', hub: 0, mine: 0, trust: 0, held: 0, maker: 0, total: 0 }; };
-  const stockKeys = (p) => { const r = realOf(p); const k = [REAL[r.kind]]; if (r.kind === 'hub' && r.maker) k.push(REAL.maker); if (stockStateOf(p) === 'نفد') k.push(SITE_OUT); return k; };
+  const stockKeys = (p) => { const r = realOf(p); const k = [];
+    if (r.trust) k.push(HUB.trust); if (r.mine) k.push(HUB.mine); if (r.maker) k.push(REAL.maker); if (r.kind === 'demand') k.push(REAL.demand);
+    if (r.held) k.push(HELD); if (stockStateOf(p) === 'نفد') k.push(SITE_OUT); return k; };
+  // the real ready pieces (with us + at the maker) for the «المخزون» sort — made to order after any piece, whatever the site says
+  const readyOf = (p) => { const r = realOf(p); return r.kind === 'demand' ? null : r.hub + r.maker; };
   function stockCell(p) {
     const r = realOf(p); const line = (t) => h('small', { class: 'stk-sub' }, t);
     const owner = [r.trust ? 'أمانة ' + r.trust : '', r.mine ? 'ملك ابتكر ' + r.mine : ''].filter(Boolean).join(' · ');
@@ -176,7 +184,8 @@
   const sellPrice = (p) => Number(p.type === 'Variable' ? p.price : p.sale) || 0;
   function sortProducts(l) {
     const k = st.sort || 'new'; const by = { new: (x, y) => Number(y.id) - Number(x.id), old: (x, y) => Number(x.id) - Number(y.id), 'sales-desc': (x, y) => y.sales - x.sales, 'sales-asc': (x, y) => x.sales - y.sales, 'price-desc': (x, y) => sellPrice(y) - sellPrice(x), 'price-asc': (x, y) => sellPrice(x) - sellPrice(y),
-      'stock-asc': (x, y) => (x.onDemand || x.stock == null ? 1e9 : x.stock) - (y.onDemand || y.stock == null ? 1e9 : y.stock), 'stock-desc': (x, y) => (y.onDemand || y.stock == null ? -1 : y.stock) - (x.onDemand || x.stock == null ? -1 : x.stock), missing: (x, y) => complete(y).missing.length - complete(x).missing.length, name: (x, y) => nameOf(x).localeCompare(nameOf(y)) }[k];
+      // decision 15: by the real ready pieces (with us + at the maker), the made-to-order ones last either way
+      'stock-asc': (x, y) => (readyOf(x) == null ? 1e9 : readyOf(x)) - (readyOf(y) == null ? 1e9 : readyOf(y)), 'stock-desc': (x, y) => (readyOf(y) == null ? -1 : readyOf(y)) - (readyOf(x) == null ? -1 : readyOf(x)), missing: (x, y) => complete(y).missing.length - complete(x).missing.length, name: (x, y) => nameOf(x).localeCompare(nameOf(y)) }[k];
     return by ? l.sort(by) : l;
   }
   const FLBL = { status: 'الحالة', brand: 'البراند', vendor: 'المبتكر', category: 'القسم', stock: 'المخزون', type: 'النوع', price: 'السعر', sales: 'مرات الشراء' };
@@ -192,6 +201,24 @@
     Object.keys(FLBL).forEach((k) => (st.f[k] || []).forEach((v) => ch(k + ':' + v, FLBL[k] + ': ' + (k === 'price' || k === 'sales' ? numLbl(v) : v), { f: { [k]: [v] } }, () => { st.f[k] = st.f[k].filter((x) => x !== v); }))); // B3: a chip per pick
     return K.ActiveFilters({ id: 'products', chips, total: list.length, noun: 'منتج', onClear: () => { clearFilters(); st.status = 'all'; st.sel.clear(); R(); } });
   }
+  // decision 18 (Safwat 21 Dec): four cards — how many products have pieces with us in trust, with us paid for, at the maker, and held
+  // for orders; over the whole register. Safwat (21 Dec, same day): «مش عايز تقارير مختصرة … في سجل المنتجات … حطهم ف التقارير» — they live
+  // on the «التقارير» tab only, and a tap opens «سجل المنتجات» filtered on that kind of stock.
+  function stockCards() {
+    const P = PR(); if (!P || !P.stockReady || !P.stockReady()) return null;
+    const L = all(); const n = (k) => L.filter((p) => stockKeys(p).includes(k)).length;
+    const card = (k, note) => {
+      const el = U.KpiTile({ label: k, value: K.n0(n(k)), unit: 'منتج', compare: 'off', note });
+      el.classList.add('pr-stk-card');
+      Object.assign(el, { tabIndex: 0 }); el.setAttribute('role', 'button'); el.setAttribute('data-pstock-card', k); el.title = 'افتح «سجل المنتجات» عليها';
+      const go2 = () => { clearFilters(); st.f.stock = [k]; st.status = 'all'; st.sel.clear(); st.pageN = 0; go('products-records'); };
+      el.addEventListener('click', go2); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go2(); } });
+      return el; };
+    // one block of its own (not a row of number cards): «تخصيص التقارير» counts it as a section, never against the 8 number cards
+    return h('section', { class: 'card sec pr-stk-sec', 'data-pstock-cards': '' }, h('div', { class: 'sec-h' }, h('h2', { class: 't-h5' }, 'المخزون الجاهز — عندنا وعند المبتكر')),
+      h('div', { class: 'sec-b' }, h('div', { class: 'cards pr-stk-cards' },
+        card(HUB.trust, 'قطع المبتكر في المخزن — فلوسها بعد البيع'), card(HUB.mine, 'قطع دفعنا تمنها'), card(REAL.maker, 'جاهزة عند المبتكر'), card(HELD, 'قطع أوردرات خدتها ولسه ماطلعتش'))));
+  }
   function recordsView() {
     // the owner (1 Nov): the records newest first by default (the site's ids grow with creation — the mirror has no creation date)
     const list = sortProducts(filtered().slice());
@@ -203,7 +230,7 @@
     // comments decision 61 (the owner 15 Nov — «نزود فلتر الحالة: مسودة ولا منشور ولا في انتظار المراجعة»): «الحالة» is a group of the menu too
     // (several at once); the status tabs above stay the one-tap way — a tab clears the menu's picks and the menu's picks put the tab on «الكل»
     const prFilter = prFilterMenu([{ key: 'status', label: 'الحالة', options: ['منشور', 'مسودة', 'في انتظار المراجعة'].map((x) => [x, x]) }, { key: 'brand', label: 'البراند', options: brandNames.map((x) => [x, x]) }, { key: 'vendor', label: 'المبتكر', options: vendors.map((x) => [x, x]) },
-      { key: 'category', label: 'القسم', options: catOpts }, { key: 'stock', label: 'المخزون', options: [REAL.hub, REAL.maker, REAL.demand, SITE_OUT].map((x) => [x, x]) },
+      { key: 'category', label: 'القسم', options: catOpts }, { key: 'stock', label: 'المخزون', options: STOCK_OPTS.map((x) => [x, x]) },
       { key: 'type', label: 'النوع', options: [['Simple', 'Simple'], ['Variable', 'Variable']] },
       { key: 'price', label: 'السعر', num: true, options: window.IBTableRules ? window.IBTableRules.NUM_OPTS : [] }, { key: 'sales', label: 'مرات الشراء', num: true, options: window.IBTableRules ? window.IBTableRules.NUM_OPTS : [] }]);
     // the owner 12 Nov («إنقل خانة البحث جمب ايقونة الفلتر وخلي الزراير سنتر … مع التايتل … طبقوا بس على المنتجات»): the search sits in the
@@ -440,38 +467,165 @@
       im.src = url;
     });
   }
-  // the popup's image: the current one on the site (تعديل) or the square crop picked here; img() / setImg(v) keep the pick
-  function catImageField(img, setImg, cur) {
+  // the popup's image: the current one on the site (تعديل) or the square crop picked here; img() / setImg(v) keep the pick.
+  // ai (category-ai decision 4): «ولّد بالذكاء الاصطناعي» next to «اختار صورة» — the popup catAiImage, its image taken like a picked file
+  function catImageField(img, setImg, cur, ai) {
+    const take = (sq) => { const old = img(); if (old) URL.revokeObjectURL(old.url); setImg(sq); };
     const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-img': '',
       onChange: async (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
         const sq = await squareImage(file); if (!sq) { K.toast('الصورة لازم تكون PNG أو JPG أو WebP (لحد 15 ميجا)', 'error'); return; }
-        const old = img(); if (old) URL.revokeObjectURL(old.url); setImg(sq); } });
+        take(sq); } });
     const now = img(); const src = now ? now.url : safeSrc(cur || '');
+    const I = window.IBImages; const canAi = !!(ai && I && I.create && I.can && I.can().tool);
     return U.FieldShell({ id: 'cat-img', label: 'صورة القسم (مربعة)', help: 'بتتقص مربعة من النص وبتتحط على القسم في الموقع وعلى ترجمته العربي.' },
-      h('div', { class: 'cat-img' }, src ? h('img', { src, alt: '', class: 'cat-img-prev', 'data-cat-img-prev': now ? 'new' : 'site' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة'),
+      h('div', { class: 'cat-img' }, src ? h('img', { src, alt: '', class: 'cat-img-prev', 'data-cat-img-prev': now ? (now.ai ? 'ai' : 'new') : 'site' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة'),
         input, Button({ size: 'sm', label: src ? 'غيّر الصورة' : 'اختار صورة', attrs: { 'data-cat-img-pick': '' }, onClick: () => input.click() }),
+        canAi ? Button({ size: 'sm', icon: 'sparkle', label: 'ولّد بالذكاء الاصطناعي', attrs: { 'data-cat-ai-pick': '' }, onClick: () => catAiImage(ai.hint ? ai.hint() : '', take) }) : null,
         now ? Button({ type: 'text', size: 'sm', label: 'شيل الصورة الجديدة', onClick: () => { URL.revokeObjectURL(now.url); setImg(null); } }) : null));
+  }
+  /* Safwat 22 Dec (2026-12-22-category-ai.md decision 4 — «اقدر اولد الصورة بال ai ب برومت يطلعلي بوب اب توليد صورة اكتب الوصف و ممكن احط
+     صورة مرجعية»): a popup over «قسم جديد» / «تعديل» — the description (required) and a reference photo (optional) → one square image by the
+     images tool (IBImages.create, shape 'category': 1080×1080, kept 800×800 WebP in the member's folder like the tool's), its cost said
+     before «ولّد الصورة». «استخدم الصورة» hands it to the category's popup like a picked file (squareImage): nothing reaches the site
+     before «اعمل القسم» / «احفظ على الموقع». */
+  const AI_WHY = { forbidden: 'الصلاحية دي مش عندك', invalid: 'في قيمة مش مقبولة — راجع الوصف أو الصورة', ai_cap: 'سقف صور الذكاء الاصطناعي للشهر ده خلص — الأدمن يقدر يزوّده من «إعدادات الصور»',
+    busy: 'الذكاء الاصطناعي مشغول دلوقتي — جرّب كمان شوية', not_configured: 'الذكاء الاصطناعي للصور مش متوصّل', ai_error: 'الذكاء الاصطناعي مارجّعش صورة سليمة — جرّب تاني' };
+  function catAiImage(hint, done) {
+    const I = window.IBImages; if (!I || !I.create) { K.toast(MSG.network, 'error'); return; }
+    const S2 = { prompt: '', photo: null, model: '', running: false, result: null, err: '' };
+    const mag = !window.IBSettings || !window.IBSettings.magnificOn || window.IBSettings.magnificOn('tool');
+    const modelId = () => (I.modelOf(S2.model) ? S2.model : I.estModel());
+    const cost = () => {
+      if (!mag) return 'صورة واحدة — بتتحسب على سقف صور الذكاء الاصطناعي الشهري.';
+      const n = I.credits(modelId(), 1); return 'التكلفة ≈ ' + K.n0(n) + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') — صورة واحدة.';
+    };
+    const ref = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-ai-ref': '',
+      onChange: async (e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return;
+        const p = await I.photoOf(fl); if (!p) { K.toast('الصورة دي مش مقروءة — جرّب JPG أو PNG أو WebP', 'error'); return; }
+        S2.photo = p; draw(); } });
+    const drop = () => { if (S2.result) { URL.revokeObjectURL(S2.result.url); S2.result = null; } };
+    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: drop,
+      canClose: () => { if (S2.running) { K.toast('استنى الصورة تخلص', ''); return false; } return true; } });
+    m.el.setAttribute('data-cat-ai', '');
+    async function run() {
+      if (S2.running) return;
+      const prompt = S2.prompt.trim();
+      if (!prompt) { S2.err = 'اكتب وصف الصورة'; draw(); const t = m.el.querySelector('#cat-ai-prompt'); if (t) t.focus(); return; }
+      S2.running = true; S2.err = ''; drop(); draw();
+      const r = await I.create({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, model: mag ? modelId() : undefined, image: S2.photo || null });
+      let res = null;
+      if (r.ok && r.result === 'ok' && r.paths.length) {
+        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
+        if (d.ok && d.blob) res = { blob: d.blob, url: URL.createObjectURL(d.blob) }; else S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني';
+      } else S2.err = !r.ok ? (I.why(r) || AI_WHY[r.reason] || MSG.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر الوصف أو الصورة وجرّب تاني' : AI_WHY.ai_error;
+      S2.running = false;
+      if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; }
+      S2.result = res; draw();
+    }
+    async function use() {
+      const res = S2.result; if (!res) return;
+      const sq = await squareImage(res.blob);
+      if (!sq) { K.toast('ماقدرناش نجهّز الصورة — جرّب تاني', 'error'); return; }
+      sq.ai = true; done(sq); m.close();
+    }
+    function draw() {
+      m.setBody(...[
+        U.Textarea({ id: 'cat-ai-prompt', label: 'وصف الصورة', required: true, value: S2.prompt, rows: 3, error: S2.err && !S2.prompt.trim() ? S2.err : null,
+          placeholder: 'مثال: ' + (hint ? hint + ' — ' : '') + 'أباجورات خوص بيج على ترابيزة خشب جنب شباك، نور دافي وخلفية فاتحة', onInput: (v) => { S2.prompt = v; } }),
+        U.FieldShell({ id: 'cat-ai-refbox', label: 'صورة مرجعية (اختياري)', help: 'لو عايز الصورة لمنتج معيّن — الذكاء الاصطناعي بياخد المنتج من الصورة دي زي ما هو.' },
+          h('div', { class: 'cat-img' }, S2.photo ? h('img', { src: S2.photo.preview, alt: '', class: 'cat-img-prev', 'data-cat-ai-ref-prev': '' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة مرجعية'),
+            ref, Button({ size: 'sm', label: S2.photo ? 'غيّر الصورة' : 'ارفع صورة', attrs: { 'data-cat-ai-ref-pick': '' }, onClick: () => ref.click() }),
+            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); } }) : null)),
+        mag ? U.Select({ id: 'cat-ai-model', label: 'الموديل', search: false, value: modelId(), options: I.MODELS.map((x) => ({ value: x.id, label: x.name + ' — ' + x.credits + ' كريدت' })), onChange: (v) => { S2.model = v; draw(); } }) : null,
+        h('p', { class: 't-small help', 'data-cat-ai-cost': '', style: 'margin:0' }, cost()),
+        S2.running ? U.InlineNote({ children: 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
+        S2.err && S2.prompt.trim() ? U.InlineNote({ kind: 'error', children: S2.err }) : null,
+        S2.result ? h('div', { class: 'cat-ai-out' }, h('img', { src: S2.result.url, alt: 'الصورة اللي اتولدت', 'data-cat-ai-prev': '' })) : null].filter(Boolean));
+      m.setFooter(...[Button({ label: 'إلغاء', onClick: () => { if (!S2.running) m.close(); } }),
+        S2.result ? Button({ label: 'ولّد تاني', disabled: S2.running, attrs: { 'data-cat-ai-again': '' }, onClick: run }) : null,
+        S2.result ? Button({ type: 'primary', label: 'استخدم الصورة', attrs: { 'data-cat-ai-use': '' }, onClick: use })
+          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running, attrs: { 'data-cat-ai-go': '' }, onClick: run })].filter(Boolean));
+    }
+    draw();
+    // the admin's default model (the settings row «ai») — the cost line follows it
+    if (mag && I.settings) I.settings().then((cfg) => { if (cfg && cfg.ok && !S2.model && m.el.isConnected && !S2.running) { S2.model = cfg.model; draw(); } });
+    setTimeout(() => { const t = m.el.querySelector('#cat-ai-prompt'); if (t && m.el.isConnected) t.focus(); });
   }
   const catNameErr = (v, need) => (!String(v || '').trim() ? (need ? 'اكتب الاسم' : null) : /[<>%]/.test(v) ? 'من غير < > %' : String(v).trim().length > 80 ? 'لحد 80 حرف' : null);
   const catFail = (r) => (r.reason === 'push_disabled' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'media_refused' ? 'الموقع مارضيش ياخد الصورة' : r.reason === 'missing' ? 'القسم ده مش موجود على الموقع' : MSG.network);
+  /* Safwat 22 Dec (2026-12-22-category-ai.md decision 3 — «لما اكتب الاسم بالانجليزي او بالعربي اللغة التانية تترجم و لو حبيت اغيرها تتغير
+     عادي وال slug يتكتب لوحده»): in «قسم جديد» the other name is filled by the AI (IBAI.categoryName — the light model) after a pause in the
+     typing or on leaving the box — only while that box is empty or still holds the last translation (a name the member wrote stays his;
+     emptying a name takes the one made from it away too); the slug follows the English name (a free one when the mirror has it) until he
+     writes his own. «تعديل» has none of it (decision 2: a category's names and link never change by themselves). */
+  const CAT_TR_WAIT = 900;
+  // the slug WordPress makes of an English name (accents out, small letters, digits and «-»); '' when no Latin letter or digit is left
+  const slugOfName = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
+  // a slug no category of the mirror has: the name's own, else «-2», «-3» … after it
+  const freeSlug = (base, L) => { if (!base) return ''; const used = new Set(L.map((c) => c.slug)); if (!used.has(base)) return base; for (let n = 2; n < 100; n += 1) { const x = base.slice(0, 76).replace(/-+$/, '') + '-' + n; if (!used.has(x)) return x; } return base; };
+  const TR_WHY = { forbidden: 'الترجمة بالذكاء الاصطناعي مش متاحة ليك — اكتب الاسم بإيدك', not_configured: 'الذكاء الاصطناعي مش متوصّل — اكتب الاسم بإيدك', ai_cap: 'سقف الذكاء الاصطناعي للشهر ده خلص — اكتب الاسم بإيدك' };
+  function catNamer(L, parentPath) {
+    const auto = { en: false, ar: false }; const asked = { en: '', ar: '' }; let slugHand = false; let off = ''; let t = 0; let tFrom = ''; let ctl = null; let note = ''; let host = null; let F = null; let SET = null;
+    const other = (k) => (k === 'en' ? 'ar' : 'en');
+    const put = (k, v) => { SET(k, v); const n = host && host.querySelector('#' + k); if (n && n.value !== v) n.value = v; };
+    const say = (txt) => { note = txt; const n = host && host.querySelector('[data-cat-tr]'); if (n) n.textContent = txt; };
+    const slug = () => { if (!slugHand) put('slug', freeSlug(slugOfName(F.en), L)); };
+    async function ask(from) {
+      clearTimeout(t); t = 0; tFrom = '';
+      const to = other(from); const text = String(F[from] || '').trim();
+      if (off || !text || text === asked[from] || (String(F[to] || '').trim() && !auto[to])) return;
+      if (ctl) ctl.abort(); const mine = (ctl = new AbortController()); asked[from] = text;
+      say(to === 'ar' ? 'بنترجم الاسم للعربي…' : 'بنترجم الاسم للإنجليزي…');
+      const r = await window.IBAI.categoryName(text, from, parentPath, mine.signal);
+      if (mine !== ctl) return; ctl = null;
+      if (String(F[from] || '').trim() !== text) { asked[from] = ''; return; } // typed on since: the next ask is on its way
+      if (!r.ok) { asked[from] = ''; if (TR_WHY[r.reason]) off = r.reason; say(r.reason === 'cancelled' ? '' : TR_WHY[r.reason] || 'الترجمة ماشتغلتش — اكتب الاسم بإيدك، أو كمّل كتابة وهنجرّب تاني'); return; }
+      if (!r.name || (String(F[to] || '').trim() && !auto[to])) { say(''); return; }
+      put(to, r.name); auto[to] = true; if (to === 'en') slug();
+      say('«' + (to === 'ar' ? 'الاسم بالعربي' : 'الاسم بالإنجليزي') + '» اتكتب بالترجمة — عدّله لو حابب.');
+    }
+    const typed = (k, v) => {
+      SET(k, v); auto[k] = false; const to = other(k);
+      if (!String(v).trim()) { asked[k] = ''; clearTimeout(t); t = 0; if (ctl) { ctl.abort(); ctl = null; } if (auto[to]) { put(to, ''); auto[to] = false; if (to === 'en') slug(); } say(''); }
+      if (k === 'en') slug();
+      if (String(v).trim()) { clearTimeout(t); tFrom = k; t = setTimeout(() => ask(k), CAT_TR_WAIT); }
+    };
+    return {
+      // the form's names (the namer on their input), its line, and the slug that follows the English name
+      fields: (f, e, set) => { F = f; SET = set; return [
+        K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true, onInput: (v) => typed('en', v) }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true, onInput: (v) => typed('ar', v) })),
+        h('p', { class: 't-small help cat-tr', 'data-cat-tr': '', 'aria-live': 'polite', style: 'margin:0' }, note),
+        K.field.text('slug', 'الـ Slug (الرابط)', f, e, set, { dir: 'ltr', placeholder: 'desk-lamps', help: 'بيتكتب لوحده من الاسم الإنجليزي — ونفسه للنسخة العربي', onInput: (v) => { set('slug', v); slugHand = !!String(v).trim(); } })]; },
+      // the popup (its inputs are updated in place — no redraw under the member's typing); leaving a name box asks at once
+      bind: (m) => { host = m.el; m.el.addEventListener('focusout', (e) => { const id = e.target && e.target.id; if (t && id === tFrom) ask(id); }); },
+      // the slug sent: his, else the one made of the English name (the server sends the English term's own to the Arabic too)
+      slugOf: (f) => String(f.slug || '').trim() || freeSlug(slugOfName(f.en), L) || null,
+      stop: () => { clearTimeout(t); t = 0; if (ctl) { ctl.abort(); ctl = null; } off = 'closed'; },
+    };
+  }
   function newCat(parentId) {
     const L = PR().categories(); const parent = parentId ? L.find((c) => c.id === Number(parentId)) || null : null;
     let img = null;
-    K.form({ title: parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد', submitLabel: 'اعمل القسم', values: { en: '', ar: '', slug: '' },
-      onClose: () => { if (img) URL.revokeObjectURL(img.url); },
-      note: U.InlineNote({ kind: 'warning', children: 'القسم بيتعمل على ووكومرس نفسه بالإنجليزي وترجمته العربي' + (parent ? ' تحت ترجمة القسم الأب' : '') + '.' }),
+    // category-ai decision 3: the names translated and the slug made by themselves (no IBAI = the two boxes as before)
+    const N = window.IBAI && window.IBAI.categoryName ? catNamer(L, parent ? catName(parent.path) : '') : null;
+    const form = K.form({ title: parent ? 'قسم فرعي جديد' : 'قسم رئيسي جديد', submitLabel: 'اعمل القسم', values: { en: '', ar: '', slug: '' },
+      onClose: () => { if (img) URL.revokeObjectURL(img.url); if (N) N.stop(); },
+      note: U.InlineNote({ kind: 'warning', children: 'القسم بيتعمل على ووكومرس نفسه بالإنجليزي وترجمته العربي' + (parent ? ' تحت ترجمة القسم الأب' : '') + '.' + (N ? ' تكفي كتابة الاسم بلغة واحدة — التانية بتتكتب لوحدها بالذكاء الاصطناعي وتقدر تعدّلها.' : '') }),
       fields: (f, e, set, draw) => [parent ? h('p', { class: 't-small cat-parent', 'data-cat-parent': '' }, 'تحت: ', h('b', null, parent.path)) : null,
-        K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })),
-        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, null)],
+        ...(N ? N.fields(f, e, set) : [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: true })), slugField(f, e, set)]),
+        catImageField(() => img, (v) => { img = v; draw(); }, null, { hint: () => String(f.en || f.ar || '').trim() })],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const ar = catNameErr(f.ar, true); if (en) e.en = en; if (ar) e.ar = ar; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && L.some((c) => c.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
         const dup = L.find((c) => String(c.parentId || '') === String(parentId || '') && c.name.trim().toLowerCase() === String(f.en).trim().toLowerCase()); if (!e.en && dup) e.en = 'في قسم بنفس الاسم هنا'; return e; },
       submit: (f, m) => { const S0 = window.IBStudio; if (!S0 || !S0.createCategory) { K.toast(MSG.network, 'error'); return false; }
         m._busy = true;
-        S0.createCategory({ name_en: f.en.trim(), name_ar: f.ar.trim(), parent: parentId ? Number(parentId) : 0, slug: String(f.slug || '').trim() || null, image: img ? img.blob : null }).then((r) => { m._busy = false;
-          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? '' : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId ? 'success' : 'error'); R(); }
+        S0.createCategory({ name_en: f.en.trim(), name_ar: f.ar.trim(), parent: parentId ? Number(parentId) : 0, slug: N ? N.slugOf(f) : String(f.slug || '').trim() || null, image: img ? img.blob : null }).then((r) => { m._busy = false;
+          // decision 1: the Arabic translation takes the English slug — said when the site kept another one for it
+          const slugNote = r.ok && r.arId && r.arSlug === 'different' ? ' — بس الموقع إدّى النسخة العربي Slug تاني' : '';
+          if (r.ok) { m.close(); if (parentId) st.catOpen.add(Number(parentId)); K.toast('اتعمل القسم «' + f.en.trim() + '» على الموقع' + (r.arId ? slugNote : ' — من غير الترجمة العربي (ضيفها من «تعديل»)'), r.arId && !slugNote ? 'success' : 'error'); R(); }
           else K.toast('القسم ماتعملش — ' + catFail(r), 'error'); });
         return false; } });
+    if (N) N.bind(form);
   }
   /* The assistant's category plan (the owner 15 Nov — 2026-11-15-assistant-categories.md: «اعملي القسم كذا انجليزي و عربي و جواه قسم فرعي
      كذا و كذا … يبني levels الاقسام الفرعية علي حسب شرحي بس يوريني قبل ما يطبق عشان ممكن اعدل وراه و بعدين اعمل نشر»): the assistant's
@@ -601,7 +755,7 @@
       onClose: () => { if (img) URL.revokeObjectURL(img.url); },
       note: U.InlineNote({ kind: 'warning', children: 'التعديل بيتكتب على ووكومرس نفسه — القسم وترجمته العربي.' + (ar ? '' : ' القسم ده مالوش ترجمة عربي لسه: اكتب الاسم العربي وهتتعمل.') }),
       fields: (f, e, set, draw) => [K.two(K.field.text('en', 'اسم القسم بالإنجليزي', f, e, set, { required: true }), K.field.text('ar', 'اسم القسم بالعربي', f, e, set, { required: !!ar })),
-        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null),
+        slugField(f, e, set), catImageField(() => img, (v) => { img = v; draw(); }, cur.image || null, { hint: () => String(f.en || f.ar || '').trim() }), // category-ai decision 2: the AI image only
         cur.count != null ? h('p', { class: 't-small help', style: 'margin:0' }, 'على الموقع: ' + K.n0(cur.count) + ' منتج منشور في القسم ده.') : null],
       validate: (f) => { const e = {}; const en = catNameErr(f.en, true); const a = catNameErr(f.ar, !!ar); if (en) e.en = en; if (a) e.ar = a; const sl = slugErr(f.slug); if (sl) e.slug = sl;
         else if (f.slug && String(f.slug).trim() !== slug0 && PR().categories().some((x) => x.id !== c.id && x.slug === String(f.slug).trim())) e.slug = 'الـ Slug ده مستخدم في قسم تاني';
@@ -614,7 +768,8 @@
           if (!u.ok) { K.toast('القسم ماتعدّلش — ' + catFail(u), 'error'); return; }
           m.close();
           const arWhy = { not_linked: 'مش مربوطة بالقسم ده على الموقع', mismatch: 'الموقع رد بالقسم الإنجليزي — رجّعنا اسمه زي ما كان', none: 'مالوش ترجمة' };
-          const arNote = (nameAr || img) && u.ar !== 'ok' && u.ar !== 'made' ? ' — الترجمة العربي ماتعدّلتش (' + (arWhy[u.ar] || u.ar) + ')' : '';
+          const arNote = (nameAr || img || slugNew) && u.ar !== 'ok' && u.ar !== 'made' ? ' — الترجمة العربي ماتعدّلتش (' + (arWhy[u.ar] || u.ar) + ')'
+            : u.arSlug === 'different' ? ' — بس الموقع ماخلّاش الـ Slug العربي زي الإنجليزي' : ''; // decision 1: a changed slug goes to the Arabic too
           K.toast('اتعدّل القسم على الموقع' + arNote, arNote ? 'error' : 'success'); R(); });
         return false; } });
   }
@@ -631,10 +786,16 @@
         const S0 = window.IBStudio; if (!S0 || !S0.categoryDelete) { K.toast(MSG.network, 'error'); return; }
         if (st.busy) { K.toast(MSG.busy, 'error'); return; }
         st.busy = true; let r; try { r = await S0.categoryDelete(c.id, c.name); } finally { st.busy = false; }
-        if (r.ok) { st.catOpen.delete(c.id); K.toast('اتحذف القسم «' + c.name + '» من الموقع', 'success'); R(); return; }
+        // Safwat 22 Dec (category-delete plan decision 2): the Arabic products still left in its Arabic twin went with it — said in the toast
+        if (r.ok) { st.catOpen.delete(c.id); K.toast('اتحذف القسم «' + c.name + '» من الموقع' + (r.arLeft ? ' — واتشال كمان من ' + K.n0(r.arLeft) + ' منتج في النسخة العربي كان لسه فيه' : ''), 'success'); R(); return; }
         if (r.reason === 'conflict') {
           const k = r.count != null ? K.n0(r.count) + ' ' : '';
-          catBlocked('القسم «' + c.name + '» ماتحذفش', r.error === 'has_children' ? 'تحته ' + k + 'قسم فرعي على الموقع — احذفهم الأول.' : r.error === 'has_makers' ? 'القسم ده «فئة أساسية» لـ ' + k + 'مبتكر — شيله من بياناتهم الأول.' : 'فيه ' + k + 'منتج على الموقع (ممكن مسودات أو في المهملات) — انقلهم لقسم تاني الأول.');
+          // the products the site itself holds in it, by name (the server sends up to 10): the ones the page does not know of
+          const named = (r.products || []).filter((p) => p && p.name).slice(0, 5).map((p) => '«' + p.name + '»' + (p.sku ? ' (' + p.sku + ')' : '')).join('، ');
+          const more = named && r.count > Math.min(5, (r.products || []).length) ? ' …' : '';
+          const used = named ? (r.where === 'site_ar' ? 'فيه ' + k + 'منتج متعمل بالعربي بس في القسم ده على الموقع: ' : 'فيه ' + k + 'منتج على الموقع في القسم ده: ') + named + more + ' — شيلهم منه الأول.'
+            : 'فيه ' + k + 'منتج على الموقع (ممكن مسودات أو في المهملات) — انقلهم لقسم تاني الأول.';
+          catBlocked('القسم «' + c.name + '» ماتحذفش', r.error === 'has_children' ? 'تحته ' + k + 'قسم فرعي على الموقع — احذفهم الأول.' : r.error === 'has_makers' ? 'القسم ده «فئة أساسية» لـ ' + k + 'مبتكر — شيله من بياناتهم الأول.' : used);
           return;
         }
         K.toast('القسم ماتحذفش — ' + catFail(r), 'error');
@@ -694,7 +855,15 @@
   function openSite(url) { const u = safeSrc(url); if (!u) return; const w = window.open(u, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; }
 
   // ---------------- actions / popups ----------------
-  const names = (l) => l.slice(0, 5).map((p) => '«' + nameOf(p) + '»').join(' و') + (l.length > 5 ? ' و' + (l.length - 5) + ' كمان' : '');
+  // Safwat 22 Dec (2026-12-23-same-name-products.md): most products share their name with others — two of one name in a sentence carry their
+  // size and SKU, and the delete's confirmation shows each one: its photo, its name, its size, colour and SKU
+  const factsOf = (p) => (window.IBProductFind ? window.IBProductFind.facts(p).line : '');
+  const LTR = (s) => '\u2066' + s + '\u2069'; // a SKU inside an Arabic line
+  const whoIs = (p) => [factsOf(p), p.sku ? LTR(p.sku) : ''].filter(Boolean).join(' · ');
+  const names = (l) => { const twin = (p) => l.some((q) => q !== p && nameOf(q) === nameOf(p)); return l.slice(0, 5).map((p) => '«' + nameOf(p) + '»' + (twin(p) && whoIs(p) ? ' (' + whoIs(p) + ')' : '')).join(' و') + (l.length > 5 ? ' و' + (l.length - 5) + ' كمان' : ''); };
+  const WHO_MAX = 60;
+  const whoList = (l) => h('ul', { class: 'pr-who', 'data-pr-who': String(l.length) }, l.slice(0, WHO_MAX).map((p) => h('li', { 'data-pr-who-id': String(p.id) }, Thumb(p.img), h('span', null, h('b', null, nameOf(p)), whoIs(p) ? h('small', null, whoIs(p)) : null))),
+    l.length > WHO_MAX ? h('li', { class: 'more' }, 'و' + K.n0(l.length - WHO_MAX) + ' كمان') : null);
   // the brand in both places (the owner 15 Nov — comments plan decision 81): the WooCommerce brand is saved either way; when the
   // «Product Brand» attribute did not follow, the member is told (ok / same say nothing)
   const brandAttrNote = (state) => (state === 'no_attribute' ? 'البراند اتحفظ، بس الموقع مافيهوش خاصية Brand (pa_brand) تتحط فيها'
@@ -735,7 +904,8 @@
   }
   function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
   function toTrash(l) {
-    K.confirm({ title: 'مسح ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + '؟', text: 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجعهم خلال ' + PD.TRASH_DAYS + ' يوم.', body: h('p', { class: 't-small help', style: 'margin:0' }, names(l)), okLabel: 'انقل للمهملات', okType: 'danger',
+    const F = window.IBProductFind; const one = l.length === 1;
+    K.confirm({ title: 'مسح ' + (one ? 'المنتج' : F ? F.count(l.length) : l.length + ' منتجات') + '؟', text: (one ? 'هيتنقل لسلة المهملات في ووكومرس ويختفي من الموقع. تقدر ترجّعه خلال ' : 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجّعهم خلال ') + PD.TRASH_DAYS + ' يوم.', body: whoList(l), okLabel: 'انقل للمهملات', okType: 'danger',
       onOk: () => write((pg) => PR().trashIds(l.map((p) => p.id), pg), 'اتنقلوا للمهملات', null, l.length) });
   }
   function restore(l) { write((pg) => PR().restore(l.map((p) => p.id), pg), 'رجعوا كمسودة', null, l.length); }
@@ -918,20 +1088,92 @@
         if (f.target === 'rate' && plansOf(o).some((x) => x.plan && x.plan.changed)) { applyRates(o, m); return false; }
         write((pg) => batch(items, (p) => { const r = next(p, o); return r ? { sale_price: String(r.sale), regular_price: String(r.regular) } : {}; }, pg), 'اتعدل السعر على الموقع', m, items.length); return false; } });
   }
-  // bulk stock (Figma 703:4703): الكمية / زوّد-قلّل / حسب الطلب، والتنبيه 0–5 (decision 8)
+  // bulk stock (Figma 703:4703): الكمية / زوّد-قلّل / حسب الطلب، والتنبيه 0–5 (decision 8) — and from Safwat 21 Dec (product-stock
+  // decision 17) the popup asks first where the stock is: «عندنا» (pieces received into the hub as «متاح للبيع» — أمانة or ملك ابتكر —
+  // through IBInventory.addLot, no place asked: it is optional), «عند المبتكر» (the maker's ready pieces, product_stock_set), or the old
+  // «على الموقع بإيدك» (the site's own quantity for the Simple products that do not speak); a row per SKU — a Variable product a row per
+  // variation (read live, up to 15 products) — then «يسمع على الموقع؟» and «لما يخلص» (setSiteSync per product)
   function bulkStock(l) {
-    const simple = l.filter((p) => p.type !== 'Variable');
-    const why = editWhy('stock', l); if (why) { K.toast(why, 'error'); return; }
-    K.form({ title: 'تعديل مخزون ' + (simple.length === 1 ? 'منتج' : simple.length + ' منتجات'), values: { mode: 'set', qty: '10', alert: '3' }, submitLabel: 'احفظ المخزون',
-      fields: (f, e, set, draw) => [K.Radios({ value: f.mode, onChange: (v) => { f.mode = v; draw(); }, options: [{ value: 'set', label: 'حدد الكمية' }, { value: 'add', label: 'زوّد / قلّل' }, { value: 'demand', label: 'حسب الطلب (بيتصنع بعد الأوردر)', hint: 'المنتج يفضل متاح للشراء ومدة التصنيع بتظهر للعميل.' }] }),
-        f.mode !== 'demand' ? K.field.text('qty', f.mode === 'add' ? 'الزيادة (سالب للنقص)' : 'الكمية', f, e, set, { required: true, inputmode: 'numeric' }) : null,
-        // comments decision 60 (the owner 15 Nov — «التنبيه يتشال لو اخترت تعديل المخزون حسب الطلب»): no quantity = nothing to warn about
-        f.mode !== 'demand' ? K.field.select('alert', 'التنبيه: نبّهني لما الكمية توصل لـ', ['0', '1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x === '0' ? '0 — من غير تنبيه' : x + (x === '1' ? ' قطعة' : ' قطع') })), f, e, set, { help: 'من 0 لـ 5' }) : null,
-        simple.length < l.length ? U.InlineNote({ children: (l.length - simple.length) + ' منتج Variable برّه التعديل ده — مخزونهم لكل تركيبة.' }) : null],
-      validate: (f) => (f.mode === 'demand' ? {} : !/^-?\d+$/.test(String(f.qty).trim()) || (f.mode === 'set' && Number(f.qty) < 0) ? { qty: 'اكتب رقم صحيح' } : {}),
-      submit: (f, m) => { const alert = Number(f.alert);
-        write((pg) => batch(simple, (p) => (f.mode === 'demand' ? { manage_stock: false, stock_status: 'onbackorder' }
-          : { manage_stock: true, stock_quantity: Math.max(0, f.mode === 'add' ? (p.stock || 0) + Number(f.qty) : Number(f.qty)), backorders: 'no', low_stock_amount: alert }), pg), 'اتحفظ المخزون على ووكومرس', m, simple.length); return false; } });
+    const P = PR(); const C = can(); const INV = window.IBInventory; const invOk = !!(INV && INV.can && INV.can().edit && INV.addLot);
+    const simple = l.filter((p) => p.type !== 'Variable'); const vars = l.filter((p) => p.type === 'Variable'); const capVar = vars.slice(0, 15);
+    const siteSimple = simple.filter((p) => !realOf(p).sync);
+    const varName = (v) => (v.attributes || []).map((a) => a.option).filter(Boolean).join(' · ');
+    const rowsOf = (f) => simple.filter((p) => p.sku).map((p) => ({ sku: p.sku, name: nameOf(p), pid: p.id, vendorId: p.vendorId, vid: null })).concat(f.vr || []);
+    const pick = (f, r) => (f.q[r.sku] != null ? f.q[r.sku] : f.where === 'maker' ? String(P.stockOf(r.sku).maker || 0) : '');
+    const num4 = (x) => /^\d{1,4}$/.test(digits(String(x || '').trim()));
+    K.form({ title: 'تعديل مخزون ' + (l.length === 1 ? 'منتج' : l.length + ' منتجات'), wide: true,
+      values: { where: invOk ? 'hub' : 'maker', own: 'أمانة', sync: false, when: 'demand', mode: 'set', qty: '10', alert: '3', q: {}, vr: capVar.length ? null : [] },
+      submitLabel: (f) => (f.where === 'site' ? 'احفظ المخزون' : f.where === 'hub' ? 'سجّل في المخزن' : 'احفظ'),
+      fields: (f, e, set, draw) => {
+        if (f.vr == null && !f._ld) { f._ld = true;
+          Promise.all(capVar.map((p) => P.fetchLive(p.id).then((r) => (r && r.ok ? r.variations : []).filter((v) => v && v.sku).map((v) => ({ sku: v.sku, name: nameOf(p) + (varName(v) ? ' — ' + varName(v) : ''), pid: p.id, vendorId: p.vendorId, vid: v.id }))).catch(() => [])))
+            .then((ls) => { f.vr = [].concat(...ls); draw(); }); }
+        const where = [{ value: 'hub', label: 'عندنا في المخزن', hint: invOk ? 'بتتسجّل قطع «متاح للبيع» في المخزن — المكان بتحطه بعدين من المخزن لو عايز.' : 'محتاج صلاحية «تعديل المخزن».' },
+          { value: 'maker', label: 'عند المبتكر', hint: 'قطع جاهزة عنده — الرقم بيتكتب على المنتج ومابيدخلش المخزن.' },
+          { value: 'site', label: 'على الموقع بإيدك', hint: 'الكمية على ووكومرس نفسه للمنتجات الـ Simple اللي مش بتسمع من المخزون.' }];
+        const out = [K.Radios({ label: 'فين المخزون؟', value: f.where, onChange: (v) => { if (v === 'hub' && !invOk) { K.toast('محتاج صلاحية «تعديل المخزن»', 'error'); return; } f.q = {}; set('where', v, true); }, options: where })];
+        if (f.where === 'site') {
+          if (!siteSimple.length) out.push(U.InlineNote({ kind: 'warning', children: 'مفيش منتج Simple هنا الكمية بتاعته بتتكتب بإيدك — الـ Variable لكل تركيبة من صفحة المنتج، واللي بيسمع على الموقع بيتظبط لوحده.' }));
+          else out.push(K.Radios({ value: f.mode, onChange: (v) => set('mode', v, true), options: [{ value: 'set', label: 'حدد الكمية' }, { value: 'add', label: 'زوّد / قلّل' }, { value: 'demand', label: 'حسب الطلب (بيتصنع بعد الأوردر)', hint: 'المنتج يفضل متاح للشراء ومدة التصنيع بتظهر للعميل.' }] }),
+            f.mode !== 'demand' ? K.field.text('qty', f.mode === 'add' ? 'الزيادة (سالب للنقص)' : 'الكمية', f, e, set, { required: true, inputmode: 'numeric' }) : null,
+            // comments decision 60 (the owner 15 Nov — «التنبيه يتشال لو اخترت تعديل المخزون حسب الطلب»): no quantity = nothing to warn about
+            f.mode !== 'demand' ? K.field.select('alert', 'التنبيه: نبّهني لما الكمية توصل لـ', ['0', '1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x === '0' ? '0 — من غير تنبيه' : x + (x === '1' ? ' قطعة' : ' قطع') })), f, e, set, { help: 'من 0 لـ 5' }) : null,
+            siteSimple.length < l.length ? U.InlineNote({ children: (l.length - siteSimple.length) + ' منتج برّه التعديل ده — الـ Variable مخزونهم لكل تركيبة، واللي بيسمع على الموقع بيتظبط لوحده.' }) : null);
+          return out;
+        }
+        if (f.where === 'hub') out.push(K.Radios({ label: 'القطع دي', value: f.own, onChange: (v) => set('own', v, true), options: [{ value: 'أمانة', label: 'أمانة', hint: 'بتاعة المبتكر — فلوسها بعد البيع' }, { value: 'ملك', label: 'ملك ابتكر', hint: 'دفعنا تمنها' }] }));
+        if (f.vr == null) out.push(U.InlineNote({ children: 'بنقرا تركيبات المنتجات الـ Variable من الموقع…' }));
+        const rows = rowsOf(f);
+        if (!rows.length && f.vr != null) out.push(U.InlineNote({ kind: 'warning', children: 'المنتجات دي من غير SKU — حط لها SKU الأول عشان مخزونها يتحسب.' }));
+        else if (rows.length) {
+          const t = U.Table({ cls: 'dt stk-bulk', headers: ['المنتج', 'SKU', f.where === 'hub' ? 'عندنا دلوقتي' : 'عند المبتكر دلوقتي', f.where === 'hub' ? 'قطع جديدة' : 'العدد'],
+            rows: rows.map((r, i) => { const x = P.stockOf(r.sku);
+              return [h('span', { class: 't-small' }, r.name), h('span', { dir: 'ltr', class: 't-small' }, r.sku), K.Num(K.n0(f.where === 'hub' ? x.hub : x.maker)),
+                U.TextInput({ id: 'bq' + i, label: '', value: pick(f, r), inputmode: 'numeric', placeholder: f.where === 'hub' ? '0' : '', onInput: (v) => { f.q[r.sku] = v; } })]; }) });
+          t.setAttribute('data-no-tq', ''); t.setAttribute('data-no-cols', ''); out.push(h('div', { class: 'stk-bulk-wrap', 'data-stk-bulk': f.where }, t));
+        }
+        if (vars.length > capVar.length) out.push(U.InlineNote({ children: (vars.length - capVar.length) + ' منتج Variable زيادة عن 15 — عدّلهم على دفعة تانية.' }));
+        if (e.q) out.push(h('div', { class: 'err-msg', role: 'alert' }, e.q));
+        if (C.edit) {
+          out.push(K.Checkbox({ label: 'المخزون ده يسمع على الموقع (الكمية = عندنا + عند المبتكر)', checked: !!f.sync, onChange: (v) => set('sync', v, true) }));
+          if (f.sync) out.push(K.Radios({ label: 'لما يخلص', value: f.when, onChange: (v) => set('when', v, true), options: [{ value: 'out', label: 'يبان «نفد» (Out of stock) على الموقع' }, { value: 'demand', label: 'يرجع حسب الطلب زي ما كان' }] }));
+        }
+        return out;
+      },
+      validate: (f) => {
+        if (f.where === 'site') { if (!siteSimple.length) return { qty: 'مفيش منتجات هنا تتعدّل كده' }; return f.mode === 'demand' ? {} : !/^-?\d+$/.test(String(f.qty).trim()) || (f.mode === 'set' && Number(f.qty) < 0) ? { qty: 'اكتب رقم صحيح' } : {}; }
+        if (f.vr == null) return { q: 'استنى لحد ما التركيبات تتقري' };
+        const typed = Object.keys(f.q).filter((k) => String(f.q[k]).trim() !== '');
+        if (typed.some((k) => !num4(f.q[k]))) return { q: 'اكتب رقم من 0 لـ 9999 في كل خانة' };
+        if (f.where === 'hub' && !typed.some((k) => Number(digits(f.q[k])) > 0) && !f.sync) return { q: 'اكتب عدد القطع الجديدة لمنتج واحد على الأقل' };
+        if (f.where === 'maker' && !typed.length && !f.sync) return { q: 'غيّر عدد منتج واحد على الأقل' };
+        return {};
+      },
+      submit: (f, m) => {
+        if (f.where === 'site') { const alert = Number(f.alert);
+          write((pg) => batch(siteSimple, (p) => (f.mode === 'demand' ? { manage_stock: false, stock_status: 'onbackorder' }
+            : { manage_stock: true, stock_quantity: Math.max(0, f.mode === 'add' ? (p.stock || 0) + Number(f.qty) : Number(f.qty)), backorders: 'no', low_stock_amount: alert }), pg), 'اتحفظ المخزون على ووكومرس', m, siteSimple.length); return false; }
+        if (m._busy) return false; m._busy = true;
+        (async () => {
+          const rows = rowsOf(f); let ok = 0; let bad = 0; const touched = [];
+          for (const r of rows) {
+            const raw = f.q[r.sku]; if (raw == null || String(raw).trim() === '') continue; const n = Number(digits(raw));
+            if (f.where === 'hub') { if (!(n > 0)) continue;
+              const res = await INV.addLot({ key: INV.newKey(), sku: r.sku, name: r.name, vendorId: r.vendorId, reason: 'متاح للبيع', status: 'متاح', mode: f.own, since: INV.today(), cost: 0, note: 'من صفحة المنتجات' },
+                { type: 'in', qty: n, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: '—' });
+              if (res && res.ok) { ok++; touched.push(r.sku); } else bad++;
+            } else { if (n === (P.stockOf(r.sku).maker || 0)) continue; const res = await P.setMakerStock([r.sku], n); if (res.ok) { ok++; touched.push(r.sku); } else bad++; }
+          }
+          if (f.where === 'hub') { await P.loadStock(); if (touched.length) await P.pushStock(touched); }
+          let syncBad = 0;
+          if (f.sync) { const by = new Map(); rows.forEach((r) => { if (!by.has(r.pid)) by.set(r.pid, []); by.get(r.pid).push({ sku: r.sku, variationId: r.vid }); });
+            for (const [pid, items] of by) { const res = await P.setSiteSync(pid, items, true, f.when); if (!res.ok) syncBad++; } }
+          m._busy = false; st.sel.clear(); m.close(); R();
+          const what = f.where === 'hub' ? 'اتسجّل في المخزن ' + K.n0(ok) + ' منتج' : 'اتحفظ «عند المبتكر» لـ ' + K.n0(ok) + ' منتج';
+          K.toast(what + (f.sync ? ' — والمخزون بقى يسمع على الموقع' : '') + (bad || syncBad ? ' — ماتحفظش في ' + K.n0(bad + syncBad) : ''), bad || syncBad ? 'error' : 'success');
+        })();
+        return false;
+      } });
   }
   // the owner (1 Nov): the products' maker on the site — Dokan's post_author, the studio's own way (products.bulk, like the
   // other bulk writes); the brand shown on the product, the price and the SKU stay
@@ -1038,8 +1280,13 @@
   }
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // the changes of the draft against the product as it was read → { fields, ar, variations } (only what changed)
+  // product-stock decision 20: while the site takes its stock from «الجاهز فعلًا» (auto), no stock field of the site is ever sent by
+  // hand — the product's own (siteLocked) or a variation that speaks (its SKU synced): a figure typed before the switch never overwrites
+  // the server's
+  const syncedSku = (sku) => !!(sku && PR().stockReady && PR().stockReady() && PR().stockOf && PR().stockOf(sku).sync);
   function changes() {
     const d = st.draft, o = toDraft_(st.live); const fields = {}; const ar = {}; const variations = [];
+    const locked = siteLocked(st.live.product);
     if (d.name !== o.name) fields.name = d.name.trim();
     if (d.sku !== o.sku) fields.sku = d.sku.trim();
     if (d.status !== o.status) fields.status = d.status;
@@ -1047,12 +1294,12 @@
     if (d.weight !== o.weight) fields.weight = d.weight.trim();
     if (d.regular !== o.regular) fields.regular_price = d.regular.trim();
     if (d.sale !== o.sale) fields.sale_price = d.sale.trim();
-    if (d.onDemand !== o.onDemand || (!d.onDemand && (d.qty !== o.qty || d.manage !== o.manage))) {
+    if (!locked && (d.onDemand !== o.onDemand || (!d.onDemand && (d.qty !== o.qty || d.manage !== o.manage)))) {
       if (d.onDemand) Object.assign(fields, { manage_stock: false, stock_status: 'onbackorder' });
       else if (d.manage) Object.assign(fields, { manage_stock: true, stock_quantity: Number(d.qty) || 0, backorders: 'no' });
       else Object.assign(fields, { manage_stock: false, stock_status: 'instock' });
     }
-    if (d.alert !== o.alert) fields.low_stock_amount = d.alert === '' ? null : Number(d.alert);
+    if (!locked && d.alert !== o.alert) fields.low_stock_amount = d.alert === '' ? null : Number(d.alert);
     if (!same(d.cats, o.cats)) fields.categories = d.cats.slice();
     if (!same(d.brands, o.brands)) fields.brands = d.brands.slice();
     if (!same(d.images, o.images)) fields.images = d.images.slice();
@@ -1065,10 +1312,10 @@
     if (d.seoDesc !== o.seoDesc) fields.seo_description = d.seoDesc.trim();
     if (d.arSeoTitle !== o.arSeoTitle) ar.seo_title = d.arSeoTitle.trim();
     if (d.arSeoDesc !== o.arSeoDesc) ar.seo_description = d.arSeoDesc.trim();
-    d.vars.forEach((v, i) => { const w = o.vars[i]; if (!w || same(v, w)) return; const x = { id: v.id };
+    d.vars.forEach((v, i) => { const w = o.vars[i]; if (!w || same(v, w)) return; const x = { id: v.id }; const lv = (st.live.variations || [])[i];
       if (v.regular !== w.regular) x.regular_price = v.regular.trim(); if (v.sale !== w.sale) x.sale_price = v.sale.trim();
-      if (v.onDemand !== w.onDemand || v.qty !== w.qty) Object.assign(x, v.onDemand ? { manage_stock: false, stock_status: 'onbackorder' } : { manage_stock: true, stock_quantity: Number(v.qty) || 0, backorders: 'no' });
-      variations.push(x); });
+      if (!(lv && syncedSku(lv.sku)) && (v.onDemand !== w.onDemand || v.qty !== w.qty)) Object.assign(x, v.onDemand ? { manage_stock: false, stock_status: 'onbackorder' } : { manage_stock: true, stock_quantity: Number(v.qty) || 0, backorders: 'no' });
+      if (Object.keys(x).length > 1) variations.push(x); });
     return { fields, ar, variations };
   }
   const dirtyCount = () => { if (!st.draft || !st.live) return 0; const c = changes(); return Object.keys(c.fields).length + Object.keys(c.ar).length + c.variations.length; };
@@ -1080,7 +1327,7 @@
     if (d.regular.trim() && !NUM.test(d.regular)) e.regular = 'اكتب رقم';
     if (d.sale.trim() && !NUM.test(d.sale)) e.sale = 'اكتب رقم';
     if (!e.regular && !e.sale && d.sale.trim() && d.regular.trim() && Number(d.sale) > Number(d.regular)) e.sale = 'سعر البيع أكبر من السعر قبل الخصم';
-    if (!d.onDemand && d.manage && !/^\s*\d+\s*$/.test(d.qty)) e.qty = 'اكتب رقم صحيح';
+    if (!siteLocked(st.live.product) && !d.onDemand && d.manage && !/^\s*\d+\s*$/.test(d.qty)) e.qty = 'اكتب رقم صحيح';
     if (d.weight.trim() && !/^\s*\d{1,5}(\.\d{1,3})?\s*$/.test(d.weight)) e.weight = 'اكتب الوزن بالكيلو (رقم)';
     // phase 5.1: SEO is plain text (the server refuses < >), at most 200 / 500 characters, and only the Rank Math
     // variables of SEO_VARS in _shared/woo-products.js: with those taken out, a `%` must be followed by a space or end the text
@@ -1212,6 +1459,10 @@
     return { sale, cm, src, vp: cm ? Math.round((sale - cm.amount) * 100) / 100 : null };
   }
   const stockNow = (d) => (d.onDemand ? 'حسب الطلب' : d.manage ? PD.stockState(Number(d.qty) || 0, false, d.alert === '' ? 3 : Number(d.alert)) : 'متاح');
+  // decision 20: the site's stock while it takes it from «الجاهز فعلًا» — what the server last wrote (the draft's fields are not in play)
+  const autoSite = (r) => h('span', { class: 'stk', 'data-site-auto': '' }, r.pushError ? Tag('error', 'ماتبعتش للموقع') : r.waiting ? Tag('warning', 'مستني يتبعت')
+    : r.site > 0 ? Tag('success', 'متاح') : r.whenOut === 'out' ? Tag('error', 'نفد') : Tag('info', 'حسب الطلب'),
+    h('span', { class: 't-small help' }, (!r.pushError && !r.waiting && r.site > 0 ? K.n0(r.site) + ' قطعة · ' : '') + 'تلقائي'));
   // the rail of every tab (comments decision 53): «الحالة والظهور» and the product's summary — the prices, the maker's price and
   // Ibtekr's commission (sensitive.commission), the stock, the categories and the pictures as the draft has them now
   function editRail(p, dis, rec, status) {
@@ -1231,7 +1482,7 @@
         row('regular', 'قبل الخصم', isVar ? range('regular') : d.regular ? K.Num(money(Number(d.regular))) : '—'),
         C.commission && now && now.vp != null ? row('maker', 'سعر المبتكر', K.Num(money(now.vp))) : null,
         C.commission && now && now.cm ? row('fee', 'عمولة إبتكر', K.Num(money(now.cm.amount))) : null,
-        row('stock', 'على الموقع', h('span', { class: 'stk' }, Tag(STOCK_TONE[stock], stock), !isVar && !d.onDemand && d.manage ? h('span', { class: 't-small help num' }, K.n0(Number(d.qty) || 0) + ' قطعة') : null)),
+        row('stock', 'على الموقع', siteLocked(p) ? autoSite(PR().stockFor(p)) : h('span', { class: 'stk' }, Tag(STOCK_TONE[stock], stock), !isVar && !d.onDemand && d.manage ? h('span', { class: 't-small help num' }, K.n0(Number(d.qty) || 0) + ' قطعة') : null)),
         PR().stockReady && PR().stockReady() ? row('real', 'جاهز فعلًا', (() => { const r = PR().stockFor(p); return r.kind === 'demand' ? Tag('neutral', REAL.demand) : h('span', { class: 'stk' }, r.hub ? Tag('success', REAL.hub + ' · ' + K.n0(r.hub)) : null, r.maker ? Tag('info', REAL.maker + ' · ' + K.n0(r.maker)) : null); })()) : null,
         row('cats', 'الأقسام', cats.length ? h('span', { title: cats.map((c) => c.path).join(' · ') }, cats.length === 1 ? cats[0].name || cats[0].path : K.n0(cats.length) + ' أقسام') : '—'),
         row('images', 'الصور', d.images.length ? K.n0(d.images.length) + (d.images.length === 1 ? ' صورة' : ' صور') : 'مفيش صور'),
@@ -1244,90 +1495,227 @@
   // fake-discount rule; a sale price typed by hand puts the maker's price back on what that price leaves him. It is never stored.
   // Safwat 19 Dec (product-stock stage 1): «الجاهز فعلًا» — the hub's pieces ready for sale by owner, what orders hold of them, and
   // the maker's ready pieces typed here (on the product's own SKU — a Variable product's parent — products.edit F or the admin, 0271).
-  // Our own figures: nothing here is sent to the site (the site's stock card above is the site's).
-  function realStockCard(p) {
-    const C = can(); const R2 = PR(); const r = R2.stockFor ? R2.stockFor(p) : null;
-    const isVar = p.type === 'variable';
-    const vars = isVar ? ((st.live && st.live.variations) || []).filter((v) => v && v.sku) : [];
+  // Our own figures: they reach the site only when «الموقع بياخد المخزون منين؟» says «تلقائي» (sourceBlock). The hub's pieces take the
+  // product's name and maker from the mirror's record (rec) — the product read live from the site carries neither (decision 20).
+  function readyBlock(p, rec, r, C, isVar, vars) {
+    const R2 = PR(); const INV = window.IBInventory; const invOk = !!(INV && INV.can && INV.can().edit && INV.addLot);
+    const pname = rec ? nameOf(rec) : p.name || ('#' + p.id); const vendorId = (rec && rec.vendorId) || null;
     const box = (attr, label, value, cls) => h('div', { class: 'pe-box' + (cls ? ' ' + cls : ''), [attr]: '' }, h('span', { class: 't-small' }, label), h('b', null, K.Num(K.n0(value))));
     const kids = [];
-    if (!R2.stockReady || !R2.stockReady() || !r) kids.push(U.InlineNote({ children: 'بنحمّل المخزون…' }));
-    else {
-      kids.push(h('div', { class: 'pe-boxes stk-boxes', 'data-real-stock': r.kind },
-        box('data-rs-mine', 'عندنا — ملك ابتكر', r.mine, r.mine ? 'brand' : ''), box('data-rs-trust', 'عندنا — أمانة', r.trust),
-        box('data-rs-held', 'محجوز لأوردرات', r.held), box('data-rs-maker', 'عند المبتكر', r.maker)));
-      kids.push(h('div', { class: 'stk' }, h('span', { class: 't-small help' }, 'دلوقتي:'), Tag(r.kind === 'hub' ? 'success' : r.kind === 'maker' ? 'info' : 'neutral', REAL[r.kind]),
-        r.kind === 'demand' ? h('span', { class: 't-small help' }, 'مفيش قطع جاهزة — بيتصنع بعد الأوردر') : null));
-      if (!isVar && !p.sku) kids.push(U.InlineNote({ children: 'المنتج ده من غير SKU — حط له SKU الأول عشان مخزونه يتحسب.' }));
-      else if (isVar && !vars.length) kids.push(U.InlineNote({ children: 'التركيبات من غير SKU — حط لكل تركيبة SKU الأول عشان مخزونها يتحسب.' }));
-      else if (C.edit) {
-        if (!isVar) {
-          const v = st.mk != null ? st.mk : String(R2.stockOf(p.sku).maker || 0);
-          const bad = st.mk != null && !(/^\d{1,4}$/.test(digits(st.mk)));
-          kids.push(h('div', { class: 'stk-mk' },
-            U.TextInput({ id: 'e-mk', label: 'قطع جاهزة عند المبتكر', value: v, inputmode: 'numeric', error: bad ? 'اكتب رقم من 0 لـ 9999' : '', onInput: (x) => { st.mk = x; R(); } }),
-            Button({ size: 'sm', type: 'primary', label: st.mkSaving ? 'بنحفظ…' : 'احفظ', disabled: st.mkSaving || st.mk == null || bad, attrs: { 'data-mk-save': '' }, onClick: async () => {
-              st.mkSaving = true; R(); const res = await R2.setMakerStock([p.sku], Number(digits(st.mk))); st.mkSaving = false;
-              if (res.ok) { st.mk = null; K.toast('اتحفظ — القطع الجاهزة عند المبتكر'); } else K.toast(res.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني', 'error'); R(); } })));
-        } else {
-          // stage 2: a Variable product's ready pieces are per variation (the site counts each variation on its own)
-          st.mkv = st.mkv || {};
-          const val = (v) => (st.mkv[v.sku] != null ? st.mkv[v.sku] : String(R2.stockOf(v.sku).maker || 0));
-          const badOf = (v) => st.mkv[v.sku] != null && !(/^\d{1,4}$/.test(digits(st.mkv[v.sku])));
-          const changed = vars.filter((v) => st.mkv[v.sku] != null);
-          const rows = vars.map((v, i) => { const x = R2.stockOf(v.sku);
-            return [(v.attributes || []).map((a) => a.option).join(' · ') || '—', h('span', { dir: 'ltr', class: 't-small' }, v.sku), K.Num(K.n0(x.hub)),
-              U.TextInput({ id: 'e-mkv' + i, label: '', value: val(v), inputmode: 'numeric', error: badOf(v) ? '0 لـ 9999' : '', onInput: (t) => { st.mkv[v.sku] = t; R(); } })]; });
-          kids.push(h('div', { class: 'stk-mkv', 'data-mk-vars': '' }, U.Table({ cls: 'dt', headers: ['التركيبة', 'SKU', 'عندنا', 'جاهز عند المبتكر'], rows }),
-            Button({ size: 'sm', type: 'primary', label: st.mkSaving ? 'بنحفظ…' : 'احفظ', disabled: st.mkSaving || !changed.length || changed.some(badOf), attrs: { 'data-mk-save': '' }, onClick: async () => {
-              st.mkSaving = true; R(); let bad = null;
+    if (!r) { kids.push(stockWait()); return kids; }
+    kids.push(h('div', { class: 'pe-boxes stk-boxes', 'data-real-stock': r.kind },
+      box('data-rs-mine', 'عندنا — ملك ابتكر', r.mine, r.mine ? 'brand' : ''), box('data-rs-trust', 'عندنا — أمانة', r.trust),
+      box('data-rs-held', 'محجوز لأوردرات', r.held), box('data-rs-maker', 'عند المبتكر', r.maker)));
+    kids.push(h('div', { class: 'stk' }, h('span', { class: 't-small help' }, 'دلوقتي:'), Tag(r.kind === 'hub' ? 'success' : r.kind === 'maker' ? 'info' : 'neutral', REAL[r.kind]),
+      r.kind === 'demand' ? h('span', { class: 't-small help' }, 'مفيش قطع جاهزة — بيتصنع بعد الأوردر') : null));
+    if (!isVar && !p.sku) kids.push(U.InlineNote({ children: 'المنتج ده من غير SKU — حط له SKU الأول عشان مخزونه يتحسب.' }));
+    else if (isVar && !vars.length) kids.push(U.InlineNote({ children: 'التركيبات من غير SKU — حط لكل تركيبة SKU الأول عشان مخزونها يتحسب.' }));
+    else if (C.edit) {
+      if (!isVar) {
+        const v = st.mk != null ? st.mk : String(R2.stockOf(p.sku).maker || 0);
+        const bad = st.mk != null && !(/^\d{1,4}$/.test(digits(st.mk)));
+        const hv = st.hub != null ? st.hub : String(R2.stockOf(p.sku).hub || 0);
+        const hbad = st.hub != null && !(/^\d{1,4}$/.test(digits(st.hub)));
+        const hubCh = st.hub != null && !hbad && Number(digits(st.hub)) !== (R2.stockOf(p.sku).hub || 0);
+        kids.push(h('div', { class: 'stk-mk' },
+          invOk ? U.TextInput({ id: 'e-hub', label: 'قطع عندنا في المخزن', value: hv, inputmode: 'numeric', error: hbad ? 'اكتب رقم من 0 لـ 9999' : '', onInput: (x) => { st.hub = x; R(); } }) : null,
+          U.TextInput({ id: 'e-mk', label: 'قطع جاهزة عند المبتكر', value: v, inputmode: 'numeric', error: bad ? 'اكتب رقم من 0 لـ 9999' : '', onInput: (x) => { st.mk = x; R(); } }),
+          Button({ size: 'sm', type: 'primary', label: st.mkSaving ? 'بنحفظ…' : 'احفظ', disabled: st.mkSaving || (st.mk == null && !hubCh) || bad || hbad, attrs: { 'data-mk-save': '' }, onClick: async () => {
+            const hubTo = hubCh ? [{ sku: p.sku, name: pname, vendorId, from: R2.stockOf(p.sku).hub || 0, to: Number(digits(st.hub)) }] : [];
+            if (st.mk != null) { st.mkSaving = true; R(); const res = await R2.setMakerStock([p.sku], Number(digits(st.mk))); st.mkSaving = false;
+              if (res.ok) { st.mk = null; K.toast('اتحفظ — القطع الجاهزة عند المبتكر'); if (!hubTo.length) askSync(p, [{ sku: p.sku }]); } else { K.toast(res.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني', 'error'); R(); return; } R(); }
+            if (hubTo.length) hubChange(hubTo, () => { st.hub = null; askSync(p, [{ sku: p.sku }]); }); } })),
+          h('p', { class: 't-small help' }, invOk ? 'دول أرقامنا: «عندنا» بيتسجّل في المخزن (استلام أو شيل بسبب) و«عند المبتكر» رقم الفريق — بيتحفظوا بـ «احفظ» اللي جنبهم.' : 'ده رقم الفريق — بيتحفظ بـ «احفظ» اللي جنبه.'));
+      } else {
+        // stage 2: a Variable product's ready pieces are per variation (the site counts each variation on its own); Safwat 21 Dec
+        // (decision 19): «عندنا» per variation too, a box like the maker's — the change goes through hubChange (received / taken out)
+        st.mkv = st.mkv || {}; st.hubv = st.hubv || {};
+        const val = (v) => (st.mkv[v.sku] != null ? st.mkv[v.sku] : String(R2.stockOf(v.sku).maker || 0));
+        const badOf = (v) => st.mkv[v.sku] != null && !(/^\d{1,4}$/.test(digits(st.mkv[v.sku])));
+        const hval = (v) => (st.hubv[v.sku] != null ? st.hubv[v.sku] : String(R2.stockOf(v.sku).hub || 0));
+        const hbadOf = (v) => st.hubv[v.sku] != null && !(/^\d{1,4}$/.test(digits(st.hubv[v.sku])));
+        const changed = vars.filter((v) => st.mkv[v.sku] != null);
+        const hubCh = vars.filter((v) => st.hubv[v.sku] != null && !hbadOf(v) && Number(digits(st.hubv[v.sku])) !== (R2.stockOf(v.sku).hub || 0));
+        const rows = vars.map((v, i) => { const x = R2.stockOf(v.sku);
+          return [vname(v) || '—', h('span', { dir: 'ltr', class: 't-small' }, v.sku),
+            invOk ? U.TextInput({ id: 'e-hubv' + i, label: '', value: hval(v), inputmode: 'numeric', error: hbadOf(v) ? '0 لـ 9999' : '', onInput: (t) => { st.hubv[v.sku] = t; R(); } }) : K.Num(K.n0(x.hub)),
+            U.TextInput({ id: 'e-mkv' + i, label: '', value: val(v), inputmode: 'numeric', error: badOf(v) ? '0 لـ 9999' : '', onInput: (t) => { st.mkv[v.sku] = t; R(); } })]; });
+        kids.push(h('div', { class: 'stk-mkv', 'data-mk-vars': '' }, U.Table({ cls: 'dt', headers: ['التركيبة', 'SKU', 'عندنا', 'جاهز عند المبتكر'], rows }),
+          Button({ size: 'sm', type: 'primary', label: st.mkSaving ? 'بنحفظ…' : 'احفظ', disabled: st.mkSaving || (!changed.length && !hubCh.length) || changed.some(badOf) || vars.some(hbadOf), attrs: { 'data-mk-save': '' }, onClick: async () => {
+            const items = vars.map((v) => ({ sku: v.sku, variationId: v.id }));
+            const hubTo = hubCh.map((v) => ({ sku: v.sku, name: pname + (vname(v) ? ' — ' + vname(v) : ''), vendorId, from: R2.stockOf(v.sku).hub || 0, to: Number(digits(st.hubv[v.sku])) }));
+            if (changed.length) { st.mkSaving = true; R(); let bad = null;
               for (const v of changed) { const res = await R2.setMakerStock([v.sku], Number(digits(st.mkv[v.sku]))); if (res.ok) delete st.mkv[v.sku]; else bad = res; }
-              st.mkSaving = false; if (!bad) K.toast('اتحفظ — القطع الجاهزة عند المبتكر'); else K.toast(bad.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني', 'error'); R(); } })));
-        }
-      } else if (r.maker) kids.push(h('p', { class: 't-small help' }, 'القطع الجاهزة عند المبتكر بيكتبها اللي عنده تعديل المنتجات.'));
-      kids.push(siteSyncBox(p, r, isVar, vars, C));
-    }
-    // the variations' little table is a form, not a data table: no search / columns / head line (data-no-tq / data-no-cols, th: false)
-    const card = Card('الجاهز فعلًا', 'القطع اللي ممكن تتبعت على طول — عندنا في المخزن أو عند المبتكر.', kids, null, null, { cols: false, th: false });
-    card.setAttribute('data-no-tq', ''); card.setAttribute('data-no-cols', ''); return card;
+              st.mkSaving = false; if (!bad) { K.toast('اتحفظ — القطع الجاهزة عند المبتكر'); if (!hubTo.length) askSync(p, items); } else { K.toast(bad.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني', 'error'); R(); return; } R(); }
+            if (hubTo.length) hubChange(hubTo, () => { st.hubv = {}; askSync(p, items); }); } })));
+      }
+    } else if (r.maker) kids.push(h('p', { class: 't-small help' }, 'القطع الجاهزة عند المبتكر بيكتبها اللي عنده تعديل المنتجات.'));
+    return kids;
+  }
+  const vname = (v) => ((v && v.attributes) || []).map((a) => a.option).join(' · ');
+  // the figures not read yet — or the read failed, with «جرّب تاني»
+  const stockWait = () => (PR().stockFailed && PR().stockFailed() ? U.InlineNote({ kind: 'error', children: 'مقدرناش نحمّل المخزون', action: Button({ size: 'sm', label: 'جرّب تاني', attrs: { 'data-stock-retry': '' }, onClick: async () => { await PR().loadStock(); R(); } }) })
+    : U.InlineNote({ children: 'بنحمّل المخزون…' }));
+  // Safwat 21 Dec (product-stock decision 20 — «اي الفرق بين تتبع كمية "المخزون على الموقع" و "الجاهز فعلًا" حاسس فيه تضارب بينهم؟»,
+  // he chose «كارت واحد باختيار»): one «المخزون» card — «الجاهز فعلًا» (our own figures and their fields) first, then «الموقع بياخد
+  // المخزون منين؟» (sourceBlock): the site's own fields show in «بإيدي» only, so the two never stand side by side as if both drove the site.
+  // The variations' little table is a form, not a data table: no search / columns / head line (data-no-tq / data-no-cols, th: false).
+  function stockCard(p, rec, inp, dis) {
+    const C = can(); const R2 = PR(); const r = R2.stockReady && R2.stockReady() && R2.stockFor ? R2.stockFor(p) : null;
+    const isVar = p.type === 'variable';
+    const vars = isVar ? ((st.live && st.live.variations) || []).filter((v) => v && v.sku) : [];
+    const sec = (title, attr, kids) => h('div', { class: 'pe-sec', [attr]: '' }, h('h3', { class: 'pe-sec-h' }, title), kids);
+    const card = Card('المخزون', 'القطع الجاهزة عندنا وعند المبتكر — والموقع بياخد المخزون منين.', [
+      sec('الجاهز فعلًا', 'data-stock-ready', readyBlock(p, rec, r, C, isVar, vars)),
+      sec('الموقع بياخد المخزون منين؟', 'data-stock-source', sourceBlock(p, r, C, isVar, vars, inp, dis))], null, null, { cols: false, th: false });
+    card.setAttribute('data-no-tq', ''); card.setAttribute('data-no-cols', ''); card.setAttribute('data-stock-card', ''); return card;
   }
   // Safwat 19 Dec (product-stock stage 2, 0273): «المخزون يسمع على الموقع» — per product, off by default. On, the site shows the ready
   // pieces (عندنا + عند المبتكر, less what new orders took) and a new order takes from them; «لما يخلص» = back to on-demand, or «نفد».
   // The figure is the server's (product_stock_due) and woo-sync writes it; off = the site goes back to what it had before.
-  function siteSyncBox(p, r, isVar, vars, C) {
-    const R2 = PR();
+  // decision 17: after the maker's pieces are typed on a product that does not speak to the site yet — «يسمع على الموقع؟» and «لما يخلص»
+  // Safwat 21 Dec (product-stock decision 19 — «ليه مقدرش اعدل الكمية من هنا»): «عندنا» on the product page is typed like the maker's
+  // pieces, but it is the hub's own record: more = pieces received «متاح للبيع» (أمانة / ملك ابتكر — asked), fewer = an «out» move with
+  // a reason (the hub's «شيل من المخزن» list), taken from the pieces not held for an order — the chosen owner first. Every change is a
+  // move on «حركات المخزن»; then the stock is read again and pushed to the site where it speaks.
+  const REMOVE_DEF = ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن', 'أخرى'];
+  function hubChange(list, done) {
+    const INV = window.IBInventory; const R2 = PR(); if (!INV || !list.length) return;
+    const S0 = window.IBSettings; const L0 = S0 && S0.listOf ? S0.listOf('invRemove') : []; const reasons = L0 && L0.length ? L0 : REMOVE_DEF;
+    const up = list.filter((x) => x.to > x.from); const down = list.filter((x) => x.to < x.from);
+    const line = (x) => h('li', null, x.name + ': ' + K.n0(x.from) + ' ← ' + K.n0(x.to));
+    K.form({ title: 'تعديل «عندنا» في المخزن', values: { own: 'أمانة', reason: '', other: '' }, submitLabel: 'سجّل في المخزن',
+      note: h('div', { class: 't-small help' }, h('ul', { style: 'margin:0;padding-inline-start:18px', 'data-hub-lines': '' }, list.map(line))),
+      fields: (f, e, set) => [K.Radios({ label: up.length ? 'القطع اللي داخلة' : 'تتشال من قطع', value: f.own, onChange: (v) => set('own', v, true), options: [{ value: 'أمانة', label: 'أمانة', hint: 'بتاعة المبتكر — فلوسها بعد البيع' }, { value: 'ملك', label: 'ملك ابتكر', hint: 'دفعنا تمنها' }] }),
+        down.length ? K.Radios({ label: 'سبب الشيل *', value: f.reason, onChange: (v) => set('reason', v, true), options: reasons.map((x) => ({ value: x, label: x })) }) : null, e.reason ? h('div', { class: 'err-msg', role: 'alert' }, e.reason) : null,
+        down.length && f.reason === 'أخرى' ? K.field.text('other', 'اكتب السبب', f, e, set, { required: true }) : null],
+      validate: (f) => (!down.length ? {} : !f.reason ? { reason: 'اختار السبب' } : f.reason === 'أخرى' && String(f.other).trim().length < 2 ? { other: 'اكتب السبب' } : {}),
+      submit: (f, m) => { if (m._busy) return false; m._busy = true;
+        (async () => {
+          let bad = 0; const touched = []; const why = f.reason === 'أخرى' ? String(f.other).trim().slice(0, 120) : f.reason;
+          for (const x of up) {
+            const res = await INV.addLot({ key: INV.newKey(), sku: x.sku, name: x.name, vendorId: x.vendorId, reason: 'متاح للبيع', status: 'متاح', mode: f.own, since: INV.today(), cost: 0, note: 'من صفحة المنتج' },
+              { type: 'in', qty: x.to - x.from, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: '—' });
+            if (res && res.ok) touched.push(x.sku); else bad++; }
+          if (down.length) {
+            if (INV.state && INV.state() !== 'ready') await INV.load();
+            const now = K.stockNow ? K.stockNow() : [];
+            const want = f.own === 'ملك' ? 'ملك ابتكر' : 'أمانة';
+            for (const x of down) {
+              let need = x.from - x.to;
+              const lots = now.filter((l) => l.sku === x.sku && l.reason === 'متاح للبيع' && !l.closed && (Number(l.available) || 0) > 0)
+                .sort((a, b) => (a.mode === want ? 0 : 1) - (b.mode === want ? 0 : 1));
+              for (const l of lots) { if (need <= 0) break; const n = Math.min(need, Number(l.available) || 0);
+                const res = await INV.addMove({ key: l.key, type: 'out', qty: n, label: 'شيل من المخزن', reason: why, ref: '—', note: why, name: l.name, sku: l.sku });
+                if (res && res.ok) need -= n; else { bad++; break; } }
+              if (need > 0) bad++; else touched.push(x.sku); }
+          }
+          await R2.loadStock(); if (touched.length) await R2.pushStock(touched);
+          if (INV.load) INV.load({ quiet: true });
+          m._busy = false; m.close(); R();
+          K.toast(bad ? 'اتسجّل جزء — ' + K.n0(bad) + ' ماتسجّلش (القطع المحجوزة لأوردرات مابتتشالش)' : 'اتسجّل في المخزن', bad ? 'error' : 'success');
+          if (!bad && done) done();
+        })();
+        return false; } });
+  }
+  function askSync(p, items) {
+    const R2 = PR(); const r = R2.stockFor(p); if (r.sync || !can().edit || !items.length) return;
+    K.form({ title: 'المخزون ده يسمع على الموقع؟', values: { on: 'no', when: 'demand' }, submitLabel: 'تمام',
+      note: h('p', { class: 't-small help', style: 'margin:0' }, 'الموقع هيبان عليه ' + K.n0(r.hub + r.maker) + ' قطعة (عندنا + عند المبتكر)، وكل أوردر جديد هيخصم منهم.'),
+      fields: (f, e, set) => [K.Radios({ value: f.on, onChange: (v) => set('on', v, true), options: [{ value: 'yes', label: 'أيوه، خليه يسمع على الموقع' }, { value: 'no', label: 'لأ، سيب الموقع زي ما هو' }] }),
+        f.on === 'yes' ? K.Radios({ label: 'لما يخلص', value: f.when, onChange: (v) => set('when', v, true), options: [{ value: 'out', label: 'يبان «نفد» (Out of stock) على الموقع' }, { value: 'demand', label: 'يرجع حسب الطلب زي ما كان' }] }) : null],
+      submit: (f) => { if (f.on !== 'yes') return true;
+        R2.setSiteSync(p.id, items, true, f.when).then((res) => { K.toast(!res.ok ? (res.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني') : res.push === 'failed' ? 'اتحفظ — بس الموقع ماردّش، هنجرّب تاني لوحدنا' : 'المخزون بقى يسمع على الموقع', !res.ok || res.push === 'failed' ? 'error' : 'success'); R(); });
+        return true; } });
+  }
+  // decision 20: after the source changes, the site's own stock fields are read again (going manual, the server put back what the site had
+  // before the first write — decision 11; going auto, it wrote the figure): on the product read and on the draft, the rest of the draft
+  // (prices, names… not saved yet) left as it is. A typed site figure from before never stays behind to be saved over the auto one.
+  async function siteStockAgain() {
+    const id = st.editId; const res = await PR().fetchLive(id);
+    if (!res || !res.ok || st.editId !== id || !st.live || st.liveFor !== id) return;
+    const KEYS = ['manage_stock', 'stock_quantity', 'stock_status', 'backorders', 'low_stock_amount'];
+    KEYS.forEach((k) => { if (res.product && k in res.product) st.live.product[k] = res.product[k]; });
+    (st.live.variations || []).forEach((v) => { const w = (res.variations || []).find((x) => x.id === v.id); if (w) KEYS.forEach((k) => { if (k in w) v[k] = w[k]; }); });
+    const o = toDraft_(st.live); const d = st.draft;
+    if (d) { d.manage = o.manage; d.qty = o.qty; d.onDemand = o.onDemand; d.alert = o.alert;
+      (d.vars || []).forEach((v) => { const w = o.vars.find((x) => x.id === v.id); if (w) { v.qty = w.qty; v.onDemand = w.onDemand; } }); }
+    R();
+  }
+  // the words of what the site shows (PD.siteShows) and of a gap against the ready pieces
+  const siteSays = (s) => (s.kind === 'open' ? '«متاح» من غير عدد' : s.kind === 'out' ? '«نفد»' : s.kind === 'demand' && !(s.qty > 0) ? '«حسب الطلب»' : K.n0(s.qty) + ' قطعة');
+  const gapText = (s, n) => 'الموقع بيقول ' + siteSays(s) + (n > 0 ? '، والجاهز فعلًا ' + K.n0(n) + ' قطعة' : '، ومفيش قطع جاهزة عندنا ولا عند المبتكر');
+  // decision 20: «الموقع بياخد المخزون منين؟» — «من الجاهز فعلًا — تلقائي» (product_stock_sync_set on: the server writes the figure,
+  // stage 2: عندنا + عند المبتكر less what new orders took, «لما يخلص» = back to on-demand or «نفد») or «بإيدي على الموقع» (the site's own
+  // fields — حسب الطلب / تتبع الكمية — in this mode only, saved with «احفظ على الموقع»; a Variable product's in «المتغيرات»). Going auto
+  // asks first with the figure; going manual does not (decision 11). In manual, a site that says something else than the ready pieces
+  // (PD.siteGap) gets a line saying so, with «خلّيه تلقائي».
+  function sourceBlock(p, r, C, isVar, vars, inp, dis) {
+    const R2 = PR(); const d = st.draft; const ready = !!r;
     const items = isVar ? vars.map((v) => ({ sku: v.sku, variationId: v.id })) : p.sku ? [{ sku: p.sku }] : [];
-    const when = r.whenOut === 'out' ? 'out' : 'demand';
+    const auto = ready && r.sync; const when = ready && r.whenOut === 'out' ? 'out' : 'demand';
+    const may = ready && C.edit && items.length > 0;
     const run = async (on, w) => {
+      if (st.ssBusy) return;
       st.ssBusy = true; R(); const res = await R2.setSiteSync(p.id, items, on, w); st.ssBusy = false;
       if (!res.ok) K.toast(res.reason === 'forbidden' ? 'مش من صلاحياتك' : 'ماتحفظش — جرّب تاني', 'error');
       else if (res.push === 'off') K.toast('اتحفظ — والكتابة على الموقع مقفولة دلوقتي، هتتبعت أول ما تتفتح');
       else if (res.push === 'failed') K.toast('اتحفظ — بس الموقع ماردّش، هنجرّب تاني لوحدنا', 'error');
-      else K.toast(on ? 'المخزون بقى يسمع على الموقع' : 'رجّعنا الموقع زي ما كان');
-      R();
+      else K.toast(!on ? 'بقى بإيدك — رجّعنا الموقع زي ما كان قبل التلقائي' : w === when || !r.sync ? 'الموقع بقى بياخد المخزون من الجاهز فعلًا' : 'اتحفظ');
+      R(); if (res.ok) siteStockAgain();
     };
-    const state = r.pushError ? h('span', { class: 'stk' }, Tag('danger', 'ماتبعتش للموقع'), h('span', { class: 't-small help' }, r.pushError === 'sku_mismatch' ? 'الـ SKU على الموقع مختلف — راجعه' : 'هنجرّب تاني لوحدنا'))
-      : r.sync && r.waiting ? h('span', { class: 'stk' }, Tag('warning', 'مستني يتبعت للموقع'))
-      : r.sync && r.pushedAt ? h('span', { class: 'stk' }, Tag('success', 'على الموقع'), h('span', { class: 't-small help' }, r.site != null ? 'بيبان ' + K.n0(r.site) + ' قطعة' : when === 'out' ? 'نفد' : 'حسب الطلب')) : null;
+    const goAuto = () => { if (st.ssBusy || !may) return;
+      K.confirm({ title: 'الموقع ياخد المخزون من الجاهز فعلًا؟', text: 'الموقع هيبان عليه ' + K.n0(r.hub + r.maker) + ' قطعة جاهزة (عندنا + عند المبتكر)، وكل أوردر جديد هيخصم منهم. ولما يخلصوا: ' + (when === 'out' ? 'المنتج يبان «نفد».' : 'يرجع حسب الطلب.'), okLabel: 'شغّل', onOk: () => run(true, when) }); };
     const kids = [];
-    if (C.edit && items.length) {
-      kids.push(K.Switch({ id: 'e-ssync', label: 'المخزون ده يسمع على الموقع', checked: r.sync, disabled: st.ssBusy, onChange: (v) => {
-        if (!v) { run(false, when); return; }
-        K.confirm({ title: 'المخزون يسمع على الموقع؟', text: 'الموقع هيبان عليه ' + K.n0(r.hub + r.maker) + ' قطعة جاهزة (عندنا + عند المبتكر)، وكل أوردر جديد هيخصم منهم. ولما يخلصوا: ' + (when === 'out' ? 'المنتج يبان «نفد».' : 'يرجع حسب الطلب زي دلوقتي.'), okLabel: 'شغّل', onOk: () => run(true, when) }); } }));
-      if (r.sync) kids.push(h('div', { class: 'chips stk-when', role: 'group', 'aria-label': 'لما المخزون يخلص' }, h('span', { class: 't-small help' }, 'لما يخلص:'),
-        chipBtn('يرجع حسب الطلب', when === 'demand', () => { if (when !== 'demand' && !st.ssBusy) run(true, 'demand'); }, { 'data-when': 'demand' }),
-        chipBtn('يبان «نفد»', when === 'out', () => { if (when !== 'out' && !st.ssBusy) run(true, 'out'); }, { 'data-when': 'out' })));
-    } else if (r.sync) kids.push(h('p', { class: 't-small help' }, 'المخزون ده بيسمع على الموقع — ' + (when === 'out' ? 'ولما يخلص بيبان «نفد».' : 'ولما يخلص بيرجع حسب الطلب.')));
-    if (state) kids.push(state);
-    kids.push(h('p', { class: 't-small help' }, r.sync ? 'الرقم اللي على الموقع بيتحسب لوحده من الجاهز هنا، وكل أوردر جديد بياخد من المخزن الأول وبعدين من المبتكر.' : 'الأرقام دي من المخزن والفريق — مابتتبعتش للموقع غير لما تشغّل «يسمع على الموقع».'));
-    return h('div', { class: 'stk-site', 'data-site-sync': r.sync ? 'on' : 'off' }, kids);
+    // the figures not in yet: nothing about the site's own fields (an auto product must never show them as if they were in play)
+    if (!ready) return h('div', { class: 'stk-site stk-src', 'data-site-sync': 'wait' }, h('p', { class: 't-small help' }, 'بنستنى أرقام المخزون عشان نعرف الموقع بياخده منين.'));
+    if (may) {
+      const radios = K.Radios({ name: 'الموقع بياخد المخزون منين؟', value: auto ? 'auto' : 'manual', onChange: (v) => { if (st.ssBusy || v === (auto ? 'auto' : 'manual')) return; if (v === 'auto') goAuto(); else run(false, when); },
+        options: [{ value: 'auto', label: 'من الجاهز فعلًا — تلقائي', hint: 'الموقع بيبان عليه اللي عندنا + اللي عند المبتكر، وكل أوردر جديد بيخصم منهم لوحده' },
+          { value: 'manual', label: 'بإيدي على الموقع', hint: 'إنت اللي بتحدد «حسب الطلب» أو الكمية اللي العميل بيشوفها' }] });
+      if (st.ssBusy) radios.querySelectorAll('[role=radio]').forEach((b) => { b.disabled = true; });
+      kids.push(radios);
+    } else if (ready && auto) kids.push(h('p', { class: 't-small' }, h('b', null, 'تلقائي — '), 'الموقع بياخد المخزون من الجاهز فعلًا.'));
+    else kids.push(h('p', { class: 't-small' }, h('b', null, 'بإيدك على الموقع — '), ready && C.edit && !items.length ? 'التلقائي محتاج SKU للمنتج (أو لكل تركيبة).' : 'الموقع بيبان عليه اللي مكتوب عليه.'));
+    if (auto) {
+      if (may) kids.push(h('div', { class: 'chips stk-when', role: 'group', 'aria-label': 'لما المخزون يخلص' }, h('span', { class: 't-small help' }, 'لما يخلص:'),
+        chipBtn('يرجع حسب الطلب', when === 'demand', () => { if (when !== 'demand') run(true, 'demand'); }, { 'data-when': 'demand' }),
+        chipBtn('يبان «نفد»', when === 'out', () => { if (when !== 'out') run(true, 'out'); }, { 'data-when': 'out' })));
+      else kids.push(h('p', { class: 't-small help' }, 'ولما يخلص ' + (when === 'out' ? 'بيبان «نفد».' : 'بيرجع حسب الطلب.')));
+      const state = r.pushError ? h('span', { class: 'stk' }, Tag('danger', 'ماتبعتش للموقع'), h('span', { class: 't-small help' }, r.pushError === 'sku_mismatch' ? 'الـ SKU على الموقع مختلف — راجعه' : 'هنجرّب تاني لوحدنا'))
+        : r.waiting ? h('span', { class: 'stk' }, Tag('warning', 'مستني يتبعت للموقع'))
+        : r.pushedAt ? h('span', { class: 'stk' }, Tag('success', 'على الموقع'), h('span', { class: 't-small help' }, r.site > 0 ? 'بيبان ' + K.n0(r.site) + ' قطعة' : when === 'out' ? 'نفد' : 'حسب الطلب')) : null;
+      if (state) kids.push(state);
+      kids.push(h('p', { class: 't-small help' }, 'الرقم اللي على الموقع بيتحسب لوحده من الجاهز فعلًا فوق، وكل أوردر جديد بياخد من المخزن الأول وبعدين من المبتكر. عايز تكتبه بإيدك؟ اختار «بإيدي على الموقع».'));
+    } else {
+      // the gap: the site as it was read (not the unsaved draft) against what the auto would write — per SKU (the product's own; each variation's)
+      const gaps = !ready ? [] : isVar ? vars.map((v) => { const n = R2.stockOf(v.sku).total; const s = PD.siteGap(v, n); return s ? { v, s, n } : null; }).filter(Boolean)
+        : p.sku ? [R2.stockOf(p.sku).total].map((n) => { const s = PD.siteGap(st.live.product, n); return s ? { s, n } : null; }).filter(Boolean) : [];
+      if (gaps.length) kids.push(U.InlineNote({ kind: 'warning',
+        children: h('span', { class: 'stk-gap', 'data-stock-gap': '' }, isVar ? [h('b', null, gaps.length === 1 ? 'تركيبة الموقع فيها بيقول غير الجاهز فعلًا:' : K.n0(gaps.length) + ' تركيبات الموقع فيهم بيقول غير الجاهز فعلًا:'),
+          ...gaps.slice(0, 4).map((g) => h('span', { class: 'stk-gap-l' }, (vname(g.v) || g.v.sku) + ': ' + gapText(g.s, g.n) + '.')), gaps.length > 4 ? h('span', { class: 'stk-gap-l' }, 'و' + K.n0(gaps.length - 4) + ' تانيين') : null]
+          : h('span', null, gapText(gaps[0].s, gaps[0].n) + '.')),
+        action: may ? Button({ size: 'sm', label: 'خلّيه تلقائي', disabled: st.ssBusy, attrs: { 'data-stock-auto': '' }, onClick: goAuto }) : null }));
+      if (isVar) kids.push(h('p', { class: 't-small help' }, 'مخزون الموقع بإيدك بيتعدل لكل تركيبة من تاب «المتغيرات» — ',
+        h('button', { type: 'button', class: 'link-btn', 'data-stock-vars': '', onClick: () => { st.etab = 'variants'; setHash('products-edit-' + st.editId + '-variants'); R(); window.scrollTo(0, 0); } }, 'افتح «المتغيرات»')));
+      else {
+        const stockState = stockNow(d);
+        const qty = (v) => { if (dis) return; d.qty = v; R(); };
+        kids.push(h('div', { class: 'stk-manual', 'data-stock-manual': '' },
+          K.Switch({ id: 'e-dem', label: 'حسب الطلب (بيتصنع بعد الأوردر)', checked: d.onDemand, disabled: dis, onChange: (v) => { d.onDemand = v; R(); } }),
+          d.onDemand ? null : K.Switch({ id: 'e-man', label: 'تتبع الكمية', checked: d.manage, disabled: dis, onChange: (v) => { d.manage = v; R(); } }),
+          !d.onDemand && d.manage ? K.two(inp('stk', 'الكمية على الموقع', 'qty', { inputmode: 'numeric', onInput: qty }), U.Select({ id: 'e-al', label: 'نبّهني تحت', options: [{ value: '', label: 'افتراضي الموقع' }].concat(['0', '1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x }))), value: d.alert, disabled: dis, onChange: (v) => { d.alert = v; R(); } })) : null,
+          h('div', { class: 'stk' }, h('span', { class: 't-small help' }, 'حالة المخزون على الموقع:'), Tag(STOCK_TONE[stockState], stockState)),
+          h('p', { class: 't-small help' }, 'ده اللي العميل بيشوفه على الموقع — بيتحفظ مع «احفظ على الموقع».')));
+      }
+    }
+    return h('div', { class: 'stk-site stk-src', 'data-site-sync': auto ? 'on' : 'off' }, kids);
   }
   const siteLocked = (p) => { const R2 = PR(); return !!(R2.stockReady && R2.stockReady() && R2.stockFor && R2.stockFor(p).sync); };
   function priceCards(p, inp, dis, rec) {
     const d = st.draft; const C = can();
-    if (p.type === 'variable') return [Card('السعر والمخزون', null, [U.InlineNote({ children: 'السعر والمخزون بيتعدلوا لكل تركيبة من تاب «المتغيرات».' })]), realStockCard(p)];
+    if (p.type === 'variable') return [Card('السعر', null, [U.InlineNote({ children: 'السعر بيتعدل لكل تركيبة من تاب «المتغيرات».' })]), stockCard(p, rec, inp, dis)];
     const now = priceNow(rec); const cm = now.cm; const vp = now.vp;
-    const stockState = stockNow(d);
     const params = C.commission && rec && !dis ? PR().commissionParams(rec) : null;
     const typed = (key) => (v) => { if (dis) return; d[key] = v; if (key === 'sale') { st.vin = null; st.vinErr = ''; } R(); };
     const maker = params ? U.TextInput({ id: 'e-vin', label: 'سعر المبتكر', value: st.vin != null ? st.vin : vp != null ? String(vp) : '', inputmode: 'decimal', error: st.vinErr,
@@ -1343,11 +1731,7 @@
         C.commission && vp != null ? box('data-commission', 'عمولة إبتكر (' + now.src + ')', K.Num(K.n0(cm.amount) + ' ج.م'), 'brand') : null,
         C.commission && vp != null ? box('data-vprice', 'المبتكر بياخد', K.Num(K.n0(vp) + ' ج.م')) : null,
         off != null ? box('data-poff', 'الخصم الظاهر للعميل', K.Num(off + '%')) : null) : null]),
-      siteLocked(p) ? Card('المخزون على الموقع', null, [U.InlineNote({ children: 'المخزون ده بيسمع على الموقع من «الجاهز فعلًا» تحت — الموقع بيتظبط لوحده. اقفله من هناك لو عايز تعدّله بإيدك.' })]) : Card('المخزون على الموقع', null, [
-        K.Switch({ id: 'e-dem', label: 'حسب الطلب (بيتصنع بعد الأوردر)', checked: d.onDemand, disabled: dis, onChange: (v) => { d.onDemand = v; R(); } }),
-        d.onDemand ? null : K.Switch({ id: 'e-man', label: 'تتبع الكمية', checked: d.manage, disabled: dis, onChange: (v) => { d.manage = v; R(); } }),
-        !d.onDemand && d.manage ? K.two(inp('stk', 'المخزون', 'qty', { inputmode: 'numeric', onInput: typed('qty') }), U.Select({ id: 'e-al', label: 'نبّهني تحت', options: [{ value: '', label: 'افتراضي الموقع' }].concat(['0', '1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x }))), value: d.alert, disabled: dis, onChange: (v) => { d.alert = v; R(); } })) : null,
-        h('div', { class: 'stk' }, h('span', { class: 't-small help' }, 'حالة المخزون على الموقع:'), Tag(STOCK_TONE[stockState], stockState))]), realStockCard(p)];
+      stockCard(p, rec, inp, dis)];
   }
   // comments decision 55 (the owner 15 Nov — «ممكن يبقي فيه اضافة صورة من الجهاز كمان»): the member's own pictures onto the product —
   // written on the site at once (woo-sync product_images_add, products.edit), after the product's own images; unsaved edits are saved
@@ -1514,6 +1898,7 @@
       h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(KPIS.length) }, KPIS.map((k) => { let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
         const el = U.KpiTile({ label: k.label, value: typeof v.value === 'string' ? v.value : String(v.value), unit: v.unit, compare: 'off', note: v.note, details: v.details || null });
         el.setAttribute('data-pn-id', 'kpi:' + k.id); if (!KPI_DEF.includes(k.id)) el.setAttribute('data-pn-off', ''); return el; })),
+      stockCards(),
       Card('المنتجات الأكثر مبيعًا — أعلى 20', '', rep.top.length ? U.Table({ cls: 'dt rp-top', headers: topH, rows: topRows }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.'), null, null, { when: per, noun: ['منتج', 'المنتجات'] }),
       h('div', { class: 'charts', 'data-rgroup': 'charts' },
         U.ChartCard({ title: 'الأقسام الأكثر مبيعًا', subtitle: 'القطع المباعة · أعلى 10', footnote: 'المنتج اللي في أكتر من قسم بيتحسب في كل قسم · الأقسام اللي ليها نفس الاسم اتجمعت', body: catTop.length ? h('div', { class: 'bars' }, catTop.slice(0, 10).map((c, i) => U.BarRow({ tone: i === 0 ? 'brand' : i < 3 ? 'gold' : 'neutral', label: c.name, value: K.n0(c.sold), pct: c.sold / maxC }))) : K.Empty('مفيش مبيعات', 'غيّر الفترة من فوق.') }),
@@ -1617,7 +2002,9 @@
   }
   // the edit page is not drawn again under the member's typing — but for once: when it was opened by its link before the list came
   // (no record yet → no maker, no commission figures, no categories), it is drawn when the product's record arrives
-  document.addEventListener('ib:products', () => { if (window.IBPages.current !== 'products') return; if (st.view !== 'edit') R(); else if (!st.hadRec && byId(st.editId)) R(); });
+  // decision 20: the product page redraws when the stock figures come (or fail) — opened straight from a link, the mirror arrives first
+  // and the figures after it; the page used to wait on «بنحمّل المخزون…» until something else drew it
+  document.addEventListener('ib:products', (e) => { if (window.IBPages.current !== 'products') return; if (st.view !== 'edit') R(); else if ((e.detail && e.detail.stock) || (!st.hadRec && byId(st.editId))) R(); });
   // a deep link opened before the sign-in finished: draw again once the permissions are known
   document.addEventListener('ib:directory', () => { if (window.IBPages.current === 'products') R(); });
 

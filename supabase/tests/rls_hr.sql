@@ -85,9 +85,10 @@ begin
   insert into hr_ids values ('shift', s ->> 'id');
 end $$;
 
--- the shift started 9 hours ago on a working day (as the server; a run on a Friday / Saturday moves it to Thursday)
+-- the shift started 9 hours ago on a working day (as the server; a run on a Friday / Saturday moves it to Thursday); 0282 decision 3:
+-- the overtime counts from «ابدأ وقت إضافي» — pressed at the 8-hour mark
 reset role;
-update public.hr_attendance set in_at = now() - interval '9 hours',
+update public.hr_attendance set in_at = now() - interval '9 hours', ot_from = now() - interval '1 hour',
   day = public.hr_today() - case extract(isodow from public.hr_today())::int when 5 then 1 when 6 then 2 else 0 end
 where id = (select v::bigint from hr_ids where k = 'shift');
 insert into hr_ids select 'day', day::text from public.hr_attendance where id = (select v::bigint from hr_ids where k = 'shift');

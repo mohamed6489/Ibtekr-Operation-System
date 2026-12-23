@@ -49,7 +49,7 @@ test('«+ متغير من السيستم»: the variables that fit and are not a
   await ta.fill('{العميل} · '); await ta.press('End');
   await chips.locator('[data-nr-var-add]').click();
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveCount(12); // every system variable fits an order alert
+  await expect(menu.getByRole('menuitem')).toHaveCount(13); // every system variable fits an order alert (Dec 21: «وقت التوصيل المتوقع» joined them)
   await menu.getByRole('menuitem', { name: /^\{المحافظة\} — محافظة العميل/ }).click();
   await expect(chips.locator('[data-nr-var="المحافظة"].sys')).toBeVisible();
   await expect(ta).toHaveValue('{العميل} · {المحافظة}');
@@ -58,7 +58,7 @@ test('«+ متغير من السيستم»: the variables that fit and are not a
   await expect(form.locator('[data-nr-card-prev]')).toContainText('القاهرة'); // the sample
   // it shows in the menu no more; another alert of the same kind gets the chip too (the whole system)
   await chips.locator('[data-nr-var-add]').click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(11);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(12);
   await page.keyboard.press('Escape');
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
   expect(mock.notif.rules.find((x) => x.id === 'or1').template).toBe('{العميل} · {المحافظة}');

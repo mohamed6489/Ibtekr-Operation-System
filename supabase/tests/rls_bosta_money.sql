@@ -10,11 +10,13 @@ insert into public.orders (id, number, customer_name, customer_phone, status, wo
   (923901, '923901', 'عميل بوسطة 1', '01000239001', 'قيد الشحن', 'processing', 'cod', 1700, 150, now()),
   (923902, '923902', 'عميل بوسطة 2', '01000239002', 'قيد الشحن', 'processing', 'bacs', 900, 0, now()),
   (923903, '923903', 'عميل مرتجع', '01000239003', 'قيد الشحن', 'processing', 'cod', 500, 0, now()),
-  (923904, '923904', 'عميل قديم', '01000239004', 'قيد الشحن', 'processing', 'cod', 500, 0, now());
+  (923904, '923904', 'عميل قديم', '01000239004', 'قيد الشحن', 'processing', 'cod', 500, 0, now()),
+  (923905, '923905', 'مرتجع قديم', '01000239005', 'قيد الشحن', 'processing', 'cod', 500, 0, now());
 insert into public.order_tracking (order_id, company, delivery_id, stage, started_at, finished_at) values
   (923901, 'bosta', 'dT239a', 'delivered', now() - interval '3 days', greatest(now(), public.tracking_bosta_money_from() + interval '1 hour')),
   (923902, 'bosta', 'dT239b', 'delivered', now() - interval '3 days', greatest(now(), public.tracking_bosta_money_from() + interval '2 hours')),
-  (923903, 'bosta', 'dT239c', 'returned', now() - interval '3 days', greatest(now(), public.tracking_bosta_money_from() + interval '1 hour')),
+  (923903, 'bosta', 'dT239c', 'returned', now() - interval '3 days', greatest(now(), public.bosta_fees_from() + interval '1 hour')),
+  (923905, 'bosta', 'dT239e', 'returned', now() - interval '9 days', public.bosta_fees_from() - interval '1 hour'),
   (923904, 'bosta', 'dT239d', 'delivered', now() - interval '9 days', public.tracking_bosta_money_from() - interval '1 day')
 on conflict (order_id) where vendor_id is null do update set company = excluded.company, delivery_id = excluded.delivery_id, stage = excluded.stage,
   started_at = excluded.started_at, finished_at = excluded.finished_at;
@@ -36,7 +38,8 @@ do $$
 declare j jsonb; due bigint[]; m record; n int;
 begin
   select array_agg(order_id order by order_id) into due from public.tracking_bosta_due(50) where order_id between 923900 and 923999;
-  if due is distinct from array[923901, 923902]::bigint[] then raise exception 'case due failed: %', due; end if;
+  -- 0279: a return from bosta_fees_from() on is due too (its fees); one before it is not
+  if due is distinct from array[923901, 923902, 923903]::bigint[] then raise exception 'case due failed: %', due; end if;
   -- the net deposit
   j := public.tracking_bosta_money(923901, 1550, 122.5);
   if (j->>'net')::numeric <> 1427.5 then raise exception 'case net failed: %', j; end if;
@@ -53,7 +56,12 @@ begin
   select * into m from public.acc_account_moves where id = (j->>'move')::bigint;
   if m.direction <> 'withdraw' or m.amount <> 110.82 then raise exception 'case prepaid failed: %', row_to_json(m); end if;
   -- a return and an old delivery are skipped; a manual company's too
-  if public.tracking_bosta_money(923903, 500, 90)->>'skipped' <> 'stage' then raise exception 'case a return failed'; end if;
+  -- 0279: a return = Bosta's fees out of the account, the collection never counted
+  j := public.tracking_bosta_money(923903, 500, 90);
+  select * into m from public.acc_account_moves where id = (j->>'move')::bigint;
+  if m.direction <> 'withdraw' or m.amount <> 90 or m.note not like '%مرتجع%IB-923903%' then raise exception 'case a return failed: %', row_to_json(m); end if;
+  if (select collected from public.order_tracking_money where order_id = 923903) <> 0 then raise exception 'case a return collected failed'; end if;
+  if public.tracking_bosta_money(923905, 500, 90)->>'skipped' <> 'before' then raise exception 'case a return before the fees day failed'; end if;
   if public.tracking_bosta_money(923904, 500, 90)->>'skipped' <> 'before' then raise exception 'case before the start day failed'; end if;
   begin perform public.tracking_bosta_money(923901, -1, 10); raise exception 'case a negative cod failed';
   exception when invalid_parameter_value then null; end;

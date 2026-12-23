@@ -805,16 +805,45 @@
   // ---------- the notifications' new structure (Safwat 24 Nov — 0157): the tree the admin builds (main sections › sub-sections › rules);
   // the bell draws the same tree (IBAlerts). Before 0157 the tables are missing → null (the old tabs stay).
   let ntree = null;
+  // the WhatsApp numbers the alerts may go out from (0283 — the admin's: the form and «عام» are his): the kinds' states and each number
+  // with its name, its kind, how it is linked, the phone on it and its job (before 0283 no `uses`)
+  const WA_ID = /^wa[1-9][0-9]?$/;
+  const numsRead = (cl) => cl.from('cs_channels').select('id, name, audience, kind, number, status, uses').limit(100)
+    .then((r) => (r.error ? cl.from('cs_channels').select('id, name, audience, kind, number, status').limit(100) : r));
+  function numsOf(w2) {
+    const read = !!w2 && !w2.error && Array.isArray(w2.data); const L = (read ? w2.data : []).filter((x) => WA_ID.test(String(x.id)));
+    // a number with no kind is the customers' (as the server reads it — _shared/wa-numbers.js audienceOf), WhatsApp 2 the makers'
+    const ofKind = (aud) => (!read ? null : L.filter((x) => x.audience === aud || (!x.audience && (aud === 'vendors' ? x.id === 'wa2' : aud === 'customers' && x.id !== 'wa2'))));
+    const kindState = (M) => (!M || !M.length ? (M ? 'disconnected' : null) : M.some((x) => x.status === 'connected') ? 'connected' : String(M[0].status || '')); // null = not read (no cs.view)
+    return { wa2: kindState(ofKind('vendors')), // the makers' numbers (0214)
+      team: kindState(ofKind('team')), // the team's numbers (0215 — the team's WhatsApp alerts go from one of them only)
+      cust: kindState(ofKind('customers')), // the customers' numbers (0217 — a customer's alert goes from one of them only)
+      // the numbers themselves (0283 — Safwat 22 Dec «اقدر اختار بينهم»): the form shows those of the recipient's kind that do the alerts
+      nums: L.map((x) => ({ id: String(x.id), name: String(x.name || ''), audience: x.audience === 'vendors' || x.audience === 'team' ? x.audience : 'customers',
+        kind: x.kind === 'meta' ? 'meta' : 'qr', phone: String(x.number || ''), status: String(x.status || ''), uses: ['alerts', 'auto', 'none'].includes(x.uses) ? x.uses : 'both' })) // 'none' (0285): the campaigns alone — it carries no alert
+        .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2))), numsRead: read };
+  }
+  // the numbers alone, read again (a number added, linked or turned to another job after the tree was read) → did anything change; a read
+  // that failed keeps what was known
+  async function notifNums() {
+    const cl = c(); const t = ntree; if (!cl || !t || !can().admin) return false;
+    let r = null; try { r = await numsRead(cl); } catch (e) { r = null; }
+    if (ntree !== t) return true; // the tree itself was read again meanwhile
+    if (!r || r.error) return false;
+    const was = JSON.stringify([t.nums, t.numsRead]); Object.assign(t, numsOf(r)); return JSON.stringify([t.nums, t.numsRead]) !== was;
+  }
   async function notifTree(force) {
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
       // the makers' WhatsApp (WhatsApp 2 by QR or on Meta, or another makers' number on Meta — 0214): is one linked — the form tells the
       // admin when the makers' WhatsApp waits on it (0213); `wa2` keeps its name: 'connected' when any makers' number is linked
       const [sc, rlL, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low').order('sort', { ascending: true }).limit(1000),
-        can().admin ? cl.from('cs_channels').select('id, audience, status').limit(100) : Promise.resolve(null)]); // the form is the admin's
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number').order('sort', { ascending: true }).limit(1000),
+        can().admin ? numsRead(cl) : Promise.resolve(null)]); // the form is the admin's (0283: the number's job)
+      // before 0283 (the number the alert goes out from — Safwat 22 Dec) the rule without it
+      const rlW = rlL.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers').order('sort', { ascending: true }).limit(1000) : rlL;
       // before 0263 («أوردر جديد»'s value limit and its second message — Safwat 15 Dec) the rule with one message
-      const rlC = rlL.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl').order('sort', { ascending: true }).limit(1000) : rlL;
+      const rlC = rlW.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl, customer_tpl').order('sort', { ascending: true }).limit(1000) : rlW;
       // before 0217 («العملاء» — the order's own customer, Safwat 3 Dec) the rule without his message
       const rlK = rlC.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl').order('sort', { ascending: true }).limit(1000) : rlC;
       // before 0213 («المبتكرين» في المستلم — Safwat 3 Dec) the rule without the alert's own maker
@@ -835,15 +864,9 @@
       const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
       // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
       const stands = (r) => !NC || !NC.standing || NC.standing(r);
-      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '', customer_tpl: typeof r.customer_tpl === 'string' ? r.customer_tpl : '', customer_min: r.customer_min == null ? null : Number(r.customer_min), customer_tpl_low: typeof r.customer_tpl_low === 'string' ? r.customer_tpl_low : '' })));
-      // a number with no kind is the customers' (as the server reads it — _shared/wa-numbers.js audienceOf), WhatsApp 2 the makers'
-      const waOfKind = (aud) => (!w2 || w2.error || !Array.isArray(w2.data) ? null : w2.data.filter((x) => /^wa[1-9][0-9]?$/.test(String(x.id)) && (x.audience === aud || (!x.audience && (aud === 'vendors' ? x.id === 'wa2' : aud === 'customers' && x.id !== 'wa2')))));
-      const kindState = (L) => (!L || !L.length ? (L ? 'disconnected' : null) : L.some((x) => x.status === 'connected') ? 'connected' : String(L[0].status || '')); // null = not read (no cs.view)
-      const wa2 = kindState(waOfKind('vendors')); // the makers' numbers (0214)
-      const team = kindState(waOfKind('team')); // the team's numbers (0215 — the team's WhatsApp alerts go from one of them only)
-      const cust = kindState(waOfKind('customers')); // the customers' numbers (0217 — a customer's alert goes from one of them only)
+      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '', customer_tpl: typeof r.customer_tpl === 'string' ? r.customer_tpl : '', customer_min: r.customer_min == null ? null : Number(r.customer_min), customer_tpl_low: typeof r.customer_tpl_low === 'string' ? r.customer_tpl_low : '', customer_tiers: Array.isArray(r.customer_tiers) ? r.customer_tiers : null, wa_number: /^wa[1-9][0-9]?$/.test(String(r.wa_number || '')) ? r.wa_number : null })));
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
-        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), wa2, team, cust };
+        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), ...numsOf(w2) };
       return ntree;
     } catch (e) { ntree = null; return null; }
   }
@@ -878,6 +901,13 @@
       ...(rule.customer_min !== undefined || rule.customer_tpl_low !== undefined ? (C && C.customerSplit && C.customerSplit(rule)
         ? { customer_min: rule.customer_min == null || rule.customer_min === '' ? null : Number(rule.customer_min), customer_tpl_low: String(rule.customer_tpl_low || '').trim() }
         : { customer_min: null, customer_tpl_low: '' }) : {}),
+      // 0277 (Safwat 20 Dec): «أوردر جديد»'s value tiers — [{ to, tpl }] on that state only (any other: none); the numbers and the
+      // messages as the form left them, the last tier with no top
+      ...(rule.customer_tiers !== undefined ? { customer_tiers: C && C.customerSplit && C.customerSplit(rule) && Array.isArray(rule.customer_tiers) && rule.customer_tiers.length
+        ? rule.customer_tiers.map((t, i, a) => ({ to: i === a.length - 1 || t.to == null || t.to === '' ? null : Number(t.to), tpl: String((t && t.tpl) || '').trim() })) : null } : {}),
+      // the number the alert goes out from (0283 — Safwat 22 Dec): one of the recipient's kind, '' = «تلقائي»; a rule read before 0283
+      // (no `wa_number` on it) leaves the saved one as it is
+      ...(rule.wa_number !== undefined ? { wa_number: /^wa[1-9][0-9]?$/.test(String(rule.wa_number || '')) ? rule.wa_number : '' } : {}),
       // the alert's own icon in the bell (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه»): a kit icon's name, null = the usual one; a rule read
       // before 0179 (no `icon` on it) leaves the saved one as it is
       ...(rule.icon !== undefined ? { icon: ICON_RE.test(String(rule.icon || '')) ? rule.icon : null } : {}),
@@ -898,6 +928,26 @@
     if (next.length === cur.length) return { ok: true, vars: cur };
     const r = await save('notif_vars', { vars: next }); return r.ok ? { ok: true, vars: next } : r;
   }
+  // «رقم التنبيه الافتراضي» (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-alert-wa-number.md decisions 13–15): the number the customers'
+  // and the makers' WhatsApp alerts go out from when the alert names none ('' = the system picks), in the settings row «notif_wa» of its
+  // own (the permissions' save writes the «notif» row whole — like «notif_vars»). Read as saved: a number that left its kind, or does the
+  // auto-reply alone, is the page's to say — the engine skips it (_shared/wa-numbers.js preferOf)
+  const WA_DEF = ['customers', 'vendors'];
+  const waDefaults = () => { const row = section('notif_wa'); return Object.fromEntries(WA_DEF.map((k) => [k, WA_ID.test(String(row[k] || '')) ? String(row[k]) : ''])); };
+  async function waDefaultsSave(v) {
+    if (!can().admin) return no('forbidden');
+    const next = waDefaults(); for (const k of WA_DEF) if (v && v[k] !== undefined) next[k] = WA_ID.test(String(v[k] || '')) ? String(v[k]) : '';
+    const r = await save('notif_wa', Object.fromEntries(WA_DEF.map((k) => [k, next[k] || null])), { merge: false }); return r.ok ? { ok: true, wa: next } : r;
+  }
+  // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the shipping days, the span and the
+  // default text, in the settings row «notif_eta» of its own (the notifications' save writes the «notif» row whole — like «notif_vars»)
+  const etaCfg = () => { const C = window.IBNotifCatalog; const row = section('notif_eta');
+    return C && C.etaCfgOf ? C.etaCfgOf(row) : { ship: 3, span: 5, text: 'من 10 لـ 15 يوم عمل للاستلام' }; };
+  async function etaSave(cfg) {
+    const C = window.IBNotifCatalog; if (!can().admin) return no('forbidden');
+    const next = C && C.etaCfgOf ? C.etaCfgOf(cfg) : null; if (!next) return no('invalid');
+    const r = await save('notif_eta', next); return r.ok ? { ok: true, eta: next } : r;
+  }
   // the system's own lists the catalogue's `dyn` states read (the orders' statuses, the confirmation's, the product lines'); the team
   // requests' kinds are the catalogue's own types (Safwat 29 Nov — REQ_KINDS)
   function notifLists() {
@@ -906,9 +956,12 @@
     const VS = window.IBVendors && window.IBVendors.store; const ml = quiet(() => (VS && VS.labels ? VS.labels().map((l) => [l.id, l.name]) : [])) || [];
     // the customers' «تقييم العميل» as [value, shown name] (Safwat 2 Dec — a report's customers by it: the names the admin gave them)
     const mood = ['سعيد', 'متوسط', 'متضايق'].map((v) => [v, quiet(() => statusLabel('mood', v)) || v]);
-    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml, mood };
+    // Safwat 21 Dec: the products' statuses as [value, shown name] — the sub-orders' alert states are the statuses themselves, and the
+    // shown name is the one the admin gave them («مؤكد» shows «مؤكد جديد»)
+    const sub = sl('sub').map((v) => [v, quiet(() => statusLabel('sub', v)) || v]);
+    return { order: sl('order'), confirm: sl('confirm'), sub, makerLabel: ml, mood };
   }
-  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifVarsOn, notifVarsAdd, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
+  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifNums, notifVarsOn, notifVarsAdd, waDefaults, waDefaultsSave, etaCfg, etaSave, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,
     links, setSecret, wooSet, testSecret, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
 })();

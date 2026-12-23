@@ -249,6 +249,10 @@
 .cs-panel .pn-hero .pn-mood-ro{font-weight:600}
 .cs-panel .pn-hero .pn-stars{gap:8px}
 .cs-panel .pn-hero .pn-stars>.t-small{color:var(--color-text-on-brand);opacity:.8}
+/* 0284 «نجاح الاستلام» — the customer's Bosta success rate under «التقييم» (IBBostaRate): the tag keeps its own colours on the green head */
+.cs-panel .pn-hero .pn-brate .brate{font-weight:600}
+.cs-panel .pn-hero .pn-brate .brate .arr{font-weight:700;margin-inline-start:4px}
+.cs-panel .pn-hero .pn-brate>.t-small{color:var(--color-text-on-brand);opacity:.8}
 .cs-panel .pn-hero .pn-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding-top:12px;border-top:1px solid rgba(255,247,239,.2)}
 
 /* ---------- the chat popup (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-chat-popup.md decision 1) ----------
@@ -279,7 +283,7 @@
 .cpk-list{display:flex;flex-direction:column;max-height:min(440px,50vh);overflow:auto;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base)}
 .cpk-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--color-border-subtle);cursor:pointer}
 .cpk-row:last-child{border-bottom:0}
-.cpk-row:hover{background:var(--color-bg-hover)}
+.cpk-row:not(.off,.plain,.on):hover{background:var(--color-bg-hover)}
 .cpk-row.on{background:var(--color-brand-subtle-bg)}
 .cpk-who{display:flex;flex-direction:column;min-width:0}
 .cpk-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -313,3 +317,124 @@
 .cs-msgs :is(.b-out,.b-auto) .bub-mark{color:var(--color-text-on-brand);opacity:.9}
 .cs-msgs :is(.b-out,.b-auto) .bub-mark.err{color:#ffd2cc;opacity:1}
 .cs-chat>.cs-selbar{flex:none;margin:8px 12px 0}
+
+/* ---------- the campaigns, the segments and «إعدادات منع الحظر» (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md) ----------
+   .cpk-*  the one customers picker (js/pages/cs-campaigns.js picker): a segment's name on top, the search and «فلتر», the figures, the rows
+   .csc-*  the campaigns page: «إرسال الحملات», the numbers, a campaign's details · .csw-* the campaign's wizard · .csj-* which number
+   .csf-*  «إعدادات منع الحظر» — the popup's sections of two columns, and its card in the wizard */
+.modal.cpk-m>.modal-b{overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.cpk-m .cpk{flex:1;min-height:0;display:flex;flex-direction:column}
+.cpk-m .cpk>*{flex:none}
+.cpk-m .cpk-list{flex:1 1 auto;min-height:240px;height:min(440px,46vh);max-height:none}
+.cpk-chips:empty,.cpk-menu:empty{display:none}
+.cpk-sum .chip-b{min-height:32px}
+.cpk-list.is-empty{display:grid;place-items:center}
+.cpk-list .empty{border:0}
+.cpk-row.off{cursor:default;background:var(--color-bg-layout)}
+.cpk-row.off :is(.avatar,.cpk-who,.stars){opacity:.6}
+.cpk-row.plain{grid-template-columns:auto minmax(0,1fr) auto;cursor:default}
+.cpk-more{display:block;width:100%;min-height:44px;border:0;background:var(--color-bg-container);color:var(--color-brand-default);font:inherit;font-weight:600;cursor:pointer}
+.cpk-more:hover{background:var(--color-bg-hover)}
+.cpk-more:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:-2px}
+
+.csc-state{display:flex;flex-direction:column;gap:12px}
+.csc-top{display:flex;align-items:center;gap:12px}
+.csc-top h2{margin:0}
+.csc-top .grow{flex:1;min-width:0}
+.csc-sw .sw-row{padding:0;gap:10px;border:0}
+.csc-sw .sw-txt{flex:none}
+.csc-nums{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:8px;overflow:hidden}
+.csc-nums li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--color-bg-container)}
+.csc-nums li+li{border-top:1px solid var(--color-border-subtle)}
+.csc-nums li>.t-small{margin-inline-start:auto}
+.csc-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.csc-why{color:var(--color-warning-text,#8a5a00);font-weight:600}
+.csc-head{display:flex;flex-direction:column;gap:12px}
+.csc-recf{margin-bottom:12px;overflow-x:auto}
+.csc-more{display:flex;justify-content:center;padding-top:12px}
+
+.csj-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.csj-who{display:flex;flex-direction:column;gap:6px;min-width:0}
+.csj-who .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.csj-row .sw-row{padding:0;border:0;gap:10px}
+
+/* the wizard's title is the campaign's own name (decision 19), on one line: a long one ends in «…», so the form never moves under the typing */
+.csw-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-head.row>div:has(>h1>.csw-title){flex:1 1 0;min-width:0}
+.csw-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.csw-cards .opt-card b{display:inline-flex;align-items:center;gap:6px}
+.csw .row.cols2{align-items:start}
+.csw-num{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.csw-num>.field{width:100%}
+.csw-src,.csw-box{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.csw-box h3{margin:0}
+.csw-src>.btn{align-self:flex-start}
+.csw-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.csw-line>.ic{color:var(--color-brand-default)}
+.csw-line .grow{flex:1 1 180px;min-width:0}
+.csw-box .sw-row{padding:12px 0 0;border:0;border-top:1px solid var(--color-border-subtle)}
+.csw-auto{display:flex;align-items:flex-start;gap:8px;padding-top:12px;border-top:1px solid var(--color-border-subtle);font-size:13px;line-height:20px;color:var(--color-text-secondary)}
+.csw-auto .ic{flex:none;margin-top:2px}
+.csw-auto span{flex:1;min-width:0}
+.csw-auto .btn{flex:none;margin-block:-4px}
+.csw .kvg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.csw-consent{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;background:var(--color-bg-base);border:1px solid var(--color-border-default)}
+.csw-out ul{list-style:none;margin:4px 0 0;padding:0 12px 0 0;display:flex;flex-direction:column;gap:4px}
+.csw-out li{display:flex;justify-content:space-between;gap:8px;font-size:13px;line-height:20px;color:var(--color-text-secondary)}
+.csw-total{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:8px;background:var(--color-brand-subtle-bg)}
+.csw-total b{font-size:18px;color:var(--color-brand-default)}
+.csw-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:-8px}
+.csw-tools .chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.csw-outside:empty{display:none}
+.csw-none{padding:16px 12px;border:1px dashed var(--color-border-default);border-radius:8px;font-size:13px;line-height:20px;text-align:center;color:var(--color-text-secondary)}
+.csw-none[hidden],.tp-prev .brow[hidden]{display:none}
+.csw-ok{padding-top:4px}
+.stepper .csw-step{display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;min-height:28px}
+.stepper .csw-step:hover span:last-child{text-decoration:underline}
+.stepper .csw-step:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:4px;border-radius:4px}
+
+.csf{display:flex;flex-direction:column;gap:16px}
+.csf-on{padding:12px 14px;border:1px solid var(--color-border-default);border-radius:8px;background:var(--color-brand-subtle-bg)}
+.csf-on .sw-row{padding:0;border:0}
+.csf-sec{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.csf-h{display:flex;align-items:flex-start;gap:10px}
+.csf-h>.ic{flex:none;margin-top:3px;color:var(--color-brand-default)}
+.csf-h h3{margin:0}
+.csf-h p{margin:2px 0 0;color:var(--color-text-secondary)}
+.csf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.csf-wide{grid-column:1/-1}
+.csf-wide .sw-row{padding:0;border:0}
+.csf-l{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.csf-l label{margin:0;min-width:0}
+.csf-human{flex:none;font-size:12px;line-height:18px;font-weight:600;color:var(--color-brand-default);white-space:nowrap}
+.csf-f input{text-align:right}
+.csf-sum{padding:12px 14px;border:1px dashed var(--color-border-default);border-radius:8px;background:var(--color-bg-base)}
+.csf-sum ul,.csf-lines{margin:4px 0 0;padding:0 18px 0 0}
+.csf-sum li,.csf-lines li{line-height:22px}
+.csf-sum p{margin:6px 0 0;color:var(--color-text-secondary)}
+.csf-modal .modal-f .grow{flex:1}
+.csf-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.csf-card-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.csf-card-h .grow{flex:1 1 160px;min-width:0}
+.csf-badge{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--color-brand-default);color:var(--color-text-on-brand)}
+.csf-badge.off{background:var(--color-bg-tint);color:var(--color-text-secondary)}
+.csf-lines{font-size:14px}
+.csf-est{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;background:var(--color-brand-subtle-bg);font-weight:600}
+.csf-est .ic{flex:none;color:var(--color-brand-default)}
+@media (max-width:767px){
+  .csf-grid{grid-template-columns:minmax(0,1fr)}
+  .csc-nums li>.t-small{margin-inline-start:0;flex-basis:100%}
+  .csj-row{align-items:flex-start;flex-direction:column}
+  .cpk-m .cpk-list{height:auto;min-height:200px}
+  .cpk-m .cpk-bar{flex-wrap:nowrap}
+  .cpk-m .cpk-bar .search{flex:1 1 0}
+  .cpk-sum>span:first-child{flex-basis:100%}
+  .cpk-sum :is(.cpk-dot,.grow){display:none}
+  .cpk-meta .tg{white-space:normal;height:auto}
+  .csw .row.cols2{align-items:stretch}
+  .csw .info-row{align-items:flex-start}
+  .csw-steps{gap:6px;padding:10px}
+  .csw-steps li{flex:0 0 auto;padding:6px}
+  .csw-steps li.cur{flex:1 1 auto}
+}
+@media (max-width:1023px){.csw-steps li:not(:last-child)::after{display:none}} /* the names need the room the line took */

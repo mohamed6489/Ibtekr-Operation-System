@@ -1,16 +1,20 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>تخيّل مع ابتكر</title>
-<meta name="description" content="اختار نوع الغرفة وستايلك وألوانك وميزانيتك، وشوف غرف كاملة من قطع صنّاع ابتكر.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;900&display=swap">
-<link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/imagine.css">
-</head><body class="im-body">
-<!-- «تخيّل مع ابتكر» (docs/superpowers/plans/2026-12-23-imagine.md, phase 2): the customer's page — no sign-in; the Edge Function
-     `imagine` is its only door (published looks, the products' public fields only). -->
+<meta name="description" content="اختار نوع الغرفة ومقاسها وستايلك، وشوف أوضة كاملة من قطع صنّاع ابتكر قبل ما تشتري.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<link rel="stylesheet" href="css/imagine.css">
+</head><body>
+<!-- «تخيّل مع ابتكر» (docs/superpowers/plans/2026-12-23-imagine.md, part two — decision 13): the customer's page, the prototype as is; no
+     sign-in; the Edge Function `imagine` is its only door. -->
 <noscript><p dir="rtl" style="padding:24px;font-family:Cairo,sans-serif">صفحة «تخيّل» محتاجة JavaScript.</p></noscript>
-<div id="imagine" aria-live="polite"></div>
-<script src="js/pages/loader.js"></script>
+<div id="app"><div class="wrap section"><div class="skel" style="height:320px"></div></div></div>
+<div id="layer"></div>
+<div id="toast" class="toast" role="status" hidden></div>
 <script src="config.js"></script>
-<script src="js/blocks/13-logo.js"></script>
 <script src="js/pages/imagine/api.js"></script>
+<script src="js/pages/imagine/boot.js"></script>
 <script src="js/pages/imagine/app.js"></script>
 </body></html>

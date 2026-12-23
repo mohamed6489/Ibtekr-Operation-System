@@ -8,6 +8,7 @@ import { concatMp4, mp4Info, muxMusic } from '../_shared/mp4-concat.js';
 // video tools phase ح: Magnific's 5 Dec list as a module (tests/fixtures — no file permission: deno:test grants none)
 import MG_TOON from '../../../tests/fixtures/magnific-video-models.mjs';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+import { liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js';
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
@@ -2999,5 +3000,92 @@ Deno.test('2026-12-23-ai-models-live.md (security review): a Higgsfield image mo
     // one of our own (its page read by hand): the reserve, said so
     const own = await call(A.deps, { action: 'image_price', tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard' }, 'jwt-add');
     assertEquals([own.res.status, own.body.amount, own.body.upto], [200, 0.3, true], JSON.stringify(own.body));
+  } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
+});
+
+Deno.test('2026-12-23-ai-models-live.md decisions 2 and 7: model_prices — every model\'s price from the platform itself (Magnific simulate_cost, Higgsfield estimate): an image at 1080×1080, a second of video at 720p silent; kept a day for everyone, a few a call while `more`', async () => {
+  const IT = (globalThis as any).IBImageTools;
+  const F = videoBridge();
+  const { deps, db } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  const ests: any[] = [];
+  (deps as any).higgsfield = { estimate: async (model: string, input: any) => { ests.push({ model, input: structuredClone(input) }); if (/soul/.test(model)) throw new ProviderError('ai_error', 422, 'input'); return Math.round((input.duration ?? 1) * 0.06 * 100) / 100; } };
+  const ask = (kind: string, tool: string, jwt = 'jwt-mkt') => call(deps, { action: 'model_prices', kind, tool }, jwt);
+  const all = async (kind: string, tool: string, jwt = 'jwt-mkt') => { let r: any; for (let i = 0; i < 12; i++) { r = await ask(kind, tool, jwt); if (!r.body.more) break; } return r; };
+  // who: the images for the products and the campaigns, the video for the campaigns; a fixed price is the catalog's
+  assertEquals((await ask('video', 'magnific', 'jwt-add')).res.status, 401);
+  assertEquals((await ask('image', 'magnific', 'jwt-view')).res.status, 401);
+  assertEquals((await ask('image', 'openai', 'jwt-add')).body.field, 'tool');
+  assertEquals((await ask('sound', 'magnific')).body.field, 'kind');
+  // Magnific's images: ten a call, asked again while `more`, then all from the day's keep
+  const ids: string[] = IT.modelsOf('magnific').map((m: any) => m.id);
+  const first = await ask('image', 'magnific', 'jwt-add');
+  assertEquals([first.res.status, first.body.unit, first.body.per, Object.keys(first.body.prices).length, first.body.more], [200, 'credits', 'image', Math.min(10, ids.length), ids.length > 10], JSON.stringify(first.body));
+  const done = await all('image', 'magnific', 'jwt-add');
+  assertEquals([Object.keys(done.body.prices).length, done.body.more, Object.values(done.body.prices).every((v) => v === 50)], [ids.length, false, true]);
+  const sims = () => F.bridge.calls.filter((c: any) => c.name === 'simulate_cost' && c.args.tool === 'images_generate');
+  assertEquals([sims().length, sims()[0].args.arguments.aspectRatio, sims()[0].args.arguments.mode], [ids.length, '1:1', ids[0]], 'one image, square — the default size');
+  await ask('image', 'magnific', 'jwt-edit'); assertEquals(sims().length, ids.length, 'kept for everyone a day');
+  (deps as any).now = () => '2026-11-02T13:00:00.000Z'; await ask('image', 'magnific', 'jwt-add'); assert(sims().length > ids.length, 'a day later asked again');
+  (deps as any).now = () => NOW;
+  // Magnific's video: a second at 720p, silent, in the model's first way
+  const mv = await all('video', 'magnific');
+  const vsim = F.bridge.calls.find((c: any) => c.name === 'simulate_cost' && c.args.tool === 'video_generate');
+  assertEquals([mv.body.per, mv.body.unit, vsim.args.arguments.resolution, vsim.args.arguments.withSoundEffects], ['second', 'credits', '720p', undefined], JSON.stringify(vsim.args.arguments));
+  assert(Object.values(mv.body.prices).length > 0 && Object.values(mv.body.prices).every((v) => v === 400), JSON.stringify(mv.body.prices)); // 400 a second here
+  // Higgsfield: a second of video in dollars; a source-video model (its length the video's) and a preset one have none
+  const hv = await all('video', 'higgsfield');
+  assertEquals([hv.body.unit, hv.body.more], ['usd', false]);
+  assert(Object.values(hv.body.prices).every((v) => v === 0.06), JSON.stringify(hv.body.prices));
+  const HVT = (globalThis as any).IBVideoTools; const src = HVT.tool('higgsfield').models.find((m: any) => m.clip && m.clip.source);
+  if (src) assert(hv.body.none.includes(src.id), 'a source-video model: none');
+  assert(ests.some((e) => e.input.resolution === '720p') && ests.every((e) => e.input.generate_audio !== true && e.input.sound !== 'on'), '720p where the model makes it, and silent');
+  // Higgsfield's images: its estimate, or a row of ours it will not price = the reserve said «لحد» (upto)
+  const hi = await all('image', 'higgsfield', 'jwt-add');
+  const soul = IT.modelsOf('higgsfield').find((m: any) => /soul/.test(m.id));
+  assertEquals([hi.body.prices[soul.id], hi.body.upto.includes(soul.id)], [0.3, true]);
+  // the platform down before any price: said, nothing kept
+  const D = setup({ vault: { ...LINKED }, bridge: fakeBridge({ simulate_cost: () => { throw new BridgeError('busy', 429); } }), seed: structuredClone(VID_SEED) });
+  const busy = await call(D.deps, { action: 'model_prices', kind: 'image', tool: 'magnific' }, 'jwt-add');
+  assertEquals([busy.res.status, D.db.rows('sync_state').some((r: any) => r.key === 'model_prices')], [429, false]);
+  // not linked: no price asked
+  const N = setup({ seed: structuredClone(VID_SEED), bridge: F.bridge });
+  assertEquals((await call(N.deps, { action: 'model_prices', kind: 'image', tool: 'magnific' }, 'jwt-add')).res.status, 503);
+  assertFalse(JSON.stringify(db.rows('sync_state').find((r: any) => r.key === 'model_prices')).includes('hf_key'), 'figures only');
+});
+
+// 2026-12-23-ai-models-live.md decision 6 / task 3: a Higgsfield model of the catalog of the day is made by the same input builder as the
+// rows we wrote — every way it says it makes builds a body its own page's schema takes (its required fields filled, no field it does not
+// know, an enum's value one of its own). On 23 Dec the whole documentation (102 endpoints) gave 133 bodies, none refused.
+Deno.test('2026-12-23-ai-models-live.md task 3: every Higgsfield row of the day\'s catalog builds a body its page\'s schema takes', async () => {
+  const IT = (globalThis as any).IBImageTools;
+  const DOCS = await Deno.readTextFile(new URL('../../../tests/fixtures/higgsfield-docs-sample.txt', import.meta.url));
+  const L = hfParseDocs(DOCS); const byId = new Map(L.map((e: any) => [e.id, e]));
+  const known = { image: IT.tool('higgsfield').models.map((m: any) => m.id), video: [...new Set(HV.tool('higgsfield').models.map((m: any) => m.ep))] };
+  const r = hfLiveOf(L, known)!;
+  try {
+    HV.setLive('higgsfield', r.video); IT.setLive('higgsfield', r.image);
+    const PH = 'https://d8j0ntlcm91z4.cloudfront.net/x.png'; const PV = 'https://d8j0ntlcm91z4.cloudfront.net/x.mp4';
+    const bad: string[] = []; let n = 0;
+    const check = (label: string, ep: string, body: any) => {
+      const e: any = byId.get(ep); if (!e || !e.schema) return; // a page of the sample without its schema
+      const props = e.schema.properties || {}; const reqd: string[] = Array.isArray(e.schema.required) ? e.schema.required : []; n++;
+      const miss = reqd.filter((k) => !(k in body)); const extra = Object.keys(body).filter((k) => !(k in props));
+      const enumBad = Object.entries(body).filter(([k, v]) => props[k] && Array.isArray(props[k].enum) && !props[k].enum.includes(v));
+      if (miss.length || extra.length || enumBad.length) bad.push(label + ' ' + JSON.stringify({ miss, extra, enumBad }));
+    };
+    for (const m of HV.tool('higgsfield').models) for (const way of (m.ways || ['image'])) {
+      const body = higgsfieldInput(m, { way, prompt: 'p', image: PH, end: PH, refs: [PH, PH], video: PV, seconds: 5, quality: '720p', shape: '9:16', audio: true, preset: '00000000-0000-4000-8000-000000000000' } as any);
+      if (!body) { bad.push('no body ' + m.id + ' ' + way); continue; }
+      check('video ' + m.id + ' ' + way, HV.endpoint(m), body);
+    }
+    for (const m of IT.modelsOf('higgsfield')) {
+      const S = m.hf || {}; const out: any = { prompt: 'p' };
+      const ratio = IT.ratioOf('higgsfield', m.id, '1080x1080'); if (ratio) out.aspect_ratio = ratio;
+      const res = IT.resOf('higgsfield', m.id, '2k'); if (res && (m.res || []).includes(res)) out.resolution = res;
+      if (S.q && (m.quality || []).length) out.quality = m.quality.includes('high') ? 'high' : m.quality[m.quality.length - 1];
+      const refs = [PH, PH].slice(0, Math.max(0, m.refs)); if (S.img && refs.length) out[S.img] = S.list ? refs : refs[0];
+      check('image ' + m.id, m.id, out);
+    }
+    assertEquals(bad, []); assert(n >= 10, 'the sample\'s pages checked: ' + n);
   } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
 });

@@ -223,10 +223,13 @@ export function protoLook(look, products, image) {
 }
 
 // ---------------------------------------------------------------- the discount coupons on the site (part two — decision 16, phase 9)
-// The site's coupons with the prefix and no tier behind them are put to draft (never deleted).
-export const COUPON_PREFIX = 'takhayal-';
+// The site's coupons of ours (the prefix, then the value — isOurCoupon) with no tier behind them are put to draft (never deleted); a
+// coupon of the site's own with a name that only starts the same («imagine-winter») is never touched. The prefix is «imagine-»
+// (decision 22 — صفوت 23 ديسمبر «خلي الكوبون imagine بدل takhayal»); the name woo-sync saves = imagine_sell_coupon_set (0295).
+export const COUPON_PREFIX = 'imagine-';
+export const isOurCoupon = (code) => typeof code === 'string' && new RegExp('^' + COUPON_PREFIX + '[0-9]+$').test(code.toLowerCase());
 /** The discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): each tier { min: the cart's value from (ج.م), pct } is one
- *  site coupon `takhayal-<min>` (percent, the whole cart, minimum = min). The customer sees them on entry and the checkout link takes the
+ *  site coupon `imagine-<min>` (percent, the whole cart, minimum = min). The customer sees them on entry and the checkout link takes the
  *  highest one the cart reaches. Up to 5, both growing tier after tier. A fixed code can spread beyond «تخيّل» — صفوت knows. */
 export const TIERS0 = [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }];
 export function tiersOf(tiers) {

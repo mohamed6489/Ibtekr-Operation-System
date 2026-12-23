@@ -211,7 +211,11 @@
   const provAll = (L) => (L && L.providers ? L.providers() : null);
   const provKind = (v, L) => { const P = provAll(L); return P ? P.kinds.find((x) => x.k === v.section) || null : null; };
   const coName = (k, id) => ((k.companies.find((c) => c.id === id) || {}).name || id);
-  const provKinds = (L) => { const P = provAll(L); return P ? P.kinds.map((k) => [k.k, k.label, 'دلوقتي: ' + coName(k, k.cur)]) : null; };
+  // 2026-12-23-ai-models-live.md decision 11 (video tools decision 48 for the video): the images' and the video's platform and model are their
+  // own tab's (the defaults, each platform's models with their prices) — the provider flow names them and ends on a link to it
+  const MEDIA_TAB = { image: ['الصور', 'بيتظبط من تاب «الصور» — الافتراضي لصور المنتجات والكامبينات'], video: ['الفيديو', 'بيتظبط من تاب «الفيديو» — الافتراضي للكامبينات الجديدة'] };
+  const provKinds = (L) => { const P = provAll(L); return P ? P.kinds.filter((k) => !MEDIA_TAB[k.k]).map((k) => [k.k, k.label, 'دلوقتي: ' + coName(k, k.cur)]).concat(Object.keys(MEDIA_TAB).map((k) => [k, MEDIA_TAB[k][0], MEDIA_TAB[k][1]])) : null; }; // a media kind on the list (an older page) goes to its tab too — never twice
+  const provOwn = (v) => v.what === 'provider' && !!v.section && !MEDIA_TAB[v.section];
   const provTools = (v, L) => { if (!provAll(L)) return null; const k = provKind(v, L); if (!k) return [];
     return [['__all', 'النوع كله', 'دلوقتي: ' + coName(k, k.cur)]].concat(k.tools.map(([t, tl, cur]) => [t, tl, cur ? 'دلوقتي: ' + coName(k, cur) : 'زي النوع كله'])); };
   const provCompanies = (v, L) => { if (!provAll(L)) return null; const k = provKind(v, L); if (!k) return [];
@@ -227,7 +231,7 @@
   const routeTiers = (v, L) => { const r = routeAll(L); if (!r) return null; const c = r.cmds.find((x) => x.key === v.cmd); return c ? c.levels.filter(([t]) => t !== c.cur).map(([t, l]) => [t, l, '']) : []; };
   const AGENT_PARTS = (a) => [['info', 'البيانات', 'الاسم والأيقونة والتعليمات' + (a && a.builtin ? '' : ' والصلاحية والبيانات اللي بيقراها')], ['keep', 'مدة تخزين المحادثات', 'من 24 ساعة لحد 3 شهور'],
     ['access', 'صلاحية الطلبات الذكية', 'الأدوار والمستويات اللي تشتغل معاه — من صفحته'], ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
-  const AI_EDIT_POP = (v) => (v.what === 'provider' || v.what === 'routing' ? 'تأكيد التغيير' : v.what === 'rule' || v.what === 'skill' ? '«تعديل» القاعدة' : v.what === 'template' ? 'لينك صفحة التعليمات'
+  const AI_EDIT_POP = (v) => (v.what === 'provider' && MEDIA_TAB[v.section] ? 'لينك تاب «' + MEDIA_TAB[v.section][0] + '»' : v.what === 'provider' || v.what === 'routing' ? 'تأكيد التغيير' : v.what === 'rule' || v.what === 'skill' ? '«تعديل» القاعدة' : v.what === 'template' ? 'لينك صفحة التعليمات'
     : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', access: 'لينك صفحة المساعد', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
   // the quick actions (L.quick → [{ id, name, link, scope, roleId, active, canEdit, who }] — null while they load, L.quickScopes, L.pages)
   const quickAll = (L) => (L && L.quick ? L.quick() : null);
@@ -432,10 +436,10 @@
     ai: { title: 'تعديل في الذكاء الاصطناعي', popup: 'بوب أب الإعدادات', btn: 'افتحه', icon: 'sparkle', popupOf: AI_EDIT_POP, steps: [
       { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه؟', kind: 'choice', options: () => AI_WHAT.edit, resets: ['section', 'tool', 'company', 'model', 'route', 'cmd', 'tier', 'agent', 'part', 'keep', 'item', 'tkind', 'tpl'] },
       { key: 'section', label: 'النوع', q: 'مصدر الذكاء لأنهي نوع محتوى؟', kind: 'choice', wait: 'بنقرا مصادر الذكاء المربوطة…', when: (v) => v.what === 'provider', options: (v, L) => provKinds(L), resets: ['tool', 'company', 'model'] },
-      { key: 'tool', label: 'الأداة', q: 'للنوع كله ولا لأداة بعينها؟', kind: 'choice', auto: true, when: (v) => v.what === 'provider' && !!v.section, options: (v, L) => provTools(v, L), resets: ['company', 'model'] },
-      { key: 'company', label: 'الشركة', q: 'أنهي شركة؟', kind: 'choice', fuzzy: true, when: (v) => v.what === 'provider' && !!v.tool, options: (v, L) => provCompanies(v, L), resets: ['model'],
+      { key: 'tool', label: 'الأداة', q: 'للنوع كله ولا لأداة بعينها؟', kind: 'choice', auto: true, when: (v) => provOwn(v), options: (v, L) => provTools(v, L), resets: ['company', 'model'] },
+      { key: 'company', label: 'الشركة', q: 'أنهي شركة؟', kind: 'choice', fuzzy: true, when: (v) => provOwn(v) && !!v.tool, options: (v, L) => provCompanies(v, L), resets: ['model'],
         empty: 'مفيش شركة مربوطة للنوع ده — اربطها من «الربط بالمنصات» الأول.', note: 'المربوطة والشغّالة بس.' },
-      { key: 'model', label: 'الموديل', q: 'أنهي موديل؟', kind: 'choice', skipEmpty: true, when: (v) => v.what === 'provider' && !!v.company && v.company !== '__inherit', options: (v, L) => provModels(v, L),
+      { key: 'model', label: 'الموديل', q: 'أنهي موديل؟', kind: 'choice', skipEmpty: true, when: (v) => provOwn(v) && !!v.company && v.company !== '__inherit', options: (v, L) => provModels(v, L),
         note: 'الاختيار التلقائي مقفول — كل نوع بيشتغل على الموديل اللي تختاره.' },
       { key: 'route', label: 'المطلوب', q: 'عايز تعمل إيه في التوزيع؟', kind: 'choice', when: (v) => v.what === 'routing', options: (v, L) => routeWhat(L), resets: ['cmd', 'tier'] },
       { key: 'cmd', label: 'الأمر', q: 'أنهي أمر؟', kind: 'select', ph: 'اختار الأمر', when: (v) => v.what === 'routing' && v.route === 'tier', options: (v, L) => routeCmds(L), resets: ['tier'] },

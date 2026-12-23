@@ -2708,7 +2708,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (kind === 'video' ? !mktM : !(add || edit || mktM)) return json(401, { error: 'unauthorized' });
         if (b.tool !== 'magnific' && b.tool !== 'higgsfield') return json(400, { error: 'bad_request', field: 'tool' });
         mock.priceCalls = mock.priceCalls || []; mock.priceCalls.push({ by: u.email, kind, tool: b.tool });
-        const ids = ITc.modelsOf(b.tool).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
+        const VTc = globalThis.IBVideoTools; // a video model's price is a second of its own list (the video catalog), an image's of the image one
+        const ids = (kind === 'video' ? ((VTc && VTc.tool(b.tool)) || { models: [] }).models : ITc.modelsOf(b.tool)).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool && x.kind === kind).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
         const prices = {}; const none = []; ids.slice(0, upto).forEach((id) => { const v = priceOne(b.tool, id); if (v == null) none.push(id); else prices[id] = v; });
         return json(200, { result: 'ok', kind, tool: b.tool, unit: b.tool === 'magnific' ? 'credits' : 'usd', per: kind === 'image' ? 'image' : 'second', prices, upto: [], none, more: upto < ids.length });
       }

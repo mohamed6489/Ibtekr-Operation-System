@@ -351,7 +351,8 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(card).toHaveAttribute('data-cw-vt-md', 'bytedance/seedance-2.5/image-to-video');
   await pg(page).locator('#cw-md-co').click(); await page.getByRole('option', { name: 'Kling', exact: true }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/pro/image-to-video'); // the company's first «من صورة»
-  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: 'Kling 3.0', exact: true }).click();
+  // 2026-12-23-ai-models-live.md decision 2: an option's name carries its price a second («Kling 3.0 ⁦$0.04⁩ للثانية») once read — the model by its name alone
+  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: /^Kling 3\.0(?: [^A-Za-z0-9(].*)?$/ }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/std/image-to-video');
   await expect(pg(page).locator('#cw-vt-voice')).toHaveCount(0); // Safwat 7 Dec: no sound choice here — the model's own by default
   await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, m.way, V1().model, V1().method, V1().way]; }).toEqual(['higgsfield', 'kling-video/v3.0/std/image-to-video', undefined, 'image', 'kling-video/v3.0/std/image-to-video', 'separate', 'image']);
@@ -398,11 +399,15 @@ test('video tools F: Higgsfield by its API — an MCP-era model id read as its A
   await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state: hfState(C, 'kling3_0') }], mktObjects: hfObjects(C),
     mktVideoTools: { linked: ['magnific', 'higgsfield'], caps: { higgsfield: { cap: 5, used: 1 } } }, mktVideoDelay: 99 });
   const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
+  const clipsOf = () => mock.mkt.videoJobs.filter((j) => j.kind === 'clip');
   await openMarketing(page);
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  // 2026-12-23-ai-models-live.md decision 2: no popup for Higgsfield («السعر بس من غير سؤال») — its exact price in the head before «ولّد»
+  await expect(pg(page).locator('[data-cw-vcost="V1"]')).toContainText('$0.50 من Higgsfield (بالظبط)');
+  expect(clipsOf()).toEqual([]); // asked for its price only
   await pg(page).locator('[data-cw-clips="V1"]').click();
   await expect(toast(page)).toContainText('المشاهد بتتعمل بـ Higgsfield — ≈ $0.50 من رصيده');
   await expect(page.locator('[data-cw-vt-quote]')).toHaveCount(0); // its price said, no question
@@ -424,6 +429,23 @@ test('video tools F: Higgsfield by its API — an MCP-era model id read as its A
   await expect(toast(page)).toContainText('بدأ يتعمل على Higgsfield خلاص');
   expect(b.status).toBe('running');
   await expect(pg(page).locator('[data-cw-vcancel="' + b.id + '"]')).toHaveCount(0);
+});
+
+test('2026-12-23-ai-models-live.md decisions 1 and 2: the video models\' menu — each model\'s price a second from its platform under its name, «جديد» on one first seen this week (Higgsfield\'s catalog of today on the page)', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000002f';
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state: hfState(C, 'kling3_0') }], mktObjects: hfObjects(C),
+    mktVideoTools: { linked: ['magnific', 'higgsfield'], news: { higgsfield: ['kling-video/v3.0/std/image-to-video'] } } });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await toStep1(page);
+  const read = async () => { let L = []; const menu = page.locator('.menu[role=listbox]').last();
+    await expect(async () => { if (!(await menu.isVisible())) await page.locator('#cw-md-video').click({ timeout: 1000 }); await expect(menu).toBeVisible({ timeout: 1000 });
+      L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim() }))); expect(L.length).toBeGreaterThan(0); }).toPass({ timeout: 10000 });
+    await page.keyboard.press('Escape'); return L; };
+  await expect.poll(async () => (await read()).filter((m) => /— جديد/.test(m.name)).map((m) => m.hint), { timeout: 15000 }).toEqual(['\u2066$0.04\u2069 للثانية']); // the one first seen this week, its price a second
+  expect((await read()).filter((m) => !/— جديد/.test(m.name)).every((m) => m.hint === '\u2066$0.04\u2069 للثانية')).toBe(true); // every model priced
+  expect(mock.priceCalls.map((c) => [c.kind, c.tool])).toEqual(expect.arrayContaining([['video', 'higgsfield']]));
 });
 
 // video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings

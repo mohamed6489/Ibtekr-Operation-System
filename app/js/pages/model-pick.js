@@ -17,7 +17,9 @@
      IBModelPick.defaultImage(needRefs) → Promise<{ tool, model } | null>  the same default without a picker (the studio's chat)
      IBModelPick.pickLine(v)          → «على ‹المنصة› — ‹الموديل› ≈ ‹السعر› للصورة» from what is read already ('' when nothing is)
      IBModelPick.follow(runId, { frame, alive }) → an image the platform had not finished within its request, asked again every
-                                      10 s (window.IB_FOLLOW_MS in a test) for a minute and a half → the final answer, or a pending one */
+                                      10 s (window.IB_FOLLOW_MS in a test) for a minute and a half → the final answer, or a pending one
+     IBModelPick.priceWords(tool, model, price) / videoWords(tool, price) / newWord(news, tool, id) → the words beside a model in any
+                                      menu (the campaign's, the settings') — an image's price, a second's, «— جديد» */
 (function () {
   'use strict';
   const IT = () => window.IBImageTools; const IM = () => window.IBImages;
@@ -37,11 +39,19 @@
     if (p.unit === 'usd') return (p.upto ? 'لحد ' : '') + usd(p.amount) + ' للصورة';
     return '≈ ' + n0(p.amount) + ' كريدت';
   }
+  // a video model's price words: a second from the platform itself (model_prices — 720p, no sound: «من»); the Space has none
+  function videoWords(tool, p) {
+    const V = window.IBVideoTools; const t = V && V.tool(tool); if (t && t.unit === 'free') return 'من غير كريدت';
+    if (!p) return ''; if (p.none) return 'مالوش سعر';
+    return p.unit === 'usd' ? usd(p.amount) + ' للثانية' : '≈ ' + n0(p.amount) + ' كريدت للثانية';
+  }
+  // «— جديد» beside a model its platform's list first showed less than a week ago (decision 1 — the server's `news`)
+  const newWord = (news, tool, id) => (news && Array.isArray(news[tool]) && news[tool].includes(id) ? ' — جديد' : '');
   function image(opts) {
     const o = opts || {}; const id = String(o.id || 'mp');
     const S = { r: null, err: null, tool: null, model: null, exact: null, asked: '', tick: 0, firstDone: false };
     if (o.value && typeof o.value === 'object' && typeof o.value.tool === 'string') { S.tool = o.value.tool; S.model = typeof o.value.model === 'string' ? o.value.model : null; S.firstDone = true; } // a saved pick first
-    const box = h('div', { class: 'mp', 'data-mp': id });
+    const box = h('div', { class: 'mpick', 'data-mp': id });
     const need = () => (typeof o.needRefs === 'function' ? !!o.needRefs() : !!o.needRefs);
     const refs = () => (typeof o.refs === 'function' ? Number(o.refs()) || 0 : Number(o.refs) || 0);
     const size = () => (typeof o.size === 'function' ? o.size() : o.size) || '1080x1080';
@@ -101,7 +111,7 @@
         u.Select({ id: id + '-tool', label: 'المنصة', value: S.tool || '', search: false, placeholder: 'مفيش منصة مربوطة', options: L, onChange: (v) => { if (v === S.tool) return; S.tool = v; S.model = (modelsOf(v)[0] || {}).id || null; S.firstDone = true; changed(); loadPrices(v); } }),
         ms.length ? u.Select({ id: id + '-model', label: 'الموديل', value: S.model || '', options: ms, onChange: (v) => { if (v === S.model) return; S.model = v; S.firstDone = true; changed(); } })
           : h('p', { class: 't-small help', style: 'margin:0' }, need() ? 'المنصة دي مالهاش موديل بياخد صورة مرجعية' : 'المنصة دي مالهاش موديلات دلوقتي'),
-        h('p', { class: 't-small help mp-price', 'data-mp-price': '', style: 'margin:0' }, exactLine()));
+        h('p', { class: 't-small help mpick-price', 'data-mp-price': '', style: 'margin:0' }, exactLine()));
     }
     async function loadPrices(tool) {
       const I = IM(); if (!I || !I.prices || !(tool === 'magnific' || tool === 'higgsfield')) return;
@@ -156,5 +166,5 @@
     }
     return { ok: true, result: 'pending', runId };
   }
-  window.IBModelPick = { image, priceWords, defaultImage, pickLine, follow };
+  window.IBModelPick = { image, priceWords, videoWords, newWord, defaultImage, pickLine, follow };
 })();

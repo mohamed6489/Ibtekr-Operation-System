@@ -120,10 +120,12 @@ test('the providers: a box per kind, only the linked companies offered (the chos
   await expect(page.getByRole('option')).toHaveText(['Claude (Anthropic)']); await page.keyboard.press('Escape');
   await page.locator('#prov-text-products').click();
   await expect(page.getByRole('option')).toHaveText(['الافتراضي للقسم', 'Claude (Anthropic)']); await page.keyboard.press('Escape');
-  // nothing of the images is linked in this test: the chosen one alone, marked, with the way out
-  await page.locator('#prov-image').click();
-  await expect(page.getByRole('option')).toHaveText(['Magnific (كريدت) — مش مربوط']); await page.keyboard.press('Escape');
-  await expect(page.locator('[data-prov="image"]')).toContainText('مصدر الذكاء ده مش مربوط'); await expect(page.locator('[data-prov="image"] .prov-kind-h')).toContainText('مفيش مصدر ذكاء مربوط');
+  // the images (2026-12-23-ai-models-live.md decision 11): no company per tool any more — where the products and the new posts start, their
+  // state, and the way to the images tab; nothing of the images is linked in this test
+  const img = page.locator('[data-prov="image"]');
+  await expect(img.locator('#prov-image')).toHaveCount(0);
+  await expect(img.locator('.prov-kind-h')).toContainText('مفيش منصة صور مربوطة');
+  await expect(img).toContainText('صور المنتجات بتبدأ بـ: أول منصة مربوطة');
   await expect(text).not.toContainText('مصدر الذكاء ده مش مربوط');
   // ChatGPT linked from «الربط بالمنصات»: it joins the lists; chosen, the routing card is its own
   link('openai');
@@ -161,9 +163,8 @@ test('the providers: a box per kind, only the linked companies offered (the chos
   await expect(async () => { await page.keyboard.press('Escape'); await page.locator('#prov-text-marketing').click({ timeout: 1500 }); await page.locator('.cm-menu [data-cm=""]').click({ timeout: 1500 }); }).toPass();
   await expect.poll(() => (aiRow().providers.text.tools || {}).marketing).toBeUndefined();
   expect((aiRow().providers.text.toolModels || {}).marketing).toBeUndefined();
-  // the images: Magnific is chosen and not linked — its tab stays, marked — beside OpenAI's, linked by the same key
-  await page.locator('#prov-image').click();
-  await expect(page.locator('.cm-menu [data-cm-tab]')).toHaveText([/Magnific.*مش مربوط/, 'OpenAI']); await page.keyboard.press('Escape');
+  // the images stay a pointer with the switch off too (decision 11 — their platform and model are the images tab's)
+  await expect(page.locator('#prov-image')).toHaveCount(0); await expect(page.locator('[data-prov="image"] [data-prov-image-open]')).toBeVisible();
   await expect(page.locator('#pg-settings .save-bar')).toHaveCount(0);
   expect(JSON.stringify(mock.activity)).not.toContain(KEYS.openai);
 });

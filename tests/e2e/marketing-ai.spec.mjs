@@ -393,10 +393,16 @@ test('0084 decision 6: the designer\'s picture — its answer carries an image p
   });
   await expect(box).toContainText('وصف الصورة: A cozy winter flat lay');
   await box.locator('[data-mk-gen]').click();
+  // 2026-12-23-ai-models-live.md decision 5: the platform, its model and this picture's price before «ولّد» (the one picker)
+  const gp = page.locator('[data-mk-gen-pick]'); await expect(gp).toBeVisible();
+  await expect(gp.locator('#mk-gen-tool')).toContainText('Magnific API');
+  await expect(gp.locator('[data-mp-price]')).toContainText('كريدت Magnific API (تقدير) — صورة واحدة');
+  await gp.locator('[data-mk-gen-go]').click();
   await expect(toast(page)).toContainText('اتعملت الصورة');
   await expect(box.locator('.mk-agent-img img')).toHaveCount(1);
   await expect(box.locator('[data-mk-gen]')).toHaveCount(0);
   const img = mock.mkt.calls.filter((x) => x.fn === 'ai-images' && x.action === 'agent_image'); expect(img.length).toBe(1);
+  expect(mock.mkt.agentImageCalls.map((x) => x.tool)).toEqual(['magnific_api']); // on the picked platform
   const turn = mock.mkt.agentMsgs.find((m) => m.images.length); expect(turn.images[0]).toMatch(/^agents\/00000000-0000-4000-8000-000000000001\/c0000000-[0-9a-f-]+\/[0-9]+\.png$/);
   await expect.poll(() => mock.activityRows.filter((l) => l.action === 'mkt.agent.image').length).toBe(1);
   expect(JSON.stringify(mock.activityRows)).not.toContain('cozy');
@@ -405,8 +411,41 @@ test('0084 decision 6: the designer\'s picture — its answer carries an image p
   await P.locator('[data-mk-ask]').click();
   mock.mkt.agentImgFail = 'ai_cap';
   await box.locator('[data-mk-gen]').click();
+  await page.locator('[data-mk-gen-pick] [data-mk-gen-go]').click();
   await expect(toast(page)).toContainText('كريدت الصور');
   await expect(box.locator('[data-mk-gen]')).toBeVisible(); // still there to try again
+});
+
+test('2026-12-23-ai-models-live.md decision 5: the designer\'s picture on the Magnific account — a platform still making it: «بنجيبها أول ما تخلص», asked again by itself into the chat; still running after a minute and a half = «هات الصورة»', async ({ page }) => {
+  await page.addInitScript(() => { window.IB_FOLLOW_MS = 30; });
+  await start(page);
+  mock.imgTools = { linked: ['magnific', 'magnific_api'] };
+  await openAi(page, ADMIN, 'الديزاينر');
+  const P = pg(page); const box = P.locator('[data-mk-agent="designer"]');
+  await expect(box).toBeVisible(); await expect(P.locator('#mk-ask')).toHaveAttribute('placeholder', /للديزاينر الذكي/);
+  await P.locator('#mk-ask').fill('اعمل صورة لبوست ماكرامية'); await expect(P.locator('#mk-ask')).toHaveValue('اعمل صورة لبوست ماكرامية');
+  await P.locator('[data-mk-ask]').click();
+  await expect(box.locator('[data-mk-gen]')).toBeVisible();
+  // the first: asked again twice, then its picture in the chat
+  mock.mkt.agentPend = 3;
+  await box.locator('[data-mk-gen]').click();
+  const gp = page.locator('[data-mk-gen-pick]'); await expect(gp.locator('#mk-gen-tool')).toContainText('Magnific (بكريدت الحساب)'); // the first platform linked
+  await expect(gp.locator('[data-mp-price]')).toContainText('السعر: 55 كريدت Magnific — صورة واحدة');
+  await gp.locator('[data-mk-gen-go]').click();
+  await expect(box.locator('.mk-agent-img img')).toHaveCount(1);
+  expect(mock.mkt.agentImageCalls.map((x) => x.tool)).toEqual(['magnific']);
+  // the second: still running after the minute and a half — «هات الصورة» brings it once it is done
+  await P.locator('#mk-ask').fill('اعمل صورة تانية'); await expect(P.locator('#mk-ask')).toHaveValue('اعمل صورة تانية');
+  await P.locator('[data-mk-ask]').click();
+  await expect(box.locator('[data-mk-gen]')).toBeVisible();
+  mock.mkt.agentPend = 99;
+  await box.locator('[data-mk-gen]').click(); await page.locator('[data-mk-gen-pick] [data-mk-gen-go]').click();
+  await expect(box.locator('[data-mk-gen-fetch]')).toBeVisible({ timeout: 15000 });
+  await expect(box.locator('[data-mk-gen-wait]')).toContainText('دوس «هات الصورة» كمان شوية');
+  mock.mkt.agentPend = 0;
+  await box.locator('[data-mk-gen-fetch]').click();
+  await expect(box.locator('.mk-agent-img img')).toHaveCount(2);
+  await expect(box.locator('[data-mk-gen-fetch]')).toHaveCount(0);
 });
 
 test('0082 «تقديم طلب»: the requests are team requests — the list with who asked, a new request (ops) in the team-request popup to the kind\'s role, opened in «طلبات الفريق»; the overview\'s cards', async ({ page }) => {

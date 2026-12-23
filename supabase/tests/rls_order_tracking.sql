@@ -34,6 +34,15 @@ begin
   if n <> 1 then raise exception 'case one event a number failed (%)', n; end if;
   -- the word map (the page's copy is compared in tests/functions/bosta.test.mjs)
   if public.bosta_stage_of('Out for delivery') <> 'out' or public.bosta_stage_of(' RETURNED TO BUSINESS ') <> 'returned' or public.bosta_stage_of('nope') is not null then raise exception 'case bosta_stage_of failed'; end if;
+  -- 0293 (decision 42): Bosta's «Picked up» (state 41) is the courier carrying it to the customer; «Picked up from business» is the pickup from us
+  if public.bosta_stage_of('Picked up') <> 'out' or public.bosta_stage_of(' picked up from business ') <> 'picked' then raise exception 'case picked up = out failed'; end if;
+  -- 0293: the delivery's type, a short word or nothing
+  update public.order_tracking set carrier_type = 'Return to Origin' where order_id = 923601;
+  begin
+    update public.order_tracking set carrier_type = repeat('x', 41) where order_id = 923601;
+    raise exception 'case carrier_type length failed';
+  exception when check_violation then null;
+  end;
   if (select count(*) from public.data_wipe_map() where section = 'orders' and tbl in ('order_tracking', 'order_tracking_events')) <> 2 then raise exception 'case wipe map failed'; end if;
 end $$;
 

@@ -243,10 +243,13 @@ test('infoOf (decision 40): the delivery GET in 0286\'s columns — read against
     scheduledAt: '2026-12-24T21:59:59.999Z', nextWorkingDayAfterScheduledAt: '2026-12-26T21:59:59.999Z', lastChanceToDeliverDate: '2026-12-27T21:59:59.999Z',
     createdAt: '2026-12-20T09:55:11Z', updatedAt: '2026-12-22T18:59:25Z' })), {
     pkg_size: null, pkg_type: 'Small', pkg_handling: 'OPEN', pkg_weight: 1, attempts: 0, promise_at: '2026-12-24T21:59:59.999Z', promise_max_at: '2026-12-26T21:59:59.999Z', promise_late: false,
-    carrier_cod: 2576.46, carrier_created_at: '2026-12-20T09:55:11.000Z', carrier_updated_at: '2026-12-22T18:59:25.000Z', area_city: null, area_zone: null });
-  // 2037538039: a return to origin — Bosta has no cod on it («بدون تحصيل»), 2 attempts though numberOfAttempts says 2 too
+    carrier_cod: 2576.46, carrier_created_at: '2026-12-20T09:55:11.000Z', carrier_updated_at: '2026-12-22T18:59:25.000Z', area_city: null, area_zone: null, carrier_type: null });
+  // 2037538039: a return to origin — Bosta has no cod on it («بدون تحصيل»), 2 attempts though numberOfAttempts says 2 too; its type is kept
+  // (decision 42 — a return walks its words back)
   const r = infoOf(g({ type: { code: 20, value: 'Return to Origin' }, specs: { packageType: 'Small' }, attemptsCount: 2, numberOfAttempts: 2, deliveryAttemptsLength: 2 }));
-  assert.deepEqual([r.attempts, r.carrier_cod, 'attempts_max' in r], [2, null, false]);
+  assert.deepEqual([r.attempts, r.carrier_cod, 'attempts_max' in r, r.carrier_type], [2, null, false, 'Return to Origin']);
+  assert.equal(infoOf(g({ type: { code: 10, value: 'Send' } })).carrier_type, 'Send');
+  assert.equal(infoOf(g({ type: { code: 10, value: 'S'.repeat(70) } })).carrier_type.length, 40);
   const b = infoOf(g({ deliveryAttemptsLength: 1, specs: { packageType: 'Light Bulky' } }));
   assert.deepEqual([b.attempts, b.pkg_size, b.pkg_type, b.pkg_handling, b.promise_at, b.promise_max_at, b.carrier_cod], [1, null, 'Light Bulky', null, null, null, null]);
   const c = infoOf(g({ attemptsCount: 150, cod: 5e12, specs: { size: 'X'.repeat(70), weight: 5000 }, packageHandlingOption: 'Y'.repeat(70) }));
@@ -265,9 +268,38 @@ test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stag
   for (const v of Object.values(STAGE_OF)) assert.ok(STAGES.includes(v));
   assert.equal(stageOf(' Picked up from business '), 'picked');
   assert.equal(stageOf('OUT FOR DELIVERY'), 'out');
+  // decision 42 (Bosta's own answer on live, 23 Dec): state 41 «Picked up» = maskedState «Out for delivery» — the courier carrying it
+  assert.equal(stageOf('Picked up'), 'out'); assert.equal(stageOf('  picked   UP '), 'out');
   assert.equal(stageOf('Something new'), null);
   assert.equal(stageOf('Damaged'), 'damaged'); // decision 27: a stage of its own
   for (const st of STAGES) assert.ok(sql.includes(`'${st}'`), st + ' in the check');
+});
+
+test('decision 42: a return to origin walks Bosta\'s words back («returning»); restage reads a row\'s own word again', async () => {
+  const { stageOf, isReturnType, trackStep, restage } = await import('../../supabase/functions/_shared/bosta.js');
+  // 183825 on live (23 Dec): type «Return to Origin», state 41 «Picked up» (maskedState «Out for delivery») — the courier bringing it back
+  for (const w of ['Picked up', 'Received at warehouse', 'In transit between Hubs', 'Exception', 'Route Assigned']) assert.equal(stageOf(w, 'Return to Origin'), 'returning', w);
+  assert.equal(stageOf('Returned to business', 'Return to Origin'), 'returned');
+  assert.equal(stageOf('Picked up', 'Send'), 'out'); assert.equal(stageOf('Received at warehouse', 'Send'), 'transit'); assert.equal(stageOf('Picked up', null), 'out');
+  assert.equal(stageOf('Something new', 'Return to Origin'), null);
+  assert.equal(isReturnType(' return  to ORIGIN '), true); assert.equal(isReturnType('Send'), false); assert.equal(isReturnType(undefined), false);
+  // the pull's step reads the row's type
+  assert.deepEqual(trackStep({ stage: 'returning', carrier_state: 'Picked up', carrier_type: 'Return to Origin' }, 'Received at warehouse'), { stage: 'returning', carrier_state: 'Received at warehouse', finished: false });
+  assert.deepEqual(trackStep({ stage: 'transit', carrier_state: 'Received at warehouse', carrier_type: 'Send' }, 'Picked up'), { stage: 'out', carrier_state: 'Picked up', finished: false });
+  assert.deepEqual(trackStep({ stage: 'returning', carrier_state: 'Picked up', carrier_type: 'Return to Origin' }, 'Returned to business'), { stage: 'returned', carrier_state: 'Returned to business', finished: true });
+  // restage: the row's own word with what we know now
+  assert.deepEqual(restage({ stage: 'picked', carrier_state: 'Picked up', carrier_type: 'Send' }), { stage: 'out', finished: false }, '184267: the old table\'s «picked»');
+  assert.deepEqual(restage({ stage: 'picked', carrier_state: 'Picked up', carrier_type: 'Return to Origin' }), { stage: 'returning', finished: false }, '183825');
+  assert.deepEqual(restage({ stage: 'transit', carrier_state: 'Received at warehouse', carrier_type: 'Return to Origin' }), { stage: 'returning', finished: false });
+  assert.equal(restage({ stage: 'out', carrier_state: 'Picked up', carrier_type: 'Send' }), null, 'already there');
+  assert.equal(restage({ stage: 'picked', carrier_state: 'Picked up', finished_at: '2026-12-20T10:00:00Z' }), null, 'a finished row stays');
+  assert.equal(restage({ stage: 'transit', carrier_state: 'Some new word' }), null, 'an unknown word keeps the stage');
+  assert.equal(restage({ stage: 'transit', carrier_state: 'Route Assigned', carrier_type: 'Send' }), null, 'never back to before the courier (decision 34)');
+  // decision 36: «لسه مفيش بيك أب» and «مستني المندوب» both read «Pickup requested» — the pickup run decides between them, never this
+  assert.equal(restage({ stage: 'label', carrier_state: 'Pickup requested', carrier_type: 'Send' }), null, 'label stays label');
+  assert.equal(restage({ stage: 'waiting', carrier_state: 'Created' }), null, 'waiting stays waiting');
+  assert.deepEqual(restage({ stage: 'label', carrier_state: 'Picked up from business', carrier_type: 'Send' }), { stage: 'picked', finished: false }, 'forward from label is fine');
+  assert.equal(restage({ stage: 'label', carrier_state: null }), null); assert.equal(restage(null), null);
 });
 
 test('tracking: statesOf / trackStep / hookUrlOf / hookIdsOf', async () => {

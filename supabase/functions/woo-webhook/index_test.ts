@@ -204,6 +204,20 @@ Deno.test('the sync writes only its own columns: an existing order and its lines
   assertEquals(cols('order_items'), ['commission_fee', 'commission_rate', 'id', 'name', 'order_id', 'product_id', 'qty', 'raw', 'removed', 'sku', 'total', 'vendor_id']);
 });
 
+Deno.test('«اعمل تصميمك» (0294): a line with a design id is written with it, its neighbour without naming the column; a later delivery without the meta writes no design at all', async () => {
+  const D = '5f0c2b1e-7a44-4c1d-9b32-0a1b2c3d4e5f';
+  const line = (id: number, design?: string) => ({ id, product_id: 501, name: 'المج السحري', quantity: 1, total: '250',
+    meta_data: [{ key: '_dokan_vendor_id', value: '44' }, ...(design ? [{ key: '_ibtekr_design_id', value: design }] : [])] });
+  const { db, deps } = setup({ routes: subsRoute([]) });
+  await deliver(deps, wooOrder({ line_items: [line(1, D), line(2), line(3, 'not-a-design')] }), { id: 'd-1' });
+  assertEquals([1, 2, 3].map((i) => db.row('order_items', i).design_id ?? null), [D, null, null]);
+  const writes = () => db.writes('order_items').filter((w: any) => w.op === 'upsert').map((w: any) => [w.rows.map((r: any) => r.id), 'design_id' in w.rows[0]]);
+  assertEquals(writes(), [[[2, 3], false], [[1], true]]);
+  await deliver(deps, wooOrder({ date_modified_gmt: '2026-10-20T12:00:00', line_items: [line(1), line(2)] }), { id: 'd-2' });
+  assertEquals(writes().slice(2), [[[1, 2], false]], 'the column is not named, so nothing can wipe the number');
+  assertEquals(db.row('order_items', 1).design_id, D);
+});
+
 Deno.test('a line’s commission_rate / commission_fee come from its _dokan_* meta and are rewritten on every delivery (sync-owned, 0011)', async () => {
   const line = (rate: unknown, fee: unknown) => ({ id: 1, product_id: 501, name: 'كوباية', quantity: 1, total: '100',
     meta_data: [{ key: '_dokan_vendor_id', value: '44' }, { key: '_dokan_commission_rate', value: rate }, { key: '_dokan_additional_fee', value: fee }] });

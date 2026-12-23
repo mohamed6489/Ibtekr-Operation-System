@@ -487,8 +487,15 @@ export async function writeOrders(ctx, wooOrders) {
   const updated = await save(ctx, 'orders', kept.filter((k) => !isNew(k)).map(({ m }) => pick(m.order, ORDER_UPDATE_COLUMNS)), 'id');
   const written = kept.filter(({ m }) => !added.bad.has(String(m.order.id)) && !updated.bad.has(String(m.order.id)));
   const items = written.flatMap(({ m }) => m.items).filter((i) => i.id !== null).map((i) => ({ ...i, removed: false }));
-  const known = await save(ctx, 'order_items', items.filter((i) => i.vendor_id !== null).map((i) => pick(i, ITEM_COLUMNS)), 'id');
-  const unknown = await save(ctx, 'order_items', items.filter((i) => i.vendor_id === null).map((i) => pick(i, ITEM_COLUMNS_NO_VENDOR)), 'id');
+  // 0294: a line with a design is written with its number, the others without naming the column — an ordinary order never depends on it
+  // (and a line that lost its meta on the site keeps the number it has: order_items_keep_design)
+  let badItems = 0;
+  for (const [columns, mine] of [[ITEM_COLUMNS, (i) => i.vendor_id !== null], [ITEM_COLUMNS_NO_VENDOR, (i) => i.vendor_id === null]]) {
+    for (const designed of [false, true]) {
+      const rows = items.filter((i) => mine(i) && Boolean(i.design_id) === designed);
+      badItems += (await save(ctx, 'order_items', rows.map((i) => pick(i, designed ? [...columns, 'design_id'] : columns)), 'id')).bad.size;
+    }
+  }
   await flagRemovedLines(ctx, written);
   // phase 9 (the old orders' import): no side effect — the stock is never reserved or released for history
   const pulled = ctx.legacy === true ? 0 : await autoPullNewOrders(ctx, written.filter(isNew).map(({ m }) => m));
@@ -499,7 +506,7 @@ export async function writeOrders(ctx, wooOrders) {
     await log(ctx, { entity: 'order', entity_id: String(m.order.id), action: 'status', result: 'conflict', detail: { woo_status: m.order.woo_status, status: m.order.status } });
   }
   return { written: written.map(({ m }) => m.order.id), skipped: parents.length - kept.length, conflicts: conflicts.length,
-    failed: added.bad.size + updated.bad.size + known.bad.size + unknown.bad.size, pulled };
+    failed: added.bad.size + updated.bad.size + badItems, pulled };
 }
 
 // ---------------------------------------------------------------- the automatic pull (phase 13 T2, decision 5 — «المخزن الأول»)

@@ -1304,4 +1304,7 @@ test('Safwat 23 Dec — «تعديل السعر»: the main category opens its s
   await expect(mk.locator('[data-bp-line="15"]')).toBeVisible();
   await expect(mk.locator('[data-bp-line="152"]')).toHaveCount(0);
   if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-tree.png' });
+  // every sub-category unticked, only «إضاءة»'s own products left → no category moves (price only), never the old «deepest shared» rule
+  await tree.locator('[data-bp-node="152"] .bp-ck').click();
+  await expect(m.locator('[data-bp-maker] [data-bp-line]')).toHaveCount(0);
 });

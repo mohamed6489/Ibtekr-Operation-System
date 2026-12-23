@@ -15,7 +15,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { withVault } from '../_shared/secrets.js';
 import { emailHtml } from '../_shared/notify.js';
-import { PORTAL_ACTOR, bankNote, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { PORTAL_ACTOR, REQ_KINDS, bankNote, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -24,7 +24,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -258,6 +258,100 @@ async function bankRequest(deps: Deps, who: Who, args: Json) {
   return json(200, { ok: true, id: Number(data.id) });
 }
 
+// ---------------------------------------------------------------- the portal v2 (0287 — docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
+// Every change a maker makes is a request (Safwat 22 Dec) that «متابعة المبتكرين» decides in the system (portal_request_decide); this
+// function only writes the maker's own rows, checked against his own data (requestInput) — never anything on the site or on Dokan.
+const PROD_COLS = 'id, sku, name, image_url, vendor_id, price, status, lang, category_ids, total_sales';
+async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
+  const out: Json[] = [];
+  for (let from = 0; from < 5000; from += 1000) {
+    const { data } = await deps.db.from('products').select(PROD_COLS).eq('vendor_id', vendor).order('id', { ascending: false }).range(from, from + 999);
+    const rows = Array.isArray(data) ? data : []; out.push(...rows); if (rows.length < 1000) break;
+  }
+  return out;
+}
+async function readyOf(deps: Deps, skus: string[]): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  for (let i = 0; i < skus.length; i += 200) {
+    const { data } = await deps.db.from('product_stock').select('sku, maker_ready').in('sku', skus.slice(i, i + 200));
+    for (const r of Array.isArray(data) ? data : []) if (r.maker_ready != null) m.set(String(r.sku), Number(r.maker_ready));
+  }
+  return m;
+}
+async function products(deps: Deps, who: Who) {
+  const rows = await ownProducts(deps, who.vendor);
+  const skus = [...new Set(rows.map((r) => r.sku).filter(Boolean).map(String))];
+  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus)) });
+}
+async function requests(deps: Deps, who: Who) {
+  const { data, error } = await deps.db.from('portal_requests').select('id, kind, details, summary, status, reply, created_at, decided_at')
+    .eq('vendor_id', who.vendor).order('created_at', { ascending: false }).limit(100);
+  if (error) return json(503, { error: 'not_ready' }); // before 0287 on the database
+  return json(200, { result: 'ok', requests: (Array.isArray(data) ? data : []).map(requestView) });
+}
+async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Promise<Json> {
+  const ctx: Json = { pics };
+  if (kind === 'price' || kind === 'stock' || kind === 'delivery') {
+    const rows = productsView(await ownProducts(deps, who.vendor), null);
+    const ready = kind === 'stock' ? await readyOf(deps, rows.map((r) => r.sku).filter((x): x is string => !!x)) : null;
+    ctx.products = new Map(rows.map((r) => [r.id, { name: r.name, price: r.price, stock: ready && r.sku && ready.has(r.sku) ? ready.get(r.sku) : null }]));
+  }
+  if (kind === 'lead' || kind === 'capacity') {
+    const { data: v } = await deps.db.from('vendors').select('id, lead_days, exec_pieces_max').eq('id', who.vendor).maybeSingle();
+    ctx.lead = isObj(v) ? v.lead_days ?? null : null; ctx.cap = isObj(v) ? v.exec_pieces_max ?? null : null;
+  }
+  if (kind === 'withdraw') {
+    const [{ data: bal }, { data: moves }, { data: sets }, { data: open }] = await Promise.all([
+      deps.db.from('dokan_balances').select('vendor_id, balance').eq('vendor_id', who.vendor).maybeSingle(),
+      deps.db.from('acc_vendor_moves').select('id, direction, kind, kind_name, amount, voided_at, settled_by').eq('vendor_id', who.vendor).is('voided_at', null),
+      deps.db.from('acc_vendor_settlements').select('id, carry_out').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1),
+      deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('kind', 'withdraw').eq('status', 'pending').limit(1),
+    ]);
+    const st = Array.isArray(sets) ? sets : [];
+    ctx.available = makerLedger({ balance: isObj(bal) ? bal.balance : null, moves: Array.isArray(moves) ? moves : [], carry: st.length ? st[0].carry_out : 0 }).net;
+    const { data: wd } = await deps.db.from('dokan_withdrawals').select('id, status').eq('vendor_id', who.vendor).eq('status', 'pending').limit(1);
+    ctx.pendingWithdraw = (Array.isArray(open) && open.length > 0) || (Array.isArray(wd) && wd.length > 0); // one at a time, here or on Dokan
+  }
+  return ctx;
+}
+async function requestCreate(deps: Deps, who: Who, args: Json) {
+  const kind = String(args.kind ?? ''); if (!REQ_KINDS.includes(kind)) return json(400, { error: 'bad_request', field: 'kind' });
+  // «إضافة منتجات جديدة»: the pictures come as data: URLs; the bytes say what they are, and each goes to the private bucket «portal-files»
+  const rawPics = kind === 'newprod' && Array.isArray(args.pics) ? args.pics : [];
+  if (rawPics.length > 40) return json(400, { error: 'bad_request', field: 'pics' });
+  const pics = rawPics.map(picOf);
+  if (pics.some((p) => !p)) return json(400, { error: 'bad_request', field: 'pics' });
+  const { data: busy } = await deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('status', 'pending');
+  if (Array.isArray(busy) && busy.length >= 30) return json(429, { error: 'too_many' }); // 30 open requests at most
+  const input = requestInput(kind, isObj(args.input) ? args.input : {}, await requestCtx(deps, who, kind, pics.length));
+  if ('error' in input) return json(400, input);
+  const details: Json = { ...input.details };
+  if (pics.length) {
+    const st = (deps.db as Json).storage; const stamp = Date.parse(deps.now()); const paths: string[] = [];
+    for (let i = 0; i < pics.length; i++) {
+      const p = pics[i]!; const path = who.vendor + '/' + stamp + '-' + i + '.' + p.ext;
+      const { error } = await st.from('portal-files').upload(path, p.bytes, { contentType: p.type, upsert: false });
+      if (error) return json(500, { error: 'upload' });
+      paths.push(path);
+    }
+    details.pics = paths;
+  }
+  const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now() }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
+  if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, request: requestView(data) });
+}
+async function requestCancel(deps: Deps, who: Who, args: Json) {
+  const id = Number(args.id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  // his own and still pending, in one conditional update (a decision in the same second wins)
+  const { data, error } = await deps.db.from('portal_requests').update({ status: 'cancelled', cancelled_at: deps.now() })
+    .eq('id', id).eq('vendor_id', who.vendor).eq('status', 'pending').select('id');
+  if (error) return json(500, { error: 'failed' });
+  if (!Array.isArray(data) || !data.length) return json(409, { error: 'not_pending' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.cancel', entity: 'portal_requests', entity_id: String(id), new_value: null }); } catch { /* never blocks */ }
+  return json(200, { ok: true });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -279,6 +373,10 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'me') return await me(deps, who);
     if (action === 'orders') return await orders(deps, who);
     if (action === 'account') return await account(deps, who);
+    if (action === 'products') return await products(deps, who);
+    if (action === 'requests') return await requests(deps, who);
+    if (action === 'request_create') return await requestCreate(deps, who, args);
+    if (action === 'request_cancel') return await requestCancel(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {
     console.error('portal ' + action + ': ' + errText(e));

@@ -93,6 +93,50 @@ do $$ begin
   if public.portal_approvers_set(null) <> '{"vendors_followup": ["manager"]}'::jsonb then raise exception 'case back to the default failed'; end if;
 end $$;
 
+-- ================================================================ security review: has_perm in the decision (2FA + overrides), the bank kind behind vendor_bank
+reset role;
+insert into public.portal_requests (vendor_id, kind, details, summary) values
+  ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"البنك اتغيّر"}', 'تعديل بيانات الحساب البنكي');
+do $$ begin
+  begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"iban":"EG12"}', 'x');
+        raise exception 'case a bank request with an account field failed'; exception when check_violation then null; end;
+  begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"الحساب 123456789012"}', 'x');
+        raise exception 'case a bank note with an account number failed'; exception when check_violation then null; end;
+end $$;
+update public.profiles set custom_perms = '{"vendors.view":"N"}' where id = '00000000-0000-4000-8000-0000000287a2';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000287a2","role":"authenticated"}', true);
+do $$ begin
+  if public.portal_req_can_decide() then raise exception 'case a manager with vendors.view N decides failed'; end if;
+end $$;
+reset role;
+update public.profiles set custom_perms = '{}' where id = '00000000-0000-4000-8000-0000000287a2';
+select set_config('t.bank', (select max(id)::text from public.portal_requests where kind = 'bank'), true);
+set local role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from public.portal_requests where kind = 'bank';
+  if n <> 0 then raise exception 'case the manager without vendor_bank reads a bank request failed'; end if;
+  begin perform public.portal_request_decide(current_setting('t.bank')::bigint, 'done', null);
+        raise exception 'case the manager without vendor_bank decides a bank request failed'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+update public.settings set data = data || '{"force2fa":true}'::jsonb where section = 'security';
+insert into public.settings (section, data) select 'security', '{"force2fa":true}'::jsonb where not exists (select 1 from public.settings where section = 'security');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000287a2","role":"authenticated","aal":"aal1"}', true);
+do $$ begin
+  if public.portal_req_can_decide() then raise exception 'case an aal1 session decides under forced 2FA failed'; end if;
+end $$;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000287a1","role":"authenticated","aal":"aal2"}', true);
+do $$ declare n int; r jsonb; begin
+  select count(*) into n from public.portal_requests where kind = 'bank';
+  if n <> 1 then raise exception 'case the admin reads the bank request failed'; end if;
+  r := public.portal_request_decide(current_setting('t.bank')::bigint, 'done', null);
+  if r ->> 'status' <> 'done' then raise exception 'case the admin decides the bank request failed'; end if;
+end $$;
+reset role;
+update public.settings set data = data - 'force2fa' where section = 'security';
+
 -- ================================================================ anon: nothing
 reset role;
 set local role anon;

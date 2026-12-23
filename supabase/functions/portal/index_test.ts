@@ -14,7 +14,7 @@ const loginRows = () => [
   { vendor_id: V2, username: 'other', email: 'other.dev@ibtekr.local', pw_mode: 'temp', status: 'active', must_change: false, own_password: true, secret_id: '00000000-0000-4000-8000-00000000c0df', fails: 0 },
 ];
 // the 0065 functions, played in memory on this setup's own rows: the password of bian.eg is Bian2026 until set_own changes it
-function setup(opts: { resend?: boolean; mailFail?: boolean } = {}) {
+function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<string, any[]> } = {}) {
   const LOGINS = loginRows();
   const pw: Record<string, string> = { [V1]: 'Bian2026', [V2]: 'Other999' }; const locked: Record<string, boolean> = {}; const fails: Record<string, number> = {};
   const resets: { vendor: string; token: string; used: boolean }[] = []; const rpcLog: any[] = []; const mails: any[] = [];
@@ -57,6 +57,7 @@ function setup(opts: { resend?: boolean; mailFail?: boolean } = {}) {
     // 0078: #501 covered the 600 of moves and left 100 on the maker (carried); 1,400 was transferred
     acc_vendor_settlements: [{ id: 1, withdraw_id: 501, vendor_id: V1, amount: 2000, moves_net: 600, carry_in: 0, consumed: 600, carry_out: 100, cash: 1400, moves: 1, source: 'dokan', settled_on: '2026-10-20' }],
     dokan_withdrawals: [{ id: 501, woo_vendor_id: 11, vendor_id: V1, amount: 2000, status: 'approved', method: 'bank', requested_at: '2026-10-20T10:00:00' }, { id: 502, woo_vendor_id: 12, vendor_id: V2, amount: 5, status: 'pending', method: 'bank', requested_at: '2026-10-21T10:00:00' }],
+    ...(opts.more ?? {}),
   }, { rpc });
   const env = { ...ENV, ...(opts.resend ? { RESEND_API_KEY: 're_test', RESEND_FROM: 'alerts@ibtekr.club', PORTAL_URL: 'https://ops.test/portal.html' } : {}) };
   const fetchFake = async (url: string, init: any) => { mails.push({ url, body: JSON.parse(init.body) }); return new Response(opts.mailFail ? '{"error":1}' : '{"id":"m1"}', { status: opts.mailFail ? 500 : 200 }); };
@@ -195,4 +196,68 @@ Deno.test('the door: an unknown action, bad JSON, GET', async () => {
   assertEquals((await call(deps, { action: 'drop' })).res.status, 400);
   assertEquals((await handler(new Request('http://x/portal', { method: 'POST', body: '{' }), deps)).status, 400);
   assertEquals((await handler(new Request('http://x/portal', { method: 'GET' }), deps)).status, 405);
+});
+
+// ---------------------------------------------------------------- the portal v2 (0287): products and requests — his own only
+function setupV2() {
+  return setup({ more: {
+    products: [
+      { id: 301, sku: 'IBTBI0999', name: 'Cushion', image_url: null, vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [5], total_sales: 3 },
+      { id: 302, sku: 'IBTBI0999', name: 'خدادية', vendor_id: V1, price: 1000, status: 'publish', lang: 'ar' },
+      { id: 303, sku: 'IBTRO1000', name: 'Rope', vendor_id: V2, price: 500, status: 'publish', lang: 'en' }],
+    product_stock: [{ sku: 'IBTBI0999', maker_ready: 4 }],
+    portal_requests: [{ id: 900, vendor_id: V2, kind: 'other', details: { text: 'x' }, summary: 'طلب الآخر', status: 'pending', created_at: NOW }],
+  } });
+}
+const fullTok = (v = V1) => signToken(SECRET, { sub: v, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
+
+Deno.test('v2 products: his English rows with the maker-ready stock, not his twin or another maker', async () => {
+  const { deps } = setupV2();
+  const { res, body } = await call(deps, { action: 'products' }, await fullTok());
+  assertEquals(res.status, 200);
+  assertEquals(body.products.map((p: any) => p.id), [301]); assertEquals(body.products[0].stock, 4);
+});
+
+Deno.test('v2 request_create: checked against his own data, stored as his row, logged with the kind only', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  let r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 303, to: 600 }], reason: 'cost' } }, tok);
+  assertEquals([r.res.status, r.body.field], [400, 'items'], 'another maker\'s product');
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 1100 }], reason: 'cost' } }, tok);
+  assertEquals(r.res.status, 200); assertEquals(r.body.request.status, 'pending');
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertEquals(row.vendor_id, V1); assertEquals(row.details.items[0].to, 1100);
+  const log = db.rows('activity_log').find((x: any) => x.action === 'portal.req.create');
+  assertEquals(log.new_value, { kind: 'price' });
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 99999 } }, tok);
+  assertEquals(r.body.error, 'over');
+  r = await call(deps, { action: 'request_create', kind: 'hack', input: {} }, tok);
+  assertEquals(r.body.field, 'kind');
+});
+
+Deno.test('v2 request_create newprod: pictures by their bytes into portal-files, a fake picture refused', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  const png = 'data:image/png;base64,' + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 1, 2, 3));
+  const input = { products: [{ name: 'كرسي', cat: 'أثاث', vars: [{ color: 'أسود', price: 900, pic: 0 }] }] };
+  let r = await call(deps, { action: 'request_create', kind: 'newprod', input, pics: ['data:image/png;base64,' + btoa('<svg/>')] }, tok);
+  assertEquals(r.body.field, 'pics');
+  r = await call(deps, { action: 'request_create', kind: 'newprod', input, pics: [png] }, tok);
+  assertEquals(r.res.status, 200);
+  const row = db.rows('portal_requests').find((x: any) => x.id === r.body.request.id);
+  assertMatch(row.details.pics[0], new RegExp('^' + V1 + '/\\d+-0\\.png$'));
+});
+
+Deno.test('v2 requests / request_cancel: his list only; cancel his pending one, never another maker\'s', async () => {
+  const { deps, db } = setupV2(); const tok = await fullTok();
+  const made = await call(deps, { action: 'request_create', kind: 'lead', input: { days: 12 } }, tok);
+  const list = await call(deps, { action: 'requests' }, tok);
+  assertEquals(list.body.requests.map((x: any) => x.id), [made.body.request.id]);
+  assert(!('decided_by' in list.body.requests[0]));
+  let r = await call(deps, { action: 'request_cancel', id: 900 }, tok);
+  assertEquals(r.res.status, 409, 'another maker\'s request');
+  assertEquals(db.rows('portal_requests').find((x: any) => x.id === 900).status, 'pending');
+  r = await call(deps, { action: 'request_cancel', id: made.body.request.id }, tok);
+  assertEquals(r.res.status, 200);
+  r = await call(deps, { action: 'request_cancel', id: made.body.request.id }, tok);
+  assertEquals(r.res.status, 409, 'no longer pending');
+  assertEquals((await call(deps, { action: 'requests' })).res.status, 401, 'no token');
 });

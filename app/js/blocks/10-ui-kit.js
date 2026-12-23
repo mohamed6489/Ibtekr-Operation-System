@@ -103,10 +103,11 @@
   function closePopover() { if (popStack.length) popStack[popStack.length - 1].close(); }
   // 20 Dec 2026 (docs/superpowers/plans/2026-12-20-render-popover-scope.md): a page's render replaces that page's body alone
   // (IBPages.render → main.replaceChildren), so the popovers anchored inside it go with it — but a menu open in a layer above the
-  // page (a popup or a drawer on document.body) is under the member's hand and stays, whatever redraws the page under it
+  // page (a popup or a drawer on document.body) is under the member's hand and stays, whatever redraws the page under it. One that left
+  // the screen with its own bar (the top bar's clock, drawn again on every ib:hr) is closed too: what is left of it ate the next Esc
   function closePopoversIn(root) {
     if (!root || !root.contains) return closePopover();
-    for (let i = popStack.length - 1; i >= 0; i--) { const p = popStack[i]; if (p.el && root.contains(p.el)) p.close(); }
+    for (let i = popStack.length - 1; i >= 0; i--) { const p = popStack[i]; if (p.el && (root.contains(p.el) || !p.el.isConnected)) p.close(); }
   }
   document.addEventListener('mousedown', (e) => { if (popStack.length && !e.target.closest('[data-popover-root]')) while (popStack.length) popStack[popStack.length - 1].close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openClose) { e.stopImmediatePropagation(); closePopover(); } }, true);

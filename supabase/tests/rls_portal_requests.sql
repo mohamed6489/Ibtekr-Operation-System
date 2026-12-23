@@ -104,6 +104,8 @@ do $$ begin
         raise exception 'case a bank note with an account number failed'; exception when check_violation then null; end;
   begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"الحساب ١٢٣٤ ٥٦٧٨-٩٠١٢"}', 'x');
         raise exception 'case a bank note with spaced Arabic digits failed'; exception when check_violation then null; end;
+  begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"1234|5678|９０"}', 'x');
+        raise exception 'case a bank note with pipes and full-width digits failed'; exception when check_violation then null; end;
   insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'withdraw', '{"amount":600}', 'سحب 600');
   begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'withdraw', '{"amount":700}', 'سحب 700');
         raise exception 'case two pending withdrawals failed'; exception when unique_violation then null; end;

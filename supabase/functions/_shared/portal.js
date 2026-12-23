@@ -151,7 +151,10 @@ const posNum = (v) => { const n = Number(typeof v === 'string' ? v.replace(/[٠-
 const bad = (field) => ({ error: 'bad_request', field });
 // no account, card or phone number in any free text of a request: every Unicode digit counts, separators between digits are ignored
 const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
-export const longDigits = (v) => /[0-9]{8,}/.test(String(v ?? '').replace(ARABIC_DIGITS, '0').replace(/\p{Nd}/gu, '0').replace(/(?<=[0-9])[\s.\-_/\\,،]+(?=[0-9])/g, '')) || /\b[A-Z]{2}[0-9]{2}[A-Z0-9]{10,}\b/i.test(String(v ?? '').replace(/\s+/g, ''));
+export const longDigits = (v) => { // NFKC first (full-width and other look-alike digits), then any non-letter between digits is ignored (security review)
+  const t = String(v ?? '').normalize('NFKC').replace(ARABIC_DIGITS, '0').replace(/\p{Nd}/gu, '0');
+  return /[0-9]{8,}/.test(t.replace(/(?<=[0-9])[^\p{L}\p{N}]+(?=[0-9])/gu, '')) || /\b[A-Z]{2}[0-9]{2}[A-Z0-9]{10,}\b/i.test(t.replace(/[^\p{L}\p{N}]+/gu, ''));
+};
 const stockText = (v) => (v == null ? 'تحت الطلب' : v === 0 ? 'خلص' : pl(v, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'));
 const pick = (list, ctx) => {
   if (!Array.isArray(list) || !list.length || list.length > 200) return null;

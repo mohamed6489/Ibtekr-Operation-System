@@ -1,0 +1,106 @@
+// «اعمل تصميمك» from the product page to the system, with a real browser on the local store: store.sh proof [scenario ...]
+const { chromium } = require('playwright'); const { execFileSync, execSync } = require('child_process'), fs = require('fs'), DIR = process.env.STORE_DIR, ID = JSON.parse(fs.readFileSync(DIR + '/ids.json', 'utf8')), STORE = __dirname + '/store.sh', PG = `${process.env.STORE_PG}/${process.env.STORE_DB}`;
+const S = 'https://ibtekr.test', D = 'https://design.ibtekr.test', G = 'https://localtest.supabase.co';
+const MUG = '/product/magic-mug/', BOARD = '/product/engraved-board/', TEE = '/product/t-shirt/', CANDLE = '/product/plain-candle/', MUG_AR = '/product/' + encodeURIComponent('المج-السحري').toLowerCase() + '/';
+let bad = 0; const ok = (c, what, more = '') => { console.log((c ? '  ok   ' : '  FAIL ') + what + (c || !more ? '' : ' — ' + (typeof more === 'string' ? more : JSON.stringify(more)))); if (!c) bad++; return c; };
+const sql = (q) => { const o = execFileSync('psql', [PG, '-At', '-c', `select coalesce(json_agg(t), '[]') from (${q}) t`]).toString().trim(); return JSON.parse(o); };
+const wp = (...a) => execFileSync(STORE, ['wp', ...a], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+const deliver = () => wp('action-scheduler', 'run', '--force');                                       // the site's queue: this is when the webhooks leave
+const wait = (n) => new Promise((r) => setTimeout(r, n));
+const down = async (fn) => execSync(`curl -sk --noproxy '*' ${G}/_down/${fn}`).toString();
+const meta = (order) => JSON.parse(wp('eval', `$out = array(); foreach ( array_merge( array( wc_get_order( ${order} ) ), wc_get_orders( array( 'parent' => ${order}, 'limit' => -1 ) ) ) as $o ) { $l = array(); foreach ( $o->get_items() as $i ) { $l[] = array( 'item' => $i->get_id(), 'product' => $i->get_product_id(), 'variation' => $i->get_variation_id(), 'total' => $i->get_total(), 'design' => $i->get_meta( '_ibtekr_design_id' ), 'no' => $i->get_meta( '_ibtekr_design_no' ) ); } $out[] = array( 'id' => $o->get_id(), 'parent' => $o->get_parent_id(), 'seller' => (int) $o->get_meta( '_dokan_vendor_id' ), 'lines' => $l, 'utm' => array( $o->get_meta( '_wc_order_attribution_source_type' ), $o->get_meta( '_wc_order_attribution_utm_source' ), $o->get_meta( '_wc_order_attribution_utm_campaign' ) ) ); } echo wp_json_encode( $out );`));
+let browser;
+const fresh = async () => { const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'ar-EG' }); const p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(String(e))); return p; };
+const design = async (p, path, { again = false } = {}) => { // product page → «ابدأ التصميم» → a design → the cart
+  await p.goto(S + path, { waitUntil: 'load' }); await p.click('[data-ibtekr-design]'); await p.waitForURL(D + '/**');
+  if (again) await p.getByRole('button', { name: /Start a new design|ابدأ تصميم جديد/ }).click(); else await p.getByRole('button', { name: /Make a test design|اعمل تصميم تجريبي/ }).click();
+  const add = p.getByRole('button', { name: /Add to cart|أضف للسلة/ }); await add.waitFor(); await p.waitForTimeout(150);
+  const no = (await p.locator('.no').innerText()).trim(); const price = await p.locator('.piece span').innerText();
+  await add.click(); await p.waitForURL(S + '/cart/**'); return { no, price };
+};
+const cart = async (p) => p.locator('tr.cart_item, .cart_item').evaluateAll((r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+const checkout = async (p, name = 'Test') => {
+  await p.goto(S + '/checkout/', { waitUntil: 'load' });
+  for (const [k, v] of Object.entries({ billing_first_name: name, billing_last_name: 'Customer', billing_address_1: 'Street 1', billing_city: 'Cairo', billing_postcode: '11511', billing_phone: '01000000000', billing_email: 'buyer@example.test' })) { const f = p.locator('#' + k); if (await f.count()) await f.fill(v); }
+  await p.waitForTimeout(1200); await p.locator('.blockUI').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+  await p.click('#place_order'); await p.waitForURL(/order-received\/(\d+)/, { timeout: 40000 });
+  return Number(/order-received\/(\d+)/.exec(p.url())[1]);
+};
+const inSystem = (order) => ({ order: sql(`select id, status, customer_name, total::float, utm_source, utm_campaign, attr_type from orders where id = ${order}`)[0],
+  lines: sql(`select i.id, i.product_id, i.design_id, i.total::float, v.name maker, s.woo_order_id sub, d.no, d.status, d.locked_at is not null locked, d.order_id, d.copied_from, d.lang, d.design_product_id from order_items i left join vendors v on v.id = i.vendor_id left join sub_orders s on s.id = i.sub_order_id left join designs d on d.order_item_id = i.id where i.order_id = ${order} order by i.id`) });
+
+const T = {
+  async one() { // one maker, two designs of one product, the ad it came from
+    const p = await fresh(); await p.goto(S + MUG + '?utm_source=ig&utm_medium=paid&utm_campaign=120211111&utm_content=77', { waitUntil: 'load' }); await p.waitForTimeout(800);
+    const a = await design(p, MUG); ok(/^D-\d{4,}$/.test(a.no), 'a design is made: ' + a.no); ok(/250/.test(a.price), 'its price is shown from the store: ' + a.price);
+    const b = await design(p, MUG, { again: true }); ok(b.no !== a.no, 'a second design of the same product: ' + b.no);
+    const rows = await cart(p); ok(rows.length === 2 && rows.some((r) => r.includes(a.no)) && rows.some((r) => r.includes(b.no)), 'two lines in the cart, each with its number', rows);
+    const id = await checkout(p); const page = await p.locator('body').innerText(); ok(page.includes(a.no) && page.includes(b.no), 'the order page names both designs');
+    const m = meta(id); ok(m[0].lines.length === 2 && m[0].lines.every((l) => /^[0-9a-f-]{36}$/.test(l.design)), 'the order has the designs on its lines', m[0].lines); ok(m[0].utm.join() === 'utm,ig,120211111', 'the ad is still on the order', m[0].utm);
+    const early = sql(`select no, locked_at is not null locked, order_id from designs where no in (${a.no.slice(2)}, ${b.no.slice(2)})`); ok(early.every((d) => d.locked && !d.order_id), 'both designs locked the moment the order was placed', early);
+    ok(!inSystem(id).order, 'the system has not heard of the order yet'); deliver();
+    const s = inSystem(id); ok(s.order && s.order.total === 500, 'the webhook brought the order: 500', s.order); ok(s.order?.utm_source === 'ig' && s.order?.utm_campaign === '120211111', 'its ad is in the system', s.order);
+    ok(s.lines.length === 2 && s.lines.every((l) => l.design_id && l.no && l.status === 'pending_review' && l.locked && l.order_id === id), 'each line holds its design, waiting for review', s.lines); ok(s.lines.map((l) => 'D-' + l.no).sort().join() === [a.no, b.no].sort().join(), 'the right numbers');
+    await p.goto(`${D}/?product=${ID.mug_en}&lang=en`); await p.getByRole('heading', { name: 'This design is ordered' }).waitFor(); ok(await p.getByRole('button', { name: 'Add to cart' }).count() === 0, 'the ordered design cannot go to the cart again'); ok(!p.errs.length, 'no script errors', p.errs); return id;
+  },
+  async two(sync = false) { // two makers + a plain product; Dokan's sub-orders
+    if (sync) await down('woo-webhook'); const p = await fresh();
+    const a = await design(p, MUG), b = await design(p, BOARD); await p.goto(S + CANDLE); await p.click('.single_add_to_cart_button'); await p.waitForLoadState();
+    const id = await checkout(p); const m = meta(id); ok(m[0].lines.length === 3 && m.length === 3, `order ${id}: three lines, two sub-orders by Dokan`, m);
+    const subs = m.slice(1); for (const s of subs) for (const l of s.lines) { const top = m[0].lines.find((x) => x.product === l.product); ok(l.design === top.design && String(l.no) === String(top.no), `Dokan's sub-order ${s.id} carries ${l.no ? 'D-' + l.no : 'no design'} on product ${l.product}`, l); }
+    try { deliver(); } catch { /* the deliveries fail when the webhook is down */ }
+    if (sync) { ok(!inSystem(id).order, 'the webhook is down: the order is not in the system'); await down('woo-webhook'); console.log('  sync', execFileSync(STORE, ['sync', '{"action":"orders"}']).toString().split('\n')[0].slice(0, 200)); }
+    const s = inSystem(id); ok(!!s.order, `the ${sync ? 'backup sync' : 'webhook'} brought the order`, s); const by = Object.fromEntries(s.lines.map((l) => [l.product_id, l]));
+    ok('D-' + by[ID.mug_en]?.no === a.no && by[ID.mug_en]?.status === 'pending_review' && by[ID.mug_en]?.maker === 'ورشة نور' && by[ID.mug_en]?.sub, 'the mug: its design, its maker, its sub-order', by[ID.mug_en]); ok('D-' + by[ID.board]?.no === b.no && by[ID.board]?.maker === 'بيت الخشب' && by[ID.board]?.sub, 'the board: its design, its maker, its sub-order', by[ID.board]);
+    ok(by[ID.plain] && !by[ID.plain].design_id && !by[ID.plain].no, 'the plain candle has no design', by[ID.plain]); ok(sql(`select 1 from woo_sync_log where entity = 'design' and result = 'error'`).length === 0, 'nothing wrong in the sync log'); return id;
+  },
+  async sync() { return T.two(true); },
+  async langs() { // Arabic and English reach the same design product
+    const p = await fresh(); const a = await design(p, MUG_AR); ok(true, 'the Arabic product: ' + a.no + ' ' + a.price); const id = await checkout(p); deliver(); const s = inSystem(id).lines[0];
+    const en = sql(`select design_product_id from designs where lang = 'en' and design_product_id = (select id from design_products where product_id = ${ID.mug_en}) limit 1`)[0];
+    ok(s.product_id === ID.mug_ar && s.lang === 'ar' && s.design_product_id === en?.design_product_id, 'the Arabic line and the English line: one design product', s);
+  },
+  async forged() {
+    const p = await fresh(); const notice = async () => (await p.locator('.woocommerce-error, .woocommerce-message, .wc-block-components-notice-banner').allInnerTexts()).join(' ').replace(/\s+/g, ' '); const n = async () => { await p.goto(S + '/cart/'); return (await cart(p)).length; };
+    await p.goto(S + MUG + '?ibtekr-design=' + 'A'.repeat(43)); ok(/works once/.test(await notice()) && !p.url().includes('ibtekr-design='), 'a made-up number is refused', await notice()); ok(await n() === 0, 'the cart is empty');
+    await p.goto(S + '/?add-to-cart=' + ID.mug_en); ok(/designed first/.test(await notice()), 'adding straight to the cart is refused', await notice()); ok(await n() === 0, 'the cart is still empty');
+    await p.goto(S + MUG); const api = await p.evaluate(async (id) => { const c = await fetch('/wp-json/wc/store/v1/cart', { credentials: 'include' }); const r = await fetch('/wp-json/wc/store/v1/cart/add-item', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Nonce: c.headers.get('nonce') }, body: JSON.stringify({ id, quantity: 1 }) }); return [r.status, (await r.text()).slice(0, 160)]; }, ID.mug_en); ok(api[0] === 400 && await n() === 0, "the store's own cart API refuses it too: " + api[0], api);
+    await p.goto(S + MUG); await p.click('[data-ibtekr-design]'); await p.getByRole('button', { name: 'Make a test design' }).click(); await p.getByRole('button', { name: 'Add to cart' }).waitFor(); const mine = await p.evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
+    const call = (body, headers = {}) => p.request.post(G + '/functions/v1/design', { data: body, headers }); const url = (await (await call({ action: 'to_cart', ...mine }, { Origin: D })).json()).url;
+    ok((await call({ action: 'load', id: mine.id, token: 'B'.repeat(43) }, { Origin: D })).status() === 404, "somebody else's token does not open the design"); ok((await call({ action: 'load', ...mine }, { Origin: 'https://evil.example' })).status() === 403, 'another site cannot call the function'); ok((await call({ action: 'cart_take', token: 'x' })).status() === 401, 'an unsigned call from «a store» is refused');
+    await p.goto(url); ok(p.url().startsWith(S + '/cart') && (await cart(p)).length === 1, 'the real number works'); const q = await fresh(); await q.goto(url); ok(/works once/.test((await q.locator('body').innerText())), 'the same number again, by somebody else: refused'); await q.goto(S + '/cart/'); ok((await cart(q)).length === 0, 'and his cart is empty');
+    const rows = sql(`select hash, used_at is not null used from design_links order by created_at desc limit 1`)[0]; ok(rows.used && !url.includes(rows.hash), 'we keep the number as a fingerprint only');
+  },
+  async options() { // a product with sizes
+    const p = await fresh(); await p.goto(S + TEE, { waitUntil: 'load' }); await p.click('[data-ibtekr-design]'); await p.waitForURL(D + '/**'); await p.getByRole('button', { name: 'Make a test design' }).click(); await p.getByRole('heading', { name: 'Choose the options first' }).waitFor(); ok(true, 'no size chosen: the page asks for it'); await p.getByRole('link', { name: 'Back to the product' }).click(); await p.waitForURL(S + TEE);
+    await p.selectOption('#size', 'L'); await p.waitForTimeout(500); await p.click('[data-ibtekr-design]'); await p.waitForURL((u) => u.search.includes('variation=' + ID.tee_L)); await p.getByRole('button', { name: 'Make a test design' }).click(); await p.getByRole('button', { name: 'Add to cart' }).click(); await p.waitForURL(S + '/cart/**'); const r = await cart(p); ok(r.length === 1 && /450/.test(r[0]) && /L/.test(r[0]), 'size L in the cart at its own price', r);
+    const id = await checkout(p); const m = meta(id)[0].lines[0]; ok(m.variation === ID.tee_L && m.total === '450' && !!m.design, 'the order has the size, the price and the design', m); deliver(); const s = inSystem(id).lines[0]; ok(s.total === 450 && s.status === 'pending_review', 'and so does the system', s);
+  },
+  async places() { // every place a theme draws the button; the cached page is thrown away when a product opens or closes
+    const p = await fresh(); for (const [path, n] of [[MUG, 2], [TEE, 2], [CANDLE, 0]]) { await p.goto(S + path + '?sticky=1'); const c = [await p.locator('[data-ibtekr-design]').count(), await p.locator('.single_add_to_cart_button').count(), await p.locator('#sticky [data-ibtekr-design]').count()]; ok(c[0] === n && c[1] === (n ? 0 : 2) && c[2] === (n ? 1 : 0), `${path} the page and the theme's own bar: ${n ? '«Start designing» twice, no «Add to cart»' : 'as they were'}`, c); }
+    const log = DIR + '/www/wp-content/purged.log', open = (on) => execFileSync('psql', [PG, '-qc', `update design_products set active = ${on} where product_id = ${ID.mug_en}`]); const refresh = () => { fs.writeFileSync(log, ''); wp('eval', 'ibtekr_design_refresh();'); return [...new Set(fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean))].sort().join(); };
+    refresh(); ok(refresh() === '', 'nothing changed: no page is rebuilt'); open(false); const off = refresh(); await p.goto(S + MUG); const back = await p.locator('.single_add_to_cart_button').count(); open(true); const on = refresh();
+    const two = [ID.mug_en, ID.mug_ar].map(String).sort().join(); ok(off === two && on === two, 'the mug closed then opened: only its two pages are rebuilt', [off, on]); ok(back === 1, 'closed: the usual «Add to cart» is back'); await p.goto(S + MUG); ok(await p.locator('[data-ibtekr-design]').count() === 1, 'opened again: «Start designing»');
+  },
+  async blocks() { // the other checkout of WooCommerce (the Store API)
+    const p = await fresh(); const a = await design(p, MUG); const r = await p.evaluate(async () => { const c = await fetch('/wp-json/wc/store/v1/cart', { credentials: 'include' }); const at = { first_name: 'Test', last_name: 'Customer', address_1: 'Street 1', city: 'Cairo', state: 'EGC', postcode: '11511', country: 'EG', phone: '01000000000' }; const x = await fetch('/wp-json/wc/store/v1/checkout', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Nonce: c.headers.get('nonce') }, body: JSON.stringify({ billing_address: { ...at, email: 'buyer@example.test' }, shipping_address: at, payment_method: 'cod' }) }); return [x.status, await x.json()]; });
+    const id = r[1].order_id; ok(r[0] === 200 && id > 0, 'an order by the blocks checkout', r); const m = meta(id)[0].lines[0]; ok('D-' + m.no === a.no && !!m.design, 'its line carries the design', m); await wait(300); ok(sql(`select locked_at is not null l from designs where no = ${a.no.slice(2)}`)[0].l, 'the design is locked at once'); deliver(); ok(inSystem(id).lines[0]?.status === 'pending_review', 'and the system has it');
+  },
+  async outage() { // our server is down: the store stands
+    const p = await fresh(); await p.goto(S + MUG); await p.click('[data-ibtekr-design]'); await p.getByRole('button', { name: 'Make a test design' }).click(); await p.getByRole('button', { name: 'Add to cart' }).waitFor(); const mine = await p.evaluate((id) => JSON.parse(localStorage['ibtekr-design'])[id], ID.mug_en);
+    const url = (await (await p.request.post(G + '/functions/v1/design', { data: { action: 'to_cart', ...mine }, headers: { Origin: D } })).json()).url; await down('design'); wp('eval', '$l = get_option( "ibtekr_design_list" ); $l["at"] = 1; update_option( "ibtekr_design_list", $l );');
+    try { const t0 = Date.now(); await p.goto(S + MUG); ok(await p.locator('[data-ibtekr-design]').count() === 1, `the product page still opens with its button (${Date.now() - t0} ms)`); await p.goto(url); ok(/could not add your design/.test(await p.locator('body').innerText()), 'adding to the cart says «try again»'); await p.goto(`${D}/?product=${ID.mug_en}&lang=en`); await p.getByRole('heading', { name: 'We could not open your design' }).waitFor(); ok(true, 'the design page says so too'); } finally { await down('design'); }
+    await p.getByRole('button', { name: 'Try again' }).click(); await p.getByRole('button', { name: 'Add to cart' }).click(); await p.waitForURL(S + '/cart/**'); ok((await cart(p)).length === 1, 'back up: the same design goes to the cart');
+  },
+  async again() { // «اطلب تاني» → a copy of its own
+    const pass = require('crypto').randomBytes(9).toString('hex'); wp('eval', `$u = get_user_by( "login", "buyer" ); $u ? wp_set_password( "${pass}", $u->ID ) : wp_insert_user( array( "user_login" => "buyer", "user_pass" => "${pass}", "user_email" => "buyer@example.test", "role" => "customer" ) );`);
+    const p = await fresh(); await p.goto(S + '/my-account/'); await p.fill('#username', 'buyer'); await p.fill('#password', pass); await p.click('[name=login]'); await p.waitForLoadState(); const a = await design(p, MUG); const id = await checkout(p); deliver(); wp('eval', `wc_get_order( ${id} )->update_status( 'completed' );`); deliver();
+    await p.goto(S + '/my-account/view-order/' + id + '/'); await p.getByRole('link', { name: 'Order again' }).click(); await p.waitForURL(S + '/cart/**'); const r = await cart(p); ok(r.length === 1 && r[0].includes(a.no), 'order again: the same design in the cart', r); const id2 = await checkout(p); deliver(); const s = inSystem(id2).lines[0], f = inSystem(id).lines[0];
+    ok(s.no && s.no !== f.no && s.copied_from === f.design_id && s.status === 'pending_review', `a copy of its own: D-${f.no} → D-${s.no}`, s);
+  },
+};
+(async () => {
+  browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) }); const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T);
+  for (const n of names) { console.log(n); try { const r = await T[n](); if (r) console.log('  order', r); } catch (e) { bad++; console.log('  FAIL ' + n + ' stopped: ' + String(e.message).split('\n').slice(0, 6).join(' | ')); for (const c of browser.contexts()) for (const p of c.pages()) { console.log('   at', p.url()); await p.screenshot({ path: `${DIR}/run/${n}.png` }).catch(() => {}); } } for (const c of browser.contexts()) await c.close(); }
+  await browser.close(); console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);
+})();

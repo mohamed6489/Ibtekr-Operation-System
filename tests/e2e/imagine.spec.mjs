@@ -164,7 +164,7 @@ test('decision 16: the discount\'s fixed values on the home, and the cart says h
 });
 
 test('«كمّل الشراء»: the checkout link carries every piece and its quantity; the coupon of the value the cart reaches', async ({ page }) => {
-  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: 'takhayal', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: 'imagine', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
   const went = [];
   await page.route('https://ibtekr.club/checkout-link/**', (r) => { went.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'text/html', body: '<p>checkout</p>' }); });
   await page.goto('/imagine.html#look-' + BOHO);
@@ -174,7 +174,7 @@ test('«كمّل الشراء»: the checkout link carries every piece and its q
   await expect.poll(() => went.length).toBe(1);
   const u = new URL(went[0]);
   expect(u.searchParams.get('products').split(',').sort()).toEqual(['132414:1', '133025:1', '170494:1', '173671:1']);
-  expect(u.searchParams.get('coupon')).toBe('takhayal-20000'); // the look = 28,400 → the 20,000 value (decision 16 — fixed values on the cart)
+  expect(u.searchParams.get('coupon')).toBe('imagine-20000'); // the look = 28,400 → the 20,000 value (decision 16 — fixed values on the cart)
   expect(counted('checkout').length).toBe(1);
   // a cart under the first value (8,400): no coupon
   await page.goto('/imagine.html#look-' + BOHO);

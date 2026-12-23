@@ -1084,20 +1084,46 @@
   // ---------------- 5 الصور (decision 8) ----------------
   const busyKey = (u, k) => 'img:' + u.key + ':' + k;
   const upKey = (u, k) => 'up:' + u.key + ':' + k;
+  // 2026-12-23-ai-models-live.md decision 5: the platform and model the batch's photos are made with — the picker's (pickBar), else the
+  // batch's saved pick (state.imgPick — a member who chose), else the default (IBModelPick.defaultImage — the studio's chat has no picker)
+  const pickNow = async () => { const MP = window.IBModelPick; const v = S.mp && S.mpFor === S.id ? S.mp.value() : null; const s = st();
+    return v || (s && s.imgPick && typeof s.imgPick.tool === 'string' ? s.imgPick : null) || (MP && MP.defaultImage ? await MP.defaultImage(true) : null); };
+  // a slot whose platform had not finished within the request: its run kept on the batch (state.pend) — followed here, «هات الصورة» after
+  const pendKey = (u, k) => u.key + ':' + k;
+  const pendOf = (u, k) => { const s = st(); return s && s.pend && Number.isInteger(s.pend[pendKey(u, k)]) ? s.pend[pendKey(u, k)] : null; };
+  const pendSet = (u, k, id) => { const s = st(); if (!s) return; s.pend = Object.assign({}, s.pend || {}); if (id) s.pend[pendKey(u, k)] = id; else delete s.pend[pendKey(u, k)]; touch(); };
+  const putShot = (u, k, path) => { if (k === 4) st().sizeShot[groupKey(u.gi)] = path; else shotsOf(u)[k] = path; };
   async function genShot(u, k, note, quiet) {
     if (S.busy === busyKey(u, k)) return;
     await touch(true); S.busy = busyKey(u, k); R();
-    const r = await IM().generate(S.id, u.gi, k, { color: u.color || undefined, note: note || undefined });
+    const id = S.id; const v = await pickNow();
+    let r = await IM().generate(S.id, u.gi, k, { color: u.color || undefined, note: note || undefined, tool: v ? v.tool : undefined, model: v ? v.model : undefined });
+    if (r.ok && r.result === 'pending' && r.runId && window.IBModelPick) {
+      pendSet(u, k, r.runId); R();
+      r = await window.IBModelPick.follow(r.runId, { alive: () => S.id === id });
+      if (S.id !== id) return false;
+      if (r.ok && r.result === 'pending') { S.busy = ''; S.lastGen = r; if (!quiet) K.toast('الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» على خانتها كمان شوية', 'info'); R(); return false; }
+      pendSet(u, k, null);
+    }
     S.busy = '';
     S.lastGen = r;
     if (!r.ok || r.result !== 'ok' || !r.path) { if (!quiet) K.toast(genWhy(r), 'error'); R(); return false; }
-    if (k === 4) st().sizeShot[groupKey(u.gi)] = r.path; else shotsOf(u)[k] = r.path;
+    putShot(u, k, r.path);
     touch(); R(); return true;
+  }
+  // «هات الصورة»: a pending slot asked again by hand (another member's run is not his to fetch — the marker goes)
+  async function fetchShot(u, k) {
+    const run = pendOf(u, k); if (!run || S.busy) return;
+    S.busy = busyKey(u, k); R(); const r = await IM().fetchRun(run); S.busy = '';
+    if (r.ok && r.result === 'pending') { K.toast('لسه بتتعمل — جرّب كمان شوية', 'info'); R(); return; }
+    pendSet(u, k, null);
+    if (r.ok && r.result === 'ok' && r.path) { putShot(u, k, r.path); touch(); R(); return; }
+    K.toast(r.reason === 'missing' ? 'الصورة دي اتطلبت من عضو تاني — ولّدها تاني لو محتاجها' : genWhy(r), 'error'); R();
   }
   const genWhy = (r) => (r.ok ? 'الموديل رفض الصورة' : ((IM().why ? IM().why(r) : '') || why(r.reason)));
   // comments decision 47 («لو مفيش كريدت من اول صورة يقولي و يوقف اللي بيعمله»): a failure every next picture would meet too — the
   // credit gone (ours for the month, or the provider's), the AI not set up, no permission — stops a bulk run where it is
-  const genStops = (r) => !!r && !r.ok && (r.reason === 'ai_cap' || (r.reason === 'ai_error' && r.status === 402) || r.reason === 'not_configured' || r.reason === 'not_linked' || r.reason === 'forbidden');
+  const genStops = (r) => !!r && !r.ok && (r.reason === 'ai_cap' || (r.reason === 'ai_error' && r.status === 402) || r.reason === 'not_configured' || r.reason === 'not_linked' || r.reason === 'forbidden' || r.reason === 'model_gone' || r.reason === 'no_price');
   // the size drawing is the product's (one per group, its first unit), and only for a product with a size
   const hasSize = (gi) => { const g = groups()[gi]; return !!g && g.rows.some((ri) => String(rows()[ri].size || '').trim()); };
   const sizeUnit = (u) => { const first = units().find((x) => x.gi === u.gi); return !!first && first.key === u.key; };
@@ -1173,8 +1199,9 @@
   function slot(u, k) {
     const sh = shotsOf(u); const path = k === 4 ? st().sizeShot[groupKey(u.gi)] : sh[k]; const gen = S.busy === busyKey(u, k); const label = k === 4 ? 'صورة المقاس' : SHOT_L[k];
     const el = h('div', { class: 'fl-slot' + (path ? '' : ' is-empty'), draggable: path && k < 4 ? 'true' : 'false', 'data-slot': u.key + ':' + k },
-      h('small', { class: 'fl-slab', title: label }, label), gen ? h('span', { class: 'thumb fl-shot gen' }, 'بيتولّد…') : S.busy === upKey(u, k) ? h('span', { class: 'thumb fl-shot gen' }, 'بنرفع…') : Thumb(path, 'fl-shot'),
-      h('div', { class: 'fl-sacts' }, path ? Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !!S.busy, attrs: { 'data-shot-edit': u.key + ':' + k }, onClick: () => shotModal(u, k) }) : null,
+      h('small', { class: 'fl-slab', title: label }, label), gen ? h('span', { class: 'thumb fl-shot gen' }, 'بيتولّد…') : S.busy === upKey(u, k) ? h('span', { class: 'thumb fl-shot gen' }, 'بنرفع…') : !path && pendOf(u, k) ? h('span', { class: 'thumb fl-shot gen', 'data-shot-pend': u.key + ':' + k }, 'لسه بتتعمل…') : Thumb(path, 'fl-shot'),
+      h('div', { class: 'fl-sacts' }, pendOf(u, k) && !gen ? Button({ size: 'sm', icon: 'download', label: path ? 'هات الصورة الجديدة' : 'هات الصورة', disabled: !!S.busy, attrs: { 'data-shot-fetch': u.key + ':' + k }, onClick: () => fetchShot(u, k) }) : null,
+        path ? Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !!S.busy, attrs: { 'data-shot-edit': u.key + ':' + k }, onClick: () => shotModal(u, k) }) : null,
         path ? Button({ size: 'sm', icon: 'sparkle', label: 'إعادة توليد', disabled: !!S.busy, attrs: { 'data-shot-regen': u.key + ':' + k }, onClick: () => regenShot(u, k) }) : null,
         path ? U.IconButton({ icon: 'trash', label: 'حذف', onClick: () => { if (k === 4) delete st().sizeShot[groupKey(u.gi)]; else sh[k] = null; touch(); R(); } }) : null,
         !path ? Button({ size: 'sm', icon: 'sparkle', label: 'ولّد بالـ AI', disabled: !!S.busy, attrs: { 'data-gen': u.key + ':' + k }, onClick: () => genShot(u, k) }) : null,
@@ -1283,6 +1310,17 @@
       Button({ size: 'sm', icon: 'download', label: MG.busy === 'fetch' ? 'بنجيب…' : 'هات النتائج من Magnific', disabled: !!MG.busy, attrs: { 'data-mg-fetch': '' }, onClick: mgFetch }),
       h('span', { class: 't-small help', 'data-mg-state': '' }, state + (mf ? ' · فلو «' + (mf.category || '') + '»' : ''))));
   }
+  // 2026-12-23-ai-models-live.md decision 5 (Safwat — «خليني اختار الموقع و الاداة»): the batch's platform and model with their price (the
+  // one picker); a member's choice is kept on the batch (state.imgPick), the default settled after the list came is not written
+  function pickBar() {
+    const MP = window.IBModelPick; if (!MP || !S.id) return null;
+    if (!S.mp || S.mpFor !== S.id) {
+      S.mpFor = S.id; const s0 = st();
+      S.mp = MP.image({ id: 'fl-img', size: '700x800', refs: () => 1, needRefs: () => true, value: s0 && s0.imgPick ? s0.imgPick : null,
+        onChange: (v, byMember) => { const s = st(); if (!byMember || !s || !v) return; if (!s.imgPick || s.imgPick.tool !== v.tool || s.imgPick.model !== v.model) { s.imgPick = v; touch(); } } });
+    }
+    return h('div', { class: 'fl-pick', 'data-fl-pick': '' }, S.mp.el);
+  }
   function step5() {
     const s = st(); const us = units();
     const features = Card('صورة المميزات', 'صورة واحدة للدفعة كلها — بتتحط في آخر صور كل المنتجات.', [h('div', { class: 'fl-feat' }, Thumb(s.features, 'st-big'),
@@ -1301,7 +1339,7 @@
         h('div', { class: 'fl-shots' }, [0, 1, 2, 3].map((k) => slot(u, k)), sizeCell));
     });
     const sel = us.filter((u) => S.sel.has(u.key));
-    return [features, Card('صور المنتجات', us.length + ' ' + (isVar() ? 'لون' : 'منتج') + ' · 1 في النص · 2 و3 البيئة · 4 التفاصيل (4 أجزاء) · المقاس رسم بالـ AI. اسحب الصورة على خانة تانية تبدّلهم.', [magnificBar(), BulkBar([Button({ size: 'sm', icon: 'sparkle', label: 'ولّد الناقص للمحدد', disabled: !!S.busy, onClick: () => genMissing(sel) })]), h('div', { class: 'fl-units' }, list)],
+    return [features, Card('صور المنتجات', us.length + ' ' + (isVar() ? 'لون' : 'منتج') + ' · 1 في النص · 2 و3 البيئة · 4 التفاصيل (4 أجزاء) · المقاس رسم بالـ AI. اسحب الصورة على خانة تانية تبدّلهم.', [pickBar(), magnificBar(), BulkBar([Button({ size: 'sm', icon: 'sparkle', label: 'ولّد الناقص للمحدد', disabled: !!S.busy, onClick: () => genMissing(sel) })]), h('div', { class: 'fl-units' }, list)],
       [Button({ size: 'sm', type: 'primary', icon: 'sparkle', label: 'ولّد الناقص بالـ AI', disabled: !!S.busy, attrs: { 'data-flow-genall': '' }, onClick: () => genMissing(us) })]), Foot(true)];
   }
 

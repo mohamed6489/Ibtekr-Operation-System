@@ -130,7 +130,7 @@ export function imagineAdminRoute(c) {
     if (b.action === 'imagine_coupons') {
       I.couponCalls = (I.couponCalls || 0) + 1;
       if (!u) return json(401, { error: 'unauthorized' });
-      return json(200, { action: 'imagine_coupons', result: 'ok', counts: { made: 0, updated: 0, drafted: 0, failed: 0 }, looks: I.looks.filter((l) => l.status === 'pub').length, coupon: 'takhayal' });
+      return json(200, { action: 'imagine_coupons', result: 'ok', counts: { made: 0, updated: 0, drafted: 0, failed: 0 }, looks: I.looks.filter((l) => l.status === 'pub').length, coupon: 'imagine' });
     }
   }
   if (!isRpc && !isRest && !st && !gen) return null;

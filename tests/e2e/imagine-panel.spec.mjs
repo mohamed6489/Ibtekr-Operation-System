@@ -39,7 +39,7 @@ test('the panel: the prototype admin on the server — overview, library, hide a
   // decision 16 «إعدادات الخصم»: fixed values on the cart → settings «sell».tiers, then the site's coupons brought up to date
   await page.locator('.admin .side a[href="#admin-discounts"]').click();
   await expect(page.locator('.disc-row')).toHaveCount(3);
-  await expect(page.locator('.disc-code code').first()).toHaveText('takhayal-10000');
+  await expect(page.locator('.disc-code code').first()).toHaveText('imagine-10000');
   await page.fill('#dpct-0', '6');
   await page.fill('#dmin-1', '5000'); // smaller than the row before → refused on the page
   await expect(page.locator('.disc-err')).toBeVisible();

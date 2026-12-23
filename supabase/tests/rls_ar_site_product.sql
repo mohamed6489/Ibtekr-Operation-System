@@ -1,6 +1,6 @@
--- Tests for 0294 (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 3): the customers' «بيانات منتج من الموقع».
+-- Tests for 0295 (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 3): the customers' «بيانات منتج من الموقع».
 --   * one inquiry of the customers on the product's details with no mode picked, a shape ar_spec_ok takes, its variables the product's own;
---   * the insert again adds nothing. Depends on 0001 … 0294. One transaction, rolled back.
+--   * the insert again adds nothing. Depends on 0001 … 0295. One transaction, rolled back.
 begin;
 do $$
 declare n int; t text;

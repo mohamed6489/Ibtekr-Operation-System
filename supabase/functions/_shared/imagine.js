@@ -257,6 +257,19 @@ export function lookPct(look, discount, tiers) {
   const i = tierOf(look, T); return i < 0 ? 0 : T[i].pct;
 }
 
+/** «صمّم أوضتك» (decision 16 — صفوت «الأوضة بتاخد خصم برضو بنفس الطريقة»): the room's tier by the area the customer gave AND its pieces —
+ *  the lower of the two, so a big area with two pieces takes the two pieces' tier. */
+export function areaTier(area, tiers) {
+  const T = tiersOf(tiers); const a = Number(area); if (!T || !(a > 0)) return -1;
+  for (let i = 0; i < 4; i++) if (T[i].to === null || a <= T[i].to) return i;
+  return 3;
+}
+export function roomPct(area, look, discount, tiers) {
+  const T = tiersOf(tiers);
+  if (!T) return lookPct(look, discount, tiers);
+  const i = Math.min(areaTier(area, T), tierOf(look, T)); return i < 0 ? 0 : T[i].pct;
+}
+
 /** looks: the published rows ({ id, title, items: [{ id, qty }] }); prices: Map id → price; discount: % (0–50). */
 export function couponPlan(looks, prices, discount, tiers) {
   const out = [];
@@ -272,4 +285,14 @@ export function couponPlan(looks, prices, discount, tiers) {
       description: ('تخيّل — ' + String(L.title || '')).replace(/[<>]/g, '').slice(0, 120) });
   }
   return out;
+}
+
+/** a single piece bought alone (decision 16 — صفوت «خصم ثابت أو مفيش بناء على تحديدي»): one coupon `takhayal-1` on the pieces of the
+ *  published looks, one item, the fixed % — none when 0. */
+export const SINGLE_CODE = 'takhayal-1';
+export function singlePlan(looks, prices, single) {
+  const pct = Number(single); if (!(pct > 0 && pct <= 50)) return null;
+  const ids = [...new Set((looks || []).flatMap((L) => (Array.isArray(L && L.items) ? L.items : []).map((it) => Number(it && it.id))).filter((id) => prices.has(id)))];
+  if (!ids.length) return null;
+  return { code: SINGLE_CODE, product_ids: ids.slice(0, 2000), amount: String(pct), limit_items: 1, minimum_amount: '0', description: 'تخيّل — قطعة لوحدها' };
 }

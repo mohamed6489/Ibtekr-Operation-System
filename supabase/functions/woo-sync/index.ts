@@ -163,7 +163,7 @@
 //              {SUPABASE_URL}/functions/v1/woo-webhook; any other webhook on the site (n8n's) is never touched.
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { COUPON_PREFIX, couponPlan } from '../_shared/imagine.js';
+import { COUPON_PREFIX, couponPlan, singlePlan } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
@@ -4280,7 +4280,8 @@ async function imagineCoupons(run: Run) {
     for (const p of (Array.isArray(ps) ? ps : []) as Json[]) if (Number(p.price) > 0) prices.set(Number(p.id), Number(p.price));
   }
   const sell: Json = isObj(cfg.sell) ? cfg.sell : {};
-  const plan = couponPlan(looks, prices, sell.discount, sell.tiers);
+  const plan: Json[] = couponPlan(looks, prices, sell.discount, sell.tiers);
+  const one = singlePlan(looks, prices, sell.single); if (one) plan.push(one); // a single piece alone: the fixed % (none = drafted with the strays)
   const ctx = await run.ctx();
   const counts = { made: 0, updated: 0, drafted: 0, failed: 0 };
   let site: Json[] = [];
@@ -4300,9 +4301,9 @@ async function imagineCoupons(run: Run) {
       else { await ctx.woo.post('wc/v3/coupons', { code: c.code, ...body }); counts.made++; }
     } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
   }
-  const want = new Set(plan.map((c) => c.code));
+  const want = new Set(plan.map((c: Json) => c.code));
   for (const c of site) {
-    if (want.has(String(c.code).toLowerCase()) || c.status === 'draft' || c.status === 'trash') continue;
+    if (want.has(String(c.code).toLowerCase()) || String(c.code).toLowerCase().startsWith('takhayal-r-') || c.status === 'draft' || c.status === 'trash') continue; // a customer's room coupon (imagine room_coupon) is never a stray
     try { await ctx.woo.put(`wc/v3/coupons/${wooId(c.id)}`, { status: 'draft' }); counts.drafted++; } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
   }
   // the public page's switch: the prefix once every planned coupon is on the site (a failure keeps the links without a coupon)

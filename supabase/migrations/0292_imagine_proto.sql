@@ -53,7 +53,7 @@ language sql immutable set search_path = public as $$
       jsonb_build_object('id', 'light', 'on', true),
       jsonb_build_object('id', 'budget', 'on', true)),
     'sell', jsonb_build_object(
-      'discount', 5, 'tiers', jsonb_build_array(jsonb_build_object('to', 12, 'pieces', 2, 'pct', 5), jsonb_build_object('to', 20, 'pieces', 6, 'pct', 7),
+      'discount', 5, 'single', 0, 'tiers', jsonb_build_array(jsonb_build_object('to', 12, 'pieces', 2, 'pct', 5), jsonb_build_object('to', 20, 'pieces', 6, 'pct', 7),
         jsonb_build_object('to', 30, 'pieces', 9, 'pct', 10), jsonb_build_object('to', null, 'pieces', 12, 'pct', 12)), 'coupon', null, 'whatsapp', '201040353675', 'oos', 'alt',
       'name', jsonb_build_object('ar', 'تخيّل مع ابتكر', 'en', 'Imagine with Ibtekr'),
       'disclaimer', jsonb_build_object(
@@ -162,12 +162,14 @@ begin
     end loop;
     return 'room' = any(seen); -- the room is never dropped
   elsif p_key = 'sell' then
-    if jsonb_typeof(p) <> 'object' or exists (select 1 from jsonb_object_keys(p) k where k not in ('discount', 'tiers', 'coupon', 'whatsapp', 'oos', 'name', 'disclaimer')) then
+    if jsonb_typeof(p) <> 'object' or exists (select 1 from jsonb_object_keys(p) k where k not in ('discount', 'tiers', 'single', 'coupon', 'whatsapp', 'oos', 'name', 'disclaimer')) then
       return false; end if;
     if jsonb_typeof(p -> 'discount') <> 'number' or (p ->> 'discount')::numeric not between 0 and 50 then return false; end if;
     -- the whole-look discount in four tiers by the room's area and its number of pieces (decision 16 — صفوت): each
     -- { to: up to m² (the last null = «وأكبر»), pieces: from how many pieces (2–40), pct: 0–50 }, both growing tier after tier
     if p ? 'tiers' and not public.imagine_tiers_ok(p -> 'tiers') then return false; end if;
+    -- a single piece bought alone: a fixed % or none (0) — صفوت's choice
+    if p ? 'single' and (jsonb_typeof(p -> 'single') <> 'number' or (p ->> 'single')::numeric not between 0 and 50) then return false; end if;
     if coalesce(jsonb_typeof(p -> 'coupon'), 'null') <> 'null' and coalesce(p ->> 'coupon', '') !~ '^[A-Za-z0-9_-]{3,30}$' then return false; end if;
     if coalesce(p ->> 'whatsapp', '') !~ '^[0-9]{8,15}$' then return false; end if;
     if coalesce(p ->> 'oos', '') not in ('alt', 'hide', 'show') then return false; end if;
@@ -343,7 +345,8 @@ begin
     -- the whole-look discount is money (security review): only the admin changes it; the site coupon's name is the server's (woo-sync)
     if k = 'sell' then
       if ((p -> 'sell' ->> 'discount')::numeric is distinct from (public.imagine_cfg() -> 'sell' ->> 'discount')::numeric
-          or coalesce(p -> 'sell' -> 'tiers', 'null'::jsonb) is distinct from coalesce(public.imagine_cfg() -> 'sell' -> 'tiers', 'null'::jsonb))
+          or coalesce(p -> 'sell' -> 'tiers', 'null'::jsonb) is distinct from coalesce(public.imagine_cfg() -> 'sell' -> 'tiers', 'null'::jsonb)
+          or coalesce((p -> 'sell' ->> 'single')::numeric, 0) is distinct from coalesce((public.imagine_cfg() -> 'sell' ->> 'single')::numeric, 0))
          and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
       v_put := v_put || jsonb_build_object('sell', (p -> 'sell') - 'coupon'
         || jsonb_build_object('coupon', coalesce(public.imagine_cfg() -> 'sell' -> 'coupon', 'null'::jsonb)));

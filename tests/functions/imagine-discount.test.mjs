@@ -19,6 +19,7 @@ test('the page and the server agree on every tier', () => {
   for (const [L, tiers] of CASES) {
     const t = tiers === undefined ? srv.TIERS0 : tiers;
     assert.deepEqual([page.tierOf(L, t), page.lookPct(L, 6, t), page.piecesOf(L)], [srv.tierOf(L, t), srv.lookPct(L, 6, t), srv.piecesOf(L)]);
+    for (const a of [0, 5, 12, 12.1, 25, 30, 31, 300]) assert.deepEqual([page.areaTier(a, t), page.roomPct(a, L, 6, t)], [srv.areaTier(a, t), srv.roomPct(a, L, 6, t)]);
   }
 });
 test('the tiers: by the pieces (quantities counted), a single piece never discounted, bad tiers = the one old discount', () => {
@@ -38,4 +39,15 @@ test('the tiers: by the pieces (quantities counted), a single piece never discou
   assert.equal(srv.couponPlan([{ id, items: [{ id: 1, qty: 3 }, { id: 2, qty: 3 }] }], prices, 5, srv.TIERS0)[0].amount, '7');
   const zero = srv.TIERS0.map((t, i) => (i === 0 ? { ...t, pct: 0 } : t));
   assert.deepEqual(srv.couponPlan([{ id, items: [{ id: 1 }, { id: 2 }] }], prices, 5, zero), []);
+});
+
+test('«صمّم أوضتك»: the room takes the lower of its area\'s tier and its pieces\' tier', () => {
+  const T = srv.TIERS0;
+  assert.equal(srv.roomPct(10, look(1, 1, 1), 5, T), 5); // 10 m², 3 pieces
+  assert.equal(srv.roomPct(45, look(1, 1), 5, T), 5); // a big area with 2 pieces = the 2 pieces' tier
+  assert.equal(srv.roomPct(18, look(9, 9), 5, T), 7); // 18 pieces in 18 m² = the area's tier
+  assert.equal(srv.roomPct(28, look(5, 5), 5, T), 10);
+  assert.equal(srv.roomPct(80, look(9, 9), 5, T), 12);
+  assert.equal(srv.roomPct(20, look(1), 5, T), 0); // a single piece: the site's price
+  assert.equal(srv.roomPct(0, look(3, 3), 5, T), 0); // no area = no tier
 });

@@ -11,15 +11,19 @@
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { piecesOf, roomPct } from '../_shared/imagine.js';
+import { wooApi } from '../_shared/woo-api.js';
+import { vaultEnv } from '../_shared/secrets.js';
 import { cleanQuery, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
-export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
+// woo: the site's REST client with the keys from the settings page (Vault) over the Supabase secrets — the room coupon only
+export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; woo?: () => Promise<{ env: Record<string, string | undefined>; api: Json }>; random?: () => string };
 
-const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track'];
+const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track', 'room_coupon'];
 const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
 const ROOTS = [241, 42, 3672, 1624]; // the home roots on the site: furniture · lighting · textiles · decor (the prototype's data.roots)
 const ALT_MAX = 4; // in-stock alternatives per piece (same category)
@@ -210,6 +214,47 @@ async function items(deps: Deps, args: Json) {
   return json(200, { products });
 }
 
+// ---------------------------------------------------------------- «صمّم أوضتك»: a one-use coupon for the customer's own room
+// (decision 16 — صفوت «بالظبط»): at «كمّل الشراء» the server makes a WooCommerce coupon for this room only — the tier of the lower of
+// the area the customer gave and its pieces (roomPct), on these pieces only (product_ids, limit_usage_to_x_items = the pieces), one use,
+// a minimum of the room's value, gone after a day. A few a caller an hour; never without WOO_PUSH_ENABLED; prices from our mirror only.
+const COUPON_PER_CALLER = 6;
+const COUPON_ALL = 2000;
+export const ROOM_PREFIX = 'takhayal-r-';
+async function roomCoupon(deps: Deps, req: Request, cfg: Json, args: Json) {
+  const raw = Array.isArray(args.items) ? args.items : null; const area = Number(args.area);
+  if (!raw || raw.length < 2 || raw.length > 20 || !(area >= 1 && area <= 500)) return json(400, { error: 'room' });
+  const items: { id: number; qty: number }[] = [];
+  for (const it of raw) {
+    const id = Number(it?.id), qty = Number(it?.qty ?? 1);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(qty) || qty < 1 || qty > 9 || items.some((x) => x.id === id)) return json(400, { error: 'room' });
+    items.push({ id, qty });
+  }
+  const sell: Json = isObj(cfg.sell) ? cfg.sell : {};
+  const pct = roomPct(area, { items }, sell.discount, sell.tiers);
+  if (!(pct > 0)) return json(200, { coupon: null });
+  if (!deps.woo) return json(503, { error: 'unavailable' });
+  const tag = await rateTag('coupon|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', cairoDay(deps.now()));
+  const { data: ok, error: re } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: COUPON_PER_CALLER, p_all: COUPON_ALL });
+  if (re || ok !== true) return json(429, { error: 'busy' });
+  const { data: ps, error: pe } = await deps.db.from('products').select('id, price, status, stock_status, trashed_at').in('id', items.map((x) => x.id));
+  if (pe) throw new Error('products ' + (pe.code ?? ''));
+  const price = new Map<number, number>();
+  for (const p of Array.isArray(ps) ? ps : []) if (p.status === 'publish' && p.stock_status !== 'outofstock' && !p.trashed_at && Number(p.price) > 0) price.set(Number(p.id), Number(p.price));
+  if (items.some((x) => !price.has(x.id))) return json(400, { error: 'items' }); // every piece on sale here, or no coupon
+  const total = items.reduce((t, x) => t + price.get(x.id)! * x.qty, 0);
+  const w = await deps.woo();
+  if (w.env.WOO_PUSH_ENABLED?.trim() !== '1') return json(503, { error: 'unavailable' });
+  const code = ROOM_PREFIX + (deps.random ? deps.random() : [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('')).replace(/[^a-z0-9]/g, '').slice(0, 12);
+  const expires = new Date(Date.parse(deps.now()) + 2 * 86400_000).toISOString().slice(0, 10); // the end of tomorrow — WooCommerce's date is a day
+  try {
+    await w.api.post('wc/v3/coupons', { code, discount_type: 'percent', amount: String(pct), individual_use: true, product_ids: items.map((x) => x.id),
+      limit_usage_to_x_items: piecesOf({ items }), usage_limit: 1, usage_limit_per_user: 1, minimum_amount: String(Math.floor(total)), date_expires: expires,
+      description: 'تخيّل — أوضة عميل', status: 'publish' });
+  } catch (e) { console.error('imagine room_coupon: ' + errText(e)); return json(502, { error: 'unavailable' }); }
+  return json(200, { coupon: code, pct });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -230,6 +275,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (!cfg.on) return json(403, { error: 'off' });
     if (action === 'looks') return await looks(deps, cfg, args);
     if (action === 'catalog') return await catalog(deps, cfg);
+    if (action === 'room_coupon') return await roomCoupon(deps, req, cfg, args);
     const t = trackInput(args, cfg);
     if (!t) return json(400, { error: 'track' });
     await deps.db.rpc('imagine_count', { p_kind: t.kind, p_key: t.key });
@@ -245,7 +291,7 @@ let service: Db = null;
 function realDeps(): Deps {
   const env = Deno.env.toObject();
   service ??= createClient(env.SUPABASE_URL ?? '', env.SUPABASE_SERVICE_ROLE_KEY ?? '', NO_SESSION);
-  return { env, db: service, now: () => new Date().toISOString() };
+  return { env, db: service, now: () => new Date().toISOString(), woo: async () => { const e = await vaultEnv(service, env); return { env: e, api: wooApi(e, fetch) }; } };
 }
 
 if (import.meta.main || 'EdgeRuntime' in globalThis) Deno.serve((req) => handler(req, realDeps()));

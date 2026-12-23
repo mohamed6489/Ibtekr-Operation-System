@@ -297,3 +297,15 @@ Deno.test('v2 ledger (decision 8): Dokan\'s share and transfer + our moves, the 
   const bad = await call(setup().deps, { action: 'ledger', from: '2025-01-01', to: '2026-10-31' }, await fullTok());
   assertEquals(bad.res.status, 400);
 });
+
+Deno.test('v2 line_status (decision 11): his open line «قيد التنفيذ» ↔ «جاهز للشحن» only — never another maker\'s, a closed order or a team route', async () => {
+  const { deps, db } = setup(); const tok = await fullTok();
+  let r = await call(deps, { action: 'line_status', id: 11, status: 'جاهز للشحن' }, tok);
+  assertEquals([r.res.status, r.body.status], [200, 'جاهز للشحن']);
+  assertEquals(db.rows('order_items').find((x: any) => x.id === 11).status, 'جاهز للشحن');
+  assertEquals(db.rows('activity_log').find((x: any) => x.action === 'portal.line.status').new_value, { from: 'قيد التنفيذ', to: 'جاهز للشحن' });
+  r = await call(deps, { action: 'line_status', id: 11, status: 'قيد التنفيذ' }, tok); assertEquals(r.res.status, 200, 'back to «قيد التنفيذ»');
+  r = await call(deps, { action: 'line_status', id: 11, status: 'جاهز للشحن من المبتكر للعميل' }, tok); assertEquals(r.res.status, 409, 'the team\'s route');
+  r = await call(deps, { action: 'line_status', id: 12, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 404, 'another maker\'s line');
+  r = await call(deps, { action: 'line_status', id: 13, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 409, 'a shipped line');
+});

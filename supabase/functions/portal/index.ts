@@ -18,7 +18,7 @@ import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
-import { PORTAL_ACTOR, REQ_KINDS, bankNote, ledgerView, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -27,7 +27,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger', 'line_status'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -399,6 +399,27 @@ async function ledger(deps: Deps, who: Who, args: Json) {
   return json(200, { result: 'ok', from, to, dokan, complete: done, opening: view.opening, rows: view.rows });
 }
 
+// decision 11: the maker's own line, «قيد التنفيذ» ↔ «جاهز للشحن» — straight, not a request (Safwat). His line only, the order alive and
+// not in the archive, the sub-order open; one conditional write on the status he saw (a team change in the same second wins).
+async function lineStatus(deps: Deps, who: Who, args: Json) {
+  const id = Number(args.id); const to = String(args.status ?? '');
+  if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
+  const { data: it } = await deps.db.from('order_items').select('id, order_id, sub_order_id, vendor_id, status, removed, dropped_at').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
+  if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
+  if (!lineStatusOk(it.status, to)) return json(409, { error: 'not_allowed', status: it.status ?? null });
+  const { data: o } = await deps.db.from('orders').select('id, status, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
+  if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
+  if (it.sub_order_id != null) {
+    const { data: so } = await deps.db.from('sub_orders').select('id, woo_status').eq('id', it.sub_order_id).maybeSingle();
+    if (isObj(so) && so.woo_status && !OPEN_SUB.includes(String(so.woo_status))) return json(409, { error: 'closed' });
+  }
+  const { data: upd, error } = await deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor).eq('status', it.status).select('id');
+  if (error) return json(500, { error: 'failed' });
+  if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
+  try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.line.status', entity: 'order_items', entity_id: String(id), new_value: { from: it.status, to } }); } catch { /* never blocks */ }
+  return json(200, { ok: true, id, status: to });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -425,6 +446,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'request_create') return await requestCreate(deps, who, args);
     if (action === 'request_cancel') return await requestCancel(deps, who, args);
     if (action === 'ledger') return await ledger(deps, who, args);
+    if (action === 'line_status') return await lineStatus(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {
     console.error('portal ' + action + ': ' + errText(e));

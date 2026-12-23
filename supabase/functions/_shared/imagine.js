@@ -239,7 +239,7 @@ export function couponPlan(looks, prices, discount) {
     if (items.length < 2) continue; // a «look» of one piece has no whole-look discount
     const total = items.reduce((s, it) => s + Number(prices.get(it.id)) * it.qty, 0);
     if (!(total > 0)) continue;
-    out.push({ code, look: L.id, product_ids: [...new Set(items.map((it) => it.id))], amount: String(pct), minimum_amount: String(Math.floor(total)),
+    out.push({ code, look: L.id, product_ids: [...new Set(items.map((it) => it.id))], amount: String(pct), minimum_amount: String(Math.floor(total)), limit_items: items.reduce((n, it) => n + it.qty, 0),
       description: ('تخيّل — ' + String(L.title || '')).replace(/[<>]/g, '').slice(0, 120) });
   }
   return out;

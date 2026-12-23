@@ -311,6 +311,14 @@ begin
         or coalesce(p -> k ->> 'tool', '') !~ '^[a-z0-9_-]{0,30}$' or char_length(coalesce(p -> k ->> 'model', '')) > 80 or coalesce(p -> k ->> 'model', '') ~ '[<>]'
         or exists (select 1 from jsonb_object_keys(p -> k) a where a not in ('tool', 'model'))) then
       raise exception 'invalid: ai' using errcode = '22023'; end if;
+    -- the whole-look discount is money (security review): only the admin changes it; the site coupon's name is the server's (woo-sync)
+    if k = 'sell' then
+      if coalesce((p -> 'sell' ->> 'discount')::numeric, 0) is distinct from coalesce((public.imagine_cfg() -> 'sell' ->> 'discount')::numeric, 0)
+         and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
+      v_put := v_put || jsonb_build_object('sell', (p -> 'sell') - 'coupon'
+        || jsonb_build_object('coupon', coalesce(public.imagine_cfg() -> 'sell' -> 'coupon', 'null'::jsonb)));
+      continue;
+    end if;
     v_put := v_put || jsonb_build_object(k, p -> k);
   end loop;
   insert into public.settings (section, data, updated_at, updated_by) values ('imagine', v_put, now(), auth.uid())
@@ -405,3 +413,14 @@ begin
   if d not like '%imagine_room_week%' then raise exception '0292: data_wipe_map has no imagine_stats to sit next to'; end if;
   execute d;
 end $$;
+
+-- decision 16: woo-sync writes the coupon's name alone (never the whole row back — a team save in between is kept)
+create or replace function public.imagine_sell_coupon_set(p_on boolean) returns void
+language sql volatile security definer set search_path = public as $$
+  update public.settings set data = jsonb_set(coalesce(data, '{}'::jsonb), '{sell}',
+    coalesce(data -> 'sell', '{}'::jsonb) || jsonb_build_object('coupon', case when p_on then to_jsonb('takhayal'::text) else 'null'::jsonb end)),
+    updated_at = now()
+  where section = 'imagine';
+$$;
+revoke execute on function public.imagine_sell_coupon_set(boolean) from public, anon, authenticated;
+grant execute on function public.imagine_sell_coupon_set(boolean) to service_role;

@@ -5513,17 +5513,18 @@ Deno.test('imagine_coupons: a coupon a published look (made / updated), the pref
     'PUT wc/v3/coupons/7': () => ({ body: { id: 7 } }), 'PUT wc/v3/coupons/8': () => ({ body: { id: 8 } }),
   };
   const cfg = () => ({ on: true, sell: { discount: 5, coupon: null, whatsapp: '201040353675' } });
-  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON, rpc: { imagine_cfg: cfg } });
+  const sets: boolean[] = [];
+  const { woo, deps } = setup({ seed, routes, env: PUSH_ON, rpc: { imagine_cfg: cfg, imagine_sell_coupon_set: (a: any) => { sets.push(a.p_on); return null; } } });
   assertEquals((await call(deps, { action: 'imagine_coupons' })).res.status, 401, 'never the sync secret');
   assertEquals((await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-pview' })).res.status, 401, 'not an editor of «تخيّل»');
   const { body } = await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
   assertEquals([body.result, body.counts, body.looks, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 2, 'takhayal']);
   const post = woo.calls.find((c: any) => c.method === 'POST')!.body;
-  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.product_ids, post.minimum_amount], ['takhayal-00000001', 'percent', '5', true, [11, 12], '2500']);
+  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.product_ids, post.minimum_amount, post.limit_usage_to_x_items], ['takhayal-00000001', 'percent', '5', true, [11, 12], '2500', 3]);
   const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
   assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
   assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9')), 'another coupon of the site never touched');
-  assertEquals(db.rows('settings').find((r: any) => r.section === 'imagine').data.sell.coupon, 'takhayal');
+  assertEquals(sets, [true], 'only the coupon name, in SQL');
   const off = setup({ seed, routes, rpc: { imagine_cfg: cfg } });
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');
   assertEquals(off.woo.calls.length, 0);

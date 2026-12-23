@@ -703,6 +703,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (method === 'GET') {
           if (!view) return json(200, []);
           if (t === 'inv_counts' && mock.noCountPause && /paused_at/.test(url.searchParams.get('select') || '')) return refuse(400, '42703', 'column inv_counts.paused_at does not exist');
+          // 0292 not applied yet (count-add-piece decision 8): who cancelled a count and when are not columns
+          if (t === 'inv_counts' && mock.noCountCancel && /cancelled_(at|by)/.test(url.searchParams.get('select') || '')) return refuse(400, '42703', 'column inv_counts.cancelled_at does not exist');
           let list = rows.filter(match); if (t === 'inv_moves') list = list.slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id)); if (t === 'inv_counts') list = list.slice().sort((a, b) => b.id - a.id);
           return out(list);
         }
@@ -721,7 +723,7 @@ export async function installSupabaseMock(page, opts = {}) {
             } else if (t === 'inv_lots') rec = { product_id: null, vendor_id: null, order_id: null, item_id: null, ref: null, loc: null, cost: 0, condition: null, condition_note: null, note: null, ...r, closed_at: null, created_by: u.id, created_at: now };
             else if (t === 'inv_consolidations') { if (rows.some((x) => x.order_id === r.order_id && x.status === 'open')) return refuse(409, '23505', 'inv_consolidations_open_idx'); rec = { zone: 'T', ...r, status: 'open', carrier: null, since: cairoDay(), created_by: u.id, created_at: now }; }
             else if (t === 'inv_consolidation_items') { const c = mock.inv.inv_consolidations.find((x) => x.id === r.consolidation_id); const it = mock.orderItems.find((x) => String(x.id) === String(r.item_id)); if (!c || c.status !== 'open' || !it || Number(it.order_id) !== Number(c.order_id)) return rls(); rec = { ...r }; }
-            else if (t === 'inv_counts') rec = { note: null, ...r, id: rows.reduce((n, x) => Math.max(n, x.id), 0) + 1, status: 'open', started_by: u.id, started_at: now, approved_by: null, approved_at: null, paused_at: null, paused_by: null };
+            else if (t === 'inv_counts') rec = { note: null, ...r, id: rows.reduce((n, x) => Math.max(n, x.id), 0) + 1, status: 'open', started_by: u.id, started_at: now, approved_by: null, approved_at: null, paused_at: null, paused_by: null, cancelled_at: null, cancelled_by: null };
             else if (t === 'inv_count_lines') { const cnt = mock.inv.inv_counts.find((x) => x.id === r.count_id) || {}; if (cnt.paused_at) return refuse(403, '42501', 'the count is paused');
               if (cnt.status !== 'open') return refuse(403, '42501', 'the lines of a closed count are frozen'); if (!mock.inv.inv_lots.some((l) => l.id === r.lot_id)) return refuse(409, '23503', 'inv_count_lines_lot_id_fkey');
               // count-add-piece decision 5: upsert(…, { ignoreDuplicates }) = on conflict (count_id, lot_id) do nothing; a plain insert of a line already there = 23505
@@ -745,7 +747,7 @@ export async function installSupabaseMock(page, opts = {}) {
               if (r.status !== 'open') return refuse(403, '42501', 'a closed count stays closed');
               if (b.status && b.status !== r.status && b.status !== 'cancelled') return refuse(403, '42501', 'a count is approved through inv_count_approve');
               if ('paused_at' in b) { if (b.paused_at && !r.paused_at) Object.assign(r, { paused_at: now, paused_by: u.id }); else if (!b.paused_at) Object.assign(r, { paused_at: null, paused_by: null }); }
-              if (b.status === 'cancelled') Object.assign(r, { status: 'cancelled', paused_at: null, paused_by: null });
+              if (b.status === 'cancelled') Object.assign(r, { status: 'cancelled', paused_at: null, paused_by: null, cancelled_at: now, cancelled_by: u.id }); // 0292: the server's stamp
               if ('note' in b) r.note = b.note;
               mock.invWrites.push({ table: t, op: 'update', id: r.id, ...('paused_at' in b ? { paused: !!r.paused_at } : {}), ...(b.status ? { status: b.status } : {}) });
             }

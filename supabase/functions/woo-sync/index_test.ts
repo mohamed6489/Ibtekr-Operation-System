@@ -4660,6 +4660,86 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
 });
 
+// decision 42 (23 Dec — Bosta's own answer on live): «Picked up» (state 41, maskedState «Out for delivery») is the courier carrying the
+// shipment to the customer → «out»; the 30-minute GET keeps the delivery's type, and a delivery Bosta turned into a return (Return to
+// Origin) walks its words back as «returning». The GET restages the row it reads (one event), and the first time a Send's type is known
+// its past «Picked up» steps read «out» — a return's stay as they were; «Picked up from business» stays «picked»
+Deno.test('bosta_track (decision 42): «Picked up» is out for delivery; a return to origin is «returning»; the GET restages and fixes a Send\'s past steps', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 971, company: 'bosta', delivery_id: 'dJ1', tracking: '7971', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, stage_at: '2026-10-21T10:00:00Z', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 972, company: 'bosta', delivery_id: 'dJ2', tracking: '7972', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, stage_at: '2026-10-21T11:00:00Z', finished_at: null, checked_at: null, info_at: null },
+    { order_id: 973, company: 'bosta', delivery_id: 'dJ3', tracking: '7973', stage: 'transit', carrier_state: 'Received at warehouse', carrier_type: 'Return to Origin', stage_at: '2026-10-22T08:00:00Z', finished_at: null, checked_at: null, info_at: null },
+    // decision 36: «لسه مفيش بيك أب» reads «Pickup requested» too — the pickup run decides it, the GET never moves it to «waiting»
+    { order_id: 974, company: 'bosta', delivery_id: 'dJ4', tracking: '7974', stage: 'label', carrier_state: 'Pickup requested', carrier_type: null, finished_at: null, checked_at: null, info_at: null },
+  ];
+  const events = [
+    { order_id: 971, stage: 'picked', carrier_state: 'Picked up from business', source: 'hook', at: '2026-10-20T10:00:00Z' },
+    { order_id: 971, stage: 'picked', carrier_state: 'Picked up', source: 'hook', at: '2026-10-21T10:00:00Z' },
+    { order_id: 972, stage: 'picked', carrier_state: 'Picked up', source: 'hook', at: '2026-10-21T11:00:00Z' },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { specs: { packageType: 'Small', weight: 1 }, attemptsCount: 3, ...o } } });
+  const routes: Record<string, any> = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [
+      { _id: 'dJ1', trackingNumber: 7971, state: { value: 'Picked up' } }, { _id: 'dJ2', trackingNumber: 7972, state: { value: 'Picked up' } }, { _id: 'dJ3', trackingNumber: 7973, state: { value: 'Received at warehouse' } },
+      { _id: 'dJ4', trackingNumber: 7974, state: { value: 'Pickup requested' } }] } },
+    // live's own answers (23 Dec): 184267 a Send on its third try, 183825 a Return to Origin with the courier bringing it back
+    'GET /api/v2/deliveries/business/dJ1': one({ type: { code: 10, value: 'Send' }, state: { code: 41, value: 'Picked up' }, maskedState: 'Out for delivery' }),
+    'GET /api/v2/deliveries/business/dJ2': one({ type: { code: 20, value: 'Return to Origin' }, state: { code: 41, value: 'Picked up' }, maskedState: 'Out for delivery' }),
+    'GET /api/v2/deliveries/business/dJ3': one({ type: { code: 20, value: 'Return to Origin' }, state: { code: 24, value: 'Received at warehouse' }, maskedState: 'in Transit' }),
+    'GET /api/v2/deliveries/business/dJ4': one({ type: { code: 10, value: 'Send' }, state: { code: 10, value: 'Pickup requested' }, attemptsCount: 0 }),
+  };
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: events }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.counts.read, r.body.counts.moved], [4, 0], 'the words did not change — the pull\'s step leaves them');
+  assertEquals([r.body.info.counts.written, r.body.info.counts.restaged], [4, 3]);
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  // a restage names the stage the word was at all along: its time stays the word's own («واقفة» counts from it)
+  assertEquals([by(971).stage, by(971).carrier_type, by(971).stage_at, by(971).finished_at], ['out', 'Send', '2026-10-21T10:00:00Z', null]);
+  assertEquals([by(972).stage, by(972).carrier_type, by(972).stage_at], ['returning', 'Return to Origin', '2026-10-21T11:00:00Z']);
+  assertEquals([by(973).stage, by(973).carrier_type, by(973).stage_at], ['returning', 'Return to Origin', '2026-10-22T08:00:00Z']);
+  assertEquals([by(974).stage, by(974).carrier_type], ['label', 'Send'], 'decision 36 keeps its own choice');
+  const ev = db.rows('order_tracking_events');
+  // the step that began the stage takes the new name (no second step); a row with no such step gets one, now
+  assertEquals(ev.filter((e: any) => e.source === 'pull').map((e: any) => [e.order_id, e.stage, e.carrier_state, e.at]), [[973, 'returning', 'Received at warehouse', NOW]]);
+  assertEquals(ev.filter((e: any) => e.source === 'hook').map((e: any) => [e.order_id, e.carrier_state, e.stage]),
+    [[971, 'Picked up from business', 'picked'], [971, 'Picked up', 'out'], [972, 'Picked up', 'returning']], 'the current step renamed; «Picked up from business» stays «picked»');
+  // the next pull: nothing moves again; a return's next word stays «returning» and «Returned to business» ends it
+  const r2 = await call(deps, { action: 'bosta_track' });
+  assertEquals([r2.body.counts.moved, r2.body.info.counts.restaged ?? 0], [0, 0]);
+  const t2 = setup({ seed: { order_tracking: [{ ...by(972), checked_at: null }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dJ2', trackingNumber: 7972, state: { value: 'Received at warehouse' } }] } } },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([t2.db.rows('order_tracking')[0].stage, t2.db.rows('order_tracking')[0].carrier_state], ['returning', 'Received at warehouse']);
+  assertEquals(t2.db.rows('order_tracking_events').map((e: any) => e.stage), ['returning']);
+});
+
+// decision 42: the GET's stage move is on the row as it was read — Bosta's call (bosta-hook) finishing the shipment while Bosta answered
+// the GET wins; the info is still written
+Deno.test('bosta_track (decision 42): a row the hook moved while Bosta answered keeps the hook\'s stage — no restage, no event', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [{ order_id: 981, company: 'bosta', delivery_id: 'dK1', tracking: '7981', stage: 'picked', carrier_state: 'Picked up', carrier_type: null, finished_at: null, checked_at: null, info_at: null }];
+  let dbRef: any = null;
+  const routes: Record<string, any> = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dK1', trackingNumber: 7981, state: { value: 'Picked up' } }] } },
+    'GET /api/v2/deliveries/business/dK1': () => {
+      dbRef.patch('order_tracking', 981, { stage: 'delivered', carrier_state: 'Delivered', finished_at: NOW }, 'order_id'); // the hook, meanwhile
+      return { status: 200, body: { success: true, data: { type: { code: 10, value: 'Send' }, state: { code: 41, value: 'Picked up' }, specs: { packageType: 'Small' }, attemptsCount: 1 } } };
+    },
+  };
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  dbRef = db;
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.info.counts.written, r.body.info.counts.restaged], [1, 0]);
+  const row = db.rows('order_tracking')[0];
+  assertEquals([row.stage, row.carrier_state, row.finished_at, row.carrier_type], ['delivered', 'Delivered', NOW, 'Send']);
+  assertEquals(db.rows('order_tracking_events').filter((e: any) => e.stage === 'out').length, 0);
+});
+
 Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from Bosta\'s own cod and shipmentFees; Bosta silent = waits; a refused key stops', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const recorded: any[] = [];

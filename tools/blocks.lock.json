@@ -37,7 +37,7 @@
   },
   "10-ui-kit.js": {
     "prototype": "6d7129cf7ed40e7276739b75c131c31935f1f1a10c57d62a509dcbfd5e340cca",
-    "current": "1a0025bc37b37d38f2820ec03a14c59a1900b5433ced8af3f8d4dc18f4c7241d"
+    "current": "ffb4610f6618742557c508b93ec5693dd7c766658cb3a80d2cd926439d17b37d"
   },
   "11-seed-product-images.js": {
     "prototype": "e378804fb28fedc3fccfbf1a287ebfb2ac99a23d28529f86e8e0afd319be6187",
@@ -45,7 +45,7 @@
   },
   "12-ops-domain.js": {
     "prototype": "61b358d0af069a9ee879baebcac093a7e606e7b8f38aec2a6ed69bca0ccffcc1",
-    "current": "a06ad655d6d782aefa5d9dfe04035e3f29666ab42044dd532add8d2b523be9f3"
+    "current": "606c7ff2acba47993dcac5fa8a7d3b1da392a4689588d1d4416bf5f6c40c371c"
   },
   "13-logo.js": {
     "prototype": "4f6a9cbb22ffb0a3e844e20feb6c41508ca1c46b4313d990d5414d67186f7c78",
@@ -53,7 +53,7 @@
   },
   "14-kit.js": {
     "prototype": "2a924af8c731555a02958f802f051efe4ef180be78d65a0f3340b342a064e432",
-    "current": "55cb1fe10971cdffb727c4cb609d08a9ced596b47caf06c8150caac61ba42718"
+    "current": "b13b09db5e3fb9d041726c6e9aa213d2c68dddbc35863e3d91dad9863fd5260d"
   },
   "15-page-hr.js": {
     "prototype": "ee600dbb6d1a699847ee0528e7454c3bc857f4801989b1cf85cdba72aa135d76",
@@ -61,7 +61,7 @@
   },
   "16-page-inventory.js": {
     "prototype": "80101269ffc51399a6b19dad74375aa32575fa9e2e6071885c5c77885afee8f5",
-    "current": "a46b044a6d09ac27a1dc6895aedd26ab933598dec493e1f5a47265da54bffe27"
+    "current": "28c9c6b063e959a16dca46e5823efa73341612ba210732e05cc3d462e3263d97"
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
@@ -109,10 +109,10 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "4d8c74af6a5fb59973e2c0f86b85cc4eeee93bee61272055effd741ffe758041"
+    "current": "b9964aab5f24822b29704248aeaaf76c8e5d113978be63653febd728265d8d25"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",
-    "current": "c7ac7c8f4bccc2157e52864af4e2f163f83c4a81830ca2602305807da7e810c0"
+    "current": "b2972506d1d046fed931f7834d6080949c46976272055e6d43e442b38db4e4c8"
   }
 }

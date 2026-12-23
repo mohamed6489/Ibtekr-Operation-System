@@ -4691,7 +4691,7 @@
   document.addEventListener('ib:notify', () => { if (state.page === 'vendors' && !document.querySelector('.pop-anchor .menu, .pop-anchor [role=dialog]')) { vkeep(); renderVendors(true); } if (vredraw) vredraw(); });
   state.vfilter = { status: 'active', category: 'all', balance: 'all', contract: 'all', late: false, tickets: false, q: '' }; state.vsort = 'open'; state.vpage = 1; const VPAGE = 9;
   // phase 5.5 decision 3 (owner 1 Nov): the closed filter picks several values per group; «نشط» ticked by default. decision 3 (owner 31 Oct): the selection for the bulk actions
-  const VF0 = () => ({ status: [], label: [], brand: [], cat: [], contract: [], rate: [], open: [], late: [], balance: [], last: [] }); /* the meeting of 23 Nov [#1, #6]: the table's columns, nothing on by default (was «نشط») */ state.vf = VF0(); state.vsel = new Set(); state.vtags = new Set(); state.vtab = 'overview'; // phase 13 decision 57
+  const VF0 = () => ({ status: [], label: [], brand: [], cat: [], contract: [], rate: [], crate: [], open: [], late: [], balance: [], last: [] }); /* the meeting of 23 Nov [#1, #6]: the table's columns, nothing on by default (was «نشط») */ state.vf = VF0(); state.vsel = new Set(); state.vtags = new Set(); state.vtab = 'overview'; // phase 13 decision 57
   const PAPI = () => ((window.IBPages && window.IBPages.all().products) || {}).api || null;
   const prodCount = (ids) => { const a = PAPI(); return a ? a.makerItems(ids).length : 0; };
   // the actions on one or more makers (decision 3): their products through the products page's own popups; the rate through the store (vendor_rate_set + push)
@@ -4824,10 +4824,19 @@
     // the meeting of 23 Nov [#1]: the filter = the table's columns — الحالة / البراندات choices, the numbers the five choices, «آخر أوردر» a period
     // («الفئة» / «العقد» / «المتابعة» weren't columns; «العربون» / «المواصلات» / «طلبات مفتوحة» are always «—» here, so no filter)
     const RLv = window.IBTableRules; const lastDay = (v) => { const a = (stats[v.id] || {}).lastAge; if (a == null) return null; const d = new Date(VTODAY() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - a); return d.toISOString().slice(0, 10); };
+    // Safwat 23 Dec: «النسبة» = the rates the makers actually have (20% · 25% …) and «من غير نسبة», not the five number choices;
+    // an old saved pick (has / pos / zero …) still reads as before
+    const rateKey = (v) => (v.rate == null || v.rate === '' || !Number.isFinite(Number(v.rate)) ? 'none' : 'r:' + Number(v.rate));
+    const ratePass = (v, picks) => { const p = picks || []; if (!p.length) return true;
+      const mine = p.filter((x) => x === 'none' || String(x).indexOf('r:') === 0); const old = p.filter((x) => !mine.includes(x));
+      return (mine.length && mine.includes(rateKey(v))) || (old.length && RLv && RLv.numPass(v.rate == null ? null : Number(v.rate), old)); };
+    // Safwat 23 Dec (maker-rate decision 2): «النسبة المخصصة» = the categories with a rate of their own (category_based makers only)
+    const cratesOf = (v) => (v.commissionType === 'category_based' ? (v.categoryRates || []).filter((c) => c.rate != null) : []);
+    const cratePass = (v, p) => !(p || []).length || p.includes(cratesOf(v).length ? 'has' : 'none');
     const vPass = (f) => (v) => { const st = stats[v.id] || { open: 0, late: 0, balance: 0, lastAge: null }; return brandPass(f)(v) && (!(f.status || []).length || f.status.includes(v.status))
       && (!(f.label || []).length || f.label.includes(v.label || 'none')) // 0178 «حالة المتابعة» (none = «من غير حالة»)
       && (!(f.cat || []).length || catNames(v).some((n) => f.cat.includes(n))) && (!(f.contract || []).length || f.contract.includes(VD.contractStatus(v, VTODAY())))
-      && (!RLv || (RLv.numPass(v.rate == null ? null : Number(v.rate), f.rate) && RLv.numPass(st.open || 0, f.open) && RLv.numPass(st.late || 0, f.late) && RLv.numPass(Number(st.balance) || 0, f.balance)
+      && ratePass(v, f.rate) && cratePass(v, f.crate) && (!RLv || (RLv.numPass(st.open || 0, f.open) && RLv.numPass(st.late || 0, f.late) && RLv.numPass(Number(st.balance) || 0, f.balance)
         && (!(f.last || []).length || RLv.datePass(lastDay(v) || '', f.last)))); };
     const base0 = vfilter(all, stats, { status: 'all', q: state.vfilter.q });
     const list = VD.sortVendors(base0.filter(vPass(state.vf)), stats, state.vsort);
@@ -4849,7 +4858,9 @@
     const NUMO = () => (RLv ? RLv.NUM_OPTS : []);
     const catOpts = () => { const m = new Set(); all.forEach((v) => catNames(v).forEach((n) => m.add(n))); return [...m].sort((a, b) => a.localeCompare(b, 'ar')).map((n) => [n, n]); };
     const labelOpts = () => [['none', 'من غير حالة']].concat((vstore.labels ? vstore.labels() : []).map((l) => [l.id, l.name])); // 0178
-    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'label', label: 'حالة المتابعة', options: labelOpts() }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة', num: true, options: NUMO() }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
+    const rateOpts = () => { const ns = [...new Set(all.map(rateKey).filter((k) => k !== 'none'))].map((k) => Number(k.slice(2))).sort((a, b) => a - b);
+      return ns.map((n) => ['r:' + n, n + '%']).concat(all.some((v) => rateKey(v) === 'none') ? [['none', 'من غير نسبة']] : []); };
+    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'label', label: 'حالة المتابعة', options: labelOpts() }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة الافتراضية', options: rateOpts() }, { key: 'crate', label: 'النسبة المخصصة', options: [['has', 'عنده نسب مخصصة'], ['none', 'نسبة واحدة لكل الأقسام']] }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
     function vFilterBtn() {
       return window.IBKit.FilterMenu({ id: 'vendors', label: 'فلتر المبتكرين', noun: 'مبتكر', groups: VG(), value: state.vf, count: (d) => base0.filter(vPass(d)).length, onApply: (d) => { state.vf = d; state.vpage = 1; renderVendors(); } });
     }
@@ -4870,9 +4881,17 @@
     const rowMenu = (v) => stop(KK.RowMenu(makerMenuItems(v), 'إجراءات ' + v.name));
     // the meeting of 23 Nov: «الأقسام» [#26] and «حالة العقد» [#23] new; «العربون» / «المواصلات» left this table (they stay in the accounts) and
     // «مستحقاته» counts from the join date [#24]
-    const headers = ['المبتكر', 'البراندات', 'الأقسام', 'الحالة', 'حالة المتابعة', 'حالة العقد', 'النسبة', 'أوردرات مفتوحة', 'قابلة للتأخير', 'مستحقاته (من تاريخ الانضمام)', 'آخر أوردر', 'طلبات مفتوحة']; // «البراندات»: comments decision 57 — a column of its own (it was a line under the name)
+    const headers = ['المبتكر', 'البراندات', 'الأقسام', 'الحالة', 'حالة المتابعة', 'حالة العقد', 'النسبة الافتراضية', 'النسبة المخصصة', 'أوردرات مفتوحة', 'قابلة للتأخير', 'مستحقاته (من تاريخ الانضمام)', 'آخر أوردر', 'طلبات مفتوحة']; // «البراندات»: comments decision 57 — a column of its own (it was a line under the name)
+    // decision 2: each custom rate a chip «55% · Top Sales» (the category's own name, its path in the hover), the highest first, two shown and «+N»
+    const crateCell = (v) => { const cats = vstore.categories ? vstore.categories() : []; const list = cratesOf(v).slice().sort((a, b) => b.rate - a.rate);
+      if (!list.length) return h('span', { class: 't-small help' }, '—');
+      const key = 'crates:' + v.id; const open = state.vtags.has(key); const shown = open ? list : list.slice(0, 2);
+      const flip = (e) => { e.stopPropagation(); e.preventDefault(); if (open) state.vtags.delete(key); else state.vtags.add(key); renderVendors(true); };
+      const chip = (c) => { const path = VD.categoryPath(cats, c.wooCategoryId) || c.name || ''; const name = path.split(' › ').pop();
+        return h('span', { class: 'chip crate-chip', title: path + ' — ' + c.rate + '%', 'data-crate': c.wooCategoryId }, h('b', { dir: 'ltr' }, num(c.rate + '%')), h('span', { class: 'crate-n', dir: 'auto' }, name)); };
+      return h('span', { class: 'chips v-tags v-crates', 'data-crates': list.length }, shown.map(chip), list.length > 2 ? h('button', { type: 'button', class: 'chip chip-more', 'data-tags-more': key, 'aria-expanded': open ? 'true' : 'false', 'aria-label': open ? 'إظهار أقل' : 'كل النسب المخصصة (' + list.length + ')', onclick: flip, onkeydown: (e) => e.stopPropagation() }, open ? 'إظهار أقل' : '+' + (list.length - 2)) : null); };
     const later = (phase) => h('span', { class: 't-small', style: 'color:var(--color-text-secondary)', title: 'من مرحلة ' + phase }, '—'); // decision 4: deposits / transport with phase 4, tickets with phase 7
-    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
+    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), crateCell(v), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
     const pageAll = slice.length > 0 && slice.every((v) => VS.has(v.id));
     const allBox = (() => { const c = KK.Checkbox({ label: '', checked: pageAll, onChange: (on) => { slice.forEach((v) => (on ? VS.add(v.id) : VS.delete(v.id))); renderVendors(); } }); c.setAttribute('aria-label', 'حدد كل الصفحة'); c.setAttribute('data-vsel-all', ''); if (!pageAll && slice.some((v) => VS.has(v.id))) c.setAttribute('aria-checked', 'mixed'); return c; })();
     const selIds = [...VS]; const selN = selIds.length;
@@ -4882,7 +4901,7 @@
       // the owner 17 Nov: «تعديل الأسعار» and «تعديل نسبة إبتكر» left the makers' bulk bar — prices change for one maker at a time (his ⋮ or
       // the products page with his products ticked)
       Button({ type: 'text', size: 'sm', label: 'إلغاء التحديد', attrs: { 'data-vbulk-clear': '' }, onClick: () => { VS.clear(); renderVendors(); } })) : null;
-    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', class: 'sel-col' }, allBox), headers.map((x) => h('th', { scope: 'col' }, x)), h('th', { scope: 'col', class: 'act-col' }, h('span', { class: 'sr-only' }, 'إجراءات')))), h('tbody', null, slice.map((v) => { const tr = h('tr', { 'data-id': v.id, tabindex: '0', role: 'button', 'aria-label': 'فتح ملف ' + v.name, class: VS.has(v.id) ? 'is-sel' : null }, h('td', { class: 'sel-col' }, selBox(v)), cells(v).map((c) => h('td', null, c)), h('td', { class: 'act-col' }, rowMenu(v))); tr.addEventListener('click', () => openVendor(v.id)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openVendor(v.id); } }); return tr; }))));
+    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table vrec-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', class: 'sel-col' }, allBox), headers.map((x) => h('th', { scope: 'col' }, x)), h('th', { scope: 'col', class: 'act-col' }, h('span', { class: 'sr-only' }, 'إجراءات')))), h('tbody', null, slice.map((v) => { const tr = h('tr', { 'data-id': v.id, tabindex: '0', role: 'button', 'aria-label': 'فتح ملف ' + v.name, class: VS.has(v.id) ? 'is-sel' : null }, h('td', { class: 'sel-col' }, selBox(v)), cells(v).map((c) => h('td', null, c)), h('td', { class: 'act-col' }, rowMenu(v))); tr.addEventListener('click', () => openVendor(v.id)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openVendor(v.id); } }); return tr; }))));
     const cards = h('div', { class: 'kv-list' }, slice.map((v) => { const cs = cells(v); const c = h('div', { class: 'card list-card', tabindex: '0', role: 'button' }, h('div', { class: 'title vcard-title' }, selBox(v), cs[0], h('span', { class: 'grow' }), rowMenu(v)), headers.slice(1).map((k, i) => h('div', { class: 'kv' }, h('span', { class: 't-small' }, k), h('span', { class: 't-body' }, cs[i + 1])))); c.addEventListener('click', () => openVendor(v.id)); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') openVendor(v.id); }); return c; }));
     const pager = h('div', { class: 'pager' }, h('div', { class: 'pages' }, Button({ type: 'text', size: 'sm', label: 'السابق', disabled: state.vpage <= 1, onClick: () => { state.vpage--; renderVendors(); } }), Array.from({ length: pages }, (_, i) => Button({ type: i + 1 === state.vpage ? 'primary' : 'text', size: 'sm', label: String(i + 1), onClick: () => { state.vpage = i + 1; renderVendors(); } })), Button({ type: 'text', size: 'sm', label: 'التالي', disabled: state.vpage >= pages, onClick: () => { state.vpage++; renderVendors(); } })),
       h('span', { class: 't-small' }, num(list.length ? 'عرض ' + ((state.vpage - 1) * VPAGE + 1) + '–' + Math.min(list.length, state.vpage * VPAGE) + ' من ' + list.length : '')));
@@ -5288,7 +5307,7 @@
       const opts = (vstore.canToggle() ? (MOVES[v.status] || MOVES.active).map(([st, label]) => ({ value: 'status:' + st, label })) : []).concat([vstore.canRate() ? { value: 'rate', label: 'تغيير النسبة (الأوردرات الجديدة فقط)' } : null, vstore.canPhoto && vstore.canPhoto() ? { value: 'photo', label: 'تغيير صورة المبتكر' } : null, { value: 'copy', label: 'نسخ رابط الملف' }, { value: 'ticket', label: 'فتح طلب على المبتكر' }, window.IBBosta && window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F' ? { value: 'pickup', label: 'بيك أب من بوسطة' } : null, vstore.canRemove && vstore.canRemove() && vstore.deleteVendor ? { value: 'remove', label: 'حذف المبتكر', danger: true } : null].filter(Boolean));
       const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (val) => { close();
         if (val.startsWith('status:')) act(() => vstore.update(id, { status: val.slice(7) }, vstore.actor()), 'اتغيرت الحالة.');
-        if (val === 'rate') editGroup(v, 'terms');
+        if (val === 'rate') editGroup(v, 'rate'); // maker-rate decision 3
         if (val === 'photo') makerPhoto(v); // the owner 16 Nov: «عايز امكانية تعديل اللوجو للبراند او المبتكر»
         if (val === 'copy') copyText(location.href.split('#')[0] + '#makers/' + id, 'رابط الملف');
         if (val === 'pickup') window.IBBosta.pickup({ vendorId: v.id, vendorName: v.name }); // 0144 (the owner 19 Nov): the maker → the warehouse by Bosta
@@ -5343,7 +5362,8 @@
     // (instagram is social.instagram) — the synced fields go to the site right after the save; the terms popup takes the flat fee next to
     // the rate (shown with it, pushed as the maker's commission on the site).
     function editGroup(v, g) {
-      const G = VD.EDIT_GROUPS[g]; const f = { name: v.name, legalName: v.legalName || '', categories: (v.categories || []).slice(), aliases: v.aliases.join('، '), status: v.status, phone: v.phone, altPhone: v.altPhone || '', email: v.email || '', contactName: v.contactName || '', addressParts: VD.cleanAddressParts(v.addressParts), social: Object.assign({}, VD.cleanSocial(v.social)), storeUrl: v.storeUrl || '', leadDays: String(v.leadDays), depositPolicy: v.depositPolicy || '', notes: v.notes || '', rate: v.rate == null ? '' : String(v.rate), flat: v.rateFlat == null ? '' : String(v.rateFlat), since: VTODAY(),
+      // maker-rate decision 3 (Safwat 23 Dec «افصل بوب اب الاتفاق التجاري عن بوب اب الاقسام»): «rate» = the commission's own popup
+      const G = g === 'rate' ? { title: 'نسبة إبتكر' } : VD.EDIT_GROUPS[g]; const f = { name: v.name, legalName: v.legalName || '', categories: (v.categories || []).slice(), aliases: v.aliases.join('، '), status: v.status, phone: v.phone, altPhone: v.altPhone || '', email: v.email || '', contactName: v.contactName || '', addressParts: VD.cleanAddressParts(v.addressParts), social: Object.assign({}, VD.cleanSocial(v.social)), storeUrl: v.storeUrl || '', leadDays: String(v.leadDays), depositPolicy: v.depositPolicy || '', notes: v.notes || '', rate: v.rate == null ? '' : String(v.rate), flat: v.rateFlat == null ? '' : String(v.rateFlat), since: VTODAY(),
         // plan 3.4: the commission type and the figures set by hand per category ({ id: { rate, flat } } as typed)
         ctype: v.commissionType === 'category_based' ? 'category_based' : 'fixed', cat: Object.fromEntries((v.categoryRates || []).map((c) => [c.wooCategoryId, { rate: String(c.rate), flat: c.flat == null ? '' : String(c.flat) }])) };
       // 0246 (Safwat 13 Dec): the maker's own execution limits — empty = the default of «قواعد التنفيذ»
@@ -5371,19 +5391,21 @@
           ...VD.SOCIAL_KEYS.reduce((rows, [k, label], i, all) => (i % 2 ? rows : rows.concat([two(sub('g-' + k, label, 'social', k, { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }), all[i + 1] ? sub('g-' + all[i + 1][0], all[i + 1][1], 'social', all[i + 1][0], { dir: 'ltr', inputmode: 'url', placeholder: 'https://…' }) : h('span'))])), []),
           txt('g-url', 'صفحة المتجر', 'storeUrl', { placeholder: 'https://ibtekr.club/…' }),
           synced ? U.InlineNote({ children: 'التليفون والإيميل واسم صاحب المتجر والسوشيال بيتبعتوا لمتجره على الموقع مع الحفظ. العنوان في «عناوين المبتكر».' }) : null],
-        terms: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
-          vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'نسبة الفئات اللي مالهاش رقم' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'وبتملا الجدول تحت لأي فئة فاضية' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
+        rate: () => [vstore.canRate() ? U.Select({ id: 'g-ctype', label: 'نوع العمولة', required: true, options: [{ value: 'fixed', label: 'نسبة ثابتة (Fixed)' }, { value: 'category_based', label: 'حسب الفئة (Category based)' }], value: f.ctype, onChange: (x) => { f.ctype = x; m.setBody(...body()); } }) : null,
+          vstore.canRate() ? two(txt('g-rate', f.ctype === 'category_based' ? 'النسبة الافتراضية' : 'نسبة إبتكر', 'rate', { inputmode: 'decimal', suffix: '%', help: v.rate == null ? 'لسه مفيش نسبة متسجلة' : f.ctype === 'category_based' ? 'على كل قسم مالوش نسبة مخصصة في الجدول تحت' : undefined, onInput: (x) => { f.rate = x; refreshCats(); } }), txt('g-flat', 'رسوم ثابتة على كل أوردر (ج.م)', 'flat', { inputmode: 'decimal', error: errs.flat, help: 'زي ما هي على الموقع — للعرض بس، مش داخلة في حساب الحصة', onInput: (x) => { f.flat = x; refreshCats(); } })) : null,
           vstore.canRate() && f.ctype === 'category_based' ? catEditor() : null,
           vstore.canRate() ? U.InlineNote({ kind: 'warning', children: 'لو غيّرت العمولة: بتنطبق على الأوردرات الجديدة بس — الأوردرات القديمة بتفضل بنسبتها.' + (synced ? ' والعمولة بتتبعت للموقع مع الحفظ.' : '') }) : null,
+          ].filter(Boolean),
+        terms: () => [
           two(txt('g-lead', 'مدة التجهيز المتفق عليها (أيام)', 'leadDays', { required: true, inputmode: 'numeric', help: 'بتغذي قاعدة التأخير' }), txt('g-dep', 'سياسة العربون', 'depositPolicy')),
           mx && MX.canEdit() ? two(txt('g-exo', 'الحد الأقصى للأوردرات قيد التنفيذ', 'exOrders', { inputmode: 'numeric', placeholder: String(mxR.orders), error: errs.exOrders, help: 'فاضي = الافتراضي (' + mxR.orders + ') من «إعدادات المبتكرين › قواعد التنفيذ»' }),
             txt('g-exp', 'الحد الأقصى للقطع قيد التنفيذ', 'exPieces', { inputmode: 'numeric', placeholder: String(mxR.pieces), error: errs.exPieces, help: 'فاضي = الافتراضي (' + mxR.pieces + ')' })) : null,
           U.Textarea({ id: 'g-notes', label: 'ملاحظات الاتفاق', value: f.notes, onInput: (x) => { f.notes = x; } })] };
       const body = () => groups[g]().filter(Boolean).concat(errs._form ? U.InlineNote({ kind: 'error', children: errs._form }) : U.InlineNote({ children: 'التعديل بيتسجل في سجل النشاط باسمك.' }));
       function save() {
-        errs = VD.validateGroup(g, Object.assign({}, v, { aliases: v.aliases.join('، ') }), f);
+        errs = g === 'rate' ? {} : VD.validateGroup(g, Object.assign({}, v, { aliases: v.aliases.join('، ') }), f);
         let rateChanged = false; let flat = null; const cats = [];
-        if (g === 'terms' && vstore.canRate()) {
+        if (g === 'rate' && vstore.canRate()) {
           const ar = (s) => String(s).trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
           const raw = ar(f.rate); const fl = ar(f.flat);
           if (fl !== '') { const n = Number(fl); if (!(n >= 0)) errs.flat = 'الرسوم الثابتة رقم من 0 أو أكتر'; else flat = n; }
@@ -5410,7 +5432,8 @@
         if (Object.keys(errs).length) { errs._form = errs._cats || 'راجع الحقول المعلّمة بالأحمر'; m.setBody(...body()); const bad = m.el.querySelector('[aria-invalid=true]'); if (bad) bad.focus(); return; }
         m.close();
         if (exChanged) MX.setLimits(id, f.exOrders, f.exPieces).then((r) => { if (!r.ok) vnotify('error', r.message || 'الحد الأقصى للتنفيذ مااتحفظش'); else draw(); });
-        act(() => { vstore.update(id, VD.groupPatch(g, f), vstore.actor()); if (rateChanged) vstore.setCommission(id, { type: f.ctype, rate: Number(f.rate.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))), flat, categories: f.ctype === 'category_based' ? cats : [] }, vstore.actor()); }, 'اتحفظت ' + G.title + '.');
+        if (g === 'rate' && !rateChanged) return; // nothing changed
+        act(() => { if (g !== 'rate') vstore.update(id, VD.groupPatch(g, f), vstore.actor()); if (rateChanged) vstore.setCommission(id, { type: f.ctype, rate: Number(f.rate.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))), flat, categories: f.ctype === 'category_based' ? cats : [] }, vstore.actor()); }, 'اتحفظت ' + G.title + '.');
       }
       m = U.Modal({ title: G.title + ' — ' + v.name, body: body(), footer: [Button({ type: 'primary', label: 'حفظ', onClick: save }), Button({ label: 'إلغاء', onClick: () => m.close() })] });
       const first = m.el && m.el.querySelector('input'); if (first) first.focus();
@@ -5706,16 +5729,37 @@
       return [U.InfoRow({ label: 'آخر مزامنة مع الموقع', value: h('span', { 'data-synced-at': v.wooSyncedAt || '' }, v.wooSyncedAt ? fmtTime(v.wooSyncedAt) : 'لسه ماتزامنش') }),
         v.pushPending && v.pushPending.length ? U.InfoRow({ label: 'في انتظار الإرسال', value: h('span', { class: 'tg tg-orange', 'data-push-pending': v.pushPending.join(',') }, v.pushPending.map((f) => L[f] || f).join('، ')) }) : null];
     }
-    // (b) «عمولة حسب الفئة» (plan 3.4): for a maker on category_based, the figures set by hand (a parent's figure flows to its
-    // children); the editing is in the terms popup. Nothing for a member without sensitive.commission or a maker on fixed.
-    function categoryRatesBlock(v) {
-      if (!vstore.canRate() || v.commissionType !== 'category_based') return v.wooVendorId && vstore.canRate() ? [U.InlineNote({ children: 'النسبة بتتبعت للموقع مع الحفظ.' })] : [];
-      const cats = vstore.categories ? vstore.categories() : []; // plan 3.4 decision 9: a child category shows its path
-      const rows = (v.categoryRates || []).map((c) => h('tr', { 'data-cat-rate': c.wooCategoryId }, h('td', { dir: 'auto' }, VD.categoryPath(cats, c.wooCategoryId) || c.name), h('td', null, num(c.rate + '%')), h('td', null, c.flat != null && c.flat > 0 ? num(D.formatMoney(c.flat)) : '—')));
-      return [h('div', { class: 'head', style: 'margin-top:8px' }, h('h3', { class: 't-label' }, 'عمولة حسب الفئة')),
-        rows.length ? h('div', { class: 'scroll-x' }, h('table', { class: 'mini-table cat-rates-table' }, h('thead', null, h('tr', null, ['الفئة', 'النسبة', 'رسوم ثابتة'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows))) : h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)', 'data-no-cat-rates': '' }, 'مفيش فئة ليها رقم خاص — كل الفئات بنسبة الفئات اللي مالهاش رقم.'),
-        h('p', { class: 't-small help', style: 'margin:0' }, 'الفئات الفرعية بتاخد رقم الفئة اللي فوقها إلا لو ليها رقم خاص. التعديل من «تعديل» في الاتفاق التجاري.'),
-        v.wooVendorId ? U.InlineNote({ children: 'النسبة بتتبعت للموقع: نوع العمولة ونسب الفئات بتتسجل على متجره مع الحفظ.' }) : null];
+    // «نسبة إبتكر» — a card of its own (Safwat 23 Dec, maker-rate decision 1; it was a line and a table inside «الاتفاق التجاري»): the
+    // default rate (the one on most categories) and the custom ones — how many, the highest and lowest — then each custom category with
+    // its path, its rate and how far it is from the default, and the rate's history. Editing stays in the terms popup («تعديل»).
+    function rateBox(v) {
+      if (!vstore.canRate()) return null;
+      const cats = vstore.categories ? vstore.categories() : [];
+      const byCat = v.commissionType === 'category_based';
+      const custom = (byCat ? (v.categoryRates || []) : []).filter((c) => c.rate != null).slice().sort((a, b) => b.rate - a.rate);
+      const def = v.rate == null ? null : Number(v.rate); const n = custom.length;
+      const word = (k) => (k === 1 ? 'قسم واحد' : k === 2 ? 'قسمين' : k + (k <= 10 ? ' أقسام' : ' قسم'));
+      const tile = (attrs, label, big, sub) => h('div', Object.assign({ class: 'rb-tile' }, attrs), h('span', { class: 't-small rb-lab' }, label), h('b', { class: 'rb-big', dir: 'ltr' }, big), h('span', { class: 't-small rb-sub' }, sub));
+      const tiles = h('div', { class: 'rb-tiles' },
+        tile({ 'data-rb-default': def == null ? '' : String(def) }, 'النسبة الافتراضية', def == null ? '—' : num(def + '%'),
+          def == null ? 'لسه مفيش نسبة متسجلة' : !n ? 'على كل الأقسام' : 'على كل الأقسام ما عدا ' + word(n)),
+        tile({ 'data-rb-custom': String(n) }, 'نسب مخصصة', num(String(n)),
+          !byCat ? 'نسبة واحدة لكل الأقسام' : !n ? 'مفيش قسم ليه نسبة خاصة' : n === 1 ? num(custom[0].rate + '%') : custom[0].rate === custom[n - 1].rate ? num('كلها ' + custom[0].rate + '%') : num('من ' + custom[n - 1].rate + '% لـ ' + custom[0].rate + '%')));
+      const flat = v.rateFlat != null && v.rateFlat > 0 ? h('p', { class: 't-small rb-flat' }, num('+ ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة على كل أوردر')) : null;
+      const diff = (r) => { if (def == null || r === def) return h('span', { class: 'rb-diff same' }, 'زي الافتراضية'); const d = Math.round((r - def) * 100) / 100;
+        return h('span', { class: 'rb-diff ' + (d > 0 ? 'up' : 'down') }, num((d > 0 ? 'أعلى بـ ' : 'أقل بـ ') + Math.abs(d) + '%')); };
+      const row = (c) => { const path = VD.categoryPath(cats, c.wooCategoryId) || c.name || ''; const parts = path.split(' › '); const own = parts.pop();
+        return h('li', { class: 'rb-row', 'data-cat-rate': c.wooCategoryId }, h('span', { class: 'rb-cat' }, parts.length ? h('span', { class: 't-small rb-path', dir: 'auto' }, parts.join(' › ') + ' ›') : null, h('span', { class: 'rb-name', dir: 'auto' }, own)),
+          c.flat != null && c.flat > 0 ? h('span', { class: 't-small rb-cflat' }, num('+ ' + D.formatMoney(c.flat) + ' ج.م')) : null,
+          diff(Number(c.rate)), h('b', { class: 'rb-rate', dir: 'ltr' }, num(c.rate + '%'))); };
+      const list = n ? h('div', { class: 'rb-list-wrap' }, h('div', { class: 'rb-list-h t-small' }, h('span', null, 'الأقسام اللي ليها نسبة مخصصة'), h('span', null, num(word(n)))), h('ul', { class: 'rb-list' }, custom.map(row)),
+        h('p', { class: 't-small help rb-help' }, 'الأقسام الفرعية بتاخد نسبة القسم اللي فوقها إلا لو ليها نسبة خاصة.')) : null;
+      const hist = (v.rateHistory || []).length > 1 ? h('div', { class: 'rb-hist', 'data-rb-history': '' }, h('span', { class: 't-small rb-lab' }, 'سجل النسبة'),
+        h('ol', { class: 'rb-steps' }, v.rateHistory.map((x, i, a) => h('li', { class: i === a.length - 1 ? 'now' : null }, h('b', { dir: 'ltr' }, num(x.rate + '%')), h('span', { class: 't-small' }, num('من ' + D.formatDateNumeric(x.since))))))) : null;
+      const rateEdit = Button({ type: 'text', size: 'sm', label: 'تعديل', attrs: { 'aria-label': 'تعديل نسبة إبتكر', 'data-edit': 'rate' }, onClick: () => editGroup(v, 'rate') }); // decision 3: its own popup
+      return section({ title: 'نسبة إبتكر', cls: 'rate-box', attrs: { 'data-rate-box': '' } }, rateEdit, tiles, flat, list, hist,
+        h('p', { class: 't-small help', style: 'margin:0' }, 'على الأوردرات الجديدة بس.'),
+        v.wooVendorId ? U.InlineNote({ children: byCat ? 'النسبة بتتبعت للموقع: نوع العمولة ونسب الأقسام بتتسجل على متجره مع الحفظ.' : 'النسبة بتتبعت للموقع مع الحفظ.' }) : null);
     }
     const dw = vdrawer; // decision 5: a save that lands after this drawer closed draws nothing (another maker's drawer, or none)
     function draw() {
@@ -5771,8 +5815,8 @@
             U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
           window.IBMakerAddrUI ? window.IBMakerAddrUI.section(v, { section, redraw: draw }) : null, // maker-addresses decision 2: the addresses' own card
           loginSection(),
-          section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'نسبة إبتكر', value: !canRate ? '—' : v.rate == null ? 'لسه مفيش نسبة متسجلة' : num((v.commissionType === 'category_based' ? 'حسب الفئة — الفئات اللي مالهاش رقم ' : '') + v.rate + '% (على الأوردرات الجديدة فقط)' + (v.rateFlat != null && v.rateFlat > 0 ? ' + ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة' : '')) }), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), ...execRows(v), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), canRate && v.rateHistory.length > 1 ? U.InfoRow({ label: 'سجل النسبة', value: num(v.rateHistory.map((x) => x.rate + '% من ' + D.formatDateNumeric(x.since)).join(' ← ')) }) : null,
-            ...categoryRatesBlock(v)),
+          section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), ...execRows(v), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), null),
+          rateBox(v),
           brandsSection(v),
           section('العقد', null, U.ContractCard({ status: cstat, title: cstat === 'missing' ? 'العقد غير مرفوع' : cstat === 'expired' ? 'العقد منتهي' : cstat === 'expiring' ? 'العقد بينتهي خلال 30 يوم' : 'عقد التعاون',
             sub: cstat === 'missing' ? 'ارفع نسخة موقّعة (PDF أو صورة، حتى 10 ميجا) أو حمّل قالب العقد وابعته للمبتكر' : (v.contract.expires ? (cstat === 'expired' ? 'انتهى ' : 'ساري حتى ') + D.formatDateLong(v.contract.expires) + ' · ' : '') + 'رفعه ' + (v.contract.uploadedBy || '—') + ' في ' + D.formatDateLong(v.contract.uploadedAt.slice(0, 10)) + ' · ' + v.contract.fileName.split('.').pop().toUpperCase() + ' ' + (v.contract.size / 1048576).toFixed(1) + ' ميجا',

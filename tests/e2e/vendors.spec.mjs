@@ -255,7 +255,11 @@ test('the admin toggles the status and sets the rate (no date — decision 12: f
   await expect.poll(() => writes()).toEqual([{ table: 'vendors', op: 'update', id: V1, status: 'inactive' }]);
   await expect.poll(() => acts('vendor.status')).toEqual([{ action: 'vendor.status', entity: 'vendor', entity_id: V1, new_value: 'inactive' }]);
   await expect(rows(page)).toHaveCount(1); // the list shows the active ones
-  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click(); // decision 3: the terms popup has no rate
+  await expect(modal(page).locator('#g-lead')).toBeVisible();
+  await expect(modal(page).locator('#g-rate, #g-ctype, [data-cat-tree]')).toHaveCount(0);
+  await modal(page).getByRole('button', { name: 'إلغاء' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-rate')).toHaveValue('35');
   await expect(modal(page).locator('#g-since')).toHaveCount(0); // no date field (decision 12)
   await modal(page).locator('#g-rate').fill('40');
@@ -268,7 +272,7 @@ test('the admin toggles the status and sets the rate (no date — decision 12: f
   await expect(section(page, 'سجل النشاط')).toContainText('غيّر نسبة إبتكر (حسب الفئة — الأساسية 40%)');
   expect(mock.vendors.find((v) => v.id === V1).commission_pct).toBe(40); // the trigger
   // a second change the same day replaces the day's row (owner, 27 Oct: the rate changes like on Dokan)
-  await section(page, 'الاتفاق التجاري').getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
+  await rbox(page).getByRole('button', { name: 'تعديل نسبة إبتكر' }).click(); // maker-rate decision 3: its own popup
   await expect(modal(page).locator('#g-rate')).toHaveValue('40');
   await modal(page).locator('#g-rate').fill('42');
   await modal(page).getByRole('button', { name: 'حفظ' }).click();

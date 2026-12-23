@@ -31,23 +31,27 @@ test('an inquiry or a request is found and logged, then handed to the team (`lat
 });
 
 test('nobody understood it: the general choices once, then the team — and «السيستم اتعلّم» keeps it masked', () => {
-  const one = run('customers', 'الموضوع ده غريب شوية ومش عارف اقول ايه', { state: { seen: true } });
+  const one = run('makers', 'الموضوع ده غريب شوية ومش عارف اقول ايه', { state: { seen: true } });
   assert.equal(one.what, 'menu'); assert.equal(one.code, 'not_understood'); assert.deepEqual(one.say[0].choices.map((c) => c.to), ['menu:ask', 'menu:req', 'menu:human']);
   assert.equal(one.learn.how, 'menu'); assert.equal(one.state.menu, true);
-  const two = run('customers', 'برضه مش عارف اقول ايه خالص', { state: one.state });
+  const two = run('makers', 'برضه مش عارف اقول ايه خالص', { state: one.state });
   assert.equal(two.what, 'handoff'); assert.equal(two.code, 'not_understood'); assert.equal(two.learn.how, 'human'); assert.equal(two.state.handed, true);
   // a member: the third choice is his manager, and the second time his manager
   const t1 = run('team', 'الحاجة دي مش واضحة خالص عندي', { state: { seen: true } }); assert.equal(t1.say[0].choices[2].to, 'menu:mgr');
   const t2 = run('team', 'لسه مش واضحة', { state: t1.state }); assert.deepEqual(t2.handoff, { mgr: true }); assert.equal(t2.learn.how, 'mgr');
   // the menu's choice typed back: «أكلّم حد» → the team; «أسأل» → the general inquiry, handed (`later`)
-  assert.equal(run('customers', 'أكلّم حد من الفريق', { state: one.state }).code, 'asked');
-  const ask = run('customers', 'أسأل عن حاجة', { state: one.state }); assert.equal(ask.what, 'ask'); assert.equal(ask.code, 'later');
+  assert.equal(run('makers', 'أكلّم حد من الفريق', { state: one.state }).code, 'asked');
+  const ask = run('makers', 'أسأل عن حاجة', { state: one.state }); assert.equal(ask.what, 'ask'); assert.equal(ask.code, 'later');
+  // a customer isn't told «مش فاهمك» (2026-12-23-autoreply-customers.md decision 16): one polite line, the team is told, and the door stays open
+  const c = run('customers', 'الموضوع ده غريب شوية ومش عارف اقول ايه', { state: { seen: true } });
+  assert.deepEqual([c.what, c.code, c.learn.how, c.state.handed, c.say[0].choices.length], ['handoff', 'not_understood', 'human', false, 0]); assert.match(c.say[0].tpl, /^وصلتنا رسالتك/); assert.ok(c.handoff);
 });
 
 test('the masked message: no digits, e-mails or links ever reach «السيستم اتعلّم»', () => {
   assert.equal(E.mask('رقمي 01012345678 والإيميل a.b@x.com وده https://x.com/y'), 'رقمي ••• والإيميل ••• وده •••');
   assert.equal(E.mask('اوردر ١٢٣٤'), 'اوردر •••');
-  const r = run('customers', 'كلمني على 01012345678 لو سمحت', { state: { seen: true, menu: true } }); assert.doesNotMatch(r.learn.message, /\d/);
+  const r = run('makers', 'كلمني على 01012345678 لو سمحت', { state: { seen: true, menu: true } }); assert.doesNotMatch(r.learn.message, /\d/);
+  const c = run('customers', 'هو الموضوع ده بتاع 01012345678 ليه غريب كده', { state: { seen: true } }); assert.match(c.learn.message, /•••/); assert.doesNotMatch(c.learn.message, /\d/);
 });
 
 test('«عايز أكلّم حد» → the team at once', () => {
@@ -104,7 +108,7 @@ test('4a: a follow-up choice asks about the same thing; «pick:order» keeps the
   const st = Object.assign({}, a.state, { pending: a.item.id, choices: [{ label: '#183870', to: 'pick:order:183870' }] });
   const p = A4('customers', '1', { state: st }); assert.equal(p.what, 'ask'); assert.equal(p.state.ctx.order, '183870');
   const need = Object.assign({}, a.state, { need: 'product', choices: [] });
-  const r = A4('customers', 'كرسي خيزران', { state: need }); assert.equal(r.what, 'ask'); assert.equal(r.ask.retry, true); assert.equal(r.fallback.what, 'menu');
+  const r = A4('customers', 'كرسي خيزران', { state: need }); assert.equal(r.what, 'ask'); assert.equal(r.ask.retry, true); assert.deepEqual([r.fallback.what, r.fallback.code], ['handoff', 'not_understood']);
   // a message the system knows otherwise is that, not the product
   const w = A4('customers', 'عايز اكلم حد', { state: need }); assert.equal(w.what, 'handoff');
 });
@@ -148,7 +152,7 @@ test('phase 5: a request — the details, «تأكيد», then the approval or t
   assert.equal(run('customers', 'عايز اكلم حد', { requests: R, state: a.state }).what, 'handoff');
 });
 
-test('0260 (decision 5): nothing matched — «قصدك:» from this audience\'s replies by shared words, once; the pick routes and is learnt; «لأ» = the menu', () => {
+test('0260 (decision 5): nothing matched — «قصدك:» from this audience\'s replies by shared words, once; the pick routes and is learnt; «لأ» = the team', () => {
   const m = run('customers', 'الاوردر فين', { state: { seen: true } });
   assert.equal(m.what, 'menu'); assert.equal(m.code, 'meaning'); assert.match(m.say[0].tpl, /^قصدك/);
   const tos = m.say[0].choices.map((c) => c.to); assert.ok(tos.length >= 2 && tos.length <= 4, tos.join()); assert.equal(tos[tos.length - 1], 'mean:no');
@@ -159,9 +163,9 @@ test('0260 (decision 5): nothing matched — «قصدك:» from this audience\'s
   const i = names.indexOf('حالة الأوردر') + 1;
   const p = run('customers', String(i), { state: m.state });
   assert.equal(p.item.name, 'حالة الأوردر'); assert.equal(p.learn.how, 'pick'); assert.equal(p.learn.message, 'الاوردر فين'); assert.equal(p.learn.item, p.item.id);
-  // «لأ، حاجة تانية» → the general menu, learnt as before
+  // «لأ، حاجة تانية» → the team, learnt as before (a maker: the general menu)
   const no = run('customers', String(m.say[0].choices.length), { state: m.state });
-  assert.equal(no.code, 'not_understood'); assert.equal(no.learn.how, 'menu'); assert.equal(no.learn.message, 'الاوردر فين');
+  assert.equal(no.code, 'not_understood'); assert.equal(no.learn.how, 'human'); assert.equal(no.learn.message, 'الاوردر فين');
   // something else typed after it → no second offer: the menu
   const again = run('customers', 'الاوردر فين برضه', { state: m.state }); assert.equal(again.code, 'not_understood');
   // never in English, never twice in a row

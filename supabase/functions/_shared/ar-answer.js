@@ -15,7 +15,7 @@
      periodIn(text) / periodRange(key, today, weekStart) / PERIOD_CHOICES / CHOOSE_PERIOD — «النهارده» · «الشهر ده» · «آخر أسبوعين» …
      makerSubsVars(rows, confirmed, en) → { fresh, late, vars: { الجديد, أرقام_الأوردرات, المتأخر, أرقام_المتأخر } }
      pickupVars · balanceVars («الصافي») · withdrawVars · transferVars («دورية التحويل») · movesVars · lostVars · makerProductVars
-     govIn(text, en) · offersLine(p, count, en) — «معلومات إبتكر» for the customers (2026-12-23-autoreply-customers.md)
+     govIn(text, en) · abroad(text) · offersLine(p, count, en) — «معلومات إبتكر» for the customers (2026-12-23-autoreply-customers.md)
      MAKER_EMPTY — the plain line when there is nothing to list (never «عندك 0 …: .»)
    Only what the person may hear: the customer's own orders, a published product's public facts — no phone, no address, no maker; the
    maker's own rows — no customer, no bank account, no commission. */
@@ -309,6 +309,9 @@ const GOV = [
 export function govIn(text, en) { const t = norm(text).replace(/[؟،؛]/g, ' '); const g = GOV.find((x) => x.re.test(t)); return g ? { code: g.code, name: en ? GOV_EN[g.code] : g.ar } : null; }
 const GOV_EN = { 'EG-01': 'Cairo', 'EG-02': 'Alexandria', 'EG-03': 'the North Coast', 'EG-04': 'Beheira', 'EG-05': 'Dakahlia', 'EG-06': 'Qalyubia', 'EG-07': 'Gharbia', 'EG-08': 'Kafr El Sheikh', 'EG-09': 'Monufia', 'EG-10': 'Sharqia', 'EG-11': 'Ismailia',
   'EG-12': 'Suez', 'EG-13': 'Port Said', 'EG-14': 'Damietta', 'EG-15': 'Fayoum', 'EG-16': 'Beni Suef', 'EG-17': 'Assiut', 'EG-18': 'Sohag', 'EG-19': 'Minya', 'EG-20': 'Qena', 'EG-21': 'Aswan', 'EG-22': 'Luxor', 'EG-23': 'the Red Sea', 'EG-24': 'the New Valley', 'EG-25': 'Giza', 'EG-26': 'South Sinai', 'EG-28': 'Matrouh' };
+/** the message asks about a country outside Egypt («بتشحنوا للسعودية؟» · «shipping to UAE») — no governorate to ask him for */
+export const abroad = (text) => ABROAD.test(norm(text).replace(/[؟،؛]/g, ' ').replace(/(^|\s)(?:ال|و|ب|ل)*(?:شارع|ش|ميدان|محور) \S+/g, '$1')); // «شارع السودان» · «ميدان لبنان» are in Giza
+const ABROAD = /(?:^|[^\u0600-\u06FFa-z0-9])(?:(?:و|ب|ل)?(?:ال|لل)?(?:سعوديه|كويت|امارات|بحرين|اردن|سودان|عراق|جزائر|يمن|خليج|رياض)|للمغرب|(?:ل|(?:دوله|الي|في) )قطر|(?:و|ب|ل)?(?:دبي|ابوظبي|ابو ظبي|جده|سلطنه عمان|عمان|ليبيا|لبنان|تونس|فلسطين|سوريا|تركيا|المانيا|ايطاليا|فرنسا|انجلترا|لندن|امريكا|كندا|استراليا|اوروبا)|(?:بره|برا|خارج) (?:مصر|البلد)|دولي(?:ه)?|(?:saudi|ksa|uae|dubai|abu dhabi|kuwait|qatar|bahrain|oman|jordan|usa|u\.s|uk|europe|germany|canada|abroad|overseas|international(?:ly)?|worldwide)|outside (?:of )?egypt)(?=$|[^\u0600-\u06FFa-z0-9])/;
 /** «العروض»: the product talked about when it is on sale now, else how many the shop has on sale — '' when none */
 export function offersLine(p, count, en) {
   const M = en ? moneyEn : money; const was = isObj(p) ? Number(p.regular_price) : 0; const now = isObj(p) ? Number(p.sale_price) || 0 : 0;

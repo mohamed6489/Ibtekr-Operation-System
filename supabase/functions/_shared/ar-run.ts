@@ -36,7 +36,7 @@ const callName = (n: unknown) => (/^(عميل|زائر)(\s|$)/.test(String(n ?? 
 // «معلومات إبتكر» (2026-12-23-autoreply-customers.md decision 7): the customers' general replies an inquiry about an order he doesn't have falls on
 // («الشحن بكام؟» · «هيوصل امتي» · «الدفع ازاي» before he orders) — while the page keeps them on
 const INFO = { cost: 'a2960000-0000-4000-8000-000000000001', time: 'a2230000-0000-4000-8000-000000000080', pay: 'a2960000-0000-4000-8000-000000000003' };
-const TIME_ASKED = /امتي|امتا|امته|يوم|ايام|قد ايه|اد ايه|وقت|مده|بدري|متوقع|when|long|days|time/;
+const TIME_ASKED = /امتي|امتا|امته|يوم|ايام|قد ايه|اد ايه|وقت|مده|بدري|متوقع|مستعجل|ضروري|بكره|يلحق|تلحق|قبل|when|long|days|time|urgent|asap|soon|before/;
 const ASK_GOV = ['الشحن لأي محافظة؟ 🚚', 'Which governorate would it ship to? 🚚'];
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 

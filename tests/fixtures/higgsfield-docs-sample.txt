@@ -1,0 +1,2621 @@
+# Higgsfield docs — a sample of https://docs.higgsfield.ai/llms-full.txt read 23 Dec 2026 (tests/functions/higgsfield-catalog.test.mjs):
+# the pages of 10 endpoints in full, and every other endpoint id of that day as its page's first lines only.
+
+# Ads Studio — Generate ads API
+Source: https://docs.higgsfield.ai/docs/models/ads-studio/generate
+
+Generate ads with Ads Studio: request parameters, examples and response handling.
+
+[← Ads Studio](/docs/models/ads-studio)
+
+**Endpoint:** `POST https://api.higgsfield.ai/higgsfield/ads-studio/v1.0`
+
+**Endpoint ID:** `higgsfield/ads-studio/v1.0`
+
+[▶
+Open API PlaygroundAds Studio · Generate ads
+↗](https://console.higgsfield.ai/models/higgsfield%2Fads-studio%2Fv1.0/playground)
+
+## Usage notes
+
+* Submit one request with your brief. Ad concepts are prepared automatically, then rendered as images; no separate preparation or generate call is required.
+* batch_size selects 1–8 ad concepts. Each concept produces one image, so a fully successful batch returns batch_size images.
+* Rendering uses GPT Image 2.5 Flare with fixed 2k resolution and high quality. Exact dimensions depend on aspect_ratio. quality, resolution, renderer and fallback model are not public inputs.
+* All outputs in a batch use the requested aspect_ratio. Omitting it selects 1:1. The value auto is not supported.
+* Set HF_API_KEY_ID and HF_API_KEY_SECRET to your API credentials. Set a unique IDEMPOTENCY_KEY for each intended generation; reuse it only when retrying that same request.
+
+## Quick start
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/higgsfield/ads-studio/v1.0 \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "Create two distinct ads for a fictional herbal tea called Quiet Evening. Use a green tea tin, warm light and the headline Make time for yourself. No people.",
+  "target_audience": "Busy professionals looking for a relaxing evening ritual",
+  "niche": "Herbal tea",
+  "language": "en",
+  "aspect_ratio": "9:16",
+  "batch_size": 2
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'Create two distinct ads for a fictional herbal tea called Quiet '
+               'Evening. Use a green tea tin, warm light and the headline Make '
+               'time for yourself. No people.',
+     'target_audience': 'Busy professionals looking for a relaxing evening ritual',
+     'niche': 'Herbal tea',
+     'language': 'en',
+     'aspect_ratio': '9:16',
+     'batch_size': 2}
+)
+result = higgsfield_client.subscribe(
+    "higgsfield/ads-studio/v1.0",
+    arguments=arguments,
+)
+print(result["images"][0]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("higgsfield/ads-studio/v1.0", {
+  input:
+    {
+      "prompt": "Create two distinct ads for a fictional herbal tea called Quiet Evening. Use a green tea tin, warm light and the headline Make time for yourself. No people.",
+      "target_audience": "Busy professionals looking for a relaxing evening ritual",
+      "niche": "Herbal tea",
+      "language": "en",
+      "aspect_ratio": "9:16",
+      "batch_size": 2
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.images?.[0]?.url);
+}
+```
+
+## Input schema
+
+**niche** `string`
+
+Optional product category or business niche used to guide ad concepts.
+Maximum characters: `1000`.
+
+**prompt** `string` *required*
+
+Required marketing brief describing the product or service, desired message and visual direction. Must contain non-whitespace text.
+Minimum characters: `1`.
+Maximum characters: `8000`.
+Pattern: `\S`.
+
+**language** `string`
+
+Optional language guidance for ad copy, for example en or ru. This is free text, not a fixed language-code enum.
+Maximum characters: `80`.
+
+**batch_size** `integer` (default: 1)
+
+Number of ad concepts and requested output images. Billing is summed across the rendered images.
+Minimum: `1`.
+Maximum: `8`.
+
+**image_urls** `array` (default: \[])
+
+Optional product or visual reference images. Supply up to 10 directly downloadable HTTP(S) URLs. Omit or send \[] for text-only generation.
+Maximum items: `10`.
+Each item: string. Minimum characters: `1`. Maximum characters: `8192`. Pattern: `^https?://`.
+
+**aspect_ratio** `string` (default: 1:1)
+
+Output width-to-height ratio shared by every image in the batch.
+Allowed values: `"1:1"`, `"4:5"`, `"5:4"`, `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"21:9"`, `"3:2"`, `"2:3"`, `"2:1"`, `"1:2"`, `"3:1"`, `"1:3"`.
+
+**target_audience** `string`
+
+Optional description of the intended audience, such as interests, needs or use cases.
+Maximum characters: `2000`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "niche": {
+>       "type": "string",
+>       "default": "",
+>       "maxLength": 1000
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "pattern": "\\S",
+>       "maxLength": 8000,
+>       "minLength": 1
+>     },
+>     "language": {
+>       "type": "string",
+>       "default": "",
+>       "maxLength": 80
+>     },
+>     "batch_size": {
+>       "type": "integer",
+>       "default": 1,
+>       "maximum": 8,
+>       "minimum": 1
+>     },
+>     "image_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "pattern": "^https?://",
+>         "maxLength": 8192,
+>         "minLength": 1
+>       },
+>       "default": [],
+>       "maxItems": 10
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "1:1",
+>         "4:5",
+>         "5:4",
+>         "16:9",
+>         "9:16",
+>         "4:3",
+>         "3:4",
+>         "21:9",
+>         "3:2",
+>         "2:3",
+>         "2:1",
+>         "1:2",
+>         "3:1",
+>         "1:3"
+>       ],
+>       "type": "string",
+>       "default": "1:1"
+>     },
+>     "target_audience": {
+>       "type": "string",
+>       "default": "",
+>       "maxLength": 2000
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Product references
+
+Omit `image_urls` for text-only generation. To guide the ad with your product, send direct image URLs that the service can download without browser cookies or custom authentication headers. An unexpired signed HTTPS URL is suitable. Keep the URLs valid while the request is being processed.
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "prompt": "Create three distinct premium perfume ads. Preserve the bottle and label. Use the headline Leave a lasting note.",
+  "image_urls": ["https://example.com/product.png"],
+  "target_audience": "People looking for a distinctive gift",
+  "niche": "Fragrance",
+  "language": "en",
+  "aspect_ratio": "4:5",
+  "batch_size": 3
+}
+```
+
+Reference images guide generation; exact preservation of a product, label or text is not guaranteed. Supported oversized references are normalized before rendering. The output remains a PNG at the selected aspect ratio.
+
+## Pricing
+
+**Illustrative estimate: approximately \$0.084 per image.** This is a budgeting example, not a fixed charge or maximum price. Actual cost varies with the aspect ratio, prepared prompt, reference images and measured token usage. Consult the current model pricing in the Playground before submitting work.
+
+| Token category | USD per 1 million tokens |
+| - | -: |
+| Text input | \$5.00 |
+| Cached text input | \$1.25 |
+| Text output | \$10.00 |
+| Image input | \$8.00 |
+| Cached image input | \$2.00 |
+| Image output | \$30.00 |
+
+The initial charge is an estimate reconciled to actual rendering usage on completion, with standard rounding. Cached input is charged at the cached rate instead of being counted again as uncached input. Ad concept preparation is not billed separately.
+
+For a batch, the final price is the **sum of the actual image charges**. Do not multiply aggregated batch token usage by `batch_size` again. Three images at the illustrative estimate would budget approximately \$0.252; the actual total can differ.
+
+## Check request status
+
+Use the returned `status_url` with the same API credentials. Set `REQUEST_ID` to the identifier returned when you submit the request:
+
+```bash theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request GET \
+  --url "https://api.higgsfield.ai/requests/${REQUEST_ID}/status" \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}"
+```
+
+Follow the shared [polling guidance](/docs/concepts/polling). A request handle confirms acceptance, not successful image generation. Stop polling on `completed`, `failed`, `nsfw`, or `canceled`, and inspect the returned outputs and errors.
+
+## Response
+
+Submission returns one request handle for the entire batch:
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A fully successful two-image batch returns two indexed images:
+
+```json Completed theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel",
+  "status": "completed",
+  "images": [
+    {"index": 0, "url": "https://example.com/ad-1.png"},
+    {"index": 1, "url": "https://example.com/ad-2.png"}
+  ],
+  "errors": []
+}
+```
+
+Process every returned image rather than only `images[0]`. Use its zero-based `index` to identify its batch slot and inspect `errors` for unsuccessful slots. After `subscribe` returns, extend the Python quick start with:
+
+```python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+for image in result.get("images", []):
+    print(image["index"], image["url"])
+for error in result.get("errors", []):
+    print(error)
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Cinema Studio 4.0 — Generate API
+Source: https://docs.higgsfield.ai/docs/models/cinema-studio-4/generate
+
+**Endpoint ID:** `higgsfield/cinema-studio/4.0`
+
+# Genjutsu — Motion transfer API
+Source: https://docs.higgsfield.ai/docs/models/genjutsu/motion-transfer
+
+**Endpoint ID:** `higgsfield/genjutsu/motion-transfer/v1.0`
+
+# Genjutsu — Object swap API
+Source: https://docs.higgsfield.ai/docs/models/genjutsu/object-swap
+
+**Endpoint ID:** `higgsfield/genjutsu/object-swap/v1.0`
+
+# Genjutsu — Restyle API
+Source: https://docs.higgsfield.ai/docs/models/genjutsu/restyle
+
+**Endpoint ID:** `higgsfield/genjutsu/restyle/v1.0`
+
+# Grok Image 2.0 — Generate and edit API
+Source: https://docs.higgsfield.ai/docs/models/grok-image-2/generate-and-edit
+
+**Endpoint ID:** `xai/grok-imagine-image-2.0`
+
+# Grok Imagine Video 1.5 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/grok-video-1-5/reference-to-video
+
+**Endpoint ID:** `xai/grok-imagine-video/v1.5/reference-to-video`
+
+# Hailuo 2.3 — Standard image to video API
+Source: https://docs.higgsfield.ai/docs/models/hailuo-2-3/standard-image-to-video
+
+**Endpoint ID:** `minimax/hailuo-2.3/standard/image-to-video`
+
+# Hailuo 2.3 — Standard text to video API
+Source: https://docs.higgsfield.ai/docs/models/hailuo-2-3/standard-text-to-video
+
+**Endpoint ID:** `minimax/hailuo-2.3/standard/text-to-video`
+
+# HappyHorse 1.1 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1-1/image-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/v1.1/image-to-video`
+
+# HappyHorse 1.1 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1-1/reference-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/v1.1/reference-to-video`
+
+# HappyHorse 1.1 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1-1/text-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/v1.1/text-to-video`
+
+# Happy Horse 1.0 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1/image-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/image-to-video`
+
+# Happy Horse 1.0 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1/reference-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/reference-to-video`
+
+# Happy Horse 1.0 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-horse-1/text-to-video
+
+**Endpoint ID:** `alibaba/happy-horse/text-to-video`
+
+# Happy Wan Prime — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan-prime/image-to-video
+
+**Endpoint ID:** `alibaba/happy-wan-prime/image-to-video`
+
+# Happy Wan Prime — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan-prime/reference-to-video
+
+**Endpoint ID:** `alibaba/happy-wan-prime/reference-to-video`
+
+# Happy Wan Prime — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan-prime/text-to-video
+
+**Endpoint ID:** `alibaba/happy-wan-prime/text-to-video`
+
+# Happy Wan Prime — Edit video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan-prime/video-edit
+
+**Endpoint ID:** `alibaba/happy-wan-prime/video-edit`
+
+# Happy Wan Prime — Extend video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan-prime/video-extend
+
+**Endpoint ID:** `alibaba/happy-wan-prime/video-extend`
+
+# Happy Wan — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan/image-to-video
+
+Image to video with Happy Wan: request parameters, examples and response handling.
+
+[← Happy Wan](/docs/models/happy-wan)
+
+**Endpoint:** `POST https://api.higgsfield.ai/alibaba/happy-wan/image-to-video`
+
+**Endpoint ID:** `alibaba/happy-wan/image-to-video`
+
+[▶
+Open API PlaygroundHappy Wan · Image to video
+↗](https://console.higgsfield.ai/models/alibaba%2Fhappy-wan%2Fimage-to-video/playground)
+
+## Usage notes
+
+* Provide a first frame in `image_url`, a last frame in `end_image_url`, or both.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/alibaba/happy-wan/image-to-video \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "The paper lantern lifts off the dock. The camera tilts up to follow it.",
+  "image_url": "https://example.com/lantern.jpg",
+  "duration": 5,
+  "resolution": "720p"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'The paper lantern lifts off the dock. The camera tilts up to '
+               'follow it.',
+     'image_url': 'https://example.com/lantern.jpg',
+     'duration': 5,
+     'resolution': '720p'}
+)
+result = higgsfield_client.subscribe(
+    "alibaba/happy-wan/image-to-video",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("alibaba/happy-wan/image-to-video", {
+  input:
+    {
+      "prompt": "The paper lantern lifts off the dock. The camera tilts up to follow it.",
+      "image_url": "https://example.com/lantern.jpg",
+      "duration": 5,
+      "resolution": "720p"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**mode** `string` (default: i2v)
+
+The endpoint selects this mode automatically. You can omit it.
+Must be `"i2v"`.
+
+**prompt** `string` *required*
+
+Text instructions for the generation or edit.
+Minimum characters: `1`.
+Maximum characters: `25000`.
+
+**duration** `integer` (default: 5)
+
+Generated video duration in seconds.
+Minimum: `2`.
+Maximum: `45`.
+
+**image_url** `string`
+
+Public URL of the first frame.
+Format: `uri`.
+
+**resolution** `string` (default: 1080p)
+
+Output resolution tier.
+Allowed values: `"480p"`, `"720p"`, `"1080p"`.
+
+**aspect_ratio** `string` (default: auto)
+
+Output width-to-height ratio.
+Allowed values: `"auto"`, `"21:9"`, `"16:9"`, `"4:3"`, `"1:1"`, `"3:4"`, `"9:16"`.
+
+**end_image_url** `string`
+
+Public URL of the last frame.
+Format: `uri`.
+
+**generate_audio** `boolean` (default: true)
+
+Generate audio with the video.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "if": {
+>     "not": {
+>       "required": [
+>         "image_url"
+>       ]
+>     }
+>   },
+>   "then": {
+>     "required": [
+>       "end_image_url"
+>     ]
+>   },
+>   "type": "object",
+>   "title": "Happy Wan Image to Video",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "mode": {
+>       "type": "string",
+>       "const": "i2v",
+>       "default": "i2v"
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 25000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "default": 5,
+>       "maximum": 45,
+>       "minimum": 2,
+>       "description": "Generated video duration in seconds."
+>     },
+>     "image_url": {
+>       "type": "string",
+>       "format": "uri"
+>     },
+>     "resolution": {
+>       "enum": [
+>         "480p",
+>         "720p",
+>         "1080p"
+>       ],
+>       "type": "string",
+>       "default": "1080p"
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "auto",
+>         "21:9",
+>         "16:9",
+>         "4:3",
+>         "1:1",
+>         "3:4",
+>         "9:16"
+>       ],
+>       "type": "string",
+>       "default": "auto"
+>     },
+>     "end_image_url": {
+>       "type": "string",
+>       "format": "uri"
+>     },
+>     "generate_audio": {
+>       "type": "boolean",
+>       "default": true
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Add the measured duration of all input videos to the output duration, then multiply by the rate for the selected resolution. Images and audio add no input video seconds.
+
+| Resolution | USD per second |
+| - | -: |
+| 480p | 0.05 |
+| 720p | 0.10 |
+| 1080p | 0.20 |
+
+Five seconds of output at 720p cost `5 × $0.10 = $0.50`.
+
+For 4K SDR or HDR, use [Happy Wan Prime](/docs/models/happy-wan-prime/image-to-video).
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Happy Wan — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan/reference-to-video
+
+Reference to video with Happy Wan: request parameters, examples and response handling.
+
+[← Happy Wan](/docs/models/happy-wan)
+
+**Endpoint:** `POST https://api.higgsfield.ai/alibaba/happy-wan/reference-to-video`
+
+**Endpoint ID:** `alibaba/happy-wan/reference-to-video`
+
+[▶
+Open API PlaygroundHappy Wan · Reference to video
+↗](https://console.higgsfield.ai/models/alibaba%2Fhappy-wan%2Freference-to-video/playground)
+
+## Usage notes
+
+* Supply at least one nonempty array of images, videos or audio. Omit unused arrays. Video references can total up to 45 seconds.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/alibaba/happy-wan/reference-to-video \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "Match the camera movement of the reference clip as a lantern rises above the lake.",
+  "video_urls": [
+    "https://example.com/camera-motion.mp4"
+  ],
+  "duration": 5,
+  "resolution": "720p"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'Match the camera movement of the reference clip as a lantern rises '
+               'above the lake.',
+     'video_urls': ['https://example.com/camera-motion.mp4'],
+     'duration': 5,
+     'resolution': '720p'}
+)
+result = higgsfield_client.subscribe(
+    "alibaba/happy-wan/reference-to-video",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("alibaba/happy-wan/reference-to-video", {
+  input:
+    {
+      "prompt": "Match the camera movement of the reference clip as a lantern rises above the lake.",
+      "video_urls": [
+        "https://example.com/camera-motion.mp4"
+      ],
+      "duration": 5,
+      "resolution": "720p"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**mode** `string` (default: omni_reference)
+
+The endpoint selects this mode automatically. You can omit it.
+Must be `"omni_reference"`.
+
+**prompt** `string` *required*
+
+Text instructions for the generation or edit.
+Minimum characters: `1`.
+Maximum characters: `25000`.
+
+**duration** `integer` (default: 5)
+
+Generated video duration in seconds.
+Minimum: `2`.
+Maximum: `45`.
+
+**audio_urls** `array`
+
+Ordered public audio reference URLs.
+Minimum items: `1`.
+Maximum items: `10`.
+Each item: string. Format: `uri`.
+
+**image_urls** `array`
+
+Ordered public image reference URLs.
+Minimum items: `1`.
+Maximum items: `50`.
+Each item: string. Format: `uri`.
+
+**resolution** `string` (default: 1080p)
+
+Output resolution tier.
+Allowed values: `"480p"`, `"720p"`, `"1080p"`.
+
+**video_urls** `array`
+
+Reference videos, at most 45 seconds in total.
+Minimum items: `1`.
+Maximum items: `10`.
+Each item: string. Format: `uri`.
+
+**aspect_ratio** `string` (default: auto)
+
+Output width-to-height ratio.
+Allowed values: `"auto"`, `"21:9"`, `"16:9"`, `"4:3"`, `"1:1"`, `"3:4"`, `"9:16"`.
+
+**generate_audio** `boolean` (default: true)
+
+Generate audio with the video.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "if": {
+>     "not": {
+>       "anyOf": [
+>         {
+>           "required": [
+>             "image_urls"
+>           ]
+>         },
+>         {
+>           "required": [
+>             "video_urls"
+>           ]
+>         }
+>       ]
+>     }
+>   },
+>   "then": {
+>     "required": [
+>       "audio_urls"
+>     ]
+>   },
+>   "type": "object",
+>   "title": "Happy Wan Reference to Video",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "mode": {
+>       "type": "string",
+>       "const": "omni_reference",
+>       "default": "omni_reference"
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 25000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "default": 5,
+>       "maximum": 45,
+>       "minimum": 2,
+>       "description": "Generated video duration in seconds."
+>     },
+>     "audio_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 10,
+>       "minItems": 1
+>     },
+>     "image_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 50,
+>       "minItems": 1
+>     },
+>     "resolution": {
+>       "enum": [
+>         "480p",
+>         "720p",
+>         "1080p"
+>       ],
+>       "type": "string",
+>       "default": "1080p"
+>     },
+>     "video_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 10,
+>       "minItems": 1,
+>       "description": "Reference videos, at most 45 seconds in total."
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "auto",
+>         "21:9",
+>         "16:9",
+>         "4:3",
+>         "1:1",
+>         "3:4",
+>         "9:16"
+>       ],
+>       "type": "string",
+>       "default": "auto"
+>     },
+>     "generate_audio": {
+>       "type": "boolean",
+>       "default": true
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Add the measured duration of all input videos to the output duration, then multiply by the rate for the selected resolution. Images and audio add no input video seconds.
+
+| Resolution | USD per second |
+| - | -: |
+| 480p | 0.05 |
+| 720p | 0.10 |
+| 1080p | 0.20 |
+
+A two-second video reference and five seconds of output at 720p cost `(2 + 5) × $0.10 = $0.70`.
+
+For 4K SDR or HDR, use [Happy Wan Prime](/docs/models/happy-wan-prime/reference-to-video).
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Happy Wan — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan/text-to-video
+
+Text to video with Happy Wan: request parameters, examples and response handling.
+
+[← Happy Wan](/docs/models/happy-wan)
+
+**Endpoint:** `POST https://api.higgsfield.ai/alibaba/happy-wan/text-to-video`
+
+**Endpoint ID:** `alibaba/happy-wan/text-to-video`
+
+[▶
+Open API PlaygroundHappy Wan · Text to video
+↗](https://console.higgsfield.ai/models/alibaba%2Fhappy-wan%2Ftext-to-video/playground)
+
+## Usage notes
+
+* Describe the scene, motion and camera movement. For frame or reference inputs, choose another workflow.
+
+## Quick start
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/alibaba/happy-wan/text-to-video \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "A paper lantern rises over a lake at dusk. Follow its reflection as the water ripples.",
+  "duration": 5,
+  "resolution": "720p"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'A paper lantern rises over a lake at dusk. Follow its reflection '
+               'as the water ripples.',
+     'duration': 5,
+     'resolution': '720p'}
+)
+result = higgsfield_client.subscribe(
+    "alibaba/happy-wan/text-to-video",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("alibaba/happy-wan/text-to-video", {
+  input:
+    {
+      "prompt": "A paper lantern rises over a lake at dusk. Follow its reflection as the water ripples.",
+      "duration": 5,
+      "resolution": "720p"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**mode** `string` (default: t2v)
+
+The endpoint selects this mode automatically. You can omit it.
+Must be `"t2v"`.
+
+**prompt** `string` *required*
+
+Text instructions for the generation or edit.
+Minimum characters: `1`.
+Maximum characters: `25000`.
+
+**duration** `integer` (default: 5)
+
+Generated video duration in seconds.
+Minimum: `2`.
+Maximum: `45`.
+
+**resolution** `string` (default: 1080p)
+
+Output resolution tier.
+Allowed values: `"480p"`, `"720p"`, `"1080p"`.
+
+**aspect_ratio** `string` (default: auto)
+
+Output width-to-height ratio.
+Allowed values: `"auto"`, `"21:9"`, `"16:9"`, `"4:3"`, `"1:1"`, `"3:4"`, `"9:16"`.
+
+**generate_audio** `boolean` (default: true)
+
+Generate audio with the video.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "title": "Happy Wan Text to Video",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "mode": {
+>       "type": "string",
+>       "const": "t2v",
+>       "default": "t2v"
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 25000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "default": 5,
+>       "maximum": 45,
+>       "minimum": 2,
+>       "description": "Generated video duration in seconds."
+>     },
+>     "resolution": {
+>       "enum": [
+>         "480p",
+>         "720p",
+>         "1080p"
+>       ],
+>       "type": "string",
+>       "default": "1080p"
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "auto",
+>         "21:9",
+>         "16:9",
+>         "4:3",
+>         "1:1",
+>         "3:4",
+>         "9:16"
+>       ],
+>       "type": "string",
+>       "default": "auto"
+>     },
+>     "generate_audio": {
+>       "type": "boolean",
+>       "default": true
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Add the measured duration of all input videos to the output duration, then multiply by the rate for the selected resolution. Images and audio add no input video seconds.
+
+| Resolution | USD per second |
+| - | -: |
+| 480p | 0.05 |
+| 720p | 0.10 |
+| 1080p | 0.20 |
+
+Five seconds of output at 720p cost `5 × $0.10 = $0.50`.
+
+For 4K SDR or HDR, use [Happy Wan Prime](/docs/models/happy-wan-prime/text-to-video).
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Happy Wan — Edit video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan/video-edit
+
+Edit video with Happy Wan: request parameters, examples and response handling.
+
+[← Happy Wan](/docs/models/happy-wan)
+
+**Endpoint:** `POST https://api.higgsfield.ai/alibaba/happy-wan/video-edit`
+
+**Endpoint ID:** `alibaba/happy-wan/video-edit`
+
+[▶
+Open API PlaygroundHappy Wan · Edit video
+↗](https://console.higgsfield.ai/models/alibaba%2Fhappy-wan%2Fvideo-edit/playground)
+
+## Usage notes
+
+* Provide a source clip up to 45 seconds long. Omit `duration` or use `-1` to match the source length. The endpoint sets the aspect ratio automatically.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/alibaba/happy-wan/video-edit \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "Change the lantern from white to deep amber and preserve the original camera movement.",
+  "video_url": "https://example.com/lantern.mp4",
+  "duration": -1,
+  "resolution": "720p"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'Change the lantern from white to deep amber and preserve the '
+               'original camera movement.',
+     'video_url': 'https://example.com/lantern.mp4',
+     'duration': -1,
+     'resolution': '720p'}
+)
+result = higgsfield_client.subscribe(
+    "alibaba/happy-wan/video-edit",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("alibaba/happy-wan/video-edit", {
+  input:
+    {
+      "prompt": "Change the lantern from white to deep amber and preserve the original camera movement.",
+      "video_url": "https://example.com/lantern.mp4",
+      "duration": -1,
+      "resolution": "720p"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**mode** `string` (default: video_edit)
+
+The endpoint selects this mode automatically. You can omit it.
+Must be `"video_edit"`.
+
+**prompt** `string` *required*
+
+Text instructions for the generation or edit.
+Minimum characters: `1`.
+Maximum characters: `25000`.
+
+**duration** `integer` (default: -1)
+
+Output duration follows the measured source video duration.
+Must be `-1`.
+
+**video_url** `string` *required*
+
+The video to edit. Maximum duration: 45 seconds.
+Format: `uri`.
+
+**audio_urls** `array`
+
+Optional audio references to guide the edit.
+Minimum items: `1`.
+Maximum items: `10`.
+Each item: string. Format: `uri`.
+
+**image_urls** `array`
+
+Optional images to guide the edit.
+Minimum items: `1`.
+Maximum items: `50`.
+Each item: string. Format: `uri`.
+
+**resolution** `string` (default: 1080p)
+
+Output resolution tier.
+Allowed values: `"480p"`, `"720p"`, `"1080p"`.
+
+**generate_audio** `boolean` (default: true)
+
+Generate audio with the video.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "title": "Happy Wan Video Edit",
+>   "required": [
+>     "prompt",
+>     "video_url"
+>   ],
+>   "properties": {
+>     "mode": {
+>       "type": "string",
+>       "const": "video_edit",
+>       "default": "video_edit"
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 25000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "const": -1,
+>       "default": -1,
+>       "description": "Output duration follows the measured source video duration."
+>     },
+>     "video_url": {
+>       "type": "string",
+>       "title": "Input video",
+>       "format": "uri",
+>       "description": "The video to edit. Maximum duration: 45 seconds."
+>     },
+>     "audio_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "title": "Reference audio",
+>       "maxItems": 10,
+>       "minItems": 1,
+>       "description": "Optional audio references to guide the edit."
+>     },
+>     "image_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "title": "Reference images",
+>       "maxItems": 50,
+>       "minItems": 1,
+>       "description": "Optional images to guide the edit."
+>     },
+>     "resolution": {
+>       "enum": [
+>         "480p",
+>         "720p",
+>         "1080p"
+>       ],
+>       "type": "string",
+>       "default": "1080p"
+>     },
+>     "generate_audio": {
+>       "type": "boolean",
+>       "default": true
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Add the measured duration of all input videos to the output duration, then multiply by the rate for the selected resolution. Images and audio add no input video seconds.
+
+| Resolution | USD per second |
+| - | -: |
+| 480p | 0.05 |
+| 720p | 0.10 |
+| 1080p | 0.20 |
+
+Editing a five-second clip at 720p costs `(5 + 5) × $0.10 = $1.00` because the output matches the source duration.
+
+For 4K SDR or HDR, use [Happy Wan Prime](/docs/models/happy-wan-prime/video-edit).
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Happy Wan — Extend video API
+Source: https://docs.higgsfield.ai/docs/models/happy-wan/video-extend
+
+**Endpoint ID:** `alibaba/happy-wan/video-extend`
+
+# Ideogram 4.0 — Generate API
+Source: https://docs.higgsfield.ai/docs/models/ideogram-4/generate
+
+**Endpoint ID:** `ideogram/v4.0`
+
+# Kling 2.5 Turbo — Pro image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-5-turbo/pro-image-to-video
+
+**Endpoint ID:** `kling-video/v2.5-turbo/pro/image-to-video`
+
+# Kling 2.5 Turbo — Pro text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-5-turbo/pro-text-to-video
+
+**Endpoint ID:** `kling-video/v2.5-turbo/pro/text-to-video`
+
+# Kling 2.5 Turbo — Standard image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-5-turbo/standard-image-to-video
+
+**Endpoint ID:** `kling-video/v2.5-turbo/standard/image-to-video`
+
+# Kling 2.6 Motion Control — Pro API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-6-motion-control/pro
+
+**Endpoint ID:** `kling-video/motion-control/pro`
+
+# Kling 2.6 Motion Control — Standard API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-6-motion-control/std
+
+**Endpoint ID:** `kling-video/motion-control/std`
+
+# Kling 2.6 — Pro image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-6/pro-image-to-video
+
+**Endpoint ID:** `kling-video/v2.6/pro/image-to-video`
+
+# Kling 2.6 — Pro text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-2-6/pro-text-to-video
+
+**Endpoint ID:** `kling-video/v2.6/pro/text-to-video`
+
+# Kling 3.0 Motion Control — Pro API
+Source: https://docs.higgsfield.ai/docs/models/kling-3-motion-control/pro
+
+**Endpoint ID:** `kling-video/v3/motion-control/pro`
+
+# Kling 3.0 Motion Control — Standard API
+Source: https://docs.higgsfield.ai/docs/models/kling-3-motion-control/std
+
+**Endpoint ID:** `kling-video/v3/motion-control/std`
+
+# Kling 3.0 — 4K · Image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/4k-image-to-video
+
+**Endpoint ID:** `kling-video/v3.0/4k/image-to-video`
+
+# Kling 3.0 — 4K · Text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/4k-text-to-video
+
+**Endpoint ID:** `kling-video/v3.0/4k/text-to-video`
+
+# Kling 3.0 — Pro · Image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/pro-image-to-video
+
+**Endpoint ID:** `kling-video/v3.0/pro/image-to-video`
+
+# Kling 3.0 — Pro · Text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/pro-text-to-video
+
+**Endpoint ID:** `kling-video/v3.0/pro/text-to-video`
+
+# Kling 3.0 — Standard · Image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/standard-image-to-video
+
+**Endpoint ID:** `kling-video/v3.0/std/image-to-video`
+
+# Kling 3.0 — Standard · Text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/standard-text-to-video
+
+**Endpoint ID:** `kling-video/v3.0/std/text-to-video`
+
+# Kling 3.0 — Turbo · Image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/turbo-image-to-video
+
+**Endpoint ID:** `kling-video/v3.0-turbo/image-to-video`
+
+# Kling 3.0 — Turbo · Text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-3/turbo-text-to-video
+
+**Endpoint ID:** `kling-video/v3.0-turbo/text-to-video`
+
+# Kling 4.5 Preview — Finalize draft API
+Source: https://docs.higgsfield.ai/docs/models/kling-4-5-preview/finalize-draft
+
+Finalize draft with Kling 4.5 Preview: request parameters, examples and response handling.
+
+[← Kling 4.5 Preview](/docs/models/kling-4-5-preview)
+
+**Endpoint:** `POST https://api.higgsfield.ai/kling-video/v4.5-preview/finalize-draft`
+
+**Endpoint ID:** `kling-video/v4.5-preview/finalize-draft`
+
+[▶
+Open API PlaygroundKling 4.5 Preview · Finalize draft
+↗](https://console.higgsfield.ai/models/kling-video%2Fv4.5-preview%2Ffinalize-draft/playground)
+
+## Usage notes
+
+* Replace the example `draft_id` with the `request_id` of a completed, unexpired 480p draft from your account.
+* Create a draft with [text to video](/docs/models/kling-4-5-preview/text-to-video) or [image to video](/docs/models/kling-4-5-preview/image-to-video). Finalization preserves the prompt, frames, duration and aspect ratio.
+
+## Quick start
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/kling-video/v4.5-preview/finalize-draft \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "draft_id": "123e4567-e89b-42d3-a456-426614174000"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'draft_id': '123e4567-e89b-42d3-a456-426614174000'}
+)
+result = higgsfield_client.subscribe(
+    "kling-video/v4.5-preview/finalize-draft",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("kling-video/v4.5-preview/finalize-draft", {
+  input:
+    {
+      "draft_id": "123e4567-e89b-42d3-a456-426614174000"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**draft_id** `string` *required*
+
+The request_id of a completed draft made by a Kling 4.5 Preview model of this account.
+Format: `uuid`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "required": [
+>     "draft_id"
+>   ],
+>   "properties": {
+>     "draft_id": {
+>       "type": "string",
+>       "format": "uuid",
+>       "description": "The request_id of a completed draft made by a Kling 4.5 Preview model of this account."
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+| Step | USD per second | Cost for 5 seconds |
+| - | -: | -: |
+| 480p draft | 0.049 | 0.245 |
+| Finalize a draft at 1080p | 0.197 | 0.985 |
+| Direct 1080p generation | 0.197 | 0.985 |
+
+The draft and finalization are billed separately. A five-second draft followed by finalization costs `$0.245 + $0.985 = $1.230`.
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Kling 4.5 Preview — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-4-5-preview/image-to-video
+
+Image to video with Kling 4.5 Preview: request parameters, examples and response handling.
+
+[← Kling 4.5 Preview](/docs/models/kling-4-5-preview)
+
+**Endpoint:** `POST https://api.higgsfield.ai/kling-video/v4.5-preview/image-to-video`
+
+**Endpoint ID:** `kling-video/v4.5-preview/image-to-video`
+
+[▶
+Open API PlaygroundKling 4.5 Preview · Image to video
+↗](https://console.higgsfield.ai/models/kling-video%2Fv4.5-preview%2Fimage-to-video/playground)
+
+## Usage notes
+
+* Provide the first frame in `image_url`. You can also supply a last frame in `end_image_url` and describe the motion in `prompt`.
+* For a 480p draft, set `draft` to `true` or set `resolution` to `480p`. Omit both for direct 1080p output. To [finalize the draft](/docs/models/kling-4-5-preview/finalize-draft), pass its `request_id` as `draft_id`.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/kling-video/v4.5-preview/image-to-video \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "image_url": "https://example.com/kayak.jpg",
+  "prompt": "Follow the kayak as it passes under the bridge.",
+  "duration": 5,
+  "resolution": "1080p"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'image_url': 'https://example.com/kayak.jpg',
+     'prompt': 'Follow the kayak as it passes under the bridge.',
+     'duration': 5,
+     'resolution': '1080p'}
+)
+result = higgsfield_client.subscribe(
+    "kling-video/v4.5-preview/image-to-video",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("kling-video/v4.5-preview/image-to-video", {
+  input:
+    {
+      "image_url": "https://example.com/kayak.jpg",
+      "prompt": "Follow the kayak as it passes under the bridge.",
+      "duration": 5,
+      "resolution": "1080p"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**draft** `boolean` (default: false)
+
+Make a 480p draft. Pass its request_id to kling-video/v4.5-preview/finalize-draft to get the 1080p video.
+
+**prompt** `string`
+
+Text instructions for the generation or edit.
+Minimum characters: `1`.
+Maximum characters: `52000`.
+
+**duration** `integer` (default: 10)
+
+Requested output duration in seconds, from 3 to 45.
+Minimum: `3`.
+Maximum: `45`.
+
+**image_url** `string` *required*
+
+First frame.
+Minimum characters: `1`.
+Format: `uri`.
+
+**resolution** `string` (default: 1080p)
+
+480p makes a draft, the same as draft: true.
+Allowed values: `"480p"`, `"1080p"`.
+
+**end_image_url** `string`
+
+Last frame.
+Minimum characters: `1`.
+Format: `uri`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "required": [
+>     "image_url"
+>   ],
+>   "properties": {
+>     "draft": {
+>       "type": "boolean",
+>       "default": false,
+>       "description": "Make a 480p draft. Pass its request_id to kling-video/v4.5-preview/finalize-draft to get the 1080p video."
+>     },
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 52000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "default": 10,
+>       "maximum": 45,
+>       "minimum": 3,
+>       "description": "Requested output duration in seconds, from 3 to 45."
+>     },
+>     "image_url": {
+>       "type": "string",
+>       "format": "uri",
+>       "minLength": 1,
+>       "description": "First frame."
+>     },
+>     "resolution": {
+>       "enum": [
+>         "480p",
+>         "1080p"
+>       ],
+>       "type": "string",
+>       "default": "1080p",
+>       "description": "480p makes a draft, the same as draft: true."
+>     },
+>     "end_image_url": {
+>       "type": "string",
+>       "format": "uri",
+>       "minLength": 1,
+>       "description": "Last frame."
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+| Step | USD per second | Cost for 5 seconds |
+| - | -: | -: |
+| 480p draft | 0.049 | 0.245 |
+| Finalize a draft at 1080p | 0.197 | 0.985 |
+| Direct 1080p generation | 0.197 | 0.985 |
+
+The draft and finalization are billed separately. A five-second draft followed by finalization costs `$0.245 + $0.985 = $1.230`.
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Kling 4.5 Preview — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/kling-4-5-preview/text-to-video
+
+**Endpoint ID:** `kling-video/v4.5-preview/text-to-video`
+
+# Kling O3 — First last frame API
+Source: https://docs.higgsfield.ai/docs/models/kling-o3/first-last-frame
+
+**Endpoint ID:** `kling-video/o3/first-last-frame`
+
+# Kling O3 — Image reference API
+Source: https://docs.higgsfield.ai/docs/models/kling-o3/image-reference
+
+**Endpoint ID:** `kling-video/o3/image-reference`
+
+# Kling O3 — Video edit API
+Source: https://docs.higgsfield.ai/docs/models/kling-o3/video-edit
+
+**Endpoint ID:** `kling-video/o3/video-edit`
+
+# Kling O3 — Video reference API
+Source: https://docs.higgsfield.ai/docs/models/kling-o3/video-reference
+
+**Endpoint ID:** `kling-video/o3/video-reference`
+
+# Kling Omni — First last frame API
+Source: https://docs.higgsfield.ai/docs/models/kling-omni/first-last-frame
+
+**Endpoint ID:** `kling-video/omni/first-last-frame`
+
+# Kling Omni — Image reference API
+Source: https://docs.higgsfield.ai/docs/models/kling-omni/image-reference
+
+**Endpoint ID:** `kling-video/omni/image-reference`
+
+# Kling Omni — Video edit API
+Source: https://docs.higgsfield.ai/docs/models/kling-omni/video-edit
+
+**Endpoint ID:** `kling-video/omni/video-edit`
+
+# Kling Omni — Video reference API
+Source: https://docs.higgsfield.ai/docs/models/kling-omni/video-reference
+
+**Endpoint ID:** `kling-video/omni/video-reference`
+
+# LTX-2.5 — Image to video fast API
+Source: https://docs.higgsfield.ai/docs/models/ltx-2-5/image-to-video-fast
+
+**Endpoint ID:** `lightricks/ltx-2.5/image-to-video/fast`
+
+# LTX-2.5 — Image to video pro API
+Source: https://docs.higgsfield.ai/docs/models/ltx-2-5/image-to-video-pro
+
+**Endpoint ID:** `lightricks/ltx-2.5/image-to-video/pro`
+
+# LTX-2.5 — Text to video fast API
+Source: https://docs.higgsfield.ai/docs/models/ltx-2-5/text-to-video-fast
+
+**Endpoint ID:** `lightricks/ltx-2.5/text-to-video/fast`
+
+# LTX-2.5 — Text to video pro API
+Source: https://docs.higgsfield.ai/docs/models/ltx-2-5/text-to-video-pro
+
+**Endpoint ID:** `lightricks/ltx-2.5/text-to-video/pro`
+
+# Marketing Studio Image — 2.5 Flare API
+Source: https://docs.higgsfield.ai/docs/models/marketing-studio-image/flare
+
+**Endpoint ID:** `marketing-studio/image/flare`
+
+# Marketing Studio Image — 2.0 Alpha API
+Source: https://docs.higgsfield.ai/docs/models/marketing-studio-image/generate-and-edit
+
+**Endpoint ID:** `marketing-studio/image`
+
+# Marketing Studio Image — 2.5 Sunburst API
+Source: https://docs.higgsfield.ai/docs/models/marketing-studio-image/sunburst
+
+**Endpoint ID:** `marketing-studio/image/sunburst`
+
+# MiniMax H3 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/minimax-h3/image-to-video
+
+**Endpoint ID:** `minimax/h3/image-to-video`
+
+# MiniMax H3 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/minimax-h3/reference-to-video
+
+**Endpoint ID:** `minimax/h3/reference-to-video`
+
+# MiniMax H3 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/minimax-h3/text-to-video
+
+**Endpoint ID:** `minimax/h3/text-to-video`
+
+# Muse Image 2.0 — Edit image API
+Source: https://docs.higgsfield.ai/docs/models/muse-image-2-0/edit
+
+Edit image with Muse Image 2.0: request parameters, examples and response handling.
+
+[← Muse Image 2.0](/docs/models/muse-image-2-0)
+
+**Endpoint:** `POST https://api.higgsfield.ai/meta/muse-image-2.0/edit`
+
+**Endpoint ID:** `meta/muse-image-2.0/edit`
+
+[▶
+Open API PlaygroundMuse Image 2.0 · Edit image
+↗](https://console.higgsfield.ai/models/meta%2Fmuse-image-2.0%2Fedit/playground)
+
+## Usage notes
+
+* Provide 1–10 images in `image_urls`. Describe what to change and what to preserve.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/meta/muse-image-2.0/edit \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "Turn the paper lantern into stained glass. Keep its shape and the dark background.",
+  "image_urls": [
+    "https://example.com/lantern.jpg"
+  ],
+  "resolution": "2k",
+  "aspect_ratio": "9:16"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'Turn the paper lantern into stained glass. Keep its shape and the '
+               'dark background.',
+     'image_urls': ['https://example.com/lantern.jpg'],
+     'resolution': '2k',
+     'aspect_ratio': '9:16'}
+)
+result = higgsfield_client.subscribe(
+    "meta/muse-image-2.0/edit",
+    arguments=arguments,
+)
+print(result["images"][0]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("meta/muse-image-2.0/edit", {
+  input:
+    {
+      "prompt": "Turn the paper lantern into stained glass. Keep its shape and the dark background.",
+      "image_urls": [
+        "https://example.com/lantern.jpg"
+      ],
+      "resolution": "2k",
+      "aspect_ratio": "9:16"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.images?.[0]?.url);
+}
+```
+
+## Input schema
+
+**prompt** `string` *required*
+
+Describe the changes to make.
+Minimum characters: `1`.
+Maximum characters: `600000`.
+
+**image_urls** `array` *required*
+
+URLs of the images to edit.
+Minimum items: `1`.
+Maximum items: `10`.
+Each item: string. Format: `uri`.
+
+**resolution** `string` (default: 2k)
+
+Output resolution.
+Allowed values: `"1k"`, `"2k"`.
+
+**aspect_ratio** `string` (default: 9:16)
+
+Output width-to-height ratio.
+Allowed values: `"auto"`, `"1:1"`, `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"3:2"`, `"2:3"`, `"4:5"`, `"5:4"`, `"21:9"`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "required": [
+>     "prompt",
+>     "image_urls"
+>   ],
+>   "properties": {
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 600000,
+>       "minLength": 1
+>     },
+>     "image_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 10,
+>       "minItems": 1
+>     },
+>     "resolution": {
+>       "enum": [
+>         "1k",
+>         "2k"
+>       ],
+>       "type": "string",
+>       "default": "2k"
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "auto",
+>         "1:1",
+>         "16:9",
+>         "9:16",
+>         "4:3",
+>         "3:4",
+>         "3:2",
+>         "2:3",
+>         "4:5",
+>         "5:4",
+>         "21:9"
+>       ],
+>       "type": "string",
+>       "default": "9:16"
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Both `1k` and `2k` cost `$0.01` per output image.
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "images": [
+    {
+      "url": "https://example.com/output.png"
+    }
+  ]
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Muse Image 2.0 — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/muse-image-2-0/text-to-image
+
+Text to image with Muse Image 2.0: request parameters, examples and response handling.
+
+[← Muse Image 2.0](/docs/models/muse-image-2-0)
+
+**Endpoint:** `POST https://api.higgsfield.ai/meta/muse-image-2.0/text-to-image`
+
+**Endpoint ID:** `meta/muse-image-2.0/text-to-image`
+
+[▶
+Open API PlaygroundMuse Image 2.0 · Text to image
+↗](https://console.higgsfield.ai/models/meta%2Fmuse-image-2.0%2Ftext-to-image/playground)
+
+## Usage notes
+
+* Describe the subject, lighting and composition. For a landscape image, set `aspect_ratio` to `16:9`.
+
+## Quick start
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/meta/muse-image-2.0/text-to-image \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "A red paper lantern glowing in a snowy pine forest at dusk, vertical composition.",
+  "resolution": "2k",
+  "aspect_ratio": "9:16"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'A red paper lantern glowing in a snowy pine forest at dusk, '
+               'vertical composition.',
+     'resolution': '2k',
+     'aspect_ratio': '9:16'}
+)
+result = higgsfield_client.subscribe(
+    "meta/muse-image-2.0/text-to-image",
+    arguments=arguments,
+)
+print(result["images"][0]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("meta/muse-image-2.0/text-to-image", {
+  input:
+    {
+      "prompt": "A red paper lantern glowing in a snowy pine forest at dusk, vertical composition.",
+      "resolution": "2k",
+      "aspect_ratio": "9:16"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.images?.[0]?.url);
+}
+```
+
+## Input schema
+
+**prompt** `string` *required*
+
+Describe the image to generate.
+Minimum characters: `1`.
+Maximum characters: `600000`.
+
+**resolution** `string` (default: 2k)
+
+Output resolution.
+Allowed values: `"1k"`, `"2k"`.
+
+**aspect_ratio** `string` (default: 9:16)
+
+Output width-to-height ratio.
+Allowed values: `"auto"`, `"1:1"`, `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"3:2"`, `"2:3"`, `"4:5"`, `"5:4"`, `"21:9"`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "type": "object",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 600000,
+>       "minLength": 1
+>     },
+>     "resolution": {
+>       "enum": [
+>         "1k",
+>         "2k"
+>       ],
+>       "type": "string",
+>       "default": "2k"
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "auto",
+>         "1:1",
+>         "16:9",
+>         "9:16",
+>         "4:3",
+>         "3:4",
+>         "3:2",
+>         "2:3",
+>         "4:5",
+>         "5:4",
+>         "21:9"
+>       ],
+>       "type": "string",
+>       "default": "9:16"
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+Both `1k` and `2k` cost `$0.01` per output image.
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "images": [
+    {
+      "url": "https://example.com/output.png"
+    }
+  ]
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Muse Video 2.0 — Edit video API
+Source: https://docs.higgsfield.ai/docs/models/muse-video-2-0/edit
+
+**Endpoint ID:** `meta/muse-video-2.0/edit`
+
+# Muse Video 2.0 — Extend video API
+Source: https://docs.higgsfield.ai/docs/models/muse-video-2-0/extend
+
+**Endpoint ID:** `meta/muse-video-2.0/extend`
+
+# Muse Video 2.0 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/muse-video-2-0/reference-to-video
+
+Reference to video with Muse Video 2.0: request parameters, examples and response handling.
+
+[← Muse Video 2.0](/docs/models/muse-video-2-0)
+
+**Endpoint:** `POST https://api.higgsfield.ai/meta/muse-video-2.0/reference-to-video`
+
+**Endpoint ID:** `meta/muse-video-2.0/reference-to-video`
+
+[▶
+Open API PlaygroundMuse Video 2.0 · Reference to video
+↗](https://console.higgsfield.ai/models/meta%2Fmuse-video-2.0%2Freference-to-video/playground)
+
+## Usage notes
+
+* Include at least one image, video or audio file. You can mix up to 20 images, 5 videos and 5 audio files. Use `@Image1`, `@Video1` or `@Audio1` to refer to the first file of each type.
+* Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds.
+
+## Quick start
+
+Replace the example media URLs with publicly accessible URLs for your own files before submitting.
+
+```bash cURL theme={"theme":{"light":"github-light","dark":"github-dark"}}
+curl --request POST \
+  --url https://api.higgsfield.ai/meta/muse-video-2.0/reference-to-video \
+  --header "Authorization: Key ${HF_API_KEY_ID}:${HF_API_KEY_SECRET}" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: ${IDEMPOTENCY_KEY}" \
+  --data '{
+  "prompt": "Animate the lantern in @Image1 as it floats above a snowy forest.",
+  "image_urls": [
+    "https://example.com/lantern.jpg"
+  ],
+  "duration": 10,
+  "resolution": "720p",
+  "aspect_ratio": "16:9"
+}'
+```
+
+```python Python theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import higgsfield_client
+
+arguments = (
+    {'prompt': 'Animate the lantern in @Image1 as it floats above a snowy forest.',
+     'image_urls': ['https://example.com/lantern.jpg'],
+     'duration': 10,
+     'resolution': '720p',
+     'aspect_ratio': '16:9'}
+)
+result = higgsfield_client.subscribe(
+    "meta/muse-video-2.0/reference-to-video",
+    arguments=arguments,
+)
+print(result["video"]["url"])
+```
+
+```typescript TypeScript theme={"theme":{"light":"github-light","dark":"github-dark"}}
+import { config, higgsfield } from "@higgsfield/client/v2";
+
+config({ credentials: process.env.HF_CREDENTIALS });
+
+const result = await higgsfield.subscribe("meta/muse-video-2.0/reference-to-video", {
+  input:
+    {
+      "prompt": "Animate the lantern in @Image1 as it floats above a snowy forest.",
+      "image_urls": [
+        "https://example.com/lantern.jpg"
+      ],
+      "duration": 10,
+      "resolution": "720p",
+      "aspect_ratio": "16:9"
+    },
+  withPolling: true,
+});
+
+if (result.status === "completed") {
+  console.log(result.video?.url);
+}
+```
+
+## Input schema
+
+**prompt** `string` *required*
+
+Describe the scene and motion.
+Minimum characters: `1`.
+Maximum characters: `32000`.
+
+**duration** `integer` (default: 10)
+
+Output length in whole seconds.
+Minimum: `4`.
+Maximum: `30`.
+
+**audio_urls** `array`
+
+Reference audio URLs.
+Maximum items: `5`.
+Each item: string. Format: `uri`.
+
+**image_urls** `array`
+
+Reference image URLs.
+Maximum items: `20`.
+Each item: string. Format: `uri`.
+
+**resolution** `string` (default: 720p)
+
+Output resolution.
+Allowed values: `"720p"`.
+
+**video_urls** `array` (default: \[])
+
+Reference video URLs.
+Maximum items: `5`.
+Each item: string. Format: `uri`.
+
+**aspect_ratio** `string` (default: 16:9)
+
+Output width-to-height ratio.
+Allowed values: `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"1:1"`, `"21:9"`.
+
+> [accordion] Complete JSON schema
+>
+> ```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+> {
+>   "not": {
+>     "properties": {
+>       "audio_urls": {
+>         "maxItems": 0
+>       },
+>       "image_urls": {
+>         "maxItems": 0
+>       },
+>       "video_urls": {
+>         "maxItems": 0
+>       }
+>     }
+>   },
+>   "type": "object",
+>   "required": [
+>     "prompt"
+>   ],
+>   "properties": {
+>     "prompt": {
+>       "type": "string",
+>       "maxLength": 32000,
+>       "minLength": 1
+>     },
+>     "duration": {
+>       "type": "integer",
+>       "default": 10,
+>       "maximum": 30,
+>       "minimum": 4
+>     },
+>     "audio_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 5
+>     },
+>     "image_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "maxItems": 20
+>     },
+>     "resolution": {
+>       "enum": [
+>         "720p"
+>       ],
+>       "type": "string",
+>       "default": "720p"
+>     },
+>     "video_urls": {
+>       "type": "array",
+>       "items": {
+>         "type": "string",
+>         "format": "uri"
+>       },
+>       "default": [],
+>       "maxItems": 5
+>     },
+>     "aspect_ratio": {
+>       "enum": [
+>         "16:9",
+>         "9:16",
+>         "4:3",
+>         "3:4",
+>         "1:1",
+>         "21:9"
+>       ],
+>       "type": "string",
+>       "default": "16:9"
+>     }
+>   },
+>   "additionalProperties": false
+> }
+> ```
+
+## Pricing
+
+With image or audio references only, the rate is `$0.08` per output second. Including any video raises the rate to `$0.16` per output second. A 10-second result costs `$0.80` or `$1.60`, respectively.
+
+## Response
+
+Submission returns a request handle. Poll `status_url` until `status` is `completed`, or use [webhooks](/docs/how-to/webhooks).
+
+```json Accepted theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "queued",
+  "request_id": "REQUEST_ID",
+  "status_url": "https://api.higgsfield.ai/requests/REQUEST_ID/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/REQUEST_ID/cancel"
+}
+```
+
+A completed response includes the following output fields:
+
+```json theme={"theme":{"light":"github-light","dark":"github-dark"}}
+{
+  "status": "completed",
+  "request_id": "REQUEST_ID",
+  "video": {
+    "url": "https://example.com/output.mp4"
+  }
+}
+```
+
+See [idempotent requests](/docs/concepts/idempotency), [polling](/docs/concepts/polling), [request errors](/docs/concepts/errors) and [authentication](/docs/authentication) for shared request handling.
+
+# Muse Video 2.0 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/muse-video-2-0/text-to-video
+
+**Endpoint ID:** `meta/muse-video-2.0/text-to-video`
+
+# PixVerse V6 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/pixverse-v6/image-to-video
+
+**Endpoint ID:** `pixverse/v6/image-to-video`
+
+# PixVerse V6 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/pixverse-v6/text-to-video
+
+**Endpoint ID:** `pixverse/v6/text-to-video`
+
+# Qwen Image 3 — Edit images API
+Source: https://docs.higgsfield.ai/docs/models/qwen-image-3/edit
+
+**Endpoint ID:** `alibaba/qwen-image-3/edit`
+
+# Qwen Image 3 — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/qwen-image-3/text-to-image
+
+**Endpoint ID:** `alibaba/qwen-image-3/text-to-image`
+
+# Recraft V4.1 Pro — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/recraft-v4-1-pro/generate
+
+**Endpoint ID:** `recraft/v4.1/pro/text-to-image`
+
+# Recraft V4.1 Utility Pro — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/recraft-v4-1-utility-pro/text-to-image
+
+**Endpoint ID:** `recraft/v4.1/utility/pro/text-to-image`
+
+# Recraft V4.1 Utility — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/recraft-v4-1-utility/text-to-image
+
+**Endpoint ID:** `recraft/v4.1/utility/text-to-image`
+
+# Recraft V4.1 — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/recraft-v4-1/text-to-image
+
+**Endpoint ID:** `recraft/v4.1/text-to-image`
+
+# Seedance 2.5 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2-5/image-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.5/image-to-video`
+
+# Seedance 2.5 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2-5/reference-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.5/reference-to-video`
+
+# Seedance 2.5 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2-5/text-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.5/text-to-video`
+
+# Seedance 2.5 — Video edit API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2-5/video-edit
+
+**Endpoint ID:** `bytedance/seedance-2.5/video-edit`
+
+# Seedance 2.5 — Video extend API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2-5/video-extend
+
+**Endpoint ID:** `bytedance/seedance-2.5/video-extend`
+
+# Seedance 2.0 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2/image-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.0/image-to-video`
+
+# Seedance 2.0 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2/reference-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.0/reference-to-video`
+
+# Seedance 2.0 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/seedance-2/text-to-video
+
+**Endpoint ID:** `bytedance/seedance-2.0/text-to-video`
+
+# SOUL V2 — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/soul-2/generate
+
+**Endpoint ID:** `higgsfield-ai/soul/v2/standard`
+
+# SOUL Cinema — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/soul-cinema/generate
+
+**Endpoint ID:** `higgsfield-ai/soul/cinema`
+
+# SOUL — Text to image API
+Source: https://docs.higgsfield.ai/docs/models/soul-standard/generate
+
+**Endpoint ID:** `higgsfield-ai/soul/standard`
+
+# Wan 2.6 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-6/image-to-video
+
+**Endpoint ID:** `wan/v2.6/image-to-video`
+
+# Wan 2.6 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-6/reference-to-video
+
+**Endpoint ID:** `wan/v2.6/reference-to-video`
+
+# Wan 2.6 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-6/text-to-video
+
+**Endpoint ID:** `wan/v2.6/text-to-video`
+
+# Wan 2.7 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-7/image-to-video
+
+**Endpoint ID:** `wan/v2.7/image-to-video`
+
+# Wan 2.7 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-7/reference-to-video
+
+**Endpoint ID:** `wan/v2.7/reference-to-video`
+
+# Wan 2.7 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-2-7/text-to-video
+
+**Endpoint ID:** `wan/v2.7/text-to-video`
+
+# Wan 3.0 Prime — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3-prime/image-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0-prime/image-to-video`
+
+# Wan 3.0 Prime — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3-prime/reference-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0-prime/reference-to-video`
+
+# Wan 3.0 Prime — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3-prime/text-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0-prime/text-to-video`
+
+# Wan 3.0 — Image to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3/image-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0/image-to-video`
+
+# Wan 3.0 — Reference to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3/reference-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0/reference-to-video`
+
+# Wan 3.0 — Text to video API
+Source: https://docs.higgsfield.ai/docs/models/wan-3/text-to-video
+
+**Endpoint ID:** `alibaba/wan-3.0/text-to-video`
+
+# Z-Image Turbo — Generate API
+Source: https://docs.higgsfield.ai/docs/models/z-image-turbo/generate
+
+**Endpoint ID:** `z-image/turbo`
+

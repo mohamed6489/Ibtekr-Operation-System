@@ -237,7 +237,7 @@ import './ar-match.js';
     }
     // a customer's general item (decision 19): what does he want to ask / request — the question itself already in his message = not understood
     function genOf(r) {
-      if (r.kind === 'ask' && !picked && M.more(t) >= 4) return unknown();
+      if (r.kind === 'ask' && !picked && M.more(t) >= 4 && M.subject(t)) return unknown();
       const choices = M.general(items, r.kind);
       const useEn = en && !!str(r.textEn).trim();
       return res({ what: 'reply', item: r, say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices } });

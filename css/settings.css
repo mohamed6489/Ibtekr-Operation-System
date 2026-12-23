@@ -381,6 +381,9 @@
 #pg-settings .lst-item.on .lst-n{background:rgba(255,255,255,.18);color:var(--color-text-on-brand)}
 #pg-settings .lst-main{min-width:0;display:flex;flex-direction:column;gap:16px}
 #pg-settings .lst-main>.sec{margin:0}
+/* two lists shown as one pair (maker statuses: account + follow-up) keep the column's 16 between them — they were glued (ui-rhythm R3) */
+#pg-settings .lst-pair{display:flex;flex-direction:column;gap:16px;min-width:0}
+#pg-settings .lst-pair>.sec{margin:0}
 /* settings-lists-2 (Safwat 28 Nov — «بشكل احترافي و منظم يسهل علي المستخدم التفرقة بين الاقسام»): each department a block of its own —
    the green icon, its name (the pencil renames it), a line between departments; the chosen list's place above it and its kind */
 #pg-settings .lst-nav{gap:0;padding:8px 8px 10px;max-height:calc(100vh - var(--topbar-h,56px) - 24px);overflow-y:auto}
@@ -512,7 +515,7 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .kb-item-t small { color:var(--color-text-secondary);white-space:pre-line;line-height:1.6 }
 .kb-empty { margin:0;padding:10px 12px }
 /* «القائمة الجانبية» in «القوائم والحالات» (the owner 17 Nov): a row per page — grip · icon · name · shown · reset */
-#pg-settings .mn-list{display:flex;flex-direction:column;gap:6px}
+#pg-settings .mn-list{display:flex;flex-direction:column;gap:8px}
 #pg-settings .mn-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm,8px);background:var(--color-bg-container)}
 #pg-settings .mn-row.dragging{box-shadow:var(--shadow-card);background:var(--color-bg-hover)}
 #pg-settings .mn-row.off .mn-name input{color:var(--color-text-secondary)}
@@ -521,6 +524,8 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 #pg-settings .mn-name .input{max-width:320px}
 #pg-settings .mn-vis{gap:6px;white-space:nowrap}
 .mn-ico{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm,8px);background:var(--color-bg-base);color:var(--color-brand-default);cursor:pointer}
+/* the menu row's icon is as tall as the name field beside it (36 — it was 40; ui-rhythm R1); the icon picker keeps its 40 squares */
+#pg-settings .mn-row .mn-ico{width:var(--ctl-md);height:var(--ctl-md)}
 .mn-ico:hover{background:var(--color-bg-hover)}
 .mn-ico.on{background:var(--color-brand-default);color:var(--color-text-on-brand);border-color:var(--color-brand-default)}
 .mn-ico:disabled{cursor:default;opacity:.7}
@@ -954,7 +959,7 @@ div.nr-tog{cursor:default}
 .nf-face{display:flex;flex-direction:column;gap:12px}
 .nf-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
 .nf-col{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-base);box-shadow:var(--shadow-card)}
-.nf-list{display:flex;flex-direction:column;gap:6px}
+.nf-list{display:flex;flex-direction:column;gap:8px}
 .nf-row{display:flex;align-items:center;gap:6px;min-height:48px;padding:4px 6px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
 .nf-row.on{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
 .nf-row.fixed{background:var(--color-bg-tint)}

@@ -177,7 +177,9 @@ const Q0 = {
  ]
 };
 /* ================= state ================= */
-const DEF_SETTINGS = {discount:5, whatsapp:'201040353675', oos:'alt', name:{ar:'تخيّل مع ابتكر', en:'Imagine with Ibtekr'},
+// the whole-look % of a look: its tier by its pieces (decision 16 — «إعدادات الخصم»; discount.js), 0 = no discount
+const lookPctOf = L => (window.IBImagineDiscount ? IBImagineDiscount.lookPct(L, S.settings.discount, S.settings.tiers) : 0);
+const DEF_SETTINGS = {discount:5, tiers:null, whatsapp:'201040353675', oos:'alt', name:{ar:'تخيّل مع ابتكر', en:'Imagine with Ibtekr'},
   disclaimer:{ar:'هذه الصورة مولّدة بالذكاء الاصطناعي وقد لا تعكس بدقة مقاس المنتج أو لونه أو تفاصيل شغله اليدوي. ارجع لصفحة المنتج للتفاصيل الدقيقة.',
               en:'This image is AI-generated and may not exactly reflect a product’s size, colour or handmade details. Check the product page for accurate details.'},};
 const S = {lang:'ar', exp:'room', filter:'all', who:'all', q:'', sort:'best', data:null, thumbs:{}, looks:[], Q:null, settings:null,
@@ -271,7 +273,7 @@ function scene(L, {hot=false, cls=''}={}){
 
 /* ================= gallery ================= */
 function lookCard(L, r){
-  const t=lookTotal(L), d=t*S.settings.discount/100, items=lookItems(L), fav=S.favs.has(L.id);
+  const pc=lookPctOf(L), t=lookTotal(L), d=t*pc/100, items=lookItems(L), fav=S.favs.has(L.id);
   return `<article class="card">
     <div class="media">${scene(L)}</div>
     <button class="icon-btn fav" data-fav="${L.id}" aria-pressed="${fav}" aria-label="${fav?L10().savedL:L10().saveL}">${ic('heart','fillable')}</button>
@@ -281,7 +283,7 @@ function lookCard(L, r){
       <h3><a href="#look-${L.id}">${esc(lv(L.title))}</a></h3>
       ${r&&r.reasons.length?`<div class="reasons">${r.reasons.slice(0,3).map(x=>`<span class="tag b-ok">${ic('check','s')}${esc(x)}</span>`).join('')}</div>`:''}
       <div class="row between"><div class="thumbs">${items.slice(0,5).map(it=>`<img src="${pimg(it.id,'t')}" alt="">`).join('')}<span>${L10().pieces(nf(items.length))}</span></div><span class="xs muted">${L10().makers(makersOf(L).length)}</span></div>
-      <div class="price-row"><span><span class="lbl">${L10().lookPrice}</span><br><span class="p">${money(t-d)}</span> <s>${money(t)}</s></span><span class="tag b-gold">${L10().save(nf(S.settings.discount))}</span></div>
+      <div class="price-row"><span><span class="lbl">${L10().lookPrice}</span><br><span class="p">${money(t-d)}</span>${pc?` <s>${money(t)}</s>`:''}</span>${pc?`<span class="tag b-gold">${L10().save(nf(pc))}</span>`:''}</div>
     </div></article>`;
 }
 function rail(){
@@ -428,7 +430,7 @@ function selFor(L){ if(!S.sel[L.id]){ S.sel[L.id]={}; } const sel=S.sel[L.id]; l
 function lookTotals(L){
   const sel=selFor(L); let sub=0,n=0,all=true;
   lookItems(L).forEach(it=>{ const s=sel[it.id]; if(s.on && !isOOS(L,it.id)){ sub+=P(it.id).price*s.qty; n+=s.qty } else all=false; });
-  const disc= all? sub*S.settings.discount/100 : 0; return {sub,n,all,disc,total:sub-disc};
+  const pct=lookPctOf(L), disc= all? sub*pct/100 : 0; return {sub,n,all,disc,pct,total:sub-disc};
 }
 function renderLook(id){
   const L=lookById(id); if(!L){ go('gallery'); return }
@@ -472,7 +474,7 @@ function renderLook(id){
 }
 function sumHTML(L,tt,waText){
   return `<div class="ln"><span>${L10().subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-    ${tt.all?`<div class="ln disc"><span>${ic('tag','s')} ${L10().disc(nf(S.settings.discount))}</span><span>− ${money(tt.disc)}</span></div>`:`<div class="hint">${ic('tag','s')} ${L10().discHint(nf(S.settings.discount))}</div>`}
+    ${!tt.pct?'':tt.all?`<div class="ln disc"><span>${ic('tag','s')} ${L10().disc(nf(tt.pct))}</span><span>− ${money(tt.disc)}</span></div>`:`<div class="hint">${ic('tag','s')} ${L10().discHint(nf(tt.pct))}</div>`}
     <div class="ln tot"><span>${L10().total}</span><span>${money(tt.total)}</span></div>
     <div class="btns"><a class="wa" href="https://wa.me/${S.settings.whatsapp}?text=${waText}" target="_blank" rel="noopener">${ic('wa')}${L10().waOrder}</a>
       <button class="btn btn-gold" data-addlook ${tt.n?'':'disabled'}>${ic('cart')}${L10().addN(nf(tt.n))}</button></div>
@@ -532,29 +534,30 @@ function renderProduct(){
       <div class="row-scroll">${[...inL,...same].map(L=>inLookCard(L,inL.includes(L))).join('')}</div></section></div>` + footer();
 }
 function inLookCard(L,has){
-  const t=lookTotal(L), d=t*S.settings.discount/100;
+  const t=lookTotal(L), d=t*lookPctOf(L)/100;
   return `<article class="card"><div class="media">${scene(L)}</div><div class="body">
     <span class="tag ${has?'b-ok':''}" style="justify-self:start">${has?ic('check','s')+L10().isIn:L10().sameT}</span>
     <h3><a href="#look-${L.id}" style="position:relative;z-index:2">${esc(lv(L.title))}</a></h3>
-    <div class="price-row"><span><span class="lbl">${L10().lookPrice}</span><br><span class="p">${money(t-d)}</span> <s>${money(t)}</s></span></div>
+    <div class="price-row"><span><span class="lbl">${L10().lookPrice}</span><br><span class="p">${money(t-d)}</span>${d?` <s>${money(t)}</s>`:''}</span></div>
     <div class="row" style="position:relative;z-index:2"><a class="btn btn-line" href="#look-${L.id}">${L10().view}</a><button class="btn btn-gold" data-buylook="${L.id}">${ic('cart')}${L10().buyLook}</button></div></div></article>`;
 }
 
 /* ================= cart ================= */
 function addToCart(items, lookId){ items.forEach(({id,qty})=>{ const ex=S.cart.find(c=>c.id===id&&c.look===lookId); if(ex) ex.qty+=qty; else S.cart.push({id,qty,look:lookId||null}) }); persist(); }
 function cartTotals(){
-  let sub=0, disc=0; const by={};
+  let sub=0, disc=0, pct=0; const by={};
   S.cart.forEach(c=>{ if(!P(c.id)) return; sub+=P(c.id).price*c.qty; if(c.look)(by[c.look]=by[c.look]||[]).push(c) });
   for(const [lid,cs] of Object.entries(by)){ const L=lookById(lid); if(!L) continue; const need=lookItems(L).filter(it=>!isOOS(L,it.id)).map(it=>it.id), have=cs.map(c=>c.id);
-    if(need.every(id=>have.includes(id))) disc+=cs.reduce((s,c)=>s+P(c.id).price*c.qty,0)*S.settings.discount/100; }
-  return {sub,disc,total:sub-disc};
+    const pc=lookPctOf(L); if(disc||!pc||need.length<2||!need.every(id=>have.includes(id))) continue; // one coupon at the site's checkout: the first whole look
+    const qOf=id=>(lookItems(L).find(it=>it.id===id)||{}).qty||1; disc+=cs.reduce((s,c)=>s+P(c.id).price*Math.min(c.qty,qOf(c.id)),0)*pc/100; pct=pc; }
+  return {sub,disc,pct,total:sub-disc};
 }
 function renderCart(){
   const t=cartTotals(), items=S.cart.filter(c=>P(c.id));
   layer.innerHTML=`<div class="scrim" data-close-scrim style="place-items:stretch"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="ct">
    <div class="hd"><h2 id="ct" style="font-size:18px;font-weight:800">${L10().cart} <span class="muted num">(${nf(items.reduce((s,c)=>s+c.qty,0))})</span></h2><button class="icon-btn" data-close aria-label="close">${ic('close')}</button></div>
    <div class="bd">${items.length?items.map(c=>{const p=P(c.id),L=c.look&&lookById(c.look),i=S.cart.indexOf(c);return `<div class="ci"><img src="${pimg(c.id)}" alt=""><div><div class="nm">${esc(pname(p))}</div><div class="xs muted">${L?`${ic('spark','s')} ${esc(lv(L.title))} · `:''}<span class="num">×${nf(c.qty)}</span></div><div class="small" style="font-weight:800">${money(p.price*c.qty)}</div></div><button class="btn btn-ghost btn-s" data-rm="${i}">${L10().remove}</button></div>`}).join(''):`<div class="empty">${ic('cart')}<b>${L10().cartEmpty}</b><p class="small">${L10().cartEmptyS}</p></div>`}</div>
-   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${L10().disc(nf(S.settings.discount))}</span><span>− ${money(t.disc)}</span></div>`:''}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
+   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${L10().disc(nf(t.pct))}</span><span>− ${money(t.disc)}</span></div>`:''}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
   </aside>`;
 }
 let toastT; function toast(msg){ const el=document.getElementById('toast'); clearTimeout(toastT); el.textContent=msg; el.hidden=false; toastT=setTimeout(()=>el.hidden=true,2800); }
@@ -916,7 +919,7 @@ function runGenOverlay(steps, done){
     <div class="steps-l" style="text-align:start">${steps.map((s,k)=>`<div class="${k<i?'ok':k===i?'on':''}">${ic(k<i?'check':'spark','s')}${s}</div>`).join('')}</div><div class="progress"><i style="width:${i/steps.length*100}%"></i></div></div></div>`; };
   draw(); const tm=setInterval(()=>{ i++; draw(); if(i>=steps.length){ clearInterval(tm); setTimeout(()=>{ layer.innerHTML=''; done(); },250); } }, 420);
 }
-function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); const disc=all?sub*S.settings.discount/100:0; return {sub,n,all,disc,total:sub-disc}; }
+function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); const disc=0; return {sub,n,all,disc,pct:0,total:sub-disc}; } // the studio's room has no coupon on the site (decision 16)
 function whyChips(st, picks){
   const t=L10(), on=picks.filter(x=>x.on), out=[]; if(!on.length) return '';
   const styN=on.filter(x=>P(x.id).styles?.includes(st.style)).length; if(styN) out.push(t.whyStyle(nf(styN),nf(on.length),esc(lv(STYLES.find(s=>s.v===st.style)))));
@@ -945,7 +948,7 @@ function renderStudioRoom(){
    <aside class="panel"><div class="panel-h"><h2>${t.inLook(nf(picks.length))}</h2><span class="tag ${tt.sub<=bmax?'b-ok':'b-warn'}">${tt.sub<=bmax?t.inBudget:t.overBudget}</span></div>
      ${order.filter(sc=>picks.some(x=>x.sec===sc)).map(sc=>`<div class="grp"><h3>${t.secs[sc]}</h3>${picks.map((x,i)=>x.sec===sc?resRow(x,i):'').join('')}</div>`).join('')}
      <div class="sum"><div class="ln"><span>${t.subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-       ${tt.all?`<div class="ln disc"><span>${ic('tag','s')} ${t.disc(nf(S.settings.discount))}</span><span>− ${money(tt.disc)}</span></div>`:`<div class="hint">${ic('tag','s')} ${t.discHint(nf(S.settings.discount))}</div>`}
+
        <div class="ln tot"><span>${t.total}</span><span>${money(tt.total)}</span></div>
        <div class="hint">${ic('wallet','s')} ${t.avgB}: ${money((bmin+bmax)/2)} (${money(bmin)} – ${money(bmax)})</div>
        <div class="btns"><a class="wa" href="https://wa.me/${S.settings.whatsapp}?text=${waText}" target="_blank" rel="noopener">${ic('wa')}${t.waOrder}</a><button class="btn btn-gold" data-st-add ${tt.n?'':'disabled'}>${ic('cart')}${t.addN(nf(tt.n))}</button></div>

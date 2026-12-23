@@ -971,10 +971,15 @@
   const CFx = () => window.IBCustomerFilters;
   const CF_KEYS = () => (CFx() ? CFx().KEYS : []);
   const sharedOf = (f) => { const o = {}; CF_KEYS().forEach((k) => { o[k] = f[k] || []; }); return o; };
-  function matchFilters(f) {
+  // the search box and the criteria kept from before the shared ones; the shared ones are IBCustomerFilters'
+  function plainOf(f) {
     const q = String(f.q || '').trim().toLowerCase();
-    return S.customers.filter((cu) => (!q || (cu.name + ' ' + cu.phone + ' ' + (cu.ig || '') + ' ' + (cu.orderList || []).map((o) => o[0]).join(' ')).toLowerCase().includes(q)) && (!f.stage || moodOf(cu) === f.stage) && (!f.tag || cu.tags.includes(f.tag)) && (!f.rating || ((ratingOf(cu) || { stars: 0 }).stars >= Number(f.rating))) && (!f.prov || cu.province === f.prov) && (!f.chan || cu.channels.includes(f.chan)) && (!f.problems || cu.lateOpen || cu.openComplaints) && (!(f.provs || []).length || f.provs.includes(cu.province)) && (!CFx() || CFx().match(cu, sharedOf(f), today())));
+    return (cu) => (!q || (cu.name + ' ' + cu.phone + ' ' + (cu.ig || '') + ' ' + (cu.orderList || []).map((o) => o[0]).join(' ')).toLowerCase().includes(q)) && (!f.stage || moodOf(cu) === f.stage) && (!f.tag || cu.tags.includes(f.tag)) && (!f.rating || ((ratingOf(cu) || { stars: 0 }).stars >= Number(f.rating))) && (!f.prov || cu.province === f.prov) && (!f.chan || cu.channels.includes(f.chan)) && (!f.problems || cu.lateOpen || cu.openComplaints) && (!(f.provs || []).length || f.provs.includes(cu.province));
   }
+  function matchFilters(f) { const plain = plainOf(f); const F0 = CFx(); const sh = sharedOf(f); const day = today(); return S.customers.filter((cu) => plain(cu) && (!F0 || F0.match(cu, sh, day))); }
+  // Safwat 23 Dec («عايز يظهر عدد العملاء جنب كل اختيار» — 2026-12-02-customers-element.md decision 17): how many customers each choice
+  // gives, of the ones the search, the list itself (keep — a campaign's customers) and the other filters leave
+  const facetsOf = (f, keep) => (CFx() ? CFx().facets(S.customers.filter(plainOf(f)).filter(keep || (() => true)), sharedOf(f), today()) : null);
   const filterDesc = (f) => [f.q ? 'بحث «' + f.q + '»' : '', f.stage ? 'الحالة: ' + f.stage : '', f.tag ? 'التاج: ' + f.tag : '', f.rating ? 'التقييم ' + f.rating + '+' : '', f.prov ? 'المحافظة: ' + f.prov : '', f.chan ? 'القناة: ' + (PL[f.chan] ? PL[f.chan][0] : f.chan) : '', f.problems ? 'عندهم مشكلة' : ''].concat(CFx() ? CFx().describe(sharedOf(f)) : []).filter(Boolean).join(' · ');
   const CUST_SORTS = [['recent', 'آخر تعامل: الأحدث للأقدم'], ['oldest', 'آخر تعامل: الأقدم للأحدث'], ['rating_desc', 'التقييم: الأعلى للأقل'], ['rating_asc', 'التقييم: الأقل للأعلى'], ['orders_desc', 'مرات الشراء: الأكتر للأقل'], ['orders_asc', 'مرات الشراء: الأقل للأكتر']];
   const lastAct = (cu) => (cu.lastActive ? Date.parse(cu.lastActive) || 0 : 0);
@@ -1015,7 +1020,7 @@
     const toF = (d) => { const o = F0 ? F0.clean(raw(d)) : {}; if (seg) { o.provs = (d.provs || []).slice(); o.problems = (d.problems || []).length > 0; o.rating = ''; } return o; };
     const value = F0 ? F0.toMenu(sharedOf(f)) : {}; if (seg) { value.provs = f.provs || []; value.problems = f.problems ? ['1'] : []; }
     const el = K.FilterMenu({ id: idk ? 'cust-' + idk : seg ? 'cust-seg' : 'cust', label: 'فلتر العملاء', noun: 'عميل', groups, value,
-      count: (d) => matchFilters(Object.assign({}, f, toF(d))).filter(keep || (() => true)).length,
+      count: (d) => matchFilters(Object.assign({}, f, toF(d))).filter(keep || (() => true)).length, facets: (d) => facetsOf(Object.assign({}, f, toF(d)), keep),
       onApply: (d) => { const bad = F0 ? F0.error(raw(d)) : null; if (bad) K.toast(bad, 'error');
         Object.assign(f, toF(d)); f.page = 1; if (f.picked) f.picked.clear(); if (onApply) onApply(); else R(); } });
     el.classList.add('cfm'); return el;

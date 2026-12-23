@@ -28,6 +28,8 @@
      IBCustomerFilters.blank() · clean(f) · compact(f) · count(f) · isEmpty(f) · error(f)
      IBCustomerFilters.moodOf(cu) · rateOf(cu) · starsOf(cu) · teamOf(cu) · stageOf(cu) · chansOf(cu) · paysOf(cu) · confirmsOf(cu)
      IBCustomerFilters.match(cu, f, today) → the customer passes
+     IBCustomerFilters.facets(list, f, today) → { chans: { whatsapp: 12, … }, … } how many of the list each choice gives beside what the
+                                              other filters leave (Safwat 23 Dec — the number beside each choice of «فلتر»)
      IBCustomerFilters.describe(f) → ['تقييم العميل: جيد', 'إجمالي الشراء: أكبر من 1,000 ج.م', …]
      IBCustomerFilters.fromText(text) → the filters said in a sentence («اللي اشتروا أكتر من 5000 من واتساب»)
      IBCustomerFilters.groups() / toMenu(f) / fromMenu(d) → the kit's FilterMenu groups and its values (browser)
@@ -70,7 +72,8 @@
   const fmtDay = (d) => (DATE.test(String(d || '')) ? String(d).split('-').reverse().join('/') : '');
 
   // ---- the days
-  const cairoDay = (v) => { const d = v == null ? new Date() : new Date(v); if (Number.isNaN(d.getTime())) return ''; try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d); } catch (e) { return d.toISOString().slice(0, 10); } };
+  let dayFmt = null; // made once: a pass over the customers asks for a day thousands of times, and making one is the slow part
+  const cairoDay = (v) => { const d = v == null ? new Date() : new Date(v); if (Number.isNaN(d.getTime())) return ''; try { dayFmt = dayFmt || new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }); return dayFmt.format(d); } catch (e) { return d.toISOString().slice(0, 10); } };
   const addDays = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5);
   /** { from, to } of a preset on a day — the system's own (IbtekrDomain.presetRange, the week's start from the settings), else the plain ones. */
@@ -180,20 +183,33 @@
     const w = valOf(list, 'within'); if (w) { const r = withinRange(w, today); if (!r || (r.from && day < r.from) || (r.to && day > r.to)) return false; }
     return true;
   }
-  function match(cu, f, today) {
-    const c = clean(f); const t = DATE.test(String(today || '')) ? today : cairoDay();
-    if (c.chans.length) { const mine = chansOf(cu); if (!c.chans.some((x) => mine.includes(x))) return false; }
-    if (c.moods.length && !c.moods.includes(moodOf(cu))) return false;
-    if (c.stages.length && !c.stages.includes(stageOf(cu))) return false;
-    if (c.total.length && !numOk(Number(cu && cu.total) || 0, c.total)) return false;
-    if (c.orders.length && !numOk(Number(cu && cu.orders) || 0, c.orders)) return false;
-    if (c.stars.length) { const v = rateOf(cu); if (v == null || !c.stars.some((id) => inRange(v, id) || String(Math.round(v)) === id)) return false; }
-    if (c.team.length) { const v = teamOf(cu); if (v == null || !c.team.some((id) => inRange(v, id))) return false; }
-    if (!dayOk(lastOrderDay(cu, t), c.last_order, t)) return false;
-    if (!dayOk(lastActiveDay(cu), c.last_active, t)) return false;
-    if (c.pay.length) { const mine = paysOf(cu); if (!c.pay.some((x) => mine.includes(x))) return false; }
-    if (c.confirm.length) { const mine = confirmsOf(cu); if (!c.confirm.some((x) => mine.includes(x))) return false; }
-    return true;
+  /** The choices of a list a customer is in: what its filter finds him by, and what the number beside each choice adds up. */
+  function choicesOf(k, cu) {
+    if (k === 'chans') return chansOf(cu); if (k === 'moods') return [moodOf(cu)]; if (k === 'stages') return [stageOf(cu)];
+    if (k === 'pay') return paysOf(cu); if (k === 'confirm') return confirmsOf(cu);
+    const v = k === 'stars' ? rateOf(cu) : teamOf(cu); if (v == null) return [];
+    return RANGES.map((r) => r[0]).filter((id) => inRange(v, id)).concat(k === 'stars' ? [String(Math.round(v))] : []); // both ends are in: 4 is in 3–4 and in 4–5
+  }
+  /** He passes one filter — `list` = what is picked or typed in it (cleaned, not empty). */
+  function passes(k, cu, list, t) {
+    if (PICKS[k]) { const mine = choicesOf(k, cu); return list.some((x) => mine.includes(x)); }
+    if (NUMS[k]) return numOk(Number(cu && cu[k]) || 0, list);
+    return dayOk(k === 'last_order' ? lastOrderDay(cu, t) : lastActiveDay(cu), list, t);
+  }
+  const dayNow = (today) => (DATE.test(String(today || '')) ? today : cairoDay());
+  function match(cu, f, today) { const c = clean(f); const t = dayNow(today); return KEYS.every((k) => !c[k].length || passes(k, cu, c[k], t)); }
+  /** Safwat 23 Dec («في الفلتر … عايز يظهر عدد العملاء جنب كل اختيار»): how many of `list` each choice gives. The other filters narrow a
+   *  list's numbers (between the filters it is AND), its own picks do not (inside one it is OR) — so a choice's number is what «اعرض»
+   *  says when it is the only one picked in its list. One pass over the customers for all the lists. */
+  function facets(list, f, today) {
+    const c = clean(f); const t = dayNow(today); const on = KEYS.filter((k) => c[k].length); const lists = KEYS.filter((k) => PICKS[k]); const out = {};
+    lists.forEach((k) => { out[k] = {}; PICKS[k].forEach((x) => { out[k][x[0]] = 0; }); });
+    for (const cu of arr(list)) {
+      const miss = []; for (const k of on) { if (!passes(k, cu, c[k], t)) { miss.push(k); if (miss.length > 1) break; } }
+      if (miss.length > 1) continue; // two filters leave him out: no one choice brings him back
+      for (const k of (miss.length ? lists.filter((x) => x === miss[0]) : lists)) new Set(choicesOf(k, cu)).forEach((v) => { if (Object.prototype.hasOwnProperty.call(out[k], v)) out[k][v] += 1; });
+    }
+    return out;
   }
 
   // ---- the words
@@ -370,7 +386,7 @@
   }
 
   const api = { KEYS, LABEL, TYPE_LABEL, MOODS, STAGES, STARS, STAR_NAME, RANGES, CHANS, PAYS, CONFIRMS, NUM_OPS, DAY_OPS, PRESETS, TYPES, kindOf, blank, clean, compact, count, isEmpty, error,
-    moodOf, rateOf, starsOf, teamOf, stageOf, chansOf, paysOf, confirmsOf, lastOrderDay, lastActiveDay, match, describe, stateLabel, fromText, groups, toMenu, fromMenu, fields,
+    moodOf, rateOf, starsOf, teamOf, stageOf, chansOf, paysOf, confirmsOf, lastOrderDay, lastActiveDay, match, facets, describe, stateLabel, fromText, groups, toMenu, fromMenu, fields,
     fromParts, toParts, partOpen, partSpec, partError, partFields, moodLabel, chanLabel, payLabel, confirmLabel, presetRange, _norm: norm };
   root.IBCustomerFilters = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

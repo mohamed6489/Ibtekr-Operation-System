@@ -9,7 +9,10 @@
 //                     condition, conditionNote, at, status, effect, value }
 //   consolidations [{ id, order, customer, subs: [[sid, maker, line status, product, item id]], since, zone, by }] (open ones)
 //   count          the open count { id: 'CNT-n', dbId, zone, started, total, base, lines: [{ key, sku, name, loc, system, counted, cost, note }] } or null
-//   counts         the approved ones { id, date, zone, by, items, value, status: 'اتعتمد' }
+//   counts         the closed ones, newest first: approved { id, date, zone, by, items, value, unpriced, status: 'اتعتمد' } (unpriced = the
+//                     lines that differ with no value in the system — count-add-piece decision 9: all of them = «صافي الفرق» «—») and cancelled
+//                     { id, date, zone, by, items: 0, value: 0, status: 'اتلغى', cancelled: true } — who cancelled it and when (0292;
+//                     date '' and by '—' before the migration)
 //   racks          [{ code, desc, kind, products, pieces }]       invSettings  DEFAULTS ∪ the settings row (cleanSettings)
 // Writes return a Promise of { ok, reason? } and never throw (reason 'forbidden' 42501, 'invalid' 22/23xxx, 'notfound', 'network');
 // each one the server took is logged as inventory.<x> through IBActivity (ids, names and numbers only). can(): { view, edit, approve, admin }.
@@ -25,6 +28,7 @@
   const CONS_COLS = 'id, order_id, zone, status, carrier, since, created_by, created_at';
   const ITEM_COLS = 'id, order_id, sub_order_id, name, sku, qty, total, vendor_id, status';
   const COUNT_COLS = 'id, zone, status, note, started_by, started_at, approved_by, approved_at';
+  const CANCEL_COLS = ', cancelled_at, cancelled_by'; // 0292 — who cancelled a count and when (count-add-piece decision 8)
   const LINE_COLS = 'count_id, lot_id, system, counted, note';
   const LOC_COLS = 'code, label, kind, note';
   // B6: the five settings (auto-pull off until the owner opens it); the alerts in whole days, 1–90
@@ -81,6 +85,13 @@
   const data = { settings: Object.assign({}, DEFAULTS) };
 
   async function rows(q) { const { data: d, error } = await q; if (error) throw error; return Array.isArray(d) ? d : []; }
+  // count-add-piece decision 8 (0292): the counts with who cancelled one and when. Before the migration is applied the two columns are
+  // not there (PostgREST: 42703) — the hub loads all the same, a cancelled count then shows without them.
+  async function countRows(cl) {
+    const q = (cols) => cl.from('inv_counts').select(cols).order('id', { ascending: false }).limit(30);
+    try { return await rows(q(COUNT_COLS + CANCEL_COLS)); }
+    catch (e) { if (String((e && e.code) || '') === '42703' || /cancelled_(at|by)/.test(String((e && e.message) || ''))) return rows(q(COUNT_COLS)); throw e; }
+  }
   async function load(opts) {
     const cl = c(); const S = store(); if (!cl || !S) return { ok: false, reason: 'network' };
     if (!can().view) { Object.assign(S, { stock: [], ledger: [], returns: [], consolidations: [], count: null, counts: [], racks: [] }); st = 'ready'; emit(); return { ok: true }; }
@@ -91,7 +102,7 @@
         rows(cl.from('inv_lots').select(LOT_COLS).order('created_at', { ascending: false }).limit(LIMIT)),
         rows(cl.from('inv_moves').select(MOVE_COLS).order('at', { ascending: false }).limit(LIMIT)),
         rows(cl.from('inv_consolidations').select(CONS_COLS).eq('status', 'open').order('created_at', { ascending: false })),
-        rows(cl.from('inv_counts').select(COUNT_COLS).order('id', { ascending: false }).limit(30)),
+        countRows(cl),
         rows(cl.from('inv_locations').select(LOC_COLS).order('code')),
         cl.from('settings').select('data').eq('section', 'inventory').maybeSingle(),
       ]);
@@ -173,8 +184,12 @@
       const count = open ? { id: 'CNT-' + String(open.id).padStart(2, '0'), dbId: open.id, zone: open.zone, started: cairo(open.started_at), total: 0, base: 0, lines: lotLines(open.id), paused: pause } : null;
       if (count) count.total = count.lines.length;
       const O = window.IbtekrOps;
-      const countsHist = counts.filter((x) => x.status === 'approved').map((x) => { const ls = lotLines(x.id).filter((l) => l.counted !== ''); const d = O && O.countDiff ? O.countDiff(ls.map((l) => ({ system: l.system, counted: Number(l.counted), cost: l.cost }))) : { items: 0, value: 0 };
-        return { id: 'CNT-' + String(x.id).padStart(2, '0'), date: cairo(x.approved_at).slice(0, 10), zone: x.zone, by: nameOf(x.approved_by), items: d.items, value: d.value, status: 'اتعتمد' }; });
+      // count-add-piece decision 8 (Safwat 23 Dec — «خلي الجرد الملغي يظهر في جرد سابق»): the cancelled counts too, with who cancelled and when; no
+      // difference — the hub did not change by them (its counting is kept on its lines, never applied)
+      const countsHist = counts.filter((x) => x.status === 'approved' || x.status === 'cancelled').map((x) => { const id = 'CNT-' + String(x.id).padStart(2, '0');
+        if (x.status === 'cancelled') return { id, date: x.cancelled_at ? cairo(x.cancelled_at).slice(0, 10) : '', zone: x.zone, by: x.cancelled_at ? nameOf(x.cancelled_by) : '—', items: 0, value: 0, status: 'اتلغى', cancelled: true };
+        const ls = lotLines(x.id).filter((l) => l.counted !== ''); const d = O && O.countDiff ? O.countDiff(ls.map((l) => ({ system: l.system, counted: Number(l.counted), cost: l.cost }))) : { items: 0, value: 0 };
+        return { id, date: cairo(x.approved_at).slice(0, 10), zone: x.zone, by: nameOf(x.approved_by), items: d.items, value: d.value, unpriced: d.unpriced || 0, status: 'اتعتمد' }; });
       const racks = locs.map((l) => ({ code: l.code, desc: l.label, kind: l.kind, products: 0, pieces: 0 }));
       data.settings = Object.assign({}, DEFAULTS, pick((set && set.data && set.data.data) || {}));
       Object.assign(S, { stock, ledger, returns, consolidations, count, counts: countsHist, racks, invSettings: Object.assign({}, data.settings) });

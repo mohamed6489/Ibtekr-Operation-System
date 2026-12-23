@@ -4,9 +4,10 @@ import { photoAt } from './pics.mjs';
 // product_photos / thumbs { whole }.
 // Off unless a test asks for it (opts.photos): then the database answers as before 0290 — no such function — and a photo sent to an
 // assistant goes on to its outside AI as it always did. mock.photos: rows [{ id, product_id, url, print, tries }], unread, gone (addresses
-// the site does not give), down (the site does not answer), give (a photo's bytes by its address — photoAt), calls (every RPC / call), model.
+// the site does not give), down (the site does not answer), give (a photo's bytes by its address — photoAt), calls (every RPC / call), model,
+// hold (n → a promise the site's n-th answer waits for, or nothing: a test that must act while the photos are still being read).
 const MODEL = 'mnv3s-1'; const PRINT = /^[A-Za-z0-9+/]+={0,2}$/;
-export function photoState(opts = {}) { return { on: opts.photos === true, rows: [], unread: 0, gone: new Set(), down: false, calls: [], model: MODEL, seq: 0 }; }
+export function photoState(opts = {}) { return { on: opts.photos === true, rows: [], unread: 0, gone: new Set(), down: false, hold: null, calls: [], model: MODEL, seq: 0 }; }
 /** the register's products get their photos: urlsOf(product) → its addresses ([] = none) */
 export function photosFrom(mock, urlsOf) { mock.photos.rows = []; mock.products.forEach((p) => { (urlsOf(p) || []).forEach((url) => { mock.photos.seq += 1; mock.photos.rows.push({ id: mock.photos.seq, product_id: p.id, url, print: null, tries: 0, at: null }); }); }); return mock.photos.rows.length; }
 
@@ -32,7 +33,8 @@ export function photoRoute(c) {
     if (b.action === 'product_photos') { P.calls.push({ fn: 'site' }); if (!u || !(isAdmin(u) || hasPerm(u, 'products.edit') === 'F')) return json(401, { error: 'unauthorized' }); if (P.down) return json(200, { action: b.action, result: 'ok', read: 0, down: true });
       const read = Math.min(300, P.unread); P.unread -= read; return json(200, { action: b.action, result: 'ok', read, down: false }); }
     if (b.action === 'thumbs' && b.whole === true) { P.calls.push({ fn: 'thumbs', urls: b.urls }); if (!u) return json(401, { error: 'unauthorized' }); if (!Array.isArray(b.urls) || !b.urls.length || b.urls.length > 24) return json(400, { error: 'bad_request', field: 'urls' });
-      return json(200, { action: b.action, result: 'ok', images: b.urls.map((url) => { const x = P.down || P.gone.has(url) ? null : (P.give || photoAt)(url); return x ? { url, type: x.type, data: x.data } : { url, type: null, data: null }; }) }); }
+      const answer = () => json(200, { action: b.action, result: 'ok', images: b.urls.map((url) => { const x = P.down || P.gone.has(url) ? null : (P.give || photoAt)(url); return x ? { url, type: x.type, data: x.data } : { url, type: null, data: null }; }) });
+      const until = P.hold ? P.hold(P.calls.filter((k) => k.fn === 'thumbs').length) : null; return until ? until.then(answer) : answer(); }
   }
   return null;
 }

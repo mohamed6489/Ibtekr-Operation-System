@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { installSupabaseMock, LIVE, DEV_PW, USERS } from './supabase-mock.mjs';
+import { cairoStamp, cairoDay } from './cairo.mjs';
 
 // The inventory hub «المخزن» on real data (phase 7, docs/superpowers/plans/2026-11-04-phase-7-inventory.md): the v2 page (block 16)
 // on IBInventory (0044) — the quantities from the moves, receiving writes a lot + its first move, a status change patches the lot,
@@ -487,6 +488,7 @@ test('hub-adjust decision 2: «فك الحجز — IB-…» in ⋮ releases the 
 // docs/superpowers/plans/2026-12-22-count-add-piece.md). He chose: the found piece enters with the count's approval only (1), a short
 // form with the site's products (2), «إلغاء الجرد» (3); and the count holds the pieces of its zone now (5).
 const FOUND = 'اتلقت في الجرد';
+const histRow = (page, id) => page.locator('#pg-inventory table.mini-table tbody tr', { hasText: id });
 async function startCount(page, zone) {
   await page.getByRole('button', { name: 'جرد جديد' }).first().click();
   const m = modal(page, 'جرد جديد');
@@ -644,6 +646,57 @@ test('count-add-piece decision 3: «إلغاء الجرد» closes it as cancell
   await expect.poll(() => lot().closed_at).not.toBeNull();
   expect(mock.inv.inv_moves.filter((x) => x.type === 'adjust')).toEqual([]);
   await expect(pg).toContainText('مفيش جرد شغال');
+  // decision 8 (Safwat 23 Dec): it is in «جرد سابق» — today, who cancelled it (the server's stamp), «—» for the difference, a grey «اتلغى»
+  expect(mock.inv.inv_counts[0].cancelled_by).toBe(USERS.find((u) => u.email === ADMIN).id);
+  const row = histRow(page, 'CNT-01');
+  await expect(row.locator('td[data-l="التاريخ"]')).toHaveText(await page.evaluate((d) => window.IBKit.dshort(d), cairoDay()));
+  await expect(row.locator('td[data-l="بواسطة"]')).toHaveText('صفوت كمال');
+  await expect(row.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('—'); await expect(row.locator('td[data-l="صافي الفرق"]')).toHaveText('—');
+  await expect(row.locator('td[data-l="الحالة"] .tg-neutral')).toHaveText('اتلغى');
   await startCount(page); // a new count starts
   await expect.poll(() => mock.inv.inv_counts.filter((c) => c.status === 'open')).toHaveLength(1);
+});
+// count-add-piece decision 8 (Safwat 23 Dec — «خلي الجرد الملغي يظهر في جرد سابق»; he chose who cancelled it and when, and «—» for the
+// difference): the cancelled counts are listed with the approved ones, newest first; a count cancelled before 0292 with no log row has
+// no date and no name; and before 0292 is applied (no such columns) the hub still loads.
+const closedCounts = (before0292) => { const admin = USERS.find((u) => u.email === ADMIN).id; const ops = USERS.find((u) => u.email === OPS).id;
+  // before 0292 the rows have no such columns at all (the mock answers every column it holds, whatever the select names)
+  const row = (x) => { const r = { note: null, started_by: admin, approved_by: null, approved_at: null, paused_at: null, paused_by: null, cancelled_at: null, cancelled_by: null, ...x };
+    if (before0292) { delete r.cancelled_at; delete r.cancelled_by; } return r; };
+  mock.inv.inv_counts.push(row({ id: 4, zone: 'كل المخزن', status: 'cancelled', started_at: cairoStamp(-9) }),
+    row({ id: 5, zone: 'كل المخزن', status: 'approved', started_at: cairoStamp(-6), approved_by: admin, approved_at: cairoStamp(-5) }),
+    row({ id: 6, zone: 'التصوير P', status: 'cancelled', started_at: cairoStamp(-4), cancelled_at: cairoStamp(-2), cancelled_by: ops }));
+  mock.inv.inv_count_lines.push({ count_id: 5, lot_id: L1, system: 2, counted: 1, note: null }); };
+async function historyOf(page) {
+  await page.locator('#pg-inventory [role=tab]', { hasText: 'الجرد' }).click();
+  await expect(page.locator('#pg-inventory')).toContainText('جرد سابق');
+  return page.locator('#pg-inventory table.mini-table tbody tr');
+}
+test('count-add-piece decision 8: «جرد سابق» lists the cancelled counts with the approved ones, newest first — the day it was cancelled, who cancelled it, «—» for the difference and a grey «اتلغى»', async ({ page }) => {
+  closedCounts();
+  await openInventory(page);
+  const rows = await historyOf(page);
+  await expect(rows.locator('td[data-l="رقم الجرد"]')).toHaveText(['CNT-06', 'CNT-05', 'CNT-04']);
+  const dshort = (n) => page.evaluate((d) => window.IBKit.dshort(d), cairoDay(n));
+  const c6 = histRow(page, 'CNT-06');
+  await expect(c6.locator('td[data-l="التاريخ"]')).toHaveText(await dshort(-2)); // the day it was cancelled, not the day it started
+  await expect(c6.locator('td[data-l="بواسطة"]')).toHaveText(USERS.find((u) => u.email === OPS).name);
+  await expect(c6.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('—'); await expect(c6.locator('td[data-l="صافي الفرق"]')).toHaveText('—');
+  await expect(c6.locator('td[data-l="الحالة"] .tg-neutral')).toHaveText('اتلغى');
+  const c5 = histRow(page, 'CNT-05'); // the approved one as it was
+  await expect(c5.locator('td[data-l="التاريخ"]')).toHaveText(await dshort(-5)); await expect(c5.locator('td[data-l="بواسطة"]')).toHaveText('صفوت كمال');
+  await expect(c5.locator('td[data-l="أصناف فيها فرق"]')).toHaveText('1'); await expect(c5.locator('td[data-l="صافي الفرق"]')).toContainText('260');
+  await expect(c5.locator('td[data-l="الحالة"] .tg-success')).toHaveText('اتعتمد');
+  const c4 = histRow(page, 'CNT-04'); // cancelled before 0292, no log row: no date, no name
+  await expect(c4.locator('td[data-l="التاريخ"]')).toHaveText('—'); await expect(c4.locator('td[data-l="بواسطة"]')).toHaveText('—');
+  await expect(c4.locator('td[data-l="الحالة"]')).toHaveText('اتلغى');
+});
+test('count-add-piece decision 8: before 0292 is applied (no cancelled_at / cancelled_by columns) the hub loads and a cancelled count shows without a date or a name', async ({ page }) => {
+  closedCounts(true); mock.noCountCancel = true;
+  await openInventory(page);
+  const rows = await historyOf(page);
+  await expect(rows.locator('td[data-l="رقم الجرد"]')).toHaveText(['CNT-06', 'CNT-05', 'CNT-04']);
+  await expect(histRow(page, 'CNT-06').locator('td[data-l="التاريخ"]')).toHaveText('—'); await expect(histRow(page, 'CNT-06').locator('td[data-l="بواسطة"]')).toHaveText('—');
+  await expect(histRow(page, 'CNT-06').locator('td[data-l="الحالة"]')).toHaveText('اتلغى');
+  await expect(histRow(page, 'CNT-05').locator('td[data-l="الحالة"]')).toHaveText('اتعتمد');
 });

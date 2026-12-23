@@ -29,9 +29,10 @@ import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tab
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
 import { settingsState, settingsRoute } from './settings-mock.mjs';
 import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — the shipping companies
+import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
-import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned } from './imagine-mock.mjs'; // 0290: «تخيّل مع ابتكر» — the public page's Edge Function
+import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
 import { arState, arRoute } from './ar-mock.mjs'; // «الرد الآلي» on live (0222 / 0223): ar_items / ar_subs / ar_hidden, the readers, the settings row «ar»
@@ -473,9 +474,9 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 9.5.1 (0049): the marketing rows (mkt-mock.mjs mktState: opts.mktCampaigns / mktPosts / mktTemplates / mktObjects / mktCap / mktUsed), mkt.calls / mkt.writes
   mock.mkt = mktState(opts);
   // phase 11 (0056): the settings page's server side (settings-mock.mjs settingsState: opts.vault / companyDocs / settingsObjects / sessions / probeOk), st.calls / st.writes; the roles copy of this install
-  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
+  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
-  mock.imagine = imagineState(); // 0290
+  mock.imagine = imagineState(); // 0291
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
   mock.ar = arState(opts); if (mock.ar && !mock.settings.some((x) => x.section === 'ar')) mock.settings.push({ section: 'ar', data: mock.ar.settings, updated_at: new Date(Date.now() - 864e5).toISOString(), updated_by: null });
   mock.thumbs = []; mock.thumbsDown = false; // comments decision 10: woo-sync thumbs
@@ -553,7 +554,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const tok = url.searchParams.get('token'); const sig = tok && mock.signed.get(tok); const obj = sig && sig.path === sg[1] && sig.exp > Date.now() ? mock.objects.get(sig.path) : null;
       return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type, 'content-length': String(obj.bytes.length) }, body: obj.bytes }) : json(400, { statusCode: '400', error: 'InvalidJWT', message: 'invalid signature' });
     }
-    { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0290: a signed link of the bucket «imagine» (an <img>, no api key)
+    { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
     if (hd.apikey !== ANON_KEY) return json(401, { message: 'No API key found in request' });
@@ -566,9 +567,10 @@ export async function installSupabaseMock(page, opts = {}) {
     { const mk = mktRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (mk) return mk; } // phase 9.5.1 (0049)
     { const nt = notifRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (nt) return nt; } // 0157 (opts.notifTree)
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
+    { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
-    { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0290: «تخيّل» (no sign-in)
-    { const ia = imagineAdminRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, hasPerm, isAdmin, json, mock, route, req }); if (ia) return ia; } // 0290: «تخيّل» for the team (phase 3)
+    { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
+    { const ia = imagineAdminRoute({ method, path, url, hd, body, u: issued.has(bearer) ? tokenUser() : null, hasPerm, isAdmin, json, mock, route, req }); if (ia) return ia; } // 0291: «تخيّل» for the team (phase 3)
     { const pt = portalRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (pt) return pt; } // phase 13 T4: the maker portal (no member token — its own x-portal-token)
     // 0260 — the words the assistants learn (Safwat 15 Dec): ai_brain_words / ai_phrase_teach / ai_phrase_miss / ai_phrase_decide and the
     // admin's read of ai_phrases; the phrase folded without digits (ai_phrase_norm), the meanings of ai_meaning_ok
@@ -1857,6 +1859,31 @@ export async function installSupabaseMock(page, opts = {}) {
         Object.assign(v, { main_categories: ids, category: names, updated_at: new Date().toISOString() });
         mock.vendorWrites.push({ table: 'vendor_main_categories', vendor_id: vid, ids, category: names, by: u.email });
         return json(200, { main_categories: ids, category: names });
+      }
+      // 0287 (maker portal v2): portal_requests under its RLS (vendors.view ≠ N; the bank kind with sensitive.vendor_bank = F), and the
+      // three RPCs — portal_settings (the approvers, the default «متابعة الموردين» at «مدير», can_decide), portal_approvers_set (the admin;
+      // null = the default) and portal_request_decide (the approvers only, a pending request only, done | rejected with a reply)
+      if (path === '/rest/v1/portal_requests' && method === 'GET') {
+        if (!isAdmin(u) && hasPerm(u, 'vendors.view') === 'N') return json(200, []);
+        const bankOk = isAdmin(u) || hasPerm(u, 'sensitive.vendor_bank') === 'F';
+        return json(200, (mock.portalRequests || []).filter((r) => r.kind !== 'bank' || bankOk).slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+      }
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/portal_(settings|approvers_set|request_decide)$/.test(path)) {
+        const fn = path.split('/').pop(); const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        const DEF = { vendors_followup: ['manager'] }; const appr = () => mock.portalApprovers || DEF;
+        const canDecide = () => isAdmin(u) || (hasPerm(u, 'vendors.view') !== 'N' && ((appr()[u.role_id] || []).includes(u.level || 'employee') || (u.extra_roles || []).some((r) => (appr()[r] || []).includes('employee'))));
+        if (fn === 'portal_settings') return json(200, isAdmin(u) || hasPerm(u, 'vendors.view') !== 'N' ? { approvers: appr(), approvers_custom: !!mock.portalApprovers, approvers_default: DEF, can_decide: canDecide() } : null);
+        if (fn === 'portal_approvers_set') {
+          if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+          mock.portalApprovers = b.p_access == null ? null : b.p_access; return json(200, appr());
+        }
+        if (!canDecide()) return refuse(403, '42501', 'not an approver');
+        const r = (mock.portalRequests || []).find((x) => x.id === Number(b.p_id));
+        if (!r || r.status !== 'pending') return refuse(400, 'P0002', 'not pending');
+        if (r.kind === 'bank' && !(isAdmin(u) || hasPerm(u, 'sensitive.vendor_bank') === 'F')) return refuse(403, '42501', 'vendor_bank');
+        if (!['done', 'rejected'].includes(b.p_decision)) return refuse(400, '22023', 'invalid: decision');
+        Object.assign(r, { status: b.p_decision, reply: b.p_reply || null, decided_at: new Date().toISOString(), decided_by: u.id });
+        return json(200, r);
       }
       // 0178 (Safwat 29 Nov — «حالة المتابعة»): vendor_labels (vendors.view ≠ N reads them; mock.noLabels = before 0178) and the four
       // RPCs with the server's rules — set: the admin or vendors.edit ≠ N (an archived maker 42501); add: the admin or vendors.edit = F;

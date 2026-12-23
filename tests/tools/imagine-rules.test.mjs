@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { loadUmd } from '../helpers/load-umd.mjs';
-// docs/superpowers/plans/2026-12-23-imagine.md phase 3: the team page's pure rules — the lists' shape is 0290's imagine_list_ok
+// docs/superpowers/plans/2026-12-23-imagine.md phase 3: the team page's pure rules — the lists' shape is 0291's imagine_list_ok
 const R = loadUmd(new URL('../../app/js/pages/imagine-rules.js', import.meta.url));
 const room = (v, ar = 'غرفة') => ({ v, ar, en: 'Room' });
 

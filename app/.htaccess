@@ -20,7 +20,9 @@ AddCharset UTF-8 .html .js .css
   # (blocks 10, 17, 28) are vendored under js/vendor/ (README.md there), so every script is same-origin.
   # Inline styles come from the prototype. blob: images: the share-as-image fallback (blocks 10, 28) shows its
   # canvas as URL.createObjectURL(blob); only our own scripts (script-src 'self') can mint one.
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self' https://fsynculhaupcktzkfkdd.supabase.co wss://fsynculhaupcktzkfkdd.supabase.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.tiktok.com https://www.instagram.com https://www.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  # 'wasm-unsafe-eval': compiling WebAssembly alone (never a script from text) - the vendored image engine that finds a product from its
+  # photo in the member's browser (js/vendor/vision-*, js/pages/photo-search.js).
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://fsynculhaupcktzkfkdd.supabase.co wss://fsynculhaupcktzkfkdd.supabase.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.tiktok.com https://www.instagram.com https://www.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 </IfModule>
 
 # Phase 6 decision 26: the WhatsApp sign-in page alone loads Meta's JavaScript SDK (Embedded Signup needs FB.login; the plain
@@ -39,6 +41,20 @@ AddCharset UTF-8 .html .js .css
     Header unset Expires
   </IfModule>
 </FilesMatch>
+
+# The image engine and its model (js/vendor/vision-<version>/ - 14 MB): a version is a folder, so a file never changes at its address.
+# Kept a year; compressed on the way where the host can (the engine is a third of its size then).
+AddType application/wasm .wasm
+<FilesMatch "\.(wasm|tflite)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </IfModule>
+</FilesMatch>
+<IfModule mod_deflate.c>
+  <IfModule mod_filter.c>
+    AddOutputFilterByType DEFLATE application/wasm
+  </IfModule>
+</IfModule>
 
 # The vendored supabase-js is pinned (js/vendor/README.md) and changes rarely: cache it for 7 days.
 <Files "supabase.js">

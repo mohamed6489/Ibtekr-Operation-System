@@ -1,5 +1,5 @@
 /* IBImagineRules — the pure rules of the team's «تخيّل» page (docs/superpowers/plans/2026-12-23-imagine.md phase 3). Not a block.
-   The lists' shape is the server's imagine_list_ok (0290) word for word, so the page says what is wrong before the save:
+   The lists' shape is the server's imagine_list_ok (0291) word for word, so the page says what is wrong before the save:
      listError(kind, list) → null | the reason in words
      slugOf(en, ar, taken) → a new item's `v` ([a-z0-9_-]{1,30}, not taken) — a list item keeps its v for life (the looks point at it)
      usedBy(kind, v, looks) → the looks that use a value (a room / style / colour) — the page refuses to delete one in use

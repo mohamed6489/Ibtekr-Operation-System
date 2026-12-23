@@ -156,7 +156,7 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   if (!uid) return null;
   // 0185 («صلاحية الطلبات الذكية»): whether the member works with an assistant — the admin, or its page's permission and its roles × levels
   const agent = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
-  // 0290 («تخيّل»): the editors of the looks — the admin, or the roles × levels of settings «imagine».editors
+  // 0291 («تخيّل»): the editors of the looks — the admin, or the roles × levels of settings «imagine».editors
   const imagine = async () => { const { data, error } = await member.rpc('imagine_can_edit'); return !error && data === true; };
   return { uid, admin, add: admin || (await perm('products.add')), edit: admin || (await perm('products.edit')), mkt: admin || (await perm('marketing.create')), agent, imagine };
 }

@@ -109,6 +109,9 @@
 //              for a report that goes out as a PDF / Excel — the browser cannot read them into a file (the site sends no CORS
 //              header). A member with orders.view <> N or products.view <> N, never the sync secret. Only the site's uploads
 //              (_shared/site-image.js), never a redirect; a photo that cannot be read is null. Reads only; nothing is logged.
+//              whole: true (0290 — the search by a photo): 1–24 of them, each photo's copy at its own shape (never one cut square).
+//   'product_photos' {}  (0290, 2026-12-23-product-photo-search.md) the addresses of the products' photos into the mirror for the rows no
+//              pull read yet, 300 a call (GET only) → { read, down }. The admin or products.edit = F, never the sync secret.
 //   'statement' { vendor_id, from, to }  (decision 6) the maker's Dokan statement for the range (at most 400 days),
 //              read-only and not stored: rows { date, type, title, debit, credit, balance, ref } rebuilt from his own Dokan
 //              rows (admin/report-logs + reports/withdraws — Safwat 20 Dec: vendor/reports/statement takes no vendor; see
@@ -173,13 +176,14 @@ import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
 import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
 import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
+import { readStatement, statementRows } from '../_shared/dokan-statement.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
 import { OWNED, siteQuantities, skuList } from '../_shared/woo-inventory.js';
 import { STOCK_PUSH_MAX, stockPushPlan } from '../_shared/product-stock.js';
 import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
-import { imageHosts, imageKind, siteImage, thumbCandidates, thumbUrls } from '../_shared/site-image.js';
+import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
 import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, pushStoreFields, retryablePush, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
@@ -194,11 +198,11 @@ type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx
 
 const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'site_brands', 'brand_delete'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete'];
 const PRODUCT_BATCH_MAX = 100;
 const ACCOUNTS_BATCH = 50; // stats requests per run (one per maker; the hourly cron goes round the list)
 const STATEMENT_MAX_DAYS = 400;
@@ -268,6 +272,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'site_speed') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
   // comments decision 10: the photos of a report's products — whoever sees the orders or the products
   if (action === 'thumbs') { for (const key of ['orders.view', 'products.view']) { const { data, error } = await member.rpc('has_perm', { key }); if (!error && (data === 'F' || data === 'P')) return 'member'; } return null; }
+  // 0290: the products' photo addresses into the mirror (GET only) — the admin or products.edit = F, from the settings' «جهّز صور المنتجات»
+  if (action === 'product_photos') return (await admin()) || (await perm('products.edit')) ? 'member' : null;
   // phase 4.1 (decision 1): approving a Dokan withdraw request — the admin or accounts.approve = F (has_perm carries aal2)
   if (action === 'withdraw_approve') return (await admin()) || (await perm('accounts.approve')) ? 'member' : null;
   // the owner 18 Nov: rejecting one — the same people
@@ -461,33 +467,44 @@ async function pullProducts(run: Run) {
   const en: Json = await cursorPull(run, 'products', 'wc/v3/products', PRODUCT_QUERY, write);
   const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { ...PRODUCT_QUERY, lang: 'ar' }, write);
   const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { ...PRODUCT_QUERY, status: 'trash', lang: 'all' }, write);
-  const attrs = await attrsBackfill(run);
+  const { read: attrs } = await detailsBackfill(run);
   return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
 }
 
-// «التفاصيل» of the products (0221 — Safwat 5 Dec): the mirror rows no pull wrote since 0221 (attrs null) read again by their ids,
-// ATTRS_BACKFILL a run (both languages, any status but the trash — GET only), so the colours / sizes / materials / styles come in by
-// themselves over the next runs; an id the site no longer returns is marked read ({}) so it is not asked again. Before 0221 (no column)
-// it asks nothing; the site not answering stops it there (nothing marked, the pull not failed — the next run asks again). → how many
-// rows it read.
-const ATTRS_BACKFILL = 300;
-async function attrsBackfill(run: Run): Promise<number> {
-  const { data, error } = await run.db.from('products').select('id').is('attrs', null).is('trashed_at', null).order('id', { ascending: true }).limit(ATTRS_BACKFILL);
-  if (error || !Array.isArray(data) || !data.length) return 0;
-  const ctx = await run.ctx(); let n = 0;
-  for (let i = 0; i < data.length; i += 100) {
-    const ids = data.slice(i, i + 100).map((r: Json) => wooId(r.id)).filter((x: number | null): x is number => x !== null);
-    if (!ids.length) continue;
-    let r: Json;
-    try { r = await ctx.woo.get('wc/v3/products', { include: ids.join(','), per_page: 100, status: 'any', lang: 'all' }); } catch (e) { if (e instanceof WooError) return n; throw e; }
-    if (!Array.isArray(r.data)) return n;
-    const page: Json[] = r.data.filter(isObj);
-    if (page.length) n += (await writeProducts(ctx, page)).written.length;
-    const got = new Set(page.map((p) => wooId(p.id)));
-    const gone = ids.filter((id) => !got.has(id));
-    if (gone.length) await run.db.from('products').update({ attrs: {} }).in('id', gone).is('attrs', null);
+// What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:
+// 0290, Safwat 22 Dec): the rows no pull wrote since (the column null) read again by their ids, DETAILS_BACKFILL a run (both languages,
+// any status but the trash — GET only), so they come in by themselves over the next runs; one read brings both. An id the site no longer
+// returns is marked read (none) so it is not asked again. Before a column is there it asks nothing for it; the site not answering stops it
+// there (nothing marked, the pull not failed — the next run asks again). → how many rows it read, and whether the site stopped answering.
+const DETAILS_BACKFILL = 300;
+const READ_NONE: Json = { photos: [], attrs: {} };
+async function detailsBackfill(run: Run): Promise<{ read: number; down: boolean }> {
+  let n = 0;
+  for (const col of ['photos', 'attrs']) {
+    if (n >= DETAILS_BACKFILL) break;
+    const { data, error } = await run.db.from('products').select('id').is(col, null).is('trashed_at', null).order('id', { ascending: true }).limit(DETAILS_BACKFILL - n);
+    if (error || !Array.isArray(data) || !data.length) continue;
+    const ctx = await run.ctx();
+    for (let i = 0; i < data.length; i += 100) {
+      const ids = data.slice(i, i + 100).map((r: Json) => wooId(r.id)).filter((x: number | null): x is number => x !== null);
+      if (!ids.length) continue;
+      let r: Json;
+      try { r = await ctx.woo.get('wc/v3/products', { include: ids.join(','), per_page: 100, status: 'any', lang: 'all' }); } catch (e) { if (e instanceof WooError) return { read: n, down: true }; throw e; }
+      if (!Array.isArray(r.data)) return { read: n, down: true };
+      const page: Json[] = r.data.filter(isObj);
+      if (page.length) n += (await writeProducts(ctx, page)).written.length;
+      const got = new Set(page.map((p) => wooId(p.id)));
+      const gone = ids.filter((id) => !got.has(id));
+      if (gone.length) for (const c of Object.keys(READ_NONE)) await run.db.from('products').update({ [c]: READ_NONE[c] }).in('id', gone).is(c, null);
+    }
   }
-  return n;
+  return { read: n, down: false };
+}
+
+// product_photos {} (0290): the same read now, a run of it a call — «جهّز صور المنتجات» in the settings asks till none is left (it counts
+// them itself: product_photos_state), instead of waiting for the pulls. → { read, down (the site stopped answering) }
+async function productPhotos(run: Run): Promise<Response> {
+  return json(200, { action: 'product_photos', result: 'ok', ...(await detailsBackfill(run)) });
 }
 
 // A full products pull (decision 4: the products the cursor missed): every product of both languages by id, from the page
@@ -1852,63 +1869,8 @@ async function pullCarts(run: Run) {
   return { installed: true, carts: rows.length - failed.length, bad, failed_rows: failed.length };
 }
 
-// Safwat 20 Dec (the live test of IB-184405): dokan/v1/vendor/reports/statement takes no vendor — it always answers the
-// statement of the store whose keys we hold, so every maker showed the same rows. The maker's own statement is rebuilt from what
-// Dokan answers per maker (read-only, not stored): his orders from the admin log (admin/report-logs?vendor_id — what Dokan
-// credited him, `vendor_earning`, on a completed order; the day it was completed from our order log, else the log's own day) and
-// his approved withdraw requests (reports/withdraws?user_id). The admin log does not reach a maker's old orders (the live check:
-// a maker's withdrawals outran the earnings it lists), so the balance is read back from his balance on Dokan now: a row's balance
-// = now − what the rows after it moved; the opening row = now − every row from `from` on (balanceAtEnd's own rule).
-const DONE_STATUS = /(^|-)completed$/;
-const WD_APPROVED = (s: unknown) => s === 1 || s === '1' || s === 'approved';
-const STATEMENT_LOG_PAGES = 30;
-const STATEMENT_LEAD_DAYS = 120; // an order placed this long before `from` can still be completed in the range
-export function statementRows({ logs = [], withdraws = [], doneOn = new Map(), store, from, to, now }: { logs?: Json[]; withdraws?: Json[]; doneOn?: Map<number, string>; store: number; from: string; to: string; now: number | null }) {
-  const all: Json[] = [];
-  const seen = new Set<number>();
-  for (const r of logs) {
-    if (!isObj(r) || wooId(r.vendor_id) !== store || !DONE_STATUS.test(String(r.order_status ?? '').trim())) continue;
-    const ref = wooId(r.order_id);
-    if (ref !== null) { if (seen.has(ref)) continue; seen.add(ref); }
-    const debit = Math.round((numOrNull(r.vendor_earning) ?? 0) * 100) / 100;
-    all.push({ date: (ref !== null && doneOn.get(ref)) || localTs(r.date), type: 'dokan_orders', title: ref !== null ? `Order #${ref}` : 'Order', debit, credit: 0, ref });
-  }
-  for (const w of withdraws) {
-    if (!isObj(w) || wooId(w.user_id) !== store || !WD_APPROVED(w.status)) continue;
-    const id = wooId(w.id);
-    all.push({ date: localTs(w.date), type: 'dokan_withdraw', title: id !== null ? `Withdraw #${id}` : 'Withdraw', debit: 0, credit: Math.round((numOrNull(w.amount) ?? 0) * 100) / 100, ref: id });
-  }
-  const day = (r: Json) => (typeof r.date === 'string' ? r.date.slice(0, 10) : '');
-  const since = all.filter((r) => day(r) >= from).sort((a, b) => (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : 0));
-  const moved = since.reduce((t, r) => t + r.debit - r.credit, 0);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  let bal = now === null ? null : r2(now - moved);
-  const rows: Json[] = [{ date: from, type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: bal, ref: null }];
-  for (const r of since) {
-    if (bal !== null) bal = r2(bal + r.debit - r.credit);
-    if (day(r) <= to) rows.push({ ...r, balance: bal });
-  }
-  return { rows };
-}
-// a Dokan order id (the maker's sub-order, or the order itself) → the Cairo day + time it became «مكتمل» in our order log
-async function completedOn(run: Run, refs: number[]) {
-  const out = new Map<number, string>();
-  const cairo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const local = (iso: string) => { const p = Object.fromEntries(cairo.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`; };
-  for (let i = 0; i < refs.length; i += 200) {
-    const part = refs.slice(i, i + 200);
-    const { data: subs, error: e1 } = await run.db.from('sub_orders').select('woo_order_id, order_id').in('woo_order_id', part);
-    if (e1) throw new Error(`sub_orders: ${e1.message}`);
-    const parent = new Map<number, number>((subs ?? []).map((x: Json) => [Number(x.woo_order_id), Number(x.order_id)]));
-    const ids = [...new Set(part.map((r) => parent.get(r) ?? r))];
-    const { data: ev, error: e2 } = await run.db.from('order_events').select('order_id, at').in('order_id', ids).eq('kind', 'status').is('item_id', null).eq('new_value', 'مكتمل').order('at', { ascending: true });
-    if (e2) throw new Error(`order_events: ${e2.message}`);
-    const last = new Map<number, string>();
-    for (const x of ev ?? []) last.set(Number(x.order_id), String(x.at));
-    for (const r of part) { const at = last.get(parent.get(r) ?? r); if (at) out.set(r, local(at)); }
-  }
-  return out;
-}
+// the maker's Dokan statement (read from Dokan per maker, not stored): _shared/dokan-statement.js — the portal reads the same (portal v2)
+export { statementRows };
 async function statement(run: Run, args: Json) {
   const vendorId = typeof args.vendor_id === 'string' && UUID.test(args.vendor_id) ? args.vendor_id.toLowerCase() : null;
   const from = typeof args.from === 'string' && ISO_DAY.test(args.from) ? args.from : null;
@@ -1918,21 +1880,9 @@ async function statement(run: Run, args: Json) {
   const { data: row, error } = await run.db.from('vendors').select('id, woo_vendor_id').eq('id', vendorId).maybeSingle();
   if (error) throw new Error(`vendors: ${error.message}`);
   if (!row) return json(404, { error: 'vendor_not_found' });
-  const store = wooId(row.woo_vendor_id);
-  if (store === null) return json(200, { action: 'statement', result: 'no_store', rows: [] });
-  const woo = run.woo();
-  const logs: Json[] = [], withdraws: Json[] = [];
-  const lead = new Date(Date.parse(`${from}T00:00:00Z`) - STATEMENT_LEAD_DAYS * 86400000).toISOString().slice(0, 10);
-  const a = await woo.eachPage('dokan/v1/admin/report-logs', { vendor_id: store, start_date: lead }, (page: Json[]) => { logs.push(...page.filter(isObj)); }, { maxPages: STATEMENT_LOG_PAGES });
-  const b = await woo.eachPage('dokan/v1/reports/withdraws', { user_id: store }, (page: Json[]) => { withdraws.push(...page.filter(isObj)); }, { maxPages: STATEMENT_MAX_PAGES });
-  const refs = [...new Set(logs.filter((r) => wooId(r.vendor_id) === store).map((r) => wooId(r.order_id)).filter((n): n is number => n !== null))];
-  const doneOn = await completedOn(run, refs);
-  // his balance on Dokan now, read live (the mirror is an hour old at most — the fallback)
-  let now: number | null = null;
-  try { const { data } = await woo.get(`dokan/v1/stores/${store}/stats`); now = isObj(data) && isObj(data.others) ? numOrNull(data.others.balance) : null; } catch (e) { if (!(e instanceof WooError)) throw e; }
-  if (now === null) { const { data: bal } = await run.db.from('dokan_balances').select('balance').eq('vendor_id', vendorId).maybeSingle(); now = bal ? numOrNull(bal.balance) : null; }
-  const { rows } = statementRows({ logs, withdraws, doneOn, store, from: from as string, to: to as string, now });
-  return json(200, { action: 'statement', result: 'ok', store, from, to, rows, done: a.done && b.done });
+  const st = await readStatement({ db: run.db, woo: run.woo(), store: wooId(row.woo_vendor_id), vendorId, from: from as string, to: to as string });
+  if (!st) return json(200, { action: 'statement', result: 'no_store', rows: [] });
+  return json(200, { action: 'statement', result: 'ok', store: st.store, from, to, rows: st.rows, done: st.done });
 }
 
 // ---------------------------------------------------------------- withdraw_approve (phase 4.1)
@@ -2834,7 +2784,7 @@ async function studioUpload(run: Run, args: Json) {
 // studio_sheet { url } (decision 13): a Google Sheets link → { result: 'ok', csv } | { result: 'error', reason: not_published |
 // too_big | unreachable }; a link that is not a Google sheet → 400 bad_link. Read only: no Woo call, nothing stored.
 // thumbs { urls } (comments decision 10): each photo's smallest copy the site has (thumbCandidates), by its own bytes. 8 s and
-// 1.5 MB a photo, 4 MB the whole answer (what is over stays null); four at a time.
+// 1.5 MB a photo, 4 MB the whole answer (what is over stays null); four at a time (eight of the whole-photo copies — a few KB each).
 // bosta_send { ids: [order ids] } (the owner 19 Nov — «ابعت لبوسطة», the bulk bar only): each order as the site's Bosta plugin sends
 // it (_shared/bosta.js) — the whole order, its status as it is, the cash = what is left on the customer (cash on delivery: the total
 // minus the deposit; a paid order 0). The key is Vault's app_bosta (the settings page); without it 409 no_key and nothing is sent.
@@ -3879,13 +3829,14 @@ const THUMB_MS = 8000; const THUMB_MAX = 1536 * 1024; const THUMBS_TOTAL = 4 * 1
 const b64 = (bytes: Uint8Array) => { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
 
 async function thumbs(run: Run, args: Json, fetchFn: typeof fetch) {
-  const urls = thumbUrls(args.urls) as string[] | null;
+  const whole = args.whole === true; const step = whole ? 8 : 4;
+  const urls = thumbUrls(args.urls, whole ? WHOLE_MAX : THUMBS_MAX) as string[] | null;
   if (!urls) return json(400, { error: 'bad_request', field: 'urls' });
   const hosts = imageHosts(run.env);
   const one = async (raw: string) => {
     const u = siteImage(raw, hosts);
     if (!u) return null;
-    for (const href of thumbCandidates(u) as string[]) {
+    for (const href of (whole ? wholeCandidates(u) : thumbCandidates(u)) as string[]) {
       try {
         const r = await fetchFn(href, { redirect: 'error', signal: AbortSignal.timeout(THUMB_MS) });
         const declared = Number(r.headers.get('content-length'));
@@ -3898,8 +3849,8 @@ async function thumbs(run: Run, args: Json, fetchFn: typeof fetch) {
     return null;
   };
   const images: Json[] = []; let total = 0;
-  for (let i = 0; i < urls.length; i += 4) {
-    const got = await Promise.all(urls.slice(i, i + 4).map(one));
+  for (let i = 0; i < urls.length; i += step) {
+    const got = await Promise.all(urls.slice(i, i + step).map(one));
     got.forEach((g, k) => {
       const fits = !!g && total + g.bytes.length <= THUMBS_TOTAL;
       if (g && fits) total += g.bytes.length;
@@ -4860,6 +4811,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'category_order') return await categoryOrder(run, args);
     if (action === 'studio_sheet') return await studioSheet(args, deps.fetch);
     if (action === 'thumbs') return await thumbs(run, args, deps.fetch);
+    if (action === 'product_photos') return await productPhotos(run);
     if (action === 'bosta_send') return await bostaSend(run, args, deps.fetch);
     if (action === 'bosta_prep') return await bostaPrep(run, args);
     if (action === 'bosta_cod') return await bostaCod(run, args, deps.fetch);

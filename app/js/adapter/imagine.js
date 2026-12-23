@@ -1,4 +1,4 @@
-// IBImagineData — «تخيّل مع ابتكر» for the team (0290; docs/superpowers/plans/2026-12-23-imagine.md phase 3). Every write goes
+// IBImagineData — «تخيّل مع ابتكر» for the team (0291; docs/superpowers/plans/2026-12-23-imagine.md phase 3). Every write goes
 // through the RPCs (imagine_look_save / _delete / _order, imagine_settings_set, imagine_editors_set — the admin) and the private
 // bucket «imagine» (the editors upload under looks/, sign for a minute's preview). The looks and the counters are read under their
 // RLS (imagine_can_edit). The products are the site's mirror (`products`) — the public fields only: id, sku, name, price, image,
@@ -22,7 +22,7 @@
     if (code === '42501') return no('forbidden', 'التعديل في «تخيّل» مش من صلاحياتك.');
     if (code === '40001') return no('stale', 'حد تاني حفظ اللوك ده من شوية — اتحدّث قدامك، راجعه واحفظ تاني.');
     if (code === 'P0002') return no('missing', 'اللوك ده مابقاش موجود.');
-    if (code === '42883' || code === 'PGRST202') return no('not_ready', '«تخيّل» لسه مش على قاعدة البيانات (0290).');
+    if (code === '42883' || code === 'PGRST202') return no('not_ready', '«تخيّل» لسه مش على قاعدة البيانات (0291).');
     if (code === '22023' || code === '23514') { const f = m ? m[1] : 'input'; return no('invalid', FIELD_WORD[f] || FIELD_WORD.input, { field: f }); }
     return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
   }
@@ -148,7 +148,7 @@
 
   // ---------- the room picture by the AI tool of «الإعدادات» (decision 12): ai-images imagine_quote / imagine_room / imagine_fetch ----------
   const GEN_WORD = { no_tool: 'اختار أداة الصور والموديل من تاب «الإعدادات» الأول.', space: 'الـ Space مالوش توليد من هنا — اختار أداة تانية من «الإعدادات».',
-    model_gone: 'الموديل ده مابقاش موجود في الأداة — اختار موديل تاني من «الإعدادات».', not_ready: '«تخيّل» لسه مش على قاعدة البيانات (0290).',
+    model_gone: 'الموديل ده مابقاش موجود في الأداة — اختار موديل تاني من «الإعدادات».', not_ready: '«تخيّل» لسه مش على قاعدة البيانات (0291).',
     not_linked: 'حساب Magnific مش مربوط — بيتربط من «الإعدادات › الربط بالمنصات».', not_configured: 'الأداة دي مش مربوطة — بتتربط من «الإعدادات › الربط بالمنصات».',
     credit_cap: 'سقف الصرف الشهري للأداة دي خلص — الأدمن بيغيّره من «الإعدادات › الذكاء الاصطناعي».', ai_cap: 'سقف صرف الذكاء الاصطناعي الشهري خلص.',
     busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني.', quote: 'الأداة ماقالتش السعر — جرّب تاني.', closed: 'الصورة دي خلصت قبل كده.', not_found: 'الطلب ده مش موجود.' };

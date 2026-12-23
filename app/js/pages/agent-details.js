@@ -186,6 +186,8 @@
       cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),
       cl.from('mkt_campaigns').select('id, name, created_at, archived_at').order('created_at', { ascending: false }).limit(500)]);
       s.suggestions = sg.error ? [] : sg.data || []; s.posts = ps.error ? [] : ps.data || []; s.trends = tr.error ? [] : tr.data || []; s.campaigns = cp.error ? [] : cp.data || []; },
+    // the maker portal's requests (0287 — under RLS: vendors.view, the bank kind behind vendor_bank; before 0287 nothing)
+    portal: async (cl, s) => { const r = await cl.from('portal_requests').select('id, vendor_id, kind, summary, status, created_at').order('created_at', { ascending: false }).limit(1000); s.portalRequests = r.error ? [] : r.data || []; },
     // the competitors' ads the system stored (0191 — before it the table is not there: nothing) — names, titles and days only
     rival: async (cl, s) => { const r = await cl.from('mkt_rival_ads').select('id, page_name, title, started_on, found_at').order('found_at', { ascending: false }).limit(500); s.rivalAds = r.error ? [] : r.data || []; },
     // the admin's links (settings-admin status): a key whose last test failed — names and the error's code only

@@ -1,10 +1,10 @@
-// «تخيّل مع ابتكر» (0290; docs/superpowers/plans/2026-12-23-imagine.md): the Edge Function `imagine` emulated for supabase-mock.mjs
+// «تخيّل مع ابتكر» (0291; docs/superpowers/plans/2026-12-23-imagine.md): the Edge Function `imagine` emulated for supabase-mock.mjs
 // (not a test file itself). imagineRoute(c) answers POST /functions/v1/imagine the way the real function does — config / looks / track —
 // on mock.imagine's own rows, through the same pure rules (_shared/imagine.js: cleanQuery · scoreLook · publicItem · publicLook ·
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
 import { cleanQuery, publicItem, publicLook, rankLooks, scoreLook, trackInput } from '../../supabase/functions/_shared/imagine.js';
 
-// the defaults of 0290 (imagine_defaults) — the page starts on, so the tests see it
+// the defaults of 0291 (imagine_defaults) — the page starts on, so the tests see it
 export const IMAGINE_DEFAULTS = {
   rooms: [{ v: 'living', ar: 'غرفة معيشة', en: 'Living room' }, { v: 'bedroom', ar: 'غرفة نوم', en: 'Bedroom' }, { v: 'dining', ar: 'سفرة', en: 'Dining' },
     { v: 'outdoor', ar: 'خارجي وجنينة', en: 'Outdoor & garden' }, { v: 'kids', ar: 'أطفال', en: 'Kids' }, { v: 'entry', ar: 'مدخل', en: 'Entryway' }],
@@ -70,7 +70,7 @@ export function imagineRoute(c) {
   return json(200, { looks: rankLooks(out) });
 }
 
-// ---------------------------------------------------------------- the team's page (phase 3): the RPCs of 0290, the looks and the
+// ---------------------------------------------------------------- the team's page (phase 3): the RPCs of 0291, the looks and the
 // counters under their RLS (imagine_can_edit), and the private bucket «imagine» (upload / sign / remove under looks/). The rules are
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».

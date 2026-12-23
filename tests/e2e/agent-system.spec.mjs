@@ -306,20 +306,20 @@ test('«امسح منتج» — several at once: SKUs pasted from a sheet\'s col
   // a column pasted (its «SKU» header too): every SKU added at once, the one the site does not hold said, the box as it was
   await paste(box, 'SKU\nIBTA4040PAHC000013\nIBTB0CSW6RFTM\nNOPE-404\n');
   await expect(card.locator('[data-cf-pcard]')).toHaveCount(2);
-  await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف 2 منتجات');
+  await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف منتجين');
   await expect(card.locator('[data-cf-missing="1"]')).toContainText('NOPE-404'); await expect(card.locator('[data-cf-missing]')).toContainText('اكتب SKU المنتج نفسه');
   await expect(box).toHaveValue(''); await expect(box).toBeFocused();
   // typed with a comma: the same — one picked already is said, never twice
   await box.fill('ibta4040pahc000013, IBTK20035BBLM000003214'); await box.press('Enter');
   await expect(card.locator('[data-cf-pcard]')).toHaveCount(3); await expect(box).toHaveValue('');
-  await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج · منتج كان متضاف قبل كده');
+  await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف منتج واحد · منتج كان متضاف قبل كده');
   // a sheet: the list of SKUs alone (a delete changes nothing else) — its template, then the file; any other column left
   await card.locator('[data-cf-sheet]').click();
   await expect(card.locator('[data-cf-sheet-kind]')).toHaveCount(0); await expect(card.locator('[data-cf-sheet-one="list"]')).toContainText('عمود SKU');
   await expect(card.locator('[data-cf-sheet-tpl="list"]')).toBeVisible();
   await card.locator('[data-cf-sheet-file]').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,SKU\nCurtain,IBTAMCTOWM200X10014\nMirror,IBTK20035BBLM000003214\n') });
   await expect(card.locator('[data-cf-sheet-panel]')).toHaveCount(0); // back to the search with its products picked
-  await expect(card.locator('[data-cf-pcard]')).toHaveCount(4); await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج من الشيت · منتج كان متضاف قبل كده');
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(4); await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف منتج واحد من الشيت · منتج كان متضاف قبل كده');
   await card.locator('[data-cf-unpick="9004"]').click(); await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (3 منتجات)');
   await card.locator('[data-cf-next="product"]').click();
   await expect(card.locator('[data-cf-done="product"]')).toContainText('3 منتجات: Cushion، Macrame Feathers، Macrame Curtain');
@@ -495,8 +495,8 @@ test('«تعديل منتج» — several products (Enter / a pick adds, × take
   await expect(card.locator('.cf-res [data-cf-product]')).toHaveCount(2); await card.locator('[data-cf-product="9003"]').click();
   await card.locator('[data-cf-in]').fill('Boho'); await card.locator('[data-cf-in]').press('Enter'); await expect(card.locator('[data-cf-pcard="9004"]')).toBeVisible();
   await card.locator('[data-cf-unpick="9004"]').click(); await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); // × takes it off
-  await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (2 منتجات)'); await card.locator('[data-cf-next="product"]').click();
-  await expect(card.locator('[data-cf-done="product"]')).toContainText('2 منتجات: Cushion، Macrame Feathers');
+  await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (منتجين)'); await card.locator('[data-cf-next="product"]').click();
+  await expect(card.locator('[data-cf-done="product"]')).toContainText('منتجين: Cushion، Macrame Feathers');
   await expect(card.locator('[data-cf-opt="page"]')).toHaveCount(0); // one product's page only
   await card.locator('[data-cf-opt="publish"]').click(); await card.locator('[data-cf-open="productEdit"]').click();
   await expect(page.locator('.modal')).toBeVisible(); await expect(pg(page)).toBeVisible(); await page.keyboard.press('Escape');
@@ -510,7 +510,7 @@ test('«تعديل منتج» — several products (Enter / a pick adds, × take
   await c2.locator('[data-cf-sheet-file]').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price,image1\nIBTA4040PAHC000013,600,x\n') });
   await expect(c2.locator('[data-cf-sheet-err]')).toContainText('مش في قالب «الأسعار»: image1');
   await c2.locator('[data-cf-sheet-file]').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price,Sale Price\nIBTA4040PAHC000013,700,650\nNOPE-1,1,1\n') });
-  await expect(c2.locator('[data-cf-done="product"]')).toContainText('شيت «الأسعار» — 1 منتج'); await expect(c2.locator('[data-cf-opt]')).toHaveCount(0); // no «التعديل» for a sheet
+  await expect(c2.locator('[data-cf-done="product"]')).toContainText('شيت «الأسعار» — منتج واحد'); await expect(c2.locator('[data-cf-opt]')).toHaveCount(0); // no «التعديل» for a sheet
   await c2.locator('[data-cf-open="productEdit"]').click();
   const rev = page.locator('[data-psheet-review="prices"]'); await expect(rev).toBeVisible();
   await expect(rev.locator('[data-psheet-row="IBTA4040PAHC000013"]')).toContainText('سعر البيع'); await expect(rev.locator('[data-psheet-missing]')).toContainText('NOPE-1');
@@ -527,9 +527,9 @@ test('«تعديل منتج» — a sheet of SKUs («قايمة منتجات», 
   await expect(card.locator('[data-cf-sheet-kind]')).toHaveCount(5); await expect(card.locator('[data-cf-sheet-kind]').first()).toContainText('قايمة منتجات');
   await card.locator('[data-cf-sheet-kind="list"]').click(); await expect(card).toContainText('عمود واحد: SKU');
   await card.locator('[data-cf-sheet-file]').setInputFiles({ name: 'mine.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price\nIBTA4040PAHC000013,1\nIBTB0CSW6RFTM,\n') });
-  await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف 2 منتجات من الشيت');
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف منتجين من الشيت');
   await card.locator('[data-cf-next="product"]').click();
-  await expect(card.locator('[data-cf-done="product"]')).toContainText('2 منتجات: Cushion، Macrame Feathers');
+  await expect(card.locator('[data-cf-done="product"]')).toContainText('منتجين: Cushion، Macrame Feathers');
   await expect(card.locator('[data-cf-opt="publish"]')).toBeVisible(); // its edits asked — nothing of the sheet's other columns written
   await card.locator('[data-cf-opt="publish"]').click(); await card.locator('[data-cf-open="productEdit"]').click();
   await expect(page.locator('.modal')).toBeVisible(); await page.keyboard.press('Escape');

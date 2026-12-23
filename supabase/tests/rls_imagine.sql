@@ -1,4 +1,4 @@
--- Tests for «تخيّل مع ابتكر» — phase 1 (0290; docs/superpowers/plans/2026-12-23-imagine.md):
+-- Tests for «تخيّل مع ابتكر» — phase 1 (0291; docs/superpowers/plans/2026-12-23-imagine.md):
 --   * who edits: the admin, the default editors («designer» at manager + employee), the admin's own list; never a suspended member;
 --   * the looks: the editors read, nobody writes directly; imagine_look_save checks the lists, the pieces (1–5, the site's products, a
 --     dot in 0–100), a published look is complete, another editor's save in between = stale; delete hands back the picture's path;
@@ -10,15 +10,15 @@
 begin;
 
 insert into auth.users (id, email, phone) values
-  ('00000000-0000-4000-8000-0000002900a1', 'im-admin.dev@ibtekr.local', '01000290a01'),
-  ('00000000-0000-4000-8000-0000002900a2', 'im-designer.dev@ibtekr.local', '01000290a02'),
-  ('00000000-0000-4000-8000-0000002900a3', 'im-ops.dev@ibtekr.local', '01000290a03'),
-  ('00000000-0000-4000-8000-0000002900a4', 'im-off.dev@ibtekr.local', '01000290a04');
+  ('00000000-0000-4000-8000-0000002910a1', 'im-admin.dev@ibtekr.local', '01000291a01'),
+  ('00000000-0000-4000-8000-0000002910a2', 'im-designer.dev@ibtekr.local', '01000291a02'),
+  ('00000000-0000-4000-8000-0000002910a3', 'im-ops.dev@ibtekr.local', '01000291a03'),
+  ('00000000-0000-4000-8000-0000002910a4', 'im-off.dev@ibtekr.local', '01000291a04');
 insert into public.profiles (id, name, email, phone, role_id, status) values
-  ('00000000-0000-4000-8000-0000002900a1', 'أدمن تخيّل', 'im-admin.dev@ibtekr.local', '01000290a01', 'admin', 'active'),
-  ('00000000-0000-4000-8000-0000002900a2', 'ديزاينر تخيّل', 'im-designer.dev@ibtekr.local', '01000290a02', 'designer', 'active'),
-  ('00000000-0000-4000-8000-0000002900a3', 'عمليات تخيّل', 'im-ops.dev@ibtekr.local', '01000290a03', 'ops', 'active'),
-  ('00000000-0000-4000-8000-0000002900a4', 'ديزاينر موقوف', 'im-off.dev@ibtekr.local', '01000290a04', 'designer', 'suspended');
+  ('00000000-0000-4000-8000-0000002910a1', 'أدمن تخيّل', 'im-admin.dev@ibtekr.local', '01000291a01', 'admin', 'active'),
+  ('00000000-0000-4000-8000-0000002910a2', 'ديزاينر تخيّل', 'im-designer.dev@ibtekr.local', '01000291a02', 'designer', 'active'),
+  ('00000000-0000-4000-8000-0000002910a3', 'عمليات تخيّل', 'im-ops.dev@ibtekr.local', '01000291a03', 'ops', 'active'),
+  ('00000000-0000-4000-8000-0000002910a4', 'ديزاينر موقوف', 'im-off.dev@ibtekr.local', '01000291a04', 'designer', 'suspended');
 insert into public.products (id, name, price, status) values
   (9290001, 'Bamboo Sofa', 12000, 'publish'), (9290002, 'Rattan Table', 3500, 'publish'), (9290003, 'Halfa Rug', 2200, 'publish');
 delete from public.settings where section = 'imagine';
@@ -29,7 +29,7 @@ grant all on im_ids to authenticated;
 set local role authenticated;
 
 -- ---- who edits
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a3","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a3","role":"authenticated"}';
 do $$
 begin
   if public.imagine_can_edit() then raise exception 'case ops is not an editor by default failed'; end if;
@@ -37,10 +37,10 @@ begin
   begin perform public.imagine_look_save('{"title":"x"}'::jsonb); raise exception 'case a non-editor cannot save failed';
   exception when insufficient_privilege then null; end;
 end $$;
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a4","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a4","role":"authenticated"}';
 do $$ begin if public.imagine_can_edit() then raise exception 'case a suspended designer cannot edit failed'; end if; end $$;
 
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a2","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a2","role":"authenticated"}';
 do $$
 declare r jsonb; n int;
 begin
@@ -89,11 +89,11 @@ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a3","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a3","role":"authenticated"}';
 do $$ declare n int; begin select count(*) into n from public.imagine_looks; if n <> 0 then raise exception 'case ops reads no looks failed'; end if; end $$;
 
 -- ---- the settings
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a2","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a2","role":"authenticated"}';
 do $$
 declare r jsonb;
 begin
@@ -113,7 +113,7 @@ begin
   if jsonb_array_length(r -> 'budgets') <> 3 then raise exception 'case null = back to the default failed'; end if;
 end $$;
 
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a1","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a1","role":"authenticated"}';
 do $$
 declare r jsonb;
 begin
@@ -122,9 +122,9 @@ begin
   begin perform public.imagine_editors_set('{"admin":["manager"]}'::jsonb); raise exception 'case the admin role is not listed failed';
   exception when invalid_parameter_value then null; end;
 end $$;
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a3","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a3","role":"authenticated"}';
 do $$ begin if not public.imagine_can_edit() then raise exception 'case ops edits after the admin''s list failed'; end if; end $$;
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a2","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a2","role":"authenticated"}';
 do $$ begin if public.imagine_can_edit() then raise exception 'case the designer is out after the admin''s list failed'; end if; end $$;
 
 -- ---- the server's functions are not the members'
@@ -136,7 +136,7 @@ begin
 end $$;
 
 -- ---- delete hands back the picture (ops is an editor now)
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002900a3","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000002910a3","role":"authenticated"}';
 do $$
 declare r jsonb;
 begin

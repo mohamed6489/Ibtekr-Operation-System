@@ -1,5 +1,5 @@
 /* «تخيّل» — the team's page for «تخيّل مع ابتكر» (docs/superpowers/plans/2026-12-23-imagine.md phase 3; decision 2: a page in the
-   side menu). Not a block: IBPages.register('imagine'). On IBImagineData (the RPCs of 0290 and the private bucket «imagine») and
+   side menu). Not a block: IBPages.register('imagine'). On IBImagineData (the RPCs of 0291 and the private bucket «imagine») and
    IBImagineRules (the pure rules). Four tabs:
    - «اللوكات»: the ready-made rooms — the picture (uploaded; made with the AI tool chosen in «الإعدادات», decision 8), the room type,
      the styles and colours, and 1–5 pieces from the site's mirror (search by name / SKU / id) each with a dot on the picture;

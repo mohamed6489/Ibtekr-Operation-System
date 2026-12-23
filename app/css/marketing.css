@@ -730,7 +730,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .sc-opts.sm { display:flex;flex-wrap:wrap;gap:6px }
 .sc-opt { display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;min-height:44px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);cursor:pointer;text-align:start;font:inherit;color:inherit }
 .sc-opt small { color:var(--color-text-secondary);font-size:12px }
-.sc-opt:not(:disabled):hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) }
+@media (hover:hover) { .sc-opt:not(:disabled):hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) } } /* a mouse only: a finger leaves its hover on the choice that came under it, which then looked picked */
 .sc-opt.sm { min-width:44px;align-items:center;padding:8px 12px }
 .sc-opt.on { border-color:var(--color-brand-default);background:var(--color-bg-hover);box-shadow:inset 0 0 0 1px var(--color-brand-default) }
 .sc-kind { display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 }
@@ -774,6 +774,104 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .cf-sheet { display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:12px;border:1px dashed var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base) }
 .cf-filebox { cursor:pointer } .cf-filebox .cf-file { max-width:100% }
 @media (pointer:coarse) { .cf-px { width:44px;height:44px } }
+/* one name on many products (2026-12-23-same-name-products.md — Safwat 22 Dec): the matches two a row, each with a bigger photo (7:8 as the
+   site's) and what tells it apart — its size, colour, price, maker and SKU —, how many they are, what narrows them; the ones picked
+   sit right above «التالي» */
+:is(#pg-marketing,#pg-ai,.ai-host) .cf-card.wide { width:640px }
+.cf-found { display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-size:14px;line-height:1.6 }
+.cf-found > span { flex:1;min-width:0 }
+.cf-found .sc-edit { flex:none }
+.cf-nf { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px }
+.cf-nf > .field { flex:1 1 150px;min-width:0;margin:0 }
+.cf-nf .select.on { border-color:var(--color-brand-default);background:var(--color-bg-hover);font-weight:700 }
+.cf-nf .select .val { display:flex;gap:4px;min-width:0 }
+.cf-nf .select .val > span { flex:none }
+.cf-nf .select .val > bdi { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right }
+.cf-card .cf-note { margin-top:10px }
+:is(#pg-marketing,#pg-ai,.ai-host,.ai-list) .linkish { padding:0;border:0;background:none;color:var(--color-brand-default);font:inherit;text-decoration:underline;cursor:pointer }
+.cf-pgrid { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px }
+.cf-pgrid .cf-popt { position:relative;padding:8px }
+.cf-pthumb.big { width:72px;height:82px }
+.cf-popt .cf-pname { gap:2px;flex:1;line-height:1.5 }
+.cf-popt .cf-pname b { max-width:none;font-size:14px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2 }
+.cf-pfacts { font-size:13px }
+.cf-pcard .cf-pfacts { font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px }
+.cf-popt .cf-pmaker { font-size:12px }
+.cf-psku { display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px }
+.cf-pstate { font-style:normal;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-container);color:var(--color-text-secondary) }
+.cf-pok { position:absolute;top:6px;inset-inline-end:6px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--color-brand-default);color:var(--color-text-on-brand,#f6ecd9) }
+.cf-pok svg { width:12px;height:12px }
+.cf-card .cf-more { margin-top:10px }
+.cf-card .cf-picked { margin:12px 0 0;max-height:196px;overflow:auto }
+:is(#pg-marketing,#pg-ai,.ai-host) .mk-chat { --cf-pad:20px } .ai-list { --cf-pad:12px } /* the chat's own padding under the bar */
+.cf-card .cf-acts.stick { position:sticky;bottom:calc(-1 * var(--cf-pad, 0px));z-index:2;margin:10px -10px -8px;padding:8px 10px;border-top:1px solid var(--color-border-subtle);border-radius:0 0 10px 10px;background:var(--color-bg-hover, #efe2c9) }
+.ai-list .cf-card .cf-acts.stick { margin-inline:0;background:var(--color-bg-container) }
+@media (max-width:1023px) { :is(#pg-marketing,#pg-ai,.ai-host) .mk-chat { --cf-pad:16px }
+  .cf-nf .select.on .val > span { display:none } } /* a narrow box: what was picked is said whole, its frame says it is picked (its name stays on the button) */
+/* a phone: the products step takes the chat's whole width (its card was 213px of 390), two pickers a line, the counts without their hint */
+@media (max-width:767px) {
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.cf-card.wide) { max-width:100%;width:100% }
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.cf-card.wide) > .mk-av { display:none }
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.cf-card.wide) .mk-col { flex:1 }
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.cf-card.wide) .mk-msg { padding:6px;width:100% }
+  .cf-found .help { display:none }
+  .cf-nf > .field { flex:1 1 calc(50% - 4px) }
+}
+@media (pointer:coarse) { .cf-found .sc-edit { min-height:44px;padding-inline:8px } }
+/* «بصورة» in the products step (2026-12-23-product-photo-search.md): the photo searched with, beside what was found of it */
+.cf-found.cf-shot { align-items:center }
+.cf-shot-i { flex:none;width:40px;height:46px;border-radius:8px;object-fit:cover;border:1px solid var(--color-border-subtle) }
+/* «المنتج من صورته» (2026-12-23-product-photo-search.md — Safwat 22 Dec): the answer's card — the product (a big photo to compare with the one
+   sent, its chips, what is available, the maker, the SKU), its buttons, and the nearest ones as pictures under it */
+.ph-card { display:flex;flex-direction:column;gap:12px;margin-top:10px;width:600px;max-width:100%;container:phcard / inline-size }
+.ph-shot { display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-surface,#fff) }
+.ph-from { display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700 } .ph-from .help { font-weight:400 }
+.ph-from-i { flex:none;width:32px;height:36px;border-radius:6px;object-fit:cover;background:var(--color-bg-tint) }
+.ph-hit { display:grid;grid-template-columns:132px minmax(0,1fr);grid-template-rows:auto auto 1fr auto;gap:8px 14px;align-items:start } .ph-hit > :not(.ph-img) { grid-column:2 }
+.ph-hit > .ph-img { grid-column:1;grid-row:1 / span 3 }
+.ph-img { width:132px;height:151px;border-radius:10px;object-fit:cover;background:var(--color-bg-tint) }
+.ph-none { display:grid;place-items:center;color:var(--color-text-secondary) }
+.ph-b, .ph-f { display:flex;flex-direction:column;min-width:0 } .ph-f:not(.ph-rows) { gap:8px }
+.ph-ok { display:inline-flex;align-items:center;justify-self:start;white-space:nowrap;gap:4px;padding:1px 10px 1px 8px;border:1px solid var(--color-success-border);border-radius:999px;background:var(--color-success-bg);color:var(--color-success-text);font-size:12px;font-weight:700;line-height:22px }
+.ph-ok svg { width:14px;height:14px }
+.ph-name { font-size:16px;line-height:1.5;overflow-wrap:anywhere;text-align:start } .ph-ar { color:var(--color-text-secondary);font-size:13px;line-height:1.6 }
+.ph-chips { display:flex;flex-wrap:wrap;gap:6px }
+.ph-chip { padding:2px 10px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);font-size:13px;line-height:22px }
+.ph-chip.gold { border-color:var(--color-brand-default);background:var(--color-brand-default);color:var(--color-text-gold);font-weight:700 }
+.ph-chip.warn { border-color:var(--color-warning-border);background:var(--color-warning-bg) }
+.ph-kvs { display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;font-size:13px;line-height:1.7 } .ph-kv { display:contents } .ph-kv > small { color:var(--color-text-secondary);font-size:12px;line-height:inherit }
+.ph-st { font-weight:700 } .ph-st.ready { color:var(--color-success-text) } .ph-st.out { color:var(--color-error-text) }
+.ph-sku { display:inline-flex;align-items:center;gap:6px;justify-self:start;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;text-align:left }
+.ph-sku svg { flex:none;width:14px;height:14px;color:var(--color-brand-default) }
+.ph-acts { display:flex;flex-wrap:wrap;gap:8px } .ph-hit > .ph-acts { grid-column:1 / -1;margin-top:4px }
+.ph-rows { display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden }
+.ph-row { display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 10px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer } .ph-row + .ph-row { border-top:1px solid var(--color-border-subtle) }
+.ph-row-t { display:flex;flex-direction:column;flex:1 1 120px;min-width:0 } .ph-row-t b { font-size:14px } .ph-row-t small { color:var(--color-text-secondary);font-size:11px;text-align:right } .ph-row-p { font-weight:700;font-size:14px } .ph-row-s { color:var(--color-text-secondary);font-size:12px }
+.ph-near { display:flex;flex-direction:column;gap:8px;align-items:flex-start } .ph-hit + .ph-near { padding-top:12px;border-top:1px solid var(--color-border-subtle) }
+.ph-tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;width:100% }
+.ph-tile { display:flex;flex-direction:column;gap:2px;min-width:0;padding:0 0 8px;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden;background:var(--color-bg-base);color:inherit;font:inherit;text-align:start;cursor:pointer }
+.ph-tile > :not(.ph-tile-i) { margin-inline:8px }
+.ph-tile-i { width:100%;aspect-ratio:7/8;object-fit:cover;background:var(--color-bg-tint);margin-bottom:6px }
+.ph-tile b { font-size:12px;line-height:1.5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start } .ph-tile small { font-size:12px;line-height:1.5;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.ph-tile-p { font-size:13px;font-weight:700 } .ph-tile-s { font-style:normal;font-size:11px;color:var(--color-warning-text,#7a5300) }
+:is(.ph-tile,.ph-row,.ph-sku):focus-visible { outline:2px solid var(--color-brand-default);outline-offset:-2px }
+@media (hover:hover) { .ph-tile:hover { border-color:var(--color-brand-default) } .ph-row:hover { background:var(--color-bg-hover) } }
+@media (pointer:coarse) { .ph-acts .btn, .ph-near .btn { min-height:44px } .ph-sku { min-height:44px } .ph-row { min-height:48px } }
+/* a narrow card (a phone, the header's popup): the photo beside the name, and its facts — or its sizes — under them at the card's whole width */
+@container phcard (max-width:460px) {
+  .ph-shot { padding:10px } .ph-hit { grid-template-columns:96px minmax(0,1fr);grid-template-rows:none;gap:8px 10px } .ph-hit > :is(.ph-ok,.ph-f) { grid-column:1 / -1 }
+  .ph-hit > .ph-img { grid-row:2;width:96px;height:110px } .ph-b { align-self:center }
+  .ph-tiles { grid-template-columns:repeat(3,minmax(0,1fr));gap:6px } .ph-tile > :not(.ph-tile-i) { margin-inline:6px }
+}
+/* and there the answer takes the chat's whole width: no face beside it */
+@media (max-width:767px) {
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) { max-width:100%;width:100% } :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) > .mk-av { display:none }
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) .mk-col { flex:1 } :is(#pg-marketing,#pg-ai,.ai-host) .mk-row:has(.ph-card) .mk-msg { width:100% }
+}
+@container aihost (max-width:759px) {
+  :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) { max-width:100%;width:100% } :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) > .mk-av { display:none }
+  :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) .mk-col { flex:1 } :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-row:has(.ph-card) .mk-msg { width:100% }
+}
 /* the sheet's review (IBProductSheet.review) */
 .psheet-prod { display:flex;align-items:center;gap:8px }
 .psheet-prod img, .psheet-noimg { width:32px;height:32px;border-radius:6px;object-fit:cover;flex:none;background:var(--color-bg-tint, #f3ecdf) }
@@ -822,7 +920,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .ps-ph { display:grid;place-items:center;color:var(--color-text-secondary,#7a6a55) }
 .ps-name { display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 }
 .ps-name b { font-size:14px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
-.ps-name small { color:var(--color-text-secondary,#7a6a55);font-size:11px;text-align:start }
+.ps-name small { color:var(--color-text-secondary,#7a6a55);font-size:11px;text-align:start } .ps-name .ps-facts { font-size:12px;color:var(--color-text-primary) }
 .ps-ours { display:flex;align-items:baseline;gap:4px;flex:none;padding:4px 10px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold,#f3e3c3) }
 .ps-ours small { font-size:11px;opacity:.9 } .ps-ours b { font-size:14px }
 .ps-stats { display:flex;flex-wrap:wrap;gap:6px;align-items:center }

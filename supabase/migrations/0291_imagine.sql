@@ -1,4 +1,4 @@
--- 0290: «تخيّل مع ابتكر» — المرحلة 1 (السيرفر). صفوت 23 ديسمبر: «نضيفوا للسيستم الرئيسي، ونضيف الإعدادات في القايمة الرئيسية باسم تخيّل،
+-- 0291: «تخيّل مع ابتكر» — المرحلة 1 (السيرفر). صفوت 23 ديسمبر: «نضيفوا للسيستم الرئيسي، ونضيف الإعدادات في القايمة الرئيسية باسم تخيّل،
 -- ويبقى لينك بيفتحلي صفحة فرعية من السيستم للمستخدم … بأقل تكاليف ممكنة»؛ docs/superpowers/plans/2026-12-23-imagine.md.
 -- (The number may move when this branch meets the maker portal's 0287–0289.)
 -- * imagine_looks: a ready-made room the team uploads — the picture (the private bucket «imagine»), the room type, styles, colours, and
@@ -421,7 +421,7 @@ begin
   if d is null or d like '%imagine_looks%' then return; end if;
   d := replace(d, '(''marketing'', ''site_checks'')', '(''marketing'', ''site_checks''), (''marketing'', ''imagine_looks'')');
   d := replace(d, '(''logs'', ''login_failures'')', '(''logs'', ''login_failures''), (''logs'', ''imagine_stats''), (''logs'', ''imagine_rate'')');
-  if d not like '%imagine_looks%' or d not like '%imagine_stats%' then raise exception '0290: data_wipe_map has no site_checks / login_failures to sit next to'; end if;
+  if d not like '%imagine_looks%' or d not like '%imagine_stats%' then raise exception '0291: data_wipe_map has no site_checks / login_failures to sit next to'; end if;
   execute d;
 end $$;
 do $$
@@ -430,6 +430,6 @@ begin
   select pg_get_functiondef('public.wipe_file_buckets()'::regprocedure) into d;
   if d is null or d like '%''imagine''%' then return; end if;
   d := replace(d, '''order-files''', '''order-files'', ''imagine''');
-  if d not like '%''imagine''%' then raise exception '0290: wipe_file_buckets has no order-files to sit next to'; end if;
+  if d not like '%''imagine''%' then raise exception '0291: wipe_file_buckets has no order-files to sit next to'; end if;
   execute d;
 end $$;

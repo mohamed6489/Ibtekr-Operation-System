@@ -197,6 +197,13 @@
   const withdrawFull = (s) => { const L = arr(s.withdrawals).filter((x) => x.status === 'pending');
     return { title: 'طلبات سحب مستنية الموافقة', headers: ['الرقم', 'المبتكر', 'المبلغ', 'الحالة', 'التاريخ'], sum: [2], dates: L.map((x) => day(x.at)),
       rows: L.map((x) => ['#' + x.id, (s.vendorName && s.vendorName(x.vendorId)) || '', n0(x.amount), WD_NAME[x.status] || x.status || '', fmt(x.at)]) }; };
+  // the maker portal's requests (0287 — FETCH.portal under the member's rights: the bank kind behind vendor_bank): the kind and the maker's
+  // own line, never a bank note (2026-12-23-maker-portal-v2.md phase 3)
+  const PREQ_KIND = { newprod: 'إضافة منتجات جديدة', price: 'تغيير السعر', stock: 'تحديث المخزون', lead: 'مدة التصنيع', capacity: 'الحد الأقصى للتصنيع', delivery: 'قيمة التوصيل', withdraw: 'طلب سحب', bank: 'تعديل الحساب البنكي', other: 'طلب آخر' };
+  const PREQ_ST = { pending: 'مستني', done: 'اتنفّذ', rejected: 'اترفض', cancelled: 'المبتكر لغاه' };
+  const portalRows = (s, title, ok) => { const L = arr(s.portalRequests).filter(ok);
+    return { title, headers: ['الطلب', 'المبتكر', 'النوع', 'التفاصيل', 'الحالة', 'التاريخ'], dates: L.map((x) => day(x.created_at)),
+      rows: L.map((x) => ['REQ-' + x.id, (s.vendorName && s.vendorName(x.vendor_id)) || '', PREQ_KIND[x.kind] || x.kind || '', x.kind === 'bank' ? '' : String(x.summary || '').slice(0, 160), PREQ_ST[x.status] || x.status || '', fmt(x.created_at)]) }; };
   const subsFull = (s) => { const t = day(s.today); const t0 = Date.parse(t + 'T00:00:00Z');
     const L = arr(s.expenses).filter((e) => !e.voided && e.subEnds && day(e.subEnds) >= t).sort((a, b) => (day(a.subEnds) < day(b.subEnds) ? -1 : 1));
     return { title: 'الاشتراكات اللي لسه شغّالة', headers: ['الاشتراك', 'النوع', 'بيخلص يوم', 'فاضل (يوم)'], dates: L.map((e) => day(e.subEnds)),
@@ -368,6 +375,8 @@
     'makers.subs.مؤكد': (s) => linesWhere(s, (o, ln, x) => x.ss !== 'ملغي' && (x.ss === 'مؤكد' || (confirmed(o.confirm) && isOpen(o))), 'أوردرات مؤكدة عند المبتكرين (بيوم التأكيد)', (o, d) => d.confAt || d.date),
     'makers.subs.*': (s, st) => linesWhere(s, (o, ln, x) => x.ss === st, 'منتجات المبتكرين «' + st + '»'),
     'makers.accounts.withdraw_wait': withdrawFull,
+    'makers.portal.new': (s) => portalRows(s, 'طلبات البوابة', () => true),
+    'makers.portal.wait': (s) => { const t = Date.parse(day(s.today) + 'T00:00:00Z'); return portalRows(s, 'طلبات البوابة المستنية قرار', (x) => x.status === 'pending' && t - Date.parse(day(x.created_at) + 'T00:00:00Z') >= 2 * 86400000); },
     'makers.accounts.withdraw': (s) => { const L = sortDay(arr(s.withdrawals), (x) => x.at);
       return { title: 'طلبات السحب', headers: ['الرقم', 'المبتكر', 'المبلغ', 'الحالة', 'التاريخ'], sum: [2], dates: L.map((x) => day(x.at)), rows: L.map((x) => ['#' + x.id, (s.vendorName && s.vendorName(x.vendorId)) || '', n0(x.amount), WD_NAME[x.status] || x.status || '', fmt(x.at)]) }; },
     'makers.accounts.settle': (s) => { const L = sortDay(arr(s.settlements), (x) => x.settledOn || x.createdAt);
@@ -550,7 +559,7 @@
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'products.update.wait': [], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
-    'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
+    'ai.info.rival_ads': ['rival'], 'makers.portal': ['portal'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'orders.ship': ['ships'], 'customers.list': ['customers'], 'autoreply.approvals': ['autoreply'], 'autoreply.learned': ['autoreply'], 'autoreply.sending': ['autoreply'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes

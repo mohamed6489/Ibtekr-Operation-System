@@ -18,7 +18,7 @@ import { hfPrice, higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higg
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
 const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; agents?: string[]; imagine?: boolean }> = {
-  'jwt-imagine': { uid: '00000000-0000-4000-8000-0000000000b6', imagine: true }, // 0290: an editor of «تخيّل» (roles × levels), nothing else
+  'jwt-imagine': { uid: '00000000-0000-4000-8000-0000000000b6', imagine: true }, // 0291: an editor of «تخيّل» (roles × levels), nothing else
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-add': { uid: U.add, add: 'F' }, 'jwt-edit': { uid: U.edit, edit: 'F' }, 'jwt-view': { uid: U.view, add: 'P', edit: 'P' },
   'jwt-mkt': { uid: U.mkt, mkt: 'F' }, // phase 9.5.1: marketing.create F only
   'jwt-mkt-noai': { uid: U.mkt, mkt: 'F', agents: [] }, // 0185: marketing.create F, no assistant opened to him

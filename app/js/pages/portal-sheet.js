@@ -13,8 +13,10 @@
     if (b[0] === 0xff && b[1] === 0xd8) {
       for (let i = 2; i + 9 < b.length;) {
         if (b[i] !== 0xff) return null; const m = b[i + 1]; if (m === 0xff) { i++; continue; }
+        if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xda)) return null; // the server's rule (portal.js picSize): fail closed
         if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: u16(i + 7), h: u16(i + 5) };
-        i += 2 + u16(i + 2);
+        const len = u16(i + 2); if (len < 2) return null;
+        i += 2 + len;
       }
       return null;
     }

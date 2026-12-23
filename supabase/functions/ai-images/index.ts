@@ -2035,18 +2035,26 @@ async function imagineFetch(deps: Deps, who: Who, args: Json) {
 // shopper's photo is a reference for this request only — never stored or logged here; the picture made passes through the bucket
 // (shop/<uuid>) and is answered as bytes and removed in the same call. A refusal or a failure gives the week's place back.
 const SHOP_PER_CALLER = 4; // pictures an hour from one caller
-const SHOP_ALL = 300; // calls an hour from every shopper together (the backstop — the week's limit is the real one)
+const SHOP_ALL = 20000; // the page's own backstop row (imagine_rate_take's shared total — the same as the public page's; the week's limit is the real one)
+const SHOP_POLLS = 120; // «still running?» asks an hour from one caller (their own budget — never the pictures')
+// the tools that take the references inline in the request: the shopper's photo goes to these only — Magnific / Higgsfield keep an upload
+// in the account, so with them the photo is left out (security review)
+const PHOTO_TOOLS = ['openai', 'gemini'];
+// a refusal before anything was spent (the tool's cap, busy, not linked, a bad request) or a refusal by the tool (not charged) gives the
+// week's place back; a failure after the tool may have charged (502) keeps it (security review)
+const SHOP_REFUND = [400, 402, 409, 429, 503];
 const shopDay = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
-async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
+async function shopGate(deps: Deps, req: Request, poll = false): Promise<Response | RoomCfg> {
   const c = await imagineCfg(deps); if (!c) return json(503, { error: 'unavailable' });
   if (c.cfg.on !== true) return json(403, { error: 'off' });
   if (!(Number(c.cfg.room_week) > 0)) return json(403, { error: 'closed' });
-  const tag = await rateTag('shop|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
-  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: SHOP_PER_CALLER, p_all: SHOP_ALL });
+  const tag = await rateTag((poll ? 'shoppoll|' : 'shop|') + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
+  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: poll ? SHOP_POLLS : SHOP_PER_CALLER, p_all: SHOP_ALL });
   if (error || ok !== true) return json(429, { error: 'busy' });
   return c;
 }
-// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL }
+// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL } (two «still running?» asks at once: the first
+// one gives it, the other finds it gone — 502)
 async function shopDeliver(deps: Deps, path: string): Promise<Response> {
   const f = shopPathOk(path) ? await download(deps.db, 'imagine', path) : null;
   try { await deps.db.storage.from('imagine').remove([path]); } catch { /* the cleanup's */ }
@@ -2054,11 +2062,12 @@ async function shopDeliver(deps: Deps, path: string): Promise<Response> {
   let bin = ''; for (let i = 0; i < f.bytes.length; i += 0x8000) bin += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000));
   return json(200, { result: 'ok', image: 'data:' + f.mime + ';base64,' + btoa(bin) });
 }
-async function shopAnswer(deps: Deps, res: Response, key: string): Promise<Response> {
+async function shopAnswer(deps: Deps, res: Response, key: string, refund: boolean, extra: Json = {}): Promise<Response> {
   let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
-  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') return await shopDeliver(deps, b.path);
-  if (res.status === 200 && b.result === 'pending') return json(200, { result: 'pending', run_id: b.run_id, key });
-  await deps.db.rpc('imagine_room_take', { p_back: true }); // not made: the week's place back
+  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') { const d = await shopDeliver(deps, b.path); if (d.status !== 200) return d; return json(200, { ...(await d.json()), ...extra }); }
+  if (res.status === 200 && b.result === 'pending') return json(200, { result: 'pending', run_id: b.run_id, key, ...extra });
+  // not made: the week's place back — once, from the first call only (a fetch never refunds), and only when nothing was charged
+  if (refund && (b.result === 'refused' || SHOP_REFUND.includes(res.status))) await deps.db.rpc('imagine_room_take', { p_back: true });
   if (res.status === 200 && b.result === 'refused') return json(200, { result: 'refused' });
   return json(res.status === 429 ? 429 : 503, { error: res.status === 429 ? 'busy' : 'unavailable' });
 }
@@ -2076,19 +2085,20 @@ async function imagineShop(deps: Deps, req: Request, args: Json): Promise<Respon
   const { data: took, error: te } = await deps.db.rpc('imagine_room_take', { p_back: false });
   if (te || took !== true) return json(429, { error: 'week' });
   const max = roomRefMax(pick); const refs: Ref[] = []; let base = false; let pieces = 0;
-  if (parsed.photo && max > 0) { refs.push({ bytes: parsed.photo.bytes, mime: parsed.photo.mime } as Ref); base = true; }
+  const usePhoto = !!parsed.photo && max > 0 && PHOTO_TOOLS.includes(pick.tool);
+  if (usePhoto) { refs.push({ bytes: parsed.photo!.bytes, mime: parsed.photo!.mime } as Ref); base = true; }
   for (const id of q.items) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; } }
   const room = (Array.isArray(c.cfg.rooms) ? c.cfg.rooms : []).find((x: Json) => isObj(x) && x.v === q.room);
   const runBase = { created_by: null, action: 'image', source: 'tool', label: line('تخيّل · عميل · ' + String(isObj(room) && room.ar ? room.ar : q.room), 200) };
   const key = crypto.randomUUID();
   let res: Response;
   try { res = await toolImage(deps, await settingsOf(deps), pick, shopPrompt(q, c.cfg, pieces, base), ROOM_SIZE, { w: ROOM_W, h: ROOM_H }, refs, runBase, (ext) => shopPath(key, ext)!, null, 'imagine'); }
-  catch { res = json(503, { error: 'unavailable' }); }
-  return await shopAnswer(deps, res, key);
+  catch { res = json(502, { error: 'unavailable' }); }
+  return await shopAnswer(deps, res, key, true, parsed.photo ? { photo: usePhoto } : {});
 }
 // a shopper's picture still running asked again: the run (no member) whose kept path carries the key the first answer gave
 async function imagineShopFetch(deps: Deps, req: Request, args: Json): Promise<Response> {
-  const c = await shopGate(deps, req); if (c instanceof Response) return c;
+  const c = await shopGate(deps, req, true); if (c instanceof Response) return c;
   const id = Number(args.run_id); const key = typeof args.key === 'string' ? args.key : '';
   if (!Number.isInteger(id) || id <= 0 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) return json(400, { error: 'bad_request' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
@@ -2107,7 +2117,7 @@ async function imagineShopFetch(deps: Deps, req: Request, args: Json): Promise<R
   } catch { res = json(503, { error: 'unavailable' }); }
   let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
   if (res.status === 200 && b.result === 'pending') return json(200, { result: 'pending', run_id: id, key });
-  return await shopAnswer(deps, res, key);
+  return await shopAnswer(deps, res, key, false);
 }
 
 // ---------------------------------------------------------------- handler

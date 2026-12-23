@@ -68,7 +68,8 @@ export function roomPrompt(q, cfg, pieces, base) {
 // ---------------------------------------------------------------- the customer's own room (part two — decision 15, phase 8)
 // «فرّش أوضتك» / «قطعة لأوضة عندي» on the public page: one realistic picture of the shopper's design, made by the same tool, under the
 // team's weekly limit (imagine_room_take). Everything the prompt says is built here from checked values — nothing the shopper typed reaches
-// the model. The shopper's room photo (optional) is a reference for this one request only: never stored, never logged; the picture made
+// the model. The shopper's room photo (optional) is a reference for this one request only, and only for a tool that takes references inline
+// (OpenAI / Gemini — ai-images PHOTO_TOOLS; Magnific / Higgsfield would keep an upload in the account): never stored, never logged; the picture made
 // is kept in the bucket only between the tool and the answer (shop/<uuid>.<ext>, read back and removed in the same call).
 export const PHOTO_MAX = 3 * 1024 * 1024;
 export const SHOP_PATH = /^shop\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;

@@ -1,15 +1,15 @@
 /* «تخيّل مع ابتكر» — «الصورة الحقيقية» on the studio's results (part two — decision 15, phase 8): the prototype said «الصورة الواقعية
    هتتولد بالذكاء الاصطناعي» under its approximate preview; here it is made — one picture of the shopper's own design by the tool the team
    chose, under the team's weekly limit (ai-images imagine_shop). Shown only while the limit is set (settings room_open). The shopper's room
-   photo goes to that one request and nowhere else; the picture comes back as bytes and lives in this page only. Runs after app.js on the
+   photo goes to that one request and only to a tool that takes it inline (OpenAI / Gemini — never kept in a tool's account); the picture comes back as bytes and lives in this page only. Runs after app.js on the
    customer's page (its globals). */
 Object.assign(T.ar, { viewReal: 'الصورة الحقيقية', realT: 'شوف تصميمك صورة حقيقية', realS: 'صورة واقعية بالذكاء الاصطناعي من نفس القطع اللي اخترتها.',
-  realPhoto: 'هتتعمل على صورة أوضتك — صورتك بتتبعت للتوليد بس ومابتتحفظش.', realNoPhoto: 'ارفع صورة أوضتك في خطوة «المقاس» لو عايز التصميم جواها.', realBtn: 'اعمل الصورة',
+  realPhoto: 'لو أداة الصور بتشتغل على صور الأوض، التصميم هيتعمل جوه صورة أوضتك — صورتك بتتستخدم للصورة دي بس ومابتتحفظش عندنا.', realNoTool: 'التصميم اتعمل في أوضة شبه أوضتك — صورتك مااتبعتتش لأداة الصور.', realNoPhoto: 'ارفع صورة أوضتك في خطوة «المقاس» لو عايز التصميم جواها.', realBtn: 'اعمل الصورة',
   realBusy: 'بنعمل الصورة… ممكن تاخد دقيقة', realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي. المعاينة التقريبية لسه موجودة.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.',
   realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'طلبات كتير دلوقتي — جرّب بعد شوية.', realAgain: 'اعمل صورة تانية', realSave: 'نزّل الصورة',
   realNote: 'صورة بالذكاء الاصطناعي — ممكن تختلف شوية عن مقاس القطع ولونها الحقيقي' });
 Object.assign(T.en, { viewReal: 'Real photo', realT: 'See your design as a real photo', realS: 'A realistic AI photo made from the same pieces you picked.',
-  realPhoto: 'Made on your room photo — your photo is used for this picture only and is never stored.', realNoPhoto: 'Upload your room photo in the «size» step to see the design inside it.', realBtn: 'Make the photo',
+  realPhoto: 'If the image tool works on room photos, the design is made inside your photo — it is used for this picture only and never stored by us.', realNoTool: 'The design was made in a room like yours — your photo was not sent to the image tool.', realNoPhoto: 'Upload your room photo in the «size» step to see the design inside it.', realBtn: 'Make the photo',
   realBusy: 'Making the photo… it may take a minute', realWeek: 'This week’s photos are used up — try next week. The approximate preview is still here.', realErr: 'We could not make the photo right now — try again shortly.',
   realRefused: 'This photo could not be made — try another room photo.', realMany: 'Too many requests right now — try again shortly.', realAgain: 'Make another photo', realSave: 'Download the photo',
   realNote: 'AI photo — it may differ a little from the pieces’ real size and colour' });
@@ -40,12 +40,12 @@ async function realMake(rerender) {
   let r = await IBImagineAPI.real(realBody(st));
   for (let i = 0; r.ok && r.result === 'pending' && i < 40; i++) { await new Promise((ok) => setTimeout(ok, 5000)); if (!st.real || st.real.sig !== sig) return; r = await IBImagineAPI.realFetch(r.run_id, r.key); }
   if (!st.real || st.real.sig !== sig) return;
-  st.real = r.ok && r.result === 'ok' && /^data:image\//.test(r.image || '') ? { sig, state: 'done', img: r.image } : { sig, state: 'err', word: realWord(r) };
+  st.real = r.ok && r.result === 'ok' && /^data:image\//.test(r.image || '') ? { sig, state: 'done', img: r.image, noPhoto: r.photo === false } : { sig, state: 'err', word: realWord(r) };
   rerender();
 }
 function realPanel(st) {
   const t = L10(); const R = st.real && st.real.sig === realSig(st) ? st.real : null;
-  if (R && R.state === 'done') return `<div class="canvas real"><img class="base" src="${R.img}" alt="${esc(t.viewReal)}"><span class="cap">${ic('spark', 's')}<span>${t.realNote}</span></span></div>
+  if (R && R.state === 'done') return `<div class="canvas real"><img class="base" src="${R.img}" alt="${esc(t.viewReal)}"><span class="cap">${ic('spark', 's')}<span>${t.realNote}</span></span></div>${R.noPhoto ? `<p class="xs muted">${t.realNoTool}</p>` : ''}
     <div class="row"><a class="btn btn-line" href="${R.img}" download="imagine-ibtekr.png">${ic('download', 's')}${t.realSave}</a><button class="btn btn-ghost" id="stReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
   const busy = R && R.state === 'busy';
   return `<div class="canvas real-empty"><div class="real-box">${ic('spark')}<b>${t.realT}</b><span class="small muted">${t.realS}</span>

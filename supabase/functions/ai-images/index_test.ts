@@ -2920,7 +2920,7 @@ Deno.test('«تخيّل» phase 8: OpenAI — the room made with the shopper\'s 
   assertEquals(Object.keys(A.storage).filter((k) => k.startsWith('imagine/shop/')), [], 'nothing kept in the bucket');
   const q = A.asked[0]; assertEquals(q.refs.length, 2, 'the photo and the piece with a photo'); assertEquals(q.refs[0][0], 'image/jpeg');
   assert(q.prompt.includes('room itself') && q.prompt.includes('#D7A574') && !q.prompt.includes('4 by 5'), q.prompt); // the size is the photo's own when there is one
-  assertEquals(A.took, 1);
+  assertEquals([A.took, r.body.photo, A.rate[0].p_max], [1, true, 4]);
   const run = A.db.rows('ai_runs').at(-1); assertEquals([run.created_by ?? null, run.label], [null, 'تخيّل · عميل · ليفينج']);
   assertFalse(JSON.stringify(run).includes('base64'), 'no photo in the run');
   // the week used up
@@ -2934,16 +2934,23 @@ Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; 
   const f = await scall(F.deps); assertEquals([f.res.status, f.body.error, F.took, F.back], [503, 'unavailable', 1, 1]);
   const running = new Set<string>(['im-1']);
   const A = shopMount({ tool: 'magnific', model: NB }, { running });
-  const r = await scall(A.deps, { spot: { x: 40, y: 60 } });
-  assertEquals([r.res.status, r.body.result], [200, 'pending'], JSON.stringify(r.body));
+  const r = await scall(A.deps, { spot: { x: 40, y: 60 }, photo: PHOTO });
+  assertEquals([r.res.status, r.body.result, r.body.photo], [200, 'pending', false], JSON.stringify(r.body));
+  const up = A.B.bridge.calls.filter((c: any) => c.name === 'creations_request_upload' || c.name === 'creations_upload_image');
+  assert(up.length <= 1, 'the piece\'s photo only — the shopper\'s photo never uploaded to Magnific: ' + up.length);
   assert(/^[0-9a-f-]{36}$/.test(r.body.key));
   const fetchIt = (key: string) => call(A.deps, { action: 'imagine_shop_fetch', run_id: r.body.run_id, key }, null);
   assertEquals((await fetchIt('00000000-0000-4000-8000-000000000000')).res.status, 404, 'another key');
   assertEquals((await fetchIt(r.body.key)).body.result, 'pending');
+  assertEquals(A.rate.at(-1).p_max, 120, 'polling has its own budget');
   running.delete('im-1');
   const g = await fetchIt(r.body.key);
   assertEquals([g.res.status, g.body.result], [200, 'ok'], JSON.stringify(g.body).slice(0, 200));
   assert(g.body.image.startsWith('data:image/'));
   assertEquals(Object.keys(A.storage).filter((k) => k.startsWith('imagine/shop/')), []);
   assertEquals((await fetchIt(r.body.key)).res.status, 502, 'given once — the file is gone');
+  assertEquals(A.back, 0, 'a fetch never gives the week\'s place back');
+  // a failure after the tool may have charged (502) keeps the week's place
+  const E = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new Error('boom')] as any });
+  const e = await scall(E.deps); assertEquals([e.res.status, e.body.error, E.took, E.back], [503, 'unavailable', 1, 0], JSON.stringify(e.body));
 });

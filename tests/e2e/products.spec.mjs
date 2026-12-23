@@ -1262,9 +1262,49 @@ test('Safwat 19 Dec — «تعديل السعر»: categories as chips (all chec
   await expect(bar.locator('[data-bp-cat="*"] .bp-ck')).toHaveAttribute('aria-checked', /mixed|false/);
   await first.locator('.bp-ck').click(); await expect(first).toHaveClass(/on/);
   await first.locator('.bp-cname').click();
-  const prods = m.locator('[data-bp-prods="' + key + '"]'); await expect(prods).toBeVisible();
-  const rows = prods.locator('.bp-cprod'); expect(await rows.count()).toBeGreaterThan(0);
+  // Safwat 23 Dec: a main category with sub-categories opens its tree, one without opens its products
+  const prods = m.locator('[data-bp-prods="' + key + '"], [data-bp-tree="' + key + '"]'); await expect(prods).toBeVisible();
+  const rows = prods.locator('.bp-cprod, .bp-node'); expect(await rows.count()).toBeGreaterThan(0);
   await rows.first().locator('.bp-ck').click(); await expect(rows.first()).not.toHaveClass(/ on/);
   if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-cats.png' });
   void head;
+});
+
+// Safwat 23 Dec (docs/superpowers/plans/2026-12-19-price-cats.md decision 5): an open main category shows its sub-categories as a tree
+// (+ / − down to the last level, its products under it); «نسبة إبتكر» moves exactly the ticked sub-category
+test('Safwat 23 Dec — «تعديل السعر»: the main category opens its sub-categories as a tree, and «نسبة إبتكر» moves the ticked sub-category only', async ({ page }) => {
+  const base = mock.products.find((p) => p.lang === 'en' && p.type === 'simple' && !p.trashed_at && p.vendor_id === mock.vendors[1].id) || mock.products.find((p) => p.lang === 'en' && p.type === 'simple' && !p.trashed_at);
+  const vid = base.vendor_id;
+  const add = (id, name, cats) => mock.products.push(Object.assign({}, base, { id, sku: 'IBTTREE' + id, name, slug: 'tree-' + id, permalink: base.permalink.replace(/[^/]+\/$/, 'tree-' + id + '/'), raw: { id }, translation_ids: { en: id }, category_ids: cats, vendor_id: vid, sale_price: 1000, regular_price: 1300 }));
+  add(9901, 'Tree Lamp A', [15, 151, 152]); add(9902, 'Tree Lamp B', [15, 151, 152]); add(9903, 'Tree Light', [15, 151]); add(9904, 'Tree Gift', [22]);
+  await openProducts(page);
+  await page.evaluate((v) => { const P = window.IBPages.all().products.api; P.bulkPrice(window.IBProducts.list().filter((p) => String(p.vendorId) === String(v))); }, vid);
+  const m = page.locator('.modal.bp-modal'); await expect(m).toBeVisible();
+  const chip = m.locator('[data-bp-cat="ديكور"]'); await expect(chip).toBeVisible();
+  await chip.locator('.bp-cname').click();
+  const tree = m.locator('[data-bp-tree="ديكور"]'); await expect(tree).toBeVisible();
+  const light = tree.locator('[data-bp-node="151"]'); await expect(light).toContainText('إضاءة');
+  await light.locator('.bp-tog').click();
+  const lamps = tree.locator('[data-bp-node="152"]'); await expect(lamps).toBeVisible();
+  await expect(lamps).toContainText('2 منتج');
+  await lamps.locator('.bp-tog').click();
+  await expect(tree.locator('[data-bp-prods="152"] .bp-cprod')).toHaveCount(2);
+  // «نسبة إبتكر» + untick «هدايا» and «Tree Light» (directly in «إضاءة») → only «أباجورات» moves
+  await m.getByRole('radio', { name: 'نسبة إبتكر' }).click();
+  await m.locator('[data-bp-cat="هدايا"] .bp-ck').click();
+  await tree.locator('[data-bp-prods="151"] .bp-cprod').filter({ hasText: 'Tree Light' }).locator('.bp-ck').click();
+  await expect(light.locator('.bp-ck')).toHaveAttribute('aria-checked', 'mixed');
+  const mk = m.locator('[data-bp-maker]').first(); await expect(mk).toBeVisible();
+  await expect(mk.locator('[data-bp-line="152"]')).toBeVisible();
+  await expect(mk.locator('[data-bp-line="151"]')).toHaveCount(0);
+  await expect(mk.locator('[data-bp-line="general"]')).toHaveCount(0);
+  // the whole «إضاءة» ticked again → all of «ديكور» is ticked, so «ديكور» moves as one («هدايا» stays out)
+  await light.locator('.bp-ck').click();
+  await expect(light.locator('.bp-ck')).toHaveAttribute('aria-checked', 'true');
+  await expect(mk.locator('[data-bp-line="15"]')).toBeVisible();
+  await expect(mk.locator('[data-bp-line="152"]')).toHaveCount(0);
+  if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + '/bp-tree.png' });
+  // every sub-category unticked, only «إضاءة»'s own products left → no category moves (price only), never the old «deepest shared» rule
+  await tree.locator('[data-bp-node="152"] .bp-ck').click();
+  await expect(m.locator('[data-bp-maker] [data-bp-line]')).toHaveCount(0);
 });

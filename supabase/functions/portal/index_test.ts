@@ -14,7 +14,7 @@ const loginRows = () => [
   { vendor_id: V2, username: 'other', email: 'other.dev@ibtekr.local', pw_mode: 'temp', status: 'active', must_change: false, own_password: true, secret_id: '00000000-0000-4000-8000-00000000c0df', fails: 0 },
 ];
 // the 0065 functions, played in memory on this setup's own rows: the password of bian.eg is Bian2026 until set_own changes it
-function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<string, any[]> } = {}) {
+function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<string, any[]>; fail?: (call: any) => any } = {}) {
   const LOGINS = loginRows();
   const pw: Record<string, string> = { [V1]: 'Bian2026', [V2]: 'Other999' }; const locked: Record<string, boolean> = {}; const fails: Record<string, number> = {};
   const resets: { vendor: string; token: string; used: boolean }[] = []; const rpcLog: any[] = []; const mails: any[] = [];
@@ -58,7 +58,7 @@ function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<strin
     acc_vendor_settlements: [{ id: 1, withdraw_id: 501, vendor_id: V1, amount: 2000, moves_net: 600, carry_in: 0, consumed: 600, carry_out: 100, cash: 1400, moves: 1, source: 'dokan', settled_on: '2026-10-20' }],
     dokan_withdrawals: [{ id: 501, woo_vendor_id: 11, vendor_id: V1, amount: 2000, status: 'approved', method: 'bank', requested_at: '2026-10-20T10:00:00' }, { id: 502, woo_vendor_id: 12, vendor_id: V2, amount: 5, status: 'pending', method: 'bank', requested_at: '2026-10-21T10:00:00' }],
     ...(opts.more ?? {}),
-  }, { rpc });
+  }, { rpc, fail: opts.fail });
   const env = { ...ENV, ...(opts.resend ? { RESEND_API_KEY: 're_test', RESEND_FROM: 'alerts@ibtekr.club', PORTAL_URL: 'https://ops.test/portal.html' } : {}) };
   const fetchFake = async (url: string, init: any) => { mails.push({ url, body: JSON.parse(init.body) }); return new Response(opts.mailFail ? '{"error":1}' : '{"id":"m1"}', { status: opts.mailFail ? 500 : 200 }); };
   const deps = { env, db, now: () => NOW, fetch: fetchFake as any };
@@ -199,8 +199,8 @@ Deno.test('the door: an unknown action, bad JSON, GET', async () => {
 });
 
 // ---------------------------------------------------------------- the portal v2 (0287): products and requests — his own only
-function setupV2() {
-  return setup({ more: {
+function setupV2(fail?: (call: any) => any) {
+  return setup({ fail, more: {
     products: [
       { id: 301, sku: 'IBTBI0999', name: 'Cushion', image_url: null, vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [5], total_sales: 3 },
       { id: 302, sku: 'IBTBI0999', name: 'خدادية', vendor_id: V1, price: 1000, status: 'publish', lang: 'ar' },
@@ -260,4 +260,16 @@ Deno.test('v2 requests / request_cancel: his list only; cancel his pending one, 
   r = await call(deps, { action: 'request_cancel', id: made.body.request.id }, tok);
   assertEquals(r.res.status, 409, 'no longer pending');
   assertEquals((await call(deps, { action: 'requests' })).res.status, 401, 'no token');
+});
+
+Deno.test('v2 withdraw (security review): a failed read blocks the request; a second pending one is refused', async () => {
+  const broken = setupV2((c: any) => (c.table === 'acc_vendor_moves' ? { code: '57014', message: 'timeout' } : null));
+  let r = await call(broken.deps, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, await fullTok());
+  assertEquals([r.res.status, r.body.error], [503, 'try_again']);
+  assertEquals(broken.db.rows('portal_requests').filter((x: any) => x.kind === 'withdraw').length, 0);
+  const { deps } = setupV2(); const tok = await fullTok();
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 1000 } }, tok);
+  assertEquals(r.res.status, 200);
+  r = await call(deps, { action: 'request_create', kind: 'withdraw', input: { amount: 600 } }, tok);
+  assertEquals(r.body.error, 'pending');
 });

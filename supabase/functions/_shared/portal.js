@@ -149,6 +149,9 @@ const pl = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 &
 const prodsWord = (n) => pl(n, 'منتج واحد', 'منتجين', 'منتجات', 'منتج');
 const posNum = (v) => { const n = Number(typeof v === 'string' ? v.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g, '') : v); return Number.isFinite(n) ? n : NaN; };
 const bad = (field) => ({ error: 'bad_request', field });
+// no account, card or phone number in any free text of a request: every Unicode digit counts, separators between digits are ignored
+const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
+export const longDigits = (v) => /[0-9]{8,}/.test(String(v ?? '').replace(ARABIC_DIGITS, '0').replace(/\p{Nd}/gu, '0').replace(/(?<=[0-9])[\s.\-_/\\,،]+(?=[0-9])/g, '')) || /\b[A-Z]{2}[0-9]{2}[A-Z0-9]{10,}\b/i.test(String(v ?? '').replace(/\s+/g, ''));
 const stockText = (v) => (v == null ? 'تحت الطلب' : v === 0 ? 'خلص' : pl(v, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة'));
 const pick = (list, ctx) => {
   if (!Array.isArray(list) || !list.length || list.length > 200) return null;
@@ -177,6 +180,7 @@ export function requestInput(kind, raw, ctx = {}) {
     if (!REQ_REASONS.includes(r.reason)) return bad('reason');
     const why = r.reason === 'other' ? clean(r.reasonTxt, 300) : '';
     if (r.reason === 'other' && !why) return bad('reasonTxt');
+    if (longDigits(why)) return bad('reasonTxt');
     const summary = items.length === 1 ? items[0].name + ' — من ' + money(items[0].from) + ' لـ ' + money(items[0].to) + ' ج.م' : prodsWord(items.length) + ' — أسعار جديدة';
     return { kind, details: { items, reason: r.reason, reasonTxt: why || null }, summary: summary.slice(0, 300) };
   }
@@ -220,12 +224,13 @@ export function requestInput(kind, raw, ctx = {}) {
   }
   if (kind === 'bank') {
     const note = clean(r.note, 500);
-    if (/[0-9٠-٩]{8,}/.test(note.replace(/[\s-]/g, ''))) return bad('note'); // the account itself goes through the team, never in a request
+    if (longDigits(note)) return bad('note'); // the account itself goes through the team, never in a request
     return { kind, details: { note: note || null }, summary: note ? note.slice(0, 80) : 'تعديل بيانات الحساب البنكي' };
   }
   if (kind === 'other') {
     const subj = clean(r.subject, 80); const text = clean(r.text, 1000);
-    if (text.length < 10) return bad('text');
+    if (text.length < 10 || longDigits(text)) return bad('text');
+    if (longDigits(subj)) return bad('subject');
     return { kind, details: { subject: subj || null, text }, summary: ((subj ? subj + ' — ' : '') + text).slice(0, 120) };
   }
   // newprod: products with variants (Safwat 22 Dec — a card per product, each variant its own picture, colour, size and price)

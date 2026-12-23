@@ -172,3 +172,12 @@ test('productsView: the English rows only, the maker-ready stock by SKU; request
   const r = requestView({ id: '5', kind: 'lead', status: 'done', summary: 's', decided_by: 'uuid', details: { to: 9 } });
   assert.equal(r.id, 5); assert.equal('decided_by' in r, false);
 });
+
+test('longDigits (security review): spaced, dashed, Arabic or Persian digits and an IBAN are caught in every free text', async () => {
+  const { longDigits } = await import('../../supabase/functions/_shared/portal.js');
+  for (const t of ['1234 5678 9012', '١٢٣٤-٥٦٧٨-٩٠', '۱۲۳۴۵۶۷۸', 'EG38 0019 0005 0000 0000 2631 8000 2', '0100.123.4567']) assert.equal(longDigits(t), true, t);
+  for (const t of ['عندي 3 منتجات بـ 1500', 'الطلب 181668', '']) assert.equal(longDigits(t), false, t);
+  assert.equal(requestInput('other', { text: 'كلمني على 0100 123 4567 لو سمحت' }, ctx).field, 'text');
+  assert.equal(requestInput('other', { subject: '12345678', text: 'عايز أغيّر صور المنتج' }, ctx).field, 'subject');
+  assert.equal(requestInput('price', { items: [{ id: 11, to: 900 }], reason: 'other', reasonTxt: 'حوّل على 12345678901' }, ctx).field, 'reasonTxt');
+});

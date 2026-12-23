@@ -108,6 +108,24 @@ test('«طريقة الدفع» and «حالة التأكيد»: what his orders
   eq([F.payLabel('card'), F.payLabel('other'), F.confirmLabel('nodeposit'), F.chanLabel('x')], ['فيزا', 'أخرى', 'بدون عربون', 'إكس']);
 });
 
+test('facets: how many customers each choice gives (Safwat 23 Dec — the number beside it in «فلتر») — the other filters narrow it, the picks of its own list do not', () => {
+  const list = Object.values(CU); const on = (o) => Object.fromEntries(Object.entries(o).filter(([, n]) => n)); // the ones with anybody
+  const g = F.facets(list, {}, TODAY);
+  eq(Object.keys(g), ['chans', 'moods', 'stages', 'stars', 'team', 'pay', 'confirm'], 'the lists of choices only — a number typed has none');
+  for (const x of F.groups().filter((q) => g[q.key])) eq(Object.keys(g[x.key]).slice().sort(), x.options.map((o) => o[0]).slice().sort(), x.key + ': every choice has its number, 0 among them');
+  eq([on(g.chans), on(g.moods), on(g.stars), on(g.pay)], [{ facebook: 1, instagram: 1, tiktok: 1, whatsapp: 2, site: 3 }, { 'سعيد': 1, 'متوسط': 3, 'متضايق': 1 }, { '3-4': 2, '4-5': 4 }, {}]); // 4 is in 3–4 and in 4–5
+  eq(g.stages, { 'استفسار': 1, 'مهتم': 1, 'عميل': 1, 'عميل متكرر': 1, VIP: 1 });
+  const w = F.facets(list, { chans: ['whatsapp'] }, TODAY); eq(w.chans, g.chans, 'inside a list it is OR: another channel still tells its own'); eq([on(w.moods), on(w.stages)], [{ 'سعيد': 1, 'متوسط': 1 }, { 'استفسار': 1, VIP: 1 }]);
+  const two = F.facets(list, { chans: ['whatsapp'], moods: ['سعيد'] }, TODAY); eq([on(two.chans), on(two.moods), on(two.stages)], [{ whatsapp: 1, site: 1 }, { 'سعيد': 1, 'متوسط': 1 }, { VIP: 1 }]);
+  eq(on(F.facets(list, { total: ['gt:1000'] }, TODAY).chans), { facebook: 1, instagram: 1, whatsapp: 1, site: 2 }, 'a number typed narrows every list');
+  // a payment kept twice counts him once, and one the list does not name is in no choice
+  eq(on(F.facets([{ payments: ['cod', 'cod', 'other', 'constructor'] }], {}, TODAY).pay), { cod: 1 }); eq(on(F.facets(null, {}, TODAY).chans), {});
+  // whatever is on: a choice's number = how many pass when it is the only one picked in its list
+  const P = Object.assign({}, CU, { cash: { orders: 1, total: 700, payments: ['cod'], confirms: ['nodeposit'], sources: ['facebook'], lastOrderAt: '2026-11-30T10:00:00Z', lastActive: '2026-12-01T08:00:00Z', ratingCount: 1, ratingSat: 3, ratingManners: 4 }, both: { mood: 'سعيد', orders: 3, total: 4000, payments: ['card', 'cod'], confirms: ['deposit'], sources: ['site'], lastOrderAt: '2026-08-01T10:00:00Z' } });
+  for (const f of [{}, { pay: ['cod'] }, { chans: ['site', 'facebook'], confirm: ['deposit'] }, { last_order: ['before:30'] }, { stars: ['5'], orders: ['gt:0'] }, { team: ['3-4'], last_active: ['within:last7'] }, { stages: ['VIP'], moods: ['متضايق'] }]) {
+    const n = F.facets(Object.values(P), f, TODAY); for (const k of Object.keys(n)) for (const v of Object.keys(n[k])) assert.equal(n[k][v], pass(Object.assign({}, f, { [k]: [v] }), P).length, JSON.stringify(f) + ' › ' + k + ': ' + v); }
+});
+
 test('clean keeps the known values and the numbers as digits (Arabic digits and the thousands\' comma read); error names a wrong number', () => {
   eq(F.compact({ moods: ['سعيد', 'x', 'سعيد'], stars: [5, '9', '1-3'], stages: ['VIP', 'ذهبي'], chans: ['site', 'telegram', 'messenger'], orders: ['gt:٢', 'lt:١٠'], total: ['gt:٥٬٠٠٠'], team: ['4-5', '5'], pay: ['card', 'btc'], confirm: ['deposit', 'x'],
     last_order: ['before:٣٠', 'within:last30', 'after:2'], last_active: ['within:2026-11-01..2026-11-30'] }),

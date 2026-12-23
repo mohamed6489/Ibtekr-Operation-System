@@ -50,7 +50,10 @@
    _shared/magnific-models.js normalizes it; till then the four we had, by Magnific's slugs — `old` reads the page's old ids), priced
    by Magnific itself before «ولّد» (rate null — simulate_cost); `mg` = what video_generate needs of a model.
      IBVideoTools.WAY_TOP · topOf(way) · needsOf(toolId, modelId, way) · refsMax(toolId, modelId) · refsMin · takesRefs(toolId, modelId, way)
-     IBVideoTools.setLive(source, models) → the count kept (a list that does not hold leaves the catalog's own) · live(toolId) · resOf */
+     IBVideoTools.setLive(source, models) → the count kept (a list that does not hold leaves the catalog's own) · live(toolId) · resOf
+   Higgsfield's catalog of today (2026-12-23-ai-models-live.md decision 6 — Safwat 23 Dec: «لو موديل جديد نزل مبيظهرش عندي»): the server
+   reads docs.higgsfield.ai each day (_shared/higgsfield-catalog.js) → setLive('higgsfield', { ids, add }) = our rows whose endpoint is
+   still there and the new ones built from their page's schema (`add` — rows of HF_ROWS' shape, cleaned here by hfRowOf). */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -208,19 +211,46 @@
     ['higgsfield/genjutsu/restyle/v1.0', 'higgsfield', 'Genjutsu', 'restyle', { min: 4, max: 30, source: true }, null, 'بيغيّر ستايل الفيديو الأصلي (أنمي، رسم …) بنفس حركته وصوته — الطول من الفيديو (4 لـ 30 ث)', { vid: 'video_url', res: R3, preset: true, pmax: 10000 }],
   ];
   // the companies in the menu's order (Safwat's pick: the company, then its model)
-  const HF_CO = freeze({ minimax: 'MiniMax (H3 · Hailuo)', bytedance: 'ByteDance (Seedance)', kling: 'Kling', alibaba: 'Alibaba (Wan · Happy Horse)', xai: 'xAI (Grok)', lightricks: 'Lightricks (LTX)', pixverse: 'PixVerse', higgsfield: 'Higgsfield (Cinema Studio · Genjutsu)' });
+  const HF_CO = freeze({ minimax: 'MiniMax (H3 · Hailuo)', bytedance: 'ByteDance (Seedance)', kling: 'Kling', alibaba: 'Alibaba (Wan · Happy Horse)', xai: 'xAI (Grok)', lightricks: 'Lightricks (LTX)', pixverse: 'PixVerse', higgsfield: 'Higgsfield (Cinema Studio · Genjutsu)', meta: 'Meta (Muse)' });
   const KIND = freeze({ image: 'من صورة', text: 'من كلام', video: 'من فيديو', refs: 'بصور مرجعية' });
   const SND = { ga: 'generate_audio', on: 'sound', keep: 'keep' }; // the switch's field as the page names it ('always' = its own sound, no switch)
   // a workflow on a video: the kind of «فيديو مرجعي» it is (an edit, an extension, a swap and a restyle change the video itself)
   const HF_VWAY = { edit: 'edit', extend: 'edit', swap: 'edit', restyle: 'edit', motion: 'motion', vref: 'ref' };
   const inOrder = (ws) => WAY_LIST.filter((w) => ws.includes(w));
-  const HF = freeze(HF_ROWS.map(([id, co, name, way, clip, snd, note, hf]) => {
+  const hfRow = ([id, co, name, way, clip, snd, note, hf]) => {
     const ways = inOrder(hf.ways ? hf.ways : hf.vid ? [HF_VWAY[way]] : way === 'ref' ? ['refimg'] : way === 't2v' ? ['text'] : hf.end ? ['image', 'firstlast'] : ['image']);
     const kind = hf.vid ? 'video' : ways.includes('image') && hf.need ? 'image' : ways.includes('refimg') && !ways.includes('image') ? 'refs' : 'text';
     const H = Object.assign({ img: null, need: false, end: null, imgs: null, rmin: 0, rmax: 0, vid: null, res: null, ar: null, pmax: 2500, preset: false }, hf, { res: hf.res ? freeze(hf.res.slice()) : null, snd: SND[snd] || null });
     delete H.ways;
     return freeze({ id, ep: id.split('#')[0], name, co, way: HF_WAY[way], kind, ways: freeze(ways), note, clip: freeze(clip), audio: !!snd, rate: null, rmax: H.rmax, rmin: H.rmin, res: H.res, hf: freeze(H) });
-  }));
+  };
+  const HF = freeze(HF_ROWS.map(hfRow));
+  // one row of Higgsfield's catalog of today the server built (decision 6) — null when it does not hold
+  const HF_ID = /^[a-z0-9][a-z0-9._-]{0,60}(\/[a-z0-9][a-z0-9._-]{0,60}){1,5}(#video)?$/;
+  const HF_FIELDS = freeze({ img: ['image_url', 'first_frame_url', 'image_urls'], end: ['end_image_url', 'last_image_url', 'last_frame_url'], imgs: ['image_urls'], vid: ['video_url', 'video_urls'] });
+  function hfRowOf(r) {
+    if (!Array.isArray(r) || r.length !== 8) return null;
+    const [id, co, name, way, clip, snd, note, hf] = r;
+    if (typeof id !== 'string' || !HF_ID.test(id) || typeof co !== 'string' || !/^[a-z0-9-]{2,20}$/.test(co) || typeof name !== 'string' || !name.trim() || !Object.prototype.hasOwnProperty.call(HF_WAY, way)) return null;
+    if (!clip || typeof clip !== 'object' || (snd !== null && !['ga', 'on', 'keep', 'always'].includes(snd)) || !hf || typeof hf !== 'object') return null;
+    const n60 = (v) => Number.isInteger(v) && v >= 1 && v <= 60;
+    const fixed = Array.isArray(clip.fixed) ? clip.fixed.filter(n60) : null;
+    const C = fixed && fixed.length ? { fixed } : n60(clip.min) && n60(clip.max) && clip.min <= clip.max ? (clip.source === true ? { min: clip.min, max: clip.max, source: true } : { min: clip.min, max: clip.max }) : null;
+    if (!C) return null;
+    const H = {};
+    for (const k of ['img', 'end', 'imgs', 'vid']) if (hf[k] != null) { if (!HF_FIELDS[k].includes(hf[k])) return null; H[k] = hf[k]; }
+    if (hf.need === true) H.need = true;
+    if (Number.isInteger(hf.rmax) && hf.rmax >= 1 && hf.rmax <= 50) H.rmax = hf.rmax;
+    if (Number.isInteger(hf.rmin) && hf.rmin >= 1 && hf.rmin <= (H.rmax || 0)) H.rmin = hf.rmin;
+    const list = (v, re, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && re.test(x)).slice(0, max) : []);
+    const res = list(hf.res, /^[0-9.]{1,4}[kKp]$/, 8); if (res.length) H.res = res;
+    const ar = list(hf.ar, /^(auto|adaptive|\d{1,2}(\.\d{1,2})?:\d{1,2})$/, 12); if (ar.length) H.ar = ar;
+    if (Number.isInteger(hf.pmax) && hf.pmax >= 100 && hf.pmax <= 40000) H.pmax = hf.pmax;
+    if (hf.preset === true) H.preset = true;
+    const ws = list(hf.ways, /^[a-z]{3,10}$/, 4).filter((w) => WAY_LIST.includes(w)); if (ws.length) H.ways = ws;
+    if (HF_VWAY[way] && !H.vid) return null; // a workflow on a video with no video field
+    return hfRow([id, co, name.trim().slice(0, 60), way, C, snd, typeof note === 'string' ? note.slice(0, 160) : '', H]);
+  }
   // a Magnific tool's models from a list (the four above or the live one): the ways it keeps (the Space's — decision 58) and its rate
   // (the Space free; the credits priced by Magnific itself — null)
   function mgModels(keep, rate, list) {
@@ -335,8 +365,18 @@
       mg: { ratios: strs(g.ratios, /^(auto|\d{1,2}:\d{1,2})$/, 12), promptMax: intIn(g.promptMax, 500, 40000) || 2500, noMusic: g.noMusic === true, soundRequired: g.soundRequired === true,
         multishot: g.multishot === true, refTypes: strs(g.refTypes, /^(image|product|character)$/, 3), vrefs: intIn(g.vrefs, 0, 10) || 0, end: g.end === true, endNot: strs(g.endNot, /^[A-Za-z0-9 ]{1,12}$/, 4) } };
   }
-  /** Set a source's live list (the tools whose `live` is it) → the models kept; none kept = the catalog's own again. */
+  /** Set a source's live list (the tools whose `live` is it) → the models kept; none kept = the catalog's own again. Higgsfield's
+   *  catalog of today ({ ids, add } — decision 6): our rows whose endpoint is still there, then the new ones. */
   function setLive(source, list) {
+    if (source === 'higgsfield') {
+      const t = TOOLS.find((x) => x.id === 'higgsfield');
+      const ids = new Set(list && typeof list === 'object' && Array.isArray(list.ids) ? list.ids.filter((x) => typeof x === 'string') : []);
+      if (!t || !ids.size) { delete LIVE.higgsfield; return 0; }
+      const models = HF.filter((x) => ids.has(x.ep)); const seen = new Set(models.map((x) => x.id));
+      (Array.isArray(list.add) ? list.add : []).map(hfRowOf).forEach((x) => { if (x && ids.has(x.ep) && !seen.has(x.id)) { seen.add(x.id); models.push(x); } });
+      if (!models.length) { delete LIVE.higgsfield; return 0; }
+      LIVE.higgsfield = freeze(Object.assign({}, t, { models: freeze(models) })); return models.length;
+    }
     const L = (Array.isArray(list) ? list : []).map(cleanLive).filter(Boolean);
     TOOLS.forEach((t) => {
       if (t.live !== source) return;

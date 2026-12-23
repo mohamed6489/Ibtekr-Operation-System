@@ -266,8 +266,9 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   await expect(pgS.getByRole('tab', { name: 'أدوات الكامبين' })).toHaveAttribute('aria-selected', 'true');
   await expect(pgS.getByRole('button', { name: 'احفظ التعليمات' })).toHaveCount(0);
   const tools = page.locator('[data-is-tools]');
-  expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'openai', 'gemini']);
+  expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'magnific_api', 'openai', 'gemini']); // Magnific API a platform with its state (2026-12-23 decision 3)
   await expect(tools.locator('[data-is-tool="gemini"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
+  await expect(tools.locator('[data-is-tool="magnific_api"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
   await expect(tools.locator('[data-is-tool="openai"] [data-is-state]')).toHaveAttribute('data-is-state', 'on');
   await expect(tools.locator('[data-is-tool="magnific"]')).toContainText('سقف الصور لوحده');
   await expect(page.locator('[data-is-saved]')).toHaveAttribute('data-is-saved', 'none');

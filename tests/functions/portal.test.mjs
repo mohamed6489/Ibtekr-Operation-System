@@ -157,8 +157,11 @@ test('requestInput newprod: a name, a category, variants each with a picture and
 });
 
 test('picOf: the bytes decide (PNG / JPEG / WebP), anything else or too big is refused', () => {
-  const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64');
+  const pngOf = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(b); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
+  const png = 'data:image/png;base64,' + pngOf(800, 600).toString('base64');
   assert.equal(picOf(png).ext, 'png');
+  assert.equal(picOf('data:image/png;base64,' + pngOf(10000, 10000).toString('base64')), null, 'a 100-megapixel canvas in a small file');
+  assert.equal(picOf('data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64')), null, 'no size in the header');
   const fake = 'data:image/png;base64,' + Buffer.from('<svg>').toString('base64');
   assert.equal(picOf(fake), null);
   assert.equal(picOf('https://x/y.png'), null);

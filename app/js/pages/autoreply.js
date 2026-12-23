@@ -2441,9 +2441,13 @@
   // each synonym («عايز إحصائية» = «عايز تقرير») — the shared matcher (IBArMatch), on the page's items and its dictionary
   const smartMatch = (to, t) => { const m = AM.smart(RL, to, t, ST.dict); return m && m.via ? Object.assign({}, m, { via: 'بـ «الكلمات المفتاحية» العامة' }) : m; };
   function simUser(text) {
-    if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const t = norm(text); SIM.pick = null; SIM.en = isEn(text); SIM.lastIn = t; SIM.lastRaw = text;
+    if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const cust = SIM.to === 'customers'; const plain = cust ? AM.plain(text) : text; const t = norm(plain); SIM.pick = null; SIM.en = isEn(plain); SIM.lastIn = t; SIM.lastRaw = text;
     if (SIM.handed) { log('المحادثة عند الفريق دلوقتي، فالسيستم ساكت فيها'); return drawSim(); }
-    const mm = smartMatch(SIM.to, t);
+    // a customer's message with no words, and the site's button (2026-12-23-autoreply-customers.md decisions 3 and 4) — as the engine reads them
+    const bare = cust ? AM.wordless(text) : '';
+    if (bare === 'mark') { log('إيموجي أو ستيكر من غير كلام ← السيستم مابيردّش'); return drawSim(); }
+    if (bare === 'file' && !AM.site(RL, 'customers', text, null)) { log('رسالة من غير كلام ← راحت للفريق، والسيستم لسه بيرد لو كتب سؤال'); out('وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال اكتبه وهجاوبك على طول.'); return drawSim(); }
+    const mm = cust ? AM.site(RL, 'customers', text, smartMatch(SIM.to, t)) : smartMatch(SIM.to, t);
     // v35: a handoff word inside a longer keyword the message matched is that keyword's («امسح الموظف ده» = «حذف عضو»)
     if (AM.handoff(ST.handoff, t, mm)) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');

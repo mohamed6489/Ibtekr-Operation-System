@@ -15,10 +15,10 @@ import { firstName } from './agent-actions.js';
 import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, deliver, linksOf, numbersOf, onBridge, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { doesUse, isWa } from './wa-numbers.js';
 import { normPhone } from './cs-wa.js';
-import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
+import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll, trimAll } from './ar-answer.js';
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
-import { answer, type AskQuery } from './ar-read.ts';
+import { answer, customerFill, type AskQuery } from './ar-read.ts';
 
 type Json = Record<string, any>;
 const E = (globalThis as any).IBArEngine;
@@ -31,6 +31,8 @@ const ANSWERS = ['customers', 'makers', 'team'];
 // phase 5 (decision 41): the audiences whose requests the system takes — the details, «تأكيد», then the approval or the team
 const REQUESTS = ['customers', 'makers', 'team'];
 // the person's own names a text may hold — always filled when it goes out
+// a customer's first name as a reply says it — never the name the system gave a stranger («عميل واتساب» would be «يا عميل»)
+const callName = (n: unknown) => (/^(عميل|زائر)(\s|$)/.test(String(n ?? '').trim()) ? '' : firstName(n));
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 
 // `messageId`: the message's own id on its channel (cs_messages.external_id) — with it the run knows its message among the person's others
@@ -72,6 +74,9 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
     return { what, result, code };
   };
+  // a maker or a member of the team writing on the customers' number (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 1 — he is no
+  // customer): nothing answers him by itself, the team reads him in the inbox
+  if (aud === 'customers' && await insider(deps, conv)) return await log('hold', 'skipped', 'not_customer', null);
   // One reply for a run of messages (Safwat 15 Dec — the first live customer wrote four messages in forty seconds and got six automatic
   // ones in a mixed order: each message decided at once, then waited its own 20–60 s). The person may still be writing — on the live
   // road the run waits first, and a newer message of his in those seconds takes the turn (this one ends, `newer`); the one left reads
@@ -171,6 +176,11 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const back = (code: string) => ({ ...d.fallback, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
     if (a && isObj(a.vars)) {
       // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
+      // (the site's button — everything about the product: what the site doesn't say of it is left out, its name and one fact at least)
+      if (aud === 'customers' && d.item && d.item.el === 'products' && d.item.d === 'details' && !(Array.isArray(d.item.modes) && d.item.modes.length)) {
+        const facts = ['السعر', 'المقاسات', 'الألوان', 'الخامة', 'الوزن', 'الستايل'].some((k) => a.vars[k]);
+        d = { ...d, say: [{ ...d.say[0], tpl: a.vars['المنتج'] && facts ? trimAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '{' + k + '}'])), ...a.vars }, en) : '{بيانات_المنتج}' }] };
+      }
       if (Array.isArray(a.line)) d = { ...d, code: 'nothing', say: [{ ...d.say[0], tpl: String(a.line[L] ?? a.line[0]), en }] };
       const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
       if (ok) {
@@ -224,6 +234,19 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (recent.length) return await log(d.what, 'skipped', 'repeat', itemId, meta);
   }
 
+  // a customer's reply or request that names his order, its products or his request (2026-12-23-autoreply-customers.md decision 2): read for him
+  // before it goes; a request about one of several open orders asks which first («pick:order» brings its text back about that one)
+  if (aud === 'customers' && d.item && (d.what === 'reply' || (d.what === 'req' && d.code === 'asked'))) {
+    const tpl = String(d.say[0]?.tpl ?? ''); const en = !!d.say[0]?.en;
+    if ([...tpl.matchAll(/\{([^{}\s]{1,30})\}/g)].some((m) => !NAME_VARS.includes(m[1]))) {
+      let f: Json | null = null;
+      try { f = await customerFill(deps, { aud, ask: { el: '', d: '', mode: '' }, text: said, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, state: d.state, settings: s }, tpl, d.what === 'req'); }
+      catch (e) { console.error('ar fill: ' + quiet(e)); }
+      if (f && Array.isArray(f.choose)) { d = { ...d, code: 'choose_order', say: [{ tpl: CHOOSE_ORDER[en ? 1 : 0], en, choices: f.choose }], state: { ...d.state, choices: f.choose, req: '', pending: itemId } }; meta.code = 'choose_order'; }
+      else if (f) { data = { ...data, ...f.vars }; d = { ...d, state: { ...d.state, ctx: { ...f.ctx, ...(f.order ? { orderNo: f.order } : {}) } } }; }
+    }
+  }
+
   // … and how far this decision read (`upTo`): the next run's text starts after it
   if (spot) d = { ...d, state: { ...d.state, upTo: spot } };
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
@@ -257,26 +280,37 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const taken = rule.req > 0 ? rows(await db.from('ar_runs').select('meta').eq('conversation_id', conv.id).eq('what', 'req').gte('at', dayStart).limit(500)).filter((r) => isObj(r.meta) && r.meta.req).length : 0;
     if (rule.req > 0 && taken >= rule.req) { const en = !!d.say[0]?.en; d = { ...d, code: 'req_limit', say: [{ tpl: REQ_LIMIT[en ? 1 : 0], en, choices: [] }] }; meta.code = 'req_limit'; }
     else {
-    const made = await takeRequest(deps, { aud, item: d.item, details: String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
+    const made = await takeRequest(deps, { aud, item: d.item, details: orderLine(d) + String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
     meta.req = made.kind;
     if (!made.ok) { d = { ...d, code: 'req_fail', say: [{ tpl: REQ_FAIL[d.say[0]?.en ? 1 : 0], en: !!d.say[0]?.en, choices: [] }] }; }
     }
   }
 
+  // a reply that says the team was told («بعد الرد: يفتح طلب للفريق» — «حوّلت العربون» · «صور حقيقية») opens that request
+  // (2026-12-23-autoreply-customers.md decision 5): once a day for the same reply in the same conversation
+  if (aud === 'customers' && d.what === 'reply' && d.after === 'ticket' && d.item) {
+    const had = rows(await db.from('ar_runs').select('meta').eq('conversation_id', conv.id).eq('item_id', String(d.item.id)).gte('at', dayStart).limit(200)).some((r) => isObj(r.meta) && r.meta.tk);
+    if (!had) {
+      const no = isObj(d.state.ctx) && data['رقم_الأوردر'] ? 'أوردر ' + String(data['رقم_الأوردر']) + '\n' : '';
+      const id = await reqTicket(deps, { aud, team: String(isObj(d.item.after) ? d.item.after.team ?? '' : ''), title: String(d.item.name ?? 'طلب').replace(/[<>]/g, '').slice(0, 70), details: no + String(E.details(said)), who: String(customer?.name ?? ''), conv, now });
+      if (id != null) meta.tk = id;
+    }
+  }
   if (sheetFile) {
     const url = await sheetLink(deps, sheetFile, now);
     if (url) data = { ...data, 'الملف': url };
     else { const L = d.say[0]?.en ? 1 : 0; d = { ...d, code: 'sheet_fail', say: [{ tpl: SHEET_FAIL[L], en: !!d.say[0]?.en, choices: [] }] }; }
   }
   let mgr = ''; if (isObj(member) && member.manager_id) { const { data: m } = await db.from('profiles').select('name').eq('id', member.manager_id).maybeSingle(); mgr = isObj(m) ? firstName(m.name) || String(m.name ?? '') : ''; }
-  const vars: Json = { ...data, 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': aud === 'makers' ? String(vendor?.name ?? '').slice(0, 60) : String(data['المبتكر'] ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
+  const vars: Json = { ...data, 'الاسم': callName(customer?.name), 'العميل': callName(customer?.name), 'المبتكر': aud === 'makers' ? String(vendor?.name ?? '').slice(0, 60) : String(data['المبتكر'] ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
   const links = await linksOf(deps, nums);
   const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
   const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };
   // (the wait of «الإرسال» — gapMin / gapMax — came first, before the decision: the reply goes at once, on what the conversation is now)
   let result = 'sent'; let fail: string | null = null; const msgs: string[] = [];
   for (const m of d.say.slice(0, Math.max(1, Number(s.maxChain) || 3))) {
-    const text = withChoices(fill(m.tpl, vars), Array.isArray(m.choices) ? m.choices : [], !!m.en); if (!text) continue;
+    const line = aud === 'customers' ? trimAll(m.tpl, vars, !!m.en) : fill(m.tpl, vars); if (!line) continue;
+    const text = withChoices(line, Array.isArray(m.choices) ? m.choices : [], !!m.en); if (!text) continue;
     const r = await sendAuto(deps, links, t, { text, mode: 'text', params: [], template: null, ruleId: itemId ?? 'ar', dueAt: hold }, settings);
     if (r.messageId) msgs.push(r.messageId);
     if (hold) continue;
@@ -285,6 +319,15 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
   if (hold) return await log(d.what, 'held', 'cap', itemId, { ...meta, due: hold, msgs });
   return await log(d.what, result, fail ?? d.code ?? null, itemId, meta);
+}
+// the order a request is about (the one its own text named), before the person's words — «أوردر #183870»
+const orderLine = (d: Json): string => (/\{(رقم_الأوردر|المنتجات)\}/.test(String(d.item?.text ?? '')) && isObj(d.state?.ctx) && d.state.ctx.orderNo ? 'أوردر #' + String(d.state.ctx.orderNo).replace(/[^\w-]/g, '').slice(0, 20) + ' — ' : '');
+/** a maker (not archived) or an active member whose number this WhatsApp thread is */
+export async function insider(deps: Deps, conv: Json): Promise<boolean> {
+  const ext = String(conv.external_id ?? ''); if (!isWa(conv.channel) || !/^\d{6,15}$/.test(ext)) return false;
+  const db = deps.db; const phone = normPhone(ext); const same = (v: unknown) => !!v && normPhone(String(v)) === phone;
+  if (rows(await db.from('vendors').select('id, phone, alt_phone, archived_at').limit(5000)).some((r) => !r.archived_at && (same(r.phone) || same(r.alt_phone)))) return true;
+  return rows(await db.from('profiles').select('id, phone, status').eq('status', 'active').limit(2000)).some((r) => same(r.phone));
 }
 // the sheet (decision 29): the private bucket «ar-sheets» (0232) under the Cairo day, a random name, a link signed for an hour; a day's
 // folder older than yesterday is removed on the way (no file is kept longer). null = not made (the member is told to try again)

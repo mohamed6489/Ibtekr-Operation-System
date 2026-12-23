@@ -75,6 +75,33 @@ export function cronSplit(cron) {
   return { jobs, busy };
 }
 
+// 2026-12-23-ai-models-live.md decision 10 (Safwat 23 Dec — «الموديلز مش ابديت لوحدها»): the image and video platforms' lists ai-images keeps in
+// sync_state (read a day when a page opens them; a failed read marks `tried`) and the settings' default models on them
+export const MEDIA_LISTS = Object.freeze({ magnific_image_models: 'صور Magnific (الحساب)', magnific_video_models: 'فيديو Magnific (الحساب)', higgsfield_models: 'Higgsfield (الصور والفيديو)' });
+export const MEDIA_STALE_H = 48; // a list whose reads failed this long (and someone kept asking) is a problem
+const MEDIA_PLACE = { 'image_campaign.post': 'صور البوستات في الكامبين', 'image_campaign.carousel': 'صور الكاروسيل في الكامبين', image_products: 'صور المنتجات', video: 'الفيديو' };
+/** A list whose reads keep failing: tried after its last good read (or never read well) and that read MEDIA_STALE_H old or more. A list
+ *  nobody opened is not stale — it is read when a page asks for it. */
+export function mediaStale(list, now) {
+  if (!isObj(list)) return false; const tried = ms(list.tried); if (tried == null) return false; const at = ms(list.at);
+  if (at != null && tried <= at) return false;
+  return at == null || now - at >= MEDIA_STALE_H * 3600_000;
+}
+/** The settings' default models no longer on their platform's list → [{ place, tool, model }]: `ai` = the settings row «ai»; IT / VT = the
+ *  image and video catalogs (IBImageTools / IBVideoTools) with the platforms' kept lists set on them. A default without a model (the
+ *  platform's first) or on the Space (no list of its own) has nothing to lose. */
+export function mediaGone(ai, IT, VT) {
+  const a = isObj(ai) ? ai : {}; const out = [];
+  const img = (place, d) => {
+    if (!isObj(d) || typeof d.tool !== 'string' || typeof d.model !== 'string' || !d.model || d.tool === 'space' || !IT) return;
+    if (!IT.tool(d.tool) || !IT.modelsOf(d.tool).some((m) => m.id === d.model)) out.push({ place, tool: d.tool, model: d.model });
+  };
+  for (const k of ['post', 'carousel']) img('image_campaign.' + k, isObj(a.image_campaign) ? a.image_campaign[k] : null);
+  img('image_products', a.image_products);
+  const v = isObj(a.video) ? a.video : null;
+  if (v && typeof v.tool === 'string' && typeof v.model === 'string' && v.model && v.tool !== 'space' && VT && !VT.canon(v.tool, v.model)) out.push({ place: 'video', tool: v.tool, model: v.model });
+  return out;
+}
 /** Is the check due now? From DEV_HOUR Cairo, once a day (`last` = the day of the last run). */
 export function devDue(cairo, last) {
   const day = String(cairo && cairo.day || '').slice(0, 10); const hour = Number(String(cairo && cairo.time || '00:00').slice(0, 2));
@@ -410,6 +437,30 @@ export function devNotes(input) {
             'counted from pg_stat_statements (PostgREST\'s set_config per role), kept in sync_state usage_meter · plan: docs/superpowers/plans/2026-12-14-usage-architecture.md'] }, hard ? 28 : 12));
     }
   } else keep.push(DEV_PREFIX + 'usage:');
+  // 11) the image and video platforms' lists (2026-12-23-ai-models-live.md decision 10): x.media = { lists: { [key]: { at, tried } | null },
+  // gone: mediaGone(…) } — reads that keep failing two days, a default model of the settings its platform no longer has. null = unread
+  if (isObj(x.media)) {
+    const L = isObj(x.media.lists) ? x.media.lists : {};
+    for (const [k, name] of Object.entries(MEDIA_LISTS)) {
+      const v = L[k]; if (!mediaStale(v, now)) continue;
+      const hf = k === 'higgsfield_models';
+      out.push(note('problem', 'media:list:' + k, 'قايمة موديلات ' + name + ' ماتقريتش من يومين',
+        { what: 'السيستم بيحاول يقرا قايمة موديلات ' + name + ' وبيفشل — الصفحات شغّالة على آخر قايمة اتقرت' + (v.at ? '' : ' (أو القايمة المكتوبة في السيستم)') + '، فالموديل الجديد مش هيبان.',
+          when: v.at ? 'آخر قراية سليمة ' + ago(v.at, now) + ' — آخر محاولة ' + ago(v.tried, now) : 'ماتقريتش ولا مرة — آخر محاولة ' + ago(v.tried, now),
+          cause: hf ? 'صفحة كتالوج Higgsfield كانت واقعة، أو شكلها اتغيّر فالسيستم مابقاش لاقي الموديلات فيها.' : 'ربط حساب Magnific وقع (الدخول انتهى) أو Magnific كان واقع وقت المحاولات.',
+          fix: hf ? 'لو الصفحة شغّالة من المتصفح يبقى شكلها اتغيّر ومحتاج تعديل في القراية — ابعت الملخص للجلسة.' : 'افتح الإعدادات › الربط بالمنصات › Magnific واربط الحساب تاني لو مكتوب «مش مربوط»، وبعدها «حدّث القايمة» من تاب الصور أو الفيديو.',
+          code: hf, where: hf ? '' : 'الإعدادات › الربط بالمنصات',
+          tech: ['sync_state ' + k + ' · last good read ' + (iso(v.at) || 'never') + ' · last try ' + iso(v.tried),
+            hf ? 'reader: supabase/functions/_shared/higgsfield-catalog.js parseDocs / liveOf on ' + 'docs.higgsfield.ai/llms-full.txt (MIN_IDS endpoints at least)' : 'reader: supabase/functions/ai-images/index.ts ' + (k === 'magnific_image_models' ? 'magnificImageLive (images_models_list)' : 'magnificLive (video_models_list)')] }, 7));
+    }
+    for (const g of Array.isArray(x.media.gone) ? x.media.gone.slice(0, 10) : []) {
+      if (!isObj(g)) continue; const place = MEDIA_PLACE[g.place] || line(g.place, 40); const model = line(g.model, 80); const tool = line(g.tool, 30);
+      out.push(note('problem', 'media:gone:' + key(g.place + ':' + tool + ':' + model), 'الموديل الافتراضي لـ «' + place + '» مابقاش موجود على المنصة',
+        { what: 'الإعدادات بتقول إن «' + place + '» افتراضيها الموديل «' + model + '» على «' + tool + '»، والمنصة شالته من قايمتها — الجديد هيطلب من العضو يختار موديل تاني.', when: '',
+          cause: 'المنصة وقّفت الموديل ده أو غيّرت اسمه.', fix: 'افتح الإعدادات › الذكاء الاصطناعي واختار موديل افتراضي تاني لـ «' + place + '».', code: false, where: 'الإعدادات › الذكاء الاصطناعي',
+          tech: ['settings ai.' + line(g.place, 40) + ' = { tool: ' + tool + ', model: ' + model + ' } — not in the platform\'s list now (IBImageTools / IBVideoTools with the kept lists)'] }, 20));
+    }
+  } else keep.push(DEV_PREFIX + 'media:');
   out.sort((a, b) => b.rank - a.rank);
   return { notes: out.slice(0, DEV_MAX).map(({ rank: _r, ...n }) => n), refs: out.map((n) => n.ref), keep };
 }

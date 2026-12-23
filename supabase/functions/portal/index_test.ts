@@ -317,6 +317,27 @@ Deno.test('v2 line_status (decision 11): his open line «قيد التنفيذ»
   r = await call(deps, { action: 'line_status', id: 13, status: 'جاهز للشحن' }, tok); assertEquals(r.res.status, 409, 'a shipped line');
 });
 
+Deno.test('the pilot (Safwat 23 Dec — «مؤكد جديد»): a line nobody set yet starts on a confirmed order (an empty status or null), never on one not confirmed', async () => {
+  const s = setup({ more: {
+    orders: [{ id: 190001, number: '190001', status: 'جاري التنفيذ', confirm: 'مؤكد بعربون', confirm_at: '2026-10-30', placed_at: '2026-10-29T10:00:00Z' },
+      { id: 190002, number: '190002', status: 'جاري التنفيذ', confirm: 'في انتظار الرد', placed_at: '2026-10-29T10:00:00Z' }],
+    order_items: [{ id: 31, order_id: 190001, vendor_id: V1, name: 'Cushion', qty: 1, total: 500, status: '' },
+      { id: 32, order_id: 190001, vendor_id: V1, name: 'Cushion', qty: 1, total: 500, status: null },
+      { id: 33, order_id: 190002, vendor_id: V1, name: 'Cushion', qty: 1, total: 500, status: '' }],
+  } });
+  const tok = await fullTok();
+  let r = await call(s.deps, { action: 'line_status', id: 31, status: 'قيد التنفيذ' }, tok);
+  assertEquals([r.res.status, s.db.rows('order_items').find((x: any) => x.id === 31).status], [200, 'قيد التنفيذ']);
+  r = await call(s.deps, { action: 'line_status', id: 32, status: 'جاهز للشحن' }, tok);
+  assertEquals([r.res.status, s.db.rows('order_items').find((x: any) => x.id === 32).status], [200, 'جاهز للشحن'], 'a null status too');
+  r = await call(s.deps, { action: 'line_status', id: 33, status: 'قيد التنفيذ' }, tok);
+  assertEquals([r.res.status, r.body.error], [409, 'not_allowed'], 'an order not confirmed yet');
+  assertEquals(s.db.rows('order_items').find((x: any) => x.id === 33).status, '');
+  const o = await call(s.deps, { action: 'orders' }, tok);
+  const L = o.body.rows.filter((x: any) => x.order === '190001' || x.order === '190002');
+  assertEquals(L.map((x: any) => [x.id, x.confirmed]).sort(), [[31, true], [32, true], [33, false]]);
+});
+
 Deno.test('v2 products / price request (decision 9): «سعر المبتكر» from the rates on the server, no rate in the answer; a price request is in his price', async () => {
   const s = setup({ more: {
     products: [{ id: 301, sku: 'IBTBI0999', name: 'Cushion', vendor_id: V1, price: 1000, status: 'publish', lang: 'en', category_ids: [] }],

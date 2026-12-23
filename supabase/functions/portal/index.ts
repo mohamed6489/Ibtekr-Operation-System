@@ -18,6 +18,7 @@ import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
+import { isConfirmed } from '../_shared/delay.js';
 import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
@@ -436,14 +437,16 @@ async function lineStatus(deps: Deps, who: Who, args: Json) {
   if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
   const { data: it } = await deps.db.from('order_items').select('id, order_id, sub_order_id, vendor_id, status, removed, dropped_at').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
   if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
-  if (!lineStatusOk(it.status, to)) return json(409, { error: 'not_allowed', status: it.status ?? null });
-  const { data: o } = await deps.db.from('orders').select('id, status, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
+  const { data: o } = await deps.db.from('orders').select('id, status, confirm, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
   if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
+  // a line nobody set yet starts only on a confirmed order (lineStatusOk — the pilot, Safwat 23 Dec)
+  if (!lineStatusOk(it.status, to, isConfirmed(o.confirm))) return json(409, { error: 'not_allowed', status: it.status ?? null });
   if (it.sub_order_id != null) {
     const { data: so } = await deps.db.from('sub_orders').select('id, woo_status').eq('id', it.sub_order_id).maybeSingle();
     if (isObj(so) && so.woo_status && !OPEN_SUB.includes(String(so.woo_status))) return json(409, { error: 'closed' });
   }
-  const { data: upd, error } = await deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor).eq('status', it.status).select('id');
+  const q0 = deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor);
+  const { data: upd, error } = await (it.status == null ? q0.is('status', null) : q0.eq('status', it.status)).select('id'); // a line with no status yet: null, not ''
   if (error) return json(500, { error: 'failed' });
   if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.line.status', entity: 'order_items', entity_id: String(id), new_value: { from: it.status, to } }); } catch { /* never blocks */ }

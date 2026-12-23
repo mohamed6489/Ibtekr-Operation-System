@@ -83,7 +83,7 @@ begin
   r := public.imagine_public();
   if not (r ->> 'room_open')::boolean or r ? 'room_week' or r ? 'editors' or r ? 'ai' or (r -> 'sell' ->> 'coupon') is not null then
     raise exception 'case the public config failed: %', r; end if;
-  -- decision 16: woo-sync writes the coupon's name alone; the rest of «sell» kept — the name «imagine» (decision 22, 0295)
+  -- decision 16: woo-sync writes the coupon's name alone; the rest of «sell» kept — the name «imagine» (decision 22, 0297)
   perform public.imagine_sell_coupon_set(true);
   r := public.imagine_public();
   if r -> 'sell' ->> 'coupon' <> 'imagine' or r -> 'sell' ->> 'oos' <> 'hide' then raise exception 'case the coupon name failed: %', r; end if;

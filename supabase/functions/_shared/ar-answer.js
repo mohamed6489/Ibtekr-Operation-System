@@ -8,6 +8,7 @@
      orderVars(o, lines, ctx)           → { رقم_الأوردر, حالة_الأوردر, حالة_التأكيد, تاريخ_التأكيد, ميعاد_الشحن, المنتجات, إجمالي_الأوردر,
                                            العربون, المتبقي, حالة_المنتجات, التأخير, طرق_الدفع } — the customer's own order, never a phone
      ticketVars(t, en)                  → { رقم_الطلب, نوع_الطلب, حالة_الطلب } — the words the page shows
+     trimAll(tpl, vars, en)             → a customer's reply or request with what is known — a variable without a value takes its phrase with it
      fillAll(tpl, vars)                 → { text, missing } — a variable without a value is `missing`: the runner hands the message to the team
                                            rather than send a broken line
    4b — the makers' own (decisions 25–28):
@@ -133,6 +134,29 @@ export function fillAll(tpl, vars) {
   const text = str(tpl).replace(/\{([^{}\s]{1,30})\}/g, (m, k) => { const x = v[k]; if (x == null || str(x).trim() === '') { if (!missing.includes(k)) missing.push(k); return ''; } return str(x); })
     .replace(/[ \t]+([،,.!؟?])/g, '$1').replace(/ {2,}/g, ' ').trim();
   return { text, missing };
+}
+/** a customer's text with what the system knows (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 2): a variable without a value
+ *  takes its small phrase with it — never a hole («أوردرك :  .») — and the sentence stays whole: «({المنتجات})» and «: {المنتجات}» go,
+ *  {المنتج} reads «المنتج», the order's number is left out, «يا {الاسم}» goes with the name, and a phrase with any other hole is dropped.
+ *  '' = nothing left to say. */
+const NEUTRAL = { 'المنتج': ['المنتج', 'the item'] };
+export function trimAll(tpl, vars, en = false) {
+  const v = isObj(vars) ? vars : {}; const has = (k) => v[k] != null && str(v[k]).trim() !== ''; const VAR = /\{([^{}\s]{1,30})\}/g;
+  const hole = (s) => { for (const m of s.matchAll(VAR)) if (!has(m[1])) return true; return false; };
+  const put = (s) => s.replace(VAR, (_m, k) => str(v[k]));
+  let t = str(tpl); if (!hole(t)) return put(t).trim();
+  t = t.replace(/\s*\([^()]*\)/g, (m) => (hole(m) ? '' : m))
+    .replace(/\s*(?:يا\s+)?\{(?:الاسم|العميل|العضو)\}/g, (m) => (hole(m) ? '' : m))
+    .replace(/\{(المنتج)\}/g, (m, k) => (has(k) ? m : NEUTRAL[k][en ? 1 : 0])).replace(/لـ\s*المنتج/g, 'للمنتج')
+    .replace(/\s*\{رقم_الأوردر\}/g, (m) => (hole(m) ? '' : m))
+    .replace(/:\s*\{([^{}\s]{1,30})\}(?=\s*[.،؟!]|\s*$)/gm, (m, k, at, all) => {
+      // «المقاسات: {المقاسات}» on a line of its own goes with its label; after a sentence («… من أوردرك: {المنتجات}.») only the list goes
+      const from = all.lastIndexOf('\n', at) + 1; return has(k) || !all.slice(from, at).trim().includes(' ') ? m : ''; });
+  return t.split('\n').map((line) => {
+    if (!line.trim()) return line;
+    const kept = (line.match(/[^.؟?!،—🙏👋👌🚚✅]+[.؟?!،—🙏👋👌🚚✅\s]*|[.؟?!،—🙏👋👌🚚✅\s]+/gu) || [line]).filter((p) => !hole(p)).join('');
+    return /[\p{L}\p{N}]/u.test(kept) ? put(kept) : null;
+  }).filter((x) => x !== null).join('\n').replace(/[ \t]+([،,.!؟?])/g, '$1').replace(/ {2,}/g, ' ').replace(/[ \t]*[،—][ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 export const ASK_PRODUCT = ['ابعتلي اسم المنتج أو لينكه من الموقع 🙏', "Send me the product's name or its link from the site 🙏"];
 export const CHOOSE_ORDER = ['عندك أكتر من أوردر مفتوح — تقصد أنهي؟', 'You have more than one open order — which one?'];

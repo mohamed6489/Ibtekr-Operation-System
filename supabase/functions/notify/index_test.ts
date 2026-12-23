@@ -2278,3 +2278,32 @@ Deno.test('0280: a poke from the orders\' status log runs the maker\'s «الأ�
   assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-mks'], 'his alert alone');
   assertEquals(s.db.rows('cs_messages').length, 0, 'the customer\'s «أوردر جديد» is not this event\'s');
 });
+
+// 2026-12-23-ai-models-live.md decision 10 (Safwat 23 Dec — «الموديلز مش ابديت لوحدها»): the image and video platforms' lists ai-images keeps
+// — reads failing two days, and a default model of the settings its platform no longer has — each a note of the developer's; the
+// platforms' kept lists set on the catalogs once a day (never asked of a platform here)
+Deno.test('2026-12-23-ai-models-live.md decision 10: the developer\'s check — a platform\'s list failing two days, a default model gone from its platform', async () => {
+  const IT = (globalThis as any).IBImageTools; const VT = (globalThis as any).IBVideoTools;
+  const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
+  const hour = (h: number) => new Date(Date.parse(NOW) - h * 3600_000).toISOString();
+  (seed as any).sync_state = [
+    { key: 'higgsfield_models', value: { tried: hour(1) }, updated_at: hour(1) }, // never read well
+    { key: 'magnific_image_models', value: { at: hour(3), models: [] }, updated_at: hour(3) }, // fine
+  ];
+  (seed as any).settings = [...((seed as any).settings || []), { section: 'ai', data: { video: { way: 'image', tool: 'higgsfield', model: 'acme/gone' }, image_campaign: { post: { type: 'ref', tool: 'openai', model: 'gpt-image-2' } } } }];
+  const notes: any[] = [];
+  const { deps } = setup({ seed });
+  const rpc = deps.db.rpc.bind(deps.db);
+  (deps.db as any).rpc = (name: string, args: any) => {
+    if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); }
+    if (name === 'ai_agent_note_clear') return Promise.resolve({ data: 0, error: null });
+    if (name === 'dev_cron_health') return Promise.resolve({ data: { jobs: [], http: { failed: 0 } }, error: null });
+    if (name === 'app_secret_env') return Promise.resolve({ data: {}, error: null });
+    return rpc(name, args);
+  };
+  try {
+    await cron(deps);
+    const refs = notes.filter((x) => x.p_agent === 'dev').map((x) => x.p_ref).filter((r: string) => r.startsWith('dev:media:'));
+    assertEquals(refs.sort(), ['dev:media:gone:video:higgsfield:acme-gone', 'dev:media:list:higgsfield_models']);
+  } finally { IT.setLive('higgsfield', null); VT.setLive('higgsfield', null); }
+});

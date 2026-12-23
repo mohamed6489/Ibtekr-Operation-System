@@ -225,7 +225,7 @@ export function protoLook(look, products, image) {
 // ---------------------------------------------------------------- the discount coupons on the site (part two — decision 16, phase 9)
 // The site's coupons of ours (the prefix, then the value — isOurCoupon) with no tier behind them are put to draft (never deleted); a
 // coupon of the site's own with a name that only starts the same («imagine-winter») is never touched. The prefix is «imagine-»
-// (decision 22 — صفوت 23 ديسمبر «خلي الكوبون imagine بدل takhayal»); the name woo-sync saves = imagine_sell_coupon_set (0295).
+// (decision 22 — صفوت 23 ديسمبر «خلي الكوبون imagine بدل takhayal»); the name woo-sync saves = imagine_sell_coupon_set (0297).
 export const COUPON_PREFIX = 'imagine-';
 export const isOurCoupon = (code) => typeof code === 'string' && new RegExp('^' + COUPON_PREFIX + '[0-9]+$').test(code.toLowerCase());
 /** The discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): each tier { min: the cart's value from (ج.م), pct } is one

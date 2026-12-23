@@ -237,12 +237,16 @@
   // the whole day and time for a cell's title: «الخميس، 24 ديسمبر 2026 · 8:59 م»
   const dayFull = (iso) => { const t = new Date(iso || ''); if (Number.isNaN(t.getTime())) return '';
     return (fmt(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) || '') + ' · ' + timeText(iso); };
-  // the promised delivery: its day, its latest («بحد أقصى …» — when it is another day), and late / past the latest while still open
+  // the promised delivery: its day, its latest («بحد أقصى …» — when it is another day), and late / past the latest
+  // decision 43 (Safwat 23 Dec — «أيوه خليه شرطة»): only while the shipment heads to the customer. Once it is done (delivered · back ·
+  // lost · damaged · cancelled) or coming back to us (returning, or its order cancelled after it went out — waitsBack) Bosta's day is
+  // no promise of ours: null — «—» in the table, no line in «سجل الشحنة», «من غير ميعاد» in the filter, last in the sort
+  const toCustomer = (r) => !done(r) && r.stage !== 'returning' && !waitsBack(r);
   function promiseOf(r, now, opts = {}) {
-    if (!r.promise_at) return null; const t = now == null ? Date.now() : now; const today = cairoDay(t); const day = cairoDay(r.promise_at);
-    const maxDay = r.promise_max_at ? cairoDay(r.promise_max_at) : ''; const open = !done(r);
+    if (!r.promise_at || !toCustomer(r)) return null; const t = now == null ? Date.now() : now; const today = cairoDay(t); const day = cairoDay(r.promise_at);
+    const maxDay = r.promise_max_at ? cairoDay(r.promise_max_at) : '';
     return { day: dayWord(r.promise_at, t, opts), max: maxDay && maxDay !== day ? dayWord(r.promise_max_at, t, opts) : '',
-      late: open && (r.promise_late === true || today > day), over: open && !!maxDay && today > maxDay };
+      late: r.promise_late === true || today > day, over: !!maxDay && today > maxDay };
   }
   // the shipment's own times: made (Bosta's own once read, else when it opened here) and its last change (Bosta's, else its stage's)
   const createdOf = (r) => r.carrier_created_at || r.started_at || r.stage_at || null;

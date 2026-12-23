@@ -10,6 +10,7 @@
 // v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2): products (mock.products of his, «سعر المبتكر» from mock.portal.mp),
 // the requests (mock.portal.requests — the shared requestInput / requestNote decide), the ledger (mock.portal.statement as Dokan's rows +
 // his moves; mock.portal.dokan = 'down' for a Dokan that does not answer) and the line status (decision 11) on mock.orderItems.
+import { isConfirmed } from '../../supabase/functions/_shared/delay.js';
 import { ledgerView, lineStatusOk, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 
 export function portalState() {
@@ -146,7 +147,8 @@ export function portalRoute(c) {
   }
   if (action === 'line_status') {
     const it = mock.orderItems.find((i) => i.id === Number(b.id) && i.vendor_id === me.vendor && !i.removed); if (!it) return fail(404, 'not_found');
-    if (!lineStatusOk(it.status, String(b.status || ''))) return fail(409, 'not_allowed', { status: it.status || null });
+    const ord = mock.orders.find((o) => o.id === it.order_id); // a line nobody set yet starts on a confirmed order only (the real function too)
+    if (!lineStatusOk(it.status, String(b.status || ''), isConfirmed(ord && ord.confirm))) return fail(409, 'not_allowed', { status: it.status || null });
     it.status = String(b.status); return json(200, { ok: true, status: it.status });
   }
   return fail(400, 'unknown_action');

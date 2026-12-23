@@ -1881,11 +1881,16 @@
       emit(); return { ok: true };
     } catch (e) { return fail(e); }
   }
+  // the reads behind the member's back — a teammate's change, the minute's check — raise no «بنحمّل…» pill (IBBusy.hush; Safwat 23 Dec:
+  // a check that landed right after a click showed the pill as if the click were loading). A query builder sends its request again at
+  // every then(): a read goes in as one promise, read once
+  const behind = (p) => { const B = typeof window !== 'undefined' ? window.IBBusy : null; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
+  const quietRead = (fn) => behind(Promise.resolve().then(fn));
   function onLive(m) {
     const p = (m && m.payload) || {}; const t = typeof p.t === 'string' ? p.t : '';
     liveT.add(t ? PART[t] || '-' : '*');
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; const set = liveT; liveT = new Set(); return st === 'ready' ? reload(set) : null; }, 1500);
+    timer = setTimeout(() => { timer = null; const set = liveT; liveT = new Set(); return st === 'ready' ? behind(reload(set)) : null; }, 1500);
   }
   // the safety net: a newer change than the loaded ones → one load()
   async function check() {
@@ -1893,12 +1898,12 @@
     const cl = c(); if (!cl) return false;
     if (!live) subscribe();
     try {
-      const [a, b] = await Promise.all([cl.from('mkt_posts').select('updated_at').order('updated_at', { ascending: false }).limit(1), cl.from('mkt_campaigns').select('updated_at').order('updated_at', { ascending: false }).limit(1)]);
+      const [a, b] = await quietRead(() => Promise.all([cl.from('mkt_posts').select('updated_at').order('updated_at', { ascending: false }).limit(1), cl.from('mkt_campaigns').select('updated_at').order('updated_at', { ascending: false }).limit(1)]));
       if (a.error || b.error) return false;
       const latest = Math.max(...[a.data, b.data].map((r) => (r && r[0] ? Date.parse(r[0].updated_at) || 0 : 0)));
       const mine = Math.max(0, ...data.posts.map((p) => Date.parse(p.updatedAt || '') || 0), ...data.campaigns.map((x) => Date.parse(x.updatedAt || '') || 0));
       if (!(latest > mine)) return false;
-      await load(); return true;
+      await behind(load()); return true;
     } catch (e) { return false; }
   }
   function unsubscribe() {

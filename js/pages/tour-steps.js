@@ -233,6 +233,10 @@
   const wzPicked = () => { const e = one('[data-recipients]'); return !!e && Number(e.getAttribute('data-source')) > 0; }; // a source with people in it is chosen
   const wzNext = (n, text) => S(text, atWz(n, '[data-wz-next]'), { skip: () => wzStep() > n, wait: () => wzStep() > n, hint: 'لو فيه حاجة ناقصة هتظهر تحت خانتها' });
   const CAMPS = [NAV('cs', 'خدمة العملاء'), TAB('الحملات')];
+  // «تطلع من رقم» (decision 18): the list, then the number in it — passed when one is chosen (the campaigns' own is, by itself) or there is
+  // none this member may choose
+  const NUM_OPT = '.menu[role="listbox"] .opt:not(.locked)';
+  const wzNum = (o) => [S('اضغط «تطلع من رقم».', atWz(0, '#wz-chan'), o), S('اختار الرقم اللي الحملة تطلع منه.', atWz(0, NUM_OPT), Object.assign({ any: NUM_OPT, hint: 'تحت كل رقم شغلانته — والأحسن رقم للحملات بس' }, o))];
   const NEWCAMP = () => one('main [data-camp-new]') || one('[data-m-fab]', 'حملة جديدة');
   // the settings' sections that save as one (a draft): their «حفظ» after the popup
   // (the page marks «تغييرات مش محفوظة» — [data-set-dirty] — until its save lands; nothing changed = nothing to save)
@@ -648,7 +652,8 @@
     // the stop, the switch, the number and «إعدادات منع الحظر» (the last three are the admin's — their buttons are his alone)
     'camp.add': { title: 'إزاي أعمل حملة واتساب', done: 'الحملة اتجدولت ✓ — صفحتها بتقولك اتبعتت لمين ومين ماستلمش وليه، و«إيقاف مؤقت» فيها في أي وقت.', steps: CAMPS.concat([
       S('اضغط «+ حملة جديدة».', NEWCAMP, { skip: () => wzStep() >= 0, prefer: 'below', lost: 'الحملات محتاجة صلاحية «إدارة خدمة العملاء».' }),
-      TYPE('«العملاء»: اكتب «اسم الحملة» — للفريق بس.', atWz(0, '#wz-name'), { skip: () => wzStep() > 0, hint: 'اكتب وبعدين اخرج من الخانة' }),
+      TYPE('«العملاء»: اكتب «اسم الحملة» — للفريق بس.', atWz(0, '#wz-name'), { skip: () => wzStep() > 0, hint: 'اكتب وبعدين اخرج من الخانة' })]).concat(
+      wzNum({ skip: () => wzStep() > 0 || !!one('[data-camp-chan]:not([data-camp-chan=""]), [data-camp-free="0"]') }), [
       S('اختار هتروح لمين: «شريحة محفوظة» أو «من صفحة العملاء» أو «شيت Excel».', atWz(0, '[data-wz-src="saved"]'), { any: '[data-wz-src]', skip: () => wzStep() > 0 || wzPicked() }),
       FORM('حدد العملاء من البوكس ده.', { box: () => (wzStep() === 0 ? one('[data-src-block]') : null), primary: () => one('[data-src-block] [data-pick-open], [data-src-block] label.btn'), done: () => wzPicked(), skip: () => wzStep() > 0 || wzPicked() }),
       LOOK('«مين مايستلمهاش؟»: «اختار عملاء تستبعدهم» بيفتح نفس البوب أب بعملاء الحملة بس، و«ماتبعتش للي عنده أوردر لسه ما استلموش» بيراجع كل واحد قبل رسالته.', atWz(0, '[data-camp-who-not]'), { skip: () => wzStep() > 0 }),
@@ -659,7 +664,7 @@
       LOOK('«الميعاد والحماية»: تبدأ أول ما تأكّد أو في ميعاد — والكارت ده بيقولك السرعة والراحات وهتاخد قد إيه.', atWz(2, '[data-camp-safety-card]'), { skip: () => wzStep() > 2 }),
       wzNext(2, 'اضغط «التالي: المراجعة».'),
       S('راجع كل حاجة وعلّم «راجعت العملاء والرسالة والميعاد».', atWz(3, '.csw-ok [role="checkbox"]'), { skip: () => !!one('.csw-ok [role="checkbox"][aria-checked="true"]') }),
-      S('اضغط زرار الإرسال اللي تحت.', atWz(3, '[data-wz-next]:not([disabled])'), { lost: 'الزرار مقفول والسبب مكتوب فوقه — إرسال الحملات مقفول أو مفيش رقم عليه «الحملات» (الاتنين بإيد الأدمن). «حفظ كمسودة» فوق بيحتفظ بيها.' }),
+      S('اضغط زرار الإرسال اللي تحت.', atWz(3, '[data-wz-next]:not([disabled])'), { lost: 'الزرار مقفول والسبب مكتوب فوقه — إرسال الحملات مقفول (الأدمن بيشغّله) أو لسه مفيش رقم للحملة. «حفظ كمسودة» فوق بيحتفظ بيها.' }),
       FORM('اقرا التأكيد (العدد والرقم والميعاد) واضغط الزرار.', { only: 'button' })]) },
     'camp.pause': { title: 'إزاي أوقف حملة', done: 'اتوقفت ✓ — مفيش رسالة تانية بتطلع منها، و«تكملة الإرسال» من نفس المكان بتكمّل للباقي.', steps: CAMPS.concat([
       S('اضغط على الحملة الشغّالة.', () => all('main [data-camp-open]').find((b) => /شغالة|مجدولة/.test(rowOf(b).textContent || '')) || one('main [data-camp-open]'), { any: 'main [data-camp-open]', skip: () => !!one('[data-camp-detail]') }),
@@ -667,10 +672,9 @@
     'camp.live': { title: 'إزاي أشغّل أو أقفل إرسال الحملات', done: 'اتغيّر ✓ — وهو مقفول أي حملة شغّالة بتقف مكانها وبتكمّل لما تشغّله.', steps: CAMPS.concat([
       S('اضغط المفتاح اللي في كارت «إرسال الحملات».', () => { const e = one('#camp-live'); return e ? e.closest('button, [role="switch"]') || e : null; }, { prefer: 'below', lost: 'المفتاح ده للأدمن بس — غيره بيشوف حالته.' }),
       FORM('اقرا اللي هيحصل وأكّد.', { only: 'button' })]) },
-    'camp.number': { title: 'إزاي أختار الرقم اللي الحملات بتطلع منه', done: 'خلاص ✓ — الرقم ده بيظهر في «تطلع من رقم» وإنت بتعمل حملة. والأحسن رقم لوحده ليها: لو اتحظر، رقم خدمة العملاء يفضل شغّال.', steps: CAMPS.concat([
-      S('اضغط «أرقام الحملات».', () => one('main .csc-state [data-camp-jobs-open]'), { prefer: 'below', lost: 'اختيار الرقم للأدمن بس.' }),
-      S('شغّل «الحملات» على الرقم اللي عايزه.', () => inTop('[data-camp-job] [role="switch"]'), { any: '.modal [data-camp-job] [role="switch"]', hint: 'أي رقم — وتقدر تشغّلها على أكتر من واحد' }),
-      FORM('اضغط «تمام».', { only: 'button' })]) },
+    'camp.number': { title: 'إزاي أختار الرقم اللي الحملة بتطلع منه', done: 'خلاص ✓ — الحملة هتطلع من الرقم ده أول ما تأكّدها. والأحسن رقم لوحده للحملات: لو اتحظر، رقم خدمة العملاء يفضل شغّال.', steps: CAMPS.concat([
+      S('اضغط «+ حملة جديدة».', NEWCAMP, { skip: () => wzStep() >= 0, prefer: 'below', lost: 'الحملات محتاجة صلاحية «إدارة خدمة العملاء».' })],
+      wzNum({ lost: 'مفيش رقم تقدر تختاره هنا — لو إنت مش الأدمن، هو اللي بيحط «الحملات» على رقم الأول؛ ولو الحملة على خطوة تانية ارجع لـ «العملاء».' })) },
     'camp.safety': { title: 'إزاي أغيّر إعدادات منع الحظر', done: 'اتحفظت ✓ — بتمشي على كل الحملات من دلوقتي. ومفيش إعداد بيمنع الحظر 100% على رقم بالـ QR.', steps: CAMPS.concat([
       S('اضغط «إعدادات منع الحظر».', () => one('main [data-safe-open]'), { prefer: 'below' }),
       FORM('غيّر السرعة أو الراحات أو الحد في الساعة واليوم أو المواعيد — واضغط «حفظ الإعدادات».', { only: 'button', hint: 'الأدمن بيعدّل، وباقي الفريق بيشوف الأرقام' })]) },

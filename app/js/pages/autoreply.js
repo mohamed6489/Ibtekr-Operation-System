@@ -2465,7 +2465,7 @@
     if (cust) {
       const fact = AM.info(text); if (fact && !(mm && (mm.r.kind === 'req' || fact !== 'address'))) return simTold('عنوان أو رقم لوحده — رد على حد، مش سؤال', t);
       const left = mm && AM.soft(mm) ? AM.more(t) : 0;
-      if ((left >= 2 && (mm.r.first || (left >= 3 && AM.asks(t)))) || (mm && mm.r.gen && mm.r.kind === 'ask' && AM.more(t) >= 4)) { SIM.first = false; return unknown(text); }
+      if ((left >= 2 && (mm.r.first || (left >= 3 && AM.asks(t)))) || (mm && mm.r.gen && mm.r.kind === 'ask' && AM.more(t) >= 4 && AM.subject(t))) { SIM.first = false; return unknown(text); }
     }
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');
     if (!mm) {

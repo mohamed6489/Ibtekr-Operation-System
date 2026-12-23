@@ -74,7 +74,7 @@
     if (can !== true) return gate(o.app, can === null ? WORD.signin : WORD.denied);
     const [set, rows, shelf] = await Promise.all([D().settings(), D().looks(), API().shelf()]);
     if (!set.ok) return gate(o.app, set.message || WORD.failed);
-    ctx.cfg = set.settings;
+    ctx.cfg = set.settings; admin = set.settings.is_admin === true;
     const products = (shelf.ok && shelf.products) || {};
     const want = new Set();
     for (const r of rows.rows || []) for (const it of r.items || []) if (!products[it.id]) want.add(Number(it.id));
@@ -121,7 +121,7 @@
   async function flush() {
     if (!ctx) return;
     const { S } = ctx; const say = (m, ok) => { try { window.toast(m); } catch (e) { /* the page's toast */ } if (!ok) console.warn('imagine panel: ' + m); };
-    let couponsDue = false; // decision 16: a published look or the selling settings changed = the site's coupons brought up to date
+    let couponsDue = false; // decision 16: the selling settings (the discount's fixed values) changed = the site's coupons brought up to date
     // settings
     const p = setPayload(S); const changed = {};
     for (const k of Object.keys(p)) if (JSON.stringify(p[k]) !== ctx.snap.set[k]) changed[k] = p[k];
@@ -146,7 +146,6 @@
       if (!x.ok) { say(x.message || WORD.failed, false); continue; }
       const row = x.row || x.look || {};
       if (!UUID.test(id) && row.id) { ctx.snap.looks.delete(id); L.id = row.id; replaceIn(S, id, row.id); }
-      if (L.status === 'pub' || row.status === 'pub' || ctx.snap.looks.has(String(L.id))) couponsDue = true;
       L.updated_at = row.updated_at || L.updated_at; L.status = row.status || L.status;
       if (L.imagePath && String(L.image || '').startsWith('data:')) L.image = (await signed(L.imagePath)) || L.image;
       ctx.snap.looks.set(String(L.id), sig(L)); ctx.paths.set(String(L.id), L.imagePath);
@@ -155,11 +154,24 @@
       if (seen.has(id) || !UUID.test(id)) continue;
       const path = ctx.paths.get(id); const shared = path && S.looks.some((L) => L.imagePath === path);
       const x = await D().remove(id, { keepFile: !!shared });
-      if (x.ok) { ctx.snap.looks.delete(id); couponsDue = true; } else say(x.message || WORD.failed, false);
+      if (x.ok) ctx.snap.looks.delete(id); else say(x.message || WORD.failed, false);
     }
-    if (couponsDue && D().coupons) { const cp = await D().coupons(); if (cp.ok) { S.settings.coupon = cp.coupon || null; ctx.snap.set.sell = JSON.stringify(setPayload(S).sell); } else if (cp.reason !== 'push_disabled') say(cp.message, false); }
+    if (couponsDue) await syncCoupons(true);
     ctx.render();
   }
+  // the site's coupons for the discount's fixed values (woo-sync imagine_coupons — the admin or an editor; WOO_PUSH_ENABLED): the state the
+  // «إعدادات الخصم» page shows, and «حدّث الكوبونات على الموقع»
+  let coupon = { at: null, ok: null, counts: null, reason: null };
+  async function syncCoupons(quiet) {
+    if (!ctx || !D().coupons) return coupon;
+    coupon = { ...coupon, busy: true }; if (!quiet) ctx.render();
+    const cp = await D().coupons();
+    coupon = { at: new Date(), ok: !!cp.ok, counts: cp.counts || null, reason: cp.ok ? null : cp.reason || 'failed', message: cp.message || null, busy: false };
+    if (cp.ok) { ctx.S.settings.coupon = cp.coupon || null; ctx.snap.set.sell = JSON.stringify(setPayload(ctx.S).sell); }
+    ctx.render(); return coupon;
+  }
+  let admin = false; // read once at the start (imagine_settings().is_admin — the server's)
+  const isAdmin = () => admin;
   function replaceIn(S, from, to) { if (S.favs && S.favs.has(from)) { S.favs.delete(from); S.favs.add(to); } if (location.hash === '#admin-edit-' + from) history.replaceState(null, '', '#admin-edit-' + to); }
 
   // ---------------------------------------------------------------- the room picture: the system's tool, its price first (ai-images)
@@ -213,5 +225,5 @@
     });
   }
 
-  window.IBImagineAdmin = { start, persist, statsOf, generate, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
+  window.IBImagineAdmin = { start, persist, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
 })();

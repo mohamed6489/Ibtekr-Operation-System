@@ -53,8 +53,7 @@ language sql immutable set search_path = public as $$
       jsonb_build_object('id', 'light', 'on', true),
       jsonb_build_object('id', 'budget', 'on', true)),
     'sell', jsonb_build_object(
-      'discount', 5, 'single', 0, 'tiers', jsonb_build_array(jsonb_build_object('to', 12, 'pieces', 2, 'pct', 5), jsonb_build_object('to', 20, 'pieces', 6, 'pct', 7),
-        jsonb_build_object('to', 30, 'pieces', 9, 'pct', 10), jsonb_build_object('to', null, 'pieces', 12, 'pct', 12)), 'coupon', null, 'whatsapp', '201040353675', 'oos', 'alt',
+      'discount', 5, 'tiers', jsonb_build_array(jsonb_build_object('min', 10000, 'pct', 5), jsonb_build_object('min', 20000, 'pct', 8), jsonb_build_object('min', 40000, 'pct', 12)), 'coupon', null, 'whatsapp', '201040353675', 'oos', 'alt',
       'name', jsonb_build_object('ar', 'تخيّل مع ابتكر', 'en', 'Imagine with Ibtekr'),
       'disclaimer', jsonb_build_object(
         'ar', 'هذه الصورة مولّدة بالذكاء الاصطناعي وقد لا تعكس بدقة مقاس المنتج أو لونه أو تفاصيل شغله اليدوي. ارجع لصفحة المنتج للتفاصيل الدقيقة.',
@@ -65,23 +64,19 @@ language sql immutable set search_path = public as $$
     'ai', jsonb_build_object('tool', null, 'model', null))
 $$;
 
--- ---------------------------------------------------------------- the whole-look discount's four tiers (decision 16)
+-- ---------------------------------------------------------------- the discount's fixed values on the cart (decision 16)
 create or replace function public.imagine_tiers_ok(p jsonb) returns boolean
 language plpgsql immutable set search_path = public as $$
-declare x jsonb; i int := 0; prev_to numeric := 0; prev_n int := 1;
+declare x jsonb; pm numeric := 0; pp numeric := 0;
 begin
-  if jsonb_typeof(p) <> 'array' or jsonb_array_length(p) <> 4 then return false; end if;
+  -- the discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): 1–5 tiers { min: the cart's value from, pct }, both growing
+  if jsonb_typeof(p) <> 'array' or jsonb_array_length(p) not between 1 and 5 then return false; end if;
   for x in select e from jsonb_array_elements(p) e loop
-    i := i + 1;
-    if jsonb_typeof(x) <> 'object' or exists (select 1 from jsonb_object_keys(x) k where k not in ('to', 'pieces', 'pct')) then return false; end if;
-    if jsonb_typeof(x -> 'pct') <> 'number' or (x ->> 'pct')::numeric not between 0 and 50 then return false; end if;
-    if jsonb_typeof(x -> 'pieces') <> 'number' or (x ->> 'pieces')::numeric <> trunc((x ->> 'pieces')::numeric)
-       or (x ->> 'pieces')::int not between 2 and 40 or (x ->> 'pieces')::int <= prev_n then return false; end if;
-    prev_n := (x ->> 'pieces')::int;
-    if i < 4 then
-      if jsonb_typeof(x -> 'to') <> 'number' or (x ->> 'to')::numeric <= prev_to or (x ->> 'to')::numeric > 500 then return false; end if;
-      prev_to := (x ->> 'to')::numeric;
-    elsif coalesce(jsonb_typeof(x -> 'to'), 'null') <> 'null' then return false; end if;
+    if jsonb_typeof(x) <> 'object' or exists (select 1 from jsonb_object_keys(x) k where k not in ('min', 'pct')) then return false; end if;
+    if jsonb_typeof(x -> 'min') <> 'number' or (x ->> 'min')::numeric <> trunc((x ->> 'min')::numeric)
+       or (x ->> 'min')::numeric not between 100 and 10000000 or (x ->> 'min')::numeric <= pm then return false; end if;
+    if jsonb_typeof(x -> 'pct') <> 'number' or (x ->> 'pct')::numeric <= 0 or (x ->> 'pct')::numeric > 50 or (x ->> 'pct')::numeric <= pp then return false; end if;
+    pm := (x ->> 'min')::numeric; pp := (x ->> 'pct')::numeric;
   end loop;
   return true;
 end
@@ -162,14 +157,10 @@ begin
     end loop;
     return 'room' = any(seen); -- the room is never dropped
   elsif p_key = 'sell' then
-    if jsonb_typeof(p) <> 'object' or exists (select 1 from jsonb_object_keys(p) k where k not in ('discount', 'tiers', 'single', 'coupon', 'whatsapp', 'oos', 'name', 'disclaimer')) then
+    if jsonb_typeof(p) <> 'object' or exists (select 1 from jsonb_object_keys(p) k where k not in ('discount', 'tiers', 'coupon', 'whatsapp', 'oos', 'name', 'disclaimer')) then
       return false; end if;
     if jsonb_typeof(p -> 'discount') <> 'number' or (p ->> 'discount')::numeric not between 0 and 50 then return false; end if;
-    -- the whole-look discount in four tiers by the room's area and its number of pieces (decision 16 — صفوت): each
-    -- { to: up to m² (the last null = «وأكبر»), pieces: from how many pieces (2–40), pct: 0–50 }, both growing tier after tier
     if p ? 'tiers' and not public.imagine_tiers_ok(p -> 'tiers') then return false; end if;
-    -- a single piece bought alone: a fixed % or none (0) — صفوت's choice
-    if p ? 'single' and (jsonb_typeof(p -> 'single') <> 'number' or (p ->> 'single')::numeric not between 0 and 50) then return false; end if;
     if coalesce(jsonb_typeof(p -> 'coupon'), 'null') <> 'null' and coalesce(p ->> 'coupon', '') !~ '^[A-Za-z0-9_-]{3,30}$' then return false; end if;
     if coalesce(p ->> 'whatsapp', '') !~ '^[0-9]{8,15}$' then return false; end if;
     if coalesce(p ->> 'oos', '') not in ('alt', 'hide', 'show') then return false; end if;
@@ -345,8 +336,7 @@ begin
     -- the whole-look discount is money (security review): only the admin changes it; the site coupon's name is the server's (woo-sync)
     if k = 'sell' then
       if ((p -> 'sell' ->> 'discount')::numeric is distinct from (public.imagine_cfg() -> 'sell' ->> 'discount')::numeric
-          or coalesce(p -> 'sell' -> 'tiers', 'null'::jsonb) is distinct from coalesce(public.imagine_cfg() -> 'sell' -> 'tiers', 'null'::jsonb)
-          or coalesce((p -> 'sell' ->> 'single')::numeric, 0) is distinct from coalesce((public.imagine_cfg() -> 'sell' ->> 'single')::numeric, 0))
+          or coalesce(p -> 'sell' -> 'tiers', 'null'::jsonb) is distinct from coalesce(public.imagine_cfg() -> 'sell' -> 'tiers', 'null'::jsonb))
          and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
       v_put := v_put || jsonb_build_object('sell', (p -> 'sell') - 'coupon'
         || jsonb_build_object('coupon', coalesce(public.imagine_cfg() -> 'sell' -> 'coupon', 'null'::jsonb)));

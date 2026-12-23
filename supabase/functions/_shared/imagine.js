@@ -222,78 +222,30 @@ export function protoLook(look, products, image) {
   };
 }
 
-// ---------------------------------------------------------------- the whole-look coupons on the site (part two — decision 16, phase 9)
-// One coupon a published look (Safwat 23 Dec: «كوبون لكل لوك»): its code from the look's id (lower case — WooCommerce keeps codes in lower
-// case), the discount on the look's pieces only, and a minimum spend of the whole look's value — so the code seen in the checkout link
-// does little on its own. The site's coupons with the prefix and no published look behind them are put to draft (never deleted).
+// ---------------------------------------------------------------- the discount coupons on the site (part two — decision 16, phase 9)
+// The site's coupons with the prefix and no tier behind them are put to draft (never deleted).
 export const COUPON_PREFIX = 'takhayal-';
-export const couponCode = (lookId) => (/^[0-9a-f-]{36}$/.test(String(lookId)) ? COUPON_PREFIX + String(lookId).replace(/-/g, '').slice(-8) : null);
-/** The whole-look discount's four tiers (decision 16 — صفوت): by the room's area and its number of pieces. Each { to: up to m²
- *  (the last null), pieces: from how many pieces, pct }. A look takes the tier of its pieces (the quantities counted); fewer than the
- *  first tier's pieces = no discount, and a single piece is always the site's price. */
-export const TIERS0 = [{ to: 12, pieces: 2, pct: 5 }, { to: 20, pieces: 6, pct: 7 }, { to: 30, pieces: 9, pct: 10 }, { to: null, pieces: 12, pct: 12 }];
+/** The discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): each tier { min: the cart's value from (ج.م), pct } is one
+ *  site coupon `takhayal-<min>` (percent, the whole cart, minimum = min). The customer sees them on entry and the checkout link takes the
+ *  highest one the cart reaches. Up to 5, both growing tier after tier. A fixed code can spread beyond «تخيّل» — صفوت knows. */
+export const TIERS0 = [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }];
 export function tiersOf(tiers) {
-  if (!Array.isArray(tiers) || tiers.length !== 4) return null;
-  const out = []; let prevTo = 0, prevN = 1;
-  for (let i = 0; i < 4; i++) {
-    const t = tiers[i] || {}, pct = Number(t.pct), n = Number(t.pieces), to = t.to === null || t.to === undefined ? null : Number(t.to);
-    if (!(pct >= 0 && pct <= 50) || !Number.isInteger(n) || n < 2 || n > 40 || n <= prevN) return null;
-    if (i < 3 ? !(to > prevTo && to <= 500) : to !== null) return null;
-    out.push({ to, pieces: n, pct }); prevN = n; if (to !== null) prevTo = to;
+  if (!Array.isArray(tiers) || tiers.length < 1 || tiers.length > 5) return null;
+  const out = []; let pm = 0, pp = 0;
+  for (const t of tiers) {
+    const min = Number(t && t.min), pct = Number(t && t.pct);
+    if (!Number.isInteger(min) || min < 100 || min > 10000000 || min <= pm || !(pct > 0 && pct <= 50) || pct <= pp) return null;
+    out.push({ min, pct }); pm = min; pp = pct;
   }
   return out;
 }
-export const piecesOf = (look) => (Array.isArray(look && look.items) ? look.items : []).reduce((s, it) => s + Math.min(9, Math.max(1, Number(it && it.qty) || 1)), 0);
-/** the tier a look sits in (index 0–3), or -1 under the first; tiers invalid = the one old discount for every look of 2+ pieces */
-export function tierOf(look, tiers) {
-  const T = tiersOf(tiers); if (!T) return -1;
-  const n = piecesOf(look); let at = -1;
-  T.forEach((t, i) => { if (n >= t.pieces) at = i; });
-  return at;
+/** the tier a cart of this value reaches (-1 = none) */
+export function cartTier(total, tiers) {
+  const T = tiersOf(tiers); const v = Number(total); if (!T || !(v > 0)) return -1;
+  let at = -1; T.forEach((t, i) => { if (v >= t.min) at = i; }); return at;
 }
-export function lookPct(look, discount, tiers) {
-  const T = tiersOf(tiers);
-  if (!T) { const d = Number(discount); return piecesOf(look) >= 2 && d >= 0 && d <= 50 ? d : 0; }
-  const i = tierOf(look, T); return i < 0 ? 0 : T[i].pct;
-}
-
-/** «صمّم أوضتك» (decision 16 — صفوت «الأوضة بتاخد خصم برضو بنفس الطريقة»): the room's tier by the area the customer gave AND its pieces —
- *  the lower of the two, so a big area with two pieces takes the two pieces' tier. */
-export function areaTier(area, tiers) {
-  const T = tiersOf(tiers); const a = Number(area); if (!T || !(a > 0)) return -1;
-  for (let i = 0; i < 4; i++) if (T[i].to === null || a <= T[i].to) return i;
-  return 3;
-}
-export function roomPct(area, look, discount, tiers) {
-  const T = tiersOf(tiers);
-  if (!T) return lookPct(look, discount, tiers);
-  const one = { items: (Array.isArray(look && look.items) ? look.items : []).map((it) => ({ id: it && it.id, qty: 1 })) }; // distinct pieces: cheap copies never raise the tier
-  const i = Math.min(areaTier(area, T), tierOf(one, T)); return i < 0 ? 0 : T[i].pct;
-}
-
-/** looks: the published rows ({ id, title, items: [{ id, qty }] }); prices: Map id → price; discount: % (0–50). */
-export function couponPlan(looks, prices, discount, tiers) {
-  const out = [];
-  for (const L of looks || []) {
-    const code = couponCode(L && L.id); if (!code) continue;
-    const items = (Array.isArray(L.items) ? L.items : []).map((it) => ({ id: Number(it && it.id), qty: Math.min(9, Math.max(1, Number(it && it.qty) || 1)) })).filter((it) => Number.isInteger(it.id) && it.id > 0 && prices.has(it.id));
-    if (items.length < 2) continue; // a «look» of one piece has no whole-look discount
-    const pct = lookPct({ items }, discount, tiers); // the tier of the pieces the coupon covers (the sellable ones)
-    if (!(pct > 0 && pct <= 50)) continue; // a tier at 0 % = no coupon
-    const total = items.reduce((s, it) => s + Number(prices.get(it.id)) * it.qty, 0);
-    if (!(total > 0)) continue;
-    out.push({ code, look: L.id, product_ids: [...new Set(items.map((it) => it.id))], amount: String(pct), minimum_amount: String(Math.floor(total)), limit_items: items.reduce((n, it) => n + it.qty, 0),
-      description: ('تخيّل — ' + String(L.title || '')).replace(/[<>]/g, '').slice(0, 120) });
-  }
-  return out;
-}
-
-/** a single piece bought alone (decision 16 — صفوت «خصم ثابت أو مفيش بناء على تحديدي»): one coupon `takhayal-1` on the pieces of the
- *  published looks, one item, the fixed % — none when 0. */
-export const SINGLE_CODE = 'takhayal-1';
-export function singlePlan(looks, prices, single) {
-  const pct = Number(single); if (!(pct > 0 && pct <= 50)) return null;
-  const ids = [...new Set((looks || []).flatMap((L) => (Array.isArray(L && L.items) ? L.items : []).map((it) => Number(it && it.id))).filter((id) => prices.has(id)))];
-  if (!ids.length) return null;
-  return { code: SINGLE_CODE, product_ids: ids.slice(0, 2000), amount: String(pct), limit_items: 1, minimum_amount: '0', description: 'تخيّل — قطعة لوحدها' };
+export const tierCode = (t) => COUPON_PREFIX + Number(t.min);
+/** the site's coupons for the tiers */
+export function couponPlan(tiers) {
+  return (tiersOf(tiers) || []).map((t) => ({ code: tierCode(t), amount: String(t.pct), minimum_amount: String(t.min), description: 'تخيّل — خصم ' + t.pct + '٪ من ' + t.min + ' ج.م' }));
 }

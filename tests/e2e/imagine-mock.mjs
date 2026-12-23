@@ -20,7 +20,7 @@ export const IMAGINE_DEFAULTS = {
     { v: 'wall', ar: 'أبليك حائط', en: 'Wall lights' }, { v: 'natural', ar: 'إضاءة طبيعية', en: 'Natural light' }],
   range: { max: 150000, step: 1000 },
   questions: [{ id: 'room', on: true }, { id: 'colors', on: true }, { id: 'styles', on: true }, { id: 'light', on: true }, { id: 'budget', on: true }],
-  sell: { discount: 5, coupon: null, whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine with Ibtekr' },
+  sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: null, whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine with Ibtekr' },
     disclaimer: { ar: 'هذه الصورة مولّدة بالذكاء الاصطناعي وقد لا تعكس بدقة مقاس المنتج أو لونه أو تفاصيل شغله اليدوي. ارجع لصفحة المنتج للتفاصيل الدقيقة.', en: 'This image is AI-generated.' } },
   room_open: false,
 };

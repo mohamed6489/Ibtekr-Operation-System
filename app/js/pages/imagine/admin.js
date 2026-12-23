@@ -174,7 +174,7 @@ function adminCommerce(){
   adminShell('admin-commerce',`<div class="page-h"><h1>${L10().aCom}</h1></div>
    <div class="box form">
      <div class="two"><div class="field"><label for="fnAr">${L10().fName} (AR)</label><input class="inp" id="fnAr" value="${esc(st.name.ar)}"></div><div class="field"><label for="fnEn">${L10().fName} (EN)</label><input class="inp ltr" id="fnEn" value="${esc(st.name.en)}"></div></div>
-     <div class="two"><div class="field"><label for="disc">${L10().discount}</label><input class="inp ltr" id="disc" type="number" min="0" max="50" value="${st.discount}"></div><div class="field"><label for="waN">${L10().waN}</label><input class="inp ltr" id="waN" inputmode="tel" value="+${st.whatsapp}"></div></div>
+     <div class="two"><div class="field"><span class="lab">${DW().title}</span><a class="btn btn-line" href="#admin-discounts">${ic('tag','s')}${DW().open}</a></div><div class="field"><label for="waN">${L10().waN}</label><input class="inp ltr" id="waN" inputmode="tel" value="+${st.whatsapp}"></div></div>
      <div class="field"><label for="dAr">${L10().disclaimer} (AR)</label><textarea class="inp" id="dAr">${esc(st.disclaimer.ar)}</textarea></div>
      <div class="field"><label for="dEn">${L10().disclaimer} (EN)</label><textarea class="inp ltr" id="dEn">${esc(st.disclaimer.en)}</textarea></div>
      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:6px">${L10().oosRule}</legend>
@@ -230,7 +230,7 @@ document.addEventListener('click', e=>{
   if(d.qdel){ const [i,gi,oi]=d.qdel.split('.').map(Number), q=S.Q[S.qTab][i], g=q.groups?q.groups[gi]:q; if(g.opts.length>1){ g.opts.splice(oi,1); persist(); } adminQuestions(); return }
   if(d.qadd){ const [i,gi]=d.qadd.split('.').map(Number), inp=document.getElementById(`qadd-${i}-${gi}`), v=inp.value.trim(); if(!v){ inp.focus(); return } const q=S.Q[S.qTab][i], g=q.groups?q.groups[gi]:q;
     g.opts.push({v:'c'+Date.now().toString(36), ar:v, en:v, img:q.type==='img'?g.opts[0].img:undefined, sw:g.opts[0]?.sw?['#E6DAC3','#C39E57','#005642']:undefined}); persist(); adminQuestions(); return }
-  if(t.id==='saveCom'){ const st=S.settings, val=id=>document.getElementById(id).value.trim(); st.name={ar:val('fnAr')||st.name.ar,en:val('fnEn')||st.name.en}; st.discount=Math.max(0,Math.min(50,+val('disc')||0)); st.whatsapp=val('waN').replace(/\D/g,'')||st.whatsapp;
+  if(t.id==='saveCom'){ const st=S.settings, val=id=>document.getElementById(id).value.trim(); st.name={ar:val('fnAr')||st.name.ar,en:val('fnEn')||st.name.en}; st.whatsapp=val('waN').replace(/\D/g,'')||st.whatsapp;
     st.disclaimer={ar:val('dAr'),en:val('dEn')}; st.oos=document.querySelector('input[name=oos]:checked')?.value||'alt'; persist(); toast(L10().savedSet); adminCommerce(); return }
 });
 
@@ -257,7 +257,7 @@ document.addEventListener('change', e=>{
 adminShell = function(sec, inner){
   const t=L10();
   const nav=[['admin-overview','chart',t.aOverview],['admin-library','grid',t.aLibrary,S.looks.filter(l=>l.kind==='room').length],['admin-queue','queue',t.aQueue,pendingImgs().filter(l=>l.kind==='room').length]];
-  const set=[['admin-rules','tag',t.aRules],['admin-palettes','palette',t.aPal],['admin-mapping','link',t.aMap],['admin-ai','plug',t.aAI],['admin-questions','list',t.aQ],['admin-commerce','store',t.aCom]];
+  const set=[['admin-rules','tag',t.aRules],['admin-palettes','palette',t.aPal],['admin-mapping','link',t.aMap],['admin-ai','plug',t.aAI],['admin-questions','list',t.aQ],['admin-discounts','tag',DW().title],['admin-commerce','store',t.aCom]];
   app.innerHTML = protoBar('admin') + `<div class="admin"><nav class="side" aria-label="${t.vAdmin}"><div class="brand">${LOGO}</div>
     ${nav.map(([h,i,tt,c])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${tt}${c!=null?`<span class="cnt num">${nf(c)}</span>`:''}</a>`).join('')}
     <a href="#admin-new-room" class="${sec==='admin-new'?'on':''}">${ic('plus')}${t.aNew}</a><div class="grp-l">${t.aSettings}</div>
@@ -342,9 +342,84 @@ render = function(){
   if(r==='admin-ai') return adminAI();
   if(r==='admin-mapping') return adminMapping();
   if(r==='admin-questions') return adminQuestions();
+  if(r==='admin-discounts') return adminDiscounts();
   if(r==='admin-commerce') return adminCommerce();
   if(r==='admin-rules') return adminRules();
   if(r==='admin-palettes') return adminPalettes();
   return go('admin-overview');
 };
 window.addEventListener('hashchange',()=>{ const r=route(); if(!r.startsWith('admin-edit-')&&!r.startsWith('admin-new-')) S.draft=null; });
+
+/* ---- «إعدادات الخصم» (decision 16 — صفوت «رقم ٣»): fixed values on the cart, each a site coupon takhayal-<min>; the admin edits, the
+   team sees; the customer sees them on entry (tiersStrip) and the checkout link takes the highest the cart reaches. ---- */
+const DW = () => (S.lang === 'en' ? {
+  title:'Discount settings', open:'Open the discount settings', sub:'A discount on the customer’s whole «Imagine» cart: the higher the cart’s value, the bigger the discount. Each value is one coupon on the site, applied by itself in the checkout link.',
+  readOnly:'Only the admin changes the discount — you can see it here.', tiers:'Values and their discounts', from:'When the cart reaches (EGP)', pct:'Discount (%)', code:'The coupon on the site',
+  add:'Add a value', del:'Remove', save:'Save the discount', saved:'The discount is saved — the site’s coupons are being updated', reset:'Back to the defaults',
+  preview:'What the customer sees', previewS:'On the home of «Imagine», in the cart and under every total.', site:'The coupons on the site', sync:'Update the coupons on the site', syncing:'Updating…',
+  never:'Not updated in this visit yet — they update by themselves after a save.', okAt:t=>`Updated ${t}`, failed:'Not updated', counts:c=>`${c.made} new · ${c.updated} updated · ${c.drafted} taken off`,
+  leak:'A fixed code can be shared and used on the site outside «Imagine».', max:'Up to 5 values.', none:'No discount — add a value.',
+  err:{min:'Each value from 100 to 10,000,000 EGP, growing from one row to the next.', pct:'Each discount above 0 and up to 50%, growing with the value.'},
+  example:(v,p,d)=>`A cart of ${v} gets ${p}% = ${d} off`,
+} : {
+  title:'إعدادات الخصم', open:'افتح إعدادات الخصم', sub:'خصم على سلة العميل كلها من «تخيّل»: كل ما قيمة السلة تكبر، الخصم يكبر. كل قيمة كوبون واحد على الموقع، وبيتحط لوحده في لينك الدفع.',
+  readOnly:'تعديل الخصم للأدمن بس — إنت بتشوفه هنا.', tiers:'القيم وخصمها', from:'لما السلة توصل لـ (ج.م)', pct:'نسبة الخصم (٪)', code:'الكوبون على الموقع',
+  add:'ضيف قيمة', del:'شيل', save:'احفظ الخصم', saved:'الخصم اتحفظ — كوبونات الموقع بتتحدّث', reset:'رجّع الافتراضي',
+  preview:'شكلها عند العميل', previewS:'في أول «تخيّل» وفي السلة وتحت كل إجمالي.', site:'الكوبونات على الموقع', sync:'حدّث الكوبونات على الموقع', syncing:'بنحدّث…',
+  never:'لسه ماتحدّثتش في الزيارة دي — بتتحدّث لوحدها بعد الحفظ.', okAt:t=>`اتحدّثت ${t}`, failed:'مااتحدّثتش', counts:c=>`${nf(c.made)} جديد · ${nf(c.updated)} اتحدّث · ${nf(c.drafted)} اتشال`,
+  leak:'الكود الثابت ممكن ينتشر ويتستخدم على الموقع من غير «تخيّل».', max:'لحد ٥ قيم.', none:'مفيش خصم — ضيف قيمة.',
+  err:{min:'كل قيمة من ١٠٠ لـ ١٠٬٠٠٠٬٠٠٠ ج.م، وكل صف أكبر من اللي قبله.', pct:'كل خصم أكبر من صفر ولحد ٥٠٪، ويكبر مع القيمة.'},
+  example:(v,p,d)=>`سلة بـ ${v} تاخد ${p}٪ = خصم ${d}`,
+});
+function discDraft(){ if(!S.discDraft) S.discDraft=clone((window.IBImagineDiscount&&IBImagineDiscount.tiersOf(S.settings.tiers))||(window.IBImagineDiscount?IBImagineDiscount.TIERS0:[])); return S.discDraft; }
+function discErr(rows){
+  if(!rows.length) return null; let pm=0, pp=0;
+  for(const r of rows){ if(!Number.isInteger(r.min)||r.min<100||r.min>10000000||r.min<=pm) return 'min'; if(!(r.pct>0&&r.pct<=50)||r.pct<=pp) return 'pct'; pm=r.min; pp=r.pct; }
+  return null;
+}
+function adminDiscounts(){
+  const w=DW(), adm=IBImagineAdmin.isAdmin(), rows=discDraft(), err=discErr(rows), cs=IBImagineAdmin.couponState(), pre=String(S.settings.coupon||'takhayal');
+  const dis=adm?'':'disabled';
+  const ex=rows.length?rows[rows.length-1]:null;
+  const stTxt=cs.busy?w.syncing:cs.at==null?w.never:cs.ok?`${w.okAt(cs.at.toLocaleTimeString(isAr()?'ar-EG':'en-GB',{hour:'numeric',minute:'2-digit'}))}${cs.counts?' · '+w.counts(cs.counts):''}`:`${w.failed}${cs.message?' — '+esc(cs.message):''}`;
+  adminShell('admin-discounts',`<div class="page-h"><div><h1>${w.title}</h1><p class="small muted" style="max-width:62ch">${w.sub}</p></div>
+     ${adm?`<button class="btn btn-gold" id="discSave" ${err?'disabled':''}>${ic('check')}${w.save}</button>`:''}</div>
+   ${adm?'':`<div class="box disc-ro" role="note">${ic('info','s')} ${w.readOnly}</div>`}
+   <div class="disc-grid">
+    <div class="box"><div class="row between" style="margin-bottom:10px"><div class="h2" style="margin:0">${w.tiers}</div><span class="xs muted">${w.max}</span></div>
+     ${rows.length?`<div class="disc-rows" role="list">${rows.map((r,i)=>`<div class="disc-row" role="listitem">
+       <span class="disc-n num" aria-hidden="true">${nf(i+1)}</span>
+       <div class="field"><label for="dmin-${i}">${w.from}</label><input class="inp ltr num" id="dmin-${i}" data-dmin="${i}" type="number" inputmode="numeric" min="100" step="100" value="${r.min}" ${dis}></div>
+       <div class="field"><label for="dpct-${i}">${w.pct}</label><input class="inp ltr num" id="dpct-${i}" data-dpct="${i}" type="number" inputmode="decimal" min="1" max="50" step="0.5" value="${r.pct}" ${dis}></div>
+       <div class="field disc-code"><span class="lab">${w.code}</span><code class="ltr">${esc(pre)}-${r.min}</code></div>
+       ${adm?`<button class="icon-btn disc-del" data-ddel="${i}" aria-label="${w.del} ${nf(i+1)}">${ic('trash')}</button>`:''}
+     </div>`).join('')}</div>`:`<div class="empty">${ic('tag')}<b>${w.none}</b></div>`}
+     ${err?`<p class="disc-err" role="alert">${ic('info','s')} ${w.err[err]}</p>`:''}
+     ${adm?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-line" id="discAdd" ${rows.length>=5?'disabled':''}>${ic('plus','s')}${w.add}</button><button class="btn btn-ghost" id="discReset">${ic('refresh','s')}${w.reset}</button></div>`:''}
+    </div>
+    <div class="stack" style="gap:18px">
+     <div class="box"><div class="h2">${ic('eye','s')}${w.preview}</div><p class="xs muted" style="margin-bottom:10px">${w.previewS}</p>
+      ${rows.length&&!err?`<div class="tiers-chips">${rows.map(t=>`<span class="tier-chip"><span class="num">${isAr()?'من':'From'} ${money(t.min)}</span><b class="num">${nf(t.pct)}٪</b></span>`).join('')}</div>
+      ${ex?`<p class="small" style="margin-top:10px">${w.example(money(ex.min),nf(ex.pct),money(ex.min*ex.pct/100))}</p>`:''}`:`<p class="small muted">—</p>`}</div>
+     <div class="box"><div class="h2">${ic('store','s')}${w.site}</div>
+      <p class="small ${cs.ok===false?'disc-bad':''}" aria-live="polite">${stTxt}</p>
+      <p class="xs muted" style="margin-top:6px">${ic('info','s')} ${w.leak}</p>
+      <button class="btn btn-line" id="discSync" style="margin-top:10px" ${cs.busy?'disabled':''}>${ic('refresh','s')}${cs.busy?w.syncing:w.sync}</button></div>
+    </div>
+   </div>`);
+}
+document.addEventListener('input', e=>{
+  const t=e.target; if(!t.dataset) return;
+  if(t.dataset.dmin!=null||t.dataset.dpct!=null){ const rows=discDraft(), i=+(t.dataset.dmin??t.dataset.dpct);
+    if(t.dataset.dmin!=null) rows[i].min=Math.round(+t.value||0); else rows[i].pct=Math.round((+t.value||0)*2)/2;
+    const id=t.id, pos=t.selectionStart; adminDiscounts(); const n=document.getElementById(id); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos) }catch(_){} } }
+});
+document.addEventListener('click', e=>{
+  const b=e.target.closest&&e.target.closest('#discAdd,#discReset,#discSave,#discSync,[data-ddel]'); if(!b) return;
+  if(b.id==='discAdd'){ const rows=discDraft(), last=rows[rows.length-1]; if(rows.length<5) rows.push(last?{min:last.min*2,pct:Math.min(50,last.pct+3)}:{min:10000,pct:5}); adminDiscounts(); return; }
+  if(b.id==='discReset'){ S.discDraft=clone(IBImagineDiscount.TIERS0); adminDiscounts(); return; }
+  if(b.dataset.ddel!=null){ discDraft().splice(+b.dataset.ddel,1); adminDiscounts(); return; }
+  if(b.id==='discSync'){ IBImagineAdmin.syncCoupons(); return; }
+  if(b.id==='discSave'){ const rows=discDraft(); if(discErr(rows)) return; S.settings.tiers=rows.length?clone(rows):null; persist(); toast(DW().saved); return; }
+});
+window.addEventListener('hashchange',()=>{ if(route()!=='admin-discounts') S.discDraft=null; });

@@ -34,15 +34,23 @@ test('the panel: the prototype admin on the server — overview, library, hide a
   await page.locator('.menu [data-act=toggle]').click();
   await expect.poll(() => calls('imagine_look_save').length).toBe(1);
   expect(calls('imagine_look_save')[0].p.status).toBe('hidden');
-  // the discount in «البيع والتنويه» → settings «sell»
-  await page.locator('.admin .side a[href="#admin-commerce"]').click();
-  await page.fill('#disc', '10');
-  await page.locator('#saveCom').click();
-  await expect.poll(() => calls('imagine_settings_set').length).toBeGreaterThan(0);
+  // decision 16 «إعدادات الخصم»: fixed values on the cart → settings «sell».tiers, then the site's coupons brought up to date
+  await page.locator('.admin .side a[href="#admin-discounts"]').click();
+  await expect(page.locator('.disc-row')).toHaveCount(3);
+  await expect(page.locator('.disc-code code').first()).toHaveText('takhayal-10000');
+  await page.fill('#dpct-0', '6');
+  await page.fill('#dmin-1', '5000'); // smaller than the row before → refused on the page
+  await expect(page.locator('.disc-err')).toBeVisible();
+  await expect(page.locator('#discSave')).toBeDisabled();
+  await page.fill('#dmin-1', '25000');
+  await page.locator('#discAdd').click();
+  await expect(page.locator('.disc-row')).toHaveCount(4);
+  await page.locator('#discSave').click();
+  await expect.poll(() => calls('imagine_settings_set').map((b) => b.p).filter((p) => p.sell).length).toBeGreaterThan(0);
   const set = calls('imagine_settings_set').map((b) => b.p).find((p) => p.sell);
-  expect(set.sell.discount).toBe(10);
-  // decision 16: a published look hidden / the discount changed = the site's whole-look coupons brought up to date after the save
+  expect(set.sell.tiers.map((t) => [t.min, t.pct])).toEqual([[10000, 6], [25000, 8], [40000, 12], [80000, 15]]);
   await expect.poll(() => mock.imagine.couponCalls || 0).toBeGreaterThan(0);
+  await expect(page.locator('.admin')).toContainText('اتحدّثت');
 });
 
 test('the panel: a member who does not edit «تخيّل» sees the refusal, not the panel', async ({ page }) => {
@@ -61,6 +69,13 @@ for (const w of [390, 820]) {
     await expect(page.locator('table.lib tbody tr').first()).toBeVisible();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over).toBeLessThanOrEqual(1);
+    // «إعدادات الخصم» (decision 16): no sideways scroll, inputs of 40px+, the delete button a 44px tap
+    await page.goto('/imagine-admin.html#admin-discounts');
+    await expect(page.locator('.disc-row')).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    const del = await page.locator('.disc-del').first().boundingBox();
+    expect(Math.min(del.width, del.height)).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: `test-results/disc-${w}.png`, fullPage: true });
   });
 }
 

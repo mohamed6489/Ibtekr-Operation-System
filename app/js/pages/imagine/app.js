@@ -177,8 +177,22 @@ const Q0 = {
  ]
 };
 /* ================= state ================= */
-// the whole-look % of a look: its tier by its pieces (decision 16 — «إعدادات الخصم»; discount.js), 0 = no discount
-const lookPctOf = L => (window.IBImagineDiscount ? IBImagineDiscount.lookPct(L, S.settings.discount, S.settings.tiers) : 0);
+// the discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»; discount.js): a look itself has no % of its own (0 below), the
+// cart's value picks the tier; tierHint says how far the next one is, tiersStrip shows them all on entry
+const lookPctOf = () => 0;
+const tiersNow = () => (window.IBImagineDiscount && IBImagineDiscount.tiersOf(S.settings.tiers)) || [];
+const cartTierAt = v => (window.IBImagineDiscount ? IBImagineDiscount.cartTier(v, S.settings.tiers) : -1);
+function tierHint(v){
+  const T=tiersNow(); if(!T.length) return ''; const i=cartTierAt(v), nx=T[i+1];
+  const got=i>=0?(isAr()?`سلتك واخدة خصم ${nf(T[i].pct)}٪ — بيتطبق في الدفع`:`Your cart gets ${nf(T[i].pct)}% off — applied at checkout`):'';
+  const more=nx?(isAr()?`ضيف ${money(nx.min-v)} وخد خصم ${nf(nx.pct)}٪`:`Add ${money(nx.min-v)} more for ${nf(nx.pct)}% off`):'';
+  return [got,more].filter(Boolean).map(x=>`<div class="hint tier-hint">${ic('tag','s')} ${x}</div>`).join('');
+}
+function tiersStrip(){
+  const T=tiersNow(); if(!T.length) return '';
+  return `<section class="wrap" style="padding-top:14px"><div class="tiers-strip" role="note"><b>${ic('tag','s')} ${isAr()?'خصم على سلتك من «تخيّل»':'A discount on your «Imagine» cart'}</b>
+    <div class="tiers-chips">${T.map(t=>`<span class="tier-chip"><span class="num">${isAr()?'من':'From'} ${money(t.min)}</span><b class="num">${nf(t.pct)}٪</b></span>`).join('')}</div></div></section>`;
+}
 const DEF_SETTINGS = {discount:5, tiers:null, whatsapp:'201040353675', oos:'alt', name:{ar:'تخيّل مع ابتكر', en:'Imagine with Ibtekr'},
   disclaimer:{ar:'هذه الصورة مولّدة بالذكاء الاصطناعي وقد لا تعكس بدقة مقاس المنتج أو لونه أو تفاصيل شغله اليدوي. ارجع لصفحة المنتج للتفاصيل الدقيقة.',
               en:'This image is AI-generated and may not exactly reflect a product’s size, colour or handmade details. Check the product page for accurate details.'},};
@@ -474,7 +488,7 @@ function renderLook(id){
 }
 function sumHTML(L,tt,waText){
   return `<div class="ln"><span>${L10().subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-    ${!tt.pct?'':tt.all?`<div class="ln disc"><span>${ic('tag','s')} ${L10().disc(nf(tt.pct))}</span><span>− ${money(tt.disc)}</span></div>`:`<div class="hint">${ic('tag','s')} ${L10().discHint(nf(tt.pct))}</div>`}
+    ${tierHint(tt.sub)}${!tt.pct?'':tt.all?`<div class="ln disc"><span>${ic('tag','s')} ${L10().disc(nf(tt.pct))}</span><span>− ${money(tt.disc)}</span></div>`:`<div class="hint">${ic('tag','s')} ${L10().discHint(nf(tt.pct))}</div>`}
     <div class="ln tot"><span>${L10().total}</span><span>${money(tt.total)}</span></div>
     <div class="btns"><a class="wa" href="https://wa.me/${S.settings.whatsapp}?text=${waText}" target="_blank" rel="noopener">${ic('wa')}${L10().waOrder}</a>
       <button class="btn btn-gold" data-addlook ${tt.n?'':'disabled'}>${ic('cart')}${L10().addN(nf(tt.n))}</button></div>
@@ -544,26 +558,11 @@ function inLookCard(L,has){
 
 /* ================= cart ================= */
 function addToCart(items, lookId){ items.forEach(({id,qty})=>{ const ex=S.cart.find(c=>c.id===id&&c.look===lookId); if(ex) ex.qty+=qty; else S.cart.push({id,qty,look:lookId||null}) }); persist(); }
-// the cart's one discount (decision 16): the site's checkout takes one coupon (individual use), so the first group that earns one —
-// a whole look at its tier, or «صمّم أوضتك»'s room (group «room:<m²>») at the lower of its area's and pieces' tier — else a single
-// piece from a look at the fixed % (S.settings.single; none = 0). buy.js asks the same for the coupon.
-const ROOM_KEY = /^room:(\d+(?:\.\d+)?)$/;
+// the cart's one discount (decision 16 — صفوت «رقم ٣»): the highest fixed value its total reaches (the site's coupon takhayal-<min>)
 function cartDiscount(){
-  const by={}; S.cart.forEach(c=>{ if(P(c.id) && c.look)(by[c.look]=by[c.look]||[]).push(c) });
-  for(const [lid,cs] of Object.entries(by)){
-    const m=ROOM_KEY.exec(lid);
-    if(m){ const items=cs.map(c=>({id:c.id,qty:Math.min(9,c.qty)})), pc=window.IBImagineDiscount?IBImagineDiscount.roomPct(+m[1],{items},S.settings.discount,S.settings.tiers):0;
-      if(pc>0 && items.length>=2) return {kind:'room', area:+m[1], items, pct:pc, disc:items.reduce((s,it)=>s+P(it.id).price*it.qty,0)*pc/100}; continue; }
-    const L=lookById(lid); if(!L) continue; const need=lookItems(L).filter(it=>!isOOS(L,it.id)).map(it=>it.id), have=cs.map(c=>c.id);
-    const pc=lookPctOf(L); if(!pc||need.length<2||!need.every(id=>have.includes(id))) continue;
-    const qOf=id=>(lookItems(L).find(it=>it.id===id)||{}).qty||1;
-    return {kind:'look', look:L, pct:pc, disc:cs.reduce((s,c)=>s+P(c.id).price*Math.min(c.qty,qOf(c.id)),0)*pc/100};
-  }
-  const one=Number(S.settings.single)||0;
-  if(one>0){ const inLooks=new Set(S.looks.filter(l=>l.status==='pub').flatMap(l=>l.items.map(it=>it.id)));
-    const c=S.cart.filter(c=>P(c.id)&&inLooks.has(c.id)).sort((a,b)=>P(b.id).price-P(a.id).price)[0];
-    if(c) return {kind:'single', id:c.id, pct:one, disc:P(c.id).price*one/100}; }
-  return null;
+  let sub=0; S.cart.forEach(c=>{ if(P(c.id)&&!P(c.id).oos) sub+=P(c.id).price*c.qty; });
+  const T=tiersNow(), i=cartTierAt(sub); if(i<0) return null;
+  return {kind:'value', tier:T[i], pct:T[i].pct, disc:sub*T[i].pct/100};
 }
 function cartTotals(){
   let sub=0; S.cart.forEach(c=>{ if(P(c.id)) sub+=P(c.id).price*c.qty; });
@@ -573,8 +572,8 @@ function renderCart(){
   const t=cartTotals(), items=S.cart.filter(c=>P(c.id));
   layer.innerHTML=`<div class="scrim" data-close-scrim style="place-items:stretch"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="ct">
    <div class="hd"><h2 id="ct" style="font-size:18px;font-weight:800">${L10().cart} <span class="muted num">(${nf(items.reduce((s,c)=>s+c.qty,0))})</span></h2><button class="icon-btn" data-close aria-label="close">${ic('close')}</button></div>
-   <div class="bd">${items.length?items.map(c=>{const p=P(c.id),L=c.look&&lookById(c.look),i=S.cart.indexOf(c);return `<div class="ci"><img src="${pimg(c.id)}" alt=""><div><div class="nm">${esc(pname(p))}</div><div class="xs muted">${L?`${ic('spark','s')} ${esc(lv(L.title))} · `:ROOM_KEY.test(c.look||'')?`${ic('room','s')} ${isAr()?'أوضتك':'Your room'} ${nf(+ROOM_KEY.exec(c.look)[1])} ${isAr()?'م²':'m²'} · `:''}<span class="num">×${nf(c.qty)}</span></div><div class="small" style="font-weight:800">${money(p.price*c.qty)}</div></div><button class="btn btn-ghost btn-s" data-rm="${i}">${L10().remove}</button></div>`}).join(''):`<div class="empty">${ic('cart')}<b>${L10().cartEmpty}</b><p class="small">${L10().cartEmptyS}</p></div>`}</div>
-   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${t.kind==='single'?(isAr()?`خصم القطعة ${nf(t.pct)}٪`:`Piece discount ${nf(t.pct)}%`):L10().disc(nf(t.pct))}</span><span>− ${money(t.disc)}</span></div>`:''}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
+   <div class="bd">${items.length?items.map(c=>{const p=P(c.id),L=c.look&&lookById(c.look),i=S.cart.indexOf(c);return `<div class="ci"><img src="${pimg(c.id)}" alt=""><div><div class="nm">${esc(pname(p))}</div><div class="xs muted">${L?`${ic('spark','s')} ${esc(lv(L.title))} · `:''}<span class="num">×${nf(c.qty)}</span></div><div class="small" style="font-weight:800">${money(p.price*c.qty)}</div></div><button class="btn btn-ghost btn-s" data-rm="${i}">${L10().remove}</button></div>`}).join(''):`<div class="empty">${ic('cart')}<b>${L10().cartEmpty}</b><p class="small">${L10().cartEmptyS}</p></div>`}</div>
+   ${items.length?`<div class="ft"><div class="ln row between"><span>${L10().subtotal}</span><span>${money(t.sub)}</span></div>${t.disc?`<div class="row between" style="color:var(--ok);font-weight:700"><span>${isAr()?`خصم السلة ${nf(t.pct)}٪`:`Cart discount ${nf(t.pct)}%`}</span><span>− ${money(t.disc)}</span></div>`:''}${tierHint(t.sub)}<div class="row between" style="font-size:18px;font-weight:800"><span>${L10().total}</span><span>${money(t.total)}</span></div><button class="btn btn-gold btn-l" id="checkout">${L10().checkout}</button></div>`:''}
   </aside>`;
 }
 let toastT; function toast(msg){ const el=document.getElementById('toast'); clearTimeout(toastT); el.textContent=msg; el.hidden=false; toastT=setTimeout(()=>el.hidden=true,2800); }
@@ -936,7 +935,7 @@ function runGenOverlay(steps, done){
     <div class="steps-l" style="text-align:start">${steps.map((s,k)=>`<div class="${k<i?'ok':k===i?'on':''}">${ic(k<i?'check':'spark','s')}${s}</div>`).join('')}</div><div class="progress"><i style="width:${i/steps.length*100}%"></i></div></div></div>`; };
   draw(); const tm=setInterval(()=>{ i++; draw(); if(i>=steps.length){ clearInterval(tm); setTimeout(()=>{ layer.innerHTML=''; done(); },250); } }, 420);
 }
-function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); const items=picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})), pct=window.IBImagineDiscount?IBImagineDiscount.roomPct(areaOf(S.st),{items},S.settings.discount,S.settings.tiers):0, disc=sub*pct/100; return {sub,n,all,disc,pct,total:sub-disc}; } // the room's tier: the lower of its area's and its pieces' (decision 16)
+function resTotals(picks){ let sub=0,n=0,all=true; picks.forEach(x=>{ if(x.on){ sub+=P(x.id).price*x.qty; n+=x.qty } else all=false; }); return {sub,n,all,disc:0,pct:0,total:sub}; } // the discount is the cart's (decision 16 — the hint below)
 function whyChips(st, picks){
   const t=L10(), on=picks.filter(x=>x.on), out=[]; if(!on.length) return '';
   const styN=on.filter(x=>P(x.id).styles?.includes(st.style)).length; if(styN) out.push(t.whyStyle(nf(styN),nf(on.length),esc(lv(STYLES.find(s=>s.v===st.style)))));
@@ -965,7 +964,7 @@ function renderStudioRoom(){
    <aside class="panel"><div class="panel-h"><h2>${t.inLook(nf(picks.length))}</h2><span class="tag ${tt.sub<=bmax?'b-ok':'b-warn'}">${tt.sub<=bmax?t.inBudget:t.overBudget}</span></div>
      ${order.filter(sc=>picks.some(x=>x.sec===sc)).map(sc=>`<div class="grp"><h3>${t.secs[sc]}</h3>${picks.map((x,i)=>x.sec===sc?resRow(x,i):'').join('')}</div>`).join('')}
      <div class="sum"><div class="ln"><span>${t.subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-       ${tt.pct?`<div class="ln disc"><span>${ic('tag','s')} ${t.disc(nf(tt.pct))}</span><span>− ${money(tt.disc)}</span></div>`:''}
+       ${tierHint(tt.sub)}
        <div class="ln tot"><span>${t.total}</span><span>${money(tt.total)}</span></div>
        <div class="hint">${ic('wallet','s')} ${t.avgB}: ${money((bmin+bmax)/2)} (${money(bmin)} – ${money(bmax)})</div>
        <div class="btns"><a class="wa" href="https://wa.me/${S.settings.whatsapp}?text=${waText}" target="_blank" rel="noopener">${ic('wa')}${t.waOrder}</a><button class="btn btn-gold" data-st-add ${tt.n?'':'disabled'}>${ic('cart')}${t.addN(nf(tt.n))}</button></div>
@@ -1022,6 +1021,7 @@ renderGallery = function(){
   ${isF?`<section class="wrap section"><div class="box soonpanel"><div class="stack"><span class="tag b-gold" style="justify-self:start">${t.soonTag}</span><h2 style="font-size:26px;font-weight:800">${t.fsTitle}</h2><p class="lead">${t.fsLead}</p>
      <ol>${t.fsSteps.map(s=>`<li>${s}</li>`).join('')}</ol><button class="btn btn-gold" id="notifyMe" style="justify-self:start">${ic('info')}${t.notify}</button></div>
      <div class="scene"><img src="${pimg(164778,'l')}" alt=""><span class="badge-p">${t.soonTag}</span></div></div></section>`:`
+  ${tiersStrip()}
   <section class="wrap" style="padding-top:20px"><div class="how">${t.how2.map((h,i)=>`<div><span class="n num">${nf(i+1)}</span><span><b>${h[0]}</b><span class="small muted">${h[1]}</span></span></div>`).join('')}</div></section>
   <section class="wrap section"><div class="sec-head"><div><h2>${t.inspo}</h2><p class="small muted">${t.inspoS}</p></div></div>${rail()}
     <div class="toolbar"><b class="num">${t.designs(nf(list.length))}</b><label class="row" style="gap:6px"><span class="small muted">${ic('sort','s')} ${t.sort}</span><select class="inp-s" id="sortSel">${Object.entries(t.sorts).map(([k,v])=>`<option value="${k}" ${S.sort===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
@@ -1075,7 +1075,7 @@ document.addEventListener('click', e=>{
   if(d.stTry){ st.pid=+d.stTry; st.anim=true; renderStudioPiece(); return; }
   if(d.stSwap!==undefined){ openStSwap(+d.stSwap); return; }
   if(d.stAlt){ const [i,id]=d.stAlt.split(':').map(Number); st.picks[i].id=id; closeLayer(); toast(L10().replaced); renderStudioRoom(); return; }
-  if('stAdd' in d){ const its=st.picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})); addToCart(its,'room:'+areaOf(st)); toast(L10().added(nf(its.reduce((a,b)=>a+b.qty,0)))); renderStudioRoom(); return; }
+  if('stAdd' in d){ const its=st.picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})); addToCart(its,null); toast(L10().added(nf(its.reduce((a,b)=>a+b.qty,0)))); renderStudioRoom(); return; }
   if(t.id==='notifyMe'){ toast(L10().notified); return; }
 }, true);
 document.addEventListener('change', e=>{

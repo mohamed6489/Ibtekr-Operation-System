@@ -55,5 +55,8 @@
   #pg-imagine .ima-row { flex-wrap: wrap; }
   #pg-imagine .ima-row .ima-row-t { flex-basis: calc(100% - 140px); }
   #pg-imagine .ima-ttl { min-height: 44px; }
-  #pg-imagine .icon-btn, .modal.ima-modal .icon-btn, #pg-imagine .btn, .modal.ima-modal .btn, #pg-imagine .chip, .modal.ima-modal .chip { min-height: 44px; min-width: 44px; height: auto; }
+  #pg-imagine .icon-btn, .modal.ima-modal .icon-btn, #pg-imagine .btn, .modal.ima-modal .btn, #pg-imagine .chip, .modal.ima-modal .chip, .modal.ima-gen-modal .btn { min-height: 44px; min-width: 44px; height: auto; }
 }
+/* decision 12: «ولّد صورة الغرفة» — the price line of the popup */
+.ima-gen { display: grid; gap: 12px; }
+.ima-gen-price { margin: 0; min-height: 22px; font-size: var(--font-size-sm, 14px); }

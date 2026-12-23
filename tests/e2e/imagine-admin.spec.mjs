@@ -145,5 +145,62 @@ for (const w of [390, 768, 1280, 1440]) {
       const small = await page.evaluate(() => [...document.querySelectorAll('.modal.ima-modal button, .modal.ima-modal label.btn')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).map((r, i) => [r, [...document.querySelectorAll('.modal.ima-modal button, .modal.ima-modal label.btn')].filter((b) => b.offsetParent)[i]]).filter(([r]) => r.height < 44 && r.width > 0).map(([r, b]) => b.className + ':' + (b.getAttribute('aria-label') || b.textContent).slice(0, 20) + ':' + Math.round(r.height)));
       expect(small).toEqual([]);
     }
+    // decision 12: the generation popup over the editor
+    mock.imagine.ai = { tool: 'openai', model: 'gpt-image-2' }; await page.evaluate(() => window.IBImagineAdmin.load());
+    await page.locator('.modal.ima-modal [data-ima-gen]').click();
+    const pop = page.locator('.modal.ima-gen-modal');
+    await expect(pop.locator('[data-ima-gen-price]')).toContainText('$0.17');
+    expect(await over()).toBeLessThanOrEqual(1);
+    if (w < 768) expect(await pop.locator('.btn').evaluateAll((bs) => bs.filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).length)).toBe(0);
   });
 }
+
+// decision 12 (Safwat 23 Dec «ابدأ زرار التوليد»): «ولّد صورة الغرفة» in the look's editor — the tool of «الإعدادات», its price before
+// «ولّد», the pieces' photos and (asked) the current picture as references; the made picture goes on the look like an upload
+test('«ولّد صورة الغرفة»: no tool = said; the price first, then the picture on the look; the current picture as the base; a pending one brought by «هات الصورة»', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await page.goto('/#imagine-looks');
+  const m = page.locator('.modal.ima-modal');
+  await pg(page).locator('[data-ima-new]').click();
+  await m.locator('[data-ima-gen]').click();
+  await expect(page.locator('.toast.show')).toContainText('اختار أداة الصور والموديل من تاب «الإعدادات» الأول');
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // the tool chosen (magnific) — the room first
+  mock.imagine.ai = { tool: 'magnific', model: 'imagen-nano-banana-2-1' };
+  await page.reload(); await expect(pg(page).locator('.ima-row').first()).toBeVisible();
+  await pg(page).locator('[data-ima-new]').click();
+  await m.locator('#ima-title').fill('أوضة متولّدة');
+  await m.locator('[data-ima-gen]').click();
+  await expect(page.locator('.toast.show')).toContainText('اختار نوع الغرفة الأول');
+  await m.locator('#ima-room').selectOption('living').catch(async () => { await m.locator('#ima-room').click(); await page.getByRole('option', { name: 'غرفة معيشة' }).click(); });
+  await m.locator('#ima-pq').fill('Cushion'); await m.locator('[data-ima-add="9001"]').click();
+  await m.locator('[data-ima-gen]').click();
+  const pop = page.locator('.modal.ima-gen-modal');
+  await expect(pop.locator('[data-ima-gen-price]')).toContainText('≈ 60 كريدت');
+  await expect(pop).toContainText('صور القطع اللي في اللوك (1)');
+  await expect(pop.locator('#ima-gen-base')).toHaveCount(0); // no picture yet
+  await pop.locator('#ima-gen-notes').fill('شباك كبير');
+  await pop.locator('[data-ima-gen-go]').click();
+  await expect(pop).toBeHidden();
+  await expect(m.locator('.ima-ed-img')).toBeVisible();
+  const made = mock.imagine.genCalls.filter((c) => c.action === 'imagine_room');
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ room: 'living', items: [9001], notes: 'شباك كبير', ref: null });
+  const first = [...mock.imagine.objects.keys()].pop();
+  // again on the picture just made — its base
+  await m.locator('[data-ima-gen]').click();
+  await pop.locator('#ima-gen-base').check({ force: true }).catch(() => pop.locator('label[for="ima-gen-base"], #ima-gen-base').first().click());
+  await expect.poll(() => mock.imagine.genCalls.filter((c) => c.action === 'imagine_quote').pop().ref).toMatch(/^looks\/.+\.png$/);
+  // still running → «هات الصورة»
+  mock.imagine.gen = { pending: true };
+  await pop.locator('[data-ima-gen-go]').click();
+  await expect(pop).toContainText('لسه بتعمل الصورة');
+  await pop.locator('[data-ima-gen-fetch]').click();
+  await expect(pop).toBeHidden();
+  expect(mock.imagine.genCalls.some((c) => c.action === 'imagine_fetch' && c.run_id === 901)).toBe(true);
+  await m.locator('[data-ima-save]').click();
+  await expect(m).toBeHidden();
+  const saved = calls('imagine_look_save').pop();
+  expect(saved.p.image_path).toBe(mock.imagine.gen.run.path); // the last picture is the one kept
+  expect(calls('remove')).toContain(first); // the first made picture dropped (replaced before «حفظ»)
+});

@@ -17,7 +17,8 @@ import { hfPrice, higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higg
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
-const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; agents?: string[] }> = {
+const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; agents?: string[]; imagine?: boolean }> = {
+  'jwt-imagine': { uid: '00000000-0000-4000-8000-0000000000b6', imagine: true }, // 0290: an editor of «تخيّل» (roles × levels), nothing else
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-add': { uid: U.add, add: 'F' }, 'jwt-edit': { uid: U.edit, edit: 'F' }, 'jwt-view': { uid: U.view, add: 'P', edit: 'P' },
   'jwt-mkt': { uid: U.mkt, mkt: 'F' }, // phase 9.5.1: marketing.create F only
   'jwt-mkt-noai': { uid: U.mkt, mkt: 'F', agents: [] }, // 0185: marketing.create F, no assistant opened to him
@@ -73,7 +74,7 @@ function setup({ seed = SEED, env = {}, replies = [], startDown = false, storage
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
     return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : 'N'), is_admin: () => m.admin ?? false,
-      ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : true) } : {} }); // 0185: open by default here
+      ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : true), imagine_can_edit: () => m.imagine === true || m.admin === true } : {} }); // 0185: open by default here
   };
   const asked: any[] = []; const queue = [...replies]; const during: any[] = [];
   const answer = async (kind: string, p: any) => {
@@ -2813,4 +2814,71 @@ Deno.test('Safwat 14 Dec («عايز المزيكا تبقي واحدة ف ال�
   assertEquals(mp4Info(nat.storage['marketing/' + fin.path]).tracks.map((t: any) => t.handler), ['vide'], 'the cut kept with no clip\'s sound');
   // the clips of the same video stored as they came (their own sound is theirs — only the joined video goes without it)
   const clip = nat.db.rows('mkt_video_jobs').find((j: any) => j.kind === 'clip'); assertEquals(mp4Info(nat.storage['marketing/' + clip.path]).tracks.map((t: any) => t.handler), ['vide', 'soun']);
+});
+
+// ---------------------------------------------------------------- «تخيّل»: the room image (docs/superpowers/plans/2026-12-23-imagine.md decision 12)
+const ROOM_CFG = (ai: any) => ({ on: true, rooms: [{ v: 'living', ar: 'ليفينج', en: 'Living room' }, { v: 'bed', ar: 'نوم', en: 'Bedroom' }], styles: [{ v: 'boho', ar: 'بوهو', en: 'Boho' }],
+  colors: [{ v: 'warm', ar: 'دافي', en: 'Warm & earthy', sw: ['#D7A574', '#A86B43'] }], budgets: [], ai });
+const LOOK_PIC = 'looks/11111111-2222-4333-8444-555555555555.webp';
+const roomMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}) => {
+  const x = imgMount(imgSeed({}), o);
+  x.storage['imagine/' + LOOK_PIC] = WEBP;
+  (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'imagine_cfg' ? { data: ROOM_CFG(ai), error: null } : orig(name, args)))((x.deps.db as any).rpc);
+  return x;
+};
+const rcall = (deps: any, action: string, extra: any = {}, jwt = 'jwt-imagine') => call(deps, { action, room: 'living', styles: ['boho'], colors: ['warm'], ...extra }, jwt);
+
+Deno.test('«تخيّل» decision 12: who may ask — the editors of «تخيّل» (imagine_can_edit) and the admin; the request checked against the lists', async () => {
+  const A = roomMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' } });
+  assertEquals((await rcall(A.deps, 'imagine_quote', {}, 'jwt-mkt')).res.status, 401, 'marketing.create is not an editor of «تخيّل»');
+  assertEquals((await rcall(A.deps, 'imagine_room', {}, 'jwt-add')).res.status, 401);
+  assertEquals((await rcall(A.deps, 'imagine_fetch', { run_id: 1 }, 'jwt-view')).res.status, 401);
+  assertEquals((await rcall(A.deps, 'imagine_quote', {}, 'jwt-admin')).res.status, 200);
+  for (const [extra, field] of [[{ room: 'kitchen' }, 'room'], [{ styles: ['nope'] }, 'styles'], [{ colors: 'warm' }, 'colors'], [{ notes: 'x<b>' }, 'notes'], [{ notes: 'x'.repeat(501) }, 'notes'],
+    [{ items: [1, 2, 3, 4, 5, 6] }, 'items'], [{ items: ['4001'] }, 'items'], [{ ref: 'other/x.webp' }, 'ref'], [{ ref: '../looks/x.webp' }, 'ref']] as [any, string][]) {
+    const r = await rcall(A.deps, 'imagine_room', extra); assertEquals([r.res.status, r.body.field], [400, field], JSON.stringify(extra));
+  }
+  assertEquals(A.asked.length, 0, 'nothing asked of a tool for a refused request');
+});
+
+Deno.test('«تخيّل» decision 12: no tool chosen / the Space / a model the tool lost = refused before any call', async () => {
+  assertEquals((await rcall(roomMount({ tool: null, model: null }).deps, 'imagine_quote')).body.error, 'no_tool');
+  assertEquals((await rcall(roomMount({ tool: 'space', model: 'space' }).deps, 'imagine_room')).body.error, 'space');
+  const g = await rcall(roomMount({ tool: 'openai', model: 'gpt-image-0' }).deps, 'imagine_room'); assertEquals([g.res.status, g.body.error, g.body.tool], [409, 'model_gone', 'openai']);
+});
+
+Deno.test('«تخيّل» decision 12: OpenAI — the price before «ولّد», then the room at 1600×1200 in bucket imagine (looks/<uuid>.png), the pieces\' photos and the base as references, the prompt in English, its $ on the AI cap', async () => {
+  const A = roomMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [{ images: [img()], credits: null }] });
+  assertEquals((await rcall(A.deps, 'imagine_quote')).body, { result: 'ok', tool: 'openai', model: 'gpt-image-2', unit: 'usd', amount: 0.17 });
+  const r = await rcall(A.deps, 'imagine_room', { items: [4001, 4002], ref: LOOK_PIC, notes: 'كنبة قدام الشباك' });
+  assertEquals([r.res.status, r.body.result, r.body.bucket, r.body.cost_usd], [200, 'ok', 'imagine', 0.17], JSON.stringify(r.body));
+  assert(/^looks\/[0-9a-f-]{36}\.png$/.test(r.body.path), r.body.path);
+  assertEquals(A.storage['imagine/' + r.body.path], PNG, 'the room in the private bucket');
+  const q = A.asked[0];
+  assertEquals([q.kind, q.model, q.width, q.height], ['generate', 'gpt-image-2', 1600, 1200]);
+  assertEquals(q.refs.length, 2, 'the base picture and the one piece with a photo (4002 has none)');
+  assert(q.prompt.includes('interior photograph of a Living room in a Boho style') && q.prompt.includes('#D7A574') && q.prompt.includes('furniture piece') && q.prompt.includes('room itself') && q.prompt.includes('كنبة قدام الشباك') && q.prompt.includes('No people, no words'), q.prompt);
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.status, run.source, run.label, run.output.bucket, run.output.paths[0]], ['ok', 'tool', 'تخيّل · ليفينج', 'imagine', r.body.path]);
+  assertFalse(JSON.stringify(run).includes('Boho style'), 'no prompt in the row');
+});
+
+Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost, the references counted, 4:3), its credits on the images\' cap; still running = pending, imagine_fetch brings it once into bucket imagine (the member\'s own run)', async () => {
+  const running = new Set<string>(['im-1']);
+  const A = roomMount({ tool: 'magnific', model: NB }, { running });
+  const q = await rcall(A.deps, 'imagine_quote', { items: [4001] });
+  assertEquals([q.res.status, q.body.tool, q.body.unit, q.body.amount], [200, 'magnific', 'credits', 55], JSON.stringify(q.body));
+  const sc = A.B.bridge.calls.find((c: any) => c.name === 'simulate_cost'); assertEquals([sc.args.arguments.aspectRatio, sc.args.arguments.references.length], ['4:3', 1], JSON.stringify(sc.args.arguments));
+  const r = await rcall(A.deps, 'imagine_room', { items: [4001] });
+  assertEquals([r.res.status, r.body.result, r.body.provider], [200, 'pending', 'magnific'], JSON.stringify(r.body));
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.tool, run.credits], ['pending', 'magnific_img', 55]);
+  assert(/^looks\/[0-9a-f-]{36}\.png$/.test(run.output.path), run.output.path);
+  assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-admin')).res.status, 404, 'another member\'s run');
+  assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).res.status, 404, 'never through the campaign\'s fetch');
+  assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine')).body.result, 'pending');
+  running.delete('im-1');
+  const f = await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine');
+  assertEquals([f.res.status, f.body.result, f.body.bucket], [200, 'ok', 'imagine'], JSON.stringify(f.body));
+  assert(A.storage['imagine/' + f.body.path], f.body.path);
+  assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine')).res.status, 409, 'closed once kept');
 });

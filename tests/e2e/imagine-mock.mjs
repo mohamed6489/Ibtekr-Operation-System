@@ -89,7 +89,8 @@ export function imagineSigned(c) {
 export function imagineAdminRoute(c) {
   const { method, path, json, mock, u, isAdmin, req, url } = c; const I = mock.imagine; if (!I) return null;
   const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
-  if (!isRpc && !isRest && !st) return null;
+  let gen = null; if (method === 'POST' && path === '/functions/v1/ai-images') { try { gen = c.body() || {}; } catch (e) { gen = {}; } if (!/^imagine_/.test(String(gen.action || ''))) gen = null; }
+  if (!isRpc && !isRest && !st && !gen) return null;
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   const eds = () => I.editors || EDITORS_DEF;
@@ -112,6 +113,25 @@ export function imagineAdminRoute(c) {
     return null;
   }
   if (!u) return json(401, { code: 'PGRST301', message: 'JWT could not be decoded' });
+  // decision 12: ai-images imagine_quote / imagine_room / imagine_fetch as the function answers — the tool of settings «imagine».ai,
+  // its price, the room in the bucket at looks/<uuid>.png (I.gen: { pending: true } = the first answer still running; calls in I.genCalls)
+  if (gen) {
+    I.genCalls = I.genCalls || []; I.genCalls.push(JSON.parse(JSON.stringify(gen)));
+    if (!canEdit()) return json(401, { error: 'unauthorized' });
+    const ai = cfg().ai; const G = I.gen || {};
+    if (gen.action === 'imagine_fetch') {
+      if (!G.run || Number(gen.run_id) !== G.run.id) return json(404, { error: 'not_found' });
+      if (G.run.done) return json(409, { error: 'closed' });
+      G.run.done = true; I.objects.set(G.run.path, { type: 'image/png', by: u.id }); return json(200, { result: 'ok', bucket: 'imagine', path: G.run.path, paths: [G.run.path], run_id: G.run.id });
+    }
+    if (!(cfg().rooms || []).some((r) => r.v === gen.room)) return json(400, { error: 'bad_request', field: 'room' });
+    if (!ai.tool) return json(409, { error: 'no_tool' });
+    if (ai.tool === 'space') return json(409, { error: 'space' });
+    if (gen.action === 'imagine_quote') return json(200, ai.tool === 'magnific' ? { result: 'ok', tool: 'magnific', model: ai.model, unit: 'credits', amount: 55 + (gen.items || []).length * 5, cap: 500, used: 120 } : { result: 'ok', tool: ai.tool, model: ai.model, unit: 'usd', amount: 0.17 });
+    const path = 'looks/' + '0123abcd-0000-4000-8000-' + String(I.objects.size + 1).padStart(12, '0') + '.png';
+    if (G.pending && !G.run) { G.run = { id: 901, path, done: false }; I.gen = G; return json(200, { result: 'pending', run_id: 901, provider: 'magnific' }); }
+    I.objects.set(path, { type: 'image/png', by: u.id }); return json(200, { result: 'ok', bucket: 'imagine', path, paths: [path], credits: 55, run_id: 900 });
+  }
   if (isRest && method === 'GET') {
     if (!canEdit()) return json(200, []);
     if (path.endsWith('imagine_stats')) { const from = (url.searchParams.get('day') || '').replace(/^gte\./, ''); return json(200, (I.stats || []).filter((r) => !from || r.day >= from)); }

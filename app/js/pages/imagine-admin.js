@@ -63,7 +63,53 @@
       upBtn.classList.add('is-busy');
       const x = await P().upload(f); upBtn.classList.remove('is-busy');
       if (!x.ok) return K.toast(x.message, 'error');
-      if (fresh) P().drop(fresh); fresh = x.path; d.image_path = x.path; upBtn.querySelector('span').textContent = 'غيّر الصورة'; paintPic();
+      putPath(x.path);
+    }
+    // a new picture on the look (uploaded or made): the one before it this visit is dropped, «حفظ» keeps the new one
+    function putPath(path) { if (fresh) P().drop(fresh); fresh = path; d.image_path = path; upBtn.querySelector('span').textContent = 'غيّر الصورة'; paintPic(); }
+    // decision 12: «ولّد صورة الغرفة» — the tool of «الإعدادات», its price before «ولّد» (paid), the pieces' photos as references
+    let pendingRun = null;
+    const genTxt = h('span', null, 'ولّد صورة الغرفة');
+    const genBtn = Button({ icon: 'sparkle', label: genTxt, attrs: { 'data-ima-gen': '' }, onClick: () => (pendingRun ? fetchRun() : genPopup()) });
+    const genLabel = (t) => { genTxt.textContent = t; };
+    async function fetchRun(pop) {
+      genBtn.classList.add('is-busy'); const x = await P().roomFetch(pendingRun); genBtn.classList.remove('is-busy');
+      if (!x.ok) { if (x.reason === 'closed' || x.reason === 'not_found') { pendingRun = null; genLabel('ولّد صورة الغرفة'); } return K.toast(x.message, 'error'); }
+      if (x.pending) return K.toast('لسه بتتعمل — جرّب كمان شوية', 'info');
+      pendingRun = null; genLabel('ولّد صورة الغرفة'); putPath(x.path); if (pop) pop.close(); K.toast('صورة الغرفة جت — راجعها وحط أماكن القطع', 'success');
+    }
+    function genPopup() {
+      const ai = (st.set && st.set.ai) || {}; const IT = window.IBImageTools;
+      if (!ai.tool) return K.toast('اختار أداة الصور والموديل من تاب «الإعدادات» الأول.', 'error');
+      if (!d.room) return K.toast('اختار نوع الغرفة الأول — الصورة بتتعمل على أساسه', 'error');
+      const tool = IT && IT.tool(ai.tool); const mo = IT && ai.model ? IT.model(ai.tool, ai.model) : null;
+      const q = { room: d.room, styles: d.styles, colors: d.colors, items: d.items.map((x) => x.id), notes: '', ref: null };
+      const price = h('p', { class: 'ima-gen-price', 'data-ima-gen-price': '', 'aria-live': 'polite' }, 'بنسأل الأداة عن السعر…');
+      const note = U.Textarea({ id: 'ima-gen-notes', label: 'وصف إضافي (اختياري)', maxlength: 500, rows: 3, placeholder: 'مثلًا: شباك كبير على الشمال، أرضية خشب فاتح', onInput: (v) => { q.notes = v; } });
+      const base = d.image_path ? K.Switch({ id: 'ima-gen-base', label: 'استخدم الصورة الحالية كأساس', help: 'نفس الأوضة والزاوية — بيتغيّر اللي في الوصف بس', checked: false, onChange: (v) => { q.ref = v ? d.image_path : null; ask(); } }) : null;
+      const err = h('div', { 'aria-live': 'polite' }); let quote = null; let going = false;
+      const go = Button({ type: 'primary', icon: 'sparkle', label: 'ولّد', disabled: true, attrs: { 'data-ima-gen-go': '' }, onClick: run });
+      const pop = U.Modal({ title: 'ولّد صورة الغرفة', body: h('div', { class: 'ima-gen' },
+        U.InlineNote({ children: 'بيتعمل بـ «' + (tool ? tool.short : ai.tool) + '»' + (mo ? ' — ' + mo.name : '') + ' (تاب «الإعدادات»). ' + (q.items.length ? 'صور القطع اللي في اللوك (' + q.items.length + ') بتتبعت معاه عشان تظهر في الأوضة. ' : '') + 'التوليد بيتحسب على رصيد الأداة.' }),
+        note, base, price, err) });
+      pop.el.classList.add('ima-gen-modal');
+      pop.setFooter(Button({ label: 'إلغاء', onClick: () => pop.close() }), go);
+      async function ask() {
+        quote = null; go.disabled = true; price.textContent = 'بنسأل الأداة عن السعر…';
+        const x = await P().roomQuote(q); if (!pop.el.isConnected) return;
+        if (!x.ok) { price.textContent = ''; err.replaceChildren(U.InlineNote({ kind: 'error', children: x.message })); return; }
+        err.replaceChildren(); quote = x; price.replaceChildren(h('b', null, 'التكلفة: '), x.text || '—', x.cap != null ? h('span', { class: 't-small sub' }, ' · المصروف الشهر ده ' + (x.used || 0) + ' من ' + x.cap) : null);
+        go.disabled = false;
+      }
+      async function run() {
+        if (going || !quote) return; going = true; go.disabled = true; go.classList.add('is-busy'); err.replaceChildren();
+        const x = await P().roomMake(q); going = false; go.classList.remove('is-busy');
+        if (!x.ok) { go.disabled = false; err.replaceChildren(U.InlineNote({ kind: 'error', children: x.message })); return; }
+        if (x.pending) { pendingRun = x.runId; genLabel('هات الصورة اللي بتتعمل'); go.disabled = true;
+          err.replaceChildren(U.InlineNote({ kind: 'info', children: 'الأداة لسه بتعمل الصورة — دوس «هات الصورة» كمان شوية.', action: Button({ size: 'sm', icon: 'refresh', label: 'هات الصورة', attrs: { 'data-ima-gen-fetch': '' }, onClick: () => fetchRun(pop) }) })); return; }
+        putPath(x.path); pop.close(); K.toast('صورة الغرفة اتولّدت — راجعها وحط أماكن القطع', 'success');
+      }
+      ask();
     }
     function paintPic() {
       empty.hidden = !!d.image_path; frame.hidden = !d.image_path;
@@ -131,7 +177,7 @@
     }
     const count = h('h3', { class: 't-h6' });
     const errBox = h('div', { 'aria-live': 'polite' });
-    const body = h('div', { class: 'ima-ed' }, h('div', { class: 'ima-ed-side' }, pic, h('div', { class: 'row ima-ed-picbar' }, upBtn), tip), fields,
+    const body = h('div', { class: 'ima-ed' }, h('div', { class: 'ima-ed-side' }, pic, h('div', { class: 'row ima-ed-picbar' }, upBtn, genBtn), tip), fields,
       h('div', { class: 'ima-ed-items' }, count, pieces, search, results), errBox);
     let saved = false;
     const m = U.Modal({ title: row ? 'تعديل اللوك' : 'لوك جديد', body, onClose: () => { if (fresh && !saved) P().drop(fresh); } });
@@ -297,7 +343,7 @@
     const picked = ai.tool && T.find((t) => t.id === ai.tool); const pState = picked ? stateOf(picked) : '';
     const aiCard = K.Section('أداة الذكاء الاصطناعي للصور', [h('div', { class: 'row cols2' }, toolSel, modelSel),
       picked && pState && pState !== 'مربوط' && pState !== 'بنقرا الربط…' ? U.InlineNote({ kind: 'warning', children: '«' + picked.short + '» ' + pState + ' — بيتربط من «الإعدادات › الربط بالمنصات».' }) : null,
-      U.InlineNote({ children: 'من الأدوات اللي متوصّلة أصلًا في السيستم (نفس أدوات الكامبين) — مفيش مفتاح بيتحط هنا. أي أداة جديدة تتربط بتظهر هنا لوحدها. صور الغرف دلوقتي بتتولّد بالأداة دي وبتترفع في اللوك؛ والتوليد لكل عميل في مرحلة جاية على نفس الاختيار.' })],
+      U.InlineNote({ children: 'من الأدوات اللي متوصّلة أصلًا في السيستم (نفس أدوات الكامبين) — مفيش مفتاح بيتحط هنا. أي أداة جديدة تتربط بتظهر هنا لوحدها. زرار «ولّد صورة الغرفة» في اللوك بيعمل الصورة بالأداة دي (بفلوس على رصيدها — السعر بيظهر قبل «ولّد»)، ولسه تقدر ترفع صورة جاهزة.' })],
       null, { sub: 'Magnific · الـ Space · Higgsfield · OpenAI · Gemini — حسب اللي مربوط', th: false, cols: false });
     aiCard.setAttribute('data-set-instant', '');
     return [onCard, linkCard, edCard, aiCard];

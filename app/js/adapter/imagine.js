@@ -146,5 +146,49 @@
     return error ? Object.assign(refusal(error), { rows: [] }) : { ok: true, rows: Array.isArray(data) ? data : [] };
   }
 
-  window.IBImagineData = { access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, BUCKET, MAX_BYTES, MIME };
+  // ---------- the room picture by the AI tool of «الإعدادات» (decision 12): ai-images imagine_quote / imagine_room / imagine_fetch ----------
+  const GEN_WORD = { no_tool: 'اختار أداة الصور والموديل من تاب «الإعدادات» الأول.', space: 'الـ Space مالوش توليد من هنا — اختار أداة تانية من «الإعدادات».',
+    model_gone: 'الموديل ده مابقاش موجود في الأداة — اختار موديل تاني من «الإعدادات».', not_ready: '«تخيّل» لسه مش على قاعدة البيانات (0290).',
+    not_linked: 'حساب Magnific مش مربوط — بيتربط من «الإعدادات › الربط بالمنصات».', not_configured: 'الأداة دي مش مربوطة — بتتربط من «الإعدادات › الربط بالمنصات».',
+    credit_cap: 'سقف الصرف الشهري للأداة دي خلص — الأدمن بيغيّره من «الإعدادات › الذكاء الاصطناعي».', ai_cap: 'سقف صرف الذكاء الاصطناعي الشهري خلص.',
+    busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني.', quote: 'الأداة ماقالتش السعر — جرّب تاني.', closed: 'الصورة دي خلصت قبل كده.', not_found: 'الطلب ده مش موجود.' };
+  const GEN_FIELD = { room: 'اختار نوع الغرفة الأول', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', notes: 'الوصف لحد 500 حرف من غير < >', items: 'القطع لحد 5 منتجات', ref: 'الصورة الحالية مش صالحة كمرجع' };
+  async function gen(body) {
+    const c = cl(); if (!c) return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
+    try {
+      const { data, error } = await c.functions.invoke('ai-images', { body });
+      if (error || !data) {
+        const s = error && error.context && error.context.status; let b = null;
+        try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
+        const k = b && typeof b.error === 'string' ? b.error : '';
+        if (s === 401 || s === 403) return no('forbidden', 'توليد صور «تخيّل» مش من صلاحياتك.');
+        if (s === 400) return no('invalid', GEN_FIELD[b && b.field] || 'البيانات مش صالحة.', { field: b && b.field });
+        if (GEN_WORD[k]) return no(k, GEN_WORD[k]);
+        if (s === 402) return no('cap', GEN_WORD.ai_cap);
+        if (s === 503) return no('not_configured', GEN_WORD.not_configured);
+        if (s === 502) return no('ai_error', 'الأداة ماعرفتش تعمل الصورة — جرّب تاني أو غيّر الوصف.');
+        return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
+      }
+      return { ok: true, body: data };
+    } catch (e) { return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.'); }
+  }
+  const roomBody = (q) => ({ room: q.room || '', styles: q.styles || [], colors: q.colors || [], notes: q.notes || '', items: (q.items || []).filter((x) => Number.isInteger(x)), ref: q.ref || null });
+  /** The tool's own price of one room before «ولّد»: { ok, tool, unit: credits | usd | free, amount, upto, text }. */
+  async function roomQuote(q) {
+    const r = await gen(Object.assign({ action: 'imagine_quote' }, roomBody(q))); if (!r.ok) return r;
+    const b = r.body; const n = Number(b.amount);
+    const text = b.unit === 'credits' ? '≈ ' + Math.ceil(n).toLocaleString('en') + ' كريدت' : b.unit === 'usd' ? (b.upto ? 'لحد $' : '≈ $') + (Math.round(n * 100) / 100) : b.unit === 'free' ? 'من غير صرف' : '';
+    return { ok: true, tool: b.tool || null, model: b.model || null, unit: b.unit || null, amount: Number.isFinite(n) ? n : null, upto: !!b.upto, text, used: b.used, cap: b.cap };
+  }
+  const roomAnswer = (b) => (b.result === 'pending' ? { ok: true, pending: true, runId: Number(b.run_id) || null }
+    : b.result === 'refused' ? no('refused', 'الأداة رفضت الطلب ده — غيّر الوصف وجرّب تاني.')
+      : typeof b.path === 'string' && /^looks\//.test(b.path) ? { ok: true, path: b.path } : no('ai_error', 'الأداة ماعرفتش تعمل الصورة — جرّب تاني.'));
+  /** Makes the room picture (paid — the tool's credits / dollars): { ok, path } in the bucket, or { ok, pending, runId } still running. */
+  async function roomMake(q) {
+    const r = await gen(Object.assign({ action: 'imagine_room' }, roomBody(q))); if (!r.ok) return r;
+    return roomAnswer(r.body);
+  }
+  /** A room still running asked again (the member's own run). */
+  async function roomFetch(runId) { const r = await gen({ action: 'imagine_fetch', run_id: Number(runId) }); return r.ok ? roomAnswer(r.body) : r; }
+  window.IBImagineData = { access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
 })();

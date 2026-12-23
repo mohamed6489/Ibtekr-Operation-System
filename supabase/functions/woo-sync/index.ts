@@ -163,6 +163,7 @@
 //              {SUPABASE_URL}/functions/v1/woo-webhook; any other webhook on the site (n8n's) is never touched.
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { COUPON_PREFIX, couponPlan } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
@@ -196,7 +197,7 @@ export type Deps = { env: Record<string, string | undefined>; fetch: typeof fetc
 type Ctx = Awaited<ReturnType<typeof writeContext>>;
 type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx: () => Promise<Ctx>; kind: 'cron' | 'manual'; now: () => string; single?: boolean };
 
-const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
+const ACTIONS = ['imagine_coupons', 'exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
   'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
@@ -233,6 +234,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
     if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
+    if (action === 'imagine_coupons') return null; // «تخيّل»: an editor's save puts the whole-look coupons on the site (decision 16)
     if (action === 'bosta_rate') return null; // 0284: a customer's one ask is a person's (the customer-service panel) — the poke / the pull run bosta_rates
     if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate' || action.startsWith('vendor_address_')) return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
@@ -268,6 +270,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'statement' || action === 'withdrawals') { const { data, error } = await member.rpc('has_perm', { key: 'accounts.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // comments decision 71: the site's WordPress / plugin updates for the developer's section — the admin or marketing.create = F
   if (action === 'wp_updates') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
+  if (action === 'imagine_coupons') { if (await admin()) return 'member'; const { data, error } = await member.rpc('imagine_can_edit'); return !error && data === true ? 'member' : null; }
   // ش45 decision 1: the site's speed for the developer (Google PageSpeed, read only) — the same people; the daily cron by the sync secret
   if (action === 'site_speed') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
   // comments decision 10: the photos of a report's products — whoever sees the orders or the products
@@ -4257,6 +4260,54 @@ async function siteStyles(run: Run) {
 // has (styleKey — the Arabic letter forms fold) = 409 exists. woo_sync_log keeps the ids only.
 const styleName = (v: unknown) => { const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; return t.length >= 2 && t.length <= 40 && !/[<>%"\\]/.test(t) ? t : null; };
 const AR_LETTERS = /[\u0600-\u06FF]/;
+// «تخيّل» — the whole-look coupons (part two — decision 16, phase 9; Safwat 23 Dec «كوبون لكل لوك»): one WooCommerce coupon a published
+// look (couponPlan — its pieces only, a minimum spend of the look's value, «individual use»), made or brought up to date; the site's coupons
+// with the prefix and no published look behind them go to draft (never deleted). The settings' sell.coupon = the prefix once they are on
+// the site (the public page adds the look's code to the checkout link only then). An editor's save asks it — a person, never the cron.
+async function imagineCoupons(run: Run) {
+  const entry = { kind: 'push', direction: 'out', entity: 'coupon', entity_id: null, action: 'imagine_coupons' };
+  if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'imagine_coupons', result: 'skipped', reason: 'push_disabled' }); }
+  const { data: cfg, error: ce } = await run.db.rpc('imagine_cfg');
+  if (ce || !isObj(cfg)) return json(503, { error: 'not_ready' });
+  const sell: Json = isObj(cfg.sell) ? cfg.sell : {};
+  const plan: Json[] = couponPlan(sell.tiers); // one coupon a fixed value on the cart (decision 16 — صفوت «رقم ٣»)
+  const ctx = await run.ctx();
+  const counts = { made: 0, updated: 0, drafted: 0, failed: 0 };
+  let site: Json[] = [];
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const r = (await ctx.woo.get('wc/v3/coupons', { search: COUPON_PREFIX, per_page: 100, page, status: 'any' })).data;
+      const list = Array.isArray(r) ? r.filter((c: Json) => isObj(c) && typeof c.code === 'string' && c.code.toLowerCase().startsWith(COUPON_PREFIX)) : [];
+      site = site.concat(list); if (!Array.isArray(r) || r.length < 100) break;
+      if (page === 10) throw new WooError(0, 'too_many', ''); // a list cut short is never read as the whole one (no strays drafted)
+    }
+  } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'imagine_coupons', result: 'error', reason: wooCode(e) }); }
+  const byCode = new Map(site.map((c: Json) => [String(c.code).toLowerCase(), c]));
+  for (const c of plan) {
+    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: [], minimum_amount: c.minimum_amount, limit_usage_to_x_items: null, description: c.description, status: 'publish' };
+    const cur = byCode.get(c.code);
+    try {
+      if (cur) { await ctx.woo.put(`wc/v3/coupons/${wooId(cur.id)}`, body); counts.updated++; }
+      else { await ctx.woo.post('wc/v3/coupons', { code: c.code, ...body }); counts.made++; }
+    } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
+  }
+  const want = new Set(plan.map((c: Json) => c.code));
+  for (const c of site) {
+    if (want.has(String(c.code).toLowerCase()) || c.status === 'draft' || c.status === 'trash') continue;
+    try { await ctx.woo.put(`wc/v3/coupons/${wooId(c.id)}`, { status: 'draft' }); counts.drafted++; } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
+  }
+  // the public page's switch: the prefix once every planned coupon is on the site (a failure keeps the links without a coupon)
+  const on = plan.length > 0 && counts.failed === 0;
+  // only the coupon's name is written, in SQL (security review: a team save in between is never overwritten)
+  const nextSell = { coupon: on ? COUPON_PREFIX.replace(/-$/, '') : null };
+  if ((sell.coupon ?? null) !== nextSell.coupon) {
+    const { error } = await run.db.rpc('imagine_sell_coupon_set', { p_on: on });
+    if (error) { await logSync(run.db, { ...entry, result: 'error', detail: { ...counts, reason: 'settings' } }); return json(500, { error: 'settings' }); }
+  }
+  await logSync(run.db, { ...entry, result: counts.failed ? 'error' : 'ok', detail: { ...counts, looks: plan.length } });
+  return json(200, { action: 'imagine_coupons', result: counts.failed ? 'partial' : 'ok', counts, looks: plan.length, coupon: nextSell.coupon });
+}
+
 async function styleWrite(run: Run, args: Json, mode: 'create' | 'update') {
   const action = mode === 'create' ? 'style_create' : 'style_update';
   const id = mode === 'update' ? wooId(args.id) : null;
@@ -4834,6 +4885,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'bosta_pickup') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await bostaPickup(run, args, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'styles') return await siteStyles(run);
     if (action === 'site_speed') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await siteSpeed(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
+    if (action === 'imagine_coupons') return await imagineCoupons(run);
     if (action === 'wp_updates') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await wpUpdates(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'inventory_push') return await inventoryPush(run, args);
     if (action === 'stock_push') return await stockPush(run, args);

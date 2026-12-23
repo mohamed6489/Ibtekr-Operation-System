@@ -4291,7 +4291,7 @@ async function imagineCoupons(run: Run) {
   } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'imagine_coupons', result: 'error', reason: wooCode(e) }); }
   const byCode = new Map(site.map((c: Json) => [String(c.code).toLowerCase(), c]));
   for (const c of plan) {
-    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: c.product_ids, minimum_amount: c.minimum_amount, description: c.description, status: 'publish' };
+    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: c.product_ids, minimum_amount: c.minimum_amount, limit_usage_to_x_items: c.limit_items, description: c.description, status: 'publish' };
     const cur = byCode.get(c.code);
     try {
       if (cur) { await ctx.woo.put(`wc/v3/coupons/${wooId(cur.id)}`, body); counts.updated++; }
@@ -4305,13 +4305,9 @@ async function imagineCoupons(run: Run) {
   }
   // the public page's switch: the prefix once every planned coupon is on the site (a failure keeps the links without a coupon)
   const on = plan.length > 0 && counts.failed === 0;
-  const { data: row } = await run.db.from('settings').select('data').eq('section', 'imagine').maybeSingle();
-  const data: Json = isObj(row) && isObj(row.data) ? { ...row.data } : {};
-  const nextSell = { ...sell, coupon: on ? COUPON_PREFIX.replace(/-$/, '') : null };
-  if (JSON.stringify(isObj(data.sell) ? data.sell.coupon ?? null : null) !== JSON.stringify(nextSell.coupon)) {
-    data.sell = nextSell;
-    if (row) await run.db.from('settings').update({ data }).eq('section', 'imagine'); else await run.db.from('settings').insert({ section: 'imagine', data });
-  }
+  // only the coupon's name is written, in SQL (security review: a team save in between is never overwritten)
+  const nextSell = { coupon: on ? COUPON_PREFIX.replace(/-$/, '') : null };
+  if ((sell.coupon ?? null) !== nextSell.coupon) await run.db.rpc('imagine_sell_coupon_set', { p_on: on });
   await logSync(run.db, { ...entry, result: counts.failed ? 'error' : 'ok', detail: { ...counts, looks: plan.length } });
   return json(200, { action: 'imagine_coupons', result: counts.failed ? 'partial' : 'ok', counts, looks: plan.length, coupon: nextSell.coupon });
 }

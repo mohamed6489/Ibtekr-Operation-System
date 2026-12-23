@@ -41,14 +41,17 @@ begin
   begin perform public.imagine_look_save('{"title":"x","items":[{"id":9292001}],"hero":9292002}'::jsonb); raise exception 'case a hero not in the look failed';
   exception when invalid_parameter_value then null; end;
 
-  -- the settings' shape
-  s := public.imagine_settings_set('{"sell":{"discount":10,"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
+  -- the whole-look discount is the admin's (security review): an editor's change refused
+  begin perform public.imagine_settings_set('{"sell":{"discount":10,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
+    raise exception 'case an editor changing the discount failed'; exception when insufficient_privilege then null; end;
+  -- the settings' shape (the coupon the page sends is dropped: its name is the server's)
+  s := public.imagine_settings_set('{"sell":{"discount":5,"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
      "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"room_week":25,"fashion":"hidden",
      "questions":[{"id":"room","on":true},{"id":"budget","on":false,"label":{"ar":"ميزانيتك؟"}}],"range":{"max":200000,"step":500},
      "rules":{"smallMax":12,"medMax":20,"clear":60,"maxPct":40,"chF":8.3,"counts":{"S":{"furniture":2,"rugs":1},"M":{"furniture":3},"L":{"furniture":4}}},
      "roles":{"living":{"furn":[{"k":"sofa","sec":"furniture","cats":[4482],"main":1,"ex":"outdoor|chair"}],"rug":{"k":"rug","sec":"rugs","cats":[4041]}}},
      "pals":{"boho":[{"id":"b1","ar":"ترابي دافي","en":"Warm earth","sw":["#EAD9BF","#B9835A","#7A4E2D"],"tags":["beige","natural"]}]}}'::jsonb);
-  if (s -> 'sell' ->> 'discount')::int <> 10 or (s ->> 'room_week')::int <> 25 or s ->> 'fashion' <> 'hidden' then raise exception 'case the settings save failed: %', s; end if;
+  if (s -> 'sell' ->> 'discount')::int <> 5 or (s -> 'sell' ->> 'coupon') is not null or s -> 'sell' ->> 'oos' <> 'hide' or (s ->> 'room_week')::int <> 25 or s ->> 'fashion' <> 'hidden' then raise exception 'case the settings save failed: %', s; end if;
   begin perform public.imagine_settings_set('{"sell":{"discount":60,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case a 60%% discount failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"sell":{"discount":5,"coupon":"bad code!","whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
@@ -72,8 +75,12 @@ do $$
 declare r jsonb; i int;
 begin
   r := public.imagine_public();
-  if not (r ->> 'room_open')::boolean or r ? 'room_week' or r ? 'editors' or r ? 'ai' or (r -> 'sell' ->> 'coupon') <> 'LOOK10' then
+  if not (r ->> 'room_open')::boolean or r ? 'room_week' or r ? 'editors' or r ? 'ai' or (r -> 'sell' ->> 'coupon') is not null then
     raise exception 'case the public config failed: %', r; end if;
+  -- decision 16: woo-sync writes the coupon's name alone; the rest of «sell» kept
+  perform public.imagine_sell_coupon_set(true);
+  r := public.imagine_public();
+  if r -> 'sell' ->> 'coupon' <> 'takhayal' or r -> 'sell' ->> 'oos' <> 'hide' then raise exception 'case the coupon name failed: %', r; end if;
   -- the weekly limit (25): 25 pictures, then no; one given back = one more
   for i in 1..25 loop if not public.imagine_room_take() then raise exception 'case under the weekly limit failed at %', i; end if; end loop;
   if public.imagine_room_take() then raise exception 'case over the weekly limit failed'; end if;

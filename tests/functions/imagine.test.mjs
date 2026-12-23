@@ -151,6 +151,7 @@ test('couponPlan: a coupon per look of 2+ priced pieces, code from the look id',
   assert.equal(plan.length, 1);
   assert.deepEqual([plan[0].code, plan[0].amount, plan[0].minimum_amount, plan[0].product_ids], ['takhayal-00000001', '5', '450', [1, 2]]);
   assert.ok(!/[<>]/.test(plan[0].description));
+  assert.equal(plan[0].limit_items, 3); // at most the look's own pieces get the discount
   assert.deepEqual(couponPlan([{ id, items: [{ id: 1 }, { id: 2 }] }], prices, 0), []);
   assert.deepEqual(couponPlan([{ id, items: [{ id: 1 }, { id: 2 }] }], prices, 60), []);
 });

@@ -885,3 +885,44 @@ test('0244: isBack / backIds — a «ملغي» order whose Bosta shipment came 
   await O.load();
   assert.deepEqual([...O.backIds()], []); // the two seeded orders are open, neither came back
 });
+
+// 23 Dec (live pickups 14 and 15): Bosta's known refusals in Egyptian Arabic — the pickup's waybills and courier, «ابعت لبوسطة»'s
+// failures; «اطلب المندوب يوم تاني» = woo-sync bosta_pickup_again (the courier only, never a waybill) and its answers
+test('Bosta\'s words in Arabic (bostaSays) on a pickup and a send; bostaPickupAgain asks the courier only and reads its answers', async () => {
+  const { O, calls, responses, logs } = load();
+  await O.load(); calls.length = 0;
+  const DAY = 'You can schedule only one pickup per district per day. Please select a different district or date.';
+  const LOCK = 'Your Account Is Locked due to negative balance amount';
+  assert.equal(O.bostaSays(LOCK), 'حساب بوسطة مقفول عشان رصيده بالسالب — لازم يتسدّد مع بوسطة الأول');
+  assert.equal(O.bostaSays('pickup: ' + DAY), 'بوسطة بتسمح ببيك أب واحد بس في نفس المنطقة في اليوم — فيه بيك أب تاني في المنطقة دي اليوم ده', 'the row\'s «pickup:» prefix');
+  assert.equal(O.bostaSays('Delivery can not be updated'), 'Delivery can not be updated', 'an unknown one as it is');
+  assert.equal(O.bostaSays(null), '');
+  // the pickup: the courier refused after the waybill, a waybill refused — their words
+  responses['fn:woo-sync'] = ok({ action: 'bosta_pickup', id: 15, result: 'partial', error: 'refused', message: DAY, step: 'pickup', deliveries: [{ kind: 'warehouse', delivery: 'dW1', tracking: '7001', error: null }, { kind: 'warehouse', delivery: null, error: 'refused', message: LOCK }] });
+  const p = await O.bostaPickup({ location: 'MEDO', date: '2026-10-22', slot: '10:00 to 13:00', receiver: 'مدير', phone: '01001112223', warehouse: [{ note: '1', parcels: 1 }, { note: '2', parcels: 1 }] });
+  assert.equal(p.partial, true); assert.equal(p.ok, false);
+  assert.match(p.message, /^بوسطة بتسمح ببيك أب واحد/);
+  assert.equal(p.deliveries[1].message, 'حساب بوسطة مقفول عشان رصيده بالسالب — لازم يتسدّد مع بوسطة الأول');
+  // «ابعت لبوسطة»: a failure's words
+  responses['fn:woo-sync'] = ok({ action: 'bosta_send', results: [{ id: 180686, result: 'error', reason: 'refused', message: LOCK }], counts: {} });
+  const s = await O.sendBosta(['180686']);
+  assert.equal(s.results[0].message, 'حساب بوسطة مقفول عشان رصيده بالسالب — لازم يتسدّد مع بوسطة الأول');
+  // the courier asked again: the call (no waybill), ok / refused / already / no_waybill / missing
+  calls.length = 0; logs.length = 0;
+  responses['fn:woo-sync'] = ok({ action: 'bosta_pickup_again', id: 15, result: 'ok', pickup: 'PK9', date: '2026-10-23', slot: '10:00 to 13:00', made: 1 });
+  assert.deepEqual(plain(await O.bostaPickupAgain({ id: 15, date: '2026-10-23', slot: '10:00 to 13:00', bulky: true })), { ok: true, pickup: 'PK9', date: '2026-10-23', slot: '10:00 to 13:00' });
+  assert.deepEqual(invokes(calls), [['woo-sync', { body: { action: 'bosta_pickup_again', id: 15, date: '2026-10-23', slot: '10:00 to 13:00', fragile: false, bulky: true, big: true } }]]);
+  assert.deepEqual(logs, [['order.bosta_pickup', 'BP-15 · again']]);
+  responses['fn:woo-sync'] = ok({ action: 'bosta_pickup_again', id: 15, result: 'failed', error: 'refused', message: DAY, step: 'pickup' });
+  const no = await O.bostaPickupAgain({ id: 15, date: '2026-10-23', slot: '10:00 to 13:00' });
+  assert.equal(no.ok, false); assert.equal(no.reason, 'refused'); assert.match(no.message, /^بوسطة بتسمح ببيك أب واحد/);
+  for (const [code, want] of [['already', 'already'], ['no_waybill', 'no_waybill'], ['bad_key', 'bad_key']]) {
+    responses['fn:woo-sync'] = { data: null, error: { name: 'FunctionsHttpError', context: { status: 409, json: async () => ({ error: code }) } } };
+    assert.equal((await O.bostaPickupAgain({ id: 15, date: '2026-10-23', slot: '10:00 to 13:00' })).reason, want, code);
+  }
+  responses['fn:woo-sync'] = { data: null, error: { name: 'FunctionsHttpError', context: { status: 404, json: async () => ({ error: 'not_found' }) } } };
+  assert.equal((await O.bostaPickupAgain({ id: 99, date: '2026-10-23', slot: '10:00 to 13:00' })).reason, 'missing');
+  calls.length = 0;
+  assert.equal((await O.bostaPickupAgain({ id: 'x' })).reason, 'invalid');
+  assert.deepEqual(invokes(calls), [], 'a bad id never calls');
+});

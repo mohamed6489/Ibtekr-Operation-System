@@ -4,10 +4,11 @@
 // (imagine_rate_take on a salted hash of the caller — the address itself is never stored).
 //   POST { action: 'config' }                                   → { on: false } | { on: true, rooms, styles, colors, budgets, fashion: 'soon' }
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
+//   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { cleanQuery, publicItem, publicLook, rankLooks, rateTag, scoreLook, trackInput } from '../_shared/imagine.js';
+import { cleanQuery, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -15,7 +16,8 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
 
-const ACTIONS = ['config', 'looks', 'track'];
+const ACTIONS = ['config', 'looks', 'catalog', 'track'];
+const ALT_MAX = 4; // in-stock alternatives per piece (same category)
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -91,6 +93,69 @@ async function looks(deps: Deps, cfg: Json, args: Json) {
   return json(200, { looks: rankLooks(out) });
 }
 
+// part two: the whole catalogue in the prototype's shape (decisions 13 / 20)
+const P_COLS = 'id, name, price, regular_price, image_url, permalink, status, stock_status, trashed_at, translation_ids, category_ids, attrs, vendor_id';
+async function catalog(deps: Deps, cfg: Json) {
+  const { data: rows, error } = await deps.db.from('imagine_looks')
+    .select('id, title, title_en, descr, descr_en, room, light, styles, colors, image_path, items, hero, sort')
+    .eq('status', 'pub').order('sort', { ascending: true }).limit(LOOKS_MAX);
+  if (error) throw new Error('looks ' + (error.code ?? ''));
+  const list: Json[] = Array.isArray(rows) ? rows : [];
+  const pieceIds = new Set<number>(list.flatMap((l) => (Array.isArray(l.items) ? l.items : []).map((it: Json) => Number(it?.id)).filter(Number.isFinite)));
+  for (const r of Array.isArray(cfg.rooms) ? cfg.rooms : []) if (Number.isInteger(Number(r?.img)) && Number(r.img) > 0) pieceIds.add(Number(r.img));
+  const raw = new Map<number, Json>();
+  const read = async (ids: number[]) => {
+    const want = ids.filter((i) => !raw.has(i));
+    for (let i = 0; i < want.length; i += 200) {
+      const { data, error: pe } = await deps.db.from('products').select(P_COLS).in('id', want.slice(i, i + 200));
+      if (pe) throw new Error('products ' + (pe.code ?? ''));
+      for (const p of Array.isArray(data) ? data : []) raw.set(Number(p.id), p);
+    }
+  };
+  await read([...pieceIds]);
+  // the alternatives: products on sale in the piece's first category, in stock, not already in a look
+  const firstCats = [...new Set([...raw.values()].map((p) => Number((p.category_ids || [])[0])).filter(Number.isInteger))];
+  for (const c of firstCats.slice(0, 60)) {
+    const { data } = await deps.db.from('products').select(P_COLS).contains('category_ids', [c]).eq('status', 'publish').eq('stock_status', 'instock')
+      .is('trashed_at', null).order('total_sales', { ascending: false }).limit(ALT_MAX + 3);
+    for (const p of Array.isArray(data) ? data : []) if (!raw.has(Number(p.id))) raw.set(Number(p.id), p);
+  }
+  const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(2000);
+  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
+  const arIds = [...raw.values()].map((p) => Number(p.translation_ids?.ar)).filter((n) => Number.isInteger(n) && !raw.has(n));
+  const arName = new Map<number, string>();
+  for (let i = 0; i < arIds.length; i += 200) {
+    const { data } = await deps.db.from('products').select('id, name').in('id', arIds.slice(i, i + 200));
+    for (const r of Array.isArray(data) ? data : []) arName.set(Number(r.id), String(r.name ?? ''));
+  }
+  const vIds = [...new Set([...raw.values()].map((p) => p.vendor_id).filter(Boolean))];
+  const makers = new Map<string, string>();
+  if (vIds.length) {
+    const { data } = await deps.db.from('vendors').select('id, name').in('id', vIds);
+    for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? ''));
+  }
+  const products: Json = {}; const live = new Map<number, Json>();
+  for (const p of raw.values()) {
+    const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats);
+    if (x) { products[x.id] = x; live.set(x.id, x); }
+  }
+  const looks: Json[] = [];
+  for (const l of list) {
+    if (!l.image_path) continue;
+    const { data: s } = await deps.db.storage.from('imagine').createSignedUrl(String(l.image_path), SIGN_SECONDS);
+    const image = isObj(s) && typeof s.signedUrl === 'string' ? s.signedUrl : null;
+    const look = protoLook(l, live, image);
+    if (look) looks.push(look);
+  }
+  // the tree: every category a product sits in, with its ancestors (names for the groups and the PDP crumbs)
+  const tree: Json = {}; const used = new Set<number>();
+  for (const p of live.values()) { let c = Number(p.cat); while (cats.has(c) && !used.has(c)) { used.add(c); c = Number(cats.get(c)?.parent_id) || 0; } }
+  const arCat = new Map<number, string>();
+  for (const c of cats.values()) if (Number.isInteger(Number(c.ar_id))) arCat.set(Number(c.id), String(cats.get(Number(c.ar_id))?.name ?? ''));
+  for (const id of used) { const c: Json = cats.get(id) ?? {}; tree[id] = { id, ar: String(arCat.get(id) || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60), parent: Number(c.parent_id) || 0 }; }
+  return json(200, { looks, products, tree });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -108,6 +173,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'config') return json(200, cfg.on ? { ...cfg, fashion: 'soon' } : { on: false });
     if (!cfg.on) return json(403, { error: 'off' });
     if (action === 'looks') return await looks(deps, cfg, args);
+    if (action === 'catalog') return await catalog(deps, cfg);
     const t = trackInput(args, cfg);
     if (!t) return json(400, { error: 'track' });
     await deps.db.rpc('imagine_count', { p_kind: t.kind, p_key: t.key });

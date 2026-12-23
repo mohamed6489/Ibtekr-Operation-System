@@ -124,3 +124,33 @@ Deno.test('imagine: IPv6 callers by their /64, IPv4-mapped back to IPv4, junk = 
   assertEquals(ipKey('1:2:3'), null);
   assertEquals(ipKey('a::b::c'), null);
 });
+
+Deno.test('imagine: catalog = the prototype\'s shape — looks, products (public fields + the store name), alternatives, tree', async () => {
+  const { call } = setup();
+  const r = await call({ action: 'catalog' });
+  assertEquals(r.status, 200);
+  const ids = r.body.looks.map((l: any) => l.id);
+  assert(ids.includes(L1) && ids.includes(L2) && ids.includes(L4) && !ids.includes(L3)); // L3's only piece is off the site; the draft never shows
+  const l1 = r.body.looks.find((l: any) => l.id === L1);
+  assertEquals(l1.kind, 'room');
+  assertEquals(l1.title.ar, 'لوك ' + L1);
+  assertEquals(l1.items, [{ id: 101, qty: 1 }, { id: 102, qty: 1 }]);
+  assertEquals(l1.hotspots['101'], { x: 40, y: 60 });
+  assertEquals(l1.hero, 101);
+  const p = r.body.products['101'];
+  assertEquals(p.ar, 'كنبة بامبو');
+  assertEquals(p.maker, vendorRow(7).name);
+  assertEquals(r.body.products['104'].oos, true);
+  assertEquals(r.body.products['103'], undefined); // a draft product is not on sale
+  const text = JSON.stringify(r.body);
+  for (const bad of ['vendor_id', 'raw', 'cost', 'commission', 'image_path', 'phone']) assert(!text.includes(bad), bad + ' leaked');
+});
+
+Deno.test('imagine: track takes the shopper\'s actions (0292) — names only', async () => {
+  const { call, counts } = setup();
+  assertEquals((await call({ action: 'track', kind: 'cart', key: L1 })).status, 200);
+  assertEquals((await call({ action: 'track', kind: 'notify' })).status, 200);
+  assertEquals((await call({ action: 'track', kind: 'light', key: 'neon' })).status, 400);
+  assertEquals((await call({ action: 'track', kind: 'wa', key: 'not-an-id' })).status, 400);
+  assert(counts.some((c) => c[0] === 'cart' && c[1] === L1.replace(/-/g, '')));
+});

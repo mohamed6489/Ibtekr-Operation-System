@@ -83,3 +83,41 @@ test('rateTag: a hash that never carries the address, different per day and salt
   assert.notEqual(a, await rateTag('203.0.113.9', 's', '2026-12-24'));
   assert.notEqual(a, await rateTag('203.0.113.9', 't', '2026-12-23'));
 });
+
+// ---- part two (0292): the prototype's shape
+import { dimsOf, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
+test('imagine part two: dimsOf reads the site\'s size forms', () => {
+  assert.deepEqual(dimsOf(['60*50*50 cm']), { w: 60, d: 50, h: 50 });
+  assert.deepEqual(dimsOf('120 x 60 x 75 سم'), { w: 120, d: 60, h: 75 });
+  assert.deepEqual(dimsOf(['40×180']), { w: 40, d: null, h: 180 });
+  assert.deepEqual(dimsOf(['٦٠*٤٠']), { w: 60, d: null, h: 40 });
+  assert.equal(dimsOf(['Large']), null);
+  assert.equal(dimsOf([]), null);
+});
+test('imagine part two: rootOf climbs to the tree\'s top, loops safe', () => {
+  const cats = new Map([[1, { parent_id: 0 }], [2, { parent_id: 1 }], [3, { parent_id: 2 }], [8, { parent_id: 9 }], [9, { parent_id: 8 }]]);
+  assert.equal(rootOf(3, cats), 1);
+  assert.equal(rootOf(1, cats), 1);
+  assert.equal(rootOf(99, cats), null);
+  assert.ok([8, 9].includes(rootOf(8, cats)));
+});
+test('imagine part two: protoProduct = public fields + the store name, nothing private', () => {
+  const cats = new Map([[241, { parent_id: 0 }], [4596, { parent_id: 241 }]]);
+  const p = protoProduct({ id: 5, name: 'Nightstand', price: 100, regular_price: 150, permalink: 'https://ibtekr.club/product/n/', status: 'publish',
+    stock_status: 'instock', category_ids: [4596], attrs: { size: ['60*50*50 cm'], colors: ['natural wood'], material: ['wood'], style: ['Boho'] },
+    image_url: 'https://ibtekr.club/wp-content/uploads/n.jpg', vendor_id: 'v', raw: { cost: 1 } }, 'كومودينو', 'Zana', cats);
+  assert.equal(p.ar, 'كومودينو'); assert.equal(p.maker, 'Zana'); assert.equal(p.group, '241'); assert.equal(p.regular, 150);
+  assert.deepEqual(p.dims, { w: 60, d: 50, h: 50 }); assert.equal(p.oos, false);
+  for (const k of ['vendor_id', 'raw', 'cost']) assert.ok(!(k in p));
+  assert.equal(protoProduct({ id: 6, name: 'x', status: 'draft', permalink: 'https://a/' }, '', '', cats), null);
+  assert.equal(protoProduct({ id: 7, name: 'x', status: 'publish', permalink: 'javascript:alert(1)' }, '', '', cats), null);
+});
+test('imagine part two: protoLook keeps the pieces on sale, the dots as hotspots, the hero', () => {
+  const live = new Map([[1, {}], [2, {}]]);
+  const l = protoLook({ id: 'a', room: 'living', title: 'صالة', items: [{ id: 1, qty: 2, x: 10, y: 20 }, { id: 2, x: null, y: null }, { id: 3 }], hero: 3 }, live, 'https://s/x.jpg');
+  assert.deepEqual(l.items, [{ id: 1, qty: 2 }, { id: 2, qty: 1 }]);
+  assert.deepEqual(l.hotspots, { 1: { x: 10, y: 20 } });
+  assert.equal(l.hero, 1); // the hero left the site → the first piece
+  assert.equal(protoLook({ id: 'b', items: [{ id: 3 }] }, live, 'https://s/x.jpg'), null);
+  assert.equal(protoLook({ id: 'c', items: [{ id: 1 }] }, live, null), null);
+});

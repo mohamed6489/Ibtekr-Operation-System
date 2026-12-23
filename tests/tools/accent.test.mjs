@@ -8,7 +8,10 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const filesOf = (dir, ext) => fs.readdirSync(path.join(ROOT, dir), { recursive: true })
-  .filter((f) => f.endsWith(ext) && !f.split(path.sep).includes('vendor')).map((f) => path.join(dir, f));
+  .filter((f) => f.endsWith(ext) && !f.split(path.sep).includes('vendor')).map((f) => path.join(dir, f))
+  // «تخيّل مع ابتكر» is the customer's page outside the system, the prototype's own design as is (decision 13 in 2026-12-23-imagine.md)
+  .filter((f) => !OUTSIDE.includes(f) && !f.startsWith(path.join('app', 'js', 'pages', 'imagine') + path.sep));
+const OUTSIDE = [path.join('app', 'css', 'imagine.css'), path.join('app', 'imagine.html')];
 const BRAND = 'var(--color-brand-default)';
 const KEEP = [{ file: path.join('app', 'css', 'settings.css'), v: 'var(--color-error-text)' }]; // «منطقة الخطر»: red on purpose
 

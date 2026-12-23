@@ -1,6 +1,7 @@
 // «تخيّل مع ابتكر» — the pure rules of the public page's door (docs/superpowers/plans/2026-12-23-imagine.md, phase 1). No I/O here:
 // the Edge Function `imagine` reads the rows and calls these. Everything the public page receives passes through publicItem / publicLook —
-// the product's public fields only (name, price, picture, link, in stock): never a commission, a cost, a maker or a vendor id.
+// the product's public fields only (name, price, picture, link, in stock; from part two the store's public name, as the site shows it):
+// never a commission, a cost, a phone or a vendor id.
 
 const KEY = /^[a-z0-9_-]{1,30}$/;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -96,14 +97,19 @@ export function rankLooks(looks) {
   return looks.map((l, i) => ({ l, i })).sort((a, b) => (b.l.pct - a.l.pct) || (a.i - b.i)).map((x) => x.l);
 }
 
-const KINDS = ['open', 'room', 'style', 'color', 'budget', 'look', 'product'];
-const LIST_OF = { room: 'rooms', style: 'styles', color: 'colors', budget: 'budgets' };
+const KINDS = ['open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio'];
+const LIST_OF = { room: 'rooms', style: 'styles', color: 'colors', light: 'lights', budget: 'budgets' };
+const LOOK_ACTS = ['cart', 'wa', 'share', 'save', 'checkout']; // the shopper's actions on a look (0294): the look's id, or none
 // a count from the page: the kind, and a key that names something in the system (a list value, a published look, a product id) — never free text
 export function trackInput(body, cfg) {
   const b = isObj(body) ? body : {};
   const kind = String(b.kind ?? '');
   if (!KINDS.includes(kind)) return null;
-  if (kind === 'open') return { kind, key: '' };
+  if (kind === 'open' || kind === 'notify' || kind === 'studio') return { kind, key: '' };
+  if (LOOK_ACTS.includes(kind)) {
+    if (b.key === undefined || b.key === null || b.key === '') return { kind, key: '' };
+    return typeof b.key === 'string' && /^[0-9a-f-]{36}$/.test(b.key) ? { kind, key: b.key.replace(/-/g, '').slice(0, 32) } : null;
+  }
   if (LIST_OF[kind]) return known(cfg, LIST_OF[kind], b.key) ? { kind, key: b.key } : null;
   if (kind === 'look') return typeof b.key === 'string' && /^[0-9a-f-]{36}$/.test(b.key) ? { kind, key: b.key.replace(/-/g, '').slice(0, 32) } : null;
   return /^[0-9]{1,12}$/.test(String(b.key ?? '')) ? { kind, key: String(b.key) } : null;
@@ -114,4 +120,132 @@ export async function rateTag(ip, salt, day) {
   const bytes = new TextEncoder().encode(String(ip || 'unknown') + '|' + String(salt || '') + '|' + String(day || ''));
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------------------------------------------------------------- part two (0294 — the prototype's shape; decisions 13–20)
+// The catalogue the public page reads in one call: the published looks in the prototype's shape and every product they name (+ the
+// in-stock alternatives of the same category and the rooms' pictures) in the prototype's product shape. Still the public fields only —
+// the maker is the store's name as the site itself shows it on the product page (decision 20); never a phone, a cost or a commission.
+
+// «60*50*50 cm» / «40×180» / «120 x 60 x 75 سم» → { w, d, h } in cm (the prototype's: width × depth × height; two numbers = width × height)
+export function dimsOf(sizes) {
+  for (const s of Array.isArray(sizes) ? sizes : [sizes]) {
+    const nums = String(s ?? '').replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).match(/\d+(?:\.\d+)?/g);
+    if (!nums || nums.length < 2) continue;
+    const n = nums.slice(0, 3).map(Number);
+    if (n.some((x) => !(x > 0 && x < 2000))) continue;
+    return n.length === 3 ? { w: n[0], d: n[1], h: n[2] } : { w: n[0], d: null, h: n[1] };
+  }
+  return null;
+}
+
+// the category's root (the tree's top: furniture / lighting / …) — the prototype's «group»
+export function rootOf(catId, cats) {
+  let id = Number(catId); const seen = new Set();
+  while (cats.has(id) && !seen.has(id)) { seen.add(id); const p = Number(cats.get(id)?.parent_id) || 0; if (!p || !cats.has(p)) return id; id = p; }
+  return cats.has(id) ? id : null;
+}
+
+// the site's home roots → the prototype's group keys (the look page groups its pieces by these and names them); other roots by their id
+export const ROOT_GROUP = { 241: 'furniture', 42: 'lighting', 3672: 'textiles', 1624: 'decor' };
+const lower = (a) => (Array.isArray(a) ? a : []).map((x) => text(x, 40).toLowerCase()).filter(Boolean);
+// the site's style names → the prototype's keys (the studio and the quiz score on these); a natural material = «natural» too
+const STYLE_KEY = [[/boh/i, 'boho'], [/minimal/i, 'minimal'], [/modern/i, 'modern'], [/rustic|rural/i, 'rustic'], [/vintage|classic/i, 'classic'],
+  [/heritage|egypt|pharao|فرعون|تراث/i, 'heritage'], [/natural|bamboo/i, 'natural']];
+export function stylesOf(raw, mat, name) {
+  const out = new Set();
+  for (const v of Array.isArray(raw) ? raw : []) for (const part of String(v).split(/[,،]/)) for (const [re, k] of STYLE_KEY) if (re.test(part)) out.add(k);
+  if (/pharao|tut|فرعون/i.test(String(name ?? ''))) out.add('heritage');
+  if (['rattan', 'wood', 'fiber'].includes(mat)) out.add('natural');
+  return [...out].sort();
+}
+// the material's family: rattan · fiber · wood · metal, or «mixed» when the site names more than one
+const MAT_KEY = [[/rattan|pampo|bamboo|wicker|خوص|بامبو/i, 'rattan'], [/fib(er|re)|macram|cotton|jute|rope|cord|yarn|linen|polyester/i, 'fiber'],
+  [/wood|oak|sleeper|mdf|veneer|خشب/i, 'wood'], [/metal|steel|iron|brass|معدن/i, 'metal']];
+export function matOf(raw) {
+  const hit = new Set();
+  for (const v of Array.isArray(raw) ? raw : []) for (const [re, k] of MAT_KEY) if (re.test(String(v))) hit.add(k);
+  return hit.size === 0 ? '' : hit.size === 1 ? [...hit][0] : 'mixed';
+}
+export function protoProduct(p, arName, maker, cats) {
+  if (!isObj(p) || p.status !== 'publish' || p.trashed_at) return null;
+  const url = https(p.permalink);
+  if (!url) return null;
+  const price = Number(p.price); const regular = Number(p.regular_price);
+  const a = isObj(p.attrs) ? p.attrs : {};
+  const catIds = (Array.isArray(p.category_ids) ? p.category_ids : []).map(Number).filter(Number.isInteger);
+  const cat = catIds.find((c) => cats.has(c)) ?? catIds[0] ?? null;
+  const root = cat !== null && cats ? rootOf(cat, cats) : null;
+  return {
+    id: Number(p.id),
+    ar: text(arName || p.name, 120),
+    en: text(p.name, 120),
+    price: Number.isFinite(price) && price > 0 ? price : 0,
+    regular: Number.isFinite(regular) && regular > price ? regular : null,
+    url,
+    maker: text(maker, 60),
+    cat,
+    group: root === null ? null : (ROOT_GROUP[root] || String(root)),
+    sec: root === null ? null : (ROOT_GROUP[root] || String(root)),
+    size: text((Array.isArray(a.size) ? a.size : [])[0], 40),
+    dims: dimsOf(a.size),
+    styles: stylesOf(a.style, matOf(a.material), p.name),
+    colors: lower(a.colors),
+    mat: matOf(a.material),
+    img: https(p.image_url),
+    oos: p.stock_status === 'outofstock',
+  };
+}
+
+// a look in the prototype's shape; the dots as hotspots { id: [x, y] } (the prototype's); oos = the first sold-out piece and alt = an in-stock
+// alternative of the same category for it (the page shows / swaps it — «لو قطعة خلصت»); null when none of its pieces is on sale or it has no picture
+export function protoLook(look, products, image) {
+  if (!isObj(look) || !image) return null;
+  const items = (Array.isArray(look.items) ? look.items : []).filter((it) => products.has(Number(it?.id)))
+    .map((it) => ({ id: Number(it.id), qty: Math.min(9, Math.max(1, Number(it.qty) || 1)) }));
+  if (!items.length) return null;
+  const hotspots = {};
+  for (const it of look.items || []) if (products.has(Number(it?.id)) && Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y)) && it.x !== null && it.y !== null) hotspots[Number(it.id)] = [Number(it.x), Number(it.y)];
+  const hero = items.some((it) => it.id === Number(look.hero)) ? Number(look.hero) : items[0].id;
+  const oosId = items.find((it) => products.get(it.id)?.oos)?.id ?? null;
+  let alt = null;
+  if (oosId !== null) {
+    const cat = products.get(oosId)?.cat; const inLook = new Set(items.map((it) => it.id));
+    for (const [id, p] of products) if (!inLook.has(id) && !p.oos && p.cat !== null && p.cat === cat) { alt = id; break; }
+  }
+  return {
+    id: String(look.id), kind: 'room', room: look.room, light: look.light || null, size: ['S', 'M', 'L'].includes(look.size) ? look.size : 'M',
+    styles: Array.isArray(look.styles) ? look.styles : [], colors: Array.isArray(look.colors) ? look.colors : [],
+    title: { ar: text(look.title, 80), en: text(look.title_en, 80) },
+    desc: { ar: text(look.descr, 600), en: text(look.descr_en, 600) },
+    items, hero, image, hotspots, oos: oosId, alt, status: 'pub',
+  };
+}
+
+// ---------------------------------------------------------------- the discount coupons on the site (part two — decision 16, phase 9)
+// The site's coupons with the prefix and no tier behind them are put to draft (never deleted).
+export const COUPON_PREFIX = 'takhayal-';
+/** The discount = fixed values on the cart (decision 16 — صفوت «رقم ٣»): each tier { min: the cart's value from (ج.م), pct } is one
+ *  site coupon `takhayal-<min>` (percent, the whole cart, minimum = min). The customer sees them on entry and the checkout link takes the
+ *  highest one the cart reaches. Up to 5, both growing tier after tier. A fixed code can spread beyond «تخيّل» — صفوت knows. */
+export const TIERS0 = [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }];
+export function tiersOf(tiers) {
+  if (!Array.isArray(tiers) || tiers.length < 1 || tiers.length > 5) return null;
+  const out = []; let pm = 0, pp = 0;
+  for (const t of tiers) {
+    const min = Number(t && t.min), pct = Number(t && t.pct);
+    if (!Number.isInteger(min) || min < 100 || min > 10000000 || min <= pm || !(pct > 0 && pct <= 50) || pct <= pp) return null;
+    out.push({ min, pct }); pm = min; pp = pct;
+  }
+  return out;
+}
+/** the tier a cart of this value reaches (-1 = none) */
+export function cartTier(total, tiers) {
+  const T = tiersOf(tiers); const v = Number(total); if (!T || !(v > 0)) return -1;
+  let at = -1; T.forEach((t, i) => { if (v >= t.min) at = i; }); return at;
+}
+export const tierCode = (t) => COUPON_PREFIX + Number(t.min);
+/** the site's coupons for the tiers */
+export function couponPlan(tiers) {
+  return (tiersOf(tiers) || []).map((t) => ({ code: tierCode(t), amount: String(t.pct), minimum_amount: String(t.min), description: 'تخيّل — خصم ' + t.pct + '٪ من ' + t.min + ' ج.م' }));
 }

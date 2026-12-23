@@ -30,7 +30,7 @@ alter table public.portal_requests add constraint portal_requests_kind_check
 alter table public.portal_requests drop constraint if exists portal_requests_status_check;
 alter table public.portal_requests drop constraint if exists portal_requests_bank_check;
 alter table public.portal_requests add constraint portal_requests_bank_check
-  check (kind <> 'bank' or ((details - 'note') = '{}'::jsonb and regexp_replace(translate(normalize(coalesce(details ->> 'note', ''), NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '([0-9])[^[:alnum:]]+(?=[0-9])', '\1', 'g') !~ '[0-9]{8,}'));
+  check (kind <> 'bank' or ((details - 'note') = '{}'::jsonb and regexp_replace(regexp_replace(translate(normalize(coalesce(details ->> 'note', ''), NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[ـ\u200b-\u200f\u202a-\u202e\u2060\ufeff\u064b-\u065f]', '', 'g'), '([0-9])[^[:alnum:]]+(?=[0-9])', '\1', 'g') !~ '[0-9]{8,}'));
 alter table public.portal_requests add constraint portal_requests_status_check check (status in ('pending', 'done', 'rejected', 'cancelled'));
 alter table public.portal_requests drop constraint if exists portal_requests_details_check;
 alter table public.portal_requests add constraint portal_requests_details_check

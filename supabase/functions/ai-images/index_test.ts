@@ -2921,7 +2921,7 @@ Deno.test('«تخيّل» phase 8: OpenAI — the room made with the shopper\'s 
   const q = A.asked[0]; assertEquals(q.refs.length, 2, 'the photo and the piece with a photo'); assertEquals(q.refs[0][0], 'image/jpeg');
   assert(q.prompt.includes('room itself') && q.prompt.includes('#D7A574') && !q.prompt.includes('4 by 5'), q.prompt); // the size is the photo's own when there is one
   assertEquals([A.took, r.body.photo, A.rate[0].p_max], [1, true, 4]);
-  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.created_by ?? null, run.label], [null, 'تخيّل · عميل · ليفينج']);
+  const run = A.db.rows('ai_runs').at(-1); assertEquals(run.created_by ?? null, null); assert(/^تخيّل · عميل · ليفينج · [0-9a-f]{8}$/.test(run.label), run.label);
   assertFalse(JSON.stringify(run).includes('base64'), 'no photo in the run');
   // the week used up
   const B = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, week: 1, replies: [{ images: [img()], credits: null }, { images: [img()], credits: null }] });
@@ -2953,4 +2953,9 @@ Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; 
   // a failure after the tool may have charged (502) keeps the week's place
   const E = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new Error('boom')] as any });
   const e = await scall(E.deps); assertEquals([e.res.status, e.body.error, E.took, E.back], [503, 'unavailable', 1, 0], JSON.stringify(e.body));
+  // the tool busy after it was asked (429 from the tool) keeps it too; the tool's own refusal gives it back
+  const Bz = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new ProviderError('busy')] as any });
+  const bz = await scall(Bz.deps); assertEquals([bz.res.status, Bz.took, Bz.back], [429, 1, 0], JSON.stringify(bz.body));
+  const Rf = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [new ProviderError('refused')] as any });
+  const rf = await scall(Rf.deps); assertEquals([rf.body.result, Rf.took, Rf.back], ['refused', 1, 1], JSON.stringify(rf.body));
 });

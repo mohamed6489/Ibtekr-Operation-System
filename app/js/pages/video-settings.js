@@ -57,6 +57,17 @@
   document.addEventListener('ib:settings-links', () => { if (document.querySelector('[data-vs-default], [data-prov="video"]')) load(true); else ST.at = 0; });
 
   const linkState = (link) => { const r = ST.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
+  // 2026-12-23-ai-models-live.md decisions 1 and 2: each model's price a second from the platform itself (IBImages.prices — asked a minute
+  // apart at most) and «جديد» on a model its list first showed this week
+  const PRICED = {};
+  function askPrices(tool) {
+    const IM = window.IBImages; if (!IM || !IM.prices || !(tool === 'magnific' || tool === 'higgsfield')) return;
+    if (Date.now() - (PRICED[tool] || 0) < 60000) return; PRICED[tool] = Date.now();
+    IM.prices(tool, 'video', () => redraw()).then(() => redraw(), () => {});
+  }
+  const mopt = (tool, x, name) => { const MP = window.IBModelPick; const IM = window.IBImages; askPrices(tool);
+    const w = MP && MP.videoWords ? MP.videoWords(tool, IM && IM.priceOf ? IM.priceOf(tool, 'video', x.id) : null) : '';
+    return { value: x.id, label: name + (V().audio(tool, x.id) ? '' : ' (من غير صوت)') + (MP && MP.newWord && ST.r ? MP.newWord(ST.r.news, tool, x.id) : ''), hint: w || null }; };
   const STATE_W = { on: 'مربوط', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
   const billOf = (t) => (t.unit === 'free' ? 'من غير كريدت — بباقتك' : t.unit === 'usd' ? 'بالدولار' : t.word ? 'بوحدات ' + t.word : 'بالكريدت');
   const fmtWhen = (iso) => { const d = new Date(iso); if (!iso || !Number.isFinite(d.getTime())) return '';
@@ -118,8 +129,8 @@
         const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
         if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id;
           toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => { const nx = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (nx) setModel(nx.id); } }),
-            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => ({ value: x.id, label: VT.shortLabel(x, list) + (VT.audio(d.tool, x.id) ? '' : ' (من غير صوت)') })), onChange: (v) => setModel(v) }));
-        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name + (VT.audio(d.tool, x.id) ? '' : ' (من غير صوت)') })), onChange: (v) => setModel(v) }));
+            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => mopt(d.tool, x, VT.shortLabel(x, list))), onChange: (v) => setModel(v) }));
+        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => mopt(d.tool, x, x.name)), onChange: (v) => setModel(v) }));
       }
       const SIZE_L = Object.fromEntries(((window.IbtekrCampWiz && window.IbtekrCampWiz.VSIZES) || []).map(([v, l]) => [v, l]));
       const extra = [U.Select({ id: 'vs-size', label: 'المقاس', value: d.size, search: false, options: VT.SIZES.map((v) => ({ value: v, label: SIZE_L[v] || v })), onChange: (v) => { d.size = v; redraw(); } })];

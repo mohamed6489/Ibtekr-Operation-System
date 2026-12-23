@@ -119,8 +119,8 @@
     // video tools decision 45: «الأدوات والافتراضي» saves each card on its own — no «احفظ التعليمات» over it
     const vtools = (T === 'vid' && sub === 'products' && !!window.IBVideoSettings) || (T === 'img' && sub === 'camp' && !!window.IBImageSettings); // phase ي2: the images' campaign tools save on their own too
     const head = K.Section('تعليمات الذكاء الاصطناعي', [aiTabs], vtools ? null : [Button({ type: 'text', label: 'رجّع للافتراضي', onClick: () => K.confirm({ title: 'ترجّع التعليمات للافتراضي؟', text: 'كل التعديلات اللي عملتها هنا هتتشال.', okLabel: 'رجّع', onOk: () => { S.aiRules = AI_DEF(); R(); } }) }), Button({ type: 'primary', label: 'احفظ التعليمات', onClick: () => { LOGV('settings.ai.save', st.aiTab); K.toast('اتحفظت التعليمات — هتتطبق على أي حاجة جديدة بتتولد', 'success'); } })],
-      { sub: vtools ? (T === 'img' ? 'الصور: الأداة اللي بوستات وكاروسيل الكامبين الجديدة بتبدأ بيها، وحالة كل أداة واختبار ربطها — وقواعد صور المنتجات وقوالب التعليمات في التابات اللي جنبه.' : 'الفيديو: الأداة اللي الكامبين الجديدة بتبدأ بيها، وحالة كل أداة واختبار ربطها وسقفها — وقوالب تعليمات الفيديو في التابات اللي جنبه.') : 'بتتطبق على كل حاجة بتتولد في «المنتجات» و«التسويق» — اكتبها مرة واحدة.' });
-    const subTabs = h('div', { class: 'ai-subs' }, K.SubTabs({ items: (camp ? [{ id: 'camp', label: 'أدوات الكامبين' }] : []).concat([{ id: 'products', label: AI_PRODUCTS[T] }], secs.map((x) => ({ id: x.id, label: x.name }))), active: sub, onChange: (id) => { st.aiSub[T] = id; R(); }, label: 'أقسام ' + { img: 'الصور', vid: 'الفيديو', txt: 'المحتوى' }[T] }), Button({ size: 'sm', type: 'text', icon: 'plus', label: 'تعليمات جديدة', attrs: { 'data-ai-addsec': '' }, onClick: () => addAiSection(A, T) }));
+      { sub: vtools ? (T === 'img' ? 'الصور: المنصة والموديل اللي صور المنتجات والكامبينات الجديدة بتبدأ بيهم، وكل منصة بحالتها وموديلاتها وأسعارها واختبار ربطها — وقواعد صور المنتجات وقوالب التعليمات في التابات اللي جنبه.' : 'الفيديو: الأداة اللي الكامبين الجديدة بتبدأ بيها، وحالة كل أداة واختبار ربطها وسقفها — وقوالب تعليمات الفيديو في التابات اللي جنبه.') : 'بتتطبق على كل حاجة بتتولد في «المنتجات» و«التسويق» — اكتبها مرة واحدة.' });
+    const subTabs = h('div', { class: 'ai-subs' }, K.SubTabs({ items: (camp ? [{ id: 'camp', label: 'الأدوات والافتراضي' }] : []) /* 2026-12-23-ai-models-live.md decision 11: the products' default there too */.concat([{ id: 'products', label: AI_PRODUCTS[T] }], secs.map((x) => ({ id: x.id, label: x.name }))), active: sub, onChange: (id) => { st.aiSub[T] = id; R(); }, label: 'أقسام ' + { img: 'الصور', vid: 'الفيديو', txt: 'المحتوى' }[T] }), Button({ size: 'sm', type: 'text', icon: 'plus', label: 'تعليمات جديدة', attrs: { 'data-ai-addsec': '' }, onClick: () => addAiSection(A, T) }));
     let body;
     if (sub === 'camp') body = window.IBImageSettings.view({ redraw: R, links: () => LINKS.links });
     else if (sub !== 'products') body = aiCustom(A, T, secs.find((x) => x.id === sub), area, words);
@@ -2746,13 +2746,14 @@
   function chatProviders() {
     if (!isAdminMe()) return null; if (!LINKS.at) { if (Date.now() - chatLinksAt > 10000) { chatLinksAt = Date.now(); loadLinks(); } return null; }
     const AIR = window.IBAIRouting; const ai = SETT().section('ai') || {}; const P = ai.providers && typeof ai.providers === 'object' ? ai.providers : {};
-    return { auto: !AIR || AIR.routingOf(ai).mode === 'auto', kinds: Object.keys(PROV).filter((k) => k !== 'video' /* video tools decision 48: the video's place is its tab */).map((k) => { const d = PROV[k]; const cur = P[k] && typeof P[k] === 'object' ? P[k] : {};
+    return { auto: !AIR || AIR.routingOf(ai).mode === 'auto', kinds: Object.keys(PROV).filter((k) => k !== 'video' && k !== 'image' /* video tools decision 48 / 2026-12-23-ai-models-live.md decision 11: their place is their tab */).map((k) => { const d = PROV[k]; const cur = P[k] && typeof P[k] === 'object' ? P[k] : {};
       return { k, label: d.label, cur: d.options.some(([v]) => v === cur.default) ? cur.default : d.options[0][0], tools: d.tools.map(([t, tl]) => [t, tl, (cur.tools || {})[t] || '']),
         companies: d.options.map(([v, l]) => ({ id: v, name: l, live: provLive(k, v) })),
         models: (pv) => (AIR && AIR.CATALOG[k] && AIR.CATALOG[k][pv] ? AIR.CATALOG[k][pv].models.map((m) => [m, AIR.nameOf(m)]) : []) }; }) };
   }
   function providerAct(k, tool, v, model) {
     if (k === 'video') return 'أداة الفيديو بتتظبط من «الذكاء الاصطناعي › الفيديو» — الافتراضي للكامبينات الجديدة'; // video tools decision 48
+    if (k === 'image') return 'منصة الصور والموديل بيتظبطوا من «الذكاء الاصطناعي › الصور» — الافتراضي لصور المنتجات وللكامبينات الجديدة'; // 2026-12-23-ai-models-live.md decision 11
     const d = PROV[k]; if (!d) return 'النوع ده مش موجود'; const tl = tool ? d.tools.find(([t]) => t === tool) : null; if (tool && !tl) return 'الأداة دي مش موجودة';
     const opt = v ? d.options.find(([x]) => x === v) : null; if (v && !opt) return 'الشركة دي مش متاحة للنوع ده'; if (v && !provLive(k, v)) return 'الشركة دي مش مربوطة — اربطها من «الربط بالمنصات» الأول';
     if (!v && !tool) return 'اختار الشركة';
@@ -3246,7 +3247,7 @@
     const sel = (id, label, value, options, on, help) => U.Select({ id, label, help, options: options.map(([v, l]) => ({ value: v, label: l })), value: value || options[0][0], onChange: (v) => { on(v); save(); } });
     // the owner 22 Nov («تبص علي التصميم بحيث يتنظم بشكل احترافي لصفحة المزودين و تقسيمتها»): a box per kind of content — its icon, what
     // it is for and how many of its companies are linked — with the section's own choice beside its tools' overrides
-    const blocks = Object.keys(PROV).map((k) => { const d = PROV[k]; if (k === 'video') return videoPointer(d); const cur = get(k); const eff = d.options.some(([v]) => v === cur.default) ? cur.default : d.options[0][0];
+    const blocks = Object.keys(PROV).map((k) => { const d = PROV[k]; if (k === 'video') return videoPointer(d); if (k === 'image') return imagePointer(d); const cur = get(k); const eff = d.options.some(([v]) => v === cur.default) ? cur.default : d.options[0][0];
       const live = (v) => !!LINKS.at && provLive(k, v);
       const offer = (keep) => d.options.filter(([v]) => live(v) || v === keep).map(([v, l]) => [v, live(v) || !LINKS.at ? l : l + ' — مش مربوط']); // before the links are read: the chosen one alone, unmarked
       const field = (t, label) => AIR.modelField({ id: 'prov-' + k + (t ? '-' + t : ''), label, title: t ? [d.label, ' › ', label] : [d.label], section: k, tool: t, live: (v) => provLive(k, v), read: !!LINKS.at, redraw: R });
@@ -3275,6 +3276,26 @@
       h('div', { class: 'prov-fields solo' }, h('div', { class: 'prov-main prov-video' },
         h('p', { class: 't-small', 'data-prov-video': sm && sm.def ? sm.def.tool : '' }, h('span', { class: 'help' }, 'الكامبين الجديدة بتبدأ بـ: '), line),
         Button({ size: 'sm', label: 'ظبطها من تاب «الفيديو»', iconEnd: 'chevL', attrs: { 'data-prov-video-open': '' }, onClick: open }))));
+  }
+  // 2026-12-23-ai-models-live.md decision 11 (Safwat 23 Dec — «خليني اختار الموقع و الاداة»): the image block = where the products
+  // pages and the new campaigns start and their platform's state, and the way to the images tab (IBImageSettings — the defaults, each
+  // platform with its models and prices, «اختبار الربط», the caps); every products page and campaign picks its platform and model itself
+  // (IBModelPick / the campaign's menus), so the old company per tool is not picked here any more — what it still serves (the edits, a
+  // call with no pick) stays as stored (Magnific on live — the plan's decision 9)
+  function imagePointer(d) {
+    const IS = window.IBImageSettings; const IT = window.IBImageTools; const sm = IS && IT && IS.summary ? IS.summary() : null; const [ic, what] = PROV_KIND.image;
+    const say = (label, p, attr) => { const t = p && IT.tool(p.tool); const m = t ? IT.modelsOf(t.id).find((x) => x.id === p.model) : null;
+      const on = !!t && sm.linked.includes(t.id); const low = on && sm.low.includes(t.id);
+      return h('p', { class: 't-small', [attr]: t ? t.id : '' }, h('span', { class: 'help' }, label),
+        t ? h('span', null, h('bdi', null, t.short || t.name), m ? [' · ', h('bdi', null, m.name)] : null, ' — ', h('b', { class: on && !low ? 'ok' : 'bad' }, low ? 'رصيده خلص' : on ? 'مربوط' : 'مش مربوط')) : 'أول منصة مربوطة'); };
+    const open = () => { st.aiTab = 'img'; st.aiSub = st.aiSub || {}; st.aiSub.img = 'camp'; R(); window.scrollTo(0, 0); };
+    return h('div', { class: 'prov-block prov-kind', 'data-prov': 'image', 'data-prov-size': 'wide' /* its own row, where its box with the tools was — the voice and the video stay halves side by side */, 'data-prov-live': sm ? sm.linked.join(' ') : '' },
+      h('div', { class: 'prov-kind-h' }, h('span', { class: 'set-ic' }, Icon(ic)), h('div', { class: 'prov-kind-t' }, h('h3', { class: 't-h6' }, d.label), h('p', { class: 't-small sub' }, what)),
+        sm ? (sm.linked.length ? K.Tag('success', ['المربوط: ', String(sm.linked.length)]) : K.Tag('orange', 'مفيش منصة صور مربوطة')) : null),
+      h('div', { class: 'prov-fields solo' }, h('div', { class: 'prov-main prov-video' },
+        sm ? say('صور المنتجات بتبدأ بـ: ', sm.products, 'data-prov-image-products') : h('p', { class: 't-small' }, 'بنقرا منصات الصور…'),
+        sm ? say('البوستات الجديدة بتبدأ بـ: ', sm.post, 'data-prov-image-post') : null,
+        Button({ size: 'sm', label: 'ظبطها من تاب «الصور»', iconEnd: 'chevL', attrs: { 'data-prov-image-open': '' }, onClick: open }))));
   }
   const PROV_KIND = { text: ['edit', 'الكتابة والشات وتحليل الأرقام'], image: ['image', 'صور المنتجات والكامبينات'], voice: ['mic', 'الفويس أوفر في الفيديو'], video: ['play', 'مقاطع الفيديو بالذكاء الاصطناعي'] };
   function aiSec() { return aiSecV6(); } // ش42: the providers are a tab of their own

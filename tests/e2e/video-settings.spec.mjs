@@ -104,7 +104,7 @@ test('ز2 decision 48: «مصادر الذكاء» — the video block says the 
   await expect(page.locator('[data-vs-saved]')).toHaveAttribute('data-vs-saved', 'same');
   await expect(page.locator('#vs-voice')).toHaveCount(0); // Safwat 7 Dec: the model's own sound, no choice
   const kinds = await page.evaluate(() => { const P = window.IBPages.all().settings.api.chatProviders(); return P ? P.kinds.map((k) => k.k) : null; });
-  expect(kinds).toEqual(['text', 'image', 'voice']);
+  expect(kinds).toEqual(['text', 'voice']); // 2026-12-23-ai-models-live.md decision 11: the images\' place is their tab too
 });
 
 test('ز2 decision 46: a new campaign starts with the settings\' default — once, while not saved; an opened campaign keeps its own', async ({ page }) => {

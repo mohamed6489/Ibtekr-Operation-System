@@ -108,6 +108,26 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
   expect(mock.mkt.imgQuotes).toEqual([expect.objectContaining({ piece: 'P1', tool: 'openai' })]);
 });
 
+test('2026-12-23-ai-models-live.md decisions 1–3: the campaign\'s image menus — each model\'s price from its platform under its name, «جديد» on a model first seen this week, Magnific API «رصيده خلص» still picked', async ({ page }) => {
+  await start(page, { mktImageTools: { linked: ['magnific', 'space', 'higgsfield', 'magnific_api', 'openai'], low: ['magnific_api'], news: { higgsfield: ['marketing-studio/image/sunburst'] } } });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  const tools = await options(page, 'cw-it-post-tool');
+  expect(tools.find((t) => t.name === 'Magnific API (بمفتاح الـ API)')).toMatchObject({ locked: false, hint: 'رصيده خلص' });
+  expect(tools.find((t) => t.name === 'Higgsfield')).toMatchObject({ locked: false, hint: 'مربوط' });
+  // the account's models: the price Magnific itself gives (model_prices — the mock's 55 credits)
+  await expect.poll(async () => ((await options(page, 'cw-it-post-model'))[0] || {}).hint, { timeout: 10000 }).toBe('≈ 55 كريدت');
+  // Higgsfield: its dollars, and «جديد»
+  await pick(page, 'cw-it-post-tool', 'Higgsfield');
+  await expect.poll(async () => (await options(page, 'cw-it-post-model')).find((m) => /Sunburst/.test(m.name)) || null, { timeout: 10000 })
+    .toMatchObject({ name: 'Marketing Studio Image 2.5 Sunburst — جديد', hint: '\u2066$0.04\u2069 للصورة' });
+  // Magnific API: our estimate, said so
+  await pick(page, 'cw-it-post-tool', 'Magnific API (بمفتاح الـ API)');
+  expect((await options(page, 'cw-it-post-model')).find((m) => m.name === 'Seedream 5 Pro')).toMatchObject({ hint: '≈ 75 كريدت (تقدير)' });
+  expect(mock.priceCalls.map((c) => [c.kind, c.tool])).toEqual(expect.arrayContaining([['image', 'magnific'], ['image', 'higgsfield']]));
+});
+
 test('phase ي2: a piece takes its own tool («غيّر الأداة»), back to the others with «زي باقي القطع»; an image the tool had not finished comes with «هات الصورة» — nothing spent twice', async ({ page }) => {
   await start(page, { mktImageTools: LINKED, mktImgPending: true });
   await openMarketing(page);
@@ -253,7 +273,7 @@ test('phase ي2: no image tool linked — step 1 keeps the old «موديل ال
   await expect(pg(page).locator('[data-cw-it1]')).toHaveCount(0);
 });
 
-test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصطناعي › الصور › أدوات الكامبين» — the posts\' and carousels\' default saved with the row kept, every tool with its state; «صور المنتجات» beside it', async ({ page }) => {
+test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصطناعي › الصور › الأدوات والافتراضي» (was «أدوات الكامبين» — 2026-12-23 decision 11) — the posts\' and carousels\' default saved with the row kept, every tool with its state; «صور المنتجات» beside it', async ({ page }) => {
   await start(page, { mktImageTools: LINKED });
   mock.settings.push({ section: 'ai', data: { model: 'claude-sonnet-5-5', image_monthly_credits: 300 } });
   await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
@@ -263,7 +283,7 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   const pgS = page.locator('#pg-settings');
   await pgS.getByRole('tab', { name: 'الصور', exact: true }).click();
   await expect(page.locator('[data-is-default]')).toBeVisible();
-  await expect(pgS.getByRole('tab', { name: 'أدوات الكامبين' })).toHaveAttribute('aria-selected', 'true');
+  await expect(pgS.getByRole('tab', { name: 'الأدوات والافتراضي' }).first()).toHaveAttribute('aria-selected', 'true');
   await expect(pgS.getByRole('button', { name: 'احفظ التعليمات' })).toHaveCount(0);
   const tools = page.locator('[data-is-tools]');
   expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'magnific_api', 'openai', 'gemini']); // Magnific API a platform with its state (2026-12-23 decision 3)
@@ -294,6 +314,56 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   // the products' rules are the next sub-tab
   await pgS.getByRole('tab', { name: 'صور المنتجات' }).click();
   await expect(pgS).toContainText('قواعد اللقطات');
+});
+
+test('2026-12-23-ai-models-live.md decisions 1–3, 8 and 11: «الصور › الأدوات والافتراضي» — the products\' default (the one picker) saved in settings «ai».image_products; each platform\'s models with their prices and «جديد»; Magnific API «رصيده خلص»; «حدّث القوايم» reads the lists again; «مصادر الذكاء» says where the images start', async ({ page }) => {
+  const LIVE_NOW = { linked: ['magnific', 'space', 'higgsfield', 'magnific_api'], low: ['magnific_api'], news: { higgsfield: ['marketing-studio/image/sunburst'] } };
+  await start(page, { mktImageTools: LIVE_NOW });
+  mock.imgTools = { linked: ['magnific', 'higgsfield', 'magnific_api'], low: ['magnific_api'], news: LIVE_NOW.news }; // the products' picker (place «products»)
+  mock.settings.push({ section: 'ai', data: { model: 'claude-sonnet-5-5' } });
+  await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'settings-ai'; });
+  const pgS = page.locator('#pg-settings');
+  await pgS.getByRole('tab', { name: 'الصور', exact: true }).click();
+  const tools = page.locator('[data-is-tools]'); await expect(tools).toBeVisible();
+  await expect(tools.locator('[data-is-tool="magnific_api"] [data-is-state]')).toHaveAttribute('data-is-state', 'low');
+  await expect(tools.locator('[data-is-tool="magnific_api"]')).toContainText('رصيده خلص');
+  await expect(tools.locator('[data-is-new="higgsfield"]')).toContainText('1 جديد');
+  // a platform's models with their prices from the platform itself and «جديد»
+  await tools.locator('[data-is-models="higgsfield"]').click();
+  const list = page.locator('[data-is-models-list="higgsfield"]'); await expect(list).toBeVisible();
+  const sun = list.locator('[data-is-model="marketing-studio/image/sunburst"]');
+  await expect(sun.locator('[data-is-model-new]')).toBeVisible();
+  await expect(sun.locator('[data-is-model-price]')).toContainText('$0.04');
+  await page.keyboard.press('Escape'); await expect(list).toHaveCount(0);
+  // «حدّث القوايم»: the lists read again now (fresh)
+  await tools.locator('[data-is-fresh]').click();
+  await expect(toast(page)).toContainText('اتقرت القوايم');
+  expect(mock.mkt.imageToolsFresh).toBe(1);
+  // the products' default: the first linked platform until one is saved, saved with the row's other keys kept
+  const card = page.locator('[data-is-prod]'); await expect(card).toBeVisible();
+  await expect(card.locator('#is-prod-tool')).toContainText('Magnific (بكريدت الحساب)');
+  await expect(card.locator('[data-is-prod-saved]')).toHaveAttribute('data-is-prod-saved', 'none');
+  await pick(page, 'is-prod-tool', 'Higgsfield');
+  await expect(card.locator('[data-is-prod-saved]')).toHaveAttribute('data-is-prod-saved', 'none');
+  await expect(card.locator('[data-mp-price]')).toContainText('صورة واحدة');
+  const first = await page.evaluate(() => window.IBImageTools.modelsOf('higgsfield')[0].id);
+  await card.locator('[data-is-prod-save]').click();
+  await expect(toast(page)).toContainText('اتحفظ — صور المنتجات هتبدأ بـ');
+  const ai = () => (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
+  await expect.poll(() => ai().image_products).toEqual({ tool: 'higgsfield', model: first });
+  expect(ai().model).toBe('claude-sonnet-5-5'); // the row's other keys kept
+  await expect(card.locator('[data-is-prod-saved]')).toHaveAttribute('data-is-prod-saved', 'same');
+  // «مصادر الذكاء»: the image block says where the products and the new posts start — no company per tool any more
+  await pgS.getByRole('tab', { name: 'مصادر الذكاء' }).click();
+  const ptr = page.locator('[data-prov="image"]'); await expect(ptr).toBeVisible();
+  await expect(ptr.locator('[data-prov-image-products]')).toHaveAttribute('data-prov-image-products', 'higgsfield');
+  await expect(ptr).toContainText('صور المنتجات بتبدأ بـ: Higgsfield');
+  await expect(ptr.locator('#prov-image-studio')).toHaveCount(0);
+  await ptr.locator('[data-prov-image-open]').click();
+  await expect(page.locator('[data-is-prod]')).toBeVisible();
 });
 
 test('Safwat 7 Dec: «تعديل على الصورة» on a piece of a campaign tool = that tool — its price from the tool (edit: true) before «ولّد بالتعديل», the edit-… image back on its piece', async ({ page }) => {

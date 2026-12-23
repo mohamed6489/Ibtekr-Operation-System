@@ -86,7 +86,7 @@ import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
 import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
 import { brandLine } from '../_shared/campaign-see.js';
-import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
+import { DEFAULT_SIZE, agentImagePath, agentImagePathOk, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
@@ -705,26 +705,41 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
 
 // ---------------------------------------------------------------- agent_image (0084 — the designer assistant's picture, decision 6)
 
+// 2026-12-23-ai-models-live.md decision 5: the designer's picture on the platform and model the member picked (tool + model — the catalog's
+// path: its price and its cap), else the old path; one the platform had not finished = pending, and «هات الصورة» (image_fetch) brings it
 async function agentImage(deps: Deps, who: Who, args: Json) {
   if (!who.mkt || !(await who.agent('designer'))) return json(401, { error: 'unauthorized' }); // 0185: the designer works with this member
-  const parsed = parseAgentImage(args);
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  const parsed = parseAgentImage(cp ? { ...args, model: null } : args);
   if ('error' in parsed) return json(400, parsed);
   const req = parsed.req;
-  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', req.chatId).maybeSingle();
-  if (!isObj(chat) || chat.member_id !== who.uid || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });
+  if (!(await designerChat(deps, who, req.chatId))) return json(404, { error: 'not_found' });
   const base = { created_by: who.uid, action: 'image', source: 'agent', label: line(req.prompt, 200) };
   const st = stamp(deps);
-  const res = await runImages(deps, base, req.model, 1,
+  let res: Response;
+  if (cp) { const cfg = await settingsOf(deps); res = await toolImage(deps, cfg, cp.pick, req.prompt + styleOf(cfg.rules, 'post'), req.size.w + 'x' + req.size.h, req.size, [], base, (ext) => agentImagePath(who.uid, req.chatId, st, ext), null, MKT_BUCKET); }
+  else res = await runImages(deps, base, req.model, 1,
     (prov, m, style) => prov.generate({ model: m, prompt: req.prompt + style, width: req.size.w, height: req.size.h, count: 1, references: [] }),
     (img) => upload(deps.db, MKT_BUCKET, agentImagePath(who.uid, req.chatId, st, extOf(img.mime)), img), 'campaign', 'post');
   if (res.status !== 200) return res;
   const body = await res.json();
+  if (body.result === 'pending') return json(200, { result: 'pending', run_id: body.run_id, provider: body.provider ?? null });
   if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, req.chatId, body);
+}
+// a designer chat of this member, not deleted
+async function designerChat(deps: Deps, who: Who, chatId: string): Promise<boolean> {
+  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', chatId).maybeSingle();
+  return isObj(chat) && chat.member_id === who.uid && chat.agent === 'designer' && !chat.deleted_at;
+}
+// the designer's picture made: its turn in his chat (the image, its run) — on the call, or on «هات الصورة» for a late one
+async function agentTurn(deps: Deps, chatId: string, body: Json): Promise<Response> {
+  const path = typeof body.path === 'string' ? body.path : Array.isArray(body.paths) ? body.paths[0] : null;
   const now = deps.now();
-  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: req.chatId, role: 'assistant', text: '', images: [body.path], run_id: body.run_id, created_at: now })
+  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: chatId, role: 'assistant', text: '', images: [path], run_id: body.run_id, created_at: now })
     .select('id, role, text, images, created_at').single();
   if (error || !isObj(turn)) return json(500, { error: 'failed' });
-  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', req.chatId);
+  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', chatId);
   return json(200, { ...body, turn });
 }
 
@@ -1846,23 +1861,32 @@ async function imagePrice(deps: Deps, who: Who, args: Json) {
 const FETCH_PATH: Record<string, (uid: string, p: string) => boolean> = {
   [TOOL_BUCKET]: (uid, p) => p.startsWith(uid + '/') && /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(p),
   [STUDIO_BUCKET]: (_uid, p) => /^[0-9a-f-]{36}\/gen-[A-Za-z0-9._-]+$/.test(p),
+  [MKT_BUCKET]: (uid, p) => agentImagePathOk(uid, p), // the designer's picture (decision 5) — its own chat's folder
 };
 async function imageFetch(deps0: Deps, who: Who, args: Json) {
   let deps = deps0;
-  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  if (!who.add && !who.edit && !who.mkt) return json(401, { error: 'unauthorized' });
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
   const o: Json | null = isObj(r) && isObj(r.output) ? r.output : null;
   const kept = o ? (typeof o.path === 'string' ? o.path : Array.isArray(o.paths) && typeof o.paths[0] === 'string' ? o.paths[0] : null) : null;
   const bucket = o && typeof o.bucket === 'string' ? o.bucket : null;
   if (!isObj(r) || !o || r.created_by !== who.uid || !kept || !bucket || !FETCH_PATH[bucket] || !FETCH_PATH[bucket](who.uid, kept)) return json(404, { error: 'not_found' });
+  // the designer's picture: a member the designer works with, his chat still there; the products' images: the products pages
+  const agent = bucket === MKT_BUCKET; const chatId = agent ? kept.split('/')[2] : null;
+  if (agent ? !(who.mkt && await who.agent('designer')) : !who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  if (agent && !(await designerChat(deps, who, chatId!))) return json(404, { error: 'not_found' });
   const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;
   if (r.status !== 'pending' || !path || !ref) return json(409, { error: 'closed', status: r.status, path: Array.isArray(o.paths) ? o.paths[0] : null });
   const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
   if (o.test === true) deps = testDeps(deps0);
-  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { return await mgImageWait(deps, token, id, ref, path, row, bucket); } catch (e) { return bridgeFail(e); } }
-  if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { return await hfImageWait(deps, id, ref, path, row, bucket); } catch (e) { return hfQuoteFail(e); } }
-  return json(409, { error: 'closed' });
+  let res: Response;
+  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { res = await mgImageWait(deps, token, id, ref, path, row, bucket); } catch (e) { return bridgeFail(e); } }
+  else if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { res = await hfImageWait(deps, id, ref, path, row, bucket); } catch (e) { return hfQuoteFail(e); } }
+  else return json(409, { error: 'closed' });
+  if (!agent || res.status !== 200) return res;
+  const body = await res.json(); if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, chatId!, body); // the late picture in his chat once — the run is closed now (a second fetch = 409 closed)
 }
 // ---- 2026-12-23-ai-models-live.md decisions 2 and 7 (Safwat — «الكريديت اللي هياخدها الموديل فعلا مش مكتوب»): the price next to every model
 // of the menus, asked of the platform itself — Magnific's simulate_cost, Higgsfield's estimate (reads, never a charge): one image at the

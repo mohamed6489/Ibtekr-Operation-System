@@ -163,7 +163,7 @@
 //              {SUPABASE_URL}/functions/v1/woo-webhook; any other webhook on the site (n8n's) is never touched.
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { COUPON_PREFIX, couponPlan } from '../_shared/imagine.js';
+import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
@@ -4277,7 +4277,7 @@ async function imagineCoupons(run: Run) {
   try {
     for (let page = 1; page <= 10; page++) {
       const r = (await ctx.woo.get('wc/v3/coupons', { search: COUPON_PREFIX, per_page: 100, page, status: 'any' })).data;
-      const list = Array.isArray(r) ? r.filter((c: Json) => isObj(c) && typeof c.code === 'string' && c.code.toLowerCase().startsWith(COUPON_PREFIX)) : [];
+      const list = Array.isArray(r) ? r.filter((c: Json) => isObj(c) && isOurCoupon(c.code)) : []; // ours only: «imagine-<value>» (decision 22)
       site = site.concat(list); if (!Array.isArray(r) || r.length < 100) break;
       if (page === 10) throw new WooError(0, 'too_many', ''); // a list cut short is never read as the whole one (no strays drafted)
     }

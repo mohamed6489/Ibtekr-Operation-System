@@ -202,3 +202,14 @@ test('a run of messages (`parts`): a number or a choice typed on its own among t
   // one message (no parts, or one part): exactly as before
   assert.deepEqual(run('customers', '2', { state: w.state, parts: ['2'] }).item, alone.item);
 });
+
+test('2026-12-23 customers: a message without its links and files\' marks; wordless; the site\'s button — the makers and the team read as before', () => {
+  const M = globalThis.IBArMatch;
+  assert.equal(M.plain('بكام دي https://ibtekr.club/product/border/ [صورة]'), 'بكام دي');
+  assert.deepEqual(['[صورة]', '[صورة]\n[فويس]', '؟؟', 'https://x.com/a', '👍', '[ستيكر]', '…', '3', 'تمام', '[صورة] بكام'].map(M.wordless), ['file', 'file', 'file', 'file', 'mark', 'mark', 'mark', '', '', '']);
+  const all = { id: 'x', to: 'customers', on: true, kind: 'ask', el: 'products', d: 'details', modes: [] }; const gen = { r: { gen: true, kind: 'ask' }, nk: 'استفسار' }; const price = { r: { kind: 'ask' }, nk: 'بكام' };
+  const L = 'استفسار https://ibtekr.club/product/a/';
+  assert.equal(M.site([all], 'customers', L, gen).r.id, 'x'); assert.equal(M.site([all], 'customers', L, price), price); assert.equal(M.site([], 'customers', L, gen), gen);
+  assert.equal(M.site([all], 'customers', 'https://ibtekr.club/shop/', gen), gen);
+  const d = globalThis.IBArEngine.decide({ aud: 'makers', text: '[صورة]', items: [], settings: {}, now: { ms: 1e12, day: '2026-12-06', min: 720 } }); assert.notEqual(d.code, 'file');
+});

@@ -20,8 +20,13 @@
     if (/^تم الشحن/.test(ss) || os === 'قيد الشحن') return { status: 'في الشحن' };
     if (ss === 'جاهز للشحن') return { status: 'جاهز للشحن', route: null }; // decision 11: the maker said ready — the team picks the way
     if (/^جاهز للشحن/.test(ss)) return { status: 'جاهز للشحن', route: ss === 'جاهز للشحن من المبتكر للمخزن' ? 'mw' : 'mc', team: true };
+    // the pilot (Safwat 23 Dec — «زود مؤكد جديد»): «مؤكد» = «مؤكد جديد» (the system's own word for it), and so is a line nobody set yet
+    // on a confirmed order; on an order not confirmed yet it is «غير مؤكد» — nothing to make, nothing to pick
+    if (ss === 'مؤكد') return { status: 'مؤكد جديد' };
+    if (ss === '' || ss === 'غير مؤكد') return { status: l.confirmed === true ? 'مؤكد جديد' : 'غير مؤكد' };
     return { status: 'قيد التصنيع' };
   }
+  const MAKING = ['مؤكد جديد', 'قيد التصنيع']; // the making time runs on these (the delay counter)
 
   // 0245: the line's special request (size · colour · price) as one line of text; the pictures stay links the function signed
   const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -72,7 +77,7 @@
       return { key: Number(l.id), id: String(l.n || l.order), no: String(l.order), date: day(l.placed), confirm: null, pid, prodName: String(l.prod || ''),
         qty, price: r2(total / qty), total, share: r2(agg.share * part), lead: l.lead, city: l.gov || '—', deposit: first ? r2(agg.deposit) : 0, external: first && agg.external > 0,
         trip: first ? r2(agg.trip) : 0, status: s.status, route: s.route || null, routeTeam: !!s.team, ss: String(l.ss || ''), open: !!l.open,
-        dl: l.open && s.status === 'قيد التصنيع' ? { state: l.delivery || 'ok', days: l.days == null ? 0 : Number(l.days), lead: Number(l.lead) || 0 } : null,
+        dl: l.open && MAKING.includes(s.status) ? { state: l.delivery || 'ok', days: l.days == null ? 0 : Number(l.days), lead: Number(l.lead) || 0 } : null,
         closedAt: null, handover: null, delivered: null, reason: '', special: specialText(l.special), note: l.note || '', specialPics: l.specialPics || [], notePics: l.notePics || [] };
     });
     const orderIdOf = new Map(ords.map((o) => [o.no, o.id]));

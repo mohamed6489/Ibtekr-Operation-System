@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BACKUP_STALE_H, BUSY_CODE, BUSY_MIN, DEV_MAX, DEV_PREFIX, SESSION_MARK, SPEED_MIN, cronSplit, devDue, devNotes, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
+import { BACKUP_STALE_H, BUSY_CODE, BUSY_MIN, DEV_MAX, DEV_PREFIX, MEDIA_LISTS, MEDIA_STALE_H, SESSION_MARK, SPEED_MIN, cronSplit, devDue, devNotes, mediaGone, mediaStale, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
+import { runInNewContext } from 'node:vm';
 import { usageStep, usageView } from '../../supabase/functions/_shared/usage-meter.js';
 
 const NOW = Date.parse('2026-11-18T08:00:00Z');
@@ -14,7 +15,8 @@ const QUIET = { day: { d: '2026-11-18', hours: 24, svc: 6000, auth: 4000, total:
   cycle: { from: '2026-11-01', to: '2026-12-01', days: 30, elapsed: 17, left: 13, sofar: 170000, projected: 300000, partial: false },
   egress: { quota_gb: 5, sofar_gb: 0.49, projected_gb: 0.87, pct: 17, allow: 57471, level: 'ok', backup_gb: 0 }, logs: { quota_gb: 1, sofar_gb: 0.36, projected_gb: 0.63, pct: 63, allow: 15873, level: 'ok', grace: true }, level: 'ok', over: [] };
 const empty = { now: NOW, crashes: [], sync: [], cron: { jobs: [], http: { failed: 0 } }, checks: {}, channels: [], ads: [], models: [], others: { openai: { served: [], baseline: null }, gemini: { served: [], baseline: null } },
-  backup: { at: ago(8 * 60), ok: true, kind: 'daily', tag: 'daily-2026-11-18', bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, usage: QUIET };
+  backup: { at: ago(8 * 60), ok: true, kind: 'daily', tag: 'daily-2026-11-18', bytes: 9000000, raw_bytes: 41000000, fail_at: null, fail_step: null }, usage: QUIET,
+  media: { lists: { magnific_image_models: { at: ago(60) }, magnific_video_models: { at: ago(60) }, higgsfield_models: { at: ago(60) } }, gone: [] } }; // 2026-12-23-ai-models-live.md decision 10
 const run = (o) => devNotes({ ...empty, ...o });
 
 test('the check runs once a day from 9 Cairo', () => {
@@ -116,7 +118,7 @@ test('the links that fell: a channel in error, an ad account with an error or st
 test('a source not read keeps its notes; the worst first and DEV_MAX at most; the refs cover all', () => {
   const r = devNotes({ now: NOW, crashes: null, sync: null, cron: null, checks: null, channels: null, ads: null, models: null });
   assert.deepEqual(r.keep, ['dev:crash:', 'dev:sync:', 'dev:cron:', 'dev:http:', 'dev:speed:', 'dev:wp:', 'dev:link:', 'dev:ads:', 'dev:model:', 'dev:model:new:openai:', 'dev:model:gone:openai:', 'dev:model:new:gemini:', 'dev:model:gone:gemini:',
-    'dev:backup:', 'dev:usage:']);
+    'dev:backup:', 'dev:usage:', 'dev:media:']);
   const many = Array.from({ length: 20 }, (_, i) => ({ at: ago(i + 1), actor: 'a', new_value: { kind: 'TypeError', at: 'f' + i + '.js:1:1' } }));
   const m = run({ crashes: many, cron: { jobs: [{ name: 'notify-tick', runs: 96, failed: 2 }] } });
   assert.equal(m.notes.length, DEV_MAX); assert.equal(m.refs.length, 21);
@@ -347,4 +349,36 @@ test('notify reads the counters once a day through usage_read (0258), for the se
   assert.match(sql, /revoke execute on function public\.usage_read\(\) from public, anon, authenticated/);
   assert.match(sql, /grant execute on function public\.usage_read\(\) to service_role/);
   assert.match(sql, /security definer set search_path = public/);
+});
+
+// 2026-12-23-ai-models-live.md decision 10 (Safwat 23 Dec — «الموديلز مش ابديت لوحدها»): the image and video platforms' lists ai-images keeps
+// — reads that keep failing two days are a problem (a list nobody opened is not), and a default model of the settings its platform no
+// longer has; the media source unread keeps its notes
+test('2026-12-23-ai-models-live.md decision 10: a platform\'s list failing two days, a default model gone from its platform', () => {
+  const H = MEDIA_STALE_H * 60;
+  assert.equal(mediaStale(null, NOW), false);
+  assert.equal(mediaStale({ at: ago(H * 3) }, NOW), false, 'old but nobody asked since — read when a page opens it');
+  assert.equal(mediaStale({ at: ago(H + 60), tried: ago(5) }, NOW), true, 'tried after a good read two days old');
+  assert.equal(mediaStale({ at: ago(60), tried: ago(5) }, NOW), false, 'a good read within the two days');
+  assert.equal(mediaStale({ at: ago(5), tried: ago(60) }, NOW), false, 'the try was before the good read');
+  assert.equal(mediaStale({ tried: ago(5) }, NOW), true, 'never read well');
+  const load = (file, name) => { const G = {}; G.globalThis = G; runInNewContext(readFileSync(new URL('../../supabase/functions/_shared/' + file, import.meta.url), 'utf8'), G); return G[name]; };
+  const IT = load('image-tools.js', 'IBImageTools'); const VT = load('video-tools.js', 'IBVideoTools');
+  const mg = IT.modelsOf('magnific')[0].id; const hfv = VT.tool('higgsfield').models[0].id;
+  const ai = { image_campaign: { post: { type: 'ref', tool: 'magnific', model: mg }, carousel: { type: 'pano', tool: 'magnific', model: 'imagen-gone-9' } },
+    image_products: { tool: 'openai', model: 'gpt-image-2' }, video: { way: 'image', tool: 'higgsfield', model: hfv } };
+  assert.deepEqual(mediaGone(ai, IT, VT), [{ place: 'image_campaign.carousel', tool: 'magnific', model: 'imagen-gone-9' }]);
+  assert.deepEqual(mediaGone({ video: { tool: 'higgsfield', model: 'acme/gone' }, image_campaign: { post: { tool: 'space', model: 'space' } } }, IT, VT), [{ place: 'video', tool: 'higgsfield', model: 'acme/gone' }], 'the Space has no list to lose');
+  assert.deepEqual(mediaGone({ image_campaign: { post: { tool: 'magnific' } } }, IT, VT), [], 'no model = the platform\'s first');
+  // the notes: one per failing list, one per default gone; the code's for Higgsfield's docs (their shape), the owner's for Magnific's link
+  const r = devNotes({ now: NOW, media: { lists: { magnific_image_models: { at: ago(H + 60), tried: ago(5) }, higgsfield_models: { tried: ago(5) }, magnific_video_models: { at: ago(60) } }, gone: mediaGone(ai, IT, VT) } });
+  const refs = r.notes.map((n) => n.ref);
+  assert.deepEqual(refs.filter((x) => x.startsWith(DEV_PREFIX + 'media:')).sort(), [DEV_PREFIX + 'media:gone:image_campaign.carousel:magnific:imagen-gone-9', DEV_PREFIX + 'media:list:higgsfield_models', DEV_PREFIX + 'media:list:magnific_image_models']);
+  const gone = r.notes.find((n) => n.ref.includes('media:gone')); assert.match(gone.title, /صور الكاروسيل في الكامبين/); assert.match(gone.body, /الإعدادات › الذكاء الاصطناعي/);
+  assert.match(r.notes.find((n) => n.ref.endsWith('higgsfield_models')).body, /انسخ للجلسة/, 'Higgsfield\'s docs changing shape = the code');
+  assert.match(r.notes.find((n) => n.ref.endsWith('magnific_image_models')).body, /دي حاجة تعملها إنت: الإعدادات › الربط بالمنصات/);
+  assert.equal(Object.keys(MEDIA_LISTS).length, 3);
+  // unread = its notes stay
+  assert.ok(devNotes({ now: NOW }).keep.includes(DEV_PREFIX + 'media:'));
+  assert.ok(!devNotes({ now: NOW, media: { lists: {}, gone: [] } }).keep.includes(DEV_PREFIX + 'media:'));
 });

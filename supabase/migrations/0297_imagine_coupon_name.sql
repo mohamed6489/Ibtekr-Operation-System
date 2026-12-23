@@ -1,4 +1,4 @@
--- 0295: «تخيّل» — the discount's site coupons are imagine-<min> (صفوت 23 ديسمبر «خلي الكوبون imagine بدل takhayal» — decision 22 in
+-- 0297: «تخيّل» — the discount's site coupons are imagine-<min> (صفوت 23 ديسمبر «خلي الكوبون imagine بدل takhayal» — decision 22 in
 -- docs/superpowers/plans/2026-12-23-imagine.md). woo-sync saves the coupons' name alone through this function (decision 16 / 0294) and the
 -- customer's page builds the checkout link's code from it (<name>-<min>). A name 'takhayal' already saved (coupons made with the old
 -- prefix) goes back to null: the next «حدّث الكوبونات على الموقع» makes the imagine-* coupons and saves the new name. Re-runnable.

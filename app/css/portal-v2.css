@@ -1249,3 +1249,9 @@ body .np-h .icon-btn:focus-visible{outline:2px solid var(--color-bg-base);outlin
 .od-pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .od-pic{display:block;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--color-border-subtle)}
 .od-pic img{width:100%;height:100%;object-fit:cover;display:block}
+/* the pilot (Safwat 23 Dec — «البوب اب بتاع فيندور تيست بيختفي ورا، المفروض دايما يظهر فوق»): the header and its account menu above
+   the page's sticky bars (search · filters · tabs — z-index 4–6) at every width; it was 30 on phone and tablet only, so on the computer
+   the orders' sticky bar (5, later in the page) covered the menu. Under the popups (.scrim 50) and the toasts */
+#portal .topbar{position:sticky;top:0;z-index:30}
+/* «مؤكد جديد» in the status dropdown: green, like «مؤكد» in the system's orders page */
+.st-dd.tg-success{background:var(--color-success-bg);border-color:var(--color-success-border);color:var(--color-success-text)}

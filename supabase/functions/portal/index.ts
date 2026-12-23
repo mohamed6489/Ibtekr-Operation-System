@@ -15,7 +15,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { withVault } from '../_shared/secrets.js';
 import { emailHtml } from '../_shared/notify.js';
-import { PORTAL_ACTOR, REQ_KINDS, bankNote, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { wooApi } from '../_shared/woo-api.js';
+import { readStatement } from '../_shared/dokan-statement.js';
+import { wooId } from '../_shared/woo-write.js';
+import { PORTAL_ACTOR, REQ_KINDS, bankNote, ledgerView, picOf, productsView, requestInput, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -24,7 +27,7 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 type Who = { vendor: string; scope: 'first' | 'full' };
 
-const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel'];
+const ACTIONS = ['login', 'set_password', 'change_password', 'reset_request', 'reset', 'me', 'orders', 'account', 'bank_request', 'products', 'requests', 'request_create', 'request_cancel', 'ledger'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -189,7 +192,7 @@ async function orders(deps: Deps, who: Who) {
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
   for (let i = 0; i < orderIds.length; i += 100) {
-    const { data } = await deps.db.from('orders').select('id, number, status, confirm, confirm_at, placed_at, deleted_at').in('id', orderIds.slice(i, i + 100)).gte('placed_at', since);
+    const { data } = await deps.db.from('orders').select('id, number, status, confirm, confirm_at, placed_at, deleted_at, customer_state').in('id', orderIds.slice(i, i + 100)).gte('placed_at', since);
     for (const o of Array.isArray(data) ? data : []) ords.push(o);
   }
   // phase 13 decision 52: the making days — the products' own over the maker's «مدة التجهيز»
@@ -199,6 +202,12 @@ async function orders(deps: Deps, who: Who) {
   const { data: me } = await deps.db.from('vendors').select('lead_days').eq('id', who.vendor).maybeSingle();
   const { data: mkRow } = await deps.db.from('settings').select('data').eq('section', 'makers').maybeSingle(); // owner batch 2 decision 17: the delay rules
   const rows = makerLines({ items: Array.isArray(items) ? items : [], orders: ords.filter((o: Json) => !o.deleted_at), subs: Array.isArray(subs) ? subs : [], now: deps.now(), leads, makerLead: me ? me.lead_days : null, rules: (mkRow as Json | null)?.data?.delay ?? null });
+  // decision 10: the governorate only (its name from woo_states) — the line never carries the customer's name, phone or address
+  const codes = [...new Set(ords.map((o: Json) => o.customer_state).filter(Boolean).map(String))];
+  const { data: sts } = codes.length ? await deps.db.from('woo_states').select('code, name').in('code', codes) : { data: [] };
+  const stName = new Map((Array.isArray(sts) ? sts : []).map((x: Json) => [String(x.code), String(x.name)]));
+  const govOf = new Map(ords.map((o: Json) => [String(o.number ?? o.id), o.customer_state ? stName.get(String(o.customer_state)) ?? null : null]));
+  for (const r of rows) (r as Json).gov = govOf.get(String(r.order)) ?? null;
   await signFiles(deps, rows);
   return json(200, { result: 'ok', rows, since: since.slice(0, 10) });
 }
@@ -358,6 +367,38 @@ async function requestCancel(deps: Deps, who: Who, args: Json) {
   return json(200, { ok: true });
 }
 
+// decision 8: the statement — Dokan's rows for the maker (read through the site's keys, never stored) + our moves on him; at most 400 days
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+async function ledger(deps: Deps, who: Who, args: Json) {
+  const from = typeof args.from === 'string' && ISO.test(args.from) ? args.from : null; const to = typeof args.to === 'string' && ISO.test(args.to) ? args.to : null;
+  const days = from && to ? (Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000 : NaN;
+  if (!(days >= 0 && days <= 400)) return json(400, { error: 'bad_request', field: 'from' });
+  const [{ data: v }, { data: moves, error: mErr }, { data: sets, error: sErr }] = await Promise.all([
+    deps.db.from('vendors').select('id, woo_vendor_id').eq('id', who.vendor).maybeSingle(),
+    deps.db.from('acc_vendor_moves').select('id, direction, kind, kind_name, amount, on_date, order_id, voided_at, settled_at').eq('vendor_id', who.vendor).is('voided_at', null).lte('on_date', to),
+    deps.db.from('acc_vendor_settlements').select('withdraw_id, cash').eq('vendor_id', who.vendor),
+  ]);
+  if (mErr || sErr) return json(503, { error: 'try_again' });
+  let statement: Json[] = []; let done = true; let dokan = 'ok';
+  try {
+    const st = await readStatement({ db: deps.db, woo: wooApi(deps.env, deps.fetch ?? fetch), store: isObj(v) ? wooId(v.woo_vendor_id) : null, vendorId: who.vendor, from, to });
+    if (st) { statement = st.rows; done = st.done; } else dokan = 'no_store';
+  } catch (e) { console.error('portal ledger: ' + errText(e)); dokan = 'down'; } // the moves still show; the page says Dokan did not answer
+  const subs = [...new Set(statement.filter((r) => r.type === 'dokan_orders' && r.ref != null).map((r) => Number(r.ref)))];
+  const orderOf = new Map<number, string>();
+  for (let i = 0; i < subs.length; i += 200) {
+    const { data: so } = await deps.db.from('sub_orders').select('woo_order_id, order_id').eq('vendor_id', who.vendor).in('woo_order_id', subs.slice(i, i + 200));
+    const ids = [...new Set((Array.isArray(so) ? so : []).map((x: Json) => x.order_id))];
+    const { data: os } = ids.length ? await deps.db.from('orders').select('id, number').in('id', ids) : { data: [] };
+    const num = new Map((Array.isArray(os) ? os : []).map((o: Json) => [String(o.id), String(o.number ?? o.id)]));
+    for (const x of Array.isArray(so) ? so : []) orderOf.set(Number(x.woo_order_id), num.get(String(x.order_id)) ?? String(x.order_id));
+  }
+  for (const r of statement) if (r.type === 'dokan_orders' && r.ref != null && !orderOf.has(Number(r.ref))) orderOf.set(Number(r.ref), String(r.ref)); // his own order on Dokan (no sub-order)
+  const cashOf = new Map((Array.isArray(sets) ? sets : []).map((x: Json) => [Number(x.withdraw_id), Number(x.cash)]));
+  const view = ledgerView({ statement, moves: Array.isArray(moves) ? moves : [], cashOf, orderOf, from: from as string, to: to as string });
+  return json(200, { result: 'ok', from, to, dokan, complete: done, opening: view.opening, rows: view.rows });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -383,6 +424,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'requests') return await requests(deps, who);
     if (action === 'request_create') return await requestCreate(deps, who, args);
     if (action === 'request_cancel') return await requestCancel(deps, who, args);
+    if (action === 'ledger') return await ledger(deps, who, args);
     return await bankRequest(deps, who, args);
   } catch (e) {
     console.error('portal ' + action + ': ' + errText(e));

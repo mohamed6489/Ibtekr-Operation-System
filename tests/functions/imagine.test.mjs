@@ -139,3 +139,18 @@ test('imagine part two: a sold-out piece = oos, and an in-stock alternative of i
   const none = protoLook({ id: 'b', room: 'living', title: 'x', items: [{ id: 1 }] }, live, 'https://s/x.jpg');
   assert.equal(none.oos, null); assert.equal(none.alt, null);
 });
+
+// decision 16: one site coupon per published look — its pieces, the look's value as the minimum, nothing for a one-piece look
+test('couponPlan: a coupon per look of 2+ priced pieces, code from the look id', async () => {
+  const { couponPlan, couponCode } = await import('../../supabase/functions/_shared/imagine.js');
+  const id = '0e0a0000-0000-4000-8000-000000000001';
+  assert.equal(couponCode(id), 'takhayal-00000001');
+  assert.equal(couponCode('x'), null);
+  const prices = new Map([[1, 100], [2, 250.5], [3, 40]]);
+  const plan = couponPlan([{ id, title: 'بوهو <b>', items: [{ id: 1, qty: 2 }, { id: 2 }, { id: 9 }] }, { id: '0e0a0000-0000-4000-8000-000000000002', items: [{ id: 3 }] }], prices, 5);
+  assert.equal(plan.length, 1);
+  assert.deepEqual([plan[0].code, plan[0].amount, plan[0].minimum_amount, plan[0].product_ids], ['takhayal-00000001', '5', '450', [1, 2]]);
+  assert.ok(!/[<>]/.test(plan[0].description));
+  assert.deepEqual(couponPlan([{ id, items: [{ id: 1 }, { id: 2 }] }], prices, 0), []);
+  assert.deepEqual(couponPlan([{ id, items: [{ id: 1 }, { id: 2 }] }], prices, 60), []);
+});

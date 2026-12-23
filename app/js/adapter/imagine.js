@@ -193,5 +193,16 @@
   }
   /** A room still running asked again (the member's own run). */
   async function roomFetch(runId) { const r = await gen({ action: 'imagine_fetch', run_id: Number(runId) }); return r.ok ? roomAnswer(r.body) : r; }
-  window.IBImagineData = { access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
+  // decision 16: the whole-look coupons on the site after an editor's save (woo-sync imagine_coupons — one a published look)
+  async function coupons() {
+    const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
+    try {
+      const { data, error } = await c.functions.invoke('woo-sync', { body: { action: 'imagine_coupons' } });
+      if (error || !data) return no('network', 'كوبونات الموقع مااتحدّثتش — هتتجرّب مع الحفظ الجاي.');
+      if (data.result === 'skipped') return no('push_disabled', 'الكتابة على الموقع مقفولة — الكوبونات مااتعملتش.');
+      if (data.result !== 'ok') return no('partial', 'كوبون أو أكتر مااتحدّثش على الموقع — هيتجرّب مع الحفظ الجاي.');
+      return { ok: true, counts: data.counts, coupon: data.coupon };
+    } catch (e) { return no('network', 'كوبونات الموقع مااتحدّثتش — هتتجرّب مع الحفظ الجاي.'); }
+  }
+  window.IBImagineData = { coupons, access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
 })();

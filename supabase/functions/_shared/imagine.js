@@ -221,3 +221,26 @@ export function protoLook(look, products, image) {
     items, hero, image, hotspots, oos: oosId, alt, status: 'pub',
   };
 }
+
+// ---------------------------------------------------------------- the whole-look coupons on the site (part two — decision 16, phase 9)
+// One coupon a published look (Safwat 23 Dec: «كوبون لكل لوك»): its code from the look's id (lower case — WooCommerce keeps codes in lower
+// case), the discount on the look's pieces only, and a minimum spend of the whole look's value — so the code seen in the checkout link
+// does little on its own. The site's coupons with the prefix and no published look behind them are put to draft (never deleted).
+export const COUPON_PREFIX = 'takhayal-';
+export const couponCode = (lookId) => (/^[0-9a-f-]{36}$/.test(String(lookId)) ? COUPON_PREFIX + String(lookId).replace(/-/g, '').slice(-8) : null);
+/** looks: the published rows ({ id, title, items: [{ id, qty }] }); prices: Map id → price; discount: % (0–50). */
+export function couponPlan(looks, prices, discount) {
+  const pct = Number(discount);
+  if (!(pct > 0 && pct <= 50)) return [];
+  const out = [];
+  for (const L of looks || []) {
+    const code = couponCode(L && L.id); if (!code) continue;
+    const items = (Array.isArray(L.items) ? L.items : []).map((it) => ({ id: Number(it && it.id), qty: Math.min(9, Math.max(1, Number(it && it.qty) || 1)) })).filter((it) => Number.isInteger(it.id) && it.id > 0 && prices.has(it.id));
+    if (items.length < 2) continue; // a «look» of one piece has no whole-look discount
+    const total = items.reduce((s, it) => s + Number(prices.get(it.id)) * it.qty, 0);
+    if (!(total > 0)) continue;
+    out.push({ code, look: L.id, product_ids: [...new Set(items.map((it) => it.id))], amount: String(pct), minimum_amount: String(Math.floor(total)),
+      description: ('تخيّل — ' + String(L.title || '')).replace(/[<>]/g, '').slice(0, 120) });
+  }
+  return out;
+}

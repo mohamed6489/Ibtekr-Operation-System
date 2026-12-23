@@ -41,6 +41,8 @@ test('the panel: the prototype admin on the server — overview, library, hide a
   await expect.poll(() => calls('imagine_settings_set').length).toBeGreaterThan(0);
   const set = calls('imagine_settings_set').map((b) => b.p).find((p) => p.sell);
   expect(set.sell.discount).toBe(10);
+  // decision 16: a published look hidden / the discount changed = the site's whole-look coupons brought up to date after the save
+  await expect.poll(() => mock.imagine.couponCalls || 0).toBeGreaterThan(0);
 });
 
 test('the panel: a member who does not edit «تخيّل» sees the refusal, not the panel', async ({ page }) => {

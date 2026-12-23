@@ -1853,6 +1853,31 @@ export async function installSupabaseMock(page, opts = {}) {
         mock.vendorWrites.push({ table: 'vendor_main_categories', vendor_id: vid, ids, category: names, by: u.email });
         return json(200, { main_categories: ids, category: names });
       }
+      // 0287 (maker portal v2): portal_requests under its RLS (vendors.view ≠ N; the bank kind with sensitive.vendor_bank = F), and the
+      // three RPCs — portal_settings (the approvers, the default «متابعة الموردين» at «مدير», can_decide), portal_approvers_set (the admin;
+      // null = the default) and portal_request_decide (the approvers only, a pending request only, done | rejected with a reply)
+      if (path === '/rest/v1/portal_requests' && method === 'GET') {
+        if (!isAdmin(u) && hasPerm(u, 'vendors.view') === 'N') return json(200, []);
+        const bankOk = isAdmin(u) || hasPerm(u, 'sensitive.vendor_bank') === 'F';
+        return json(200, (mock.portalRequests || []).filter((r) => r.kind !== 'bank' || bankOk).slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+      }
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/portal_(settings|approvers_set|request_decide)$/.test(path)) {
+        const fn = path.split('/').pop(); const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        const DEF = { vendors_followup: ['manager'] }; const appr = () => mock.portalApprovers || DEF;
+        const canDecide = () => isAdmin(u) || (hasPerm(u, 'vendors.view') !== 'N' && ((appr()[u.role_id] || []).includes(u.level || 'employee') || (u.extra_roles || []).some((r) => (appr()[r] || []).includes('employee'))));
+        if (fn === 'portal_settings') return json(200, isAdmin(u) || hasPerm(u, 'vendors.view') !== 'N' ? { approvers: appr(), approvers_custom: !!mock.portalApprovers, approvers_default: DEF, can_decide: canDecide() } : null);
+        if (fn === 'portal_approvers_set') {
+          if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+          mock.portalApprovers = b.p_access == null ? null : b.p_access; return json(200, appr());
+        }
+        if (!canDecide()) return refuse(403, '42501', 'not an approver');
+        const r = (mock.portalRequests || []).find((x) => x.id === Number(b.p_id));
+        if (!r || r.status !== 'pending') return refuse(400, 'P0002', 'not pending');
+        if (r.kind === 'bank' && !(isAdmin(u) || hasPerm(u, 'sensitive.vendor_bank') === 'F')) return refuse(403, '42501', 'vendor_bank');
+        if (!['done', 'rejected'].includes(b.p_decision)) return refuse(400, '22023', 'invalid: decision');
+        Object.assign(r, { status: b.p_decision, reply: b.p_reply || null, decided_at: new Date().toISOString(), decided_by: u.id });
+        return json(200, r);
+      }
       // 0178 (Safwat 29 Nov — «حالة المتابعة»): vendor_labels (vendors.view ≠ N reads them; mock.noLabels = before 0178) and the four
       // RPCs with the server's rules — set: the admin or vendors.edit ≠ N (an archived maker 42501); add: the admin or vendors.edit = F;
       // rename / delete: the admin; delete clears its makers and returns the count. Each set logs vendor.label with the key only

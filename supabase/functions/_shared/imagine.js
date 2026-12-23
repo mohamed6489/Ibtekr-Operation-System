@@ -146,7 +146,25 @@ export function rootOf(catId, cats) {
   return cats.has(id) ? id : null;
 }
 
-const lower = (a) => (Array.isArray(a) ? a : []).map((x) => text(x, 40)).filter(Boolean);
+const lower = (a) => (Array.isArray(a) ? a : []).map((x) => text(x, 40).toLowerCase()).filter(Boolean);
+// the site's style names → the prototype's keys (the studio and the quiz score on these); a natural material = «natural» too
+const STYLE_KEY = [[/boh/i, 'boho'], [/minimal/i, 'minimal'], [/modern/i, 'modern'], [/rustic|rural/i, 'rustic'], [/vintage|classic/i, 'classic'],
+  [/heritage|egypt|pharao|فرعون|تراث/i, 'heritage'], [/natural|bamboo/i, 'natural']];
+export function stylesOf(raw, mat, name) {
+  const out = new Set();
+  for (const v of Array.isArray(raw) ? raw : []) for (const part of String(v).split(/[,،]/)) for (const [re, k] of STYLE_KEY) if (re.test(part)) out.add(k);
+  if (/pharao|tut|فرعون/i.test(String(name ?? ''))) out.add('heritage');
+  if (['rattan', 'wood', 'fiber'].includes(mat)) out.add('natural');
+  return [...out].sort();
+}
+// the material's family: rattan · fiber · wood · metal, or «mixed» when the site names more than one
+const MAT_KEY = [[/rattan|pampo|bamboo|wicker|خوص|بامبو/i, 'rattan'], [/fib(er|re)|macram|cotton|jute|rope|cord|yarn|linen|polyester/i, 'fiber'],
+  [/wood|oak|sleeper|mdf|veneer|خشب/i, 'wood'], [/metal|steel|iron|brass|معدن/i, 'metal']];
+export function matOf(raw) {
+  const hit = new Set();
+  for (const v of Array.isArray(raw) ? raw : []) for (const [re, k] of MAT_KEY) if (re.test(String(v))) hit.add(k);
+  return hit.size === 0 ? '' : hit.size === 1 ? [...hit][0] : 'mixed';
+}
 export function protoProduct(p, arName, maker, cats) {
   if (!isObj(p) || p.status !== 'publish' || p.trashed_at) return null;
   const url = https(p.permalink);
@@ -168,9 +186,9 @@ export function protoProduct(p, arName, maker, cats) {
     group: root === null ? null : String(root),
     size: text((Array.isArray(a.size) ? a.size : [])[0], 40),
     dims: dimsOf(a.size),
-    styles: lower(a.style),
+    styles: stylesOf(a.style, matOf(a.material), p.name),
     colors: lower(a.colors),
-    mat: text((Array.isArray(a.material) ? a.material : [])[0], 40),
+    mat: matOf(a.material),
     img: https(p.image_url),
     oos: p.stock_status === 'outofstock',
   };

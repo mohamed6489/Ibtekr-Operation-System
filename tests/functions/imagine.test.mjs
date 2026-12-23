@@ -121,3 +121,14 @@ test('imagine part two: protoLook keeps the pieces on sale, the dots as hotspots
   assert.equal(protoLook({ id: 'b', items: [{ id: 3 }] }, live, 'https://s/x.jpg'), null);
   assert.equal(protoLook({ id: 'c', items: [{ id: 1 }] }, live, null), null);
 });
+import { stylesOf, matOf } from '../../supabase/functions/_shared/imagine.js';
+test('imagine part two: the site\'s style / material names → the prototype\'s keys', () => {
+  assert.deepEqual(stylesOf(['Bohemian'], 'rattan', 'Sofa'), ['boho', 'natural']);
+  assert.deepEqual(stylesOf(['Rustic, Modern'], '', 'x'), ['modern', 'rustic']);
+  assert.deepEqual(stylesOf(['Vintage'], 'metal', 'Tut bag'), ['classic', 'heritage']);
+  assert.equal(matOf(['Steel and pure rattan']), 'mixed');
+  assert.equal(matOf(['Premium fiber cord']), 'fiber');
+  assert.equal(matOf(['Natural solid oak wood']), 'wood');
+  assert.equal(matOf(['Bamboo']), 'rattan');
+  assert.equal(matOf([]), '');
+});

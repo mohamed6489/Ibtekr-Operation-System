@@ -154,3 +154,24 @@ Deno.test('imagine: track takes the shopper\'s actions (0292) — names only', a
   assertEquals((await call({ action: 'track', kind: 'wa', key: 'not-an-id' })).status, 400);
   assert(counts.some((c) => c[0] === 'cart' && c[1] === L1.replace(/-/g, '')));
 });
+
+Deno.test('imagine: shelf = every product on sale under the home roots, in stock, with the tree', async () => {
+  const counts: any[] = [];
+  const db = fakeDb({
+    vendors: [vendorRow(7)],
+    woo_categories: [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 900, name: 'Fashion', parent_id: 0 }],
+    products: [prod(301, { category_ids: [4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
+      prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' })],
+  }, { rpc: { imagine_rate_take: () => true, imagine_public: () => CFG, imagine_count: (a: any) => { counts.push(a); return true; } } });
+  const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => NOW } as any);
+  assertEquals(res.status, 200);
+  const b = await res.json();
+  assertEquals(Object.keys(b.products), ['301']);
+  assertEquals(b.products['301'].dims, { w: 60, d: 50, h: 50 });
+  assertEquals(b.products['301'].styles, ['boho', 'natural']);
+  assertEquals(b.products['301'].group, '241');
+  assertEquals(b.tree['241'].kids, [4596]);
+  assertEquals(b.tree['4596'].n, 1);
+  assertEquals(b.roots, [241]);
+  assert(!b.tree['900']);
+});

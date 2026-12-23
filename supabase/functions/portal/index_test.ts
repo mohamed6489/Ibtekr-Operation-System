@@ -233,6 +233,12 @@ Deno.test('v2 request_create: checked against his own data, stored as his row, l
   assertEquals(r.body.error, 'over');
   r = await call(deps, { action: 'request_create', kind: 'hack', input: {} }, tok);
   assertEquals(r.body.field, 'kind');
+  // «ملاحظات لفريق إبتكر»: kept on the row, never with a run of digits (an account or a phone)
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 900 }], reason: 'cost', note: 'كلموني 0100 123 4567' } }, tok);
+  assertEquals([r.res.status, r.body.field], [400, 'note']);
+  r = await call(deps, { action: 'request_create', kind: 'price', input: { items: [{ id: 301, to: 900 }], reason: 'cost', note: 'الخامة زادت من المورد' } }, tok);
+  assertEquals(r.res.status, 200);
+  assertEquals(db.rows('portal_requests').find((x: any) => x.id === r.body.request.id).details.note, 'الخامة زادت من المورد');
 });
 
 Deno.test('v2 request_create newprod: pictures by their bytes into portal-files, a fake picture refused', async () => {

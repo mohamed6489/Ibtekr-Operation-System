@@ -1,5 +1,5 @@
 /* «تخيّل مع ابتكر» — the whole-look discount in four tiers by the room's area and its number of pieces (decision 16 — صفوت).
-   Letter for letter the rules of supabase/functions/_shared/imagine.js (TIERS0 · tiersOf · piecesOf · tierOf · lookPct —
+   Letter for letter the rules of supabase/functions/_shared/imagine.js (TIERS0 · tiersOf · piecesOf · tierOf · lookPct · areaTier · roomPct —
    tests/functions/imagine-discount.test.mjs compares them): a look takes the tier of its pieces (quantities counted), fewer than the
    first tier's pieces = no discount, and a single piece is always the site's price. Loaded before app.js on both pages. */
 (function () {
@@ -28,7 +28,17 @@
     if (!T) { const d = Number(discount); return piecesOf(look) >= 2 && d >= 0 && d <= 50 ? d : 0; }
     const i = tierOf(look, T); return i < 0 ? 0 : T[i].pct;
   }
-  const api = { TIERS0, tiersOf, piecesOf, tierOf, lookPct };
+  function areaTier(area, tiers) {
+    const T = tiersOf(tiers); const a = Number(area); if (!T || !(a > 0)) return -1;
+    for (let i = 0; i < 4; i++) if (T[i].to === null || a <= T[i].to) return i;
+    return 3;
+  }
+  function roomPct(area, look, discount, tiers) {
+    const T = tiersOf(tiers);
+    if (!T) return lookPct(look, discount, tiers);
+    const i = Math.min(areaTier(area, T), tierOf(look, T)); return i < 0 ? 0 : T[i].pct;
+  }
+  const api = { TIERS0, tiersOf, piecesOf, tierOf, lookPct, areaTier, roomPct };
   if (typeof window !== 'undefined') window.IBImagineDiscount = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

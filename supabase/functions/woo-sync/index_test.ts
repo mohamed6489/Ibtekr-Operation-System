@@ -5524,6 +5524,11 @@ Deno.test('imagine_coupons: a coupon a published look (made / updated), the pref
   const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
   assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
   assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9')), 'another coupon of the site never touched');
+  // a single piece alone (sell.single): one coupon on the published looks' pieces, one item
+  const one = setup({ seed, routes, env: PUSH_ON, rpc: { imagine_cfg: () => ({ ...cfg(), sell: { ...cfg().sell, single: 3 } }), imagine_sell_coupon_set: () => null } });
+  await call(one.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
+  const single = one.woo.calls.find((c: any) => c.method === 'POST' && c.body.code === 'takhayal-1')!.body;
+  assertEquals([single.amount, single.limit_usage_to_x_items, single.product_ids.sort()], ['3', 1, [11, 12, 13, 14]]);
   assertEquals(sets, [true], 'only the coupon name, in SQL');
   const off = setup({ seed, routes, rpc: { imagine_cfg: cfg } });
   assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');

@@ -20,7 +20,7 @@ const look = (id: string, extra: any = {}) => ({ id, title: 'لوك ' + id, room
   items: [{ id: 101, x: 40, y: 60 }], ...extra });
 const L1 = '00000000-0000-4000-8000-0000000000a1', L2 = '00000000-0000-4000-8000-0000000000a2', L3 = '00000000-0000-4000-8000-0000000000a3', L4 = '00000000-0000-4000-8000-0000000000a4';
 
-function setup(opts: { on?: boolean; busy?: boolean } = {}) {
+function setup(opts: { on?: boolean; busy?: boolean; push?: boolean; tiers?: any } = {}) {
   const counts: any[] = []; const tags: string[] = [];
   const db = fakeDb({
     vendors: [vendorRow(7)],
@@ -35,17 +35,19 @@ function setup(opts: { on?: boolean; busy?: boolean } = {}) {
   }, {
     rpc: {
       imagine_rate_take: ({ p_tag }: any) => { tags.push(p_tag); return !opts.busy; },
-      imagine_public: () => (opts.on === false ? { on: false } : CFG),
+      imagine_public: () => (opts.on === false ? { on: false } : opts.tiers ? { ...CFG, sell: { discount: 5, tiers: opts.tiers } } : CFG),
       imagine_count: (a: any) => { counts.push([a.p_kind, a.p_key]); return true; },
     },
     storage: { [`imagine/looks/${L1}.jpg`]: new Uint8Array([1]), [`imagine/looks/${L2}.jpg`]: new Uint8Array([1]), [`imagine/looks/${L3}.jpg`]: new Uint8Array([1]), [`imagine/looks/${L4}.jpg`]: new Uint8Array([1]) },
   });
-  const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW };
+  const posts: any[] = [];
+  const woo = async () => ({ env: { WOO_PUSH_ENABLED: opts.push === false ? '0' : '1' }, api: { post: async (path: string, body: any) => { posts.push([path, body]); return { id: 1 }; } } });
+  const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW, woo, random: () => 'abc123def456' };
   const call = async (body: any, ip = '203.0.113.9') => {
     const res = await handler(new Request('https://x/imagine', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify(body) }), deps as any);
     return { status: res.status, body: await res.json() };
   };
-  return { call, counts, tags };
+  return { call, counts, tags, posts };
 }
 
 Deno.test('imagine: off = on false, and nothing else answers', async () => {
@@ -184,4 +186,23 @@ Deno.test('imagine: items = named products in the prototype\'s shape, with the p
   assertEquals(r.body.products['104'].oos, true);
   assertEquals((await call({ action: 'catalog' })).status, 403); // the customer's catalogue stays shut
   assertEquals((await call({ action: 'shelf' })).status, 200);
+});
+
+const TIERS = [{ to: 12, pieces: 2, pct: 5 }, { to: 20, pieces: 6, pct: 7 }, { to: 30, pieces: 9, pct: 10 }, { to: null, pieces: 12, pct: 12 }];
+Deno.test('imagine: «صمّم أوضتك» = a one-use coupon for the room\'s own pieces at the lower of its area\'s and pieces\' tier', async () => {
+  const { call, posts } = setup({ tiers: TIERS });
+  const r = await call({ action: 'room_coupon', area: 40, items: [{ id: 101, qty: 3 }, { id: 102, qty: 4 }] }); // 40 m² but 7 pieces = 7 %
+  assertEquals([r.status, r.body.coupon, r.body.pct], [200, 'takhayal-r-abc123def456', 7]);
+  const [path, b] = posts[0];
+  assertEquals([path, b.discount_type, b.amount, b.individual_use, b.product_ids, b.limit_usage_to_x_items, b.usage_limit, b.minimum_amount], ['wc/v3/coupons', 'percent', '7', true, [101, 102], 7, 1, '11000']);
+  assertEquals(b.date_expires > NOW.slice(0, 10), true);
+  // a piece not on sale, a single piece, a bad area: no coupon written
+  assertEquals((await call({ action: 'room_coupon', area: 20, items: [{ id: 101 }, { id: 103 }] })).status, 400);
+  assertEquals((await call({ action: 'room_coupon', area: 20, items: [{ id: 101 }] })).status, 400);
+  assertEquals((await call({ action: 'room_coupon', area: 0, items: [{ id: 101 }, { id: 102 }] })).status, 400);
+  assertEquals(posts.length, 1);
+  // pushing off = nothing on the site
+  const off = setup({ tiers: TIERS, push: false });
+  assertEquals((await off.call({ action: 'room_coupon', area: 20, items: [{ id: 101 }, { id: 102 }] })).status, 503);
+  assertEquals(off.posts.length, 0);
 });

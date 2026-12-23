@@ -56,6 +56,7 @@ const section = (page, title) => drawer(page).locator('section.vsection').filter
 const info = (scope, page, label) => scope.locator('.info-row').filter({ has: page.locator('.lab', { hasText: label }) }).locator('.val');
 const modal = (page) => page.locator('.modal[role=dialog]');
 const note = (page) => page.locator('#vendors .note');
+const rbox = (page) => drawer(page).locator('[data-rate-box]'); // maker-rate decision 1: «نسبة إبتكر» card
 const contact = (page) => section(page, 'التواصل'); const agreement = (page) => section(page, 'الاتفاق التجاري'); const activity = (page) => section(page, 'سجل النشاط');
 const writes = () => mock.vendorWrites.map((w) => { const { updated_at, ...x } = w; return x; });
 const pushes = () => mock.vendorPushes.map(({ by, ...p }) => p);
@@ -90,10 +91,10 @@ test('the drawer shows the synced store data: the site\'s logo, the owner\'s nam
   await expect(contact(page).locator('[data-push-pending]')).toHaveCount(0);
   await expect(info(contact(page), page, 'إنستجرام')).toHaveCount(0); // instagram is a social link now
   // the agreement: the rate, the category commission in force (the site's row), the note that the rate goes to the site
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('35%');
-  await expect(agreement(page).locator('tr[data-cat-rate="15"]')).toContainText('ديكور');
-  await expect(agreement(page).locator('tr[data-cat-rate="15"]')).toContainText('30%');
-  await expect(agreement(page)).toContainText('النسبة بتتبعت للموقع');
+  await expect(rbox(page).locator('[data-rb-default]')).toContainText('35%');
+  await expect(rbox(page).locator('li[data-cat-rate="15"]')).toContainText('ديكور');
+  await expect(rbox(page).locator('li[data-cat-rate="15"]')).toContainText('30%');
+  await expect(rbox(page)).toContainText('النسبة بتتبعت للموقع');
   // the server's rows read in the site's voice with the Arabic labels (the admin sees every row)
   await expect(activity(page)).toContainText('اتعدل من الموقع: التليفون، العنوان');
   await expect(activity(page)).toContainText('تعارض — الموقع كسب في: الاسم');
@@ -105,13 +106,13 @@ test('the drawer shows the synced store data: the site\'s logo, the owner\'s nam
   await openByHash(page, V2);
   await expect(drawer(page).locator('.drawer-h .vlogo img')).toHaveCount(0);
   await expect(drawer(page).locator('.drawer-h .vlogo')).toHaveText('A');
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('45%');
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('رسوم ثابتة');
+  await expect(rbox(page).locator('[data-rb-default]')).toContainText('45%');
+  await expect(rbox(page)).toContainText('رسوم ثابتة');
   await expect(info(contact(page), page, 'في انتظار الإرسال').locator('[data-push-pending]')).toHaveAttribute('data-push-pending', 'phone');
   await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('التليفون');
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText('—');
   await expect(info(contact(page), page, 'سوشيال')).toHaveText('—');
-  await expect(agreement(page)).not.toContainText('عمولة حسب الفئة'); // fixed (plan 3.4): no category block
+  await expect(rbox(page)).not.toContainText('الأقسام اللي ليها نسبة مخصصة'); // fixed (plan 3.4): no category block
   // Bian eg: inactive here with a store on the site → the tag
   await openByHash(page, V3);
   await expect(drawer(page).locator('[data-site-off]')).toHaveText('موقوف على الموقع');
@@ -192,8 +193,8 @@ test('the push fails (502): saved here, the message, the fields wait in «في �
   await expect.poll(() => writes().filter((w) => w.table === 'vendor_commission')).toEqual([{ table: 'vendor_commission', vendor_id: V1, type: 'fixed', rate: 40, flat: 5, categories: [], since: TODAY, set_by: 'صفوت كمال' }]);
   await expect.poll(() => pushes().slice(3)).toEqual([{ vendor_id: V1, fields: ['rate', 'category_rates'], result: 'ok' }]);
   await expect.poll(() => acts('vendor.rate')).toEqual([{ action: 'vendor.rate', entity: 'vendor', entity_id: V1, new_value: '40% + 5 ج.م' }]);
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('40%');
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toContainText('رسوم ثابتة');
+  await expect(rbox(page).locator('[data-rb-default]')).toContainText('40%');
+  await expect(rbox(page)).toContainText('رسوم ثابتة');
   await expect(info(contact(page), page, 'في انتظار الإرسال')).toHaveText('اسم صاحب المتجر، الإيميل'); // still waiting: a push names its own fields only
 });
 
@@ -231,9 +232,9 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   await openVendors(page);
   await openDrawer(page, V1);
   // the drawer shows the hand-set figures only (display): ديكور 30%, no date column, no buttons
-  await expect(agreement(page)).toContainText('عمولة حسب الفئة');
-  await expect(agreement(page).locator('tr[data-cat-rate="15"]')).toContainText('30%');
-  await expect(agreement(page).locator('tr[data-cat-rate]')).toHaveCount(1);
+  await expect(rbox(page)).toContainText('الأقسام اللي ليها نسبة مخصصة');
+  await expect(rbox(page).locator('li[data-cat-rate="15"]')).toContainText('30%');
+  await expect(rbox(page).locator('li[data-cat-rate]')).toHaveCount(1);
   await expect(agreement(page).getByRole('button', { name: 'إضافة عمولة فئة' })).toHaveCount(0);
   await agreement(page).getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
   await expect(modal(page).locator('#g-ctype')).toContainText('حسب الفئة (Category based)');
@@ -275,10 +276,11 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   await expect.poll(() => acts('vendor.rate')).toEqual([{ action: 'vendor.rate', entity: 'vendor', entity_id: V1, new_value: 'حسب الفئة — الأساسية 36% (2 فئة)' }]);
   expect(mock.requests.filter((r) => r === 'POST /rest/v1/rpc/vendor_commission_set')).toHaveLength(1);
   expect(mock.requests.filter((r) => r === 'POST /rest/v1/vendor_category_rates' || r === 'POST /rest/v1/vendor_rates')).toHaveLength(0);
-  await expect(agreement(page).locator('tr[data-cat-rate="15"]')).toContainText('28%');
-  await expect(agreement(page).locator('tr[data-cat-rate="152"]')).toContainText('20%');
-  await expect(agreement(page).locator('tr[data-cat-rate="152"] td').first()).toHaveText('ديكور › إضاءة › أباجورات'); // a child shows its path (decision 9)
-  await expect(agreement(page).locator('tr[data-cat-rate="15"] td').first()).toHaveText('ديكور');
+  await expect(rbox(page).locator('li[data-cat-rate="15"]')).toContainText('28%');
+  await expect(rbox(page).locator('li[data-cat-rate="152"]')).toContainText('20%');
+  await expect(rbox(page).locator('li[data-cat-rate="152"] .rb-name')).toHaveText('أباجورات'); await expect(rbox(page).locator('li[data-cat-rate="152"] .rb-path')).toHaveText('ديكور › إضاءة ›'); // a child shows its path (decision 9)
+  await expect(rbox(page).locator('li[data-cat-rate="15"] .rb-name')).toHaveText('ديكور'); await expect(rbox(page).locator('li[data-cat-rate="15"] .rb-path')).toHaveCount(0);
+  if (process.env.SHOT) { await rbox(page).scrollIntoViewIfNeeded(); await rbox(page).screenshot({ path: process.env.SHOT + '/rbox.png' }); }
   // emptying the child the same day: back to inheriting (a null rate), the day's row replaced
   await agreement(page).getByRole('button', { name: 'تعديل بيانات الاتفاق التجاري' }).click();
   await modal(page).locator('[data-cat-toggle="15"]').click();
@@ -289,7 +291,7 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   await modal(page).getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => writes().slice(1)).toEqual([{ table: 'vendor_commission', vendor_id: V1, type: 'category_based', rate: 36, flat: null,
     categories: [{ id: 152, rate: null, flat: null }], since: TODAY, set_by: 'صفوت كمال' }]);
-  await expect(agreement(page).locator('tr[data-cat-rate="152"]')).toHaveCount(0);
+  await expect(rbox(page).locator('li[data-cat-rate="152"]')).toHaveCount(0);
   await expect.poll(() => pushes()).toHaveLength(2);
   // ops: no block, no request for the rates; a write forged past the page → 42501; a push → 401
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => { window.IBAuth.signOut(); })]); // the SIGNED_OUT reloads the page first
@@ -297,7 +299,7 @@ test('the commission by category (plan 3.4): the type picker, the tree of the si
   mock.requests.length = 0;
   await openVendors(page, OPS);
   await openDrawer(page, V1);
-  await expect(agreement(page)).not.toContainText('عمولة حسب الفئة');
+  await expect(rbox(page)).toHaveCount(0); // ops: no sensitive.commission → no rate card
   await expect(agreement(page).getByRole('button', { name: 'إضافة عمولة فئة' })).toHaveCount(0);
   expect(mock.requests.filter((r) => r.includes('vendor_category_rates'))).toEqual([]);
   const forged = await page.evaluate(async (id) => {
@@ -328,8 +330,7 @@ test('ops (vendors.edit = P) saves the contact and its push goes through (the co
   await expect(info(contact(page), page, 'اسم صاحب المتجر')).toHaveText('منى عادل حسن');
   await expect(info(contact(page), page, 'سوشيال').locator('a.social-a')).toHaveCount(2);
   await expect(contact(page).getByRole('button', { name: 'تعديل بيانات الاتصال' })).toHaveCount(0);
-  await expect(info(agreement(page), page, 'نسبة إبتكر')).toHaveText('—');
-  await expect(agreement(page)).not.toContainText('عمولة حسب الفئة');
+  await expect(rbox(page)).toHaveCount(0); // no sensitive.commission → no rate card
 });
 
 test('html and javascript: values from the site render as text and never as links or images: a javascript: logo shows the letter, a javascript: link is nothing, html inside an https link is text, html in the owner\'s name / a part stays text in the drawer, the popup and the list', async ({ page }) => {

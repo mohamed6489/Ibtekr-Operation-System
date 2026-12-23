@@ -35,8 +35,9 @@ const demoText = (s) => s.replace(/fsynculhaupcktzkfkdd\.supabase\.co/g, DEMO_HO
 export function build(out) {
   out = resolve(out); rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   // 1) the app as it is: its styles and scripts (not the server's .htaccess, the other pages, or the real config)
-  for (const d of ['css', 'js', 'img']) cpSync(join(ROOT, 'app', d), join(out, d), { recursive: true, filter: (p) => !/\.md$/.test(p) });
-  writeFileSync(join(out, 'config.js'), `// the demo copy: the stand-in's address (never resolves) and its made-up key\nwindow.IB_CONFIG = { supabaseUrl: 'https://${DEMO_HOST}', supabaseAnonKey: 'mock-anon-key', realtime: false };\n`);
+  // nor the image engine (js/vendor/vision-* — 14 MB of WebAssembly, which an Artifact does not run): there a photo goes to the chat as it did before it
+  for (const d of ['css', 'js', 'img']) cpSync(join(ROOT, 'app', d), join(out, d), { recursive: true, filter: (p) => !/\.md$/.test(p) && !/[\\/]vendor[\\/]vision-/.test(p) });
+  writeFileSync(join(out, 'config.js'), `// the demo copy: the stand-in's address (never resolves) and its made-up key\nwindow.IB_CONFIG = { supabaseUrl: 'https://${DEMO_HOST}', supabaseAnonKey: 'mock-anon-key', realtime: false, vision: false };\n`);
   // 2) the stand-in backend, as browser modules next to the shim
   for (const f of mockFiles()) { const to = join(out, 'demo', f.replace(/\.mjs$/, '.js')); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, demoText(readFileSync(join(ROOT, f), 'utf8'))); }
   for (const f of ['shim.js', 'boot.js', 'seed.js']) cpSync(join(ROOT, 'tools', 'demo', f), join(out, 'demo', f));

@@ -105,9 +105,9 @@ test('a new reply: the wizard\'s five steps → one insert; its switch and its d
   await page.locator('.modal').getByRole('button', { name: 'احذف' }).click();
   await expect(P(page).locator('[data-ar-rule="' + id + '"]')).toHaveCount(0);
   expect(mock.ar.items.some((r) => r.id === id)).toBe(false);
-  const logged = mock.activity.filter((a) => /^cs\.ar\./.test(a.action || ''));
-  expect(logged.map((a) => a.action)).toEqual(expect.arrayContaining(['cs.ar.item.add', 'cs.ar.item.off', 'cs.ar.item.delete']));
-  for (const a of logged) expect(JSON.stringify(a)).not.toMatch(/رد تجربة|تجربة الرد/);
+  const log = () => mock.activity.filter((a) => /^cs\.ar\./.test(a.action || '')); // a line of the log is written after the page moved on
+  await expect.poll(() => log().map((a) => a.action)).toEqual(expect.arrayContaining(['cs.ar.item.add', 'cs.ar.item.off', 'cs.ar.item.delete']));
+  for (const a of log()) expect(JSON.stringify(a)).not.toMatch(/رد تجربة|تجربة الرد/);
 });
 
 test('sub-sections: added in a main section, renamed, deleted — ar_subs; an item put in one goes back to its box when the section goes', async ({ page }) => {

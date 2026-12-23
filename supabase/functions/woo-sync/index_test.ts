@@ -795,7 +795,7 @@ Deno.test('0221: products.attrs — the colours, sizes, materials and styles by 
   const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(801, 44, { attributes: attrs }), wooProduct(802, 44, { attributes: [] })])
     : c.query.lang || c.query.status ? page([]) : page([wooProduct(501, 44, { attributes: attrs })])) };
   const seed = { products: [{ id: 801, name: 'Old', status: 'publish', lang: 'en' }, { id: 802, name: 'Old 2', status: 'draft', lang: 'ar' }, { id: 803, name: 'Gone', status: 'publish', lang: 'en' },
-    { id: 804, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 805, name: 'Read', status: 'publish', lang: 'en', attrs: { colors: ['Red'] } }] };
+    { id: 804, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 805, name: 'Read', status: 'publish', lang: 'en', attrs: { colors: ['Red'] }, photos: [] }] };
   const { db, woo, deps } = setup({ routes, seed });
   const { body } = await call(deps, { action: 'products' });
   const want = { colors: ['Black', 'Beige'], size: ['40×180 cm'], material: ['خشب bزان/b'], style: ['Bohemian'] }; // no brand, no markup, each name once
@@ -813,6 +813,35 @@ Deno.test('0221: products.attrs — the colours, sizes, materials and styles by 
   const d = setup({ routes: down, seed: { products: [{ id: 901, name: 'Unread', status: 'publish', lang: 'en' }] } });
   const r2 = await call(d.deps, { action: 'products' });
   assertEquals([r2.res.status, r2.body.counts.products.attrs, d.db.row('products', 901).attrs ?? null], [200, 0, null]);
+});
+
+// Safwat 22 Dec (0290 — the product a photo is of): the addresses of a product's photos go to the mirror (https, each once, in the site's
+// order), a variation has none, the rows no pull read yet are read by their ids — by the pull, or now by «جهّز صور المنتجات»
+Deno.test('0290: products.photos — the pull writes them; product_photos reads the unread rows now; products.edit = F or the admin, never the secret; the site down stops it', async () => {
+  const U = 'https://woo.test/wp-content/uploads/2026/12/'; const images = [{ id: 1, src: U + 'a.webp' }, { id: 2, src: U + 'b.webp' }, { id: 3, src: U + 'a.webp' }, { id: 4, src: 'http://woo.test/no.webp' }, { id: 5 }];
+  const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(811, 44, { images }), wooProduct(812, 44, { images: [] })]) : c.query.lang || c.query.status ? page([]) : page([wooProduct(501, 44, { images })])) };
+  const seed = { products: [{ id: 811, name: 'Old', status: 'publish', lang: 'en', attrs: {} }, { id: 812, name: 'No photo', status: 'draft', lang: 'en', attrs: {} }, { id: 813, name: 'Gone', status: 'publish', lang: 'en', attrs: {} },
+    { id: 814, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 815, name: 'Read', status: 'publish', lang: 'en', attrs: {}, photos: [U + 'x.webp'] }] };
+  const one = setup({ routes, seed: structuredClone(seed) }); await call(one.deps, { action: 'products' });
+  assertEquals(one.db.row('products', 501).photos, [U + 'a.webp', U + 'b.webp'], 'the delta pull writes them'); assertEquals(one.db.row('products', 811).photos, [U + 'a.webp', U + 'b.webp'], 'and reads the unread ones');
+  const { db, woo, deps } = setup({ routes, seed });
+  assertEquals((await call(deps, { action: 'product_photos' })).res.status, 401, 'never the sync secret'); assertEquals((await call(deps, { action: 'product_photos' }, { jwt: 'jwt-pview' })).res.status, 401, 'a viewer does not read the site'); assertEquals(woo.calls.length, 0);
+  const { res, body } = await call(deps, { action: 'product_photos' }, { jwt: 'jwt-admin' });
+  assertEquals([res.status, body], [200, { action: 'product_photos', result: 'ok', read: 2, down: false }]);
+  const inc = woo.calls.filter((c) => c.query.include); assertEquals(inc.map((c) => [c.method, c.path, c.query.include]), [['GET', 'wc/v3/products', '811,812,813']], 'one read, of the unread rows only');
+  assertEquals([811, 812, 813, 814, 815].map((id) => db.row('products', id).photos ?? null), [[U + 'a.webp', U + 'b.webp'], [], [], null, [U + 'x.webp']], 'none, gone = read with none; the trash left; the read kept');
+  const down = setup({ routes: { 'GET wc/v3/products': { status: 500, body: { code: 'x' } } }, seed: { products: [{ id: 901, name: 'Unread', status: 'publish', lang: 'en' }] } });
+  assertEquals((await call(down.deps, { action: 'product_photos' }, { jwt: 'jwt-admin' })).body, { action: 'product_photos', result: 'ok', read: 0, down: true }); assertEquals(down.db.row('products', 901).photos ?? null, null, 'nothing marked');
+});
+
+Deno.test('thumbs { whole }: each photo at its own shape — WordPress\'s «medium» by the shapes the site\'s photos have, then the original; never the square one first; up to 24 of them', async () => {
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1]); const P = '/wp-content/uploads/2026/12/'; const U = 'https://woo.test' + P;
+  const { woo, deps } = setup({ routes: { ['GET ' + P + 'rug-263x300.webp']: { bytes: PNG }, ['GET ' + P + 'wide-300x263.webp']: { bytes: PNG }, ['GET ' + P + 'odd.webp']: { bytes: PNG } } });
+  const { body } = await call(deps, { action: 'thumbs', whole: true, urls: [U + 'rug.webp', U + 'wide.webp', U + 'odd.webp'] }, { jwt: 'jwt-pview' });
+  assertEquals(body.images.map((x: any) => x.type), ['image/png', 'image/png', 'image/png']);
+  assertEquals(woo.calls.filter((c) => c.path.includes('rug')).map((c) => c.path), [P + 'rug-263x300.webp']); assertEquals(woo.calls.some((c) => /150x150|300x300/.test(c.path)), false);
+  assertEquals(woo.calls.filter((c) => c.path.includes('odd')).at(-1)!.path, P + 'odd.webp');
+  const many = Array.from({ length: 25 }, (_, i) => U + 'rug.webp?' + i); assertEquals((await call(deps, { action: 'thumbs', whole: true, urls: many }, { jwt: 'jwt-pview' })).res.status, 400); assertEquals((await call(deps, { action: 'thumbs', urls: many.slice(0, 13) }, { jwt: 'jwt-pview' })).res.status, 400);
 });
 
 Deno.test('product_get: the product live (allow-listed: no meta, no store address), its Arabic name / descriptions, its variations; products.view <> N; never the secret', async () => {

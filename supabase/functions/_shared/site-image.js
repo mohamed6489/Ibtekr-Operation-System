@@ -33,11 +33,22 @@ export function thumbCandidates(u) {
   return [m[1] + '-150x150' + m[3], m[1] + '-300x300' + m[3], href];
 }
 
+// the copies that hold the whole photo at its own shape, for reading what is in it (0290 — a square 150 / 300 copy may be cut out of it):
+// WordPress's «medium» — 300 at the longer side — by the shapes of the site's photos (7:8 almost all of them), then the original, then the
+// cropped one. A name that is already a sized copy is asked as it is.
+const WHOLE = ['263x300', '300x263', '225x300', '300x225', '200x300', '300x200'];
+export function wholeCandidates(u) {
+  const href = u.href; const m = /^(.*?)(-\d{2,4}x\d{2,4})?(\.[a-z]+)$/i.exec(href);
+  if (!m || m[2]) return [href];
+  return [...WHOLE.map((s) => m[1] + '-' + s + m[3]), href, m[1] + '-300x300' + m[3]];
+}
+
 // what the bytes are, by their own first bytes (never the stated type): PNG, JPEG, WebP — or null (the campaign links' check)
 export { imageKind } from './ref-link.js';
 
-// the request: 1–12 distinct strings (anything else = null → 400)
-export function thumbUrls(v) {
-  if (!Array.isArray(v) || v.length < 1 || v.length > 12 || v.some((x) => typeof x !== 'string' || !x || x.length > 500)) return null;
+// the request: 1–12 distinct strings (1–24 for the whole photos) — anything else = null → 400
+export const THUMBS_MAX = 12; export const WHOLE_MAX = 24;
+export function thumbUrls(v, max = THUMBS_MAX) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > max || v.some((x) => typeof x !== 'string' || !x || x.length > 500)) return null;
   return [...new Set(v)];
 }

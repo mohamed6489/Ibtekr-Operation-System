@@ -6,6 +6,8 @@
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
 //   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
 //   POST { action: 'shelf' }                                    → { products, tree, roots } (the studio's shelf: every product on sale under the home roots)
+//   POST { action: 'items', ids: [≤200] }                       → { products } (named products in the prototype's shape — the team's panel)
+//   shelf / items answer with the page off too (public product fields only — the team builds looks before the page opens)
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -17,7 +19,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
 
-const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'track'];
+const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track'];
 const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
 const ROOTS = [241, 42, 3672, 1624]; // the home roots on the site: furniture · lighting · textiles · decor (the prototype's data.roots)
 const ALT_MAX = 4; // in-stock alternatives per piece (same category)
@@ -208,6 +210,26 @@ async function shelf(deps: Deps, cfg: Json) {
   return json(200, { products, tree, roots: roots.filter((r: number) => tree[r]) });
 }
 
+// part two: named products in the prototype's shape (the team's panel reads its looks' pieces through this) — public fields only
+async function items(deps: Deps, args: Json) {
+  const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  if (!ids.length) return json(200, { products: {} });
+  const { data, error } = await deps.db.from('products').select(P_COLS).in('id', ids);
+  if (error) throw new Error('items ' + (error.code ?? ''));
+  const raw: Json[] = Array.isArray(data) ? data : [];
+  const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id').limit(3000);
+  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
+  const arIds = raw.map((p) => Number(p.translation_ids?.ar)).filter(Number.isInteger);
+  const arName = new Map<number, string>();
+  if (arIds.length) { const { data: ar } = await deps.db.from('products').select('id, name').in('id', arIds); for (const r of Array.isArray(ar) ? ar : []) arName.set(Number(r.id), String(r.name ?? '')); }
+  const vIds = [...new Set(raw.map((p) => p.vendor_id).filter(Boolean))];
+  const makers = new Map<string, string>();
+  if (vIds.length) { const { data: vs } = await deps.db.from('vendors').select('id, name').in('id', vIds); for (const v of Array.isArray(vs) ? vs : []) makers.set(String(v.id), String(v.name ?? '')); }
+  const products: Json = {};
+  for (const p of raw) { const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats); if (x) products[x.id] = x; }
+  return json(200, { products });
+}
+
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -223,10 +245,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (ok !== true) return json(429, { error: 'busy' });
     const cfg = await config(deps);
     if (action === 'config') return json(200, cfg.on ? { ...cfg, fashion: 'soon' } : { on: false });
+    if (action === 'shelf') return await shelf(deps, cfg);
+    if (action === 'items') return await items(deps, args);
     if (!cfg.on) return json(403, { error: 'off' });
     if (action === 'looks') return await looks(deps, cfg, args);
     if (action === 'catalog') return await catalog(deps, cfg);
-    if (action === 'shelf') return await shelf(deps, cfg);
     const t = trackInput(args, cfg);
     if (!t) return json(400, { error: 'track' });
     await deps.db.rpc('imagine_count', { p_kind: t.kind, p_key: t.key });

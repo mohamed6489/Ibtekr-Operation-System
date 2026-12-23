@@ -215,6 +215,9 @@ alter table public.imagine_looks add constraint imagine_looks_title_check
      and (light is null or light ~ '^[a-z0-9_-]{1,30}$'));
 alter table public.imagine_looks drop constraint if exists imagine_looks_items_check;
 alter table public.imagine_looks add constraint imagine_looks_items_check check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 10);
+-- «مخفي» (the prototype's hidden): a finished look taken off the page — the public page reads «pub» only
+alter table public.imagine_looks drop constraint if exists imagine_looks_status_check;
+alter table public.imagine_looks add constraint imagine_looks_status_check check (status in ('draft', 'pub', 'hidden'));
 
 create or replace function public.imagine_look_save(p jsonb, p_seen timestamptz default null) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
@@ -226,7 +229,7 @@ begin
   if not public.imagine_can_edit() then raise exception 'not allowed' using errcode = '42501'; end if;
   if jsonb_typeof(p) <> 'object' then raise exception 'invalid: input' using errcode = '22023'; end if;
   v_status := coalesce(p ->> 'status', 'draft');
-  if v_status not in ('draft', 'pub') then raise exception 'invalid: status' using errcode = '22023'; end if;
+  if v_status not in ('draft', 'pub', 'hidden') then raise exception 'invalid: status' using errcode = '22023'; end if;
   v_room := nullif(btrim(coalesce(p ->> 'room', '')), '');
   if v_room is not null and not exists (select 1 from jsonb_array_elements(cfg -> 'rooms') r where r ->> 'v' = v_room) then
     raise exception 'invalid: room' using errcode = '22023'; end if;

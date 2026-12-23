@@ -30,7 +30,7 @@ alter table public.portal_requests add constraint portal_requests_kind_check
 alter table public.portal_requests drop constraint if exists portal_requests_status_check;
 alter table public.portal_requests drop constraint if exists portal_requests_bank_check;
 alter table public.portal_requests add constraint portal_requests_bank_check
-  check (kind <> 'bank' or ((details - 'note') = '{}'::jsonb and coalesce(details ->> 'note', '') !~ '[0-9]{8,}'));
+  check (kind <> 'bank' or ((details - 'note') = '{}'::jsonb and regexp_replace(translate(coalesce(details ->> 'note', ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '([0-9])[[:space:].\-_/,،]+(?=[0-9])', '\1', 'g') !~ '[0-9]{8,}'));
 alter table public.portal_requests add constraint portal_requests_status_check check (status in ('pending', 'done', 'rejected', 'cancelled'));
 alter table public.portal_requests drop constraint if exists portal_requests_details_check;
 alter table public.portal_requests add constraint portal_requests_details_check
@@ -39,6 +39,8 @@ alter table public.portal_requests drop constraint if exists portal_requests_sum
 alter table public.portal_requests add constraint portal_requests_summary_check check (char_length(summary) between 1 and 300 and summary !~ '[<>]');
 alter table public.portal_requests drop constraint if exists portal_requests_reply_check;
 alter table public.portal_requests add constraint portal_requests_reply_check check (reply is null or (char_length(reply) <= 1000 and reply !~ '[<>]'));
+-- one pending withdrawal per maker, even for two calls in the same instant (security review)
+create unique index if not exists portal_requests_one_withdraw on public.portal_requests (vendor_id) where kind = 'withdraw' and status = 'pending';
 create index if not exists portal_requests_vendor_idx on public.portal_requests (vendor_id, created_at desc);
 create index if not exists portal_requests_pending_idx on public.portal_requests (created_at desc) where status = 'pending';
 

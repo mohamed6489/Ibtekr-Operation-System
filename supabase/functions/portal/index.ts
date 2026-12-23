@@ -289,7 +289,7 @@ async function requests(deps: Deps, who: Who) {
   if (error) return json(503, { error: 'not_ready' }); // before 0287 on the database
   return json(200, { result: 'ok', requests: (Array.isArray(data) ? data : []).map(requestView) });
 }
-async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Promise<Json> {
+async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Promise<Json | null> {
   const ctx: Json = { pics };
   if (kind === 'price' || kind === 'stock' || kind === 'delivery') {
     const rows = productsView(await ownProducts(deps, who.vendor), null);
@@ -301,15 +301,17 @@ async function requestCtx(deps: Deps, who: Who, kind: string, pics: number): Pro
     ctx.lead = isObj(v) ? v.lead_days ?? null : null; ctx.cap = isObj(v) ? v.exec_pieces_max ?? null : null;
   }
   if (kind === 'withdraw') {
-    const [{ data: bal }, { data: moves }, { data: sets }, { data: open }] = await Promise.all([
+    const got = await Promise.all([
       deps.db.from('dokan_balances').select('vendor_id, balance').eq('vendor_id', who.vendor).maybeSingle(),
       deps.db.from('acc_vendor_moves').select('id, direction, kind, kind_name, amount, voided_at, settled_by').eq('vendor_id', who.vendor).is('voided_at', null),
       deps.db.from('acc_vendor_settlements').select('id, carry_out').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1),
       deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('kind', 'withdraw').eq('status', 'pending').limit(1),
+      deps.db.from('dokan_withdrawals').select('id, status').eq('vendor_id', who.vendor).eq('status', 'pending').limit(1),
     ]);
+    if (got.some((r: Json) => r.error)) return null; // money: a read that failed never lets a request through (security review)
+    const [{ data: bal }, { data: moves }, { data: sets }, { data: open }, { data: wd }] = got;
     const st = Array.isArray(sets) ? sets : [];
     ctx.available = makerLedger({ balance: isObj(bal) ? bal.balance : null, moves: Array.isArray(moves) ? moves : [], carry: st.length ? st[0].carry_out : 0 }).net;
-    const { data: wd } = await deps.db.from('dokan_withdrawals').select('id, status').eq('vendor_id', who.vendor).eq('status', 'pending').limit(1);
     ctx.pendingWithdraw = (Array.isArray(open) && open.length > 0) || (Array.isArray(wd) && wd.length > 0); // one at a time, here or on Dokan
   }
   return ctx;
@@ -321,9 +323,12 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
   if (rawPics.length > 40) return json(400, { error: 'bad_request', field: 'pics' });
   const pics = rawPics.map(picOf);
   if (pics.some((p) => !p)) return json(400, { error: 'bad_request', field: 'pics' });
-  const { data: busy } = await deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('status', 'pending');
+  const { data: busy, error: busyErr } = await deps.db.from('portal_requests').select('id').eq('vendor_id', who.vendor).eq('status', 'pending');
+  if (busyErr) return json(503, { error: 'try_again' });
   if (Array.isArray(busy) && busy.length >= 30) return json(429, { error: 'too_many' }); // 30 open requests at most
-  const input = requestInput(kind, isObj(args.input) ? args.input : {}, await requestCtx(deps, who, kind, pics.length));
+  const ctx = await requestCtx(deps, who, kind, pics.length);
+  if (!ctx) return json(503, { error: 'try_again' });
+  const input = requestInput(kind, isObj(args.input) ? args.input : {}, ctx);
   if ('error' in input) return json(400, input);
   const details: Json = { ...input.details };
   if (pics.length) {
@@ -337,6 +342,7 @@ async function requestCreate(deps: Deps, who: Who, args: Json) {
     details.pics = paths;
   }
   const { data, error } = await deps.db.from('portal_requests').insert({ vendor_id: who.vendor, kind, details, summary: input.summary, status: 'pending', created_at: deps.now() }).select('id, kind, details, summary, status, reply, created_at, decided_at').single();
+  if (rpcCode(error) === '23505') return json(400, { error: 'pending', field: 'amount' }); // 0287: one pending withdrawal, even two calls at once
   if (error || !isObj(data)) return json(rpcCode(error) === '42P01' ? 503 : 500, { error: rpcCode(error) === '42P01' ? 'not_ready' : 'failed' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.req.create', entity: 'portal_requests', entity_id: String(data.id), new_value: { kind } }); } catch { /* never blocks */ }
   return json(200, { ok: true, request: requestView(data) });

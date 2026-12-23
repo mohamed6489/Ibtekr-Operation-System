@@ -102,6 +102,12 @@ do $$ begin
         raise exception 'case a bank request with an account field failed'; exception when check_violation then null; end;
   begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"الحساب 123456789012"}', 'x');
         raise exception 'case a bank note with an account number failed'; exception when check_violation then null; end;
+  begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'bank', '{"note":"الحساب ١٢٣٤ ٥٦٧٨-٩٠١٢"}', 'x');
+        raise exception 'case a bank note with spaced Arabic digits failed'; exception when check_violation then null; end;
+  insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'withdraw', '{"amount":600}', 'سحب 600');
+  begin insert into public.portal_requests (vendor_id, kind, details, summary) values ('00000000-0000-4000-8000-0000000287d1', 'withdraw', '{"amount":700}', 'سحب 700');
+        raise exception 'case two pending withdrawals failed'; exception when unique_violation then null; end;
+  delete from public.portal_requests where kind = 'withdraw' and vendor_id = '00000000-0000-4000-8000-0000000287d1';
 end $$;
 update public.profiles set custom_perms = '{"vendors.view":"N"}' where id = '00000000-0000-4000-8000-0000000287a2';
 set local role authenticated;

@@ -1,4 +1,4 @@
-import { delayRules, leadBy, lineDelayOf, lineElapsed } from './delay.js';
+import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed } from './delay.js';
 // The maker portal (phase 13 T4, docs/superpowers/plans/2026-11-09-phase-13-leftovers.md decision 10): the pure part of the Edge
 // Function `portal` — the request shapes, the password rules (the server's copy of block 06's passwordIssues), the maker's order
 // lines with the delay rule of block 29 (late after 11 days, at risk from 9 to 11) on the order's age, the account figures («الصافي»:
@@ -80,7 +80,8 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
       special: sp ? { size: sp.size ? String(sp.size) : null, color: sp.color ? String(sp.color) : null, price: sp.price != null ? round2(num(sp.price)) : null } : null,
       specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
       note: it.comment ? String(it.comment).slice(0, 1000) : '', noteFiles: Array.isArray(it.note_files) ? it.note_files.filter((f) => typeof f === 'string').slice(0, 6) : [],
-      ss: String(it.status ?? ''), exp: it.expected_at ? String(it.expected_at).slice(0, 10) : null, open, status: String(o.status ?? ''), delivery: lineDelayOf(elapsed, lead, open, DR, o.status), age, days: elapsed, lead, placed: String(o.placed_at ?? '').slice(0, 10) });
+      // confirmed: the order is (مؤكد بعربون / بدون عربون) — a line nobody set yet is then «مؤكد جديد» for the maker (Safwat 23 Dec)
+      confirmed: isConfirmed(o.confirm), ss: String(it.status ?? ''), exp: it.expected_at ? String(it.expected_at).slice(0, 10) : null, open, status: String(o.status ?? ''), delivery: lineDelayOf(elapsed, lead, open, DR, o.status), age, days: elapsed, lead, placed: String(o.placed_at ?? '').slice(0, 10) });
   }
   return out.sort((a, b) => (a.placed < b.placed ? 1 : a.placed > b.placed ? -1 : 0));
 }
@@ -384,7 +385,13 @@ export function ledgerView({ statement, moves, cashOf, orderOf, from, to }) {
  *  «للعميل» / «للمخزن»; from «مؤكد» he can start it. Anything else (shipped, cancelled, returned, the team's routes) is the team's. */
 export const MAKER_SET = ['قيد التنفيذ', 'جاهز للشحن'];
 export const MAKER_FROM = ['مؤكد', 'قيد التنفيذ', 'جاهز للشحن'];
-export function lineStatusOk(from, to) { return MAKER_SET.includes(to) && MAKER_FROM.includes(String(from ?? '')) && from !== to; }
+// Safwat 23 Dec (the pilot — «زود مؤكد جديد»): a line nobody set yet (empty or «غير مؤكد») on a confirmed order is «مؤكد جديد» too —
+// the system's own meaning (the notify «مؤكد جديد»: the order confirmed, or the product moved to «مؤكد») — so he can start it
+export const MAKER_FROM_CONFIRMED = ['', 'غير مؤكد'];
+export function lineStatusOk(from, to, confirmed) {
+  const f = String(from ?? '');
+  return MAKER_SET.includes(to) && f !== to && (MAKER_FROM.includes(f) || (confirmed === true && MAKER_FROM_CONFIRMED.includes(f)));
+}
 
 /**
  * «سعر المبتكر» of a product (decision 9: the maker sees his share, never the rate): the sale price less Ibtekr's commission — the

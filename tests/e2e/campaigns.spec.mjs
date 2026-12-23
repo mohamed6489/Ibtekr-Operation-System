@@ -162,6 +162,23 @@ test('a member who manages the campaigns picks from the numbers that carry them 
   await next(P); await P.locator('#wz-text').fill('أهلاً'); await next(P); await next(P); await expect(P.locator('[data-camp-wizard="3"]')).toContainText('الأدمن بيختاره؛ احفظها كمسودة'); await expect(P.locator('[data-wz-next]')).toBeDisabled(); expect(jobs()).toEqual([]);
 });
 
+test('the wizard\'s title is the campaign itself: «حملة ‹الاسم›» as the name is typed, the caret where it was and no small name under it; «حملة» never twice; a long one on one line, the form still; a draft opened again says it too', async ({ page }) => {
+  shop(); seg('عملاء المعرض', ['أوردر قديم']); const P = await signIn(page); await page.setViewportSize({ width: 1366, height: 900 }); await P.locator('[data-camp-new]').first().click();
+  const h1 = P.locator('.page-head h1'); const small = P.locator('.page-head p'); const name = P.locator('#wz-name');
+  await expect(h1).toHaveText('حملة جديدة'); await expect(small).toHaveCount(0); await name.click(); await name.pressSequentially('بسيبسب'); await expect(h1).toHaveText('حملة بسيبسب');
+  await name.press('Home'); await name.pressSequentially('قط '); await expect(h1).toHaveText('حملة قط بسيبسب'); expect(await name.evaluate((i) => [document.activeElement === i, i.selectionStart])).toEqual([true, 3]); await expect(small).toHaveCount(0);
+  for (const [typed, shown] of [['حملة العيد', 'حملة العيد'], ['الحملة الصيفية', 'الحملة الصيفية'], ['حملات العيد', 'حملة حملات العيد'], [' عرض السنة ', 'حملة عرض السنة'], ['<b>x</b>', 'حملة <b>x</b>'], ['   ', 'حملة جديدة']]) { await name.fill(typed); await expect(h1).toHaveText(shown); }
+  // a long name ends in «…» on its one line — the name's own field stays where it is, on a computer and on a phone; the mouse over it says all of it
+  const LONG = 'عرض نهاية السنة على كل منتجات الإضاءة والمخدات والسجاد والمعلقات لحد آخر يوم في الشهر أو لحد ما الكمية تخلص خالص'; const said = P.locator('[data-wz-title]');
+  const at = () => page.evaluate(() => { const t = document.querySelector('#pg-cs [data-wz-title]'); return [document.querySelector('#wz-name').getBoundingClientRect().top, t.offsetHeight, document.body.scrollWidth - document.body.clientWidth]; });
+  for (const size of [{ width: 390, height: 844 }, { width: 1366, height: 900 }]) { await page.setViewportSize(size); await name.fill('عرض'); const was = await at(); await name.fill(LONG); expect(await at()).toEqual(was); expect(was[2]).toBe(0); await expect(h1).toHaveText('حملة ' + LONG); }
+  await said.hover(); await expect(said).toHaveAttribute('title', 'حملة ' + LONG); await P.locator('.csw-steps').hover(); await name.fill('بسيبسب'); await said.hover(); await expect(said).toHaveAttribute('title', '');
+  // the page drawn again, the next step, the draft opened again: the same title — and the page's own back when the wizard is left
+  await P.locator('#wz-seg').click(); await page.getByRole('option', { name: /عملاء المعرض/ }).click(); await expect(h1).toHaveText('حملة بسيبسب'); await expect(small).toHaveCount(0); await next(P); await expect(P.locator('[data-camp-wizard="1"]')).toBeVisible(); await expect(h1).toHaveText('حملة بسيبسب');
+  await page.locator('[data-wz-draft]').click(); await expect(P.locator('[data-camp-wizard]')).toHaveCount(0); await expect(h1).toHaveText('خدمة العملاء'); await expect(small).toHaveCount(1);
+  await P.locator('[data-camp-open]').filter({ hasText: 'بسيبسب' }).click(); await P.getByRole('button', { name: 'تكملة التعديل' }).click(); await expect(h1).toHaveText('حملة بسيبسب'); await expect(small).toHaveCount(0); await name.fill(''); await expect(h1).toHaveText('تعديل الحملة');
+});
+
 test('«المعلم الذكي»: a campaign\'s tour with no number chosen stops at «تطلع من رقم» and goes on with the pick; with the campaigns\' own number there it passes it by itself', async ({ page }) => {
   shop({ number: null }); own(); seg('عملاء المعرض', ['أوردر قديم']); const P = await signIn(page); const tip = page.locator('.ibt-tip');
   await page.evaluate(() => window.IBTour.start('camp.add')); await expect(tip).toContainText('اضغط «+ حملة جديدة»'); await P.locator('[data-camp-new]').first().click(); await expect(tip).toContainText('اكتب «اسم الحملة»'); await P.locator('#wz-name').fill('عرض ديسمبر'); await P.locator('#wz-name').press('Tab');

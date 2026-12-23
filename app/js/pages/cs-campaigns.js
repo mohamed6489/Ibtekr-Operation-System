@@ -1,6 +1,7 @@
 /* IBCsCampaigns — «شرايح العملاء» و«الحملات» في خدمة العملاء (صفوت 22 ديسمبر — docs/superpowers/plans/2026-12-22-campaign-safety.md).
    مش كتلة: الكتلة 20 بتنادي create(x) مرة بالحاجات اللي عندها (العملاء وفلترهم وشكل صفهم …) وبترسم اللي بيرجع:
      Segments() / Campaigns()       جسم التابين · editSegment(g, { after }) · addToSegment(ids) · saveAsSegment(ids) · startWizard(pre) · saveDraft()
+     wizTitle()                     عنوان الصفحة والمعالج مفتوح: «حملة ‹الاسم›» — بيتغيّر مع الكتابة (القرار 19)
      picker(o)                      بوب أب اختيار العملاء الواحد — عملاء الحملة، واللي هتستبعدهم، والشريحة (وفوقه اسمها): بحث وفلتر صفحة العملاء،
                                     «كلّمونا على واتساب»، «المتحددين بس»، وصف لكل عميل (100 ورا 100)
    مين يستلم = IbtekrCS.audience بنفس أسباب وترتيب cs_campaign_gate (0285)، والبيانات والكتابة IBCS و IBCampaigns، وقواعد منع الحظر وكلامها
@@ -317,6 +318,12 @@
       return Object.assign({ id: k.id, name: k.name, src: k.segId ? 'saved' : 'filters', segId: k.segId || '', text: k.body || '', code: k.discountCode || '', templateId: k.templateId || null, cap: String(k.capPerDay || 200), exclude: k.exclude.slice(), skipOpen: k.skipOpen },
         mayUse(numOf(k)) ? { channel: k.channel } : {}, c ? { when: 'schedule', date: c.date, at: c.at } : {});
     }
+    // the wizard's title is the campaign itself (decision 19): «حملة ‹الاسم›» where «حملة جديدة» stood, and no small name under it. The
+    // name's field never draws the page again, so its words go into the title's own node as they are typed — the caret stays where it is
+    const titleOf = (w) => { const n = String(w.name || '').replace(/\s+/g, ' ').trim(); return !n ? (w.id ? 'تعديل الحملة' : 'حملة جديدة') : /^(ال)?حمل[ةه](\s|$)/.test(n) ? n : 'حملة ' + n; };
+    let ttl = null;
+    const putTitle = () => { if (ttl && st.wiz) ttl.textContent = titleOf(st.wiz); };
+    const wizTitle = () => { ttl = h('span', { class: 'csw-title', 'data-wz-title': '', onMouseenter: (e) => { const t = e.currentTarget; t.title = t.scrollWidth > t.clientWidth ? t.textContent : ''; } }); putTitle(); return ttl; }; // a cut one says all of itself on hover
     function startWizard(pre) {
       if (!can().manage) { K.toast('مش مسموح — محتاج صلاحية إدارة خدمة العملاء', 'error'); return; }
       const p = Object.assign({}, pre || {}); if (p.fromIds) { p.src = 'filters'; p.picked = p.fromIds.slice(); p.pickDesc = p.pickDesc || 'اتحددوا من صفحة العملاء'; delete p.fromIds; }
@@ -513,7 +520,7 @@
       const stepper = h('ol', { class: 'stepper csw-steps', 'aria-label': 'خطوات الحملة' }, STEPS.map((l, i) => h('li', { class: i < w.step ? 'done' : i === w.step ? 'cur' : '', 'aria-current': i === w.step ? 'step' : false }, i < w.step ? h('button', { type: 'button', class: 'csw-step', 'data-wz-step': String(i), 'aria-label': 'ارجع لـ ' + l, onClick: () => jump(w, i) }, h('span', { class: 'dot' }, Icon('check', 'sm')), h('span', null, l)) : [h('span', { class: 'dot' }, String(i + 1)), h('span', null, l)])));
       const who = [sumRow('المصدر', srcLabel(w)), sumRow('عملاء المصدر', n0(a.source)), a.out.length ? h('div', { class: 'csw-out' }, sumRow('مش هيستلموا', n0(a.out.length), { 'data-excluded': String(a.out.length) }), h('ul', null, whyRows(a))) : null, a.fresh ? sumRow('أرقام جديدة هتتضاف', n0(a.fresh)) : null,
         h('div', { class: 'csw-total', 'data-recipients': String(a.total), 'data-source': String(a.source + a.fresh) }, h('span', null, 'هيستلموا'), h('b', null, cuN(a.total))), a.source ? Button({ size: 'sm', type: 'text', label: 'شوف القايمة', attrs: { 'data-wz-list': '' }, onClick: () => listPopup(w) }) : null];
-      const form = w.step === 0 ? [h('div', { class: 'row cols2' }, U.TextInput({ id: 'wz-name', label: 'اسم الحملة', required: true, value: w.name, error: w.errs.name, maxlength: 120, placeholder: 'مثلاً: عرض أول السنة', help: 'للفريق بس — العميل مش بيشوفه', onInput: (v) => { w.name = v; } }), numberField(w)),
+      const form = w.step === 0 ? [h('div', { class: 'row cols2' }, U.TextInput({ id: 'wz-name', label: 'اسم الحملة', required: true, value: w.name, error: w.errs.name, maxlength: 120, placeholder: 'مثلاً: عرض أول السنة', help: 'للفريق بس — العميل مش بيشوفه', onInput: (v) => { w.name = v; putTitle(); } }), numberField(w)),
         cards('مين هيستلمها؟', w.src, [['saved', 'users', 'شريحة محفوظة', 'من «شرايح العملاء»'], ['filters', 'filter', 'من صفحة العملاء', 'بالبحث والفلتر'], ['file', 'sheet', 'شيت Excel', 'فيه أرقام الموبايل']], (v) => setSrc(w, { src: v }), 'data-wz-src'), SourceBlock(w), WhoNot(w, a)]
         : w.step === 1 ? Message(w) : w.step === 2 ? When(w, a) : Review(w, a);
       const side = w.step === 0 ? who : w.step === 2 ? [sumRow('هيستلموا', cuN(a.total)), sumRow('تطلع من', (numOf(w) || {}).name || '—'), sumRow('تبدأ', h('span', { 'data-wz-start': '' }, whenText(w)))] : [Preview(w), sumRow('هيستلموا', cuN(a.total)), sumRow('تطلع من', (numOf(w) || {}).name || '—')];
@@ -554,7 +561,7 @@
           d.rows && d.rows.length < d.total ? h('div', { class: 'csc-more' }, Button({ size: 'sm', label: 'عرض كمان (' + n0(d.total - d.rows.length) + ')', attrs: { 'data-rec-more': '' }, onClick: () => moreRecipients(k) })) : null].filter(Boolean) })];
     }
 
-    return { Segments, Campaigns, editSegment, addToSegment, saveAsSegment, startWizard, saveDraft, picker, audience };
+    return { Segments, Campaigns, editSegment, addToSegment, saveAsSegment, startWizard, saveDraft, wizTitle, picker, audience };
   }
 
   root.IBCsCampaigns = { create, cairoMs, cairoOf, badVars, FILLS };

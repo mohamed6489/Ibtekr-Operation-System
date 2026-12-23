@@ -1012,7 +1012,7 @@
     const pickCats = (n) => { const s0 = stateOf(n); if (s0 === 'off') return []; if (s0 === 'on') return [n];
       if (!kidsOf(n).length) return [n]; return kidsOf(n).filter((k) => stateOf(k) !== 'off').flatMap(pickCats); }; // a partly ticked one: its ticked subs (its own ticked products = their price only)
     explicitCats = () => (pk.off.size || pk.offP.size ? ROOTS.flatMap(pickCats).filter((c) => c !== NONE) : null);
-    const focus = () => explicitCats() || focus0;
+    const focus = () => explicitCats() || focus0; // [] (nothing to move) stays [] — rateScopes gets explicit too
     const plansOf = (o) => makers.map((mk) => Object.assign({}, mk, { plan: mk.v && mk.v.ratesVisible ? PD.ratePlan(mk.sc, mk.v, o, parentOf) : null }));
     // the owner 17 Nov («يتحسب سعرهم هما كمان»): a category's rate moves for all his products in it — the ones not picked get their price
     // recalculated with it (simple ones with a price; their own rate shifts by the same points)
@@ -1020,7 +1020,7 @@
       return PR().list().filter((p) => want.has(String(p.id)) && !pickedIds.has(String(p.id)) && p.type !== 'Variable' && p.sale).map(withRate); };
     function recompute() {
       l = L0.filter(isIn); simple = l.filter((p) => p.type !== 'Variable' && p.sale); items = simple.map(withRate);
-      scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus: focus() }) : [];
+      scopes = canRate ? PD.rateScopes(l, PR().list(), parentOf, { toEn: (id) => (PR().categoryEn ? PR().categoryEn(id) : (catBy.has(Number(id)) ? Number(id) : null)), focus: focus(), explicit: explicitCats() != null }) : [];
         makers = scopes.map((sc) => { const v = Vs.store.get(sc.vendorId); const mine = l.filter((p) => String(p.vendorId) === String(sc.vendorId));
           return { sc, v, name: (v && v.name) || (mine[0] && mine[0].vendor) || 'مبتكر', brands: [...new Set(mine.reduce((a, p) => a.concat(p.brands || []), []))] }; });
       pickedIds = new Set(l.map((p) => String(p.id)));

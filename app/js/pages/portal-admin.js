@@ -115,7 +115,7 @@
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal.html';
     const copy = () => { try { navigator.clipboard.writeText(link).then(() => K.toast('اتنسخ لينك البوابة', 'success'), () => K.toast('اتنسخ لينك البوابة')); } catch (e) { K.toast('اتنسخ لينك البوابة'); } };
     const linkCard = K.Section('لينك البوابة', [h('div', { class: 'pa-link' }, h('code', { dir: 'ltr' }, link)),
-      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, Button({ icon: 'copy', label: 'نسخ', attrs: { 'data-pa-copy': '' }, onClick: copy }),
+      h('div', { class: 'row', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, Button({ icon: 'copy', label: 'نسخ', attrs: { 'data-pa-copy': '' }, onClick: copy }), // ui-rhythm R6 (Safwat 23 Dec): «نسخ» and «واتساب» touched — a .row is no flex box by itself
         h('a', { class: 'btn', href: 'https://wa.me/?text=' + encodeURIComponent('بوابة المبتكر — إبتكر: ' + link), target: '_blank', rel: 'noopener', 'data-pa-wa': '' }, Icon('whatsapp', 'sm'), 'واتساب'))],
       null, { sub: 'المبتكر بيدخل باسم المستخدم والباسورد — أول مرة بالباسورد المؤقت وبعدها بباسورده', th: false, cols: false });
     const S = st.set; const isAdmin = !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me() && window.IBDirectory.me().role_id === 'admin');

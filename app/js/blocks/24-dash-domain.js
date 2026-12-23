@@ -71,7 +71,9 @@
     return null;
   }
   // Figma widths on a 12-column grid; rows keep the saved order and never leave holes
-  const SPAN = { daily: 4, need: 8, weeks: 7, health: 5, team: 4, system: 4, activity: 4 };
+  // ui-rhythm decision 3 (Safwat 23 Dec): even spans only (4 · 6 · 8 · 12) — «الأوردرات آخر 5 أسابيع» 7 / «صحة العمليات» 5 stood 100px off the
+  // 6 / 6 row under them; two rows' edges now meet or sit a third apart, never a near miss
+  const SPAN = { daily: 4, need: 8, weeks: 6, health: 6, team: 4, system: 4, activity: 4 };
   function packRows(ids) {
     const out = []; let row = [];
     const close = () => { if (!row.length) return; const used = row.reduce((t, x) => t + x[1], 0); row[row.length - 1][1] += 12 - used; out.push(...row); row = []; };

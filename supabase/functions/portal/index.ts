@@ -168,7 +168,7 @@ async function reset(deps: Deps, args: Json) {
 
 async function me(deps: Deps, who: Who) {
   const [{ data: v }, { data: l }, { data: b }, { data: own }, { data: store }] = await Promise.all([
-    deps.db.from('vendors').select('id, name, phone, email, status').eq('id', who.vendor).maybeSingle(),
+    deps.db.from('vendors').select('id, name, phone, email, status, lead_days, exec_pieces_max, joined_at').eq('id', who.vendor).maybeSingle(),
     deps.db.from('vendor_logins').select('vendor_id, username, email, must_change, own_password, last_login_at').eq('vendor_id', who.vendor).maybeSingle(),
     deps.db.from('vendor_bank').select('vendor_id, method, holder, bank_name, iban, account_number, wallet').eq('vendor_id', who.vendor).maybeSingle(),
     deps.db.from('brand_owners').select('brand_id, vendor_id, since').eq('vendor_id', who.vendor),
@@ -180,7 +180,7 @@ async function me(deps: Deps, who: Who) {
   for (const b2 of Array.isArray(store) ? store : []) named.set(String(b2.id), String(b2.name ?? ''));
   const missing = [...ids].filter((id) => !named.has(id));
   if (missing.length) { const { data: more } = await deps.db.from('brands').select('id, name').in('id', missing); for (const b2 of Array.isArray(more) ? more : []) named.set(String(b2.id), String(b2.name ?? '')); }
-  return json(200, { result: 'ok', v: { id: v.id, name: v.name ?? '', phone: v.phone ?? null, email: (isObj(l) ? l.email : null) ?? v.email ?? null, status: v.status ?? 'active' },
+  return json(200, { result: 'ok', v: { id: v.id, name: v.name ?? '', phone: v.phone ?? null, email: (isObj(l) ? l.email : null) ?? v.email ?? null, status: v.status ?? 'active', lead: v.lead_days ?? null, cap: v.exec_pieces_max ?? null, joined: v.joined_at ?? null },
     login: isObj(l) ? { username: l.username, ownPassword: l.own_password === true, mustChange: l.must_change === true, lastLoginAt: l.last_login_at ?? null } : null,
     brands: [...named.values()].filter(Boolean).map((name) => ({ name })), bank: maskedBank(b) });
 }
@@ -270,7 +270,7 @@ async function bankRequest(deps: Deps, who: Who, args: Json) {
 // ---------------------------------------------------------------- the portal v2 (0287 — docs/superpowers/plans/2026-12-23-maker-portal-v2.md)
 // Every change a maker makes is a request (Safwat 22 Dec) that «متابعة المبتكرين» decides in the system (portal_request_decide); this
 // function only writes the maker's own rows, checked against his own data (requestInput) — never anything on the site or on Dokan.
-const PROD_COLS = 'id, sku, name, image_url, vendor_id, price, status, lang, category_ids, total_sales';
+const PROD_COLS = 'id, sku, name, image_url, vendor_id, price, status, lang, category_ids, total_sales, permalink';
 async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
   const out: Json[] = [];
   for (let from = 0; from < 5000; from += 1000) {
@@ -290,7 +290,12 @@ async function readyOf(deps: Deps, skus: string[]): Promise<Map<string, number>>
 async function products(deps: Deps, who: Who) {
   const rows = await ownProducts(deps, who.vendor);
   const skus = [...new Set(rows.map((r) => r.sku).filter(Boolean).map(String))];
-  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus)) });
+  const ids = [...new Set(rows.flatMap((r) => (Array.isArray(r.category_ids) ? r.category_ids : [])).map(Number))];
+  const cats = new Map<number, Json>();
+  for (let i = 0; i < ids.length; i += 200) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', ids.slice(i, i + 200)); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
+  const parents = [...new Set([...cats.values()].map((c) => c.parent).filter((x) => x && !cats.has(x)))];
+  if (parents.length) { const { data } = await deps.db.from('woo_categories').select('id, name, parent_id').in('id', parents); for (const c of Array.isArray(data) ? data : []) cats.set(Number(c.id), { name: c.name, parent: c.parent_id ? Number(c.parent_id) : null }); }
+  return json(200, { result: 'ok', products: productsView(rows, await readyOf(deps, skus), cats) });
 }
 async function requests(deps: Deps, who: Who) {
   const { data, error } = await deps.db.from('portal_requests').select('id, kind, details, summary, status, reply, created_at, decided_at')

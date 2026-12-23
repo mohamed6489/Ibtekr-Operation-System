@@ -75,7 +75,7 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
     // 0245 (Safwat 12 Dec): the maker sees his line's special request (size · colour · price — the price is the line's value) and the
     // note to him with its pictures; the pictures go out as paths here — the function signs them (index.ts) and never passes a path on
     const sp = isObj(it.special) ? it.special : null;
-    out.push({ id: Number(it.id), order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
+    out.push({ id: Number(it.id), pid: it.product_id != null ? Number(it.product_id) : null, order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
       total: round2(num(it.special_total != null ? it.special_total : it.total)),
       special: sp ? { size: sp.size ? String(sp.size) : null, color: sp.color ? String(sp.color) : null, price: sp.price != null ? round2(num(sp.price)) : null } : null,
       specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
@@ -311,14 +311,23 @@ export function requestView(row) {
     at: row.created_at ?? null, decidedAt: row.decided_at ?? null, details: isObj(row.details) ? row.details : {} };
 }
 
+/** the deepest category of a product with its parent's name: { leaf, par } (cats: id → { name, parent }) */
+function catPath(ids, cats) {
+  if (!cats || !ids.length) return null;
+  const depth = (id) => { let d = 0, c = cats.get(id); while (c && c.parent && d < 6) { d++; c = cats.get(c.parent); } return d; };
+  const known = ids.filter((id) => cats.has(id)); if (!known.length) return null;
+  const leaf = known.sort((a, b) => depth(b) - depth(a))[0]; const c = cats.get(leaf); const p = c.parent ? cats.get(c.parent) : null;
+  return { leaf: String(c.name ?? ''), par: p ? String(p.name ?? '') : String(c.name ?? '') };
+}
 /** the maker's products as the portal shows them: one row per product (the English row — WPML's Arabic twin is not a second product) */
-export function productsView(rows, ready) {
+export function productsView(rows, ready, cats) {
   const out = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!isObj(r) || r.lang === 'ar' || r.status === 'trash') continue;
     const sku = r.sku ? String(r.sku) : null;
     out.push({ id: Number(r.id), sku, name: String(r.name ?? ''), img: r.image_url ?? null, price: r.price == null ? null : round2(num(r.price)),
-      status: String(r.status ?? ''), cats: Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], sold: num(r.total_sales),
+      status: String(r.status ?? ''), cats: Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], sold: num(r.total_sales), url: typeof r.permalink === 'string' && /^https:\/\//.test(r.permalink) ? r.permalink : null,
+      cat: catPath(Array.isArray(r.category_ids) ? r.category_ids.map(Number) : [], cats),
       stock: sku && ready && ready.has(sku) ? ready.get(sku) : null });
   }
   return out;

@@ -396,7 +396,9 @@
       text: 'الجرد هيتقفل من غير اعتماد: ' + (counted ? 'العدّ اللي اتكتب فيه (' + counted + ' منتج) هيتلغي، و' : '') + 'المخزن مش هيتغيّر' + (f.length ? '، والقطع اللي لقيتها فيه (' + f.length + ') مش هتدخل المخزن' : '') + '. تقدر تبدأ جرد جديد بعدها.',
       onOk: () => {
         if (live() && c.dbId) { saved(A().cancelCount(c.dbId, f.map((l) => l.key)), 'اتلغى ' + c.id).then((r) => { if (r && r.ok) { if (countPop) countPop.shut(); reload(); } }); return; }
-        f.forEach((l) => { const it = S.stock.find((x) => x.key === l.key); if (it) it.closed = true; }); S.count = null; K.logEvent('stock.count.cancel', c.id); K.toast('اتلغى ' + c.id, 'success'); if (countPop) countPop.shut(); R();
+        f.forEach((l) => { const it = S.stock.find((x) => x.key === l.key); if (it) it.closed = true; }); S.count = null;
+        S.counts.unshift({ id: c.id, date: TODAY, zone: c.zone, by: K.member(K.ME).name, items: 0, value: 0, status: 'اتلغى', cancelled: true }); // count-add-piece decision 8: in «جرد سابق»
+        K.logEvent('stock.count.cancel', c.id); K.toast('اتلغى ' + c.id, 'success'); if (countPop) countPop.shut(); R();
       } });
   }
   // ---- the count's popup: the progress and the search stay on top, the lines scroll under them, the counting is a draft until «حفظ»
@@ -605,7 +607,9 @@
         if (countPop) countPop.forget(l.key); // the line's count is what is left now — a figure typed before is dropped
         K.logEvent('stock.count.remove', l.sku + ' × ' + n); K.toast('اتشالت من المخزن', 'success'); RC(); } });
   }
-  const history = () => K.Section('جرد سابق', U.Table({ cls: 'mini-table', headers: ['رقم الجرد', 'التاريخ', 'النطاق', 'بواسطة', 'أصناف فيها فرق', 'صافي الفرق', 'الحالة'], rows: S.counts.map((c) => [K.Num(c.id), K.dshort(c.date), c.zone, c.by, String(c.items), K.Num(K.money(c.value) + ' ج'), K.Tag('success', c.status)]) }), null, { noun: ['جرد', 'عمليات الجرد'] });
+  // count-add-piece decision 8 (Safwat 23 Dec — «خلي الجرد الملغي يظهر في جرد سابق»): a cancelled count is here too — the date it was cancelled and
+  // who cancelled it, «—» for the difference (the hub did not change by it) and a grey «اتلغى»
+  const history = () => K.Section('جرد سابق', U.Table({ cls: 'mini-table', headers: ['رقم الجرد', 'التاريخ', 'النطاق', 'بواسطة', 'أصناف فيها فرق', 'صافي الفرق', 'الحالة'], rows: S.counts.map((c) => [K.Num(c.id), K.dshort(c.date), c.zone, c.by, c.cancelled ? '—' : String(c.items), c.cancelled ? '—' : K.Num(K.money(c.value) + ' ج'), K.Tag(c.cancelled ? 'neutral' : 'success', c.status)]) }), null, { noun: ['جرد', 'عمليات الجرد'] });
   // ---------- إعدادات ----------
 
 

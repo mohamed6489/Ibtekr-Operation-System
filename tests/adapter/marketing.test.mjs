@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
 import { stubClient, opsOf } from './stub-supabase.mjs';
+import { fakeBusy } from './fake-busy.mjs';
 // marketing.js (phase 9.5.1, 0049) against a stub IBSupabase: the campaigns / posts / templates / wallet in the page's shapes, the
 // campaign's saves one after the other (saveSoon + flush before an AI call), the files (the campaign's folder or templates/), a
 // pasted product link, the AI calls (ai-images campaign / campaign_edit, ai-content marketing) and their Arabic refusals, the
@@ -21,13 +22,13 @@ const POSTS = [
 ];
 const TPLS = [{ id: 't1', name: 'منتج على كريمي', kind: 'post', image: 'templates/a.png', descr: 'المنتج في النص', used: 3, created_at: '2026-10-20T08:00:00Z', updated_at: '2026-10-20T08:00:00Z', deleted_at: null }];
 // now: a clock for Date.now() in the adapter (decision 60 — the wallet read again only after a minute)
-function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.create': 'F', 'marketing.publish': 'F' }, realtime = false, role = 'ops', tickets = null, now = null } = {}) {
+function load({ responses = {}, perms = { 'marketing.view': 'F', 'marketing.create': 'F', 'marketing.publish': 'F' }, realtime = false, role = 'ops', tickets = null, now = null, busy = null } = {}) {
   const stub = stubClient({ responses: { mkt_campaigns: ok(CAMPS), mkt_posts: ok(POSTS), mkt_templates: ok(TPLS), 'rpc:mkt_credits': ok({ cap: 5000, used: 1200 }), ...responses } });
   const events = []; const logs = []; const timers = [];
   const window = { IBSupabase: { client: stub.client }, IB_CONFIG: { realtime },
     IBDirectory: { perm: (k) => perms[k] || 'N', me: () => ({ id: 'u1', name: 'منى', role_id: role, status: 'active' }) },
     IBActivity: { log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
-    crypto: { randomUUID: () => 'abcdef12-3456-4000-8000-000000000000' }, ...(tickets ? { IBTickets: tickets } : {}) };
+    crypto: { randomUUID: () => 'abcdef12-3456-4000-8000-000000000000' }, ...(tickets ? { IBTickets: tickets } : {}), ...(busy ? { IBBusy: busy } : {}) };
   const ctx = { window, document: { dispatchEvent(e) { events.push(e.type); }, visibilityState: 'visible' }, CustomEvent: class { constructor(t) { this.type = t; } },
     Promise, Date: now ? class extends Date { static now() { return now(); } } : Date, Number, String, Array, Object, JSON, Map, Set, Math, Error, Intl, isNaN, URL,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = null; }, setInterval: () => 1, clearInterval: () => {} };
@@ -582,4 +583,23 @@ test('ش39 trendSettingsSet: the admin only; # dropped, spaces to _, a tag of on
   const r = await M.trendsRefresh('');
   eq([r.ok, r.count, r.ig], [true, 2, { off: 'permission' }]);
   eq(invokes(stub).map((x) => [x[0], x[1].body.action]), [['ai-content', 'trends'], ['mkt-publish', 'trends_ig'], ['ai-images', 'trend_thumbs']]);
+});
+
+// Safwat 23 Dec («اصلحه»): a check that landed right after a click showed «بنحمّل…» as if the click were loading. The reads behind
+// the member's back — the minute's check and a teammate's change — go under IBBusy.hush, and each is sent once (a query builder sends
+// its request again at every then(): handed to hush as it is, it would be read twice)
+test('the reads behind the member\'s back — the minute\'s check and a teammate\'s change — go under IBBusy.hush, each sent once', async () => {
+  const busy = fakeBusy(); let newest = null; const heads = []; const full = [];
+  const head = (q) => q.some((c) => c.op === 'select' && c.args[0] === 'updated_at');
+  const { M, stub, run } = load({ busy, realtime: true, responses: {
+    mkt_posts: (q) => { if (head(q)) { heads.push(['p', busy.st.n]); return ok(newest ? [{ updated_at: newest }] : []); } full.push(busy.st.n); return ok(POSTS); },
+    mkt_campaigns: (q) => { if (head(q)) { heads.push(['c', busy.st.n]); return ok([]); } full.push(busy.st.n); return ok(CAMPS); },
+  } });
+  await M.load(); assert(full.length && full.every((n) => n === 0), 'the page\'s own load is the member\'s: not hushed'); full.length = 0;
+  newest = '2030-01-01T00:00:00Z'; assert.equal(await M.check(), true, 'a newer post: one reload');
+  eq(heads.slice().sort(), [['c', 1], ['p', 1]], 'the check\'s two reads: once each, under the hush');
+  assert(full.length && full.every((n) => n >= 1), 'the reload after it: under the hush'); full.length = 0;
+  await stub.emitBroadcast('changed', { t: 'mkt_posts' }); await run();
+  assert(full.length && full.every((n) => n >= 1), 'a teammate\'s change: the reload under the hush');
+  assert.equal(busy.st.n, 0, 'nothing left hushed');
 });

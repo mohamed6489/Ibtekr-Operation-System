@@ -1075,3 +1075,17 @@ div.nr-tog{cursor:default}
 .hs-slot-add .btn{border:1px dashed var(--color-brand-default, #005642);border-radius:8px;width:100%;justify-content:center;min-height:40px}
 .hs-week{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--color-text-primary, #2e2a1b);background:var(--color-bg-tint, #f0e5cf);border-radius:8px;padding:8px 12px}
 .hs-sched-tbl .hs-lines{display:flex;flex-direction:column;gap:4px}
+
+/* «المنتج من صورته» (2026-12-23-product-photo-search.md) in the customer service assistant's settings: how many photos are ready, and preparing them */
+.ph-set{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.ph-set-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ph-set-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--color-brand-subtle-bg);color:var(--color-brand-default)}
+.ph-set-ic.ok{background:var(--color-success-bg);color:var(--color-success-text)}
+.ph-set-t{display:flex;flex-direction:column;gap:2px;flex:1 1 240px;min-width:0}
+.ph-set-t b{font-size:15px}
+.ph-set-t .help{margin:0;line-height:1.7}
+.ph-set .bar>i{transition:width .3s}
+.ph-set-bad{margin:0}
+.ph-set .linkish{padding:0;border:0;background:none;color:var(--color-brand-default);font:inherit;text-decoration:underline;cursor:pointer}
+@media (pointer:coarse){.ph-set .btn{min-height:44px}.ph-set .linkish{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.ph-set .bar>i{transition:none}}

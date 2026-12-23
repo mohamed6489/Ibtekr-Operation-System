@@ -95,6 +95,8 @@ import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
+import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
+import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
 import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, parseRoomGen, roomPath, roomPathOk, roomPick, roomPrompt } from '../_shared/imagine-room.js'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
 
@@ -119,6 +121,7 @@ export type Deps = {
     upload: (bytes: Uint8Array) => Promise<string>; cancel: (id: string) => Promise<'canceled' | 'started' | 'not_found'>; presets: () => Promise<{ id: string; name: string }[]> };
   sleep?: (ms: number) => Promise<void>; // phase ي2: the wait between Higgsfield image polls (tests make it instant)
   test?: boolean; // phase ط3: a test campaign's request — its tools are test-mode.js's, nothing is spent or counted on a cap
+  docs?: () => Promise<string | null>; // 2026-12-23-ai-models-live.md decision 6: Higgsfield's catalog text (docs.higgsfield.ai) — none in tests = our own rows
 };
 
 const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
@@ -1693,7 +1696,7 @@ async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
   if (!deps.bridge) return keptModels;
   let tokens: Tokens | null = null; try { tokens = await tokensOf(deps); } catch { tokens = null; }
   if (!tokens) return keptModels;
-  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at, models: keptModels, tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return keptModels; };
+  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at, models: keptModels, tried: now, ...(kept && isObj(kept.first) ? { first: kept.first } : {}) }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return keptModels; };
   try {
     const token = await accessToken(deps);
     const raw = await deps.bridge.callTool(token, 'images_models_list', {}, { raw: true }) as Json;
@@ -1702,12 +1705,55 @@ async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
     const list = (isObj(data) && Array.isArray(data.models) ? data.models : Array.isArray(data) ? data : []).map((x: Json) => IT.imageModelOf(x)).filter(Boolean);
     if (!list.length) return await missed();
     const now = deps.now();
-    await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at: now, models: list }, updated_at: now }, { onConflict: 'key' });
+    await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at: now, models: list, first: seenWith(kept ? kept.first : null, list.map((m: Json) => m.id), now) }, updated_at: now }, { onConflict: 'key' }); // decision 1: the day each model was first seen
     return list;
   } catch (e) { console.error('magnific images_models_list', e instanceof BridgeError ? e.kind : 'failed'); return await missed(); }
 }
 let imgLiveModels: Json[] = [];
 async function imageLiveCatalog(deps: Deps, fresh = false) { const L = await magnificImageLive(deps, fresh); imgLiveModels = IT.setLive('magnific', L) ? L : []; }
+// ---- 2026-12-23-ai-models-live.md decision 6 (Safwat 23 Dec — «لو موديل جديد نزل مبيظهرش عندي»): Higgsfield's catalog of today — its
+// documentation (docs.higgsfield.ai/llms-full.txt, every model's page with its JSON schema) read a day like Magnific's lists (sync_state
+// «higgsfield_models», an hour's wait after a failed read), our rows on today's endpoints and the new ones built from their schema, set on
+// both shared catalogs (IBImageTools / IBVideoTools .setLive('higgsfield', …)). The rows we wrote by hand are the catalogs' own — taken
+// once, before any reading is set on them (hfKnown)
+const HF_LIVE_KEY = 'higgsfield_models';
+let hfKnown: Json | null = null;
+let hfLive: Json | null = null;
+async function higgsfieldLive(deps: Deps, fresh = false): Promise<Json | null> {
+  let kept: Json | null = null;
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', HF_LIVE_KEY).maybeSingle(); kept = isObj(data) && isObj(data.value) ? data.value : null; } catch { kept = null; }
+  const ok = kept && isObj(kept.image) && isObj(kept.video) ? kept : null;
+  const at = ok && typeof ok.at === 'string' ? ok.at : null; const nowMs = Date.parse(deps.now());
+  const age = at ? nowMs - Date.parse(at) : Infinity; const tried = kept && typeof kept.tried === 'string' ? nowMs - Date.parse(kept.tried) : Infinity;
+  if (!fresh && ok && age < MG_LIVE_MS) return ok;
+  if (!fresh && tried < MG_RETRY_MS) return ok;
+  if (!deps.docs) return ok;
+  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: HF_LIVE_KEY, value: { ...(ok ?? {}), tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return ok; };
+  let text: string | null = null; try { text = await deps.docs(); } catch { text = null; }
+  const L = text ? hfLiveOf(hfParseDocs(text), hfKnown) : null;
+  if (!L) { console.error('higgsfield catalog', text ? 'shape' : 'read'); return await missed(); }
+  const now = deps.now();
+  const value = { at: now, image: L.image, video: L.video, first: seenWith(ok ? ok.first : null, L.video.ids, now) };
+  try { await deps.db.from('sync_state').upsert({ key: HF_LIVE_KEY, value, updated_at: now }, { onConflict: 'key' }); } catch { /* used for this request all the same */ }
+  return value;
+}
+async function hfLiveCatalog(deps: Deps, fresh = false) {
+  hfKnown ??= { image: IT.tool('higgsfield').models.map((m: Json) => m.id), video: [...new Set(VT.tool('higgsfield').models.map((m: Json) => m.ep))] };
+  const r = await higgsfieldLive(deps, fresh);
+  const okI = IT.setLive('higgsfield', r ? r.image : null); const okV = VT.setLive('higgsfield', r ? r.video : null);
+  hfLive = r && (okI || okV) ? r : null;
+}
+/** decision 1: the models first seen this week, by platform (their endpoint / slug — the page marks «جديد»). */
+async function newsFor(deps: Deps, keys: Record<string, string>): Promise<Json> {
+  const out: Json = {}; const now = deps.now();
+  try {
+    const { data } = await deps.db.from('sync_state').select('key, value').in('key', Object.values(keys));
+    for (const [tool, key] of Object.entries(keys)) { const row = (Array.isArray(data) ? data : []).find((r: Json) => r.key === key); out[tool] = newsOf(isObj(row) && isObj(row.value) ? row.value.first : null, now); }
+  } catch { /* none */ }
+  return out;
+}
+/** Higgsfield's catalog as the page sets it on its own copy (IBImageTools / IBVideoTools .setLive('higgsfield', …)). */
+const hfLiveOut = (kind: 'image' | 'video') => (hfLive && isObj(hfLive[kind]) ? { at: hfLive.at, ids: hfLive[kind].ids, add: hfLive[kind].add } : null);
 // the admin's default for new campaigns (settings «ai».image_campaign — the settings' «الصور» tab)
 const imageDefault = (cfg: ImgCfg) => ({ post: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'post'), carousel: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'carousel') });
 async function imageLinked(deps: Deps): Promise<string[]> {
@@ -1723,7 +1769,9 @@ async function imageTools(deps: Deps, who: Who) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const cfg = await settingsOf(deps); const linked = await imageLinked(deps);
   const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
-  return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length ? { magnific: imgLiveModels } : null });
+  const hf = hfLiveOut('image');
+  return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
+    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }) });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };
@@ -2054,7 +2102,7 @@ async function magnificLive(deps: Deps, fresh = false): Promise<{ models: Json[]
   // a read that did not give a list: the kept one stays, the try is marked so the next waits
   const missed = async () => {
     const now = deps.now();
-    try { await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at, models: keptModels, tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request tries again */ }
+    try { await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at, models: keptModels, tried: now, ...(kept && isObj(kept.first) ? { first: kept.first } : {}) }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request tries again */ }
     return { models: keptModels, at };
   };
   let tokens: Tokens | null = null;
@@ -2068,7 +2116,7 @@ async function magnificLive(deps: Deps, fresh = false): Promise<{ models: Json[]
     const models = mgNormalize(data);
     if (!models.length) return await missed();
     const now = deps.now();
-    await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at: now, models }, updated_at: now }, { onConflict: 'key' });
+    await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at: now, models, first: seenWith(kept ? kept.first : null, models.map((m: Json) => m.id), now) }, updated_at: now }, { onConflict: 'key' }); // decision 1
     return { models, at: now };
   } catch (e) {
     console.error('magnific video_models_list', e instanceof BridgeError ? e.kind : 'failed');
@@ -2129,6 +2177,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (LIVE_ACTIONS.includes(action) && who.mkt) await liveCatalog(deps, action === 'video_tools' && args.fresh === true && who.admin);
     // phase ي2: Magnific's live image list for the actions that read the image catalog
     if (IMG_LIVE_ACTIONS.includes(action) && who.mkt) await imageLiveCatalog(deps, action === 'image_tools' && args.fresh === true && who.admin);
+    // 2026-12-23-ai-models-live.md decision 6: Higgsfield's catalog of today for the same actions (images and video)
+    if ((LIVE_ACTIONS.includes(action) || IMG_LIVE_ACTIONS.includes(action)) && who.mkt) await hfLiveCatalog(deps, (action === 'video_tools' || action === 'image_tools') && args.fresh === true && who.admin);
     // phase ط3 (decisions 73–74): a test campaign's actions run on test-mode.js's tools — the same flow, nothing asked of a tool or spent
     if (TEST_ACTIONS.includes(action) && who.mkt && await testCampaign(deps, args)) return withTest(await route(testDeps(deps), who, action, args));
     return await route(deps, who, action, args);
@@ -2663,8 +2713,10 @@ async function videoTools(deps: Deps, who: Who) {
   // default (`def`: the way, the tool, the model, the size, the sound) a new campaign starts with
   const def = videoDefault(cfg);
   // phase ح (decision 56): Magnific's live list as the catalog took it — the page sets it on its own copy (IBVideoTools.setLive)
+  const hf = hfLiveOut('video'); const mg = liveAt && tokens ? { at: liveAt, models: liveModels } : null;
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: def ? def.tool : VT.fromProvider(videoPick(cfg.ai).provider), def, paused: await pausedLinks(deps),
-    live: liveAt && tokens ? { magnific: { at: liveAt, models: liveModels } } : null });
+    live: mg || hf ? { ...(mg ? { magnific: mg } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
+    news: await newsFor(deps, { magnific: MG_LIVE_KEY, higgsfield: HF_LIVE_KEY }) });
 }
 // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
 // the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)
@@ -3148,6 +3200,12 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
 
 const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false } };
 let service: Db = null;
+// decision 6: Higgsfield's documentation as one text — its own address only, 20 s, no bigger than the catalog's guard
+async function readHfDocs(): Promise<string | null> {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20_000);
+  try { const r = await fetch(HF_DOCS_URL, { signal: ctl.signal }); if (!r.ok) return null; const t = await r.text(); return t.length > HF_DOCS_MAX ? null : t; }
+  catch { return null; } finally { clearTimeout(tm); }
+}
 async function realDeps(): Promise<Deps> {
   const raw = Deno.env.toObject();
   service ??= createClient(raw.SUPABASE_URL ?? '', raw.SUPABASE_SERVICE_ROLE_KEY ?? '', NO_SESSION);
@@ -3166,6 +3224,7 @@ async function realDeps(): Promise<Deps> {
     higgsfield: { estimate: (m, i) => higgsfieldEstimate(env, m, i), submit: (m, i, k) => higgsfieldSubmit(env, m, i, k), status: (id) => higgsfieldStatus(env, id, videoHosts(env)), download: (u) => higgsfieldDownload(u, videoHosts(env)),
       upload: (b) => higgsfieldUpload(env, b), cancel: (id) => higgsfieldCancel(env, id), presets: () => higgsfieldPresets(env) },
     bridge: magnificMcp(env),
+    docs: readHfDocs,
   };
 }
 

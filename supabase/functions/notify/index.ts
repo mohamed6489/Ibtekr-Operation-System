@@ -45,7 +45,11 @@ import { audienceOf, defaultsOf, doesUse, waRows } from '../_shared/wa-numbers.j
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
-import { DEV_PREFIX, devDue, devNotes } from '../_shared/dev-check.js';
+import { DEV_PREFIX, MEDIA_LISTS, devDue, devNotes, mediaGone } from '../_shared/dev-check.js';
+// 2026-12-23-ai-models-live.md decision 10: the image and video catalogs (the page runs the same files) — the platforms' kept lists set on
+// them once a day, for the settings' default models still there
+import '../_shared/image-tools.js';
+import '../_shared/video-tools.js';
 import { usageCfg, usageStep, usageView } from '../_shared/usage-meter.js';
 import { START_SECRET, START_STATE, inWindow, linkOf, startBegin, startEnd, startPlan, startRequest, startResult } from '../_shared/backup-start.js';
 import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
@@ -602,7 +606,19 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     }
     return { seen, lists };
   };
-  const [crashes, sync, cron, checks, channels, ads, models, other, meter] = await Promise.all([
+  // decision 10 (2026-12-23-ai-models-live.md): the image and video platforms' lists ai-images keeps, and the settings row «ai» (the defaults)
+  const mediaOf = async (): Promise<Json | null> => {
+    const [kept, ai] = await Promise.all([got(deps.db.from('sync_state').select('key, value').in('key', Object.keys(MEDIA_LISTS))), got(deps.db.from('settings').select('data').eq('section', 'ai').maybeSingle())]);
+    if (!Array.isArray(kept)) return null;
+    const lists: Json = {}; for (const r of kept as Json[]) lists[String(r.key)] = isObj(r.value) ? r.value : null;
+    const IT = (globalThis as any).IBImageTools; const VT = (globalThis as any).IBVideoTools;
+    const mi = lists.magnific_image_models; const mv = lists.magnific_video_models; const hf = lists.higgsfield_models;
+    if (isObj(mi) && Array.isArray(mi.models)) IT.setLive('magnific', mi.models);
+    if (isObj(mv) && Array.isArray(mv.models)) VT.setLive('magnific', mv.models);
+    IT.setLive('higgsfield', isObj(hf) ? hf.image : null); VT.setLive('higgsfield', isObj(hf) ? hf.video : null);
+    return { lists, gone: isObj(ai) && isObj((ai as Json).data) ? mediaGone((ai as Json).data, IT, VT) : [] };
+  };
+  const [crashes, sync, cron, checks, channels, ads, models, other, meter, media] = await Promise.all([
     got(deps.db.from('activity_log').select('at, actor, new_value').eq('action', 'app.crash').gte('at', since).limit(LIMIT)),
     got(deps.db.from('woo_sync_log').select('at, kind, direction, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(LIMIT)),
     got(deps.db.rpc('dev_cron_health', { p_hours: 24 })),
@@ -613,6 +629,7 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     // 0258 (Safwat 14 Dec): the requests PostgREST served each role so far, what was kept yesterday, the backup's beat and the plan's
     // limits — one read; before the migration the function is missing = both sources unread, their notes stay
     got(deps.db.rpc('usage_read')),
+    mediaOf(),
   ]);
   // decision 16: what the system's own request for last night's backup came to (a word) — a row not there = it never asked; unread = null
   let start: Json | null = null;
@@ -627,7 +644,7 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   }
   const byKind: Record<string, Json> = {}; for (const r of Array.isArray(checks) ? checks as Json[] : []) byKind[String(r.kind)] = r;
   const r = devNotes({ now: ctx.nowMs, crashes: Array.isArray(crashes) ? crashes : null, sync: Array.isArray(sync) ? sync : null, cron: isObj(cron) ? cron : null,
-    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists, backup, usage, start, day: ctx.cairo.day }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
+    checks: Array.isArray(checks) ? byKind : null, channels: Array.isArray(channels) ? channels : null, ads: Array.isArray(ads) ? ads : null, models, others: other.lists, backup, usage, start, day: ctx.cairo.day, media }) as unknown as { notes: Json[]; refs: string[]; keep: string[] };
   // a company's first read becomes its baseline (text model ids only — nothing else is kept)
   const first: Json = {};
   for (const p of OTHER_PROVIDERS as readonly string[]) { const o = other.lists[p]; if (Array.isArray(o.served) && o.served.length && !Array.isArray(o.baseline)) { const b = otherNews(p, o.served, null).baseline; if (Array.isArray(b) && b.length) first[p] = b; } }

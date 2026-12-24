@@ -4778,6 +4778,44 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
 });
 
+// usage plan decision 20: a shipment Bosta's word did not move is not written (a checked_at alone was an «orders» signal to every open
+// page), and the info the row already holds is not written again — a finished row is marked read once
+Deno.test('bosta_track (usage plan decision 20): an unmoved shipment and the same info are not written; a moved one and new info are', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const ago = (min: number) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const held = { pkg_size: null, pkg_type: 'Small', pkg_handling: null, pkg_weight: 1, carrier_type: 'Send', attempts: 1, promise_at: '2026-10-27T21:59:59.999+00:00', promise_max_at: null, promise_late: false,
+    carrier_cod: 2576, carrier_created_at: '2026-10-23T09:55:12+00:00', carrier_updated_at: '2026-10-25T11:40:00+00:00', area_city: 'القاهرة', area_zone: 'مدينة نصر' };
+  const rows = [
+    { order_id: 981, company: 'bosta', delivery_id: 'dK1', tracking: '7981', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+    { order_id: 982, company: 'bosta', delivery_id: 'dK2', tracking: '7982', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, attemptsCount: 1, cod: 2576,
+    sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false } }, createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z',
+    dropOffAddress: { city: { name: 'Cairo', nameAr: 'القاهرة' }, zone: { name: 'Nasr City', nameAr: 'مدينة نصر' } }, state: { code: 24, value: 'Received at warehouse' }, ...o } } });
+  const routes: Record<string, any> = {
+    // 981 still at the warehouse (same word), 982 out for delivery
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dK1', trackingNumber: 7981, state: { value: 'Received at warehouse' } }, { _id: 'dK2', trackingNumber: 7982, state: { value: 'Out for delivery' } }] } },
+    'GET /api/v2/deliveries/business/dK1': one({}),
+    'GET /api/v2/deliveries/business/dK2': one({ attemptsCount: 2, updatedAt: '2026-10-25T12:00:00.000Z', state: { code: 41, value: 'Out for delivery' } }),
+  };
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.res.status, r.body.counts.read, r.body.counts.moved], [200, 2, 1]);
+  assertEquals([r.body.info.counts.due, r.body.info.counts.read, r.body.info.counts.same, r.body.info.counts.written], [2, 2, 1, 1]);
+  const ups = db.writes('order_tracking').filter((w: any) => w.op === 'update');
+  assertEquals(ups.every((w: any) => w.filters.some((f: any) => f[0] === 'eq' && f[1] === 'order_id' && f[2] === 982)), true, 'only 982 is written: its stage moved and its info changed');
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  assertEquals([by(981).checked_at, by(981).info_at, by(981).stage], [ago(30), ago(30), 'transit'], 'the unmoved one is left as it was');
+  assertEquals([by(982).stage, by(982).attempts, by(982).info_at], ['out', 2, NOW]);
+  // a finished one whose info is older than its finish: read once and marked, even with the same info
+  const t2 = setup({ seed: { order_tracking: [{ ...rows[0], order_id: 983, delivery_id: 'dK3', tracking: '7983', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(60), info_at: ago(90) }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'GET /api/v2/deliveries/business/dK3': one({ state: { code: 45, value: 'Delivered' } }) },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r2 = await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([r2.body.info.counts.same, r2.body.info.counts.written, t2.db.rows('order_tracking')[0].info_at], [0, 1, NOW]);
+});
+
 // decision 42 (23 Dec — Bosta's own answer on live): «Picked up» (state 41, maskedState «Out for delivery») is the courier carrying the
 // shipment to the customer → «out»; the 30-minute GET keeps the delivery's type, and a delivery Bosta turned into a return (Return to
 // Origin) walks its words back as «returning». The GET restages the row it reads (one event), and the first time a Send's type is known

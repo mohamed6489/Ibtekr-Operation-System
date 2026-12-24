@@ -253,20 +253,21 @@ function OverviewPage() {
     foot: 'كل حركة على حسابك في الفترة · الشريط نسبي لأكبر بند · دوس على أي بند للتفاصيل', empty: 'مفيش حركة على حسابك في الفترة دي' });
   const urgent = DATA.orders.filter((o) => lateOf(o) || riskOf(o)).sort((a, b) => IB.delayOf(a).left - IB.delayOf(b).left);
   // sales chart: last 6 months, value of the orders (without the cancelled), in thousands
-  const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(TODAY, n).slice(0, 7)); // this month last (the prototype had July–December 2026 written in)
   const mv = months.map((m) => DATA.orders.filter((o) => o.date.slice(0, 7) === m && o.status !== 'ملغي').reduce((s, o) => s + o.total, 0)); const mx = Math.max(1, ...mv);
   const sales = AccSec({ key: 'sales', id: 'ch-sales', title: 'مبيعاتك آخر 6 شهور', sub: 'بالألف جنيه · من غير الملغي', cls: 'acc-chart', body: [
     h('div', { class: 'cols', role: 'list' }, months.map((m, i) => h('div', { class: 'col' + (i === 5 ? ' hi' : ''), role: 'listitem', 'aria-label': IB.monthName(m) + ': ' + money(mv[i]) + ' جنيه' },
-      h('span', { class: 't-small cv', 'aria-hidden': 'true' }, String(Math.round(mv[i] / 1000))), h('i', { style: 'height:' + Math.max(4, Math.round(mv[i] / mx * 140)) + 'px', 'aria-hidden': 'true' }), h('span', { class: 't-small', 'aria-hidden': 'true' }, IB.monthName(m))))),
-    h('p', { class: 'chart-foot t-small' }, 'ديسمبر لحد ', ltr(dShort(TODAY)), ' — الأعمدة الفاتحة الشهور اللي فاتت.')] });
+      h('span', { class: 't-small cv', 'aria-hidden': 'true' }, String(mv[i] >= 1000 || !mv[i] ? Math.round(mv[i] / 1000) : Math.max(0.1, Math.round(mv[i] / 100) / 10))), h('i', { style: 'height:' + Math.max(4, Math.round(mv[i] / mx * 140)) + 'px', 'aria-hidden': 'true' }), h('span', { class: 't-small', 'aria-hidden': 'true' }, IB.monthName(m))))),
+    h('p', { class: 'chart-foot t-small' }, IB.monthName(months[5]) + ' لحد ', ltr(dShort(TODAY)), ' — الأعمدة الفاتحة الشهور اللي فاتت.')] });
   const top = DATA.products.slice().sort((a, b) => b.buys - a.buys || b.sold - a.sold).slice(0, 5); const tmx = Math.max(1, top[0].buys);
   const best = AccSec({ key: 'top', id: 'ch-top', title: 'الأكثر شراءً', sub: 'أكتر 5 منتجات اتطلبت', cls: 'acc-chart', body: [
     h('div', { class: 'chart-body' }, top.map((p) => h('div', { class: 'bar-row tone-brand' },
       h('span', { class: 'bar-row-label tp' }, h('span', { class: 'thumb' }, h('img', { src: p.img, alt: '', width: '32', height: '32' })), h('span', { class: 'tp-t' }, h('span', { class: 'tp-n' }, p.name), h('small', null, ltr('#' + p.id)))),
       h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(p.buys / tmx * 100) + '%' })), h('span', { class: 'bar-row-val' }, num(pl(p.buys, 'time')))))),
     h('div', { class: 'acc-more-row' }, Button({ type: 'text', size: 'sm', label: 'كل المنتجات', iconEnd: 'chevL', onClick: () => go('products', () => { S.prd.sort = 'buys'; S.prd.page = 1; }) }))] });
+  const upd = IB.stamp(DATA.at); // when the server answered (the prototype had 9:00 written in)
   return h('div', { class: 'panel' },
-    PageHead('أهلاً، ' + M.name, h('span', null, 'ملخص أوردراتك وحسابك مع إبتكر · آخر تحديث ', ltr(dShort(TODAY)), ' الساعة ', ltr('9:00'), ' ص'),
+    PageHead('أهلاً، ' + M.name, h('span', null, 'ملخص أوردراتك وحسابك مع إبتكر · آخر تحديث ', ltr(dShort(upd.day)), ' الساعة ', ltr(upd.time), upd.am ? ' ص' : ' م'),
       PeriodPicker()),
     // owner, 22 Dec: «محتاجة تتسلم الأول» first; every section is an accordion, closed by default
     h('div', { class: 'acc-list' },

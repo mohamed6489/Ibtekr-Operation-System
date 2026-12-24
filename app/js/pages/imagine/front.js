@@ -69,7 +69,7 @@
     const known = ['studio:room', 'studio:piece', 'designs', ...roomOpts().map((o) => 'room:' + o.v), ...pub().map((L) => 'look:' + L.id)].includes(v);
     return `<div class="field"><label for="${id}">بيروح فين لما العميل يدوس</label><select class="inp" id="${id}" data-hs-to="${esc(path)}">
       ${!v && !web ? '<option value="" selected>اختار المكان…</option>' : ''}${v && !web && !known ? `<option value="${esc(v)}" selected>المكان اللي كان مختار مابقاش موجود</option>` : ''}
-      <optgroup label="يبدأ يفرّش">${opt('studio:room', 'يفرّش غرفة كاملة')}${opt('studio:piece', 'يختار قطعة لأوضة عنده')}</optgroup>
+      <optgroup label="بوب أب">${opt('studio:room', 'ابني أوضتك')}${opt('studio:piece', 'جرّب قطعة في أوضتك')}</optgroup>
       <optgroup label="التصميمات">${opt('designs', 'كل التصميمات الجاهزة')}${roomOpts().map((o) => opt('room:' + o.v, 'تصميمات «' + roomName(o.v) + '»')).join('')}</optgroup>
       ${pub().length ? `<optgroup label="تصميم معيّن">${pub().map((L) => opt('look:' + L.id, lv(L.title))).join('')}</optgroup>` : ''}
       <optgroup label="الموقع"><option value="web" ${web ? 'selected' : ''}>صفحة على ibtekr.club…</option></optgroup></select>

@@ -47,7 +47,7 @@ const T = {ar:{
   sort:'الترتيب', sorts:{best:'المقترح',low:'السعر: الأقل',high:'السعر: الأعلى',pieces:'عدد القطع'},
   pieces:n=>arN(n,'قطعة واحدة','قطعتين','قطع','قطعة'), makers:n=>arN(nf(n),'صانع واحد','صانعين','صنّاع','صانع'), lookPrice:'سعر اللوك كامل',
   pending:'صورة مؤقتة · المشهد هيتولد بالذكاء الاصطناعي', pendingS:'صورة مؤقتة', aiImg:'مولّدة بالذكاء الاصطناعي', upImg:'صورة مرفوعة',
-  inLook:n=>`${arN(n,'قطعة واحدة','قطعتين','قطع','قطعة')} في التصميم`, selectAll:'اختر الكل', addN:n=>`أضف ${arN(n,'القطعة','القطعتين','قطع','قطعة')} للعربة`, addOne:'أضف للعربة', inSel:'في اختيارك', viewP:'صفحة المنتج',
+  inLook:n=>`${arN(n,'قطعة واحدة','قطعتين','قطع','قطعة')} في التصميم`, selectAll:'اختر الكل', addN:n=>`أضف ${arN(n,'القطعة','القطعتين','قطع','قطعة')} للعربة`, inSel:'في اختيارك', viewP:'صفحة المنتج',
   subtotal:'المجموع', total:'الإجمالي',
   waOrder:'اطلب من واتساب', waNum:'واتساب الطلبات', share:'مشاركة', copy:'انسخ الرابط', copied:'اتنسخ الرابط', saveL:'احفظ', savedL:'محفوظ', unsaved:'اتشال من المحفوظات',
   note:'تنويه', by:m=>`صُنع بإيد ${m}`, oos:'نفد', altSug:'بديل مقترح من نفس النوع', replace:'استبدل', replaced:'اتبدّل', swap:'بدّل', swapTitle:'بدّل القطعة', swapSub:'بدائل متوفرة من نفس النوع', noAlts:'مفيش بديل متوفر من نفس النوع دلوقتي.',
@@ -68,7 +68,7 @@ const T = {ar:{
   sort:'Sort', sorts:{best:'Recommended',low:'Price: low to high',high:'Price: high to low',pieces:'Number of pieces'},
   pieces:n=>enN(n,'piece','pieces'), makers:n=>n===1?'1 maker':`${nf(n)} makers`, lookPrice:'Complete look',
   pending:'Temporary image · the scene will be AI-generated', pendingS:'Temporary image', aiImg:'AI-generated', upImg:'Uploaded image',
-  inLook:n=>`${enN(n,'piece','pieces')} in this design`, selectAll:'Select all', addN:n=>`Add ${enN(n,'piece','pieces')} to cart`, addOne:'Add to cart', inSel:'In your selection', viewP:'Product page',
+  inLook:n=>`${enN(n,'piece','pieces')} in this design`, selectAll:'Select all', addN:n=>`Add ${enN(n,'piece','pieces')} to cart`, inSel:'In your selection', viewP:'Product page',
   subtotal:'Subtotal', total:'Total',
   waOrder:'Order on WhatsApp', waNum:'WhatsApp orders', share:'Share', copy:'Copy link', copied:'Link copied', saveL:'Save', savedL:'Saved', unsaved:'Removed from saved',
   note:'Note', by:m=>`Handmade by ${m}`, oos:'Sold out', altSug:'Suggested alternative of the same type', replace:'Replace', replaced:'Replaced', swap:'Swap', swapTitle:'Swap this piece', swapSub:'In-stock alternatives of the same type', noAlts:'No in-stock alternative of the same type right now.',
@@ -229,8 +229,11 @@ F.on('error', e => {
 const app=F.id('app'), layer=F.id('layer');
 const onPanel = () => document.documentElement.dataset.imagine==='admin';
 // the page's own addresses (decision 27); any other # of the store's page is not ours
-const OURS=/^(gallery|designs|saved|studio|studio-room|studio-piece|piece|room-[a-z0-9_-]{1,30}|look-[\w-]{1,60})$/;
+const OURS=/^(gallery|designs|saved|room-[a-z0-9_-]{1,30}|look-[\w-]{1,60})$/;
 const route = () => { const h=(location.hash||'').slice(1); return OURS.test(h)||(h.startsWith('admin')&&onPanel()) ? h : 'gallery'; };
+// an address that opens the popup over whatever page it is on (decisions 31 / 34): «imagine-room» · «imagine-piece», and the studio's old ones
+const popOf = h => /^(imagine-room|studio|studio-room)$/.test(h) ? 'room' : /^(imagine-piece|piece|studio-piece)$/.test(h) ? 'piece' : '';
+let openStudio=()=>{}, escStudio=()=>false; // studio.js — the page asks for the popup, never draws it
 const isHome = r => r==='gallery'||r==='designs'||r.startsWith('room-');
 function go(h){ if(location.hash==='#'+h) render(); else location.hash=h; }
 function applyLang(){ F.lang(S.lang); }
@@ -276,6 +279,7 @@ const pageSize = () => (window.innerWidth<700?8:12);
 const GO_ICON={'studio:room':'room','studio:piece':'pin',designs:'grid'};
 function homeBtn(c, cls){
   const to=c.to||'', words=esc(tx(c.text)); if(c.on===false||!words||!to) return '';
+  if(to==='studio:piece'&&!S.settings.roomOpen&&!S.preview) return ''; // no pictures for shoppers now: the button is not promised
   if(to==='studio:room'||to==='studio:piece') return `<button class="btn ${cls} btn-l" data-st-start="${to.slice(7)}">${ic(GO_ICON[to])}${words}</button>`;
   const [href,icon]=to==='designs'?['#designs','grid']:to.startsWith('room:')?['#room-'+to.slice(5),'room']:to.startsWith('look:')?['#look-'+to.slice(5),'spark']:/^https:\/\/(www\.)?ibtekr\.club(\/|$)/.test(to)?[to,'store']:['',''];
   return href?`<a class="btn ${cls} btn-l" href="${esc(href)}">${ic(icon)}${words}</a>`:'';
@@ -465,13 +469,19 @@ function showPop(btn){
 
 /* ================= cart (a page of our own — inside the store its own cart takes over: site-cart.js) ================= */
 function addToCart(items, lookId){ items.forEach(({id,qty})=>{ const ex=S.cart.find(c=>c.id===id&&c.look===lookId); if(ex) ex.qty+=qty; else S.cart.push({id,qty,look:lookId||null}) }); persist(); }
-// every «أضف للعربة» on the page: the pieces [{ id, qty }], the design they come from, and the button that was pressed
-let buy = async (all, lookId) => {
+// every «أضف للعربة» on the page: the pieces [{ id, qty }], the design they come from, the button that was pressed, and `quiet` — the popup
+// says what happened itself (no word over it, no side cart). Answers { n, ids, sum, failed } — what went in, and the names that did not.
+let buy = async (all, lookId, btn, quiet) => {
   const items=all.filter(it=>!P(it.id).opts), left=all.filter(it=>P(it.id).opts); // a colour or a size is picked on the store itself
-  if(left.length) toast(L10().optsOwn(left.map(it=>pname(P(it.id))).join('، ')), 7000);
-  if(!items.length) return; addToCart(items, lookId||null); if(!left.length) toast(items.length===1&&items[0].qty===1?L10().addedOne:L10().added(nf(items.reduce((s,i)=>s+i.qty,0))));
+  const names=left.map(it=>pname(P(it.id))), out={n:items.reduce((s,i)=>s+i.qty,0), ids:items.map(i=>i.id), sum:items.reduce((s,i)=>s+P(i.id).price*i.qty,0), failed:names};
+  if(left.length&&(!quiet||!items.length)) toast(L10().optsOwn(names.join('، ')), 7000);
+  if(!items.length) return out; addToCart(items, lookId||null); if(!left.length&&!quiet) toast(out.n===1?L10().addedOne:L10().added(nf(out.n)));
   const b=F.id('cartBtn'); if(b) b.querySelector('.count-b').textContent=nf(cartCount()); else { const e=F.q('.own-end'); if(e) e.insertAdjacentHTML('beforebegin',ownEnd().split('<div class="wrap own-end">')[0]); }
+  return out;
 };
+let openCart = () => renderCart();
+// something on the screen can be bought: the store's cart gets ready for it (site-cart.js — nothing to get ready on a page of our own)
+let warmUp = () => {};
 // the cart's one discount (decision 16 — صفوت «رقم ٣»): the highest fixed value its total reaches (the site's coupon imagine-<min>)
 function cartDiscount(){
   let sub=0; S.cart.forEach(c=>{ if(P(c.id)&&!P(c.id).oos) sub+=P(c.id).price*c.qty; });
@@ -490,13 +500,10 @@ let toastT; function toast(msg, ms){ const el=F.id('toast'); clearTimeout(toastT
 
 /* ================= render and the page's own addresses (decision 27) ================= */
 function render(){
-  if(!S.data) return; applyLang(); F.title(lv(S.settings.name)); const r=route();
+  if(!S.data||F.pop) return; // the popup alone over a page of the store: nothing of ours to draw under it
+  applyLang(); F.title(lv(S.settings.name)); const r=route();
   if(r.startsWith('look-')) renderLook(r.slice(5));
   else if(r==='saved') renderSaved();
-  else if(r==='studio') renderStudio();
-  else if(r==='studio-room') renderStudioRoom();
-  else if(r==='studio-piece') renderStudioPiece();
-  else if(r==='piece'){ S.st=ST0(); S.st.path='piece'; history.replaceState(null,'','#studio'); at='studio'; renderStudio(); } // «قطعة لأوضة عندي» as a link
   else { S.filter=r.startsWith('room-')?r.slice(5):'all'; renderGallery(); }
   F.bars();
 }
@@ -508,7 +515,10 @@ function land(r, was){
 }
 let at=route();
 window.addEventListener('scroll', ()=>{ if(isHome(at)&&isHome(route())) S.homeY=F.y(); }, {passive:true});
-window.addEventListener('hashchange', ()=>{
+// an address of the popup's: the page keeps the one it had
+function popLink(old){ const k=popOf((location.hash||'').slice(1)); if(!k) return false; if(!S.data) return true; /* pressed while the page is still coming: it opens with it */ history.replaceState(history.state,'',location.pathname+location.search+(old?'#'+old:'')); openStudio(k); return true; }
+window.addEventListener('hashchange', e=>{
+  if(popLink((String(e.oldURL||'').split('#')[1]||''))) return;
   const was=at; at=route(); if(at===was||!S.data) return; closeLayer(); S.shown=0;
   // from room to room on the first page: its two sections change, the rest stays under the eye
   if(isHome(at)&&isHome(was)&&S.exp!=='fashion'&&F.q('[data-sec="designs"]')){ S.filter=at.startsWith('room-')?at.slice(5):'all'; redrawSec('rooms'); redrawSec('designs'); if(at!=='gallery') F.to(F.id('designs'),true); }
@@ -517,14 +527,15 @@ window.addEventListener('hashchange', ()=>{
 });
 
 /* ================= events ================= */
-function readImage(file, cb){
-  const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const max=1500, k=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext('2d').drawImage(im,0,0,c.width,c.height); cb(c.toDataURL('image/jpeg',.82)); }; im.onerror=()=>toast(L10().badPhoto); im.src=fr.result; }; fr.readAsDataURL(file);
-}
 F.on('click', e=>{
   if(!e.target.closest('.menu,[data-menu]')) F.qa('.menu').forEach(m=>m.remove());
   if(!e.target.closest('.pop,.dot')) closePops();
   if(e.target.matches('[data-close-scrim]')){ closeLayer(); return }
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
+  if(d.stStart){ openStudio(d.stStart); return }
+  if(d.myopen!==undefined){ const it=myDesigns()[+d.myopen]; if(it) openStudio('room',{saved:it}); return }
+  if(d.mydel!==undefined){ const list=myDesigns(); list.splice(+d.mydel,1); saveMy(list); renderSaved(); return }
+  if(t.id==='notifyMe'){ toast(L10().notified, 5000); return }
   // a link of ours to where we already are (a room picked twice) moves the page there again
   const h=t.tagName==='A'&&t.getAttribute('href'); if(h&&h[0]==='#'&&h===location.hash){ e.preventDefault(); land(route()); return }
   if(t.id==='langBtn'){ S.lang=isAr()?'en':'ar'; byLang(); persist(); render(); return }
@@ -549,66 +560,37 @@ F.on('click', e=>{
     if('addlook' in d){ buy(pickedOf(L),L.id,t); return }
     if(t.id==='copyLink'){ const u=pageUrl('look-'+L.id); F.copy(u).then(ok=>toast(ok?L10().copied:u, ok?0:9000)); return }
   }
-  if(d.add1){ buy([{id:+d.add1,qty:1}],null,t); return }
 });
 // a control pressed from the keyboard keeps its place when the page draws itself again
 const placeOf = el => { if(el.id) return '#'+CSS.escape(el.id); const a=[...el.attributes].find(x=>x.name.startsWith('data-')); return a ? `[${a.name}="${CSS.escape(a.value)}"]` : ''; };
 F.on('click', e=>{ if(e.detail!==0) return; const t=e.target.closest('button,input,select'), k=t&&placeOf(t); if(k) setTimeout(()=>{ if(t.isConnected) return; const b=F.q(k); if(b) b.focus({preventScroll:true}); },0); }, true);
-document.addEventListener('keydown', e=>{ if(e.key!=='Escape') return; if(layer.innerHTML) closeLayer(); closePops(); F.qa('.menu').forEach(m=>m.remove()); }); // wherever the keyboard is
+// wherever the keyboard is: one press closes one thing — a sheet first, then the popup under it
+document.addEventListener('keydown', e=>{ if(e.key!=='Escape') return; if(layer.innerHTML) closeLayer(); else if(escStudio()) return; closePops(); F.qa('.menu').forEach(m=>m.remove()); });
 F.on('change', e=>{
   const t=e.target, d=t.dataset;
   if(d.ck){ const L=lookById(route().slice(5)); if(!L) return; selFor(L)[d.ck].on=t.checked; redrawPanel(L); return }
   if(t.id==='sortSel'){ S.sort=t.value; S.shown=0; redrawSec('designs'); return }
 });
 
-/* ================== STUDIO MODULE ================== */
+/* ================== the studio's engine ==================
+   (its screens and their words are the popup's — studio.js; here: what picks the pieces and draws a room, for the page and the panel too) */
 Object.assign(T.ar,{
-  furnTab:'الأثاث', fashionSoon:'الفاشون', soonTag:'قريبًا',
-  ctaRoom:'فرّش غرفة كاملة', studio:'فرّش أوضتك',
+  furnTab:'الأثاث', fashionSoon:'الفاشون', soonTag:'قريبًا', ctaRoom:'ابني أوضتك',
   fsTitle:'الفاشون جاي قريب', fsLead:'هتقدر تجرّب لوكات هاند ميد كاملة على شكل قريب منك قبل ما تشتري.',
   fsSteps:['تختار شكل افتراضي: الطول والعرض والوزن ولون البشرة والشعر','أو ترفع صورتك الحقيقية وهي اللي تتستخدم في الموكاب','تختار الستايل: فورمال أو سيمي فورمال أو كاجوال','ونطلّعلك اللوك المناسب لمقاساتك وتشتريه كله'],
   notify:'الفاشون يهمّني', notified:'شكرًا، وصلنا إنه يهمّك. تابعنا على ابتكر وهتعرف أول ما يتوفر.',
-  stSteps:{room:'الغرفة',path:'نوع التصميم',details:'المقاسات والصورة',style:'الستايل',palette:'الألوان',budget:'الميزانية',spot:'صورة ومكان القطعة',cat:'القسم',product:'المنتج'},
-  qRoom:'أنهي غرفة؟', qPath:'عايز تعمل إيه؟', pRoom:'فرّش الغرفة كاملة', pRoomS:'لحد ١٠ قطع متنسقة من عفش وسجاد وكوشنز وإضاءة وديكور، كلها على مقاس أوضتك.', pPiece:'قطعة لغرفة موجودة', pPieceS:'ارفع صورة أوضتك، حدد المكان، واختار قطعة وشوفها جوه أوضتك.',
-  qDetails:'مقاسات الأوضة', presets:{s:'صغيرة',m:'متوسطة',l:'كبيرة'}, lenL:'الطول (متر)', widL:'العرض (متر)', areaL:'المساحة', sizeCls:{S:'أوضة صغيرة',M:'أوضة متوسطة',L:'أوضة كبيرة'}, piecesUp:n=>`لحد ${n} قطع`,
-  photoT:'صورة أوضتك (اختياري)', photoS:'ارفع صورة للأوضة زي ما هي، وهنحط القطع جواها. لو ما رفعتش صورة هنعملك أوضة افتراضية بالمقاسات دي.', photoBtn:'ارفع صورة', photoPriv:'الصورة بتستخدم للتصميم بس، ومش بتتحفظ على السيرفر.', virtualRoom:'أوضة افتراضية', yourRoom:'صورة أوضتك',
-  qStyle:'إيه الستايل اللي بتحبه؟', qPalette:'اختار ألوانك', paletteS:s=>`ألوان بتمشي مع ستايل ${s}`, productColors:'ألوان القطع',
-  qBudget:'ميزانيتك قد إيه؟', budgetS:(n,a)=>`الرينج ده محسوب من أسعار ${n} منتج يناسبوا اختياراتك ومساحة أوضتك (${a}).`, budgetSP:n=>`الرينج ده محسوب من أسعار ${n} منتج في القسم اللي اخترته.`, avgB:'متوسط ميزانيتك', bTiers:['اقتصادي','متوسط','فاخر'], minL:'الحد الأدنى', maxL:'الحد الأقصى',
-  qSpot:'صورة الأوضة ومكان القطعة', spotS:'ارفع صورة أوضتك (أو استخدم الأوضة الافتراضية)، ودوس على المكان اللي عايز القطعة تتحط فيه.', tapHere:'دوس على المكان', spotSet:'تمام، القطعة هتتحط هنا',
-  qCat:'بتدوّر على إيه؟', allIn:'كل اللي في القسم ده', items:n=>arN(n,'منتج واحد','منتجين','منتجات','منتج'),
-  qProduct:'اختار المنتج', productS:n=>`${arN(n,'منتج واحد','منتجين','منتجات','منتج')} في حدود ميزانيتك`, noProd:'مفيش منتجات في الميزانية دي. وسّع الميزانية أو اختار قسم تاني.',
-  noShelf:'مقدرناش نحمّل المنتجات. اتأكد من النت وجرّب تاني.', noFit:'مالقيناش قطع على المقاس ده. جرّب مقاس أو ميزانية تانية.', again:'جرّب تاني',
-  next:'التالي', back:'رجوع', design:'صمّم أوضتي', merge:'ادمج مع الغرفة', need:'اختار عشان تكمّل',
-  genT:'بنجهّز أوضتك', genSteps:['بنقيس المساحة','بنختار القطع على المقاس','بننسّق الخامات والألوان','بنجهّز الصورة'], genPiece:['بنجهّز صورة أوضتك','بنقيس مكان القطعة','بندمج المنتج مع الأوضة'],
-  resTitle:(r,s)=>`${r} · ${s}`, approxA:'معاينة تقريبية لتوزيع القطع', approxB:'الصورة الواقعية هتتولد بالذكاء الاصطناعي', approxP:'معاينة تقريبية · الدمج الواقعي بيتعمل بالذكاء الاصطناعي على صورة أوضتك',
-  why:'ليه القطع دي لايقة على بعض', whyStyle:(n,t,s)=>`${n} من ${t} قطع ستايل ${s}`, whyMat:m=>`العفش كله خامة ${m}`, whyPal:c=>`ألوان الباليتة: ${c}`, whyMaker:(n,m)=>`${n} قطع من نفس الصانع ${m}`, whyFit:'كل القطع على مقاس أوضتك',
-  secs:{furniture:'عفش',rugs:'سجاد',cushions:'كوشنز',lighting:'إضاءة',decor:'ديكور'}, sizeL:'المقاس', fits:'على المقاس', noSize:'مقاس غير محدد',
-  another:'تشكيلة تانية', editSel:'عدّل الاختيارات', newDesign:'تصميم جديد', tryOther:'جرّب منتج تاني', moveSpot:'غيّر المكان', inBudget:'في ميزانيتك', overBudget:'أعلى من ميزانيتك',
-  mats:{rattan:'خيزران وبامبو',fiber:'مكرمية وخيوط',wood:'خشب',metal:'معدن',mixed:'متنوع'}
+  sizeCls:{S:'أوضة صغيرة',M:'أوضة متوسطة',L:'أوضة كبيرة'}, virtualRoom:'أوضة افتراضية', yourRoom:'صورة أوضتك',
+  resTitle:(r,s)=>`${r} · ${s}`,
+  secs:{furniture:'عفش',rugs:'سجاد',cushions:'كوشنز',lighting:'إضاءة',decor:'ديكور'}
 });
 Object.assign(T.en,{
-  furnTab:'Furniture', fashionSoon:'Fashion', soonTag:'Soon',
-  ctaRoom:'Furnish a whole room', studio:'Room studio',
+  furnTab:'Furniture', fashionSoon:'Fashion', soonTag:'Soon', ctaRoom:'Build your room',
   fsTitle:'Fashion is coming soon', fsLead:'You’ll be able to try complete handmade looks on a figure close to yours before you buy.',
   fsSteps:['Choose a virtual figure: height, width, weight, skin tone and hair','Or upload your real photo to use in the mock-up','Pick a style: formal, semi-formal or casual','Get the look that fits your measurements and buy it all'],
   notify:'I want this', notified:'Thanks, we’ve counted your interest. Follow Ibtekr to know when it’s live.',
-  stSteps:{room:'Room',path:'Design type',details:'Size & photo',style:'Style',palette:'Colours',budget:'Budget',spot:'Photo & spot',cat:'Category',product:'Product'},
-  qRoom:'Which room?', qPath:'What would you like to do?', pRoom:'Furnish the whole room', pRoomS:'Up to 10 matching pieces of furniture, rugs, cushions, lighting and decor, all sized for your room.', pPiece:'A piece for an existing room', pPieceS:'Upload a photo of your room, mark the spot, pick a piece and see it inside your room.',
-  qDetails:'Room size', presets:{s:'Small',m:'Medium',l:'Large'}, lenL:'Length (m)', widL:'Width (m)', areaL:'Area', sizeCls:{S:'Small room',M:'Medium room',L:'Large room'}, piecesUp:n=>`Up to ${n} pieces`,
-  photoT:'Photo of your room (optional)', photoS:'Upload a photo of the room as it is and we’ll place the pieces in it. Without a photo we’ll make a virtual room with these measurements.', photoBtn:'Upload a photo', photoPriv:'Your photo is used for the design only and isn’t stored on the server.', virtualRoom:'Virtual room', yourRoom:'Your room photo',
-  qStyle:'Which style do you love?', qPalette:'Choose your colours', paletteS:s=>`Colours that go with ${s}`, productColors:'Product colours',
-  qBudget:'What’s your budget?', budgetS:(n,a)=>`This range comes from the prices of ${n} products that fit your choices and room size (${a}).`, budgetSP:n=>`This range comes from the prices of ${n} products in the category you chose.`, avgB:'Your average budget', bTiers:['Value','Mid','Premium'], minL:'Minimum', maxL:'Maximum',
-  qSpot:'Room photo and spot', spotS:'Upload a photo of your room (or use the virtual room) and tap where you want the piece.', tapHere:'Tap the spot', spotSet:'Got it, the piece goes here',
-  qCat:'What are you looking for?', allIn:'Everything in this category', items:n=>enN(n,'product','products'),
-  qProduct:'Choose the product', productS:n=>`${enN(n,'product','products')} within your budget`, noProd:'No products in this budget. Widen the budget or choose another category.',
-  noShelf:'We couldn’t load the products. Check your connection and try again.', noFit:'We found no pieces for this size. Try another size or budget.', again:'Try again',
-  next:'Next', back:'Back', design:'Design my room', merge:'Place it in my room', need:'Choose to continue',
-  genT:'Preparing your room', genSteps:['Measuring the space','Choosing pieces that fit','Matching materials and colours','Preparing the image'], genPiece:['Preparing your room photo','Measuring the spot','Placing the product in the room'],
-  resTitle:(r,s)=>`${r} · ${s}`, approxA:'Approximate layout preview', approxB:'the realistic image is AI-generated', approxP:'Approximate preview · the realistic blend is AI-generated on your room photo',
-  why:'Why these pieces go together', whyStyle:(n,t,s)=>`${n} of ${t} pieces are ${s}`, whyMat:m=>`All furniture in ${m}`, whyPal:c=>`Palette colours: ${c}`, whyMaker:(n,m)=>`${n} pieces from the same maker, ${m}`, whyFit:'Every piece fits your room',
-  secs:{furniture:'Furniture',rugs:'Rugs',cushions:'Cushions',lighting:'Lighting',decor:'Decor'}, sizeL:'Size', fits:'Fits', noSize:'Size not listed',
-  another:'Another set', editSel:'Edit choices', newDesign:'New design', tryOther:'Try another product', moveSpot:'Change the spot', inBudget:'Within budget', overBudget:'Over budget',
-  mats:{rattan:'rattan & bamboo',fiber:'macrame & fibre',wood:'wood',metal:'metal',mixed:'mixed'}
+  sizeCls:{S:'Small room',M:'Medium room',L:'Large room'}, virtualRoom:'Virtual room', yourRoom:'Your room photo',
+  resTitle:(r,s)=>`${r} · ${s}`,
+  secs:{furniture:'Furniture',rugs:'Rugs',cushions:'Cushions',lighting:'Lighting',decor:'Decor'}
 });
 
 const CH=[4106,4105,4665], FL=[4112,4110,4109,4111], WL=[4748,4750], LS=[4744];
@@ -647,7 +629,6 @@ const ST0 = () => ({room:null, path:null, L:4, W:4, photo:null, style:null, pale
 S.st = ST0();
 // a colour from the data, safe inside a style
 const hex = c => /^#[0-9a-f]{3,8}$/i.test(String(c)) ? c : '#E6DAC3';
-const studioSteps = () => S.st.path==='piece' ? ['room','path','spot','cat','budget','product'] : ['room','path','details','style','palette','budget'];
 const rules = () => S.rules || (S.rules = clone(RULES0));
 const roles = () => S.roles || (S.roles = clone(ROLES0));
 const pals = () => S.pals || (S.pals = clone(PAL0));
@@ -657,17 +638,13 @@ const node = id => S.data.tree[id];
 function underNode(c, anc){ while(c && node(c)){ if(c==anc) return true; c=node(c).parent; } return false; }
 const inNode = (p, anc) => (p.cats||[p.cat]).some(c=>underNode(c,anc)); // a piece may stand in two places (side tables, and living room)
 const dimTxt = p => { const d=p.dims; if(!d) return ''; if(d.diam) return `${d.h?nf(d.h)+' × ':''}Ø ${nf(d.diam)} ${isAr()?'سم':'cm'}`; return [d.w,d.d,d.h].filter(Boolean).map(nf).join(' × ')+` ${isAr()?'سم':'cm'}`; };
-// the studio's products come after the page (boot.js): a screen that needs them draws again when they arrive
+// the studio's products come after the page (boot.js): the saved designs and the popup draw again when they arrive
 const shelfIn = () => S.data.roots.length>0;
 let shelfP=null;
 function ensureShelf(){
   if(shelfIn()) return Promise.resolve(true);
-  if(!shelfP) shelfP=IBImagineBoot.shelf(S).then(()=>{ shelfP=null; const r=route(), ok=shelfIn(); if(ok&&(r.startsWith('studio')||(r==='saved'&&myDesigns().length))) render(); return ok; });
+  if(!shelfP) shelfP=IBImagineBoot.shelf(S).then(()=>{ shelfP=null; const ok=shelfIn(); if(ok&&route()==='saved'&&myDesigns().length) render(); return ok; });
   return shelfP;
-}
-function studioWait(){
-  app.innerHTML='<div class="wrap page"><div class="skel" style="height:320px"></div></div>';
-  ensureShelf().then(ok=>{ if(!ok&&route().startsWith('studio')) app.innerHTML=`<div class="wrap page"><div class="empty box">${ic('room')}<b>${L10().noShelf}</b><button class="btn btn-gold" id="stRetry">${L10().again}</button></div></div>`+ownEnd(); });
 }
 
 /* ---- engine ---- */
@@ -701,11 +678,22 @@ function roleList(st){
   for(let i=0;i<c.cushions;i++) out.push(Object.assign({},R0.cush,{k:'cush'+i}));
   R0.light.slice(0,c.lighting).forEach(r=>out.push(r));
   R0.decor.slice(0,c.decor).forEach(r=>out.push(r));
-  return out.slice(0,10);
+  return withMust(out.slice(0,10), st);
+}
+// a room built around one piece (st.must — «ابني أوضتك» on a product's page): the role of its kind keeps it, and only it. A kind this room's
+// size leaves out takes the place of the last piece of furniture that is not the main one, or comes on top.
+function withMust(rl, st){
+  const p=st.must&&P(st.must), R0=roles()[st.room]; if(!p||p.oos||!R0) return rl;
+  const has=r=>r.cats.some(c=>inNode(p,c)), all=[...R0.furn,R0.rug,R0.cush,...R0.light,...R0.decor], role=rl.find(has)||all.find(has);
+  const own=Object.assign({}, role||{k:'must',sec:p.group==='lighting'?'lighting':p.group==='furniture'?'furniture':'decor',cats:[]}, {must:p.id});
+  const at=role?rl.findIndex(r=>r===role):-1; if(at>=0) return rl.map((r,i)=>i===at?own:r);
+  if(own.sec==='furniture'){ const last=rl.map((r,i)=>r.sec==='furniture'&&!r.main?i:-1).filter(i=>i>=0).pop(); if(last!==undefined) return rl.map((r,i)=>i===last?own:r); }
+  return [own,...rl].slice(0,10);
 }
 function candidates(role, st, anchor, used){
+  if(role.must){ const p=P(role.must); return [{p, f:{ok:true,s:.8,known:!!p.dims}, sc:9}]; }
   const ex=role.ex?new RegExp(role.ex,'i'):null, indoor=st.room!=='outdoor';
-  return onSale().filter(p=>role.cats.some(c=>inNode(p,c)) && !used.has(p.id) && !(ex&&ex.test(p.en)) && !(indoor&&role.sec==='furniture'&&/outdoor/i.test(p.en)))
+  return onSale().filter(p=>role.cats.some(c=>inNode(p,c)) && !used.has(p.id) && p.id!==st.must && !(ex&&ex.test(p.en)) && !(indoor&&role.sec==='furniture'&&/outdoor/i.test(p.en)))
     .map(p=>{ const f=fitInfo(p,role,st); return {p, f, sc:coord(p,st,anchor)+2*f.s}; }).filter(x=>x.f.ok).sort((a,b)=>b.sc-a.sc).slice(0,10);
 }
 const qtyOf = (role, st) => role.sec==='cushions' ? (sizeCls(st)==='S'?2:role.qty||2) : (role.k==='night' && sizeCls(st)!=='S' ? 2 : 1);
@@ -714,11 +702,6 @@ function budgetRange(st){
   const main=rl.find(r=>r.main); const anc=main?candidates(main,st,null,used)[0]?.p:null;
   rl.forEach(r=>{ const c=candidates(r,st,anc,used).slice(0,8); if(!c.length) return; n+=c.length; const pr=c.map(x=>x.p.price*qtyOf(r,st)); lo+=Math.min(...pr); hi+=Math.max(...pr); });
   lo=Math.floor(lo/500)*500; hi=Math.max(lo+1000,Math.ceil(hi/500)*500); return {lo,hi,n};
-}
-function pieceRange(st){
-  const ps=onSale().filter(p=>inNode(p,st.node)).map(p=>p.price).sort((a,b)=>a-b);
-  if(!ps.length) return {lo:0,hi:1000,n:0};
-  return {lo:Math.floor(ps[0]/100)*100, hi:Math.max(Math.ceil(ps[ps.length-1]/100)*100, Math.floor(ps[0]/100)*100+100), n:ps.length};
 }
 function designRoom(st){
   const rl=roleList(st), used=new Set(); const [bmin,bmax]=st.budget||[0,1e9]; const mid=(bmin+bmax)/2;
@@ -735,10 +718,10 @@ function designRoom(st){
     if(!mv) break; slots[mv[0]].i=mv[1]; }
   // keep furniture footprint under the limit
   const A=st.L*st.W*10000*rules().maxPct/100; let fp=0;
-  const keep=slots.filter(s=>{ if(s.r.sec!=='furniture') return true; const d=s.c[s.i].p.dims; const f=d?(d.w||0)*(d.d||d.w*.5||0)*qtyOf(s.r,st):0; if(fp+f>A && !s.r.main) return false; fp+=f; return true; });
+  const keep=slots.filter(s=>{ if(s.r.sec!=='furniture'||s.r.must) return true; const d=s.c[s.i].p.dims; const f=d?(d.w||0)*(d.d||d.w*.5||0)*qtyOf(s.r,st):0; if(fp+f>A && !s.r.main) return false; fp+=f; return true; });
   let res=keep.map(s=>({role:s.r.k, sec:s.r.sec, ceil:!!s.r.ceil, main:!!s.r.main, id:s.c[s.i].p.id, qty:qtyOf(s.r,st), alts:s.c.map(x=>x.p.id), on:true}));
   // drop furniture that can't physically be placed in the room
-  for(let k=0;k<4;k++){ const lp=layoutPlan(Object.assign({},st,{layout:{}}),res); const c=planCheck(lp.items,lp.X,lp.Y); const badIdx=[...c.bad].map(key=>+key.split('_')[0]).filter(i=>res[i]&&!res[i].main&&res[i].sec==='furniture'); if(!badIdx.length) break; res.splice(Math.max(...badIdx),1); }
+  for(let k=0;k<4;k++){ const lp=layoutPlan(Object.assign({},st,{layout:{}}),res); const c=planCheck(lp.items,lp.X,lp.Y); const badIdx=[...c.bad].map(key=>+key.split('_')[0]).filter(i=>res[i]&&!res[i].main&&res[i].id!==st.must&&res[i].sec==='furniture'); if(!badIdx.length) break; res.splice(Math.max(...badIdx),1); }
   return res;
 }
 
@@ -760,226 +743,30 @@ function virtualRoom(st, palId){
    <text x="200" y="210" text-anchor="middle" font-family="Cairo,sans-serif" font-size="11" font-weight="700" fill="#2E2A1B" opacity=".65">${nf(st.L)} × ${nf(st.W)} ${isAr()?'م':'m'}</text>
   </svg>`;
 }
-const ZONES = {main:[50,54,26], f1:[19,64,17], f2:[81,66,15], f3:[26,87,13], rugs:[56,87,24], c0:[80,88,10], c1:[90,88,9], ceil:[50,14,15], lamp:[91,48,11], d0:[24,28,14], d1:[76,28,12]};
+// the design as a designer's board: the main piece large, the rest around it, and the palette among them when a place is left. The grid
+// follows the number of pieces, and a place left over makes one of them wide (a rug first) — no hole in the board, whatever is ticked off.
 function roomCanvas(st, picks, {num=true, anim=false}={}){
-  const base = st.photo ? `<img class="base" src="${esc(st.photo)}" alt="${L10().yourRoom}">` : virtualRoom(st);
-  let f=0, c=0, d=0; const tiles=picks.filter(x=>x.on).map((x,i)=>{
-    let z; if(x.main) z=ZONES.main; else if(x.sec==='furniture') z=[ZONES.f1,ZONES.f2,ZONES.f3][f++]||ZONES.f3; else if(x.sec==='rugs') z=ZONES.rugs; else if(x.sec==='cushions') z=[ZONES.c0,ZONES.c1][c++]||ZONES.c0; else if(x.sec==='lighting') z=x.ceil?ZONES.ceil:ZONES.lamp; else z=[ZONES.d0,ZONES.d1][d++]||ZONES.d1;
-    const n=picks.indexOf(x)+1;
-    return `<span class="tile ${x.sec==='rugs'?'wide':''} ${x.ceil?'round':''} ${anim?'in':''}" ${num?`data-sjump="${n-1}"`:''} style="left:${z[0]}%;top:${z[1]}%;width:${z[2]}%;animation-delay:${i*90}ms"><img src="${pimg(x.id)}" alt="${esc(pname(P(x.id)))}">${num?`<span class="n num">${nf(n)}</span>`:''}</span>`; }).join('');
-  return `<div class="canvas">${base}${tiles}<span class="cap">${ic('spark','s')}<span>${L10().approxA}<span class="more"> · ${L10().approxB}</span></span></span></div>`;
-}
-function pieceCanvas(st, {tap=false, pid=null, anim=false}={}){
-  const base = st.photo ? `<img class="base" src="${esc(st.photo)}" alt="${L10().yourRoom}">` : virtualRoom(Object.assign({},st,{style:st.style||'natural',palette:st.palette||'n1'}));
-  const sp=st.spot; const tile = pid&&sp ? `<span class="tile ${anim?'in':''}" style="left:${sp.x}%;top:${sp.y}%;width:24%"><img src="${pimg(pid)}" alt="${esc(pname(P(pid)))}"></span>` : '';
-  return `<div class="canvas ${tap?'tap':''}" ${tap?'id="spotCanvas"':''}>${base}${!pid&&sp?`<span class="spot" style="left:${sp.x}%;top:${sp.y}%"></span>`:''}${tile}${tap?`<span class="cap">${ic('pin','s')}${sp?L10().spotSet:L10().tapHere}</span>`:pid?`<span class="cap">${ic('spark','s')}${L10().approxP}</span>`:''}</div>`;
+  const on=picks.filter(x=>x.on&&P(x.id)), main=on.find(x=>x.main)||on[0], rest=on.filter(x=>x!==main), n=on.length;
+  const [cols,rows]=n<=3?[3,2]:n<=6?[3,3]:n<=9?[4,3]:[5,3], pal=(pals()[st.style]||[]).find(x=>x.id===st.palette);
+  let left=cols*rows-4-rest.length; const wide=new Set(), swatch=pal&&left>0; if(swatch) left--;
+  for(const sec of ['rugs','furniture','lighting','decor','cushions']) for(const x of rest) if(left>0&&x.sec===sec){ wide.add(x); left--; }
+  const tile=(x,i)=>{ const k=picks.indexOf(x); return `<${num?`button data-sjump="${k}"`:'span'} class="bd ${x===main?'bd-m':wide.has(x)?'bd-w':''} ${anim?'in':''}" style="animation-delay:${i*70}ms"><img src="${pimg(x.id,x===main?'l':'')}" alt="${esc(pname(P(x.id)))}" decoding="async">${num?`<span class="n num">${nf(k+1)}</span>`:''}</${num?'button':'span'}>`; };
+  return `<div class="board" style="--c:${cols};--r:${rows}">${main?[main,...rest].map(tile).join(''):''}${swatch?`<span class="bd bd-p ${anim?'in':''}" style="animation-delay:${n*70}ms">${bars(pal.sw)}<b>${esc(lv(pal))}</b></span>`:''}</div>`;
 }
 
-
-/* ---- studio pages ---- */
+/* ---- the studio's screens are the popup's (studio.js — decision 31) ---- */
 // the rooms the engine knows how to furnish, under the names and pictures the team gives them; a style by the team's word for it
 const studioRooms = () => roomOpts().filter(o=>roles()[o.v]);
 const styName = v => { const own=optLabel('room','styles',v); return own!==v ? own : lv(STYLES.find(s=>s.v===v)||''); };
 const bars = sw => sw.map(c=>`<i style="background:${hex(c)}"></i>`).join('');
-// a style's picture: the first design made in it, else its piece on the store, else its own colours
-// every style its own picture: a design of the picked room first, then of any room (the style with the fewest designs chooses first)
-function styPics(){
-  const has=(l,s)=>(l.styles||[]).includes(s.v), n=s=>visible().filter(l=>has(l,s)).length, used=new Set(), out={};
-  for(const s of STYLES.slice().sort((a,b)=>n(a)-n(b))){ const d=designPic(l=>has(l,s)&&l.room===S.st.room&&!used.has(l.id))||designPic(l=>has(l,s)&&!used.has(l.id))||designPic(l=>has(l,s)); if(d){ used.add(d[2].id); out[s.v]=d[0]; } }
-  return out;
-}
-function styPic(s, own){ const u=own?esc(own):pimg(s.img); return u?`<img src="${u}" alt="" loading="lazy" decoding="async">`:`<span class="sty-sw">${bars(((pals()[s.v]||[])[0]||{sw:['#F1E6D6','#D9C3A0','#A9825A']}).sw)}</span>`; }
-function stepper(){
-  const steps=studioSteps(), st=S.st;
-  return `<div class="stepper" role="list">${steps.map((k,i)=>`<button role="listitem" data-stgo="${i}" class="${i<st.i?'done':i===st.i?'cur':''}" ${i>st.i?'disabled':''}><span class="n num">${i<st.i?ic('check','s'):nf(i+1)}</span>${L10().stSteps[k]}</button>`).join('')}</div>`;
-}
-function canNext(){ const st=S.st, k=studioSteps()[st.i];
-  return k==='room'?!!st.room : k==='path'?!!st.path : k==='details'?(st.L>=1.5&&st.W>=1.5) : k==='style'?!!st.style : k==='palette'?!!st.palette : k==='spot'?!!st.spot : k==='cat'?!!st.node : k==='budget'?true : k==='product'?!!st.pid : false; }
-function stepBody(){
-  const st=S.st, k=studioSteps()[st.i], t=L10();
-  if(k==='room') return `<h1>${t.qRoom}</h1><div class="opts">${studioRooms().map(o=>{ const u=roomPic(o.v); return `<button class="opt" data-st-room="${esc(o.v)}" aria-pressed="${st.room===o.v}">${u?`<img src="${esc(u)}" alt="" decoding="async">`:''}<span>${esc(roomName(o.v))}</span></button>`; }).join('')}</div>`;
-  if(k==='path') return `<h1>${t.qPath}</h1><div class="paths">
-    <button class="path" data-st-path="room" aria-pressed="${st.path==='room'}"><span class="ico">${ic('room')}</span><b>${t.pRoom}</b><span class="small muted">${t.pRoomS}</span></button>
-    <button class="path" data-st-path="piece" aria-pressed="${st.path==='piece'}"><span class="ico">${ic('pin')}</span><b>${t.pPiece}</b><span class="small muted">${t.pPieceS}</span></button></div>`;
-  if(k==='details'){ const cls=sizeCls(st), cnt=Object.values(rules().counts[cls]).reduce((a,b)=>a+b,0);
-    return `<h1>${t.qDetails}</h1>
-    <div class="row">${[['s',3,3],['m',4,4],['l',5,6]].map(([k2,a,b])=>`<button class="chip" data-st-preset="${a}x${b}" aria-pressed="${st.L===a&&st.W===b}">${t.presets[k2]} · <span class="num">${nf(a)}×${nf(b)}</span></button>`).join('')}</div>
-    <div class="dims"><div class="field"><label for="stL">${t.lenL}</label><input class="inp ltr" id="stL" type="number" inputmode="decimal" min="1.5" max="15" step="0.1" value="${Number(st.L)}"></div>
-      <div class="field"><label for="stW">${t.widL}</label><input class="inp ltr" id="stW" type="number" inputmode="decimal" min="1.5" max="15" step="0.1" value="${Number(st.W)}"></div>
-      <div class="area" id="areaBox"><span class="xs muted">${t.areaL}</span><br><b class="num">${nf(areaOf(st))}</b> ${isAr()?'م²':'m²'} · <span class="small">${t.sizeCls[cls]} · ${t.piecesUp(nf(Math.min(10,cnt)))}</span></div></div>
-    <div class="stack"><b>${t.photoT}</b><span class="small muted">${t.photoS}</span>
-      ${st.photo?`<div class="drop has"><img src="${esc(st.photo)}" alt="${t.yourRoom}"><button class="icon-btn rm" id="stRmPhoto" aria-label="${t.remove}">${ic('trash','s')}</button></div>`
-        :`<label class="drop">${ic('upload')}<b>${t.photoBtn}</b><span class="xs muted">${t.photoPriv}</span><input type="file" accept="image/*" id="stPhoto" hidden></label>`}</div>`; }
-  if(k==='style'){ const pics=styPics(); return `<h1>${t.qStyle}</h1><div class="styles">${STYLES.filter(s=>(pals()[s.v]||[]).length).map(s=>`<button class="sty" data-st-style="${s.v}" aria-pressed="${st.style===s.v}">${styPic(s,pics[s.v])}<div><b>${esc(styName(s.v))}</b><span>${esc(lv(PROFILE[s.v]||{}))}</span></div></button>`).join('')}</div>`; }
-  if(k==='palette') return `<h1>${t.qPalette}</h1><p class="muted">${t.paletteS(esc(styName(st.style)))}</p>
-    <div class="pals">${(pals()[st.style]||[]).map(p=>`<button class="pal" data-st-pal="${esc(p.id)}" aria-pressed="${st.palette===p.id}"><span class="bars">${bars(p.sw)}</span><div><b>${esc(lv(p))}</b><span>${t.productColors}: ${p.tags.slice(0,4).map(c=>esc(colorName(c))).join('، ')}</span></div></button>`).join('')}</div>
-    <div style="max-width:420px">${virtualRoom(st).replace('class="base"','style="width:100%;border-radius:8px;display:block"')}</div>`;
-  if(k==='budget'){ const rg = st.path==='piece'?pieceRange(st):budgetRange(st); if(!st.budget||st.budget[0]<rg.lo||st.budget[1]>rg.hi||st._rg!==rg.lo+'-'+rg.hi){ const sp=rg.hi-rg.lo; st.budget=[Math.round((rg.lo+sp*.2)/100)*100, Math.round((rg.lo+sp*.6)/100)*100]; st._rg=rg.lo+'-'+rg.hi; }
-    const step=rg.hi-rg.lo>20000?500:100, mid=(st.budget[0]+st.budget[1])/2, sp=rg.hi-rg.lo;
-    return `<h1>${t.qBudget}</h1><p class="muted">${st.path==='piece'?t.budgetSP(nf(rg.n)):t.budgetS(nf(rg.n),`${nf(areaOf(st))} ${isAr()?'م²':'m²'}`)}</p>
-    <div class="budget-box"><div class="budget-mid"><span class="small muted">${t.avgB}</span><br><b id="bMid">${money(mid)}</b></div>
-      <div class="range"><div class="range-vals"><span id="bLo">${t.minL}: ${money(st.budget[0])}</span><span id="bHi">${t.maxL}: ${money(st.budget[1])}</span></div>
-        <div class="dual"><div class="trk"></div><div class="fill" id="bfill2"></div><input type="range" id="sbmin" min="${rg.lo}" max="${rg.hi}" step="${step}" value="${st.budget[0]}" aria-label="${t.minL}"><input type="range" id="sbmax" min="${rg.lo}" max="${rg.hi}" step="${step}" value="${st.budget[1]}" aria-label="${t.maxL}"></div>
-        <div class="row between xs muted"><span>${money(rg.lo)}</span><span>${money(rg.hi)}</span></div>
-        <div class="presets">${t.bTiers.map((n,i)=>`<button class="chip" data-st-tier="${Math.round((rg.lo+sp*i/3)/100)*100}-${Math.round((rg.lo+sp*(i+1)/3)/100)*100}">${n}</button>`).join('')}</div></div></div>`; }
-  if(k==='spot') return `<h1>${t.qSpot}</h1><p class="muted">${t.spotS}</p>
-    <div class="row">${st.photo?`<button class="btn btn-line btn-s" id="stRmPhoto">${ic('trash','s')}${t.virtualRoom}</button>`:`<label class="btn btn-gold" style="cursor:pointer">${ic('upload')}${t.photoBtn}<input type="file" accept="image/*" id="stPhoto" hidden></label><span class="tag">${t.virtualRoom}</span>`}<span class="xs muted">${t.photoPriv}</span></div>
-    ${pieceCanvas(st,{tap:true})}`;
-  if(k==='cat'){ const cur=st.node?node(st.node):null, kids=cur?cur.kids:S.data.roots, trail=[]; let c=st.node; while(c&&node(c)){ trail.unshift(c); c=node(c).parent; }
-    if(!shelfIn()) return `<h1>${t.qCat}</h1><div class="skel" style="height:240px"></div>`;
-    return `<h1>${t.qCat}</h1><div class="tree-crumbs"><button data-st-node="0">${t.all}</button>${trail.map(id=>`${ic('chev','flip s')}<button data-st-node="${Number(id)}">${esc(lv(node(id)))}</button>`).join('')}</div>
-    ${cur&&cur.kids.length?`<div class="callout green">${ic('check')}<span>${t.allIn}: <b>${esc(lv(cur))}</b> · ${t.items(nf(cur.n))}</span></div>`:''}
-    ${kids.length?`<div class="nodes">${kids.filter(id=>node(id)&&node(id).n).map(id=>{const nd=node(id), sample=onSale().find(p=>inNode(p,id)); return !sample?'':`<button class="node" data-st-node="${Number(id)}" aria-pressed="${st.node===id}">${sample?`<img src="${pimg(sample.id)}" alt="" loading="lazy" decoding="async">`:''}<div><b>${esc(lv(nd))}</b><i class="num">${nf(nd.n)}</i></div></button>`}).join('')}</div>`:`<div class="callout green">${ic('check')}<span><b>${esc(lv(cur))}</b> · ${t.items(nf(cur.n))}</span></div>`}`; }
-  if(k==='product'){ const [a,b]=st.budget||[0,1e9], mid=(a+b)/2; const list=onSale().filter(p=>inNode(p,st.node)&&p.price>=a&&p.price<=b).sort((x,y)=>Math.abs(x.price-mid)-Math.abs(y.price-mid));
-    return `<h1>${t.qProduct}</h1><p class="muted">${t.productS(nf(list.length))}</p>${list.length?`<div class="ptiles">${list.slice(0,60).map(p=>`<button class="ptile" data-st-pid="${p.id}" aria-pressed="${st.pid===p.id}"><img src="${pimg(p.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(pname(p))}</b><span class="xs muted ltr">${esc(p.maker)}</span>${p.dims?`<span class="size-t">${dimTxt(p)}</span>`:''}<span class="small" style="font-weight:800">${money(p.price)}</span></div></button>`).join('')}</div>`:`<div class="empty box">${ic('search')}<p>${t.noProd}</p></div>`}`; }
-  return '';
-}
-function renderStudio(){
-  ensureShelf();
-  const st=S.st, steps=studioSteps(), last=st.i===steps.length-1, t=L10(), was=F.q('.stepper'), left=was?was.scrollLeft:0;
-  app.innerHTML=`<div class="wrap page"><div class="studio">${stepper()}<section class="st-card">${stepBody()}</section></div></div>
-   <div class="st-foot"><div class="wrap"><button class="btn btn-ghost" id="stBack" ${st.i===0?'disabled':''}>${ic('back','flip')}${t.back}</button>
-   <span class="xs muted">${canNext()?'':t.need}</span>
-   <button class="btn ${last?'btn-gold':'btn-green'} btn-l" id="stNext" ${canNext()?'':'disabled'}>${last?ic('spark')+(st.path==='piece'?t.merge:t.design):t.next+ic('chev','flip')}</button></div></div>`+ownEnd();
-  syncStudioBudget();
-  // the steps' row stays where it was; a step out of sight comes to its middle (the page itself does not move)
-  const row=F.q('.stepper'), cur=F.q('.stepper .cur'); if(!row||!cur) return; row.scrollLeft=left;
-  const a=row.getBoundingClientRect(), c=cur.getBoundingClientRect(); if(c.left<a.left||c.right>a.right) row.scrollLeft+=c.left+c.width/2-a.left-a.width/2;
-}
-function syncStudioBudget(){
-  const mn=F.id('sbmin'), mx=F.id('sbmax'); if(!mn) return;
-  const lo=+mn.min, hi=+mn.max, stp=+mn.step;
-  const paint=()=>{ let a=+mn.value,b=+mx.value; if(a>b-stp){ if(F.active()===mn){a=b-stp;mn.value=a}else{b=a+stp;mx.value=b} } S.st.budget=[a,b];
-    const f=F.id('bfill2'), p1=(a-lo)/(hi-lo)*100, p2=(b-lo)/(hi-lo)*100; f.style.insetInlineStart=p1+'%'; f.style.width=(p2-p1)+'%';
-    F.id('bLo').innerHTML=`${L10().minL}: ${money(a)}`; F.id('bHi').innerHTML=`${L10().maxL}: ${money(b)}`; F.id('bMid').innerHTML=money((a+b)/2); };
-  mn.oninput=paint; mx.oninput=paint; paint();
-}
-function runGenOverlay(steps, done){
-  let i=0; const draw=()=>{ layer.innerHTML=`<div class="gen-ov" role="status"><div class="box">${MOTIF.replace('class="mark"','class="mark" style="width:40px;height:40px;margin-inline:auto"')}<h2 style="font-size:20px">${L10().genT}</h2>
-    <div class="steps-l" style="text-align:start">${steps.map((s,k)=>`<div class="${k<i?'ok':k===i?'on':''}">${ic(k<i?'check':'spark','s')}${s}</div>`).join('')}</div><div class="progress"><i style="width:${i/steps.length*100}%"></i></div></div></div>`; };
-  draw(); const tm=setInterval(()=>{ i++; draw(); if(i>=steps.length){ clearInterval(tm); setTimeout(()=>{ layer.innerHTML=''; done(); },250); } }, 420);
-}
-const resTotals = picks => { const on=picks.filter(x=>x.on); return {sub:on.reduce((s,x)=>s+P(x.id).price*x.qty,0), n:on.reduce((s,x)=>s+x.qty,0)}; }; // the discount is the cart's (decision 16 — the hint under it)
-function whyChips(st, picks){
-  const t=L10(), on=picks.filter(x=>x.on), out=[]; if(!on.length) return '';
-  const styN=on.filter(x=>P(x.id).styles?.includes(st.style)).length; if(styN) out.push(t.whyStyle(nf(styN),nf(on.length),esc(styName(st.style))));
-  const fm=[...new Set(on.filter(x=>x.sec==='furniture').map(x=>P(x.id).mat))]; if(fm.length===1&&fm[0]!=='mixed'&&t.mats[fm[0]]) out.push(t.whyMat(t.mats[fm[0]]));
-  const pal=(pals()[st.style]||[]).find(p=>p.id===st.palette); if(pal){ const cs=[...new Set(on.flatMap(x=>P(x.id).colors||[]).filter(c=>pal.tags.includes(c)))].slice(0,3); if(cs.length) out.push(t.whyPal(cs.map(c=>esc(colorName(c))).join('، '))); }
-  const mk={}; on.forEach(x=>{ const m=P(x.id).maker; if(m) mk[m]=(mk[m]||0)+1; }); const top=Object.entries(mk).sort((a,b)=>b[1]-a[1])[0]; if(top&&top[1]>1) out.push(t.whyMaker(nf(top[1]),`<span class="ltr">${esc(top[0])}</span>`));
-  if(on.every(x=>P(x.id).dims)) out.push(t.whyFit);
-  return `<div class="chips-why">${out.map(x=>`<span class="tag b-ok">${ic('check','s')}${x}</span>`).join('')}</div>`;
-}
-const roomLine = st => `${roomName(st.room)} ${nf(st.L)}×${nf(st.W)} ${isAr()?'م':'m'} · ${styName(st.style)}`;
-const picksText = picks => picks.filter(x=>x.on).map(x=>`- ${pname(P(x.id))} ×${x.qty}: ${purl(P(x.id))}`).join('\n');
-const stFoot = (label, sub, btn) => `<div class="sticky-buy"><div><div class="xs muted">${label}</div><b>${money(sub)}</b></div>${btn}</div>`;
-function renderStudioRoom(){
-  const st=S.st, t=L10(); if(!st.picks){ go('studio'); return; } if(!shelfIn()){ studioWait(); return; }
-  const picks=st.picks=st.picks.filter(x=>P(x.id)); if(!picks.length){ st.picks=null; go('studio'); return; }
-  const tt=resTotals(picks), [bmin,bmax]=st.budget||[0,0], room=esc(roomName(st.room)), pal=(pals()[st.style]||[]).find(p=>p.id===st.palette), plan=st.view==='plan';
-  const order=['furniture','rugs','cushions','lighting','decor'];
-  const hello=(isAr()?`أهلاً، عايز أطلب تصميم ${roomLine(st)} من تخيّل مع ابتكر:\n`:`Hi, I'd like to order this design (${roomLine(st)}) from Imagine with Ibtekr:\n`)+picksText(picks);
-  const add=`<button class="btn btn-gold btn-l" data-st-add ${tt.n?'':'disabled'}>${ic('cart')}${t.addN(nf(tt.n))}</button>`;
-  app.innerHTML=`<div class="wrap page">
-   ${crumbs(`<a href="#studio">${t.studio}</a>`,`<span>${room}</span>`)}
-   <div class="look"><div class="stack">
-     <div class="seg" style="justify-self:start">${[['prev','image',t.viewPrev],['plan','grid',t.viewPlan]].map(([v,i,l])=>`<button data-sview="${v}" aria-pressed="${v==='plan'?plan:!plan&&st.view!=='real'}">${ic(i,'s')}${l}</button>`).join('')}</div>
-     ${plan?planView(st,picks):roomCanvas(st,picks,{anim:st.anim})}
-     <div class="row between" style="align-items:flex-start"><div><div class="row" style="gap:6px"><span class="tag b-green">${room}</span><span class="tag num">${nf(st.L)}×${nf(st.W)} ${isAr()?'م':'m'} · ${nf(areaOf(st))} ${isAr()?'م²':'m²'}</span><span class="tag">${esc(styName(st.style))}</span>${pal?`<span class="tag"><span class="sw" style="width:14px;height:14px">${bars(pal.sw)}</span>${esc(lv(pal))}</span>`:''}</div>
-       <h1 style="margin-top:8px">${t.resTitle(room,esc(styName(st.style)))}</h1></div></div>
-     <div class="row"><button class="btn btn-line" id="stAnother">${ic('refresh')}${t.another}</button><button class="btn btn-line" id="stSave">${ic('heart','s')}${t.saveD2}</button><button class="btn btn-ghost" id="stEdit">${ic('edit')}${t.editSel}</button><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(roomLine(st)+'\n'+picksText(picks))}">${ic('share','s')}${t.shareD}</a></div>
-     <div class="box"><div class="h2">${ic('spark','s')}${t.why}</div>${whyChips(st,picks)}</div>
-     ${footMeter(st,picks)}
-     <p class="note">${ic('info')}<span><b>${t.note}:</b> ${esc(lv(S.settings.disclaimer))}</span></p>
-   </div>
-   <aside class="panel"><div class="panel-h"><h2>${t.inLook(nf(picks.length))}</h2>${bmax?`<span class="tag ${tt.sub<=bmax?'b-ok':'b-warn'}">${tt.sub<=bmax?t.inBudget:t.overBudget}</span>`:''}</div>
-     ${order.filter(sc=>picks.some(x=>x.sec===sc)).map(sc=>`<div class="grp"><h3>${t.secs[sc]}</h3>${picks.map((x,i)=>x.sec===sc?resRow(x,i):'').join('')}</div>`).join('')}
-     <div class="sum"><div class="ln"><span>${t.subtotal} (<span class="num">${nf(tt.n)}</span>)</span><span>${money(tt.sub)}</span></div>
-       ${tierHint(tt.sub)}
-       <div class="ln tot"><span>${t.total}</span><span>${money(tt.sub)}</span></div>
-       ${bmax?`<div class="hint">${ic('wallet','s')} <span>${t.avgB}: ${money((bmin+bmax)/2)} (${money(bmin)} – ${money(bmax)})</span></div>`:''}
-       <div class="btns"><a class="wa" href="${waLink(hello)}" target="_blank" rel="noopener">${ic('wa')}${t.waOrder}</a><button class="btn btn-gold" data-st-add ${tt.n?'':'disabled'}>${ic('cart')}${t.addN(nf(tt.n))}</button></div>
-       <div class="hint">${ic('store','s')} <span>${t.shipNote(nf(new Set(picks.filter(x=>x.on).map(x=>P(x.id).maker)).size))}</span></div></div>
-   </aside></div></div>${stFoot(t.total,tt.sub,add)}`+ownEnd();
-  st.anim=false;
-}
-function resRow(x,i){
-  const p=P(x.id), t=L10();
-  return `<div class="item" id="srow-${i}"><label class="ckw"><input type="checkbox" class="ck" data-st-ck="${i}" ${x.on?'checked':''} aria-label="${esc(pname(p))}"></label>
-   <div class="th"><img src="${pimg(x.id)}" alt="" loading="lazy" decoding="async"><span class="n num">${nf(i+1)}</span></div>
-   <div><div class="nm"><a href="${esc(purl(p))}" target="_blank" rel="noopener">${esc(pname(p))}</a></div>
-    ${p.maker?`<div class="mk">${ic('store','s')} <span>${t.by(`<span class="ltr">${esc(p.maker)}</span>`)}</span></div>`:''}
-    <div class="row" style="gap:6px;margin-top:2px">${p.dims?`<span class="size-t">${t.sizeL}: <span class="num">${dimTxt(p)}</span></span><span class="fit">${ic('check','s')}${t.fits}</span>`:`<span class="fit no">${t.noSize}</span>`}</div>
-    ${optLine(p)}<div class="bot"><span class="pr">${priceOf(p)}${x.qty>1?` <span class="xs muted num">×${nf(x.qty)}</span>`:''}</span><button class="swap" data-st-swap="${i}">${ic('swap','s')}${t.swap}</button></div></div></div>`;
-}
-function openStSwap(i){
-  const x=S.st.picks[i], cur=P(x.id), t=L10();
-  openLayer(`<div class="scrim" data-close-scrim><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sst">${sheetHead('sst',t.swapTitle,isAr()?'بدائل بتناسب مقاس أوضتك وستايلك':'Alternatives that fit your room and style')}
-   <div class="sheet-body"><div class="alts">${(x.alts||[]).filter(id=>P(id)).map(id=>id===x.id?`<button aria-pressed="true" disabled><img src="${pimg(id)}" alt=""><span><b>${esc(pname(cur))}</b><span class="mk ltr">${esc(cur.maker)}</span><span class="pr">${money(cur.price)}</span></span><span class="tag b-green">${t.current}</span></button>`:altRow(P(id),cur,`data-st-alt="${i}:${id}"`)).join('')}</div></div></div></div>`);
-}
-function renderStudioPiece(){
-  const st=S.st, t=L10(), p=st.pid&&P(st.pid); if(st.pid&&!p&&!shelfIn()){ studioWait(); return; } if(!p){ go('studio'); return; }
-  const others=onSale().filter(q=>inNode(q,st.node)&&q.id!==p.id&&q.price>=(st.budget?.[0]||0)&&q.price<=(st.budget?.[1]||1e9)).slice(0,8);
-  app.innerHTML=`<div class="wrap page">${crumbs(`<a href="#studio">${t.studio}</a>`,`<span>${esc(pname(p))}</span>`)}
-   <div class="look"><div class="stack">${pieceCanvas(st,{pid:p.id,anim:st.anim})}
-     <div class="row"><button class="btn btn-line" id="stMove">${ic('pin')}${t.moveSpot}</button><button class="btn btn-line" id="stOther">${ic('swap')}${t.tryOther}</button><button class="btn btn-ghost" id="stNew">${ic('plus')}${t.newDesign}</button></div>
-     <p class="note">${ic('info')}<span><b>${t.note}:</b> ${esc(lv(S.settings.disclaimer))}</span></p></div>
-    <aside class="panel"><div class="panel-h"><h2>${esc(pname(p))}</h2></div><div class="grp piece-g">
-      <div class="piece"><img src="${pimg(p.id)}" alt=""><div>${p.maker?`<div class="mk">${ic('store','s')} <span>${t.by(`<span class="ltr">${esc(p.maker)}</span>`)}</span></div>`:''}${p.dims?`<span class="size-t">${t.sizeL}: <span class="num">${dimTxt(p)}</span></span>`:''}${optLine(p)}<b>${priceOf(p)}</b></div></div>
-      <button class="btn btn-gold btn-l" data-add1="${p.id}">${ic('cart')}${t.addOne}</button><a class="wa" href="${waLink(pname(p)+' '+purl(p))}" target="_blank" rel="noopener">${ic('wa')}${t.waOrder}</a><a class="small" href="${esc(purl(p))}" target="_blank" rel="noopener">${t.viewP}</a></div>
-     ${others.length?`<div class="grp piece-g"><h3>${t.tryOther}</h3><div class="strip">${others.map(q=>`<button data-st-try="${q.id}" aria-label="${esc(pname(q))}"><img src="${pimg(q.id)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div>`:''}</aside></div></div>
-   ${stFoot(esc(pname(p)),p.price,`<button class="btn btn-gold btn-l" data-add1="${p.id}">${ic('cart')}${t.addOne}</button>`)}`+ownEnd();
-  st.anim=false;
-}
-
-/* ---- studio events ---- */
-F.on('click', e=>{
-  const sc=e.target.closest('#spotCanvas'); if(sc){ const b=sc.getBoundingClientRect(); S.st.spot={x:Math.round((e.clientX-b.left)/b.width*1000)/10, y:Math.round((e.clientY-b.top)/b.height*1000)/10}; renderStudio(); return; }
-  const t=e.target.closest('button,a,label'); if(!t) return; const d=t.dataset, st=S.st;
-  if(d.stStart){ S.st=ST0(); S.st.path=d.stStart; go('studio'); return; }
-  if(d.stRoom){ st.room=d.stRoom; renderStudio(); return; }
-  if(d.stPath){ st.path=d.stPath; st.budget=null; renderStudio(); return; }
-  if(d.stPreset){ const [a,b]=d.stPreset.split('x').map(Number); st.L=a; st.W=b; st.budget=null; renderStudio(); return; }
-  if(d.stStyle){ if(st.style!==d.stStyle){ st.style=d.stStyle; st.palette=null; st.budget=null; } renderStudio(); return; }
-  if(d.stPal){ st.palette=d.stPal; st.budget=null; renderStudio(); return; }
-  if(d.stTier){ st.budget=d.stTier.split('-').map(Number); renderStudio(); return; }
-  if(d.stNode!==undefined){ const id=+d.stNode; st.node=id||null; st.pid=null; st.budget=null; renderStudio(); return; }
-  if(d.stPid){ st.pid=+d.stPid; renderStudio(); return; }
-  if(d.stgo!==undefined){ if(+d.stgo<st.i){ st.i=+d.stgo; renderStudio(); F.top(); } return; }
-  if(t.id==='stBack'){ st.i=Math.max(0,st.i-1); renderStudio(); F.top(); return; }
-  if(t.id==='stRmPhoto'){ st.photo=null; renderStudio(); return; }
-  if(t.id==='stRetry'){ render(); return; }
-  if(t.id==='stNext'){ if(!canNext()) return;
-    if(st.i<studioSteps().length-1){ st.i++; renderStudio(); F.top(); return; }
-    if(st.path==='piece'){ runGenOverlay(L10().genPiece, ()=>{ st.anim=true; go('studio-piece'); }); return; }
-    t.disabled=true; ensureShelf().then(ok=>{ st.seed=0; st.prev=[]; const picks=ok?designRoom(st):[]; if(!picks.length){ toast(ok?L10().noFit:L10().noShelf, 5000); renderStudio(); return; }
-      st.picks=picks; runGenOverlay(L10().genSteps, ()=>{ st.anim=true; go('studio-room'); }); });
-    return; }
-  if(t.id==='stAnother'){ st.seed=(st.seed||0)+1; st.prev=[...(st.prev||[]),...st.picks.map(x=>x.id)].slice(-40); st.picks=designRoom(st); st.anim=true; renderStudioRoom(); return; }
-  if(t.id==='stEdit'){ st.i=studioSteps().indexOf('style'); go('studio'); return; }
-  if(t.id==='stMove'){ st.i=studioSteps().indexOf('spot'); go('studio'); return; }
-  if(t.id==='stOther'){ st.i=studioSteps().indexOf('product'); go('studio'); return; }
-  if(t.id==='stNew'){ S.st=ST0(); go('studio'); return; }
-  if(d.stTry){ st.pid=+d.stTry; st.anim=true; renderStudioPiece(); return; }
-  if(d.stSwap!==undefined){ openStSwap(+d.stSwap); return; }
-  if(d.stAlt){ const [i,id]=d.stAlt.split(':').map(Number); st.picks[i].id=id; closeLayer(); toast(L10().replaced); renderStudioRoom(); return; }
-  if('stAdd' in d){ buy(st.picks.filter(x=>x.on).map(x=>({id:x.id,qty:x.qty})),null,t); return; }
-  if(t.id==='notifyMe'){ toast(L10().notified, 5000); return; }
-}, true);
-F.on('change', e=>{
-  const t=e.target, d=t.dataset, st=S.st;
-  if(t.id==='stL'||t.id==='stW'){ const v=Math.max(1.5,Math.min(15,+t.value||0)); if(t.id==='stL') st.L=v; else st.W=v; st.budget=null; renderStudio(); return; }
-  if(t.id==='stPhoto'&&t.files[0]){ readImage(t.files[0], url=>{ st.photo=url; renderStudio(); }); return; }
-  if(d.stCk!==undefined){ st.picks[+d.stCk].on=t.checked; renderStudioRoom(); return; }
-}, true);
-
 /* ---- floor plan to scale ---- */
 Object.assign(T.ar,{
-  chkOut:n=>`القطعة ${n} خارجة برّه الأوضة`, chkOver:(a,b)=>`القطعة ${a} راكبة على القطعة ${b}`, chkDoor:n=>`القطعة ${n} سادّة فتحة الباب`, chkOk:'كل القطع جوه الأوضة، ومفيش قطعتين راكبين على بعض، والباب فاضي.', dragHint:'اسحب أي قطعة عشان تحرّكها، ودوس عليها عشان تختارها وتلفّها', selN:n=>`القطعة ${n}`, rotate:'لفّ ٩٠°', resetOne:'رجّعها لمكانها', resetAll:'رجّع التوزيع المقترح', viewPrev:'المعاينة', viewPlan:'المخطط بالمقاسات', planNote:'رسم من فوق بمقياس حقيقي: كل قطعة بمقاسها ومكانها المقترح في الأوضة.', door:'باب', noDims:n=>`${n} قطع مش ظاهرة في المخطط لأن مقاسها مش متسجّل`, footT:'مساحة العفش من الأرض', footS:(a,b)=>`العفش واخد ${a}٪ من الأرض، والحد المريح ${b}٪`, footOk:'فيه مساحة حركة مريحة', footHigh:'الأوضة هتبقى مزحومة شوية',
-  saveD2:'احفظ التصميم', savedD2:'اتحفظ التصميم في المحفوظات', shareD:'شارك', myDesigns:'تصميماتي', openD:'افتح', noMy:'لسه ما حفظتش تصميمات من الاستوديو.'
+  chkOut:n=>`القطعة ${n} خارجة برّه الأوضة`, chkOver:(a,b)=>`القطعة ${a} راكبة على القطعة ${b}`, chkDoor:n=>`القطعة ${n} سادّة فتحة الباب`, chkOk:'كل القطع جوه الأوضة، ومفيش قطعتين راكبين على بعض، والباب فاضي.', dragHint:'اسحب أي قطعة عشان تحرّكها، ودوس عليها عشان تختارها وتلفّها', selN:n=>`القطعة ${n}`, rotate:'لفّ ٩٠°', resetOne:'رجّعها لمكانها', resetAll:'رجّع التوزيع المقترح', viewPrev:'لوحة التصميم', viewPlan:'المخطط بالمقاسات', planNote:'رسم من فوق بمقياس حقيقي: كل قطعة بمقاسها ومكانها المقترح في الأوضة.', door:'باب', noDims:n=>`${n} قطع مش ظاهرة في المخطط لأن مقاسها مش متسجّل`, footT:'مساحة العفش من الأرض', footS:(a,b)=>`العفش واخد ${a}٪ من الأرض، والحد المريح ${b}٪`, footOk:'فيه مساحة حركة مريحة', footHigh:'الأوضة هتبقى مزحومة شوية',
+  savedD2:'اتحفظ التصميم في المحفوظات', myDesigns:'تصميماتي', openD:'افتح', noMy:'لسه ما حفظتش تصميمات من الاستوديو.'
 });
 Object.assign(T.en,{
-  chkOut:n=>`Piece ${n} is outside the room`, chkOver:(a,b)=>`Piece ${a} overlaps piece ${b}`, chkDoor:n=>`Piece ${n} blocks the door`, chkOk:'Every piece is inside the room, nothing overlaps and the door is clear.', dragHint:'Drag any piece to move it; tap it to select and rotate', selN:n=>`Piece ${n}`, rotate:'Rotate 90°', resetOne:'Put it back', resetAll:'Restore suggested layout', viewPrev:'Preview', viewPlan:'Floor plan to scale', planNote:'Top-down drawing to real scale: every piece at its size and suggested spot in the room.', door:'Door', noDims:n=>`${n} pieces aren’t on the plan because their size isn’t listed`, footT:'Furniture share of the floor', footS:(a,b)=>`Furniture covers ${a}% of the floor; the comfortable limit is ${b}%`, footOk:'Comfortable room to move', footHigh:'The room will feel a little crowded',
-  saveD2:'Save design', savedD2:'Design saved to your saved list', shareD:'Share', myDesigns:'My designs', openD:'Open', noMy:'No designs saved from the studio yet.'
+  chkOut:n=>`Piece ${n} is outside the room`, chkOver:(a,b)=>`Piece ${a} overlaps piece ${b}`, chkDoor:n=>`Piece ${n} blocks the door`, chkOk:'Every piece is inside the room, nothing overlaps and the door is clear.', dragHint:'Drag any piece to move it; tap it to select and rotate', selN:n=>`Piece ${n}`, rotate:'Rotate 90°', resetOne:'Put it back', resetAll:'Restore suggested layout', viewPrev:'Design board', viewPlan:'Floor plan to scale', planNote:'Top-down drawing to real scale: every piece at its size and suggested spot in the room.', door:'Door', noDims:n=>`${n} pieces aren’t on the plan because their size isn’t listed`, footT:'Furniture share of the floor', footS:(a,b)=>`Furniture covers ${a}% of the floor; the comfortable limit is ${b}%`, footOk:'Comfortable room to move', footHigh:'The room will feel a little crowded',
+  savedD2:'Design saved to your saved list', myDesigns:'My designs', openD:'Open', noMy:'No designs saved from the studio yet.'
 });
 function dimsOf(p){ const d=p.dims; if(!d) return null; if(d.diam&&!d.w) return {a:d.diam,b:d.diam,round:true}; const w=d.w||d.diam, dd=d.d||(d.diam?d.diam:w); if(!w) return null; return {a:Math.max(w,dd), b:Math.min(w,dd), round:!!d.diam&&!d.d}; }
 function layoutPlan(st, picks){
@@ -1075,14 +862,5 @@ function myCard(d,i){
   return `<article class="card"><div class="media">${roomCanvas(st,d.picks.filter(x=>P(x.id)),{num:false})}</div><div class="body"><div class="row" style="gap:6px"><span class="tag b-green">${room}</span><span class="tag num">${nf(st.L)}×${nf(st.W)}</span></div>
     <h3>${t.resTitle(room,sty)}</h3><div class="row"><button class="btn btn-gold" data-myopen="${i}">${t.openD}</button><button class="btn btn-ghost" data-mydel="${i}">${ic('trash','s')}${t.remove}</button></div></div></article>`;
 }
-F.on('click', e=>{
-  const t=e.target.closest('button,a,[data-sjump]'); if(!t) return; const d=t.dataset, st=S.st;
-  if(d.sview){ st.view=d.sview; renderStudioRoom(); return; }
-  if(d.sjump!==undefined){ const row=F.id('srow-'+d.sjump); row?.scrollIntoView({behavior:'smooth',block:'center'}); row?.classList.add('lit'); setTimeout(()=>row?.classList.remove('lit'),1600); return; }
-  if(t.id==='stSave'){ const list=myDesigns(), snap=clone(st); snap.photo=null; snap.anim=false; snap.picks=null; delete snap.real; list.unshift({st:snap,picks:st.picks,at:Date.now()}); saveMy(list.slice(0,12)); toast(L10().savedD2); return; }
-  if(d.myopen!==undefined){ const it=myDesigns()[+d.myopen]; if(!it) return; S.st=Object.assign(ST0(),it.st,{picks:it.picks,anim:true}); go('studio-room'); return; }
-  if(d.mydel!==undefined){ const list=myDesigns(); list.splice(+d.mydel,1); saveMy(list); renderSaved(); return; }
-}, true);
-
 /* ================= boot (the server — boot.js) ================= */
-IBImagineBoot.start(S, { render: () => render(), land: () => land(route()), byLang, persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });
+IBImagineBoot.start(S, { render: () => render(), land: () => { if(!popLink('')) land(route()); }, byLang, persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });

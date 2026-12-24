@@ -11,7 +11,7 @@ const ROOT = new URL('../../app/', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
 export const OUT = 'imagine-embed.js';
 // the page's files in its own order (app/imagine.html), the store's cart in place of buy.js
-export const FILES = ['frame', 'api', 'boot', 'discount', 'home', 'app', 'real', 'site-cart'].map((f) => `js/pages/imagine/${f}.js`);
+export const FILES = ['frame', 'api', 'boot', 'discount', 'home', 'app', 'studio', 'site-cart'].map((f) => `js/pages/imagine/${f}.js`);
 
 // the public settings only (app/config.js: the project's address and its publishable key)
 const config = () => { const w = {}; new Function('window', read('config.js'))(w); return { supabaseUrl: w.IB_CONFIG.supabaseUrl, supabaseAnonKey: w.IB_CONFIG.supabaseAnonKey }; };

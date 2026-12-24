@@ -51,20 +51,19 @@ async function pickOption(p) {
 }
 F.on('click', (e) => { const b = e.target.closest && e.target.closest('[data-shop-opt]'); if (b && picked) picked(Number(b.dataset.shopOpt)); });
 
-// something can be bought on the screen: the cart's key and the colours of its pieces are asked for now
+// something can be bought on the screen (a design's page, the popup's last screens): the cart's key and the colours of its pieces are asked for now
+warmUp = (ids) => { shopReady(); for (const id of ids) { const p = P(id); if (p && p.opts && !p.oos) shopOptions(p); } };
 const renderShop = render;
-render = function () {
-  renderShop(); const r = route(); if (!/^(look-|studio-)/.test(r)) return;
-  shopReady(); const L = r.startsWith('look-') && lookById(r.slice(5));
-  for (const id of L ? lookItems(L).map((x) => x.id) : (S.st && (S.st.path === 'piece' ? [S.st.pid] : (S.st.picks || []).map((x) => x.id))) || []) { const p = P(id); if (p && p.opts && !p.oos) shopOptions(p); }
-};
+render = function () { renderShop(); const r = route(), L = r.startsWith('look-') && lookById(r.slice(5)); if (L) warmUp(lookItems(L).map((x) => x.id)); };
 
 // the theme's own way of showing a changed cart: the header's counter, then its side cart (a page with no «أضف للسلة» of the theme's does not
 // carry the script that opens it, so it is opened here by the theme's own event)
-async function shopShow() {
+// — `quiet`: the counter only (the popup says what was added, and a side cart sliding over it would hide it)
+async function shopShow(quiet) {
   const $ = window.jQuery, at = (window.wc_cart_fragments_params && window.wc_cart_fragments_params.wc_ajax_url) || (window.wc_add_to_cart_params && window.wc_add_to_cart_params.wc_ajax_url); if (!$ || !at) return false;
   try {
     const res = await fetch(String(at).replace('%%endpoint%%', 'get_refreshed_fragments'), { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const f = await res.json(); if (!f || !f.fragments) return false;
+    if (quiet) { for (const [sel, html] of Object.entries(f.fragments)) $(sel.replace('_wd', '')).replaceWith(html); return true; } // as the theme's own script does: its counter's key carries «_wd» (updateCartFragmentsFix.js)
     $(document.body).trigger('added_to_cart', [f.fragments, f.cart_hash, $('<a></a>')]);
     await new Promise((ok) => setTimeout(ok, 60));
     const side = $('.cart-widget-side'); if (side.length && !side.hasClass('wd-opened')) { $('.cart-widget-opener').first().trigger('wdOpenWidgetCart'); await new Promise((ok) => setTimeout(ok, 60)); }
@@ -92,34 +91,37 @@ function shopCoupons(more) {
 }
 const callOf = ([path, body]) => ({ path: '/wc/store/v1/cart/' + path, method: 'POST', headers: { Nonce: shopNonce }, body });
 
+openCart = () => { location.href = cartHref(); };
 let buying = false;
-buy = async (all, lookId, btn) => {
+buy = async (all, lookId, btn, quiet) => { // the answer: { n, ids, sum, failed } — what went in (our ids), and the names that did not
   if (buying || !all.length) return; buying = true;
   const t = L10(), was = btn && btn.innerHTML; const busy = (on) => { if (btn && btn.isConnected) { btn.disabled = on; btn.innerHTML = on ? `<span class="spin"></span>${isAr() ? 'بنضيف للعربة…' : 'Adding…'}` : was; } };
   busy(true);
   try {
     const want = [], failed = [];
     for (const it of all) {
-      const p = P(it.id); if (!p.opts) { want.push({ id: it.id, qty: it.qty, name: pname(p), price: p.price }); continue; }
+      const p = P(it.id); if (!p.opts) { want.push({ id: it.id, own: it.id, qty: it.qty, name: pname(p), price: p.price }); continue; }
       const v = await pickOption(p); if (!v) { toast(isAr() ? 'ماضفناش حاجة للعربة' : 'Nothing was added'); return; } // the sheet was closed
-      if (v.none) failed.push(pname(p)); else want.push({ id: v.id, qty: it.qty, name: pname(p), price: v.price });
+      if (v.none) failed.push(pname(p)); else want.push({ id: v.id, own: it.id, qty: it.qty, name: pname(p), price: v.price });
     }
-    let got = [];
+    let got = []; const into = [];
     if (want.length) {
       const send = async () => { const first = await shopReady(); if (!first.ok) return first; const more = want.reduce((s, w) => s + w.price * w.qty, 0);
         return shopCall('/batch', { requests: [...want.map((w) => ['items', { id: w.id, quantity: w.qty }]), ...shopCoupons(more)].map(callOf) }); };
       const read = (r) => (r.body && Array.isArray(r.body.responses) ? r.body.responses : []);
       let r = await send(); got = read(r);
       if (got.length && got.every((x) => x.status === 401 || x.status === 403)) { shopAsked = null; r = await send(); got = read(r); } // the page was open longer than the key lives
-      want.forEach((w, i) => { const x = got[i]; if (!(x && x.status >= 200 && x.status < 300)) failed.push(w.name + (x && x.body && x.body.message ? ' — ' + plain(x.body.message).replace(/[.\s]+$/, '') : '')); });
+      want.forEach((w, i) => { const x = got[i]; if (x && x.status >= 200 && x.status < 300) into.push(w); else failed.push(w.name + (x && x.body && x.body.message ? ' — ' + plain(x.body.message).replace(/[.\s]+$/, '') : '')); });
       const last = got[got.length - 1]; if (last && last.headers && last.headers.Nonce) shopNonce = last.headers.Nonce;
       if (last && last.body && last.body.totals && last.status < 300) readCart(last.body); else shopAsked = null; // the next one asks the store again
     }
-    const n = want.reduce((s, x) => s + x.qty, 0);
-    if (failed.length >= all.length) { toast((isAr() ? 'المتجر ماضفش: ' : 'The store did not add: ') + failed.join('، '), 7000); return; }
+    const n = into.reduce((s, x) => s + x.qty, 0), out = { n, ids: into.map((x) => x.own), sum: into.reduce((s, x) => s + x.price * x.qty, 0), failed };
+    if (!into.length) { toast((isAr() ? 'المتجر ماضفش: ' : 'The store did not add: ') + failed.join('، '), 7000); return out; }
+    if (quiet) { shopFirst.then(() => shopShow(true)); return out; }
     toast(failed.length ? (isAr() ? 'الباقي اتضاف، ودي لأ: ' : 'The rest was added, except: ') + failed.join('، ') : n === 1 ? t.addedOne : t.added(nf(n)), failed.length ? 7000 : 6000); busy(false);
     await Promise.race([shopFirst, new Promise((ok) => setTimeout(ok, 5000))]);
     if (await shopShow()) { if (!failed.length) F.id('toast').hidden = true; } // the side cart says it now
     else { const a = document.createElement('a'); a.href = cartHref(); a.textContent = isAr() ? 'افتح العربة' : 'Open the cart'; F.id('toast').append(' · ', a); }
+    return out;
   } finally { buying = false; busy(false); }
 };

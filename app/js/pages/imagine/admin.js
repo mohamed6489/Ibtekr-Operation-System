@@ -247,6 +247,10 @@ function adminCommerce(){
 }
 
 
+// a picture the team brings from its device: light enough to keep
+function readImage(file, cb){
+  const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const max=1500, k=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext('2d').drawImage(im,0,0,c.width,c.height); cb(c.toDataURL('image/jpeg',.82)); }; im.onerror=()=>toast(L10().badPhoto); im.src=fr.result; }; fr.readAsDataURL(file);
+}
 function saveDraft(){
   const D=S.draft, err={}; if(!D.title.ar.trim()) err.title=1; if(D.items.length<2) err.items=1;
   if(Object.keys(err).length){ S.draftErr=err; adminEditor(); toast(err.title?L10().needTitle:L10().need2); return }

@@ -148,14 +148,13 @@
     if (team() || preview) return;
     const h = (location.hash || '').slice(1);
     if (h.startsWith('look-')) { const id = h.slice(5); if (/^[0-9a-f-]{36}$/.test(id)) API().track('look', id); }
-    if (h === 'studio') API().track('studio');
   }
   const lookNow = () => { const h = (location.hash || '').slice(1); return h.startsWith('look-') ? h.slice(5) : undefined; };
   F.on('click', (e) => {
     if (!state || team() || preview) return;
     const t = e.target.closest && e.target.closest('button,a'); if (!t) return;
     const d = t.dataset || {};
-    if ('addlook' in d || d.add1 || 'stAdd' in d) API().track('cart', lookNow());
+    if ('addlook' in d) API().track('cart', lookNow()); // the popup counts its own (studio.js)
     else if (t.classList.contains('wa')) API().track('wa', lookNow());
     else if (t.id === 'copyLink' || (t.href || '').startsWith('https://wa.me/?text=')) API().track('share', lookNow());
     else if (d.fav && /^[0-9a-f-]{36}$/.test(d.fav) && !state.S.favs.has(d.fav)) API().track('save', d.fav);

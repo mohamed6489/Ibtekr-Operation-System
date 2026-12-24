@@ -74,6 +74,11 @@ test('trackInput: names from the system only, never free text', () => {
   assert.equal(trackInput({ kind: 'style', key: 'punk' }, CFG), null);
   assert.equal(trackInput({ kind: 'product', key: '01012345678901' }, CFG), null);
   assert.equal(trackInput({ kind: 'email', key: 'a@b' }, CFG), null);
+  // the popup's (decision 31): opened, a picture made, put in the cart — alone; «try» names the product's page it was opened on
+  for (const kind of ['studio', 'made', 'cart_room', 'cart_piece']) assert.deepEqual(trackInput({ kind, key: 'anything typed' }, CFG), { kind, key: '' }, kind);
+  assert.deepEqual(trackInput({ kind: 'try' }, CFG), { kind: 'try', key: '' });
+  assert.deepEqual(trackInput({ kind: 'try', key: '179126' }, CFG), { kind: 'try', key: '179126' });
+  assert.equal(trackInput({ kind: 'try', key: 'sofa' }, CFG), null);
 });
 
 test('rateTag: a hash that never carries the address, different per day and salt', async () => {

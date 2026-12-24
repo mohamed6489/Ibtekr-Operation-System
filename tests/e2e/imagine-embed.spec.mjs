@@ -59,6 +59,21 @@ test('«أضف للعربة»: the whole design in one call to the store\'s cart
   await page.mouse.move(900, 300); await expect(page.locator('.cart-widget-side')).not.toHaveClass(/wd-opened/, { timeout: 8000 });
 });
 
+test('«ابني أوضتك» over a page of the store (decision 31): above its header, the page still under it, one call to its cart, the header\'s counter — and «روح للسلة» = the store\'s cart', async ({ page }) => {
+  const st = await openStore(page, { hash: '#look-' + BOHO }); await expect(page.getByRole('heading', { name: 'صالة بوهو دافية' })).toBeVisible();
+  await page.evaluate(() => { location.hash = 'imagine-room'; }); const pop = page.locator('#ibtekr-imagine-over');
+  await expect(pop.getByRole('dialog', { name: 'ابني أوضتك' })).toBeVisible(); expect(new URL(page.url()).hash).toBe('#look-' + BOHO); // the page keeps the address it had
+  expect(await page.evaluate(() => document.elementFromPoint(720, 20).id)).toBe('ibtekr-imagine-over'); // the header is under it
+  expect(await page.evaluate(() => { window.scrollBy(0, 300); return getComputedStyle(document.documentElement).overflow; })).toBe('hidden');
+  await pop.locator('[data-sp-room="living"]').click(); await pop.locator('[data-sp-size="6x5"]').click(); await pop.locator('#spNext').click(); await pop.locator('[data-sp-style="boho"]').click(); await pop.locator('#spNext').click(); await pop.locator('#sbmin').waitFor(); await pop.locator('#spNext').click();
+  await expect(pop.locator('.v-result .board')).toBeVisible({ timeout: 10000 }); const n = await pop.locator('[data-sp-ck]:checked').count();
+  await pop.locator('[data-sp-add]').click(); await expect(pop.locator('.v-added')).toBeVisible();
+  expect(st.batches.length).toBe(1); expect(st.batches[0].filter(([p]) => p === 'items').length).toBe(n);
+  await expect(page.locator('.wd-cart-number')).toHaveText(String(st.cart.reduce((s, x) => s + x.qty, 0))); await expect(page.locator('.cart-widget-side')).not.toHaveClass(/wd-opened/); // no side cart over the popup
+  await page.route('**/cart/', (r) => (r.request().isNavigationRequest() ? r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>السلة</h1>' }) : r.fallback()));
+  await pop.locator('#spCart').click(); await expect(page).toHaveURL(/\/cart\/$/);
+});
+
 test('the side cart closes though the mouse rests where it comes, and stays while the shopper is in it', async ({ page }) => {
   await openStore(page, { hash: '#look-' + BOHO }); await expect(page.getByRole('heading', { name: 'صالة بوهو دافية' })).toBeVisible(); const side = page.locator('.cart-widget-side');
   const add = page.locator('#ibtekr-imagine [data-addlook]:visible').first(); const go = async () => { await add.focus(); await page.keyboard.press('Enter'); await expect(side).toHaveClass(/wd-opened/); };

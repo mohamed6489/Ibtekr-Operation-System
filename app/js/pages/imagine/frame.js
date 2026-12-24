@@ -1,13 +1,14 @@
-/* «تخيّل مع ابتكر» — where the page lives (decision 25 in docs/superpowers/plans/2026-12-23-imagine.md). The same files run in two places:
-   on a page of their own (app/imagine.html, and the team's panel), or inside a page of the store — the generated app/imagine-embed.js
+/* «تخيّل مع ابتكر» — where the page lives (decision 25 in docs/superpowers/plans/2026-12-23-imagine.md). The same files run in three places:
+   on a page of their own (app/imagine.html, and the team's panel); inside a page of the store — the generated app/imagine-embed.js
    (tools/imagine/embed.mjs), which draws in a Shadow DOM so the theme's styles and ours never meet: the content in the page, and the
-   popups on <body> over everything the theme keeps on the screen. The page's code asks this file — id · q · qa · on · active · top · to ·
-   lang · title · copy — and never `document` or `window.scrollTo` directly. Loaded before the page's other files. */
+   popups on <body> over everything the theme keeps on the screen; or as the popup alone over any other page of the store (`pop`,
+   decision 34 — opened by app/imagine-buttons.js: there is no page of ours under it). The page's code asks this file — id · q · qa · on ·
+   active · top · to · lang · title · copy · lock — and never `document` or `window.scrollTo` directly. Loaded before the page's other files. */
 (function () {
   'use strict';
-  const kit = window.IBImagineHost || null; // the embed's only: { css, el } — the page's styles and the box it was given
+  const kit = window.IBImagineHost || null; // the embed's only: { css, el } — the page's styles and the box it was given (none = the popup alone)
   if (kit) delete window.IBImagineHost;
-  const site = !!kit;
+  const site = !!kit; const pop = site && !kit.el;
   const de = document.documentElement;
   let roots = [document]; let wraps = [de]; let host = null; let over = null;
 
@@ -20,14 +21,17 @@
       root.append(st, w); return [root, w];
     };
     const box = (tag, id, cls) => { const e = document.createElement(tag); e.id = id; if (cls) e.className = cls; return e; };
-    const [r1, w1] = inside(host);
-    const app = box('div', 'app'); app.innerHTML = '<div class="wrap page"><div class="skel" style="height:320px"></div></div>'; w1.append(app);
+    let r1 = null, w1 = null;
+    if (!pop) {
+      [r1, w1] = inside(host);
+      const app = box('div', 'app'); app.innerHTML = '<div class="wrap page"><div class="skel" style="height:320px"></div></div>'; w1.append(app);
+    }
     // over the theme's header (390), its phone toolbar (350) and its side cart (500)
     over = box('div', 'ibtekr-imagine-over'); over.style.cssText = 'position:relative;z-index:1000'; document.body.append(over);
     const [r2, w2] = inside(over);
     const toast = box('div', 'toast', 'toast'); toast.setAttribute('role', 'status'); toast.hidden = true;
-    w2.append(box('div', 'layer'), toast);
-    roots = [r1, r2]; wraps = [w1, w2];
+    w2.append(box('div', 'studio'), box('div', 'layer'), toast); // the popup, the sheets over it, a word over both
+    roots = pop ? [r2] : [r1, r2]; wraps = pop ? [w2] : [w1, w2];
     if (![...document.fonts].some((f) => /cairo/i.test(f.family))) { // the store's own font is Cairo; a page without it gets it
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap'; document.head.append(l);
     }
@@ -54,10 +58,19 @@
     }
     return Math.round(h);
   }
+  // the page under the popup stays where it is: nothing scrolls it, and what the scroll bar took stays taken (no jump sideways)
+  let held = null;
+  function lock(on) {
+    const b = document.body;
+    if (on && !held) {
+      const gap = window.innerWidth - de.clientWidth; held = { o: de.style.overflow, p: b.style.paddingRight };
+      if (gap > 0) b.style.paddingRight = (parseFloat(getComputedStyle(b).paddingRight) || 0) + gap + 'px'; de.style.overflow = 'hidden';
+    } else if (!on && held) { de.style.overflow = held.o; b.style.paddingRight = held.p; held = null; }
+  }
   const go = (y, smooth) => window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' });
   // the start of the page: on the store the start of our box — and a page that already shows it stays where it is
   function top() {
-    if (!site) return go(0);
+    if (!site) return go(0); if (pop) return;
     const y = host.getBoundingClientRect().top; if (y < bar('top')) go(y + window.scrollY - bar('top'));
   }
   const to = (el, smooth) => { if (el) go(el.getBoundingClientRect().top + window.scrollY - bar('top') - 12, smooth); };
@@ -79,7 +92,7 @@
   const seen = (e, side) => { for (let x = e[side]; x; x = x[side]) if (x.offsetHeight > 0) return true; return false; };
   const px = (v) => parseFloat(v) || 0;
   function fit() {
-    if (!site || !host.isConnected) return;
+    if (!site || pop || !host.isConnected) return;
     const all = document.body.getBoundingClientRect(), st = host.style; // the theme's own width: the scroll bar is not part of it
     const page = host.closest('.main-page-wrapper, .wd-page-content') || host.closest('main');
     let a = !!page && !seen(host, 'previousElementSibling'), b = !!page && !seen(host, 'nextElementSibling'), up = 0, down = 0;
@@ -94,7 +107,7 @@
     st.width = all.width + 'px'; st.left = all.left - (host.getBoundingClientRect().left - px(st.left)) + 'px';
     bars();
   }
-  const bars = () => { if (!site) return; const h = bar('bottom') + 'px'; host.style.setProperty('--im-bottom', h); over.style.setProperty('--im-bottom', h); };
+  const bars = () => { if (!site) return; const h = bar('bottom') + 'px'; if (host) host.style.setProperty('--im-bottom', h); over.style.setProperty('--im-bottom', h); };
   if (site) {
     fit();
     let due = 0; const later = () => { cancelAnimationFrame(due); due = requestAnimationFrame(fit); };
@@ -102,7 +115,7 @@
     setTimeout(bars, 1500); // the theme's toolbar comes with its own scripts
   }
 
-  window.IBImagineFrame = { site, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, fit, bars,
+  window.IBImagineFrame = { site, pop, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, fit, bars, lock,
     // the language of the store's page we are on (WPML writes it on <html>)
     pageLang: () => (site ? (/^en/i.test(de.lang || '') ? 'en' : 'ar') : null) };
 })();

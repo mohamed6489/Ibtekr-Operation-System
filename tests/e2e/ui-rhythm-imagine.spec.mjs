@@ -5,8 +5,8 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
 // The system's layout rules (CLAUDE.md «إيقاع الواجهة», R1–R7 — tests/e2e/ui-audit.mjs) on «تخيّل»'s two pages of their own, which
-// ui-rhythm.spec.mjs does not open: the customer's page (app/imagine.html — the home, a design, the cart, the saved ones, the studio to the
-// furnished room, the swap sheet) and the team's panel (app/imagine-admin.html — every tab, a design's editor, the pieces' picker, the
+// ui-rhythm.spec.mjs does not open: the customer's page (app/imagine.html — the home, a design, the cart, the saved ones, every step of the
+// two popups, the swap sheet) and the team's panel (app/imagine-admin.html — every tab, a design's editor, the pieces' picker, the
 // starting designs' box), on a desktop, a tablet and a phone with a finger. docs/superpowers/plans/2026-12-23-imagine.md decision 23.
 let mock = null;
 test.beforeEach(async ({ page }) => { test.skip(LIVE, 'the mocked Supabase only'); mock = await installSupabaseMock(page, {}); });
@@ -19,9 +19,9 @@ const SIZES = [{ name: 'desktop 1440', viewport: { width: 1440, height: 900 } },
   { name: 'phone 390', viewport: { width: 390, height: 844 }, touch: true }];
 // the prototype's class names: the stepper, the switch and the search box are one control each; a button that holds a picture is a card
 const PAGE = { root: 'body',
-  ctl: 'button, a.btn, a.wa, label.btn, .qty, .seg, .search, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select',
-  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .ptile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .opt, .sty, .switch',
-  skip: '.scrim, .drawer, .sheet, .menu, [role=menu], .st-foot, .sticky-buy, .cart-fab, .mbar, .toast, #toast' }; // the bars and the button that stay over the page are looked at on their own
+  ctl: 'button, a.btn, a.wa, label.btn, .qty, .seg, .search, .sp-num, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select',
+  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .ptile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .opt, .sty, .switch, .bd, .sp-size, .sp-tier, .sp-pl, .sp-num button, .sp-num input, .sp-steps button, .sp-piece, .sp-ba input',
+  skip: '.scrim, .drawer, .sheet, .menu, [role=menu], .sp-wrap, .sticky-buy, .cart-fab, .mbar, .toast, #toast' }; // the bars and the button that stay over the page are looked at on their own
 const LAYER = (root) => ({ ...PAGE, root, skip: '.menu, [role=menu], #toast' });
 
 for (const S of SIZES) {
@@ -46,15 +46,20 @@ for (const S of SIZES) {
       await page.locator('[data-addlook]:visible').first().click(); await page.locator('#cartBtn').click(); await expect(page.locator('.drawer')).toBeVisible(); await take(page, 'العربة', LAYER('.drawer'));
       await page.goto('/imagine.html'); await page.locator(`[data-fav="${MODERN}"]`).first().click();
       await page.goto('/imagine.html#saved'); await expect(page.locator('a[href="#look-' + MODERN + '"]').first()).toBeVisible(); await take(page, 'المحفوظات');
-      await page.goto('/imagine.html'); await page.locator('[data-st-start="room"]').first().click(); await take(page, 'الاستوديو › الغرفة');
-      await page.locator('[data-st-room="living"]').click();
-      for (let i = 1; i < 7 && !page.url().endsWith('#studio-room'); i++) {
-        for (const sel of ['[data-st-path="room"]', '[data-st-style]', '[data-st-pal]', '[data-st-tier]']) { const l = page.locator(sel).first(); if (await l.count()) await l.click(); }
-        await take(page, 'الاستوديو › خطوة ' + (i + 1)); await take(page, 'الاستوديو › شريط الخطوة', LAYER('.st-foot'));
-        await page.locator('#stNext').click(); await page.waitForTimeout(300);
-      }
-      await expect(page).toHaveURL(/#studio-room$/, { timeout: 10000 }); await take(page, 'الاستوديو › الأوضة');
-      await page.locator('[data-sview="real"]').click(); await take(page, 'الاستوديو › الصورة الحقيقية');
+      // the two popups (decisions 31–32), every step: the head and the foot are looked at with the step, the sheet over them alone
+      const POP = LAYER('.sp'), pop = (n) => take(page, n, POP);
+      await page.goto('/imagine.html'); await page.locator('[data-st-start="room"]').first().click(); await expect(page.locator('.v-room .opt').first()).toBeVisible(); await pop('ابني أوضتك › الغرفة');
+      await page.locator('[data-sp-room="living"]').click(); await expect(page.locator('.v-size')).toBeVisible(); await pop('ابني أوضتك › المقاس'); await page.locator('[data-sp-size="6x5"]').click(); await page.locator('#spNext').click();
+      await pop('ابني أوضتك › الستايل'); await page.locator('[data-sp-style="boho"]').click(); await pop('ابني أوضتك › الألوان'); await page.locator('#spNext').click();
+      await expect(page.locator('#sbmin')).toBeVisible(); await pop('ابني أوضتك › الميزانية'); await page.locator('#spNext').click(); await expect(page.locator('.v-result .board')).toBeVisible({ timeout: 10000 }); await page.waitForTimeout(700); await pop('ابني أوضتك › التصميم');
+      await page.locator('[data-sp-view="plan"]').click(); await pop('ابني أوضتك › المخطط'); await page.locator('[data-sp-view="real"]').click(); await pop('ابني أوضتك › صورة حقيقية');
+      const sw = page.locator('[data-sp-swap]').first(); if (await sw.count()) { await sw.click(); await expect(page.locator('.sheet')).toBeVisible(); await take(page, 'ابني أوضتك › بدّل', LAYER('.sheet')); await page.locator('.sheet [data-close]').first().click(); }
+      await page.locator('[data-sp-add]').click(); await expect(page.locator('.v-added')).toBeVisible(); await pop('ابني أوضتك › اتضافت'); await page.keyboard.press('Escape');
+      await page.goto('/imagine.html'); await page.locator('[data-st-start="piece"]').first().click(); await expect(page.locator('.ptile').first()).toBeVisible(); await pop('جرّب القطعة › القطعة');
+      await page.locator('[data-sp-pid="173671"]').click(); await expect(page.locator('.v-photo')).toBeVisible(); await pop('جرّب القطعة › الصورة'); await page.locator('#spNoPhoto').click(); await pop('جرّب القطعة › من غير صورة');
+      const shot = { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#D9CBB3'; g.fillRect(0, 0, 1200, 900); return c.toDataURL(); })).split(',')[1], 'base64') };
+      await page.locator('[data-sp-photo]').first().setInputFiles(shot); await expect(page.locator('.v-place')).toBeVisible(); await pop('جرّب القطعة › المكان');
+      await page.locator('#spNext').click(); await expect(page.locator('#spBa input')).toBeVisible(); await pop('جرّب القطعة › قبل وبعد');
       done();
     });
 

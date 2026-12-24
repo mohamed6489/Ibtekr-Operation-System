@@ -97,7 +97,10 @@ export function rankLooks(looks) {
   return looks.map((l, i) => ({ l, i })).sort((a, b) => (b.l.pct - a.l.pct) || (a.i - b.i)).map((x) => x.l);
 }
 
-const KINDS = ['open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio'];
+// studio = «ابني أوضتك» opened · try = «جرّب القطعة في أوضتك» opened (its key: the product's page it was opened on, if any) · made = a picture came
+// out · cart_room / cart_piece = what each popup put in the cart (decision 31)
+const KINDS = ['open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio', 'try', 'made', 'cart_room', 'cart_piece'];
+const PLAIN = ['open', 'notify', 'studio', 'made', 'cart_room', 'cart_piece']; // counted alone: nothing sent with them is kept
 const LIST_OF = { room: 'rooms', style: 'styles', color: 'colors', light: 'lights', budget: 'budgets' };
 const LOOK_ACTS = ['cart', 'wa', 'share', 'save', 'checkout']; // the shopper's actions on a look (0294): the look's id, or none
 // a count from the page: the kind, and a key that names something in the system (a list value, a published look, a product id) — never free text
@@ -105,7 +108,7 @@ export function trackInput(body, cfg) {
   const b = isObj(body) ? body : {};
   const kind = String(b.kind ?? '');
   if (!KINDS.includes(kind)) return null;
-  if (kind === 'open' || kind === 'notify' || kind === 'studio') return { kind, key: '' };
+  if (PLAIN.includes(kind) || (kind === 'try' && (b.key === undefined || b.key === null || b.key === ''))) return { kind, key: '' };
   if (LOOK_ACTS.includes(kind)) {
     if (b.key === undefined || b.key === null || b.key === '') return { kind, key: '' };
     return typeof b.key === 'string' && /^[0-9a-f-]{36}$/.test(b.key) ? { kind, key: b.key.replace(/-/g, '').slice(0, 32) } : null;

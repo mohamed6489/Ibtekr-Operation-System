@@ -4,7 +4,8 @@
 --   * settings «site»: the admin's only, links of ibtekr.club only, never on without the Arabic link;
 --   * settings «seeded»: the ready designs' keys the team took once — an editor's, never on the public page;
 --   * the public config carries home and site, and the stamp the Edge Function's memory hangs on;
---   * the bucket takes 20 MB and the editors upload under looks/ and home/ only.
+--   * the bucket takes 20 MB and the editors upload under looks/ and home/ only;
+--   * the popups' counters (decision 31): studio · try (with a product on sale, or alone) · made · cart_room · cart_piece.
 -- One transaction rolled back; prints NOTICE 'rls_imagine_home: ok'. Live-safe.
 
 begin;
@@ -97,6 +98,21 @@ begin
   insert into public.imagine_looks (title, room, items, updated_at) values ('ختم', 'living', '[]'::jsonb, now() + interval '5 seconds');
   b := (public.imagine_public() ->> 'stamp')::bigint;
   if b <= a then raise exception 'case the stamp moves with a save failed'; end if;
+end $$;
+
+-- the popups' counters (decision 31): counted alone; «try» names nothing, or a product on sale — the server only
+insert into public.products (id, name, price, status) values (9293001, 'Sofa', 12000, 'publish'), (9293002, 'Lamp', 900, 'draft');
+do $$
+declare k text;
+begin
+  foreach k in array array['studio', 'try', 'made', 'cart_room', 'cart_piece'] loop
+    if not public.imagine_count(k) then raise exception 'case the counter % failed', k; end if;
+    if k <> 'try' and public.imagine_count(k, '9293001') then raise exception 'case the counter % with a name failed', k; end if;
+  end loop;
+  if not public.imagine_count('try', '9293001') then raise exception 'case a try on a product''s page failed'; end if;
+  if public.imagine_count('try', '9293002') or public.imagine_count('try', 'sofa') or public.imagine_count('tried') then raise exception 'case a bad try failed'; end if;
+  if (select n from public.imagine_stats where kind = 'try' and key = '9293001' and day = (now() at time zone 'Africa/Cairo')::date) <> 1 then raise exception 'case the try''s row failed'; end if;
+  if has_function_privilege('authenticated', 'public.imagine_count(text, text)', 'execute') or has_function_privilege('anon', 'public.imagine_count(text, text)', 'execute') then raise exception 'case the counters are the server''s failed'; end if;
 end $$;
 
 -- the bucket: 20 MB, looks/ and home/ (only where storage exists)

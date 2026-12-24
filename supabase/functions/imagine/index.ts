@@ -2,7 +2,7 @@
 // deployed with verify_jwt false; the function (service_role) reads the published looks and the products' public fields only, signs the
 // pictures of the private bucket «imagine» for an hour, and counts anonymous events. Every call passes the request limit first
 // (imagine_rate_take on a salted hash of the caller — the address itself is never stored).
-//   POST { action: 'config' }                                   → { on: false } | { on: true, rooms, styles, colors, budgets, fashion: 'soon' }
+//   POST { action: 'config' }                                   → { on: false } | { on: true, rooms, styles, colors, budgets, fashion, home?, site?, pics }
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
 //   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
 //   POST { action: 'shelf' }                                    → { products, tree, roots } (the studio's shelf: every product on sale under the home roots)
@@ -11,7 +11,7 @@
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { cleanQuery, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, trackInput } from '../_shared/imagine.js';
+import { cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -27,7 +27,10 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
-const SIGN_SECONDS = 3600;
+const SIGN_SECONDS = 6 * 3600; // a picture's link
+const SIGN_KEEP = 3 * 3600_000; // … handed out again while it has half its life left
+const CATALOG_KEEP = 120_000; // the catalogue is remembered two minutes (until the team saves something — imagine_public's stamp)
+const SHELF_KEEP = 600_000;
 const RATE_MAX = 300; // requests an hour from one caller
 const RATE_ALL = 20000; // requests an hour from everyone together (the backstop)
 const LOOKS_MAX = 60;
@@ -35,6 +38,32 @@ const LOOKS_MAX = 60;
 const cairoDay = (iso: string) => new Date(Date.parse(iso) + 2 * 3600_000).toISOString().slice(0, 10); // the tag's day only (a day's drift is harmless)
 export { callerOf, ipKey } from '../_shared/caller.ts';
 import { callerOf } from '../_shared/caller.ts';
+
+// decision 24: the pictures' links in one call, and the same link for hours — a visitor who comes back has the picture already, and
+// Storage is not asked again for every visitor of the site's banner. A file that is not there has no link.
+const links = new Map<string, { url: string; until: number }>();
+async function signAll(deps: Deps, paths: (string | null)[]): Promise<Map<string, string>> {
+  const now = Date.parse(deps.now()); const out = new Map<string, string>(); const want: string[] = [];
+  for (const p of new Set(paths)) { if (!p) continue; const hit = links.get(p); if (hit && hit.until > now) out.set(p, hit.url); else want.push(p); }
+  for (let i = 0; i < want.length; i += 100) {
+    const { data } = await deps.db.storage.from('imagine').createSignedUrls(want.slice(i, i + 100), SIGN_SECONDS);
+    for (const r of Array.isArray(data) ? data : []) {
+      if (!isObj(r) || r.error || typeof r.signedUrl !== 'string' || !r.signedUrl || typeof r.path !== 'string') continue;
+      out.set(r.path, r.signedUrl); links.set(r.path, { url: r.signedUrl, until: now + SIGN_KEEP });
+    }
+  }
+  if (links.size > 500) for (const [k, v] of links) if (v.until <= now) links.delete(k);
+  return out;
+}
+// an answer asked by every visitor, made once: under its key (what it was made from) for `ms`; one that failed is forgotten
+const kept = new Map<string, { key: string; until: number; body: Promise<Json> }>();
+async function remembered(deps: Deps, name: string, key: string | null, ms: number, make: () => Promise<Json>): Promise<Json> {
+  if (key === null) return await make();
+  const now = Date.parse(deps.now()); const hit = kept.get(name);
+  if (hit && hit.key === key && hit.until > now) return await hit.body;
+  const body = make(); kept.set(name, { key, until: now + ms, body });
+  try { return await body; } catch (e) { if (kept.get(name)?.body === body) kept.delete(name); throw e; }
+}
 
 async function config(deps: Deps) {
   const { data, error } = await deps.db.rpc('imagine_public');
@@ -80,7 +109,7 @@ async function looks(deps: Deps, cfg: Json, args: Json) {
 
 // part two: the whole catalogue in the prototype's shape (decisions 13 / 20)
 const P_COLS = 'id, name, price, regular_price, image_url, permalink, status, stock_status, trashed_at, translation_ids, category_ids, attrs, vendor_id';
-async function catalog(deps: Deps, cfg: Json) {
+async function catalog(deps: Deps, cfg: Json): Promise<Json> {
   const { data: rows, error } = await deps.db.from('imagine_looks')
     .select('id, title, title_en, descr, descr_en, room, light, styles, colors, image_path, items, hero, sort')
     .eq('status', 'pub').order('sort', { ascending: true }).limit(LOOKS_MAX);
@@ -100,10 +129,10 @@ async function catalog(deps: Deps, cfg: Json) {
   await read([...pieceIds]);
   // the alternatives: products on sale in the piece's first category, in stock, not already in a look
   const firstCats = [...new Set([...raw.values()].map((p) => Number((p.category_ids || [])[0])).filter(Number.isInteger))];
-  for (const c of firstCats.slice(0, 60)) {
-    const { data } = await deps.db.from('products').select(P_COLS).contains('category_ids', [c]).eq('status', 'publish').eq('stock_status', 'instock')
-      .is('trashed_at', null).order('total_sales', { ascending: false }).limit(ALT_MAX + 3);
-    for (const p of Array.isArray(data) ? data : []) if (!raw.has(Number(p.id))) raw.set(Number(p.id), p);
+  for (let i = 0; i < Math.min(60, firstCats.length); i += 8) { // eight at a time (one after the other the page waited seconds for them)
+    const got = await Promise.all(firstCats.slice(i, Math.min(60, i + 8)).map((c) => deps.db.from('products').select(P_COLS).contains('category_ids', [c])
+      .eq('status', 'publish').eq('stock_status', 'instock').is('trashed_at', null).order('total_sales', { ascending: false }).limit(ALT_MAX + 3)));
+    for (const { data } of got) for (const p of Array.isArray(data) ? data : []) if (!raw.has(Number(p.id))) raw.set(Number(p.id), p);
   }
   const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(2000);
   const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
@@ -125,11 +154,10 @@ async function catalog(deps: Deps, cfg: Json) {
     if (x) { products[x.id] = x; live.set(x.id, x); }
   }
   const looks: Json[] = [];
+  const url = await signAll(deps, list.flatMap((l) => (l.image_path ? [String(l.image_path), smallOf(String(l.image_path))] : [])));
   for (const l of list) {
     if (!l.image_path) continue;
-    const { data: s } = await deps.db.storage.from('imagine').createSignedUrl(String(l.image_path), SIGN_SECONDS);
-    const image = isObj(s) && typeof s.signedUrl === 'string' ? s.signedUrl : null;
-    const look = protoLook(l, live, image);
+    const look = protoLook(l, live, url.get(String(l.image_path)) ?? null, url.get(smallOf(String(l.image_path)) ?? '') ?? null);
     if (look) looks.push(look);
   }
   // the tree: every category a product sits in, with its ancestors (names for the groups and the PDP crumbs)
@@ -138,12 +166,13 @@ async function catalog(deps: Deps, cfg: Json) {
   const arCat = new Map<number, string>();
   for (const c of cats.values()) if (Number.isInteger(Number(c.ar_id))) arCat.set(Number(c.id), String(cats.get(Number(c.ar_id))?.name ?? ''));
   for (const id of used) { const c: Json = cats.get(id) ?? {}; tree[id] = { id, ar: String(arCat.get(id) || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60), parent: Number(c.parent_id) || 0 }; }
-  return json(200, { looks, products, tree });
+  return { looks, products, tree };
 }
 
 // part two: the studio's shelf — every product on sale under the home roots, the tree with kids and counts (decision 15 / phase 8)
-async function shelf(deps: Deps, cfg: Json) {
-  const roots = (Array.isArray(cfg.roots) ? cfg.roots : ROOTS).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 10);
+const rootsOf = (cfg: Json): number[] => (Array.isArray(cfg.roots) ? cfg.roots : ROOTS).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 10);
+async function shelf(deps: Deps, cfg: Json): Promise<Json> {
+  const roots = rootsOf(cfg);
   const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(3000);
   const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
   const kids = new Map<number, number[]>();
@@ -187,7 +216,19 @@ async function shelf(deps: Deps, cfg: Json) {
     tree[id] = { id, ar: String(ar || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60),
       parent: Number(c.parent_id) || 0, kids: (kids.get(id) ?? []).filter((k) => under.has(k)), n: count.get(id) ?? 0 };
   }
-  return json(200, { products, tree, roots: roots.filter((r: number) => tree[r]) });
+  return { products, tree, roots: roots.filter((r: number) => tree[r]) };
+}
+
+// the page's settings as the visitor gets them: the lists, the home page's words, and the links of its own pictures (decision 28)
+async function publicConfig(deps: Deps, cfg: Json): Promise<Json> {
+  if (!cfg.on) return { on: false };
+  const { stamp: _stamp, looks_n: _n, ...rest } = cfg;
+  const paths = homePics(cfg.home); const pics: Json = {};
+  if (paths.length) {
+    const url = await signAll(deps, paths.flatMap((p: string) => [p, smallOf(p)]));
+    for (const p of paths) { const u = url.get(p); if (u) pics[p] = { l: u, s: url.get(smallOf(p) ?? '') ?? u }; }
+  }
+  return { ...rest, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', pics };
 }
 
 // part two: named products in the prototype's shape (the team's panel reads its looks' pieces through this) — public fields only
@@ -224,12 +265,12 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (re) throw new Error('rate ' + (re.code ?? ''));
     if (ok !== true) return json(429, { error: 'busy' });
     const cfg = await config(deps);
-    if (action === 'config') return json(200, cfg.on ? { ...cfg, fashion: 'soon' } : { on: false });
-    if (action === 'shelf') return await shelf(deps, cfg);
+    if (action === 'config') return json(200, await publicConfig(deps, cfg));
+    if (action === 'shelf') return json(200, await remembered(deps, 'shelf', cfg.stamp ? rootsOf(cfg).join(',') : null, SHELF_KEEP, () => shelf(deps, cfg)));
     if (action === 'items') return await items(deps, args);
     if (!cfg.on) return json(403, { error: 'off' });
     if (action === 'looks') return await looks(deps, cfg, args);
-    if (action === 'catalog') return await catalog(deps, cfg);
+    if (action === 'catalog') return json(200, await remembered(deps, 'catalog', cfg.stamp ? cfg.stamp + ':' + cfg.looks_n : null, CATALOG_KEEP, () => catalog(deps, cfg)));
     const t = trackInput(args, cfg);
     if (!t) return json(400, { error: 'track' });
     await deps.db.rpc('imagine_count', { p_kind: t.kind, p_key: t.key });

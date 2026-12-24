@@ -1,10 +1,11 @@
-/* «تخيّل مع ابتكر» — the starting looks (decision 18 in docs/superpowers/plans/2026-12-23-imagine.md — صفوت «موافق انشر وولّد»).
-   The prototype's 12 rooms (the Artifact «تخيّل مع ابتكر», data.json) on pieces the site sells today: on 23 Dec 15 of the prototype's
-   pieces were gone from the site (9 of them a room's main piece) — each swapped for a live piece of the same kind (the Zana sofas, beds
-   and armchairs, the rattan coffee tables, the dining table, the outdoor sets, the crib, the swing), and the descriptions with it; one
-   draft frame was left out. The items are in order: the first five are the ones the room picture is made from (the hero first).
-   The panel's overview offers them while the library has no looks (IBImagineAdmin.seed — panel.js): saved as drafts, their pictures
-   priced once by the system's tool, then made one by one and each look published when its picture is in. */
+/* «تخيّل مع ابتكر» — the ready designs: 24, four for every room (decisions 18 and 24 in docs/superpowers/plans/2026-12-23-imagine.md —
+   صفوت «موافق انشر وولّد», then «ممكن تضيف لكل غرفة اربع تصميمات … بحيث الصفحة و الداشبورد يبقوا اتملوا بكل حاجة»).
+   The first 12 are the prototype's rooms (the Artifact «تخيّل مع ابتكر», data.json) on pieces the store sells; the other 12 (24 Dec) are ours,
+   picked by eye from the products this system holds — the colours and the budgets the first ones left empty (calm, bright, black and
+   white; most of them under 40,000 EGP). The items are in order: the first five are the ones the room picture is made from (the hero first).
+   The panel's overview offers the ones the library does not have (IBImagineAdmin.seed — panel.js): saved as drafts, their pictures priced
+   once by the system's tool, then made one by one and each design published when its picture is in. A design is known by its Arabic title:
+   renaming one here offers it again. */
 (function () {
   'use strict';
   const look = (key, room, styles, colors, light, hero, items, title, desc) => Object.freeze({
@@ -72,6 +73,67 @@
       { ar: 'مدخل حديث بسيط', en: 'Simple modern entryway' },
       { ar: 'كونسول برفوف، مراية أرضية بيضا مموجة، ودواسة صوف فاتحة مع طقم حائط بسيط.',
         en: 'A shelved console, a wavy white floor mirror, a light wool doormat and a simple wall set.' }),
+    // ---- 24 Dec: the fourth living room, and the third and fourth of every other room
+    look('r-living-reading', 'living', ['natural', 'minimal'], ['calm'], 'floor', 173591,
+      [[173591], [143771], [166593], [128680], [167208, 2], [128672], [131771]],
+      { ar: 'ركن قراية هادي', en: 'Quiet reading corner' },
+      { ar: 'كرسي خيزران بمخدات مريحة جنب مكتبة بامبو على شكل شجرة، وأباجورة أرضية بامبو بتنوّر الركن بهدوء. سجادة دايرية ومخدات خضرا وبوف للرجل — كل اللي محتاجه مع كتاب وكوباية شاي.',
+        en: 'A rattan armchair with soft cushions beside a tree-shaped bamboo bookcase, softly lit by a bamboo floor lamp. A round rug, green cushions and a pouf for your feet — all you need with a book and a cup of tea.' }),
+    look('r-bed-mono', 'bedroom', ['modern', 'classic'], ['mono'], 'floor', 164472,
+      [[164472], [164473, 2], [133250], [137928], [178641], [138320, 2]],
+      { ar: 'أوضة نوم أبيض وإسود', en: 'Black and white bedroom' },
+      { ar: 'سرير خشب إسود بحشو قش مع كومودينو على الجنبين، وسجادة صوف بنقوش أبيض وإسود. مراية خشب مموجة وأباجورة أرضية من فرع شجر بيدّوا الأوضة شخصية من غير ألوان كتير.',
+        en: 'A black wooden bed with cane panels and a nightstand on each side, over a black-and-white patterned wool rug. A wavy wooden mirror and a tree-branch floor lamp give the room character without many colours.' }),
+    look('r-bed-fresh', 'bedroom', ['minimal', 'natural'], ['calm'], 'wall', 164475,
+      [[164475], [164462], [166483, 2], [137014], [91294]],
+      { ar: 'أوضة نوم بسيطة ومنعشة', en: 'Simple fresh bedroom' },
+      { ar: 'سرير خشب بظهر قش وكومودينو صغير بدرج، وأبليكات بامبو على الجنبين. سجادة صوف بلمسة زرقا ومخدات مكرمية — أوضة كاملة بميزانية هادية.',
+        en: 'A wooden bed with a cane headboard and a small nightstand with a drawer, lit by a pair of bamboo wall lamps. A wool rug with a touch of blue and macrame cushions — a complete room on a gentle budget.' }),
+    look('r-dining-black', 'dining', ['modern', 'natural'], ['mono'], 'wood', 147102,
+      [[147102], [160185, 4], [166679], [132408], [136501], [177228]],
+      { ar: 'سفرة خشب وإسود', en: 'Wood and black dining' },
+      { ar: 'ترابيزة دايرية بسطح بلون الخشب ورجل سودا، و٤ كراسي سودا بظهر قش تحت نجفة بامبو. مفرش دواير على الترابيزة وأطباق خشب للتقديم ومراية دايرية على الحيطة.',
+        en: 'A round table with a wood-look top on black legs and four black chairs with cane backs under a bamboo pendant. A circle-pattern runner, wooden serving bowls and a round wall mirror finish the corner.' }),
+    look('r-dining-green', 'dining', ['classic', 'natural'], ['calm'], 'wood', 179126,
+      [[179126], [160173, 4], [166613], [142066], [131769], [177783]],
+      { ar: 'سفرة بلمسة خضرا', en: 'Dining with a touch of green' },
+      { ar: 'ترابيزة دايرية برجل خيزران و٤ كراسي خشب بظهر قش وقعدة زيتوني، فوقهم نجفة بامبو. رانر مكرمية وفازة خشب على الترابيزة، وطقم حائط بدرجات الأخضر وراها.',
+        en: 'A round table on a woven rattan base and four wooden chairs with cane backs and olive seats under a bamboo pendant. A macrame runner and a wooden vase on the table, with a wall set in shades of green behind it.' }),
+    look('r-outdoor-balcony', 'outdoor', ['boho', 'minimal'], ['light'], 'natural', 146946,
+      [[146946], [137960], [125100], [177785], [132128, 2]],
+      { ar: 'بلكونة صغيرة تفتح النفس', en: 'A small balcony to unwind' },
+      { ar: 'طقم كرسيين وترابيزة على قد البلكونة، تحتهم سجادة دايرية وحواليهم ٣ علاقات نباتات. فانوس شمع خشب للمغربية ومخدتين بشراشيب للقعدة الطويلة.',
+        en: 'A set of two chairs and a table that fits a balcony, on a round rug with three plant hangers around it. A wooden candle lantern for sunset and two tasselled cushions for long sittings.' }),
+    look('r-outdoor-sunny', 'outdoor', ['modern', 'boho'], ['bright'], 'natural', 147052,
+      [[147052], [113132], [136140], [125110], [128690]],
+      { ar: 'ركن شمس بألوان حيوية', en: 'Sunny corner in bright colours' },
+      { ar: 'كرسيين هزاز بمخدات برتقاني وترابيزة بينهم، وأرجوحة قماش للقيلولة. سجادة صوف بألوان زاهية وعلاقات نباتات واستاند زرع بيخلّوا الجنينة تضحك.',
+        en: 'A pair of rocking chairs with orange cushions and a table between them, with a fabric hammock for a nap. A colourful wool rug, plant hangers and a plant stand make the garden smile.' }),
+    look('r-kids-jungle', 'kids', ['natural', 'boho'], ['calm'], 'wall', 155402,
+      [[155402], [143801], [170424], [176760], [149411], [97378]],
+      { ar: 'أوضة الغابة الصغيرة', en: 'Little jungle room' },
+      { ar: 'راس فيل منوّرة على الحيطة وسبت غسيل على شكل فيل، وحصان هزاز على سجادة مشروم خضرا. كلبوب الكروشيه ورف مكرمية ٣ أدوار للكتب والحكايات.',
+        en: 'A glowing elephant head on the wall and an elephant laundry basket, with a rocking horse on a green mushroom rug. Doggy the crochet toy and a three-level macrame shelf for books and stories.' }),
+    look('r-kids-play', 'kids', ['modern', 'minimal'], ['bright'], 'natural', 176463,
+      [[176463], [176742], [170425], [149433], [149409], [128660]],
+      { ar: 'ركن لعب ومكتبة', en: 'Play and reading corner' },
+      { ar: 'مكتبة صغيرة بيضا للكتب واللعب، وسجادة بطة صفرا، وكرسي هزاز على قدّهم. هامبتي دامبتي ورائد الفضاء كروشيه، و٣ سلات تلم الأوضة في دقيقة.',
+        en: 'A small white bookcase for books and toys, a yellow duck rug and a rocking chair just their size. Humpty Dumpty and an astronaut in crochet, and three baskets that tidy the room in a minute.' }),
+    look('r-kids-dream', 'kids', ['boho', 'classic'], ['bright'], 'natural', 175794,
+      [[175794], [176758], [170422], [149415], [129114], [149439]],
+      { ar: 'أوضة أحلام بمرجيحة', en: 'Dreamy room with a swing' },
+      { ar: 'مرجيحة بمخدة وردي جوه الأوضة، وسجادة على شكل فراشة زرقا، وكرسي هزاز خيزران. إليا الأرنوبة بفستانها وموتشي وحيد القرن، وصائدين أحلام على الحيطة.',
+        en: 'An indoor swing with a pink cushion, a blue butterfly rug and a rattan rocking chair. Elya the bunny in her dress and Mochi the unicorn, with two dream catchers on the wall.' }),
+    look('r-entry-sun', 'entry', ['natural', 'classic'], ['light'], 'wall', 160263,
+      [[160263], [143783], [166491, 2], [136120], [177782], [128664]],
+      { ar: 'مدخل بمراية الشمس', en: 'Sun mirror entryway' },
+      { ar: 'كونسول خشب فاتح بأدوار مفتوحة، فوقه مراية على شكل شمس وأبليكين بامبو على الجنبين. سجادة صوف بنقوش على الأرض، وفازة خشب وسلة للحاجات السريعة.',
+        en: 'A light wooden console with open levels under a sun-shaped mirror, with a bamboo wall lamp on each side. A patterned wool rug on the floor, a wooden vase and a basket for the quick things.' }),
+    look('r-entry-heritage', 'entry', ['heritage', 'boho'], ['bright'], 'wall', 160251,
+      [[160251], [151113], [166489], [136140], [144951], [177785]],
+      { ar: 'مدخل صغير بروح مصرية', en: 'Small entryway, Egyptian spirit' },
+      { ar: 'طاولة جانبية خشب على قد المساحة الضيقة، فوقها مراية متزوّقة بالألوان وأبليك بامبو. سجادة صوف بألوان زاهية ودريم كاتشر بدعاء البيت وفانوس شمع خشب.',
+        en: 'A wooden side table that suits a narrow space, under a mirror framed in colour and a bamboo wall lamp. A bright wool rug, a dream catcher with a blessing for the home and a wooden candle lantern.' }),
   ]);
   /** every product id the looks use (the panel asks the site for the ones its shelf does not have) */
   const ids = () => [...new Set(LOOKS.flatMap((L) => L.items.map((i) => i.id)))];

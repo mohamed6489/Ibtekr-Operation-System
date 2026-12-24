@@ -1,0 +1,114 @@
+-- Tests for «تخيّل» — the home page the team arranges and the page's address on the store (0303; docs/superpowers/plans/2026-12-23-imagine.md
+-- decisions 24, 27, 28):
+--   * settings «home»: the order, the hidden sections, the words in two languages, the pictures and the buttons — its shape checked;
+--   * settings «site»: the admin's only, links of ibtekr.club only, never on without the Arabic link;
+--   * settings «seeded»: the ready designs' keys the team took once — an editor's, never on the public page;
+--   * the public config carries home and site, and the stamp the Edge Function's memory hangs on;
+--   * the bucket takes 20 MB and the editors upload under looks/ and home/ only.
+-- One transaction rolled back; prints NOTICE 'rls_imagine_home: ok'. Live-safe.
+
+begin;
+
+insert into auth.users (id, email, phone) values
+  ('00000000-0000-4000-8000-0000003030a1', 'im3-designer.dev@ibtekr.local', '01000303a01'),
+  ('00000000-0000-4000-8000-0000003030b1', 'im3-admin.dev@ibtekr.local', '01000303b01'),
+  ('00000000-0000-4000-8000-0000003030c1', 'im3-viewer.dev@ibtekr.local', '01000303c01');
+insert into public.profiles (id, name, email, phone, role_id, status) values
+  ('00000000-0000-4000-8000-0000003030a1', 'ديزاينر الواجهة', 'im3-designer.dev@ibtekr.local', '01000303a01', 'designer', 'active'),
+  ('00000000-0000-4000-8000-0000003030b1', 'أدمن الواجهة', 'im3-admin.dev@ibtekr.local', '01000303b01', 'admin', 'active'),
+  ('00000000-0000-4000-8000-0000003030c1', 'مشاهد الواجهة', 'im3-viewer.dev@ibtekr.local', '01000303c01', 'viewer', 'active');
+delete from public.settings where section = 'imagine';
+
+-- the shapes themselves
+do $$
+declare ok jsonb := '{"order":["hero","banner:b1","rooms","designs","tiers","how"],"off":["how"],
+  "hero":{"eyebrow":{"ar":"جديد","en":"New"},"title":{"ar":"تخيّل"},"title2":{"ar":"فرّش أوضتك"},"lead":{"en":"Pick a room"},"img":"home/abc-l.webp","card":false,
+          "cta1":{"on":true,"text":{"ar":"ابدأ"},"to":"studio:room"},"cta2":{"on":false}},
+  "tiers":{"title":{"ar":"خصم"}},
+  "how":{"steps":[{"title":{"ar":"أ"}},{"text":{"en":"b"}},{}]},
+  "rooms":{"title":{"ar":"الغرف"},"sub":{"ar":"اختار"},"items":[{"v":"living","on":true,"name":{"ar":"صالة"},"img":"look:00000000-0000-4000-8000-000000000001"},{"v":"kids","on":false}]},
+  "designs":{"title":{"ar":"تصميمات"},"first":["00000000-0000-4000-8000-000000000001"]},
+  "banners":[{"id":"b1","title":{"ar":"غرف نوم"},"text":{"ar":"خصم"},"cta":{"ar":"شوف"},"to":"https://ibtekr.club/ar/shop/","img":"home/x.jpg","tone":"gold"}]}'::jsonb;
+  bad jsonb;
+begin
+  if not public.imagine_home_ok(ok) then raise exception 'case a good home refused'; end if;
+  if not public.imagine_home_ok('{}'::jsonb) then raise exception 'case an empty home refused'; end if;
+  foreach bad in array array[
+    '[]'::jsonb, '{"x":1}'::jsonb,
+    jsonb_set(ok, '{order}', '["hero","hero"]'), jsonb_set(ok, '{order}', '["hero","banner:zz"]'), jsonb_set(ok, '{off}', '["footer"]'),
+    jsonb_set(ok, '{hero,title,ar}', '"<b>x</b>"'), jsonb_set(ok, '{hero,lead,ar}', to_jsonb(repeat('ا', 401))), jsonb_set(ok, '{hero,title}', '{"fr":"x"}'),
+    jsonb_set(ok, '{hero,img}', '"https://evil.example/x.png"'), jsonb_set(ok, '{hero,img}', '"home/../x.webp"'), jsonb_set(ok, '{hero,cta1,to}', '"javascript:alert(1)"'),
+    jsonb_set(ok, '{hero,cta1,to}', '"https://evil.example/"'), jsonb_set(ok, '{hero,cta1,to}', '"https://ibtekr.club.evil.example/"'), jsonb_set(ok, '{hero,card}', '"yes"'),
+    jsonb_set(ok, '{how,steps}', '[{}]'), jsonb_set(ok, '{rooms,items}', '[{"v":"living"},{"v":"living"}]'), jsonb_set(ok, '{rooms,items,0,v}', '"LIVING ROOM"'),
+    jsonb_set(ok, '{designs,first}', '["1"]'), jsonb_set(ok, '{banners,0,title}', '{"ar":" "}'), jsonb_set(ok, '{banners,0,tone}', '"red"'),
+    jsonb_set(ok, '{banners,0,to}', '"https://ibtekr.club/a\" onclick=\"x"'), jsonb_set(ok, '{banners,0,extra}', '1')] loop
+    if public.imagine_home_ok(bad) then raise exception 'case a bad home taken: %', bad; end if;
+  end loop;
+  if not public.imagine_site_ok('{"on":true,"ar":"https://ibtekr.club/ar/imagine/","en":"https://ibtekr.club/imagine/"}'::jsonb)
+     or not public.imagine_site_ok('{"on":false,"ar":"","en":""}'::jsonb) then raise exception 'case a good site refused'; end if;
+  foreach bad in array array['{"on":true,"ar":""}'::jsonb, '{"on":true,"ar":"https://evil.example/imagine/"}'::jsonb, '{"on":true,"ar":"http://ibtekr.club/ar/imagine/"}'::jsonb,
+    '{"on":true,"ar":"https://ibtekr.club/ar/imagine/?x=1"}'::jsonb, '{"on":true,"ar":"https://ibtekr.club@evil.example/x"}'::jsonb, '{"ar":"https://ibtekr.club/ar/imagine/"}'::jsonb, '"x"'::jsonb] loop
+    if public.imagine_site_ok(bad) then raise exception 'case a bad site taken: %', bad; end if;
+  end loop;
+end $$;
+
+-- an editor writes the home, never the page's address
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030a1","role":"authenticated"}';
+do $$
+declare s jsonb;
+begin
+  s := public.imagine_settings_set('{"home":{"off":["how"],"hero":{"title2":{"ar":"أوضتك على مقاسها"}}}}'::jsonb);
+  if s -> 'home' -> 'off' <> '["how"]'::jsonb then raise exception 'case the home saved failed: %', s -> 'home'; end if;
+  begin perform public.imagine_settings_set('{"home":{"off":["nothing"]}}'::jsonb); raise exception 'case a bad home failed';
+  exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"site":{"on":true,"ar":"https://ibtekr.club/ar/imagine/","en":""}}'::jsonb); raise exception 'case an editor moving the page failed';
+  exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"site":null}'::jsonb); raise exception 'case an editor dropping the address failed';
+  exception when insufficient_privilege then null; end;
+  -- the ready designs taken once: their keys, nothing else
+  s := public.imagine_settings_set('{"seeded":["r-living-boho","r-kids"]}'::jsonb);
+  if s -> 'seeded' <> '["r-living-boho","r-kids"]'::jsonb then raise exception 'case seeded failed: %', s -> 'seeded'; end if;
+  begin perform public.imagine_settings_set('{"seeded":"r-kids"}'::jsonb); raise exception 'case a bad seeded (text) failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"seeded":["<b>"]}'::jsonb); raise exception 'case a bad seeded (key) failed'; exception when invalid_parameter_value then null; end;
+end $$;
+
+-- a member who is not an editor writes nothing
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030c1","role":"authenticated"}';
+do $$ begin
+  begin perform public.imagine_settings_set('{"home":{}}'::jsonb); raise exception 'case a viewer failed'; exception when insufficient_privilege then null; end;
+end $$;
+
+-- the admin turns the page's address on; the public config carries both and a stamp that moves with a save
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","role":"authenticated"}';
+do $$ begin
+  perform public.imagine_settings_set('{"on":true,"site":{"on":true,"ar":"https://ibtekr.club/ar/imagine/","en":"https://ibtekr.club/imagine/"}}'::jsonb);
+  begin perform public.imagine_public(); raise exception 'case imagine_public is the server''s failed'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$
+declare r jsonb; a bigint; b bigint;
+begin
+  r := public.imagine_public();
+  if r -> 'home' -> 'off' <> '["how"]'::jsonb or r -> 'site' ->> 'ar' <> 'https://ibtekr.club/ar/imagine/' or r ? 'editors' or r ? 'ai' or r ? 'room_week' or r ? 'seeded' then
+    raise exception 'case the public config failed: %', r; end if;
+  a := (r ->> 'stamp')::bigint;
+  if a <= 0 or (r ->> 'looks_n') is null then raise exception 'case the stamp failed: %', r; end if;
+  insert into public.imagine_looks (title, room, items, updated_at) values ('ختم', 'living', '[]'::jsonb, now() + interval '5 seconds');
+  b := (public.imagine_public() ->> 'stamp')::bigint;
+  if b <= a then raise exception 'case the stamp moves with a save failed'; end if;
+end $$;
+
+-- the bucket: 20 MB, looks/ and home/ (only where storage exists)
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    if (select file_size_limit from storage.buckets where id = 'imagine') is distinct from 20971520 then raise exception 'case the bucket''s size failed'; end if;
+  end if;
+  if to_regclass('storage.objects') is not null
+     and (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname in ('imagine_files_insert', 'imagine_files_update') and with_check like '%home%') <> 2 then
+    raise exception 'case home/ in the policies failed'; end if;
+  raise notice 'rls_imagine_home: ok';
+end $$;
+
+rollback;

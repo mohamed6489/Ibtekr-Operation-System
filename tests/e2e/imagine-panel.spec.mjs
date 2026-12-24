@@ -147,9 +147,11 @@ test('the panel: edit a look (title, a dot) and a new look with its picture → 
   expect(mock.imagine.looks.some((l) => l.title === 'لوك جديد')).toBe(true);
 });
 
-// decision 18 (صفوت «موافق انشر وولّد»): the starting looks of app/js/pages/imagine/seed.js — offered on the overview while the library is
-// empty; the tool saved when none was chosen, the drafts, one price for all the pictures, then made one by one and each look published
+// decisions 18 and 24: the ready designs of app/js/pages/imagine/seed.js (24 — four for every room) — offered on the overview for the ones the
+// library does not have; the tool saved when none was chosen, the drafts, one price for all the pictures, then two made at a time and each
+// design published. A picture is made and paid for once under its own number: a page closed half way brings it again for nothing.
 const SEED = (() => { const w = {}; vm.runInNewContext(readFileSync(new URL('../../app/js/pages/imagine/seed.js', import.meta.url), 'utf8'), { window: w }); return w.IBImagineSeed; })();
+const FAST = (page, ms = 15) => page.addInitScript((n) => { window.IB_IMAGINE_WAIT_MS = n; }, ms); // the wait between two asks for a picture
 function seedShelf() {
   mock.imagine.looks = []; mock.imagine.ai = null;
   const pic = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#cba"/></svg>');
@@ -158,43 +160,82 @@ function seedShelf() {
       status: 'publish', stock_status: 'instock', translation_ids: { ar: id + 1000000 }, _ar: 'قطعة ' + id, _maker: 'Zana', category_ids: [241], attrs: {} });
   }
 }
+// a ready design as the team's library already has it: a draft of ours with no picture (the 12 of 23 Dec on live)
+const seedRow = (x, n) => ({ id: '0e0a0000-0000-4000-9000-' + String(n).padStart(12, '0'), title: x.title.ar, title_en: x.title.en, descr: x.desc.ar, descr_en: x.desc.en, room: x.room, light: x.light, hero: x.hero,
+  styles: x.styles, colors: x.colors, items: x.items.map((it) => ({ id: it.id, qty: it.qty, x: null, y: null })), status: 'draft', sort: n, image_path: null });
 const gens = (action) => (mock.imagine.genCalls || []).filter((g) => g.action === action);
+const pubs = () => mock.imagine.looks.filter((l) => l.status === 'pub');
+const paidFor = () => (mock.imagine.runs || new Map()).size;
 
-test('the starting looks (decision 18): the empty library offers 12 — the tool saved, one price for all, then made one by one and published', async ({ page }) => {
-  await signIn(page, ADMIN);
+test('the ready designs: the empty library offers 24, four for every room — the tool saved, one price for all, then made two at a time and published', async ({ page }) => {
+  await FAST(page); await signIn(page, ADMIN);
   seedShelf();
+  expect(Object.values(SEED.LOOKS.reduce((o, x) => ({ ...o, [x.room]: (o[x.room] || 0) + 1 }), {}))).toEqual([4, 4, 4, 4, 4, 4]);
   let asked = '';
   page.on('dialog', (d) => { asked = d.message(); d.accept(); });
   await page.goto('/imagine-admin.html');
   const card = page.locator('[data-seed]');
-  await expect(card).toContainText('ابدأ بـ ١٢ تصميم جاهز');
+  await expect(card).toContainText('ابدأ بـ ٢٤ تصميم جاهز');
+  await expect(card).toContainText('أربع تصميمات لكل غرفة');
   await expect(card).toContainText('Higgsfield');
   const model = await page.evaluate(() => window.IBImageTools.modelFor('higgsfield', 'ref').id);
   await page.locator('#seedGo').click();
-  await expect.poll(() => mock.imagine.looks.filter((l) => l.status === 'pub').length, { timeout: 30000 }).toBe(12);
-  await expect(card).toContainText('اتعمل ١٢ تصميم');
+  await expect.poll(() => pubs().length, { timeout: 60000 }).toBe(24);
+  await expect(card).toContainText('اتعمل ٢٤ تصميم');
   // the tool: none chosen → the system's Higgsfield and its model for references, saved as «تخيّل»'s
   expect(calls('imagine_settings_set').map((b) => b.p).find((p) => p.ai).ai).toEqual({ tool: 'higgsfield', model });
-  // one price for all the pictures (each look quoted, summed: 12 × $0.17), asked once
-  expect(gens('imagine_quote')).toHaveLength(12);
-  expect(asked).toContain('١٢ صورة'); expect(asked).toContain('$2.04'); expect(asked).toContain('أنشر');
-  // each picture from its first five pieces (the hero first) and its English description
-  const made = gens('imagine_room');
-  expect(made).toHaveLength(12);
-  expect(made[0]).toMatchObject({ room: 'living', styles: ['boho', 'natural'], colors: ['warm'], items: [160246, 170491, 132414, 181877, 133025] });
-  expect(made[0].notes).toMatch(/^A cosy living room/);
-  // the looks: the seed's own, in its order, with their quantities, a picture each and published
-  const first = mock.imagine.looks.find((l) => l.title === 'صالة بوهو دافية');
-  expect(first).toMatchObject({ title_en: 'Warm boho living room', room: 'living', light: 'macrame', hero: 160246, status: 'pub' });
-  expect(first.items.find((x) => x.id === 132124).qty).toBe(2);
-  expect(first.image_path).toMatch(/^looks\//);
+  // one price for all the pictures (each design quoted, summed: 24 × $0.17), asked once
+  expect(gens('imagine_quote')).toHaveLength(24);
+  expect(asked).toContain('٢٤ صورة'); expect(asked).toContain('$4.08'); expect(asked).toContain('أنشر');
+  // each picture once, under its own number, from its design's first five pieces (the hero first) and its English description
+  const made = gens('imagine_room'); expect(made).toHaveLength(24); expect(paidFor()).toBe(24);
+  expect(new Set(made.map((g) => g.key)).size).toBe(24);
+  const first = made.find((g) => g.items[0] === 160246);
+  expect(first).toMatchObject({ room: 'living', styles: ['boho', 'natural'], colors: ['warm'], items: [160246, 170491, 132414, 181877, 133025] });
+  expect(first.notes).toMatch(/^A cosy living room/);
+  // the designs: the seed's own, in its order, with their quantities, published
+  const L = mock.imagine.looks.find((l) => l.title === 'صالة بوهو دافية');
+  expect(L).toMatchObject({ title_en: 'Warm boho living room', room: 'living', light: 'macrame', hero: 160246, status: 'pub' });
+  expect(L.items.find((x) => x.id === 132124).qty).toBe(2);
   expect(mock.imagine.looks.map((l) => l.title)).toEqual(SEED.LOOKS.map((x) => x.title.ar));
-  // done: the card goes, the library has the 12
+  // what stays in the bucket is light: two copies a picture, the tool's own heavy file gone — and nothing left to be asked for again
+  for (const l of mock.imagine.looks) { expect(l.image_path).toMatch(/^looks\/[0-9a-f-]{36}-l\.(webp|jpg)$/); expect(mock.imagine.objects.has(l.image_path.replace('-l.', '-s.'))).toBe(true); }
+  expect([...mock.imagine.objects.keys()].filter((k) => !/-[ls]\.(webp|jpg)$/.test(k))).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem('ib.imagine.pend') || '{}')).toBe('{}');
+  expect(calls('imagine_settings_set').map((b) => b.p).find((p) => p.seeded).seeded.slice().sort()).toEqual(SEED.LOOKS.map((x) => x.key).slice().sort());
+  // done: the card goes, the library has the 24 — and one the team deletes is not offered again
   await page.reload();
+  await expect(page.locator('.kpis .kpi').first()).toContainText('٢٤');
+  await expect(page.locator('[data-seed]')).toHaveCount(0);
+  mock.imagine.looks.pop();
+  await page.reload();
+  await expect(page.locator('.kpis .kpi').first()).toContainText('٢٣');
   await expect(page.locator('[data-seed]')).toHaveCount(0);
 });
 
-test('the starting looks: «لا» at the price = the drafts kept, nothing made; «كمّل» offers the ones without a picture', async ({ page }) => {
+test('the ready designs next to the team\'s own: only the missing ones are added, and the drafts with no picture get theirs — one price', async ({ page }) => {
+  await FAST(page); await signIn(page, ADMIN);
+  const own = Object.assign(JSON.parse(JSON.stringify(mock.imagine.looks[0])), { title: 'صالة من شغل الفريق' });
+  seedShelf();
+  mock.imagine.ai = { tool: 'higgsfield', model: null };
+  mock.imagine.looks = [own, ...SEED.LOOKS.slice(0, 12).map((x, i) => seedRow(x, i + 1))]; // the live library of 24 Dec: the 12 of 23 Dec, still drafts
+  let asked = '';
+  page.on('dialog', (d) => { asked = d.message(); d.accept(); });
+  await page.goto('/imagine-admin.html');
+  const card = page.locator('[data-seed]');
+  await expect(card).toContainText('١٢ تصميم جاهز لسه مش عندك');
+  await expect(card).toContainText('ومعاهم ١٢ عندك لسه من غير صورة');
+  await expect(page.locator('#seedGo')).toHaveText('ضيفهم');
+  await page.locator('#seedGo').click();
+  await expect.poll(() => pubs().length, { timeout: 60000 }).toBe(25);
+  expect(asked).toContain('٢٤ صورة');
+  expect(mock.imagine.looks).toHaveLength(25); // no design twice
+  expect(new Set(mock.imagine.looks.map((l) => l.title)).size).toBe(25);
+  expect(paidFor()).toBe(24);
+  expect(mock.imagine.looks.find((l) => l.id === own.id).title).toBe(own.title); // the team's own untouched
+});
+
+test('the ready designs: «لا» at the price = the drafts kept, nothing made; «كمّل» offers the ones without a picture', async ({ page }) => {
   await signIn(page, ADMIN);
   seedShelf();
   mock.imagine.ai = { tool: 'openai', model: 'gpt-image-2' };
@@ -203,11 +244,74 @@ test('the starting looks: «لا» at the price = the drafts kept, nothing made;
   await expect(page.locator('[data-seed]')).toContainText('OpenAI');
   await page.locator('#seedGo').click();
   await expect(page.locator('[data-seed]')).toContainText('مفيش صرف');
-  expect(mock.imagine.looks).toHaveLength(12);
+  expect(mock.imagine.looks).toHaveLength(24);
   expect(mock.imagine.looks.every((l) => l.status === 'draft' && !l.image_path)).toBe(true);
   expect(gens('imagine_room')).toHaveLength(0);
   expect(calls('imagine_settings_set').some((b) => b.p.ai)).toBe(false); // a chosen tool is kept as it is
   await page.reload();
   await expect(page.locator('[data-seed]')).toContainText('كمّل صور التصميمات الجاهزة');
   await expect(page.locator('#seedGo')).toHaveText('كمّل');
+});
+
+test('a picture is paid for once: the page closed half way, an answer that never came, a refusal — «كمّل» brings what was made for nothing', async ({ page }) => {
+  await FAST(page, 40); await signIn(page, ADMIN);
+  seedShelf();
+  mock.imagine.ai = { tool: 'higgsfield', model: null };
+  mock.imagine.looks = SEED.LOOKS.slice(0, 4).map((x, i) => seedRow(x, i + 1)); mock.imagine.cfg = { seeded: SEED.LOOKS.map((x) => x.key) };
+  const asks = []; page.on('dialog', (d) => { asks.push(d.message()); d.accept(); });
+  // the first two are still being made when the page is closed
+  mock.imagine.gen = { pending: 100000 };
+  await page.goto('/imagine-admin.html');
+  await page.locator('#seedGo').click();
+  await expect.poll(paidFor).toBe(2);
+  await expect.poll(() => gens('imagine_fetch').length).toBeGreaterThan(1);
+  await page.reload();
+  // opened again: those two are asked for by their numbers, the price is for the other two only
+  mock.imagine.runs.forEach((r) => { r.left = 1; }); mock.imagine.gen = { lost: 1, fail: 0 };
+  await expect(page.locator('#seedGo')).toHaveText('كمّل');
+  const before = gens('imagine_quote').length;
+  await page.locator('#seedGo').click();
+  await expect.poll(() => pubs().length, { timeout: 30000 }).toBe(4);
+  expect(gens('imagine_quote').length - before).toBe(2);
+  expect(asks[1]).toContain('٢ صورة'); expect(asks[1]).toContain('٢ اتعملوا قبل كده هييجوا من غير صرف');
+  // (one of the new two answered into the void: it was asked for by its number, not made again)
+  expect(paidFor()).toBe(4);
+  expect(new Set(gens('imagine_room').map((g) => g.key)).size).toBe(4);
+});
+
+test('one the tool refuses does not stop the others: it is said, its design stays a draft, and «كمّل» makes it', async ({ page }) => {
+  await FAST(page); await signIn(page, ADMIN);
+  seedShelf();
+  mock.imagine.ai = { tool: 'higgsfield', model: null };
+  mock.imagine.looks = SEED.LOOKS.slice(0, 4).map((x, i) => seedRow(x, i + 1)); mock.imagine.cfg = { seeded: SEED.LOOKS.map((x) => x.key) };
+  mock.imagine.gen = { fail: 1 };
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/imagine-admin.html');
+  await page.locator('#seedGo').click();
+  await expect(page.locator('#seedMsg')).toContainText('اتنشر ٣ تصميم، و١ لسه من غير صورة', { timeout: 30000 });
+  await expect(page.locator('#seedGo')).toHaveText('كمّل');
+  await page.locator('#seedGo').click();
+  await expect.poll(() => pubs().length, { timeout: 30000 }).toBe(4);
+  expect(paidFor()).toBe(4);
+});
+
+// decision 24: «ولّد بالذكاء» in an open design — the picture lands on the open copy too, so «احفظ» keeps it with the words typed meanwhile
+test('the editor: a picture made while the design is open stays with the words typed meanwhile — saved together, the server\'s copy never erased', async ({ page }) => {
+  await FAST(page, 60); await signIn(page, ADMIN);
+  const L = mock.imagine.looks[3]; L.image = null; L.image_path = null; L.title_en = 'Draft'; L.items = [{ id: 173671, qty: 1, x: null, y: null }, { id: 170494, qty: 1, x: null, y: null }]; // the draft with no picture
+  mock.imagine.ai = { tool: 'higgsfield', model: null }; mock.imagine.gen = { pending: 12 };
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/imagine-admin.html#admin-edit-' + L.id);
+  await page.locator('#genOne').click();
+  await expect.poll(paidFor).toBe(1);
+  await page.locator('#dtAr').fill('صالة اتكتب اسمها والصورة بتتعمل'); // typed while the tool is still working
+  await expect(page.locator('#edScene img')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#dtAr')).toHaveValue('صالة اتكتب اسمها والصورة بتتعمل'); await expect(page.locator('#dtAr')).toBeFocused();
+  await page.locator('#saveDraft').click();
+  await expect(page).toHaveURL(/#admin-library$/);
+  await expect.poll(() => mock.imagine.looks[3].title).toBe('صالة اتكتب اسمها والصورة بتتعمل');
+  expect(mock.imagine.looks[3].image_path).toMatch(/^looks\/[0-9a-f-]{36}-l\.(webp|jpg)$/);
+  expect(paidFor()).toBe(1);
+  // its picture is the small copy in the library's list
+  await expect(page.locator('table.lib tbody tr').nth(3).locator('img.mini')).toHaveAttribute('src', /-s\.(webp|jpg)\?/);
 });

@@ -2897,6 +2897,51 @@ Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost
   assertEquals((await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine')).res.status, 409, 'closed once kept');
 });
 
+Deno.test('«تخيّل» decision 24: a finished, paid picture our storage did not take is never lost — the run stays open with the tool\'s own number, and «هات الصورة» brings the same picture with nothing asked or paid again', async () => {
+  const running = new Set<string>();
+  const A = roomMount({ tool: 'magnific', model: NB }, { running });
+  const from = A.deps.db.storage.from.bind(A.deps.db.storage); let refuse = true;
+  A.deps.db.storage.from = (b: string) => { const x = from(b); return b === 'imagine' && refuse ? { ...x, upload: async () => ({ data: null, error: { statusCode: '413', message: 'The object exceeded the maximum allowed size' } }) } : x; };
+  const r = await rcall(A.deps, 'imagine_room', { items: [4001] });
+  assertEquals([r.res.status, r.body.result, r.body.provider], [200, 'pending', 'magnific'], JSON.stringify(r.body));
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.status, run.output.ref, run.output.bucket], ['pending', 'im-1', 'imagine'], 'open, with the tool\'s number');
+  const made = () => A.B.bridge.calls.filter((c: any) => c.name === 'images_generate').length; assertEquals(made(), 1);
+  refuse = false;
+  const f = await call(A.deps, { action: 'imagine_fetch', run_id: run.id }, 'jwt-imagine');
+  assertEquals([f.res.status, f.body.result], [200, 'ok'], JSON.stringify(f.body));
+  assert(A.storage['imagine/' + f.body.path], f.body.path);
+  assertEquals(made(), 1, 'the same picture — never a second generation');
+  assertEquals(A.db.rows('ai_runs').at(-1).status, 'ok');
+  // the page's light copy of a picture is a base to draw over, like the picture itself
+  A.storage['imagine/looks/11111111-2222-4333-8444-555555555555-l.webp'] = WEBP;
+  assertEquals((await rcall(A.deps, 'imagine_quote', { ref: 'looks/11111111-2222-4333-8444-555555555555-l.webp' })).res.status, 200);
+});
+
+Deno.test('«تخيّل» decision 24: the page\'s own number for a picture — asked for again by it (a lost answer, a page closed half way) and never a second paid one', async () => {
+  const running = new Set<string>(); const KEY = '0f0f0f0f-1111-4222-8333-444444444444';
+  const A = roomMount({ tool: 'magnific', model: NB }, { running });
+  const made = () => A.B.bridge.calls.filter((c: any) => c.name === 'images_generate').length;
+  assertEquals((await rcall(A.deps, 'imagine_room', { items: [4001], key: 'x/../y' })).body, { error: 'bad_request', field: 'key' });
+  assertEquals((await rcall(A.deps, 'imagine_fetch', { key: KEY })).res.status, 404, 'nothing asked with it yet');
+  assertEquals(made(), 0);
+  running.add('im-1');
+  const r = await rcall(A.deps, 'imagine_room', { items: [4001], key: KEY });
+  assertEquals([r.res.status, r.body.result, made()], [200, 'pending', 1], JSON.stringify(r.body));
+  assertEquals(A.db.rows('ai_runs').at(-1).output.path, 'looks/' + KEY + '.png', 'the file is the number');
+  // the tool's own number is on the run before the wait begins (a request cut in the middle keeps it)
+  assert(A.db.calls.filter((c: any) => c.table === 'ai_runs' && c.op === 'update' && c.patch?.output?.ref === 'im-1').length >= 2, 'held at the accept and at the end of the wait');
+  // the same ask again while the tool works, and once it is done: that picture
+  assertEquals([(await rcall(A.deps, 'imagine_room', { items: [4001], key: KEY })).body.result, made()], ['pending', 1]);
+  assertEquals((await rcall(A.deps, 'imagine_fetch', { key: KEY }, 'jwt-admin')).res.status, 404, 'another member\'s number');
+  running.clear();
+  const f = await rcall(A.deps, 'imagine_fetch', { key: KEY });
+  assertEquals([f.res.status, f.body.result, f.body.path.startsWith('looks/' + KEY + '.'), made()], [200, 'ok', true, 1], JSON.stringify(f.body));
+  const again = await rcall(A.deps, 'imagine_room', { items: [4001], key: KEY });
+  assertEquals([again.body.result, again.body.path, made(), A.db.rows('ai_runs').length], ['ok', f.body.path, 1, 1]);
+  assertEquals((await rcall(A.deps, 'imagine_fetch', { key: KEY })).body.path, f.body.path, 'answered again from the bucket');
+});
+
 Deno.test('2026-12-23-ai-models-live.md decisions 1 and 6: Higgsfield\'s catalog of today — its documentation read a day for image_tools / video_tools, our rows on today\'s endpoints and the new ones; «جديد» a week from the day a model was first seen (none on a first reading); a failed read waits an hour; no reading = our own rows', async () => {
   const IT = (globalThis as any).IBImageTools;
   const DOCS = await Deno.readTextFile(new URL('../../../tests/fixtures/higgsfield-docs-sample.txt', import.meta.url));

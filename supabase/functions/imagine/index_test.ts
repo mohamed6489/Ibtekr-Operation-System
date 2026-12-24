@@ -185,3 +185,27 @@ Deno.test('imagine: items = named products in the prototype\'s shape, with the p
   assertEquals((await call({ action: 'catalog' })).status, 403); // the customer's catalogue stays shut
   assertEquals((await call({ action: 'shelf' })).status, 200);
 });
+
+Deno.test('imagine: the light copies, the home page\'s pictures in one call, and a fashion the team hid stays hidden', async () => {
+  const lid = '00000000-0000-4000-8000-0000000000b1';
+  const files: any = {}; for (const f of [`looks/${lid}-l.webp`, `looks/${lid}-s.webp`, 'home/hero-l.webp', 'home/hero-s.webp', 'home/old.jpg']) files['imagine/' + f] = new Uint8Array([1]);
+  const cfg = { ...CFG, fashion: 'hidden', stamp: 5, looks_n: 1,
+    home: { hero: { img: 'home/hero-l.webp' }, rooms: { items: [{ v: 'living', img: 'home/old.jpg' }, { v: 'bedroom', img: 'look:' + lid }] }, banners: [{ id: 'b1', title: { ar: 'x' }, img: 'home/gone-l.webp' }] } };
+  const db = fakeDb({ vendors: [vendorRow(7)], products: [prod(101)], imagine_looks: [look(lid, { image_path: `looks/${lid}-l.webp` })] },
+    { rpc: { imagine_rate_take: () => true, imagine_public: () => cfg, imagine_count: () => true }, storage: files });
+  const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW };
+  const call = async (body: any) => { const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify(body) }), deps as any); return { status: res.status, body: await res.json() }; };
+  const c = (await call({ action: 'config' })).body;
+  assertEquals(c.fashion, 'hidden');
+  assertEquals(Object.keys(c.pics).sort(), ['home/hero-l.webp', 'home/old.jpg']); // the file that is gone has no link; a design's picture is the catalogue's
+  assert(c.pics['home/hero-l.webp'].s.includes('hero-s.webp') && c.pics['home/old.jpg'].s === c.pics['home/old.jpg'].l);
+  assertEquals(c.stamp, undefined); assertEquals(c.looks_n, undefined);
+  const a = (await call({ action: 'catalog' })).body;
+  assert(a.looks[0].image.includes('-l.webp') && a.looks[0].thumb.includes('-s.webp'));
+  // the same catalogue again: nothing read and nothing signed a second time — until the team saves something (the stamp)
+  const n = db.calls.length; const again = (await call({ action: 'catalog' })).body;
+  assertEquals(again, a); assertEquals(db.calls.slice(n).filter((x: any) => x.op !== 'rpc').length, 0);
+  cfg.stamp = 6; const m = db.calls.length; await call({ action: 'catalog' });
+  assert(db.calls.slice(m).some((x: any) => x.table === 'imagine_looks'));
+  assert(!db.calls.slice(m).some((x: any) => x.op === 'signs')); // the links are still good
+});

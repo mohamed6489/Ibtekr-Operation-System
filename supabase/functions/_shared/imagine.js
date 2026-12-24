@@ -197,9 +197,21 @@ export function protoProduct(p, arName, maker, cats) {
   };
 }
 
+// The team keeps two light copies of every picture (decision 24 — IBImagineData.keepLight): …-l.<ext> for the look's own page and the
+// hero, …-s.<ext> for the cards and the rooms. A picture from before that has its one file only.
+export const smallOf = (path) => (typeof path === 'string' && /-l\.(webp|jpg)$/.test(path) ? path.replace(/-l\.(webp|jpg)$/, '-s.$1') : null);
+/** The bucket's files the home page's settings name (decision 28): the hero, the rooms, the banners — a design's picture (look:<id>) is
+ *  the catalogue's. */
+export function homePics(home) {
+  if (!isObj(home)) return [];
+  const all = [isObj(home.hero) ? home.hero.img : null, ...(isObj(home.rooms) && Array.isArray(home.rooms.items) ? home.rooms.items.map((x) => x && x.img) : []),
+    ...(Array.isArray(home.banners) ? home.banners.map((x) => x && x.img) : [])];
+  return [...new Set(all.filter((x) => typeof x === 'string' && /^(looks|home)\/[A-Za-z0-9_-]{1,100}\.(webp|jpg|png)$/.test(x)))].slice(0, 40);
+}
+
 // a look in the prototype's shape; the dots as hotspots { id: [x, y] } (the prototype's); oos = the first sold-out piece and alt = an in-stock
 // alternative of the same category for it (the page shows / swaps it — «لو قطعة خلصت»); null when none of its pieces is on sale or it has no picture
-export function protoLook(look, products, image) {
+export function protoLook(look, products, image, thumb) {
   if (!isObj(look) || !image) return null;
   const items = (Array.isArray(look.items) ? look.items : []).filter((it) => products.has(Number(it?.id)))
     .map((it) => ({ id: Number(it.id), qty: Math.min(9, Math.max(1, Number(it.qty) || 1)) }));
@@ -218,7 +230,7 @@ export function protoLook(look, products, image) {
     styles: Array.isArray(look.styles) ? look.styles : [], colors: Array.isArray(look.colors) ? look.colors : [],
     title: { ar: text(look.title, 80), en: text(look.title_en, 80) },
     desc: { ar: text(look.descr, 600), en: text(look.descr_en, 600) },
-    items, hero, image, hotspots, oos: oosId, alt, status: 'pub',
+    items, hero, image, thumb: thumb || image, hotspots, oos: oosId, alt, status: 'pub',
   };
 }
 

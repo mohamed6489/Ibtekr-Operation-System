@@ -2,7 +2,11 @@
 // (not a test file itself). imagineRoute(c) answers POST /functions/v1/imagine the way the real function does — config / looks / track —
 // on mock.imagine's own rows, through the same pure rules (_shared/imagine.js: cleanQuery · scoreLook · publicItem · publicLook ·
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
-import { cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, smallOf, trackInput } from '../../supabase/functions/_shared/imagine.js';
+// GET ?buttons=1 = which of the store's product pages carry which button (decision 34 — buttonList, over the same rows).
+import { buttonList, cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, smallOf, trackInput } from '../../supabase/functions/_shared/imagine.js';
+// the settings that open the shoppers' pictures (decision 33): their own tool, and the week's number
+export const SHOP_OPEN = { room_week: 5, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' } };
+const roomOpen = (cfg) => !!(cfg.shop_ai && cfg.shop_ai.tool) && Number(cfg.room_week) > 0;
 
 // the defaults of 0291 (imagine_defaults) — the page starts on, so the tests see it
 export const IMAGINE_DEFAULTS = {
@@ -63,6 +67,11 @@ export function imagineState() {
 
 export function imagineRoute(c) {
   const { method, path, json, mock } = c; const I = mock.imagine; if (!I) return null;
+  if (method === 'GET' && path === '/functions/v1/imagine' && c.url.searchParams.get('buttons') === '1') {
+    const cfg = Object.assign({ on: !!I.on }, I.cfg || {}); I.calls.push({ action: 'buttons' }); if (!cfg.on) return json(200, { on: false });
+    const twins = I.products.filter((p) => (p.translation_ids || {}).ar).map((p) => ({ id: p.translation_ids.ar, lang: 'ar', translation_ids: { en: p.id, ar: p.translation_ids.ar }, name: p._ar, price: p._arPrice || p.price, status: p._arOff ? 'draft' : 'publish', stock_status: 'instock', category_ids: p.category_ids }));
+    return json(200, buttonList(cfg.buttons, [...I.products, ...twins], CATS, roomOpen(cfg)));
+  }
   if (!(method === 'POST' && path === '/functions/v1/imagine')) return null;
   const b = c.body() || {}; const action = String(b.action || '');
   const rec = { action }; I.calls.push(rec);
@@ -71,7 +80,7 @@ export function imagineRoute(c) {
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
   const link = (p) => (p ? c.url.origin + '/storage/v1/object/sign/imagine/' + p + '?token=pub' : null);
   if (action === 'config') { // decision 28: the home page's words and the links of its own pictures; the team's own keys never leave
-    const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: Number(cfg.room_week) > 0, pics: {} }); delete o.room_week; delete o.seeded;
+    const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: roomOpen(cfg), photo_shape: (cfg.shop_ai || {}).tool === 'openai' ? '3:2' : '4:3', pics: {} }); for (const k of ['room_week', 'shop_ai', 'shop_each', 'buttons', 'seeded']) delete o[k];
     for (const p of homePics(o.home)) o.pics[p] = { l: link(p), s: link(smallOf(p) || p) };
     return json(200, cfg.on ? o : { on: false });
   }
@@ -85,7 +94,13 @@ export function imagineRoute(c) {
     const prods = new Map();
     for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), { name: p._ar, id: p._arOff ? null : (p.translation_ids || {}).ar || null, off: !!p._arOff, price: p._arPrice || null, regular: null }, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
     const products = Object.fromEntries([...prods].map(([k, v]) => [k, v]));
-    if (action === 'items') { const want = new Set((b.ids || []).map(Number)); return json(200, { products: Object.fromEntries([...prods].filter(([k]) => want.has(k))) }); }
+    if (action === 'items') { // over = the popup on a product's page: an Arabic page's number answers with its piece, and up to ten of its kind come with it
+      const alias = {}; if (b.over) for (const p of I.products) { const a = (p.translation_ids || {}).ar; if (a && (b.ids || []).map(Number).includes(a)) alias[a] = p.id; }
+      const want = new Set((b.ids || []).map((x) => alias[x] || Number(x))), main = [...prods.values()].find((p) => want.has(p.id));
+      if (b.over && main) for (const p of [...prods.values()].filter((x) => !x.oos && x.cat === main.cat).slice(0, 10)) want.add(p.id);
+      const list = [...prods].filter(([k]) => want.has(k)), tree = {}; for (const [, p] of list) for (let x = p.cat; CATS.has(x); x = CATS.get(x).parent_id) tree[x] = { id: x, ar: CATS.get(x).name, en: CATS.get(x).name, parent: CATS.get(x).parent_id };
+      return json(200, Object.assign({ products: Object.fromEntries(list) }, Object.keys(alias).length ? { alias } : {}, b.over ? { tree } : {}));
+    }
     if (action === 'shelf') {
       const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: [...prods.values()].filter((p) => p.cat === c.id).length };
       return json(200, { products: Object.fromEntries([...prods].filter(([, p]) => !p.oos)), tree, roots: [241, 42, 3672, 1624] });
@@ -122,6 +137,15 @@ const picOk = (v) => typeof v === 'string' && new RegExp('^(look:' + UU + '|(loo
 const toOk = (v) => typeof v === 'string' && (['studio:room', 'studio:piece', 'designs'].includes(v) || /^room:[a-z0-9_-]{1,30}$/.test(v) || new RegExp('^look:' + UU + '$').test(v) || /^https:\/\/(www\.)?ibtekr\.club(\/[A-Za-z0-9%/_.~-]{0,250})?$/.test(v));
 const only = (o, ks) => isO(o) && Object.keys(o).every((k) => ks.includes(k));
 const btnOk = (b) => only(b, ['on', 'text', 'to']) && (!('on' in b) || typeof b.on === 'boolean') && (!('text' in b) || txtOk(b.text, 40)) && (!('to' in b) || toOk(b.to));
+// imagine_buttons_ok (0306): the store's two buttons
+const KINDS = ['both', 'room', 'piece', 'none'];
+export function buttonsOk(b) {
+  if (!only(b, ['on', 'place', 'layout', 'shape', 'size', 'room', 'piece', 'note', 'all', 'cats', 'products']) || JSON.stringify(b).length > 60000) return false;
+  const one = (k, ok) => !(k in b) || ok.includes(b[k]);
+  if (('on' in b && typeof b.on !== 'boolean') || !one('place', ['after', 'before', 'price', 'gallery']) || !one('layout', ['stack', 'row']) || !one('shape', ['soft', 'round', 'square']) || !one('size', ['m', 'l']) || !one('all', KINDS) || ('note' in b && !txtOk(b.note, 100))) return false;
+  if (['room', 'piece'].some((k) => k in b && !(only(b[k], ['text', 'look', 'icon']) && (!('text' in b[k]) || txtOk(b[k].text, 40)) && (!('look' in b[k]) || ['gold', 'green', 'dark', 'line', 'soft'].includes(b[k].look)) && (!('icon' in b[k]) || typeof b[k].icon === 'boolean')))) return false;
+  return [['cats', 400], ['products', 1000]].every(([k, n]) => !(k in b) || (isO(b[k]) && Object.keys(b[k]).length <= n && Object.entries(b[k]).every(([id, v]) => /^[1-9][0-9]{0,11}$/.test(id) && KINDS.includes(v))));
+}
 export function homeOk(h) {
   if (!only(h, ['order', 'off', 'hero', 'tiers', 'how', 'rooms', 'designs', 'banners'])) return false;
   const bans = new Set();
@@ -167,19 +191,16 @@ export function imagineAdminRoute(c) {
     }
   }
   if (!isRpc && !isRest && !st && !gen) return null;
-  // phase 8: the shopper's room picture — no sign-in (ai-images imagine_shop / imagine_shop_fetch): the page on and the week's limit
-  // (I.week — the settings' room_week; I.shopPending = the first answer still running); every call kept in I.shopCalls
-  if (gen && /^imagine_shop/.test(gen.action)) {
-    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen)));
-    const week = I.cfg && I.cfg.room_week != null ? I.cfg.room_week : 0;
+  // the shopper's own picture — no sign-in (ai-images imagine_shop — decision 33): the page on, their tool chosen and the week's number;
+  // I.shopSlow = the answer takes that long (the tool draws inside the call); every call kept in I.shopCalls
+  if (gen && gen.action === 'imagine_shop') {
+    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen))); const cfg = I.cfg || {};
     if (!I.on) return json(403, { error: 'off' });
-    if (!(week > 0)) return json(403, { error: 'closed' });
-    const done = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
-    if (gen.action === 'imagine_shop_fetch') return gen.key === I.shopKey ? done() : json(404, { error: 'not_found' });
+    if (!roomOpen(cfg)) return json(403, { error: 'closed' });
     if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
-    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > week) return json(429, { error: 'week' });
-    if (I.shopPending) { I.shopPending = false; I.shopKey = '0123abcd-0000-4000-8000-00000000000a'; return json(200, { result: 'pending', run_id: 77, key: I.shopKey }); }
-    return done();
+    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > cfg.room_week) return json(429, { error: 'week' });
+    const answer = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
+    return I.shopSlow ? new Promise((ok) => setTimeout(ok, I.shopSlow)).then(answer) : answer();
   }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
@@ -247,8 +268,12 @@ export function imagineAdminRoute(c) {
   if (fn === 'imagine_settings_set') {
     const p = b.p || {};
     for (const k of Object.keys(p)) {
-      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals', 'home', 'site', 'seeded'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
-      if (k === 'site' && !isAdmin(u)) return refuse(403, '42501', 'invalid: site'); // 0306: the page's address is the admin's
+      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'shop_ai', 'shop_each', 'buttons', 'rules', 'roles', 'pals', 'home', 'site', 'seeded'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (['site', 'room_week', 'shop_ai', 'shop_each'].includes(k) && !isAdmin(u)) return refuse(403, '42501', 'invalid: ' + k); // 0306: the page's address and what the shoppers' pictures cost are the admin's
+      if (k === 'room_week' && p.room_week !== null && !(Number.isInteger(p.room_week) && p.room_week >= 0 && p.room_week <= 5000)) return refuse(400, '22023', 'invalid: room_week');
+      if (k === 'shop_each' && p.shop_each !== null && !(Number.isInteger(p.shop_each) && p.shop_each >= 1 && p.shop_each <= 20)) return refuse(400, '22023', 'invalid: shop_each');
+      if (k === 'shop_ai' && p.shop_ai && !(['openai', 'gemini'].includes(p.shop_ai.tool) && /^[a-z0-9.-]{1,60}$/.test(p.shop_ai.model || ''))) return refuse(400, '22023', 'invalid: shop_ai');
+      if (k === 'buttons' && p.buttons && !buttonsOk(p.buttons)) return refuse(400, '22023', 'invalid: buttons');
       if (k === 'site' && p.site && (typeof p.site.on !== 'boolean' || (p.site.on && !p.site.ar) || ['ar', 'en'].some((l) => p.site[l] && !/^https:\/\/(www\.)?ibtekr\.club\/[A-Za-z0-9%/_.~-]{1,250}$/.test(p.site[l])))) return refuse(400, '22023', 'invalid: site');
       if (k === 'seeded' && p.seeded && (!Array.isArray(p.seeded) || p.seeded.length > 200 || p.seeded.some((x) => !/^[a-z0-9-]{1,40}$/.test(x)))) return refuse(400, '22023', 'invalid: seeded');
       if (k === 'home' && p.home && !homeOk(p.home)) return refuse(400, '22023', 'invalid: home');

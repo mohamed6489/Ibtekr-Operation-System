@@ -288,8 +288,9 @@ Deno.test('imagine: the page\'s config never carries the store\'s buttons', asyn
 Deno.test('imagine: items = an Arabic page\'s number answers with its piece (alias), and the places the pieces stand in when asked', async () => {
   const s = store({ now: CFG }); const db = s.db as any; const rpc = db.rpc; db.rpc = (n: string, a: any) => (n === 'imagine_rate_take' ? Promise.resolve({ data: true, error: null }) : rpc(n, a));
   const call = async (body: any) => { const r = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'items', ...body }) }), { env: ENV, db, now: () => NOW, fetch: () => Promise.resolve(new Response('no', { status: 503 })) } as any); return await r.json(); };
-  const a = await call({ ids: [401], tree: true });
+  const a = await call({ ids: [401], over: true });
   assertEquals(a.alias, { 401: 301 }); assertEquals([a.products['301'].arId, a.products['301'].cat], [401, 4596]);
   assertEquals(Object.keys(a.tree).sort(), ['241', '4596']); assertEquals(a.tree['4596'].parent, 241);
+  const k = await call({ ids: [308], over: true }); assertEquals(Object.keys(k.products), ['302', '308']); // … and what is on sale of its kind: 303 is sold out, 309 a draft
   const b = await call({ ids: [308, 302] }); assertEquals([b.alias, b.tree], [undefined, undefined]); assertEquals(Object.keys(b.products), ['302', '308']);
 });

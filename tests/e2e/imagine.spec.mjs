@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE } from './supabase-mock.mjs';
+import { SHOP_OPEN } from './imagine-mock.mjs'; // decision 33: the shoppers' pictures — a tool of their own and the week's number
 
 // «تخيّل مع ابتكر» — the customer's page = the prototype as is (docs/superpowers/plans/2026-12-23-imagine.md part two, decisions 13 / 19)
 // on the mock's `imagine` function (imagine-mock.mjs — catalog / shelf / config / track through the same rules as the server): the home
@@ -121,7 +122,7 @@ test('«ابني أوضتك» opens over the page and leaves it as it was: the s
 });
 
 test('«جرّب القطعة في أوضتك»: the piece, the shopper\'s photo, its place, and the picture before and after — then in the cart; the photo stays for the next piece', async ({ page }) => {
-  mock.imagine.cfg = { ...SELL, room_week: 5 };
+  mock.imagine.cfg = { ...SELL, ...SHOP_OPEN };
   await page.goto('/imagine.html'); await page.locator('[data-st-start="piece"]').first().click();
   await expect(page.getByRole('dialog', { name: 'جرّب القطعة في أوضتك' })).toBeVisible(); await expect(page.locator('.ptile').first()).toBeVisible();
   await page.fill('#spFind', 'كنبه بامبو'); await expect(page.locator('.ptile')).toHaveCount(1); // written with a ه: found
@@ -135,9 +136,9 @@ test('«جرّب القطعة في أوضتك»: the piece, the shopper\'s photo
   const p = await page.locator('#spPiece').boundingBox(); await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2); await page.mouse.down(); await page.mouse.move(p.x + p.width / 2 - b.width * 0.2, p.y + p.height / 2 + b.height * 0.1, { steps: 4 }); await page.mouse.up();
   const to = await at(); expect(Math.abs(from[0] - to[0] - 20)).toBeLessThan(1.5); expect(Math.abs(to[1] - from[1] - 10)).toBeLessThan(1.5);
   await page.locator('[data-sp-scale="4"]').click(); expect((await at())[2]).toBe(to[2] + 4);
-  mock.imagine.shopPending = true; await page.locator('#spNext').click(); await expect(page.locator('#spBusy')).toBeVisible();
+  mock.imagine.shopSlow = 1200; await page.locator('#spNext').click(); await expect(page.locator('#spBusy')).toBeVisible();
   await expect(page.locator('#spBa input')).toBeVisible({ timeout: 15000 });
-  const call = mock.imagine.shopCalls[0]; expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop', 'imagine_shop_fetch']);
+  const call = mock.imagine.shopCalls[0]; expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop']);
   expect(call.items).toEqual([173671]); expect(call.shape).toBe('tall'); expect(call.photo).toMatch(/^data:image\/jpeg;base64,/); expect(call.room).toBeUndefined();
   expect(call.spot).toEqual({ x: (await page.evaluate((x) => x, to[0])), y: to[1], w: to[2] + 4 });
   // the line between «قبل» and «بعد» follows the finger
@@ -149,7 +150,7 @@ test('«جرّب القطعة في أوضتك»: the piece, the shopper\'s photo
 });
 
 test('no photo at hand = a ready room; the week used up, the hour\'s limit and a refusal are each said, with the way on', async ({ page }) => {
-  mock.imagine.cfg = { ...SELL, room_week: 1 };
+  mock.imagine.cfg = { ...SELL, ...SHOP_OPEN, room_week: 1 };
   await page.goto('/imagine.html#imagine-piece'); await expect(page.locator('.sp')).toBeVisible(); expect(new URL(page.url()).hash).toBe(''); // a link to the popup opens it over the page
   await page.locator('[data-sp-pid="170494"]').click(); await page.locator('#spNoPhoto').click(); await page.locator('[data-sp-vroom="living"]').click();
   await page.locator('#spNext').click(); await expect(page.locator('.v-place')).toBeVisible(); await page.locator('#spNext').click();
@@ -192,7 +193,7 @@ for (const [w, h] of SIZES) {
 
 // phase 8 (decision 15): «صورة حقيقية» of the whole room, on the popup's result — only while the team's weekly number is set
 test('«صورة حقيقية» of the room: made from its own pieces with no photo and no sign-in; made inside the shopper\'s photo when there is one; the week used up is said', async ({ page }) => {
-  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 2 });
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_OPEN, { room_week: 2 });
   await page.goto('/imagine.html'); await buildRoom(page);
   await page.locator('[data-sp-view="real"]').click(); await expect(page.locator('.sp-ask')).toContainText('شوف تصميمك صورة حقيقية');
   await page.locator('#spReal').click(); await expect(page.locator('#spBa img')).toBeVisible(); await expect(page.locator('#spDown')).toBeVisible();
@@ -206,17 +207,23 @@ test('«صورة حقيقية» of the room: made from its own pieces with no ph
   expect(mock.imagine.shopCalls[1].photo).toMatch(/^data:image\/jpeg/); expect(mock.imagine.shopCalls[1].shape).toBe('wide'); expect(mock.imagine.shopCalls[1].room).toBe('living');
   await page.locator('#spReal').click(); await expect(page.locator('.v-result')).toContainText('صور الأسبوع ده خلصت');
 });
-test('a picture still running is brought by its key — also after the popup was closed: a word says it is ready and opens it', async ({ page }) => {
+test('a picture still being made when the popup is closed: a word says it is ready and opens it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 5 }); mock.imagine.shopPending = true;
+  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_OPEN); mock.imagine.shopSlow = 2500;
   await page.goto('/imagine.html'); await buildRoom(page);
   await page.locator('[data-sp-view="real"]').click();
   const btn = page.locator('#spReal'); expect((await btn.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await btn.click(); await expect(page.locator('#spBusy')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#toast')).toContainText('بنكمّل صورتك');
   await expect(page.locator('#toast')).toContainText('صورتك جاهزة', { timeout: 15000 }); await page.locator('#toast [data-sp-open]').click();
   await expect(page.locator('#spBa img')).toBeVisible();
-  expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop', 'imagine_shop_fetch']);
+  expect(mock.imagine.shopCalls.map((c) => c.action)).toEqual(['imagine_shop']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+test('the photo is cut to the shape the shoppers\' tool draws in (OpenAI: 3 × 2), so «قبل» and «بعد» lie on each other', async ({ page }) => {
+  mock.imagine.cfg = { ...SHOP_OPEN, shop_ai: { tool: 'openai', model: 'gpt-image-2' } };
+  await page.goto('/imagine.html#imagine-piece'); await page.locator('[data-sp-pid="173671"]').click(); await page.locator('[data-sp-photo]').first().setInputFiles(await photoOf(page, 1600, 1200)); await expect(page.locator('.v-place #spPiece')).toBeVisible();
+  const b = await page.locator('#spCanvas').boundingBox(); expect(b.width / b.height).toBeCloseTo(1.5, 1); await page.locator('#spNext').click(); await expect(page.locator('#spBa input')).toBeVisible();
+  const c = mock.imagine.shopCalls[0]; expect(c.shape).toBe('wide'); const size = await page.evaluate((u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth / i.naturalHeight); i.src = u; }), c.photo); expect(size).toBeCloseTo(1.5, 2);
 });
 
 // phase 9 (decision 17): «كمّل الشراء» = WooCommerce's own shareable checkout link with every piece (and the look's coupon when the cart

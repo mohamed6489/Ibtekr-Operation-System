@@ -64,7 +64,7 @@
     S.settings = Object.assign(clone(o.DEF_SETTINGS), {
       discount: Number(sell.discount) || 0, tiers: Array.isArray(sell.tiers) ? sell.tiers : null, whatsapp: String(sell.whatsapp || o.DEF_SETTINGS.whatsapp), oos: sell.oos || 'alt',
       name: sell.name || o.DEF_SETTINGS.name, disclaimer: sell.disclaimer || o.DEF_SETTINGS.disclaimer,
-      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open,
+      coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open, wide: cfg.photo_shape === '3:2' ? [3, 2] : [4, 3],
     });
     S.Q = questions(cfg, o.Q0);
     S.home = cfg.home || null; S.pics = cfg.pics || {};
@@ -78,6 +78,7 @@
     // the team's panel (imagine-admin.html — decision 21): its own loading, on the system's session
     if (team() && window.IBImagineAdmin) return window.IBImagineAdmin.start(S, o);
     if (preview) return showPreview(S, o);
+    if (F.pop) return popOnly(S, o);
     let sv = null; try { sv = JSON.parse(localStorage.getItem(o.persistKey) || 'null'); } catch (e) { sv = null; }
     S.lang = F.pageLang() || (sv && sv.lang === 'en' ? 'en' : 'ar'); F.lang(S.lang);
     const both = [API().config(), API().catalog()];
@@ -102,6 +103,34 @@
     o.render();
     if (location.hash.length > 1) o.land(); // opened on a room or a design (a banner's link)
     route();
+  }
+
+  // the popup alone, over any page of the store (decision 34 — site-buttons.js calls show): nothing is asked of the server before a button is
+  // pressed; the window is on the screen with the press, and into it come the settings and the piece the page is about — and, for a whole
+  // room, the designs (their pictures are its rooms' and styles') — kept while the page is open. The number of an Arabic product's page is
+  // that page's own: `alias` says which piece it is.
+  function popOnly(S, o) {
+    S.lang = F.pageLang(); F.lang(S.lang); const of = new Map(); let cfg = null, looks = null, last = 0;
+    const join = (r) => { Object.assign(S.data.products, r.products || {}); S.data.tree = Object.assign({}, r.tree || {}, S.data.tree); if (r.looks) S.looks = S.data.looks = r.looks; o.byLang(); }; // what is here already stays (the shelf's places know more)
+    async function show(want) {
+      const kind = want && want.kind === 'room' ? 'room' : 'piece', n = Number(want && want.product) || 0, me = ++last, back = want && want.back;
+      const ready = () => cfg && (!n || of.has(n)) && (kind !== 'room' || looks), open = () => o.open(kind, { product: of.get(n) || 0, variation: want && want.variation, back });
+      const say = (word, again) => o.wait(kind, { back, word, again });
+      if (ready() && (kind === 'room' || !n || of.get(n))) return open();
+      const bring = async () => {
+        say(); const ask = [cfg || API().config(), !n || of.has(n) ? null : API().items([n], true), kind !== 'room' || looks ? null : API().catalog()];
+        const [c, piece, cat] = await Promise.all(ask); if (me !== last || !o.waiting()) return; // closed meanwhile, or another button pressed
+        if (c.on === false) return say('offT'); // (its other answers are a refusal then)
+        if ([c, piece, cat].some((r) => r && r.ok === false)) return say('loadErr', bring);
+        if (!cfg) { cfg = c; take(S, o, c, {}); }
+        if (cat) { looks = cat.looks || []; join(cat); }
+        if (piece) { join(piece); const id = (piece.alias && piece.alias[n]) || n; of.set(n, S.data.products[id] && !S.data.products[id].oos ? id : 0); }
+        if (kind === 'piece' && n && !of.get(n)) return say('gonePiece');
+        open();
+      };
+      bring();
+    }
+    window.IBImagine = Object.assign(window.IBImagine || {}, { show });
   }
 
   // the panel's preview: the panel (this same address, the window around us) sends { cfg, cat, lang } now and after every change, and

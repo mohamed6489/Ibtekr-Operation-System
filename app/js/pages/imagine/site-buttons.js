@@ -3,8 +3,8 @@
    store, kept in the visitor's browser ten minutes — nothing per page) and draws them where the team said; and on any page it opens the
    popup for a link of the store's to #imagine-room / #imagine-piece (a banner, a menu). The popup itself (app/imagine-embed.js) is
    downloaded when somebody reaches for a button, not before. In the generated app/imagine-buttons.js only (tools/imagine/embed.mjs), after
-   buttons.js; `me` = this script's own tag, `API` = the project's address. */
-const HERE = new URL('.', (me && me.src) || 'https://operation-system.ibtekr.club/').href, B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
+   buttons.js; window.IBImagineLoader = { src: this script's own address, api: the project's }. */
+const KIT = window.IBImagineLoader, HERE = new URL('.', KIT.src || 'https://operation-system.ibtekr.club/').href, B = window.IBImagineButtons, LANG = /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar';
 let coming = null;
 // the popup's own file, once
 function load() {
@@ -18,7 +18,13 @@ function load() {
 }
 async function open(want, btn) {
   if (btn) btn.setAttribute('aria-busy', 'true');
-  try { await load(); await window.IBImagine.show(want); } catch (e) { coming = null; } finally { if (btn) btn.removeAttribute('aria-busy'); }
+  try { await load(); window.IBImagine.show(Object.assign({ back: btn }, want)); } catch (e) { coming = null; oops(); } finally { if (btn) btn.removeAttribute('aria-busy'); }
+}
+// the popup's file did not come (no net): a word at the bottom of the screen, and the button is there to press again
+function oops() {
+  const p = document.createElement('div'); p.setAttribute('role', 'alert'); p.dir = LANG === 'en' ? 'ltr' : 'rtl';
+  p.style.cssText = 'position:fixed;inset-inline:16px;bottom:88px;z-index:2147483600;width:fit-content;max-width:calc(100% - 32px);margin:0 auto;padding:12px 18px;border-radius:6px;background:#2E2A1B;color:#FFF7EF;font-size:14px;font-weight:600;line-height:1.5;text-align:center;box-shadow:0 6px 24px rgba(23,20,13,.28)';
+  p.textContent = LANG === 'en' ? 'We couldn’t open it — check your connection and press again.' : 'مقدرناش نفتحها — اتأكد من النت ودوس تاني.'; document.body.append(p); setTimeout(() => p.remove(), 6000);
 }
 window.IBImagine = Object.assign(window.IBImagine || {}, { open });
 
@@ -34,7 +40,7 @@ function put(root, place, box) {
 }
 async function product() {
   const cls = document.body.className, id = Number((/(?:^|\s)postid-(\d+)(?=\s|$)/.exec(cls) || [])[1]); if (!id || !/(^|\s)single-product(\s|$)/.test(cls)) return;
-  let r; try { r = await (await fetch(API + '/functions/v1/imagine?buttons=1')).json(); } catch (e) { return; } if (!r || r.on !== true || !r.look) return;
+  let r; try { r = await (await fetch(KIT.api + '/functions/v1/imagine?buttons=1')).json(); } catch (e) { return; } if (!r || r.on !== true || !r.look) return;
   const which = B.has(r.both, id) ? 'both' : B.has(r.room, id) ? 'room' : B.has(r.piece, id) ? 'piece' : ''; if (!which) return;
   const root = document.getElementById('product-' + id) || document.querySelector('.single-product-page') || document.querySelector('div.product'); if (!root || root.querySelector('[data-imagine-buttons]')) return;
   const box = document.createElement('div'); box.setAttribute('data-imagine-buttons', ''); box.attachShadow({ mode: 'open' }).innerHTML = B.html(r.look, which, LANG); // drawn from checked words (buttons.js esc)

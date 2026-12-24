@@ -39,7 +39,8 @@ test('the numbers go in few letters and come back', () => {
 test('the drawing: both buttons in the page\'s language, the words escaped, the look the team chose', () => {
   const look = B.of({ on: true, place: 'after', layout: 'stack', room: { text: { ar: 'ابني <x>"\\' , en: 'Room' } }, note: { ar: 'سطر' } });
   look.room.text.ar = '<img src=x onerror=1>'; const ar = B.html(look, 'both', 'ar'), en = B.html(look, 'room', 'en');
-  assert.ok(!ar.includes('<img') && ar.includes('dir="rtl"') && ar.includes('data-imagine="piece"') && ar.includes('data-imagine="room"') && ar.includes('class="b stack soft m"') && ar.includes('سطر'));
+  assert.ok(!ar.includes('<img') && ar.includes('dir="rtl"') && ar.includes('data-imagine="piece"') && ar.includes('data-imagine="room"') && ar.includes('class="b l-stack s-soft z-m"') && ar.includes('class="k-green"') && ar.includes('class="k-line"') && ar.includes('سطر'));
   assert.ok(en.includes('dir="ltr"') && en.includes('>Room<') && !en.includes('data-imagine="piece"') && !en.includes('<p>'));
+  const names = (k) => B.OK[k].map((v) => ({ layout: 'l-', shape: 's-', size: 'z-', look: 'k-' })[k] + v), all = ['layout', 'shape', 'size', 'look'].flatMap(names); assert.equal(new Set(all).size, all.length); // «soft» is a shape and a colour: one's rules never paint the other
   assert.ok(B.html({ ...look, place: 'gallery' }, 'piece', 'ar').includes('class="w over"'));
 });

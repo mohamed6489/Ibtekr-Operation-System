@@ -26,8 +26,9 @@
       [r1, w1] = inside(host);
       const app = box('div', 'app'); app.innerHTML = '<div class="wrap page"><div class="skel" style="height:320px"></div></div>'; w1.append(app);
     }
-    // over the theme's header (390), its phone toolbar (350) and its side cart (500)
-    over = box('div', 'ibtekr-imagine-over'); over.style.cssText = 'position:relative;z-index:1000'; document.body.append(over);
+    // over everything the store keeps on the screen: the theme's header (390), its toolbar (350) and side cart (500), and the WhatsApp bubble
+    // of a plugin that stands over all of them (it covered the popup's own buttons on a phone)
+    over = box('div', 'ibtekr-imagine-over'); over.style.cssText = 'position:relative;z-index:2147483600'; document.body.append(over);
     const [r2, w2] = inside(over);
     const toast = box('div', 'toast', 'toast'); toast.setAttribute('role', 'status'); toast.hidden = true;
     w2.append(box('div', 'studio'), box('div', 'layer'), toast); // the popup, the sheets over it, a word over both

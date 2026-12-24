@@ -1,4 +1,4 @@
-import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, firstNameOf, cairoDayStart, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, STALE_OUT_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta, REVOKE_WINDOW_MS, REVOKE_WAIT_MS, DELETED_MAX, parseDeleted, deletedPlan, revokePlan } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
@@ -268,4 +268,17 @@ test('19 Dec: the revokes a member asked — handed to the bridge inside the wai
   assert.deepEqual(p.take.map((m) => m.id), ['ok', 'auto']);
   assert.deepEqual(p.failed, [{ id: 'slow', code: 'timeout' }, { id: 'late', code: 'late' }, { id: 'meta', code: 'no_id' }, { id: 'none', code: 'no_id' }, { id: 'when', code: 'timeout' }]);
   assert.deepEqual(revokePlan(null, { nowMs: now }), { take: [], failed: [] });
+});
+
+// the usage plan's decision 30 (0305): cs_wa_outbox_read picks the number's kind of threads in SQL — the same default as cs-wa's
+// audienceOf (SEG_OF) when a row ever says none; cs-wa uses its answer only when the two agree, and this keeps them agreeing
+test('0305: the outbox read\'s default kind of threads is SEG_OF\'s', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/0305_wa_bridge_reads.sql', import.meta.url), 'utf8');
+  const m = sql.match(/v_aud := case when [\s\S]+?end;/);
+  assert.ok(m, 'the default is in the migration');
+  for (const [id, seg] of Object.entries(SEG_OF)) {
+    if (seg === 'vendors') assert.match(m[0], new RegExp(`p_channel = '${id}' then 'vendors'`), id);
+    else assert.equal(seg, 'customers', id + ': a default the SQL has no word for');
+  }
+  assert.match(m[0], /else 'customers' end;$/);
 });

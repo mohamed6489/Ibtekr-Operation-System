@@ -5788,7 +5788,7 @@
           const L0 = v.login && v.login.username ? v.login : null; const ls = L0 ? L0.status : 'none'; const email = (L0 && L0.email) || v.email || '';
           const LTONE = { none: 'neutral', invited: 'gold', active: 'success', disabled: 'error' };
           // phase 13 T4 (0065): once the maker set their own password in the portal the team is told so — no reveal (the server answers null anyway)
-          const portalLink = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal.html';
+          const portalLink = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal/';
           const pwCell = !L0 ? null : L0.ownPassword ? h('span', { class: 't-small', style: 'color:var(--color-text-secondary)', 'data-own-password': '' }, 'المبتكر عامل باسورده بنفسه — لو نسيه يستخدم «نسيت الباسورد؟» في البوابة، أو اعمله باسورد مؤقت جديد من «تعديل».')
             : !L0.hasPassword ? h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, 'باسورد مؤقت — لسه ماتعملش')
             : h('span', { class: 'pw-cell' }, h('span', { dir: 'ltr', class: 'pw-val' }, pwShown != null ? pwShown : '••••••••'),

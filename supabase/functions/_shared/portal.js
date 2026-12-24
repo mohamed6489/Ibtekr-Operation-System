@@ -23,7 +23,7 @@ export const LOCK_MINUTES = 15;
 export const DONE_STATUSES = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 export const OPEN_SUB = ['processing', 'pending', 'on-hold']; // block 29's OPEN: a sub-order still running
 export const PORTAL_ACTOR = { name: 'بوابة المبتكر', role: 'بوابة المبتكر' };
-export const DEFAULT_PORTAL_URL = 'https://operation-system.ibtekr.club/portal.html';
+export const DEFAULT_PORTAL_URL = 'https://operation-system.ibtekr.club/portal/';
 
 /** the password rules of block 06 (passwordIssues), in the same words */
 export function passwordIssues(p) {

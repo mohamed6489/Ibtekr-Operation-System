@@ -83,7 +83,7 @@ test('maskTail / maskedBank: the last 4 digits only; the method and the holder s
 
 test('resetLink / resetEmail / tokenClaims: the token in the hash, the e-mail without username or password, a 12-hour token', () => {
   const tok = 'a'.repeat(64);
-  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal.html#portal-reset/' + tok);
+  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal/#portal-reset/' + tok);
   assert.equal(resetLink('https://x.test/p.html#old', tok), 'https://x.test/p.html#portal-reset/' + tok);
   const m = resetEmail('بيان', 'https://x/#portal-reset/' + tok);
   assert.ok(m.subject.includes('بوابة المبتكر') && m.body.includes('أهلاً بيان') && m.body.includes(tok) && m.body.includes('30 دقيقة'));

@@ -24,7 +24,7 @@ function strings() {
 test('1.2: no string of the pages, the adapters or the server functions says «تخصيص اللوحة» — the button, the popup, the toast and the log say «تخصيص التقارير»', () => {
   const found = strings().filter(([, s]) => /تخصيص اللوحة|بلوكات اللوحة/.test(s)).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(found, []);
-  for (const page of ['app/index.html', 'app/portal.html']) assert.equal(/تخصيص اللوحة/.test(read(page)), false, page);
+  for (const page of ['app/index.html', 'app/portal/index.html']) assert.equal(/تخصيص اللوحة/.test(read(page)), false, page);
   const kit = read('app/js/blocks/14-kit.js'); const dash = read('app/js/blocks/25-page-dashboard.js');
   assert.match(kit, /label: 'تخصيص التقارير', icon: 'sliders', attrs: \{ 'data-pn-custom': key \}/);
   assert.match(kit, /title: 'تخصيص التقارير — ' \+ label/); assert.match(kit, /toast\('اتحفظ تخصيص التقارير'/);

@@ -4,7 +4,7 @@ import { cairoDay } from './cairo.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
 // The system's layout rules (ui-audit.mjs — Safwat 23 Dec: «ال مسافات و ال align», and his tables' rule of 24 Dec) on the maker portal: ui-rhythm.spec.mjs walks the
-// system's pages, the portal is a page of its own (portal.html). And three of the portal's (docs/superpowers/plans/2026-12-23-maker-portal-v2.md
+// system's pages, the portal is a page of its own (portal/). And three of the portal's (docs/superpowers/plans/2026-12-23-maker-portal-v2.md
 // decision 14), found by looking at it from 1440 to 390:
 //   one edge — the sticky bar of a card (search · chips · lists) starts where the card's title starts: it touched the card's edge on a
 //   computer, and a tablet cut the first letter of «الأقسام»;
@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 
 async function signIn(page) {
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   await page.fill('#pt-user', 'antikiano'); await page.fill('#pt-pw', TEST_PW); await page.locator('[data-pt-login]').click();
   await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
   await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');

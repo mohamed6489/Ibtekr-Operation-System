@@ -39,30 +39,30 @@
 *{box-sizing:border-box}
 .w{display:grid;gap:10px;font-size:14px;line-height:1.4}
 .b{display:flex;flex-direction:column;gap:10px}
-.row{flex-direction:row;flex-wrap:wrap}
-.row button{flex:1 1 150px}
+.l-row{flex-direction:row;flex-wrap:wrap}
+.l-row button{flex:1 1 150px}
 button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:0;padding:6px 14px;border:1.5px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:center;cursor:pointer;transition:background .15s,color .15s,border-color .15s;-webkit-tap-highlight-color:transparent}
-.l button{min-height:52px;font-size:15.5px}
-.round button{border-radius:999px}.square button{border-radius:0}
+.z-l button{min-height:52px;font-size:15.5px}
+.s-round button{border-radius:999px}.s-square button{border-radius:0}
 svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.gold{background:#C39E57;color:#2E2A1B}.gold:hover{background:#B28F4D}
-.green{background:#005642;color:#FFF7EF}.green:hover{background:#0A6B54}
-.dark{background:#2E2A1B;color:#FFF7EF}.dark:hover{background:#4A4430}
-.line{border-color:#005642;color:#005642}.line:hover{background:#E3EFEA}
-.soft{background:#F1E9D5;color:#005642}.soft:hover{background:#E8DCC0}
+.k-gold{background:#C39E57;color:#2E2A1B}.k-gold:hover{background:#B28F4D}
+.k-green{background:#005642;color:#FFF7EF}.k-green:hover{background:#0A6B54}
+.k-dark{background:#2E2A1B;color:#FFF7EF}.k-dark:hover{background:#4A4430}
+.k-line{border-color:#005642;color:#005642}.k-line:hover{background:#E3EFEA}
+.k-soft{background:#F1E9D5;color:#005642}.k-soft:hover{background:#E8DCC0}
 button:focus-visible{outline:2px solid #C39E57;outline-offset:2px}
 button[aria-busy]{cursor:progress}button[aria-busy]>*{opacity:.25}
 button[aria-busy]::after{content:"";position:absolute;width:18px;height:18px;border:2px solid currentColor;border-inline-start-color:transparent;border-radius:50%;animation:t .8s linear infinite}
 p{margin:0;font-size:12.5px;text-align:center;color:#5E5848}
-.over{gap:6px}.over .b{align-items:flex-end;gap:6px}.over button{width:auto;flex:none;min-height:40px;padding:4px 14px;box-shadow:0 2px 10px rgba(23,20,13,.22)}.over .line{background:#FFFDF9}.over p{display:none}
+.over{gap:6px}.over .b{align-items:flex-end;gap:6px}.over button{width:auto;flex:none;min-height:40px;padding:4px 14px;box-shadow:0 2px 10px rgba(23,20,13,.22)}.over .k-line{background:#FFFDF9}.over p{display:none}
 @media (pointer:coarse){.over button{min-height:44px}}
 @keyframes t{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){button[aria-busy]::after{animation-duration:3s}}`;
   /** The buttons as they are drawn (for a shadow root): look = the server's `look` (or of(settings)), which = both · room · piece. */
   function html(look, which, lang) {
-    const en = lang === 'en', one = (k) => { const b = look[k], w = en ? b.text.en : b.text.ar; return `<button type="button" class="${esc(b.look)}" data-imagine="${k}">${b.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>` : ''}<span>${esc(w)}</span></button>`; };
+    const en = lang === 'en', one = (k) => { const b = look[k], w = en ? b.text.en : b.text.ar; return `<button type="button" class="k-${esc(b.look)}" data-imagine="${k}">${b.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>` : ''}<span>${esc(w)}</span></button>`; };
     const both = (which === 'both' || which === 'piece' ? one('piece') : '') + (which === 'both' || which === 'room' ? one('room') : ''), note = look.note && (en ? look.note.en : look.note.ar);
-    return `<style>${CSS}</style><div class="w ${look.place === 'gallery' ? 'over' : ''}" dir="${en ? 'ltr' : 'rtl'}"><div class="b ${esc(look.layout)} ${esc(look.shape)} ${esc(look.size)}">${both}</div>${note ? `<p>${esc(note)}</p>` : ''}</div>`;
+    return `<style>${CSS}</style><div class="w ${look.place === 'gallery' ? 'over' : ''}" dir="${en ? 'ltr' : 'rtl'}"><div class="b l-${esc(look.layout)} s-${esc(look.shape)} z-${esc(look.size)}">${both}</div>${note ? `<p>${esc(note)}</p>` : ''}</div>`;
   }
   window.IBImagineButtons = { DEF, OK, of, kindFor, has, html };
 })();

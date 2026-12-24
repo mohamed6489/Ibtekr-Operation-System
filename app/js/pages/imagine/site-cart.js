@@ -44,6 +44,7 @@ async function pickOption(p) {
   const slow = setTimeout(() => show('<div class="skel" style="height:72px"></div>'.repeat(3)), 250); // the store is still answering
   let gone = false; onLayerClose = () => { gone = true; if (picked) picked(0); };
   list = await wait; clearTimeout(slow); if (gone) return null;
+  const had = S.chosen && S.chosen[p.id] && (list || []).find((v) => v.id === S.chosen[p.id] && v.on); if (had) { onLayerClose = null; if (layer.innerHTML) closeLayer(); return had; } // picked already, on the product's own page
   const on = (list || []).filter((v) => v.on);
   if (!on.length || list.length === 1) { onLayerClose = null; if (layer.innerHTML) closeLayer(); return on[0] || { none: true }; }
   show(list.map((v) => `<button data-shop-opt="${v.id}" ${v.on ? '' : 'disabled'}>${/^https:\/\//.test(v.img) ? `<img src="${esc(v.img)}" alt="" loading="lazy">` : '<span></span>'}<span><b>${esc(v.name)}</b><span class="pr">${money(v.price)}</span></span>${v.on ? '' : `<span class="tag b-err">${t.oos}</span>`}</button>`).join(''));

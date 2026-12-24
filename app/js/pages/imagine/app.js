@@ -166,7 +166,7 @@ function hash(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math
 
 /* persistence (the shopper's own browser) */
 const KEY='imagine-v1';
-function persist(){ if(S.preview) return; try{ localStorage.setItem(KEY, JSON.stringify({lang:S.lang, cart:S.cart, favs:[...S.favs], replaced:S.replaced})); }catch(e){} }
+function persist(){ if(S.preview||F.pop) return; try{ localStorage.setItem(KEY, JSON.stringify({lang:S.lang, cart:S.cart, favs:[...S.favs], replaced:S.replaced})); }catch(e){} }
 
 /* ================= helpers ================= */
 const qq = (exp,id) => S.Q[exp].find(q=>q.id===id) || (S.Q[exp].find(q=>q.groups)?.groups.find(g=>g.key===id)) || {opts:[]};
@@ -233,7 +233,7 @@ const OURS=/^(gallery|designs|saved|room-[a-z0-9_-]{1,30}|look-[\w-]{1,60})$/;
 const route = () => { const h=(location.hash||'').slice(1); return OURS.test(h)||(h.startsWith('admin')&&onPanel()) ? h : 'gallery'; };
 // an address that opens the popup over whatever page it is on (decisions 31 / 34): «imagine-room» · «imagine-piece», and the studio's old ones
 const popOf = h => /^(imagine-room|studio|studio-room)$/.test(h) ? 'room' : /^(imagine-piece|piece|studio-piece)$/.test(h) ? 'piece' : '';
-let openStudio=()=>{}, escStudio=()=>false; // studio.js — the page asks for the popup, never draws it
+let openStudio=()=>{}, waitStudio=()=>{}, popWaits=()=>false, escStudio=()=>false; // studio.js — the page asks for the popup, never draws it
 const isHome = r => r==='gallery'||r==='designs'||r.startsWith('room-');
 function go(h){ if(location.hash==='#'+h) render(); else location.hash=h; }
 function applyLang(){ F.lang(S.lang); }
@@ -517,7 +517,7 @@ let at=route();
 window.addEventListener('scroll', ()=>{ if(isHome(at)&&isHome(route())) S.homeY=F.y(); }, {passive:true});
 // an address of the popup's: the page keeps the one it had
 function popLink(old){ const k=popOf((location.hash||'').slice(1)); if(!k) return false; if(!S.data) return true; /* pressed while the page is still coming: it opens with it */ history.replaceState(history.state,'',location.pathname+location.search+(old?'#'+old:'')); openStudio(k); return true; }
-window.addEventListener('hashchange', e=>{
+if(!F.pop) window.addEventListener('hashchange', e=>{ // the popup alone has no page to move: its links are the loader's (site-buttons.js)
   if(popLink((String(e.oldURL||'').split('#')[1]||''))) return;
   const was=at; at=route(); if(at===was||!S.data) return; closeLayer(); S.shown=0;
   // from room to room on the first page: its two sections change, the rest stays under the eye
@@ -863,4 +863,4 @@ function myCard(d,i){
     <h3>${t.resTitle(room,sty)}</h3><div class="row"><button class="btn btn-gold" data-myopen="${i}">${t.openD}</button><button class="btn btn-ghost" data-mydel="${i}">${ic('trash','s')}${t.remove}</button></div></div></article>`;
 }
 /* ================= boot (the server — boot.js) ================= */
-IBImagineBoot.start(S, { render: () => render(), land: () => { if(!popLink('')) land(route()); }, byLang, persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });
+IBImagineBoot.start(S, { render: () => render(), land: () => { if(!popLink('')) land(route()); }, byLang, persistKey: KEY, Q0, DEF_SETTINGS, app, open: (k, o) => openStudio(k, o), wait: (k, o) => waitStudio(k, o), waiting: () => popWaits() }).catch((e) => { console.error('imagine', e); if (app) app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });

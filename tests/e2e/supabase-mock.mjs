@@ -557,6 +557,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
+    if (method === 'GET' && path === '/functions/v1/imagine') return imagineRoute({ method, path, url, hd, body, json, mock, route }); // 0306: the store's line reads its buttons with no key (verify_jwt = false, like the webhooks)
     if (hd.apikey !== ANON_KEY) return json(401, { message: 'No API key found in request' });
     const bearer = (hd.authorization || '').replace(/^Bearer /, '');
     // the caller: a snapshot of its profile row with the token's aal (writes go through profileOf)

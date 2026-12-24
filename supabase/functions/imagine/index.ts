@@ -6,8 +6,9 @@
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
 //   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
 //   POST { action: 'shelf' }                                    → { products, tree, roots } (the studio's shelf: every product on sale under the home roots)
-//   POST { action: 'items', ids: [≤200], tree? }                → { products, alias?, tree? } (named products in the prototype's shape — the team's panel, and
-//                                                                  the popup over a product's page: an Arabic page's number answers with its piece, alias = { arId: id })
+//   POST { action: 'items', ids: [≤200], over? }                → { products, alias?, tree? } (named products in the prototype's shape — the team's panel; over =
+//                                                                  the popup over a product's page: an Arabic page's number answers with its piece, alias = { arId: id },
+//                                                                  the places it stands in, and a few on sale of the same kind)
 //   shelf / items answer with the page off too (public product fields only — the team builds looks before the page opens)
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
@@ -25,6 +26,7 @@ export type Deps = { env: Record<string, string | undefined>; db: Db; now: () =>
 const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track'];
 const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
 const ALT_MAX = 4; // in-stock alternatives per piece (same category)
+const ALIKE_MAX = 10; // of the same kind as the piece a popup was opened on
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -259,7 +261,8 @@ async function publicConfig(deps: Deps, cfg: Json): Promise<Json> {
 
 // part two: named products in the prototype's shape (the team's panel reads its looks' pieces through this) — public fields only. The popup
 // over a product's page of the store knows that page's number alone: the Arabic page's (its own product, a copy — isTwin) answers with the
-// piece it copies, named in `alias`; and tree: true adds the places these pieces stand in (where a piece goes in a room is read from them)
+// piece it copies, named in `alias`; and over: true adds what that popup shows without the whole shelf: the places the piece stands in (where
+// it goes in a room is read from them) and a few on sale of its kind, to try in the same photo
 async function items(deps: Deps, args: Json, cfg: Json) {
   const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))].slice(0, 200) as number[];
   if (!ids.length) return json(200, { products: {} });
@@ -272,10 +275,16 @@ async function items(deps: Deps, args: Json, cfg: Json) {
   for (const p of raw) if (isTwin(p)) alias[Number(p.id)] = Number(p.translation_ids.en);
   const more = [...new Set(Object.values(alias) as number[])].filter((i) => !raw.some((p) => Number(p.id) === i));
   if (more.length) raw.push(...await read(more));
-  const cats = await tree(deps); const products: Json = {};
-  const list = await pieces(deps, raw, cats, rootsOf(cfg));
+  const cats = await tree(deps), roots = rootsOf(cfg), over = args.over === true;
+  const at = over && raw.length ? catsOf((raw.find((p) => !isTwin(p)) ?? raw[0]).category_ids, cats, roots)[0] : undefined;
+  if (at) {
+    const { data } = await deps.db.from('products').select(P_COLS).contains('category_ids', [at]).eq('status', 'publish').eq('stock_status', 'instock').is('trashed_at', null)
+      .order('total_sales', { ascending: false }).limit(ALIKE_MAX * 2);
+    raw.push(...(Array.isArray(data) ? data : []).filter((p: Json) => !isTwin(p) && !raw.some((x) => Number(x.id) === Number(p.id))).slice(0, ALIKE_MAX));
+  }
+  const products: Json = {}; const list = await pieces(deps, raw, cats, roots);
   for (const x of list) products[x.id] = x;
-  return json(200, { products, ...(Object.keys(alias).length ? { alias } : {}), ...(args.tree === true ? { tree: placesOf(list, cats, await arabicCats(deps, siteOf(raw))) } : {}) });
+  return json(200, { products, ...(Object.keys(alias).length ? { alias } : {}), ...(over ? { tree: placesOf(list, cats, await arabicCats(deps, siteOf(raw))) } : {}) });
 }
 
 // decision 34: which of the store's product pages carry the two buttons. Asked by every product page of the store (once in ten minutes for a

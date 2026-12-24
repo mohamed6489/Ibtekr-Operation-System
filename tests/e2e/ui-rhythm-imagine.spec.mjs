@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { SHOP_OPEN } from './imagine-mock.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
 // The system's layout rules (CLAUDE.md «إيقاع الواجهة», R1–R7 — tests/e2e/ui-audit.mjs) on «تخيّل»'s two pages of their own, which
@@ -34,7 +35,7 @@ for (const S of SIZES) {
     test('the customer\'s page', async ({ page }) => {
       test.setTimeout(180000);
       // every section the first page can have: the discount (its coupon is on the site), and a banner of each colour, with a picture and without
-      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 1, sell: SELL, home: { banners: [
+      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_OPEN, { room_week: 1, sell: SELL, home: { banners: [
         { id: 'b1', title: { ar: 'فرّش أوضة نومك' }, text: { ar: 'تصميمات أوض نوم كاملة من قطع صنّاع ابتكر.' }, cta: { ar: 'شوف التصميمات' }, to: 'room:bedroom', img: 'look:' + MODERN },
         { id: 'b2', title: { ar: 'شغل يدوي مصري' }, tone: 'beige' }, { id: 'b3', title: { ar: 'اطلب من واتساب' }, text: { ar: 'فريقنا بيساعدك تختار.' }, cta: { ar: 'روح للمتجر' }, to: 'https://ibtekr.club/shop/', tone: 'gold' }] } });
       await page.goto('/imagine.html'); await expect(page.locator('a[href^="#look-"]').first()).toBeVisible(); await expect(page.locator('.ban')).toHaveCount(3); await take(page, 'الرئيسية');

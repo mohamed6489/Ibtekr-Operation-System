@@ -27,8 +27,8 @@ Object.assign(T.ar, {
   busyT: 'بنحط القطعة في أوضتك', busyR: 'بنعمل صورة أوضتك', busyS: ['بنقيس المكان والمسافات', 'بنظبط النور والضل', 'بنلمّع التفاصيل', 'قرّبنا خلاص'], busyGo: 'بنكمّل صورتك — هنقولك أول ما تجهز.', ready: 'صورتك جاهزة', openIt: 'شوفها',
   before: 'قبل', after: 'بعد', drag: 'اسحب الخط وشوف الفرق', addThis: (p) => `ضيف للسلة · ${p}`, movePiece: 'غيّر المكان', another: 'جرّب قطعة تانية', saveIt: 'نزّل الصورة', again: 'جرّب تاني', aiNote: 'صورة بالذكاء الاصطناعي — ممكن تختلف شوية عن مقاس القطعة ولونها الحقيقي.', alike: 'قطع زيها تجرّبها في نفس الصورة', seePage: 'صفحة القطعة',
   realT: 'شوف تصميمك صورة حقيقية', realS: 'صورة واقعية بالذكاء الاصطناعي من نفس القطع اللي اخترناها.', realMine: 'جوه صورة أوضتي', realVirtual: 'في أوضة زي أوضتي', realBtn: 'اعمل الصورة', realAgain: 'اعمل صورة تانية',
-  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.', realNoTool: 'الصورة اتعملت في أوضة شبه أوضتك — صورتك مااتبعتتش.',
-  closedT: 'صور الأسبوع ده خلصت', closedS: 'بنعمل عدد محدود من الصور كل أسبوع. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', loadErr: 'مقدرناش نحمّل القطع. اتأكد من النت وجرّب تاني.', gonePiece: 'القطعة دي مش متاحة دلوقتي',
+  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.',
+  closedT: 'صور الأسبوع ده خلصت', closedS: 'بنعمل عدد محدود من الصور كل أسبوع. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', loadErr: 'مقدرناش نحمّل القطع. اتأكد من النت وجرّب تاني.', gonePiece: 'القطعة دي مش متاحة دلوقتي', offT: 'تخيّل جاي قريب', offS: 'بنجهّزلك تجربة جديدة تشوف بيها قطع ابتكر في أوضتك قبل ما تشتري.',
 });
 Object.assign(T.en, {
   spT: { room: 'Build your room', piece: 'See it in your room' }, spStep: (a, b) => `Step ${a} of ${b}`, spClose: 'Close', spNew: 'Start over', spAround: (n) => `Around “${n}”`,
@@ -53,8 +53,8 @@ Object.assign(T.en, {
   busyT: 'Placing the piece in your room', busyR: 'Making your room’s photo', busyS: ['Measuring the space', 'Matching the light and shadows', 'Polishing the details', 'Almost there'], busyGo: 'We’ll finish your photo and tell you when it’s ready.', ready: 'Your photo is ready', openIt: 'See it',
   before: 'Before', after: 'After', drag: 'Drag the line to compare', addThis: (p) => `Add to cart · ${p}`, movePiece: 'Move it', another: 'Try another piece', saveIt: 'Download', again: 'Try again', aiNote: 'AI photo — it may differ a little from the piece’s real size and colour.', alike: 'Try similar pieces in the same photo', seePage: 'Product page',
   realT: 'See your design as a real photo', realS: 'A realistic AI photo made from the same pieces.', realMine: 'Inside my room photo', realVirtual: 'In a room like mine', realBtn: 'Make the photo', realAgain: 'Make another photo',
-  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.', realNoTool: 'The photo was made in a room like yours — your own photo was not sent.',
-  closedT: 'This week’s photos are used up', closedS: 'We make a limited number of photos every week. You can build your whole room now and see the pieces to scale.', loadErr: 'We couldn’t load the pieces. Check your connection and try again.', gonePiece: 'This piece isn’t available right now',
+  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.',
+  closedT: 'This week’s photos are used up', closedS: 'We make a limited number of photos every week. You can build your whole room now and see the pieces to scale.', loadErr: 'We couldn’t load the pieces. Check your connection and try again.', gonePiece: 'This piece isn’t available right now', offT: 'Imagine is coming soon', offS: 'We are preparing a new way to see Ibtekr pieces in your own room before you buy.',
 });
 I.download = '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>';
 I.camera = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>';
@@ -100,22 +100,33 @@ function fresh(kind, opt) {
 }
 openStudio = function (kind, opt = {}) {
   if (!S.data || !L10().spT[kind]) return;
-  if (SP.open && SP.kind === kind && !opt.saved) return;
+  if (SP.open && SP.kind === kind && !opt.saved && !SP.wait) return;
   const old = SP.mem[kind], same = old && (kind === 'room' ? (old.must || 0) === (opt.product || 0) : (old.fixed || 0) === (opt.product || 0));
-  const was = SP.open; if (was) SP.mem[SP.kind] = S.st;
+  const was = SP.open; if (was && !SP.wait) SP.mem[SP.kind] = S.st; SP.wait = null;
+  if (opt.product) (S.chosen || (S.chosen = {}))[opt.product] = Number(opt.variation) || 0; // the colour already picked on the product's page
   S.st = opt.saved ? Object.assign(ST0(), clone(opt.saved.st), { path: 'room', picks: clone(opt.saved.picks), anim: true, view: 'prev', i: FLOW.room().length }) : same ? old : fresh(kind, opt);
   if (here() === 'added') S.st.i--; // what was added was said: the design again
   SP.mem[kind] = S.st; SP.kind = kind; SP.opt = opt;
-  if (!was) { SP.back = F.active() || document.activeElement; SP.open = true; F.lock(true); }
-  applyLang(); spShell(); spDraw();
+  if (!was) { SP.back = opt.back || F.active() || document.activeElement; SP.open = true; F.lock(true); }
+  applyLang(); spShell(); spDraw(was ? 'fwd' : '');
   const n = S.st.i, have = pushed(); for (let i = have; i <= n; i++) pushAt(i); if (have > n + 1) history.go(n + 1 - have);
   if (kind === 'room' || !S.st.fixed) ensureShelf().then(() => { if (SP.open && SP.kind === kind) spDraw(); });
   IBImagineAPI.track(kind === 'room' ? 'studio' : 'try', opt.product || undefined);
 };
+// opened over a page of the store, where nothing is here yet (decision 34): the window is on the screen with the press; what it shows comes
+// into it — or the word for what stopped it ({ word, again } — a word of this file's, and what «جرّب تاني» does)
+waitStudio = function (kind, opt = {}) {
+  if (!SP.open) { SP.back = opt.back || document.activeElement; SP.open = true; F.lock(true); pushAt(0); } else if (!SP.wait) SP.mem[SP.kind] = S.st;
+  SP.kind = kind; SP.wait = opt; applyLang(); spShell(); const t = L10(), w = opt.word;
+  F.id('spH').innerHTML = `<div class="sp-t"><span class="sp-ico">${ic(kind === 'room' ? 'room' : 'pin')}</span><div><b id="spT">${t.spT[kind]}</b></div></div><ol class="sp-steps"></ol><div class="sp-ha"><button class="icon-btn" data-sp-x aria-label="${t.spClose}">${ic('close')}</button></div><i class="sp-bar"><i style="width:4%"></i></i>`;
+  const b = F.id('spB'); b.className = 'sp-b'; F.id('spF').innerHTML = '';
+  b.innerHTML = !w ? waitBox : `<div class="empty box">${ic('info')}<b>${esc(t[w] || w)}</b>${t[w.replace(/T$/, 'S')] && /T$/.test(w) ? `<p class="small">${esc(t[w.replace(/T$/, 'S')])}</p>` : ''}${opt.again ? `<button class="btn btn-gold" id="spRetry">${ic('refresh', 's')}${t.again}</button>` : ''}</div>`;
+};
+popWaits = () => SP.open && !!SP.wait;
 // the window goes; the page is where it was, with the keyboard back on the button that opened it
 function spShut() {
-  if (!SP.open) return; SP.open = false; SP.mem[SP.kind] = S.st; spBox.innerHTML = ''; F.lock(false);
-  const R = S.st.real; if (R && R.state === 'busy') toast(L10().busyGo, 5000);
+  if (!SP.open) return; SP.open = false; spBox.innerHTML = ''; F.lock(false);
+  const R = !SP.wait && S.st.real; if (!SP.wait) SP.mem[SP.kind] = S.st; SP.wait = null; if (R && R.state === 'busy') toast(L10().busyGo, 5000);
   const b = SP.back; SP.back = null; if (b && b.isConnected && b.focus) b.focus({ preventScroll: true });
 }
 function spClose() { const d = pushed(); spShut(); if (d) history.go(-d); }
@@ -126,6 +137,7 @@ function spGo(i) { // forward one step (Back takes it back), or straight back to
 }
 window.addEventListener('popstate', () => {
   if (!SP.open) return; const d = pushed(); if (!d) { if (layer.innerHTML) closeLayer(); spShut(); return; }
+  if (SP.wait) return;
   if (d - 1 > S.st.i) return history.go(S.st.i + 1 - d); // the browser's Forward: a step is reached by its own button, not over an answer that changed
   if (d - 1 < S.st.i) { if (layer.innerHTML) closeLayer(); S.st.i = d - 1; spDraw('back'); }
 });
@@ -280,8 +292,9 @@ const fold = (s) => String(s || '').toLowerCase().replace(/[أإآٱ]/g, 'ا').r
 function mixed(list) { const by = new Map(), out = []; for (const p of list) { const k = p.cat || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(p); } const g = [...by.values()].sort((a, b) => b.length - a.length); for (let i = 0; out.length < list.length; i++) for (const x of g) if (x[i]) out.push(x[i]); return out; }
 const pieceTile = (p, on) => `<button class="ptile" data-sp-pid="${p.id}" aria-pressed="${on}"><img src="${pimg(p.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(pname(p))}</b>${p.dims ? `<span class="size-t">${dimTxt(p)}</span>` : ''}<span class="pr">${priceOf(p)}</span></div></button>`;
 const pieceLine = (p, t) => `<div class="sp-line"><img src="${pimg(p.id)}" alt=""><div><b>${S.st.fixed ? esc(pname(p)) : `<a href="${esc(purl(p))}" target="_blank" rel="noopener" title="${t.seePage}">${esc(pname(p))}</a>`}</b>${p.dims ? `<span class="size-t">${t.sizeL}: <span class="num">${dimTxt(p)}</span></span>` : ''}<span class="pr">${priceOf(p)}</span></div></div>`;
-// the picture's own shape: as wide as it can be, never taller than the window leaves for it
-const shapeOf = (st) => (st.photo ? [st.pw || 4, st.ph || 3] : [4, 3]);
+// the picture's own shape: as wide as it can be, never taller than the window leaves for it (wide = the shape the shoppers' tool draws wide in)
+const wideOf = () => (S.settings && S.settings.wide) || [4, 3];
+const shapeOf = (st) => (st.photo ? [st.pw || 4, st.ph || 3] : wideOf());
 const boxOf = (st) => { const [w, h] = shapeOf(st); return `aspect-ratio:${w}/${h};--ar:${(w / h).toFixed(3)}`; };
 const baseOf = (st) => (st.photo ? `<img class="base" src="${esc(st.photo)}" alt="${L10().yourRoom}">` : virtualRoom(Object.assign({}, st, { style: st.style || 'natural', palette: st.palette || 'n1' })));
 // where a piece usually stands: a lamp hangs, a picture is on the wall, the rest is on the floor
@@ -290,12 +303,12 @@ function startSpot(st) {
   st.spot = at(CH) ? { x: 50, y: 20 } : at(WALLDEC.concat(WL)) ? { x: 50, y: 36 } : at(RUG.concat(MAT)) ? { x: 50, y: 84 } : { x: 50, y: 68 }; st.scale = at(CH) ? 26 : at(WALLDEC.concat(WL, CUSH, OBJ)) ? 20 : at(RUG) ? 50 : 38; st.spotOf = p.id;
 }
 // the shopper's photo: turned the right way up by the browser, cut to the nearest of the tool's shapes (so «قبل» lies exactly over «بعد»), light enough to send
-const SHAPES = [[4, 3], [3, 4], [1, 1]];
+const shapes = () => { const [a, b] = wideOf(); return [[a, b], [b, a], [1, 1]]; };
 function takePhoto(file, done) {
   if (!file || !/^image\//.test(file.type || 'image/')) { toast(L10().badPhoto); return; }
   const u = URL.createObjectURL(file), im = new Image(); im.onerror = () => { URL.revokeObjectURL(u); toast(L10().badPhoto); };
   im.onload = () => {
-    const W = im.naturalWidth, H = im.naturalHeight, r = W / H, [a, b] = SHAPES.slice().sort((x, y) => Math.abs(Math.log(x[0] / x[1] / r)) - Math.abs(Math.log(y[0] / y[1] / r)))[0], s = a / b;
+    const W = im.naturalWidth, H = im.naturalHeight, r = W / H, [a, b] = shapes().sort((x, y) => Math.abs(Math.log(x[0] / x[1] / r)) - Math.abs(Math.log(y[0] / y[1] / r)))[0], s = a / b;
     const cw = r > s ? H * s : W, ch = r > s ? H : W / s, k = Math.min(1, 1400 / Math.max(cw, ch)), c = document.createElement('canvas'); c.width = Math.round(cw * k); c.height = Math.round(ch * k);
     c.getContext('2d').drawImage(im, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, c.width, c.height); URL.revokeObjectURL(u); done({ photo: c.toDataURL('image/jpeg', 0.84), w: a, h: b });
   };
@@ -373,11 +386,10 @@ async function realMake() {
   const st = S.st, sig = realSig(st), me = ++SP.gen, mine = isPhoto(st.photo) && (st.path === 'piece' || st.inMine !== false);
   const show = () => { if (SP.open && S.st === st) spDraw(); };
   st.real = { sig, state: 'busy', at: Date.now(), base: mine ? st.photo : null }; show(); busyTick(st);
-  let r = await IBImagineAPI.real(realBody(st));
-  for (let i = 0; r.ok && r.result === 'pending' && i < 60; i++) { await new Promise((ok) => setTimeout(ok, 4000)); if (!st.real || st.real.sig !== sig) return; r = await IBImagineAPI.realFetch(r.run_id, r.key); }
+  const r = await IBImagineAPI.real(realBody(st));
   if (me !== SP.gen && (!st.real || st.real.sig !== sig)) return;
   const ok = r.ok && r.result === 'ok' && /^data:image\//.test(r.image || '');
-  st.real = ok ? { sig, state: 'done', img: r.image, base: mine && r.photo !== false ? st.photo : null, noPhoto: mine && r.photo === false } : { sig, state: 'err', word: realWord(r) };
+  st.real = ok ? { sig, state: 'done', img: r.image, base: mine ? st.photo : null } : { sig, state: 'err', word: realWord(r) };
   if (ok) IBImagineAPI.track('made'); else if (r.error === 'week' || r.error === 'closed') S.settings.roomOpen = false;
   if (SP.open && S.st === st) return spDraw();
   // the window was closed meanwhile: a word, and the way back to it
@@ -395,7 +407,7 @@ const compareBox = (R, st, t) => `<div class="sp-ba" id="spBa" style="${boxOf(R.
 function compareWire() { const b = F.id('spBa'), i = b && b.querySelector('input'); if (i) i.oninput = () => b.style.setProperty('--x', i.value + '%'); }
 function realRoom(st, t) {
   const R = realNow(st), mine = isPhoto(st.photo);
-  if (R && R.state === 'done') return `${compareBox(R, st, t)}${R.noPhoto ? `<p class="xs muted">${t.realNoTool}</p>` : ''}<p class="xs muted">${ic('info', 's')} ${t.aiNote}</p><div class="row"><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-ghost" id="spReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
+  if (R && R.state === 'done') return `${compareBox(R, st, t)}<p class="xs muted">${ic('info', 's')} ${t.aiNote}</p><div class="row"><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-ghost" id="spReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
   if (R && R.state === 'busy') return `<div class="sp-canvas" style="${boxOf(mine && st.inMine !== false ? st : { photo: null })}">${mine && st.inMine !== false ? baseOf(st) : virtualRoom(st)}${busyBox(t, t.busyR)}</div>`;
   return `<div class="sp-ask"><span class="sp-ico big">${ic('spark')}</span><b>${t.realT}</b><span class="small muted">${t.realS}</span>
     <div class="sp-where" role="group"><label class="chip ${mine && st.inMine !== false ? 'on' : ''}">${ic('camera', 's')}${t.realMine}<input type="file" accept="image/*" data-sp-photo hidden></label><button class="chip" id="spVirtual" aria-pressed="${!mine || st.inMine === false}">${ic('room', 's')}${t.realVirtual}</button></div>
@@ -404,10 +416,10 @@ function realRoom(st, t) {
 }
 function pieceResult(st, t) {
   const p = P(st.pid), R = realNow(st); if (!p) return `<div class="empty box">${ic('info')}<b>${t.gonePiece}</b></div>`;
-  const alike = R && R.state === 'done' && shelfIn() ? onSale().filter((q) => q.cat && q.cat === p.cat && q.id !== p.id).slice(0, 8) : [];
+  const alike = R && R.state === 'done' ? onSale().filter((q) => q.cat && q.cat === p.cat && q.id !== p.id).slice(0, 8) : [];
   const pic = R && R.state === 'done' ? compareBox(R, st, t) : `<div class="sp-canvas" style="${boxOf(st)}">${baseOf(st)}<span class="sp-piece ${R && R.state === 'busy' ? 'wait' : ''}" style="left:${st.spot.x}%;top:${st.spot.y}%;width:${st.scale}%"><img src="${pimg(p.id)}" alt=""></span>${R && R.state === 'busy' ? busyBox(t, t.busyT) : ''}</div>`;
   return `<div class="sp-place"><div class="sp-cv">${pic}</div><div class="sp-side">${R && R.state === 'err' ? `<div class="callout">${ic('info')}<span>${t[R.word]}</span></div><button class="btn btn-gold btn-l" id="spReal">${ic('refresh', 's')}${t.again}</button>` : ''}${pieceLine(p, t)}${optLine(p)}
-      ${R && R.state === 'done' ? `${R.base ? `<p class="xs muted sp-fine2">${ic('compare', 's')} ${t.drag}</p>` : ''}<div class="sp-acts"><button class="btn btn-line" id="spMove">${ic('pin', 's')}${t.movePiece}</button><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-line" id="spShareIt">${ic('share', 's')}${t.spShare}</button>${st.fixed ? '' : `<button class="btn btn-line" id="spOther">${ic('swap', 's')}${t.another}</button>`}</div>${R.noPhoto ? `<p class="xs muted">${t.realNoTool}</p>` : ''}<p class="xs muted">${ic('info', 's')} ${t.aiNote}</p>
+      ${R && R.state === 'done' ? `${R.base ? `<p class="xs muted sp-fine2">${ic('compare', 's')} ${t.drag}</p>` : ''}<div class="sp-acts"><button class="btn btn-line" id="spMove">${ic('pin', 's')}${t.movePiece}</button><button class="btn btn-line" id="spDown">${ic('download', 's')}${t.saveIt}</button><button class="btn btn-line" id="spShareIt">${ic('share', 's')}${t.spShare}</button>${st.fixed ? '' : `<button class="btn btn-line" id="spOther">${ic('swap', 's')}${t.another}</button>`}</div><p class="xs muted">${ic('info', 's')} ${t.aiNote}</p>
       ${alike.length ? `<div class="sp-alike"><b class="small">${t.alike}</b><div class="strip">${alike.map((q) => `<button data-sp-try="${q.id}" aria-label="${esc(pname(q))}"><img src="${pimg(q.id)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div>` : ''}` : ''}</div></div>`;
 }
 const pieceFoot = (st, t) => { const p = P(st.pid); return `<button class="btn btn-line btn-l sp-bk" id="spBack">${ic('back', 'flip')}<span>${t.movePiece}</span></button><span class="sp-n"></span><button class="btn btn-gold btn-l sp-nx" data-sp-add ${p && !isOOS(p.id) ? '' : 'disabled'}>${ic('cart')}${p ? t.addThis(money(p.price)) : ''}</button>`; };
@@ -475,7 +487,7 @@ F.on('click', (e) => {
   if (t.id === 'spBack' || t.id === 'spMove') return spGo(st.i - 1);
   if (d.spGo !== undefined) return spGo(+d.spGo);
   if (t.id === 'spNew') { const kind = SP.kind; clearTimeout(tapT); S.st = SP.mem[kind] = fresh(kind, SP.opt || {}); S.st.i = 0; const by = pushed() - 1; if (by > 0) history.go(-by); spDraw('back'); return; }
-  if (t.id === 'spRetry') { st.shelfErr = false; spDraw(); ensureShelf().then((ok) => { st.shelfErr = !ok; spDraw(); }); return; }
+  if (t.id === 'spRetry') { if (SP.wait) return void SP.wait.again(); st.shelfErr = false; spDraw(); ensureShelf().then((ok) => { st.shelfErr = !ok; spDraw(); }); return; }
   if (t.id === 'spToRoom') { spSwitch('room'); return; }
   if (d.spRoom) { if (st.room !== d.spRoom) { st.room = d.spRoom; st.budget = null; } spDraw(); return soon(st.i); }
   if (d.spSize) { [st.L, st.W] = d.spSize.split('x').map(Number); st.budget = null; return spDraw(); }

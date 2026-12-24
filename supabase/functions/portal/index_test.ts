@@ -46,7 +46,7 @@ function setup(opts: { resend?: boolean; mailFail?: boolean; more?: Record<strin
     orders: [
       { id: 181668, number: '181668', status: 'جاري التنفيذ', confirm: 'مؤكد بدون عربون', confirm_at: '2026-10-15', placed_at: '2026-10-13T10:00:00Z', customer_name: 'سلوى', customer_phone: '01200007052' },
       { id: 180686, number: '180686', status: 'مكتمل', placed_at: '2026-10-01T10:00:00Z', customer_name: 'هدير', customer_phone: '01000007030' },
-      { id: 150001, number: '150001', status: 'مكتمل', placed_at: '2026-06-01T10:00:00Z', customer_name: 'قديم', customer_phone: '01000000000' },
+      { id: 150001, number: '150001', status: 'مكتمل', placed_at: '2026-04-30T10:00:00Z', customer_name: 'قديم', customer_phone: '01000000000' },
     ],
     sub_orders: [{ id: 1, order_id: 181668, vendor_id: V1, woo_order_id: 181669, woo_status: 'processing' }, { id: 2, order_id: 181668, vendor_id: V2, woo_order_id: 181670, woo_status: 'processing' }, { id: 3, order_id: 180686, vendor_id: V1, woo_order_id: 180687, woo_status: 'completed' }, { id: 4, order_id: 150001, vendor_id: V1, woo_order_id: 150002, woo_status: 'completed' }],
     order_items: [{ id: 11, order_id: 181668, sub_order_id: 1, vendor_id: V1, name: 'Cushion', qty: 2, total: 700, status: 'قيد التنفيذ', expected_at: '2026-10-15' }, { id: 12, order_id: 181668, sub_order_id: 2, vendor_id: V2, name: 'Other thing', qty: 1, total: 100, status: '' },
@@ -127,7 +127,18 @@ Deno.test('login: wrong → 401 with the tries left, the fifth locks; a right pa
   assert(!JSON.stringify(rpcLog).includes('Bian2026'), 'the log of the fake keeps no password (sanity of the test itself)');
 });
 
-Deno.test('me / orders / account: the maker\'s own rows only — his brands (store + owned), his bank masked, his lines of the last 90 days with the delay rule, his ledger and last withdrawals; nothing of the other maker, no customer field', async () => {
+Deno.test('orders (Safwat 24 Dec): this month and the five before it, whole — «مبيعاتك آخر 6 شهور» counts them — and each order on its Cairo day', async () => {
+  // NOW is in October 2026: from 1 May. An order of 1 May at 01:30 in Cairo is still 30 April in UTC; one of 30 April at noon is out
+  const { deps } = setup({ more: {
+    orders: [{ id: 1, number: '1', status: 'مكتمل', placed_at: '2026-04-30T22:30:00Z' }, { id: 2, number: '2', status: 'مكتمل', placed_at: '2026-04-30T09:00:00Z' }, { id: 3, number: '3', status: 'مكتمل', placed_at: '2026-07-10T22:30:00+00:00' }],
+    sub_orders: [], order_items: [1, 2, 3].map((n) => ({ id: n, order_id: n, sub_order_id: null, vendor_id: V1, name: 'P' + n, qty: 1, total: 10, status: '' })) } });
+  const tokenV1 = await signToken(SECRET, { sub: V1, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
+  const r = await call(deps, { action: 'orders' }, tokenV1);
+  assertEquals(r.body.rows.map((x: any) => [x.order, x.placed]), [['3', '2026-07-11'], ['1', '2026-05-01']]);
+  assertEquals(r.body.since, '2026-05-01');
+});
+
+Deno.test('me / orders / account: the maker\'s own rows only — his brands (store + owned), his bank masked, his lines of the last six months with the delay rule, his ledger and last withdrawals; nothing of the other maker, no customer field', async () => {
   const { deps } = setup();
   const full = (await call(deps, { action: 'login', user: 'other', password: 'Other999' })).body.token;
   const tokenV1 = await signToken(SECRET, { sub: V1, scope: 'full', iat: NOW_SEC, exp: NOW_SEC + 3600 });
@@ -139,7 +150,7 @@ Deno.test('me / orders / account: the maker\'s own rows only — his brands (sto
   assertEquals(r.body.bank, { method: 'bank', holder: 'Bian Egypt', bankName: 'NBE', iban: '•••• •••• •••• 0002', account: null, wallet: '•••• •••• •••• 0011' });
   assert(!JSON.stringify(r.body).includes('EG380019000500000000263180002'), 'no IBAN in clear');
   r = await call(deps, { action: 'orders' }, tokenV1);
-  assertEquals(r.body.rows.map((x: any) => [x.order, x.n, x.prod, x.open, x.delivery, x.age]), [['181668', '181669', 'Cushion', true, 'late', 12], ['180686', '180687', 'Vase', false, 'ok', 24]], 'his two lines of the last 90 days (confirmed 10 days ago — the owner 15 Nov: from the confirmation —, past the 7 making days = late); the June one is out, the other maker\'s line is out');
+  assertEquals(r.body.rows.map((x: any) => [x.order, x.n, x.prod, x.open, x.delivery, x.age]), [['181668', '181669', 'Cushion', true, 'late', 12], ['180686', '180687', 'Vase', false, 'ok', 24]], 'his two lines of the last six months (confirmed 10 days ago — the owner 15 Nov: from the confirmation —, past the 7 making days = late); the June one is out, the other maker\'s line is out');
   assert(!JSON.stringify(r.body).includes('سلوى') && !JSON.stringify(r.body).includes('0120000') && !JSON.stringify(r.body).includes('Other thing'));
   r = await call(deps, { action: 'account' }, tokenV1);
   assertEquals(r.body.ledger, { dokan: 5000, deposits: 1000, transport: 150, other: 0, carry: 100, net: 3750, status: 'ليك' });

@@ -393,17 +393,41 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 
-  // «سجل الصور»: the member's good image runs, newest first (the admin's every member's)
+  // «سجل الصور»: the member's good image runs, newest first (the admin's every member's). Images only (decision 13 of
+  // 2026-12-23-ai-models-live.md): a run held on a tool's credits cap is written by ai_video_credits_start with source «video»
+  // (0187) — an image one carries its image cap's key in `tool` (magnific_img / higgsfield_img), a video job never does — so the
+  // `or` keeps the images and leaves the clips out. Each row says where it was made (`place`) and which platform made it (`platform`).
+  const HISTORY_OR = 'source.is.null,source.neq.video,tool.like.*_img';
+  const PLACES = ['tool', 'studio', 'edit', 'import', 'campaign', 'agent'];
+  // a capped run lost its source: the bucket it was kept in says where it was made (an agent's images under agents/ in «marketing»)
+  const placeOf = (x, bucket, paths) => {
+    if (x.source !== 'video') return bucket === 'imagine' ? 'imagine' : PLACES.includes(x.source) ? x.source : '';
+    if (bucket === 'studio' || bucket === 'imagine') return bucket;
+    if (bucket === TOOL_BUCKET) return 'tool';
+    if (bucket === 'marketing') return paths.some((p) => p.startsWith('agents/')) ? 'agent' : 'campaign';
+    return '';
+  };
+  // the platform: an image cap's key names it for sure; else the provider the run kept. A bare «magnific» (a run before the catalog,
+  // a test run, an edit on the API key) and an import from Magnific's site are Magnific with no claim on which of its two ways
+  const platformOf = (x, provider) => {
+    if (x.tool === 'magnific_img') return 'magnific';
+    if (x.tool === 'higgsfield_img') return 'higgsfield';
+    if (['higgsfield', 'magnific_api', 'openai', 'gemini'].includes(provider)) return provider;
+    return provider === 'magnific' || x.source === 'import' ? 'magnific_any' : '';
+  };
   async function history(limit) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
-      const { data, error } = await cl.from('ai_runs').select('id, created_at, created_by, source, label, product_id, batch_id, item_index, model, credits, cost_usd, output')
-        .eq('action', 'image').eq('status', 'ok').order('created_at', { ascending: false }).limit(limit || 30);
+      const { data, error } = await cl.from('ai_runs').select('id, created_at, created_by, source, tool, label, product_id, batch_id, item_index, model, credits, cost_usd, output')
+        .eq('action', 'image').eq('status', 'ok').or(HISTORY_OR).order('created_at', { ascending: false }).limit(limit || 30);
       if (error) return { ok: false, reason: 'network' };
-      return { ok: true, rows: (data || []).map((x) => ({ id: x.id, at: x.created_at, by: x.created_by || null, source: x.source || '', label: x.label || '', productId: x.product_id || null, batchId: x.batch_id || null,
-        index: Number.isInteger(x.item_index) ? x.item_index : null, model: x.model || '', credits: Number(x.credits) || 0, cost: Number(x.cost_usd) || 0,
-        provider: x.output && typeof x.output.provider === 'string' && /^[a-z_]{2,20}$/.test(x.output.provider) ? x.output.provider : '', // decision 12: Higgsfield's runs hold cents
-        bucket: x.output && typeof x.output.bucket === 'string' ? x.output.bucket : TOOL_BUCKET, paths: x.output && Array.isArray(x.output.paths) ? x.output.paths.filter((p) => typeof p === 'string') : [] })) };
+      return { ok: true, rows: (data || []).filter((x) => !(x.output && x.output.probe === true)).map((x) => { // the admin's connection test is no image
+        const provider = x.output && typeof x.output.provider === 'string' && /^[a-z_]{2,20}$/.test(x.output.provider) ? x.output.provider : ''; // decision 12: Higgsfield's runs hold cents
+        const bucket = x.output && typeof x.output.bucket === 'string' ? x.output.bucket : TOOL_BUCKET; const paths = x.output && Array.isArray(x.output.paths) ? x.output.paths.filter((p) => typeof p === 'string') : [];
+        return { id: x.id, at: x.created_at, by: x.created_by || null, source: x.source || '', tool: typeof x.tool === 'string' ? x.tool : '', label: x.label || '', productId: x.product_id || null, batchId: x.batch_id || null,
+          index: Number.isInteger(x.item_index) ? x.item_index : null, model: x.model || '', credits: Number(x.credits) || 0, cost: Number(x.cost_usd) || 0, provider, bucket, paths,
+          place: placeOf(x, x.output && typeof x.output.bucket === 'string' ? x.output.bucket : '', paths), platform: platformOf(x, provider) };
+      }) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 

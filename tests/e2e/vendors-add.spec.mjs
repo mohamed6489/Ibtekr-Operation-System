@@ -454,7 +454,7 @@ test('ops (vendors.edit = P) and accounts: the login writes and the RPCs refused
   // ops copies the login of a temp-mode maker without the key: no password and no promise of a link (review B, I1)
   await captureClipboard(page);
   await ls.locator('[data-copy-login]').click();
-  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal.html\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد المؤقت: اطلبه من الأدمن أو متابعة المبتكرين']); // phase 13 T4: the portal link first
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal/\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد المؤقت: اطلبه من الأدمن أو متابعة المبتكرين']); // phase 13 T4: the portal link first
   expect(mock.rpcs).toEqual([]); // nothing asked of the server
   // straight at the server (what a tampered page could send): the two RPCs, an insert and secret_id are refused
   const codes = await page.evaluate(async (id) => {
@@ -501,7 +501,7 @@ test('«متابعة الموردين» (vendors.edit = F): reveals the temporar
   // «انسخ بيانات الدخول للمبتكر»: the password fetched at copy time (a third reveal); nothing says it was sent
   await captureClipboard(page);
   await ls.locator('[data-copy-login]').click();
-  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal.html\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد المؤقت: ' + TEST_PW + ' (هيتطلب منك تغيّره أول ما تدخل)']);
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal/\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد المؤقت: ' + TEST_PW + ' (هيتطلب منك تغيّره أول ما تدخل)']);
   await expect.poll(() => serverActs('vendor.login.reveal').length).toBe(3);
   await expect(note(page)).toContainText('اتنسخ بيانات الدخول');
   // disable / enable: one PATCH each, logged by the client as vendor.login.status
@@ -646,7 +646,7 @@ test('a username and an e-mail with html (seeded past the checks) render as text
   await expect(info(ls, page, 'الإيميل')).toHaveText(EVIL + '@x.y');
   await captureClipboard(page);
   await ls.locator('[data-copy-login]').click();
-  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal.html\nاسم المستخدم: ' + EVIL + '\nالإيميل: ' + EVIL + '@x.y\nالباسورد المؤقت: ' + TEST_PW + ' (هيتطلب منك تغيّره أول ما تدخل)']);
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal/\nاسم المستخدم: ' + EVIL + '\nالإيميل: ' + EVIL + '@x.y\nالباسورد المؤقت: ' + TEST_PW + ' (هيتطلب منك تغيّره أول ما تدخل)']);
   await ls.getByRole('button', { name: 'تعديل بيانات الدخول' }).click();
   await expect(modal(page).locator('#l-login-user')).toHaveValue(EVIL);
   await expect(modal(page).locator('#l-login-email')).toHaveValue(EVIL + '@x.y');

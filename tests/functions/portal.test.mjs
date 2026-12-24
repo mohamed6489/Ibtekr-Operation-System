@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, loginInput, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../../supabase/functions/_shared/portal.js';
+import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, loginInput, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
 // the maker portal (phase 13 T4): the pure rules of the Edge Function portal
 
 const NOW = '2026-11-09T12:00:00Z';
@@ -83,7 +83,7 @@ test('maskTail / maskedBank: the last 4 digits only; the method and the holder s
 
 test('resetLink / resetEmail / tokenClaims: the token in the hash, the e-mail without username or password, a 12-hour token', () => {
   const tok = 'a'.repeat(64);
-  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal.html#portal-reset/' + tok);
+  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal/#portal-reset/' + tok);
   assert.equal(resetLink('https://x.test/p.html#old', tok), 'https://x.test/p.html#portal-reset/' + tok);
   const m = resetEmail('بيان', 'https://x/#portal-reset/' + tok);
   assert.ok(m.subject.includes('بوابة المبتكر') && m.body.includes('أهلاً بيان') && m.body.includes(tok) && m.body.includes('30 دقيقة'));
@@ -256,4 +256,10 @@ test('requestNote: optional, 500 at most, a run of digits refused however it is 
   assert.deepEqual(requestNote(42), { error: 'bad_request', field: 'note' });
   assert.deepEqual(requestNote('حسابي ١٢٣٤ ٥٦٧٨ ٩٠'), { error: 'bad_request', field: 'note' });
   assert.equal(requestNote('x'.repeat(900)).note.length, 500);
+});
+
+test('cairoDay / ordersFrom (Safwat 24 Dec): a moment on Cairo\'s day, a plain date as it is; his orders from the 1st of the month five months back', () => {
+  assert.deepEqual(['2026-12-21T22:10:00+00:00', '2026-12-21T21:59:59Z', '2026-07-10T21:30:00Z', '2026-12-21', '2026-10-20T10:00:00', null, ''].map(cairoDay),
+    ['2026-12-22', '2026-12-21', '2026-07-11', '2026-12-21', '2026-10-20', '', '']);
+  assert.deepEqual(['2026-12-24T10:00:00Z', '2026-12-31T22:30:00Z', '2027-03-01T08:00:00Z', '2027-06-30T10:00:00Z'].map(ordersFrom), ['2026-07-01', '2026-08-01', '2026-10-01', '2027-01-01']); // 31 Dec 22:30 in UTC is January in Cairo
 });

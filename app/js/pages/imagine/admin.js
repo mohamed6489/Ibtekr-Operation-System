@@ -50,7 +50,7 @@ function adminLibrary(){
      <label class="search" style="max-width:300px"><span class="sr">${L10().searchLib}</span>${ic('search')}<input id="libQ" type="search" placeholder="${L10().searchLib}" value="${esc(f.q)}"></label>
      <div class="row"><div class="seg">${['all','room','fashion'].map(k=>`<button data-libtype="${k}" aria-pressed="${f.type===k}">${k==='all'?L10().all:k==='room'?L10().rooms:L10().fashion}</button>`).join('')}</div>
        <select class="inp-s" id="libSt" aria-label="${L10().status}"><option value="all">${L10().status}: ${L10().all}</option>${Object.entries(L10().st).map(([k,v])=>`<option value="${k}" ${f.st===k?'selected':''}>${v}</option>`).join('')}</select></div></div></div>
-   <div class="box tbl-w" style="padding:6px 12px">${rows.length?`<table class="lib"><thead><tr><th></th><th>${L10().colD}</th><th>${L10().colT}</th><th>${L10().colP}</th><th>${L10().colTot}</th><th>${L10().colImg}</th><th>${L10().colS}</th><th></th></tr></thead><tbody>
+   <div class="box" style="padding:6px 12px"><div class="tbl-w">${rows.length?`<table class="lib"><thead><tr><th></th><th>${L10().colD}</th><th>${L10().colT}</th><th>${L10().colP}</th><th>${L10().colTot}</th><th>${L10().colImg}</th><th>${L10().colS}</th><th></th></tr></thead><tbody>
     ${rows.map(L=>`<tr><td><img class="mini" src="${L.image||pimg(heroOf(L),'t')}" alt=""></td>
       <td style="min-width:180px"><a href="#admin-edit-${L.id}" style="font-weight:700;color:var(--ink);text-decoration:none">${esc(lv(L.title))}</a><div class="xs muted">${esc(labelOf(L)||'')}${L.oos?` · <span style="color:var(--warn)">${L10().altShown}</span>`:''}</div></td>
       <td>${L.kind==='room'?L10().rooms:L10().fashion}</td><td class="num">${nf(L.items.length)}</td><td style="white-space:nowrap">${money(lookTotal(L))}</td>
@@ -58,7 +58,7 @@ function adminLibrary(){
       <td><span class="tag ${L.status==='pub'?'b-green':L.status==='draft'?'b-gold':''}">${L10().st[L.status]}</span></td>
       <td><div class="row" style="flex-wrap:nowrap;gap:4px"><a class="btn btn-line btn-s" href="#admin-edit-${L.id}">${ic('edit','s')}${L10().editA}</a>
         <span class="rel"><button class="icon-btn sq" data-menu="${L.id}" aria-label="more" aria-haspopup="menu">${ic('dots','s')}</button></span></div></td></tr>`).join('')}
-   </tbody></table>`:`<div class="empty">${ic('search')}<b>${L10().noResults}</b></div>`}</div>`);
+   </tbody></table>`:`<div class="empty">${ic('search')}<b>${L10().noResults}</b></div>`}</div></div>`);
 }
 function openMenu(btn){
   document.querySelectorAll('.menu').forEach(m=>m.remove());
@@ -153,10 +153,10 @@ function adminQueue(){
    <div class="page-h"><div><h1>${L10().queueT}</h1><p class="small muted">${L10().queueS}</p></div>
      <div class="row"><span class="small muted">${IBImagineAdmin.costLine(S.queueSel.size)}</span><button class="btn btn-gold" id="genSel" ${S.queueSel.size?'':'disabled'}>${ic('spark')}${L10().genSel}</button></div></div>
    <div id="genBox"></div>
-   <div class="box tbl-w" style="padding:6px 12px">${list.length?`<table class="que"><thead><tr><th><input type="checkbox" class="tcheck" id="qAll" aria-label="all" ${S.queueSel.size===list.length?'checked':''}></th><th></th><th>${L10().colD}</th><th>${L10().colP}</th><th>${L10().provider||'AI'}</th><th></th></tr></thead><tbody>
+   <div class="box" style="padding:6px 12px"><div class="tbl-w">${list.length?`<table class="que"><thead><tr><th><input type="checkbox" class="tcheck" id="qAll" aria-label="all" ${S.queueSel.size===list.length?'checked':''}></th><th></th><th>${L10().colD}</th><th>${L10().colP}</th><th>${L10().provider||'AI'}</th><th></th></tr></thead><tbody>
    ${list.map(L=>`<tr><td><input type="checkbox" class="tcheck" data-qsel="${L.id}" ${S.queueSel.has(L.id)?'checked':''} aria-label="${esc(lv(L.title))}"></td><td><div class="thumbs">${lookItems(L).slice(0,4).map(it=>`<img src="${pimg(it.id,'t')}" alt="">`).join('')}</div></td>
      <td><b>${esc(lv(L.title))}</b><div class="xs muted">${esc(labelOf(L)||'')} · ${L10().st[L.status]}</div></td><td class="num">${nf(L.items.length)}</td><td class="small">${esc(IBImagineAdmin.toolName())}</td>
-     <td><a class="btn btn-line btn-s" href="#admin-edit-${L.id}">${ic('upload','s')}${L10().uploadFor}</a></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${ic('check')}<b>${L10().imgDone}</b></div>`}</div>`);
+     <td><a class="btn btn-line btn-s" href="#admin-edit-${L.id}">${ic('upload','s')}${L10().uploadFor}</a></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${ic('check')}<b>${L10().imgDone}</b></div>`}</div></div>`);
 }
 function runGen(box, ids){ IBImagineAdmin.generate(box, ids); }
 function adminAI(){ adminShell('admin-ai', IBImagineAdmin.aiPanel()); IBImagineAdmin.aiWire(); }
@@ -291,10 +291,10 @@ adminMapping = function(){
   const leafs=Object.values(S.data.tree).filter(n=>!n.kids.length&&n.n);
   adminShell('admin-mapping',`<div class="page-h"><div><h1>${t.aMap}</h1><p class="small muted">${t.mapNote}</p></div></div>
    <div class="row">${Object.keys(ROLES0).map(k=>`<button class="chip" data-maptabr="${k}" aria-pressed="${cur===k}">${t.roomOpts[k]}</button>`).join('')}</div>
-   <div class="box tbl-w"><table><thead><tr><th>${t.roleT}</th><th>${t.catsT}</th><th>${t.avail}</th></tr></thead><tbody>
+   <div class="box"><div class="tbl-w"><table><thead><tr><th>${t.roleT}</th><th>${t.catsT}</th><th>${t.avail}</th></tr></thead><tbody>
    ${rows.map((r,ri)=>`<tr><td><b>${t.secs[r.sec]}</b><div class="xs muted">${r.k}</div></td><td><div class="chips">${r.cats.map((c,ci)=>node(c)?`<span class="chip" style="min-height:30px">${esc(lv(node(c)))}<button class="x" data-rcdel="${ri}.${ci}" aria-label="${t.remove}">×</button></span>`:'').join('')}
      <select class="inp-s" data-rcadd="${ri}" aria-label="${t.addCat}"><option value="">+ ${t.addCat}</option>${leafs.filter(n=>!r.cats.includes(n.id)).map(n=>`<option value="${n.id}">${esc(lv(node(n.parent)||{}))} › ${esc(lv(n))}</option>`).join('')}</select></div></td>
-     <td><span class="tag b-ok num">${nf(Object.values(S.data.products).filter(p=>p.cat&&r.cats.some(c=>underNode(p.cat,c))).length)}</span></td></tr>`).join('')}</tbody></table></div>`);
+     <td><span class="tag b-ok num">${nf(Object.values(S.data.products).filter(p=>p.cat&&r.cats.some(c=>underNode(p.cat,c))).length)}</span></td></tr>`).join('')}</tbody></table></div></div>`);
 };
 adminCommerce = (function(orig){ return function(){ orig(); const t=L10(); const box=document.querySelector('.main .box.form'); if(!box) return; const f=document.createElement('fieldset'); f.className='field'; f.style.cssText='border:0;padding:0;margin:0';
   f.innerHTML=`<legend class="lab" style="margin-bottom:6px">${t.fashionSt}</legend>${[['soon',t.fsSoonO],['hidden',t.fsHideO]].map(([k,l])=>`<label class="row" style="min-height:32px"><input type="radio" name="fsst" value="${k}" ${(S.settings.fashion||'soon')===k?'checked':''}> ${l}</label>`).join('')}`;

@@ -604,3 +604,24 @@ input.inp,select.inp,select.inp-s,.search input{height:var(--h);min-height:0;pad
   :root{--h-s:44px;--h:44px}
   input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px} /* under 16 an iPhone zooms the page into the box */
 }
+
+/* the panel's tables (CLAUDE.md R7 — Safwat 24 Dec: «اول عمود و اخر عمود اللي فيه ال 3 نقط دول دايما ثابتين … و لو الجدول فيه سكرول عرفني
+   بشادو ايفيكت بسيط»): js/pages/table-edges.js, the system's own script, marks them — the ⋮ column stays at the table's end, a table wider
+   than its box keeps its first column (with the one after the checkbox), and a soft shadow says which side has more. From 701: under it
+   they are cards (above). A new table only needs its scroller .tbl-w, inside its .box (the box has the padding, the scroller none). */
+td .mini{max-width:none} /* the pinned picture keeps its 64px: with max-width 100% a tight table squeezed it to nothing */
+@media (min-width:701px){
+  table.sticky-end tr>:last-child{position:sticky;inset-inline-end:0;z-index:2;background:var(--surface)}
+  table.sticky-col1 tr>:first-child{position:sticky;inset-inline-start:0;z-index:2;background:var(--surface)}
+  table.sticky-col1.sticky-sel tr>:nth-child(2){position:sticky;inset-inline-start:var(--sel-w,44px);z-index:2;background:var(--surface)}
+  table.sticky-end tr>:last-child:has(.menu){z-index:9} /* an open ⋮ menu goes over the pinned cells of the rows under it */
+}
+/* the menu of the last rows was cut by the table's own box («إخفاء» and «حذف» out of reach): a box that does not slide lets it out while open */
+.tbl-w:not([data-xs]):has(.menu){overflow:visible}
+[data-xs]{position:relative}
+[data-xs]::before,[data-xs]::after{content:"";position:absolute;top:0;bottom:0;width:18px;pointer-events:none;z-index:6;opacity:0;transition:opacity .16s ease;transform:translateX(var(--xs-x,0px))}
+[data-xs]::before{inset-inline-start:var(--xs-so,0px);background:linear-gradient(to left,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs]::after{inset-inline-end:var(--xs-eo,0px);background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[dir=ltr] [data-xs]::before{background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[dir=ltr] [data-xs]::after{background:linear-gradient(to left,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs~="s"]::before,[data-xs~="e"]::after{opacity:1}

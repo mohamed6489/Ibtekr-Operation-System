@@ -55,6 +55,30 @@ test('the panel: the prototype admin on the server — overview, library, hide a
   await expect(page.locator('.admin')).toContainText('اتحدّثت');
 });
 
+// CLAUDE.md R7 (Safwat 24 Dec) on the panel's table — js/pages/table-edges.js, the system's own script, on the panel's styles
+test('the library\'s table: ⋮ stays at its end, its menu whole in the first row and the last; where it slides, both ends stay and a shadow says there is more', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await page.setViewportSize({ width: 1140, height: 860 });
+  await page.goto('/imagine-admin.html#admin-library');
+  const rows = page.locator('table.lib tbody tr'); await expect(rows).toHaveCount(5);
+  const state = () => page.evaluate(() => {
+    const t = document.querySelector('table.lib'); const b = t.closest('.tbl-w'); const c = [...t.tHead.rows[0].cells]; const R = (e) => e.getBoundingClientRect();
+    return { more: b.getAttribute('data-xs'), first: getComputedStyle(c[0]).position, last: getComputedStyle(c.at(-1)).position,
+      firstIn: R(c[0]).right <= R(b).right + 1 && R(c[0]).left >= R(b).left, lastIn: R(c.at(-1)).left >= R(b).left - 1 && R(c.at(-1)).right <= R(b).right };
+  });
+  // what a press at each item's middle reaches: a click() here would scroll a cut menu into sight and hide the fault
+  const reach = () => page.evaluate(() => [...document.querySelectorAll('.menu button')].map((x) => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+  const menuWhole = async (row) => { await row.locator('[data-menu]').click(); await expect.poll(reach).toEqual([true, true, true, true]); await page.keyboard.press('Escape'); await expect(page.locator('.menu')).toHaveCount(0); };
+  await menuWhole(rows.first()); await menuWhole(rows.last());
+  await expect.poll(state).toMatchObject({ more: null, last: 'sticky' });
+  // a box narrower than its columns
+  await page.evaluate(() => { document.querySelector('table.lib').closest('.tbl-w').style.width = '480px'; });
+  await expect.poll(state).toEqual({ more: 'e', first: 'sticky', last: 'sticky', firstIn: true, lastIn: true });
+  await menuWhole(rows.first());
+  await page.evaluate(() => { document.querySelector('table.lib').closest('.tbl-w').scrollLeft = -9999; });
+  await expect.poll(state).toEqual({ more: 's', first: 'sticky', last: 'sticky', firstIn: true, lastIn: true });
+});
+
 test('the panel: a member who does not edit «تخيّل» sees the refusal, not the panel', async ({ page }) => {
   await signIn(page, 'ops.dev@ibtekr.local');
   mock.imagine.editors = {};

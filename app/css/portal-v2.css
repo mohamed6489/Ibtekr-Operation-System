@@ -1255,3 +1255,31 @@ body .np-h .icon-btn:focus-visible{outline:2px solid var(--color-bg-base);outlin
 #portal .topbar{position:sticky;top:0;z-index:30}
 /* «مؤكد جديد» in the status dropdown: green, like «مؤكد» in the system's orders page */
 .st-dd.tg-success{background:var(--color-success-bg);border-color:var(--color-success-border);color:var(--color-success-text)}
+/* ===== One edge inside the card (the system's layout rules, Safwat 23 Dec — «ال مسافات و ال align», docs/superpowers/plans/
+   2026-12-23-ui-rhythm.md; measured by tests/e2e/portal-rhythm.spec.mjs) =====
+   The sticky bars (search · chips · lists) had -16px margins, made for a card body padded 16. They sit straight in the card (padded 0 on a
+   computer, 12 up to 1365) or on the page (a phone), so the field touched the card's edge, a tablet cut the first letter of «الأقسام» and a
+   phone's bar was wider than its column. The bar spans its card (a phone: the screen) and its content starts where the title and the rows
+   under it start (--edge). */
+#portal .card.table-card.tbl-v2{--edge:24px}
+#portal .card.table-card.tbl-v2 :is(.ord-tools,.prd-tools,.rh-tools){margin-inline:0;padding-inline:var(--edge)}
+@media (max-width:1365px){
+  #portal .card.table-card.tbl-v2{--edge:12px}
+  #portal .card.table-card.tbl-v2 :is(.ord-tools,.prd-tools,.rh-tools){margin-inline:calc(-1 * var(--edge))}
+  #portal .card.table-card.tbl-v2 :is(.ord-tools,.prd-tools){margin-top:-12px;padding-top:12px} /* the card's own top padding: kept when the bar sticks */
+  #portal .card.table-card.tbl-v2>div>.tc-tools{padding:0 0 12px} /* «كشف الحساب»: its head was 16 further in than its rows */
+}
+@media (max-width:767px){
+  #portal .card.table-card.tbl-v2{--edge:16px;overflow:visible} /* no card here: the page's own padding, the bar from side to side */
+  #portal .card.table-card.tbl-v2 :is(.ord-tools,.prd-tools,.rh-tools){background:var(--color-bg-layout)}
+  #portal .card.table-card.tbl-v2 :is(.ord-tools,.prd-tools){margin-top:-8px;padding-top:8px}
+}
+@media (min-width:768px){#portal .table-card .car-track{margin-inline:-2px}} /* the 2px a swipe row keeps for the focus ring */
+/* the orders list: the system's own .ord-table (the order reports' popup, app.css) limits its height to 560px — the portal's orders took it up
+   to 1365 (a tablet, a small laptop): two orders in a box that scrolls by itself. The page scrolls, as in every other list */
+#portal .ord-table{max-height:none;overflow:visible;border-radius:0}
+/* R1 — the period control beside «اطلب سحب»: one line at the kit's 36 on a computer (it was 48); two lines need the 44 of touch */
+@media (min-width:1024px){
+  #portal .ovp-btn{height:var(--ctl-md);min-height:0;padding-block:0}
+  #portal .ovp-t{flex-direction:row;align-items:baseline;gap:8px}
+}

@@ -104,7 +104,7 @@ test('ز2 decision 48: «مصادر الذكاء» — the video block says the 
   await expect(page.locator('[data-vs-saved]')).toHaveAttribute('data-vs-saved', 'same');
   await expect(page.locator('#vs-voice')).toHaveCount(0); // Safwat 7 Dec: the model's own sound, no choice
   const kinds = await page.evaluate(() => { const P = window.IBPages.all().settings.api.chatProviders(); return P ? P.kinds.map((k) => k.k) : null; });
-  expect(kinds).toEqual(['text', 'image', 'voice']);
+  expect(kinds).toEqual(['text', 'voice']); // 2026-12-23-ai-models-live.md decision 11: the images\' place is their tab too
 });
 
 test('ز2 decision 46: a new campaign starts with the settings\' default — once, while not saved; an opened campaign keeps its own', async ({ page }) => {
@@ -152,4 +152,17 @@ test('phase ح decision 56: Magnific\'s models from its live list — the count 
   mock.mkt.videoTools.live = null; await line.locator('[data-vs-fresh]').click();
   await expect(line).toHaveAttribute('data-vs-live', 'magnific:base');
   await expect(line).toContainText('الأربعة الأساسية');
+});
+
+// 2026-12-23-ai-models-live.md decision 12: the linked Magnific account's credits all spent (the same credits make its clips) —
+// «رصيده خلص» on its card, the Space on its link «مربوط», its test kept
+test('2026-12-23-ai-models-live.md decision 12: the Magnific account out of credits — «رصيده خلص» on its card, the Space stays «مربوط», the test kept', async ({ page }) => {
+  await start(page, { mktVideoTools: { linked: ['magnific', 'gemini', 'higgsfield'], low: ['magnific'] } });
+  await login(page); await openVideoTab(page);
+  const tools = page.locator('[data-vs-tools]');
+  const state = (id) => tools.locator('[data-vs-tool="' + id + '"] [data-vs-state]').first();
+  await expect(state('magnific')).toHaveAttribute('data-vs-state', 'low');
+  await expect(tools.locator('[data-vs-tool="magnific"]')).toContainText('رصيده خلص');
+  await expect(state('space')).toHaveAttribute('data-vs-state', 'on');
+  await expect(tools.locator('[data-vs-test="magnific"]')).toBeVisible();
 });

@@ -66,8 +66,12 @@ const BASE_EXPENSES = ['المرتبات', 'الاشتراكات', 'الإعلا
 
 // ---------------------------------------------------------------- the people and the settings
 
-type World = { members: Json[]; roles: Json[]; settings: Record<string, Json>; cache: Map<string, Promise<Ent[]>> };
-async function world(db: Db): Promise<World> {
+type World = { members: Json[]; roles: Json[]; settings: Record<string, Json>; cache: Map<string, Promise<Ent[]>>; reads?: Map<string, Promise<unknown>> };
+// usage plan decision 21: the tick already read the team, the roles and the settings (index.ts context — the same rows, the same columns
+// and sections and more) — handed over, they are not read a second time; a caller without them (a test, the admin's preview) reads them here
+export type Base = { roles: Json[]; members: Json[]; settings: Record<string, Json> };
+async function world(db: Db, base?: Base | null): Promise<World> {
+  if (base) return { roles: base.roles, members: base.members, settings: base.settings, cache: new Map(), reads: new Map() };
   const [roles, members, st] = await Promise.all([
     db.from('roles').select('id, name, permissions, level_perms').limit(200),
     db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status').eq('status', 'active').limit(500),
@@ -75,8 +79,15 @@ async function world(db: Db): Promise<World> {
     db.from('settings').select('section, data').in('section', ['hr', 'cs', 'makers', 'system', 'bosta', 'notif_eta']),
   ]);
   const settings: Record<string, Json> = {}; for (const r of rows(st)) settings[String(r.section)] = isObj(r.data) ? r.data : {};
-  return { roles: rows(roles), members: rows(members), settings, cache: new Map() };
+  return { roles: rows(roles), members: rows(members), settings, cache: new Map(), reads: new Map() };
 }
+// one read a tick of a table several rules ask the same way (usage plan decision 19 — the assistants' list was asked by every «الذكاء
+// الاصطناعي» rule)
+const onceA = <T>(w: World, key: string, read: () => Promise<T>): Promise<T> => {
+  if (!w.reads) w.reads = new Map();
+  const hit = w.reads.get(key) as Promise<T> | undefined; if (hit) return hit;
+  const p = read(); w.reads.set(key, p); return p;
+};
 const rolesOfMember = (m: Json) => [m.role_id].concat(Array.isArray(m.extra_roles) ? m.extra_roles : []);
 // the members of a team by its id or its current name (a request's «assignee_role» is the team's name — 0128)
 function teamMembers(w: World, role: unknown): string[] {
@@ -199,8 +210,21 @@ async function logSince(db: Db, actions: string[], since: string): Promise<Json[
 const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
 // the orders' own status log since a time (order_events — a row per changed column, written by the tables' triggers alone: no page and
 // no member writes it, so an alert may be decided on it — unlike the activity log)
-async function eventsSince(db: Db, kinds: string[], since: string): Promise<Json[]> {
-  return rows(await db.from('order_events').select('id, at, order_id, item_id, kind, old_value, new_value').in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+// — read once a tick for every rule that ran from the same time (usage plan decision 22: the orders' and the makers' rules each asked it
+// for their own kinds), each caller keeping its kinds and its first 1000 as before
+const EVENT_KINDS = ['status', 'item_status', 'confirm'];
+async function eventsSince(db: Db, w: World, kinds: string[], since: string): Promise<Json[]> {
+  const cols = 'id, at, order_id, item_id, kind, old_value, new_value';
+  if (kinds.some((k) => !EVENT_KINDS.includes(k))) return rows(await db.from('order_events').select(cols).in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+  const all = await onceA(w, 'order_events|' + since, async () => {
+    const out: Json[] = [];
+    for (let i = 0; i < 5000; i += 1000) {
+      const page = rows(await db.from('order_events').select(cols).in('kind', EVENT_KINDS).gte('at', since).order('at', { ascending: true }).order('id', { ascending: true }).range(i, i + 999));
+      out.push(...page); if (page.length < 1000) break;
+    }
+    return out;
+  });
+  return all.filter((e) => kinds.includes(String(e.kind))).slice(0, 1000);
 }
 
 // ---------------------------------------------------------------- the entities of a rule
@@ -380,7 +404,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       // … and the members' own changes (Safwat 2 Dec: إضافة · حذف · تعديل · وقف · تنشيط عضو) from the engine's own log of its looks at the
       // team (sync_state «team_changes» — index.ts teamChangeLog), since this rule's last run
       if (TEAM_KINDS.includes(st)) {
-        const lg = await db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle();
+        const lg = await onceA(w, 'sync:' + TEAM_LOG, async () => await db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle()); // decision 21: once a tick
         return (teamEventsOf(lg?.data?.value ?? null, st, since) as Json[]).map((e) => ({ id: 'tm:' + st + ':' + String(e.id) + ':' + String(e.at), name: String(e.name), state: (TEAM_STATE as Record<string, string>)[st], line: String(e.name) + ' — ' + (TEAM_WORD as Record<string, string>)[st],
           entity: 'hr-team', users: about(w, e.id), group: { g: 'member', id: String(e.id), name: String(e.name) } as Group }));
       }
@@ -443,7 +467,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // 'customer'), `x` his message's values; no phone, no address, no e-mail (read when the message goes out — index.ts)
     case 'customers.order_status': case 'customers.sub_status': if (!(ty === 'order_status' && st === 'new')) {
       const main = ty === 'order_status';
-      const E = await eventsSince(db, [main ? 'status' : 'item_status'], since);
+      const E = await eventsSince(db, w, [main ? 'status' : 'item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>();
       for (const e of E) { const k = main ? String(e.order_id ?? '') : e.item_id == null ? '' : String(e.item_id); if (!k) continue; if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e); }
       const moved = [...last.entries()].filter(([k, e]) => String(e.new_value ?? '') === st && first.get(k) !== st).map(([k]) => Number(k)).filter((n) => Number.isFinite(n));
@@ -601,7 +625,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // 0268 (ship-money-pickup ب5 — decision 13): an order its maker's courier collected left «مكتمل» after the automatic Dokan request
     // (the collection settled) — one alert an order × maker: the order, the maker, the collection and what the request took. Nothing undone.
     case 'accounts.collect': {
-      const ev = (await eventsSince(db, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);
+      const ev = (await eventsSince(db, w, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);
       if (!ev.length) return [];
       const ids = [...new Set(ev.map((e) => Number(e.order_id)))];
       const mv = rows(await db.from('acc_vendor_moves').select('id, vendor_id, order_id, amount, settled_by').eq('kind', 'تحصيل المبتكر').is('voided_at', null).not('settled_by', 'is', null).in('order_id', ids).limit(300));
@@ -675,7 +699,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return convs.map((c) => { const mine = msgs.filter((m) => String(m.conversation_id) === String(c.id)); const last = mine[mine.length - 1];
           return { id: 'cin:' + c.id + ':' + last.id, name: who(c), state: 'رسالة جديدة', line: who(c) + ' · ' + mine.length + ' رسالة جديدة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) }, x: conversationExtras(c.platform, null) } as Ent; });
       }
-      const convs = rows(await db.from('cs_conversations').select('id, seg, handle, platform, assignee, waiting_since, status').eq('seg', seg).eq('status', 'مستنية ردنا').limit(LIMIT));
+      // decision 21: the conversations waiting for us read once a tick for the three «الرسايل» rules (each keeps its own kind)
+      const convs = (await onceA(w, 'cs_conversations:waiting', async () => rows(await db.from('cs_conversations').select('id, seg, handle, platform, assignee, waiting_since, status').eq('status', 'مستنية ردنا').limit(LIMIT)))).filter((c) => c.seg === seg);
       return convs.map((c) => ({ c, min: Math.max(0, Math.round((ctx.nowMs - Date.parse(String(c.waiting_since ?? ctx.now))) / 60_000)) }))
         .filter((x) => st === 'waiting' || x.min >= sla)
         .map(({ c, min }) => ({ id: 'cw:' + c.id, name: who(c), state: st === 'waiting' ? 'مستني ردنا' : 'متأخر عن الرد', line: who(c) + ' مستني ردنا من ' + min + ' دقيقة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) }, x: conversationExtras(c.platform, min) } as Ent));
@@ -687,14 +712,19 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // (the first division's types — each built-in assistant's own, the designer's «بناء حملة», «باقي المساعدين» — are gone: Safwat 3 Dec
     // «امسحها»; a rule saved on one is no rule — CAT.standing — and 0211 deletes it)
     case 'ai.info': case 'ai.update': {
-      const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
+      const agents = await onceA(w, 'ai_agents', async () => rows(await db.from('ai_agents').select('id, name, perm').limit(100))); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
       const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
       const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
       const seers = (perm: string) => w.members.filter((m) => permOf(m, w.roles, perm) !== 'N').map((m) => String(m.id)); // who sees that assistant
       const mkt = seers('marketing.view');
+      // decision 21: the rules that ran on the same tick share their `since` — the notes are read once a tick for each assistant (the
+      // twelve «تحديث» rules all read the general manager's), not once a rule; each rule still keeps only its own refs
       const notes = async (agent: string | null, test: (n: Json) => boolean): Promise<Ent[]> => {
-        let q = db.from('ai_agent_notes').select('id, agent, kind, title, body, ref, link, created_at').gte('created_at', since); if (agent) q = q.eq('agent', agent);
-        return rows(await q.limit(300)).filter(test).map((n) => ({ id: 'note:' + n.id, name: agentName(String(n.agent)), state: String(n.kind), line: String(n.title), entity: n.link ? String(n.link) : 'ai-' + String(n.agent), users: seers(agentPerm(String(n.agent))),
+        const list = await onceA(w, 'ai_agent_notes|' + since + '|' + (agent ?? ''), async () => {
+          let q = db.from('ai_agent_notes').select('id, agent, kind, title, body, ref, link, created_at').gte('created_at', since); if (agent) q = q.eq('agent', agent);
+          return rows(await q.limit(300));
+        });
+        return list.filter(test).map((n) => ({ id: 'note:' + n.id, name: agentName(String(n.agent)), state: String(n.kind), line: String(n.title), entity: n.link ? String(n.link) : 'ai-' + String(n.agent), users: seers(agentPerm(String(n.agent))),
           group: G(String(n.agent)) }));
       };
       // «آخر التريندات» (0175 — the trends from free sources): a batch of new trends since the last run — what each source brought
@@ -758,7 +788,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       // Safwat 21 Dec (0278): the state is the product status itself («مؤكد» · «قيد التنفيذ» · «ملغي» · any status the system has, the
       // admin's added ones too); «مؤكد» alone also means the order itself was confirmed
       const want = st; const isConf = st === 'مؤكد'; if (!want) return [];
-      const E = await eventsSince(db, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
+      const E = await eventsSince(db, w, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>(); const conf = new Map<string, number>();
       for (const e of E) {
         if (e.kind === 'confirm') { const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
@@ -859,7 +889,9 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // one alert an event (its id the event's). Numbers only — never a product or a customer
     case 'makers.exec': {
       if (!['near', 'paused', 'back', 'resumed'].includes(st)) return [];
-      const E = rows(await db.from('maker_exec_events').select('id, vendor_id, kind, orders, pieces, o_max, p_max, products, at').eq('kind', st).gte('at', since).order('at', { ascending: true }).limit(500));
+      // the four kinds' rules read the events once a tick (usage plan decision 22), each its own kind
+      const E = (await onceA(w, 'maker_exec_events|' + since, async () => rows(await db.from('maker_exec_events').select('id, vendor_id, kind, orders, pieces, o_max, p_max, products, at').in('kind', ['near', 'paused', 'back', 'resumed']).gte('at', since).order('at', { ascending: true }).limit(2000))))
+        .filter((e) => e.kind === st).slice(0, 500);
       if (!E.length) return [];
       const vs = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(E.map((e) => String(e.vendor_id)))]).limit(500)).map((v) => [String(v.id), String(v.name)]));
       const word: Record<string, string> = { near: 'قرّب من الحد الأقصى للتنفيذ', paused: 'وصل للحد الأقصى — منتجاته اتقفلت', back: 'نزل تحت الحد — ترجّع منتجاته؟', resumed: 'منتجاته رجعت' };
@@ -919,6 +951,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // admin only; never a customer's words, a reply's text or a phone — the channel by its name, the person by his
     case 'autoreply.approvals': {
       const cols = 'id, aud, title, roles, level, member_id, customer_id, vendor_id, status, timeout_at, decided_by, decided_at, created_at';
+      // one look first for the five states' rules (usage plan decision 22): nothing pending or approved, decided or timed out since then =
+      // no state has anything (a look that failed reads on as before)
+      const any = await onceA(w, 'ar_approvals:any|' + since, async () => { const r = await db.from('ar_approvals').select('id').or('status.eq.pending,status.eq.approved,decided_at.gte.' + since + ',timeout_at.gte.' + since).limit(1); return r.error ? null : (Array.isArray(r.data) ? r.data : []); });
+      if (Array.isArray(any) && !any.length) return [];
       const q = () => db.from('ar_approvals').select(cols);
       const minutes = (P ?? (st === 'near' ? 10 : 30)) * 60_000;
       const L = rows(st === 'new' ? await q().eq('status', 'pending').gte('created_at', since).limit(300)
@@ -983,7 +1019,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
       const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
       const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };
-      const chans = new Map(rows(await db.from('cs_channels').select('id, name, audience').limit(200)).map((c) => [String(c.id), c]));
+      const chans = new Map(rows(await onceA(w, 'cs_channels:names', async () => await db.from('cs_channels').select('id, name, audience').limit(200))).map((c) => [String(c.id), c])); // decision 21: once a tick
       const chName = (id: unknown) => { const c = chans.get(String(id ?? '')); return c ? String(c.name ?? c.id) : 'الرقم'; }; // its name — never its number
       const teamOnly = (aud: unknown): Partial<Ent> => (aud === 'team' ? { users: [], only: true } : {});
       const conv = async (L: Json[]) => {
@@ -1014,17 +1050,20 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return [...per.entries()].map(([ch, g]) => ({ id: 'arheld:' + (ch || 'none'), name: chName(ch), state: label, line: g.n + ' رسالة محجوزة على ' + chName(ch) + ' — ' + [...g.why.entries()].map(([k, v]) => v + ' ' + k).join(' · '),
           entity: 'autoreply-reports', ...teamOnly(g.aud) } as Ent));
       }
-      const base = () => db.from('ar_runs').select('id, at, aud, channel, conversation_id, item_id, what, result, code').gte('at', since).order('at', { ascending: true });
+      // decision 21: the engine's rows since the last run, read once a tick for the four rules (failed · cap · handoff · ext) — each keeps
+      // its own in memory, the way its filter asked the database before
+      const since$ = await onceA(w, 'ar_runs|' + since, async () => rows(await db.from('ar_runs').select('id, at, aud, channel, conversation_id, item_id, what, result, code').gte('at', since).order('at', { ascending: true }).limit(5000)));
       if (st === 'cap') {
-        const per = new Map<string, Json>(); for (const r of rows(await base().eq('result', 'held').eq('code', 'cap').limit(1000))) { const k = String(r.channel ?? '') + '|' + cairoDay(at(r)); if (!per.has(k)) per.set(k, r); }
+        const per = new Map<string, Json>(); for (const r of since$.filter((x) => x.result === 'held' && x.code === 'cap').slice(0, 1000)) { const k = String(r.channel ?? '') + '|' + cairoDay(at(r)); if (!per.has(k)) per.set(k, r); }
         return [...per.entries()].map(([k, r]) => ({ id: 'arcap:' + k.replace('|', ':'), name: chName(r.channel), state: label, line: 'الحد اليومي لـ ' + chName(r.channel) + ' خلص — الرسايل الباقية بتتبعت بكرة',
           entity: 'settings-autoreply-channels', ...teamOnly(r.aud) } as Ent));
       }
       // decision 15 of 2026-12-06-autoreply-live.md: a row the switch kept from happening (`skipped`) tells nobody; an inquiry / a request
       // handed over because its answer waits for phases 4–5 (`later`) or the system found none of its data (`no_data` — phase 4) is a handoff too
-      const L = rows(st === 'failed' ? await base().eq('result', 'failed').limit(1000)
-        : st === 'handoff' ? await base().in('what', ['handoff', 'ask', 'req', 'approval']).neq('result', 'skipped').limit(1000)
-        : st === 'ext' ? await base().eq('what', 'ext').neq('result', 'skipped').limit(1000) : { data: [] })
+      const HANDOFF = ['handoff', 'ask', 'req', 'approval'];
+      const L = (st === 'failed' ? since$.filter((r) => r.result === 'failed')
+        : st === 'handoff' ? since$.filter((r) => HANDOFF.includes(String(r.what)) && r.result !== 'skipped')
+        : st === 'ext' ? since$.filter((r) => r.what === 'ext' && r.result !== 'skipped') : []).slice(0, 1000)
         .filter((r) => st !== 'handoff' || r.what === 'handoff' || r.code === 'later' || r.code === 'no_data');
       if (!L.length) return [];
       const info = await conv(L);
@@ -1042,7 +1081,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'autoreply.update': {
       // the engine's own look at the replies and the master switch (index.ts arChangeLog — sync_state «ar_changes»), since this rule's last run
       if (!(AR_KINDS as string[]).includes(st)) return [];
-      const lg = await db.from('sync_state').select('value').eq('key', AR_LOG).maybeSingle();
+      // decision 21: the seven «تحديث» rules read the log once a tick (each filters its own kind since its own last run)
+      const lg = await onceA(w, 'sync:' + AR_LOG, async () => await db.from('sync_state').select('value').eq('key', AR_LOG).maybeSingle());
       const label = (CAT.stateOf(el, ty, st, null) || {}).label;
       return (arEventsOf(lg?.data?.value ?? null, st, since) as Json[]).map((e) => ({ id: 'arupd:' + st + ':' + String(e.id) + ':' + String(e.at), name: String(e.name), state: label, line: String(arLineOf(e)),
         entity: String(arLinkOf(e)), ...(e.a === 'team' ? { users: [], only: true } : {}) } as Ent));
@@ -1204,7 +1244,7 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 // the alert's own maker's messages come back as `ext` (index.ts keeps them in notif_ext_out and sends them — after the quiet hours)
 // opts.customers (0217 — «العملاء»): the channels open to the customers now (e-mail · WhatsApp — a customers' number linked); the order's own
 // customer's messages come back as `ext` too (their order_id)
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null } = {}): Promise<Json> {
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null; base?: Base | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
   let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl, customer_min, customer_tpl_low, customer_tiers, wa_number').limit(500); // 0283: the number the alert goes out from
@@ -1225,7 +1265,7 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   // event's instant rules alone; everything else waits for the round, which still reads the same things since its own last run
   if (opts.only) rules = fastRules(rules, opts.only) as Json[];
   if (!rules.length) return { rules: 0 };
-  const w = await world(db);
+  const w = await world(db, opts.base);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);
   // the bell's alerts still showing — read 1000 at a time (Safwat 14 Dec: the API stops at 1000 rows; with 2008 showing, a rule whose
@@ -1235,9 +1275,20 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
     const page = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).order('id').range(i, i + 999));
     shown.push(...page); if (page.length < 1000) break;
   }
+  // the reads of those alerts: every read since the oldest of them, a page of 1000 at a time (usage plan decision 22 — they were asked
+  // 500 alert ids a read: 3,868 showing = 8 reads a tick, while the reads of the whole window are ≈ 1,200 rows); a read is always after
+  // its alert, so none of theirs is older than that
   const reads = new Map<string, string>();
-  const shownIds = shown.map((a) => a.id);
-  for (let i = 0; i < shownIds.length; i += 500) for (const r of rows(await db.from('alert_reads').select('alert_id, read_at').in('alert_id', shownIds.slice(i, i + 500)))) reads.set(String(r.alert_id), String(r.read_at));
+  const shownSet = new Set(shown.map((a) => String(a.id)));
+  const oldestMs = shown.reduce((m, a) => { const t = Date.parse(String(a.at ?? '')); return Number.isFinite(t) && t < m ? t : m; }, Infinity);
+  if (shownSet.size) {
+    const from = new Date(Number.isFinite(oldestMs) ? oldestMs : 0).toISOString();
+    for (let i = 0; i < 200_000; i += 1000) {
+      const page = rows(await db.from('alert_reads').select('alert_id, user_id, read_at').gte('read_at', from).order('alert_id').order('user_id').range(i, i + 999));
+      for (const r of page) if (shownSet.has(String(r.alert_id))) reads.set(String(r.alert_id), String(r.read_at));
+      if (page.length < 1000) break;
+    }
+  }
   const inserts: Json[] = []; const retired: number[] = []; const hides: Json[] = []; const ranIds: string[] = []; const ext: Json[] = [];
   for (const rule of rules) {
     try {
@@ -1272,7 +1323,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
           }
         } else if (due && ents) {
           if (ents.length) found = true;
-          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
+          // usage plan decision 19: nothing in the state / no event this tick = nothing to write, so the rule's alerts are not asked for
+          const existing = ents.length ? rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000)) : [];
           const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
           // the alert's own maker (0213): his message on the channels open to him — never the bell; his messages before keep it once

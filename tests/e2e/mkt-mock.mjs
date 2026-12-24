@@ -201,7 +201,7 @@ export function mktRoute(c) {
   if (fn && path === '/functions/v1/mkt-publish') return mktPublish(c, c.body());
   if (fn && path === '/functions/v1/mkt-ads') return mktAds(c, c.body());
   // 2026-12-23-ai-models-live.md: the products pages' platforms (image_tools with place «products») are the products mock's (supabase-mock.mjs)
-  if (fn) { const b = c.body(); if (path === '/functions/v1/ai-images' ? !((['campaign', 'campaign_edit', 'agent_image', 'ref_link', 'bridge_campaign', 'bridge_campaign_fetch', 'trend_thumbs', 'image_tools', 'image_quote', 'campaign_fetch'].includes(b.action) && !(b.action === 'image_tools' && b.place === 'products')) || /^video_/.test(String(b.action))) : !['marketing', 'buyer', 'agent', 'trends', 'kb', 'competitor_brief'].includes(b.action)) return null; return mktAi(c, b); }
+  if (fn) { const b = c.body(); if (path === '/functions/v1/ai-images' ? !((['campaign', 'campaign_edit', 'agent_image', 'ref_link', 'bridge_campaign', 'bridge_campaign_fetch', 'trend_thumbs', 'image_tools', 'image_quote', 'campaign_fetch'].includes(b.action) && !(b.action === 'image_tools' && b.place === 'products')) || (b.action === 'image_fetch' && !!H.agentRuns && !!H.agentRuns[Number(b.run_id)]) || /^video_/.test(String(b.action))) : !['marketing', 'buyer', 'agent', 'trends', 'kb', 'competitor_brief'].includes(b.action)) return null; return mktAi(c, b); }
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!u) return sto ? json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' }) : refuse(401, '42501', 'permission denied');
   const view = hasPerm(u, 'marketing.view') !== 'N'; const create = hasPerm(u, 'marketing.create') === 'F'; const publish = hasPerm(u, 'marketing.publish') === 'F';
@@ -761,17 +761,34 @@ function mktAi(c, b) {
   const campaign = (id) => H.campaigns.find((x) => x.id === id && !x.archived_at) || null;
   if (b.action === 'agent_image') { // 0084 decision 6: the designer chat's picture — the image credits, agents/<member>/<chat>/, the assistant's turn
     if (!u || !agentCan(u, 'designer')) return json(401, { error: 'unauthorized' }); // 0185: the designer opened to the member
-    const p = parseAgentImage(b); if ('error' in p) return json(400, p);
+    // 2026-12-23-ai-models-live.md decision 5: a picked platform and model (the catalog's path) — a tool of the catalog (never the Space)
+    // and its model as the catalog holds it; H.agentPend > 0 = the platform had not finished (pending, image_fetch brings it)
+    const ITc = globalThis.IBImageTools; let pick = null;
+    if (b.tool != null) { if (typeof b.tool !== 'string' || !ITc.tool(b.tool) || b.tool === 'space') return json(400, { error: 'bad_request', field: 'tool' });
+      if (!ITc.modelsOf(b.tool).some((x) => x.id === b.model)) return json(409, { error: 'model_gone', tool: b.tool }); pick = { tool: b.tool, model: b.model }; }
+    const p = parseAgentImage(pick ? { ...b, model: null } : b); if ('error' in p) return json(400, p);
     const chat = H.agentChats.find((x) => x.id === p.req.chatId);
     if (!chat || chat.member_id !== u.id || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });
     if (H.agentImgFail) return failWith(H.agentImgFail);
-    const credits = creditsFor(p.req.model, 1);
+    const credits = pick ? (pick.tool === 'magnific_api' ? ITc.model('magnific_api', pick.model).credits || 0 : pick.tool === 'magnific' ? 55 : 0) : creditsFor(p.req.model, 1);
     if (H.cap != null && H.used + credits > H.cap) return json(402, { error: 'ai_cap' });
     H.used += credits; H.seq += 1; const now = new Date().toISOString();
-    const path = agentImagePath(u.id, chat.id, String(H.seq), 'png'); H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
+    H.agentImageCalls = (H.agentImageCalls || []).concat([{ by: u.email, chat: chat.id, tool: pick ? pick.tool : null, model: pick ? pick.model : p.req.model }]);
+    const path = agentImagePath(u.id, chat.id, String(H.seq), 'png');
+    if (pick && pick.tool !== 'magnific_api' && H.agentPend > 0) { H.agentPend -= 1; H.agentRuns = H.agentRuns || {}; H.agentRuns[H.seq] = { by: u.id, chat: chat.id, path, credits, open: true }; return json(200, { result: 'pending', run_id: H.seq, provider: pick.tool }); }
+    H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
     const id = H.agentMsgs.reduce((m, x) => Math.max(m, x.id), 0) + 1; const turn = { id, chat_id: chat.id, role: 'assistant', text: '', images: [path], run_id: H.seq, created_at: now };
     H.agentMsgs.push(turn); chat.updated_at = now;
-    return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits, model: p.req.model, run_id: H.seq, turn: { id, role: 'assistant', text: '', images: [path], created_at: now } });
+    return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits, model: pick ? pick.model : p.req.model, run_id: H.seq, turn: { id, role: 'assistant', text: '', images: [path], created_at: now } });
+  }
+  if (b.action === 'image_fetch') { // the designer's late picture: once done, its turn in his chat; asked again after = 409 closed
+    const run = H.agentRuns && H.agentRuns[Number(b.run_id)]; if (!run || run.by !== u.id || !agentCan(u, 'designer')) return json(404, { error: 'not_found' });
+    if (!run.open) return json(409, { error: 'closed', status: 'ok', path: run.path });
+    if (H.agentPend > 0) { H.agentPend -= 1; return json(200, { result: 'pending', run_id: Number(b.run_id), provider: 'magnific' }); }
+    run.open = false; H.objects.set(run.path, { type: 'image/png', size: 68, by: u.id }); const now = new Date().toISOString(); const chat = H.agentChats.find((x) => x.id === run.chat);
+    const id = H.agentMsgs.reduce((m, x) => Math.max(m, x.id), 0) + 1; const turn = { id, chat_id: run.chat, role: 'assistant', text: '', images: [run.path], run_id: Number(b.run_id), created_at: now };
+    H.agentMsgs.push(turn); if (chat) chat.updated_at = now;
+    return json(200, { result: 'ok', bucket: 'marketing', path: run.path, paths: [run.path], credits: run.credits, run_id: Number(b.run_id), turn: { id, role: 'assistant', text: '', images: [run.path], created_at: now } });
   }
   if (b.action === 'marketing') {
     const p = parseMarketing(b); if ('error' in p) return json(400, p);
@@ -878,7 +895,7 @@ function mktAi(c, b) {
   // phase ي2 / ي3 as ai-images answers them: the linked image tools, a piece's price on its tool, a pending image asked again
   const IT = globalThis.IBImageTools; const IMT = H.imageTools || {};
   // H.imageToolsWait (a promise the test holds): the list answered only when it settles — a slow read (decision 59)
-  if (b.action === 'image_tools') { H.imageToolsCalls = (H.imageToolsCalls || 0) + 1; const answer = () => json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: IMT.live || null }); return H.imageToolsWait ? H.imageToolsWait.then(answer) : answer(); } // opts.mktImageTools.live = { magnific: [models] } (Safwat 12 Dec)
+  if (b.action === 'image_tools') { H.imageToolsCalls = (H.imageToolsCalls || 0) + 1; H.imageToolsFresh = (H.imageToolsFresh || 0) + (b.fresh === true ? 1 : 0); const answer = () => json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: IMT.live || null, news: IMT.news || {}, low: IMT.low || [], pdef: IMT.pdef || null }); return H.imageToolsWait ? H.imageToolsWait.then(answer) : answer(); } // opts.mktImageTools.live = { magnific: [models] } (Safwat 12 Dec)
   if (b.action === 'campaign_fetch') {
     const run = H.imgRuns[Number(b.run_id)]; if (!run || run.by !== u.id) return json(404, { error: 'not_found' });
     if (run.done) return json(409, { error: 'closed', status: 'ok' });
@@ -913,6 +930,7 @@ function mktAi(c, b) {
     if (pk.tool === 'space') return json(409, { error: 'space' });
     const ed = b.action === 'campaign_edit'; if (ed && !campaignPathOk(camp.id, t.target.img)) return json(400, { error: 'bad_request', field: 'image' });
     if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
+    if (H.imgFail === 'credits_low' && pk.tool === 'magnific') return json(402, { error: 'credits_low', provider: 'magnific' }); // 2026-12-23-ai-models-live.md decision 12
     H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md ? md.type || null : pk.type;
     H.seq += 1; const gp0 = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed); const path = req.end ? gp0.replace('/gen-', '/end-') : gp0;
     // imgPendingWhen({ piece, slide, end }) = only that image answers pending (the R3 run, 14 Dec: one image still on its way, the others made)
@@ -1225,7 +1243,7 @@ function mktVideo(c, b, campaign) {
   if (action === 'tools') { if (b.fresh === true) H.toolsFresh = (H.toolsFresh || 0) + 1;
     // phase ح (decision 56): Magnific's live list (opts.mktVideoTools.live = the normalized models) — the catalog's Magnific tools on it
     const live = Array.isArray(T.live) && linked().includes('magnific') ? { magnific: { at: now, models: T.live } } : null; VT.setLive('magnific', live ? T.live : null);
-    const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: def ? def.tool : T.legacy || 'magnific', def, paused: T.paused || {}, live }); // decision 34: paused { link: until }
+    const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: def ? def.tool : T.legacy || 'magnific', def, paused: T.paused || {}, live, news: T.news || {}, low: T.low || [] }); // decision 34: paused { link: until }; 2026-12-23-ai-models-live.md decision 12: low = the account's credits all spent; 2026-12-23: «جديد»
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   if (action === 'presets') return linked().includes('higgsfield') ? json(200, { result: 'ok', presets: H.hfPresets }) : json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // Genjutsu's styles (phase F)
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);

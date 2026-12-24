@@ -538,7 +538,7 @@ const ORD_SORTS = [{ id: 'new', label: 'الأحدث أولاً' }, { id: 'old',
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.key - b.key);
 const ORD_CMP = { new: (a, b) => byDate(b, a), old: byDate, vdesc: (a, b) => b.total - a.total || byDate(b, a), vasc: (a, b) => a.total - b.total || byDate(b, a) };
 // sticky filters: a shadow under them only while they are stuck (owner, 22 Dec)
-window.addEventListener('scroll', () => { document.querySelectorAll('.ord-tools, .sticky-tools').forEach((t) => { const top = parseFloat(getComputedStyle(t).top) || 0; t.classList.toggle('stuck', t.getBoundingClientRect().top <= top + 1 && window.scrollY > 0); }); }, { passive: true });
+window.addEventListener('scroll', () => { document.querySelectorAll('.ord-tools, .sticky-tools').forEach((t) => { const top = parseFloat(getComputedStyle(t).top) || 0; t.classList.toggle('stuck', t.getBoundingClientRect().top <= top + 1 && (window.scrollY || document.body.scrollTop) > 0); }); }, { passive: true, capture: true }); // capture: on a computer the body scrolls, not the window
 function OrdersPage() {
   const st = S.ord; const PER = 10;
   // filters: chips on tablet/desktop; on the phone the same statuses (with counts) sit in a dropdown next to the sort — 9 chips would take 4 rows
@@ -869,7 +869,7 @@ function AccountsPage() {
   });
   drawL();
   const wd = Sec({ title: 'طلبات السحب', sub: h('span', null, 'بتتحوّل على ', M.bank.bankName, ' · ', ltr('•••• ' + M.bank.last4)), id: 'acc-wd', cls: 'table-card tbl-v2 flat-m', acts: Button({ type: 'text', size: 'sm', label: 'اطلب سحب', iconEnd: 'chevL', onClick: toWithdraw }),
-    body: Table({ cls: 'wd-table', caption: 'طلبات السحب', headers: [{ l: 'المبلغ', cls: 'c-amt' }, { l: 'تاريخ الطلب', cls: 'c-date' }, { l: 'الحالة', cls: 'c-st' }, { l: 'اتحوّل يوم', cls: 'c-paid' }, { l: 'على', cls: 'c-to' }],
+    body: !DATA.withdrawals.length ? EmptyState('مفيش طلبات سحب', 'أول ما تطلب سحب هيظهر هنا بحالته.') : Table({ cls: 'wd-table', caption: 'طلبات السحب', headers: [{ l: 'المبلغ', cls: 'c-amt' }, { l: 'تاريخ الطلب', cls: 'c-date' }, { l: 'الحالة', cls: 'c-st' }, { l: 'اتحوّل يوم', cls: 'c-paid' }, { l: 'على', cls: 'c-to' }],
       rows: DATA.withdrawals.map((w) => [h('b', null, egp(w.amount)), ltr(dShort(w.at)), Tag(WST[w.status][0], WST[w.status][1], WST[w.status][2]), w.paidAt ? ltr(dShort(w.paidAt)) : h('span', { class: 'help' }, '—'),
         h('span', null, M.bank.bankName, ' · ', ltr('•••• ' + M.bank.last4))]) }) });
   return h('div', { class: 'panel' },
@@ -1239,22 +1239,22 @@ const waLink = (intl) => 'https://wa.me/' + intl.replace(/\D/g, '');
 function ProfilePage() {
   const pf = S.pf; const bankPend = DATA.reqs.find((r) => r.type === 'bank' && r.status === 'pending');
   const prodN = DATA.products.length, pubN = DATA.products.filter((p) => p.status === 'منشور').length;
-  const dash = h('span', { class: 'help' }, '—');
+  const dash = () => h('span', { class: 'help' }, '—'); // a new one for each value: one node shown twice stays only in its last place
   const hero = h('section', { class: 'card pf-hero', 'aria-label': 'المبتكر' },
     h('div', { class: 'pf-hero-top' },
       h('span', { class: 'pf-av', 'aria-hidden': 'true' }, M.name.slice(0, 1)),
       h('div', { class: 'pf-hero-t' }, h('div', { class: 'pf-name' }, h('h2', { class: 't-h3' }, M.name)),
         joined ? h('span', { class: 't-small' }, 'على إبتكر من ', IB.dLong(joined)) : null)),
     h('dl', { class: 'pf-stats' },
-      [['مدة التصنيع', M.lead ? num(pl(M.lead, 'day')) : dash], ['الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash], ['منتجاتك', num(pubN + ' منشور من ' + prodN)]]
+      [['مدة التصنيع', M.lead ? num(pl(M.lead, 'day')) : dash()], ['الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash()], ['منتجاتك', num(pubN + ' منشور من ' + prodN)]]
         .map(([k, v]) => h('div', { class: 'pf-stat' }, h('dt', null, k), h('dd', null, v)))));
   const note = (t) => h('p', { class: 't-small help pf-note' }, t);
   const ident = Sec({ title: 'الهوية', id: 'pf-id', body: [InfoRow('الاسم', M.name), joined ? InfoRow('تاريخ الانضمام', IB.dLong(joined)) : null,
-    InfoRow('البراندات', M.brands.length ? M.brands.join('، ') : dash), note('الاسم والبراندات بيتعدّلوا عن طريق فريق متابعة المبتكرين.')] });
-  const contact = Sec({ title: 'التواصل', id: 'pf-contact', body: [InfoRow('الموبايل', M.phone ? ltr(M.phone) : dash), M.email ? CopyRow('الإيميل', ltr(M.email), M.email, 'cp-email') : InfoRow('الإيميل', dash),
+    InfoRow('البراندات', M.brands.length ? M.brands.join('، ') : dash()), note('الاسم والبراندات بيتعدّلوا عن طريق فريق متابعة المبتكرين.')] });
+  const contact = Sec({ title: 'التواصل', id: 'pf-contact', body: [InfoRow('الموبايل', M.phone ? ltr(M.phone) : dash()), M.email ? CopyRow('الإيميل', ltr(M.email), M.email, 'cp-email') : InfoRow('الإيميل', dash()),
     note('عشان تعدّل الموبايل أو الإيميل كلّم فريق متابعة المبتكرين.')] });
   const mk = Sec({ title: 'التصنيع', sub: 'على كل منتجاتك', id: 'pf-mk', body: [
-    InfoRow('مدة التصنيع', M.lead ? num(pl(M.lead, 'day') + ' من تأكيد الأوردر') : dash), InfoRow('الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash),
+    InfoRow('مدة التصنيع', M.lead ? num(pl(M.lead, 'day') + ' من تأكيد الأوردر') : dash()), InfoRow('الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash()),
     h('div', { class: 'form-acts' }, Button({ icon: 'clockc', label: 'اطلب تغيير مدة التصنيع', attrs: { 'data-pf': 'lead' }, onClick: () => toRequest('lead', []) }), Button({ icon: 'stock', label: 'اطلب تغيير الحد الأقصى', attrs: { 'data-pf': 'cap' }, onClick: () => toRequest('capacity', []) }))] });
   const login = Sec({ title: 'بيانات الدخول', id: 'pf-login', body: [M.user ? CopyRow('اسم المستخدم', ltr(M.user), M.user, 'cp-user') : null,
     h('div', { class: 'form-acts' }, Button({ icon: 'lock', label: 'خروج من البوابة', attrs: { 'data-pf': 'logout' }, onClick: logout }))] });

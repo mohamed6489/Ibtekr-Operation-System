@@ -165,7 +165,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
 import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
-import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
+import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
@@ -333,20 +333,27 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
 
 // ---------------------------------------------------------------- pulls
 
-// Page through `path` from sync_state[key].cursor, writing each page; the state is saved after every page.
+// Page through `path` from sync_state[key].cursor, writing each page. The state is saved after a page that moved the cursor, and at
+// the end when the cursor or `done` changed — a quiet run writes nothing (usage plan decision 22: the four cursors wrote eight rows
+// every 15 minutes for nothing; nothing reads their last_run / count / pages — the run's own counts go to woo_sync_log).
 async function cursorPull(run: Run, key: string, path: string, query: Json, write: (page: Json[]) => Promise<Json>) {
   const ctx = await run.ctx();
-  let cursor: string | null = (await getState(run.db, key)).cursor ?? null;
+  const prev = await getState(run.db, key);
+  let cursor: string | null = prev.cursor ?? null;
+  const kept = { cursor, done: prev.done === true };
   const totals: Json = {};
   let count = 0;
-  const save = (pages: number, done: boolean) => setState(run.db, key, { cursor, last_run: run.now(), count, pages, done }, run.now());
+  const save = async (pages: number, done: boolean) => {
+    await setState(run.db, key, { cursor, last_run: run.now(), count, pages, done }, run.now());
+    kept.cursor = cursor; kept.done = done;
+  };
   const res = await ctx.woo.eachPage(path, { ...query, modified_after: cursor ?? undefined }, async (page: Json[], n: number) => {
     for (const [k, v] of Object.entries(await write(page))) totals[k] = (totals[k] ?? 0) + v;
     count += page.length;
     cursor = nextCursor(cursor, page);
-    await save(n, false);
+    if (cursor !== kept.cursor) await save(n, false);
   });
-  await save(res.pages, res.done);
+  if (cursor !== kept.cursor || res.done !== kept.done) await save(res.pages, res.done);
   return { ...totals, pages: res.pages, done: res.done };
 }
 
@@ -567,13 +574,13 @@ async function pullCategories(run: Run) {
   const ctx = await run.ctx();
   const totals = { categories: 0, skipped: 0, failed: 0 };
   const res = await ctx.woo.eachPage(CATEGORIES_PATH, {}, async (page: Json[]) => {
-    const r = await writeCategories(ctx, page);
+    const r = await writeCategories(ctx, page, true); // usage plan decision 19: only the categories the site changed are written
     totals.categories += r.written.length; totals.skipped += r.skipped; totals.failed += r.failed;
   });
   // phase 5 (decision 6): the site's WooCommerce Brands the same way (a site without the Brands plugin answers 404: none)
   let brands = 0;
   try {
-    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page); brands += r.written.length; totals.failed += r.failed; });
+    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page, true); brands += r.written.length; totals.failed += r.failed; });
   } catch (e) { if (!(e instanceof WooError && e.status === 404)) throw e; }
   return { ...totals, brands, pages: res.pages, done: res.done };
 }
@@ -591,22 +598,36 @@ async function pullStates(run: Run) {
 // (lines and products link to them), then orders, then products.
 const PULLS: Record<string, (run: Run) => Promise<Json>> = { states: pullStates, categories: pullCategories, vendors: pullVendors, orders: pullOrders, products: pullProducts };
 
-// One pull or 'all'; every part logs its own woo_sync_log row (ok with the counts, or error with scrubbed text).
+// One pull or 'all'; every part has its own woo_sync_log row (ok with the counts, or error with scrubbed text). The rows go in one
+// insert at the end (usage plan decision 22 — 'all' wrote five every 15 minutes), each `at` its part's own end, a millisecond apart at
+// least, so «the last three 'in' rows» (notify, settings-admin, the auto-reply) still read them in the parts' order.
 async function pull(run: Run, action: string) {
   const counts: Json = {};
   const failed: string[] = [];
+  const rows: Json[] = [];
+  let last = 0;
+  const note = (row: Json) => {
+    let t = Date.parse(run.now());
+    if (!Number.isFinite(t) || t <= last) t = last + 1;
+    last = t;
+    rows.push({ kind: run.kind, direction: 'in', action: 'sync', ...row, at: new Date(t).toISOString() });
+  };
   let upstream = false;
-  for (const part of action === 'all' ? Object.keys(PULLS) : [action]) {
-    if (run.single && part === 'vendors') { counts[part] = { skipped: 'single_mode' }; continue; } // single-seller mode: no Dokan stores
-    try {
-      counts[part] = await PULLS[part](run);
-      await logSync(run.db, { kind: run.kind, direction: 'in', entity: part, action: 'sync', result: 'ok', detail: counts[part] });
-    } catch (e) {
-      failed.push(part);
-      upstream ||= e instanceof WooError;
-      await logSync(run.db, { kind: run.kind, direction: 'in', entity: part, action: 'sync', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
-      if (e instanceof ConfigError) return json(500, { error: 'not_configured' });
+  try {
+    for (const part of action === 'all' ? Object.keys(PULLS) : [action]) {
+      if (run.single && part === 'vendors') { counts[part] = { skipped: 'single_mode' }; continue; } // single-seller mode: no Dokan stores
+      try {
+        counts[part] = await PULLS[part](run);
+        note({ entity: part, result: 'ok', detail: counts[part] });
+      } catch (e) {
+        failed.push(part);
+        upstream ||= e instanceof WooError;
+        note({ entity: part, result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+        if (e instanceof ConfigError) return json(500, { error: 'not_configured' });
+      }
     }
+  } finally {
+    await logSyncMany(run.db, rows);
   }
   if (failed.length) return json(upstream ? 502 : 500, { error: 'sync_failed', action, failed, counts });
   return json(200, { action, result: 'ok', counts });

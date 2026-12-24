@@ -55,6 +55,7 @@ import { BANK_KEYS, SYNC_FIELDS, addressText, bankDigest, canonicalCategories, c
 import { DbError, logSync, selectIn, upsertRows } from './db.js';
 import { WooError, errorText } from './woo-api.js';
 import { AUTOPULL_LABEL, AUTOPULL_NOTE, FOR_SALE, RESERVED_STATUS, autoPullPlan } from './woo-inventory.js';
+import { sameValue } from './same-value.js';
 
 export const ORDER_COLUMNS = ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'customer_state',
   'payment_method', 'payment_title', 'status', 'status_custom', 'woo_status', 'total', 'currency', 'customer_note', 'note', 'placed_at', 'woo_updated_at',
@@ -70,9 +71,11 @@ const SUB_COLUMNS = ['order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'tot
 // header), as an UPDATE by woo_vendor_id — never an upsert (23502 on `name`, seen live, 26 Oct).
 const VENDOR_COLUMNS = ['woo_vendor_id', 'name', 'phone', 'email', 'status', 'joined_at', 'contact_name', 'address_parts', 'address', 'social',
   'logo_url', 'banner_url', 'woo_payment_methods', 'raw', 'woo_snapshot', 'woo_synced_at'];
-// The columns the store sync reads of an existing store (also push_vendor's read: the PUT body comes from these).
-export const VENDOR_SYNC_COLUMNS = 'id, woo_vendor_id, name, phone, email, contact_name, address_parts, social, status, woo_snapshot, push_pending';
-// Read-only mirrors of the site on an existing store: refreshed on every run (decision 1).
+// The columns the store sync reads of an existing store (also push_vendor's read: the PUT body comes from these). The mirrors and
+// woo_synced_at too: a run that would write them unchanged writes nothing (decision 19 of the usage plan).
+export const VENDOR_SYNC_COLUMNS = 'id, woo_vendor_id, name, phone, email, contact_name, address_parts, social, status, woo_snapshot, push_pending, raw, logo_url, banner_url, woo_payment_methods, woo_synced_at';
+// Read-only mirrors of the site on an existing store: refreshed when the site's value moved (decision 1; written only then — usage plan
+// decision 19).
 const MIRROR_COLUMNS = ['raw', 'logo_url', 'banner_url', 'woo_payment_methods'];
 const RATE_FIELDS = ['rate', 'category_rates'];
 export const SET_BY_SITE = 'الموقع';
@@ -96,6 +99,10 @@ export const gmtIso = (v) => { const s = str(v); return !s ? null : /(Z|[+-]\d{2
 const ms = (v) => { const t = Date.parse(gmtIso(v) ?? ''); return Number.isFinite(t) ? t : null; };
 // Last payload wins per id (a page or a batch may carry the same object twice).
 const lastById = (list) => [...new Map(list.map((o, i) => [wooId(o.id) ?? `#${i}`, o])).values()];
+// A value as one text whatever its keys' order (jsonb gives them back in its own order; undefined reads as null). The store sync and the
+// terms mirror write a row only when a value moved (usage plan decision 19): an unchanged row is never written, so the quarter-hour run no
+// longer sends every open page a «vendors» / «products» signal that makes it read its whole group again.
+export { sameValue }; // decision 21: one definition for the functions that write only what changed (_shared/same-value.js)
 
 /**
  * Per-invocation state: status_map (read once), makers resolved so far, the Woo client, the log kind, the clock, and
@@ -150,11 +157,30 @@ export async function saveVendors(ctx, rows) {
   const rates = await effectiveRates(ctx, uuids, now);
   const banks = await loadBanks(ctx, uuids);
   const bad = new Set();
+  const stamp = []; // the unchanged makers whose «آخر مزامنة مع الموقع» is older than SYNCED_FRESH_MS
   for (const r of existing) {
     const row = stored.get(wooId(r.woo_vendor_id));
-    if (!(await syncVendor(ctx, r, row, rates.get(row.id), now, banks.get(row.id) ?? null))) bad.add(String(wooId(r.woo_vendor_id)));
+    if (!(await syncVendor(ctx, r, row, rates.get(row.id), now, banks.get(row.id) ?? null, stamp))) bad.add(String(wooId(r.woo_vendor_id)));
   }
+  if (stamp.length && !(await stampVendors(ctx, stamp, now))) for (const id of stamp) bad.add(String(id));
   return valid.length - added.bad.size - bad.size;
+}
+
+// An unchanged maker's woo_synced_at is confirmed at most every 6 hours (usage plan decision 19): «آخر مزامنة مع الموقع» in the
+// drawer stays at most that old while the row is not written every quarter hour.
+export const SYNCED_FRESH_MS = 6 * 3600 * 1000;
+export const syncedLately = (at, now) => {
+  const t = Date.parse(String(at ?? '')), n = Date.parse(String(now ?? ''));
+  return Number.isFinite(t) && Number.isFinite(n) && n >= t && n - t < SYNCED_FRESH_MS;
+};
+// One UPDATE for all of them (woo_synced_at only) — one statement, one «vendors» signal. A data error → one woo_sync_log error row and
+// false; any other error throws (as updateVendor).
+async function stampVendors(ctx, wooVendorIds, now) {
+  const { error } = await ctx.db.from('vendors').update({ woo_synced_at: now }).in('woo_vendor_id', wooVendorIds);
+  if (!error) return true;
+  if (!/^2[23]/.test(String(error.code ?? ''))) throw new DbError('vendors', error);
+  await log(ctx, { entity: 'vendors', entity_id: null, action: 'update', result: 'error', detail: { stamp: wooVendorIds.length, error: errorText(new DbError('vendors', error), ctx.woo.scrub) } });
+  return false;
 }
 
 // ---------------------------------------------------------------- store sync (phase 3.3)
@@ -336,7 +362,9 @@ export async function markPushPending(ctx, row, fields) {
 
 // A mapStore row of an existing store + its vendors row (VENDOR_SYNC_COLUMNS) + the maker's effective rates → the
 // comparison of the header, one UPDATE, the rate rows, the pending push, the logs. → false when the row was refused.
-async function syncVendor(ctx, site, row, rates, now, bank = null) {
+// Nothing moved (no field from the site, no rate row, no push, the same mirrors, snapshot and pending list) → no UPDATE: the maker
+// joins `stamp` when his woo_synced_at is older than SYNCED_FRESH_MS (usage plan decision 19).
+async function syncVendor(ctx, site, row, rates, now, bank = null, stamp = null) {
   const id = wooId(site.woo_vendor_id);
   const siteSnap = storeSnapshot(site);
   const ours = systemSnapshot(row, rates, await bankDigest(bank));
@@ -393,6 +421,12 @@ async function syncVendor(ctx, site, row, rates, now, bank = null) {
   patch.woo_snapshot = newSnap;
   patch.push_pending = pendingOrNull(pending.filter((f) => !settled.includes(f) && (future(f) || !['same', 'site', 'both', 'keep', 'fill'].includes(diff[f]))));
 
+  const moved = fromSite.length > 0 || siteRates.length > 0 || settled.length > 0 || conflicts.length > 0
+    || MIRROR_COLUMNS.some((c) => !sameValue(patch[c], row[c])) || !sameValue(newSnap, row.woo_snapshot) || !sameValue(patch.push_pending, row.push_pending ?? null);
+  if (!moved) {
+    if (stamp && !syncedLately(row.woo_synced_at, now)) stamp.push(id);
+    return true;
+  }
   if (!(await updateVendor(ctx, id, patch))) return false;
   if (fromSite.length) {
     ctx.vendorSync.from_site += 1;
@@ -794,13 +828,38 @@ export async function writeStates(ctx, states) {
  * (a rate may still point at a category the site dropped).
  * → { written: [ids], skipped: n (malformed items), failed: n (refused rows) }.
  */
-export const writeCategories = (ctx, categories) => writeTerms(ctx, 'woo_categories', categories);
+export const writeCategories = (ctx, categories, onlyMoved = false) => writeTerms(ctx, 'woo_categories', categories, onlyMoved);
 /** The site's WooCommerce Brands (wc/v3/products/brands, phase 5 decision 6) → woo_brands, the same rules as the categories. */
-export const writeBrands = (ctx, brands) => writeTerms(ctx, 'woo_brands', brands);
-async function writeTerms(ctx, table, categories) {
+export const writeBrands = (ctx, brands, onlyMoved = false) => writeTerms(ctx, 'woo_brands', brands, onlyMoved);
+// The mirror's rows of a terms table as this run found them (usage plan decision 19): read once a run — one request a table (213
+// categories and 41 brands on live, 23 Dec) — so each page writes only the terms the site changed. For woo_categories the same read
+// tells that 0108 (menu_order) and 0121 (ar_id) are applied, in place of their two one-column probes. null = not read (an older
+// database or an error): every term is written, as before.
+async function storedTerms(ctx, table) {
+  ctx.termRows ??= {};
+  if (Object.hasOwn(ctx.termRows, table)) return ctx.termRows[table];
+  const cols = table === 'woo_categories' ? 'id, name, slug, parent_id, image_url, menu_order, ar_id' : 'id, name, slug, parent_id';
+  let rows = new Map();
+  try {
+    for (let from = 0; rows; from += 1000) {
+      const { data, error } = await ctx.db.from(table).select(cols).order('id').range(from, from + 999);
+      if (error) { rows = null; break; }
+      for (const r of data ?? []) rows.set(Number(r.id), r);
+      if ((data ?? []).length < 1000) break;
+    }
+  } catch { rows = null; }
+  if (rows && table === 'woo_categories') { ctx.catOrder = true; ctx.catAr = true; }
+  ctx.termRows[table] = rows;
+  return rows;
+}
+
+// onlyMoved (the quarter-hour pull — pullCategories): a term the mirror already holds with the same values is not written. A member's
+// action (a new category, a rename, an order) writes its terms always: it may have written the mirror itself in between.
+async function writeTerms(ctx, table, categories, onlyMoved = false) {
   const list = Array.isArray(categories) ? categories : [];
   const valid = list.filter((c) => isObj(c) && wooId(c.id) !== null && typeof c.name === 'string' && c.name.trim() !== '');
   const now = ctx.now();
+  const stored = onlyMoved ? await storedTerms(ctx, table) : null;
   // owner batch 14 Nov (decision 9, 0088): a category's image (https only) beside its name — the brands table has no such column
   const img = (c) => (table === 'woo_categories' ? { image_url: isObj(c.image) && typeof c.image.src === 'string' && /^https:\/\//.test(c.image.src) ? c.image.src.slice(0, 600) : null } : {});
   // comments decision 56 (0108): a category's place among its siblings on the site (WooCommerce's menu_order). Before 0108 is applied
@@ -818,6 +877,10 @@ async function writeTerms(ctx, table, categories) {
     if (ctx.catAr) ar = (c) => { const a = wooId(isObj(c.translations) ? c.translations.ar : null); return { ar_id: a !== null && a !== wooId(c.id) ? a : null }; };
   }
   const rows = lastById(valid).map((c) => ({ id: wooId(c.id), name: c.name.trim(), slug: orNull(c.slug), parent_id: wooId(c.parent), ...img(c), ...order(c), ...ar(c), updated_at: now }));
-  const { bad } = await save(ctx, table, rows, 'id');
+  // a term the mirror holds with the same values is not written (its updated_at stays; nobody reads it) — no «products» signal for it
+  const differs = (r) => { const s = stored?.get(r.id); return !s || Object.keys(r).some((k) => k !== 'updated_at' && !sameValue(r[k], s[k])); };
+  const moved = stored ? rows.filter(differs) : rows;
+  const { bad } = moved.length ? await save(ctx, table, moved, 'id') : { bad: new Set() };
+  if (stored) for (const r of moved) if (!bad.has(String(r.id))) stored.set(r.id, r);
   return { written: rows.map((r) => r.id).filter((id) => !bad.has(String(id))), skipped: list.length - valid.length, failed: bad.size };
 }

@@ -2067,8 +2067,9 @@
     const when = (iso) => { try { return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso || '').slice(0, 16); } };
     const body = raw == null ? U.InlineNote({ children: 'بنحمّل سجل الحركة…' }) : rows.length ? U.Table({ cls: 'dt plog', headers: ['الوقت', 'الحركة', 'المنتجات / التفاصيل', 'بواسطة'], rows: rows.map((e) => [when(e.at), h('span', { 'data-plog-row': e.action }, LOG_LABEL[e.action] || e.action), e.productId ? h('button', { type: 'button', class: 'link-btn', onClick: () => go('products-edit-' + e.productId + '-data') }, e.text || '#' + e.productId) : e.text || '—', who(e)]) })
       : K.Empty(all0.length ? 'مفيش حركات بالفلاتر دي' : per ? 'مفيش حركات في الفترة دي' : 'لسه مفيش حركات', all0.length ? 'غيّر الفلاتر من فوق.' : per ? 'غيّر الفترة من فوق الجدول، أو اضغط «كل الفترات».' : 'التعديل والمهملات والتكرار والصور ومدة التصنيع بيتسجلوا هنا.');
-    const actions = h('span', { class: 'acts-inline' }, logFilter,
-      Button({ type: 'text', size: 'sm', icon: 'refresh', label: 'تحديث', attrs: { 'data-plog-refresh': '' }, onClick: () => { logAsked = null; R(); } }));
+    // «تحديث» (the page's own button) before the kit's «بحث» · «فلتر» — the head's order (2026-12-23-ui-rhythm.md R2; the live check, decision 6)
+    const actions = h('span', { class: 'acts-inline' }, Button({ type: 'text', size: 'sm', icon: 'refresh', label: 'تحديث', attrs: { 'data-plog-refresh': '' }, onClick: () => { logAsked = null; R(); } }),
+      logFilter);
     return [RB && RB.logPeriod ? RB.logPeriod('products') : null, K.TableSection({ title: 'سجل الحركة', sub: raw == null ? '' : K.n0(rows.length) + ' من ' + K.n0(all0.length) + ' حركة', actions, body, cls: 'own-filter plog-card' }),
       h('p', { class: 'source t-small help' }, 'المصدر: سجل النشاط — أرقام المنتجات وأسماء الحقول بس · ' + (per ? 'حركات الفترة المختارة' : 'آخر 200 حركة — اختار فترة من فوق لحركات أقدم') + ' (الأدمن بيشوف الكل، والباقي حركاتهم).')].filter(Boolean);
   }

@@ -1,6 +1,6 @@
 /* «تخيّل مع ابتكر» — the first page's sections (decision 28 in docs/superpowers/plans/2026-12-23-imagine.md): what each one says and shows
    before the team touches it, one file for the customer's page (app.js draws them) and the panel's «الواجهة الرئيسية» (admin.js edits
-   them). The server keeps only what the team changed — settings «imagine».home, its shape in imagine_home_ok (0304), the same keys and
+   them). The server keeps only what the team changed — settings «imagine».home, its shape in imagine_home_ok (0306), the same keys and
    lengths as here (tests/tools/imagine-home.test.mjs compares them). A word the team wiped is there and empty: the page shows nothing. */
 (function () {
   'use strict';

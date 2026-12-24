@@ -336,7 +336,7 @@ test('settings: the admin upserts the row «cs»; others are forbidden; warn bel
   const r = await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5 });
   assert.equal(r.ok, true);
   const up = opsOf(stub.calls, 'settings').find((c) => c.op === 'upsert');
-  eq(up.args, [{ section: 'cs', data: { routing: 'auto', sla_warn: 8, sla_late: 12, hours: '10 ص – 10 م', auto_close_days: 5, live: { wa: false, campaigns: false } } }, { onConflict: 'section' }]);
+  eq(up.args, [{ section: 'cs', data: { routing: 'auto', sla_warn: 8, sla_late: 12, hours: '10 ص – 10 م', auto_close_days: 5 } }, { onConflict: 'section' }], 'its own keys only — no switch the row did not hold');
   eq(plain(S.data.settings), { routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5, live: { wa: false, campaigns: false } }); assert.equal(logs.at(-1)[0], 'cs.settings');
   eq(await S.saveSettings({ slaWarn: 20, slaLate: 10 }), { ok: false, reason: 'invalid', field: 'slaLate' });
 });
@@ -446,6 +446,76 @@ test('decision 25 — the check reads once a minute while the «cs-inbox» line 
   await t.S.load(); const before = reads; await t.S.check(); await t.S.check(); assert.equal(reads, before + 2, 'no line opened (the mock, a sign-in race): every call reads');
 });
 
+// usage plan decision 27 (24 Dec): the customers' side (the lists, notes, ratings, segments, campaigns, templates, replies, rules)
+// stays 30 minutes — a light reload inside them reads no list, the first one after them reads the lists again
+test('decision 27 — the customers\' side stays 30 minutes: a light reload inside them reads no list, after them the lists come again', async () => {
+  let newest = null;
+  const { S, stub } = load({ responses: { cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) } });
+  const lists = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  const sides = () => ['cs_customer_notes', 'cs_team_ratings', 'cs_templates', 'cs_quick_replies', 'cs_auto_rules'].map((t) => stub.calls.filter((c) => c.op === 'from' && c.table === t).length);
+  const real = Date.now; let now = real.call(Date); Date.now = () => now;
+  try {
+    await S.load(); const l0 = lists(); const s0 = sides();
+    now += 29 * 60000; newest = new Date(now + 60000).toISOString();
+    assert.equal(await S.check(), true); assert.equal(lists(), l0, '29 minutes after the full load: light — no list'); eq(sides(), s0);
+    now += 2 * 60000; newest = new Date(now + 60000).toISOString();
+    assert.equal(await S.check(), true); assert.equal(lists(), l0 + 1, '31 minutes: the lists again'); eq(sides(), s0.map((n) => n + 1));
+  } finally { Date.now = real; }
+});
+
+// decision 27's security review: with the side kept 30 minutes, a save of one key wrote the screen's copy of the row back —
+// another admin's kill switch (live.wa / live.campaigns / auto.live) turned off a minute ago came back on. Each write reads the
+// row now and changes its own keys; the screen then shows the row written
+test('decision 27 review — a settings write reads the row now and changes its own keys only: another admin\'s switch is never written back', async () => {
+  const kept = rowStub({ routing: 'manual', sla_warn: 5, sla_late: 20, live: { wa: true, campaigns: true }, auto: { live: true, daily: { wa1: 250, wa2: 150 } } });
+  const { S, stub } = loadAuto({ responses: { settings: kept.settings } }); await S.load();
+  eq(S.data.settings.live, { wa: true, campaigns: true }, 'the screen read both on');
+  kept.box.row = Object.assign({}, kept.box.row, { live: { wa: false, campaigns: true }, auto: Object.assign({}, kept.box.row.auto, { live: false }) }); // another admin: WhatsApp and the auto-reply off
+  assert.equal((await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5 })).ok, true);
+  eq(kept.box.row.live, { wa: false, campaigns: true }, 'the routing form never writes the switches back'); assert.equal(kept.box.row.auto.live, false);
+  eq(S.data.settings.live, { wa: false, campaigns: true }, 'and the screen shows the switches the row holds');
+  kept.box.row = Object.assign({}, kept.box.row, { live: { wa: true, campaigns: true } }); // the other admin turns WhatsApp on again
+  eq(await S.setLive({ campaigns: false }), { ok: true, live: { wa: true, campaigns: false } }, 'the switch it was given — the other one as the row holds it now');
+  eq(kept.box.row.live, { wa: true, campaigns: false });
+  const reads = opsOf(stub.calls, 'settings').filter((c) => c.op === 'select' && /updated_at/.test(c.args[0]));
+  assert.ok(reads.length >= 2, 'every write read the row (with its stamp) first');
+});
+
+test('decision 27 review — with a stamp the write is guarded on updated_at: moved in between = read and change again once, then «stale»', async () => {
+  const kept = rowStub({ routing: 'manual', sla_warn: 5, sla_late: 20, live: { wa: false, campaigns: false } }, '2026-12-24T10:00:00.000Z');
+  const calls = []; let answers = [];
+  const IBLive = { guarded: (cl, table, key, patch, was) => { calls.push({ table, key, patch, was }); const r = answers.shift() || { ok: true }; if (r.ok) kept.box.row = patch.data; return Promise.resolve(r); }, on: () => () => {} };
+  const { S, stub } = load({ admin: true, responses: { settings: kept.settings }, win: { IBLive } }); await S.load();
+  eq(await S.setLive({ wa: true }), { ok: true, live: { wa: true, campaigns: false } });
+  eq([calls.length, calls[0].table, calls[0].key, calls[0].was], [1, 'settings', { section: 'cs' }, { updated_at: '2026-12-24T10:00:00.000Z' }]); eq(calls[0].patch.data.live, { wa: true, campaigns: false });
+  assert.ok(!opsOf(stub.calls, 'settings').some((c) => c.op === 'upsert'), 'a stamped row is never upserted blind');
+  answers = [{ ok: false, reason: 'stale' }, { ok: true }];
+  assert.equal((await S.setLive({ campaigns: true })).ok, true); assert.equal(calls.length, 3, 'moved in between: read again, written once more');
+  answers = [{ ok: false, reason: 'stale' }, { ok: false, reason: 'stale' }];
+  const moved = await S.setLive({ campaigns: false }); eq([moved.ok, moved.reason, moved.stale], [false, 'invalid', true]); assert.match(moved.message, /حد تاني غيّر/); assert.equal(calls.length, 5, 'moved twice: no third try — the page says so');
+  answers = [{ ok: false, reason: 'forbidden' }];
+  eq(await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: 'x', autoCloseDays: 5 }), { ok: false, reason: 'forbidden' });
+});
+
+test('decision 27 review — a change to any settings row (IBLive «settings») reads the row «cs» and the auto-reply\'s settings again at once, the kept side too', async () => {
+  const kept = rowStub({ routing: 'manual', sla_warn: 5, sla_late: 20, live: { wa: true, campaigns: false } });
+  let autoLive = true; let newest = null; const hooks = {};
+  const IBLive = { on: (g, fn) => { hooks[g] = fn; return () => {}; } };
+  const h = load({ admin: true, win: { IBLive }, responses: Object.assign({}, AUTO_RESP, { settings: kept.settings, 'rpc:cs_auto_settings': () => ok({ live: autoLive }),
+    cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) }) });
+  await h.S.load(); h.S.subscribe();
+  assert.equal(typeof hooks.settings, 'function', 'the adapter listens to the settings signal');
+  eq([h.S.data.settings.live.wa, h.S.data.auto.live], [true, true]);
+  const lists = () => h.stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length; const l0 = lists();
+  kept.box.row = Object.assign({}, kept.box.row, { live: { wa: false, campaigns: false } }); autoLive = false; // another admin
+  const before = h.events.length;
+  await hooks.settings();
+  eq([h.S.data.settings.live.wa, h.S.data.auto.live], [false, false], 'the switches as the rows hold them now');
+  assert.equal(h.events.length, before + 1, 'one redraw'); assert.equal(lists(), l0, 'the two settings reads only — no list');
+  newest = new Date(Date.now() + 60000).toISOString(); assert.equal(await h.S.check(), true);
+  assert.equal(lists(), l0, 'a light reload'); eq([h.S.data.settings.live.wa, h.S.data.auto.live], [false, false], 'after it the switches stay (the kept side has them)');
+});
+
 // 6 Dec — the evening the database choked: every message and every receipt made every open page read everything again
 test('the light reload: a signal reads the conversations and the messages of the threads that moved only; the lists come back after a write of the page, or for a customer no list has', async () => {
   let convs = CONVS.map((r) => ({ ...r })); let msgs = MSGS.map((m) => ({ ...m })); let newest = null; let custs = CUST;
@@ -522,6 +592,12 @@ const TPL = { id: T1, lib: 'customers', name: 'تأكيد الأوردر', cat: 
 const RULE = { id: R1, name: 'تأكيد الأوردر', grp: 'العملاء — حالة الأوردر', event: 'status', event_to: 'جاري التنفيذ', conds: [['القناة', '=', 'واتساب 1']], action: 'send', template_id: T1, role_id: null, tag: null, delay_min: 5, once: true, ticket_if_silent: true, enabled: true, runs: 3, last_run_at: iso(3600e3), created_at: '2026-11-08T08:00:00Z', updated_at: null };
 const QUICK = { id: Q1, key: '/شحن', label: 'مواعيد الشحن', text: 'الشحن 2–3 أيام.', created_at: '2026-11-08T08:00:00Z', updated_at: null };
 const AUTO_RESP = { cs_templates: ok([TPL]), cs_quick_replies: ok([QUICK]), cs_auto_rules: ok([RULE]), 'rpc:cs_auto_settings': ok({ live: true, hours: { from: 10, to: 23 }, delayMin: 20, delayMax: 60, daily: { wa1: 300, wa2: 150 }, afterHoursText: 'نرد بكرة', cart: { afterMin: 90 } }) };
+// a settings row that keeps what is written (each write reads the row again first — usage plan decision 27's security review);
+// with a stamp it answers updated_at too (the guarded write's)
+function rowStub(start, stamp) {
+  const box = { row: start, stamp: stamp || null };
+  return { box, settings: (q) => { const up = q.find((x) => x.op === 'upsert'); if (up) { box.row = up.args[0].data; return ok(null); } return ok(Object.assign({ data: box.row }, box.stamp ? { updated_at: box.stamp } : {})); } };
+}
 function loadAuto(extra = {}) { return load({ admin: true, responses: Object.assign({}, AUTO_RESP, extra.responses || {}), perms: extra.perms || BASE_PERMS }); }
 
 test('6.5 load: templates / quick replies / rules → the prototype shapes (trigger text, key, logic, stats), the sending settings from the rpc; a missing table leaves them empty', async () => {
@@ -578,14 +654,19 @@ test('6.5 quick replies and rules: the validation, the columns, the toggle, the 
 test('6.5 the sending settings: the admin merges «auto» into the row and keeps the other keys; live is its own switch; saveSettings keeps «auto»; the engine calls', async () => {
   const member = load({ responses: AUTO_RESP }); await member.S.load();
   eq(await member.S.saveAutoSettings({ delayMin: 30 }), { ok: false, reason: 'forbidden' }); eq(await member.S.setAutoLive(true), { ok: false, reason: 'forbidden' }); eq(await member.S.autoTick(), { ok: false, reason: 'forbidden' });
-  const { S, stub, logs } = loadAuto({ responses: { settings: ok({ data: { routing: 'manual', sla_warn: 5, sla_late: 20, auto: { live: false, daily: { wa1: 200, wa2: 150 } } } }), 'fn:cs-auto': (o) => ({ data: { result: o.body.dry ? 'dry' : 'ok', live: true, events: 2 }, error: null }) } }); await S.load();
+  const kept = rowStub({ routing: 'manual', sla_warn: 5, sla_late: 20, auto: { live: true, daily: { wa1: 200, wa2: 150 }, cart: { afterMin: 90 } } });
+  const { S, stub, logs } = loadAuto({ responses: { settings: kept.settings, 'fn:cs-auto': (o) => ({ data: { result: o.body.dry ? 'dry' : 'ok', live: true, events: 2 }, error: null }) } }); await S.load();
+  kept.box.row = Object.assign({}, kept.box.row, { auto: Object.assign({}, kept.box.row.auto, { live: false }) }); // another admin turns the sending off after this screen read it on
   eq(await S.saveAutoSettings({ delayMin: 10 }), { ok: false, reason: 'invalid', field: 'delayMin' });
   const r = await S.saveAutoSettings({ hours: { from: 9, to: 21 }, daily: { wa1: 280, wa2: 100 }, afterHoursText: ' هنرد الصبح ' });
   assert.equal(r.ok, true);
   const up = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1);
-  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: true, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, daily: { wa1: 280, wa2: 100 }, afterHoursText: 'هنرد الصبح', cart: { afterMin: 90 } }, 'live stays what the rpc said (true) — this form never flips it');
+  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: false, daily: { wa1: 280, wa2: 100 }, cart: { afterMin: 90 }, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, afterHoursText: 'هنرد الصبح' }, 'live stays what the row holds now (off — another admin, after this screen read it on): this form never flips it');
+  assert.equal(S.data.auto.live, false, 'the screen shows the row it wrote');
   eq(logs.at(-1).slice(0, 2), ['cs.auto.settings', 'hours, daily, afterHoursText']);
+  eq(await S.setAutoLive(true), { ok: true, live: true }); assert.equal(S.data.auto.live, true); eq(logs.at(-1).slice(0, 2), ['cs.auto.live', 'on']);
   eq(await S.setAutoLive(false), { ok: true, live: false }); assert.equal(S.data.auto.live, false); eq(logs.at(-1).slice(0, 2), ['cs.auto.live', 'off']);
+  eq(kept.box.row.auto.daily, { wa1: 280, wa2: 100 }, 'the switch alone: the form\'s keys stay');
   const s = await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5 }); assert.equal(s.ok, true);
   const up2 = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1); eq(up2.args[0].data.auto.live, false); eq(up2.args[0].data.auto.daily, { wa1: 280, wa2: 100 }, 'the other form keeps the auto-reply keys');
   const st = await S.autoStatus(); eq([st.ok, st.live], [true, true]);

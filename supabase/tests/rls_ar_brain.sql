@@ -88,12 +88,17 @@ end $$;
 
 -- the replies: ours with its sign, at most so many a day, the same words once
 do $$
-declare v1 uuid; v2 uuid; v_msg text; s jsonb := '{"by":"claude","keys":["بيستحمل البلكونه","بره في الجنينه","كلمه"],"keysEn":[],"text":"رد من كلامنا"}';
+declare v1 uuid; v2 uuid; v_msg text; s jsonb := '{"by":"claude","keys":["بيستحمل البلكونه","بره في الجنينه","كلمه"],"keysEn":["for the balcony"],"text":"رد من كلامنا"}';
 begin
   v1 := public.ar_reply_learn('استخدام خارجي', s, 2); if v1 is null or not exists (select 1 from public.ar_items where id = v1 and aud = 'customers' and kind = 'reply' and active and created_by is null) then raise exception 'case add failed'; end if;
   if public.ar_reply_learn('نفس الرد', s, 2) <> v1 then raise exception 'case the same text twice failed'; end if;
   v2 := public.ar_reply_learn('رد تالت', s || '{"text":"كلام تاني خالص"}', 2); if v2 is null then raise exception 'case second failed'; end if;
   if public.ar_reply_learn('رد رابع', s || '{"text":"كلام رابع"}', 2) is not null then raise exception 'case past the day''s replies'; end if;
+  -- a word somebody took off never comes back on a new reply, and a reply with none left is not added
+  insert into public.ai_phrases (aud, phrase, meaning, status, picks) values ('customers', 'كلمه اتشالت', null, 'dismissed', 0), ('customers', 'taken off', null, 'dismissed', 0);
+  if public.ar_reply_learn('كله اتشال', s || '{"text":"كلام خامس","keys":["كلمة اتشالت"],"keysEn":["Taken off"]}', 9) is not null then raise exception 'case only taken off words'; end if;
+  v2 := public.ar_reply_learn('نصه اتشال', s || '{"text":"كلام سادس","keys":["جمله تالته","كلمة اتشالت","جمله رابعه"],"keysEn":["taken off","one more"]}', 9);
+  if (select spec -> 'keys' || (spec -> 'keysEn') from public.ar_items where id = v2) is distinct from '["جمله تالته","جمله رابعه","one more"]'::jsonb then raise exception 'case the taken off words stay out: %', (select spec from public.ar_items where id = v2); end if;
   begin perform public.ar_reply_learn('من غير علامة', s - 'by', 9); raise exception 'case no sign not refused'; exception when sqlstate '22023' then v_msg := sqlerrm; end;
 end $$;
 
@@ -116,7 +121,7 @@ begin
   begin perform public.ar_phrase_decide(-1, true); raise exception 'case unknown not refused'; exception when sqlstate 'P0002' then v_msg := sqlerrm; end;
   -- deleting a reply Claude added takes its words off (one word alone is no phrase)
   delete from public.ar_items where spec ->> 'by' = 'claude' and name = 'استخدام خارجي';
-  select count(*) into v_n from public.ai_phrases where aud = 'customers' and status = 'dismissed' and by_ai and phrase in ('بيستحمل البلكونه', 'بره في الجنينه', 'كلمه'); if v_n <> 2 then raise exception 'case the deleted reply''s words: %', v_n; end if;
+  select count(*) into v_n from public.ai_phrases where aud = 'customers' and status = 'dismissed' and by_ai and phrase in ('بيستحمل البلكونه', 'بره في الجنينه', 'for the balcony', 'كلمه'); if v_n <> 3 then raise exception 'case the deleted reply''s words: %', v_n; end if;
   -- what the day cost is the admin's to see: a member sums his own rows only
   if public.ar_brain_spent() <> 0 then raise exception 'case a member sees the money'; end if;
 end $$;

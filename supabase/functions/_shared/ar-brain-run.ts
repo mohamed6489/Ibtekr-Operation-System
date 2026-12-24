@@ -187,7 +187,8 @@ export async function brainTick(deps: Deps): Promise<{ read: number; kept: numbe
     const put = async (suggestion: Json, text = '') => { await db.from('ar_learned').update({ suggestion, ...(text ? { reply: text.slice(0, 1500) } : {}) }).eq('id', r.id).eq('status', 'pending'); };
     const about = isObj(r.suggestion) && typeof r.suggestion.about === 'string' ? { about: r.suggestion.about } : {};
     if (reply.replace(/[•\s]/g, '').length < 6) { await put({ t: 'none', by: 'claude', ...about }); continue; } // a picture, a number or «تمام»: nothing to keep
-    book ??= await customersBook(deps); const b = book; const list = listFor(b.items); const dict = Array.isArray(s.dict) ? s.dict : []; const said = hideName(E.mask(String(r.message ?? '')), name);
+    book ??= await customersBook(deps); const b = book; const list = listFor(b.items); const dict = Array.isArray(s.dict) ? s.dict : []; const said = lineFor(r.message, name);
+    if (!said) { await put({ t: 'none', by: 'claude', ...about }); continue; } // (an address or a phone: not his to read — decision 22)
     out.read++;
     const a = await call(deps, { source: 'template', day: dayCapOf(s) / 2, build: ({ model, effort }) => teamRequest({ model, effort, said, reply, list }) as Json,
       clean: (json) => readTeam(json, { list, items: b.items, said, learned: b.learned, dict }) });
@@ -201,7 +202,7 @@ export async function brainTick(deps: Deps): Promise<{ read: number; kept: numbe
 /** a member's try of a message on the page — a real call on the same day's money; nothing is sent, nothing is learned */
 export async function tryBrain(deps: Deps, text: string, by: string): Promise<Json> {
   const { data: srow } = await deps.db.from('settings').select('data').eq('section', 'ar').maybeSingle(); const s: Json = isObj(srow?.data) ? srow.data : {};
-  const said = E.mask(String(text ?? '').slice(0, 500)); if (!said) return { result: 'empty' };
+  const said = lineFor(String(text ?? '').slice(0, 500), ''); if (!said) return { result: 'empty' }; // (an address or a phone isn't his to read here either)
   const b = await customersBook(deps); const en = !!(globalThis as any).IBArMatch?.isEn?.(text);
   const r = await askBrain(deps, { s, items: b.items, learned: b.learned, said, en }, { source: 'tool', by });
   const v = r.verdict; if (!v) return { result: 'no', why: r.why };

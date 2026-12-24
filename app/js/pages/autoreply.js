@@ -1164,7 +1164,7 @@
       approval: { on: !!a.on, roles: arr(a.roles).map(rname), level: a.level || 'manager', timeout: Number(a.timeout) || 15, after: arr(a.after), channels: Array.isArray(a.channels) ? a.channels.slice() : APPR_CH_DEF.slice() },
       channels: all ? chansFor(row.aud) : s.channels.filter((x) => typeof x === 'string'), allCh: all,
       forRoles: Array.isArray(s.forRoles) && s.forRoles.length ? s.forRoles.map(rname) : undefined,
-      // a reply Claude added (0301 — `from`: the replies it was taken from): read after the team's own until somebody says «تمام» or edits it
+      // a reply Claude added (0302 — `from`: the replies it was taken from): read after the team's own until somebody says «تمام» or edits it
       by: s.by === 'claude' ? 'claude' : undefined, from: Array.isArray(s.from) ? s.from.map(String) : undefined, ok: s.ok === true || undefined };
   }
   function rowOf(it) {
@@ -2585,13 +2585,13 @@
     // a customer's (2026-12-23-autoreply-customers.md decisions 14, 16 and 19): an address or a phone answers somebody; a greeting with something after it
     // that the system doesn't know, and a general question already written, are not understood
     if (cust) {
-      const fact = AM.info(text); if (fact && !(mm && (mm.r.kind === 'req' || fact !== 'address'))) return simTold('عنوان أو رقم لوحده — رد على حد، مش سؤال', t);
+      const care = !!mm && mm.r.kind === 'req' && !mm.r.gen && ['problem', 'damaged', 'return', 'exchange'].includes(mm.r.d); const doubt = !!mm && AM.doubt(mm, t, text);
+      const fact = AM.info(text); if (fact && !(mm && (!doubt || care) && (mm.r.kind === 'req' || fact !== 'address'))) return simTold('عنوان أو رقم لوحده — رد على حد، مش سؤال', t);
       const left = mm && AM.soft(mm) ? AM.more(t) : 0;
       if ((left >= 2 && (mm.r.first || (left >= 3 && AM.asks(t)))) || (mm && mm.r.gen && mm.r.kind === 'ask' && AM.more(t) >= 4 && AM.subject(t))) { SIM.first = false; return unknown(text); }
       // found by one word among many the reply doesn't know: asked, not answered — a complaint still asks for its details (decision 31)
-      if (mm && AM.doubt(mm, t, text)) {
-        const care = mm.r.kind === 'req' && ['problem', 'damaged', 'return', 'exchange'].includes(mm.r.d); SIM.first = false;
-        if (care) { SIM.pick = mm.k; SIM.menu = false; SIM.meant = false; route(mm.r, 'لقى كلمة «' + mm.k + '» وسط كلام تاني'); return brainNote(text); }
+      if (doubt) { SIM.first = false;
+        if (care) { SIM.pick = mm.k; SIM.menu = false; SIM.meant = false; route(mm.r, 'لقى كلمة «' + mm.k + '» وسط كلام تاني'); return fact ? undefined : brainNote(text); } // (an address or a phone in it isn't his to read — decision 22)
         log('لقى كلمة «' + mm.k + '» وسط كلام تاني كتير ← مش متأكد إنه يقصد «' + mm.r.name + '»، فمابيردّش بيه'); return unknown(text, true);
       }
     }
@@ -2639,7 +2639,7 @@
   }
   // «شوف رد Claude» (decision 28): in the real conversation he reads a message nothing understood first. Here it takes a press — a real call on the
   // day's money; nothing is sent and nothing is learned
-  const BRAIN_NO = { off: 'مفتاح Claude مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»', cap: 'حد النهارده خلص — الرسايل بتمشي من غيره لحد بكرة', month: 'سقف الذكاء الاصطناعي للشهر خلص', busy: 'فيه ضغط دلوقتي — جرّب بعد شوية', refused: 'اعتذر عن الرسالة دي — في الحقيقي بتروح للفريق' };
+  const BRAIN_NO = { off: 'مفتاح Claude مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»', cap: 'حد النهارده خلص — الرسايل بتمشي من غيره لحد بكرة', month: 'سقف الذكاء الاصطناعي للشهر خلص', busy: 'فيه ضغط دلوقتي — جرّب بعد شوية', refused: 'اعتذر عن الرسالة دي — في الحقيقي بتروح للفريق', empty: 'رسالة فيها عنوان أو رقم مابتتبعتلوش — بتروح للفريق' };
   function brainNote(text, hello) {
     if (!SIM || !ST.unk.ext || !mayEdit('customers')) return;
     note('في المحادثة الحقيقية Claude بيقرا الرسالة دي الأول، واللي فوق بيحصل لو ماعرفش.', 'sparkle', [{ act: 'brain', label: 'شوف رد Claude', type: 'primary' }], { q: text, hello: !!hello }); drawSim();
@@ -2647,7 +2647,7 @@
   async function simBrain(m) {
     const sim = SIM; const at = SIM.msgs; m.icon = 'clock'; m.text = 'Claude بيقرا الرسالة…'; drawSim();
     const r = await AR().brainTry(m.q); if (!SIM || SIM !== sim || SIM.msgs !== at) return; // closed or started again meanwhile
-    m.icon = 'sparkle'; if (!r || !r.ok) { m.text = 'Claude مارجّعش رد: ' + (BRAIN_NO[r && r.why] || (r && r.message) || 'جرّب تاني'); if (!r || !['refused', 'cap', 'month', 'off'].includes(r.why)) m.done = false; return drawSim(); }
+    m.icon = 'sparkle'; if (!r || !r.ok) { const why = r && (r.why || r.result); m.text = 'Claude مارجّعش رد: ' + (BRAIN_NO[why] || (r && r.message) || 'جرّب تاني'); if (!BRAIN_NO[why] || why === 'busy') m.done = false; return drawSim(); }
     m.text = 'Claude قرا الرسالة — النداء ده كلّف ' + Math.max(1, Math.round((Number(r.cost_usd) || 0) * 100)) + ' سنت من حد النهارده.';
     const learns = (what) => (ST.unk.learn === false ? 'في الحقيقي ' + what + ' بيستنى «ضيف»' : 'في الحقيقي ' + what + ' بيتضاف لوحده'); const W = arr(r.words).map((w) => '«' + w + '»').join(' · ');
     if (r.act === 'match') { const it = RL.find((x) => x.id === r.item); if (it) { route(it, 'Claude فهم إنها «' + it.name + '»'); if (W) log(learns('كلامه (' + W + ')') + '، فالمرة الجاية السيستم يرد من غيره'); return drawSim(); } }

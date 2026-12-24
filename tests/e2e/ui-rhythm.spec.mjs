@@ -39,7 +39,7 @@ for (const S of RUN) {
         const at = new Date().toISOString();
         mock.activityRows.push({ id: 99001, at, actor: null, action: 'vendor.create', entity: 'vendor', entity_id: 'a0000000-0000-4000-8000-000000000001', old_value: null, new_value: null },
           { id: 99002, at, actor: null, action: 'product.save', entity: 'product', entity_id: '101', old_value: null, new_value: 'regular_price' });
-        // «الرد الآلي» with what the customers taught it (24 Dec — 0301): a reply Claude added, a learned phrase on another, the note over the cards, his reads in the reports
+        // «الرد الآلي» with what the customers taught it (24 Dec — 0302): a reply Claude added, a learned phrase on another, the note over the cards, his reads in the reports
         { const r = mock.ar.items.find((x) => x.aud === 'customers' && x.kind === 'reply' && x.active && (x.spec.keys || []).length); const id = 'c1a0de00-0000-4000-8000-000000000001';
           mock.ar.items.push({ ...r, id, name: 'رد تجربة ضافه Claude', sort: 999, spec: { ...r.spec, by: 'claude', from: [r.id], keys: ['جملة تجربة'], first: false } });
           mock.aiPhrases = [{ id: 1, aud: 'customers', phrase: 'جمله من عميل', meaning: r.id, status: 'learned', by_ai: true, decided_at: null, created_at: at }];

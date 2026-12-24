@@ -32,6 +32,17 @@ test('the request: the message and at most four lines before it, each cut — hi
   const usd = B.reserveOf(r, [4, 20]); assert.ok(usd > 0.12 && usd <= 0.2, String(usd));
 });
 
+test('what never goes to him: the name of a street, a building or a compound, and a name somebody gives — the question stays readable', () => {
+  for (const [t, w] of [['التوصيل لشارع عباس العقاد عمارة النور هييجي امتى؟', 'التوصيل لشارع ••• عمارة ••• امتى؟'], ['انا في كومباوند ماونتن فيو ينفع توصلوا؟', 'انا في كومباوند ••• ينفع توصلوا؟'], ['السكن شارع النور جنب مسجد الرحمة، بتطلعوا؟', 'السكن شارع ••• جنب ••• بتطلعوا؟'],
+    ['my place is 12 Abbas El Akkad street, can you deliver before noon?', 'my place is 12 ••• street, can you deliver before noon?'], ['اسمي سعاد محمود وعايزه اعرف بتغلفوا هدايا؟', 'اسمي ••• وعايزه اعرف بتغلفوا هدايا؟'], ['ش الهرم برج السلام، تقدروا تطلعوها؟', 'ش ••• برج ••• تقدروا تطلعوها؟'],
+    // … and what names nobody's place is left as it is: a city, a flat to furnish, a table beside a bed
+    ...['بتوصلوا مدينة نصر ولا لا', 'عايزه ترابيزة جنب السرير', 'محتاجه نجفه لشقه مودرن صغيره', 'فيلا في التجمع محتاجة نجفة كبيرة', 'بتطلعوا الحاجه لحد الشقه ولا تحت العماره', 'can you deliver to a compound in new cairo?'].map((x) => [x, x])]) assert.equal(B.hidePlace(t), w, t);
+  const q = B.askRequest({ model: 'm', effort: 'low', said: 'انا في شارع النور بتبيعوا بالاجل', history: [{ me: false, text: 'برج السلام' }], list: LIST }).messages[0].content[0].text; assert.doesNotMatch(q, /النور|السلام/); assert.match(q, /customer: برج •••/);
+  assert.doesNotMatch(B.teamRequest({ model: 'm', effort: 'low', said: 'شارع النور بتيجوا؟', reply: 'أيوه، المندوب هييجي شارع النور برج السلام', list: LIST }).messages[0].content[0].text, /النور|السلام/);
+  // an address with directions in it is an address; a question about the stairs is not
+  assert.deepEqual([M.info('شارع النور عمارة 5 الدور التالت شقة 4 هتلاقوا الباب الأخضر على الشمال'), M.info('بتطلعوا الحاجه لحد الشقه ولا تحت العماره')], ['address', '']);
+});
+
 test('a line of his may go out only when it says no more than the replies it was taken from', () => {
   const ok = ['أهلًا بحضرتك 🙏 إحنا دلوقتي أونلاين وبنشحن لكل مصر.', 'إحنا متجر أونلاين يا فندم، وهنفتح فرع قريب إن شاء الله.', 'أهلًا بحضرتك، إحنا إبتكر وبنبيع أونلاين حاليًا.', 'تمام يا فندم، وهنكون سعداء بحضرتك.'];
   for (const t of ok) assert.equal(B.textOk(t, SRC), '', t);

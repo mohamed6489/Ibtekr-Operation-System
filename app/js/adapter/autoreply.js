@@ -17,7 +17,7 @@
 //   .hide(aud, kind, box) · .unhide(aud, kind, box)
 //   .saveSettings(patch)  the admin's (IBSettings.save('ar', …) — the same stamp rule)
 //   .decideLearned(id, 'added' | 'dismissed')
-//   .phrases()           what the customers' messages taught it, live: [{ id, phrase, item, ai, seen, at }] (0301 — ai: Claude learned it, seen: somebody
+//   .phrases()           what the customers' messages taught it, live: [{ id, phrase, item, ai, seen, at }] (0302 — ai: Claude learned it, seen: somebody
 //                        looked at it) · .decidePhrase(id, ok) «تمام» / «شيل» — taken off = never learned again
 //   .brainTry(text)      «شوف رد Claude» of «جرّب المحادثة» — a real call on the day's money (cs-auto `try`): nothing is sent, nothing is learned
 //   .brainSpent()        what today cost, in dollars (the admin sees every row — ar_brain_spent)
@@ -95,7 +95,7 @@
       read(cl, cl.rpc('ar_approvals_list', { p_status: null })),
       read(cl, cl.from('ar_learned').select('id, aud, message, how, reply, suggestion, conversation_id, status, created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(300)),
       readRuns(cl, win.from, win.to),
-      readPhrases(cl), // (none before 0301)
+      readPhrases(cl), // (none before 0302)
     ]).then(([items, subs, hid, set, appr, learned, runs, phrases]) => {
       if (g !== gen) return;
       D.missing = !!(items.error && reasonOf(items.error) === 'missing');
@@ -206,7 +206,7 @@
     D.learned = D.learned.filter((x) => x.id !== id); emit({ learned: id }); return { ok: true };
   }
 
-  // a phrase the customers' messages taught it (0301 — ar_phrase_decide: cs.manage F): «تمام» leaves it, «شيل» takes it off for good
+  // a phrase the customers' messages taught it (0302 — ar_phrase_decide: cs.manage F): «تمام» leaves it, «شيل» takes it off for good
   async function decidePhrase(id, ok) {
     const cl = c(); if (!cl) return no('network'); if (!mayWrite('customers')) return no('forbidden');
     try { const { error } = await cl.rpc('ar_phrase_decide', { p_id: id, p_ok: !!ok }); if (error) return fail(error); } catch (e) { return no('network'); }

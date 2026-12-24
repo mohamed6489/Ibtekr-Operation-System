@@ -7,7 +7,7 @@
 // module 0223's seed was written from (tools/autoreply-proto/seed.mjs). On by default — the state after the deploy;
 // opts.arMissing = a project before 0222 (the tables are not there: 404 PGRST205 / PGRST202).
 //   opts.autoreply = { items, subs, hidden, approvals, learned, runs, settings, phrases, spent } replaces the seeded parts it names.
-// 0301 (Claude and the customers): the learned phrases are the stand-in's own ai_phrases (mock.aiPhrases, started from opts.autoreply.phrases),
+// 0302 (Claude and the customers): the learned phrases are the stand-in's own ai_phrases (mock.aiPhrases, started from opts.autoreply.phrases),
 // ar_phrase_decide · ar_brain_spent here, and cs-auto's `try` beside the engine's other actions (supabase-mock.mjs).
 import SEED from '../../tools/autoreply-proto/seed.mjs'; // a module, not a file read: the demo copy runs this mock in the browser
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -202,7 +202,7 @@ export function arRoute(c) {
     const list = rows.filter(sees).filter(match).filter((r) => may(r.aud));
     for (const r of list) {
       rows.splice(rows.indexOf(r), 1);
-      if (t === 'ar_items' && r.aud === 'customers' && r.spec && r.spec.by === 'claude') (mock.aiPhrases || []).forEach((p) => { if (p.aud === 'customers' && p.meaning === r.id) p.status = 'dismissed'; }); // ar_items_by_ai_gone (0301)
+      if (t === 'ar_items' && r.aud === 'customers' && r.spec && r.spec.by === 'claude') (mock.aiPhrases || []).forEach((p) => { if (p.aud === 'customers' && p.meaning === r.id) p.status = 'dismissed'; }); // ar_items_by_ai_gone (0302)
       if (t === 'ar_subs') A.items.forEach((i) => { if (i.sub_id === r.id) i.sub_id = null; }); // on delete set null
       A.writes.push({ table: t, op: 'delete', id: r.id || null, aud: r.aud, kind: r.kind, box: r.box || null });
     }

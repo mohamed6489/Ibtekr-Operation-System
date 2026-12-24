@@ -451,7 +451,7 @@ Deno.test('decision 22: campaign_next on a number with no campaign scheduled or 
   assertEquals(db.calls.slice(from).filter((c: any) => c.table === 'cs_channels').length, 1, 'its audience comes with its row');
 });
 
-Deno.test('decision 22: a connected heartbeat that changes nothing writes the state row every 4 minutes at most and the channel row not at all; any change writes at once', async () => {
+Deno.test('decisions 22 and 23: a connected heartbeat that changes nothing writes the state row every 9 minutes at most and the channel row not at all; any change writes at once', async () => {
   const { db, deps, at } = setup();
   const later = (msAhead: number) => new Date(Date.parse(at.now) + msAhead).toISOString();
   const writes = () => db.writes().filter((c: any) => c.table === 'cs_wa_state' || c.table === 'cs_channels').map((c: any) => c.table);
@@ -461,9 +461,13 @@ Deno.test('decision 22: a connected heartbeat that changes nothing writes the st
   at.now = later(60_000); await beat(); // a line back on its one-minute beat
   assertEquals(writes().length, 2, 'a minute later: nothing written');
   at.now = later(3 * 60_000); await beat();
-  assertEquals(writes().slice(2), ['cs_wa_state'], '4 minutes after the last write: the state row again — the channel row did not move');
+  assertEquals(writes().length, 2, '4 minutes after the last write: still nothing (decision 23 — 9 minutes)');
+  at.now = later(5 * 60_000); await beat();
+  assertEquals(writes().slice(2), ['cs_wa_state'], '9 minutes after the last write: the state row again — the channel row did not move');
   assertEquals(db.row('cs_wa_state', 'wa1', 'channel').updated_at, at.now, 'notify\'s «silent bridge» reads this time');
-  at.now = later(5 * 60_000); await beat(); // a proven line: every 5-minute beat writes the state row
+  at.now = later(5 * 60_000); await beat(); // a proven line beats every 5 minutes: this one writes nothing…
+  assertEquals(writes().length, 3, 'a proven line: 5 minutes after the last write nothing');
+  at.now = later(5 * 60_000); await beat(); // …and the next one writes (10 minutes old — notify waits 16)
   assertEquals(writes().slice(3), ['cs_wa_state']);
   // the admin's unlink reaches the very next beat, which clears the command at once
   assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa1' }, 'jwt-admin')).res.status, 200);

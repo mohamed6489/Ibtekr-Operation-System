@@ -72,7 +72,13 @@
     } catch (e) { return no('network', 'ماقدرتش أرجّع المنتجات — جرّب تاني'); }
   }
   let lastAt = 0; // the orders' live signal comes often: the counts at most every 30 s
-  document.addEventListener('ib:orders', () => { if (state.ready && Date.now() - lastAt > 30000) { lastAt = Date.now(); load(); } });
-  document.addEventListener('ib:vendors', () => { if (!state.ready) load(); });
+  // the orders' list changed state: read again only once it is «ready» — the sign-out's «idle» (IBOrders.clear) drops what was read
+  // here and asks nothing (it used to read the makers' limits after the sign-out whenever the orders were ready before this was)
+  document.addEventListener('ib:orders', () => {
+    const O = window.IBOrders; const st = O && O.state ? O.state() : null;
+    if (st === 'idle') { state.ready = false; state.limits = new Map(); state.counts = new Map(); state.rows = new Map(); lastAt = 0; return; }
+    if (st === 'ready' && state.ready && Date.now() - lastAt > 30000) { lastAt = Date.now(); load(); }
+  });
+  document.addEventListener('ib:vendors', () => { const V = window.IBVendors; if (!state.ready && V && V.state && V.state() === 'ready') load(); }); // the first read once the makers are there — not the sign-out's «idle»
   window.IBMakerExec = { EXEC_DEF, rules, load, of, setLimits, resume, canEdit, canResume, ready: () => state.ready };
 })();

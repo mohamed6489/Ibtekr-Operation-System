@@ -845,3 +845,39 @@ test('live: a channel the client still holds for the topic (it is still leaving)
   leaving = false; await r.tick(20000); eq([r.joins(), r.line().joined], [3, true], 'the watch\'s next look: a new line');
   r.stub.emitStatus('SUBSCRIBED'); await r.tick(2000); eq(r.loads(), 2, 'and what was missed meanwhile is read');
 });
+
+// usage plan decision 26 (0301): the whole read in one request — hr_screen with the bounds the page computes, as the member; the
+// same data the separate reads gave; before the migration (PGRST202) the separate reads for the session, another error this time only
+const SCREEN = () => { const r = RESPONSES(); const d = (k) => r[k].data; return ok({
+  team: d('rpc:hr_team'), members: d('hr_members'), pay: d('hr_pay'), att: d('hr_attendance'), ot: d('hr_overtime'), req: d('hr_requests_v'), hol: d('hr_holidays'), lt: d('hr_leave_types'),
+  br: d('hr_bonus_rules'), otp: d('hr_ot_periods'), kpis: d('hr_kpis'), scores: d('hr_scores'), extras: d('hr_extras'), meet: d('hr_meetings'), adj: d('hr_adjustments'), payroll: d('hr_payroll'),
+  docs: d('hr_documents'), settings: d('rpc:hr_settings'), notes: d('rpc:hr_member_notes'), tasks_open: [], tasks_done: [], people: [], paid: [], ot_adjust: [], evals: [], carry: d('hr_members'),
+  note_log: [], pay_edit: 0 }); };
+const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const tablesRead = (stub) => stub.calls.filter((c) => c.op === 'from').map((c) => c.table);
+
+test('decision 26 — one hr_screen call with the page\'s bounds, no separate read, the same data as the 28 separate reads', async () => {
+  const viaTables = load(); eq((await viaTables.H.load()).ok, true);
+  assert.ok(tablesRead(viaTables.stub).length >= 20, 'the separate reads (hr_screen answered nothing)');
+  const viaScreen = load({ responses: { 'rpc:hr_screen': SCREEN() } }); eq((await viaScreen.H.load()).ok, true);
+  eq(tablesRead(viaScreen.stub), [], 'no table read');
+  const calls = rpcs(viaScreen.stub); eq(calls.map((c) => c[0]), ['hr_screen'], 'one request — not hr_team / hr_settings / the notes / the people / the evaluations either');
+  const t = '2026-11-05';
+  eq(calls[0][1], { p_since: addD(t, -120), p_req_since: addD(t, -400), p_score_since: addD('2026-11-01', -730), p_adj_since: addD('2026-11-01', -400), p_ev_from: '2025-01-01', p_ev_to: t, p_task_since: addD(t, -90) });
+  eq(viaScreen.H.data, viaTables.H.data, 'the same shapes, member by member');
+  eq(viaScreen.H.member('M02'), viaTables.H.member('M02'));
+});
+
+test('decision 26 — before 0301 (PGRST202) the separate reads for the session; another error the separate reads this time and hr_screen again next time', async () => {
+  const missing = load({ responses: { 'rpc:hr_screen': { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.hr_screen' } } } });
+  eq((await missing.H.load()).ok, true); assert.ok(tablesRead(missing.stub).includes('hr_attendance'), 'the separate reads');
+  await missing.H.load();
+  eq(rpcs(missing.stub).filter((c) => c[0] === 'hr_screen').length, 1, 'not asked again in the session');
+  const failing = load({ responses: { 'rpc:hr_screen': { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } } } });
+  eq((await failing.H.load()).ok, true); assert.ok(tablesRead(failing.stub).includes('hr_attendance'), 'the separate reads this time');
+  failing.stub.responses['rpc:hr_screen'] = SCREEN(); const before = tablesRead(failing.stub).length;
+  eq((await failing.H.load()).ok, true);
+  eq(tablesRead(failing.stub).length, before, 'asked again, and its answer used'); eq(rpcs(failing.stub).filter((c) => c[0] === 'hr_screen').length, 2);
+  const odd = load({ responses: { 'rpc:hr_screen': ok({ team: null }) } }); eq((await odd.H.load()).ok, true);
+  assert.ok(tablesRead(odd.stub).includes('hr_attendance'), 'an answer not in the screen\'s shape: the separate reads');
+});

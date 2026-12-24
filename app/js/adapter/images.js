@@ -355,22 +355,30 @@
   }
 
   // ---------- the buckets ----------
-  const urls = new Map(); // bucket/path → { url, at } | { loading, at }
-  // a signed URL (an hour; cached 50 minutes); null while it loads (ib:images { url: path } when it lands)
+  const urls = new Map(); // bucket/path → { url, at } | { loading, at } | { gone, at } | { failed, at }
+  // a path the bucket would not sign is not asked again for a while (decision 14 of 2026-12-23-ai-models-live.md): the pages draw
+  // again on every ib:images, and a refusal asked again at each drawing was a request loop — 175 requests in 3 seconds for one image
+  // («سجل الصور» outlives its files: the cleanup, the images deleted after a test). Its file gone (the storage's «not found») → GONE_MS,
+  // and the page says so (urlGone); any other refusal or a dropped request → FAIL_MS, then asked again on the next drawing
+  const URL_MS = 50 * 60 * 1000, GONE_MS = 10 * 60 * 1000, FAIL_MS = 60 * 1000;
+  const notFound = (e) => !!e && (String(e.statusCode) === '404' || /not.?found/i.test(String(e.message || '')));
+  // a signed URL (an hour; cached 50 minutes); null while it loads or when it was refused (ib:images { url: path } when it lands)
   function imageUrl(bucket, path) {
     if (!path) return null;
     const key = bucket + '/' + path;
     const hit = urls.get(key);
-    if (hit && hit.url && Date.now() - hit.at < 50 * 60 * 1000) return hit.url;
-    if (hit && hit.loading) return null;
+    if (hit && hit.url && Date.now() - hit.at < URL_MS) return hit.url;
+    if (hit && (hit.loading || (hit.gone && Date.now() - hit.at < GONE_MS) || (hit.failed && Date.now() - hit.at < FAIL_MS))) return null;
     const cl = c(); if (!cl) return null;
     urls.set(key, { loading: true, at: Date.now() });
-    Promise.resolve(cl.storage.from(bucket).createSignedUrl(path, 3600)).then(({ data }) => {
+    Promise.resolve(cl.storage.from(bucket).createSignedUrl(path, 3600)).then(({ data, error }) => {
       const u = data && typeof data.signedUrl === 'string' && data.signedUrl.startsWith('https://') ? data.signedUrl : null;
-      urls.set(key, { url: u, at: Date.now() }); emit({ url: path, bucket });
-    }, () => urls.delete(key));
+      urls.set(key, u ? { url: u, at: Date.now() } : notFound(error) ? { gone: true, at: Date.now() } : { failed: true, at: Date.now() }); emit({ url: path, bucket });
+    }, () => urls.set(key, { failed: true, at: Date.now() }));
     return null;
   }
+  // the file behind a path is gone (the storage said «not found» within GONE_MS) — the page writes «الصورة مش موجودة», not «بتحمّل»
+  const urlGone = (bucket, path) => { const hit = path ? urls.get(bucket + '/' + path) : null; return !!(hit && hit.gone && Date.now() - hit.at < GONE_MS); };
   // the bytes of an image (for a download or an upload to the site) → { ok, blob }
   async function download(bucket, path) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -393,17 +401,41 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 
-  // «سجل الصور»: the member's good image runs, newest first (the admin's every member's)
+  // «سجل الصور»: the member's good image runs, newest first (the admin's every member's). Images only (decision 13 of
+  // 2026-12-23-ai-models-live.md): a run held on a tool's credits cap is written by ai_video_credits_start with source «video»
+  // (0187) — an image one carries its image cap's key in `tool` (magnific_img / higgsfield_img), a video job never does — so the
+  // `or` keeps the images and leaves the clips out. Each row says where it was made (`place`) and which platform made it (`platform`).
+  const HISTORY_OR = 'source.is.null,source.neq.video,tool.like.*_img';
+  const PLACES = ['tool', 'studio', 'edit', 'import', 'campaign', 'agent'];
+  // a capped run lost its source: the bucket it was kept in says where it was made (an agent's images under agents/ in «marketing»)
+  const placeOf = (x, bucket, paths) => {
+    if (x.source !== 'video') return bucket === 'imagine' ? 'imagine' : PLACES.includes(x.source) ? x.source : '';
+    if (bucket === 'studio' || bucket === 'imagine') return bucket;
+    if (bucket === TOOL_BUCKET) return 'tool';
+    if (bucket === 'marketing') return paths.some((p) => p.startsWith('agents/')) ? 'agent' : 'campaign';
+    return '';
+  };
+  // the platform: an image cap's key names it for sure; else the provider the run kept. A bare «magnific» (a run before the catalog,
+  // a test run, an edit on the API key) and an import from Magnific's site are Magnific with no claim on which of its two ways
+  const platformOf = (x, provider) => {
+    if (x.tool === 'magnific_img') return 'magnific';
+    if (x.tool === 'higgsfield_img') return 'higgsfield';
+    if (['higgsfield', 'magnific_api', 'openai', 'gemini'].includes(provider)) return provider;
+    return provider === 'magnific' || x.source === 'import' ? 'magnific_any' : '';
+  };
   async function history(limit) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
-      const { data, error } = await cl.from('ai_runs').select('id, created_at, created_by, source, label, product_id, batch_id, item_index, model, credits, cost_usd, output')
-        .eq('action', 'image').eq('status', 'ok').order('created_at', { ascending: false }).limit(limit || 30);
+      const { data, error } = await cl.from('ai_runs').select('id, created_at, created_by, source, tool, label, product_id, batch_id, item_index, model, credits, cost_usd, output')
+        .eq('action', 'image').eq('status', 'ok').or(HISTORY_OR).order('created_at', { ascending: false }).limit(limit || 30);
       if (error) return { ok: false, reason: 'network' };
-      return { ok: true, rows: (data || []).map((x) => ({ id: x.id, at: x.created_at, by: x.created_by || null, source: x.source || '', label: x.label || '', productId: x.product_id || null, batchId: x.batch_id || null,
-        index: Number.isInteger(x.item_index) ? x.item_index : null, model: x.model || '', credits: Number(x.credits) || 0, cost: Number(x.cost_usd) || 0,
-        provider: x.output && typeof x.output.provider === 'string' && /^[a-z_]{2,20}$/.test(x.output.provider) ? x.output.provider : '', // decision 12: Higgsfield's runs hold cents
-        bucket: x.output && typeof x.output.bucket === 'string' ? x.output.bucket : TOOL_BUCKET, paths: x.output && Array.isArray(x.output.paths) ? x.output.paths.filter((p) => typeof p === 'string') : [] })) };
+      return { ok: true, rows: (data || []).filter((x) => !(x.output && x.output.probe === true)).map((x) => { // the admin's connection test is no image
+        const provider = x.output && typeof x.output.provider === 'string' && /^[a-z_]{2,20}$/.test(x.output.provider) ? x.output.provider : ''; // decision 12: Higgsfield's runs hold cents
+        const bucket = x.output && typeof x.output.bucket === 'string' ? x.output.bucket : TOOL_BUCKET; const paths = x.output && Array.isArray(x.output.paths) ? x.output.paths.filter((p) => typeof p === 'string') : [];
+        return { id: x.id, at: x.created_at, by: x.created_by || null, source: x.source || '', tool: typeof x.tool === 'string' ? x.tool : '', label: x.label || '', productId: x.product_id || null, batchId: x.batch_id || null,
+          index: Number.isInteger(x.item_index) ? x.item_index : null, model: x.model || '', credits: Number(x.credits) || 0, cost: Number(x.cost_usd) || 0, provider, bucket, paths,
+          place: placeOf(x, x.output && typeof x.output.bucket === 'string' ? x.output.bucket : '', paths), platform: platformOf(x, provider) };
+      }) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 
@@ -546,7 +578,7 @@
     return a.result === 'ok' ? await webpAll(a, frame || null) : a;
   }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

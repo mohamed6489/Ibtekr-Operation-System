@@ -28,7 +28,7 @@ test('no string of the pages, the adapters or the server functions says «تذك
   scan('supabase/functions/_shared/', '_shared/', (f) => /\.(js|ts)$/.test(f) && !f.endsWith('_test.ts'));
   for (const fn of readdirSync(new URL('supabase/functions/', root))) { if (fn.startsWith('_')) continue; scan('supabase/functions/' + fn + '/', fn + '/', (f) => f === 'index.ts'); }
   assert.deepEqual(found, []);
-  for (const page of ['app/index.html', 'app/portal.html']) assert.equal(OLD.test(readFileSync(new URL(page, root), 'utf8')), false, page);
+  for (const page of ['app/index.html', 'app/portal/index.html']) assert.equal(OLD.test(readFileSync(new URL(page, root), 'utf8')), false, page);
 });
 
 test('a history line the server wrote is shown with the new word — the whole phrase, so its gender follows; a member\'s own words are not touched', () => {

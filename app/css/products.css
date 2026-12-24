@@ -98,6 +98,10 @@
 .ig-it .ig-chk{position:absolute;top:6px;inset-inline-start:6px;background:var(--color-bg-base);border-radius:var(--radius-sm);padding:2px 4px}
 .ig-src{display:flex;gap:12px;align-items:center}
 .ig-src img{width:120px;height:120px;object-fit:cover;border-radius:var(--radius-md);border:1px solid var(--color-border-subtle)}
+/* «سجل الصور» (2026-12-23-ai-models-live.md decision 13): the description wraps so «المكان» and «المنصة» stay in view */
+.ih-modal .ih-label{display:block;white-space:normal;min-width:120px;max-width:220px;margin-inline:auto}
+.thumb.gone{opacity:.45} /* decision 14 of 2026-12-23-ai-models-live.md: the image's file is gone (its label says «الصورة مش موجودة») */
+@media (min-width:1024px){.modal.wide.ih-modal{width:min(1040px,calc(100vw - 32px));max-width:min(1040px,calc(100vw - 32px))}} /* the seven columns in view on a computer (a tablet / phone: cards) */
 .ig-src>div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .ig-cost{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--radius-md);background:var(--color-brand-subtle-bg);font-size:13px}
 @media (max-width:767px){.ig-row{grid-template-columns:1fr}}

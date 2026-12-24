@@ -130,6 +130,36 @@ test('the buckets: a signed URL cached and announced (ib:images), a download, an
   assert.deepEqual(plain(await missing.I.download('ai-images', ME + '/gone.webp')), { ok: false, reason: 'missing' });
 });
 
+// decision 14 of 2026-12-23-ai-models-live.md (found before the live picture of «سجل الصور», 24 Dec): a path the bucket would not sign
+// was asked again at every drawing — the history popup draws again on every ib:images, so a row whose file was gone made a request
+// loop (175 requests in 3 seconds for one image on the mock). Now the refusal is kept: «not found» ten minutes (urlGone), any other
+// refusal or a dropped request a minute.
+test('decision 14 — a refused signed link is not asked again at each drawing: the file gone («not found») waits ten minutes and urlGone says so; any other refusal or a dropped request a minute', async () => {
+  let now = Date.parse('2026-12-24T10:00:00Z');
+  class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const GONE = ME + '/gone.webp', BUSY = ME + '/busy.webp', DROP = ME + '/drop.webp', HERE = ME + '/here.webp';
+  const { I, stub, events } = load({ globals: { Date: FakeDate }, responses: { 'storage:ai-images:createSignedUrl': ([p]) => {
+    if (p === GONE) return { data: null, error: { message: 'Object not found', status: 400, statusCode: '404' } }; // the storage's own words for a deleted file
+    if (p === BUSY) return { data: null, error: { message: 'Internal Server Error', status: 500, statusCode: '500' } };
+    if (p === DROP) throw new Error('Failed to fetch'); // the request itself dropped
+    return { data: { signedUrl: 'https://x.supabase.co/sign/here?token=t' }, error: null };
+  } } });
+  const signs = (p) => opsOf(stub.calls, 'storage:ai-images').filter((x) => x.op === 'createSignedUrl' && x.args[0] === p).length;
+  // a page drawing again at every announcement (the history popup, the products page), n drawings
+  const draw = async (n) => { for (let i = 0; i < n; i++) { [GONE, BUSY, DROP, HERE].forEach((p) => I.imageUrl('ai-images', p)); await new Promise((r) => setTimeout(r, 0)); } };
+  await draw(10);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [1, 1, 1, 1], 'one request each for ten drawings — no loop');
+  assert.equal(I.imageUrl('ai-images', HERE), 'https://x.supabase.co/sign/here?token=t');
+  assert.deepEqual([I.imageUrl('ai-images', GONE), I.imageUrl('ai-images', BUSY), I.imageUrl('ai-images', DROP)], [null, null, null]);
+  assert.deepEqual([I.urlGone('ai-images', GONE), I.urlGone('ai-images', BUSY), I.urlGone('ai-images', DROP), I.urlGone('ai-images', HERE), I.urlGone('ai-images', '')], [true, false, false, false, false], 'gone = the storage said «not found»');
+  assert.deepEqual(plain(events).map((e) => e.url).sort(), [BUSY, GONE, HERE].sort(), 'each settled sign announced once (a dropped request is not)');
+  now += 61 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [1, 2, 2, 1], 'a minute on: the other refusals asked once again, the gone file not');
+  now += 10 * 60 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [2, 3, 3, 1], 'ten minutes on: the gone file once again (still gone), a good link still kept');
+  assert.equal(I.urlGone('ai-images', GONE), true);
+});
+
 test('history: the good image runs from ai_runs, newest first (named columns, no select *), with their bucket and paths', async () => {
   const row = { id: 3, created_at: '2026-10-31T10:00:00Z', created_by: ME, source: 'tool', label: 'Mug', product_id: null, batch_id: null, item_index: null, model: 'seedream-5-pro', credits: 150, cost_usd: '0.300000', output: { bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] } };
   const { I, stub } = load({ responses: { ai_runs: { data: [row, { ...row, id: 2, source: 'studio', batch_id: SB, item_index: 1, output: null }], error: null } } });

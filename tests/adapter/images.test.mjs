@@ -34,7 +34,7 @@ const OK = (extra) => ({ data: { result: 'ok', bucket: 'studio', path: SB + '/ge
 test('generate: a slot (a number or a color) of a batch item, the model and size when given; the answer; logged with the slot, the model and the credits only', async () => {
   const { I, stub, logs } = load({ responses: { 'fn:ai-images': OK() } });
   const r = await I.generate(SB, 0, 0);
-  assert.deepEqual(plain(r), { ok: true, result: 'ok', bucket: 'studio', path: SB + '/gen-0-0-abc.webp', paths: [SB + '/gen-0-0-abc.webp'], credits: 75, model: 'seedream-5-pro', runId: 7 });
+  assert.deepEqual(plain(r), { ok: true, result: 'ok', bucket: 'studio', path: SB + '/gen-0-0-abc.webp', paths: [SB + '/gen-0-0-abc.webp'], credits: 75, usd: 0, model: 'seedream-5-pro', runId: 7 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args, ['ai-images', { body: { action: 'generate', batch_id: SB, index: 0, slot: 0 } }]);
   await I.generate(SB, 2, { color: 'bk' }, { model: 'seedream-5-lite', size: 'custom', width: '900', height: 1200 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'generate', batch_id: SB, index: 2, slot: 'color:BK', model: 'seedream-5-lite', size: 'custom', width: 900, height: 1200 });
@@ -50,7 +50,7 @@ test('edit: a studio image (its batch, index and path) or a site product (produc
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'edit', op: 'instruction', prompt: 'lighter background', batch_id: SB, index: 0, path: SB + '/gen-0-0-abc.webp' });
   stub.responses['fn:ai-images'] = { data: { result: 'refused', model: 'seedream-5-pro', credits: 0, run_id: 8 }, error: null };
   const r2 = await I.edit({ productId: '4001' }, 'remove_bg', { options: { bg: 'white' }, model: 'gpt-image-2' });
-  assert.deepEqual(plain(r2), { ok: true, result: 'refused', bucket: null, path: null, paths: [], credits: 0, model: 'seedream-5-pro', runId: 8 });
+  assert.deepEqual(plain(r2), { ok: true, result: 'refused', bucket: null, path: null, paths: [], credits: 0, usd: 0, model: 'seedream-5-pro', runId: 8 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'edit', op: 'remove_bg', model: 'gpt-image-2', options: { bg: 'white' }, product_id: 4001 });
   assert.deepEqual(plain(logs), [['product.ai.image', 'edit · #1 · instruction · seedream-5-pro · 40 credits', { entity: 'studio_batches', entity_id: SB }],
     ['product.ai.image', 'edit · #4001 · remove_bg · seedream-5-pro · refused', { entity: 'products', entity_id: '4001' }]]);
@@ -134,7 +134,7 @@ test('history: the good image runs from ai_runs, newest first (named columns, no
   const row = { id: 3, created_at: '2026-10-31T10:00:00Z', created_by: ME, source: 'tool', label: 'Mug', product_id: null, batch_id: null, item_index: null, model: 'seedream-5-pro', credits: 150, cost_usd: '0.300000', output: { bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] } };
   const { I, stub } = load({ responses: { ai_runs: { data: [row, { ...row, id: 2, source: 'studio', batch_id: SB, item_index: 1, output: null }], error: null } } });
   const r = await I.history(10);
-  assert.deepEqual(plain(r.rows[0]), { id: 3, at: '2026-10-31T10:00:00Z', by: ME, source: 'tool', label: 'Mug', productId: null, batchId: null, index: null, model: 'seedream-5-pro', credits: 150, cost: 0.3, bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] });
+  assert.deepEqual(plain(r.rows[0]), { id: 3, at: '2026-10-31T10:00:00Z', by: ME, source: 'tool', label: 'Mug', productId: null, batchId: null, index: null, model: 'seedream-5-pro', credits: 150, cost: 0.3, provider: '', bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] });
   assert.deepEqual(plain([r.rows[1].batchId, r.rows[1].index, r.rows[1].bucket, r.rows[1].paths]), [SB, 1, 'ai-images', []]);
   assert.deepEqual(opsOf(stub.calls, 'ai_runs').map((c) => [c.op, ...(c.args || [])]), [['select', 'id, created_at, created_by, source, label, product_id, batch_id, item_index, model, credits, cost_usd, output'],
     ['eq', 'action', 'image'], ['eq', 'status', 'ok'], ['order', 'created_at', { ascending: false }], ['limit', 10]]);
@@ -194,7 +194,7 @@ test('decision 8 — the Magnific import queue: imports() reads the sets still t
   assert.deepEqual(plain(r), { ok: true, rows: [{ id: 7, at: '2026-11-01T06:00:00Z', by: ME, source: 'magnific', folder: 'ابتكر', label: 'Cushion set', productId: 4001, count: 2, done: 1, status: 'partial', error: null, target: 'tool', items: 0, batchType: 'Simple', batchId: null }] });
   assert.deepEqual(opsOf(stub.calls, 'image_imports').map((c) => [c.op, ...(c.args || [])]), [['select', 'id, created_at, created_by, source, folder, label, product_id, urls, status, paths, error, target, items, batch_type, batch_id'], ['in', 'status', ['pending', 'partial', 'error']], ['order', 'created_at', { ascending: false }], ['limit', 50]]);
   const out = await I.importRun(7);
-  assert.deepEqual(plain(out), { ok: true, result: 'ok', bucket: 'ai-images', path: ME + '/imp-1-1.webp', paths: [ME + '/imp-1-1.webp', ME + '/imp-1-2.webp'], credits: 0, model: '', runId: 12, target: 'tool', batchId: null, items: 0, placed: 0, imported: 2, failed: 0, status: 'ok' });
+  assert.deepEqual(plain(out), { ok: true, result: 'ok', bucket: 'ai-images', path: ME + '/imp-1-1.webp', paths: [ME + '/imp-1-1.webp', ME + '/imp-1-2.webp'], credits: 0, usd: 0, model: '', runId: 12, target: 'tool', batchId: null, items: 0, placed: 0, imported: 2, failed: 0, status: 'ok' });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'import', id: 7 });
   assert.deepEqual(plain(logs.at(-1)), ['product.ai.image', 'import · #7 · tool · 2 images', { entity: 'image_imports', entity_id: '7' }]);
   const done = load({ responses: { 'fn:ai-images': fail(409, { error: 'done' }) } });
@@ -302,4 +302,27 @@ test('category-ai: create with shape category keeps the image square (frameOf wi
   sizes.length = 0;
   await I.create({ source: 'text', shape: 'home', prompt: 'a bag' });
   assert.deepEqual(sizes.map((c) => [c.width, c.height]), [[700, 800]]);
+});
+
+// 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec): the linked account's credits all spent — 402 credits_low read as its
+// own reason and words (not the images' cap); it and Magnific API's 402 mark «رصيده خلص» on the kept list at once and tell the pickers
+// (ib:images { low }); another refusal marks nothing
+test('decision 12: credits_low is its own reason and words; it and the API key\'s 402 mark the platform low on the kept list and tell the pickers', async () => {
+  let answer = { data: { result: 'ok', linked: ['magnific', 'higgsfield', 'magnific_api'], low: [], paused: {}, news: {} }, error: null };
+  const fn = ({ body }) => (body.action === 'image_tools' ? answer : body.tool === 'magnific' ? fail(402, { error: 'credits_low', provider: 'magnific' })
+    : body.tool === 'magnific_api' ? fail(502, { error: 'ai_error', provider: 'magnific_api', status: 402 }) : fail(502, { error: 'mcp_error', provider: 'higgsfield' }));
+  const { I, events } = load({ responses: { 'fn:ai-images': fn } });
+  assert.deepEqual(plain((await I.tools()).low), []);
+  const r = await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: 'flux', count: 1 });
+  assert.deepEqual([r.ok, r.reason, r.provider], [false, 'credits_low', 'magnific']);
+  assert.ok(I.why(r).includes('رصيد كريدت حساب Magnific خلص'), I.why(r));
+  assert.ok(!I.why(r).includes('سقف'), 'never the images\' cap');
+  assert.deepEqual(plain((await I.tools()).low), ['magnific'], 'the kept list says it now — no new read');
+  assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['magnific']);
+  await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific_api', model: 'seedream-5-lite', count: 1 });
+  assert.deepEqual(plain((await I.tools()).low), ['magnific', 'magnific_api']);
+  await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'higgsfield', model: 'x', count: 1 });
+  assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['magnific', 'magnific_api'], 'another refusal marks nothing');
+  answer = { data: { result: 'ok', linked: ['magnific'], low: [], paused: {}, news: {} }, error: null };
+  assert.deepEqual(plain((await I.tools({ fresh: true })).low), [], 'the server\'s next list is the word');
 });

@@ -79,6 +79,16 @@
     return '';
   }
   const credits = () => { const I = IM(); return I ? I.credits(model(), S.tab === 'edit' ? 1 : S.count) : 0; };
+  // what the images cost as their platform counts it (2026-12-23-ai-models-live.md decision 12 — the live test: Higgsfield's $0.01 read
+  // «1 كريدت (≈ $0.00)»): Higgsfield's runs hold cents, OpenAI / Gemini their dollars, Magnific's account its own credits, the API key
+  // (and the old path) its credits with our dollar estimate
+  const paidText = (x) => {
+    const tool = x.tool || ''; const n = Number(x.credits) || 0; const usd = Number(x.usd) || 0; const I = IM();
+    if (tool === 'higgsfield') return '$' + (n / 100).toFixed(2);
+    if (tool === 'magnific') return n + ' كريدت Magnific';
+    if (!n && usd > 0) return '$' + usd.toFixed(2); // OpenAI / Gemini: their dollars
+    return n + ' كريدت (≈ $' + (usd > 0 ? usd : I && I.usd ? I.usd(n) : 0).toFixed(2) + ')';
+  };
 
   // ---------------- the call ----------------
   async function run() {
@@ -92,12 +102,12 @@
       const v = pick().value(); if (!v) { S.running = false; K.toast(pick().why() || 'اختار المنصة والموديل', 'error'); R(); return; }
       const one = (S.tab === 'size' ? { source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), productId: p.id }
         : { source: S.tab === 't2i' ? 'text' : 'image', prompt: S.prompt.trim(), shape: S.shape, image: S.tab === 'i2i' && S.photo ? S.photo : null, productId: p ? p.id : null });
-      const got = { paths: [], credits: 0, bucket: 'ai-images', model: v.model }; let last = null;
+      const got = { paths: [], credits: 0, usd: 0, bucket: 'ai-images', model: v.model, tool: v.tool }; let last = null;
       for (let n = 0; n < S.count; n += 1) {
         let x = await I.create(Object.assign({ size: S.size, width: S.width, height: S.height, count: 1, tool: v.tool, model: v.model }, one));
         if (x.ok && x.result === 'pending' && x.runId) { x = await window.IBModelPick.follow(x.runId, {}); if (x.ok && x.result === 'pending') x = { ok: false, reason: 'pending' }; }
         last = x; if (!x.ok || x.result !== 'ok') break;
-        got.paths.push(...x.paths); got.credits += x.credits; got.bucket = x.bucket || got.bucket;
+        got.paths.push(...x.paths); got.credits += x.credits; got.usd += x.usd || 0; got.bucket = x.bucket || got.bucket;
       }
       r = got.paths.length ? Object.assign({ ok: true, result: 'ok' }, got) : (last || { ok: false, reason: 'ai_error' });
       if (got.paths.length && last && (!last.ok || last.result !== 'ok')) K.toast('اتعملت ' + got.paths.length + ' بس — ' + (last.ok ? MSG.refused : last.reason === 'pending' ? 'الباقي لسه بيتعمل على المنصة' : errText(last)), 'warning');
@@ -106,7 +116,7 @@
     S.running = false;
     if (!r.ok) { S.err = errText(r); S.result = null; K.toast(S.err, 'error'); R(); return; }
     if (r.result === 'refused') { S.err = MSG.refused; S.result = null; K.toast(S.err, 'error'); R(); return; }
-    S.result = { bucket: r.bucket || 'ai-images', paths: r.paths, credits: r.credits, model: r.model, productId: p ? p.id : null, productName: p ? p.nameEn || p.nameAr : '', tab: S.tab, at: new Date().toISOString() };
+    S.result = { bucket: r.bucket || 'ai-images', paths: r.paths, credits: r.credits, usd: r.usd || 0, tool: r.tool || null, model: r.model, productId: p ? p.id : null, productName: p ? p.nameEn || p.nameAr : '', tab: S.tab, at: new Date().toISOString() };
     S.sel = new Set(r.paths);
     K.toast('اتعملت ' + r.paths.length + ' صورة — راجعها قبل ما تحفظها', 'success'); R();
   }
@@ -175,10 +185,10 @@
     const I = IM(); const r = await I.history(30);
     if (!r.ok) { K.toast(MSG.network, 'error'); return; }
     const SRC = { tool: 'أداة الصور', studio: 'الاستوديو', edit: 'تعديل', import: 'وارد من Magnific' };
-    const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
-    const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || '—', SRC[x.source] || x.source, h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), String(x.credits),
+    const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, usd: x.cost, tool: x.provider || null, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
+    const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || '—', SRC[x.source] || x.source, h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
       x.paths.length && x.bucket === 'ai-images' ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, x.bucket === 'studio' ? 'في الدفعة' : '—')]);
-    const m = U.Modal({ title: 'سجل الصور', body: [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المصدر', 'الصور', 'كريدت', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')],
+    const m = U.Modal({ title: 'سجل الصور', body: [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المصدر', 'الصور', 'التكلفة', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')],
       footer: [Button({ label: 'قفل', onClick: () => m.close() })] });
   }
   // «إعدادات الصور» (decision 3, the admin): this month's credits, the default model, the monthly credit cap
@@ -290,7 +300,7 @@
       h('figcaption', { class: 'ig-acts' }, Button({ size: 'sm', icon: 'download', label: 'تحميل', onClick: () => download(p) }), h('small', { class: 'help', dir: 'ltr' }, p.split('/').pop()))));
     const target = res.productId && PR() ? PR().get(res.productId) : null;
     return Card('الناتج', res.productName ? 'لـ «' + res.productName + '»' : null, [h('div', { class: 'ig-grid' }, ...items),
-      h('p', { class: 't-small help', style: 'margin:0' }, res.source === 'import' ? 'وارد من موقع Magnific (الباقة Unlimited) · من غير كريدت' : ['اتعملت بـ ', h('span', { dir: 'ltr' }, res.model), ' · ', res.credits, ' كريدت (≈ $', I.usd(res.credits).toFixed(2), ')']),
+      h('p', { class: 't-small help', style: 'margin:0' }, res.source === 'import' ? 'وارد من موقع Magnific (الباقة Unlimited) · من غير كريدت' : ['اتعملت بـ ', h('span', { dir: 'ltr' }, res.model), ' · ', h('span', { dir: 'auto', 'data-ig-cost': '' }, paidText(res))]),
       canSave ? U.InlineNote({ children: target ? 'الصور المحددة هتتحفظ على «' + (target.nameEn || target.nameAr) + '».' : 'عشان تحفظ على منتج: اكتب الـ SKU بتاعه في الخانة على الشمال.' }) : U.InlineNote({ children: 'حفظ الصور على منتج محتاج صلاحية «تعديل المنتجات» — حمّلها واستخدمها.' })],
       [Button({ size: 'sm', label: S.tab === 'edit' ? 'عدّل تاني' : 'اعمل تاني', disabled: S.running, onClick: run }),
         canSave ? Button({ type: 'primary', size: 'sm', label: S.saving ? 'بنحفظ…' : 'احفظ على المنتج (' + S.sel.size + ')', disabled: S.saving || !S.sel.size, attrs: { 'data-igsave': '' }, onClick: saveToProduct }) : null]);

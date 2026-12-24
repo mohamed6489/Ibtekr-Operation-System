@@ -2708,7 +2708,9 @@ export async function installSupabaseMock(page, opts = {}) {
         if (kind === 'video' ? !mktM : !(add || edit || mktM)) return json(401, { error: 'unauthorized' });
         if (b.tool !== 'magnific' && b.tool !== 'higgsfield') return json(400, { error: 'bad_request', field: 'tool' });
         mock.priceCalls = mock.priceCalls || []; mock.priceCalls.push({ by: u.email, kind, tool: b.tool });
-        const ids = ITc.modelsOf(b.tool).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
+        if (mock.priceHold) await mock.priceHold; // a test holds the prices until it lets them go (the picker's menu open meanwhile)
+        const VTc = globalThis.IBVideoTools; // a video model's price is a second of its own list (the video catalog), an image's of the image one
+        const ids = (kind === 'video' ? ((VTc && VTc.tool(b.tool)) || { models: [] }).models : ITc.modelsOf(b.tool)).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool && x.kind === kind).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
         const prices = {}; const none = []; ids.slice(0, upto).forEach((id) => { const v = priceOne(b.tool, id); if (v == null) none.push(id); else prices[id] = v; });
         return json(200, { result: 'ok', kind, tool: b.tool, unit: b.tool === 'magnific' ? 'credits' : 'usd', per: kind === 'image' ? 'image' : 'second', prices, upto: [], none, more: upto < ids.length });
       }
@@ -2718,7 +2720,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const m = ITc.model(pk.tool, pk.model);
         if (pk.tool === 'magnific_api') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'credits', amount: m.credits || null, est: true, ...((PT.low || []).includes('magnific_api') ? { low: true } : {}) });
         if (pk.tool === 'openai' || pk.tool === 'gemini') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'usd', amount: m.usd ?? null });
-        return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: pk.tool === 'higgsfield' ? 'usd' : 'credits', amount: priceOne(pk.tool, pk.model) });
+        return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: pk.tool === 'higgsfield' ? 'usd' : 'credits', amount: priceOne(pk.tool, pk.model), ...(pk.tool === 'magnific' && (PT.low || []).includes('magnific') ? { low: true } : {}) });
       }
       if (action === 'image_fetch') {
         if (!(add || edit)) return json(401, { error: 'unauthorized' });
@@ -2780,6 +2782,8 @@ export async function installSupabaseMock(page, opts = {}) {
       const spent = mock.aiRuns.filter((x) => x.action === 'image' && cairoDayOf(x.created_at).slice(0, 7) === month).reduce((t, x) => t + (Number(x.credits) || 0), 0);
       if ((cfg.monthlyCredits != null && spent + planned > cfg.monthlyCredits) || mock.imgFail === 'ai_cap') { mock.aiRuns.push({ ...base, status: 'cap', error: 'ai_cap' }); return json(402, { error: 'ai_cap' }); }
       const fail = mock.imgFail;
+      // decision 12 of 2026-12-23-ai-models-live.md: the linked account's credits all spent — Magnific refuses, nothing spent, «رصيده خلص»
+      if (fail === 'credits_low' && picked && picked.tool === 'magnific') { mock.aiRuns.push({ ...base, tool: 'magnific', status: 'error', error: 'credits_low' }); mock.imgTools = Object.assign({}, PT, { low: [...new Set([...(PT.low || []), 'magnific'])] }); return json(402, { error: 'credits_low', provider: 'magnific' }); }
       if (fail === 'not_configured' || fail === 'busy' || fail === 'ai_error') { mock.aiRuns.push({ ...base, status: 'error', error: fail, credits: fail === 'busy' ? planned : 0, cost_usd: fail === 'busy' ? usdOf(planned) : 0 }); return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : 502, fail === 'not_configured' ? { error: fail, configured: false } : { error: fail }); }
       if (fail === 'key_refused') { mock.aiRuns.push({ ...base, status: 'error', error: 'not_configured', credits: 0, cost_usd: 0, output: { configured: true, status: 401 } }); return json(503, { error: 'not_configured', configured: true, status: 401 }); }
       if (fail === 'refused') { mock.aiRuns.push({ ...base, status: 'refused', error: 'refused' }); return json(200, { result: 'refused', model, credits: 0, run_id: base.id }); }
@@ -2787,9 +2791,13 @@ export async function installSupabaseMock(page, opts = {}) {
       // a picked platform that had not finished within the request (mock.imgTools.pending > 0): the run kept pending, image_fetch brings it
       if (picked && picked.tool !== 'magnific_api' && PT.pending > 0) { PT.pending -= 1; const run = { ...base, model, tool: picked.tool, status: 'pending', error: null, credits: planned, cost_usd: 0, output: { provider: picked.tool, ref: 'ref-' + base.id, path: paths[0], bucket } }; mock.aiRuns.push(run); return json(200, { result: 'pending', run_id: run.id, provider: picked.tool }); }
       paths.forEach((k) => (bucket === 'studio' ? mock.studioObjects : mock.imgObjects).set(k, { type: 'image/png', size: PNG_1PX.length, by: 'ai' }));
-      const run = { ...base, model, ...(picked ? { tool: picked.tool } : {}), status: 'ok', error: null, credits: planned, cost_usd: picked && picked.tool === 'higgsfield' ? (priceOne('higgsfield', model) || 0) : usdOf(planned), output: { paths, bucket } };
+      // as the server keeps a picked platform's run (decision 12): Higgsfield's cents as its credits, OpenAI / Gemini their dollars, the
+      // account its credits, the API key its credits with their dollars
+      const cost = !picked ? { credits: planned, cost_usd: usdOf(planned) } : picked.tool === 'higgsfield' ? { credits: Math.ceil((priceOne('higgsfield', model) || 0) * 100), cost_usd: 0 }
+        : picked.tool === 'openai' || picked.tool === 'gemini' ? { credits: 0, cost_usd: Number(ITc.model(picked.tool, model).usd) || 0 } : picked.tool === 'magnific' ? { credits: planned, cost_usd: 0 } : { credits: planned, cost_usd: usdOf(planned) };
+      const run = { ...base, model, ...(picked ? { tool: picked.tool } : {}), status: 'ok', error: null, ...cost, output: { paths, bucket, ...(picked ? { provider: picked.tool } : {}) } };
       mock.aiRuns.push(run);
-      return json(200, { result: 'ok', bucket, path: paths[0], paths, credits: planned, model, run_id: run.id });
+      return json(200, { result: 'ok', bucket, path: paths[0], paths, credits: cost.credits, ...(picked ? { cost_usd: cost.cost_usd } : {}), model, run_id: run.id });
     }
     // cs-wa (6.4, decisions 21–22): the admin's wa_status (the states + the QR, from mock.wa — a test moves it along) and wa_logout
     if (method === 'POST' && path === '/functions/v1/cs-wa') {

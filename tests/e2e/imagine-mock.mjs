@@ -113,7 +113,7 @@ export function imagineRoute(c) {
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
 const EDITORS_DEF = { designer: ['manager', 'employee'] };
-// 0303 imagine_home_ok in the parts a page can get wrong: the known sections, words with no < > under their limits, pictures of the bucket or
+// 0304 imagine_home_ok in the parts a page can get wrong: the known sections, words with no < > under their limits, pictures of the bucket or
 // a design's, buttons to a place of the page or a link of the store (the whole rule: supabase/tests/rls_imagine_home.sql)
 const isO = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const txtOk = (t, n) => isO(t) && Object.entries(t).every(([k, v]) => ['ar', 'en'].includes(k) && typeof v === 'string' && [...v].length <= n && !/[<>]/.test(v));
@@ -248,7 +248,7 @@ export function imagineAdminRoute(c) {
     const p = b.p || {};
     for (const k of Object.keys(p)) {
       if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals', 'home', 'site', 'seeded'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
-      if (k === 'site' && !isAdmin(u)) return refuse(403, '42501', 'invalid: site'); // 0303: the page's address is the admin's
+      if (k === 'site' && !isAdmin(u)) return refuse(403, '42501', 'invalid: site'); // 0304: the page's address is the admin's
       if (k === 'site' && p.site && (typeof p.site.on !== 'boolean' || (p.site.on && !p.site.ar) || ['ar', 'en'].some((l) => p.site[l] && !/^https:\/\/(www\.)?ibtekr\.club\/[A-Za-z0-9%/_.~-]{1,250}$/.test(p.site[l])))) return refuse(400, '22023', 'invalid: site');
       if (k === 'seeded' && p.seeded && (!Array.isArray(p.seeded) || p.seeded.length > 200 || p.seeded.some((x) => !/^[a-z0-9-]{1,40}$/.test(x)))) return refuse(400, '22023', 'invalid: seeded');
       if (k === 'home' && p.home && !homeOk(p.home)) return refuse(400, '22023', 'invalid: home');

@@ -1,4 +1,4 @@
--- 0303: «تخيّل» — the pictures' real size, the home page the team arranges, and the page's fixed link on the site
+-- 0304: «تخيّل» — the pictures' real size, the home page the team arranges, and the page's fixed link on the site
 -- (docs/superpowers/plans/2026-12-23-imagine.md decisions 24, 27, 28 — صفوت 24 ديسمبر).
 --   * the bucket «imagine» takes a file of 20 MB: the AI tool's picture is a PNG of 6–8 MB and 0291's 5 MB refused it after it was paid
 --     for (EntityTooLarge — three pictures lost on 24 Dec); the panel swaps it for two light copies right after (looks/<uuid>-l / -s);

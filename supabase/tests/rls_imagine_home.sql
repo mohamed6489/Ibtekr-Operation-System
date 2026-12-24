@@ -1,4 +1,4 @@
--- Tests for «تخيّل» — the home page the team arranges and the page's address on the store (0303; docs/superpowers/plans/2026-12-23-imagine.md
+-- Tests for «تخيّل» — the home page the team arranges and the page's address on the store (0304; docs/superpowers/plans/2026-12-23-imagine.md
 -- decisions 24, 27, 28):
 --   * settings «home»: the order, the hidden sections, the words in two languages, the pictures and the buttons — its shape checked;
 --   * settings «site»: the admin's only, links of ibtekr.club only, never on without the Arabic link;

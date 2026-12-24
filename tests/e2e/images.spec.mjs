@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoAt, cairoDay, cairoStamp } from './cairo.mjs';
 
 // The images tool (phase 5.4 T8, docs/superpowers/plans/2026-10-31-phase-5-4-images.md): the «الصور» card and the product page's
 // «ولّد صور بالذكاء الاصطناعي» open it; words → images, a product's photo → images, an edit of a product's photo; the credits
@@ -405,5 +406,36 @@ test('decision 14 — «سجل الصور»: an image whose file is gone is aske
   await expect(here.locator('[data-ihopen]')).toHaveCount(1);
   await page.waitForTimeout(1500); // the popup stays open: the loop asked about a hundred times in this while
   expect(signs).toEqual({ gone: 1, here: 1 });
+  await modal.getByRole('button', { name: 'قفل' }).click();
+});
+
+// 2026-12-23-ai-models-live.md decision 15 (Safwat 24 Dec — «صلّح الوقت»): the time column wrote the instant's UTC slice («2026-12-23 21:19» was 11:19 PM in
+// Cairo). Now Cairo's day and clock in the house words — «اليوم …» · «أمس …» · «14 ديسمبر 12:30 ص» (with the year when it is not
+// this one), the 12-hour clock — in «سجل الصور» and in «وارد من Magnific». Every row sits where UTC's day is not Cairo's.
+test('decision 15 — «سجل الصور» and «وارد من Magnific»: the time on Cairo\'s clock in the house words (today, yesterday, a day, another year in summer), never the UTC slice', async ({ page }) => {
+  const MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const words = (day) => Number(day.slice(8)) + ' ' + MON[Number(day.slice(5, 7)) - 1] + (day.slice(0, 4) !== cairoDay().slice(0, 4) ? ' ' + day.slice(0, 4) : '');
+  const past = cairoDay(-10); // a day of this month: the e2e clock keeps a run on days 11–21
+  const run = (id, at, label) => ({ id, created_at: at, created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 75, cost_usd: 0,
+    source: 'tool', tool: null, label, model: 'seedream-5-pro', output: { provider: 'magnific', bucket: 'ai-images', paths: [OPS_ID + '/t-' + id + '.webp'] } });
+  [921, 922, 923, 924].forEach((id) => mock.imgObjects.set(OPS_ID + '/t-' + id + '.webp', { type: 'image/webp', size: 1, by: 'ai' }));
+  mock.aiRuns.push(
+    run(921, cairoStamp(0, '00:05'), 'صورة النهارده'), // 22:05 of yesterday on UTC's clock
+    run(922, cairoStamp(-1, '23:30'), 'صورة امبارح'),
+    run(923, cairoAt(past, '00:30'), 'صورة بعد نص الليل'),
+    run(924, cairoAt('2025-07-20', '01:15'), 'صورة الصيف اللي فات')); // summer (+3): 22:15 of 19 July on UTC's clock
+  mock.imageImports.push({ id: 7, created_at: cairoAt(past, '00:30'), created_by: OPS_ID, source: 'magnific', folder: 'ابتكر', label: 'Night set', product_id: null,
+    urls: ['https://pikaso.cdnpk.net/private/production/1/n.jpg'], refs: ['N'], status: 'pending', paths: null, error: null, run_id: null, done_at: null });
+  await openProducts(page);
+  await openTool(page);
+  await expect(page.locator('#pg-products tr', { hasText: 'Night set' }).locator('[data-ig-when]')).toHaveText(words(past) + ' 12:30 ص'); // «وارد من Magnific»
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  const when = (label) => modal.locator('tbody tr', { hasText: label }).locator('[data-ig-when]');
+  await expect(when('صورة النهارده')).toHaveText('اليوم 12:05 ص');
+  await expect(when('صورة امبارح')).toHaveText('أمس 11:30 م');
+  await expect(when('صورة بعد نص الليل')).toHaveText(words(past) + ' 12:30 ص');
+  await expect(when('صورة الصيف اللي فات')).toHaveText('20 يوليو 2025 1:15 ص');
+  await expect(modal.locator('tbody')).not.toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/); // no instant's slice left
   await modal.getByRole('button', { name: 'قفل' }).click();
 });

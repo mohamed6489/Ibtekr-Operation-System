@@ -149,12 +149,12 @@ Deno.test('the right X-Sync-Secret → system mode: orders pulled with the exact
   assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true, healed: 0, repushed: 0 });
 
   assertEquals(woo.calls.length, 1);
-  assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any', per_page: '100', page: '1' });
+  assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'id', order: 'asc', status: 'any', per_page: '100', page: '1' });
   assertEquals(woo.calls[0].headers.authorization, WC_AUTH);
   assertEquals(db.rows('orders').map((o: any) => o.id), [1001, 1002]);
   assertEquals(db.rows('sub_orders').map((s: any) => s.woo_order_id), [2001, 2002]);
   assertEquals(db.row('order_items', 1).sub_order_id, db.row('sub_orders', 2001, 'woo_order_id').id);
-  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-21T09:29:00Z', last_run: NOW, count: 5, pages: 1, done: true });
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-21T09:30:00Z', last_run: NOW, count: 5, pages: 1, done: true });
   const log = db.rows('woo_sync_log').find((r: any) => r.entity === 'orders')!;
   assertEquals([log.kind, log.direction, log.action, log.result], ['cron', 'in', 'sync', 'ok']);
   assertFalse(writtenText(db).includes(PHONE));
@@ -269,23 +269,21 @@ Deno.test('the repush: a site that refuses is logged as one more try and asked a
   assertEquals(done.woo.calls.filter((c: any) => c.path === 'wc/v3/orders/1001').length, 0);
 });
 
-Deno.test('the next run asks only for orders modified after the saved cursor', async () => {
+Deno.test('the next run asks only for orders modified after the saved cursor (UTC with no zone on it — products_sync_test.ts)', async () => {
   const { woo, deps } = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
   await call(deps, { action: 'orders' });
-  assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00Z');
+  assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00');
 });
 
-Deno.test('decision 22: a quiet run writes no cursor; a run that moved it writes it (and done) once', async () => {
-  // the 60-second overlap brings the newest order back every run: the cursor it gives is the one already saved
-  const kept = { cursor: '2026-10-21T09:29:00Z', last_run: 'earlier', count: 1, pages: 1, done: true };
-  const quiet = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00')]) } });
+Deno.test('decision 22: a quiet run writes no cursor; a run that moved it writes it once, with done', async () => {
+  const kept = { cursor: '2026-10-21T09:30:00Z', last_run: 'earlier', count: 1, pages: 1, done: true };
+  const quiet = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([]) } });
   assertEquals((await call(quiet.deps, { action: 'orders' })).res.status, 200);
   assertEquals(quiet.db.writes('sync_state').length, 0, 'a quiet run writes no cursor');
   assertEquals(quiet.db.row('sync_state', 'orders', 'key').value, kept);
-  // a newer order moves it: one write after the page (done false) and one at the end (done true)
-  const moved = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00'), single(1004, 44, '2026-10-21T11:00:00')]) } });
+  const moved = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1004, 44, '2026-10-21T11:00:00')]) } });
   await call(moved.deps, { action: 'orders' });
-  assertEquals(moved.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T10:59:00Z', false], ['2026-10-21T10:59:00Z', true]]);
+  assertEquals(moved.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T11:00:00Z', true]]);
   // a saved state that never said done (an old row): written once with done, then quiet
   const old = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
   await call(old.deps, { action: 'orders' });
@@ -302,17 +300,19 @@ Deno.test('pagination: a full page asks for the next one, X-WP-TotalPages ends t
   assertEquals(woo.calls.map((c) => c.query.page), ['1', '2']);
   assertEquals(db.rows('orders').length, 102);
   assertEquals(body.counts.orders.pages, 2);
-  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-22T07:59:01Z');
+  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-22T08:00:01Z');
 });
 
-Deno.test('at most 50 pages per run: the run stops, keeps its cursor and says done = false', async () => {
+Deno.test('at most 50 pages per run: the run stops, keeps its place and says done = false; the cursor moves when the next run has read the rest', async () => {
   const pageOf = (n: number) => Array.from({ length: 100 }, (_, i) => single(7000 + i, 44, `2026-10-${String(1 + Math.floor(n / 3)).padStart(2, '0')}T0${n % 3}:00:${String(i % 60).padStart(2, '0')}`));
-  const { db, woo, deps } = setup({ routes: { 'GET wc/v3/orders': (c: any) => page(pageOf(Number(c.query.page)), 999) } });
+  const { db, woo, deps } = setup({ routes: { 'GET wc/v3/orders': (c: any) => (c.query.page === '51' ? page([single(9000, 44, '2026-10-02T00:00:00')], 51) : page(pageOf(Number(c.query.page)), 51)) } });
   const { body } = await call(deps, { action: 'orders' });
   assertEquals(woo.calls.length, 50);
   assertEquals([body.counts.orders.pages, body.counts.orders.done], [50, false]);
-  const state = db.row('sync_state', 'orders', 'key').value;
-  assertEquals([state.pages, state.done, state.count, state.cursor], [50, false, 5000, '2026-10-17T01:59:59Z']);
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: null, last_run: NOW, count: 5000, pages: 50, done: false, window: { page: 51, newest: '2026-10-17T02:00:59Z', from: NOW } });
+  await call(deps, { action: 'orders' });
+  assertEquals(woo.calls.slice(50).map((c) => c.query.page), ['50', '51'], 'from a page back');
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-17T02:00:59Z', last_run: NOW, count: 101, pages: 51, done: true });
 });
 
 Deno.test('a Dokan network error → the orders are written without a maker; the store is asked once per run (one error row) and again on the next run', async () => {
@@ -359,7 +359,7 @@ Deno.test('one row refused with a data error (22xxx / 23xxx) in a batch of three
   const errors = db.rows('woo_sync_log').filter((r: any) => r.result === 'error');
   assertEquals(errors.map((r: any) => [r.kind, r.direction, r.entity, r.entity_id, r.action]), [['sync', 'in', 'orders', '1002', 'upsert']]);
   assertEquals(errors[0].detail, { error: 'DbError: orders: invalid input syntax for type numeric' });
-  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-21T09:19:00Z', 'the cursor moves past the page');
+  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-21T09:20:00Z', 'the cursor moves past the page');
   assertFalse(writtenText(db).includes(PHONE));
 });
 
@@ -780,10 +780,10 @@ Deno.test('products: pulled with the cursor params and upserted (image_url = ima
   const { db, woo, deps } = setup({ routes: { 'GET wc/v3/products': page([wooProduct(501, 44), wooProduct(502, null, { images: [], permalink: 'http://woo.test/p/502' })]) } });
   const { body } = await call(deps, { action: 'products' });
   assertEquals(body.counts.products.products, 2);
-  assertEquals(woo.calls[0].query, { dates_are_gmt: 'true', orderby: 'modified', order: 'asc', per_page: '100', page: '1' });
+  assertEquals(woo.calls[0].query, { dates_are_gmt: 'true', orderby: 'id', order: 'asc', per_page: '100', page: '1' });
   assertEquals(db.rows('products').map((p: any) => [p.id, p.vendor_id, p.image_url, p.permalink]),
     [[501, vendorId(44), 'https://woo.test/img/501-a.jpg', 'https://woo.test/p/501'], [502, null, null, null]]);
-  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-21T08:59:00Z');
+  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-21T09:00:00Z');
 });
 
 Deno.test('all → states, then vendors, then orders, then products (one request for the names first; the orders before the ~40 product pages)', async () => {
@@ -796,7 +796,7 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(Object.keys(body.counts), ['states', 'categories', 'vendors', 'orders', 'products']);
   assertEquals(body.counts.states, { states: 1, skipped: 0, failed: 0 });
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
-  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0221's backfill (none left)
+  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 0, ar_done: true, trash: 0, attrs: 0 }); // the same product in the three lists: written once; attrs: 0221's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
 });
 
@@ -851,17 +851,6 @@ Deno.test('products: the product\'s own Dokan commission → product_commissions
   await call(deps, { action: 'products' });
   assertEquals(db.rows('product_commissions').map((r: any) => [r.product_id, r.rate, r.type, r.fee]), [[501, 20, 'percentage', null], [502, null, null, null]]);
   assertFalse(JSON.stringify(db.rows('product_commissions')).includes('999'));
-});
-
-Deno.test('products { full: true }: every product of both languages by id, page by page from sync_state products_full (resumes, then back to page 1); delta cursors untouched', async () => {
-  const routes = { 'GET wc/v3/products': (c: any) => (c.query.lang === 'ar' ? page([wooProduct(601, 44, { lang: 'ar' })]) : c.query.page === '3' ? page([wooProduct(503, 44)]) : page([])) };
-  const { db, woo, deps } = setup({ routes, seed: { sync_state: [{ key: 'products_full', value: { lang: 'en', page: 3 } }, { key: 'products', value: { cursor: '2026-10-01T00:00:00Z' } }] } });
-  const { res, body } = await call(deps, { action: 'products', full: true });
-  assertEquals(res.status, 200);
-  assertEquals(woo.calls.map((c) => [c.query.lang, c.query.page, c.query.orderby, c.query.status]), [['en', '3', 'id', 'any'], ['ar', '1', 'id', 'any']]);
-  assertEquals(body.counts, { products: 2, failed: 0, lang: 'ar', done: true });
-  assertEquals([db.row('sync_state', 'products_full', 'key').value.lang, db.row('sync_state', 'products_full', 'key').value.page], ['en', 1]);
-  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-01T00:00:00Z');
 });
 
 // Safwat 5 Dec (0221 — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site go to the mirror (attrs — the

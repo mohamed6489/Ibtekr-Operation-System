@@ -343,6 +343,7 @@
     if (now - (Date.parse(r.updated_at || '') || 0) < FRESH_MS) return true;
     return kept.msgs.get(r.id).some((m) => (m.kind === 'out' || m.kind === 'auto') && WAITING.includes(m.delivery) && now - (Date.parse(m.created_at || '') || 0) < RECEIPT_MS);
   };
+  const SIDE_CS = 5; const SIDE_AUTO = 9; // where the row «cs» and cs_auto_settings sit in readSide's answer (the hook below puts them back)
   const readSide = (cl, g) => Promise.all([
     rpcPages(cl, 'cs_customers_list'),
     readSegments(cl),
@@ -391,13 +392,11 @@
       if (w !== waWrites) channels = data.channels; // a number changed while this was reading: the rows read after the change stay
       data.customers = customers; data.convs = convs; data.segments = segments; data.channels = channels;
       data.campaigns = (campRows.data || []).map((r) => toCampaign(r, segments, channels, now));
-      rawCs = (settingsRow && !settingsRow.error && settingsRow.data && settingsRow.data.data && typeof settingsRow.data.data === 'object') ? settingsRow.data.data : {};
-      data.settings = toSettings(rawCs);
+      applySettings(settingsRow, autoRow);
       // the auto-reply tables (0058) — an error (not applied yet) leaves them empty, the page keeps working
       data.templates = (tplRows && !tplRows.error && tplRows.data ? tplRows.data : []).map(toTemplate);
       data.quick = (quickRows && !quickRows.error && quickRows.data ? quickRows.data : []).map(toQuick);
       data.rules = (ruleRows && !ruleRows.error && ruleRows.data ? ruleRows.data : []).map((r) => toRule(r, data.templates));
-      data.auto = toAuto(autoRow && !autoRow.error ? autoRow.data : null);
       st = 'ready'; lastLoadMs = Date.now() - began;
     } catch (e) { if (e && e.message === 'stale') return; st = 'error'; side = null; kept = null; }
     emit();
@@ -777,17 +776,58 @@
   }
 
   // ---------- settings (the row «cs» — the admin writes it) ----------
+  // The side keeps the row up to SIDE_MS (usage plan decision 27), so no write takes the screen's copy (its security review: another
+  // admin's switch — live.wa / live.campaigns / auto.live, the sending's kill switches — turned a minute ago was written back by a
+  // save of another key): each write reads the row now, changes its own keys only, and writes while the row still carries the stamp
+  // it read (IBLive.guarded on updated_at — moved in between: read and change again, once). The screen then shows the row written.
+  function applySettings(settingsRow, autoRow) {
+    rawCs = (settingsRow && !settingsRow.error && settingsRow.data && settingsRow.data.data && typeof settingsRow.data.data === 'object') ? settingsRow.data.data : {};
+    data.settings = toSettings(rawCs);
+    data.auto = toAuto(autoRow && !autoRow.error ? autoRow.data : null);
+  }
+  async function writeCs(cl, change) {
+    for (let round = 0; round < 2; round += 1) {
+      const { data: cur, error } = await cl.from('settings').select('data, updated_at').eq('section', 'cs').maybeSingle();
+      if (error) return fail(error);
+      const has = !!(cur && !Array.isArray(cur) && typeof cur === 'object' && cur.updated_at);
+      const row = cur && cur.data && typeof cur.data === 'object' && !Array.isArray(cur.data) ? cur.data : {};
+      const next = change(row);
+      const L = window.IBLive;
+      if (has && L && typeof L.guarded === 'function') {
+        const r = await L.guarded(cl, 'settings', { section: 'cs' }, { data: next }, { updated_at: cur.updated_at });
+        if (r.ok) return { ok: true, row: next };
+        if (r.reason === 'stale' && round === 0) continue;
+        return r.reason === 'stale' || r.reason === 'missing' ? Object.assign({}, MOVED) : { ok: false, reason: r.reason };
+      }
+      const { error: e2 } = await cl.from('settings').upsert({ section: 'cs', data: next }, { onConflict: 'section' });
+      return e2 ? fail(e2) : { ok: true, row: next };
+    }
+    return Object.assign({}, MOVED);
+  }
+  // the pages show an «invalid» write's message (block 20's done(), the campaigns tab)
+  const MOVED = { ok: false, reason: 'invalid', stale: true, message: 'حد تاني غيّر إعدادات خدمة العملاء في نفس اللحظة — جرّب تاني' };
+  const wrote = (row) => { rawCs = row; data.settings = toSettings(row); data.auto = toAuto(row.auto); };
+  // any settings row changed (IBLive's «settings» signal — another admin's switch): the two reads of the row read again at once,
+  // in the kept side too (a light reload would bring the old copy back), and the page redraws once
+  let settingsHook = null;
+  async function settingsAgain() {
+    const cl = c(); if (!cl || st !== 'ready' || !side || can().view === 'N') return;
+    const at = side;
+    const [settingsRow, autoRow] = await behind(Promise.all([cl.from('settings').select('data').eq('section', 'cs').maybeSingle(), cl.rpc('cs_auto_settings')]));
+    if (side !== at || (settingsRow && settingsRow.error)) return; // a full read took over, or the row could not be read: what is there stays
+    side.rows[SIDE_CS] = settingsRow; side.rows[SIDE_AUTO] = autoRow;
+    applySettings(settingsRow, autoRow); emit({ settings: true });
+  }
   async function saveSettings(v) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().admin) return { ok: false, reason: 'forbidden' };
     const s = toSettings({ routing: v.routing, sla_warn: v.slaWarn, sla_late: v.slaLate, hours: v.hours, auto_close_days: v.autoCloseDays });
     if (s.slaWarn >= s.slaLate) return { ok: false, reason: 'invalid', field: 'slaLate' };
     try {
-      const live = (data.settings && data.settings.live) || { wa: false, campaigns: false }; // kept: this form never opens or closes them
-      const row = Object.assign({}, rawCs, { routing: s.routing, sla_warn: s.slaWarn, sla_late: s.slaLate, hours: s.hours, auto_close_days: s.autoCloseDays, live }); // the auto-reply keys (auto) stay
-      const { error } = await cl.from('settings').upsert({ section: 'cs', data: row }, { onConflict: 'section' });
-      if (error) return fail(error);
-      rawCs = row; s.live = live; data.settings = s; log('cs.settings', [s.routing, s.slaWarn + '/' + s.slaLate, s.autoCloseDays].join(' · '), 'settings', 'cs'); emit({ settings: true }); return { ok: true, settings: s };
+      // its own keys only: the switches (live) and the auto-reply's keys (auto) stay what the row holds now
+      const w = await writeCs(cl, (row) => Object.assign({}, row, { routing: s.routing, sla_warn: s.slaWarn, sla_late: s.slaLate, hours: s.hours, auto_close_days: s.autoCloseDays }));
+      if (!w.ok) return w;
+      wrote(w.row); log('cs.settings', [s.routing, s.slaWarn + '/' + s.slaLate, s.autoCloseDays].join(' · '), 'settings', 'cs'); emit({ settings: true }); return { ok: true, settings: data.settings };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
 
@@ -908,13 +948,13 @@
   async function setLive(patch) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    const cur = (data.settings && data.settings.live) || { wa: false, campaigns: false }; const p = patch && typeof patch === 'object' ? patch : {};
-    const live = { wa: 'wa' in p ? p.wa === true : cur.wa, campaigns: 'campaigns' in p ? p.campaigns === true : cur.campaigns };
+    const p = patch && typeof patch === 'object' ? patch : {};
     try {
-      const row = Object.assign({}, rawCs, { live });
-      const { error } = await cl.from('settings').upsert({ section: 'cs', data: row }, { onConflict: 'section' });
-      if (error) return fail(error);
-      rawCs = row; data.settings = Object.assign({}, data.settings, { live }); log('cs.settings.live', Object.keys(p).map((k) => k + '=' + (live[k] ? 'on' : 'off')).join(' · '), 'settings', 'cs'); emit({ settings: true }); return { ok: true, live };
+      // the switch it was given only — the other one stays what the row holds now (not what this screen read)
+      const w = await writeCs(cl, (row) => { const cur = toSettings(row).live; return Object.assign({}, row, { live: { wa: 'wa' in p ? p.wa === true : cur.wa, campaigns: 'campaigns' in p ? p.campaigns === true : cur.campaigns } }); });
+      if (!w.ok) return w;
+      wrote(w.row); const live = data.settings.live;
+      log('cs.settings.live', Object.keys(p).map((k) => k + '=' + (live[k] ? 'on' : 'off')).join(' · '), 'settings', 'cs'); emit({ settings: true }); return { ok: true, live };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // ---------- phase 13 T3 (decisions 6–8): attachments, a customer's media, «ربط بعميل موجود», an order and its pay link from the chat ----------
@@ -1241,7 +1281,9 @@
 
   // ---------- Realtime: a change on the conversations or the messages → one load() a moment later ----------
   function subscribe() {
-    const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || (channel && live) || !myUid() || cfg.realtime === false) return; // IB_CONFIG.realtime === false: no socket (the mock)
+    const cl = c(); const cfg = window.IB_CONFIG || {};
+    if (!settingsHook && window.IBLive && typeof window.IBLive.on === 'function') settingsHook = window.IBLive.on('settings', () => settingsAgain());
+    if (!cl || (channel && live) || !myUid() || cfg.realtime === false) return; // IB_CONFIG.realtime === false: no socket (the mock)
     if (!channel) try {
       let ch = cl.channel('cs');
       const onChange = () => { onLive(); };
@@ -1478,24 +1520,24 @@
   async function saveAutoSettings(v) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    const cur = data.auto || DEFAULT_AUTO; const next = toAuto(Object.assign({}, cur, v, { live: cur.live }));
-    if (next.hours.from === next.hours.to) return { ok: false, reason: 'invalid', field: 'hours' };
+    const cur = data.auto || DEFAULT_AUTO; const pre = toAuto(Object.assign({}, cur, v, { live: cur.live }));
+    if (pre.hours.from === pre.hours.to) return { ok: false, reason: 'invalid', field: 'hours' };
     if (Number(v.delayMin) < 20) return { ok: false, reason: 'invalid', field: 'delayMin' };
     try {
-      const row = Object.assign({}, rawCs, { auto: next });
-      const { error } = await cl.from('settings').upsert({ section: 'cs', data: row }, { onConflict: 'section' });
-      if (error) return fail(error);
-      rawCs = row; data.auto = next; log('cs.auto.settings', ['hours', 'delay', 'daily', 'afterHoursText', 'cart'].filter((k) => k in v).join(', '), 'settings', 'cs'); emit({ auto: true }); return { ok: true, auto: next };
+      // the form's keys on the auto-reply's keys the row holds now; its switch (live) stays — setAutoLive's
+      const w = await writeCs(cl, (row) => { const now = toAuto(row.auto); return Object.assign({}, row, { auto: Object.assign({}, row.auto && typeof row.auto === 'object' ? row.auto : {}, toAuto(Object.assign({}, now, v, { live: now.live }))) }); });
+      if (!w.ok) return w;
+      wrote(w.row); log('cs.auto.settings', ['hours', 'delay', 'daily', 'afterHoursText', 'cart'].filter((k) => k in v).join(', '), 'settings', 'cs'); emit({ auto: true }); return { ok: true, auto: data.auto };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function setAutoLive(on) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     if (!can().admin) return { ok: false, reason: 'forbidden' };
     try {
-      const next = Object.assign({}, data.auto || DEFAULT_AUTO, { live: !!on }); const row = Object.assign({}, rawCs, { auto: next });
-      const { error } = await cl.from('settings').upsert({ section: 'cs', data: row }, { onConflict: 'section' });
-      if (error) return fail(error);
-      rawCs = row; data.auto = next; log('cs.auto.live', on ? 'on' : 'off', 'settings', 'cs'); emit({ auto: true }); return { ok: true, live: !!on };
+      // the switch only: the auto-reply's other keys stay what the row holds now
+      const w = await writeCs(cl, (row) => Object.assign({}, row, { auto: Object.assign({}, toAuto(row.auto), row.auto && typeof row.auto === 'object' ? row.auto : {}, { live: !!on }) }));
+      if (!w.ok) return w;
+      wrote(w.row); log('cs.auto.live', on ? 'on' : 'off', 'settings', 'cs'); emit({ auto: true }); return { ok: true, live: !!on };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   // the engine's function: status (cs.view) and a run by hand (the admin; dry = a preview)

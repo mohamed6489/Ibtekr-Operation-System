@@ -740,7 +740,7 @@
     const hit = BOSTA_SAYS.find(([re]) => re.test(t));
     return hit ? hit[1] : t;
   }
-  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
+  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 409 && r.code === 'other_maker' ? 'other_maker' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
   // the waybills of orders (their Bosta delivery — the system's or the site plugin's) and of maker pickups, as one PDF (base64); no
   // question and no write — the return address is chosen at the send (decision 14, 14 Dec)
   async function bostaAwb(ids, pickups) {
@@ -773,13 +773,15 @@
   // a maker pickup (0145 — several waybills): the warehouse rows [{ note, parcels }] (cash 0, to the receiver) and the orders typed
   // (to their customers, the cash = what is left on them) from his location + the courier's one visit (woo-sync bosta_pickup);
   // the answer lists every waybill with its tracking number or why it was left out. Logged by its row id and counts.
+  // input.otherOk (decision 15, 24 Dec): the person said the pieces are at the location another maker has — without it such a pickup
+  // comes back { ok: false, reason: 'other_maker', owner } before anything is sent (the same for bostaPickupAgain)
   async function bostaPickup(input) {
     const i = input || {};
     const rows = (Array.isArray(i.warehouse) ? i.warehouse : []).map((r) => ({ note: String((r && r.note) || '').trim(), parcels: Number(r && r.parcels) || 1 }));
     const to = typeof i.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(i.returnTo) ? i.returnTo : null;
     const lines = (Array.isArray(i.lines) ? i.lines : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300); // ج4: the products the pickup carries
-    const r = await syncCall({ action: 'bosta_pickup', ...(i.from === 'warehouse' ? { from: 'warehouse' } : {}), ...(to ? { return_to: to } : {}), ...(lines.length ? { lines } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
-    if (r.status && !(r.body && r.body.id)) return Object.assign(bostaFail(r), { field: r.body && r.body.field });
+    const r = await syncCall({ action: 'bosta_pickup', ...(i.from === 'warehouse' ? { from: 'warehouse' } : {}), ...(to ? { return_to: to } : {}), ...(lines.length ? { lines } : {}), ...(i.otherOk === true ? { other_ok: true } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
+    if (r.status && !(r.body && r.body.id)) return Object.assign(bostaFail(r), { field: r.body && r.body.field, owner: (r.body && r.body.owner) || null });
     const d = r.status ? r.body : r.data;
     const list = (Array.isArray(d.deliveries) ? d.deliveries : []).map((x) => (x && x.message ? Object.assign({}, x, { message: bostaSays(x.message) }) : x));
     for (const x of list) { if (x.kind !== 'order' || !x.delivery) continue; const o = (orders || []).find((q) => q.id === String(x.order_id)); if (o) { o.bdl = String(x.delivery); if (x.tracking) o.trk = String(x.tracking); if (x.cod != null) o.bcod = Number(x.cod); } }
@@ -794,8 +796,8 @@
     const i = input || {};
     const id = Number(i.id);
     if (!Number.isInteger(id) || id <= 0) return fail('invalid');
-    const r = await syncCall({ action: 'bosta_pickup_again', id, date: String(i.date || ''), slot: String(i.slot || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
-    if (r.status) return Object.assign(r.status === 409 && (r.code === 'already' || r.code === 'no_waybill' || r.code === 'bad_key') ? fail(r.code) : r.status === 404 ? fail('missing') : bostaFail(r), { field: r.body && r.body.field });
+    const r = await syncCall({ action: 'bosta_pickup_again', id, date: String(i.date || ''), slot: String(i.slot || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true, ...(i.otherOk === true ? { other_ok: true } : {}) });
+    if (r.status) return Object.assign(r.status === 409 && (r.code === 'already' || r.code === 'no_waybill' || r.code === 'bad_key' || r.code === 'other_maker') ? fail(r.code) : r.status === 404 ? fail('missing') : bostaFail(r), { field: r.body && r.body.field, owner: (r.body && r.body.owner) || null });
     const d = r.data || {};
     log('order.bosta_pickup', 'BP-' + id + ' · ' + (d.result === 'ok' ? 'again' : 'again refused'));
     if (d.result !== 'ok') return { ok: false, reason: 'refused', message: d.message ? bostaSays(d.message) : null };

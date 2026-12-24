@@ -4540,6 +4540,51 @@ Deno.test('bosta_pickup_again: Bosta says no again → the row stays failed with
   assertEquals((await call(n.deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' })).body.error, 'no_key');
 });
 
+// decision 15 (Safwat 24 Dec — live pickup 15: Antikiano's piece was asked from «Medo crafts»' location, his own is 200 km away): a maker's
+// pickup from a location another maker has on his page and he has not is refused before any waybill (409 other_maker, that maker's
+// name) unless the person said the pieces are there (other_ok); his own location and one nobody has pass; the courier asked again for
+// such a pickup is refused the same way
+const OTHER_V1 = '00000000-0000-4000-8000-0000000000a1'; const OTHER_V2 = '00000000-0000-4000-8000-0000000000a2';
+const otherSeed = () => ({ vendors: [{ id: OTHER_V1, name: 'Antikiano', aliases: [], status: 'active' }, { id: OTHER_V2, name: 'Medo .crafts', aliases: [], status: 'active' }],
+  vendor_addresses: [{ id: 'va-medo', vendor_id: OTHER_V2, name: 'Medo crafts', bosta_id: 'MEDO' }, { id: 'va-anti', vendor_id: OTHER_V1, name: 'انتيكانوا', bosta_id: 'ANTI' }] });
+Deno.test('bosta_pickup (decision 15): another maker\'s location → 409 other_maker with his name before any waybill; other_ok → made; his own and nobody\'s pass', async () => {
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } },
+    { _id: 'MEDO', locationName: 'Medo crafts', address: { city: { name: 'Damietta' }, firstLine: 'رأس البر' } }, { _id: 'ANTI', locationName: 'انتيكانوا', address: { city: { name: 'Giza' }, firstLine: 'العمرانية' } },
+    { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK1' } } } };
+  const { db, woo, deps } = setup({ seed: otherSeed(), routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const input = { action: 'bosta_pickup', vendor_id: OTHER_V1, location: 'MEDO', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '184430', parcels: 1 }] };
+  const { res, body } = await call(deps, input, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [409, { error: 'other_maker', owner: 'Medo .crafts', field: 'location' }]);
+  assertEquals(woo.calls.some((c) => c.path.includes('deliveries') || c.path.includes('pickups')), false, 'no waybill, no courier');
+  assertEquals(db.rows('bosta_pickups').length, 0, 'no pickup row');
+  // the person said the pieces are there
+  const ok = await call(deps, { ...input, other_ok: true }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.result, ok.body.pickup], [200, 'ok', 'PK1']);
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v0/pickups').map((c) => c.body.businessLocationId), ['MEDO']);
+  assertEquals(db.rows('bosta_pickups').at(-1).location_id, 'MEDO');
+  // his own location, and one no maker has on his page
+  for (const location of ['ANTI', 'ZAAN']) assertEquals((await call(deps, { ...input, location }, { jwt: 'jwt-ops' })).body.result, 'ok', location);
+  // no maker on the pickup (a pickup asked without one) — nothing to compare
+  assertEquals((await call(deps, { ...input, vendor_id: null }, { jwt: 'jwt-ops' })).body.result, 'ok');
+});
+
+Deno.test('bosta_pickup_again (decision 15): the stuck pickup made from another maker\'s location → 409 other_maker before Bosta; other_ok → the courier asked', async () => {
+  const row = { ...againRow, id: 21, vendor_id: OTHER_V1, location_id: 'MEDO' };
+  const routes: any = { 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
+  const { db, woo, deps } = setup({ seed: { ...otherSeed(), bosta_pickups: [row] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const base = { action: 'bosta_pickup_again', id: 21, date: '2026-10-27', slot: '13:00 to 16:00' };
+  const { res, body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [409, { error: 'other_maker', owner: 'Medo .crafts' }]);
+  assertEquals(woo.calls.length, 0, 'Bosta never asked');
+  assertEquals(db.row('bosta_pickups', 21).state, 'failed');
+  const ok = await call(deps, { ...base, other_ok: true }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.result, ok.body.pickup], [200, 'ok', 'PK9']);
+  assertEquals(woo.calls.map((c) => c.body.businessLocationId), ['MEDO']);
+  assertEquals(db.row('bosta_pickups', 21).state, 'sent');
+});
+
 Deno.test('bosta_pickup: a refused courier after the waybills logs its reason (pickup) — the programmer check words it apart', async () => {
   const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
   const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },

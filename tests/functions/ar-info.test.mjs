@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../../tools/autoreply-proto/seed.mjs';
 import { INFO, WORDS, customersAfter } from './ar-info.mjs';
-import { govIn, offersLine } from '../../supabase/functions/_shared/ar-answer.js';
+import { abroad, govIn, offersLine } from '../../supabase/functions/_shared/ar-answer.js';
 
 // «الرد الآلي» for the customers, stage 2 (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 7–12): the messages are the shapes customers write
 // (no real one of them) on the rows of 0296.
@@ -23,7 +23,7 @@ test('0296: eight replies, words that fit the column, choices that open somethin
 test('decision 7: what a customer asks before he orders finds its own reply — and an order\'s question still its own', () => {
   const T = { 'الشحن بكام؟': 'سعر الشحن', 'هو مصاريف الشحن كام لاسكندرية': 'سعر الشحن', 'وهل فية توصيل للمنصورة': 'سعر الشحن', 'بتشحنوا الصعيد؟': 'سعر الشحن', 'متاح تقسيط؟': 'التقسيط', 'ينفع ادفع بالفيزا': 'طرق الدفع', 'بس انا بدفع عند الاستلام': 'طرق الدفع',
     'ايه سياسة الاسترجاع': 'الاسترجاع والاستبدال', 'و افرض الحاجة وحشة': 'الاسترجاع والاستبدال', 'لو ماعجبنيش ينفع ارجعه؟': 'الاسترجاع والاستبدال', 'فيه معاينة؟': 'الاسترجاع والاستبدال', 'ولو عايزها بمقاس مختلف متاح؟': 'مقاس أو لون مخصوص', 'ممكن واحدة زي دي باسم بنتي': 'مقاس أو لون مخصوص',
-    'انتوا مكانكم فين؟': 'المعرض والفرع', 'عندكم فرع؟': 'المعرض والفرع', 'فيه خصم؟': 'العروض والخصومات', 'السعر غالي شوية': 'العروض والخصومات', 'بيوصل في كام يوم': 'مدة التوصيل', 'ممكن اعرف بتاخد وقت اد ايه': 'مدة التوصيل', 'تأكيد': 'تأكيد الأوردر', 'Confirmed': 'تأكيد الأوردر',
+    'انتوا مكانكم فين؟': 'المعرض والفرع', 'عندكم فرع؟': 'المعرض والفرع', 'فيه خصم؟': 'العروض والخصومات', 'السعر غالي شوية': 'العروض والخصومات', 'بيوصل في كام يوم': 'مدة التوصيل', 'طب هي بتاخد اد ايه وقت لحد ما توصل': 'مدة التوصيل', 'تأكيد': 'تأكيد الأوردر', 'Confirmed': 'تأكيد الأوردر',
     'بسأل عن الاسعار': 'سعر المنتج', 'هي طولها كام': 'مقاس المنتج', 'اخبار الاوردر ايه': 'حالة الأوردر', 'هستلم امتى': 'الشحن', 'هو الاوردر لسه ماوصلش ليه': 'الشحن', 'الحساب كام': 'القيم والباقي', 'اطلبها ازاي': 'أوردر جديد', 'عايز ارجع المنتج': 'طلب مرتجع', 'محتاج ابدلها': 'طلب تبديل', 'مفيش رد ليه': 'محدش رد عليا', 'صباح الفل': 'رد ترحيبي', 'where is my order': 'حالة الأوردر' };
   for (const [t, n] of Object.entries(T)) assert.equal(name(t), n, t);
 });
@@ -31,7 +31,7 @@ test('decision 7: what a customer asks before he orders finds its own reply — 
 test('decision 8: Franco is read and answered in Arabic; English stays English; a slip of the keyboard and «بكاااام»', () => {
   for (const [t, n] of Object.entries({ 'bkam da': 'سعر المنتج', '3ayz a3raf el se3r law sam7t': 'سعر المنتج', 'el sha7n bkam': 'سعر الشحن', 'saba7 el5er': 'رد ترحيبي', '3ayza atlob': 'أوردر جديد', 'fe ta2seet?': 'التقسيط', 'بكاااااام دي': 'سعر المنتج', 'المقاسسات ايه': 'مقاس المنتج', 'عايز استرجاغ': 'طلب مرتجع' })) assert.equal(name(t), n, t);
   assert.equal(run('bkam el sha7n').say[0].en, false); assert.equal(run('how much is shipping').say[0].en, true);
-  for (const t of ['How much does one cost', 'IBTANTCH010-BUR', 'Can I order the lamp in a larger size', 'https://ibtekr.club/product/3ard/', 'mp3 player']) assert.equal(M.franco(t), t);
+  for (const t of ['how much for a single one', 'IBTANTCH010-BUR', 'Can I order the lamp in a larger size', 'https://ibtekr.club/product/3ard/', 'mp3 player']) assert.equal(M.franco(t), t);
   // an everyday word one letter away from a keyword is no slip
   for (const t of ['المفروض استلم بكره', 'هو ينفع اعلقها في مسوره']) assert.equal(M.fix(ITEMS, 'customers', M.words(t)), M.words(t));
 });
@@ -64,4 +64,9 @@ test('decision 7: every governorate and the cities people write; no word inside 
   assert.equal(govIn('tanta', true).name, 'Gharbia');
   assert.equal(offersLine({ name: 'كرسي', regular_price: 3000, sale_price: 1800 }, 50), '«كرسي» عليه خصم دلوقتي: 1,800 ج.م بدل 3,000 ج.م');
   assert.equal(offersLine({ name: 'كرسي', regular_price: 3000, sale_price: null }, 2493), 'دلوقتي فيه 2,493 منتج عليهم خصم على الموقع'); assert.equal(offersLine(null, 0), '');
+});
+
+test('stage 2.1: a country outside Egypt has no governorate to ask him for — a street of its name, the sunset and a table\'s «قطر» are no country', () => {
+  for (const t of ['بتشحنوا للسعودية؟', 'الشحن للكويت بكام', 'بتوصلوا دبي', 'شحن دولي متاح؟', 'فيه توصيل بره مصر', 'عايزه ابعتها لقطر', 'بتشحنوا للمغرب', 'shipping to UAE', 'do you ship internationally?']) { assert.equal(abroad(t), true, t); assert.equal(govIn(t, false), null, t); }
+  for (const t of ['الشحن بكام', 'الشحن لشارع السودان', 'شارع لبنان جنب البنك', 'ينفع التوصيل بعد المغرب', 'الترابيزه قطر 80', 'قطرها كام', 'shipping to Alexandria', 'الشحن لاسكندريه']) assert.equal(abroad(t), false, t);
 });

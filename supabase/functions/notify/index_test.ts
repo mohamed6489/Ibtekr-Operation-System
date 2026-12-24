@@ -146,6 +146,39 @@ Deno.test('rules: an «event» rule (a new order) runs every tick from its time,
   assertEquals(s.db.rows('alerts').find((a: any) => a.id === mine.id).hide_at, '2026-11-08T10:20:00.000Z');
 });
 
+Deno.test('decision 22: the showing alerts\' reads come a page of 1000 at a time since the oldest of them — not 500 alert ids a read; a read still hides its alert', async () => {
+  const s = withRules([rule('r-new', { section_id: SEC_SUB2, name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', at: '00:00', show: 'until_read', hours: 2, last_run: '2026-11-08T07:30:00.000Z' })], (seed) => {
+    seed.alerts = Array.from({ length: 1200 }, (_, i) => ({ id: 5000 + i, rule_id: 'r-new', section_id: SEC_SUB2, entity_id: 'onew:' + (9000 + i), user_id: CS, at: '2026-11-08T06:00:00Z', hide_at: null, kind: 'rule:orders.update', title: 'أوردر' }));
+    seed.alert_reads = [{ alert_id: 5001, user_id: CS, read_at: '2026-11-08T07:00:00Z' }, { alert_id: 5002, user_id: CS, read_at: '2026-11-08T05:00:00Z' }];
+  });
+  await cron(s.deps);
+  const sel = s.db.calls.filter((c: any) => c.table === 'alert_reads' && c.op === 'select');
+  assertEquals(sel.length, 1, 'one read, not three of 500 ids');
+  assertEquals(s.db.rows('alerts').find((a: any) => a.id === 5001).hide_at, '2026-11-08T09:00:00.000Z', 'read at 07:00 + 2 hours');
+  assertEquals(s.db.rows('alerts').find((a: any) => a.id === 5002).hide_at, null, 'a read older than every showing alert is none of theirs');
+});
+
+Deno.test('decision 22: rules of one table read it once a tick — the approvals\' five look once and stop when nothing can be due, the makers\' «subs» share the orders\' log, the four «exec» theirs', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const R = (id: string, element: string, type: string, state: string) => rule(id, { name: state, element, type, state, roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: LAST });
+  const s = withRules([...['new', 'near', 'expired', 'unsaved', 'rejected'].map((st) => R('r-a-' + st, 'autoreply', 'approvals', st)),
+    ...['near', 'paused', 'back', 'resumed'].map((st) => R('r-x-' + st, 'makers', 'exec', st)), R('r-s-ip', 'makers', 'subs', 'قيد التنفيذ'), R('r-s-ok', 'makers', 'subs', 'مؤكد')], (seed) => {
+    // an approval decided long before the rules' last run: no state can have anything
+    seed.ar_approvals = [{ id: '00000000-0000-4000-8000-0000000000f9', aud: 'customers', title: 'إلغاء', roles: ['admin'], level: 'all', member_id: null, customer_id: null, vendor_id: null,
+      status: 'rejected', timeout_at: null, decided_by: ADMIN, decided_at: '2026-11-08T06:00:00.000Z', created_at: '2026-11-08T05:00:00.000Z' }];
+    seed.maker_exec_events = []; seed.order_events = [];
+  });
+  await cron(s.deps);
+  const reads = (t: string) => s.db.calls.filter((c: any) => c.table === t && c.op === 'select').length;
+  assertEquals([reads('ar_approvals'), reads('maker_exec_events'), reads('order_events')], [1, 1, 1]);
+  assertEquals(s.db.rows('alerts').length, 0);
+  // a request waiting now: the look passes and the states read their own rows — «طلب جديد» is written
+  await s.db.from('ar_approvals').insert({ id: '00000000-0000-4000-8000-0000000000fa', aud: 'customers', title: 'إضافة', roles: ['admin'], level: 'all', member_id: null, customer_id: null, vendor_id: null,
+    status: 'pending', timeout_at: '2026-11-08T09:00:00.000Z', decided_by: null, decided_at: null, created_at: '2026-11-08T08:05:00.000Z' });
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-a-new').map((a: any) => a.user_id), [ADMIN]);
+});
+
 Deno.test('rules: an inactive rule hides its rows; a deleted rule\'s rows leave the bell; a request reaches its own team only; the daily report is per member and the dry run writes nothing', async () => {
   const s = withRules([rule('r-tk', { name: 'طلبات جديدة', element: 'tickets', type: 'update', state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'cs', 'ops', 'accounts'], last_run: '2026-11-08T07:00:00.000Z' }),
     rule('r-day', { name: 'ملخص اليوم', element: 'daily', type: 'summary', state: 'day', show: 'fixed', hours: 24, roles: ['admin', 'cs', 'ops'] })],

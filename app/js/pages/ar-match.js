@@ -112,7 +112,11 @@
   const WHO_CANCEL = /(?:^| )(?:مش|مو|بلاش|من غير ما|مين|ليه|لو(?! ?سمحت)|if)(?: [^ ]+){0,3} [ا-ي]{0,2}(?:لغ[اويت]|كنسل|cancel)/; const BACK = /(?:^| )[وف]?رجعو(?:ه|ها|هم) (?:لي |ليا )?تاني(?= |$)/; // «رجعوه تاني انا عايزاه» returns nothing
   // «ينفع تتغلف هديه لعيد ميلاد» asks about the wrapping, «عايزه ابعته هديه لصاحبتي» where it goes — never for a present to buy: a present's keyword isn't his
   const WRAP = /غلف|غليف|(?:علبه|بوكس|كيس|شنطه) هد|ابعت(?:ه|ها|هم)(?: |$)|[يت]تبعت|تبعتو|عنوان(?:ه|ها)(?: |$)|فاتوره|wrap|gift ?box/; const gift = (nk, t) => /هدي|هداي|gift|present/.test(nk) && !WRAP.test(nk) && WRAP.test(t);
-  const apart = (nk, t) => gift(nk, t) || (OUR_PLACE.test(nk) && HIS_PLACE.test(t)); // a keyword said about something else
+  // «القماش ده بيتغسل» · «الخشب بيتاثر بالميه» ask how it is kept, not what it is made of
+  const MATTER = /^(?:ال)?(?:خشب|قماش|جلد|خيوط|خيط|حشو|حشوه)$|^(?:fabric|leather|cotton|stuffing|filling)$/;
+  const KEPT = /غسل|غسيل|غساله|[وفيتنا ]نضف|تنضيف|[وفيتنا ]نظف|تنظيف|[يتا]ستحمل|[يتا]تاثر|مقاوم|ضد ال?(?:مي|ماي|ماء|شمس|رطوب)|[يت]بوش|[يت]صدي|[يت]بهت|[يت]تشقق|رطوبه|مطر|شمس|حراره|waterproof|water resistant|wash|clean|rain|humid/;
+  const kept = (nk, t) => MATTER.test(nk) && KEPT.test(t);
+  const apart = (nk, t) => gift(nk, t) || kept(nk, t) || (OUR_PLACE.test(nk) && HIS_PLACE.test(t)); // a keyword said about something else
   function match(items, to, t) {
     let best = null; const hits = []; const tb = bareOf(t); const words = ' ' + t.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' '; const wordsB = ' ' + tb.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' '; const mine = to === 'customers';
     const inside = (x, k) => x.includes(k) && (!mine || NEG.test(k) || x.split(' ').some((w) => w.includes(k) && !NEG.test(w) && !(k[0] === 'ل' && w.endsWith('ا' + k)))); // («لشركه» is not in «الشركه»)
@@ -147,7 +151,7 @@
   // v35 — a message nothing matched as written is read again with the general dictionary's main word for each synonym («عايز إحصائية» = «عايز تقرير»)
   // — a customer's then once more with its words in any order (loose), and with its slips of the keyboard put right (fix)
   // (a customer's «مفيش مشكله» is no problem to report, his «على طول» no length; a greeting or a thank-you alone waits for what the rest says)
-  const NOISE = /(^|\s)(?:(?:مفيش|مافيش|مافي|no) (?:اي )?(?:مشكله|مشاكل|problem)|(?:علي|ع) ?طول|طول (?:النهار|اليوم|الوقت|الاسبوع|الشهر|عمري|ما)|يا (?:غالي|غاليه|غاليين)|(?:اتاكدوا|اتاكدي|تتاكدوا|تتاكدي|اتاكدولي|تتاكدولي) (?:من|ان|انه|انها)|(?:متكتبوش|ماتكتبوش|متحطوش|ماتحطوش|بلاش) (?:ال)?(?:سعر|اسعار|فاتوره)|(?:من غير|بدون) (?:ال)?فاتوره|(?:فاضل|فاضلي|باقي|الباقي|متبقي)(?= (?:كام )?(?:يوم|ايام|ساعه|ساعات|اسبوع))|(?:ال)?لون(?:ه|ها|هم)? (?:مش )?(?:ب|ه)[يت](?:بهت|روح|نزل|طلع|تغير)|بالتفصيل(?: الممل)?|(?:و?انا|و?احنا|و?لو(?: انا)?|كنت|مكنتش|ماكنتش|هكون|حكون|هبقي|اكون|نكون)(?: مش| مش هكون| مش هبقي)? موجود(?:ه|ين)?|(?:بكره|بكرا|النهارده|يومها|وقتها|ساعتها) مش (?:هكون |هبقي )?موجود(?:ه|ين)?)(?=\s|$)/g;
+  const NOISE = /(^|\s)(?:(?:مفيش|مافيش|مافي|no) (?:اي )?(?:مشكله|مشاكل|problem)|(?:علي|ع) ?طول|طول (?:النهار|اليوم|الليل|الوقت|الاسبوع|الشهر|السنه|الشتاء?|الصيف|عمري|ما)|يا (?:غالي|غاليه|غاليين)|(?:اتاكدوا|اتاكدي|تتاكدوا|تتاكدي|اتاكدولي|تتاكدولي) (?:من|ان|انه|انها)|(?:متكتبوش|ماتكتبوش|متحطوش|ماتحطوش|بلاش) (?:ال)?(?:سعر|اسعار|فاتوره)|(?:من غير|بدون) (?:ال)?فاتوره|(?:فاضل|فاضلي|باقي|الباقي|متبقي)(?= (?:كام )?(?:يوم|ايام|ساعه|ساعات|اسبوع))|(?:ال)?لون(?:ه|ها|هم)? (?:مش )?(?:ب|ه)[يت](?:بهت|روح|نزل|طلع|تغير)|بالتفصيل(?: الممل)?|(?:و?انا|و?احنا|و?لو(?: انا)?|كنت|مكنتش|ماكنتش|هكون|حكون|هبقي|اكون|نكون)(?: مش| مش هكون| مش هبقي)? موجود(?:ه|ين)?|(?:بكره|بكرا|النهارده|يومها|وقتها|ساعتها) مش (?:هكون |هبقي )?موجود(?:ه|ين)?)(?=\s|$)/g;
   // … «المندوب كان محترم جدا» thanks, it asks nothing
   // … and so does «مش محتاجه حاجه تانيه»
   const COURIER = /(?:^|\s)(?:(?:و?ال)?مندوب (?:بتاعكم |كان )?(?:محترم|ذوق|كويس|ممتاز|لطيف|راقي)(?: جدا| اوي)?|(?:لا )?(?:مش|مو) (?:محتاج|عايز|عاوز)(?:ه|ين)? (?:اي )?حاجه(?: تاني| تانيه| دلوقتي)?)(?=\s|$)/g;
@@ -227,7 +231,7 @@
       if (!r || r.to !== to || !r.on || r.gen || r.first) continue;
       const fact = r.kind === 'ask' && r.el === 'products' && r.d === 'details' && !arr(r.modes).includes('style');
       for (const x of cutKeys(r)) {
-        const n = x.c.length; if (WEAK.has(x.nk) || gift(x.nk, t) || (r.d === 'cancel' && WHO_CANCEL.test(t)) || (r.d === 'return' && BACK.test(t))) continue; if (n === 1 && !(fact && !x.nk.includes(' '))) continue;
+        const n = x.c.length; if (WEAK.has(x.nk) || gift(x.nk, t) || kept(x.nk, t) || (r.d === 'cancel' && WHO_CANCEL.test(t)) || (r.d === 'return' && BACK.test(t))) continue; if (n === 1 && !(fact && !x.nk.includes(' '))) continue;
         // each word of the keyword in a place of its own, all of them near each other — and no «مش» among them («مش عارفه هستلم» is no «مش هستلم»)
         const at = []; const ok = x.c.every((f) => { const i = L.findIndex((g, j) => !at.includes(j) && meet(f, g)); if (i < 0) return false; at.push(i); return true; });
         if (!ok || x.w.some((w, i) => PREP.has(w) && (i + 1 < n ? at[i + 1] < at[i] || at[i + 1] - at[i] > 2 : at[i] < at[i - 1]))) continue; const a = Math.min(...at); const b = Math.max(...at); if (b - a > (n > 2 || x.w.some((w) => ASKED.has(w)) ? n + 1 : x.c.some((f) => f.has('فيه')) ? 1 : 2) || S.slice(Math.max(0, a - 1), b).some((w) => NOT.has(w))) continue;

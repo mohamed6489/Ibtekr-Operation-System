@@ -478,6 +478,7 @@ export async function installSupabaseMock(page, opts = {}) {
   mock.portal = portalState(); // phase 13 T4
   mock.imagine = imagineState(); // 0291
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
+  if (opts.autoreply && opts.autoreply.phrases) mock.aiPhrases = JSON.parse(JSON.stringify(opts.autoreply.phrases)); // 0301: what the customers' messages taught it
   mock.ar = arState(opts); if (mock.ar && !mock.settings.some((x) => x.section === 'ar')) mock.settings.push({ section: 'ar', data: mock.ar.settings, updated_at: new Date(Date.now() - 864e5).toISOString(), updated_by: null });
   mock.thumbs = []; mock.thumbsDown = false; // comments decision 10: woo-sync thumbs
   mock.accWrites = []; mock.accountsDown = false; mock.statements = []; mock.statementRows = opts.statementRows || [];
@@ -580,7 +581,9 @@ export async function installSupabaseMock(page, opts = {}) {
       const fold = (t) => String(t || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[0-9٠-٩]/g, '').replace(/\s+/g, ' ').trim();
       const OK = ['الأوردرات المتأخرة', 'الأوردرات القابلة للتأخير', 'الأوردرات المعلقة', 'أوردرات النهارده', 'مبيعات الشهر ده', 'مصروفات الشهر ده', 'ملخص النهارده', 'افتح حسابات المبتكرين', 'طلبات الفريق العاجلة', 'افتح طلبات الفريق', 'افتح المخزن', 'افتح المنتجات', 'افتح خدمة العملاء', 'افتح التقارير'];
       const now0 = new Date().toISOString();
-      if (path.endsWith('/ai_phrases')) return json(200, isAdmin(u0) ? P.slice() : []);
+      // the admin every row; who sees customer service the customers' and the makers' (0301): the learned ones, and with cs.view F the rest
+      if (path.endsWith('/ai_phrases')) { const v = hasPerm(u0, 'cs.view'); const eq = (k) => { const q = url.searchParams.get(k); return q && q.startsWith('eq.') ? q.slice(3) : null; };
+        return json(200, P.filter((x) => isAdmin(u0) || (['customers', 'makers'].includes(x.aud) && (v === 'F' || (v !== 'N' && x.status === 'learned')))).filter((x) => ['aud', 'status'].every((k) => eq(k) == null || String(x[k]) === eq(k))).sort((x, y) => (/\.desc/.test(url.searchParams.get('order') || '') ? y.id - x.id : x.id - y.id)).map((x) => ({ others: [], picks: 0, by_ai: false, decided_by: null, decided_at: null, ...x }))); }
       if (path.endsWith('ai_brain_words')) return json(200, { phrases: P.filter((x) => x.aud === 'assistants' && x.status === 'learned' && x.meaning).map((x) => ({ phrase: x.phrase, meaning: x.meaning })), dict: (((mock.settings || []).find((x) => x.section === 'ar') || {}).data || {}).dict || [] });
       const ph = fold(b0.p_phrase);
       if (path.endsWith('ai_phrase_miss')) { if (ph.length >= 2 && !P.some((x) => x.phrase === ph)) P.push({ id: P.length + 1, aud: 'assistants', phrase: ph, meaning: null, status: 'review', others: [], picks: 0, created_at: now0, updated_at: now0 }); return json(200, null); }
@@ -2990,7 +2993,11 @@ export async function installSupabaseMock(page, opts = {}) {
       // phase 6.5: the engine's member actions — status (cs.view), tick (the admin; dry = a preview, nothing written)
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
-      if (!['status', 'tick'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['status', 'tick', 'try'].includes(action)) return json(400, { error: 'unknown_action' });
+      // «شوف رد Claude» (0301): who runs the replies (cs.manage F); what he would do with the message — mock.ar.tryAnswer(text) says, nothing is written
+      if (action === 'try') { if (!isAdmin(u) && hasPerm(u, 'cs.manage') !== 'F') return json(401, { error: 'unauthorized' });
+        const text = typeof b.text === 'string' ? b.text.trim() : ''; if (!text || text.length > 500) return json(400, { error: 'invalid', field: 'text' });
+        mock.ar.tries = (mock.ar.tries || []).concat(text); return json(200, mock.ar.tryAnswer ? await mock.ar.tryAnswer(text) : { result: 'ok', act: 'team', about: 'سؤال تجربة', cost_usd: 0.04 }); }
       const row = mock.settings.find((x) => x.section === 'cs'); const live = !!(row && row.data && row.data.auto && row.data.auto.live === true);
       if (action === 'status') { if (hasPerm(u, 'cs.view') === 'N') return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', live, hours: { from: 9, to: 22 }, daily: { wa1: 250, wa2: 150 }, last: null, rules: { total: mock.cs.rules.length, enabled: mock.cs.rules.filter((r) => r.enabled).length }, channels: { wa1: false, page: false } }); }
       if (!isAdmin(u)) return json(401, { error: 'unauthorized' });

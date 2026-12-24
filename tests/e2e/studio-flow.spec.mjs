@@ -153,7 +153,7 @@ test('flow 1 «شيت جاهز» Simple: the sheet + photos by row → maker/bra
   await slot0.locator('[data-shot-regen]').click(); await page.locator('[data-ai-go]').click();
   await expect(slot0.locator('[data-shot-fetch]')).toBeVisible({ timeout: 15000 });
   expect(mock.imgCalls.filter((c) => c.action === 'generate').pop().tool).toBe('magnific');
-  expect(Object.values(batch().state.pend || {})).toHaveLength(1);
+  await expect.poll(() => Object.values(batch().state.pend || {}).length).toBe(1); // the batch saves itself 0.7 s after a change
   mock.imgTools.pending = 0;
   await slot0.locator('[data-shot-fetch]').click();
   await expect.poll(() => slot0.locator('img').getAttribute('src')).not.toBe(before2);

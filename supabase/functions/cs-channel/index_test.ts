@@ -832,6 +832,60 @@ Deno.test('30 Nov — dms_pull: one run at a time — a run notes its start befo
 });
 
 // ---------------------------------------------------------------- 15 Dec: a run of messages = one reply (docs/superpowers/plans/2026-12-15-autoreply-burst.md)
+// ---------------------------------------------------------------- decision 23 (usage plan): the one Meta pull
+const cronMeta = (deps: any, secret = 'sync-secret-ok') => handler(new Request('http://x/cs-channel', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-secret': secret }, body: JSON.stringify({ action: 'meta_pull' }) }), deps);
+const metaRoutes = (): Record<string, Route> => ({
+  'GET 111/feed': { body: { data: [{ id: '111_95', created_time: minsAgo(60), message: 'بوست', comments: { data: [{ id: '95_1', created_time: minsAgo(3), from: { id: '63', name: 'Mona' }, message: 'بكام؟' }] } }] } },
+  'GET 777/media': { body: { data: [] } },
+  'GET 111/conversations': (c) => (c.query.platform === 'instagram' ? { body: dmConvs() } : { status: 400, body: { error: { code: 100 } } }),
+  'GET 501': { body: { name: 'Noha H', username: 'noha_h' } },
+  'GET 502': { status: 400, body: { error: { code: 230, message: 'no profile' } } },
+});
+Deno.test('decision 23: meta_pull runs the comments pull and the DMs pull side by side — one secret check, one read of the page\'s token, one read of both states; each pull answers and keeps its own state; the members never', async () => {
+  const { deps, db } = setup({ vault: linked(), routes: metaRoutes() });
+  assertEquals((await cronMeta(deps, 'wrong')).status, 401);
+  const n0 = db.calls.length;
+  const res = await cronMeta(deps); const b = await res.json();
+  assertEquals([res.status, b.result, b.comments.status, b.comments.result, b.comments.deep, b.dms.status, b.dms.result, b.dms.convs], [200, 'ok', 200, 'ok', true, 200, 'ok', 2]);
+  const run = db.calls.slice(n0);
+  assertEquals(run.filter((c: any) => c.op === 'rpc').map((c: any) => c.name), ['sync_secret_matches', 'cs_secret_get'], 'one secret check, one read of the page\'s token');
+  const stateReads = run.filter((c: any) => c.table === 'sync_state' && c.op === 'select');
+  assertEquals(stateReads.length, 1, 'both states in one read');
+  assertEquals(((stateReads[0] as any).filters.find((x: any) => x[0] === 'in')[2] as string[]).slice().sort(), ['cs_comments_sync', 'cs_ig_dms_sync']);
+  const ins = db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort();
+  assertEquals(ins, ['95_1', 'mid_c1_1', 'mid_c1_2', 'mid_c2_1'], 'the comment and the DMs both landed');
+  const st = (k: string) => db.rows('sync_state').find((x: any) => x.key === k)?.value;
+  assertEquals([st('cs_comments_sync')?.at, st('cs_ig_dms_sync')?.cursor, st('cs_ig_dms_sync')?.run], [NOW, isoAgo(2), undefined], 'each pull keeps its own state; the DMs run\'s start is cleared');
+  // the next run: the comments pull is not deep (its state was read with the DMs\' one), nothing new is written, still one state read
+  const n1 = db.calls.length; const msgs = db.rows('cs_messages').length;
+  const b2 = await (await cronMeta(deps)).json();
+  assertEquals([b2.comments.deep, b2.dms.result, db.rows('cs_messages').length], [false, 'ok', msgs]);
+  assertEquals(db.calls.slice(n1).filter((c: any) => c.table === 'sync_state' && c.op === 'select').length, 1);
+  // a member (even the admin) cannot run it: the sync secret only
+  assertEquals((await call(deps, { action: 'meta_pull' }, 'jwt-admin')).res.status, 400);
+});
+Deno.test('decision 23: one pull falling over never stops the other — the DMs\' inbox read fails, the comments land, the DMs\' state goes back as it was', async () => {
+  const fail = (c: any) => (c.table === 'cs_messages' && c.op === 'select' && JSON.stringify(c.filters ?? []).includes('mid_') ? { code: 'XX000', message: 'boom' } : null);
+  const { deps, db } = setup({ vault: linked(), routes: metaRoutes(), fail, seed: { sync_state: [{ key: 'cs_ig_dms_sync', value: { at: isoAgo(5), cursor: isoAgo(60 * 24), scan: null, basic: false } }] } });
+  const b = await (await cronMeta(deps)).json();
+  assertEquals([b.result, b.comments.result, b.dms.status, b.dms.result], ['ok', 'ok', 500, 'failed']);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id), ['95_1']);
+  const dm = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([dm.cursor, dm.run], [isoAgo(60 * 24), undefined], 'the cursor kept, the run\'s start cleared — the next run tries again');
+});
+Deno.test('decision 23: meta_pull with no page linked → skipped before any state read; a failed state read leaves each pull to read its own', async () => {
+  const none = setup({ routes: metaRoutes() });
+  const r0 = await (await cronMeta(none.deps)).json();
+  assertEquals([r0.result, r0.reason], ['skipped', 'not_linked']);
+  assertEquals(none.db.calls.filter((c: any) => c.table === 'sync_state').length, 0);
+  let failed = false;
+  const fail = (c: any) => (!failed && c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((x: any) => x[0] === 'in') ? (failed = true, { code: '57014', message: 'timeout' }) : null);
+  const { deps, db } = setup({ vault: linked(), routes: metaRoutes(), fail });
+  const b = await (await cronMeta(deps)).json();
+  assertEquals([b.comments.result, b.dms.result], ['ok', 'ok']);
+  assertEquals(db.calls.filter((c: any) => c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((x: any) => x[0] === 'eq')).length, 2, 'each pull read its own state');
+});
+
 Deno.test('«الرد الآلي» on Messenger: a second message while the first one waits — one reply for the two, the first run gives its turn (`newer`)', async () => {
   const sends: any[] = [];
   const s = setup({ vault: linked(), routes: { 'POST me/messages': (c) => { sends.push(c.body); return { body: { recipient_id: '900', message_id: 'm_auto' + sends.length } }; } },

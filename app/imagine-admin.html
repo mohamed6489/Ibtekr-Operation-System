@@ -5,14 +5,16 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/imagine.css">
 </head><body>
-<!-- «تخيّل مع ابتكر» — the team's panel (docs/superpowers/plans/2026-12-23-imagine.md, decision 21): the prototype's admin as is, on the
-     system's own session (the same browser storage as index.html); every write passes IBImagineData. Opened inside the system page «تخيّل». -->
+<!-- «تخيّل مع ابتكر» — the team's panel (docs/superpowers/plans/2026-12-23-imagine.md, decisions 21 and 35): نظرة عامة · التصميمات ·
+     الزراير · الإعدادات, on the system's own session (the same browser storage as index.html); every write passes IBImagineData. Opened
+     inside the system page «تخيّل». -->
 <noscript><p dir="rtl" style="padding:24px;font-family:Cairo,sans-serif">لوحة «تخيّل» محتاجة JavaScript.</p></noscript>
 <div id="app"><div class="wrap page"><div class="skel" style="height:320px"></div></div></div>
 <div id="layer"></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="config.js"></script><script src="js/vendor/supabase.js"></script>
 <script src="js/adapter/supabase-client.js"></script><script src="js/adapter/imagine.js"></script>
+<script src="js/adapter/images.js"></script><!-- IBImages, the system's own: which picture tools are linked, and what each model's picture costs -->
 <script src="js/pages/image-tools.js"></script>
 <script src="js/pages/table-edges.js"></script><!-- IBTableEdges, the system's own (Safwat 24 Dec): a table's ⋮ column stays at its end; a table that slides sideways keeps its first column and shows where there is more -->
 <script src="js/pages/imagine/frame.js"></script>
@@ -22,7 +24,11 @@
 <script src="js/pages/imagine/panel.js"></script>
 <script src="js/pages/imagine/discount.js"></script>
 <script src="js/pages/imagine/home.js"></script>
+<script src="js/pages/imagine/buttons.js"></script>
 <script src="js/pages/imagine/app.js"></script>
 <script src="js/pages/imagine/admin.js"></script>
+<script src="js/pages/imagine/library.js"></script>
+<script src="js/pages/imagine/buttons-page.js"></script>
+<script src="js/pages/imagine/pictures.js"></script>
 <script src="js/pages/imagine/front.js"></script>
 </body></html>

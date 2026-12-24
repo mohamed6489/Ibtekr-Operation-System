@@ -93,12 +93,12 @@
   // ---------------------------------------------------------------- the sections' forms
   const button = (path, title, note) => { const c = get(path); return `<div class="hs-btn${c.on ? '' : ' off'}"><div class="row between"><b class="small">${title}${note ? ` <span class="muted">${note}</span>` : ''}</b>${onoff(path + '.on', c.on, c.on ? 'ظاهر' : 'مخفي')}</div>${c.on ? bi(path + '.text', 'الكلام اللي على الزرار', H.MAX.hero.cta) + goes(path + '.to') : ''}</div>`; };
   const FORMS = {
-    hero: () => group('الكلام', bi('hero.eyebrow', 'السطر الصغير فوق العنوان', H.MAX.hero.eyebrow) + bi('hero.title', 'العنوان', H.MAX.hero.title, { ph: S.settings.name, hint: 'لو سبته فاضي بياخد اسم الميزة من «البيع والتنويه».' })
+    hero: () => group('الكلام', bi('hero.eyebrow', 'السطر الصغير فوق العنوان', H.MAX.hero.eyebrow) + bi('hero.title', 'العنوان', H.MAX.hero.title, { ph: S.settings.name, hint: 'لو سبته فاضي بياخد اسم الميزة من «البيع والخصم › بيانات البيع».' })
         + bi('hero.title2', 'السطر اللي تحت العنوان', H.MAX.hero.title2) + bi('hero.lead', 'الوصف', H.MAX.hero.lead, { area: true }))
       + group('الصورة', pic('hero.img') + onoff('hero.card', d.full.hero.card, 'اعرض القطعة الأساسية بسعرها فوق الصورة'))
       + group('الزراير', button('hero.cta1', 'الزرار الأول', '(الدهبي)') + button('hero.cta2', 'الزرار التاني')),
     tiers: () => bi('tiers.title', 'العنوان', H.MAX.tiers.title)
-      + `<div class="callout">${ic('info')}<span>القيم ونسب الخصم بتتغيّر من <a href="#admin-discounts">«إعدادات الخصم»</a>.${S.settings.coupon ? '' : ' الشريط لسه مش ظاهر للعميل: كوبونات الموقع ماتعملتش — اعملها من هناك بـ «حدّث الكوبونات على الموقع».'}</span></div>`,
+      + `<div class="callout">${ic('info')}<span>القيم ونسب الخصم بتتغيّر من <a href="#admin-discounts">«البيع والخصم»</a>.${S.settings.coupon ? '' : ' الشريط لسه مش ظاهر للعميل: كوبونات الموقع ماتعملتش — اعملها من هناك بـ «حدّث الكوبونات على الموقع».'}</span></div>`,
     how: () => d.full.how.steps.map((s, i) => group('الخطوة ' + nf(i + 1), bi('how.steps.' + i + '.title', 'العنوان', H.MAX.how.title) + bi('how.steps.' + i + '.text', 'الشرح', H.MAX.how.text))).join(''),
     rooms: () => group('الكلام', bi('rooms.title', 'العنوان', H.MAX.rooms.title) + bi('rooms.sub', 'السطر اللي تحته', H.MAX.rooms.sub))
       + group('الغرف', `<div class="hs-rooms">${d.full.rooms.items.map((r) => {
@@ -141,13 +141,7 @@
   }
 
   // ---------------------------------------------------------------- drawing
-  // the field keeps its cursor when the list draws itself again
-  function keep(fn) {
-    const a = document.activeElement; const id = a && a !== document.body ? a.id : ''; let s = null;
-    try { s = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { s = null; }
-    fn(); const b = id ? document.getElementById(id) : null; if (!b || b === document.activeElement) return;
-    b.focus({ preventScroll: true }); if (s) { try { b.setSelectionRange(s[0], s[1]); } catch (e) { /* not a text field */ } }
-  }
+  const keep = panelKeep;
   const $ = (id) => document.getElementById(id);
   function paint(focus) {
     const list = $('hsList'); if (!list) return;
@@ -190,12 +184,7 @@
     f.contentWindow.postMessage(JSON.parse(JSON.stringify({ type: 'ib-imagine-preview', ...A.previewData(now()), lang: st.lang, focus: focus || st.open, go: !!go })), location.origin);
   }
   const later = () => { clearTimeout(due); due = setTimeout(() => send(), 160); };
-  function size() {
-    const dev = $('hsDev'); const f = frame(); if (!dev || !f || !dev.clientWidth) return;
-    const w = st.big ? 1280 : 390; const k = Math.min(1, dev.clientWidth / w); const h = st.big ? window.innerHeight - dev.getBoundingClientRect().top - 16 : Math.max(420, Math.min(760, window.innerHeight - 170));
-    dev.style.height = Math.round(h) + 'px'; f.style.width = w + 'px'; f.style.height = Math.round(h / k) + 'px'; f.style.transform = 'scale(' + k + ')';
-    f.style.left = Math.max(0, Math.round((dev.clientWidth - w * k) / 2)) + 'px';
-  }
+  const size = () => panelFrame($('hsDev'), frame(), st.big);
   window.addEventListener('resize', size);
   window.addEventListener('message', (e) => {
     const f = frame(); if (e.origin !== location.origin || !f || e.source !== f.contentWindow || !e.data) return;
@@ -279,17 +268,12 @@
     return null;
   }
   function undo() { for (const p of d.fresh) DB().drop(p); const o = st.open; draft(); st.url = null; st.open = o && d.full.order.includes(o) ? o : null; paint(); }
-  function leave(href) {
-    openLayer(`<div class="scrim" data-close-scrim><div class="sheet" style="width:min(460px,100%)" role="alertdialog" aria-modal="true" aria-labelledby="hslv"><div class="sheet-body"><h2 id="hslv" style="font-size:19px">فيه تغييرات لسه ماتحفظتش</h2><p class="small muted">لو خرجت من غير ما تحفظ، تغييرات «الواجهة الرئيسية» هتروح.</p></div>
-      <div class="sheet-foot"><button class="btn btn-ghost" data-hs-go="drop" data-href="${esc(href)}">تجاهل التغييرات</button><button class="btn btn-gold" data-hs-go="save" data-href="${esc(href)}">${ic('check')}احفظ واخرج</button></div></div></div>`);
-  }
+  panelGuard({ on: () => inTab() && dirty(), text: 'لو خرجت من غير ما تحفظ، تغييرات «الواجهة الرئيسية» هتروح.', save: () => save(), drop: () => undo() });
 
   // ---------------------------------------------------------------- the events
   const inTab = () => route() === 'admin-home';
   document.addEventListener('click', async (e) => {
     const t = e.target.closest && e.target.closest('button,a'); if (!t) return; const x = t.dataset;
-    if (inTab() && t.tagName === 'A' && (t.getAttribute('href') || '').startsWith('#') && t.getAttribute('href') !== '#admin-home' && dirty()) { e.preventDefault(); e.stopImmediatePropagation(); leave(t.getAttribute('href')); return; }
-    if (x.hsGo) { if (x.hsGo === 'save') { t.disabled = true; if (!(await save())) { closeLayer(); return; } } else undo(); closeLayer(); location.hash = x.href; return; }
     if (x.hsCopy !== undefined) { const ok = await F.copy(x.hsCopy); toast(ok ? 'اللينك اتنسخ' : x.hsCopy, ok ? 0 : 9000); return; }
     if (!inTab() || !d) return;
     if (x.hsOpen) { open(x.hsOpen); return; }
@@ -342,7 +326,7 @@
     const g = e.target.closest && e.target.closest('[data-hs-grip]'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault(); move(g.dataset.hsGrip, d.full.order.indexOf(g.dataset.hsGrip) + (e.key === 'ArrowUp' ? -1 : 1));
   });
-  window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (!inTab() && dirty()) { e.preventDefault(); e.returnValue = ''; } }); // left by the browser's «back» with changes: they wait here (on the page itself: the guard's)
   window.addEventListener('hashchange', () => { if (route() !== 'admin-home') { document.body.classList.remove('hs-lock'); if (d && !dirty()) { d = null; st.open = null; st.url = null; } } }); // back from the browser with changes: they wait here
 
   // ---------------------------------------------------------------- «لينكات الصفحة» (decision 27): the page's fixed address on the store (the
@@ -367,6 +351,8 @@
         ${adm ? `<div class="row between"><label class="switch"><input type="checkbox" id="lk-on" data-lk-on ${site.on ? 'checked' : ''}>العميل يدخل من صفحة الموقع</label><button type="button" class="btn btn-gold" id="lk-save" data-lk-save ${bad || same || siteBusy ? 'disabled' : ''}>${ic('check')}احفظ</button></div>` : `<p class="small muted">${ic('info', 's')} العنوان ده الأدمن بس اللي بيغيّره.</p>`}</section>
       <section class="box"><div class="h2">${ic('link', 's')}لينكات جاهزة</div><div class="tbl-w"><table class="hs-links"><thead><tr><th>المكان</th><th>اللينك</th><th>نسخ</th></tr></thead><tbody>${row(th('', 'home'), 'الصفحة كلها', 'بتفتح على الواجهة الرئيسية', '', 'hs-rm')}${rows}</tbody></table></div>${rows ? '' : '<p class="small muted" style="margin-top:10px">لينكات الغرف والتصميمات بتظهر هنا أول ما تنشر تصميم.</p>'}</section>`);
   }
+  const siteNow = () => { const s = S.site || {}; return !!site && (site.on !== !!(s.on && s.ar) || plain(site.ar) !== (s.ar || '') || plain(site.en) !== (s.en || '')); }; // changed and not saved
+  panelGuard({ on: () => route() === 'admin-links' && siteNow(), text: 'عنوان الصفحة القديم لسه هو اللي شغّال.', save: async () => { if (siteBad()) return false; await siteSave(); return !site; }, drop: () => { site = null; } });
   async function siteSave() {
     if (siteBad()) return; siteBusy = true; keep(adminLinks); const x = await A.siteSave({ on: site.on, ar: plain(site.ar), en: plain(site.en) }); siteBusy = false;
     if (x.ok) site = null; if (route() === 'admin-links') adminLinks(); toast(x.ok ? 'اتحفظ' : x.message || 'ماتحفظش — جرّب تاني.', x.ok ? 0 : 6000);

@@ -102,7 +102,8 @@ export function imagineRoute(c) {
       return json(200, Object.assign({ products: Object.fromEntries(list) }, Object.keys(alias).length ? { alias } : {}, b.over ? { tree } : {}));
     }
     if (action === 'shelf') {
-      const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: [...prods.values()].filter((p) => p.cat === c.id).length };
+      const count = new Map(); for (const p of prods.values()) if (!p.oos) { const seen = new Set(); for (let c of p.cats || [p.cat]) while (CATS.has(c) && !seen.has(c)) { seen.add(c); count.set(c, (count.get(c) || 0) + 1); c = CATS.get(c).parent_id; } } // once in every place it stands, and above it
+      const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: count.get(c.id) || 0 };
       return json(200, { products: Object.fromEntries([...prods].filter(([, p]) => !p.oos)), tree, roots: [241, 42, 3672, 1624] });
     }
     const looks = I.looks.filter((l) => l.status === 'pub').sort((x, y) => x.sort - y.sort).map((l) => {
@@ -128,6 +129,8 @@ export function imagineRoute(c) {
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
 const EDITORS_DEF = { designer: ['manager', 'employee'] };
+/** imagine_can_edit(): the admin, or the role × level in the list (settings «imagine».editors — the admin's). */
+export const imagineCanEdit = (I, u, isAdmin) => { const e = (I && I.editors) || EDITORS_DEF; return !!u && (isAdmin(u) || (u.status === 'active' && (((e[u.role_id] || []).includes(u.level || 'employee')) || (u.extra_roles || []).some((r) => (e[r] || []).includes('employee'))))); };
 // 0306 imagine_home_ok in the parts a page can get wrong: the known sections, words with no < > under their limits, pictures of the bucket or
 // a design's, buttons to a place of the page or a link of the store (the whole rule: supabase/tests/rls_imagine_home.sql)
 const isO = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -204,10 +207,9 @@ export function imagineAdminRoute(c) {
   }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
-  const eds = () => I.editors || EDITORS_DEF;
-  const canEdit = () => !!u && (isAdmin(u) || (u.status === 'active' && (((eds()[u.role_id] || []).includes(u.level || 'employee')) || (u.extra_roles || []).some((r) => (eds()[r] || []).includes('employee')))));
+  const eds = () => I.editors || EDITORS_DEF; const canEdit = () => imagineCanEdit(I, u, isAdmin);
   const cfg = () => Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {}, { editors: eds(), ai: Object.assign({ tool: null, model: null }, I.ai || {}) });
-  const settingsOut = () => Object.assign({}, cfg(), { defaults: Object.assign({ on: false }, IMAGINE_DEFAULTS, { editors: EDITORS_DEF, ai: { tool: null, model: null } }), can_edit: true, is_admin: isAdmin(u), editors_custom: !!I.editors });
+  const settingsOut = () => Object.assign({}, cfg(), { defaults: Object.assign({ on: false }, IMAGINE_DEFAULTS, { editors: EDITORS_DEF, ai: { tool: null, model: null } }), can_edit: true, is_admin: isAdmin(u), editors_custom: !!I.editors, room_used: I.shopUsed || 0 });
   if (st) {
     if (!u) return json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' });
     if (!canEdit()) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
@@ -270,7 +272,7 @@ export function imagineAdminRoute(c) {
     for (const k of Object.keys(p)) {
       if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'shop_ai', 'shop_each', 'buttons', 'rules', 'roles', 'pals', 'home', 'site', 'seeded'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
       if (['site', 'room_week', 'shop_ai', 'shop_each'].includes(k) && !isAdmin(u)) return refuse(403, '42501', 'invalid: ' + k); // 0306: the page's address and what the shoppers' pictures cost are the admin's
-      if (k === 'room_week' && p.room_week !== null && !(Number.isInteger(p.room_week) && p.room_week >= 0 && p.room_week <= 5000)) return refuse(400, '22023', 'invalid: room_week');
+      if (k === 'room_week' && p.room_week !== null && !(Number.isInteger(p.room_week) && p.room_week >= 0 && p.room_week <= 10000)) return refuse(400, '22023', 'invalid: room_week');
       if (k === 'shop_each' && p.shop_each !== null && !(Number.isInteger(p.shop_each) && p.shop_each >= 1 && p.shop_each <= 20)) return refuse(400, '22023', 'invalid: shop_each');
       if (k === 'shop_ai' && p.shop_ai && !(['openai', 'gemini'].includes(p.shop_ai.tool) && /^[a-z0-9.-]{1,60}$/.test(p.shop_ai.model || ''))) return refuse(400, '22023', 'invalid: shop_ai');
       if (k === 'buttons' && p.buttons && !buttonsOk(p.buttons)) return refuse(400, '22023', 'invalid: buttons');

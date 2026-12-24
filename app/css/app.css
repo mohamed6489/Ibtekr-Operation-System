@@ -3595,3 +3595,6 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 [data-xs]::after{inset-inline-end:var(--xs-eo,0px);background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
 [data-xs~="s"]::before,[data-xs~="e"]::after{opacity:1}
 @media (prefers-reduced-motion:reduce){[data-xs]::before,[data-xs]::after{transition:none}}
+/* a table's name for a screen reader (the kit's hidden <caption>, held at left:-9999px) made every table that has one look 10,000px wider than
+   its box — a false «there is more» shadow and an empty sideways slide (24 Dec — the makers' portal's tables, «تخيّل»'s counters): hidden in place */
+.scroll-x caption{left:auto!important;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}

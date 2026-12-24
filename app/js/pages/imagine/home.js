@@ -8,7 +8,7 @@
     order: ['hero', 'tiers', 'how', 'rooms', 'designs'], off: [],
     hero: {
       eyebrow: { ar: 'جديد على ابتكر', en: 'New on Ibtekr' },
-      title: null, // the feature's own name («اسم الميزة» in «البيع والتنويه»)
+      title: null, // the feature's own name («اسم الميزة» in «البيع والخصم › بيانات البيع»)
       title2: { ar: 'فرّش أوضتك على مقاسها', en: 'Furnish your room to its real size' },
       lead: { ar: 'اختار نوع الغرفة ومقاسها وستايلك، ونطلّعلك أوضة كاملة من قطع صنّاع ابتكر متنسقة مع بعض وعلى قد المساحة. أو ارفع صورة أوضتك وشوف أي قطعة جواها قبل ما تشتري.',
         en: 'Pick the room type, its size and your style, and we’ll build a complete room from Ibtekr makers’ pieces that match each other and fit the space. Or upload a photo of your room and see any piece inside it before you buy.' },

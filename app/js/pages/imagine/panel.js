@@ -1,17 +1,16 @@
-/* «تخيّل مع ابتكر» — the team's panel: the prototype's own admin (admin.js — decision 21 in docs/superpowers/plans/2026-12-23-imagine.md)
-   on the system's session. The prototype kept its looks and settings in localStorage through persist(); here persist() diffs what the
-   panel changed against what the server last said and writes only that — the looks through imagine_look_save / _delete, the settings
-   through imagine_settings_set (IBImagineData — the RPCs of 0291 / 0294, guarded by imagine_can_edit). The room picture is made by the
-   system's own AI tool (ai-images imagine_quote / imagine_room / imagine_fetch) with its price asked first. */
+/* «تخيّل مع ابتكر» — what the team's panel (admin.js · library.js · buttons-page.js · pictures.js · front.js — decisions 21 and 35 in
+   docs/superpowers/plans/2026-12-23-imagine.md) stands on: the system's session and the server. persist() diffs what the panel changed
+   against what the server last said and writes only that — the designs through imagine_look_save / _delete, the settings through
+   imagine_settings_set (IBImagineData — the RPCs of 0291 / 0294 / 0306, guarded by imagine_can_edit); the design open in the editor is
+   saved by saveOne. A room's picture is made by the system's own AI tool (ai-images imagine_quote / imagine_room / imagine_fetch) with its
+   price said first. */
 (function () {
   'use strict';
   const D = () => window.IBImagineData;
   const API = () => window.IBImagineAPI;
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const WORD = {
-    customer: 'صفحة العميل', kWa: 'طلبات واتساب', sample: 'أرقام آخر 30 يوم من صفحة العميل — من غير أي بيانات عن الشخص',
-    saved: 'اتحفظ', failed: 'ماتحفظش', denied: 'صفحة «تخيّل» مش من صلاحياتك — الأدمن بيحدد مين يعدّلها.', signin: 'سجّل دخولك في السيستم الأول.',
-    fashion: 'الفاشون لسه «قريبًا» — اللوكات بتاعته مابتتحفظش دلوقتي.',
+    failed: 'ماتحفظش', denied: 'صفحة «تخيّل» مش من صلاحياتك — الأدمن بيحدد مين يعدّلها.', signin: 'سجّل دخولك في السيستم الأول.',
   };
   let ctx = null; // { S, render, snap: { looks: Map, set: string } , stats: Map }
 
@@ -28,7 +27,7 @@
       id: row.id, kind: 'room', room: row.room || 'living', light: row.light || null, styles: row.styles || [], colors: row.colors || [],
       title: { ar: row.title || '', en: row.title_en || '' }, desc: { ar: row.descr || '', en: row.descr_en || '' },
       items, hero: Number(row.hero) || (items[0] && items[0].id) || null, status: row.status, image: image || null, thumb: thumb || image || null, imagePath: row.image_path || null,
-      hotspots, oos: oos ? oos.id : null, updated_at: row.updated_at, created: String(row.created_at || '').slice(0, 10),
+      hotspots, oos: oos ? oos.id : null, updated_at: row.updated_at, at: row.created_at || null,
     };
   }
   function toRow(L) {
@@ -112,15 +111,25 @@
     ctx.paths = new Map(S.looks.map((L) => [String(L.id), L.imagePath]));
     const p = setPayload(S); ctx.snap.set = {}; for (const k of Object.keys(p)) ctx.snap.set[k] = JSON.stringify(p[k]);
   }
+  // the last 30 days: what each design did, how many of everything (the page, the two popups — decision 31), and the pieces tried the most
+  const NONE = { open: 0, look: 0, cart: 0, wa: 0, studio: 0, try: 0, made: 0, cart_room: 0, cart_piece: 0 };
   async function loadStats() {
     const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(Date.now() - 29 * 864e5));
     const x = await D().stats(from); if (!x.ok) return;
-    const m = new Map();
-    for (const r of x.rows) { if (!['look', 'cart', 'wa'].includes(r.kind) || !r.key) continue; const e = m.get(r.key) || { views: 0, atc: 0, wa: 0 }; e[r.kind === 'look' ? 'views' : r.kind === 'cart' ? 'atc' : 'wa'] += Number(r.n) || 0; m.set(r.key, e); }
-    ctx.stats = m;
-    if (String(location.hash).startsWith('#admin-overview')) redraw();
+    const m = new Map(); const sums = { ...NONE }; const tried = new Map();
+    for (const r of x.rows) {
+      const n = Number(r.n) || 0; if (r.kind in sums) sums[r.kind] += n;
+      if (r.kind === 'try' && Number(r.key) > 0) tried.set(Number(r.key), (tried.get(Number(r.key)) || 0) + n);
+      if (!['look', 'cart', 'wa'].includes(r.kind) || !r.key) continue;
+      const e = m.get(r.key) || { views: 0, atc: 0, wa: 0 }; e[r.kind === 'look' ? 'views' : r.kind === 'cart' ? 'atc' : 'wa'] += n; m.set(r.key, e);
+    }
+    ctx.stats = m; ctx.sums = sums; ctx.tried = [...tried].sort((a, b) => b[1] - a[1]);
+    if (/^#admin-(overview|library|buttons)/.test(location.hash)) redraw();
   }
   const statsOf = (L) => (ctx && ctx.stats.get(keyOf(L.id))) || { views: 0, atc: 0, wa: 0 };
+  const sums = () => (ctx && ctx.sums) || NONE;
+  const tries = () => (ctx && ctx.tried) || []; // [[product id, how many]] — the most first
+  const cfg = () => (ctx && ctx.cfg) || {}; // the settings as the server last said them
 
   // the page drawn again under the member's hands (a picture that came, a save that ended): the field keeps its cursor, the page its place
   function redraw() {
@@ -137,10 +146,11 @@
 
   // ---------------------------------------------------------------- persist: write what changed (the prototype's persist() calls land here)
   let writing = Promise.resolve();
+  const fails = new Map(); // { design id: the refusal } of the last write — what saveOne answers with
   function persist() { writing = writing.then(flush, flush); return writing; }
   async function flush() {
     if (!ctx) return;
-    const { S } = ctx; const say = (m, ok) => { try { window.toast(m); } catch (e) { /* the page's toast */ } if (!ok) console.warn('imagine panel: ' + m); };
+    const { S } = ctx; const say = (m, ok) => { try { window.toast(m, 6000); } catch (e) { /* the page's toast */ } if (!ok) console.warn('imagine panel: ' + m); };
     let couponsDue = false; // decision 16: the selling settings (the discount's fixed values) changed = the site's coupons brought up to date
     // settings
     const p = setPayload(S); const changed = {};
@@ -159,11 +169,11 @@
       if (String(L.image || '').startsWith('data:')) {
         const blob = await (await fetch(L.image)).blob();
         const up = await D().upload(new File([blob], 'look.' + (blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'), { type: blob.type || 'image/jpeg' }));
-        if (!up || !up.ok) { say((up && up.message) || WORD.failed, false); continue; }
+        if (!up || !up.ok) { fails.set(id, up || { message: WORD.failed }); if (id !== one) say((up && up.message) || WORD.failed, false); continue; }
         L.imagePath = up.path;
       }
       const x = await D().save(toRow(L), UUID.test(id) ? L.updated_at || null : null);
-      if (!x.ok) { say(x.message || WORD.failed, false); continue; }
+      if (!x.ok) { fails.set(id, x); if (id !== one) say(x.message || WORD.failed, false); continue; }
       const row = x.row || x.look || {};
       if (!UUID.test(id) && row.id) { ctx.snap.looks.delete(id); L.id = row.id; seen.add(String(row.id)); replaceIn(S, id, row.id); } // its new id is seen too — else the loop below takes it for a removed look
       L.updated_at = row.updated_at || L.updated_at; L.status = row.status || L.status;
@@ -184,7 +194,7 @@
     redraw();
   }
   // the site's coupons for the discount's fixed values (woo-sync imagine_coupons — the admin or an editor; WOO_PUSH_ENABLED): the state the
-  // «إعدادات الخصم» page shows, and «حدّث الكوبونات على الموقع»
+  // «البيع والخصم» shows, and «حدّث الكوبونات على الموقع»
   let coupon = { at: null, ok: null, counts: null, reason: null };
   async function syncCoupons(quiet) {
     if (!ctx || !D().coupons) return coupon;
@@ -197,6 +207,29 @@
   let admin = false; // read once at the start (imagine_settings().is_admin — the server's)
   const isAdmin = () => admin;
   function replaceIn(S, from, to) { if (S.favs && S.favs.has(from)) { S.favs.delete(from); S.favs.add(to); } if (location.hash === '#admin-edit-' + from) history.replaceState(null, '', '#admin-edit-' + to); }
+
+  // the design open in the editor, written now (as `status`, when given): the open copy takes its number, the server's stamp and its
+  // picture's links — the words typed meanwhile stay the member's. Refused = the library keeps what it had, and the answer says why.
+  let one = null; // the design saveOne is writing: its refusal is the editor's to say
+  async function saveOne(d, status) {
+    const { S } = ctx; const from = String(d.id); const at = S.looks.findIndex((l) => String(l.id) === from); const was = at >= 0 ? S.looks[at] : null; const pic = d.image;
+    const L = Object.assign(clone(d), status ? { status } : {}); delete L.isNew; if (at >= 0) S.looks[at] = L; else S.looks.unshift(L);
+    fails.delete(from); one = from; await persist(); one = null;
+    const bad = fails.get(from) || (ctx.snap.looks.get(String(L.id)) === sig(L) ? null : { reason: 'failed', message: WORD.failed });
+    if (bad) { const i = S.looks.indexOf(L); if (i >= 0) { if (was) S.looks[i] = was; else S.looks.splice(i, 1); } fails.delete(from); return { ok: false, reason: bad.reason, message: bad.message || WORD.failed }; }
+    Object.assign(d, { id: L.id, updated_at: L.updated_at, status: L.status }); delete d.isNew;
+    if (d.image === pic) Object.assign(d, { image: L.image, thumb: L.thumb, imagePath: L.imagePath });
+    const first = made.get(from) || made.get(String(L.id)); // the picture the tool made is on a saved design now: its number is done with
+    if (first && L.imagePath && first.path === L.imagePath) { pendSet(String(L.id), null); made.delete(from); made.delete(String(L.id)); if (first.orig !== L.imagePath) D().drop(first.orig); }
+    return { ok: true, id: String(L.id) };
+  }
+  // a design somebody else saved meanwhile, read again from the server (the editor's «افتح نسخته»)
+  async function reread(id) {
+    const { S } = ctx; const x = await D().looks(); const row = x.ok && x.rows.find((r) => String(r.id) === String(id)); if (!row) return null;
+    const link = (await linksOf([row.image_path]))(row.image_path); const L = toLook(row, link.image, S.data.products, link.thumb);
+    const i = S.looks.findIndex((l) => String(l.id) === String(id)); if (i >= 0) S.looks[i] = L; else S.looks.push(L);
+    ctx.snap.looks.set(String(id), sig(L)); ctx.paths.set(String(id), L.imagePath); return L;
+  }
 
   // ---------------------------------------------------------------- the room picture: the system's tool, its price first (ai-images)
   // One price for all the pictures asked for (each look's quote, summed — the tool's own), one «أيوه», then made two at a time; a look
@@ -244,10 +277,10 @@
     const d = draftOf(L); if (d) Object.assign(d, { image: L.image, thumb: L.thumb, imagePath: L.imagePath, imageSrc: 'ai', hotspots: {} });
     return true;
   }
-  async function makeOne(id) {
+  // the picture of design `id` asked of the tool by its own number, and waited for: { ok, path } — the tool's file in the bucket
+  async function askTool(id, q) {
     let key = pend()[id]; if (!key) { key = newKey(); pendSet(id, key); }
-    const fetchIt = () => D().roomFetch({ key }); const at = lookOf(id); if (!at) { pendSet(id, null); return { ok: false, reason: 'gone', message: 'التصميم اتمسح.' }; }
-    let r = await D().roomMake({ ...roomQ(at), key });
+    const fetchIt = () => D().roomFetch({ key }); let r = await D().roomMake({ ...q, key });
     for (let i = 0; !r.ok && r.reason === 'network' && i < 5; i++) { await wait(WAIT_MS * 2); const a = await fetchIt(); if (a.ok || a.reason !== 'not_found') r = a; } // no answer: the tool may still be on it
     for (let i = 0; r.ok && r.pending && i < 90; i++) { await wait(WAIT_MS); const a = await fetchIt(); if (a.ok || a.reason !== 'network') r = a; }
     if (r.ok && r.pending) return { ok: false, reason: 'slow', message: 'الأداة لسه بتعمل الصورة — دوس تاني بعد شوية وهتيجي من غير صرف.' };
@@ -255,10 +288,30 @@
       if (!['network', 'busy'].includes(r.reason)) pendSet(id, null); // refused or failed: the next try is a new picture
       return { ok: false, reason: (r && r.reason) || 'ai_error', message: (r && r.message) || 'الأداة ماعرفتش تعمل الصورة — جرّب تاني.' };
     }
+    return { ok: true, path: r.path };
+  }
+  async function makeOne(id) {
+    const at = lookOf(id); if (!at) { pendSet(id, null); return { ok: false, reason: 'gone', message: 'التصميم اتمسح.' }; }
+    const r = await askTool(id, roomQ(at)); if (!r.ok) return r;
     const L = lookOf(id); // the one in the library now (saved from the editor meanwhile = another object)
     if (!L) { pendSet(id, null); D().drop(r.path); return { ok: false, reason: 'gone', message: 'التصميم اتمسح.' }; }
     if (!(await place(L, r.path))) { pendSet(id, null); return { ok: false, reason: 'ai_error', message: 'الصورة ماتفتحتش — جرّب تاني.' }; }
     return { ok: true, orig: r.path };
+  }
+  // The editor's picture (decision 35): made from the open copy — its room, styles and pieces as they are now — with the member's own words,
+  // and put on the open copy: customers keep seeing the old one until the design is saved (saveOne forgets its number then). Closed
+  // meanwhile = a design nobody sees yet takes it, a published one keeps its number: opened again, the picture comes for nothing.
+  const made = new Map(); // { design id: { path, orig } } — on the open copy, not saved yet
+  const editorQ = (d, notes) => { const q = roomQ(d); const own = String(notes || '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim(); return { ...q, notes: [own, q.notes].filter(Boolean).join('. ').slice(0, 500) }; };
+  const quoteFor = (d, notes) => D().roomQuote(editorQ(d, notes));
+  const isPaid = (d) => !!pend()[String(d.id)];
+  async function makeFor(d, notes) {
+    const id = String(d.id); const r = await askTool(id, editorQ(d, notes)); if (!r.ok) return r;
+    const path = await D().lighten(r.path); const x = (await linksOf([path]))(path); if (!x.image) return { ok: false, reason: 'ai_error', message: 'الصورة اتعملت بس ماتفتحتش — دوس تاني، هتيجي من غير صرف.' };
+    const put = (L) => Object.assign(L, { image: x.image, thumb: x.thumb, imagePath: path, imageSrc: 'ai', hotspots: {} });
+    const open = ctx.S.draft; if (open && String(open.id) === id) { const old = made.get(id); if (old && old.path !== path) D().drop(old.path); made.set(id, { path, orig: r.path }); put(open); return { ok: true }; }
+    const L = lookOf(id); if (!L || L.status === 'pub') { if (path !== r.path) D().drop(path); if (!L) { pendSet(id, null); D().drop(r.path); } return { ok: true, later: !!L }; }
+    put(L); await settle(id, r.path, false); return { ok: true, later: true };
   }
   // the design saved with its picture: its number forgotten and the tool's first file dropped; not saved = both stay (the next press brings it)
   async function settle(id, orig, publish) {
@@ -286,10 +339,12 @@
       const price = await quoteAll(fresh, say);
       if (!price.ok) { say(price.message); return { made: 0, failed: n, stopped: true, message: price.message }; }
       const k = fresh.length;
-      const ask = (k === 1 ? 'صورة «' + ((fresh[0].title && fresh[0].title.ar) || '') + '»' : nf(k) + ' صورة') + ' — ' + price.text + ' على ' + toolName()
-        + (paid.size ? ' (و' + nf(paid.size) + ' اتعملوا قبل كده هييجوا من غير صرف)' : '')
-        + (o.publish ? '. أولّدهم وأنشر كل تصميم أول ما صورته تيجي؟' : '. أولّد' + (k === 1 ? 'ها' : 'هم') + '؟');
-      if (!window.confirm(ask)) { say('اتلغى — مفيش صرف.'); return { made: 0, failed: 0, cancelled: true }; }
+      const yes = await window.panelAsk({
+        title: (k === 1 ? 'تولّد صورة «' + esc((fresh[0].title && fresh[0].title.ar) || '') + '»؟' : 'تولّد ' + arN(nf(k), 'صورة واحدة', 'صورتين', 'صور', 'صورة') + '؟'),
+        text: 'التكلفة <b class="num" dir="ltr">' + esc(price.text) + '</b> على ' + esc(toolName()) + '.' + (paid.size ? ' و' + nf(paid.size) + ' اتعملوا قبل كده هييجوا من غير صرف.' : '')
+          + (o.publish ? ' كل تصميم بيتنشر أول ما صورته تيجي.' : ' كل صورة بتتحط على تصميمها أول ما تخلص.') + ' سيب الصفحة مفتوحة لحد ما يخلصوا.',
+        yes: k === 1 ? 'ولّدها' : 'ولّدهم', no: 'لا، بعدين' });
+      if (!yes) { say('اتلغى — مفيش صرف.'); return { made: 0, failed: 0, cancelled: true }; }
     }
     let made = 0; let failed = 0; let last = ''; let stop = null; const queue = [...paid, ...fresh].map((L) => String(L.id));
     const line = () => say(n === 1 ? 'بنولّد الصورة…' : 'بنولّد الصور — خلص ' + nf(made) + ' من ' + nf(n) + (failed ? ' (' + nf(failed) + ' محتاجين محاولة تانية)' : '') + '. سيب الصفحة مفتوحة.');
@@ -299,7 +354,7 @@
         const id = queue.shift(); let x = await makeOne(id);
         for (let i = 0; !x.ok && x.reason === 'busy' && i < 3 && !stop; i++) { await wait(WAIT_MS * 5); x = await makeOne(id); } // the tool takes a few at a time: the same number again
         if (!x.ok) { failed++; last = x.message; if (STOP.has(x.reason)) stop = x.message; } else if (await settle(id, x.orig, o.publish)) made++;
-        else { failed++; last = 'التصميم ماتحفظش بصورته — افتحه من «تعديل» واحفظه.'; }
+        else { failed++; last = 'التصميم ماتحفظش بصورته — افتحه واحفظه.'; }
         if (!stop) line();
       }
     };
@@ -307,15 +362,11 @@
     if (stop) { say(stop); return { made, failed: n - made, stopped: true, message: stop }; }
     return { made, failed, message: last };
   }
-  async function generate(boxId, ids) {
-    if (!document.getElementById(boxId) || !ctx) return;
-    const looks = ids.map((id) => ctx.S.looks.find((L) => String(L.id) === String(id))).filter(Boolean);
-    const line = (t) => { const el = document.getElementById(boxId); if (!el) return; el.innerHTML = ''; const b = document.createElement('div'); b.className = 'callout'; b.setAttribute('role', 'status'); b.textContent = t; el.append(b); };
-    if (!looks.length) return;
-    if (looks.some((L) => !UUID.test(String(L.id)))) { line('احفظ التصميم الأول وبعدين ولّد صورته.'); return; }
-    const x = await makeAll(looks, { say: line });
-    if (x.cancelled || x.stopped) return;
-    line(x.failed ? 'اتعمل ' + nf(x.made) + ' من ' + nf(looks.length) + ' — ' + x.message : (x.made === 1 ? 'الصورة جاهزة' : 'الصور جاهزة') + ' — حط النقط على القطع من «تعديل».');
+  /** The pictures of the designs picked in the library (saved ones), after one price for all: what to say at the end, or nothing. */
+  async function generate(ids, say) {
+    const looks = ids.map((id) => lookOf(id)).filter((L) => L && UUID.test(String(L.id)) && (L.items || []).length); if (!looks.length) return 'اختار تصميمات فيها قطع.';
+    const x = await makeAll(looks, { say }); if (x.cancelled) return ''; if (x.stopped) return x.message;
+    return x.failed ? 'اتعمل ' + nf(x.made) + ' من ' + nf(looks.length) + ' — ' + x.message : (x.made === 1 ? 'الصورة جاهزة' : 'الصور جاهزة') + ' — افتح كل تصميم وحط النقط على القطع.';
   }
 
   // ---------------------------------------------------------------- the ready designs (decision 18 — صفوت «موافق انشر وولّد»; decision 24)
@@ -352,15 +403,16 @@
     const n = SEED().length; const left = seedLeft().length; const add = seedNew().length; const t = seedTool();
     const IT = window.IBImageTools; const tl = IT && IT.tool ? IT.tool(t.tool) : null; const mo = IT && IT.model && t.model ? IT.model(t.tool, t.model) : null;
     const tName = (tl ? tl.short : t.tool) + (mo ? ' · ' + mo.name : '');
-    const head = mode === 'start' ? 'ابدأ بـ ' + nf(n) + ' تصميم جاهز' : mode === 'more' ? nf(add) + ' تصميم جاهز لسه مش عندك' : 'كمّل صور التصميمات الجاهزة';
+    const head = mode === 'start' ? 'ابدأ بـ ' + nf(n) + ' تصميم جاهز' : mode === 'more' ? arN(nf(add), 'تصميم جاهز واحد', 'تصميمين جاهزين', 'تصميمات جاهزة', 'تصميم جاهز') + ' لسه مش عندك' : 'كمّل صور التصميمات الجاهزة';
     const then = 'السيستم هيقولك سعر الصور كلها مرة واحدة، وبعد موافقتك يولّدهم وينشر كل تصميم أول ما صورته تيجي.';
-    const text = mode === 'resume' ? nf(left) + ' تصميم من التصميمات الجاهزة لسه من غير صورة. ' + then
+    const many = (k) => L10().designs(nf(k)); // app.js's own words
+    const text = mode === 'resume' ? many(left) + ' من التصميمات الجاهزة لسه من غير صورة. ' + then
       : (mode === 'more' ? 'بيكمّلوا المكتبة لأربع تصميمات في كل غرفة' : 'أربع تصميمات لكل غرفة') + '، على منتجات متاحة على الموقع دلوقتي وبأساميها ووصفها بالعربي والإنجليزي.'
-        + (mode === 'more' && left ? ' ومعاهم ' + nf(left) + ' عندك لسه من غير صورة.' : '') + ' بتتحفظ مسودة الأول، وبعدها ' + then;
+        + (mode === 'more' && left ? ' ومعاهم ' + many(left) + ' عندك لسه من غير صورة.' : '') + ' بتتحفظ مسودة الأول، وبعدها ' + then;
     return `<div class="box seed-box" data-seed>
       <h2>${esc(head)}</h2>
       <p class="small">${esc(text)}</p>
-      <p class="small muted">أداة الصور: <b>${esc(tName)}</b>${t.chosen ? '' : ' — المربوطة في السيستم، وهتتحفظ كأداة صور «تخيّل»'}. سيب الصفحة مفتوحة لحد ما يخلصوا؛ ولو اتقفلت افتحها ودوس «كمّل» — الصورة اللي اتدفع فيها بتيجي من غير صرف تاني. النقط على القطع بتتحط بعدين من «تعديل».</p>
+      <p class="small muted">أداة الصور: <b>${esc(tName)}</b>${t.chosen ? '' : ' — المربوطة في السيستم، وهتتحفظ كأداة صور «تخيّل»'}. سيب الصفحة مفتوحة لحد ما يخلصوا؛ ولو اتقفلت افتحها ودوس «كمّل» — الصورة اللي اتدفع فيها بتيجي من غير صرف تاني. النقط على القطع بتتحط بعدين من جوه التصميم.</p>
       <div id="seedMsg" role="status" aria-live="polite">${seedRun.msg ? '<div class="callout">' + esc(seedRun.msg) + '</div>' : ''}</div>
       ${mode ? `<div class="row"><button class="btn btn-gold" id="seedGo" ${seedRun.busy ? 'disabled' : ''}>${esc(seedRun.busy ? 'شغّال…' : mode === 'start' ? 'ابدأ' : mode === 'more' ? 'ضيفهم' : 'كمّل')}</button></div>` : ''}
     </div>`;
@@ -377,7 +429,7 @@
       // the tool: the one «الإعدادات» has, else the linked Higgsfield (saved — the price and the pictures go by it)
       const t = seedTool();
       if (!t.chosen) {
-        if (!t.model) { seedSay('مفيش أداة صور مختارة لـ «تخيّل» — اختارها من صفحة «تخيّل» في السيستم › «الإعدادات».'); return; }
+        if (!t.model) { seedSay('مفيش أداة صور مختارة لـ «تخيّل» — اختارها من «الإعدادات › الصور والتكلفة».'); return; }
         const x = await D().settingsSet({ ai: { tool: t.tool, model: t.model } });
         if (!x.ok) { seedSay(x.message || WORD.failed); return; }
         ctx.cfg = x.settings;
@@ -403,7 +455,7 @@
         seedSay('بنحفظ التصميمات… (' + nf(i + 1) + ' من ' + nf(want.length) + ')');
         const L = { id: 'seed-' + x.key, kind: 'room', room: x.room, light: LI.has(x.light) ? x.light : null, styles: x.styles.filter((v) => ST.has(v)), colors: x.colors.filter((v) => CO.has(v)),
           title: { ar: x.title.ar, en: x.title.en }, desc: { ar: x.desc.ar, en: x.desc.en }, items, hero: items.some((it) => it.id === x.hero) ? x.hero : items[0].id,
-          status: 'draft', image: null, imagePath: null, hotspots: {}, oos: null, updated_at: null, created: '' };
+          status: 'draft', image: null, imagePath: null, hotspots: {}, oos: null, updated_at: null, at: null };
         S.looks.push(L); saved++;
       }
       if (saved) {
@@ -416,40 +468,36 @@
       const todo = seedLeft().filter((L) => UUID.test(String(L.id)));
       if (!todo.length) { seedSay(saved ? 'التصميمات اتحفظت — بس ماقدرناش نحفظها على السيرفر، جرّب تاني.' : 'مفيش تصميمات من غير صورة.'); return; }
       const res = await makeAll(todo, { publish: true, say: seedSay });
-      if (res.cancelled) { seedSay('التصميمات اتحفظت مسودة ومفيش صرف — تقدر تولّد صورهم بعدين من هنا أو من «طابور الصور».'); return; }
+      if (res.cancelled) { seedSay('التصميمات اتحفظت مسودة ومفيش صرف — تقدر تولّد صورهم بعدين من هنا أو من «التصميمات».'); return; }
       if (res.stopped) return;
-      seedSay(res.failed ? 'اتنشر ' + nf(res.made) + ' تصميم، و' + nf(res.failed) + ' لسه من غير صورة — ' + res.message + ' دوس «كمّل».' : 'اتعمل ' + nf(res.made) + ' تصميم بصورهم واتنشروا. النقط على القطع بتتحط من «تعديل» لما تحب.');
+      const many = (k) => L10().designs(nf(k));
+      seedSay(res.failed ? 'اتنشر ' + many(res.made) + '، و' + many(res.failed) + ' لسه من غير صورة — ' + res.message + ' دوس «كمّل».' : 'اتعمل ' + many(res.made) + ' بصورهم واتنشروا. النقط على القطع بتتحط من جوه كل تصميم لما تحب.');
     } finally { seedRun.busy = false; if (ctx) redraw(); }
   }
 
-  // ---------------------------------------------------------------- «ربط الذكاء الاصطناعي»: the system's own tool (chosen in the system page) + the weekly limit
+  // the team's picture tool, as the pages name it
   function toolName() {
-    const ai = (ctx && ctx.cfg && ctx.cfg.ai) || {}; const IT = window.IBImageTools;
-    const t = IT && ai.tool ? (IT.TOOLS || []).find((x) => x.id === ai.tool) : null;
-    return t ? t.short + (ai.model ? ' · ' + ((IT.modelsOf(ai.tool) || []).find((m) => m.id === ai.model) || { name: ai.model }).name : '') : (ai.tool || 'مش محددة');
+    const ai = cfg().ai || {}; const IT = window.IBImageTools; const t = IT && ai.tool ? (IT.TOOLS || []).find((x) => x.id === ai.tool) : null;
+    return t ? t.short + (ai.model ? ' · ' + ((IT.modelsOf(ai.tool) || []).find((m) => m.id === ai.model) || { name: ai.model }).name : '') : '';
   }
-  const costLine = (n) => (n ? n + ' صورة · السعر من الأداة قبل كل صورة' : 'اختار تصميمات');
-  function aiPanel() {
-    const wk = Number((ctx && ctx.cfg && ctx.cfg.room_week) || 0);
-    return `<div class="page-h"><div><h1>ربط الذكاء الاصطناعي</h1><p class="small muted">الأداة من الأدوات اللي متوصّلة أصلًا في السيستم — مفيش مفتاح بيتحط هنا.</p></div></div>
-      <div class="box form"><div class="field"><span class="lab">أداة صور التصميمات</span><b>${esc(toolName())}</b>
-        <p class="xs muted">بتتغيّر من صفحة «تخيّل» في السيستم › «الإعدادات».</p></div></div>
-      <div class="box form"><div class="field"><label for="roomWeek">صور أوض العملاء في الأسبوع</label>
-        <input class="inp ltr" id="roomWeek" type="number" min="0" max="10000" value="${wk}">
-        <p class="xs muted">كل صورة بتتولّد لأوضة عميل بفلوس — صفر = مقفولة. بيبدأ من الاتنين.</p></div>
-        <div><button class="btn btn-gold" id="roomWeekSave">احفظ</button></div></div>`;
+
+  // the picture tools as the system has them now (IBImages.tools — ai-images image_tools): which are linked, paused, or out of credits
+  let tl = null;
+  async function tools() { const x = window.IBImages ? await IBImages.tools() : { ok: false }; if (x && x.ok) tl = x; return x && x.ok ? x : null; }
+  // what keeps a tool from working, in a word: '' = nothing does, or it is not known yet
+  function toolWhy(id) {
+    const t = window.IBImageTools.tool(id); if (!tl || !t) return '';
+    if (tl.linked.includes(id)) return tl.low.includes(id) ? 'رصيدها خلص' : ''; return tl.paused[t.id] || tl.paused[t.link] ? 'موقوفة مؤقتًا' : 'مش مربوطة';
   }
-  function aiWire() {
-    const b = document.getElementById('roomWeekSave'); if (!b) return;
-    b.addEventListener('click', async () => {
-      const v = Math.max(0, Math.min(10000, Math.round(Number(document.getElementById('roomWeek').value) || 0)));
-      const x = await D().settingsSet({ room_week: v });
-      if (x.ok) { ctx.cfg = x.settings; window.toast(WORD.saved); } else window.toast(x.message || WORD.failed);
-    });
+  // the shoppers' pictures (decision 33): set = the admin chose a tool and a week's number · on = and the tool works · why = what stops it
+  function shop() {
+    const c = cfg(); const t = (c.shop_ai && c.shop_ai.tool) || null; const set = !!t && Number(c.room_week) > 0; const why = set ? toolWhy(t) : '';
+    return { set, on: set && !why, why: why ? window.IBImageTools.tool(t).short + ' ' + why : '' };
   }
 
   // the customer's page: the store's page once the team wrote its address (settings site — decision 26), else the page of our own
   const pageHref = () => { const s = ctx && ctx.S.site; return s && s.on && s.ar ? s.ar : 'imagine.html'; };
+  const linkOf = (h) => new URL(pageHref(), location.href).href + (h ? '#' + h : ''); // the address a customer is given: the page, a room, a design
 
   // ---------------------------------------------------------------- «الواجهة الرئيسية» and «لينكات الصفحة» (decisions 27–28 — front.js)
   // the links of the pictures the first page names (files of the bucket): S.pics = { path: { l, s } }, what the page itself is given
@@ -466,13 +514,20 @@
     const products = {}; for (const id of ids) if (S.data.products[id]) products[id] = S.data.products[id];
     return { cfg: { on: true, budgets: cfg.budgets, range: cfg.range, ...p, home, pics: S.pics }, cat: { products, looks, tree: S.data.tree } };
   }
-  async function keySave(key, value) {
-    const x = await D().settingsSet({ [key]: value });
+  // and one design as the customer would have it — the editor's open copy, published or not
+  function previewLook(d) {
+    const x = previewData(ctx.S.home); const L = Object.assign(clone(d), { status: 'pub' }); const products = {}; for (const it of L.items) if (ctx.S.data.products[it.id]) products[it.id] = ctx.S.data.products[it.id];
+    return { cfg: x.cfg, cat: { products, looks: [L], tree: ctx.S.data.tree }, look: String(L.id) };
+  }
+  /** The keys of the settings a page saves by itself (null = back to the default): { ok, message }. */
+  async function cfgSave(p) {
+    const x = await D().settingsSet(p);
     if (x.ok) { ctx.cfg = x.settings; ctx.S.home = x.settings.home || {}; ctx.S.site = x.settings.site || { on: false }; }
     return x;
   }
-  const homeSave = (home) => keySave('home', home && Object.keys(home).length ? home : null); // nothing changed from the original = no key
-  const siteSave = (site) => keySave('site', site);
+  const homeSave = (home) => cfgSave({ home: home && Object.keys(home).length ? home : null }); // nothing changed from the original = no key
+  const siteSave = (site) => cfgSave({ site });
 
-  window.IBImagineAdmin = { pics, previewData, homeSave, siteSave, start, persist, pageHref, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, seed, seedCard, seedWire, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
+  window.IBImagineAdmin = { pics, previewData, previewLook, homeSave, siteSave, cfgSave, start, persist, saveOne, reread, sig, pageHref, linkOf, syncCoupons, couponState: () => coupon, isAdmin, cfg, sums, tries, statsOf, rooms: () => rooms(ctx.S),
+    generate, makeFor, quoteFor, isPaid, seed, seedCard, seedWire, toolName, tools, toolsNow: () => tl, toolWhy, shop, toLook, toRow, setPayload };
 })();

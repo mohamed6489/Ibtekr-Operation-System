@@ -32,7 +32,7 @@ import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — 
 import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
-import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
+import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
 import { arState, arRoute } from './ar-mock.mjs'; // «الرد الآلي» on live (0222 / 0223): ar_items / ar_subs / ar_hidden, the readers, the settings row «ar»
@@ -2740,17 +2740,17 @@ export async function installSupabaseMock(page, opts = {}) {
       // 2026-12-23-ai-models-live.md as ai-images answers it: the products pages' platforms (image_tools — mock.imgTools = { linked, low,
       // paused, news, pdef, pending, prices, more }), each model's price from its platform (model_prices — mock.priceCalls), this image's
       // price (image_price), a picked platform's image on the catalog's path (create / generate with tool + model) and a late one (image_fetch)
-      const ITc = globalThis.IBImageTools; const PT = mock.imgTools || {}; const mktM = isAdmin(u) || hasPerm(u, 'marketing.create') === 'F';
+      const ITc = globalThis.IBImageTools; const PT = mock.imgTools || {}; const mktM = isAdmin(u) || hasPerm(u, 'marketing.create') === 'F'; const imE = imagineCanEdit(mock.imagine, u, isAdmin); // (what is linked and what it costs: an editor of «تخيّل» reads it too)
       const pickOf = () => { if (b.tool == null) return null; if (typeof b.tool !== 'string' || !ITc.tool(b.tool) || b.tool === 'space') return { error: json(400, { error: 'bad_request', field: 'tool' }) };
         if (!ITc.modelsOf(b.tool).some((x) => x.id === b.model)) return { error: json(409, { error: 'model_gone', tool: b.tool }) }; return { tool: b.tool, model: b.model }; };
       const priceOne = (tool, id) => (PT.prices && PT.prices[tool] && Object.prototype.hasOwnProperty.call(PT.prices[tool], id) ? PT.prices[tool][id] : tool === 'higgsfield' ? 0.04 : tool === 'magnific' ? 55 : null);
       if (action === 'image_tools') {
-        if (!(add || edit || mktM)) return json(401, { error: 'unauthorized' }); mock.imgToolsCalls = (mock.imgToolsCalls || 0) + 1;
+        if (!(add || edit || mktM || imE)) return json(401, { error: 'unauthorized' }); mock.imgToolsCalls = (mock.imgToolsCalls || 0) + 1;
         return json(200, { result: 'ok', linked: PT.linked || ['magnific_api'], paused: PT.paused || {}, low: PT.low || [], news: PT.news || {}, live: PT.live || null, pdef: PT.pdef || null, def: { post: null, carousel: null }, caps: { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } } });
       }
       if (action === 'model_prices') {
         const kind = b.kind === 'image' || b.kind === 'video' ? b.kind : null; if (!kind) return json(400, { error: 'bad_request', field: 'kind' });
-        if (kind === 'video' ? !mktM : !(add || edit || mktM)) return json(401, { error: 'unauthorized' });
+        if (kind === 'video' ? !mktM : !(add || edit || mktM || imE)) return json(401, { error: 'unauthorized' });
         if (b.tool !== 'magnific' && b.tool !== 'higgsfield') return json(400, { error: 'bad_request', field: 'tool' });
         mock.priceCalls = mock.priceCalls || []; mock.priceCalls.push({ by: u.email, kind, tool: b.tool });
         if (mock.priceHold) await mock.priceHold; // a test holds the prices until it lets them go (the picker's menu open meanwhile)

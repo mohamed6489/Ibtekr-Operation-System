@@ -139,6 +139,13 @@ do $$ begin
   perform public.imagine_room_take(); if (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case the week''s number reached failed'; end if;
   perform public.imagine_room_take(true); if not (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case a picture given back failed'; end if;
 end $$;
+-- the panel sees how many of this week's are taken; a member who is not an editor sees nothing
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030a1","role":"authenticated"}';
+do $$ begin if (public.imagine_settings() ->> 'room_used')::int is distinct from 1 then raise exception 'case this week''s pictures in the panel failed: %', public.imagine_settings() -> 'room_used'; end if; end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030c1","role":"authenticated"}';
+do $$ begin if public.imagine_settings() is not null then raise exception 'case a viewer reading the settings failed'; end if; end $$;
+reset role;
 do $$
 declare r jsonb; a bigint; b bigint;
 begin

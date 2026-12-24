@@ -1852,13 +1852,15 @@ async function imageLinked(deps: Deps): Promise<string[]> {
   return linked;
 }
 // the tools a campaign can make its images with — linked and not paused (names, never a key), the default, the caps, Magnific's live list
+// — and an editor of «تخيّل» (its «الصور والتكلفة» — 2026-12-23-imagine.md decision 35): the tools and their lists only, no month's spending and no default
 async function imageTools(deps: Deps, who: Who) {
-  if (!who.mkt && !who.add && !who.edit) return json(401, { error: 'unauthorized' }); // decision 5: the products pages pick too
+  const team = who.mkt || who.add || who.edit; // decision 5: the products pages pick too
+  if (!team && !(await who.imagine())) return json(401, { error: 'unauthorized' });
   const cfg = await settingsOf(deps); const linked = await imageLinked(deps);
-  const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
+  const caps: Json | null = team ? { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') } : null;
   const hf = hfLiveOut('image');
-  return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
-    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: await lowList(deps), pdef: productsDefault(cfg) });
+  return json(200, { result: 'ok', linked, def: team ? imageDefault(cfg) : null, caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
+    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: await lowList(deps), pdef: team ? productsDefault(cfg) : null });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };
@@ -1963,7 +1965,7 @@ async function priceOne(deps: Deps, token: string, kind: string, tool: string, m
 }
 async function modelPrices(deps: Deps, who: Who, args: Json) {
   const kind = args.kind === 'image' || args.kind === 'video' ? args.kind : null; if (!kind) return json(400, { error: 'bad_request', field: 'kind' });
-  if (kind === 'video' ? !who.mkt : !(who.add || who.edit || who.mkt)) return json(401, { error: 'unauthorized' });
+  if (kind === 'video' ? !who.mkt : !(who.add || who.edit || who.mkt || await who.imagine())) return json(401, { error: 'unauthorized' });
   const tool = args.tool === 'magnific' || args.tool === 'higgsfield' ? args.tool : null; if (!tool) return json(400, { error: 'bad_request', field: 'tool' });
   const models: Json[] = kind === 'image' ? IT.modelsOf(tool) : (VT.tool(tool)?.models ?? []);
   let token = '';
@@ -2289,6 +2291,7 @@ async function roomStart(deps: Deps, who: Who, args: Json): Promise<Response | {
   const c = await imagineCfg(deps); if (!c) return json(503, { error: 'not_ready' });
   const parsed = parseRoomGen(args, c.cfg); if ('error' in parsed) return json(400, parsed);
   if (c.ai.tool === 'magnific') await imageLiveCatalog(deps); // Magnific's models are its live list (the campaign's rule)
+  if (c.ai.tool === 'higgsfield') await hfLiveCatalog(deps); // and Higgsfield's the catalog of today: a new one picked in «الصور والتكلفة» is known here too
   const r = roomPick(c.ai, IT);
   if ('error' in r) return r.error === 'model_gone' ? goneRes(String(r.tool)) : json(409, { error: r.error });
   return { pick: r.pick as IPick, q: parsed.req, c };
@@ -2529,7 +2532,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     // platform (decision 5) and the menus' prices (decision 7) too
     const prodPick = (action === 'image_tools' || action === 'image_price' || action === 'create' || action === 'generate' || action === 'model_prices') && (action === 'image_tools' || args.tool != null) && (who.add || who.edit || who.mkt);
     const vidLive = who.mkt && (LIVE_ACTIONS.includes(action) || (action === 'model_prices' && args.kind === 'video'));
-    const imgLive = (IMG_LIVE_ACTIONS.includes(action) && who.mkt) || (prodPick && !(action === 'model_prices' && args.kind === 'video'));
+    const lookPick = !prodPick && (action === 'image_tools' || (action === 'model_prices' && args.kind === 'image')) && await who.imagine(); // «تخيّل»: its page's lists
+    const imgLive = (IMG_LIVE_ACTIONS.includes(action) && who.mkt) || lookPick || (prodPick && !(action === 'model_prices' && args.kind === 'video'));
     const fresh = args.fresh === true && who.admin;
     if (vidLive) await liveCatalog(deps, fresh && action === 'video_tools');
     if (imgLive) await imageLiveCatalog(deps, fresh && action === 'image_tools');

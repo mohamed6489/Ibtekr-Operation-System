@@ -146,7 +146,7 @@ Deno.test('full + dry: how many are missing, by language and status, and what th
   const { db, woo, deps } = setup({ routes: routes(), seed: { products: mirror } });
   const { res, body } = await call(deps, { ...PULL, full: true, dry: true });
   assertEquals([res.status, body.dry], [200, true]);
-  assertEquals(body.counts, { listed: 949, missing: { 'en publish': 3, 'ar publish': 2, 'en draft': 1 }, changed: 2, absent: 2, pulled: 0, trashed: 1, gone: [900], failed: 0, done: true });
+  assertEquals(body.counts, { listed: 949, missing: { 'en publish': 3, 'ar publish': 2, 'en draft': 1 }, no_language: 0, changed: 2, absent: 2, pulled: 0, trashed: 1, gone: [900], failed: 0, done: true });
   assertEquals(db.writes(), []);
   assertEquals(checks(woo).map((c: any) => c.query.page), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
   assert(woo.calls.every((c) => c.query._fields === 'id,status,lang,date_modified_gmt' || /\/(900|1700)$/.test(c.path)), 'the ids, and the two the list does not have by their own number');
@@ -170,6 +170,35 @@ Deno.test('full: the missing come in and only they are read whole, with the two 
   const before = db.writes('products').length;
   const again = await call(deps, { ...PULL, full: true });
   assertEquals([again.body.counts.missing, again.body.counts.changed, again.body.counts.absent, db.writes('products').length - before], [{}, 0, 0, 0]);
+});
+
+Deno.test('a product WPML gave no language («published» in the admin, «page not found» to a customer) stays out and is counted, by hand and by itself; one the mirror holds follows the site; it comes in the day it has a language', async () => {
+  const old = '2026-11-01T10:00:00';
+  const site = [product(1, old), product(2, old, { lang: 'ar' }), product(3, old, { lang: null }), product(4, old, { lang: null, status: 'draft' }), product(5, '2026-12-02T08:00:00', { lang: null, name: 'اسم جديد' })];
+  const { db, deps, at } = setup({ routes: { [LIST]: siteList(() => site) }, seed: { products: [held(product(1, old)), held(product(5, old, { lang: null }))], sync_state: quiet } });
+  const dry = await call(deps, { ...PULL, full: true, dry: true });
+  assertEquals([dry.body.counts.missing, dry.body.counts.no_language, dry.body.counts.changed], [{ 'ar publish': 1 }, 2, 1]);
+  const { body } = await call(deps, { ...PULL, full: true });
+  assertEquals([body.counts.pulled, body.counts.no_language, ids(db.rows('products')), db.row('products', 5).name], [2, 2, [1, 2, 5], 'اسم جديد']);
+  at('2026-12-24T10:16:00.000Z');
+  assertEquals((await call(deps, PULL)).body.counts.products.check, { listed: 5, pulled: 0, gone: 0 });
+  site[2].lang = 'ar'; // the team gave it one on the site: its last change stays as it was
+  at('2026-12-24T11:16:00.000Z');
+  assertEquals([(await call(deps, PULL)).body.counts.products.check, ids(db.rows('products'))], [{ listed: 5, pulled: 1, gone: 0 }, [1, 2, 3, 5]]);
+});
+
+Deno.test('a product with no language alone in the last stretch (a copy made a minute ago in the admin) stays out too: the mirror knows the shop has languages', async () => {
+  const site = [...Array.from({ length: 400 }, (_, i) => product(1000 + i, '2026-11-01T10:00:00')), product(9000, '2026-12-24T08:50:00', { lang: null, status: 'draft' })];
+  const { db, deps } = setup({ routes: { [LIST]: siteList(() => site) }, seed: { products: site.slice(0, 400).map((p) => held(p)) } });
+  const { body } = await call(deps, { ...PULL, full: true });
+  assertEquals([body.counts.listed, body.counts.missing, body.counts.no_language, db.row('products', 9000) ?? null], [401, {}, 1, null]);
+});
+
+Deno.test('a shop with no languages at all: no product names one, and the missing ones come in', async () => {
+  const site = [1, 2, 3].map((id) => product(id, '2026-11-01T10:00:00', { lang: undefined }));
+  const { db, deps } = setup({ routes: { [LIST]: siteList(() => site) }, seed: { products: [held(site[0])] } });
+  const { body } = await call(deps, { ...PULL, full: true });
+  assertEquals([body.counts.missing, body.counts.no_language, ids(db.rows('products'))], [{ publish: 2 }, 0, [1, 2, 3]]);
 });
 
 Deno.test('full, on a site that does not answer for a product it left out of the list: nothing is marked here and the place stays — only WooCommerce\'s own «Invalid ID.» says a product is gone', async () => {

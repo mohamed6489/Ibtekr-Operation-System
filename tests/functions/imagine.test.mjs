@@ -128,14 +128,23 @@ test('imagine part two: protoProduct = public fields + the store name, nothing p
   assert.equal(protoProduct({ id: 6, name: 'x', status: 'draft', permalink: 'https://a/' }, '', '', cats), null);
   assert.equal(protoProduct({ id: 7, name: 'x', status: 'publish', permalink: 'javascript:alert(1)' }, '', '', cats), null);
 });
-test('imagine part two: arabicOf = the Arabic copy\'s name and page — never another product\'s', () => {
-  const p = { id: 166495, name: 'Bamboo Chandelier', price: 10, status: 'publish', permalink: 'https://ibtekr.club/product/c/', image_url: 'https://ibtekr.club/a.webp' };
-  const tray = arabicOf(p, { id: 151263, name: 'صينية تقديم', status: 'publish', image_url: 'https://ibtekr.club/tray.webp' });
-  assert.deepEqual(tray, { name: '', id: null, wrong: true }); assert.equal(protoProduct(p, tray, '', new Map()), null); // off the page
-  assert.deepEqual(arabicOf(p, { id: 151263, name: 'نجفة', status: 'publish', image_url: p.image_url }), { name: 'نجفة', id: 151263, wrong: false }); // older, the same picture
-  assert.deepEqual(arabicOf(p, { id: 170000, name: 'نجفة', status: 'publish', image_url: 'https://ibtekr.club/b.webp' }), { name: 'نجفة', id: 170000, wrong: false }); // newer, another picture
-  assert.deepEqual(arabicOf(p, { id: 170000, name: 'نجفة', status: 'pending', image_url: p.image_url }), { name: 'نجفة', id: null, wrong: false }); // its page is a 404
-  assert.deepEqual(arabicOf(p, undefined), { name: '', id: null, wrong: false });
+test('imagine part two: arabicOf = what the Arabic store sells — its name, page and price; never another product\'s', () => {
+  const p = { id: 166495, name: 'Bamboo Chandelier', price: 10, regular_price: 14, status: 'publish', permalink: 'https://ibtekr.club/product/c/', image_url: 'https://ibtekr.club/a.webp', translation_ids: { en: 166495, ar: 170000 } };
+  const is = (row, want) => { const got = arabicOf(p, row); for (const [k, v] of Object.entries(want)) assert.deepEqual(got[k], v, k); return got; };
+  const copy = { id: 170000, name: 'نجفة', status: 'publish', stock_status: 'instock', price: 10, image_url: p.image_url };
+  assert.equal(protoProduct(p, is({ ...copy, id: 151263, name: 'صينية تقديم', image_url: 'https://ibtekr.club/tray.webp' }, { name: '', id: null, wrong: true }), '', new Map()), null); // off the page
+  is({ ...copy, id: 151263 }, { name: 'نجفة', id: 151263, wrong: false, off: false }); // older, the same picture
+  is({ ...copy, image_url: 'https://ibtekr.club/b.webp' }, { name: 'نجفة', id: 170000, wrong: false, off: false, price: null }); // newer, another picture
+  // not published: its page is a 404 and the Arabic store's cart drops it — English visitors still buy it
+  const x = protoProduct(p, is({ ...copy, status: 'draft' }, { name: 'نجفة', id: null, wrong: false, off: true }), '', new Map());
+  assert.equal(x.arOff, true); assert.equal(x.arId, null); assert.equal(x.oos, false);
+  is({ ...copy, stock_status: 'outofstock' }, { id: 170000, off: true });
+  // dearer in Arabic = said; cheaper (or an old price of ours) = the English price stays
+  const y = protoProduct(p, is({ ...copy, price: 16, regular_price: 20 }, { price: 16, regular: 20 }), '', new Map());
+  assert.deepEqual([y.price, y.regular, y.arPrice, y.arRegular], [10, 14, 16, 20]); assert.equal('arOff' in y, false);
+  const z = protoProduct(p, is({ ...copy, price: 7, regular_price: 9 }, { price: null, regular: null }), '', new Map()); assert.equal('arPrice' in z, false);
+  is(undefined, { name: '', id: 170000, wrong: false, off: false }); // a copy this system does not hold is on sale there
+  assert.equal(arabicOf({ id: 5, translation_ids: { ar: 5 } }, undefined).id, null); assert.equal(arabicOf({ id: 5 }, undefined).id, null);
   assert.equal(protoProduct(p, 'نجفة', '', new Map()).ar, 'نجفة'); // the name alone
 });
 test('imagine part two: isTwin = the Arabic copy of a product that has an English one', () => {

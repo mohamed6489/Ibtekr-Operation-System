@@ -191,7 +191,7 @@ test('the ready designs: the empty library offers 24, four for every room — th
   const made = gens('imagine_room'); expect(made).toHaveLength(24); expect(paidFor()).toBe(24);
   expect(new Set(made.map((g) => g.key)).size).toBe(24);
   const first = made.find((g) => g.items[0] === 160246);
-  expect(first).toMatchObject({ room: 'living', styles: ['boho', 'natural'], colors: ['warm'], items: [160246, 170491, 132414, 181877, 133025] });
+  expect(first).toMatchObject({ room: 'living', styles: ['boho', 'natural'], colors: ['warm'], items: [160246, 170491, 132414, 181877, 157850] });
   expect(first.notes).toMatch(/^A cosy living room/);
   // the designs: the seed's own, in its order, with their quantities, published
   const L = mock.imagine.looks.find((l) => l.title === 'صالة بوهو دافية');

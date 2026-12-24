@@ -70,6 +70,7 @@
     S.home = cfg.home || null; S.pics = cfg.pics || {};
     // the studio's own settings (decision 21): the team's, else the originals (rules() / roles() / pals() in app.js)
     for (const k of ['rules', 'roles', 'pals']) S[k] = cfg[k] && typeof cfg[k] === 'object' ? cfg[k] : undefined;
+    o.byLang();
   }
 
   async function start(S, o) {
@@ -108,7 +109,7 @@
     S.preview = true;
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ib-imagine-preview') return;
-      take(S, o, e.data.cfg || {}, e.data.cat || {}); S.lang = e.data.lang === 'en' ? 'en' : 'ar'; o.render();
+      S.lang = e.data.lang === 'en' ? 'en' : 'ar'; take(S, o, e.data.cfg || {}, e.data.cat || {}); o.render();
     });
     window.parent.postMessage({ type: 'ib-imagine-preview-ready' }, location.origin);
   }
@@ -131,7 +132,7 @@
     const r = await shelfP; if (!r.ok) return;
     for (const [id, p] of Object.entries(r.products || {})) if (!S.data.products[id]) S.data.products[id] = p;
     Object.assign(S.data.tree, r.tree || {});
-    S.data.roots = Array.isArray(r.roots) ? r.roots : [];
+    S.data.roots = Array.isArray(r.roots) ? r.roots : []; if (state) state.o.byLang();
   }
 
   // the counters: a look opened (its route)

@@ -229,3 +229,11 @@ revoke execute on function public.imagine_settings_set(jsonb) from public, anon;
 grant execute on function public.imagine_settings_set(jsonb) to authenticated, service_role;
 revoke execute on function public.imagine_public() from public, anon, authenticated;
 grant execute on function public.imagine_public() to service_role;
+
+-- ---------------------------------------------------------------- one piece of the ready designs (decision 29)
+-- «صالة بوهو دافية» was drafted with product 133025, whose Arabic copy is not published: the Arabic store's cart takes it and drops it on
+-- the next page. The drafts nobody has touched yet (no picture) get the piece the ready designs have now (157850 — beige macramé, 100×100).
+update public.imagine_looks l
+   set items = (select jsonb_agg(case when x ->> 'id' = '133025' then x || '{"id": 157850}'::jsonb else x end order by n) from jsonb_array_elements(l.items) with ordinality t(x, n)),
+       hero = case when l.hero = 133025 then 157850 else l.hero end
+ where l.status = 'draft' and l.image_path is null and l.items @> '[{"id": 133025}]'::jsonb and not l.items @> '[{"id": 157850}]'::jsonb;

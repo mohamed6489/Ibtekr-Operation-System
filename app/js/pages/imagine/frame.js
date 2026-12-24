@@ -73,21 +73,25 @@
     t.remove(); return ok;
   }
 
-  // on the store: as wide as the screen whatever box the theme put it in, right under the header and down to the footer (the theme's own
-  // paddings around a page's content taken back), and the bars of ours that stay at the bottom go over the theme's
+  // on the store: as wide as the screen whatever box the theme put it in, right under the header and down to the footer — the theme's own
+  // paddings around a page's content are taken back, up to the nearest thing it shows next to us (from the paddings, not from where the box
+  // is now: the page grows after this) — and the bars of ours that stay at the bottom go over the theme's
   const seen = (e, side) => { for (let x = e[side]; x; x = x[side]) if (x.offsetHeight > 0) return true; return false; };
+  const px = (v) => parseFloat(v) || 0;
   function fit() {
     if (!site || !host.isConnected) return;
-    host.style.cssText = 'display:block;position:relative;left:0;margin:0;width:' + de.clientWidth + 'px';
-    host.style.left = -host.getBoundingClientRect().left + 'px';
+    const all = document.body.getBoundingClientRect(), st = host.style; // the theme's own width: the scroll bar is not part of it
     const page = host.closest('.main-page-wrapper, .wd-page-content') || host.closest('main');
-    if (page) {
-      let a = true, b = true;
-      for (let e = host; e && e !== page; e = e.parentElement) { a = a && !seen(e, 'previousElementSibling'); b = b && !seen(e, 'nextElementSibling'); }
-      const p = page.getBoundingClientRect(), r = host.getBoundingClientRect();
-      if (a && r.top > p.top) host.style.marginTop = p.top - r.top + 'px';
-      if (b) { const d = page.getBoundingClientRect().bottom - host.getBoundingClientRect().bottom; if (d > 0) host.style.marginBottom = -d + 'px'; }
+    let a = !!page && !seen(host, 'previousElementSibling'), b = !!page && !seen(host, 'nextElementSibling'), up = 0, down = 0;
+    for (let e = host.parentElement; e && (a || b); e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (a) up += px(s.paddingTop) + px(s.borderTopWidth); if (b) down += px(s.paddingBottom) + px(s.borderBottomWidth);
+      if (e === page) break;
+      a = a && !seen(e, 'previousElementSibling'); b = b && !seen(e, 'nextElementSibling');
+      if (a) up += px(s.marginTop); if (b) down += px(s.marginBottom);
     }
+    st.display = 'flow-root'; st.position = 'relative'; st.margin = -up + 'px 0 ' + -down + 'px'; // flow-root: a margin inside never moves the box
+    st.width = all.width + 'px'; st.left = all.left - (host.getBoundingClientRect().left - px(st.left)) + 'px';
     bars();
   }
   const bars = () => { if (!site) return; const h = bar('bottom') + 'px'; host.style.setProperty('--im-bottom', h); over.style.setProperty('--im-bottom', h); };

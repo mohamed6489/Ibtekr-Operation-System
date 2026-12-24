@@ -91,7 +91,7 @@
     S.data = { products, looks: [], tree: (shelf.ok && shelf.tree) || {}, roots: (shelf.ok && shelf.roots) || [] };
     const links = await linksOf((rows.rows || []).map((r) => r.image_path));
     S.looks = (rows.rows || []).map((r) => { const x = links(r.image_path); return toLook(r, x.image, products, x.thumb); });
-    applySettings(S, set.settings, o);
+    applySettings(S, set.settings, o); o.byLang();
     snapshot();
     loadStats();
     if (!location.hash || location.hash === '#') history.replaceState(null, '', '#admin-overview');

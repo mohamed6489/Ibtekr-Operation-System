@@ -123,7 +123,7 @@ async function pieces(deps: Deps, rows: Json[], cats: Map<number, Json>, roots: 
   const arIds = [...new Set(rows.map((p) => Number(p.translation_ids?.ar)).filter((n) => Number.isInteger(n) && n > 0 && !ar.has(n)))];
   const vIds = [...new Set(rows.map((p) => p.vendor_id).filter(Boolean))];
   await Promise.all([
-    ...inBits(arIds, 300).map(async (ids) => { const { data } = await deps.db.from('products').select('id, name, status, image_url').in('id', ids); for (const r of Array.isArray(data) ? data : []) ar.set(Number(r.id), r); }),
+    ...inBits(arIds, 300).map(async (ids) => { const { data } = await deps.db.from('products').select('id, name, status, stock_status, price, regular_price, image_url').in('id', ids); for (const r of Array.isArray(data) ? data : []) ar.set(Number(r.id), r); }),
     ...inBits(vIds, 300).map(async (ids) => { const { data } = await deps.db.from('vendors').select('id, name').in('id', ids); for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? '')); }),
   ]);
   return rows.map((p) => protoProduct(p, arabicOf(p, ar.get(Number(p.translation_ids?.ar))), makers.get(String(p.vendor_id)) ?? '', cats, roots)).filter(Boolean) as Json[];

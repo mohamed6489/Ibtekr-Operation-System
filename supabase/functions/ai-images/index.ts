@@ -2372,10 +2372,13 @@ async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
   if (!(Number(c.cfg.room_week) > 0) || 'error' in shopPick(c.cfg, IT)) return json(403, { error: 'closed' });
   const tag = await rateTag('shop|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
   const each = shopEach(c.cfg);
-  const { data: hours } = await deps.db.from('imagine_rate').select('n').eq('tag', tag); // the tag is of one day: its hours so far
-  if (shopToday(hours, each) >= each * SHOP_DAY) return json(429, { error: 'day' });
   const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: each, p_all: SHOP_ALL });
   if (error || ok !== true) return json(429, { error: 'busy' });
+  // the tag is of one day: his hours of it, this ask among them — counted first, so asks sent together cannot pass the day's number between
+  // them; a count that cannot be read lets nothing through (security review)
+  const { data: hours, error: unread } = await deps.db.from('imagine_rate').select('n').eq('tag', tag);
+  if (unread || !Array.isArray(hours)) return json(429, { error: 'busy' });
+  if (shopToday(hours, each) > each * SHOP_DAY) return json(429, { error: 'day' });
   return c;
 }
 // the picture made, read back from the bucket and removed: { result: 'ok', image: data URL }

@@ -49,6 +49,9 @@ import './ar-match.js';
     .replace(/(?<=[a-z])[2356789](?![0-9٠-٩])|(?<![0-9٠-٩])[2356789](?=[a-z])/gi, (d) => String.fromCharCode(0xE100 + Number(d)))
     .replace(/[0-9٠-٩][0-9٠-٩\s+()-]*[0-9٠-٩]|[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ')
     .replace(/[\uE102-\uE109]/g, (c) => String(c.charCodeAt(0) - 0xE100)).trim().slice(0, 500);
+  // … a customer's words as somebody else may read them (2026-12-23-autoreply-customers.md decision 22): masked, and without the line that is an address or a
+  // phone — '' when that is all of it
+  const clear = (text) => { const M = root.IBArMatch; const t = str(text).trim(); return !t || M.info(t) ? '' : t.split('\n').filter((l) => !M.info(l)).map(mask).filter(Boolean).join('\n').slice(0, 500); };
   const LABELS = {
     ask: ['أسأل عن حاجة', 'Ask about something'], req: ['أطلب حاجة', 'Request something'],
     human: ['أكلّم حد من الفريق', 'Talk to someone'], mgr: ['ابعت سؤالي لمديري', 'Send my question to my manager'],
@@ -226,7 +229,7 @@ import './ar-match.js';
     if (!st.seen) {
       st.seen = true; const fr = welcome();
       const asked = mine && (M.asks(t) || M.close(items, aud, M.rest(t), s.dict).length > 0); // «اوردر الكنبه» · «ينفع تتغلف» — a question in two words is no hello (decision 14)
-      if (fr && t && !asked && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return Object.assign(route(fr), mine && M.subject(t) >= 2 ? { unread: mask(raw) } : {});
+      if (fr && t && !asked && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return Object.assign(route(fr), mine && M.subject(t) >= 2 ? { unread: legible() } : {});
     }
     return unknown();
 
@@ -276,7 +279,7 @@ import './ar-match.js';
     // found by one word among many the reply doesn't know (decision 31): Claude reads the message first, when he is on. Without him a complaint still asks
     // for its details, and anything else is what nobody understood — a wrong reply said with confidence is worse than none
     function unsure(r) {
-      const said = fact ? '' : mask(raw); // (an address or a phone in it is nobody else's to read — decision 22)
+      const said = legible(); // ('' = an address or a phone in it: nobody else's to read — decision 22)
       return Object.assign(care(r) ? Object.assign(route(r), said ? { unread: said } : {}) : unknown(), { doubt: str(r.id) });
     }
     // «قصدك: …؟» — up to three of the audience's own items, the message kept for the pick (it is learned then)
@@ -319,9 +322,11 @@ import './ar-match.js';
         .map((r) => { const own = words([r.name].concat(arr(r.keys)).join(' ')); return { r, sc: said.filter((w) => own.some((o) => same(w, o))).length }; })
         .filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc || (a.r.kind === 'reply' ? 1 : 0) - (b.r.kind === 'reply' ? 1 : 0)).slice(0, 3).map((x) => x.r);
     }
+    // what he wrote as Claude and «السيستم اتعلّم» may have it: without his address and phone, of one message or of several read as one (decision 22)
+    function legible() { return !mine ? mask(raw) : M.info(raw) ? '' : (arr(x.parts).length > 1 ? arr(x.parts) : [raw]).map(clear).filter(Boolean).join('\n').slice(0, 500); }
     // nobody understood it: the general choices once («أسأل» · «أطلب» · a person), then the team — and «السيستم اتعلّم» keeps it
     function unknown(said) {
-      const message = said != null ? str(said) : mask(raw); const learn = (how) => (message ? { how, message } : null);
+      const message = said != null ? str(said) : legible(); const learn = (how) => (message ? { how, message } : null);
       if (mine) return lost(said, message, learn);
       // «قصدك: …؟» once a message (never twice in a row, never in English — the items' names are Arabic)
       if (said == null && !st.menu && !meantBefore && !en && message) {
@@ -354,7 +359,7 @@ import './ar-match.js';
     }
   }
 
-  const api = { decide, mask, inHours, nightOf, details };
+  const api = { decide, mask, clear, inHours, nightOf, details };
   root.IBArEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -32,17 +32,34 @@ export const listFor = (items) => arr(items).filter((r) => isObj(r) && r.to === 
 const KIND = { reply: 'reply', ask: 'inquiry', req: 'request' };
 
 // What never goes to him, whatever the message is about (decision 22): the name of a street, a building or a compound, and a name somebody gives. (The numbers,
-// links and e-mails are out before — IBArEngine.mask —, a message that is an address isn't sent at all, and the customer's own name is the runner's: hideName.)
+// links and e-mails are out before — IBArEngine.clear —, a line that is an address isn't sent at all, and the customer's own name is the runner's: hideName.)
 const SPOT = new Set('شارع ش ميدان عماره عماير عمارات برج ابراج كومباوند كمباوند كمبوند كومبوند كومباند قريه تقاطع متفرع street st building bldg compound road rd'.split(' ')); // a name follows
 const HOME = new Set('شقه فيلا عقار بلوك مجاوره بوابه apartment apt villa block'.split(' ')); // (a number does, and the numbers are out)
-const BESIDE = new Set('امام بجوار جنب بجانب خلف قدام near beside behind opposite'.split(' ')); const CALLED = /^(?:اسمي|باسم|الاسم|اسمه|اسمها|name|named|called)$/; const AFTER_EN = /^(?:street|st|building|bldg|compound|road|rd)$/;
-const wordOf = (w) => M.norm(w.replace(/[^\p{L}\p{N}]+/gu, '')); const isOf = (S, w) => { const n = wordOf(w); return S.has(n) || S.has(n.replace(/^[وبفلع]/, '')) || S.has(n.replace(/^[وبفلع]?(?:ال|لل|ل)/, '')); };
+const BESIDE = new Set('امام بجوار جنب بجانب خلف قدام near beside behind opposite'.split(' ')); const AFTER_EN = /^(?:street|st|building|bldg|compound|road|rd)$/;
+// «اسمي …» · «باسم …» · «مدام …» · «م/ …»; «الاسم: …» and «العنوان: …» only with a sign after them («الاسم محفور عليها» is about the work)
+const NAMED = /^[وف]?(?:اسمي|باسم)$/; const TITLED = /^(?:[وفلب]?(?:ال)?(?:مدام|استاذ|استاذه|دكتور|دكتوره|انسه)|mr|mrs|ms|miss|dr)$/; const SHORT = /^[وف]?(?:م|ا|أ|د)\/$/;
+const FORM = /^(?:ال)?(?:اسم(?:ي|ه|ها|ك)?|name)$/; const PLACED = /^(?:ال)?(?:عنوان(?:ي|ه|ها)?|address)$/; const SIGN = /[:=]$|^[-–—:=]+$/; const IS = /^(?:هو|هي|is|[-–—:=]+)$/i; const ENDS = /[.،,؛;!؟?]$/;
+// … and the words that are no part of a name: «اسمي يتكتب عليها» · «my name is sara and i want»
+const WORKED = /^(?:[يت]ت[؀-ۿ]{2,}|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*|بال[؀-ۿ]+|علي[؀-ۿ]*)$/; const NOT_NAME = new Set(('كنت كان طلبت عملت ساكن ساكنه حجزت اشتريت بسال بكلم كلمت كلمتكم كلمني كلمتني قال قالت استلمت حولت دفعت مستني مستنيه اوردر الاوردر طلب الطلب شحن الشحن رقمي '
+  + 'and but so please want need would like have has am im was were will if from with by at order price know ask engraved written printed').split(' '));
+const wordOf = (w) => M.norm(w.replace(/[^\p{L}\p{N}]+/gu, '')); const isOf = (S0, w) => { const n = wordOf(w); return S0.has(n) || S0.has(n.replace(/^[وبفلع]/, '')) || S0.has(n.replace(/^[وبفلع]?(?:ال|لل|ل)/, '')); };
 export function hidePlace(text) {
-  const L = str(text).split(/(\s+)/); const W = L.map((w, i) => (i % 2 ? '' : w)); const out = new Set(); const strong = W.some((w) => w && (isOf(SPOT, w) || isOf(HOME, w)));
-  // the words of its name: to the end of the clause, a word any sentence has («في» · «امتي») or the next word of a place — three at most
-  const hide = (i, step, max) => { for (let k = 1, j = i + 2 * step; k <= max && W[j]; k += 1, j += 2 * step) { if (/[.،,؛!؟?:]$/.test(step > 0 ? W[j - 2] : W[j]) || isOf(SPOT, W[j]) || isOf(HOME, W[j]) || BESIDE.has(wordOf(W[j])) || M.light(wordOf(W[j]))) return; out.add(j); } };
-  W.forEach((w, i) => { if (!w) return; const n = wordOf(w); if (isOf(SPOT, w)) { hide(i, 1, 3); if (AFTER_EN.test(n)) hide(i, -1, 3); } else if (strong && BESIDE.has(n)) hide(i, 1, 3); else if (CALLED.test(n)) hide(i, 1, 2); });
-  return L.map((w, i) => (out.has(i) ? '•••' : w)).join('').replace(/•••(?:\s+•••)+/g, '•••');
+  const L = str(text).replace(/([:=])(?=\p{L})/gu, '$1 ').replace(/(^|\s)([وف]?[ماأد]\/)(?=\p{L})/gu, '$1$2 ').split(/(\s+)/); const W = L.map((w, i) => (i % 2 ? '' : w)); const out = new Set();
+  const strong = W.some((w) => w && (isOf(SPOT, w) || isOf(HOME, w))); const signed = (i) => SIGN.test(W[i]) || SIGN.test(W[i + 2] || '');
+  const stops = (w) => { const n = wordOf(w); return !n || isOf(SPOT, w) || isOf(HOME, w) || BESIDE.has(n) || [n, n.replace(/^[وف]/, '')].some((x) => M.light(x) || NOT_NAME.has(x)) || WORKED.test(n); };
+  // the words of its name: to the end of the clause or the line, or a word that is no part of a name («في» · «عايزه» · the next word of a place)
+  const hide = (i, max) => {
+    let j = i + 2; while (W[j] && IS.test(W[j])) j += 2; // «اسمي هو …» · «شارع : …»
+    for (let k = 0; k < max && W[j]; k += 1, j += 2) { const before = W[j - 2]; if (ENDS.test(before) || (!SIGN.test(before) && (L[j - 1] || '').includes('\n')) || stops(W[j])) return; out.add(j); }
+  };
+  const back = (i, max) => { for (let k = 0, j = i - 2; k < max && W[j]; k += 1, j -= 2) { if (ENDS.test(W[j]) || L[j + 1].includes('\n') || stops(W[j])) return; out.add(j); } }; // «el nile street»
+  W.forEach((w, i) => {
+    if (!w) return; const n = wordOf(w);
+    if (isOf(SPOT, w)) { hide(i, 3); if (AFTER_EN.test(n)) back(i, 3); } else if (strong && BESIDE.has(n)) hide(i, 3);
+    else if (PLACED.test(n) && signed(i)) hide(i, 12); else if (FORM.test(n) && (signed(i) || (n === 'name' && (wordOf(W[i - 2] || '') === 'my' || wordOf(W[i + 2] || '') === 'is')))) hide(i, 5); else if (NAMED.test(n)) hide(i, 3);
+    else if (TITLED.test(n) || SHORT.test(w)) hide(i, 2);
+  });
+  return L.map((w, i) => (out.has(i) ? '•••' + (/[؟?!]$/.exec(w) || '') : w)).join('').replace(/•••(?:\s+•••)+/g, '•••'); // (his question stays one)
 }
 const lineOf = (x) => [x.n, KIND[x.r.kind] || 'reply', one(x.r.name, 80), wordsOf(x.r).slice(0, 8).map((k) => one(k, 40)).join('، '), one(x.r.text, TEXT_MAX)].join(' | ');
 
@@ -70,6 +87,7 @@ const SYSTEM = HOUSE + '\n\n' + LIST_NOTE + '\n\n'
   + '- from lists the entries the answer comes from, each with a quote: the words of its text that say it, copied letter for letter. A clause is enough.\n'
   + '- reply is one to three short, warm sentences in Egyptian Arabic, in Arabic letters, «حضرتك» for him, one emoji at most. reply_en is the same in English.\n'
   + '- Say only what the quoted words say. No numbers, in digits or in words: no price, duration, size, percentage or date. When it cannot be said honestly without one, it is a match or it is for the team.\n'
+  + '- A condition the text puts on it (only some orders, only a damaged piece) is said with it.\n'
   + '- Offer, promise and claim nothing the quotes do not say, and do not promise that we or the team will do something for him.\n'
   + '- The reply is kept and sent to every customer who asks the same, so write nothing about this one or his order.\n'
   + '- name is two to four Arabic words that title the new reply. asks is four to eight short ways Egyptian customers ask the same thing, two to five words each; asks_en is up to four in English.\n\n'

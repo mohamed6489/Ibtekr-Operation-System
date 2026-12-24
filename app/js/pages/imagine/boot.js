@@ -134,13 +134,15 @@
   }
 
   // the panel's preview: the panel (this same address, the window around us) sends { cfg, cat, lang } now and after every change, and
-  // `focus` — the section open there, brought under the eye. A section pressed here opens there; nothing else in the picture works.
+  // `focus` — the section open there, brought under the eye — or `look`, the design whose page it is (the editor's last step). A section
+  // pressed here opens there; nothing else in the picture works.
   function showPreview(S, o) {
     S.preview = true; document.body.classList.add('pv');
     const secOf = (e) => (e.target.closest ? e.target.closest('[data-sec]') : null);
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ib-imagine-preview') return;
-      const { cfg, cat, lang, focus } = e.data;
+      const { cfg, cat, lang, focus, look } = e.data;
+      if (look) history.replaceState(null, '', '#look-' + look); // the editor's: one design's own page
       if (cfg) { S.lang = lang === 'en' ? 'en' : 'ar'; take(S, o, cfg, cat || {}); o.render(); }
       F.qa('[data-sec]').forEach((x) => { const on = !!focus && x.dataset.sec === focus; x.classList.toggle('pv-on', on); if (on && e.data.go) F.to(x, true); });
     });

@@ -60,7 +60,7 @@ p{margin:0;font-size:12.5px;text-align:center;color:#5E5848}
 @media (prefers-reduced-motion:reduce){button[aria-busy]::after{animation-duration:3s}}`;
   /** The buttons as they are drawn (for a shadow root): look = the server's `look` (or of(settings)), which = both · room · piece. */
   function html(look, which, lang) {
-    const en = lang === 'en', one = (k) => { const b = look[k], w = en ? b.text.en : b.text.ar; return `<button type="button" class="k-${esc(b.look)}" data-imagine="${k}">${b.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>` : ''}<span>${esc(w)}</span></button>`; };
+    const en = lang === 'en', one = (k) => { const b = look[k], w = en ? b.text.en : b.text.ar; return `<button type="button" class="k-${esc(b.look)}" data-imagine="${k}">${b.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>` : ''}${w ? `<span>${esc(w)}</span>` : ''}</button>`; };
     const both = (which === 'both' || which === 'piece' ? one('piece') : '') + (which === 'both' || which === 'room' ? one('room') : ''), note = look.note && (en ? look.note.en : look.note.ar);
     return `<style>${CSS}</style><div class="w ${look.place === 'gallery' ? 'over' : ''}" dir="${en ? 'ltr' : 'rtl'}"><div class="b l-${esc(look.layout)} s-${esc(look.shape)} z-${esc(look.size)}">${both}</div>${note ? `<p>${esc(note)}</p>` : ''}</div>`;
   }

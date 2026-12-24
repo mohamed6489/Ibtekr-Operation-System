@@ -11,7 +11,8 @@
 --     goes to a tool that answers inside the call and keeps nothing; the team's `ai` is never used for a visitor), shop_each = pictures one
 --     visitor may ask for in an hour, and room_week (0294): what the public may spend — the three are the admin's only;
 --   * settings «imagine».buttons (decision 34) = the two buttons on the store's product pages: their words and look, where they stand, and
---     which categories and products carry them (the rest = BUTTONS0 in _shared/imagine.js).
+--     which categories and products carry them (the rest = BUTTONS0 in _shared/imagine.js);
+--   * imagine_settings() also says room_used: how many of this week's shoppers' pictures are taken (the panel's «الصور والتكلفة»).
 -- Re-runnable.
 
 -- ---------------------------------------------------------------- the bucket
@@ -253,6 +254,18 @@ begin
   return public.imagine_settings();
 end
 $$;
+
+-- what the panel reads: as 0291, and how many of this week's shoppers' pictures are taken (the week begins on Monday, as imagine_room_take counts)
+create or replace function public.imagine_settings() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when public.imagine_can_edit() then
+    public.imagine_cfg() || jsonb_build_object('defaults', public.imagine_defaults(), 'can_edit', true, 'is_admin', public.is_admin(),
+      'room_used', coalesce((select w.n from public.imagine_room_week w where w.week = date_trunc('week', (now() at time zone 'Africa/Cairo'))::date), 0),
+      'editors_custom', exists (select 1 from public.settings s where s.section = 'imagine' and jsonb_typeof(s.data -> 'editors') = 'object'))
+  end
+$$;
+revoke execute on function public.imagine_settings() from public, anon;
+grant execute on function public.imagine_settings() to authenticated, service_role;
 
 -- the public page's config: as 0294, and `stamp` — when a look or the settings last changed — so the Edge Function's short memory of the
 -- catalogue is dropped the moment the team saves something (the page is behind the site's banners: the same answer is asked many times).

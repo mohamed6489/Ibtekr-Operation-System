@@ -117,11 +117,11 @@ test('the designs that come first, picked in their order', async ({ page }) => {
 test('leaving with changes asks first; a section pressed in the page opens here; the big preview goes back', async ({ page }) => {
   await openTab(page); await pv(page).locator('[data-sec="how"]').click(); await expect(page.locator('#hs-how-steps-0-title-ar')).toBeVisible(); await expect(page).toHaveURL(/#admin-home$/);
   await pv(page).locator('[data-st-start="room"]').first().click(); await expect(page.locator('#hs-hero-title2-ar')).toBeVisible(); // its own buttons do nothing but this
-  await page.fill('#hs-hero-title2-ar', 'كلام جديد'); await page.locator('.side a[href="#admin-library"]').click(); await expect(page.getByRole('alertdialog')).toContainText('لسه ماتحفظتش'); await expect(page).toHaveURL(/#admin-home$/);
+  await page.fill('#hs-hero-title2-ar', 'كلام جديد'); await page.locator('.ptabs a[href="#admin-library"]').click(); await expect(page.getByRole('alertdialog')).toContainText('لسه ماتحفظتش'); await expect(page).toHaveURL(/#admin-home$/);
   await page.keyboard.press('Escape'); await expect(page.getByRole('alertdialog')).toHaveCount(0); await expect(page.locator('#hs-hero-title2-ar')).toHaveValue('كلام جديد');
-  await page.locator('.side a[href="#admin-library"]').click(); await page.locator('[data-hs-go="save"]').click(); await expect(page).toHaveURL(/#admin-library$/); expect(homes()).toEqual([{ hero: { title2: { ar: 'كلام جديد' } } }]);
-  await page.goto('/imagine-admin.html#admin-home'); await page.locator('[data-hs-open="hero"]').first().click(); await page.fill('#hs-hero-title2-ar', 'حاجة تانية'); await page.locator('.side a[href="#admin-links"]').click(); await page.locator('[data-hs-go="drop"]').click(); await expect(page.locator('h1')).toHaveText('لينكات الصفحة'); expect(homes().length).toBe(1);
-  await page.locator('.side a[href="#admin-home"]').click(); await page.locator('[data-hs-view="desktop"]').click(); const w = await page.locator('#hsDev').boundingBox(); expect(w.width).toBeGreaterThan(900); await expect(pv(page).locator('h1 em')).toHaveText('كلام جديد');
+  await page.locator('.ptabs a[href="#admin-library"]').click(); await page.locator('[data-lv="save"]').click(); await expect(page).toHaveURL(/#admin-library$/); expect(homes()).toEqual([{ hero: { title2: { ar: 'كلام جديد' } } }]);
+  await page.goto('/imagine-admin.html#admin-home'); await page.locator('[data-hs-open="hero"]').first().click(); await page.fill('#hs-hero-title2-ar', 'حاجة تانية'); await page.locator('.stabs a[href="#admin-links"]').click(); await page.locator('[data-lv="drop"]').click(); await expect(page.locator('h1')).toHaveText('لينكات الصفحة'); expect(homes().length).toBe(1);
+  await page.locator('.stabs a[href="#admin-home"]').click(); await page.locator('[data-hs-view="desktop"]').click(); const w = await page.locator('#hsDev').boundingBox(); expect(w.width).toBeGreaterThan(900); await expect(pv(page).locator('h1 em')).toHaveText('كلام جديد');
   await page.keyboard.press('Escape'); await expect(page.locator('#hsPv')).not.toHaveClass(/big/);
 });
 

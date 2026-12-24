@@ -16,17 +16,19 @@
   const no = (reason, message, extra) => Object.assign({ ok: false, reason, message }, extra || {});
   // the server's refusals in words (22023 'invalid: <field>' — the field in the editor)
   const FIELD_WORD = { room: 'نوع الغرفة مش من القايمة', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', image: 'الصورة مش صالحة',
-    items: 'القطع: من 1 لـ 10 منتجات من الموقع، من غير تكرار', dot: 'مكان القطعة على الصورة لازم يبقى جوه الصورة', incomplete: 'اللوك المنشور محتاج صورة ونوع غرفة وقطعة واحدة على الأقل',
+    items: 'القطع: من 1 لـ 10 منتجات من الموقع، من غير تكرار', dot: 'مكان القطعة على الصورة لازم يبقى جوه الصورة', incomplete: 'التصميم المنشور محتاج صورة ونوع غرفة وقطعة واحدة على الأقل',
     status: 'الحالة مش صالحة', input: 'البيانات مش صالحة', title: 'العنوان من 1 لـ 80 حرف من غير < >',
-    light: 'نوع الإضاءة مش من القايمة', qty: 'الكمية من 1 لـ 9', hero: 'القطعة الأساسية لازم تبقى من قطع اللوك', lights: 'قايمة الإضاءة مش صالحة', budgets: 'قايمة الميزانيات مش صالحة',
+    light: 'نوع الإضاءة مش من القايمة', qty: 'الكمية من 1 لـ 9', hero: 'القطعة الأساسية لازم تبقى من قطع التصميم', lights: 'قايمة الإضاءة مش صالحة', budgets: 'قايمة الميزانيات مش صالحة',
     rooms: 'قايمة الغرف مش صالحة', sell: 'بيانات البيع مش صالحة (الخصم 0–50، الكوبون حروف وأرقام، رقم الواتساب)', questions: 'الأسئلة مش صالحة — سؤال الغرفة لازم يفضل', range: 'مدى الميزانية مش صالح',
     fashion: 'حالة الفاشون مش صالحة', room_week: 'عدد صور الأسبوع من 0 لـ 10000', rules: 'قواعد التصميم مش صالحة', roles: 'الأدوار مش صالحة', pals: 'لوحات الألوان مش صالحة', ai: 'أداة الصور مش صالحة',
-    home: '«الواجهة الرئيسية» فيها خانة مش صالحة — العناوين من غير < >، والزرار بيودّي على مكان في الصفحة أو لينك على ibtekr.club', site: 'لينك الصفحة لازم يبقى على ibtekr.club', seeded: 'البيانات مش صالحة' };
+    home: '«الواجهة الرئيسية» فيها خانة مش صالحة — العناوين من غير < >، والزرار بيودّي على مكان في الصفحة أو لينك على ibtekr.club', site: 'لينك الصفحة لازم يبقى على ibtekr.club', seeded: 'البيانات مش صالحة',
+    shop_ai: 'أداة صور العملاء لازم تكون Gemini أو OpenAI بموديل من موديلاتها', shop_each: 'عدد الصور للزائر في الساعة من 1 لـ 20',
+    buttons: '«الزراير» فيها خانة مش صالحة — كلام الزرار من 1 لـ 40 حرف من غير < >' };
   function refusal(error) {
     const code = error && error.code; const m = /invalid: (\w+)/.exec((error && error.message) || '');
     if (code === '42501') return no('forbidden', 'التعديل في «تخيّل» مش من صلاحياتك.');
-    if (code === '40001') return no('stale', 'حد تاني حفظ اللوك ده من شوية — اتحدّث قدامك، راجعه واحفظ تاني.');
-    if (code === 'P0002') return no('missing', 'اللوك ده مابقاش موجود.');
+    if (code === '40001') return no('stale', 'حد تاني حفظ التصميم ده من شوية — اتحدّث قدامك، راجعه واحفظ تاني.');
+    if (code === 'P0002') return no('missing', 'التصميم ده مابقاش موجود.');
     if (code === '42883' || code === 'PGRST202') return no('not_ready', '«تخيّل» لسه مش على قاعدة البيانات (0291).');
     if (code === '22023' || code === '23514') { const f = m ? m[1] : 'input'; return no('invalid', FIELD_WORD[f] || FIELD_WORD.input, { field: f }); }
     return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
@@ -200,9 +202,9 @@
     return error ? Object.assign(refusal(error), { rows: [] }) : { ok: true, rows: Array.isArray(data) ? data : [] };
   }
 
-  // ---------- the room picture by the AI tool of «الإعدادات» (decision 12): ai-images imagine_quote / imagine_room / imagine_fetch ----------
-  const GEN_WORD = { no_tool: 'اختار أداة الصور والموديل من تاب «الإعدادات» الأول.', space: 'الـ Space مالوش توليد من هنا — اختار أداة تانية من «الإعدادات».',
-    model_gone: 'الموديل ده مابقاش موجود في الأداة — اختار موديل تاني من «الإعدادات».', not_ready: '«تخيّل» لسه مش على قاعدة البيانات (0291).',
+  // ---------- the room picture by the AI tool of «الصور والتكلفة» (decision 12): ai-images imagine_quote / imagine_room / imagine_fetch ----------
+  const GEN_WORD = { no_tool: 'اختار أداة الصور والموديل من «الإعدادات › الصور والتكلفة» الأول.', space: 'الـ Space مالوش توليد من هنا — اختار أداة تانية من «الإعدادات › الصور والتكلفة».',
+    model_gone: 'الموديل ده مابقاش موجود في الأداة — اختار موديل تاني من «الإعدادات › الصور والتكلفة».', not_ready: '«تخيّل» لسه مش على قاعدة البيانات (0291).',
     not_linked: 'حساب Magnific مش مربوط — بيتربط من «الإعدادات › الربط بالمنصات».', not_configured: 'الأداة دي مش مربوطة — بتتربط من «الإعدادات › الربط بالمنصات».',
     credit_cap: 'سقف الصرف الشهري للأداة دي خلص — الأدمن بيغيّره من «الإعدادات › الذكاء الاصطناعي».', ai_cap: 'سقف صرف الذكاء الاصطناعي الشهري خلص.',
     busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني.', quote: 'الأداة ماقالتش السعر — جرّب تاني.', closed: 'الصورة دي خلصت قبل كده.', not_found: 'الطلب ده مش موجود.' };
@@ -250,11 +252,11 @@
     const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
     try {
       const { data, error } = await c.functions.invoke('woo-sync', { body: { action: 'imagine_coupons' } });
-      if (error || !data) return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».');
+      if (error || !data) return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «البيع والخصم».');
       if (data.result === 'skipped') return no('push_disabled', 'الكتابة على الموقع مقفولة — الكوبونات مااتعملتش.');
-      if (data.result !== 'ok') return no('partial', 'كوبون أو أكتر مااتحدّثش على الموقع — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».');
+      if (data.result !== 'ok') return no('partial', 'كوبون أو أكتر مااتحدّثش على الموقع — دوس «حدّث الكوبونات على الموقع» في «البيع والخصم».');
       return { ok: true, counts: data.counts, coupon: data.coupon };
-    } catch (e) { return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».'); }
+    } catch (e) { return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «البيع والخصم».'); }
   }
   window.IBImagineData = { coupons, access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, lighten, drop, sign, signMany, smallOf, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
 })();

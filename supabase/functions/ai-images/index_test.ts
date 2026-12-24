@@ -2395,7 +2395,8 @@ Deno.test('phase ي2: image_tools — the linked image tools (names only), the a
   const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_campaign: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2' }, carousel: { type: 'pano', tool: 'openai' } }, video_credits: { magnific: 3000 }, image_caps: { magnific: 500, higgsfield: 12.5 } } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
   await A.db.from('ai_runs').insert({ created_by: U.mkt, action: 'image', source: 'video', tool: 'magnific', status: 'ok', credits: 1200, cost_usd: 0, created_at: NOW });
   assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-view')).res.status, 401, 'view only (P) — no list');
-  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-imagine')).res.status, 401);
+  const im = await call(A.deps, { action: 'image_tools' }, 'jwt-imagine'); // 2026-12-23-imagine.md decision 35: «تخيّل» picks its tool — without the campaigns' spending or defaults
+  assertEquals([im.res.status, im.body.linked.includes('openai'), im.body.caps, im.body.def, im.body.pdef], [200, true, null, null, null]);
   assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-add')).res.status, 200, '2026-12-23-ai-models-live.md decision 5: the products pages pick their platform and model too');
   const t = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
   assertEquals([t.res.status, t.body.linked], [200, ['magnific', 'space', 'magnific_api', 'openai']], 'decision 3 of 2026-12-23: the API key is a platform of its own');
@@ -2861,6 +2862,17 @@ Deno.test('«تخيّل» decision 12: no tool chosen / the Space / a model the 
   const g = await rcall(roomMount({ tool: 'openai', model: 'gpt-image-0' }).deps, 'imagine_room'); assertEquals([g.res.status, g.body.error, g.body.tool], [409, 'model_gone', 'openai']);
 });
 
+Deno.test('«تخيّل» decision 35: a Higgsfield model that came with the catalogue of the day and was picked in «الصور والتكلفة» is known when its design is priced — not «gone»', async () => {
+  const IT = (globalThis as any).IBImageTools; const HV = (globalThis as any).IBVideoTools; const NEW = 'meta/muse-image-2.0/text-to-image';
+  const DOCS = await Deno.readTextFile(new URL('../../../tests/fixtures/higgsfield-docs-sample.txt', import.meta.url));
+  const A = roomMount({ tool: 'higgsfield', model: NEW }, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } }); const asked: string[] = [];
+  (A.deps as any).docs = async () => DOCS; (A.deps as any).higgsfield = { estimate: async (m: string) => { asked.push(m); return 0.05; } };
+  try {
+    IT.setLive('higgsfield', null); const r = await rcall(A.deps, 'imagine_quote'); // the first thing this server is asked
+    assertEquals([r.res.status, r.body.model, r.body.amount, asked], [200, NEW, 0.05, [NEW]], JSON.stringify(r.body));
+  } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
+});
+
 Deno.test('«تخيّل» decision 12: OpenAI — the price before «ولّد», then the room at 1600×1200 in bucket imagine (looks/<uuid>.png), the pieces\' photos and the base as references, the prompt in English, its $ on the AI cap', async () => {
   const A = roomMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [{ images: [img()], credits: null }] });
   assertEquals((await rcall(A.deps, 'imagine_quote')).body, { result: 'ok', tool: 'openai', model: 'gpt-image-2', unit: 'usd', amount: 0.17 });
@@ -3114,6 +3126,7 @@ Deno.test('2026-12-23-ai-models-live.md decisions 2 and 7: model_prices — ever
   // who: the images for the products and the campaigns, the video for the campaigns; a fixed price is the catalog's
   assertEquals((await ask('video', 'magnific', 'jwt-add')).res.status, 401);
   assertEquals((await ask('image', 'magnific', 'jwt-view')).res.status, 401);
+  assertEquals([(await ask('image', 'openai', 'jwt-imagine')).body.field, (await ask('video', 'magnific', 'jwt-imagine')).res.status], ['tool', 401], '«تخيّل»: the images\' prices, never a video\'s');
   assertEquals((await ask('image', 'openai', 'jwt-add')).body.field, 'tool');
   assertEquals((await ask('sound', 'magnific')).body.field, 'kind');
   // Magnific's images: ten a call, asked again while `more`, then all from the day's keep

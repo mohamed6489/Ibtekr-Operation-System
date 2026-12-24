@@ -17,7 +17,9 @@
      IBModelPick.defaultImage(needRefs) → Promise<{ tool, model } | null>  the same default without a picker (the studio's chat)
      IBModelPick.pickLine(v)          → «على ‹المنصة› — ‹الموديل› ≈ ‹السعر› للصورة» from what is read already ('' when nothing is)
      IBModelPick.follow(runId, { frame, alive }) → an image the platform had not finished within its request, asked again every
-                                      10 s (window.IB_FOLLOW_MS in a test) for a minute and a half → the final answer, or a pending one */
+                                      10 s (window.IB_FOLLOW_MS in a test) for a minute and a half → the final answer, or a pending one
+     IBModelPick.priceWords(tool, model, price) / videoWords(tool, price) / newWord(news, tool, id) → the words beside a model in any
+                                      menu (the campaign's, the settings') — an image's price, a second's, «— جديد» */
 (function () {
   'use strict';
   const IT = () => window.IBImageTools; const IM = () => window.IBImages;
@@ -37,11 +39,19 @@
     if (p.unit === 'usd') return (p.upto ? 'لحد ' : '') + usd(p.amount) + ' للصورة';
     return '≈ ' + n0(p.amount) + ' كريدت';
   }
+  // a video model's price words: a second from the platform itself (model_prices — 720p, no sound: «من»); the Space has none
+  function videoWords(tool, p) {
+    const V = window.IBVideoTools; const t = V && V.tool(tool); if (t && t.unit === 'free') return 'من غير كريدت';
+    if (!p) return ''; if (p.none) return 'مالوش سعر';
+    return p.unit === 'usd' ? usd(p.amount) + ' للثانية' : '≈ ' + n0(p.amount) + ' كريدت للثانية';
+  }
+  // «— جديد» beside a model its platform's list first showed less than a week ago (decision 1 — the server's `news`)
+  const newWord = (news, tool, id) => (news && Array.isArray(news[tool]) && news[tool].includes(id) ? ' — جديد' : '');
   function image(opts) {
     const o = opts || {}; const id = String(o.id || 'mp');
     const S = { r: null, err: null, tool: null, model: null, exact: null, asked: '', tick: 0, firstDone: false };
     if (o.value && typeof o.value === 'object' && typeof o.value.tool === 'string') { S.tool = o.value.tool; S.model = typeof o.value.model === 'string' ? o.value.model : null; S.firstDone = true; } // a saved pick first
-    const box = h('div', { class: 'mp', 'data-mp': id });
+    const box = h('div', { class: 'mpick', 'data-mp': id });
     const need = () => (typeof o.needRefs === 'function' ? !!o.needRefs() : !!o.needRefs);
     const refs = () => (typeof o.refs === 'function' ? Number(o.refs()) || 0 : Number(o.refs) || 0);
     const size = () => (typeof o.size === 'function' ? o.size() : o.size) || '1080x1080';
@@ -88,8 +98,17 @@
       const cap = e.cap != null && e.used != null ? ' — الشهر ده ' + (e.unit === 'usd' ? usd(e.used) + ' من ' + usd(e.cap) : n0(e.used) + ' من ' + n0(e.cap)) : '';
       return 'السعر: ' + (e.upto ? 'لحد ' : '') + amt + (e.est ? ' (تقدير)' : '') + ' — صورة واحدة' + cap + (e.low ? ' · آخر طلب قال «رصيده خلص»' : '');
     }
+    // the live test on the site (23 Dec): a menu of this picker open while the prices or this image's price land — the box drawn again
+    // under the member's hand closed it. A redraw waits for the menu to close (the kit's trigger says aria-expanded) and comes the moment it does
+    let held = null;
+    const hold = () => {
+      if (held || typeof MutationObserver !== 'function') return;
+      held = new MutationObserver(() => { if (box.querySelector('[aria-expanded="true"]')) return; held.disconnect(); held = null; if (box.isConnected) draw(); });
+      held.observe(box, { attributes: true, subtree: true, attributeFilter: ['aria-expanded'] });
+    };
     function draw() {
       const u = U(); if (!u) return;
+      if (box.querySelector('[aria-expanded="true"]')) { hold(); return; }
       if (!S.r) { box.replaceChildren(u.InlineNote({ children: S.err || STATE_W.loading })); return; }
       settle();
       const L = tools().map((t) => { const s = stateOf(t); return { value: t.id, label: t.name, icon: 'sparkle', locked: !(s === 'on' || s === 'low'), hint: STATE_W[s] }; });
@@ -101,7 +120,7 @@
         u.Select({ id: id + '-tool', label: 'المنصة', value: S.tool || '', search: false, placeholder: 'مفيش منصة مربوطة', options: L, onChange: (v) => { if (v === S.tool) return; S.tool = v; S.model = (modelsOf(v)[0] || {}).id || null; S.firstDone = true; changed(); loadPrices(v); } }),
         ms.length ? u.Select({ id: id + '-model', label: 'الموديل', value: S.model || '', options: ms, onChange: (v) => { if (v === S.model) return; S.model = v; S.firstDone = true; changed(); } })
           : h('p', { class: 't-small help', style: 'margin:0' }, need() ? 'المنصة دي مالهاش موديل بياخد صورة مرجعية' : 'المنصة دي مالهاش موديلات دلوقتي'),
-        h('p', { class: 't-small help mp-price', 'data-mp-price': '', style: 'margin:0' }, exactLine()));
+        h('p', { class: 't-small help mpick-price', 'data-mp-price': '', style: 'margin:0' }, exactLine()));
     }
     async function loadPrices(tool) {
       const I = IM(); if (!I || !I.prices || !(tool === 'magnific' || tool === 'higgsfield')) return;
@@ -117,6 +136,13 @@
       if (typeof o.onChange === 'function' && S.r) { try { o.onChange(value(), false); } catch (e) { /* the page's own */ } }
     }
     draw(); refresh();
+    // decision 12 (the live test of 23 Dec): a generation refused for its platform's credits — «رصيده خلص» beside it now (IBImages
+    // tells it: ib:images { low }); a picker off the page keeps the word for when it is shown again
+    document.addEventListener('ib:images', (e) => {
+      const t = e && e.detail && typeof e.detail.low === 'string' ? e.detail.low : null;
+      if (!t || !S.r || (S.r.low || []).includes(t)) return;
+      S.r = Object.assign({}, S.r, { low: (S.r.low || []).concat(t) }); if (box.isConnected) draw();
+    });
     return {
       el: box, value, refresh,
       ready: () => !!S.r && !!value() && usable(IT().tool(S.tool) || {}),
@@ -156,5 +182,5 @@
     }
     return { ok: true, result: 'pending', runId };
   }
-  window.IBModelPick = { image, priceWords, defaultImage, pickLine, follow };
+  window.IBModelPick = { image, priceWords, videoWords, newWord, defaultImage, pickLine, follow };
 })();

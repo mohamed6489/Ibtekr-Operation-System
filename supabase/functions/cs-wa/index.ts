@@ -64,11 +64,11 @@ async function live(deps: Deps): Promise<{ wa: boolean; campaigns: boolean }> {
 // a number the bridge names: its row (kind, audience) when it is a WhatsApp number in cs_channels, else null — a number removed (or the
 // orders' wa3, 0215) is refused. A number on Meta's Cloud API (kind «meta» — decision 26, 0043; any number since 0214) is
 // cs-whatsapp's: the bridge neither feeds it nor sends from it, and its session there is logged out
-type NumberRow = { id: string; kind: string; audience: string | null };
+type NumberRow = { id: string; kind: string; audience: string | null; status: string | null; number: string | null; since: string | null };
 async function numberRow(deps: Deps, channel: unknown): Promise<NumberRow | null> {
   if (!isBridgeId(channel)) return null;
-  const { data } = await deps.db.from('cs_channels').select('id, kind, audience').eq('id', channel).maybeSingle();
-  return isObj(data) ? { id: String(data.id), kind: String(data.kind), audience: data.audience ?? null } : null;
+  const { data } = await deps.db.from('cs_channels').select('id, kind, audience, status, number, since').eq('id', channel).maybeSingle();
+  return isObj(data) ? { id: String(data.id), kind: String(data.kind), audience: data.audience ?? null, status: data.status ?? null, number: data.number ?? null, since: data.since ?? null } : null;
 }
 // the numbers waiting for a scan (the usage plan's step 3 — docs/superpowers/plans/2026-12-14-usage-architecture.md decision 18, 23 Dec):
 // a QR number nobody linked (or the admin unlinked) kept its session on the bridge all day — a new QR every ~20 s, each a «state» call
@@ -131,10 +131,15 @@ async function onPoke(deps: Deps, b: Json) {
 
 // ---------------------------------------------------------------- state
 
+// the usage plan's decision 22 (24 Dec): a connected number's heartbeat that changes nothing writes its state row only when the row is
+// BEAT_FRESH_MS old — a proven line beats every 5 minutes, so every beat still writes; a line back on its one-minute beat writes every
+// 4 minutes, not every minute (notify's «silent bridge» reads updated_at against 16 minutes, WA_SILENT_MS) — and the channel's row only
+// when its status / number / since move (nothing reads that row's updated_at: the CS page and the settings page show neither).
+const BEAT_FRESH_MS = 4 * 60_000;
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, s.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
-  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since, history').eq('channel', s.channel).maybeSingle();
+  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since, history, qr_svg, phone, updated_at').eq('channel', s.channel).maybeSingle();
   const command = isObj(before) && before.command ? String(before.command) : null; const was0 = isObj(before) ? String(before.status) : 'offline';
   const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
     down_since: downSince({ was: was0, before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
@@ -144,15 +149,21 @@ async function onState(deps: Deps, b: Json) {
   let hs = historyState(isObj(before) ? before.history : null, ms(deps.now())!);
   if (hs.state === 'asked' && s.status === 'connected' && was0 !== 'connected') { row.history = { ...before.history, state: 'loading', linked_at: deps.now(), at: deps.now() }; hs = { wanted: hs.wanted, state: 'loading' }; }
   // a number turned to QR has its row from cs_wa_number_kind (0216); one the bridge reaches first gets it here
-  const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
-  if (error) fail('cs_wa_state', error);
+  const same = isObj(before) && s.status === 'connected' && was0 === 'connected' && !command && !row.history
+    && (before.phone ?? null) === (row.phone ?? null) && (before.qr_svg ?? null) === (row.qr_svg ?? null) && (before.down_since ?? null) === (row.down_since ?? null);
+  const fresh = same && ms(deps.now())! - (ms(before.updated_at) ?? 0) < BEAT_FRESH_MS;
+  if (!fresh) {
+    const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
+    if (error) fail('cs_wa_state', error);
+  }
   if (num.kind === 'meta') return json(200, { result: 'ok', command: command ?? 'logout' }); // decision 26: a number on the Cloud API — the bridge's session goes
   const was = isObj(before) ? String(before.status) : 'offline';
   const chan = s.status === 'connected' ? 'connected' : s.status === 'offline' && was === 'connected' ? 'error' : 'disconnected';
   const patch: Json = { status: chan, updated_at: deps.now() };
   if (s.status === 'connected') { patch.number = s.phone; if (was !== 'connected') patch.since = deps.now(); }
   if (s.status === 'logged_out') { patch.number = null; patch.since = null; }
-  await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
+  const stored: Json = { status: num.status, number: num.number, since: num.since };
+  if (Object.keys(patch).some((k) => k !== 'updated_at' && (patch[k] ?? null) !== (stored[k] ?? null))) await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
   // unlinked — by the admin, or by WhatsApp itself: the campaigns running on it stop, with why. They never go on by themselves from
   // whatever is linked there next (22 Dec — the page had promised «فصل القناة» stops them)
   if (s.status === 'logged_out' && was !== 'logged_out') {
@@ -207,10 +218,10 @@ async function conversation(deps: Deps, row: Json, made0?: { status: string; at:
 }
 // the kind of a number's conversations (0214 / 0215): its own audience in cs_channels (the admin changes it — the old ones move with it),
 // the bridge's default when the row says nothing
-async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors' | 'team'> {
-  const { data } = await deps.db.from('cs_channels').select('audience').eq('id', channel).maybeSingle();
-  const a = isObj(data) ? data.audience : null;
-  return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
+// — read with the number's row itself (usage plan decision 22: a second read of the same row on every outbox / inbound)
+function audienceOf(num: NumberRow): 'customers' | 'vendors' | 'team' {
+  const a = num.audience;
+  return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[num.id as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
 }
 // A picture / a voice note / a file of a message «inbound» already took (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): the
 // bytes the bridge downloaded from WhatsApp, kept once in the private bucket cs-media as inbound/<message id>.<ext> — the path the
@@ -304,7 +315,7 @@ async function onInbound(deps: Deps, b: Json) {
   if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
-  const aud = await audienceOf(deps, ev.channel);
+  const aud = audienceOf(num);
   const camp = ev.fromMe && aud === 'customers' ? await campaignEcho(deps, ev) : null;
   if (camp) return await keepCampaign(deps, ev, camp, at); // a campaign's message told back: no thread is opened or moved for it
   const who = ev.fromMe ? null : ev.name; // the person's WhatsApp name — all a hidden id shows of him
@@ -393,7 +404,7 @@ async function onHistory(deps: Deps, b: Json) {
   const hs = historyState(h, nowMs);
   if (!h || !hs.wanted) return json(409, { error: 'not_wanted' });
   const since = (ms(h.asked_at) ?? nowMs) - hs.wanted * 864e5;
-  const aud = await audienceOf(deps, ev.channel);
+  const aud = audienceOf(num);
   const byChat = new Map<string, Json[]>();
   for (const it of ev.items as Json[]) { if (it.at < since || it.at > nowMs + 864e5) continue; if (!byChat.has(it.ext)) byChat.set(it.ext, []); byChat.get(it.ext)!.push(it); }
   let kept = 0; let chats = 0;
@@ -482,7 +493,7 @@ async function onOutbox(deps: Deps, b: Json) {
   if (num.kind === 'meta') return json(200, { result: 'ok', items: [] });
   // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
   // stays unsent
-  const aud = await audienceOf(deps, b.channel);
+  const aud = audienceOf(num);
   const revokes = await revokesOf(deps, b.channel, aud);
   const answer = (items: Json[]) => json(200, { result: 'ok', items, ...(revokes.length ? { revokes } : {}) });
   const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
@@ -572,6 +583,10 @@ const IDLE_MS = 15 * 60000; const LOOKS = 40;
 const hold = (why: string, waitMs: number) => json(200, { result: 'ok', items: [], why, wait_ms: Math.max(1000, Math.round(waitMs)), ...(waitMs >= IDLE_MS ? { reason: 'idle' } : {}) });
 async function onCampaignNext(deps: Deps, b: Json) {
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
+  // one look first (usage plan decision 22): no campaign scheduled or running on this number = «idle» — the bridge waits for the poke
+  // on «idle», «not_live» and «audience» alike, so the switch and the number's job are read only when there is one
+  const { data: any, error: anyErr } = await deps.db.from('cs_campaigns').select('id').eq('channel', num.id).in('status', [SCHEDULED, RUNNING]).limit(1);
+  if (!anyErr && Array.isArray(any) && !any.length) return json(200, { result: 'ok', items: [], reason: 'idle' });
   if (!(await live(deps)).campaigns) return json(200, { result: 'ok', items: [], reason: 'not_live' });
   if (num.kind === 'meta' || !(await carries(deps.db, num.id))) return json(200, { result: 'ok', items: [], reason: 'audience' }); // a customers' number that does the campaigns (0285)
   const db = deps.db; const now = deps.now(); const nowMs = ms(now)!;

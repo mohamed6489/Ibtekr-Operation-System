@@ -350,6 +350,7 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
 //   * a reply written on Facebook / Instagram itself lands as our reply (onComment above).
 const SYNC_KEY = 'cs_comments_sync';
 const SYNC_EVERY_MS = 15 * 60_000;
+const NEAR_MS = 2 * SYNC_EVERY_MS; // the comments a run between two deep reads asks the inbox about (decision 22)
 const RUN_CAP = 200;      // new comments written a run
 const KNOWN_CHUNK = 150;  // comment ids a «already in the inbox?» read
 const BY_IDS = 25;        // posts a read by id
@@ -444,14 +445,18 @@ async function commentsPull(deps: Deps): Promise<Response> {
     events = [...events, ...d.events].sort((a, b) => a.at - b.at).filter((e) => (seen.has(e.commentId) ? false : (seen.add(e.commentId), true)));
     posts = posts.concat(d.posts);
   }
-  // the posts the window's comments are on (decision 19): their caption / link / picture kept fresh for the comments conversations
-  const onPost = new Set(events.map((e) => String(e.postId)));
+  // the ones already in the inbox (pulled before, or delivered by a webhook) are skipped before any write; the rest oldest first, RUN_CAP a run.
+  // Between two deep reads (15–20 minutes apart — a run every 5) a run asks the inbox about the last NEAR_MS of comments only: anything
+  // older was there for the last deep read, which asked about every comment of the window (usage plan decision 22 — one inbox read a run)
+  const scope = deep ? events : events.filter((e) => !(e.at < nowMs - NEAR_MS));
+  const known = await knownIds(deps, scope.map((e) => e.commentId));
+  const fresh = scope.filter((e) => !known.has(e.commentId));
+  const todo = fresh.slice(0, RUN_CAP);
+  // the posts the window's comments are on (decision 19): their caption / link / picture kept fresh for the comments conversations — on
+  // the deep read (every 15 minutes) and for a post a new comment came on now (usage plan decision 22: every 5 minutes for nothing before)
+  const onPost = new Set((deep ? events : todo).map((e) => String(e.postId)));
   const rows = [...new Map(posts.filter((p) => onPost.has(String(p.id))).map((p) => [p.id, p])).values()];
   if (rows.length) { const { error: pe } = await deps.db.from('cs_posts').upsert(rows.map((p) => ({ ...p, seen_at: deps.now() })), { onConflict: 'id' }); if (pe) console.error('cs_posts: ' + (pe.code ?? 'upsert') + ' ' + String(pe.message ?? '').replace(/"[^"]*"/g, '"…"').slice(0, 160)); } // the value never in the log
-  // the ones already in the inbox (pulled before, or delivered by a webhook) are skipped before any write; the rest oldest first, RUN_CAP a run
-  const known = await knownIds(deps, events.map((e) => e.commentId));
-  const fresh = events.filter((e) => !known.has(e.commentId));
-  const todo = fresh.slice(0, RUN_CAP);
   for (const ev of todo) {
     try { await onComment(deps, page, ev, s); } catch (e) { bump(s, 'errors'); error = String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200); }
   }

@@ -62,9 +62,12 @@
         // decision 11: the bridge's 503 not_linked (no Magnific account linked) and its 400 refused (the sign-in code refused) are told apart from the others
         // 2026-12-23-ai-models-live.md: a picked platform's model gone from its list (409 model_gone) and a Higgsfield model with no price
         // (502 quote · why price) told apart too, the platform named (`provider` — never a key)
-        const reason = b && b.error === 'not_linked' ? 'not_linked' : b && b.error === 'refused' ? 'refused' : b && b.error === 'nothing_sent' ? 'nothing_sent' : b && b.error === 'model_gone' ? 'model_gone' : b && b.error === 'quote' && b.why === 'price' ? 'no_price' : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : s === 402 ? 'ai_cap' : s === 409 ? 'done' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : 'network';
+        // decision 12 (the live test of 23 Dec): the linked account's credits all spent (402 credits_low) told apart from the images' cap
+        const reason = b && b.error === 'not_linked' ? 'not_linked' : b && b.error === 'refused' ? 'refused' : b && b.error === 'nothing_sent' ? 'nothing_sent' : b && b.error === 'model_gone' ? 'model_gone' : b && b.error === 'credits_low' ? 'credits_low' : b && b.error === 'quote' && b.why === 'price' ? 'no_price' : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'missing' : s === 402 ? 'ai_cap' : s === 409 ? 'done' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : 'network';
         const prov = b && typeof b.provider === 'string' && /^[a-z_]{2,20}$/.test(b.provider) ? b.provider : b && typeof b.tool === 'string' && /^[a-z_]{2,20}$/.test(b.tool) ? b.tool : null;
-        return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null, provider: prov };
+        const out = { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null, provider: prov };
+        if (reason === 'credits_low' || (prov === 'magnific_api' && out.status === 402)) lowSeen(prov); // «رصيده خلص» on the list now
+        return out;
       }
       return { ok: true, body: data };
     } catch (e) { return { ok: false, reason: 'network' }; }
@@ -77,6 +80,7 @@
     const pn = r.provider && PLATFORM[r.provider];
     if (r.reason === 'model_gone') return 'الموديل ده اتشال من ' + (pn || 'المنصة') + ' — اختار موديل تاني من القايمة';
     if (r.reason === 'no_price') return 'Higgsfield مارجّعش سعر للموديل ده — اختار موديل تاني (مفيش صورة بتتعمل من غير سعرها)';
+    if (r.reason === 'credits_low') return 'رصيد كريدت حساب Magnific خلص — اختار منصة تانية من القايمة، أو اشحن رصيد الحساب من موقع Magnific (مفيش حاجة اتخصمت)';
     if (pn && r.provider !== 'magnific_api') {
       if (r.reason === 'not_configured' || r.reason === 'not_linked') return pn + ' مش مربوط — الأدمن يربطه من الإعدادات › الربط بالمنصات، أو اختار منصة تانية';
       if (r.reason === 'ai_cap') return 'سقف صور الشهر على ' + pn + ' خلص — الأدمن يزوّده من الإعدادات › الذكاء الاصطناعي › الصور، أو اختار منصة تانية';
@@ -90,7 +94,7 @@
   };
   const log = (detail, entity, id) => quiet(() => window.IBActivity && window.IBActivity.log && window.IBActivity.log('product.ai.image', detail, { entity, entity_id: id == null ? null : String(id) }));
   const answer = (b) => ({ ok: true, result: b.result === 'refused' ? 'refused' : b.result === 'pending' ? 'pending' : 'ok', bucket: typeof b.bucket === 'string' ? b.bucket : null, path: typeof b.path === 'string' ? b.path : null,
-    paths: Array.isArray(b.paths) ? b.paths.filter((p) => typeof p === 'string') : (typeof b.path === 'string' ? [b.path] : []), credits: Number(b.credits) || 0, model: typeof b.model === 'string' ? b.model : '', runId: b.run_id || null });
+    paths: Array.isArray(b.paths) ? b.paths.filter((p) => typeof p === 'string') : (typeof b.path === 'string' ? [b.path] : []), credits: Number(b.credits) || 0, usd: Number(b.cost_usd) || 0, model: typeof b.model === 'string' ? b.model : '', runId: b.run_id || null });
   const slotArg = (slot) => (slot && typeof slot === 'object' && slot.color ? 'color:' + String(slot.color).toUpperCase() : Number(slot));
   const slotWord = (slot) => (slot && typeof slot === 'object' && slot.color ? 'color ' + String(slot.color).toUpperCase() : 'slot ' + (Number(slot) + 1));
   const sizeArgs = (opts) => { const o = opts || {}; const out = {}; if (o.size) out.size = o.size; if (o.size === 'custom') { out.width = Number(o.width); out.height = Number(o.height); } return out; };
@@ -398,6 +402,7 @@
       if (error) return { ok: false, reason: 'network' };
       return { ok: true, rows: (data || []).map((x) => ({ id: x.id, at: x.created_at, by: x.created_by || null, source: x.source || '', label: x.label || '', productId: x.product_id || null, batchId: x.batch_id || null,
         index: Number.isInteger(x.item_index) ? x.item_index : null, model: x.model || '', credits: Number(x.credits) || 0, cost: Number(x.cost_usd) || 0,
+        provider: x.output && typeof x.output.provider === 'string' && /^[a-z_]{2,20}$/.test(x.output.provider) ? x.output.provider : '', // decision 12: Higgsfield's runs hold cents
         bucket: x.output && typeof x.output.bucket === 'string' ? x.output.bucket : TOOL_BUCKET, paths: x.output && Array.isArray(x.output.paths) ? x.output.paths.filter((p) => typeof p === 'string') : [] })) };
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
@@ -494,6 +499,13 @@
       toolsLast = out; toolsAt = Date.now(); emit({ tools: true }); return out;
     })();
     try { return await toolsRun; } finally { toolsRun = null; }
+  }
+  // decision 12 (the live test of 23 Dec): a generation refused for a platform's credits (Magnific API's 402, the account's credits_low) —
+  // «رصيده خلص» on the kept list now, the pickers told (ib:images { low }) without waiting a minute for the server's list
+  function lowSeen(tool) {
+    if (!tool || !/^[a-z0-9_]{2,30}$/.test(tool)) return;
+    if (toolsLast && !toolsLast.low.includes(tool)) toolsLast = Object.assign({}, toolsLast, { low: toolsLast.low.concat(tool) });
+    emit({ tools: true, low: tool });
   }
   // model_prices → each model's price from the platform itself (Magnific's credits / Higgsfield's dollars — an image, or a second of video),
   // asked again while the server says `more` (a few each call); kept here ten minutes. onPart(prices) as they come.

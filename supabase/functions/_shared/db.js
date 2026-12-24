@@ -89,6 +89,22 @@ export async function logSync(client, row) {
   }
 }
 
+/**
+ * Several woo_sync_log rows in one insert (usage plan decision 22 — a pull of 'all' wrote five, one by one); false when it failed.
+ * @param {any} client @param {Record<string, any>[]} rows
+ */
+export async function logSyncMany(client, rows) {
+  if (!rows.length) return true;
+  try {
+    const { error } = await client.from('woo_sync_log').insert(rows.map((row) => ({ ...row, detail: row.detail == null ? null : redactPII(row.detail) })));
+    if (error) console.error(`woo_sync_log insert failed (${error.code ?? 'error'})`);
+    return !error;
+  } catch {
+    console.error('woo_sync_log insert failed');
+    return false;
+  }
+}
+
 /** sync_state[key].value, {} when absent. */
 export async function getState(client, key) {
   const { data, error } = await client.from('sync_state').select('value').eq('key', key).maybeSingle();

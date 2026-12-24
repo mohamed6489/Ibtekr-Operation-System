@@ -394,9 +394,10 @@ const ITEMS2 = { order: [{ v: 'مكتمل', label: 'مكتمل', hint: 'أساس
   menu: [{ v: 'orders', label: 'الأوردرات', hint: '', acts: ['label', 'icon', 'hide'] }, { v: 'inventory', label: 'المخزون', hint: 'مخفية', acts: ['label', 'icon', 'show', 'reset'] }] };
 const AGENTS2 = [{ id: 'manager', name: 'المدير العام', builtin: true, archived: false }, { id: 'buyer', name: 'الميديا باير', builtin: true, archived: false },
   { id: 'a9', name: 'مساعد المنتجات', builtin: false, archived: false }, { id: 'a8', name: 'مساعد قديم', builtin: false, archived: true }];
-const PROV2 = (auto) => ({ auto, kinds: [{ k: 'image', label: 'الصور', cur: 'magnific', tools: [['studio', 'استوديو المنتجات', ''], ['campaign', 'كامبينات التسويق', 'gemini']],
-  companies: [{ id: 'magnific', name: 'Magnific (كريدت)', live: true }, { id: 'openai', name: 'OpenAI gpt-image', live: false }, { id: 'gemini', name: 'Gemini Nano Banana', live: true }],
-  models: (p) => (p === 'gemini' ? [['gemini-3-pro-image', 'Gemini 3 Pro Image'], ['gemini-2.5-flash-image', 'Gemini 2.5 Flash Image']] : [['seedream-5-pro', 'Seedream 5 Pro']]) },
+// 2026-12-23-ai-models-live.md decision 11: the settings' provider list has no images (their tab's) — the text kind with its tools here
+const PROV2 = (auto) => ({ auto, kinds: [{ k: 'text', label: 'النصوص', cur: 'claude', tools: [['assistant', 'المساعد', ''], ['studio', 'استوديو المنتجات', 'gemini']],
+  companies: [{ id: 'claude', name: 'Claude', live: true }, { id: 'openai', name: 'ChatGPT', live: false }, { id: 'gemini', name: 'Gemini', live: true }],
+  models: (p) => (p === 'gemini' ? [['gemini-3-pro', 'Gemini 3 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash']] : [['claude-x', 'Claude X']]) },
   { k: 'voice', label: 'الصوت', cur: 'magnific', tools: [], companies: [{ id: 'magnific', name: 'Magnific', live: true }, { id: 'elevenlabs', name: 'ElevenLabs', live: false }], models: () => [['bridge', 'ElevenLabs']] }] });
 const lists2 = (o) => Object.assign({ lists: () => LISTS2, listItems: (id) => ITEMS2[id] || [], listBases: () => [['قيد الانتظار', 'قيد الانتظار'], ['معلّق', 'معلّق']],
   agents: () => AGENTS2, kb: (kind) => (kind === 'rules' ? [{ v: 'k1', label: 'ألوان البراند', hint: 'البراند · كل المساعدين' }] : [{ v: 'k2', label: 'كتابة الكابشن', hint: 'الكتابة · الميديا باير' }]),
@@ -494,14 +495,20 @@ test('the AI: an addition by its kind (an assistant\'s name checked), a provider
   const rl = F.create('aiAdd', {}); F.answer(rl, 'what', 'rule'); assert.deepEqual(opts(rl, L).map(([k]) => k), ['all', 'manager', 'buyer', 'a9']); // «كل المساعدين» + the live ones
   F.answer(rl, 'agent', 'buyer'); F.answer(rl, 'title', 'الحد اليومي'); assert.equal(F.FLOWS.aiAdd.popupOf(rl.values), '«قاعدة جديدة»');
   // a provider (the automatic choice on): the kinds, «النوع كله» or a tool, the linked companies only; no model asked
-  const pv = F.create('ai', {}); F.answer(pv, 'what', 'provider'); assert.deepEqual(opts(pv, L).map(([k]) => k), ['image', 'voice']); F.answer(pv, 'section', 'image');
-  assert.deepEqual(opts(pv, L).map(([k]) => k), ['__all', 'studio', 'campaign']); F.answer(pv, 'tool', 'campaign');
-  assert.deepEqual(opts(pv, L).map(([k, , n]) => k + ':' + n), ['__inherit:الأداة تمشي على اختيار النوع', 'magnific:', 'gemini:دلوقتي']); // OpenAI not linked
-  F.answer(pv, 'company', 'magnific'); const card = F.FLOWS.ai.steps.find((s) => s.key === 'model'); assert.deepEqual(card.options(pv.values, L), []);
+  const pv = F.create('ai', {}); F.answer(pv, 'what', 'provider'); assert.deepEqual(opts(pv, L).map(([k]) => k), ['text', 'voice', 'image', 'video']); F.answer(pv, 'section', 'text');
+  assert.deepEqual(opts(pv, L).map(([k]) => k), ['__all', 'assistant', 'studio']); F.answer(pv, 'tool', 'studio');
+  assert.deepEqual(opts(pv, L).map(([k, , n]) => k + ':' + n), ['__inherit:الأداة تمشي على اختيار النوع', 'claude:', 'gemini:دلوقتي']); // ChatGPT not linked
+  F.answer(pv, 'company', 'claude'); const card = F.FLOWS.ai.steps.find((s) => s.key === 'model'); assert.deepEqual(card.options(pv.values, L), []);
   // by hand: the company's models
-  const L2 = lists2({ providers: () => PROV2(false) }); const ph = F.create('ai', {}); F.answer(ph, 'what', 'provider'); F.answer(ph, 'section', 'image'); F.answer(ph, 'tool', '__all'); F.answer(ph, 'company', 'gemini');
-  assert.deepEqual(opts(ph, L2).map(([k]) => k), ['gemini-3-pro-image', 'gemini-2.5-flash-image']); F.answer(ph, 'model', 'gemini-3-pro-image');
-  assert.equal(F.openSpec(ph).settings.model, 'gemini-3-pro-image');
+  const L2 = lists2({ providers: () => PROV2(false) }); const ph = F.create('ai', {}); F.answer(ph, 'what', 'provider'); F.answer(ph, 'section', 'text'); F.answer(ph, 'tool', '__all'); F.answer(ph, 'company', 'gemini');
+  assert.deepEqual(opts(ph, L2).map(([k]) => k), ['gemini-3-pro', 'gemini-2.5-flash']); F.answer(ph, 'model', 'gemini-3-pro');
+  assert.equal(F.openSpec(ph).settings.model, 'gemini-3-pro');
+  // 2026-12-23-ai-models-live.md decision 11: the images (and the video) end on their tab's link — no tool, company or model asked; a page
+  // whose list still carries the images offers them once
+  const im = F.create('ai', {}); F.answer(im, 'what', 'provider'); F.answer(im, 'section', 'image');
+  assert.equal(F.current(im), null, 'nothing more asked'); assert.equal(F.FLOWS.ai.popupOf(im.values), 'لينك تاب «الصور»');
+  const old = lists2({ providers: () => ({ auto: true, kinds: [{ k: 'image', label: 'الصور', cur: 'magnific', tools: [], companies: [], models: () => [] }].concat(PROV2(true).kinds) }) });
+  const pk = F.create('ai', {}); F.answer(pk, 'what', 'provider'); assert.deepEqual(opts(pk, old).map(([k]) => k), ['text', 'voice', 'image', 'video']);
   // the routing: the switch and a command's level (not its level now)
   const rt = F.create('ai', {}); F.answer(rt, 'what', 'routing'); assert.deepEqual(opts(rt, L).map(([k]) => k), ['mode', 'tier']); F.answer(rt, 'route', 'tier');
   assert.equal(F.current(rt).kind, 'select'); F.answer(rt, 'cmd', 'assistant'); assert.deepEqual(opts(rt, L).map(([k]) => k), ['heavy']);

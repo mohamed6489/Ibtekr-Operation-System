@@ -60,6 +60,7 @@ import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapsho
 import { TEAM_LOG, TEAM_SNAP, diff as teamDiff, logWith as teamLogWith, snapshotOf as teamSnapshotOf } from '../_shared/team-changes.js';
 import { AR_LOG, AR_SNAP, arLiveOf, diff as arDiff, logWith as arLogWith, snapshotOf as arSnapshotOf } from '../_shared/ar-changes.js';
 import { sendReports } from './reports.ts';
+import { sameValue } from '../_shared/same-value.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -85,16 +86,46 @@ const LIMIT = 2000;
 
 // ---------------------------------------------------------------- the settings and the people
 
-type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; notif: Json; roles: Json[]; members: Json[]; settings: Record<string, Json> };
+type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; notif: Json; roles: Json[]; members: Json[]; settings: Record<string, Json>; reads?: Map<string, Promise<unknown>> };
+// usage plan decision 21: the team, the roles and the settings are read once a tick — with the rules engine's own columns and sections too
+// (rules.ts world: extra_roles · custom_perms · hr · system · bosta · notif_eta), so it is handed them instead of reading them again
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa']), // «notif_wa»: the default numbers (sendOutside)
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general', 'notif_wa', 'hr', 'system', 'bosta', 'notif_eta']), // «notif_wa»: the default numbers (sendOutside)
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
-    deps.db.from('profiles').select('id, name, role_id, level, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
+    deps.db.from('profiles').select('id, name, role_id, extra_roles, level, custom_perms, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
   const settings: Record<string, Json> = {}; for (const r of rows(st)) settings[String(r.section)] = isObj(r.data) ? r.data : {};
-  return { now, nowMs, cairo, notif: settings.notif ?? {}, roles: rows(roles), members: rows(members), settings };
+  return { now, nowMs, cairo, notif: settings.notif ?? {}, roles: rows(roles), members: rows(members), settings, reads: new Map() };
+}
+// decision 21: one read a tick of a table several of the tick's looks ask the same way (the union of their columns — each keeps its own
+// rows and its own way of taking a failed read)
+type Res = { data: unknown; error: unknown };
+const onceT = (ctx: Ctx, key: string, read: () => PromiseLike<Res>): Promise<Res> => {
+  if (!ctx.reads) ctx.reads = new Map();
+  const hit = ctx.reads.get(key) as Promise<Res> | undefined; if (hit) return hit;
+  const p = Promise.resolve(read()); ctx.reads.set(key, p); return p;
+};
+const AGENT_COLS = 'id, name, icon, perm, sees, role, about, intro, instructions, suggestions, access, archived_at';
+const agentsRead = (deps: Deps, ctx: Ctx) => onceT(ctx, 'ai_agents', () => deps.db.from('ai_agents').select(AGENT_COLS).limit(200));
+const aiSettingsRead = (deps: Deps, ctx: Ctx) => onceT(ctx, 'settings:ai', () => deps.db.from('settings').select('section, data').in('section', ['ai', 'store']));
+const openTicketsRead = (deps: Deps, ctx: Ctx) => onceT(ctx, 'tickets:open', () => deps.db.from('tickets').select('id, title, priority, status, follow_up, created_at, last_update, assignee_member, assignee_member_name, assignee_role').in('status', TEAM_OPEN).limit(LIMIT));
+const waitingRead = (deps: Deps, ctx: Ctx) => onceT(ctx, 'cs_conversations:waiting', () => deps.db.from('cs_conversations').select('id, seg, status, handle, platform, customer_id, waiting_since, snoozed_until').eq('status', 'مستنية ردنا').limit(LIMIT));
+// decision 21: the tick's own memory rows (sync_state) in one request — each look takes its row from here; a read that failed (null)
+// = each look reads its own row, as before
+type Kept = Map<string, Json> | null;
+async function keptRows(deps: Deps, keys: string[]): Promise<Kept> {
+  try {
+    const r = await deps.db.from('sync_state').select('key, value').in('key', keys);
+    if (r?.error || !Array.isArray(r?.data)) return null;
+    return new Map((r.data as Json[]).map((x) => [String(x.key), x]));
+  } catch { return null; }
+}
+// a row the way `.maybeSingle()` answers it ({ data: { value } | null, error })
+async function keptRow(deps: Deps, kept: Kept | undefined, key: string): Promise<{ data: Json | null; error: unknown }> {
+  if (kept) { const x = kept.get(key); return { data: x ? { value: x.value } : null, error: null }; }
+  return await deps.db.from('sync_state').select('value').eq('key', key).maybeSingle();
 }
 
 // ---------------------------------------------------------------- the outbound channels (Safwat 24 Nov)
@@ -367,15 +398,17 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
   // keeps when the wait began, and the first tick after the quiet hours sends what was written since
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
-  const heldRow = await deps.db.from('sync_state').select('value').eq('key', 'notify_held').maybeSingle();
+  // decision 21: a round's memory rows in one request (a poke's run reads only the wait's)
+  const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire']);
+  const heldRow = await keptRow(deps, kept, 'notify_held');
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
   // below read it, so an instant rule tells a member added, edited, suspended … on this same tick (a dry run writes nothing)
-  const members = opts.dry || fast ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
+  const members = opts.dry || fast ? null : await teamChangeLog(deps, ctx, kept).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
   // «الرد الآلي › تحديث» (Safwat 6 Dec): the replies and the master switch the same way (sync_state «ar_changes»)
-  const autoreply = opts.dry || fast ? null : await arChangeLog(deps, ctx).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
+  const autoreply = opts.dry || fast ? null : await arChangeLog(deps, ctx, kept).catch((e) => { console.error('notify ar changes: ' + quiet(e)); return null; });
   const gates = gatesOf(ctx.notif); const outside = await outsideChannels(deps, gates).catch((): Outside => ({ makers: [], customers: [] })); // 0213: the makers' channels open now; 0217: the customers'
-  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { dry: opts.dry, gates, quiet: quietOn, heldSince: fast ? null : heldSince, outside: outside.makers, customers: outside.customers, only: fast });
+  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { dry: opts.dry, gates, quiet: quietOn, heldSince: fast ? null : heldSince, outside: outside.makers, customers: outside.customers, only: fast, base: { roles: ctx.roles, members: ctx.members, settings: ctx.settings } });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
   if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
   if (!fast && !quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' }); // the waiting ones are the round's to send
@@ -391,11 +424,11 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late
   const ready = await readyActionNotes(deps, ctx, ctx.nowMs); // decision 7 / T7: the assistant prepares the action (a late reply written)
-  const dev = await devCheckNotes(deps, ctx).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
-  const clean = await autoCleanup(deps, ctx).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
-  const media = await mediaExpire(deps, ctx).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
+  const dev = await devCheckNotes(deps, ctx, kept).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
+  const clean = await autoCleanup(deps, ctx, kept).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
+  const media = await mediaExpire(deps, ctx, kept).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
-  const aiChanges = await aiChangeNotes(deps, ctx).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
+  const aiChanges = await aiChangeNotes(deps, ctx, kept).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
   const value = { at: ctx.now, notif: rules, team, ready, ...(backup ? { backup } : {}), ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
@@ -407,18 +440,18 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
 type RuleRead = { facts: Json; agents: Json[]; ai: Json; single: boolean };
 async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   const got = async (q: PromiseLike<{ data: unknown; error: unknown }>): Promise<Json[] | null> => { try { const r = await q; return r.error || !Array.isArray(r.data) ? null : r.data as Json[]; } catch { return null; } };
-  const agents = await got(deps.db.from('ai_agents').select('id, name, sees, role, archived_at').limit(200));
+  const agents = await got(agentsRead(deps, ctx)); // decision 21: the tick's one read of the assistants
   if (!agents || !agents.length) return null; // before 0120: no registry = no rules
   const closed = '(' + (ORDER_CLOSED as string[]).map((x) => '"' + x + '"').join(',') + ')';
   const weekAgo = addDays(ctx.cairo.day, -6);
   const [st, orders, vendors, bank, lots, tickets, convs, wd, subs, hrq, ot, sg, ads, posts, checks, ships] = await Promise.all([
-    got(deps.db.from('settings').select('section, data').in('section', ['ai', 'store'])),
+    got(aiSettingsRead(deps, ctx)),
     got(deps.db.from('orders').select('id, status, confirm, confirm_at, placed_at').not('status', 'in', closed).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(LIMIT)),
     got(deps.db.from('vendors').select('id, status, lead_days').limit(LIMIT)),
     (async () => { try { const r = await deps.db.rpc('ai_agent_bankless'); return r.error || typeof r.data !== 'number' ? null : r.data as number; } catch { return null; } })(),
     got(deps.db.from('inv_lots').select('id, reason, status, closed_at').eq('reason', 'مرتجع').is('closed_at', null).limit(LIMIT)),
-    got(deps.db.from('tickets').select('id, status, priority, follow_up, assignee_role').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT)),
-    got(deps.db.from('cs_conversations').select('id, seg, status, waiting_since').eq('status', 'مستنية ردنا').limit(LIMIT)),
+    got(openTicketsRead(deps, ctx)),
+    got(waitingRead(deps, ctx)),
     got(deps.db.from('dokan_withdrawals').select('id, status').eq('status', 'pending').limit(LIMIT)),
     got(deps.db.from('acc_expenses').select('id, sub_name, sub_ends, voided_at').eq('category', 'الاشتراكات').is('voided_at', null).gte('sub_ends', ctx.cairo.day).limit(LIMIT))
       .then(async (l) => { if (!l) return l; const q = await subsQuiet(deps.db, ctx.cairo.day); return l.filter((x) => !q.has(subKey(x.sub_name))); }), // 0203: stopped / held / deleted ones count in no rule
@@ -444,20 +477,50 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;
 }
+// usage plan decision 19: a tick writes an assistant's note only when it is new, changed, or due for its weekly renewal (ai_agent_note_add
+// renews a note older than 7 days: it comes back unread) — the rows already there are read once for the batch. A read that failed →
+// every note is written, as before. The title and body are compared the way the function stores them (btrim, 120 / 4000 characters).
+const NOTE_RENEW_MS = 7 * 864e5;
+type NoteArgs = { p_agent: string; p_kind: string; p_title: string; p_body: string; p_ref: string | null; p_link: string | null; p_perm?: string | null };
+const chars = (v: unknown, n: number) => Array.from(String(v ?? '')).slice(0, n).join('');
+async function notesWhere(deps: Deps, narrow: (q: any) => any): Promise<Map<string, Json> | null> {
+  try {
+    const r = await narrow(deps.db.from('ai_agent_notes').select('agent, ref, kind, title, body, link, perm, created_at')).limit(2000);
+    if (r?.error || !Array.isArray(r?.data)) return null;
+    return new Map((r.data as Json[]).map((x) => [String(x.agent) + '|' + String(x.ref), x]));
+  } catch { return null; }
+}
+const noteSame = (old: Json | undefined, a: NoteArgs, nowMs: number): boolean => !!old && String(old.kind ?? '') === String(a.p_kind ?? '')
+  && String(old.title ?? '') === chars(String(a.p_title ?? '').replace(/^ +| +$/g, ''), 120) && String(old.body ?? '') === chars(a.p_body, 4000)
+  && (old.link ?? null) === (a.p_link ?? null) && (old.perm ?? null) === (a.p_perm ?? null)
+  && Date.parse(String(old.created_at ?? '')) >= nowMs - NOTE_RENEW_MS;
+// → how many notes are there as they should be (written now, or already so)
+async function addNotes(deps: Deps, list: NoteArgs[], nowMs: number, there?: Map<string, Json> | null): Promise<number> {
+  const refs = [...new Set(list.map((a) => a.p_ref).filter((r): r is string => typeof r === 'string' && r !== ''))];
+  const have = there !== undefined ? there : refs.length ? await notesWhere(deps, (q) => q.in('ref', refs.slice(0, 500))) : new Map<string, Json>();
+  let n = 0;
+  for (const a of list) {
+    if (have && a.p_ref && noteSame(have.get(a.p_agent + '|' + a.p_ref), a, nowMs)) { n++; continue; }
+    const { error } = await deps.db.rpc('ai_agent_note_add', a);
+    if (!error) n++;
+  }
+  return n;
+}
 // the rules that hold → one note each for its assistant (the same row while it keeps holding, its number in the title); a rule that
 // stopped holding, was switched off or deleted → its note goes; the numbers are kept for the assistants' chats. Nothing is executed.
 async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const r = await ruleRead(deps, ctx); if (!r) return null;
   const live = r.agents.filter((a) => !a.archived_at);
   const { notes, keep } = evaluate(r.ai, live, r.facts, { single: r.single }) as { notes: Json[]; keep: string[] };
-  let n = 0;
-  for (const x of notes) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: null, p_perm: x.perm || null }); // the note is seen with its number's page in full
-    if (!error) n++;
-  }
+  // decision 19: the rules' notes already there, read once — the same note is not written again, and an assistant with nothing to take
+  // away is not asked to clear
+  const there = await notesWhere(deps, (q) => q.like('ref', 'rule:%'));
+  // the note is seen with its number's page in full (p_perm)
+  const n = await addNotes(deps, notes.map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: null, p_perm: x.perm || null })), ctx.nowMs, there);
   let cleared = 0;
   for (const a of live) {
     const mine = 'rule:' + String(a.id) + ':'; const stay = notes.filter((x) => x.agent === a.id).map((x) => String(x.ref)).concat(keep.filter((k) => k.startsWith(mine)));
+    if (there && ![...there.values()].some((x) => x.agent === a.id && !stay.includes(String(x.ref)))) continue;
     try { const { data: c, error } = await deps.db.rpc('ai_agent_note_clear', { p_agent: a.id, p_prefix: 'rule:', p_keep: stay }); if (!error && typeof c === 'number') cleared += c; } catch { /* before 0130: nothing cleared */ }
   }
   // before 0150 the table is not there: the notes above still went out
@@ -470,22 +533,22 @@ async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // is a note of «المدير العام» each; the rules «الذكاء الاصطناعي › تحديث» make them the bell's rows on the next tick. The look compares a
 // snapshot (sync_state «ai_snapshot» — names and hashes, never a text) with what the tables hold now; the first look keeps it and
 // says nothing, and a table that did not answer is not compared at all.
-async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
+async function aiChangeNotes(deps: Deps, ctx: Ctx, kept0?: Kept): Promise<Json | null> {
   const got = async (q: PromiseLike<{ data: unknown; error: unknown }>): Promise<Json[] | null> => { try { const r = await q; return r.error || !Array.isArray(r.data) ? null : r.data as Json[]; } catch { return null; } };
   // the posts of the last 30 days (created, published or changed — Safwat 2 Dec: «نشر / تعديل / حذف بوست» through the general manager);
   // a read that failed = the posts are left out of this look (their notes wait for the next one)
   const month = new Date(ctx.nowMs - 30 * 864e5).toISOString();
   const [agents, kb, st, posts] = await Promise.all([
-    got(deps.db.from('ai_agents').select('id, name, icon, perm, sees, role, about, intro, instructions, suggestions, access, archived_at').limit(200)),
+    got(agentsRead(deps, ctx)),
     got(deps.db.from('ai_agent_kb').select('id, kind, section, title, body, agents, def_key, sort').order('kind', { ascending: true }).order('sort', { ascending: true }).order('id', { ascending: true }).limit(1000)),
-    got(deps.db.from('settings').select('section, data').in('section', ['ai', 'store'])),
+    got(aiSettingsRead(deps, ctx)),
     got(deps.db.from('mkt_posts').select('id, name, caption, tags, images, kind, platform, day, time, status, src, published_at, deleted_at')
       .or('created_at.gte.' + month + ',updated_at.gte.' + month + ',published_at.gte.' + month + ',deleted_at.gte.' + month).order('id', { ascending: true }).limit(800)),
   ]);
   if (!agents || !agents.length || !kb || !st) return null; // before 0120 / 0185, or a read that failed
   const sec: Record<string, Json> = {}; for (const r of st) sec[String(r.section)] = isObj(r.data) ? r.data : {};
   const cur = aiSnapshotOf({ agents, kb, ai: sec.ai ?? {}, single: singleOf(sec.store) as boolean, posts, now: ctx.now }) as Json | null; if (!cur) return null;
-  const kept = await deps.db.from('sync_state').select('value').eq('key', SNAP_KEY).maybeSingle();
+  const kept = await keptRow(deps, kept0, SNAP_KEY);
   if (kept?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
   const events = aiDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
   let n = 0;
@@ -503,15 +566,17 @@ async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // they are now against the look before (sync_state «team_snapshot» — a name, a status and a fingerprint each, never a phone or an
 // e-mail); what changed is added to a short log (sync_state «team_changes») the rules «أعضاء الفريق › تحديث» read. The first look
 // keeps the snapshot and says nothing; a team that could not be read is not compared at all (nobody is «deleted» by a failed read).
-async function teamChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
+async function teamChangeLog(deps: Deps, ctx: Ctx, kept0?: Kept): Promise<Json | null> {
   const r = await deps.db.from('profiles').select('id, name, email, phone, role_id, title, manager_id, status, custom_perms, extra_roles, level').limit(2000);
   if (r?.error || !Array.isArray(r?.data) || !r.data.length) return null;
   const cur = teamSnapshotOf(r.data) as Json | null; if (!cur) return null;
-  const [kept, log] = await Promise.all([deps.db.from('sync_state').select('value').eq('key', TEAM_SNAP).maybeSingle(), deps.db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle()]);
+  const [kept, log] = await Promise.all([keptRow(deps, kept0, TEAM_SNAP), keptRow(deps, kept0, TEAM_LOG)]);
   if (kept?.error || log?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
-  const events = teamDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
+  const prev = isObj(kept?.data?.value) ? kept.data.value : null;
+  const events = teamDiff(prev, cur) as Json[];
   if (events.length) await deps.db.from('sync_state').upsert({ key: TEAM_LOG, value: teamLogWith(isObj(log?.data?.value) ? log.data.value : null, events, ctx.now), updated_at: ctx.now }, { onConflict: 'key' });
-  await deps.db.from('sync_state').upsert({ key: TEAM_SNAP, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
+  // decision 21: the look is kept again only when the team changed (it has no time of its own)
+  if (!prev || !sameValue(prev, cur)) await deps.db.from('sync_state').upsert({ key: TEAM_SNAP, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
   return { changes: events.length };
 }
 // Safwat 6 Dec («نعمل قسم تنبيهات للرد الالي» — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): the auto-reply's replies, inquiries
@@ -519,17 +584,17 @@ async function teamChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // (sync_state «ar_snapshot»); what changed is added to a short log (sync_state «ar_changes») the rules «الرد الآلي › تحديث» read. The
 // first look keeps the snapshot and says nothing; a table that could not be read is not compared at all (nothing is «deleted» by a failed
 // read), and the switch is compared only when its row was read.
-async function arChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
+async function arChangeLog(deps: Deps, ctx: Ctx, kept0?: Kept): Promise<Json | null> {
   const [items, st] = await Promise.all([deps.db.from('ar_items').select('id, aud, kind, name, spec, active').limit(5000), deps.db.from('settings').select('data').eq('section', 'ar').maybeSingle()]);
   if (items?.error || !Array.isArray(items?.data)) return null; // before 0222, or a read that failed
   const cur = arSnapshotOf(items.data, st?.error ? undefined : arLiveOf(st?.data?.data)) as Json | null; if (!cur) return null; // on for anybody (live / liveFor)
-  const [kept, log] = await Promise.all([deps.db.from('sync_state').select('value').eq('key', AR_SNAP).maybeSingle(), deps.db.from('sync_state').select('value').eq('key', AR_LOG).maybeSingle()]);
+  const [kept, log] = await Promise.all([keptRow(deps, kept0, AR_SNAP), keptRow(deps, kept0, AR_LOG)]);
   if (kept?.error || log?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
   const prev = isObj(kept?.data?.value) ? kept.data.value : null;
   if (cur.live == null && prev && (prev.live === 0 || prev.live === 1)) cur.live = prev.live; // the switch not read this time: the last one stays
   const events = arDiff(prev, cur) as Json[];
   if (events.length) await deps.db.from('sync_state').upsert({ key: AR_LOG, value: arLogWith(isObj(log?.data?.value) ? log.data.value : null, events, ctx.now), updated_at: ctx.now }, { onConflict: 'key' });
-  await deps.db.from('sync_state').upsert({ key: AR_SNAP, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
+  if (!prev || !sameValue(prev, cur)) await deps.db.from('sync_state').upsert({ key: AR_SNAP, value: cur, updated_at: ctx.now }, { onConflict: 'key' }); // decision 21: only when it changed
   return { changes: events.length };
 }
 // the admin's card: the same numbers and rules as they stand this moment (nothing written)
@@ -541,39 +606,29 @@ async function rulesStatus(deps: Deps): Promise<Response> {
 // agents-brain decision 10: the assistants with a team (ai_agents.role) write that team a daily summary and a late alert in the bell
 // (ai_agent_note_add — one row per day each, updated through the day); before 0120 there is no registry = nothing
 async function teamAgentNotes(deps: Deps, ctx: Ctx): Promise<number> {
-  const ag = rows(await deps.db.from('ai_agents').select('id, role, archived_at').limit(200));
+  const ag = rows(await agentsRead(deps, ctx)); // decision 21: the tick's one read of the assistants and of the open requests
   if (!ag.length) return 0;
-  const tk = rows(await deps.db.from('tickets').select('id, title, priority, status, follow_up, created_at, last_update, assignee_member, assignee_member_name, assignee_role').in('status', TEAM_OPEN).limit(LIMIT));
+  const tk = rows(await openTicketsRead(deps, ctx));
   const byTeam: Record<string, Json[]> = {};
   for (const r of ctx.roles) byTeam[String(r.name)] = ctx.members.filter((m) => m.role_id === r.id).map((m) => ({ id: m.id, name: m.name }));
-  let n = 0;
-  for (const x of teamNotes(ag, tk, byTeam, ctx.cairo) as Json[]) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
-    if (!error) n++;
-  }
-  return n;
+  return await addNotes(deps, (teamNotes(ag, tk, byTeam, ctx.cairo) as Json[]).map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link })), ctx.nowMs);
 }
 // agents-brain decision 7 / T7: the customer-service assistant writes a ready reply for every customer conversation waiting for us past the
 // SLA (the setting «sla_late_min», 60 by default) — the bell's click opens the conversation with the reply in its box; nothing is sent
 async function readyActionNotes(deps: Deps, ctx: Ctx, now: number): Promise<number> {
-  const ag = rows(await deps.db.from('ai_agents').select('id, archived_at').eq('id', 'cs').limit(1));
+  const ag = rows(await agentsRead(deps, ctx)).filter((a) => a.id === 'cs'); // decision 21: the tick's one read of the assistants
   if (!ag.length || ag[0].archived_at) return 0;
-  const convs = rows(await deps.db.from('cs_conversations').select('id, seg, status, handle, platform, customer_id, waiting_since, snoozed_until').eq('status', 'مستنية ردنا').eq('seg', 'customers').limit(LIMIT));
+  const convs = rows(await waitingRead(deps, ctx)).filter((c) => c.seg === 'customers'); // … and of the conversations waiting for us
   const ids = [...new Set(convs.map((c) => c.customer_id).filter((x) => typeof x === 'string'))];
   const names: Record<string, string> = {};
   if (ids.length) for (const c of rows(await deps.db.from('cs_customers').select('id, name').in('id', ids.slice(0, 200)))) names[String(c.id)] = String(c.name ?? '');
-  let n = 0;
-  for (const x of csLateNotes(convs, names, now, Number((ctx.settings.cs ?? {}).sla_late_min) || 60) as Json[]) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
-    if (!error) n++;
-  }
-  return n;
+  return await addNotes(deps, (csLateNotes(convs, names, now, Number((ctx.settings.cs ?? {}).sla_late_min) || 60) as Json[]).map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link })), ctx.nowMs);
 }
 // agents-brain decision 5, «طريقة أ» (the owner 18 Nov): once a day from 9 Cairo the developer assistant reads the system's health — the
 // screen's errors, the sync with the site, the scheduled jobs, the site's speed and updates, the links — and writes a note per problem
 // (_shared/dev-check.js); a problem gone loses its note. Nothing is fixed here: the code fixes go to the Claude Code session by hand.
-async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
-  const last = await deps.db.from('sync_state').select('value').eq('key', 'dev_check').maybeSingle();
+async function devCheckNotes(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | null> {
+  const last = await keptRow(deps, kept, 'dev_check');
   const lastDay = isObj(last?.data) && isObj(last.data.value) ? last.data.value.day : null;
   if (!devDue(ctx.cairo, lastDay)) return null;
   const ag = rows(await deps.db.from('ai_agents').select('id, archived_at').eq('id', 'dev').limit(1));
@@ -668,8 +723,8 @@ async function devCheckNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // links, the read alerts, the assistants' old notes, the deleted chats, the archived studio batches, the images tool's old files and
 // the finished video jobs go (supabase/migrations/0132_auto_cleanup.sql has the rules). The files first through the Storage API, then
 // the rows whose files went (data_cleanup checks each one again); a run that hit the limit goes on at the next tick. Before 0132 = nothing.
-async function autoCleanup(deps: Deps, ctx: Ctx): Promise<Json | null> {
-  const last = await deps.db.from('sync_state').select('value').eq('key', 'cleanup').maybeSingle();
+async function autoCleanup(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | null> {
+  const last = await keptRow(deps, kept, 'cleanup');
   if (!cleanupDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
   const { data: plan, error } = await deps.db.rpc('cleanup_plan', { p_limit: CLEANUP_LIMIT });
   if (error) return null; // 0132 not applied yet
@@ -693,8 +748,8 @@ async function autoCleanup(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // Safwat 7 Dec («اخلي الصور تتمسح بعد اد ايه» → «3 ايام» — 0234): once an hour the incoming files of the chats past their days go —
 // through the Storage API (SQL may not delete an object), then cs_media_expired_done lets their messages go of them (the message
 // stays, with its text). Counts only in sync_state «cs_media_expire» — never a name. Before 0234 = nothing.
-async function mediaExpire(deps: Deps, ctx: Ctx): Promise<Json | null> {
-  const last = await deps.db.from('sync_state').select('value').eq('key', 'cs_media_expire').maybeSingle();
+async function mediaExpire(deps: Deps, ctx: Ctx, kept?: Kept): Promise<Json | null> {
+  const last = await keptRow(deps, kept, 'cs_media_expire');
   if (!mediaDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
   const { data, error } = await deps.db.rpc('cs_media_expired', { p_limit: MEDIA_LIMIT });
   if (error) return null; // 0234 not applied yet

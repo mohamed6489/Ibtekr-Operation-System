@@ -275,6 +275,25 @@ Deno.test('the next run asks only for orders modified after the saved cursor', a
   assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00Z');
 });
 
+Deno.test('decision 22: a quiet run writes no cursor; a run that moved it writes it (and done) once', async () => {
+  // the 60-second overlap brings the newest order back every run: the cursor it gives is the one already saved
+  const kept = { cursor: '2026-10-21T09:29:00Z', last_run: 'earlier', count: 1, pages: 1, done: true };
+  const quiet = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00')]) } });
+  assertEquals((await call(quiet.deps, { action: 'orders' })).res.status, 200);
+  assertEquals(quiet.db.writes('sync_state').length, 0, 'a quiet run writes no cursor');
+  assertEquals(quiet.db.row('sync_state', 'orders', 'key').value, kept);
+  // a newer order moves it: one write after the page (done false) and one at the end (done true)
+  const moved = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00'), single(1004, 44, '2026-10-21T11:00:00')]) } });
+  await call(moved.deps, { action: 'orders' });
+  assertEquals(moved.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T10:59:00Z', false], ['2026-10-21T10:59:00Z', true]]);
+  // a saved state that never said done (an old row): written once with done, then quiet
+  const old = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T09:29:00Z', true]]);
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').length, 1, 'the next quiet run writes nothing');
+});
+
 Deno.test('pagination: a full page asks for the next one, X-WP-TotalPages ends the run', async () => {
   const many = Array.from({ length: 100 }, (_, i) => single(5000 + i, 44, `2026-10-21T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`));
   const rest = [single(6000, 44, '2026-10-22T08:00:00'), single(6001, 2376, '2026-10-22T08:00:01')];
@@ -692,15 +711,14 @@ Deno.test('vendors (the owner, 2 Nov): a store gone from the site marks its make
   assertEquals([r4.body.counts.vendors.removed, empty.db.rows('vendors').filter((x: any) => x.site_removed_at).length], [0, 0]);
 });
 
-Deno.test('vendors: a second run over the same stores with no change on either side writes the mirrors only (no activity row); the team\'s rename stays and is not pushed when nothing is pending', async () => {
+Deno.test('vendors (usage plan decision 19): a second run over the same stores with no change on either side writes nothing — no UPDATE, no activity row, no «vendors» signal; the team\'s rename stays and is not pushed when nothing is pending', async () => {
   const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900)]) } });
   await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
   assertEquals(db.rows('vendors').map((v: any) => [v.woo_vendor_id, v.name, v.joined_at]), [[44, 'Store 44', '2025-01-02'], [900, 'Store 900', '2025-01-02']]);
-  // the same page again: nothing changed on the site, nothing changed here
+  // the same page again: nothing changed on the site, nothing changed here — the rows are not written (their woo_synced_at is fresh)
   const { body } = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
-  assertEquals(body.counts.vendors.vendors, 2);
-  assertEquals(db.writes('vendors').slice(1).map((w: any) => [w.op, Object.keys(w.patch).sort(), w.filters]),
-    [['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 44]]], ['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 900]]]]);
+  assertEquals(body.counts.vendors.vendors, 2, 'both still counted as synced');
+  assertEquals(db.writes('vendors').slice(1), [], 'an unchanged maker is never written');
   assertEquals(db.rows('activity_log'), []);
   // the team renamed one in between (the adapter's push is a separate call; here it is not pending), the site renamed the other
   const snap = (id: number) => db.row('vendors', id, 'woo_vendor_id').woo_snapshot;
@@ -712,6 +730,50 @@ Deno.test('vendors: a second run over the same stores with no change on either s
   assertEquals(woo2.calls.filter((c) => c.method === 'PUT').length, 0, 'a system-side change that is not pending is left alone');
   assertEquals(db2.rows('activity_log').map((r: any) => [r.entity_id, r.new_value]), [[vendorId(900), 'name']]);
   assertEquals(db2.rows('woo_sync_log').filter((r: any) => r.result !== 'ok').length, 0, 'no error row: the write is an update, never a partial upsert');
+});
+
+Deno.test('vendors (usage plan decision 19): an unchanged maker\'s «آخر مزامنة مع الموقع» is confirmed at most every 6 hours — all of them in one UPDATE of woo_synced_at alone; a moved mirror (the logo) writes that maker only', async () => {
+  const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900), wooStore(2376)]) } });
+  await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const before = db.writes('vendors').length;
+  // 44 and 900 last confirmed 7 hours ago, 2376 an hour ago — nothing changed on either side
+  const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600 * 1000).toISOString();
+  db.patch('vendors', 44, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 900, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 2376, { woo_synced_at: ago(1) }, 'woo_vendor_id');
+  const r1 = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  assertEquals(r1.body.counts.vendors.vendors, 3);
+  assertEquals(db.writes('vendors').slice(before).map((w: any) => [w.op, w.patch, w.filters]), [['update', { woo_synced_at: NOW }, [['in', 'woo_vendor_id', [44, 900]]]]], 'one statement for the stale ones, woo_synced_at alone');
+  assertEquals([db.row('vendors', 44, 'woo_vendor_id').woo_synced_at, db.row('vendors', 2376, 'woo_vendor_id').woo_synced_at], [NOW, ago(1)]);
+  // the site changed 900's logo (a read-only mirror): that maker alone is written, with the whole patch as before
+  const mid = db.writes('vendors').length;
+  const { deps: deps2, db: db2 } = setup({ seed: { vendors: db.rows('vendors') }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900, { gravatar: 'https://woo.test/g/900-new.jpg' }), wooStore(2376)]) } });
+  await call(deps2, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const w2 = db2.writes('vendors');
+  assertEquals(w2.map((w: any) => w.filters), [[['eq', 'woo_vendor_id', 900]]], 'only the maker whose mirror moved');
+  assertEquals([w2[0].patch.logo_url, w2[0].patch.woo_synced_at], ['https://woo.test/g/900-new.jpg', NOW]);
+  assert(mid >= before);
+});
+
+Deno.test('categories (usage plan decision 19): the quarter-hour pull writes only the categories and brands the site changed — the mirror read once a run (it also tells that menu_order / ar_id are there: no one-column probes); unchanged → no write, no «products» signal', async () => {
+  const cats = [{ id: 10, name: 'Lighting', slug: 'lighting', parent: 0, menu_order: 1 }, { id: 11, name: 'Wall Lamp', slug: 'wall-lamp', parent: 10, menu_order: 2 }];
+  const brands = [{ id: 70, name: 'Ibtekr', slug: 'ibtekr', parent: 0 }];
+  const routes = { 'GET wc/v3/products/categories': page(cats), 'GET wc/v3/products/brands': page(brands) };
+  const { db, deps } = setup({ routes });
+  await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals(db.rows('woo_categories').map((c: any) => [c.id, c.name, c.parent_id, c.menu_order]), [[10, 'Lighting', null, 1], [11, 'Wall Lamp', 10, 2]]);
+  assertEquals(db.rows('woo_brands').map((b: any) => [b.id, b.name]), [[70, 'Ibtekr']]);
+  // the same answer again: nothing is written
+  const n = db.writes().length;
+  const again = await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals([again.body.counts.categories.categories, again.body.counts.categories.brands], [2, 1], 'still counted');
+  assertEquals(db.writes().slice(n).filter((w: any) => w.table === 'woo_categories' || w.table === 'woo_brands'), [], 'unchanged terms are not written');
+  assertFalse(db.calls.some((c: any) => c.table === 'woo_categories' && c.op === 'select' && (c.columns === 'menu_order' || c.columns === 'ar_id')), 'the one-column probes are not asked');
+  // the site renamed one category and moved the brand's slug: those two rows alone
+  const { db: db2, deps: deps2 } = setup({ seed: { woo_categories: db.rows('woo_categories'), woo_brands: db.rows('woo_brands') },
+    routes: { 'GET wc/v3/products/categories': page([cats[0], { ...cats[1], name: 'Wall Lamps' }]), 'GET wc/v3/products/brands': page([{ ...brands[0], slug: 'ibtekr-club' }]) } });
+  await call(deps2, { action: 'categories' }, { jwt: 'jwt-admin' });
+  const w = db2.writes().filter((x: any) => x.table === 'woo_categories' || x.table === 'woo_brands');
+  assertEquals(w.map((x: any) => [x.table, x.op, x.rows.map((r: any) => r.id)]), [['woo_categories', 'upsert', [11]], ['woo_brands', 'upsert', [70]]]);
+  assertEquals([db2.row('woo_categories', 11).name, db2.row('woo_brands', 70).slug], ['Wall Lamps', 'ibtekr-club']);
 });
 
 Deno.test('products: pulled with the cursor params and upserted (image_url = images[0].src, maker linked or null, permalink https only)', async () => {
@@ -736,6 +798,22 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
   assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0221's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
+});
+
+Deno.test('decision 22: all → the five parts\' woo_sync_log rows in one insert, each at a later moment, in the parts\' order', async () => {
+  const routes = { [STATES]: country([]), [CATS]: page([]), 'GET dokan/v1/stores': { status: 401, text: '{"code":"invalid_username"}' }, 'GET wc/v3/products': page([]), 'GET wc/v3/orders': page([]) };
+  const { db, deps } = setup({ routes });
+  assertEquals((await call(deps, { action: 'all' })).res.status, 502);
+  const inserts = db.writes('woo_sync_log').filter((c: any) => c.rows.some((r: any) => r.action === 'sync'));
+  assertEquals(inserts.length, 1, 'one insert');
+  const rows = inserts[0].rows;
+  assertEquals(rows.map((r: any) => [r.entity, r.result, r.kind, r.direction]), [['states', 'ok', 'cron', 'in'], ['categories', 'ok', 'cron', 'in'], ['vendors', 'error', 'cron', 'in'], ['orders', 'ok', 'cron', 'in'], ['products', 'ok', 'cron', 'in']]);
+  const at = rows.map((r: any) => Date.parse(r.at));
+  assert(at.every((t: number, i: number) => i === 0 || t > at[i - 1]), 'each a millisecond later at least (the clock here stands still)');
+  // a single part stays one row
+  const one = setup({ routes: { 'GET wc/v3/orders': page([]) } });
+  await call(one.deps, { action: 'orders' });
+  assertEquals(one.db.writes('woo_sync_log').map((c: any) => c.rows.map((r: any) => r.entity)), [['orders']]);
 });
 
 Deno.test('all keeps going when one part fails, answers 502 naming it, and the log holds neither the keys nor a phone', async () => {
@@ -4733,6 +4811,44 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   assertEquals([r2.body.info.result, r2.body.info.reason, r2.body.info.counts.written], ['ok', 'busy', 0]);
   assertEquals(t2.woo.calls.filter((c: any) => /deliveries\/business\/dI3/.test(c.path)).length, 0, 'nothing asked after the 429');
   assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
+});
+
+// usage plan decision 20: a shipment Bosta's word did not move is not written (a checked_at alone was an «orders» signal to every open
+// page), and the info the row already holds is not written again — a finished row is marked read once
+Deno.test('bosta_track (usage plan decision 20): an unmoved shipment and the same info are not written; a moved one and new info are', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const ago = (min: number) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const held = { pkg_size: null, pkg_type: 'Small', pkg_handling: null, pkg_weight: 1, carrier_type: 'Send', attempts: 1, promise_at: '2026-10-27T21:59:59.999+00:00', promise_max_at: null, promise_late: false,
+    carrier_cod: 2576, carrier_created_at: '2026-10-23T09:55:12+00:00', carrier_updated_at: '2026-10-25T11:40:00+00:00', area_city: 'القاهرة', area_zone: 'مدينة نصر' };
+  const rows = [
+    { order_id: 981, company: 'bosta', delivery_id: 'dK1', tracking: '7981', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+    { order_id: 982, company: 'bosta', delivery_id: 'dK2', tracking: '7982', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, attemptsCount: 1, cod: 2576,
+    sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false } }, createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z',
+    dropOffAddress: { city: { name: 'Cairo', nameAr: 'القاهرة' }, zone: { name: 'Nasr City', nameAr: 'مدينة نصر' } }, state: { code: 24, value: 'Received at warehouse' }, ...o } } });
+  const routes: Record<string, any> = {
+    // 981 still at the warehouse (same word), 982 out for delivery
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dK1', trackingNumber: 7981, state: { value: 'Received at warehouse' } }, { _id: 'dK2', trackingNumber: 7982, state: { value: 'Out for delivery' } }] } },
+    'GET /api/v2/deliveries/business/dK1': one({}),
+    'GET /api/v2/deliveries/business/dK2': one({ attemptsCount: 2, updatedAt: '2026-10-25T12:00:00.000Z', state: { code: 41, value: 'Out for delivery' } }),
+  };
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.res.status, r.body.counts.read, r.body.counts.moved], [200, 2, 1]);
+  assertEquals([r.body.info.counts.due, r.body.info.counts.read, r.body.info.counts.same, r.body.info.counts.written], [2, 2, 1, 1]);
+  const ups = db.writes('order_tracking').filter((w: any) => w.op === 'update');
+  assertEquals(ups.every((w: any) => w.filters.some((f: any) => f[0] === 'eq' && f[1] === 'order_id' && f[2] === 982)), true, 'only 982 is written: its stage moved and its info changed');
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  assertEquals([by(981).checked_at, by(981).info_at, by(981).stage], [ago(30), ago(30), 'transit'], 'the unmoved one is left as it was');
+  assertEquals([by(982).stage, by(982).attempts, by(982).info_at], ['out', 2, NOW]);
+  // a finished one whose info is older than its finish: read once and marked, even with the same info
+  const t2 = setup({ seed: { order_tracking: [{ ...rows[0], order_id: 983, delivery_id: 'dK3', tracking: '7983', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(60), info_at: ago(90) }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'GET /api/v2/deliveries/business/dK3': one({ state: { code: 45, value: 'Delivered' } }) },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r2 = await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([r2.body.info.counts.same, r2.body.info.counts.written, t2.db.rows('order_tracking')[0].info_at], [0, 1, NOW]);
 });
 
 // decision 42 (23 Dec — Bosta's own answer on live): «Picked up» (state 41, maskedState «Out for delivery») is the courier carrying the

@@ -2367,7 +2367,7 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
 // ---------------------------------------------------------------- phase ي2 / ي3: the campaign's image tools (posts and carousels)
 // (docs/superpowers/plans/2026-12-06-campaign-media-pass.md decisions 12+ — Safwat 6 Dec: «نفس المنطق بتاع الفيديوهات … البوستات و الكاروسيل»)
 const imgSeed = (post: any, carousel: any = {}, settings: any[] = []) => { const s: any = structuredClone(MKT_SEED); const w = s.mkt_campaigns[0].state.w; Object.assign(w.media.post, post); Object.assign(w.media.carousel, carousel); s.mkt_campaigns[0].state.pieces[1].slides = [{ n: 1, idea: 'الغرزة' }, { n: 2, idea: 'القماش' }, { n: 3, idea: 'الكنبة' }]; s.settings = settings; return s; };
-const imgBridge = (o: { running?: Set<string> } = {}) => {
+const imgBridge = (o: { running?: Set<string>; tools?: Record<string, (a: any) => unknown> } = {}) => {
   const running = o.running ?? new Set<string>(); let n = 0;
   const tools: Record<string, (a: any) => unknown> = {
     creations_request_upload: () => ({ url: 'https://put.test/tmp/1', path: 'tmp/1' }),
@@ -2376,11 +2376,12 @@ const imgBridge = (o: { running?: Set<string> } = {}) => {
     images_generate: () => ({ creations: [{ identifier: 'im-' + (++n) }] }),
     images_models_list: () => ({ structuredContent: { models: [] } }),
     creations_wait: (a) => ({ creations: a.identifiers.map((id: string) => ({ identifier: id, status: running.has(id) ? 'in_progress' : 'completed', url: running.has(id) ? null : 'https://pikaso.cdnpk.net/i/' + id + '.png' })) }),
+    ...(o.tools || {}),
   };
   return { bridge: fakeBridge(tools), running };
 };
-const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}) => {
-  const B = imgBridge({ running: o.running }); const x = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: B.bridge, replies: o.replies ?? [], env: o.env ?? {} });
+const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string>; tools?: Record<string, (a: any) => unknown> } = {}) => {
+  const B = imgBridge({ running: o.running, tools: o.tools }); const x = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: B.bridge, replies: o.replies ?? [], env: o.env ?? {} });
   (x.deps as any).providers = { openai: x.deps.provider, gemini: x.deps.provider };
   (x.deps as any).sleep = async () => {};
   (x.deps as any).fetch = (async (url: string) => (/pikaso\.cdnpk\.net/.test(url) || /woo\.test/.test(url) || /put\.test/.test(url) ? new Response(PNG as BlobPart, { status: 200, headers: { 'content-type': 'image/png' } }) : new Response('nope', { status: 404 }))) as any;
@@ -2978,7 +2979,7 @@ Deno.test('2026-12-23-ai-models-live.md decisions 2, 3 and 5: image_price on any
   assertEquals([p.res.status, p.body.result], [200, 'pending'], JSON.stringify(p.body));
   const pr = P.db.rows('ai_runs').at(-1); assertEquals([pr.source, pr.output.bucket, pr.tool], ['video', 'ai-images', 'magnific_img'], 'on the account\'s images cap (its row\'s source is its cap\'s — 0187)');
   assertEquals((await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-edit')).res.status, 404, 'another member\'s run');
-  assertEquals((await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-mkt')).res.status, 401);
+  assertEquals((await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-mkt')).res.status, 404, 'a marketing member (the designer\'s pictures — batch 3): not his run');
   assertEquals((await call(P.deps, { action: 'image_fetch', run_id: 'x' }, 'jwt-add')).res.status, 400);
   running.delete('im-1');
   const fx = await call(P.deps, { action: 'image_fetch', run_id: pr.id }, 'jwt-add');
@@ -2991,6 +2992,50 @@ Deno.test('2026-12-23-ai-models-live.md decisions 2, 3 and 5: image_price on any
   await icall(cr.deps, 'campaign'); const crun = cr.db.rows('ai_runs').at(-1);
   await cr.db.from('ai_runs').update({ created_by: U.add }).eq('id', crun.id);
   assertEquals((await call(cr.deps, { action: 'image_fetch', run_id: crun.id }, 'jwt-add')).res.status, 404);
+});
+
+Deno.test('2026-12-23-ai-models-live.md decision 5 (batch 3): the designer\'s picture on the platform and model the member picked — the catalog\'s path (its price, its cap); a platform still making it = pending and nothing in his chat yet; «هات الصورة» (image_fetch) brings it into his chat once; another member, a products page and a member the designer does not work with get nothing; a deleted chat = 404', async () => {
+  const CH = 'c0000000-0000-4000-8000-0000000000aa';
+  const seed = imgSeed({}, {}); seed.mkt_agent_chats = [{ id: CH, member_id: U.mkt, agent: 'designer', title: 'بوست', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null }];
+  const running = new Set<string>(['im-1', 'im-2']); const A = imgMount(seed, { running });
+  const gone = await call(A.deps, { action: 'agent_image', chat_id: CH, prompt: 'p', tool: 'magnific', model: 'imagen-gone-9' }, 'jwt-mkt');
+  assertEquals([gone.res.status, gone.body.error], [409, 'model_gone'], 'never another model made in its place');
+  assertEquals((await call(A.deps, { action: 'agent_image', chat_id: CH, prompt: 'p', tool: 'space', model: 'space' }, 'jwt-mkt')).body.field, 'tool', 'the Space is made on Magnific\'s own site');
+  const p = await call(A.deps, { action: 'agent_image', chat_id: CH, prompt: 'A cozy macrame flat lay', tool: 'magnific', model: NB }, 'jwt-mkt');
+  assertEquals([p.res.status, p.body.result, p.body.provider], [200, 'pending', 'magnific'], JSON.stringify(p.body));
+  const gen = A.B.bridge.calls.find((c: any) => c.name === 'images_generate');
+  assertEquals([gen.args.mode, gen.args.aspectRatio], [NB, '4:5'], 'the picked model at the designer\'s size (1080×1350)');
+  assert(gen.args.prompt.startsWith('A cozy macrame flat lay'), gen.args.prompt);
+  assertEquals(A.db.rows('mkt_agent_messages').length, 0, 'nothing in his chat yet');
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.id, run.status, run.tool, run.output.bucket, run.label, Number(run.credits)], [p.body.run_id, 'pending', 'magnific_img', 'marketing', 'A cozy macrame flat lay', 50], 'on the account\'s images cap at Magnific\'s own price');
+  assert(run.output.path.startsWith('agents/' + U.mkt + '/' + CH + '/'), run.output.path);
+  assertEquals((await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-admin')).res.status, 404, 'another member\'s run');
+  assertEquals((await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-add')).res.status, 404, 'a products page — not its run, not its folder');
+  assertEquals((await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-mkt-noai')).res.status, 401, '0185: the designer no longer works with him');
+  assertEquals((await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-mkt')).body.result, 'pending', 'still running');
+  assertEquals(A.db.rows('mkt_agent_messages').length, 0);
+  running.delete('im-1');
+  const f = await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-mkt');
+  assertEquals([f.res.status, f.body.result, f.body.bucket], [200, 'ok', 'marketing'], JSON.stringify(f.body));
+  assert(f.body.path.startsWith('agents/' + U.mkt + '/' + CH + '/') && A.storage['marketing/' + f.body.path], 'kept in his chat\'s folder');
+  const turns = A.db.rows('mkt_agent_messages');
+  assertEquals([turns.length, turns[0].chat_id, turns[0].role, turns[0].images, turns[0].run_id, f.body.turn.images], [1, CH, 'assistant', [f.body.path], run.id, [f.body.path]], 'the picture in his chat');
+  const again = await call(A.deps, { action: 'image_fetch', run_id: run.id }, 'jwt-mkt');
+  assertEquals([again.res.status, again.body.path], [409, f.body.path], 'once — the second answer says where it went');
+  assertEquals(A.db.rows('mkt_agent_messages').length, 1, 'never a second turn');
+  // a picture still running in a chat deleted since: nothing brought
+  const p2 = await call(A.deps, { action: 'agent_image', chat_id: CH, prompt: 'Another one', tool: 'magnific', model: NB }, 'jwt-mkt');
+  assertEquals(p2.body.result, 'pending', JSON.stringify(p2.body));
+  await A.db.from('mkt_agent_chats').update({ deleted_at: '2026-11-02T00:00:00Z' }).eq('id', CH);
+  running.delete('im-2');
+  assertEquals((await call(A.deps, { action: 'image_fetch', run_id: p2.body.run_id }, 'jwt-mkt')).res.status, 404, 'his chat is gone');
+  assertEquals(A.db.rows('mkt_agent_messages').length, 1);
+  // no pick: the old path as before (the API key, the old models)
+  const B = imgMount((() => { const s = imgSeed({}, {}); s.mkt_agent_chats = [{ id: CH, member_id: U.mkt, agent: 'designer', title: 'بوست', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null }]; return s; })(), { replies: [{ images: [img()], credits: 40 }] });
+  const old = await call(B.deps, { action: 'agent_image', chat_id: CH, prompt: 'A flat lay' }, 'jwt-mkt');
+  assertEquals([old.res.status, old.body.result, old.body.credits, old.body.turn.images], [200, 'ok', 40, [old.body.path]], JSON.stringify(old.body));
+  assertEquals(B.B.bridge.calls.filter((c: any) => c.name === 'images_generate').length, 0, 'never the account without a pick');
 });
 
 Deno.test('2026-12-23-ai-models-live.md (security review): a Higgsfield image model added from the catalog of the day is priced by Higgsfield or not made — never held at our reserve; our own rows keep their reserve', async () => {
@@ -3179,4 +3224,45 @@ Deno.test('«تخيّل» phase 8: a tool failure gives the week\'s place back; 
   // the AI's monthly cap reached: the reservation's «cap» row, nothing spent — the place back
   const Cp = shopMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, cap: true });
   const cp = await scall(Cp.deps); assertEquals([cp.res.status, Cp.took, Cp.back, Cp.db.rows('ai_runs').at(-1).status], [503, 1, 1, 'cap'], JSON.stringify(cp.body));
+});
+
+Deno.test('2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec — the account\'s credits all spent): Magnific refusing images_generate while the account\'s balance is under the price = 402 credits_low, nothing spent, the run says so with its model, and «رصيده خلص» on the account in image_tools, its price and video_tools; a refusal with credits enough stays Magnific\'s own; its next accepted image, the day\'s read of its lists and the admin\'s «اختبار الربط» finding credits take the state away', async () => {
+  let balance: unknown = { plan: { productName: 'Plus', tier: 'magnific', isPaidPlan: true }, credits: { available: 0, totalPlan: 630000, spent: 630000 } }; let refuse = true;
+  const A = imgMount(imgSeed({}, {}), { tools: {
+    images_generate: () => { if (refuse) throw new BridgeError('mcp_error', null, 'Insufficient credits'); return { creations: [{ identifier: 'im-9' }] }; },
+    account_balance: () => balance,
+  } });
+  const ask = () => call(A.deps, { action: 'create', source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: NB }, 'jwt-add');
+  const lowOf = async () => (await call(A.deps, { action: 'image_tools' }, 'jwt-add')).body.low;
+  const f = await ask();
+  assertEquals([f.res.status, f.body.error, f.body.provider], [402, 'credits_low', 'magnific'], JSON.stringify(f.body));
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.status, run.error, Number(run.credits), run.model, run.tool], ['error', 'credits_low', 0, NB, 'magnific_img'], 'nothing spent — the run says why, with its model');
+  assertFalse(JSON.stringify(f.body).includes('630000'), 'no figure of the account in the answer');
+  assertEquals(await lowOf(), ['magnific']);
+  assertEquals((await call(A.deps, { action: 'image_price', tool: 'magnific', model: NB }, 'jwt-add')).body.low, true, 'the exact price says it too');
+  assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-mkt')).body.low, ['magnific'], 'the same credits make its clips');
+  // a refusal while the account has credits enough: Magnific's own words (502), the state gone — the balance said there are credits
+  balance = { credits: { available: 500 } };
+  const o = await ask();
+  assertEquals([o.res.status, o.body.error], [502, 'mcp_error'], JSON.stringify(o.body));
+  assertEquals(await lowOf(), []);
+  // no balance read (the call failing) = the refusal as before and the state as it was
+  balance = null; A.B.bridge.calls.length = 0;
+  const n = await ask(); assertEquals([n.res.status, n.body.error], [502, 'mcp_error']);
+  assert(A.B.bridge.calls.some((c: any) => c.name === 'account_balance'), 'the balance asked only after a refusal');
+  // the admin's «اختبار الربط» finding no credits sets it; an accepted image takes it away
+  balance = { plan: { productName: 'Plus' }, credits: { available: 0 } };
+  assertEquals((await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin')).body.credits.available, 0);
+  assertEquals(await lowOf(), ['magnific']);
+  refuse = false;
+  const ok = await ask();
+  assertEquals([ok.res.status, ok.body.result], [200, 'ok'], JSON.stringify(ok.body));
+  assertEquals(await lowOf(), [], 'a generation accepted — the account has credits again');
+  // an accepted image asks no balance
+  A.B.bridge.calls.length = 0; await ask();
+  assertFalse(A.B.bridge.calls.some((c: any) => c.name === 'account_balance'), 'never a read on the happy path');
+  // the admin's read with credits takes a state away
+  balance = { credits: { available: 0 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), ['magnific']);
+  balance = { credits: { available: 120 } }; await call(A.deps, { action: 'bridge_balance' }, 'jwt-admin'); assertEquals(await lowOf(), []);
 });

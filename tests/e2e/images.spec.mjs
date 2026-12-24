@@ -310,3 +310,34 @@ test('decision 11 — the admin links the system\'s Magnific account from «إع
   await page.goto('/magnific-callback.html?code=code-mock-1234&state=' + mock.oauthStates[0].state);
   await expect(page.locator('#cb-text')).toContainText('انتهت صلاحية الربط');
 });
+
+// 2026-12-23-ai-models-live.md decision 12 (the live test on the site, 23 Dec): Higgsfield's image read «1 كريدت (≈ $0.00)» — its run
+// holds cents: the footer and the history say its dollars; the linked Magnific account's credits all spent read «الـ AI مارجّعش صورة
+// سليمة» — now its own words, nothing spent, and «رصيده خلص» beside the platform at once (no new read of the list)
+test('decision 12 — Higgsfield\'s image costs its dollars in the footer and the history; the Magnific account out of credits says so and shows «رصيده خلص» at once', async ({ page }) => {
+  mock.imgTools = { linked: ['magnific', 'higgsfield'] };
+  await openProducts(page);
+  await openTool(page);
+  await page.getByRole('tab', { name: 'نص لصورة' }).click();
+  await page.fill('#ig-prompt', 'a macrame bag on a rattan chair');
+  await page.locator('#ig-tool').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Higgsfield/ }).click();
+  await expect(page.locator('#ig-tool')).toContainText('Higgsfield');
+  await page.locator('[data-igrun]').click();
+  await expect(page.locator('.ig-it')).toHaveCount(1);
+  await expect(page.locator('[data-ig-cost]')).toHaveText('$0.04');
+  await expect(page.locator('#pg-products')).not.toContainText('كريدت (≈');
+  await page.locator('[data-ihistory]').click();
+  await expect(page.locator('.modal')).toContainText('$0.04');
+  await page.locator('.modal').getByRole('button', { name: 'قفل' }).click();
+  // the account: Magnific refuses for its credits — its words, no credit spent, the platform «رصيده خلص» without another read
+  await page.locator('#ig-tool').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Magnific \(بكريدت الحساب\)/ }).click();
+  await expect(page.locator('#ig-tool')).toContainText('Magnific (بكريدت الحساب)');
+  mock.imgFail = 'credits_low'; const reads = mock.imgToolsCalls;
+  await page.locator('[data-igrun]').click();
+  await expect(page.locator('#pg-products')).toContainText('رصيد كريدت حساب Magnific خلص');
+  expect(mock.aiRuns.at(-1)).toMatchObject({ status: 'error', error: 'credits_low', credits: 0, tool: 'magnific' });
+  await page.locator('#ig-tool').click();
+  await expect(page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Magnific \(بكريدت الحساب\).*رصيده خلص/ })).toBeVisible();
+  expect(mock.imgToolsCalls).toBe(reads); // the state came with the refusal itself
+  await page.keyboard.press('Escape');
+});

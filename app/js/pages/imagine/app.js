@@ -174,12 +174,25 @@ const optLabel = (exp, key, v) => { const q=qq(exp,key); const o=(q.opts||[]).fi
 const optEn = (exp,key,v) => ((qq(exp,key).opts||[]).find(o=>o.v===v)||{}).en || v;
 const lookById = id => S.looks.find(l => l.id === id);
 function lookItems(L){ return L.items.filter(it=>P(it.id)).map(it => { const rep=S.replaced[L.id]?.[it.id]; return rep&&P(rep) ? {...it, id:rep, was:it.id} : it; }); }
-const isOOS = (L, pid) => L.oos === pid && !S.replaced[L.id]?.[pid];
-const lookTotal = L => lookItems(L).reduce((s,it)=>s+P(it.id).price*it.qty,0);
+// what the store of the page's language sells of a piece and at what price: the Arabic store may ask more for the same product, or not sell it
+// at all — its cart drops one whose Arabic copy is not published (arabicOf on the server). There it is shown the way a sold-out piece is.
+function byLang(){
+  const ar=isAr(), all=S.data.products;
+  for(const p of Object.values(all)){
+    if(!p.arOff&&!p.arPrice) continue; const b=p.base||(p.base={price:p.price,regular:p.regular,oos:!!p.oos}), dear=ar&&p.arPrice;
+    p.oos=b.oos||(ar&&!!p.arOff); p.price=dear?p.arPrice:b.price; p.regular=dear?p.arRegular||null:b.regular;
+  }
+  for(const L of S.looks){ const it=(L.items||[]).find(x=>all[x.id]&&all[x.id].oos); L.oos=it?it.id:null; } // the panel's stock notice
+}
+const onSale = () => Object.values(S.data.products).filter(p=>!p.oos);
+const isOOS = pid => !!(P(pid)&&P(pid).oos);
+// what the shopper is offered in its place: one of the same kind that is not in the design already
+const altOf = (L, pid) => { const c=P(pid).cat, had=new Set(lookItems(L).map(i=>i.id)); return c ? onSale().find(p=>p.cat===c&&!had.has(p.id)) : null; };
+const lookTotal = L => lookItems(L).filter(it=>!isOOS(it.id)).reduce((s,it)=>s+P(it.id).price*it.qty,0);
 const makersOf = L => [...new Set(lookItems(L).map(it=>P(it.id).maker))];
 const heroOf = L => (lookItems(L).find(i=>i.id===L.hero)||lookItems(L)[0]||{}).id;
 const isPub = L => !!L && L.kind==='room' && L.status==='pub';
-const visible = () => S.looks.filter(l => isPub(l) && !(S.settings.oos==='hide' && l.oos && !S.replaced[l.id]?.[l.oos]));
+const visible = () => S.looks.filter(l => isPub(l) && !(S.settings.oos==='hide' && lookItems(l).some(it=>isOOS(it.id))));
 const hasImg = L => !!L.image;
 // the rooms: the team's list («أسئلة العميل»), with the name and picture the first page gives one (home.js)
 const roomOpts = () => qq('room','room').opts || [];
@@ -364,8 +377,8 @@ function openLayer(html){ layer.innerHTML=html; const d=layer.querySelector('[ro
 const sheetHead = (id, title, sub) => `<div class="sheet-head"><div class="row between"><div><h2 id="${id}">${title}</h2>${sub?`<p class="small muted">${sub}</p>`:''}</div><button class="icon-btn" data-close aria-label="${isAr()?'اقفل':'Close'}">${ic('close')}</button></div></div>`;
 
 /* ================= look page ================= */
-function selFor(L){ if(!S.sel[L.id]){ S.sel[L.id]={}; } const sel=S.sel[L.id]; lookItems(L).forEach(it=>{ if(!sel[it.id]) sel[it.id]={on:!isOOS(L,it.id), qty:it.qty} }); return sel; }
-const pickedOf = L => { const sel=selFor(L); return lookItems(L).filter(it=>sel[it.id].on&&!isOOS(L,it.id)).map(it=>({id:it.id,qty:sel[it.id].qty})); };
+function selFor(L){ if(!S.sel[L.id]){ S.sel[L.id]={}; } const sel=S.sel[L.id]; lookItems(L).forEach(it=>{ if(!sel[it.id]) sel[it.id]={on:!isOOS(it.id), qty:it.qty} }); return sel; }
+const pickedOf = L => { const sel=selFor(L); return lookItems(L).filter(it=>sel[it.id].on&&!isOOS(it.id)).map(it=>({id:it.id,qty:sel[it.id].qty})); };
 const totalOf = its => ({sub:its.reduce((s,it)=>s+P(it.id).price*it.qty,0), n:its.reduce((s,it)=>s+it.qty,0)});
 const GROUPS=['furniture','lighting','textiles','decor','clothes','bags','accessories'];
 function lookPanel(L){
@@ -417,7 +430,7 @@ function sumHTML(L,tt){
     <div class="hint">${L10().waNum}: <span class="ltr">+${esc(String(S.settings.whatsapp||'').replace(/\D/g,''))}</span></div>`;
 }
 function itemRow(L,it,sel,n){
-  const p=P(it.id), s=sel[it.id], oos=isOOS(L,it.id), alt=oos&&L.alt&&P(L.alt)?P(L.alt):null;
+  const p=P(it.id), s=sel[it.id], oos=isOOS(it.id), alt=oos&&S.settings.oos==='alt'?altOf(L,it.id):null;
   return `<div class="item ${oos?'oos':''}" id="row-${it.id}">
     <label class="ckw"><input type="checkbox" class="ck" data-ck="${it.id}" ${s.on&&!oos?'checked':''} ${oos?'disabled':''} aria-label="${esc(pname(p))}"></label>
     <div class="th"><img src="${pimg(it.id)}" alt="" loading="lazy" decoding="async"><span class="n num">${nf(n)}</span></div>
@@ -426,11 +439,11 @@ function itemRow(L,it,sel,n){
       <div class="bot">${oos?`<span class="tag b-err">${L10().oos}</span>`:`<span class="pr">${priceOf(p)}${p.regular?`<s>${money(p.regular)}</s>`:''}</span>`}
         <span class="row" style="gap:8px">${oos?'':`<button class="swap" data-swap="${it.id}">${ic('swap','s')}${L10().swap}</button><span class="qty" role="group" aria-label="${L10().qtyL}"><button data-dq="${it.id}" data-d="-1" aria-label="−">${ic('minus','s')}</button><span class="num">${nf(s.qty)}</span><button data-dq="${it.id}" data-d="1" aria-label="+">${ic('plus','s')}</button></span>`}</span></div>
       ${it.was?`<div class="mk" style="color:var(--ok);margin-top:4px">${ic('check','s')} ${L10().replaced}</div>`:''}</div>
-    ${alt&&S.settings.oos==='alt'?`<div class="alt"><img src="${pimg(alt.id)}" alt=""><div><b>${L10().altSug}</b>${esc(pname(alt))} · ${money(alt.price)}</div><button class="btn btn-line btn-s" data-rep="${it.id}" data-to="${alt.id}">${L10().replace}</button></div>`:''}
+    ${alt?`<div class="alt"><img src="${pimg(alt.id)}" alt=""><div><b>${L10().altSug}</b>${esc(pname(alt))} · ${money(alt.price)}</div><button class="btn btn-line btn-s" data-rep="${it.was||it.id}" data-to="${alt.id}">${L10().replace}</button></div>`:''}
   </div>`;
 }
 function openSwap(L, pid){
-  const cur=P(pid), t=L10(), alts=Object.values(S.data.products).filter(p=>p.cat&&p.cat===cur.cat&&p.id!==pid&&!p.oos).slice(0,8);
+  const cur=P(pid), t=L10(), alts=onSale().filter(p=>p.cat&&p.cat===cur.cat&&p.id!==pid).slice(0,8);
   openLayer(`<div class="scrim" data-close-scrim><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="swt">${sheetHead('swt',t.swapTitle,t.swapSub+(node(cur.cat)?' · '+esc(lv(node(cur.cat))):''))}
    <div class="sheet-body"><div class="alts"><button aria-pressed="true" disabled><img src="${pimg(pid)}" alt=""><span><b>${esc(pname(cur))}</b><span class="mk ltr">${esc(cur.maker)}</span></span><span class="tag b-green">${t.current}</span></button>
    ${alts.map(a=>altRow(a,cur,`data-pickalt="${a.id}" data-from="${pid}"`)).join('')||`<p class="small muted">${t.noAlts}</p>`}</div></div></div></div>`);
@@ -514,7 +527,7 @@ F.on('click', e=>{
   const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
   // a link of ours to where we already are (a room picked twice) moves the page there again
   const h=t.tagName==='A'&&t.getAttribute('href'); if(h&&h[0]==='#'&&h===location.hash){ e.preventDefault(); land(route()); return }
-  if(t.id==='langBtn'){ S.lang=isAr()?'en':'ar'; persist(); render(); return }
+  if(t.id==='langBtn'){ S.lang=isAr()?'en':'ar'; byLang(); persist(); render(); return }
   if('close' in d){ closeLayer(); return }
   if(d.exp){ S.exp=d.exp; render(); return }
   if(t.id==='moreDesigns'){ S.shown=Math.max(S.shown,pageSize())+pageSize(); redrawSec('designs'); return }
@@ -528,7 +541,7 @@ F.on('click', e=>{
     const L=lookById(route().slice(5)); if(!L) return; const sel=selFor(L);
     if(d.dot){ showPop(t); return }
     if(d.jump){ const row=F.id('row-'+d.jump); row?.scrollIntoView({behavior:'smooth',block:'center'}); row?.classList.add('lit'); setTimeout(()=>row?.classList.remove('lit'),1600); return }
-    if(t.id==='selAll'){ lookItems(L).forEach(it=>{ if(!isOOS(L,it.id)) sel[it.id].on=true }); redrawPanel(L); return }
+    if(t.id==='selAll'){ lookItems(L).forEach(it=>{ if(!isOOS(it.id)) sel[it.id].on=true }); redrawPanel(L); return }
     if(d.dq){ const s=sel[d.dq]; s.qty=Math.max(1,Math.min(99,s.qty+ +d.d)); redrawPanel(L); return }
     if(d.swap){ openSwap(L,+d.swap); return }
     if(d.rep){ S.replaced[L.id]={...(S.replaced[L.id]||{}),[+d.rep]:+d.to}; persist(); toast(L10().replaced); render(); return }
@@ -692,7 +705,7 @@ function roleList(st){
 }
 function candidates(role, st, anchor, used){
   const ex=role.ex?new RegExp(role.ex,'i'):null, indoor=st.room!=='outdoor';
-  return Object.values(S.data.products).filter(p=>role.cats.some(c=>inNode(p,c)) && !used.has(p.id) && !(ex&&ex.test(p.en)) && !(indoor&&role.sec==='furniture'&&/outdoor/i.test(p.en)))
+  return onSale().filter(p=>role.cats.some(c=>inNode(p,c)) && !used.has(p.id) && !(ex&&ex.test(p.en)) && !(indoor&&role.sec==='furniture'&&/outdoor/i.test(p.en)))
     .map(p=>{ const f=fitInfo(p,role,st); return {p, f, sc:coord(p,st,anchor)+2*f.s}; }).filter(x=>x.f.ok).sort((a,b)=>b.sc-a.sc).slice(0,10);
 }
 const qtyOf = (role, st) => role.sec==='cushions' ? (sizeCls(st)==='S'?2:role.qty||2) : (role.k==='night' && sizeCls(st)!=='S' ? 2 : 1);
@@ -703,7 +716,7 @@ function budgetRange(st){
   lo=Math.floor(lo/500)*500; hi=Math.max(lo+1000,Math.ceil(hi/500)*500); return {lo,hi,n};
 }
 function pieceRange(st){
-  const ps=Object.values(S.data.products).filter(p=>inNode(p,st.node)).map(p=>p.price).sort((a,b)=>a-b);
+  const ps=onSale().filter(p=>inNode(p,st.node)).map(p=>p.price).sort((a,b)=>a-b);
   if(!ps.length) return {lo:0,hi:1000,n:0};
   return {lo:Math.floor(ps[0]/100)*100, hi:Math.max(Math.ceil(ps[ps.length-1]/100)*100, Math.floor(ps[0]/100)*100+100), n:ps.length};
 }
@@ -816,8 +829,8 @@ function stepBody(){
     if(!shelfIn()) return `<h1>${t.qCat}</h1><div class="skel" style="height:240px"></div>`;
     return `<h1>${t.qCat}</h1><div class="tree-crumbs"><button data-st-node="0">${t.all}</button>${trail.map(id=>`${ic('chev','flip s')}<button data-st-node="${Number(id)}">${esc(lv(node(id)))}</button>`).join('')}</div>
     ${cur&&cur.kids.length?`<div class="callout green">${ic('check')}<span>${t.allIn}: <b>${esc(lv(cur))}</b> · ${t.items(nf(cur.n))}</span></div>`:''}
-    ${kids.length?`<div class="nodes">${kids.filter(id=>node(id)&&node(id).n).map(id=>{const nd=node(id), sample=Object.values(S.data.products).find(p=>inNode(p,id)); return `<button class="node" data-st-node="${Number(id)}" aria-pressed="${st.node===id}">${sample?`<img src="${pimg(sample.id)}" alt="" loading="lazy" decoding="async">`:''}<div><b>${esc(lv(nd))}</b><i class="num">${nf(nd.n)}</i></div></button>`}).join('')}</div>`:`<div class="callout green">${ic('check')}<span><b>${esc(lv(cur))}</b> · ${t.items(nf(cur.n))}</span></div>`}`; }
-  if(k==='product'){ const [a,b]=st.budget||[0,1e9], mid=(a+b)/2; const list=Object.values(S.data.products).filter(p=>inNode(p,st.node)&&p.price>=a&&p.price<=b).sort((x,y)=>Math.abs(x.price-mid)-Math.abs(y.price-mid));
+    ${kids.length?`<div class="nodes">${kids.filter(id=>node(id)&&node(id).n).map(id=>{const nd=node(id), sample=onSale().find(p=>inNode(p,id)); return !sample?'':`<button class="node" data-st-node="${Number(id)}" aria-pressed="${st.node===id}">${sample?`<img src="${pimg(sample.id)}" alt="" loading="lazy" decoding="async">`:''}<div><b>${esc(lv(nd))}</b><i class="num">${nf(nd.n)}</i></div></button>`}).join('')}</div>`:`<div class="callout green">${ic('check')}<span><b>${esc(lv(cur))}</b> · ${t.items(nf(cur.n))}</span></div>`}`; }
+  if(k==='product'){ const [a,b]=st.budget||[0,1e9], mid=(a+b)/2; const list=onSale().filter(p=>inNode(p,st.node)&&p.price>=a&&p.price<=b).sort((x,y)=>Math.abs(x.price-mid)-Math.abs(y.price-mid));
     return `<h1>${t.qProduct}</h1><p class="muted">${t.productS(nf(list.length))}</p>${list.length?`<div class="ptiles">${list.slice(0,60).map(p=>`<button class="ptile" data-st-pid="${p.id}" aria-pressed="${st.pid===p.id}"><img src="${pimg(p.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(pname(p))}</b><span class="xs muted ltr">${esc(p.maker)}</span>${p.dims?`<span class="size-t">${dimTxt(p)}</span>`:''}<span class="small" style="font-weight:800">${money(p.price)}</span></div></button>`).join('')}</div>`:`<div class="empty box">${ic('search')}<p>${t.noProd}</p></div>`}`; }
   return '';
 }
@@ -905,7 +918,7 @@ function openStSwap(i){
 }
 function renderStudioPiece(){
   const st=S.st, t=L10(), p=st.pid&&P(st.pid); if(st.pid&&!p&&!shelfIn()){ studioWait(); return; } if(!p){ go('studio'); return; }
-  const others=Object.values(S.data.products).filter(q=>inNode(q,st.node)&&q.id!==p.id&&q.price>=(st.budget?.[0]||0)&&q.price<=(st.budget?.[1]||1e9)).slice(0,8);
+  const others=onSale().filter(q=>inNode(q,st.node)&&q.id!==p.id&&q.price>=(st.budget?.[0]||0)&&q.price<=(st.budget?.[1]||1e9)).slice(0,8);
   app.innerHTML=`<div class="wrap page">${crumbs(`<a href="#studio">${t.studio}</a>`,`<span>${esc(pname(p))}</span>`)}
    <div class="look"><div class="stack">${pieceCanvas(st,{pid:p.id,anim:st.anim})}
      <div class="row"><button class="btn btn-line" id="stMove">${ic('pin')}${t.moveSpot}</button><button class="btn btn-line" id="stOther">${ic('swap')}${t.tryOther}</button><button class="btn btn-ghost" id="stNew">${ic('plus')}${t.newDesign}</button></div>
@@ -1072,4 +1085,4 @@ F.on('click', e=>{
 }, true);
 
 /* ================= boot (the server — boot.js) ================= */
-IBImagineBoot.start(S, { render: () => render(), land: () => land(route()), persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });
+IBImagineBoot.start(S, { render: () => render(), land: () => land(route()), byLang, persistKey: KEY, Q0, DEF_SETTINGS, app }).catch((e) => { console.error('imagine', e); app.innerHTML = '<div class="wrap page"><div class="empty box"><b>تعذّر تحميل البيانات · Couldn’t load the page</b><p>اعمل رفريش للصفحة.</p></div></div>'; });

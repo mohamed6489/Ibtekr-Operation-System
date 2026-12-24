@@ -14,7 +14,7 @@
   });
   const LOOKS = Object.freeze([
     look('r-living-boho', 'living', ['boho', 'natural'], ['warm'], 'macrame', 160246,
-      [[160246], [170491], [132414], [181877], [133025], [179215], [132124, 2], [125090]],
+      [[160246], [170491], [132414], [181877], [157850], [179215], [132124, 2], [125090]],
       { ar: 'صالة بوهو دافية', en: 'Warm boho living room' },
       { ar: 'صالة مريحة متبنية حوالين كنبة خشب بظهر قش مجدول، قدامها طاولة قهوة خيزران دايرية وسجادة حلفا دائرية. النجفة المكرمية بالشراشيب بتدي ضوء دافي، والمكرمية على الحيطة وعلاقات النباتات بيكمّلوا إحساس الشغل اليدوي.',
         en: 'A cosy living room built around a wooden sofa with woven cane panels, a round rattan coffee table and a round halfa rug. The tasselled macrame chandelier casts warm light, while wall macrame and plant hangers complete the handmade feel.' }),

@@ -3,6 +3,7 @@ import { INFO, INFO2, customersAfter } from '../functions/ar-info.mjs';
 import { BANK } from '../functions/ar-bank.mjs';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { AR_SEED } from './ar-mock.mjs';
+import { auditScreen } from './ui-audit.mjs';
 
 // «الرد الآلي» on live (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 2 — 0222 / 0223): the prototype v35's page on the real
 // tables through IBAutoReply. The three audiences with the 197 starters of 0223, an edit with the stamp the screen read («حد تاني
@@ -648,3 +649,22 @@ test('24 Dec — stage 3: who sees customer service without «إدارة خدم�
   const c = P(page).locator('.card', { hasText: 'رسايل قراها Claude' }).last(); await expect(c.locator('.bar-row')).toHaveText([/عرف إنها من ردودنا\s*2/, /كتب رد من كلامنا\s*1/, /سأل «قصدك: …؟»\s*1/, /سابها للفريق\s*1/]); // «cap» wasn't read by him
   expect(mock.ar.writes).toEqual([]);
 });
+
+// the layout rules (docs/superpowers/plans/2026-12-23-ui-rhythm.md) on what opens over the page — ui-rhythm.spec.mjs measures the pages and their tabs only
+for (const [w, height] of [[1440, 1000], [820, 1180], [390, 844]]) {
+  test.describe('24 Dec — stage 3 at ' + w, () => {
+    test.use({ viewport: { width: w, height }, hasTouch: w < 1024, isMobile: w < 1024 });
+    test('the layout rules hold in «السيستم اتعلّم»\'s three tabs, in a reply\'s learned phrases and in «جرّب المحادثة»', async ({ page }) => {
+      const { ids, opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN); await ready(page);
+      const at = async (root) => (await auditScreen(page, { root, skip: '[role=menu], [role=listbox]' })).map((f) => f.rule + ' · ' + f.where + ' — ' + f.what); const res = [];
+      await card3(page, ids.pay).locator('[data-ar-learnt]').click(); res.push(...await at('.modal')); await page.locator('.modal').last().getByRole('button', { name: 'إغلاق', exact: true }).last().click();
+      await P(page).locator('[data-ar-unm="customers"]').click(); const tabs = page.locator('.drawer').getByRole('tab');
+      for (const i of [0, 1, 2]) {
+        await tabs.nth(i).click(); await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true'); res.push(...await at('.drawer'));
+        expect(await tabs.nth(i).evaluate((n) => { const a = n.getBoundingClientRect(); const b = n.parentElement.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; })).toBe(true); // the chosen tab whole
+      }
+      await page.locator('[data-ar-learn-x]').click(); await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers')); await page.locator('#ar-sim-text').fill('زرافة بتلعب كورة مع القطة'); await page.locator('#ar-sim-text').press('Enter');
+      await expect(page.getByRole('button', { name: 'شوف رد Claude' })).toBeVisible(); res.push(...await at('.ar-sim-modal')); expect(res).toEqual([]);
+    });
+  });
+}

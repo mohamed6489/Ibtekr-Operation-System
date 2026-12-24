@@ -175,3 +175,6 @@ as $$
 $$;
 revoke execute on function public.cs_auto_due() from public, anon, authenticated;
 grant execute on function public.cs_auto_due() to service_role;
+
+-- the alert «المساعد الخارجي رد على محادثة» (0224) by the name the page says now — only where the admin left it as it was
+update public.notif_rules set name = 'Claude رد على محادثة' where element = 'autoreply' and type = 'sending' and state = 'ext' and name = 'المساعد الخارجي رد على محادثة';

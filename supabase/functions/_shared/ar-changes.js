@@ -37,6 +37,7 @@ export const arLiveOf = (s) => isObj(s) && (s.live === true || arr(s.liveFor).so
 
 /**
  * The look: { v, live: 0 | 1 | null, i: { id: { n: name, k: reply | ask | req, a: customers | makers | team, on: 0 | 1, f: fingerprint } } }.
+ * c: 1 = Claude added it from a customer's question and nobody looked at it yet (2026-12-23-autoreply-customers.md decision 25).
  * items = the ar_items rows; live = the «ar» settings row's switch (undefined = the row was not read — the switch is not compared).
  * null when the replies could not be read (nothing is compared then — a table not read is not «deleted»).
  */
@@ -45,7 +46,8 @@ export function snapshotOf(items, live) {
   const i = {};
   for (const x of items) {
     if (!x || x.id == null) continue;
-    i[String(x.id)] = { n: text(x.name).slice(0, 80) || 'رد', k: kindOf(x.kind), a: audOf(x.aud), on: x.active === false ? 0 : 1, f: hash(stable([text(x.name), isObj(x.spec) ? x.spec : {}])) };
+    const { ok, ...spec } = isObj(x.spec) ? x.spec : {}; // («تمام» on a reply Claude added changes nothing of it)
+    i[String(x.id)] = { n: text(x.name).slice(0, 80) || 'رد', k: kindOf(x.kind), a: audOf(x.aud), on: x.active === false ? 0 : 1, f: hash(stable([text(x.name), spec])), ...(spec.by === 'claude' && ok !== true ? { c: 1 } : {}) };
   }
   return { v: SNAP_V, live: live === undefined ? null : live ? 1 : 0, i };
 }
@@ -53,7 +55,7 @@ export function snapshotOf(items, live) {
 /** What changed between two looks → [{ kind, id, name, t: reply | ask | req, a: the audience }] — the first look says nothing. */
 export function diff(prev, cur) {
   if (!isObj(prev) || prev.v !== SNAP_V || !isObj(prev.i) || !isObj(cur) || !isObj(cur.i)) return [];
-  const out = []; const one = (kind, id, x) => out.push({ kind, id, name: x.n, t: x.k, a: x.a });
+  const out = []; const one = (kind, id, x) => out.push({ kind, id, name: x.n, t: x.k, a: x.a, ...(kind === 'item_add' && x.c ? { by: 'claude' } : {}) });
   for (const id of Object.keys(cur.i)) {
     const a = prev.i[id]; const b = cur.i[id];
     if (!a) { one('item_add', id, b); continue; }
@@ -74,7 +76,7 @@ export function logWith(log, events, now) {
   for (const e of arr(events)) { if (!isObj(e) || !KINDS.includes(e.kind)) continue; const k = e.kind + '|' + (e.a || ''); const l = groups.get(k) || []; l.push(e); groups.set(k, l); }
   const add = [];
   for (const l of groups.values()) {
-    if (l.length <= GROUP_MAX) { for (const e of l) add.push({ k: e.kind, id: text(e.id), n: text(e.name).slice(0, 80) || 'رد', t: e.t || null, a: e.a || null, at }); continue; }
+    if (l.length <= GROUP_MAX) { for (const e of l) add.push({ k: e.kind, id: text(e.id), n: text(e.name).slice(0, 80) || 'رد', t: e.t || null, a: e.a || null, ...(e.by === 'claude' ? { b: 1 } : {}), at }); continue; }
     add.push({ k: l[0].kind, id: 'many', n: text(l[0].name).slice(0, 80) || 'رد', t: null, a: l[0].a || null, c: l.length, at });
   }
   return { v: SNAP_V, L: old.concat(add).slice(-LOG_MAX) };
@@ -84,7 +86,7 @@ export function logWith(log, events, now) {
 export function eventsOf(log, kind, since) {
   const t = Date.parse(text(since));
   return arr(isObj(log) ? log.L : null).filter((x) => isObj(x) && x.k === kind && (!Number.isFinite(t) || Date.parse(x.at) >= t))
-    .map((x) => ({ kind: x.k, id: text(x.id), name: text(x.n) || 'رد', t: x.t || null, a: x.a || null, c: Number(x.c) > 0 ? Number(x.c) : 0, at: text(x.at) }));
+    .map((x) => ({ kind: x.k, id: text(x.id), name: text(x.n) || 'رد', t: x.t || null, a: x.a || null, c: Number(x.c) > 0 ? Number(x.c) : 0, ...(x.b ? { by: 'claude' } : {}), at: text(x.at) }));
 }
 
 /** The alert's line of a logged change: «استفسار «كل العملاء» للفريق اتضاف» · «12 رد واستفسار وطلب للعملاء اتعدّلوا مرة واحدة» · «الرد الآلي اشتغل». */
@@ -94,6 +96,7 @@ export function lineOf(e) {
   if (e.kind === 'live_off') return 'الرد الآلي اتقفل — مفيش رسايل بتتبعت لحد';
   const to = TO[e.a] ? ' ' + TO[e.a] : '';
   if (e.c > 0) return e.c + ' رد واستفسار وطلب' + to + ' ' + (DID_MANY[e.kind] || '') + ' مرة واحدة — منهم «' + e.name + '»';
+  if (e.by === 'claude') return (ITEM[e.t] || 'رد') + ' «' + e.name + '»' + to + ' ضافه Claude من كلامنا — راجعه في «السيستم اتعلّم»';
   return (ITEM[e.t] || 'رد') + ' «' + e.name + '»' + to + ' ' + (DID[e.kind] || '');
 }
 /** The page an update opens: the audience's tab, the master switch its settings. */

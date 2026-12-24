@@ -2174,7 +2174,7 @@ Deno.test('«الرد الآلي» — the approvals to their deciders, what was
   assertEquals(to('cap'), ['arcap:wa1:2026-11-08>admin', 'arcap:wa1:2026-11-08>cs']);
   assertEquals(to('handoff'), ['arhandoff:3>admin', 'arhandoff:3>cs']); assert(/آرت كرافت/.test(String(of('handoff')[0].body)) && /طلب يكلّم حد/.test(String(of('handoff')[0].body)));
   assertEquals(to('ext'), ['arext:10>admin', 'arext:10>cs', 'arext:4>admin', 'arext:4>cs']);
-  assert(/المساعد الخارجي رد على عميل على واتساب 1/.test(String(of('ext').find((a: any) => a.entity_id === 'arext:10').body)), 'a phone for a name: «عميل»');
+  assert(/Claude رد على عميل على واتساب 1/.test(String(of('ext').find((a: any) => a.entity_id === 'arext:10').body)), 'a phone for a name: «عميل»');
   assertEquals(ST.update.map((st) => of(st).length), [0, 0, 0, 0, 0, 0, 0], 'the first look says nothing');
   for (const a of s.db.rows('alerts')) assertFalse(/0101234|0109876|2010000|2011111|فرع\?/.test(JSON.stringify(a)), 'no phone, no number of ours, no customer\'s words: ' + JSON.stringify(a));
   // the setup changes: one added (the team's), one edited, one switched off, one deleted, and the master switch on

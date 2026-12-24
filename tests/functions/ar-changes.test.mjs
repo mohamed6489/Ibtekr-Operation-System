@@ -72,3 +72,14 @@ test('the log\'s states are the catalogue\'s «الرد الآلي › تحدي�
   assert.deepEqual(C.statesOf('autoreply', 'update').map((s) => s.id), [...KINDS]);
   assert.equal(readFileSync(new URL('../../app/js/pages/notif-catalog.js', import.meta.url), 'utf8'), readFileSync(new URL('../../supabase/functions/_shared/notif-catalog.js', import.meta.url), 'utf8'));
 });
+
+// Safwat 24 Dec (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 25): Claude adds a reply himself — the alert says so and where to
+// look at it; «تمام» on it is no change of the reply, an edit of its words is
+test('a reply Claude added: its alert says who added it — looked at, or put in by a member, it reads as any other', () => {
+  const mine = { by: 'claude', from: ['1'], text: 'x', keys: ['ا'] }; const a = snapshotOf([I('1')], true); const b = snapshotOf([I('1'), I('2', { name: 'التوصيل للساحل', spec: mine })], true);
+  const E = diff(a, b); assert.deepEqual(E, [{ kind: 'item_add', id: '2', name: 'التوصيل للساحل', t: 'reply', a: 'customers', by: 'claude' }]);
+  const [e] = eventsOf(logWith(null, E, NOW), 'item_add', '2026-12-06T07:59:00.000Z'); assert.equal(lineOf(e), 'رد «التوصيل للساحل» للعملاء ضافه Claude من كلامنا — راجعه في «السيستم اتعلّم»'); assert.equal(linkOf(e), 'autoreply-customers');
+  const ok = snapshotOf([I('1'), I('2', { name: 'التوصيل للساحل', spec: { ...mine, ok: true } })], true); assert.deepEqual(diff(b, ok), [], '«تمام» changes nothing of it');
+  assert.deepEqual(kinds(diff(ok, snapshotOf([I('1'), I('2', { name: 'التوصيل للساحل', spec: { ...mine, ok: true, text: 'y' } })], true))), ['item_edit:2']);
+  assert.equal(diff(a, ok).find((x) => x.kind === 'item_add').by, undefined, 'already looked at');
+});

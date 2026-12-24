@@ -212,7 +212,7 @@
       { id: 'learned', label: 'السيستم اتعلّم', states: [S('unknown', 'رسالة محدش فهمها', { kind: 'event', level: 'info' }), S('pending', 'اقتراحات مستنية قرارك', { kind: 'state', level: 'normal' })] },
       { id: 'sending', label: 'الإرسال', states: [S('failed', 'رسالة فشلت', { kind: 'event', level: 'critical' }), S('held', 'رسايل محجوزة', { kind: 'state', level: 'important' }),
         S('cap', 'الحد اليومي خلص على رقم', { kind: 'event', level: 'important' }), S('handoff', 'محادثة اتحوّلت لعضو من الفريق', { kind: 'event', level: 'important' }),
-        S('ext', 'المساعد الخارجي رد على محادثة', { kind: 'event', level: 'info' })] },
+        S('ext', 'Claude رد على محادثة', { kind: 'event', level: 'info' })] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('item_add', 'إضافة رد أو استفسار أو طلب'), S('item_edit', 'تعديل رد أو استفسار أو طلب'), S('item_delete', 'حذف رد أو استفسار أو طلب'),
         S('item_on', 'تشغيل رد'), S('item_off', 'إيقاف رد'), S('live_on', 'تشغيل الرد الآلي', { level: 'important' }), S('live_off', 'إيقاف الرد الآلي', { level: 'important' })] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts

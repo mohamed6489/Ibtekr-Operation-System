@@ -504,7 +504,7 @@
   // engine's code; never a customer's words or a reply's text. «تحديث» = the alerts the member got (no page holds the changes)
   const AR_TO = { customers: 'العملاء', makers: 'المبتكرين', team: 'الفريق' };
   const AR_STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', expired: 'المهلة خلصت', done: 'اتنفّذ', cancelled: 'اتلغى' };
-  const AR_HOW = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
+  const AR_HOW = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'Claude رد' };
   const AR_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', not_customer: 'مبتكر أو عضو بيكتب على رقم العملاء (مااتردّش)', upset: 'عميل متضايق — راح للفريق على طول', need_gov: 'سأل عن المحافظة', file: 'صورة أو فويس أو لينك من غير كلام', info: 'عنوان أو رقم أو كلام مع الفريق — مش سؤال', bot: 'رسالة آلية من شركة تانية (مااتردّش)', no_words: 'إيموجي أو ستيكر', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', need_maker: 'سأل على اسم المبتكر', sheet_no: 'قال مش محتاج شيت', sheet_fail: 'الشيت ماتعملش', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', party: 'الرقم مش لشخص واحد بس (مااتردّش)', req_limit: 'وصل لحد الطلبات في اليوم', repeat: 'نفس الرد اتبعتله من شوية', nothing: 'جاوب إن مفيش حاجة', off: 'المفتاح الرئيسي مقفول', not_member: 'رقم مش لعضو', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم',
     window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'بعد الحد اليومي', hours: 'برّه المواعيد', gap: 'مستنية دورها',
     chan_off: 'الرقم مقفول عليه الرد الآلي', answered: 'حد من الفريق رد قبله', newer: 'كتب تاني — الرد على كلامه كله مرة واحدة', stale: 'المحادثة اتحركت قبل ما الرد المستني يطلع', lost: 'المحادثة أو الرسالة المستنية اتشالت' };
@@ -548,7 +548,7 @@
   READERS['autoreply.sending.held'] = arHeld;
   READERS['autoreply.sending.cap'] = (s) => arRunRows(s, (r) => r.result === 'held' && r.code === 'cap', 'الحد اليومي خلص على رقم', false);
   READERS['autoreply.sending.handoff'] = (s) => arRunRows(s, (r) => r.what === 'handoff', 'محادثات اتحوّلت لعضو من الفريق', true);
-  READERS['autoreply.sending.ext'] = (s) => arRunRows(s, (r) => r.what === 'ext', 'ردود المساعد الخارجي', false);
+  READERS['autoreply.sending.ext'] = (s) => arRunRows(s, (r) => r.what === 'ext', 'ردود كتبها Claude', false);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
   for (const st of UPDATE_ST) { const [what, op] = st.split('_'); READERS['ai.update.' + st] = (s) => noteRows(s, 'manager', new RegExp('^upd:' + what + ':' + op + ':'), UPDATE_WORD[what] + ' — ' + UPDATE_WORD[op]); }
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first

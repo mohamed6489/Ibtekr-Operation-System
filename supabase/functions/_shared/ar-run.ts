@@ -7,7 +7,7 @@
 //   On: the conversation's flags in `ar_states`, «السيستم اتعلّم» in `ar_learned` (the message masked — decision 16), and each line sent
 //   on the conversation's own channel through `sendAuto` (the same road as the old rules: a Meta number by its own link, the page's DMs,
 //   a QR number left queued for the bridge). A blocked / merged customer or one who turned the automatic messages off gets nothing.
-//   A customer's message nothing understood goes to Claude first (2026-12-23-autoreply-customers.md decisions 21–30 — _shared/ar-brain-run.ts),
+//   A customer's message nothing understood goes to Claude first (2026-12-23-autoreply-customers.md decisions 21–31 — _shared/ar-brain-run.ts),
 //   on the switch settings «ar».unk.ext and the day's money: what he found is decided by the same engine, and learned for the next one.
 //   Nothing here logs a message's text, a phone or a token; `ar_runs.meta` holds counts and codes only.
 // cs-whatsapp / cs-channel / cs-wa call arInboundSafe right after an `in` row (it never breaks their webhook).
@@ -199,7 +199,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
       let a: any = null;
       try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: said, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
         memberId: isObj(member) ? String(member.id) : null, tpl: String(d.say[0]?.tpl ?? ''), nowIso: now, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
-      const ask0 = !a || (d.ask as Json).d === 'pay' ? d.ask : null; const back = (code: string) => ({ ...d.fallback, ask0, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
+      const ask0 = !a || (d.ask as Json).d === 'pay' ? d.ask : null; const back = (code: string) => ({ ...(d.unread ? { unread: d.unread } : {}), ...d.fallback, ask0, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
       if (a && isObj(a.vars)) {
         // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
         // (the site's button — everything about the product: what the site doesn't say of it is left out, its name and one fact at least)
@@ -252,7 +252,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   await read();
   // a customer's message nothing here understood (2026-12-23-autoreply-customers.md decisions 21–25): Claude reads it — when he is on, the reply could
   // go out at all, and the day's money allows it. What he found is learned, then decided by the same engine; not available = the line above
-  let brain: string | null = null;
+  let brain: string | null = null; const doubt = typeof d.doubt === 'string' ? d.doubt : null; // the reply it was found in without being sure (decision 31)
   // why he may not read it (kept in the log), or null: nothing is paid for a line that could not go out, for words the team took off («شيل»), or past
   // six messages a day of one conversation
   const mayAsk = async (): Promise<string | null> => {
@@ -285,7 +285,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
       }
     }
   }
-  const meta: Json = { n: d.say.length, ...(brain ? { brain } : {}), ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
+  const meta: Json = { n: d.say.length, ...(brain ? { brain } : {}), ...(doubt ? { doubt } : {}), ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
   if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
   // a «قصدك» pick (decision 5): what the person picked is learnt whatever its answer turns out to be — the team's at once, a customer's /

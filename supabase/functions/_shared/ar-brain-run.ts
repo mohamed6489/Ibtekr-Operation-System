@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
 // «الرد الآلي»: Claude reads what the system did not understand and teaches it (docs/superpowers/plans/2026-12-23-autoreply-customers.md
-// decisions 21–30) — the side that books the day's money, calls him and writes what was learned. What he is asked and what of his answer is
+// decisions 21–31) — the side that books the day's money, calls him and writes what was learned. What he is asked and what of his answer is
 // taken is pure: _shared/ar-brain.js.
 //   askBrain   a customer's message (ar-run.ts)             → the verdict, or why he did not read it
 //   learnFrom  the phrase on the reply it was · a new reply → the item the line is logged on

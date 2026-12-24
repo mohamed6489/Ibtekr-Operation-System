@@ -1,5 +1,5 @@
-// «الرد الآلي»: what Claude is asked about a customer's message the system did not understand, and what of his answer is taken
-// (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–30). Pure — no network, no database: _shared/ar-brain-run.ts books
+// «الرد الآلي»: what Claude is asked about a customer's message the system did not understand (or is not sure it did), and what of his answer is taken
+// (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31). Pure — no network, no database: _shared/ar-brain-run.ts books
 // the day's money, calls Claude, writes what was learned and hands the verdict to the engine (IBArEngine.decide — `input.brain`).
 //
 //   askRequest({ model, effort, said, history, list })  → the request: the message (masked), the last lines of the chat (masked) and the customers' replies
@@ -38,7 +38,7 @@ const LIST_NOTE = 'The system answers a customer from this list by itself. One e
   + '- inquiry: the system reads its data for this customer: a product\'s price, sizes, colours, material, weight and stock, the shipping cost, his own order and shipment. When it needs the product\'s or the order\'s name it asks him.\n'
   + '- request: the system takes the request from him: it asks for the details, he confirms, the team gets it.';
 const SYSTEM = HOUSE + '\n\n' + LIST_NOTE + '\n\n'
-  + 'You get only a message the system did not understand. Find what this customer needs, and teach the system so it answers the next one who says the same by itself.\n\n'
+  + 'You get only a message the system did not understand, or found one word of an entry in and is not sure of. Find what this customer needs, and teach the system so it answers the next one who says the same by itself.\n\n'
   + 'act — the one thing to do:\n'
   + '- match: an entry of the list is what he is asking for, whatever words he used: its whole text, sent as it stands, would satisfy him. Its number goes in items. This is the best outcome: the system fills in the numbers itself.\n'
   + '- answer: no whole entry is about it, yet words in the texts of the list settle his question. Write it in reply.\n'
@@ -140,7 +140,7 @@ export function phraseOk(phrase, { said = null, items = [], learned = [], dict =
     const his = fold(M.words(str(said).replace(/•+/g, ' '))); if (!w.every((x) => his.includes(' ' + x + ' '))) return '';
     if (!M.smart([{ id: 'x', to: 'customers', on: true, kind: 'reply', keys: [p], learnt: true }], 'customers', his.trim(), dict)) return '';
   }
-  return M.read(items, 'customers', p, dict, learned) ? '' : p;
+  const known = M.read(items, 'customers', p, dict, learned); return known && !M.doubt(known, p) ? '' : p; // (found by one word among many: not read yet — decision 31)
 }
 
 const uniq = (L0) => Array.from(new Set(L0.filter(Boolean)));

@@ -539,6 +539,9 @@ button.ar-wa-b:disabled{opacity:.5;cursor:default}
 .arx-roles.bad .arx-role{border-color:var(--color-error-border,#ff887a)}
 .ar-tels{font-weight:400;white-space:normal}
 @media (max-width:767px){.arx-role{min-block-size:44px}}
+/* the default channels stand beside «المهلة» in one row: the label as far from its control, and the pills as tall as its select */
+@media (min-width:768px){[data-ars-pills=ars-ch]{gap:4px}}
+@media (min-width:768px) and (max-width:1023px){[data-ars-pills=ars-ch] .arx-role{min-block-size:48px}}
 @media (prefers-reduced-motion:reduce){.arx-role,.arx-role-ok{transition:none}}
 /* v19: on a phone a box's head keeps its name, its count and «+» on one line, and the extra line (the request type's elements, the
    inquiry's data types) under them — the head was one line and pushed «+» past the screen's edge */

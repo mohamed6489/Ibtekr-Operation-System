@@ -5,7 +5,7 @@ import { customersAfter } from './ar-info.mjs';
 import { BANK } from './ar-bank.mjs';
 
 // «الرد الآلي»: Claude reads a customer's message the system did not understand (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions
-// 21–30) — what he is asked, what of his answer may go out, and what is learned of it. Every sentence here was written for the tests.
+// 21–31) — what he is asked, what of his answer may go out, and what is learned of it. Every sentence here was written for the tests.
 const B = await import(new URL('../../supabase/functions/_shared/ar-brain.js', import.meta.url).href);
 await import(new URL('../../supabase/functions/_shared/ar-engine.js', import.meta.url).href);
 const M = globalThis.IBArMatch; const E = globalThis.IBArEngine;
@@ -56,6 +56,8 @@ test('a piece of his message is a keyword only when it names something nobody kn
   // what the system reads already, a complaint, a call for a person, an address: never learned
   for (const p of ['بكام الكرسي', 'فين الاوردر', 'عايز اكلم حد', 'انتوا نصابين', 'شارع التسعين التجمع', 'تمام ماشي', 'شكرا جدا']) assert.equal(B.phraseOk(p, { items: ITEMS, dict: DICT }), '', p);
   assert.equal(B.phraseOk('بتبيعوا بالاجل', { ...o, learned: [{ phrase: 'بتبيعوا بالاجل', item: of('التقسيط').id }] }), '', 'learned already');
+  // a word of the piece belongs to a reply, among others that reply doesn't know: nobody reads it yet, so it can be learned — unless the reply's own word leads (decision 31)
+  assert.deepEqual(['تبعتولي عينه من القماش', 'المندوب قفل في وشي', 'مقاس الكنبه الكبيره', 'القماش عينه'].map((p) => B.phraseOk(p, { items: ITEMS, dict: DICT })), ['تبعتولي عينه من القماش', 'المندوب قفل في وشي', '', '']);
 });
 
 test('his answer checked: the number of a reply that is there, up to three to choose from; anything else is the team\'s', () => {

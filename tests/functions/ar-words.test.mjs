@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../../tools/autoreply-proto/seed.mjs';
-import { BANK } from './ar-bank.mjs';
+import { BANK, UNSURE } from './ar-bank.mjs';
 import { INFO2, OFF2, WORDS2, customersAfter } from './ar-info.mjs';
 
 // «الرد الآلي» for the customers, stage 2.1 — «الكلمات الناقصة» (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 13–20): the shapes
@@ -88,7 +88,7 @@ test('decision 19: «عندي سؤال» · «عندي طلب» ask what about, 
 
 test('decision 17: a word too general waits for the rest — «كام» alone is a price, beside something else it is that thing\'s; «وزنه كام» is no price', () => {
   assert.equal(name('وزنه كام'), 'وزن المنتج'); const off = { items: ITEMS.filter((r) => r.name !== 'وزن المنتج') }; // (the site has that inquiry off)
-  for (const t of ['وزنه كام', 'بيستحمل كام كيلو', 'فيه كام درج']) assert.equal(name(t, off), 'handoff:not_understood', t);
+  for (const t of ['وزنه كام', 'بيستحمل كام كيلو', 'فيه كام درج', 'وزن الترابيزة الرخام الدائرية الكبيرة كام']) assert.equal(name(t, off), 'handoff:not_understood', t);
   assert.equal(run('العنوان بالتفصيل').code, 'meaning'); // the shop's own word: «قصدك: المعرض · تعديل العنوان» — it was read as a made-to-measure request
   // his «yes» is a word or two; «انا مش موجوده» is about her, not the product
   assert.notEqual(name('بعد الساعه 11 مش هعرف ارد على التأكيد'), 'تأكيد الأوردر'); assert.notEqual(name('بكره مش هكون موجوده في البيت'), 'المنتج متاح؟');
@@ -116,4 +116,27 @@ test('decision 14: his first words — a name or a stray word is welcomed, a que
 test('«قصدك» (decision 16): one shared word is enough only when it is all he says, or one of the shop\'s own', () => {
   const near = (t) => M.close(ITEMS, 'customers', M.rest(M.words(t)), seed.settings.dict).map((r) => r.name);
   assert.ok(near('اوردر الكنبه').includes('حالة الأوردر')); for (const t of ['مين اللي عامله', 'ده شغل يدوي', 'كارت معايده مكتوب', 'بكره مش هكون موجوده']) assert.deepEqual(near(t), [], t);
+});
+
+test('decision 31: one word of a reply among many it doesn\'t know is no answer — Claude\'s to read first, else the team\'s', () => {
+  const id = (n) => ITEMS.find((r) => r.name === n).id; const read = (t) => M.read(ITEMS, 'customers', M.words(t), seed.settings.dict, []);
+  for (const [n, L] of Object.entries(UNSURE)) for (const t of L) for (const seen of [true, false]) {
+    assert.deepEqual([read(t).r.name, M.doubt(read(t), M.words(t), t)], [n, true], t); // the word is found …
+    const d = run(t, { state: { seen } }); assert.deepEqual([d.what, d.code, d.item, d.unread, d.doubt, d.learn.how, d.state.handed], ['handoff', 'not_understood', null, t, id(n), 'human', false], t); // … and that reply isn't sent
+  }
+  // the whole bank is sure of what it answers — but the complaints, which ask for their details whatever else is said (Claude reads them first too)
+  const odd = Object.values(BANK).flat().filter((t) => { const h = read(t); return h && M.doubt(h, M.words(t), t); }); assert.ok(odd.length <= 4, odd.join(' · '));
+  for (const t of odd) { const d = run(t); assert.ok(d.code === 'upset' || (d.what === 'req' && d.code === 'asked' && d.unread === t && d.doubt === d.item.id), t); }
+  assert.deepEqual([run('ابني كسر الترابيزه وعايزه اصلحها').item.name, name('اختي كنسلت الميعاد عشان تعبانه النهارده')], ['منتج تالف', 'handoff:not_understood'], 'an order is never cancelled by a word');
+  // «ماوصلتش» · «مجاش» say it all; a word learned for it, or one of several messages that says it by itself, is sure
+  assert.equal(name('المندوب قالي هيعدي بعد الضهر ومجاش'), 'الشحن'); assert.equal(name('ينفع تبعتولي عينه من القماش الاول', { learned: [{ phrase: 'تبعتولي عينه من القماش', item: id('صور حقيقية') }] }), 'صور حقيقية');
+  const two = ['الركن عندي ضيق ومحتاجه حاجه رفيعه جنب الباب', 'مقاس الكونسول']; assert.deepEqual([name(two.join('\n'), { parts: two }), name(two.join(' '))], ['مقاس المنتج', 'handoff:not_understood']);
+  // what the system asked him for is its answer, whatever word is in it: a product's name, the details of a request
+  const p = run('ترابيزة قهوة خشب زان مدورة', { state: { seen: true, need: 'product', pending: id('سعر المنتج') } }); assert.deepEqual([p.what, p.item.name, p.ask.retry, p.unread], ['ask', 'سعر المنتج', true, undefined]);
+  for (const t of ['المندوب رمى الكرتونة والحرف اتبهدل من الجنب', 'هو المندوب رمى الكرتونة كده ليه']) { const r = run(t, { state: { seen: true, req: 'details', pending: id('مشكلة في الأوردر') } }); assert.deepEqual([r.what, r.code, r.item.name], ['req', 'confirm', 'مشكلة في الأوردر'], t); }
+  // in the middle of a talk with the team it is the rest of that talk: nobody is asked, nothing is paid for
+  const talk = run('انا كلمت المندوب وقفل في وشي', { lastHuman: NOW - 5 * HOUR }); assert.deepEqual([talk.code, talk.unread, talk.learn], ['info', undefined, null]);
+  assert.match(run('the delivery guy never called me back yesterday').say[0].tpl, /^We got your message/);
+  // the makers and the team read as before
+  assert.equal(M.doubt({ r: { id: 'x', to: 'makers', kind: 'ask', keys: ['رصيد'] }, k: 'رصيد', nk: 'رصيد', via: '' }, 'الرصيد بتاع صاحبي اتحول غلط امبارح بالليل', ''), false);
 });

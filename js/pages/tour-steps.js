@@ -129,6 +129,7 @@
   // phase 5 (Safwat 1 Dec — «خطوات بالظبط زي الشاشة دلوقتي»): a card of a settings section explained — the ring on the card as the screen
   // names it (its head alone when the card is taller than the screen), the member changes what he wants in it, «التالي» moves on
   const LOOK = (text, find, o) => S(text, find, Object.assign({ look: true }, o || {}));
+  const imaFrame = () => one('[data-ima-frame]'); // «تخيّل»: its panel is a page in a frame
   const secCard = (title) => { const t = String(title); const L = all('#pg-settings .card, #pg-settings section.sec').filter((c) => { const x = txtOf(c.querySelector('h2, h3, h4, .t-h5, .t-h6')); return !!x && (x === t || x.startsWith(t + ' (') || x.startsWith(t + ' —')); });
     const c = L[0]; if (!c) return null; const tall = c.getBoundingClientRect().height > (w.innerHeight || 800) * 0.7; return tall ? c.querySelector('.sec-h, .card-h, .dz-head, h2, h3, h4, .t-h5, .t-h6') || c : c; };
   const CARD = (title, text, o) => LOOK('كارت «' + title + '»: ' + text, () => secCard(title), o);
@@ -370,11 +371,23 @@
     'count.add': { title: 'إزاي أضيف قطعة لقيتها في الجرد', done: 'القطعة في الجرد — هتدخل المخزن مع «اعتماد المطابقة» ✓', steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد» — ولو فيه جرد شغال، «افتح الجرد».', () => one('[data-count-open]') || btn('جرد جديد')()),
       S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد'), { skip: () => !!one('.modal.cnt-modal') }), S('اضغط «إضافة قطعة».', () => inTop('[data-count-add]')),
       FORM('دوّر على المنتج بجزء من الـ SKU أو الاسم واختاره (أو «مش على الموقع؟ اكتبها بإيدك»)، واكتب العدد، واضغط «ضيفها للجرد» — القطعة بتبان في الجرد «اتلقت في الجرد» وبتدخل المخزن مع «اعتماد المطابقة».', { fields: '#cnt-fq, #qty' })] },
-    // «تخيّل» (2026-12-23-imagine.md phase 3): a new look, and the page on / off for the customers
-    'imagine.look': { title: 'إزاي أعمل لوك جديد في «تخيّل»', done: 'اللوك اتحفظ — ولو منشور بقى ظاهر للعملاء ✓', steps: [NAV('imagine', 'تخيّل'), TAB('لوحة التحكم'),
-      LOOK('جوه اللوحة اضغط «تصميم جديد»: اكتب العنوان، واختار نوع الغرفة والإضاءة والستايل والألوان، وضيف القطع من «إضافة قطع»، وارفع صورة الغرفة (أو ولّدها من «طابور الصور») ودوس على القطعة وبعدين مكانها في الصورة — واختار «منشور» أو «مسودة» واضغط «حفظ».', () => one('[data-ima-frame]'))] },
-    'imagine.on': { title: 'إزاي أشغّل صفحة «تخيّل» للعملاء أو أقفلها', done: 'اتحفظ على طول ✓', steps: [NAV('imagine', 'تخيّل'), TAB('الإعدادات'),
-      LOOK('في «صفحة تخيّل» دوس على مفتاح «الصفحة شغالة للعملاء» — بيتحفظ على طول. وتحته لينك الصفحة بـ «نسخ» و«واتساب».', () => one('#ima-on') || one('main .card', 'صفحة تخيّل'))] },
+    // «تخيّل» (2026-12-23-imagine.md decisions 33–36): a new design in its four steps, the buttons on the products' pages, the customers' own
+    // pictures, and the page on / off. The panel is a page of its own in a frame: its steps are told beside it, one by one
+    'imagine.look': { title: 'إزاي أعمل تصميم جديد في «تخيّل»', done: 'التصميم اتنشر — بقى ظاهر للعملاء ✓', steps: [NAV('imagine', 'تخيّل'), TAB('لوحة التحكم'),
+      LOOK('جوه اللوحة افتح «التصميمات» واضغط «تصميم جديد». الخطوة الأولى «الأوضة»: اختار الأوضة والستايل والألوان من صورهم، واضغط «التالي».', imaFrame),
+      LOOK('الخطوة التانية «القطع»: دوّر أو اختار القسم، ودوس على القطع. اللي اخترته بيبان في الشريط اللي تحت بصوره وإجماليه، وأول واحدة هي القطعة الأساسية — اسحبهم عشان ترتّبهم. أو اضغط «اقترحلي قطع».', imaFrame),
+      LOOK('الخطوة التالتة «الصورة»: اضغط «ولّد الصورة» (السعر مكتوب على الزرار قبل ما تدوس) أو ارفع صورة من عندك — وبعدين دوس على مكان كل قطعة في الصورة، أو اسحب نقطتها.', imaFrame),
+      LOOK('الخطوة الرابعة «النشر»: راجع الاسم والوصف، وشوف التصميم زي ما العميل هيشوفه على الموبايل والكمبيوتر، واضغط «انشر» — أو «احفظ مسودة».', imaFrame)] },
+    'imagine.buttons': { title: 'إزاي أحط زرار «ابني أوضتك» أو «جرّب منتجك» على صفحات المنتجات', done: 'الزراير اتحفظت — بتوصل الموقع لوحدها خلال عشر دقايق ✓', steps: [NAV('imagine', 'تخيّل'), TAB('لوحة التحكم'),
+      LOOK('جوه اللوحة افتح «الزراير» من الشريط الأخضر، وشغّل «الزراير ظاهرة على الموقع».', imaFrame),
+      LOOK('في «يظهروا على إيه» اختار لكل منتجات البيت، أو لقسم، أو لمنتج بعينه: «ابني أوضتك» بس، أو «جرّب منتجك» بس، أو الاتنين، أو من غير زراير.', imaFrame),
+      LOOK('غيّر كلام كل زرار ولونه وأيقونته، ومكانهم وشكلهم في صفحة المنتج — المعاينة جنبك بتتغيّر معاك — واضغط «احفظ».', imaFrame),
+      LOOK('أول مرة بس: من «التركيب على الموقع» اضغط «انسخ السطر» والزقه في ووردبريس زي ما الخطوات اللي تحته بتقول.', imaFrame)] },
+    'imagine.shop': { title: 'إزاي أشغّل صور العملاء في «جرّب منتجك» وأحدد عددها في الأسبوع', done: 'اتحفظ — العميل يقدر يجرّب القطعة في أوضته ✓', steps: [NAV('imagine', 'تخيّل'), TAB('لوحة التحكم'),
+      LOOK('جوه اللوحة افتح «الإعدادات» وبعدها «الصور والتكلفة». في صور العملاء اختار «الأداة» (Gemini أو OpenAI — لازم تكون مربوطة) والموديل.', imaFrame),
+      LOOK('اكتب «صور في الأسبوع لكل العملاء» و«لكل عميل في الساعة» — أقصى تكلفة في الأسبوع مكتوبة تحتهم — واضغط «احفظ». للأدمن بس.', imaFrame)] },
+    'imagine.on': { title: 'إزاي أشغّل صفحة «تخيّل» للعملاء أو أقفلها', done: 'اتحفظ على طول ✓', steps: [NAV('imagine', 'تخيّل'), TAB('التشغيل والصلاحيات'),
+      LOOK('في «صفحة تخيّل» دوس على مفتاح «الصفحة شغالة للعملاء» — بيتحفظ على طول.', () => one('#ima-on') || one('main .card', 'صفحة تخيّل'))] },
     // «بوابة المبتكرين» (maker portal v2 phase 3): a maker's request decided, and who decides
     'portal.decide': { title: 'إزاي أوافق على طلب مبتكر من البوابة أو أرفضه', done: 'القرار اتحفظ — والرد وصل للمبتكر في البوابة ✓', steps: [NAV('portal', 'بوابة المبتكرين'), TAB('الطلبات'),
       S('اضغط على رقم الطلب عشان تشوف اللي المبتكر بعته بالظبط.', () => one('[data-pa-open]'), { lost: 'مفيش طلبات من البوابة دلوقتي.' }),
@@ -787,9 +800,13 @@
   const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
   function newSaid(t) {
     // the hub's count (22 Dec — 2026-12-22-count-add-piece.md): its cancel, and a piece found in it — before anything else says «قطعة»
-    // «تخيّل»: the customers' page on / off, a new look — before «لوك» / «صفحة» reach anything else
-    if (/تخيل/.test(t) && /(شغل|اشغل|تشغيل|اقفل|قفل|وقف|افتح الصفحه|للعملاء)/.test(t) && !/لوك/.test(t)) return 'imagine.on';
-    if (/تخيل/.test(t) && /(لوك|look|اضيف|ضيف|اعمل|جديد)/.test(t)) return 'imagine.look';
+    // «تخيّل»: the buttons on the products' pages, the customers' own pictures and their number, the page on / off, a new design — before
+    // «زرار» / «صور» / «صفحة» reach anything else (the two buttons have names of their own: «تخيّل» need not be said)
+    const IMA_BTN = /(ابني اوضت|ابني غرفت|جرب منتج|جربوا? (علي|في) اوض)/.test(t);
+    if ((/تخيل/.test(t) || IMA_BTN) && /(صور (ال)?عملا|صور (ال)?عميل|تكلفه|(في )?(ال)?اسبوع|حد (ال)?صور|اشغل جرب|شغل جرب|تشغيل جرب)/.test(t) && !/زر(ار|ور)|زراير|ازرار/.test(t)) return 'imagine.shop';
+    if ((/تخيل/.test(t) || IMA_BTN) && /(زرار|زر(\s|$)|زراير|ازرار|صفح(ه|ات) (ال)?منتج)/.test(t)) return 'imagine.buttons';
+    if (/تخيل/.test(t) && /(شغل|اشغل|تشغيل|اقفل|قفل|وقف|افتح الصفحه|للعملاء)/.test(t) && !/(لوك|تصميم)/.test(t)) return 'imagine.on';
+    if (/تخيل/.test(t) && /(لوك|look|تصميم|غرف|اوض|اضيف|ضيف|اعمل|جديد)/.test(t)) return 'imagine.look';
     // «بوابة المبتكرين»: who decides the portal's requests, then a request approved / rejected — before «طلب» reaches anything else
     if (/بواب(ه|ات)/.test(t) && /(مين|صلاحي|يوافق علي|بيوافق)/.test(t) && !/(اوافق|ارفض)/.test(t)) return 'portal.approvers';
     if (/بواب(ه|ات)/.test(t) && /(وافق|موافق|رفض|ارفض|نفذ|اتنفذ|قرار)/.test(t)) return 'portal.decide';

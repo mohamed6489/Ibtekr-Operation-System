@@ -91,11 +91,8 @@ export function hideName(text: string, name: unknown): string {
   const own = new Set(M.norm(n).split(' ').filter((w: string) => w.length >= 3)); if (!own.size) return text;
   return text.split(/(\s+)/).map((w) => (own.has(M.norm(w.replace(/[^\p{L}\p{N}]+/gu, ''))) ? '•••' : w)).join('');
 }
-/** a line of the conversation as Claude may read it: masked, without the name — an address or a phone alone says nothing to him */
-export function lineFor(text: unknown, name: unknown): string {
-  const t = String(text ?? '').trim(); if (!t || (globalThis as any).IBArMatch.info(t)) return '';
-  return hideName(E.mask(t), name);
-}
+/** a message of the conversation as Claude may read it: without his address and phone (IBArEngine.clear), masked, without his name — '' when nothing is left */
+export const lineFor = (text: unknown, name: unknown): string => hideName(E.clear(text), name);
 
 export type Question = { s: Json; items: Json[]; learned: Learned; said: string; history?: Line[]; en: boolean };
 /** what a customer's message needs, checked (cleanAsk) — or why he didn't read it: off · cap · month · busy · refused · error */
@@ -187,7 +184,7 @@ export async function brainTick(deps: Deps): Promise<{ read: number; kept: numbe
     const put = async (suggestion: Json, text = '') => { await db.from('ar_learned').update({ suggestion, ...(text ? { reply: text.slice(0, 1500) } : {}) }).eq('id', r.id).eq('status', 'pending'); };
     const about = isObj(r.suggestion) && typeof r.suggestion.about === 'string' ? { about: r.suggestion.about } : {};
     if (reply.replace(/[•\s]/g, '').length < 6) { await put({ t: 'none', by: 'claude', ...about }); continue; } // a picture, a number or «تمام»: nothing to keep
-    book ??= await customersBook(deps); const b = book; const list = listFor(b.items); const dict = Array.isArray(s.dict) ? s.dict : []; const said = lineFor(r.message, name);
+    book ??= await customersBook(deps); const b = book; const list = listFor(b.items); const dict = Array.isArray(s.dict) ? s.dict : []; const said = String(r.message ?? '').split('\n').map((l) => lineFor(l, name)).filter(Boolean).join('\n');
     if (!said) { await put({ t: 'none', by: 'claude', ...about }); continue; } // (an address or a phone: not his to read — decision 22)
     out.read++;
     const a = await call(deps, { source: 'template', day: dayCapOf(s) / 2, build: ({ model, effort }) => teamRequest({ model, effort, said, reply, list }) as Json,

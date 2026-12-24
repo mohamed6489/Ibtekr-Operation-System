@@ -39,6 +39,14 @@ test('what never goes to him: the name of a street, a building or a compound, an
     ...['بتوصلوا مدينة نصر ولا لا', 'عايزه ترابيزة جنب السرير', 'محتاجه نجفه لشقه مودرن صغيره', 'فيلا في التجمع محتاجة نجفة كبيرة', 'بتطلعوا الحاجه لحد الشقه ولا تحت العماره', 'can you deliver to a compound in new cairo?'].map((x) => [x, x])]) assert.equal(B.hidePlace(t), w, t);
   const q = B.askRequest({ model: 'm', effort: 'low', said: 'انا في شارع النور بتبيعوا بالاجل', history: [{ me: false, text: 'برج السلام' }], list: LIST }).messages[0].content[0].text; assert.doesNotMatch(q, /النور|السلام/); assert.match(q, /customer: برج •••/);
   assert.doesNotMatch(B.teamRequest({ model: 'm', effort: 'low', said: 'شارع النور بتيجوا؟', reply: 'أيوه، المندوب هييجي شارع النور برج السلام', list: LIST }).messages[0].content[0].text, /النور|السلام/);
+  // … after a sign («الاسم: …» · «Name: …» · «شارع: …»), a word between («my name is …») or a title — and «الاسم محفور عليها» is about the work, not somebody
+  for (const [t, w] of [['الاسم: سعاد محمود السيد ممكن اعرف الاوردر فين', 'الاسم: ••• ممكن اعرف الاوردر فين'], ['Name: Sara Adel can you ship to luxor?', 'Name: ••• can you ship to luxor?'], ['my name is sara adel and i want to know the price', 'my name is ••• and i want to know the price'],
+    ['اسمي هو سعاد محمود وعايزه الشحن بكام', 'اسمي هو ••• وعايزه الشحن بكام'], ['الاسم:سعاد\nممكن اعرف هتبعتوا امتى؟', 'الاسم: •••\nممكن اعرف هتبعتوا امتى؟'], ['شارع: النور، الشحن بكام؟', 'شارع: ••• الشحن بكام؟'], ['العنوان: المعادي الجديدة ورا السنتر\nالشحن بكام؟', 'العنوان: •••\nالشحن بكام؟'],
+    ['انا مدام سعاد كنت بسأل عن السفره', 'انا مدام ••• كنت بسأل عن السفره'], ['م/احمد كلمني وقال هتوصل', 'م/ ••• كلمني وقال هتوصل'], ['عندكم حاجه في شارع النور؟', 'عندكم حاجه في شارع •••؟'],
+    ...['عايزه الاسم محفور عليها بخط عربي', 'اسمي يتكتب على الطبق ينفع؟', 'بتكتبوا الاسم بالانجليزي؟', 'what is the name of this lamp?', 'انا مهندسه ديكور وعايزه اتعاون معاكم', 'المنتج ده اسمه ايه', 'المقاس: كبير ينفع؟'].map((x) => [x, x])]) assert.equal(B.hidePlace(t), w, t);
+  // the line that is an address or a phone is out before that — of one message or of several read as one; '' when it is all he says
+  const E = globalThis.IBArEngine; assert.equal(E.clear('العنوان شارع النور عمارة 5 الدور التالت شقة 4\nرقمي 01012345678\nبتغلفوا هدايا؟ عايزه 3'), 'بتغلفوا هدايا؟ عايزه •••');
+  assert.deepEqual([E.clear('العنوان: 5 شارع النور عمارة 3 الدور التاني شقة 4'), E.clear('رقمي 01012345678'), E.clear(''), E.clear('بكام ده؟')], ['', '', '', 'بكام ده؟']);
   // an address with directions in it is an address; a question about the stairs is not
   assert.deepEqual([M.info('شارع النور عمارة 5 الدور التالت شقة 4 هتلاقوا الباب الأخضر على الشمال'), M.info('بتطلعوا الحاجه لحد الشقه ولا تحت العماره')], ['address', '']);
 });

@@ -19,7 +19,7 @@ import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
 import { isConfirmed } from '../_shared/delay.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -34,7 +34,6 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
-const ORDERS_DAYS_MS = 90 * 86400000;
 
 // ---------------------------------------------------------------- the token (HS256, WebCrypto)
 const enc = new TextEncoder();
@@ -187,9 +186,9 @@ async function me(deps: Deps, who: Who) {
 }
 
 async function orders(deps: Deps, who: Who) {
-  const since = new Date(Date.parse(deps.now()) - ORDERS_DAYS_MS).toISOString();
-  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor);
-  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor);
+  const from = ordersFrom(deps.now()); const since = new Date(from + 'T00:00:00+03:00').toISOString(); // Cairo's midnight (its summer clock, the earlier of the two)
+  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000); // one read's most rows: his newest, never any 1000
+  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000);
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
   for (let i = 0; i < orderIds.length; i += 100) {
@@ -210,7 +209,7 @@ async function orders(deps: Deps, who: Who) {
   const govOf = new Map(ords.map((o: Json) => [String(o.number ?? o.id), o.customer_state ? stName.get(String(o.customer_state)) ?? null : null]));
   for (const r of rows) (r as Json).gov = govOf.get(String(r.order)) ?? null;
   await signFiles(deps, rows);
-  return json(200, { result: 'ok', rows, since: since.slice(0, 10) });
+  return json(200, { result: 'ok', rows, since: from });
 }
 
 // 0245: the pictures of a special request and of the note — signed for an hour from the private bucket «order-files»; the maker gets
@@ -282,7 +281,7 @@ async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
 }
 // decision 9: «سعر المبتكر» of his products — computed here with the rates (the page never sees one); id → price | null
 async function makerPrices(deps: Deps, vendor: string, rows: Json[]): Promise<Map<number, number | null>> {
-  const today = deps.now().slice(0, 10); const ids = rows.map((r) => Number(r.id));
+  const today = cairoDay(deps.now()); const ids = rows.map((r) => Number(r.id));
   const [{ data: vr }, { data: cr }] = await Promise.all([
     deps.db.from('vendor_rates').select('rate, flat, commission_type, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }).limit(1),
     deps.db.from('vendor_category_rates').select('woo_category_id, rate, flat, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }),

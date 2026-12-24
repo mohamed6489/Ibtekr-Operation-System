@@ -12,13 +12,18 @@ const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/
 
 export const TOKEN_TTL_S = 12 * 3600; // a portal token lives 12 hours
 export const RESET_TTL_MIN = 30;
-export const ORDERS_DAYS = 90; // the lines the maker sees: orders placed in the last 90 days
+export const ORDERS_MONTHS = 6; // the lines the maker sees: this month and the five before it, whole (his «مبيعاتك آخر 6 شهور»; it was 90 days, so the chart's first months were empty)
+const CAIRO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** a moment's day on Cairo's clock, as the system shows it (an order placed at 00:30 is that day's, not UTC's day before); a plain date stays */
+export const cairoDay = (v) => { const s = String(v ?? ''); if (!/T.*(Z|[+-]\d\d:?\d\d)$/.test(s)) return s.slice(0, 10); const t = Date.parse(s); return Number.isFinite(t) ? CAIRO.format(new Date(t)) : s.slice(0, 10); };
+/** the first day of the orders he sees: the 1st of the month five months before this one (Cairo) */
+export function ordersFrom(now) { const [y, m] = cairoDay(now).split('-').map(Number); return new Date(Date.UTC(y, m - ORDERS_MONTHS, 1)).toISOString().slice(0, 10); }
 export const LOCK_TRIES = 5;
 export const LOCK_MINUTES = 15;
 export const DONE_STATUSES = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 export const OPEN_SUB = ['processing', 'pending', 'on-hold']; // block 29's OPEN: a sub-order still running
 export const PORTAL_ACTOR = { name: 'بوابة المبتكر', role: 'بوابة المبتكر' };
-export const DEFAULT_PORTAL_URL = 'https://operation-system.ibtekr.club/portal.html';
+export const DEFAULT_PORTAL_URL = 'https://operation-system.ibtekr.club/portal/';
 
 /** the password rules of block 06 (passwordIssues), in the same words */
 export function passwordIssues(p) {
@@ -69,7 +74,7 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
     const s = it.sub_order_id != null ? bySub.get(String(it.sub_order_id)) : null;
     const done = DONE_STATUSES.includes(String(o.status ?? ''));
     const open = !done && (s ? OPEN_SUB.includes(String(s.woo_status ?? '')) : true);
-    const age = ageDays(o.placed_at, now); const today = String(now ?? '').slice(0, 10);
+    const age = ageDays(o.placed_at, now); const today = cairoDay(now);
     const lead = leadBy(it.product_id != null && leads && typeof leads.get === 'function' ? leads.get(String(it.product_id)) : null, makerLead, DR);
     const elapsed = lineElapsed({ notifiedAt: it.expected_at, confirm: o.confirm, confirmAt: o.confirm_at, placedAt: o.placed_at }, today, DR);
     // 0245 (Safwat 12 Dec): the maker sees his line's special request (size · colour · price — the price is the line's value) and the
@@ -81,7 +86,7 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
       specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
       note: it.comment ? String(it.comment).slice(0, 1000) : '', noteFiles: Array.isArray(it.note_files) ? it.note_files.filter((f) => typeof f === 'string').slice(0, 6) : [],
       // confirmed: the order is (مؤكد بعربون / بدون عربون) — a line nobody set yet is then «مؤكد جديد» for the maker (Safwat 23 Dec)
-      confirmed: isConfirmed(o.confirm), ss: String(it.status ?? ''), exp: it.expected_at ? String(it.expected_at).slice(0, 10) : null, open, status: String(o.status ?? ''), delivery: lineDelayOf(elapsed, lead, open, DR, o.status), age, days: elapsed, lead, placed: String(o.placed_at ?? '').slice(0, 10) });
+      confirmed: isConfirmed(o.confirm), ss: String(it.status ?? ''), exp: it.expected_at ? String(it.expected_at).slice(0, 10) : null, open, status: String(o.status ?? ''), delivery: lineDelayOf(elapsed, lead, open, DR, o.status), age, days: elapsed, lead, placed: cairoDay(o.placed_at) });
   }
   return out.sort((a, b) => (a.placed < b.placed ? 1 : a.placed > b.placed ? -1 : 0));
 }

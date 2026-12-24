@@ -10,8 +10,9 @@
 // v2 (docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2): products (mock.products of his, «سعر المبتكر» from mock.portal.mp),
 // the requests (mock.portal.requests — the shared requestInput / requestNote decide), the ledger (mock.portal.statement as Dokan's rows +
 // his moves; mock.portal.dokan = 'down' for a Dokan that does not answer) and the line status (decision 11) on mock.orderItems.
+import { cairoAt } from './cairo.mjs';
 import { isConfirmed } from '../../supabase/functions/_shared/delay.js';
-import { ledgerView, lineStatusOk, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
+import { ordersFrom, ledgerView, lineStatusOk, makerLedger, makerLines, maskedBank, passwordIssues, productsView, requestInput, requestNote, requestView } from '../../supabase/functions/_shared/portal.js';
 
 export function portalState() {
   return { calls: [], mails: [], resets: [], resend: true, nextTicket: 9000, requests: [], nextReq: 1, mp: {}, statement: [], dokan: 'ok' };
@@ -56,7 +57,7 @@ export function portalRoute(c) {
     const login = findLogin(user); const mode = P.resend ? 'email' : 'team';
     if (login && login.status !== 'disabled') {
       const token = (P.resets.length + 1).toString(16).padStart(64, 'a'); P.resets.forEach((r) => { if (r.vendor === login.vendor_id) r.used = true; }); P.resets.push({ vendor: login.vendor_id, token, used: false, at: now });
-      if (mode === 'email') P.mails.push({ to: login.email, link: 'http://localhost:4173/portal.html#portal-reset/' + token });
+      if (mode === 'email') P.mails.push({ to: login.email, link: 'http://localhost:4173/portal/#portal-reset/' + token });
     }
     return json(200, { ok: true, mode });
   }
@@ -89,13 +90,13 @@ export function portalRoute(c) {
   }
   if (action === 'orders') {
     const subs = mock.subOrders.filter((s) => s.vendor_id === me.vendor); const items = mock.orderItems.filter((i) => i.vendor_id === me.vendor);
-    const since = new Date(Date.now() - 90 * 86400000).toISOString();
+    const from = ordersFrom(now); const since = new Date(cairoAt(from, '00:00')).toISOString();
     const ids = new Set([...subs, ...items].map((r) => r.order_id)); const orders = mock.orders.filter((o) => ids.has(o.id) && !o.deleted_at && o.placed_at >= since);
     const lead = (mock.productLeads || []).reduce((m, x) => m.set(String(x.product_id), Number(x.days)), new Map()); // decision 52
     // 0245: the pictures signed like the function's signFiles — links only, never a path
     const SIGN = 'https://fsynculhaupcktzkfkdd.supabase.co/storage/v1/object/sign/order-files/';
     const rows = makerLines({ items, orders, subs, now, leads: lead, makerLead: v.lead_days }).map((r) => { const o = { ...r, specialPics: (r.specialFiles || []).map((p) => SIGN + p + '?token=pt'), notePics: (r.noteFiles || []).map((p) => SIGN + p + '?token=pt') }; delete o.specialFiles; delete o.noteFiles; return o; });
-    return json(200, { result: 'ok', rows, since: since.slice(0, 10) }); // the function's own «since» (portal/index.ts): the day of its UTC clock
+    return json(200, { result: 'ok', rows, since: from });
   }
   if (action === 'account') {
     const bal = (mock.acc.dokan_balances || []).find((x) => x.vendor_id === me.vendor) || null; const moves = (mock.acc.acc_vendor_moves || []).filter((m) => m.vendor_id === me.vendor && !m.voided_at);

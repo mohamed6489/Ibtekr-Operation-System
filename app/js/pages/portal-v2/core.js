@@ -16,7 +16,10 @@
   const dLong = (iso) => (iso ? (+iso.slice(8, 10)) + ' ' + MONTHS[+iso.slice(5, 7) - 1] + ' ' + iso.slice(0, 4) : '—');
   const monthKey = (iso) => iso.slice(0, 7);
   const monthName = (key) => MONTHS[+key.slice(5, 7) - 1];
-  Object.assign(IB, { MONTHS, addDays, diffDays, dShort, dLong, monthKey, monthName });
+  // a moment on Cairo's clock: its day, and the hour as people say it (12:12 + ص / م)
+  const CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' });
+  const stamp = (ms) => { const p = Object.fromEntries(CLOCK.formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { day: p.year + '-' + p.month + '-' + p.day, time: p.hour + ':' + p.minute, am: /^a/i.test(p.dayPeriod) }; };
+  Object.assign(IB, { MONTHS, addDays, diffDays, dShort, dLong, monthKey, monthName, stamp });
 
   // ---------- money (EGP, 2 decimals stored; shown without .00 when whole) ----------
   const r2 = (n) => Math.round(n * 100) / 100;

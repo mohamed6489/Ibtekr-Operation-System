@@ -132,10 +132,11 @@ async function onPoke(deps: Deps, b: Json) {
 // ---------------------------------------------------------------- state
 
 // the usage plan's decision 22 (24 Dec): a connected number's heartbeat that changes nothing writes its state row only when the row is
-// BEAT_FRESH_MS old — a proven line beats every 5 minutes, so every beat still writes; a line back on its one-minute beat writes every
-// 4 minutes, not every minute (notify's «silent bridge» reads updated_at against 16 minutes, WA_SILENT_MS) — and the channel's row only
-// when its status / number / since move (nothing reads that row's updated_at: the CS page and the settings page show neither).
-const BEAT_FRESH_MS = 4 * 60_000;
+// BEAT_FRESH_MS old — and the channel's row only when its status / number / since move (nothing reads that row's updated_at: the CS page
+// and the settings page show neither). Decision 23: 9 minutes — a proven line beats every 5 minutes, so every second beat writes (the
+// row at most ≈ 10 minutes old), a line back on its one-minute beat every 9 minutes; notify's «silent bridge» reads updated_at against
+// 16 minutes (WA_SILENT_MS), the only reader of a connected row's age (the QR stays fresh by its own writes — every new QR is one).
+const BEAT_FRESH_MS = 9 * 60_000;
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, s.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });

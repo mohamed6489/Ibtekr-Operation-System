@@ -33,6 +33,9 @@
 //     dms_pull         (the admin by hand; the cron every minute with X-Sync-Secret — 0181) → the page's Instagram DMs read from
 //                      the Conversations API through the webhook's own path (30 Nov, docs/superpowers/plans/2026-11-30-ig-dms-pull.md):
 //                      the conversations updated since the last run, the first run the last 30 days (older than 24 hours = history).
+//     meta_pull        (the cron every 5 minutes with X-Sync-Secret — usage plan decision 23) → comments_pull and dms_pull side by side
+//                      in one call: one secret check, one read of the page's token and one read of the two pulls' states (each pull
+//                      keeps its own rules, state, summary row and answer — { comments, dms }; one falling over never stops the other).
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (Supabase secrets — the owner sets them); META_LOGIN_CONFIG_ID (the
 // Facebook Login for Business configuration of a Business app — the dialog then takes config_id instead of the scopes) and
 // META_REDIRECT_URI optional.
@@ -56,7 +59,7 @@ export type Deps = {
 };
 
 const ACTIONS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_pull', 'comments_delete', 'dms_pull'];
-const CRON_ACTIONS = ['comments_pull', 'dms_pull']; // the sync secret runs these two only
+const CRON_ACTIONS = ['comments_pull', 'dms_pull', 'meta_pull']; // the sync secret runs the pulls only (meta_pull = both — decision 23)
 const REDIRECT_DEFAULT = 'https://operation-system.ibtekr.club/meta-callback.html';
 const STATE_MINUTES = 10;
 const GRAPH_MS = 15_000;
@@ -426,8 +429,10 @@ async function knownIds(deps: Deps, ids: string[]): Promise<Set<string>> {
   }
   return known;
 }
-async function commentsPull(deps: Deps): Promise<Response> {
-  const page = await pageOf(deps);
+// `pre` (meta_pull — decision 23): the page and the pull's sync_state row already read for both pulls (row undefined = read it here)
+type Pre = { page: Page; row?: Json | null };
+async function commentsPull(deps: Deps, pre?: Pre): Promise<Response> {
+  const page = pre ? pre.page : await pageOf(deps);
   if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
   const s: Summary = {}; let error: string | null = null;
   const nowMs = Date.parse(deps.now()); const sinceMs = nowMs - PULL_WINDOW_MS;
@@ -437,7 +442,8 @@ async function commentsPull(deps: Deps): Promise<Response> {
   const media = page.ig ? await read(graphPath.mediaPull(page.ig.id)) : null;
   let events = pulledComments(feed, media, page.id, sinceMs);
   let posts = postsOf(feed, media);
-  const state = await syncStateOf(deps); const last = Date.parse(String(state?.at ?? ''));
+  const state = pre && pre.row !== undefined ? (isObj(pre.row) && isObj(pre.row.value) ? pre.row.value : null) : await syncStateOf(deps);
+  const last = Date.parse(String(state?.at ?? ''));
   const deep = !state || state.more === true || !Number.isFinite(last) || nowMs - last >= SYNC_EVERY_MS;
   if (deep) {
     const d = await deepRead(page, sinceMs, read, quiet, await knownPosts(deps, new Date(sinceMs).toISOString()), s);
@@ -519,13 +525,13 @@ async function knownMids(deps: Deps, ids: string[]): Promise<Set<string>> {
   }
   return known;
 }
-async function dmsPull(deps: Deps): Promise<Response> {
-  const page = await pageOf(deps);
+async function dmsPull(deps: Deps, pre?: Pre): Promise<Response> {
+  const page = pre ? pre.page : await pageOf(deps);
   if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
   if (!page.ig) return json(200, { result: 'skipped', reason: 'no_instagram' });
   const started = Date.now();
   const nowMs = Date.parse(deps.now());
-  const { data: row } = await deps.db.from('sync_state').select('value').eq('key', DM_KEY).maybeSingle();
+  const row = pre && pre.row !== undefined ? pre.row : (await deps.db.from('sync_state').select('value').eq('key', DM_KEY).maybeSingle()).data;
   const state: Json = isObj(row) && isObj(row.value) ? { ...row.value } : {};
   const ran = Date.parse(String(state.run ?? ''));
   if (Number.isFinite(ran) && Math.abs(nowMs - ran) < DM_RUN_MS) return json(200, { result: 'skipped', reason: 'running' });
@@ -601,6 +607,23 @@ async function dmsRun(deps: Deps, page: Page & { ig: NonNullable<Page['ig']> }, 
   const scanning = isObj(next.scan);
   if (Object.keys(s).length) await logEvent(deps, { object: 'dm_pull', entry_id: page.ig.id, status: error ? 'error' : got ? 'ok' : 'ignored', error, summary: { ...s, convs, seen: list.length, scan: scanning ? next.scan.pages : 0, ms: Date.now() - started } });
   return json(200, { result: 'ok', convs, seen: list.length, scanning, summary: s });
+}
+
+// ---------------------------------------------------------------- the one Meta pull (usage plan decision 23)
+// The comments pull and the Instagram DMs pull were two cron calls every 5 minutes, each with its own secret check, page token read and
+// state read. meta_pull reads those once and runs both pulls side by side — each keeps its own rules, state, summary row and answer. A
+// failed state read leaves each pull to read its own (never a pull on a guessed state); one pull falling over never stops the other.
+async function metaPull(deps: Deps): Promise<Response> {
+  const page = await pageOf(deps);
+  if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
+  const { data, error } = await deps.db.from('sync_state').select('key, value').in('key', [SYNC_KEY, DM_KEY]);
+  const rowOf = (key: string): Json | null | undefined => (error ? undefined : (Array.isArray(data) ? data : []).find((r: Json) => r.key === key) ?? null);
+  const run = async (name: string, f: () => Promise<Response>): Promise<Json> => {
+    try { const res = await f(); return { status: res.status, ...(await res.json()) }; }
+    catch (e) { console.error('cs-channel meta_pull ' + name + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200)); return { status: 500, result: 'failed' }; }
+  };
+  const [comments, dms] = await Promise.all([run('comments', () => commentsPull(deps, { page, row: rowOf(SYNC_KEY) })), run('dms', () => dmsPull(deps, { page, row: rowOf(DM_KEY) }))]);
+  return json(200, { result: 'ok', comments, dms });
 }
 
 // ---------------------------------------------------------------- the members' actions
@@ -883,7 +906,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
     if (!CRON_ACTIONS.includes(action) || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return action === 'dms_pull' ? await dmsPull(deps) : await commentsPull(deps); } catch (e) { console.error('cs-channel ' + action + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200)); return json(500, { error: 'failed' }); }
+    try { return action === 'meta_pull' ? await metaPull(deps) : action === 'dms_pull' ? await dmsPull(deps) : await commentsPull(deps); } catch (e) { console.error('cs-channel ' + action + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200)); return json(500, { error: 'failed' }); }
   }
   const who = await whoIs(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });

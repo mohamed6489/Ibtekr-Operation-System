@@ -234,3 +234,19 @@ test('the reads behind the member\'s back — the 30 s check and a teammate\'s c
   eq(full, [1, 1], 'a teammate\'s change: the reload under the hush');
   assert.equal(busy.st.n, 0, 'nothing left hushed');
 });
+
+// usage plan decision 25 (24 Dec): the 30 s check reads every 2 minutes while the «tickets» line is joined (≈ 800 requests a day before)
+test('decision 25 — the check reads every 2 minutes while the «tickets» line is joined; joining / dropped: every call reads', async () => {
+  let reads = 0;
+  const { T, stub } = load({ realtime: true, responses: { tickets: (q) => { if (q.some((c) => c.op === 'select' && c.args[0] === 'last_update')) { reads += 1; return ok([]); } return ok(TICKETS); } } });
+  await T.load(); T.subscribe();
+  const line = stub.channels.find((c) => c.name === 'tickets'); assert.ok(line, 'the live line');
+  const real = Date.now; let now = real.call(Date); Date.now = () => now;
+  try {
+    await T.check(); await T.check(); assert.equal(reads, 2, 'joining: every call reads');
+    line.state = 'joined';
+    now += 90000; await T.check(); assert.equal(reads, 2, 'joined, 90 s after the last read: no read');
+    now += 30000; await T.check(); assert.equal(reads, 3, 'two minutes after the last read: one read');
+    line.state = 'closed'; await T.check(); assert.equal(reads, 4, 'the line closed: every call reads again');
+  } finally { Date.now = real; }
+});

@@ -6,6 +6,7 @@
 // channel() records too and returns { on, subscribe } (or throws with channelThrows); emit(row) plays a Realtime INSERT on alerts
 // to the last handler, emitChange(payload) plays a postgres_changes payload ({ table, eventType, new }) to every matching handler;
 // subscribe(cb) keeps cb and emitStatus(status) plays a channel status ('SUBSCRIBED', 'CHANNEL_ERROR', …) to the last one.
+// channels: every channel object handed out, with its name — a test sets .state on one (supabase-js's 'joined' / 'joining' / …).
 // functions.invoke(name, opts) records { op: 'invoke', args } and answers responses['fn:' + name] (a value or a function of opts).
 // rpc(fn, args) records { op: 'rpc', args: [fn, args] } and answers responses['rpc:' + fn] (a value or a function of args).
 // storage.from(bucket).<method>(...args) records { table: 'storage:' + bucket, op: method, args } and answers
@@ -20,7 +21,7 @@ const MFA = ['listFactors', 'enroll', 'challenge', 'verify', 'challengeAndVerify
 const OPS = ['select', 'eq', 'neq', 'in', 'is', 'gte', 'lte', 'lt', 'like', 'order', 'limit', 'range', 'upsert', 'insert', 'update', 'delete', 'match', 'single', 'maybeSingle', 'or', 'not'];
 const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 export function stubClient({ responses = {}, channelThrows = false } = {}) {
-  const calls = []; let handler = null; let authHandler = null; const handlers = []; let statusCb = null;
+  const calls = []; let handler = null; let authHandler = null; const handlers = []; let statusCb = null; const channels = [];
   const rec = (c) => { calls.push(plain(c)); };
   const answer = (r, arg) => (typeof r === 'function' ? r(arg) : r);
   const table = (name) => {
@@ -35,9 +36,10 @@ export function stubClient({ responses = {}, channelThrows = false } = {}) {
     channel: (name, opts) => {
       rec({ op: 'channel', args: opts === undefined ? [name] : [name, opts] });
       if (channelThrows) throw new Error('realtime unavailable');
-      const ch = { on: (type, filter, cb) => { rec({ op: 'on', args: [type, filter] }); handler = cb; handlers.push({ type, filter, cb }); return ch; }, subscribe: (cb) => { rec({ op: 'subscribe' }); statusCb = typeof cb === 'function' ? cb : null; return ch; },
+      const ch = { name, on: (type, filter, cb) => { rec({ op: 'on', args: [type, filter] }); handler = cb; handlers.push({ type, filter, cb }); return ch; }, subscribe: (cb) => { rec({ op: 'subscribe' }); statusCb = typeof cb === 'function' ? cb : null; return ch; },
         // presence (phase 12 T5): track / untrack record; presenceState answers responses['presence:' + name] (a value or a function)
         track: (p) => { rec({ op: 'track', args: [p] }); return Promise.resolve('ok'); }, untrack: () => { rec({ op: 'untrack', args: [] }); return Promise.resolve('ok'); }, presenceState: () => answer(responses['presence:' + name], {}) || {} };
+      channels.push(ch);
       return ch;
     },
     removeChannel: () => { rec({ op: 'removeChannel' }); return Promise.resolve('ok'); },
@@ -69,7 +71,7 @@ export function stubClient({ responses = {}, channelThrows = false } = {}) {
   // emitBroadcast(event, payload) plays a broadcast to every handler registered with on('broadcast', { event })
   const emitBroadcast = (event, payload = {}) => Promise.all(handlers.filter(({ type, filter }) => type === 'broadcast' && filter && filter.event === event).map(({ cb }) => cb({ type: 'broadcast', event, payload })));
   const emitChange = (p) => Promise.all(handlers.filter(({ filter }) => filter && filter.table === p.table && (filter.event === '*' || filter.event === p.eventType)).map(({ cb }) => cb({ schema: 'public', ...p })));
-  return { client, calls, responses, emit: (row) => handler && handler({ eventType: 'INSERT', schema: 'public', table: 'alerts', new: row }), emitChange, emitBroadcast, emitStatus: (s) => statusCb && statusCb(s), emitAuth: (event, session = null) => authHandler && authHandler(event, session) };
+  return { client, calls, responses, channels, emit: (row) => handler && handler({ eventType: 'INSERT', schema: 'public', table: 'alerts', new: row }), emitChange, emitBroadcast, emitStatus: (s) => statusCb && statusCb(s), emitAuth: (event, session = null) => authHandler && authHandler(event, session) };
 }
 // calls of one table, without the from() entry: [{ op, args }]
 export const opsOf = (calls, table) => calls.filter((c) => c.table === table && c.op !== 'from').map(({ op, args }) => ({ op, args }));

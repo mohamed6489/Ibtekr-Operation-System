@@ -926,3 +926,115 @@ test('Bosta\'s words in Arabic (bostaSays) on a pickup and a send; bostaPickupAg
   assert.equal((await O.bostaPickupAgain({ id: 'x' })).reason, 'invalid');
   assert.deepEqual(invokes(calls), [], 'a bad id never calls');
 });
+
+// ---------- usage plan decision 24 (0300): the screen in one request ----------
+const SCREEN = (over = {}) => ({ orders: [O1, O2], items: ITEMS, subs: SUBS, customs: [], products: PRODUCTS, leads: [], ships: [], vendors: VENDORS, statuses: STATUSES, states: STATES, archived: 3, ...over });
+const rpcsOf = (calls) => plain(calls.filter((c) => c.op === 'rpc').map((c) => c.args));
+
+test('usage decision 24 (0300): load reads the whole screen through orders_screen — one call, no table read — and the screen is the separate reads\' own', async () => {
+  const a = load(); await a.O.load(); const viaTables = plain(a.O.data());
+  const hydrated = [];
+  const b = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN()) }, app: { hydrate: (d) => hydrated.push(d) } });
+  await b.O.load();
+  assert.deepEqual(plain(b.O.data()), viaTables);
+  assert.deepEqual(rpcsOf(b.calls), [['orders_screen', { p_from: new Date(2025, 9, 25, 12, 0).toISOString(), p_old: false }]]); // 12 months before the clock
+  assert.deepEqual(b.calls.filter((c) => c.table), [], 'no table read at all');
+  assert.equal(b.O.state(), 'ready'); assert.equal(hydrated.length, 1);
+  assert.equal(b.O.archiveCount(), 3); assert.equal(b.O.batches(), true);
+});
+
+test('usage decision 24: the answer\'s shipping charges, added statuses and making days land as the separate reads put them', async () => {
+  const STATUSES2 = STATUSES.concat([{ system_status: 'متابعة', woo_status: null, direction: 'both', sort: 11, base: 'جاري التنفيذ' }]);
+  const { O } = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN({ ships: [{ order_id: 181668, amount: 75.5 }], customs: [{ id: 181668, status_custom: 'متابعة' }], leads: [{ product_id: 9001, days: 12 }], statuses: STATUSES2 })) } });
+  await O.load();
+  const o = O.data().orders.find((x) => x.id === '181668');
+  assert.equal(o.shipFee, 75.5); assert.equal(o.stc, 'متابعة'); assert.equal(o.st, 'جاري التنفيذ');
+  const line = o.subs.find((s) => s.pid === '9001'); assert.equal(line.lead, 12); assert.equal(line.leadSrc, 'product');
+  const other = O.data().orders.find((x) => x.id === '180686');
+  assert.equal('shipFee' in other, false); assert.equal('stc' in other, false);
+});
+
+test('usage decision 24: no orders_screen yet (PGRST202) → the separate reads, and never asked again this session; another failure → the separate reads this time only', async () => {
+  const missing = { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.orders_screen(p_from, p_old) in the schema cache' } };
+  const r = load({ responses: { ...seed(), 'rpc:orders_screen': missing } });
+  await r.O.load();
+  assert.equal(r.O.state(), 'ready'); assert.deepEqual(plain(r.O.data().orders.map((o) => o.id)), ['181668', '180686']);
+  assert.ok(opsOf(r.calls, 'orders_v').length > 0); assert.equal(r.O.batches(), false);
+  r.calls.length = 0; await r.O.load();
+  assert.deepEqual(rpcsOf(r.calls), [], 'not asked again');
+  r.calls.length = 0; await r.O.refetch('181668');
+  assert.deepEqual(rpcsOf(r.calls), []); assert.ok(opsOf(r.calls, 'orders_v').some((c) => c.op === 'eq'), 'the order alone, as before');
+  const down = load({ responses: { ...seed(), 'rpc:orders_screen': { data: null, error: { code: 'PGRST000', message: 'down' } } } });
+  await down.O.load();
+  assert.equal(down.O.state(), 'ready'); assert.equal(down.O.batches(), true);
+  down.responses['rpc:orders_screen'] = ok(SCREEN()); down.calls.length = 0;
+  await down.O.load();
+  assert.equal(rpcsOf(down.calls).length, 1); assert.deepEqual(down.calls.filter((c) => c.table), [], 'asked again — and answered');
+  // O.clear() (signed out): the next session asks again
+  r.O.clear(); r.responses['rpc:orders_screen'] = ok(SCREEN()); r.calls.length = 0;
+  await r.O.load();
+  assert.equal(rpcsOf(r.calls).length, 1); assert.equal(r.O.batches(), true);
+});
+
+test('usage decision 24: the archive asks orders_screen with p_old', async () => {
+  const { O, calls } = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN()) } });
+  await O.load(); calls.length = 0;
+  await O.loadArchive();
+  assert.deepEqual(rpcsOf(calls), [['orders_screen', { p_from: new Date(2025, 9, 25, 12, 0).toISOString(), p_old: true }]]);
+  assert.equal(O.archiveState(), 'ready');
+});
+
+test('usage decision 24: refetches of the same moment are one orders_screen call (p_ids) — a missing order dropped, a new one older than 12 months left out, the rest applied with their charges', async () => {
+  const applied = []; const removed = [];
+  const { O, calls, responses } = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN()) }, app: { applyOrder: (o) => applied.push(o.id), removeOrder: (id) => removed.push(id) } });
+  await O.load(); calls.length = 0;
+  responses['rpc:orders_screen'] = ok({ orders: [{ ...O2, status: 'مكتمل' }, { ...O1, id: 150001, placed_at: '2025-10-20T12:00:00Z' }], items: ITEMS.filter((i) => i.order_id === 180686), subs: [], customs: [], products: [], leads: [], ships: [{ order_id: 180686, amount: 20 }], vendors: [] });
+  await Promise.all([O.refetch('180686'), O.refetch(181668), O.refetch('150001')]);
+  assert.deepEqual(rpcsOf(calls), [['orders_screen', { p_ids: [180686, 181668, 150001] }]]);
+  assert.deepEqual(calls.filter((c) => c.table), [], 'no table read');
+  assert.deepEqual(removed, ['181668']); // not returned: deleted or no longer visible
+  assert.deepEqual(applied, ['180686']); // 150001: new to the screen and older than its 12 months
+  const o = O.data().orders.find((x) => x.id === '180686');
+  assert.equal(o.st, 'مكتمل'); assert.equal(o.shipFee, 20);
+  assert.deepEqual(plain(O.data().orders.map((x) => x.id)), ['180686']);
+});
+
+test('usage decision 24: new orders of one call land newest first; a maker or product new to the screen is learned; one asked again while its read is on the way is read once more', async () => {
+  const applied = [];
+  const { O, calls, responses } = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN()) }, app: { applyOrder: (o) => applied.push(o.id) } });
+  await O.load(); calls.length = 0;
+  const V3 = 'a0000000-0000-4000-8000-000000000003';
+  const NEW1 = { ...O1, id: 182001, placed_at: '2026-10-24T09:00:00Z' }; const NEW2 = { ...O1, id: 182002, placed_at: '2026-10-24T11:00:00Z' };
+  let release; const gate = new Promise((r) => { release = r; }); let n = 0;
+  responses['rpc:orders_screen'] = async (args) => {
+    n += 1;
+    if (n === 1) { await gate; return ok({ orders: [NEW2, NEW1], items: [item({ id: 9301, order_id: 182001, sku: 'NEW-SKU', name: 'Pouf', vendor_id: V3 })], subs: [], customs: [], products: [{ sku: 'NEW-SKU', image_url: 'https://stage.ibtekr.club/pouf.jpg', permalink: SITE + '/product/pouf/' }], leads: [], ships: [], vendors: [{ id: V3, name: 'sala', lead_days: 5 }] }); }
+    return ok({ orders: [{ ...NEW1, status: 'مكتمل' }], items: [], subs: [], customs: [], products: [], leads: [], ships: [], vendors: [] });
+  };
+  const first = Promise.all([O.refetch('182001'), O.refetch('182002')]);
+  await flush();
+  const again = O.refetch('182001'); // asked again while the first call is on the way
+  release(); await first; await again;
+  assert.deepEqual(rpcsOf(calls), [['orders_screen', { p_ids: [182001, 182002] }], ['orders_screen', { p_ids: [182001] }]]);
+  assert.deepEqual(plain(O.data().orders.slice(0, 2).map((x) => x.id)), ['182002', '182001'], 'the newest on top');
+  assert.equal(O.data().orders.find((x) => x.id === '182001').st, 'مكتمل', 'read once more');
+  assert.equal(O.data().orders.find((x) => x.id === '182001').subs.length, 0);
+  assert.deepEqual(plain(O.data().vendors), ['Antikiano', 'Art Craft']); // sala's line went in the second read
+  assert.equal(O.data().images['NEW-SKU'], 'https://stage.ibtekr.club/pouf.jpg');
+  assert.deepEqual(applied, ['182001', '182002', '182001']);
+});
+
+test('usage decision 24: a refetch call that fails falls back to the order-by-order reads', async () => {
+  const applied = [];
+  const { O, calls, responses } = load({ responses: { ...seed(), 'rpc:orders_screen': ok(SCREEN()) }, app: { applyOrder: (o) => applied.push(o.id) } });
+  await O.load(); calls.length = 0;
+  responses['rpc:orders_screen'] = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+  responses.orders_v = (ops) => ok([O1, O2].filter((o) => String(o.id) === String(ops.find((c) => c.op === 'eq').args[1])).map((o) => ({ ...o, status: 'قيد الشحن' })));
+  responses.order_items = (ops) => ok(ITEMS.filter((i) => String(i.order_id) === String(ops.find((c) => c.op === 'eq').args[1])));
+  responses.sub_orders = (ops) => ok(SUBS.filter((s) => String(s.order_id) === String(ops.find((c) => c.op === 'eq').args[1])));
+  await Promise.all([O.refetch('181668'), O.refetch('180686')]);
+  assert.equal(rpcsOf(calls).length, 1);
+  assert.deepEqual(opsOf(calls, 'orders_v').filter((c) => c.op === 'eq').map((c) => c.args[1]), ['181668', '180686']);
+  assert.deepEqual(applied, ['181668', '180686']);
+  assert.ok(O.data().orders.every((o) => o.st === 'قيد الشحن'));
+});

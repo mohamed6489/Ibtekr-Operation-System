@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, TEST_PW } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
 
-// Phase 13 T4 (decision 10): the maker portal — its own page portal.html on the Edge Function portal (the mock's portal-mock.mjs on the
+// Phase 13 T4 (decision 10): the maker portal — its own page (portal/) on the Edge Function portal (the mock's portal-mock.mjs on the
 // mock's rows). Antikiano (VND 2) has a temporary password (TEST_PW) and must change it on the first sign-in; Bian eg (VND 3) has a
 // login row without a password; the drawer of the team app shows the portal link and, once the maker set their own password, says so.
 const V2 = 'a0000000-0000-4000-8000-000000000002'; const V3 = 'a0000000-0000-4000-8000-000000000003';
@@ -30,7 +30,7 @@ test('the sign-in: a wrong password, an unknown user and an inactive maker all r
   const confirmed = cairoDay(-6);
   Object.assign(mock.orders.find((o) => o.id === 180656), { confirm: 'مؤكد بدون عربون', confirm_at: confirmed });
   mock.orderItems.find((x) => x.id === 5005).expected_at = cairoDay(-1); // told yesterday: not the start
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   await expect(card(page)).toContainText('دخول المبتكر');
   await portalLogin(page, 'antikiano', 'Wrong1234');
   await expect(card(page).locator('.note.error')).toContainText('اسم المستخدم أو الباسورد غلط'); // no tries-left: an unknown user reads the same
@@ -107,7 +107,7 @@ test('the sign-in: a wrong password, an unknown user and an inactive maker all r
 });
 
 test('the lock: the fifth wrong try locks the login 15 minutes, a right password while locked is refused too', async ({ page }) => {
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   for (let i = 0; i < 4; i++) { await portalLogin(page, 'antikiano', 'Wrong1234'); await expect.poll(() => mock.vendorLogins.find((l) => l.vendor_id === V2).fails).toBe(i + 1); await expect(card(page).locator('.note.error')).toContainText('اسم المستخدم أو الباسورد غلط'); }
   await portalLogin(page, 'antikiano', 'Wrong1234');
   await expect(card(page).locator('.note.error')).toContainText('الحساب اتقفل 15 دقيقة');
@@ -117,7 +117,7 @@ test('the lock: the fifth wrong try locks the login 15 minutes, a right password
 });
 
 test('«نسيت الباسورد»: the same answer whatever the user; the mail carries a link with the token in the hash; the link opens the new-password screen, sets it and signs the maker in; a spent link is refused; without Resend the screen says to call the team', async ({ page }) => {
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   await card(page).getByRole('button', { name: 'نسيت الباسورد؟' }).click();
   await expect(page).toHaveURL(/#portal-forgot$/);
   await page.fill('#pt-fuser', 'nobody@x.test'); await page.locator('[data-pt-forgot]').click();
@@ -146,8 +146,28 @@ test('«نسيت الباسورد»: the same answer whatever the user; the mail
   await page.fill('#pt-fuser', 'antikiano'); await page.locator('[data-pt-forgot]').click();
   await expect(card(page).locator('.note.warning')).toContainText('كلّم فريق إبتكر');
   // a hash that needs a session without one goes back to the sign-in
-  await page.goto('/portal.html#portal-orders');
+  await page.goto('/portal/#portal-orders');
   await expect(card(page)).toContainText('دخول المبتكر'); await expect(card(page).locator('.note.error')).toContainText('سجّل دخول الأول');
+});
+
+// Safwat 24 Dec («ادمج وقصّر اللينك» — decision 16 of 2026-12-23-maker-portal-v2.md): the links already sent must keep working
+test('the address is /portal/: /portal opens it too, and the old portal.html lands there with what follows its # — a reset link from an e-mail still sets the password', async ({ page }) => {
+  const at = (hash) => new RegExp('^http://[^/]+/portal/' + hash + '$');
+  await page.goto('/portal');
+  await expect(card(page)).toContainText('دخول المبتكر'); await expect(page).toHaveURL(at(''));
+  await page.goto('/portal.html');
+  await expect(card(page)).toContainText('دخول المبتكر'); await expect(page).toHaveURL(at(''));
+  await card(page).getByRole('button', { name: 'نسيت الباسورد؟' }).click();
+  await page.fill('#pt-fuser', 'antikiano'); await page.locator('[data-pt-forgot]').click();
+  await expect(card(page)).toContainText('لو الحساب موجود هيوصلك لينك');
+  const link = mock.portal.mails[0].link; expect(link).toContain('/portal/#portal-reset/');
+  await page.goto(link.replace('/portal/#', '/portal.html#')); // as an e-mail of last week has it
+  await expect(card(page)).toContainText('باسورد جديد'); await expect(page).toHaveURL(at('#portal-reset'));
+  await page.fill('#pt-p1', 'Fresh5678'); await page.fill('#pt-p2', 'Fresh5678'); await page.locator('[data-pt-save]').click();
+  await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');
+  // signed in, an old bookmark of a screen opens that screen — the session is the same (one origin)
+  await page.goto('/portal.html#orders');
+  await expect(page.locator('#portal #page-title')).toHaveText('الأوردرات'); await expect(page).toHaveURL(at('#orders'));
 });
 
 test('the team app: the drawer\'s «بيانات الدخول» shows the portal link (copied with the login data); once the maker set their own password the team sees so and has no «إظهار»', async ({ page }) => {
@@ -159,7 +179,7 @@ test('the team app: the drawer\'s «بيانات الدخول» shows the portal
   await page.evaluate((h) => { location.hash = h; }, 'makers/' + V2);
   const drawer = page.locator('.drawer[aria-label^="ملف المبتكر"]'); await expect(drawer).toBeVisible();
   const ls = drawer.locator('section.vsection').filter({ has: page.locator('.head h3', { hasText: 'بيانات الدخول' }) });
-  await expect(ls.locator('[data-portal-link]')).toHaveText('http://localhost:4173/portal.html');
+  await expect(ls.locator('[data-portal-link]')).toHaveText('http://localhost:4173/portal/');
   await expect(ls.locator('[data-pw-reveal]')).toHaveCount(1);
   // the maker set their own password meanwhile: the drawer re-reads the row
   Object.assign(mock.vendorLogins.find((l) => l.vendor_id === V2), { own_password: true, must_change: false, status: 'active', last_login_at: '2026-11-09T09:00:00Z' });
@@ -174,17 +194,17 @@ test('the team app: the drawer\'s «بيانات الدخول» shows the portal
   await expect(ls2).toContainText('آخر دخول');
   await page.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = (t) => { window.__copied.push(t); return Promise.resolve(); }; });
   await ls2.locator('[data-copy-login]').click();
-  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal.html\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد: انت عامله بنفسك — لو نسيته دوس «نسيت الباسورد؟»']);
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['بوابة مبتكرين إبتكر: http://localhost:4173/portal/\nاسم المستخدم: antikiano\nالإيميل: antikiano.dev@ibtekr.local\nالباسورد: انت عامله بنفسك — لو نسيته دوس «نسيت الباسورد؟»']);
   expect(mock.rpcs.filter((r) => r.fn === 'vendor_login_reveal')).toEqual([]); // nothing asked of the server for a maker's own password
   // Bian eg (no password yet): the link is there too
   await page.evaluate((h) => { location.hash = h; }, 'makers/' + V3);
-  await expect(drawer.locator('[data-portal-link]')).toHaveText('http://localhost:4173/portal.html');
+  await expect(drawer.locator('[data-portal-link]')).toHaveText('http://localhost:4173/portal/');
 });
 
 test('0245 (Safwat 12 Dec): the maker sees his line\'s special request (size · colour · price — the line\'s value) and the team\'s note with its pictures (signed links, never a path)', async ({ page }) => {
   Object.assign(mock.orderItems.find((x) => x.id === 5002), { special: { size: '200×300', color: 'بيج', price: 2800, files: ['181668/5002/a.png'] }, special_total: 2800, note_files: ['181668/5002/b.png'] });
   mock.orderFiles = new Map([['181668/5002/a.png', { type: 'image/png' }], ['181668/5002/b.png', { type: 'image/png' }]]);
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   await portalLogin(page, 'Antikiano', TEST_PW);
   await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
   await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');

@@ -1526,14 +1526,19 @@ export async function installSupabaseMock(page, opts = {}) {
       // eq. filters and gte. on created_at (IBAI.monthSpend)
       if (path === '/rest/v1/ai_runs') {
         if (method !== 'GET') return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table ai_runs' });
-        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025
+        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'tool', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025 · tool: 0187
         const cols = String(url.searchParams.get('select') || '*').split(',').map((x) => x.trim());
         const badCol = cols.find((x) => x !== '*' && !COLS.includes(x)); if (badCol) return json(400, { code: '42703', details: null, hint: null, message: `column ai_runs.${badCol} does not exist` });
+        // «سجل الصور» (decision 13 of 2026-12-23-ai-models-live.md): the images only — a run on a tool's cap (source «video») stays when its
+        // tool is an image cap's key (`*_img`); the one `or` the app sends here, any other is refused so a change of it shows
+        const orF = url.searchParams.get('or');
+        if (orF != null && orF !== '(source.is.null,source.neq.video,tool.like.*_img)') return json(400, { code: 'PGRST100', details: null, hint: null, message: `unexpected or filter on ai_runs: ${orF}` });
+        const orOk = (x) => orF == null || x.source == null || x.source !== 'video' || /_img$/.test(String(x.tool || ''));
         const eqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('eq.')).map(([k, v]) => [k, v.slice(3)]);
         const gte = url.searchParams.get('created_at'); const since = gte && gte.startsWith('gte.') ? Date.parse(gte.slice(4)) : null;
         const lim = Number(url.searchParams.get('limit')) || 1000;
         const neqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('neq.')).map(([k, v]) => [k, v.slice(4)]); // IBAI.spendBreakdown: action=neq.image
-        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
+        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && orOk(x) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
         return json(200, rows.map((x) => (cols.includes('*') ? { ...x } : Object.fromEntries(cols.map((c) => [c, x[c] === undefined ? null : x[c]])))));
       }
       // phase 5.4 decision 8 (0026): image_imports — select only (a Claude session queues the rows as postgres, the server marks
@@ -2279,6 +2284,45 @@ export async function installSupabaseMock(page, opts = {}) {
         const vid = (url.searchParams.get('vendor_id') || '').replace(/^eq\./, '');
         const rows = hasPerm(u, 'orders.view') === 'N' ? [] : (mock.bostaPickups || []).filter((r) => !vid || r.vendor_id === vid).slice().reverse();
         return json(200, rows);
+      }
+      // usage plan decision 24 (0300): orders_screen — the orders page in one call, read as the member (security invoker): the rows the
+      // separate reads give (orders.view for the orders, their lines, sub-orders, added statuses and charges; products with orders /
+      // products view; the making days with orders / products / vendors view; vendors with vendors.view); p_ids = those orders only,
+      // with the vendors their lines name and no lists. ordersScreenOff = before 0300 (PGRST202); screenCalls counts the calls.
+      if (method === 'POST' && path === '/rest/v1/rpc/orders_screen') {
+        if (mock.ordersScreenOff) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.orders_screen(p_from, p_old) in the schema cache' });
+        if (mock.ordersDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the orders tables are down' });
+        if (!u) return json(401, { code: '42501', details: null, hint: null, message: 'permission denied for function orders_screen' });
+        mock.screenCalls = (mock.screenCalls || 0) + 1;
+        const b = body(); const see = hasPerm(u, 'orders.view') !== 'N';
+        const ids = Array.isArray(b.p_ids) ? b.p_ids.map(Number) : null; const from = Date.parse(b.p_from || '');
+        const SC = { order: ['id', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'deposit', 'total', 'note', 'customer_note', 'placed_at', 'cancel', 'ret', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
+          item: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'],
+          sub: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status'] };
+        const pick = (cols) => (r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? (c === 'removed' || c === 'pulled' ? false : null)]));
+        const newest = (a, z) => (Date.parse(z.placed_at) - Date.parse(a.placed_at)) || (Number(z.id) - Number(a.id));
+        const live = see ? mock.orders.filter((o) => !o.deleted_at) : [];
+        const shown = (ids ? live.filter((o) => ids.includes(Number(o.id))).slice(0, 500)
+          : live.filter((o) => Date.parse(o.placed_at) >= from).sort(newest).slice(0, 5000)
+            .concat(b.p_old ? live.filter((o) => Date.parse(o.placed_at) < from && o.archived_at).sort(newest).slice(0, 5000) : [])).sort(newest);
+        const oids = new Set(shown.map((o) => Number(o.id)));
+        const items = (see ? mock.orderItems : []).filter((i) => oids.has(Number(i.order_id))).sort((a, z) => Number(a.id) - Number(z.id)).map(pick(SC.item));
+        const subs = (see ? mock.subOrders : []).filter((x) => oids.has(Number(x.order_id))).sort((a, z) => Number(a.id) - Number(z.id)).map(pick(SC.sub));
+        const skus = new Set(items.filter((i) => !i.removed && i.sku).map((i) => i.sku)); const pids = new Set(items.filter((i) => i.product_id != null).map((i) => Number(i.product_id)));
+        const seeProducts = see || hasPerm(u, 'products.view') !== 'N'; const seeLeads = see || hasPerm(u, 'products.view') !== 'N' || hasPerm(u, 'vendors.view') !== 'N';
+        const ships = new Map(); (see ? mock.shipments || [] : []).filter((r) => r.payer === 'customer' && oids.has(Number(r.order_id))).forEach((r) => ships.set(Number(r.order_id), Math.round(((ships.get(Number(r.order_id)) || 0) + (Number(r.amount) || 0)) * 100) / 100));
+        const named = new Set(items.concat(subs).map((x) => x.vendor_id).filter(Boolean).map(String));
+        return json(200, {
+          orders: shown.map((o) => pick(SC.order)(viewRow(u, o))), items, subs,
+          customs: shown.filter((o) => o.status_custom).map((o) => ({ id: o.id, status_custom: o.status_custom })),
+          products: seeProducts ? mock.products.filter((x) => skus.has(x.sku)).map((x) => ({ sku: x.sku, image_url: x.image_url ?? null, permalink: x.permalink ?? null, lang: x.lang ?? null })) : [],
+          leads: seeLeads ? (mock.productLeads || []).filter((x) => pids.has(Number(x.product_id))).map((x) => ({ product_id: x.product_id, days: x.days })) : [],
+          ships: [...ships].map(([order_id, amount]) => ({ order_id, amount })),
+          vendors: hasPerm(u, 'vendors.view') !== 'N' ? mock.vendors.filter((v) => !ids || named.has(String(v.id))).map((v) => ({ id: v.id, name: v.name, lead_days: v.lead_days ?? null })).sort((a, z) => String(a.id).localeCompare(String(z.id))) : [],
+          statuses: ids ? null : (see ? mock.statusMap : []).slice().sort((a, z) => (a.sort ?? 0) - (z.sort ?? 0)).map((x) => ({ system_status: x.system_status, woo_status: x.woo_status ?? null, direction: x.direction ?? null, sort: x.sort ?? null, base: x.base ?? null })),
+          states: ids ? null : mock.wooStates.slice().sort((a, z) => String(a.code).localeCompare(String(z.code))).map((x) => ({ code: x.code, name: x.name })),
+          archived: ids ? null : live.filter((o) => o.archived_at).length,
+        });
       }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
       const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };

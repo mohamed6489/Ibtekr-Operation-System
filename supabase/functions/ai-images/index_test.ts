@@ -3267,16 +3267,19 @@ Deno.test('«تخيّل» decision 33: a visitor\'s picture is made by the shopp
   const each = shopMount(NANO, { env: KEYS, each: 7, replies: [{ images: [img()], credits: null }] }); await scall(each.deps); assertEquals(each.rate[0].p_max, 7, 'the admin\'s number for one visitor');
 });
 
-Deno.test('«تخيّل» the security review: one visitor has three hours\' worth in a day — then nothing is asked, the hour\'s count and the week\'s number untouched; another visitor is not held by it', async () => {
-  const ask = async (hours: number[], other = false) => {
-    const x = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }] }); await scall(x.deps); const tag = x.rate[0].p_tag; // whose count it is
-    const y = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }], hours: hours.map((n, i) => ({ tag: other ? 'f'.repeat(64) : tag, hour: '2026-12-24T0' + i + ':00:00Z', n })) });
-    const r = await scall(y.deps); return [r.res.status, r.body.error ?? r.body.result, y.rate.length, y.took, y.asked.length];
+Deno.test('«تخيّل» the security review: one visitor has three hours\' worth in a day — then no tool is asked and the week\'s number is untouched; this ask is counted before the day is read, and a count that cannot be read lets nothing through; another visitor is not held by it', async () => {
+  const tagOf = async () => { const x = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }] }); await scall(x.deps); return x.rate[0].p_tag; }; const tag = await tagOf(); // whose count it is
+  const ask = async (hours: number[], o: { other?: boolean; broken?: boolean } = {}) => { // hours = his counts with this ask already in them (imagine_rate_take adds it)
+    const y = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }], hours: hours.map((n, i) => ({ tag: o.other ? 'f'.repeat(64) : tag, hour: '2026-12-24T0' + i + ':00:00Z', n })) }); const order: string[] = [];
+    const rpc = y.deps.db.rpc, from = y.deps.db.from.bind(y.deps.db); y.deps.db.rpc = (n: string, a: any) => { if (n === 'imagine_rate_take') order.push('take'); return rpc(n, a); };
+    y.deps.db.from = (t: string) => { if (t !== 'imagine_rate') return from(t); order.push('read'); return o.broken ? { select: () => ({ eq: async () => ({ data: null, error: { message: 'down' } }) }) } : from(t); };
+    const r = await scall(y.deps); assertEquals(order, ['take', 'read']); return [r.res.status, r.body.error ?? r.body.result, y.took, y.asked.length];
   };
-  assertEquals(await ask([4, 4, 4]), [429, 'day', 0, 0, 0]);
-  assertEquals(await ask([4, 4, 3]), [200, 'ok', 1, 1, 1]);
-  assertEquals(await ask([90, 2]), [200, 'ok', 1, 1, 1], 'the asks refused inside an hour are not pictures');
-  assertEquals(await ask([4, 4, 4], true), [200, 'ok', 1, 1, 1]);
+  assertEquals(await ask([4, 4, 4, 1]), [429, 'day', 0, 0]);
+  assertEquals(await ask([4, 4, 4]), [200, 'ok', 1, 1], 'the twelfth is made');
+  assertEquals(await ask([90, 3]), [200, 'ok', 1, 1], 'the asks refused inside an hour are not pictures');
+  assertEquals(await ask([4, 4, 4, 1], { other: true }), [200, 'ok', 1, 1]);
+  assertEquals(await ask([1], { broken: true }), [429, 'busy', 0, 0]);
 });
 
 Deno.test('«تخيّل» phase 8: OpenAI — the room made with the shopper\'s photo as the base, answered as bytes and gone from the bucket; the week\'s place taken; no member on the run; no photo in the row', async () => {

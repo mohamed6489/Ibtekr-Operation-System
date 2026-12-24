@@ -607,12 +607,28 @@ export function toDokanStore(row, fields, rates = null, bank = null) {
 // ---------------------------------------------------------------- cursor
 
 /**
- * Backup-sync cursor: the newest date_modified_gmt − 60 s (late writes), never before the previous cursor. Always
- * `YYYY-MM-DDTHH:MM:SSZ` (the previous one is normalised too); null when neither gives a usable date.
+ * A moment as the site's `modified_after` must be told it (with dates_are_gmt): UTC with NO zone on it — '2026-11-03T15:32:41', never «…Z».
+ * WordPress turns a date that names its zone into the site's own time, and WooCommerce before 11.4 then compares that with the GMT column:
+ * «15:32:41Z» meant 17:32:41 (18:32:41 in summer), so every run that started from a saved cursor jumped over the two or three hours after
+ * it — 396 English and 563 Arabic products never came in (24 Dec 2026, docs/superpowers/plans/2026-12-24-products-sync.md). A date with no
+ * zone is taken as it is by the old versions and the new ones. null when there is no usable date.
  */
-export function nextCursor(previousIso, orders) {
-  const newest = objs(orders).reduce((max, o) => Math.max(max, gmtMs(o.date_modified_gmt) ?? -Infinity), -Infinity);
-  const prev = gmtMs(previousIso);
-  const next = Number.isFinite(newest) ? Math.max(newest - CURSOR_OVERLAP_MS, prev ?? -Infinity) : prev;
-  return next === null ? null : isoSeconds(next);
+export function siteGmt(iso) { const t = gmtMs(iso); return t === null ? null : isoSeconds(t).slice(0, 19); }
+
+/** The later of `iso` and the newest date_modified_gmt of these items: `YYYY-MM-DDTHH:MM:SSZ`, or null when neither gives a date. */
+export function newestChange(iso, items) {
+  const t = objs(items).reduce((max, o) => Math.max(max, gmtMs(o.date_modified_gmt) ?? -Infinity), gmtMs(iso) ?? -Infinity);
+  return Number.isFinite(t) ? isoSeconds(t) : null;
+}
+
+/**
+ * The backup sync's cursor once a whole window of changes was read: the newest change it held, but a minute before the window began at the
+ * latest — what was saved while it was being read, or in the minute before, comes again in the next one — and never before the previous
+ * cursor. `modified_after` leaves out the moment itself, so a cursor at rest on the newest change brings nothing back: a quiet run reads and
+ * writes nothing. Always `YYYY-MM-DDTHH:MM:SSZ` (the previous one is normalised too); null when nothing gives a usable date.
+ */
+export function nextCursor(previousIso, newestIso, startedIso) {
+  const newest = gmtMs(newestIso), prev = gmtMs(previousIso), started = gmtMs(startedIso);
+  if (newest === null) return prev === null ? null : isoSeconds(prev);
+  return isoSeconds(Math.max(Math.min(newest, (started ?? Infinity) - CURSOR_OVERLAP_MS), prev ?? -Infinity));
 }

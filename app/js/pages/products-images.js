@@ -29,6 +29,18 @@
     return h('span', { class: 'thumb' + (gone ? ' gone' : ''), role: 'img', 'aria-label': gone ? 'الصورة مش موجودة' : path ? 'بتحمّل الصورة' : 'مفيش صورة', title: gone ? 'الصورة مش موجودة' : null }, Icon('image'));
   };
 
+  // a run's time (decision 15 of 2026-12-23-ai-models-live.md — Safwat: «صلّح الوقت»): Cairo's day and clock in the house words —
+  // «اليوم 11:19 م» · «أمس 11:19 م» · «23 ديسمبر 11:19 م» (with the year when it is not this one), the 12 / 24-hour clock of the
+  // settings (K.t12). It was the instant's UTC slice («2026-12-23 21:19» for 11:19 PM in Cairo). «اليوم» is Cairo's day at the drawing.
+  const AC = () => window.IBActivity;
+  function whenText(at) {
+    const A = AC(); const c = A && A.cairoClock ? A.cairoClock(at) : null; if (!c) return '—';
+    const today = A.cairoClock(new Date().toISOString()).day; const y = new Date(today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1); // the formatter made once
+    const day = c.day === today ? 'اليوم' : c.day === y.toISOString().slice(0, 10) ? 'أمس' : K.dshort(c.day) + (c.day.slice(0, 4) !== today.slice(0, 4) ? ' ' + c.day.slice(0, 4) : '');
+    return c.hm ? day + ' ' + K.t12(c.hm) : day;
+  }
+  const When = (at) => h('span', { class: 't-small', 'data-ig-when': '' }, whenText(at));
+
   const TABS = [['i2i', 'صورة لصورة'], ['t2i', 'نص لصورة'], ['edit', 'تعديل الصورة'], ['size', 'صورة المقاس']];
   const EDITS = [['remove_bg', 'شيل الخلفية'], ['upscale', 'حسّن وكبّر']];
   const BGS = [['transparent', 'شفافة'], ['white', 'بيضا'], ['#f3ead9', 'كريمي']];
@@ -152,7 +164,7 @@
     const rows = S.imports || []; const last = S.lastBatch; if (!rows.length && !last) return null;
     const ST = { pending: ['info', 'جاهزة'], partial: ['warn', 'ناقصة'], error: ['error', 'فشلت'] };
     const list = rows.map((x) => { const p = x.productId && PR() ? PR().get(x.productId) : null; const st = ST[x.status] || ST.pending; const busy = S.importing === x.id; const studio = x.target === 'studio';
-      return [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || x.folder || '—',
+      return [When(x.at), x.label || x.folder || '—',
         x.target === 'batch' ? h('span', null, 'دفعة موجودة — ', x.items, ' منتج') : studio ? h('span', null, 'الاستوديو — ', x.items, ' منتج · ', x.batchType) : p ? (p.nameEn || p.nameAr) : h('span', { class: 'help' }, 'أداة الصور'), x.done ? x.done + ' / ' + x.count : String(x.count), Tag(st[0], st[1]),
         Button({ type: 'primary', size: 'sm', label: busy ? 'بنستورد…' : x.status === 'partial' ? 'كمّل الاستيراد' : x.status === 'error' ? 'جرّب تاني' : x.target === 'batch' ? 'استورد للدفعة' : studio ? 'استورد للاستوديو' : 'استورد', disabled: !!S.importing, attrs: { 'data-igimport': String(x.id) }, onClick: () => runImport(x) })]; });
     return Card('وارد من Magnific', 'صور اتعملت على موقع Magnific (الباقة Unlimited) وجاهزة تدخل النظام — لأداة الصور (بتتحوّل WebP وتتحفظ على المنتج) أو كدفعة في الاستوديو بمنتجاتها (الاسم من اسم الصورة على Magnific).',
@@ -206,7 +218,7 @@
       const rows = r.rows.map((x) => {
         // decision 14: a row whose images are all gone (the storage said «not found») says so in words, and has nothing to open
         const shown = x.paths.slice(0, 3); const gone = shown.length > 0 && shown.every((p) => goneOf(x.bucket, p));
-        return [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x),
+        return [When(x.at), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x),
           gone ? h('span', { class: 't-small help', 'data-ih-gone': '' }, shown.length > 1 ? 'الصور مش موجودة' : 'الصورة مش موجودة') : h('span', { class: 'thumbs-sm' }, shown.map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
           x.paths.length && x.bucket === 'ai-images' && !gone ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, !gone && x.bucket === 'studio' ? 'في الدفعة' : '—')];
       });

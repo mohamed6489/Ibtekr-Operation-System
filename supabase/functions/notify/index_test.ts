@@ -99,6 +99,16 @@ Deno.test('rules: an order rule whose template names system variables writes the
   assertFalse(/0105555|شارع/.test(JSON.stringify(a)), 'no phone, no address');
 });
 
+// usage plan decision 19: a rule with nothing in its state (or no event) this tick writes nothing — its alerts are not asked for
+Deno.test('rules (usage plan decision 19): a rule with nothing to write this tick does not read its alerts; one with something does', async () => {
+  const s = withRules([rule('r-none', { name: 'مستني الرد', element: 'orders', type: 'confirm', state: 'في انتظار الرد', roles: ['admin'] }),
+    rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] })]);
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const reads = s.db.calls.filter((c: any) => c.table === 'alerts' && c.op === 'select' && c.filters.some((f: any) => f[0] === 'eq' && f[1] === 'rule_id'));
+  assertEquals(reads.map((c: any) => c.filters.find((f: any) => f[1] === 'rule_id')[2]), ['r-unconf'], 'only the rule with an order in its state');
+  assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-unconf']);
+});
+
 Deno.test('rules: a «state» rule (an unconfirmed order) → a row per member of its roles who sees orders, under its sub-section; renewed by its repeat; hidden once the order leaves the state', async () => {
   const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', template: '{الرقم} لسه ما اتأكدش — {التفاصيل}' })]);
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
@@ -658,6 +668,8 @@ const AGENTS = [{ id: 'manager', name: 'المدير العام', sees: ['orders
 Deno.test('0150 the assistants\' rules: the shipped rules on the live numbers → a note per rule that holds, the rest cleared, the numbers kept with each number\'s permission', async () => {
   const seed = SEED(); (seed as any).ai_agents = AGENTS; (seed as any).ai_agent_state = [];
   (seed as any).settings.push({ section: 'ai', data: {} });
+  // an old rule note of each assistant (a rule that held once), the archived one's too
+  (seed as any).ai_agent_notes = ['hr', 'makers', 'manager', 'stock', 'old'].map((agent, i) => ({ id: 50 + i, agent, kind: 'alert', title: 'قديمة', body: '', link: null, ref: 'rule:' + agent + ':gone', perm: null, created_at: '2026-11-08T07:00:00.000Z' }));
   const { deps, db, notes, clears } = rulesSetup(seed);
   const { body } = await cron(deps);
   const rule = notes.filter((n) => String(n.p_ref).startsWith('rule:'));
@@ -684,6 +696,29 @@ Deno.test('0150 the assistants\' rules: the shipped rules on the live numbers �
   assertEquals([late.now, late.perm, late.rule], [1, 'orders.view', 'أوردرات متأخرة — 1 أو أكتر']);
   assertEquals(A.manager.metrics.find((m: any) => m.key === 'tickets_urgent').perm, 'tickets.view');
   assertEquals(A.hr.metrics.map((m: any) => m.perm), ['hr.view', 'hr.view']);
+});
+
+// usage plan decision 19: a tick writes a rule's note only when it is new, its words changed, or it is a week old (ai_agent_note_add renews
+// it then); an assistant asks to clear only when it holds an old rule note to take away
+Deno.test('0150 the assistants\' rules (usage plan decision 19): a note already there as it should be is not written again — a changed number, a note a week old and a missing one are; only an assistant with an old note to take away clears', async () => {
+  const seed1 = SEED() as any; seed1.ai_agents = AGENTS; seed1.ai_agent_state = []; seed1.settings.push({ section: 'ai', data: {} }); seed1.ai_agent_notes = [];
+  const first = rulesSetup(seed1);
+  await cron(first.deps);
+  const made = first.notes.filter((n) => String(n.p_ref).startsWith('rule:'));
+  assertEquals(made.length, 5);
+  assertEquals(first.clears.filter((c) => c.p_prefix === 'rule:'), [], 'nothing old anywhere: nobody is asked to clear');
+  const fresh = '2026-11-08T07:00:00.000Z'; const weekOld = '2026-10-30T07:00:00.000Z';
+  const row = (n: any, i: number, at: string, title = n.p_title) => ({ id: 100 + i, agent: n.p_agent, kind: n.p_kind, title, body: n.p_body, link: n.p_link, ref: n.p_ref, perm: n.p_perm, created_at: at });
+  const seed2 = SEED() as any; seed2.ai_agents = AGENTS; seed2.ai_agent_state = []; seed2.settings.push({ section: 'ai', data: {} });
+  seed2.ai_agent_notes = made.filter((n) => n.p_ref !== 'rule:manager:tickets_urgent')
+    .map((n, i) => (n.p_ref === 'rule:stock:orders_late' ? row(n, i, fresh, 'أوردرات متأخرة: 4') : n.p_ref === 'rule:hr:hr_requests_pending' ? row(n, i, weekOld) : row(n, i, fresh)))
+    .concat([{ id: 99, agent: 'makers', kind: 'alert', title: 'قديمة', body: '', link: null, ref: 'rule:makers:gone', perm: 'vendors.view', created_at: fresh }]);
+  const second = rulesSetup(seed2);
+  const { body } = await cron(second.deps);
+  assertEquals(second.notes.filter((n) => String(n.p_ref).startsWith('rule:')).map((n) => n.p_ref).sort(),
+    ['rule:hr:hr_requests_pending', 'rule:manager:tickets_urgent', 'rule:stock:orders_late'], 'the week-old one (renewed), the missing one and the changed number — nothing else');
+  assertEquals(second.clears.filter((c) => c.p_prefix === 'rule:').map((c) => [c.p_agent, c.p_keep.sort()]), [['makers', ['rule:makers:makers_late', 'rule:makers:makers_no_bank']]]);
+  assertEquals(body.rules.notes, 5, 'every holding rule counts: written now or already there');
 });
 
 Deno.test('0150 the assistants\' rules: the admin\'s own limits rule; a rule switched off or deleted says nothing; a seller without makers counts none of them', async () => {

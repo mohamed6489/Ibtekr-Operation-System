@@ -38,26 +38,38 @@ const HOME = new Set('شقه فيلا عقار بلوك مجاوره بوابه 
 const BESIDE = new Set('امام بجوار جنب بجانب خلف قدام near beside behind opposite'.split(' ')); const AFTER_EN = /^(?:street|st|building|bldg|compound|road|rd)$/;
 // «اسمي …» · «باسم …» · «ابني اسمه …» · «مدام …» · «م/ …», and «الاسم: …» · «العنوان: …» with a sign to the end of the line
 const NAMED = /^[وف]?(?:اسمي|باسم)$/; const CALLED = /^[وف]?(?:الاسم|اسم(?:ه|ها|هم)|named|called)$/; const SOMEBODY = /^(?:i|we|you|he|she|they|someone|somebody|nobody|one|just)$/; const TITLED = /^(?:[وفلب]?(?:ال)?(?:مدام|استاذ|استاذه|دكتور|دكتوره|انسه)|mr|mrs|ms|miss|dr)$/; const SHORT = /^[وف]?(?:م|ا|أ|د)\/$/;
-const FORM = /^(?:ال)?(?:اسم(?:ي|ه|ها|ك)?|name)$/; const PLACED = /^(?:ال)?(?:عنوان(?:ي|ه|ها)?|address)$/; const SIGN = /[:=]$|^[-–—:=]+$/; const IS = /^(?:هو|هي|is|[-–—:=]+)$/i; const ENDS = /[.،,؛;!؟?]$/;
+const FORM = /^(?:ال)?(?:اسم(?:ي|ه|ها|ك)?|مستلمه?|عميله?|name|receiver|recipient)$/; const PLACED = /^(?:ال)?(?:عنوان(?:ي|ه|ها)?|address)$/; const SIGN = /[:=]$|^[-–—:=]+$/; const IS = /^(?:هو|هي|is|of|[-–—:=]+)$/i; const ENDS = /[.،,؛;!؟?]$/;
 // … and the words that are no part of a name: «الاسم محفور عليها» · «اسمي يتكتب بالعربي» are about the work, «my name is sara and i want»
-const WORKED = /^(?:[يت](?:ت|نكتب|نحفر|نطبع|نقش)[؀-ۿ]*|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*|بال[؀-ۿ]+|علي[؀-ۿ]*|بخط|خط|عربي|انجليزي|انجلش|فرنساوي|كله|كامل|تحت|فوق|كبير|صغير|واضح|صح|غلط|ناقص|جديد)$/; const HIDDEN = /^•+[^\p{L}\p{N}]*$/u; const NOT_NAME = new Set(('كنت كان طلبت عملت ساكن ساكنه حجزت اشتريت بسال بكلم كلمت كلمتكم كلمني كلمتني قال قالت استلمت حولت دفعت مستني مستنيه اوردر الاوردر طلب الطلب شحن الشحن رقمي '
+const WORKED = /^(?:[يت](?:ت|نكتب|نحفر|نطبع|نقش)[؀-ۿ]*|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*|بال[؀-ۿ]+|علي(?:ه|ها|هم)|بخط|خط)$/;
+// … two kinds of them are names too («اسمي علي كامل» · «الاسم محمد عربي»), so they end one only as its first word, and only where the words before say it is the
+// work: how it looks, after a bare «الاسم» («الاسم غلط») or a verb of the work, and «على ال…» after that verb («اكتب اسمه على الطبق»). «كامل» is always a name
+const LOOKS = /^(?:عربي|انجليزي|انجلش|فرنساوي|كله|تحت|فوق|كبير|صغير|واضح|صح|غلط|ناقص|جديد)$/;
+const WRITE = /^(?:[وف]?[هحب]?[اتين]{0,2}(?:كتب|حفر|طبع|نقش|طرز)(?!ا$)[؀-ۿ]*|(?:ال)?(?:كتابه|طباعه|تطريز)|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*)$/;
+const HIDDEN = /^•+[^\p{L}\p{N}]*$/u; const NOT_NAME = new Set(('كنت كان طلبت عملت ساكن ساكنه حجزت اشتريت بسال بكلم كلمت كلمتكم كلمني كلمتني قال قالت استلمت حولت دفعت مستني مستنيه اوردر الاوردر طلب الطلب شحن الشحن رقمي '
   + 'and but so please want need would like have has am im was were will if from with by at order price know ask engraved written printed').split(' '));
 const wordOf = (w) => M.norm(w.replace(/[^\p{L}\p{N}]+/gu, '')); const isOf = (S0, w) => { const n = wordOf(w); return S0.has(n) || S0.has(n.replace(/^[وبفلع]/, '')) || S0.has(n.replace(/^[وبفلع]?(?:ال|لل|ل)/, '')); };
 export function hidePlace(text) {
   const L = str(text).replace(/([:=])(?=\p{L})/gu, '$1 ').replace(/(^|\s)([وف]?[ماأد]\/)(?=\p{L})/gu, '$1$2 ').split(/(\s+)/); const W = L.map((w, i) => (i % 2 ? '' : w)); const out = new Set();
   const strong = W.some((w) => w && (isOf(SPOT, w) || isOf(HOME, w))); const signed = (i) => SIGN.test(W[i]) || SIGN.test(W[i + 2] || '');
-  const stops = (w) => { const n = wordOf(w); return !n || isOf(SPOT, w) || isOf(HOME, w) || BESIDE.has(n) || [n, n.replace(/^[وف]/, '')].some((x) => M.light(x) || NOT_NAME.has(x)) || WORKED.test(n); };
+  const stops = (w) => { const n = wordOf(w); return !n || isOf(SPOT, w) || isOf(HOME, w) || BESIDE.has(n) || [n, n.replace(/^[وف]/, '')].some((x) => x !== 'علي' && (M.light(x) || NOT_NAME.has(x))) || WORKED.test(n); };
   // the words of its name: to the end of the clause or the line, or a word that is no part of a name («في» · «عايزه» · the next word of a place)
-  const hide = (i, max) => {
+  const near = (i) => [i - 2, i - 4].map((k) => wordOf(W[k] || ''));
+  const hide = (i, max, bare) => {
     let j = i + 2; while (W[j] && IS.test(W[j])) j += 2; // «اسمي هو …» · «شارع : …»
-    for (let k = 0; k < max && W[j]; k += 1, j += 2) { const before = W[j - 2]; if (ENDS.test(before) || (!SIGN.test(before) && (L[j - 1] || '').includes('\n')) || (!HIDDEN.test(W[j]) && stops(W[j]))) return; out.add(j); } // (a word hidden already isn't the end of the name: «اسمي ••• محمود»)
+    const verb = near(i).some((x) => WRITE.test(x)); const work = (w, next) => { const n = wordOf(w); return ((bare || verb) && LOOKS.test(n)) || (verb && n === 'علي' && /^ال/.test(wordOf(next || ''))); };
+    for (let k = 0; k < max && W[j]; k += 1, j += 2) {
+      const before = W[j - 2]; if (ENDS.test(before) || (!SIGN.test(before) && (L[j - 1] || '').includes('\n'))) return;
+      if (!HIDDEN.test(W[j]) && (stops(W[j]) || (!k && work(W[j], W[j + 2])))) return; out.add(j); // (a word hidden already isn't the end of the name: «اسمي ••• محمود»)
+    }
   };
   const back = (i, max) => { for (let k = 0, j = i - 2; k < max && W[j]; k += 1, j -= 2) { if (ENDS.test(W[j]) || L[j + 1].includes('\n') || (!HIDDEN.test(W[j]) && stops(W[j]))) return; out.add(j); } }; // «el nile street»
+  // «my name is …» · «under the name …» · «اسم المستلم …»
+  const whose = (i, n) => { const [a, b] = near(i); return n === 'name' ? a === 'my' || wordOf(W[i + 2] || '') === 'is' || (a === 'the' && /^(?:under|in|by)$/.test(b)) : /مستلم|عميل/.test(n) && a === 'اسم'; };
   W.forEach((w, i) => {
     if (!w) return; const n = wordOf(w);
     if (isOf(SPOT, w)) { hide(i, 3); if (AFTER_EN.test(n)) back(i, 3); } else if (strong && BESIDE.has(n)) hide(i, 3);
-    else if (PLACED.test(n) && signed(i)) hide(i, 12); else if (FORM.test(n) && (signed(i) || (n === 'name' && (wordOf(W[i - 2] || '') === 'my' || wordOf(W[i + 2] || '') === 'is')))) hide(i, 5); else if (NAMED.test(n)) hide(i, 3);
-    else if (CALLED.test(n) && !(n === 'called' && SOMEBODY.test(wordOf(W[i - 2] || '')))) hide(i, 2); else if (TITLED.test(n) || SHORT.test(w)) hide(i, 2);
+    else if (PLACED.test(n) && signed(i)) hide(i, 12); else if (FORM.test(n) && signed(i)) hide(i, 5); else if (FORM.test(n) && whose(i, n)) hide(i, 5, n !== 'name'); else if (NAMED.test(n)) hide(i, 3);
+    else if (CALLED.test(n) && !(n === 'called' && SOMEBODY.test(near(i)[0]))) hide(i, 2, true); else if (TITLED.test(n) || SHORT.test(w)) hide(i, 2);
   });
   return L.map((w, i) => (out.has(i) ? '•••' + (/[؟?!]$/.exec(w) || '') : w)).join('').replace(/•••(?:\s+•••)+/g, '•••'); // (his question stays one)
 }

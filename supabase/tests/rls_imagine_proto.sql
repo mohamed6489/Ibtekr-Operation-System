@@ -52,20 +52,22 @@ begin
     raise exception 'case an editor dropping «sell» failed'; exception when insufficient_privilege then null; end;
   -- the settings' shape (the coupon the page sends is dropped: its name is the server's)
   s := public.imagine_settings_set('{"sell":{"discount":5,"tiers":[{"min":10000,"pct":5},{"min":20000,"pct":8},{"min":40000,"pct":12}],"coupon":"LOOK10","whatsapp":"201000000000","oos":"hide",
-     "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"room_week":25,"fashion":"hidden",
+     "name":{"ar":"تخيّل","en":"Imagine"},"disclaimer":{"ar":"تنويه","en":"Note"}},"fashion":"hidden",
      "questions":[{"id":"room","on":true},{"id":"budget","on":false,"label":{"ar":"ميزانيتك؟"}}],"range":{"max":200000,"step":500},
      "rules":{"smallMax":12,"medMax":20,"clear":60,"maxPct":40,"chF":8.3,"counts":{"S":{"furniture":2,"rugs":1},"M":{"furniture":3},"L":{"furniture":4}}},
      "roles":{"living":{"furn":[{"k":"sofa","sec":"furniture","cats":[4482],"main":1,"ex":"outdoor|chair"}],"rug":{"k":"rug","sec":"rugs","cats":[4041]}}},
      "pals":{"boho":[{"id":"b1","ar":"ترابي دافي","en":"Warm earth","sw":["#EAD9BF","#B9835A","#7A4E2D"],"tags":["beige","natural"]}]}}'::jsonb);
-  if (s -> 'sell' ->> 'discount')::int <> 5 or (s -> 'sell' ->> 'coupon') is not null or s -> 'sell' ->> 'oos' <> 'hide' or (s ->> 'room_week')::int <> 25 or s ->> 'fashion' <> 'hidden' then raise exception 'case the settings save failed: %', s; end if;
+  if (s -> 'sell' ->> 'discount')::int <> 5 or (s -> 'sell' ->> 'coupon') is not null or s -> 'sell' ->> 'oos' <> 'hide' or s ->> 'fashion' <> 'hidden' then raise exception 'case the settings save failed: %', s; end if;
   begin perform public.imagine_settings_set('{"sell":{"discount":60,"whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case a 60%% discount failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"sell":{"discount":5,"coupon":"bad code!","whatsapp":"201000000000","oos":"alt","name":{"ar":"a"},"disclaimer":{"ar":"b"}}}'::jsonb);
     raise exception 'case a bad coupon failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"questions":[{"id":"budget","on":true}]}'::jsonb); raise exception 'case questions without the room failed';
   exception when invalid_parameter_value then null; end;
-  begin perform public.imagine_settings_set('{"room_week":-1}'::jsonb); raise exception 'case a negative weekly limit failed';
-  exception when invalid_parameter_value then null; end;
+  -- visitors' own pictures are money the public spends: the weekly number is the admin's (0306, decision 33)
+  begin perform public.imagine_settings_set('{"room_week":25}'::jsonb); raise exception 'case an editor setting the weekly limit failed';
+  exception when insufficient_privilege then null; end;
+  if public.imagine_setting_ok('room_week', '-1') or public.imagine_setting_ok('room_week', '2.5') or not public.imagine_setting_ok('room_week', '25') then raise exception 'case the weekly limit''s shape failed'; end if;
   begin perform public.imagine_settings_set('{"roles":{"living":{"furn":[{"k":"sofa","sec":"garage","cats":[1]}]}}}'::jsonb); raise exception 'case a role with an unknown section failed';
   exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"rules":{"smallMax":30,"medMax":20,"clear":60,"maxPct":40,"chF":8,"counts":{"S":{},"M":{},"L":{}}}}'::jsonb); raise exception 'case small over medium failed';
@@ -80,6 +82,7 @@ reset role;
 do $$
 declare r jsonb; i int;
 begin
+  update public.settings set data = data || '{"room_week":25,"shop_ai":{"tool":"gemini","model":"gemini-2.5-flash-image"}}' where section = 'imagine';
   r := public.imagine_public();
   if not (r ->> 'room_open')::boolean or r ? 'room_week' or r ? 'editors' or r ? 'ai' or (r -> 'sell' ->> 'coupon') is not null then
     raise exception 'case the public config failed: %', r; end if;

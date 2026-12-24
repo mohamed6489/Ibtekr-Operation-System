@@ -1,427 +1,359 @@
-/* «تخيّل مع ابتكر» — the team's panel = the prototype's own admin (the Artifact «تخيّل مع ابتكر», js1 + js2 admin) as it is
-   (decision 21 in docs/superpowers/plans/2026-12-23-imagine.md). Runs after app.js on app/imagine-admin.html, on the same globals;
-   persist() goes to the server through IBImagineAdmin (panel.js). Only the prototype's sample numbers, the «restore demo» button and the
-   fashion editor (still «قريبًا») were taken out; the AI tab is the system's own tool and the weekly limit. */
-/* ================= admin ================= */
-const stats = L => IBImagineAdmin.statsOf(L); // the page's own counters (the server's — imagine_stats), not the prototype's sample
-const pendingImgs = () => S.looks.filter(l=>!hasImg(l));
-function adminShell(sec, inner){
-  const nav=[['admin-overview','chart',L10().aOverview],['admin-library','grid',L10().aLibrary,S.looks.length],['admin-queue','queue',L10().aQueue,pendingImgs().length]];
-  const set=[['admin-ai','plug',L10().aAI],['admin-mapping','link',L10().aMap],['admin-questions','list',L10().aQ],['admin-commerce','tag',L10().aCom]];
-  app.innerHTML = protoBar('admin') + `<div class="admin"><nav class="side" aria-label="${L10().vAdmin}">
-    <div class="brand">${LOGO}</div>
-    ${nav.map(([h,i,t,c])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${t}${c!=null?`<span class="cnt num">${nf(c)}</span>`:''}</a>`).join('')}
-    <a href="#admin-new-room" class="${sec==='admin-new'?'on':''}">${ic('plus')}${L10().aNew}</a>
-    <div class="grp-l">${L10().aSettings}</div>
-    ${set.map(([h,i,t])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${t}</a>`).join('')}
-    <div class="spacer"></div><a class="lnk" href="imagine.html" target="_blank" rel="noopener">${ic('eye')}${IBImagineAdmin.word('customer')}</a></nav>
-    <main class="main"><div class="in">${inner}</div></main></div>`;
-}
-function adminOverview(){
-  const pub=S.looks.filter(l=>l.status==='pub'), st=S.looks.map(L=>({L,...stats(L)}));
-  const views=st.reduce((s,x)=>s+x.views,0), atc=st.reduce((s,x)=>s+x.atc,0), rev=st.reduce((s,x)=>s+x.wa,0);
-  const top=[...st].sort((a,b)=>b.atc-a.atc).slice(0,7), max=top[0]?.atc||1, alerts=S.looks.filter(L=>L.oos), pend=pendingImgs();
-  adminShell('admin-overview',`
-   <div class="page-h"><div><h1>${L10().aOverview}</h1><p class="xs muted">${ic('info','s')} ${IBImagineAdmin.word('sample')}</p></div><a class="btn btn-gold" href="#admin-new-room">${ic('plus')}${L10().aNew}</a></div>
-   ${IBImagineAdmin.seedCard()}
-   <div class="kpis"><div class="kpi"><div class="l">${L10().kPub}</div><div class="v num">${nf(pub.length)}</div></div><div class="kpi"><div class="l">${L10().kViews}</div><div class="v num">${nf(views)}</div></div>
-     <div class="kpi"><div class="l">${L10().kATC}</div><div class="v num">${nf(atc)}</div></div><div class="kpi"><div class="l">${IBImagineAdmin.word('kWa')}</div><div class="v num">${nf(rev)}</div></div></div>
-   <div class="cols">
-     <div class="box"><h2>${L10().topLooks}</h2><div class="bars">${top.map(x=>`<div class="bar"><a href="#admin-edit-${x.L.id}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);text-decoration:none">${esc(lv(x.L.title))}</a><span class="tr"><i style="width:${x.atc/max*100}%"></i></span><span class="v num">${nf(x.atc)}</span></div>`).join('')}</div></div>
-     <div class="stack" style="gap:18px">
-       <div class="box"><h2>${L10().imgState}</h2><div class="row between"><span class="tag b-ok">${ic('check','s')}${L10().imgDone}: <span class="num">${nf(S.looks.length-pend.length)}</span></span><span class="tag b-warn">${ic('image','s')}${L10().imgPending}: <span class="num">${nf(pend.length)}</span></span></div>
-         <div class="progress" style="margin-top:12px;height:8px"><i style="width:${(S.looks.length-pend.length)/Math.max(1,S.looks.length)*100}%"></i></div>
-         <a class="btn btn-line btn-s" href="#admin-queue" style="margin-top:12px">${ic('queue','s')}${L10().aQueue}</a></div>
-       <div class="box"><h2>${L10().stock}</h2>${alerts.length?alerts.map(L=>{const fx=S.replaced[L.id]?.[L.oos];return `<div class="row between" style="padding-block:6px;flex-wrap:nowrap"><span><a href="#admin-edit-${L.id}">${esc(lv(L.title))}</a><br><span class="xs muted">${esc(pname(P(L.oos)))} · ${L10().oos}</span></span><span class="tag ${fx?'b-ok':'b-warn'}">${fx?L10().replaced:L10().altShown}</span></div>`}).join(''):''}
-         <p class="xs muted" style="padding-top:6px">${ic('check','s')} ${nf(S.looks.length-alerts.length)} ${isAr()?'تصميم':'designs'}: ${L10().allOk}</p></div>
-     </div></div>`);
-  IBImagineAdmin.seedWire(); // the starting looks (decision 18 — panel.js)
-}
-function libRows(){
-  const f=S.lib, q=f.q.trim().toLowerCase();
-  return S.looks.filter(L=>(f.type==='all'||L.kind===f.type)&&(f.st==='all'||L.status===f.st)&&(!q||(L.title.ar+' '+L.title.en).toLowerCase().includes(q)));
-}
-function adminLibrary(){
-  const f=S.lib, rows=libRows();
-  adminShell('admin-library',`
-   <div class="page-h"><div><h1>${L10().aLibrary}</h1><p class="small muted"><span class="num">${nf(S.looks.length)}</span> ${isAr()?'تصميم':'designs'}</p></div>
-     <div class="row"><a class="btn btn-gold" href="#admin-new-room">${ic('plus')}${L10().newRoom}</a></div></div>
-   <div class="box" style="padding:12px"><div class="row between">
-     <label class="search" style="max-width:300px"><span class="sr">${L10().searchLib}</span>${ic('search')}<input id="libQ" type="search" placeholder="${L10().searchLib}" value="${esc(f.q)}"></label>
-     <div class="row"><div class="seg">${['all','room','fashion'].map(k=>`<button data-libtype="${k}" aria-pressed="${f.type===k}">${k==='all'?L10().all:k==='room'?L10().rooms:L10().fashion}</button>`).join('')}</div>
-       <select class="inp-s" id="libSt" aria-label="${L10().status}"><option value="all">${L10().status}: ${L10().all}</option>${Object.entries(L10().st).map(([k,v])=>`<option value="${k}" ${f.st===k?'selected':''}>${v}</option>`).join('')}</select></div></div></div>
-   <div class="box" style="padding:6px 12px"><div class="tbl-w">${rows.length?`<table class="lib"><thead><tr><th></th><th>${L10().colD}</th><th>${L10().colT}</th><th>${L10().colP}</th><th>${L10().colTot}</th><th>${L10().colImg}</th><th>${L10().colS}</th><th></th></tr></thead><tbody>
-    ${rows.map(L=>`<tr><td><img class="mini" src="${L.image||pimg(heroOf(L),'t')}" alt=""></td>
-      <td style="min-width:180px"><a href="#admin-edit-${L.id}" style="font-weight:700;color:var(--ink);text-decoration:none">${esc(lv(L.title))}</a><div class="xs muted">${esc(labelOf(L)||'')}${L.oos?` · <span style="color:var(--warn)">${L10().altShown}</span>`:''}</div></td>
-      <td>${L.kind==='room'?L10().rooms:L10().fashion}</td><td class="num">${nf(L.items.length)}</td><td style="white-space:nowrap">${money(lookTotal(L))}</td>
-      <td>${hasImg(L)?`<span class="tag b-ok">${L10().imgDone}</span>`:`<span class="tag b-warn">${L10().imgPending}</span>`}</td>
-      <td><span class="tag ${L.status==='pub'?'b-green':L.status==='draft'?'b-gold':''}">${L10().st[L.status]}</span></td>
-      <td><div class="row" style="flex-wrap:nowrap;gap:4px"><a class="btn btn-line btn-s" href="#admin-edit-${L.id}">${ic('edit','s')}${L10().editA}</a>
-        <span class="rel"><button class="icon-btn sq" data-menu="${L.id}" aria-label="more" aria-haspopup="menu">${ic('dots','s')}</button></span></div></td></tr>`).join('')}
-   </tbody></table>`:`<div class="empty">${ic('search')}<b>${L10().noResults}</b></div>`}</div></div>`);
-}
-function openMenu(btn){
-  document.querySelectorAll('.menu').forEach(m=>m.remove());
-  const L=lookById(btn.dataset.menu), m=document.createElement('div'); m.className='menu'; m.setAttribute('role','menu');
-  m.innerHTML=`<button data-act="view" data-id="${L.id}">${ic('eye','s')}${L10().view}</button><button data-act="dup" data-id="${L.id}">${ic('dup','s')}${L10().dupA}</button>
-   <button data-act="toggle" data-id="${L.id}">${ic(L.status==='pub'?'eyeoff':'eye','s')}${L.status==='pub'?L10().hideA:L10().pubA}</button><button data-act="del" data-id="${L.id}" class="dang">${ic('trash','s')}${L10().delA}</button>`;
-  btn.parentElement.appendChild(m);
-}
-function confirmDelete(id){
-  const L=lookById(id);
-  layer.innerHTML=`<div class="scrim" data-close-scrim><div class="sheet" style="width:min(440px,100%)" role="alertdialog" aria-modal="true" aria-labelledby="dt"><div class="sheet-body">
-   <h2 id="dt" style="font-size:19px">${L10().delQ(esc(lv(L.title)))}</h2><p class="small muted">${L10().delS}</p></div>
-   <div class="sheet-foot"><button class="btn btn-ghost" data-close>${L10().cancel}</button><button class="btn btn-danger" data-delyes="${id}">${ic('trash','s')}${L10().delYes}</button></div></div></div>`;
-}
-function newLook(kind){
-  const id=(kind==='room'?'r-':'f-')+Date.now().toString(36);
-  const base={id, kind, title:{ar:'',en:''}, desc:{ar:'',en:''}, items:[], hero:null, styles:[], colors:[], status:'draft', image:null, hotspots:{}, created:new Date().toISOString().slice(0,10), isNew:true};
-  if(kind==='room') Object.assign(base,{room:'living', light:'natural'}); else Object.assign(base,{who:'women', occasion:'daily', main:'abaya'});
-  return base;
-}
-function genPrompt(D){
-  const names=D.items.map(i=>P(i.id)?.en).filter(Boolean).join(', ');
-  if(D.kind==='room') return `Photorealistic interior photo of an Egyptian ${T.en.roomOpts[D.room].toLowerCase()}, ${(D.styles||[]).map(v=>optEn('room','styles',v)).join(' + ')||'natural'} style, ${(D.colors||[]).map(v=>optEn('room','colors',v)).join(', ')||'neutral'} palette, ${(optEn('room','light',D.light)||'natural light').toLowerCase()}. Place EXACTLY these handmade products from the reference images, keeping shape, colour, weave and proportions unchanged: ${names}. Eye-level wide shot, natural daylight, no text, no logos.`;
-  return `Fashion lookbook photo, full-body ${D.who==='men'?'male':'female, modestly styled'} model, ${T.en.occOpts[D.occasion].toLowerCase()} setting in Egypt. Use EXACTLY these handmade products from the reference images without changing pattern, colours or stitching: ${names}. Soft daylight, no text, no logos.`;
-}
-let HOT=null;
-function adminEditor(){
-  const D=S.draft, isNew=!!D.isNew, kind=D.kind, total=D.items.reduce((s,i)=>s+P(i.id).price*i.qty,0), err=S.draftErr||{};
-  const chipset=(exp,key,multi)=>`<div class="chips">${qq(exp,key).opts.map(o=>`<button class="chip" data-dk="${key}" data-v="${o.v}" data-multi="${multi?1:''}" aria-pressed="${multi?(D[key]||[]).includes(o.v):D[key]===o.v}">${o.sw?`<span class="sw">${o.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}${esc(lv(o))}</button>`).join('')}</div>`;
-  if(HOT && !D.items.some(i=>i.id===HOT)) HOT=null; if(!HOT && D.items[0]) HOT=D.items[0].id;
-  const idx=id=>D.items.findIndex(i=>i.id==id)+1;
-  const preview={...D, status:'pub'};
-  adminShell(isNew?'admin-new':'admin-library',`
-   <div class="page-h"><div><nav class="crumbs" style="padding:0"><a href="#admin-library">${L10().aLibrary}</a>${ic('chev','flip s')}<span>${isNew?L10().edTitleNew:esc(lv(D.title)||L10().edTitle)}</span></nav><h1>${isNew?(kind==='room'?L10().newRoom:L10().newLookF):L10().edTitle}</h1></div>
-     <div class="row">${isNew?'':`<button class="btn btn-danger" data-act="del" data-id="${D.id}">${ic('trash','s')}${L10().delA}</button>`}<a class="btn btn-ghost" href="#admin-library">${L10().discard}</a><button class="btn btn-gold" id="saveDraft">${ic('check')}${L10().saveD}</button></div></div>
-   <div class="cols">
-    <div class="stack" style="gap:18px">
-     <section class="box form"><div class="h2">${ic('edit','s')}${L10().secBasic}</div>
-       <div class="two"><div class="field"><label for="dtAr">${L10().tAr}</label><input class="inp ${err.title?'bad':''}" id="dtAr" data-df="title.ar" value="${esc(D.title.ar)}">${err.title?`<span class="err-t">${L10().needTitle}</span>`:''}</div>
-         <div class="field"><label for="dtEn">${L10().tEn}</label><input class="inp ltr" id="dtEn" data-df="title.en" value="${esc(D.title.en)}"></div></div>
-       <div class="two"><div class="field"><label for="ddAr">${L10().dAr}</label><textarea class="inp" id="ddAr" data-df="desc.ar">${esc(D.desc.ar)}</textarea></div>
-         <div class="field"><label for="ddEn">${L10().dEn}</label><textarea class="inp ltr" id="ddEn" data-df="desc.en">${esc(D.desc.en)}</textarea></div></div>
-       <div class="field"><span class="lab">${L10().status}</span><div class="seg">${Object.entries(L10().st).map(([k,v])=>`<button data-dstatus="${k}" aria-pressed="${D.status===k}">${v}</button>`).join('')}</div></div></section>
-     <section class="box form"><div class="h2">${ic('tag','s')}${L10().secClass}</div>
-       
-       ${kind==='room'?`<div class="two"><div class="field"><label for="dRoom">${L10().roomT}</label><select class="inp" id="dRoom" data-dsel="room">${Object.entries(L10().roomOpts).map(([k,v])=>`<option value="${k}" ${D.room===k?'selected':''}>${v}</option>`).join('')}</select></div>
-         <div class="field"><label for="dLight">${L10().lightT}</label><select class="inp" id="dLight" data-dsel="light">${qq('room','light').opts.map(o=>`<option value="${o.v}" ${D.light===o.v?'selected':''}>${esc(lv(o))}</option>`).join('')}</select></div></div>
-         <div class="field"><span class="lab">${L10().stylesT}</span>${chipset('room','styles',true)}</div><div class="field"><span class="lab">${L10().colorsT}</span>${chipset('room','colors',true)}</div>`
-       :`<div class="two"><div class="field"><label for="dOcc">${L10().occT}</label><select class="inp" id="dOcc" data-dsel="occasion">${Object.entries(L10().occOpts).map(([k,v])=>`<option value="${k}" ${D.occasion===k?'selected':''}>${v}</option>`).join('')}</select></div>
-         <div class="field"><label for="dMain">${L10().mainT}</label><select class="inp" id="dMain" data-dsel="main">${Object.entries(L10().mainOpts).map(([k,v])=>`<option value="${k}" ${D.main===k?'selected':''}>${v}</option>`).join('')}</select></div></div>
-         <div class="field"><span class="lab">${L10().who}</span><div class="seg">${['women','men'].map(k=>`<button data-dwho="${k}" aria-pressed="${D.who===k}">${L10()[k]}</button>`).join('')}</div></div>
-         <div class="field"><span class="lab">${L10().stylesT}</span>${chipset('fashion','styles',true)}</div><div class="field"><span class="lab">${L10().colorsT}</span>${chipset('fashion','colors',true)}</div>`}</section>
-     <section class="box"><div class="row between" style="margin-bottom:8px"><div class="h2" style="margin:0">${ic('bag','s')}${L10().secProd} <span class="muted num small">(${nf(D.items.length)})</span></div><button class="btn btn-green btn-s" id="openPicker">${ic('plus','s')}${L10().addProducts}</button></div>
-       ${err.items?`<p class="err-t">${L10().need2}</p>`:''}
-       ${D.items.length?`<div class="ed-items">${D.items.map(it=>{const p=P(it.id);return `<div class="ed-item"><img src="${pimg(it.id,'t')}" alt=""><div style="min-width:0"><b class="small" style="display:block">${esc(pname(p))}</b><span class="xs muted"><span class="ltr">${esc(p.maker)}</span> · ${money(p.price)}</span></div>
-         <label class="hero-r"><input type="radio" name="hero" data-dhero="${it.id}" ${D.hero===it.id?'checked':''}>${L10().heroP}</label>
-         <span class="qty"><button data-dqty="${it.id}" data-d="-1" aria-label="−">${ic('minus','s')}</button><span class="num">${nf(it.qty)}</span><button data-dqty="${it.id}" data-d="1" aria-label="+">${ic('plus','s')}</button></span>
-         <button class="icon-btn sq" data-drm="${it.id}" aria-label="${L10().remove}">${ic('trash','s')}</button></div>`}).join('')}</div>
-         <div class="row between" style="border-top:1px dashed var(--line-2);padding-top:10px;margin-top:4px"><span class="muted small">${L10().total}</span><b>${money(total)}</b></div>`:`<div class="empty" style="padding:22px">${ic('bag')}<p class="small">${L10().noProducts}</p></div>`}</section>
-     <section class="box stack"><div class="h2" style="margin:0">${ic('image','s')}${L10().secImg}</div>
-       ${D.image?`<div class="ed-scene" id="edScene"><img src="${D.image}" alt="">${Object.entries(D.hotspots||{}).filter(([id])=>D.items.some(i=>i.id==id)).map(([id,[x,y]])=>`<span class="dot num" style="left:${x}%;top:${y}%;pointer-events:none;${+id===HOT?'background:var(--green);color:var(--on-green)':''}">${nf(idx(id))}</span>`).join('')}</div>
-         <p class="xs muted">${ic('pin','s')} ${L10().hotHelp}</p>
-         <div class="row" style="align-items:flex-start"><span class="lbl">${L10().placeFor}</span><div class="pchips">${D.items.map(it=>`<button data-hot="${it.id}" aria-pressed="${HOT===it.id}"><img src="${pimg(it.id,'t')}" alt=""><span class="num">${nf(idx(it.id))}</span>${(D.hotspots||{})[it.id]?`<span class="ok">${ic('check','s')}</span>`:''}</button>`).join('')}</div></div>
-         <div class="row"><label class="btn btn-line btn-s" style="cursor:pointer">${ic('upload','s')}${L10().replaceImg}<input type="file" accept="image/*" id="upImg" hidden></label>${HOT&&(D.hotspots||{})[HOT]?`<button class="btn btn-ghost btn-s" id="clearDot">${L10().clearDot}</button>`:''}<button class="btn btn-ghost btn-s" id="rmImg">${ic('trash','s')}${L10().removeImg}</button></div>`
-       :`<div class="callout">${ic('info')}<span>${L10().imgNoteUp}<br><span class="muted">${L10().imgNotePending}</span></span></div>
-         <div class="row"><label class="btn btn-gold" style="cursor:pointer">${ic('upload')}${L10().upload}<input type="file" accept="image/*" id="upImg" hidden></label><button class="btn btn-line" id="genOne">${ic('spark')}${L10().genAI}</button></div>
-         <div id="genBox"></div>`}
-       <details><summary class="small" style="cursor:pointer;font-weight:700">${L10().prompt}</summary><div class="field" style="margin-top:8px"><textarea class="inp ltr" id="dPrompt" data-df="prompt" style="text-align:left;min-height:110px">${esc(D.prompt||genPrompt(D))}</textarea><button class="btn btn-ghost btn-s" id="autoPrompt" style="justify-self:start">${ic('refresh','s')}${L10().autoPrompt}</button></div></details>
-     </section>
-    </div>
-    <aside class="stack" style="position:sticky;top:16px;gap:12px"><div class="lbl">${L10().secPrev}</div>${D.items.length?'<div style="pointer-events:none">'+lookCard(preview)+'</div>':`<div class="box empty">${ic('image')}<p class="small">${L10().noProducts}</p></div>`}
-      <button class="btn btn-gold btn-l" id="saveDraft2">${ic('check')}${L10().saveD}</button></aside>
-   </div>`);
-}
-function openPicker(){
-  const D=S.draft, pf=S.pick||(S.pick={q:'',cat:'all'});
-  const fashionGroups=['clothes','bags','accessories'];
-  const cats=Object.entries(S.data.cats).filter(([k,c])=>D.kind==='room'?!fashionGroups.includes(c.group):fashionGroups.includes(c.group));
-  const q=pf.q.trim().toLowerCase();
-  const list=Object.values(S.data.products).filter(p=>cats.some(([k])=>k===p.cat)&&(pf.cat==='all'||p.cat===pf.cat)&&(!q||`${p.ar} ${p.en} ${p.maker}`.toLowerCase().includes(q)));
-  const has=id=>D.items.some(i=>i.id===id);
-  layer.innerHTML=`<div class="scrim" data-close-scrim><div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="pkt">
-   <div class="sheet-head"><div class="row between"><div><h2 id="pkt" style="font-size:18px;font-weight:800">${L10().pickerT}</h2><p class="xs muted">${L10().pickerS} · <span class="num">${nf(list.length)}</span></p></div><button class="icon-btn" data-close aria-label="close">${ic('close')}</button></div>
-     <div class="row"><label class="search" style="max-width:none"><span class="sr">search</span>${ic('search')}<input id="pkQ" type="search" placeholder="${L10().searchPh}" value="${esc(pf.q)}"></label>
-       <select class="inp-s" id="pkCat" aria-label="category"><option value="all">${L10().allCats}</option>${cats.map(([k,c])=>`<option value="${k}" ${pf.cat===k?'selected':''}>${esc(lv(c))}</option>`).join('')}</select></div></div>
-   <div class="sheet-body"><div class="pgrid">${list.slice(0,120).map(p=>`<button class="ptile" data-pk="${p.id}" aria-pressed="${has(p.id)}"><img src="${pimg(p.id,'t')}" alt="" loading="lazy"><div><b>${esc(pname(p))}</b><span class="xs muted ltr">${esc(p.maker)}</span><span class="small" style="font-weight:800">${money(p.price)}</span></div></button>`).join('')}</div></div>
-   <div class="sheet-foot"><span class="small muted">${esc(lv(D.title))}</span><button class="btn btn-gold" data-close>${L10().done(nf(D.items.length))}</button></div></div></div>`;
-}
-function adminQueue(){
-  const list=pendingImgs();
-  adminShell('admin-queue',`
-   <div class="page-h"><div><h1>${L10().queueT}</h1><p class="small muted">${L10().queueS}</p></div>
-     <div class="row"><span class="small muted">${IBImagineAdmin.costLine(S.queueSel.size)}</span><button class="btn btn-gold" id="genSel" ${S.queueSel.size?'':'disabled'}>${ic('spark')}${L10().genSel}</button></div></div>
-   <div id="genBox"></div>
-   <div class="box" style="padding:6px 12px"><div class="tbl-w">${list.length?`<table class="que"><thead><tr><th><input type="checkbox" class="tcheck" id="qAll" aria-label="all" ${S.queueSel.size===list.length?'checked':''}></th><th></th><th>${L10().colD}</th><th>${L10().colP}</th><th>${L10().provider||'AI'}</th><th></th></tr></thead><tbody>
-   ${list.map(L=>`<tr><td><input type="checkbox" class="tcheck" data-qsel="${L.id}" ${S.queueSel.has(L.id)?'checked':''} aria-label="${esc(lv(L.title))}"></td><td><div class="thumbs">${lookItems(L).slice(0,4).map(it=>`<img src="${pimg(it.id,'t')}" alt="">`).join('')}</div></td>
-     <td><b>${esc(lv(L.title))}</b><div class="xs muted">${esc(labelOf(L)||'')} · ${L10().st[L.status]}</div></td><td class="num">${nf(L.items.length)}</td><td class="small">${esc(IBImagineAdmin.toolName())}</td>
-     <td><a class="btn btn-line btn-s" href="#admin-edit-${L.id}">${ic('upload','s')}${L10().uploadFor}</a></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${ic('check')}<b>${L10().imgDone}</b></div>`}</div></div>`);
-}
-function runGen(box, ids){ IBImagineAdmin.generate(box, ids); }
-function adminAI(){ adminShell('admin-ai', IBImagineAdmin.aiPanel()); IBImagineAdmin.aiWire(); }
-function adminMapping(){} // js2's mapping by roles replaces it (adminMapping = function … below)
-function adminQuestions(){
-  const cur=S.qTab, arr=S.Q[cur];
-  adminShell('admin-questions',`<div class="page-h"><div><h1>${L10().aQ}</h1><p class="small muted">${L10().qNote}</p></div><div class="seg">${['room','fashion'].map(k=>`<button data-qtab="${k}" aria-pressed="${cur===k}">${k==='room'?L10().rooms:L10().fashion}</button>`).join('')}</div></div>
-   ${arr.map((q,i)=>`<div class="q ${q.on?'':'off'}"><div class="row between"><span class="row" style="gap:8px"><span class="tag num">${nf(i+1)}</span>${ic(q.icon)}<b>${esc(lv(q.label))}</b></span>
-     <span class="row" style="gap:6px"><button class="icon-btn sq" data-qmove="${i}" data-d="-1" aria-label="up" ${i===0?'disabled':''}>${ic('up','s')}</button><button class="icon-btn sq" data-qmove="${i}" data-d="1" aria-label="down" ${i===arr.length-1?'disabled':''}>${ic('down','s')}</button>
-     <label class="switch"><input type="checkbox" data-qon="${i}" ${q.on?'checked':''}> ${q.on?L10().shown:L10().off}</label></span></div>
-     ${q.type==='range'?`<p class="small muted">${L10().from} ${money(q.min)} ${L10().to} ${money(q.max)}</p>`:
-      (q.groups||[{opts:q.opts,label:null}]).map((g,gi)=>`${g.label?`<span class="lbl">${esc(lv(g.label))}</span>`:''}<div class="chips">${g.opts.map((o,oi)=>`<span class="chip">${o.sw?`<span class="sw">${o.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}${esc(lv(o))}<button class="x" data-qdel="${i}.${gi}.${oi}" aria-label="${L10().remove}">×</button></span>`).join('')}
-       <span class="row" style="gap:6px"><input class="inp r" style="width:150px" placeholder="${L10().optPh}" id="qadd-${i}-${gi}"><button class="btn btn-line btn-s" data-qadd="${i}.${gi}">${ic('plus','s')}${L10().addOpt}</button></span></div>`).join('')}</div>`).join('')}`);
-}
-function adminCommerce(){
-  const st=S.settings;
-  adminShell('admin-commerce',`<div class="page-h"><h1>${L10().aCom}</h1></div>
-   <div class="box form">
-     <div class="two"><div class="field"><label for="fnAr">${L10().fName} (AR)</label><input class="inp" id="fnAr" value="${esc(st.name.ar)}"></div><div class="field"><label for="fnEn">${L10().fName} (EN)</label><input class="inp ltr" id="fnEn" value="${esc(st.name.en)}"></div></div>
-     <div class="two"><div class="field"><span class="lab">${DW().title}</span><a class="btn btn-line" href="#admin-discounts">${ic('tag','s')}${DW().open}</a></div><div class="field"><label for="waN">${L10().waN}</label><input class="inp ltr" id="waN" inputmode="tel" value="+${st.whatsapp}"></div></div>
-     <div class="field"><label for="dAr">${L10().disclaimer} (AR)</label><textarea class="inp" id="dAr">${esc(st.disclaimer.ar)}</textarea></div>
-     <div class="field"><label for="dEn">${L10().disclaimer} (EN)</label><textarea class="inp ltr" id="dEn">${esc(st.disclaimer.en)}</textarea></div>
-     <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lab" style="margin-bottom:6px">${L10().oosRule}</legend>
-       ${['alt','hide','show'].map(k=>`<label class="row" style="min-height:32px"><input type="radio" name="oos" value="${k}" ${st.oos===k?'checked':''}> ${L10()['oos'+k[0].toUpperCase()+k.slice(1)]}</label>`).join('')}</fieldset>
-     <div><button class="btn btn-gold btn-l" id="saveCom">${L10().saveSet}</button></div></div>`);
-}
+/* «تخيّل مع ابتكر» — the team's panel (decision 35 in docs/superpowers/plans/2026-12-23-imagine.md): four places in one green line —
+   نظرة عامة (here) · التصميمات (library.js) · الزراير (buttons-page.js) · الإعدادات (here: a page of cards, then its six tabs — the first page
+   and the links are front.js's, the pictures' tools pictures.js's). Runs after app.js on app/imagine-admin.html, on the same globals and
+   always in Arabic; persist() goes to the server through IBImagineAdmin (panel.js). It began as the prototype's own admin (decision 21). */
+(function () {
+  'use strict';
+  const A = window.IBImagineAdmin;
+  const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" class="logo-svg" role="img" aria-label="Ibtekr Club" viewBox="0 0 163 26" fill="none"><g clip-path="url(#clip0_5987_99049)"><path d="M6.88675 -0.00390625H0V6.73687H6.88675V-0.00390625Z" fill="currentColor"></path><path d="M26.0941 -0.00390625V10.8172H19.2115V6.73687H10.332V-0.00390625H26.0941Z" fill="#C9A259"></path><path d="M26.0922 14.1819V25.5336H4.075C1.8256 25.5336 0 23.7467 0 21.5449V10.1016H6.88675V18.7928H19.2095V14.1819H26.0963H26.0922Z" fill="#C9A259"></path><path d="M39.1211 25.5353V-0.00390625H44.3941V25.5353H39.1211Z" fill="currentColor"></path><path d="M49.2425 25.5353V-0.00390625H59.6338C61.3657 -0.00390625 62.8571 0.207491 64.104 0.630285C65.351 1.05308 66.3249 1.73513 67.0258 2.66847C67.7267 3.60181 68.0772 4.85424 68.0772 6.42576C68.0772 7.4987 67.9671 8.40013 67.7512 9.13802C67.5352 9.87193 67.2051 10.4981 66.7569 11.0087C66.3127 11.5192 65.73 11.9859 65.0168 12.4127C65.7829 12.6879 66.4512 13.0549 67.0217 13.5175C67.5963 13.9802 68.0323 14.5905 68.338 15.3483C68.6436 16.1101 68.7984 17.1113 68.7984 18.3597C68.7984 19.7318 68.5825 20.8765 68.1505 21.8019C67.7186 22.7233 67.0992 23.4612 66.2964 24.0076C65.4936 24.5581 64.5564 24.9489 63.4887 25.1843C62.4211 25.4196 61.2475 25.5393 59.972 25.5393H49.2344L49.2425 25.5353ZM54.5156 10.7654H59.4422C60.3061 10.7654 61.007 10.6338 61.5449 10.3745C62.0788 10.1112 62.474 9.71239 62.7308 9.17791C62.9834 8.64343 63.1138 7.96138 63.1138 7.13972C63.1138 5.96707 62.8 5.12148 62.1766 4.59498C61.5531 4.07247 60.5792 3.80922 59.2548 3.80922H54.5156V10.7654ZM54.5156 21.7221H59.5971C60.4895 21.7221 61.2352 21.6144 61.8302 21.403C62.4292 21.1917 62.8856 20.8127 63.2075 20.2623C63.5254 19.7159 63.6843 18.954 63.6843 17.9808C63.6843 17.2309 63.558 16.6207 63.3013 16.15C63.0445 15.6754 62.7145 15.3204 62.307 15.0851C61.8995 14.8497 61.4471 14.6782 60.95 14.5785C60.4528 14.4788 59.9638 14.4309 59.4789 14.4309H54.5115V21.7221H54.5156Z" fill="currentColor"></path><path d="M77.3575 25.5353V4.37162H70.3281V-0.00390625H89.4317V4.37162H82.6305V25.5353H77.3575Z" fill="currentColor"></path><path d="M92.3008 25.5353V-0.00390625H109.644V4.29583H97.5698V10.5021H107.35V14.7261H97.5698V21.2315H109.644V25.5313H92.3008V25.5353Z" fill="currentColor"></path><path d="M113.352 25.5353V-0.00390625H118.625V10.7654L121.909 10.6896L127.105 -0.00390625H132.606L126.457 12.636L133.03 25.5393H127.374L121.95 15.3324L118.625 15.4081V25.5432H113.352V25.5353Z" fill="currentColor"></path><path d="M135.703 25.5353V-0.00390625H145.903C147.989 -0.00390625 149.742 0.259343 151.156 0.781853C152.57 1.30436 153.625 2.17787 154.326 3.39839C155.027 4.61891 155.377 6.27818 155.377 8.37221C155.377 10.2189 155.039 11.7705 154.367 13.0269C153.69 14.2873 152.667 15.2127 151.29 15.811L155.377 25.5353H149.839L146.4 16.9717H140.976V25.5353H135.703ZM140.972 12.7477H146.017C146.983 12.7477 147.761 12.5682 148.348 12.2053C148.935 11.8423 149.354 11.3318 149.607 10.6736C149.86 10.0115 149.99 9.25768 149.99 8.41209C149.99 7.01608 149.66 5.97106 148.996 5.26906C148.332 4.57105 147.301 4.22005 145.903 4.22005H140.976V12.7477H140.972Z" fill="currentColor"></path><path d="M162.998 24.1311C162.998 24.4143 162.961 24.6457 162.888 24.8251C162.814 25.0086 162.7 25.1522 162.545 25.2559C162.39 25.3596 162.195 25.4354 161.954 25.4753C161.714 25.5152 161.429 25.5351 161.099 25.5351C160.769 25.5351 160.475 25.5152 160.239 25.4753C159.998 25.4354 159.803 25.3596 159.648 25.2559C159.493 25.1522 159.379 25.0046 159.302 24.8212C159.224 24.6377 159.188 24.3984 159.188 24.1112C159.188 23.9955 159.196 23.8719 159.208 23.7482C159.224 23.6206 159.24 23.4969 159.261 23.3813C159.281 23.2616 159.302 23.1619 159.322 23.0781L159.917 23.0981C159.901 23.1699 159.888 23.2576 159.876 23.3613C159.864 23.469 159.856 23.5727 159.848 23.6844C159.839 23.7921 159.835 23.8958 159.835 23.9915C159.835 24.159 159.856 24.2986 159.901 24.4023C159.945 24.51 160.015 24.5898 160.117 24.6496C160.218 24.7095 160.349 24.7494 160.508 24.7693C160.667 24.7892 160.866 24.8012 161.099 24.8012C161.331 24.8012 161.527 24.7892 161.685 24.7693C161.844 24.7494 161.975 24.7095 162.073 24.6536C162.17 24.5978 162.244 24.514 162.289 24.4063C162.333 24.2986 162.358 24.159 162.358 23.9875C162.358 23.8479 162.35 23.6924 162.333 23.5209C162.317 23.3494 162.301 23.2098 162.289 23.0941L162.879 23.0781C162.896 23.1619 162.916 23.2616 162.937 23.3813C162.957 23.4969 162.973 23.6206 162.985 23.7522C162.998 23.8838 163.006 24.0115 163.006 24.1391L162.998 24.1311Z" fill="#C9A259"></path><path d="M162.938 17.9782H159.246V17.2482H162.302V15.8203H162.934V17.9782H162.938Z" fill="#C9A259"></path><path d="M162.995 9.15001C162.995 9.44517 162.954 9.69645 162.877 9.90386C162.799 10.1113 162.665 10.2668 162.481 10.3705C162.294 10.4782 162.05 10.5301 161.74 10.5301H159.25V9.80015H161.768C161.98 9.80015 162.135 9.74431 162.229 9.63263C162.323 9.52095 162.367 9.3614 162.367 9.15001C162.367 8.92664 162.323 8.75912 162.229 8.64744C162.135 8.53576 161.98 8.47992 161.768 8.47992H159.25V7.75H161.732C162.041 7.75 162.29 7.80185 162.477 7.90954C162.665 8.01724 162.799 8.17279 162.881 8.3802C162.962 8.58761 163.003 8.84288 163.003 9.15001H162.995Z" fill="#C9A259"></path><path d="M162.938 2.70055H159.246V1.26065C159.246 1.02134 159.279 0.813927 159.34 0.642416C159.401 0.470905 159.499 0.335292 159.633 0.239565C159.768 0.143838 159.951 0.0959741 160.175 0.0959741C160.33 0.0959741 160.46 0.111929 160.566 0.139849C160.672 0.171758 160.762 0.215633 160.835 0.275462C160.909 0.335292 160.978 0.419053 161.039 0.51478C161.08 0.407087 161.133 0.315349 161.198 0.235576C161.263 0.155804 161.353 0.0959741 161.463 0.0520993C161.573 0.00822438 161.72 -0.0117188 161.899 -0.0117188C162.099 -0.0117188 162.262 0.0201903 162.396 0.0800196C162.531 0.139849 162.636 0.22361 162.714 0.335292C162.791 0.446973 162.848 0.574609 162.885 0.722188C162.918 0.869768 162.938 1.0333 162.938 1.2088V2.69656V2.70055ZM160.807 1.97063V1.28857C160.807 1.16891 160.786 1.07319 160.75 0.997404C160.713 0.92162 160.656 0.869767 160.579 0.83387C160.501 0.797972 160.403 0.782018 160.285 0.782018C160.114 0.782018 159.992 0.825893 159.918 0.909654C159.841 0.997404 159.804 1.12903 159.804 1.31251V1.96664H160.811L160.807 1.97063ZM162.388 1.97063V1.26863C162.388 1.14498 162.372 1.04128 162.343 0.957517C162.31 0.873756 162.258 0.809938 162.18 0.766063C162.103 0.722188 161.993 0.698257 161.85 0.698257C161.74 0.698257 161.654 0.714211 161.585 0.750109C161.516 0.786006 161.467 0.829881 161.43 0.885722C161.398 0.941563 161.373 1.00538 161.357 1.07319C161.341 1.14099 161.337 1.2088 161.337 1.27661V1.96265H162.392L162.388 1.97063Z" fill="#C9A259"></path></g><defs><clipPath id="clip0_5987_99049"><rect width="163" height="25.5392" fill="white"></rect></clipPath></defs></svg>`;
+  Object.assign(I, {
+    sliders: '<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/>',
+    tap: '<rect x="3" y="7.5" width="18" height="9" rx="4.5"/><path d="M8.5 12h7"/>',
+    ruler: '<path d="M3 16.5 16.5 3 21 7.5 7.5 21z"/><path d="m7 12.5 2 2M10 9.5l2 2M13 6.5l2 2"/>',
+    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/>',
+    todo: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.2 3.2"/>',
+  });
 
+  // ---------------------------------------------------------------- the four places, and the settings' tabs
+  const AREAS = [['admin-overview', 'chart', 'نظرة عامة'], ['admin-library', 'grid', 'التصميمات'], ['admin-buttons', 'tap', 'الزراير'], ['admin-settings', 'sliders', 'الإعدادات']];
+  // two pages about one thing stand behind one tab, as a small switch inside it; every address the panel ever had still opens
+  const TABS = [
+    { icon: 'home', name: 'الواجهة الرئيسية', text: 'أول صفحة بيشوفها العميل: الأقسام وترتيبها وكلامها وصورها.', pages: [['admin-home']] },
+    { icon: 'list', name: 'الأسئلة والستايلات', text: 'اللي العميل بيختار منه: الغرف والألوان والستايلات والإضاءة.', pages: [['admin-questions', 'الأسئلة والاختيارات'], ['admin-palettes', 'ألوان كل ستايل']] },
+    { icon: 'ruler', name: 'المقاسات والأقسام', text: '«ابني أوضتك» بتختار القطع إزاي: المقاسات وعدد القطع، ومن أنهي أقسام.', pages: [['admin-rules', 'المقاسات والعدد'], ['admin-mapping', 'الأقسام لكل غرفة']] },
+    { icon: 'tag', name: 'البيع والخصم', text: 'خصم السلة وكوبوناته، رقم الواتساب، التنويه، والقطعة اللي تخلص.', pages: [['admin-discounts', 'الخصم'], ['admin-commerce', 'بيانات البيع']] },
+    { icon: 'spark', name: 'الصور والتكلفة', text: 'الأداة اللي بتعمل صور التصميمات، وصور أوض العملاء وحدها في الأسبوع.', pages: [['admin-ai']] },
+    { icon: 'link', name: 'اللينكات', text: 'عنوان الصفحة على الموقع، ولينك لكل غرفة ولكل تصميم.', pages: [['admin-links']] },
+  ];
+  const tabOf = (sec) => TABS.find((t) => t.pages.some((p) => p[0] === sec));
+  const areaFor = (sec) => (AREAS.some((a) => a[0] === sec) ? sec : tabOf(sec) ? 'admin-settings' : 'admin-library');
+  const customer = (cls) => `<a class="${cls}" href="${esc(A.pageHref())}" target="_blank" rel="noopener">${ic('eye', 's')}<span>صفحة العميل</span></a>`;
 
-function saveDraft(){
-  const D=S.draft, err={}; if(!D.title.ar.trim()) err.title=1; if(D.items.length<2) err.items=1;
-  if(Object.keys(err).length){ S.draftErr=err; adminEditor(); toast(err.title?L10().needTitle:L10().need2); return }
-  if(!D.title.en.trim()) D.title.en=D.title.ar; if(!D.hero||!D.items.some(i=>i.id===D.hero)) D.hero=D.items[0].id;
-  const wasNew=D.isNew; delete D.isNew;
-  const i=S.looks.findIndex(l=>l.id===D.id); if(i>=0) S.looks[i]=clone(D); else S.looks.unshift(clone(D));
-  delete S.sel[D.id]; persist(); S.draft=null; toast(wasNew?L10().created:L10().savedD); go('admin-library');
-}
-
-document.addEventListener('click', e=>{
-  if(e.target.matches('[data-close-scrim]')) return;
-  const sc=e.target.closest('#edScene'); if(sc && HOT){ const r=sc.getBoundingClientRect(); const x=Math.round((e.clientX-r.left)/r.width*1000)/10, y=Math.round((e.clientY-r.top)/r.height*1000)/10; S.draft.hotspots={...(S.draft.hotspots||{}),[HOT]:[x,y]}; adminEditor(); return }
-  const t=e.target.closest('button,a'); if(!t) return; const d=t.dataset;
-  if('close' in d && (route().startsWith('admin-edit')||route().startsWith('admin-new'))){ adminEditor(); return }
-  // admin: library
-  if(d.libtype){ S.lib.type=d.libtype; adminLibrary(); return }
-  if(d.menu){ openMenu(t); return }
-  if(d.act){ const L=lookById(d.id); document.querySelectorAll('.menu').forEach(m=>m.remove());
-    if(d.act==='view'){ go('look-'+L.id); return }
-    if(d.act==='dup'){ const c=clone(L); c.id=L.id.split('-')[0]+'-'+Date.now().toString(36); c.title={ar:L.title.ar+L10().copySuffix,en:L.title.en+L10().copySuffix}; c.status='draft'; S.looks.splice(S.looks.indexOf(L)+1,0,c); persist(); toast(L10().dupT); adminLibrary(); return }
-    if(d.act==='toggle'){ L.status=L.status==='pub'?'hidden':'pub'; persist(); toast(L10().st[L.status]); adminLibrary(); return }
-    if(d.act==='del'){ confirmDelete(L.id); return } }
-  if(d.delyes){ S.looks=S.looks.filter(l=>l.id!==d.delyes); S.favs.delete(d.delyes); S.draft=null; persist(); closeLayer(); toast(L10().deleted); go('admin-library'); return }
-  // admin: editor
-  if(S.draft && (route().startsWith('admin-edit')||route().startsWith('admin-new'))){
-    const D=S.draft;
-    if(t.id==='saveDraft'||t.id==='saveDraft2'){ saveDraft(); return }
-    if(d.dstatus){ D.status=d.dstatus; adminEditor(); return }
-    if(d.dkind){ if(D.kind!==d.dkind){ D.kind=d.dkind; D.styles=[]; D.colors=[]; if(D.kind==='room'){D.room=D.room||'living';D.light=D.light||'natural'} else {D.who=D.who||'women';D.occasion=D.occasion||'daily';D.main=D.main||'abaya'} } adminEditor(); return }
-    if(d.dwho){ D.who=d.dwho; adminEditor(); return }
-    if(d.dk){ const arr=D[d.dk]=D[d.dk]||[]; const i=arr.indexOf(d.v); i>=0?arr.splice(i,1):arr.push(d.v); adminEditor(); return }
-    if(t.id==='openPicker'){ openPicker(); return }
-    if(d.pk){ const id=+d.pk, i=D.items.findIndex(x=>x.id===id); if(i>=0) D.items.splice(i,1); else { D.items.push({id,qty:1}); if(!D.hero) D.hero=id; } openPicker(); return }
-    if(d.dqty){ const it=D.items.find(i=>i.id==d.dqty); it.qty=Math.max(1,it.qty+ +d.d); adminEditor(); return }
-    if(d.drm){ D.items=D.items.filter(i=>i.id!=d.drm); if(D.hotspots) delete D.hotspots[d.drm]; if(D.hero==d.drm) D.hero=D.items[0]?.id||null; adminEditor(); return }
-    if(d.hot){ HOT=+d.hot; adminEditor(); return }
-    if(t.id==='clearDot'){ delete D.hotspots[HOT]; adminEditor(); return }
-    if(t.id==='rmImg'){ D.image=null; D.imageSrc=null; D.hotspots={}; adminEditor(); return }
-    if(t.id==='autoPrompt'){ D.prompt=''; adminEditor(); return }
-    if(t.id==='genOne'){ runGen('genBox',[D.id]); return }
+  function adminShell(sec, inner) {
+    const area = areaFor(sec), tab = tabOf(sec); const here = (on) => (on ? ' aria-current="page"' : '');
+    app.innerHTML = `<div class="admin"><header class="ptop"><div class="ptop-in"><span class="pbrand">${LOGO}</span>
+        <nav class="ptabs" aria-label="لوحة التحكم">${AREAS.map(([h, icon, name]) => `<a href="#${h}"${here(area === h)}>${ic(icon)}<span>${name}</span>${h === 'admin-library' ? `<span class="cnt num">${nf(A.rooms().length)}</span>` : ''}</a>`).join('')}</nav>
+        ${customer('plink')}</div></header>
+      ${tab ? `<nav class="stabs" aria-label="الإعدادات"><div class="stabs-in">${TABS.map((t) => `<a href="#${t.pages[0][0]}"${here(t === tab)}>${ic(t.icon, 's')}<span>${t.name}</span></a>`).join('')}</div></nav>` : ''}
+      <main class="main"><div class="in">${tab && tab.pages.length > 1 ? `<nav class="seg subs" aria-label="${tab.name}">${tab.pages.map(([h, name]) => `<a href="#${h}"${here(h === sec)}>${name}</a>`).join('')}</nav>` : ''}${inner}</div></main></div>`;
+    // on a phone the settings' tabs slide: the one we are on is the one in view
+    const bar = app.querySelector('.stabs-in'), on = bar && bar.querySelector('[aria-current]');
+    if (on && bar.scrollWidth > bar.clientWidth) { const a = on.getBoundingClientRect(), b = bar.getBoundingClientRect(); bar.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; }
   }
-  if(t.id==='genSel'){ runGen('genBox',[...S.queueSel]); return }
-  if(d.qtab){ S.qTab=d.qtab; adminQuestions(); return }
-  if(d.qmove!==undefined){ const arr=S.Q[S.qTab], i=+d.qmove, j=i+ +d.d; [arr[i],arr[j]]=[arr[j],arr[i]]; persist(); adminQuestions(); return }
-  if(d.qdel){ const [i,gi,oi]=d.qdel.split('.').map(Number), q=S.Q[S.qTab][i], g=q.groups?q.groups[gi]:q; if(g.opts.length>1){ g.opts.splice(oi,1); persist(); } adminQuestions(); return }
-  if(d.qadd){ const [i,gi]=d.qadd.split('.').map(Number), inp=document.getElementById(`qadd-${i}-${gi}`), v=inp.value.trim(); if(!v){ inp.focus(); return } const q=S.Q[S.qTab][i], g=q.groups?q.groups[gi]:q;
-    g.opts.push({v:'c'+Date.now().toString(36), ar:v, en:v, img:q.type==='img'?g.opts[0].img:undefined, sw:g.opts[0]?.sw?['#E6DAC3','#C39E57','#005642']:undefined}); persist(); adminQuestions(); return }
-  if(t.id==='saveCom'){ const st=S.settings, val=id=>document.getElementById(id).value.trim(); st.name={ar:val('fnAr')||st.name.ar,en:val('fnEn')||st.name.en}; st.whatsapp=val('waN').replace(/\D/g,'')||st.whatsapp;
-    st.disclaimer={ar:val('dAr'),en:val('dEn')}; st.oos=document.querySelector('input[name=oos]:checked')?.value||'alt'; persist(); toast(L10().savedSet); adminCommerce(); return }
-});
+  const head = (title, sub, extra) => `<div class="page-h"><div><h1>${title}</h1>${sub ? `<p class="small muted ph-s">${sub}</p>` : ''}</div>${extra ? `<div class="row">${extra}</div>` : ''}</div>`;
+  const LIVE = 'كل تغيير هنا بيتحفظ على طول.';
 
-document.addEventListener('input', e=>{
-  const t=e.target;
-  if(t.id==='libQ'){ S.lib.q=t.value; const pos=t.selectionStart; adminLibrary(); const q=document.getElementById('libQ'); q.focus(); try{q.setSelectionRange(pos,pos)}catch(_){} }
-  if(t.id==='pkQ'){ S.pick.q=t.value; const pos=t.selectionStart; openPicker(); const q=document.getElementById('pkQ'); q.focus(); try{q.setSelectionRange(pos,pos)}catch(_){} }
-  if(t.dataset.df && S.draft){ const [a,b]=t.dataset.df.split('.'); if(b) S.draft[a][b]=t.value; else S.draft[a]=t.value; }
-});
+  // ---------------------------------------------------------------- a sheet of ours, and a question with two answers (never the browser's own box)
+  const sheet = (o) => openLayer(`<div class="scrim" data-close-scrim><div class="sheet${o.wide ? ' wide' : ''}${o.ask ? ' ask' : ''}" role="${o.ask ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${o.id}">
+    ${o.ask ? '' : sheetHead(o.id, o.title, o.sub)}<div class="sheet-body">${o.ask ? `${o.stay ? `<button class="icon-btn ask-x" type="button" data-close aria-label="${o.stay}" title="${o.stay}">${ic('close')}</button>` : ''}<h2 id="${o.id}">${o.title}</h2>${o.sub ? `<p class="small muted">${o.sub}</p>` : ''}` : ''}${o.body || ''}</div>${o.foot ? `<div class="sheet-foot">${o.foot}</div>` : ''}</div></div>`);
+  let answer = null;
+  /** ask({ title, text, yes, no, danger, stay }) → true for the first button, false for the other one, null for the ✕ (stay = its words),
+      Escape or a press beside it: a question between two ways out does nothing when it is only closed. */
+  function ask(o) {
+    return new Promise((done) => {
+      if (answer) answer(null); answer = done;
+      sheet({ id: 'askT', ask: true, stay: o.stay, title: o.title, sub: o.text, foot: `<button class="btn btn-ghost" type="button" data-ask="0">${o.no || 'إلغاء'}</button><button class="btn ${o.danger ? 'btn-danger' : 'btn-gold'}" type="button" data-ask="1">${o.yes}</button>` });
+      onLayerClose = () => { const f = answer; answer = null; if (f) f(null); };
+    });
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ask]'); if (!b || !answer) return; const f = answer; answer = null; closeLayer(); f(b.dataset.ask === '1'); });
 
-document.addEventListener('change', e=>{
-  const t=e.target, d=t.dataset;
-  if(t.id==='libSt'){ S.lib.st=t.value; adminLibrary(); return }
-  if(t.id==='pkCat'){ S.pick.cat=t.value; openPicker(); return }
-  if(d.dsel && S.draft){ S.draft[d.dsel]=t.value; adminEditor(); return }
-  if(d.dhero && S.draft){ S.draft.hero=+d.dhero; adminEditor(); return }
-  if(t.id==='upImg' && t.files[0]){ readImage(t.files[0], url=>{ S.draft.image=url; S.draft.imageSrc='upload'; S.draft.hotspots={}; HOT=S.draft.items[0]?.id||null; adminEditor(); }); return }
-  if(t.id==='qAll'){ const list=pendingImgs(); S.queueSel=new Set(t.checked?list.map(l=>l.id):[]); adminQueue(); return }
-  if(d.qsel){ t.checked?S.queueSel.add(d.qsel):S.queueSel.delete(d.qsel); adminQueue(); return }
-  if(d.qon!==undefined){ S.Q[S.qTab][+d.qon].on=t.checked; persist(); adminQuestions() }
-});
+  // ---------------------------------------------------------------- what the pages share
+  // a part of a page drawn only when it is different: pictures do not blink and the page does not jump
+  const drawn = new WeakMap();
+  const put = (el, html) => { if (!el || drawn.get(el) === html) return false; drawn.set(el, html); el.innerHTML = html; return true; };
+  // a page drawn again under the hand: the field keeps its cursor
+  function keep(fn) {
+    const a = document.activeElement, id = a && a !== document.body ? a.id : ''; let s = null; try { s = a.selectionStart == null ? null : [a.selectionStart, a.selectionEnd]; } catch (e) { s = null; }
+    fn(); const b = id && document.getElementById(id); if (b && b !== document.activeElement) { b.focus({ preventScroll: true }); if (s) { try { b.setSelectionRange(s[0], s[1]); } catch (e) { /* not a text field */ } } }
+  }
+  // a piece is found as its name is said: no hamzas, no diacritics, ة = ه, ى = ي — by its two names, its maker and its places
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '').replace(/ٱ/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  const texts = new Map(); // { product: its words, folded }
+  const textOf = (p) => { let t = texts.get(p); if (!t) { t = fold([p.ar, p.en, p.maker, ...(p.cats || [p.cat]).map((c) => { const n = node(c); return n ? n.ar + ' ' + n.en : ''; })].join(' ')); texts.set(p, t); } return t; };
+  const words = (q) => fold(q).split(/\s+/).filter(Boolean);
+  // changes that are not saved are not left without a word: a page that keeps a draft says when it has one, how it is saved and dropped
+  const guards = []; let going = null;
+  /** guard({ on: () => there is something to lose, text, save: async () => saved, drop: () => … }) */
+  const guard = (g) => guards.push(g);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]'), to = a && a.getAttribute('href'); if (!a || to === location.hash) return; const g = guards.find((x) => x.on()); if (!g) return;
+    e.preventDefault(); e.stopImmediatePropagation(); going = { g, to };
+    sheet({ id: 'lvT', ask: true, stay: 'ارجع للصفحة', title: 'فيه تغييرات لسه ماتحفظتش', sub: g.text, foot: `<button class="btn btn-ghost" type="button" data-lv="drop">تجاهل التغييرات</button><button class="btn btn-gold" type="button" data-lv="save">${ic('check')}احفظ واخرج</button>` });
+  }, true);
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('[data-lv]'); if (!b || !going) return; const { g, to } = going;
+    if (b.dataset.lv === 'save') { b.disabled = true; if (!(await g.save())) { going = null; closeLayer(); return; } } else g.drop(); // not saved: its page says why, and stays
+    going = null; closeLayer(); location.hash = to;
+  });
+  window.addEventListener('beforeunload', (e) => { if (guards.some((g) => g.on())) { e.preventDefault(); e.returnValue = ''; } });
+  // a link to a page of the system, pressed inside its frame: the system goes there itself (nothing is loaded again) — with work not saved the
+  // browser's own way, which asks first
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[target="_top"][href^="index.html#"]'); if (!a || window.top === window || guards.some((g) => g.on())) return;
+    try { window.top.location.hash = a.getAttribute('href').split('#')[1]; e.preventDefault(); } catch (x) { /* not the system's window: the link itself */ }
+  });
 
-/* ---- admin overrides ---- */
-adminShell = function(sec, inner){
-  const t=L10();
-  const nav=[['admin-overview','chart',t.aOverview],['admin-library','grid',t.aLibrary,S.looks.filter(l=>l.kind==='room').length],['admin-queue','queue',t.aQueue,pendingImgs().filter(l=>l.kind==='room').length]];
-  const set=[['admin-rules','tag',t.aRules],['admin-palettes','palette',t.aPal],['admin-mapping','link',t.aMap],['admin-ai','plug',t.aAI],['admin-questions','list',t.aQ],['admin-discounts','tag',DW().title],['admin-commerce','store',t.aCom]];
-  app.innerHTML = protoBar('admin') + `<div class="admin"><nav class="side" aria-label="${t.vAdmin}"><div class="brand">${LOGO}</div>
-    ${nav.map(([h,i,tt,c])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${tt}${c!=null?`<span class="cnt num">${nf(c)}</span>`:''}</a>`).join('')}
-    <a href="#admin-new-room" class="${sec==='admin-new'?'on':''}">${ic('plus')}${t.aNew}</a><div class="grp-l">${t.aSettings}</div>
-    ${set.map(([h,i,tt])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${tt}</a>`).join('')}<div class="spacer"></div><a class="lnk" href="imagine.html" target="_blank" rel="noopener">${ic('eye')}${IBImagineAdmin.word('customer')}</a></nav>
-    <main class="main"><div class="in">${inner}</div></main></div>`;
-};
-function adminRules(){
-  const r=rules(), t=L10(), noSize=Object.values(S.data.products).filter(p=>p.cat&&!p.dims&&(p.sec==='furniture'||p.sec==='rugs'));
-  adminShell('admin-rules',`<div class="page-h"><div><h1>${t.aRules}</h1><p class="small muted">${t.rulesS}</p></div></div>
-   <div class="box form"><div class="two">${[['smallMax',t.smallMax],['medMax',t.medMax],['clear',t.clear],['maxPct',t.maxPct],['chF',t.chF]].map(([k,l])=>`<div class="field"><label for="ru-${k}">${l}</label><input class="inp ltr" id="ru-${k}" data-rule="${k}" type="number" step="0.1" value="${r[k]}"></div>`).join('')}</div></div>
-   <div class="box"><div class="h2">${t.perSec}</div><div class="tbl-w"><table class="ruletbl"><thead><tr><th>${t.cls}</th>${Object.keys(t.secs).map(s=>`<th>${t.secs[s]}</th>`).join('')}<th>${t.total}</th></tr></thead><tbody>
-    ${['S','M','L'].map(c=>`<tr><td><b>${t.sizeCls[c]}</b></td>${Object.keys(t.secs).map(s=>`<td><input class="inp ltr" type="number" min="0" max="4" data-cnt="${c}.${s}" value="${r.counts[c][s]}"></td>`).join('')}<td class="num"><b>${nf(Math.min(10,Object.values(r.counts[c]).reduce((a,b)=>a+b,0)))}</b></td></tr>`).join('')}</tbody></table></div></div>
-   <div class="box"><div class="h2">${ic('info','s')}${t.noSizeT} <span class="tag b-warn num">${nf(noSize.length)}</span></div><p class="small muted">${t.noSizeS(nf(noSize.length))}</p>
-    <div class="ptiles" style="margin-top:10px">${noSize.slice(0,12).map(p=>`<a class="ptile" href="${p.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="${pimg(p.id)}" alt="" loading="lazy"><div><b>${esc(pname(p))}</b><span class="xs muted">${esc(lv(node(p.cat)))}</span></div></a>`).join('')}</div></div>`);
-}
-function adminPalettes(){
-  const t=L10(), cur=S.palTab||'boho', all=[...new Set(Object.values(S.data.products).flatMap(p=>p.colors||[]))];
-  adminShell('admin-palettes',`<div class="page-h"><div><h1>${t.aPal}</h1><p class="small muted">${t.palS}</p></div></div>
-   <div class="row">${STYLES.map(s=>`<button class="chip" data-paltab="${s.v}" aria-pressed="${cur===s.v}">${esc(lv(s))}</button>`).join('')}</div>
-   <div class="box">${(pals()[cur]||[]).map((p,i)=>`<div class="pal-edit"><span class="bars">${p.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span><div><b>${esc(lv(p))}</b><div class="chips" style="margin-top:4px">${p.tags.map(c=>`<span class="chip" style="min-height:28px">${colorName(c)}</span>`).join('')}</div></div><button class="icon-btn sq" data-paldel="${i}" aria-label="${t.remove}">${ic('trash','s')}</button></div>`).join('')}</div>
-   <div class="box form"><div class="h2">${ic('plus','s')}${t.addPal}</div><div class="two"><div class="field"><label for="pn">${t.palName}</label><input class="inp" id="pn"></div>
-     <div class="field"><span class="lab">${isAr()?'الألوان':'Colours'}</span><div class="row"><input type="color" id="pc1" value="#F3EBDD"><input type="color" id="pc2" value="#C39E57"><input type="color" id="pc3" value="#005642"></div></div></div>
-     <div class="field"><span class="lab">${t.tags}</span><div class="chips">${all.slice(0,20).map(c=>`<label class="chip"><input type="checkbox" data-ptag="${esc(c)}"> ${colorName(c)}</label>`).join('')}</div></div>
-     <div><button class="btn btn-gold" id="palAdd">${ic('plus')}${t.addPal}</button></div></div>`);
-}
-adminMapping = function(){
-  const t=L10(), cur=S.mapTabR||'living', R0=roles()[cur];
-  const rows=[...R0.furn,R0.rug,R0.cush,...R0.light,...R0.decor];
-  const leafs=Object.values(S.data.tree).filter(n=>!n.kids.length&&n.n);
-  adminShell('admin-mapping',`<div class="page-h"><div><h1>${t.aMap}</h1><p class="small muted">${t.mapNote}</p></div></div>
-   <div class="row">${Object.keys(ROLES0).map(k=>`<button class="chip" data-maptabr="${k}" aria-pressed="${cur===k}">${t.roomOpts[k]}</button>`).join('')}</div>
-   <div class="box"><div class="tbl-w"><table><thead><tr><th>${t.roleT}</th><th>${t.catsT}</th><th>${t.avail}</th></tr></thead><tbody>
-   ${rows.map((r,ri)=>`<tr><td><b>${t.secs[r.sec]}</b><div class="xs muted">${r.k}</div></td><td><div class="chips">${r.cats.map((c,ci)=>node(c)?`<span class="chip" style="min-height:30px">${esc(lv(node(c)))}<button class="x" data-rcdel="${ri}.${ci}" aria-label="${t.remove}">×</button></span>`:'').join('')}
-     <select class="inp-s" data-rcadd="${ri}" aria-label="${t.addCat}"><option value="">+ ${t.addCat}</option>${leafs.filter(n=>!r.cats.includes(n.id)).map(n=>`<option value="${n.id}">${esc(lv(node(n.parent)||{}))} › ${esc(lv(n))}</option>`).join('')}</select></div></td>
-     <td><span class="tag b-ok num">${nf(Object.values(S.data.products).filter(p=>p.cat&&r.cats.some(c=>underNode(p.cat,c))).length)}</span></td></tr>`).join('')}</tbody></table></div></div>`);
-};
-adminCommerce = (function(orig){ return function(){ orig(); const t=L10(); const box=document.querySelector('.main .box.form'); if(!box) return; const f=document.createElement('fieldset'); f.className='field'; f.style.cssText='border:0;padding:0;margin:0';
-  f.innerHTML=`<legend class="lab" style="margin-bottom:6px">${t.fashionSt}</legend>${[['soon',t.fsSoonO],['hidden',t.fsHideO]].map(([k,l])=>`<label class="row" style="min-height:32px"><input type="radio" name="fsst" value="${k}" ${(S.settings.fashion||'soon')===k?'checked':''}> ${l}</label>`).join('')}`;
-  box.insertBefore(f, box.lastElementChild); }; })(adminCommerce);
-openPicker = function(){
-  ensureThumbs(); const D=S.draft, pf=S.pick||(S.pick={q:'',cat:'all'}), t=L10();
-  const q=pf.q.trim().toLowerCase(), leafs=Object.values(S.data.tree).filter(n=>!n.kids.length&&n.n);
-  const list=Object.values(S.data.products).filter(p=>p.cat&&(pf.cat==='all'||underNode(p.cat,+pf.cat))&&(!q||`${p.ar} ${p.en} ${p.maker}`.toLowerCase().includes(q)));
-  const has=id=>D.items.some(i=>i.id===id);
-  layer.innerHTML=`<div class="scrim" data-close-scrim><div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="pkt"><div class="sheet-head"><div class="row between"><div><h2 id="pkt" style="font-size:18px;font-weight:800">${t.pickerT}</h2><p class="xs muted">${t.pickerS} · <span class="num">${nf(list.length)}</span></p></div><button class="icon-btn" data-close aria-label="close">${ic('close')}</button></div>
-   <div class="row"><label class="search" style="max-width:none"><span class="sr">search</span>${ic('search')}<input id="pkQ" type="search" placeholder="${t.searchPh}" value="${esc(pf.q)}"></label>
-   <select class="inp-s" id="pkCat" aria-label="category"><option value="all">${t.allCats}</option>${S.data.roots.map(r=>`<optgroup label="${esc(lv(node(r)))}">${leafs.filter(n=>underNode(n.id,r)).map(n=>`<option value="${n.id}" ${String(pf.cat)===String(n.id)?'selected':''}>${esc(lv(n))} (${n.n})</option>`).join('')}</optgroup>`).join('')}</select></div></div>
-   <div class="sheet-body"><div class="pgrid">${list.slice(0,120).map(p=>`<button class="ptile" data-pk="${p.id}" aria-pressed="${has(p.id)}"><img src="${pimg(p.id)}" alt="" loading="lazy"><div><b>${esc(pname(p))}</b><span class="xs muted ltr">${esc(p.maker)}</span>${p.dims?`<span class="size-t">${dimTxt(p)}</span>`:''}<span class="small" style="font-weight:800">${money(p.price)}</span></div></button>`).join('')}</div></div>
-   <div class="sheet-foot"><span class="small muted">${esc(lv(D.title))}</span><button class="btn btn-gold" data-close>${t.done(nf(D.items.length))}</button></div></div></div>`;
-};
+  // the customer's page in a frame, drawn at its real width (a phone's 390, or a computer's 1280 over the whole window) and made smaller
+  function frameSize(dev, f, big) {
+    if (!dev || !f || !dev.clientWidth) return; const w = big ? 1280 : 390, k = Math.min(1, dev.clientWidth / w), h = big ? window.innerHeight - dev.getBoundingClientRect().top - 16 : Math.max(420, Math.min(760, window.innerHeight - 170));
+    dev.style.height = Math.round(h) + 'px'; Object.assign(f.style, { width: w + 'px', height: Math.round(h / k) + 'px', transform: 'scale(' + k + ')', left: Math.max(0, Math.round((dev.clientWidth - w * k) / 2)) + 'px' });
+  }
 
-document.addEventListener('click', e=>{
-  const t=e.target.closest('button,a,label'); if(!t) return; const d=t.dataset;
-  if(d.paltab){ S.palTab=d.paltab; adminPalettes(); return; }
-  if(d.paldel!==undefined){ const arr=pals()[S.palTab||'boho']; if(arr.length>1){ arr.splice(+d.paldel,1); persist(); } adminPalettes(); return; }
-  if(t.id==='palAdd'){ const n=document.getElementById('pn').value.trim(); if(!n){ document.getElementById('pn').focus(); return; } const tags=[...document.querySelectorAll('[data-ptag]:checked')].map(x=>x.dataset.ptag);
-    pals()[S.palTab||'boho'].push({id:'p'+Date.now().toString(36),ar:n,en:n,sw:['pc1','pc2','pc3'].map(i=>document.getElementById(i).value),tags:tags.length?tags:['beige']}); persist(); toast(L10().savedSet); adminPalettes(); return; }
-  if(d.maptabr){ S.mapTabR=d.maptabr; adminMapping(); return; }
-  if(d.rcdel){ const [ri,ci]=d.rcdel.split('.').map(Number); const R0=roles()[S.mapTabR||'living']; const rows=[...R0.furn,R0.rug,R0.cush,...R0.light,...R0.decor]; if(rows[ri].cats.length>1){ rows[ri].cats.splice(ci,1); persist(); } adminMapping(); return; }
-}, true);
+  // ---------------------------------------------------------------- «نظرة عامة»: what is missing for the customers, the numbers, what needs work
+  const btns = () => IBImagineButtons.of(A.cfg().buttons);
+  const btnsOn = () => { const b = btns(); return b.on && (b.all !== 'none' || Object.values(b.cats).some((v) => v !== 'none') || Object.values(b.products).some((v) => v !== 'none')); };
+  function readiness() {
+    const pub = S.looks.filter(isPub).length, on = A.cfg().on === true, site = !!(S.site && S.site.on && S.site.ar), shop = A.shop();
+    return [
+      [pub > 0, 'تصميمات منشورة', pub ? L10().designs(nf(pub)) + ' العميل شايفهم' : 'لسه مفيش ولا تصميم منشور', '#admin-library', 'افتح التصميمات'],
+      [on, 'الصفحة شغّالة للعملاء', on ? 'أي حد معاه اللينك يقدر يفتحها' : 'مقفولة — اللي يفتح اللينك بيشوف «جاي قريب»', 'index.html#imagine-settings', 'افتح «التشغيل»'],
+      [site, 'الصفحة جوه الموقع', site ? 'العميل بيدخل من ibtekr.club' : 'لسه بتفتح على لينك لوحدها', '#admin-links', 'افتح اللينكات'],
+      [!!S.settings.coupon, 'كوبونات الخصم على الموقع', S.settings.coupon ? 'الخصم بينزل لوحده في السلة' : 'لسه ماتعملتش — الخصم مش ظاهر للعميل', '#admin-discounts', 'افتح الخصم'],
+      [shop.on, 'صور أوض العملاء', shop.on ? 'لحد ' + nf(A.cfg().room_week) + ' صورة في الأسبوع' : shop.why || 'مقفولة — «جرّبها في أوضتك» محتاجة أداة وعدد في الأسبوع', '#admin-ai', 'افتح الصور والتكلفة'],
+      [btnsOn(), 'الزراير على صفحات المنتجات', btnsOn() ? 'شغّالة' : 'مقفولة أو مفيش منتجات مختارة', '#admin-buttons', 'افتح الزراير'],
+    ];
+  }
+  function readyCard() {
+    const list = readiness(), done = list.filter((x) => x[0]).length, all = done === list.length;
+    const line = ([ok, name, text, href, go]) => `<li class="${ok ? 'ok' : ''}">${ic(ok ? 'ok' : 'todo')}<span><b>${name}</b><span class="xs muted">${text}</span></span>${ok ? '' : `<a class="btn btn-line btn-s" href="${href}"${href[0] === '#' ? '' : ' target="_top"'}>${go}</a>`}</li>`;
+    return `<details class="box rdy" ${all ? '' : 'open'}><summary><span class="h2">${all ? 'كل حاجة جاهزة للعملاء' : 'جاهز للعملاء؟'}</span><span class="rdy-n"><span class="progress" aria-hidden="true"><i style="width:${Math.round(done / list.length * 100)}%"></i></span><b class="small num">${nf(done)} من ${nf(list.length)}</b></span></summary>
+      <ul>${[...list].sort((a, b) => a[0] - b[0]).map(line).join('')}</ul></details>`;
+  }
+  const kpi = (n, label) => `<div class="kpi"><div class="v num">${nf(n)}</div><div class="l">${label}</div></div>`;
+  function popCard(kind, icon, name, on, off, rows, foot) {
+    return `<section class="box popc" data-pop="${kind}"><div class="row between"><div class="h2">${ic(icon, 's')}${name}</div><span class="tag ${on ? 'b-ok' : ''}">${on ? 'شغّالة' : off}</span></div>
+      <div class="popc-n">${rows.map(([n, l]) => `<div><b class="num">${nf(n)}</b><span class="xs muted">${l}</span></div>`).join('')}</div>${foot || ''}</section>`;
+  }
+  function weekLine() {
+    const c = A.cfg(), cap = Number(c.room_week) || 0, used = Math.min(Number(c.room_used) || 0, cap || 0); if (!A.shop().set) return '';
+    return `<div class="wk"><div class="row between small"><span>صور الأسبوع ده</span><b class="num">${nf(used)} من ${nf(cap)}</b></div><span class="progress" aria-hidden="true"><i class="${used >= cap ? 'full' : ''}" style="width:${Math.round(used / Math.max(1, cap) * 100)}%"></i></span>${used >= cap ? '<p class="xs muted">الأسبوع ده خلص — «جرّبها في أوضتك» بترجع يوم الاتنين.</p>' : ''}</div>`;
+  }
+  function adminOverview() {
+    const n = A.sums(), st = S.looks.map((L) => ({ L, ...A.statsOf(L) }));
+    const top = st.filter((x) => x.atc + x.views > 0).sort((a, b) => b.atc - a.atc || b.views - a.views).slice(0, 7), max = Math.max(1, ...top.map((x) => x.atc));
+    const shop = A.shop(), nopic = S.looks.filter((L) => !hasImg(L)), drafts = S.looks.filter((L) => L.status === 'draft' && hasImg(L)), sold = S.looks.filter((L) => L.oos);
+    const todo = [
+      nopic.length ? ['image', L10().designs(nf(nopic.length)) + ' من غير صورة', 'مابتتنشرش غير بصورتها', '#admin-library-nopic', 'شوفهم'] : null,
+      drafts.length ? ['edit', L10().designs(nf(drafts.length)) + ' مسودة وجاهزة للنشر', 'العميل لسه مش شايفها', '#admin-library-draft', 'شوفهم'] : null,
+      ...sold.slice(0, 4).map((L) => ['bag', '«' + esc(lv(L.title)) + '» فيه قطعة خلصت', esc(pname(P(L.oos))) + (S.settings.oos === 'alt' ? ' — العميل شايف بديل من نفس القسم' : ''), '#admin-edit-' + L.id, 'بدّلها']),
+    ].filter(Boolean);
+    adminShell('admin-overview', head('نظرة عامة', 'أرقام آخر ' + nf(30) + ' يوم من صفحة العميل — من غير أي بيانات عن الشخص', customer('btn btn-line ov-cu') + `<a class="btn btn-gold" href="#admin-new-room">${ic('plus')}تصميم جديد</a>`)
+      + A.seedCard() + readyCard()
+      + `<div class="kpis">${kpi(S.looks.filter(isPub).length, 'تصميمات منشورة')}${kpi(n.open, 'فتحوا الصفحة')}${kpi(n.look, 'فتحوا تصميم')}${kpi(n.cart + n.cart_room + n.cart_piece, 'ضافوا للعربة')}</div>
+      <div class="cols even">${popCard('room', 'room', 'ابني أوضتك', true, '', [[n.studio, 'فتحوا البوب أب'], [n.cart_room, 'ضافوا للعربة']], '<p class="xs muted">بتفتح من الصفحة، ومن لينكها، ومن زرارها على صفحات المنتجات.</p>')}
+        ${popCard('piece', 'pin', 'جرّب منتجك', shop.on, shop.why || 'مقفولة', [[n.try, 'فتحوا البوب أب'], [n.made, 'صورة اتعملت'], [n.cart_piece, 'ضافوا للعربة']], weekLine() || '<p class="xs muted">بتشتغل لما تختار أداة صور العملاء وعددها في الأسبوع من <a href="#admin-ai">الصور والتكلفة</a>.</p>')}</div>
+      <div class="cols even"><section class="box"><h2>أكتر التصميمات إضافة للعربة</h2>${top.length ? `<div class="bars">${top.map((x) => `<div class="bar"><a href="#admin-edit-${x.L.id}">${esc(lv(x.L.title))}</a><span class="tr"><i style="width:${x.atc / max * 100}%"></i></span><span class="v num">${nf(x.atc)}</span></div>`).join('')}</div>` : '<p class="small muted">لسه مفيش — أول ما العملاء يفتحوا التصميمات هتبان هنا.</p>'}</section>
+        <section class="box"><h2>محتاج شغل منك</h2>${todo.length ? `<ul class="todo">${todo.map(([icon, name, text, href, go]) => `<li>${ic(icon)}<span><b>${name}</b><span class="xs muted">${text}</span></span><a class="btn btn-line btn-s" href="${href}">${go}</a></li>`).join('')}</ul>` : `<p class="small muted">${ic('check', 's')} مفيش حاجة ناقصة في التصميمات.</p>`}</section></div>`);
+    A.seedWire(); // the ready designs (decision 18 — panel.js)
+    if (!A.toolsNow()) A.tools().then((x) => { if (x && A.shop().why && route() === 'admin-overview') adminOverview(); }); // a tool that stopped is said here
+  }
 
-document.addEventListener('change', e=>{
-  const t=e.target, d=t.dataset;
-  if(d.rule){ rules()[d.rule]=+t.value; persist(); toast(L10().savedSet); }
-  if(d.cnt){ const [c,s]=d.cnt.split('.'); rules().counts[c][s]=Math.max(0,Math.min(4,+t.value||0)); persist(); adminRules(); toast(L10().savedSet); }
-  if(d.rcadd!==undefined && t.value){ const R0=roles()[S.mapTabR||'living']; const rows=[...R0.furn,R0.rug,R0.cush,...R0.light,...R0.decor]; rows[+d.rcadd].cats.push(+t.value); persist(); adminMapping(); toast(L10().savedSet); }
-  if(t.name==='fsst'){ S.settings.fashion=t.value; persist(); toast(L10().savedSet); }
-}, true);
-/* ---- the panel's routes (the prototype's render, admin part) ---- */
-const persistLocal = persist;
-persist = function(){ persistLocal(); IBImagineAdmin.persist(); };
-const renderShop = render;
-render = function(){
-  if(!S.data) return; applyLang(); const r=route();
-  if(!r.startsWith('admin')) return renderShop();
-  document.title = lv(S.settings.name) + ' — ' + L10().vAdmin;
-  if(r==='admin-overview') return adminOverview();
-  if(r==='admin-library') return adminLibrary();
-  if(r==='admin-queue') return adminQueue();
-  if(r.startsWith('admin-new-')){ if(!S.draft||!S.draft.isNew){ S.draft=newLook('room'); S.draftErr=null; HOT=null } return adminEditor(); }
-  if(r.startsWith('admin-edit-')){ const id=r.slice(11); const L=lookById(id); if(!L) return go('admin-library'); if(!S.draft||S.draft.id!==id){ S.draft=clone(L); S.draftErr=null; HOT=null } return adminEditor(); }
-  if(r==='admin-ai') return adminAI();
-  if(r==='admin-mapping') return adminMapping();
-  if(r==='admin-questions') return adminQuestions();
-  if(r==='admin-discounts') return adminDiscounts();
-  if(r==='admin-commerce') return adminCommerce();
-  if(r==='admin-rules') return adminRules();
-  if(r==='admin-palettes') return adminPalettes();
-  return go('admin-overview');
-};
-window.addEventListener('hashchange',()=>{ const r=route(); if(!r.startsWith('admin-edit-')&&!r.startsWith('admin-new-')) S.draft=null; });
+  // ---------------------------------------------------------------- «الإعدادات»: a card for every tab with what it is now
+  function adminSettings() {
+    const q = S.Q.room, opts = (id) => ((q.find((x) => x.id === id) || {}).opts || []).length, noSize = unsized().length, c = A.cfg(), h = S.home || {}, rows = tiers0(), shop = A.shop();
+    const now = [
+      [Object.keys(h).length ? 'متعدّلة' : 'على الأصلي', Object.keys(h).length ? 'b-green' : ''],
+      [nf(q.filter((x) => x.on !== false).length) + ' أسئلة · ' + nf(opts('styles')) + ' ستايلات', ''],
+      [noSize ? nf(noSize) + ' منتج من غير مقاس' : 'كل المقاسات موجودة', noSize ? 'b-warn' : 'b-ok'],
+      [!rows.length ? 'مفيش خصم' : S.settings.coupon ? 'من ' + nf(rows[0].pct) + '٪ لحد ' + nf(rows[rows.length - 1].pct) + '٪' : 'الكوبونات لسه ماتعملتش', !rows.length ? '' : S.settings.coupon ? 'b-ok' : 'b-warn'],
+      [!(c.ai && c.ai.tool) ? 'اختار أداة الصور' : shop.on ? 'صور العملاء شغّالة' : shop.why || 'صور العملاء مقفولة', !(c.ai && c.ai.tool) || shop.why ? 'b-warn' : shop.on ? 'b-ok' : ''],
+      [S.site && S.site.on ? 'على الموقع' : 'لسه مش على الموقع', S.site && S.site.on ? 'b-ok' : 'b-warn'],
+    ];
+    adminShell('admin-settings', head('الإعدادات', 'كل حاجة بتظبطها مرة وتنساها. التصميمات نفسها في «التصميمات»، وزراير صفحات المنتجات في «الزراير».')
+      + `<div class="hub">${TABS.map((t, i) => `<a class="box hubc" href="#${t.pages[0][0]}"><span class="hs-ic">${ic(t.icon)}</span><span class="hubc-t"><b>${t.name}</b><span class="small muted">${t.text}</span><span class="tag ${now[i][1]}">${now[i][0]}</span></span>${ic('chev', 'flip s')}</a>`).join('')}</div>
+      <p class="small muted">تشغيل الصفحة للعملاء، ومين في الفريق يعدّل «تخيّل»: من <a href="index.html#imagine-settings" target="_top">«التشغيل والصلاحيات»</a> في السيستم.</p>`);
+  }
 
-/* ---- «إعدادات الخصم» (decision 16 — صفوت «رقم ٣»): fixed values on the cart, each a site coupon imagine-<min>; the admin edits, the
-   team sees; the customer sees them on entry (tiersStrip) and the checkout link takes the highest the cart reaches. ---- */
-const DW = () => (S.lang === 'en' ? {
-  title:'Discount settings', open:'Open the discount settings', sub:'A discount on the customer’s whole «Imagine» cart: the higher the cart’s value, the bigger the discount. Each value is one coupon on the site, applied by itself in the checkout link.',
-  readOnly:'Only the admin changes the discount — you can see it here.', tiers:'Values and their discounts', from:'When the cart reaches (EGP)', pct:'Discount (%)', code:'The coupon on the site',
-  add:'Add a value', del:'Remove', save:'Save the discount', saved:'The discount is saved — the site’s coupons are being updated', reset:'Back to the defaults',
-  preview:'What the customer sees', previewS:'On the home of «Imagine», in the cart and under every total.', site:'The coupons on the site', sync:'Update the coupons on the site', syncing:'Updating…',
-  never:'Not updated in this visit yet — they update by themselves after a save.', okAt:t=>`Updated ${t}`, failed:'Not updated', counts:c=>`${c.made} new · ${c.updated} updated · ${c.drafted} taken off`,
-  leak:'A fixed code can be shared and used on the site outside «Imagine».', max:'Up to 5 values.', none:'No discount — add a value.',
-  err:{min:'Each value from 100 to 10,000,000 EGP, growing from one row to the next.', pct:'Each discount above 0 and up to 50%, growing with the value.'},
-  example:(v,p,d)=>`A cart of ${v} gets ${p}% = ${d} off`,
-} : {
-  title:'إعدادات الخصم', open:'افتح إعدادات الخصم', sub:'خصم على سلة العميل كلها من «تخيّل»: كل ما قيمة السلة تكبر، الخصم يكبر. كل قيمة كوبون واحد على الموقع، وبيتحط لوحده في لينك الدفع.',
-  readOnly:'تعديل الخصم للأدمن بس — إنت بتشوفه هنا.', tiers:'القيم وخصمها', from:'لما السلة توصل لـ (ج.م)', pct:'نسبة الخصم (٪)', code:'الكوبون على الموقع',
-  add:'ضيف قيمة', del:'شيل', save:'احفظ الخصم', saved:'الخصم اتحفظ — كوبونات الموقع بتتحدّث', reset:'رجّع الافتراضي',
-  preview:'شكلها عند العميل', previewS:'في أول «تخيّل» وفي السلة وتحت كل إجمالي.', site:'الكوبونات على الموقع', sync:'حدّث الكوبونات على الموقع', syncing:'بنحدّث…',
-  never:'لسه ماتحدّثتش في الزيارة دي — بتتحدّث لوحدها بعد الحفظ.', okAt:t=>`اتحدّثت ${t}`, failed:'مااتحدّثتش', counts:c=>`${nf(c.made)} جديد · ${nf(c.updated)} اتحدّث · ${nf(c.drafted)} اتشال`,
-  leak:'الكود الثابت ممكن ينتشر ويتستخدم على الموقع من غير «تخيّل».', max:'لحد ٥ قيم.', none:'مفيش خصم — ضيف قيمة.',
-  err:{min:'كل قيمة من ١٠٠ لـ ١٠٬٠٠٠٬٠٠٠ ج.م، وكل صف أكبر من اللي قبله.', pct:'كل خصم أكبر من صفر ولحد ٥٠٪، ويكبر مع القيمة.'},
-  example:(v,p,d)=>`سلة بـ ${v} تاخد ${p}٪ = خصم ${d}`,
-});
-function discDraft(){ if(!S.discDraft) S.discDraft=clone((window.IBImagineDiscount&&IBImagineDiscount.tiersOf(S.settings.tiers))||(window.IBImagineDiscount?IBImagineDiscount.TIERS0:[])); return S.discDraft; }
-function discErr(rows){
-  if(!rows.length) return null; let pm=0, pp=0;
-  for(const r of rows){ if(!Number.isInteger(r.min)||r.min<100||r.min>10000000||r.min<=pm) return 'min'; if(!(r.pct>0&&r.pct<=50)||r.pct<=pp) return 'pct'; pm=r.min; pp=r.pct; }
-  return null;
-}
-function adminDiscounts(){
-  const w=DW(), adm=IBImagineAdmin.isAdmin(), rows=discDraft(), err=discErr(rows), cs=IBImagineAdmin.couponState(), pre=String(S.settings.coupon||'imagine');
-  const dis=adm?'':'disabled';
-  const ex=rows.length?rows[rows.length-1]:null;
-  const stTxt=cs.busy?w.syncing:cs.at==null?w.never:cs.ok?`${w.okAt(cs.at.toLocaleTimeString(isAr()?'ar-EG':'en-GB',{hour:'numeric',minute:'2-digit'}))}${cs.counts?' · '+w.counts(cs.counts):''}`:`${w.failed}${cs.message?' — '+esc(cs.message):''}`;
-  adminShell('admin-discounts',`<div class="page-h"><div><h1>${w.title}</h1><p class="small muted" style="max-width:62ch">${w.sub}</p></div>
-     ${adm?`<button class="btn btn-gold" id="discSave" ${err?'disabled':''}>${ic('check')}${w.save}</button>`:''}</div>
-   ${adm?'':`<div class="box disc-ro" role="note">${ic('info','s')} ${w.readOnly}</div>`}
-   <div class="disc-grid">
-    <div class="box"><div class="row between" style="margin-bottom:10px"><div class="h2" style="margin:0">${w.tiers}</div><span class="xs muted">${w.max}</span></div>
-     ${rows.length?`<div class="disc-rows" role="list">${rows.map((r,i)=>`<div class="disc-row" role="listitem">
-       <span class="disc-n num" aria-hidden="true">${nf(i+1)}</span>
-       <div class="field"><label for="dmin-${i}">${w.from}</label><input class="inp ltr num" id="dmin-${i}" data-dmin="${i}" type="number" inputmode="numeric" min="100" step="100" value="${r.min}" ${dis}></div>
-       <div class="field"><label for="dpct-${i}">${w.pct}</label><input class="inp ltr num" id="dpct-${i}" data-dpct="${i}" type="number" inputmode="decimal" min="1" max="50" step="0.5" value="${r.pct}" ${dis}></div>
-       <div class="field disc-code"><span class="lab">${w.code}</span><code class="ltr">${esc(pre)}-${r.min}</code></div>
-       ${adm?`<button class="icon-btn disc-del" data-ddel="${i}" aria-label="${w.del} ${nf(i+1)}">${ic('trash')}</button>`:''}
-     </div>`).join('')}</div>`:`<div class="empty">${ic('tag')}<b>${w.none}</b></div>`}
-     ${err?`<p class="disc-err" role="alert">${ic('info','s')} ${w.err[err]}</p>`:''}
-     ${adm?`<div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-line" id="discAdd" ${rows.length>=5?'disabled':''}>${ic('plus','s')}${w.add}</button><button class="btn btn-ghost" id="discReset">${ic('refresh','s')}${w.reset}</button></div>`:''}
-    </div>
-    <div class="stack" style="gap:18px">
-     <div class="box"><div class="h2">${ic('eye','s')}${w.preview}</div><p class="xs muted" style="margin-bottom:10px">${w.previewS}</p>
-      ${rows.length&&!err?`<div class="tiers-chips">${rows.map(t=>`<span class="tier-chip"><span class="num">${isAr()?'من':'From'} ${money(t.min)}</span><b class="num">${nf(t.pct)}٪</b></span>`).join('')}</div>
-      ${ex?`<p class="small" style="margin-top:10px">${w.example(money(ex.min),nf(ex.pct),money(ex.min*ex.pct/100))}</p>`:''}`:`<p class="small muted">—</p>`}</div>
-     <div class="box"><div class="h2">${ic('store','s')}${w.site}</div>
-      <p class="small ${cs.ok===false?'disc-bad':''}" aria-live="polite">${stTxt}</p>
-      <p class="xs muted" style="margin-top:6px">${ic('info','s')} ${w.leak}</p>
-      <button class="btn btn-line" id="discSync" style="margin-top:10px" ${cs.busy?'disabled':''}>${ic('refresh','s')}${cs.busy?w.syncing:w.sync}</button></div>
-    </div>
-   </div>`);
-}
-document.addEventListener('input', e=>{
-  const t=e.target; if(!t.dataset) return;
-  if(t.dataset.dmin!=null||t.dataset.dpct!=null){ const rows=discDraft(), i=+(t.dataset.dmin??t.dataset.dpct);
-    if(t.dataset.dmin!=null) rows[i].min=Math.round(+t.value||0); else rows[i].pct=Math.round((+t.value||0)*2)/2;
-    const id=t.id, pos=t.selectionStart; adminDiscounts(); const n=document.getElementById(id); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos) }catch(_){} } }
-});
-document.addEventListener('click', e=>{
-  const b=e.target.closest&&e.target.closest('#discAdd,#discReset,#discSave,#discSync,[data-ddel]'); if(!b) return;
-  if(b.id==='discAdd'){ const rows=discDraft(), last=rows[rows.length-1]; if(rows.length<5) rows.push(last?{min:last.min*2,pct:Math.min(50,last.pct+3)}:{min:10000,pct:5}); adminDiscounts(); return; }
-  if(b.id==='discReset'){ S.discDraft=clone(IBImagineDiscount.TIERS0); adminDiscounts(); return; }
-  if(b.dataset.ddel!=null){ discDraft().splice(+b.dataset.ddel,1); adminDiscounts(); return; }
-  if(b.id==='discSync'){ IBImagineAdmin.syncCoupons(); return; }
-  if(b.id==='discSave'){ const rows=discDraft(); if(discErr(rows)) return; S.settings.tiers=rows.length?clone(rows):null; persist(); toast(DW().saved); return; }
-});
-window.addEventListener('hashchange',()=>{ if(route()!=='admin-discounts') S.discDraft=null; });
+  // ---------------------------------------------------------------- «الأسئلة والاختيارات»
+  const Q_ABOUT = { room: 'الغرف اللي في الصفحة وفي «ابني أوضتك»', colors: 'التلات ألوان اللي جوه كل اختيار بتبان للعميل', styles: 'بيتبني عليها اختيار القطع', light: '', budget: 'العميل بيحدد من كام لكام' };
+  const usedBy = (id, v) => S.looks.filter((L) => (id === 'room' ? L.room === v : id === 'light' ? L.light === v : (L[id] || []).includes(v)));
+  const swatch = (o) => (o.sw ? `<span class="sw">${o.sw.map((c) => `<i style="background:${hex(c)}"></i>`).join('')}</span>` : '');
+  function adminQuestions() {
+    const arr = S.Q.room;
+    adminShell('admin-questions', head('الأسئلة والاختيارات', 'الأسئلة اللي العميل بيختار منها، بترتيبها. دوس على أي اختيار عشان تغيّر كلامه. ' + LIVE)
+      + arr.map((q, i) => `<section class="q${q.on ? '' : ' off'}" aria-label="${esc(lv(q.label))}"><div class="row between"><span class="row q-t"><span class="tag num">${nf(i + 1)}</span>${ic(q.icon)}<span><b>${esc(lv(q.label))}</b>${Q_ABOUT[q.id] ? `<span class="xs muted">${Q_ABOUT[q.id]}</span>` : ''}</span></span>
+          <span class="row q-a"><button class="icon-btn sq" type="button" data-qmove="${i}" data-d="-1" aria-label="قدّم السؤال" ${i ? '' : 'disabled'}>${ic('up', 's')}</button><button class="icon-btn sq" type="button" data-qmove="${i}" data-d="1" aria-label="أخّر السؤال" ${i < arr.length - 1 ? '' : 'disabled'}>${ic('down', 's')}</button>
+          <label class="switch"><input type="checkbox" data-qon="${i}" ${q.on ? 'checked' : ''} ${q.id === 'room' ? 'disabled' : ''}>${q.on ? 'ظاهر' : 'مخفي'}</label></span></div>
+        ${q.type === 'range' ? `<p class="small muted">من ${money(q.min)} لحد ${money(q.max)}</p>`
+    : `<div class="chips">${q.opts.map((o, oi) => `<button class="chip" type="button" data-opt="${q.id}" data-i="${oi}">${swatch(o)}${esc(lv(o))}${ic('edit', 's')}</button>`).join('')}<button class="chip add" type="button" data-opt="${q.id}" data-i="-1">${ic('plus', 's')}اختيار جديد</button></div>`}</section>`).join(''));
+  }
+  let opt = null; // the option open in the sheet: { q, i (-1 = a new one), v }
+  function optSheet(id, i) {
+    const q = S.Q.room.find((x) => x.id === id); const o = i >= 0 ? q.opts[i] : { ar: '', en: '', sw: q.type === 'swatch' ? ['#E6DAC3', '#C39E57', '#005642'] : undefined }; const used = i >= 0 ? usedBy(id, o.v).length : 0;
+    opt = { q, i, v: o.v };
+    sheet({ id: 'optT', title: i >= 0 ? 'تعديل «' + esc(o.ar) + '»' : 'اختيار جديد', sub: esc(lv(q.label)),
+      body: `<div class="two"><div class="field"><label for="optAr">بالعربي</label><input class="inp" id="optAr" maxlength="40" value="${esc(o.ar)}"></div><div class="field"><label for="optEn">بالإنجليزي</label><input class="inp ltr" dir="ltr" id="optEn" maxlength="40" value="${esc(o.en || '')}"></div></div>
+        ${o.sw ? `<div class="field"><span class="lab">الألوان التلاتة</span><div class="row">${o.sw.slice(0, 3).map((c, k) => `<input type="color" id="optC${k}" value="${hex(c)}" aria-label="اللون ${nf(k + 1)}">`).join('')}</div></div>` : ''}
+        ${id === 'room' && (i < 0 || !roles()[o.v]) ? `<div class="callout">${ic('info')}<span>الغرفة ${i < 0 ? 'الجديدة ' : ''}بتظهر في التصميمات الجاهزة بس — «ابني أوضتك» بتشتغل على الست غرف الأساسية.</span></div>` : ''}
+        ${i >= 0 ? `<div class="row between opt-r"><span class="small muted">${used ? 'مستخدم في ' + L10().designs(nf(used)) : 'مش مستخدم في أي تصميم'}</span><span class="row"><button class="btn btn-ghost btn-s" type="button" data-optmove="-1" ${i ? '' : 'disabled'}>${ic('up', 's')}قدّمه</button><button class="btn btn-ghost btn-s" type="button" data-optmove="1" ${i < q.opts.length - 1 ? '' : 'disabled'}>${ic('down', 's')}أخّره</button></span></div>` : ''}`,
+      foot: `${i >= 0 ? `<button class="btn btn-danger" type="button" id="optDel">${ic('trash', 's')}احذف</button>` : '<button class="btn btn-ghost" type="button" data-close>إلغاء</button>'}<button class="btn btn-gold" type="button" id="optSave">${ic('check')}${i >= 0 ? 'احفظ' : 'ضيفه'}</button>` });
+  }
+  function optSave() {
+    const val = (id) => document.getElementById(id).value.replace(/[<>]/g, '').trim(); const ar = val('optAr'), en = val('optEn'); if (!ar) { const f = document.getElementById('optAr'); f.classList.add('bad'); f.focus(); toast('اكتب الاختيار بالعربي.'); return; }
+    const o = opt.i >= 0 ? opt.q.opts[opt.i] : { v: 'c' + Date.now().toString(36) }; o.ar = ar; o.en = en || ar; if (document.getElementById('optC0')) o.sw = [0, 1, 2].map((k) => document.getElementById('optC' + k).value.toUpperCase());
+    if (opt.q.type === 'img' && opt.i < 0) o.img = opt.q.opts[0].img; if (opt.i < 0) opt.q.opts.push(o);
+    closeLayer(); persist(); adminQuestions(); toast(opt.i >= 0 ? 'اتحفظ' : 'اتضاف «' + ar + '»');
+  }
+  async function optDel() {
+    const { q, i, v } = opt, o = q.opts[i], used = usedBy(q.id, v).length;
+    if (used) { toast('«' + o.ar + '» مستخدم في ' + L10().designs(nf(used)) + ' — غيّرهم الأول.', 6000); return; }
+    if (q.opts.length < 2) { toast('لازم يفضل اختيار واحد على الأقل.'); return; }
+    if (!(await ask({ title: 'تحذف «' + esc(o.ar) + '»؟', text: 'العميل مش هيشوفه في السؤال ده.', yes: 'احذف', danger: true }))) return;
+    q.opts.splice(q.opts.indexOf(o), 1); persist(); adminQuestions(); toast('اتحذف «' + o.ar + '»');
+  }
+
+  // ---------------------------------------------------------------- «ألوان كل ستايل»
+  function adminPalettes() {
+    const styles = (S.Q.room.find((q) => q.id === 'styles') || { opts: STYLES }).opts.filter((s) => pals()[s.v] || PAL0[s.v]); const cur = pals()[S.palTab] ? S.palTab : 'boho';
+    const all = new Map(); for (const c of new Set(Object.values(S.data.products).flatMap((p) => p.colors || []))) { const n = colorName(c); all.set(n, [...(all.get(n) || []), c]); } // a colour by its name: «gray» and «grey» are one
+    adminShell('admin-palettes', head('ألوان كل ستايل', 'العميل بيختار مجموعة ألوان جوه الستايل، و«ابني أوضتك» بتختار المنتجات اللي ألوانها (خانة Color على الموقع) من نفس المجموعة. ' + LIVE)
+      + `<div class="row">${styles.map((s) => `<button class="chip" type="button" data-paltab="${s.v}" aria-pressed="${cur === s.v}">${esc(lv(s))}</button>`).join('')}</div>
+      <section class="box">${(pals()[cur] || []).map((p, i) => `<div class="pal-edit"><span class="bars">${bars(p.sw)}</span><div><b>${esc(lv(p))}</b><div class="chips">${[...new Set(p.tags.map(colorName))].map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div></div><button class="icon-btn sq" type="button" data-paldel="${i}" aria-label="شيل «${esc(lv(p))}»" ${(pals()[cur] || []).length > 1 ? '' : 'disabled'}>${ic('trash', 's')}</button></div>`).join('')}</section>
+      <section class="box form"><div class="h2">${ic('plus', 's')}مجموعة ألوان جديدة</div><div class="two"><div class="field"><label for="pn">اسمها بالعربي</label><input class="inp" id="pn" maxlength="40"></div><div class="field"><label for="pnEn">بالإنجليزي</label><input class="inp ltr" dir="ltr" id="pnEn" maxlength="40"></div></div>
+        <div class="field"><span class="lab">الألوان التلاتة</span><div class="row"><input type="color" id="pc1" value="#F3EBDD" aria-label="اللون الأول"><input type="color" id="pc2" value="#C39E57" aria-label="اللون التاني"><input type="color" id="pc3" value="#005642" aria-label="اللون التالت"></div></div>
+        <div class="field"><span class="lab">بتاخد المنتجات اللي ألوانها</span><div class="chips">${[...all].map(([n, l]) => `<label class="chip"><input type="checkbox" data-ptag="${esc(l.join('|'))}">${esc(n)}</label>`).join('')}</div></div>
+        <div><button class="btn btn-gold" type="button" id="palAdd">${ic('plus')}ضيفها</button></div></section>`);
+  }
+
+  // ---------------------------------------------------------------- «المقاسات والعدد» and «الأقسام لكل غرفة»: how «ابني أوضتك» picks
+  const unsized = () => Object.values(S.data.products).filter((p) => p.cat && !p.dims && (p.sec === 'furniture' || p.sec === 'rugs'));
+  const RULES = [['smallMax', 'الأوضة الصغيرة لحد', 'م²'], ['medMax', 'الأوضة المتوسطة لحد', 'م²'], ['clear', 'مسافة فاضية حوالين القطعة الأساسية', 'سم'], ['maxPct', 'أقصى مساحة للعفش من الأرض', '٪'], ['chF', 'قطر النجفة لكل متر (الطول + العرض)', 'سم']];
+  function adminRules() {
+    const r = rules(), secs = L10().secs, none = unsized();
+    adminShell('admin-rules', head('المقاسات والعدد', 'القواعد اللي «ابني أوضتك» بتختار بيها القطع على مقاس أوضة العميل. ' + LIVE)
+      + `<section class="box form"><div class="h2">مقاس الأوضة</div><div class="rules">${RULES.map(([k, l, u]) => `<div class="field"><label for="ru-${k}">${l}</label><span class="unit"><input class="inp ltr num" id="ru-${k}" data-rule="${k}" type="number" step="0.1" value="${r[k]}"><span>${u}</span></span></div>`).join('')}</div></section>
+      <section class="box"><div class="h2">عدد القطع في كل قسم</div><div class="tbl-w"><table class="ruletbl"><thead><tr><th>المقاس</th>${Object.keys(secs).map((s) => `<th>${secs[s]}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>
+        ${['S', 'M', 'L'].map((c) => `<tr><td><b>${L10().sizeCls[c]}</b></td>${Object.keys(secs).map((s) => `<td><input class="inp ltr num" type="number" min="0" max="4" id="cnt-${c}-${s}" data-cnt="${c}.${s}" value="${r.counts[c][s]}" aria-label="${secs[s]} — ${L10().sizeCls[c]}"></td>`).join('')}<td class="num"><b>${nf(Math.min(10, Object.values(r.counts[c]).reduce((a, b) => a + b, 0)))}</b></td></tr>`).join('')}</tbody></table></div></section>
+      ${none.length ? `<section class="box"><div class="h2">منتجات من غير مقاس <span class="tag b-warn num">${nf(none.length)}</span></div><p class="small muted">مش عليهم خانة Size في الموقع، فـ «ابني أوضتك» مابتختارهمش للعفش والسجاد. كمّل مقاساتهم من ووكومرس.</p>
+        <div class="pgrid">${none.slice(0, 12).map((p) => `<a class="ptile" href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${pimg(p.id)}" alt="" loading="lazy"><div><b>${esc(pname(p))}</b><span class="xs muted">${esc(lv(node(p.cat)))}</span></div></a>`).join('')}</div>${none.length > 12 ? `<p class="small muted">و${nf(none.length - 12)} كمان.</p>` : ''}</section>` : ''}`);
+  }
+  // the piece a line of the room is for, in words (its key alone says nothing to the team)
+  const ROLE = { sofa: 'الكنبة', coffee: 'ترابيزة الوسط', arm: 'كرسي أو فوتيه', side: 'ترابيزة جانبية', rug: 'السجادة', cush: 'الكوشنز', chand: 'النجفة', lamp: 'أباجورة أو أبليك', wall: 'ديكور الحيطة', obj: 'تحف وديكور', bed: 'السرير', night: 'الكومودينو', ward: 'الدولاب', dress: 'التسريحة',
+    store: 'وحدة تخزين', chairs: 'الكراسي', swing: 'المرجيحة', otable: 'ترابيزة خارجية', crib: 'سرير الأطفال', kchair: 'كرسي أطفال', pouf: 'البوف', console: 'الكونسول', set: { dining: 'ترابيزة السفرة', outdoor: 'طقم القعدة' } };
+  const roleName = (r, room) => { const n = ROLE[r.k]; return (n && typeof n === 'object' ? n[room] : n) || L10().secs[r.sec]; };
+  const roleRows = (R0) => [...R0.furn, R0.rug, R0.cush, ...R0.light, ...R0.decor];
+  const mapRoom = () => (roles()[S.mapTabR] ? S.mapTabR : 'living');
+  function adminMapping() {
+    const cur = mapRoom(), rows = roleRows(roles()[cur]), leafs = Object.values(S.data.tree).filter((n) => !n.kids.length && n.n);
+    adminShell('admin-mapping', head('الأقسام لكل غرفة', 'كل قطعة في الأوضة بتتاخد من أنهي أقسام على الموقع. الأقسام المكررة (Summer · Bestseller · Special Offers) مش محسوبة. ' + LIVE)
+      + `<div class="row">${Object.keys(ROLES0).map((k) => `<button class="chip" type="button" data-maptabr="${k}" aria-pressed="${cur === k}">${esc(roomName(k))}</button>`).join('')}</div>
+      <section class="box"><div class="tbl-w"><table class="maptbl"><thead><tr><th>القطعة</th><th>من أقسام الموقع</th><th>منتجات متاحة</th></tr></thead><tbody>
+      ${rows.map((r, ri) => { const n = Object.values(S.data.products).filter((p) => !p.oos && r.cats.some((c) => inNode(p, c))).length; return `<tr><td><b>${roleName(r, cur)}</b><div class="xs muted">${L10().secs[r.sec]}${r.main ? ' · القطعة الأساسية' : ''}</div></td><td><div class="chips">${r.cats.map((c, ci) => (node(c) ? `<span class="chip">${esc(lv(node(c)))}<button class="x" type="button" data-rcdel="${ri}.${ci}" aria-label="شيل «${esc(lv(node(c)))}»" ${r.cats.length > 1 ? '' : 'disabled'}>×</button></span>` : '')).join('')}
+        <select class="inp-s" data-rcadd="${ri}" aria-label="ضيف قسم لـ «${roleName(r, cur)}»"><option value="">+ ضيف قسم</option>${leafs.filter((x) => !r.cats.includes(x.id)).map((x) => `<option value="${x.id}">${esc(lv(node(x.parent) || {}))} › ${esc(lv(x))}</option>`).join('')}</select></div></td>
+        <td><span class="tag ${n ? 'b-ok' : 'b-warn'} num">${nf(n)}</span></td></tr>`; }).join('')}</tbody></table></div></section>`);
+  }
+
+  // ---------------------------------------------------------------- «بيانات البيع»: one «احفظ» for the page
+  const radios = (name, list, cur) => list.map(([v, l]) => `<label class="rad"><input type="radio" name="${name}" value="${v}" ${cur === v ? 'checked' : ''}><span>${l}</span></label>`).join('');
+  function adminCommerce() {
+    const s = S.settings;
+    adminShell('admin-commerce', head('بيانات البيع', 'اسم الميزة، ورقم الواتساب، والتنويه، وإيه اللي يحصل لما قطعة تخلص.', `<button class="btn btn-gold" type="button" id="saveCom">${ic('check')}احفظ</button>`)
+      + `<section class="box form"><div class="h2">الاسم والتواصل</div><div class="two"><div class="field"><label for="fnAr">اسم الميزة بالعربي</label><input class="inp" id="fnAr" value="${esc(s.name.ar)}"></div><div class="field"><label for="fnEn">بالإنجليزي</label><input class="inp ltr" dir="ltr" id="fnEn" value="${esc(s.name.en)}"></div></div>
+        <div class="two"><div class="field"><label for="waN">رقم واتساب الطلبات</label><input class="inp ltr" dir="ltr" id="waN" inputmode="tel" value="+${esc(s.whatsapp)}"></div></div></section>
+      <section class="box form"><div class="h2">التنويه تحت الصور المتولّدة</div><div class="two"><div class="field"><label for="dAr">بالعربي</label><textarea class="inp" id="dAr">${esc(s.disclaimer.ar)}</textarea></div><div class="field"><label for="dEn">بالإنجليزي</label><textarea class="inp ltr" dir="ltr" id="dEn">${esc(s.disclaimer.en)}</textarea></div></div></section>
+      <div class="cols even"><section class="box form"><fieldset class="field"><legend class="h2">لو قطعة في تصميم خلصت</legend>${radios('oos', [['alt', 'يظهر بديل من نفس القسم'], ['hide', 'التصميم كله يستخبى'], ['show', 'يظهر عادي والقطعة ما تتضافش للعربة']], s.oos)}</fieldset></section>
+      <section class="box form"><fieldset class="field"><legend class="h2">تاب «الفاشون» في الصفحة</legend>${radios('fsst', [['soon', 'يظهر «قريبًا»'], ['hidden', 'مخفي خالص']], s.fashion || 'soon')}</fieldset></section></div>`);
+  }
+  const commerceOf = () => { const s = S.settings, t = (v) => String(v || '').replace(/\r\n?/g, '\n').trim(); return { name: { ar: t(s.name.ar), en: t(s.name.en) }, whatsapp: String(s.whatsapp || ''), disclaimer: { ar: t(s.disclaimer.ar), en: t(s.disclaimer.en) }, oos: s.oos || 'alt', fashion: s.fashion || 'soon' }; };
+  function readCommerce() {
+    const s = S.settings, val = (id) => document.getElementById(id).value.trim(), one = (name) => (document.querySelector(`input[name=${name}]:checked`) || {}).value;
+    return { name: { ar: val('fnAr') || s.name.ar, en: val('fnEn') || s.name.en }, whatsapp: val('waN').replace(/\D/g, '') || String(s.whatsapp || ''), disclaimer: { ar: val('dAr'), en: val('dEn') }, oos: one('oos') || 'alt', fashion: one('fsst') || 'soon' };
+  }
+  function saveCommerce() { Object.assign(S.settings, readCommerce()); persist(); toast('اتحفظ'); }
+
+  // ---------------------------------------------------------------- «الخصم» (decision 16 — صفوت «رقم ٣»): fixed values on the cart, each a
+  // coupon of the site imagine-<min>; the admin edits, the team sees; the cart takes the highest it reaches
+  const DISC_ERR = { min: 'كل قيمة من ١٠٠ لـ ١٠٬٠٠٠٬٠٠٠ ج.م، وكل صف أكبر من اللي قبله.', pct: 'كل خصم أكبر من صفر ولحد ٥٠٪، ويكبر مع القيمة.' };
+  const tiers0 = () => IBImagineDiscount.tiersOf(S.settings.tiers) || IBImagineDiscount.TIERS0;
+  let rows = null; // the page's draft of the values
+  const draftRows = () => rows || (rows = clone(tiers0()));
+  function discErr(list) {
+    let pm = 0, pp = 0;
+    for (const r of list) { if (!Number.isInteger(r.min) || r.min < 100 || r.min > 10000000 || r.min <= pm) return 'min'; if (!(r.pct > 0 && r.pct <= 50) || r.pct <= pp) return 'pct'; pm = r.min; pp = r.pct; }
+    return null;
+  }
+  function saveDiscount(l) { S.settings.tiers = l.length ? clone(l) : null; persist(); toast('الخصم اتحفظ — كوبونات الموقع بتتحدّث', 5000); }
+  function adminDiscounts() {
+    const adm = A.isAdmin(), list = draftRows(), err = discErr(list), cs = A.couponState(), pre = String(S.settings.coupon || 'imagine'), dis = adm ? '' : 'disabled', top = list[list.length - 1], same = JSON.stringify(list) === JSON.stringify(tiers0());
+    const site = cs.busy ? 'بنحدّث…' : cs.at == null ? (S.settings.coupon ? 'الكوبونات على الموقع — بتتحدّث لوحدها بعد كل حفظ.' : 'لسه ماتعملتش على الموقع — دوس «حدّث الكوبونات على الموقع».')
+      : cs.ok ? 'اتحدّثت ' + cs.at.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) + (cs.counts ? ' · ' + nf(cs.counts.made) + ' جديد · ' + nf(cs.counts.updated) + ' اتحدّث · ' + nf(cs.counts.drafted) + ' اتشال' : '') : 'مااتحدّثتش' + (cs.message ? ' — ' + esc(cs.message) : '');
+    adminShell('admin-discounts', head('الخصم', 'خصم على سلة العميل كلها من «تخيّل»: كل ما قيمة السلة تكبر، الخصم يكبر. كل قيمة كوبون واحد على الموقع، وبينزل لوحده.', adm ? `<button class="btn btn-gold" type="button" id="discSave" ${err || same ? 'disabled' : ''}>${ic('check')}احفظ الخصم</button>` : '')
+      + (adm ? '' : `<div class="box disc-ro" role="note">${ic('info', 's')} تعديل الخصم للأدمن بس — إنت بتشوفه هنا.</div>`)
+      + `<div class="disc-grid"><section class="box"><div class="row between disc-h"><div class="h2">القيم وخصمها</div><span class="xs muted">لحد ٥ قيم</span></div>
+        ${list.length ? `<div class="disc-rows" role="list">${list.map((r, i) => `<div class="disc-row" role="listitem"><span class="disc-n num" aria-hidden="true">${nf(i + 1)}</span>
+          <div class="field"><label for="dmin-${i}">لما السلة توصل لـ (ج.م)</label><input class="inp ltr num" id="dmin-${i}" data-dmin="${i}" type="number" inputmode="numeric" min="100" step="100" value="${r.min}" ${dis}></div>
+          <div class="field"><label for="dpct-${i}">نسبة الخصم (٪)</label><input class="inp ltr num" id="dpct-${i}" data-dpct="${i}" type="number" inputmode="decimal" min="1" max="50" step="0.5" value="${r.pct}" ${dis}></div>
+          <div class="field disc-code"><span class="lab">الكوبون على الموقع</span><code class="ltr">${esc(pre)}-${r.min}</code></div>
+          ${adm ? `<button class="icon-btn disc-del" type="button" data-ddel="${i}" aria-label="شيل القيمة ${nf(i + 1)}">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : `<div class="empty">${ic('tag')}<b>مفيش خصم — ضيف قيمة.</b></div>`}
+        ${err ? `<p class="disc-err" role="alert">${ic('info', 's')} ${DISC_ERR[err]}</p>` : ''}
+        ${adm ? `<div class="row disc-f"><button class="btn btn-line" type="button" id="discAdd" ${list.length >= 5 ? 'disabled' : ''}>${ic('plus', 's')}ضيف قيمة</button><button class="btn btn-ghost" type="button" id="discReset">${ic('refresh', 's')}رجّع الافتراضي</button></div>` : ''}</section>
+      <div class="stack disc-s"><section class="box"><div class="h2">${ic('eye', 's')}شكله عند العميل</div><p class="xs muted">في أول «تخيّل» وفي السلة وتحت كل إجمالي.</p>
+        ${list.length && !err ? `<div class="tiers-chips">${list.map((t) => `<span class="tier-chip"><span class="num">من ${money(t.min)}</span><b class="num">${nf(t.pct)}٪</b></span>`).join('')}</div><p class="small">سلة بـ ${money(top.min)} تاخد ${nf(top.pct)}٪ = خصم ${money(top.min * top.pct / 100)}</p>` : '<p class="small muted">—</p>'}</section>
+      <section class="box"><div class="h2">${ic('store', 's')}الكوبونات على الموقع</div><p class="small ${cs.ok === false ? 'disc-bad' : ''}" aria-live="polite">${site}</p><p class="xs muted">${ic('info', 's')} الكود الثابت ممكن ينتشر ويتستخدم على الموقع من غير «تخيّل».</p>
+        <button class="btn btn-line" type="button" id="discSync" ${cs.busy ? 'disabled' : ''}>${ic('refresh', 's')}${cs.busy ? 'بنحدّث…' : 'حدّث الكوبونات على الموقع'}</button></section></div></div>`);
+  }
+
+  // ---------------------------------------------------------------- the pages' events
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest && e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset;
+    if (d.opt) { optSheet(d.opt, Number(d.i)); return; }
+    if (t.id === 'optSave') { optSave(); return; }
+    if (t.id === 'optDel') { optDel(); return; }
+    if (d.optmove) { const l = opt.q.opts, j = opt.i + Number(d.optmove); if (j < 0 || j >= l.length) return; [l[opt.i], l[j]] = [l[j], l[opt.i]]; persist(); adminQuestions(); optSheet(opt.q.id, j); return; }
+    if (d.qmove !== undefined) { const l = S.Q.room, i = Number(d.qmove), j = i + Number(d.d); if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; persist(); adminQuestions(); const b = document.querySelector(`[data-qmove="${j}"][data-d="${d.d}"]:not(:disabled)`) || document.querySelector(`[data-qmove="${j}"]:not(:disabled)`); if (b) b.focus({ preventScroll: true }); return; }
+    if (d.paltab) { S.palTab = d.paltab; adminPalettes(); return; }
+    if (d.paldel !== undefined) { const cur = pals()[S.palTab] ? S.palTab : 'boho', p = pals()[cur][Number(d.paldel)]; if (!(await ask({ title: 'تشيل «' + esc(lv(p)) + '»؟', text: 'العميل مش هيلاقيها في ألوان الستايل ده.', yes: 'شيلها', danger: true }))) return; pals()[cur].splice(pals()[cur].indexOf(p), 1); persist(); adminPalettes(); toast('اتشالت'); return; }
+    if (t.id === 'palAdd') {
+      const n = document.getElementById('pn'), en = document.getElementById('pnEn').value.replace(/[<>]/g, '').trim(), ar = n.value.replace(/[<>]/g, '').trim(); if (!ar) { n.classList.add('bad'); n.focus(); toast('اكتب اسم المجموعة.'); return; }
+      const tags = [...document.querySelectorAll('[data-ptag]:checked')].flatMap((x) => x.dataset.ptag.split('|')); if (!tags.length) { toast('اختار ألوان المنتجات اللي المجموعة بتاخدها.', 5000); return; }
+      pals()[pals()[S.palTab] ? S.palTab : 'boho'].push({ id: 'p' + Date.now().toString(36), ar, en: en || ar, sw: ['pc1', 'pc2', 'pc3'].map((i) => document.getElementById(i).value.toUpperCase()), tags }); persist(); adminPalettes(); toast('اتضافت «' + ar + '»'); return;
+    }
+    if (d.maptabr) { S.mapTabR = d.maptabr; adminMapping(); return; }
+    if (d.rcdel) { const [ri, ci] = d.rcdel.split('.').map(Number), r = roleRows(roles()[mapRoom()])[ri]; if (r.cats.length > 1) { r.cats.splice(ci, 1); persist(); adminMapping(); toast('اتحفظ'); } return; }
+    if (t.id === 'saveCom') { saveCommerce(); adminCommerce(); return; }
+    if (t.id === 'discAdd') { const l = draftRows(), last = l[l.length - 1]; if (l.length < 5) l.push(last ? { min: last.min * 2, pct: Math.min(50, last.pct + 3) } : { min: 10000, pct: 5 }); adminDiscounts(); return; }
+    if (t.id === 'discReset') { rows = clone(IBImagineDiscount.TIERS0); adminDiscounts(); return; }
+    if (d.ddel !== undefined) { draftRows().splice(Number(d.ddel), 1); adminDiscounts(); return; }
+    if (t.id === 'discSync') { A.syncCoupons(); return; }
+    if (t.id === 'discSave') { const l = draftRows(); if (discErr(l)) return; saveDiscount(l); adminDiscounts(); }
+  });
+  document.addEventListener('input', (e) => {
+    const t = e.target, d = t.dataset || {}; if (d.dmin === undefined && d.dpct === undefined) return; const l = draftRows();
+    if (d.dmin !== undefined) l[Number(d.dmin)].min = Math.round(Number(t.value) || 0); else l[Number(d.dpct)].pct = Math.round((Number(t.value) || 0) * 2) / 2;
+    keep(adminDiscounts);
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target, d = t.dataset || {};
+    if (d.qon !== undefined) { S.Q.room[Number(d.qon)].on = t.checked; persist(); keep(adminQuestions); return; }
+    if (d.rule) { const v = Number(t.value); if (!(v > 0)) { t.value = rules()[d.rule]; toast('اكتب رقم أكبر من صفر.'); return; } rules()[d.rule] = v; persist(); toast('اتحفظ'); return; }
+    if (d.cnt) { const [c, s] = d.cnt.split('.'); rules().counts[c][s] = Math.max(0, Math.min(4, Math.round(Number(t.value)) || 0)); persist(); keep(adminRules); toast('اتحفظ'); return; }
+    if (d.rcadd !== undefined && t.value) { roleRows(roles()[mapRoom()])[Number(d.rcadd)].cats.push(Number(t.value)); persist(); adminMapping(); toast('اتحفظ'); }
+  });
+
+  guard({ on: () => route() === 'admin-discounts' && !!rows && JSON.stringify(rows) !== JSON.stringify(tiers0()), text: 'الخصم الجديد لسه مش على الموقع.', save: async () => { const l = draftRows(); if (discErr(l)) { toast(DISC_ERR[discErr(l)], 6000); return false; } saveDiscount(l); return true; }, drop: () => { rows = null; } });
+  guard({ on: () => route() === 'admin-commerce' && !!document.getElementById('saveCom') && JSON.stringify(readCommerce()) !== JSON.stringify(commerceOf()), text: 'بيانات البيع القديمة لسه هي اللي شغّالة.', save: async () => { saveCommerce(); return true; }, drop: () => {} });
+
+  // ---------------------------------------------------------------- the routes: every address the panel ever had still opens its page
+  const PAGES = {
+    'admin-overview': adminOverview, 'admin-settings': adminSettings, 'admin-questions': adminQuestions, 'admin-palettes': adminPalettes, 'admin-rules': adminRules, 'admin-mapping': adminMapping,
+    'admin-discounts': adminDiscounts, 'admin-commerce': adminCommerce, 'admin-home': () => adminHome(), 'admin-links': () => adminLinks(), 'admin-ai': () => adminPictures(), 'admin-buttons': () => adminButtons(),
+  };
+  const persistLocal = persist;
+  persist = function () { persistLocal(); return A.persist(); };
+  const renderShop = render;
+  render = function () {
+    if (!S.data) return; applyLang(); const r = route();
+    // a design as the customer sees it, inside the panel (its «شوف التصميم»): a way back over it
+    if (!r.startsWith('admin')) { renderShop(); app.insertAdjacentHTML('afterbegin', `<div class="adm-back"><a class="btn btn-line" href="#admin-library">${ic('back', 'flip')}التصميمات</a><span class="small muted">شكل التصميم عند العميل</span></div>`); return; }
+    document.title = lv(S.settings.name) + ' — لوحة التحكم';
+    if (/^admin-(library|queue|new|edit)/.test(r)) return IBImagineLibrary.page(r); // library.js
+    return (PAGES[r] || (() => go('admin-overview')))();
+  };
+  window.addEventListener('hashchange', () => { if (route() !== 'admin-discounts') rows = null; });
+
+  // what the other pages of the panel take from here
+  window.adminShell = adminShell; window.panelHead = head; window.panelSheet = sheet; window.panelAsk = ask; window.panelGuard = guard;
+  window.panelPut = put; window.panelKeep = keep; window.panelFrame = frameSize;
+  window.panelWords = words; window.panelText = textOf; window.panelFold = fold;
+})();

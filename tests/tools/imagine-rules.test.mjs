@@ -46,3 +46,10 @@ test('statsOf: the counters summed by kind, named from the lists (an unknown val
   assert.deepEqual(S.looks, [['ab', 2]]); assert.deepEqual(S.products, [['12', 6]]);
   assert.equal(R.lookKey('0E0A0000-0000-4000-8000-000000000001'), '0e0a0000000040008000000000000001');
 });
+
+test('statsOf: the two popups\' counters — opened, pictures made, put in the cart from any of the three ways, and the pieces tried the most (0306)', () => {
+  const S = R.statsOf([{ kind: 'studio', key: '', n: 4 }, { kind: 'try', key: '', n: 2 }, { kind: 'try', key: '173671', n: 3 }, { kind: 'try', key: '170494', n: 5 }, { kind: 'made', key: '173671', n: 2 },
+    { kind: 'cart', key: '', n: 1 }, { kind: 'cart_room', key: '', n: 2 }, { kind: 'cart_piece', key: '173671', n: 3 }], {});
+  assert.deepEqual([S.studio, S.tries, S.made, S.carts], [4, 10, 2, 6]); assert.deepEqual(S.tried, [['170494', 5], ['173671', 3]]); // the opens with no piece chosen yet are not a piece
+  const none = R.statsOf(null, null); assert.deepEqual([none.studio, none.tries, none.made, none.carts, none.tried], [0, 0, 0, 0, []]);
+});

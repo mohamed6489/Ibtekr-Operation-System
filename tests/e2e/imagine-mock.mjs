@@ -2,7 +2,11 @@
 // (not a test file itself). imagineRoute(c) answers POST /functions/v1/imagine the way the real function does — config / looks / track —
 // on mock.imagine's own rows, through the same pure rules (_shared/imagine.js: cleanQuery · scoreLook · publicItem · publicLook ·
 // rankLooks · trackInput). Every call lands in mock.imagine.calls; the counts in mock.imagine.counts; mock.imagine.busy = 429.
-import { cleanQuery, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, trackInput } from '../../supabase/functions/_shared/imagine.js';
+// GET ?buttons=1 = which of the store's product pages carry which button (decision 34 — buttonList, over the same rows).
+import { buttonList, cleanQuery, homePics, protoLook, protoProduct, publicItem, publicLook, rankLooks, scoreLook, smallOf, trackInput } from '../../supabase/functions/_shared/imagine.js';
+// the settings that open the shoppers' pictures (decision 33): their own tool, and the week's number
+export const SHOP_OPEN = { room_week: 5, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' } };
+const roomOpen = (cfg) => !!(cfg.shop_ai && cfg.shop_ai.tool) && Number(cfg.room_week) > 0;
 
 // the defaults of 0291 (imagine_defaults) — the page starts on, so the tests see it
 export const IMAGINE_DEFAULTS = {
@@ -63,13 +67,23 @@ export function imagineState() {
 
 export function imagineRoute(c) {
   const { method, path, json, mock } = c; const I = mock.imagine; if (!I) return null;
+  if (method === 'GET' && path === '/functions/v1/imagine' && c.url.searchParams.get('buttons') === '1') {
+    const cfg = Object.assign({ on: !!I.on }, I.cfg || {}); I.calls.push({ action: 'buttons' }); if (!cfg.on) return json(200, { on: false });
+    const twins = I.products.filter((p) => (p.translation_ids || {}).ar).map((p) => ({ id: p.translation_ids.ar, lang: 'ar', translation_ids: { en: p.id, ar: p.translation_ids.ar }, name: p._ar, price: p._arPrice || p.price, status: p._arOff ? 'draft' : 'publish', stock_status: 'instock', category_ids: p.category_ids }));
+    return json(200, buttonList(cfg.buttons, [...I.products, ...twins], CATS, roomOpen(cfg)));
+  }
   if (!(method === 'POST' && path === '/functions/v1/imagine')) return null;
   const b = c.body() || {}; const action = String(b.action || '');
   const rec = { action }; I.calls.push(rec);
   if (!['config', 'looks', 'catalog', 'shelf', 'items', 'track'].includes(action)) return json(400, { error: 'unknown_action' });
   if (I.busy) return json(429, { error: 'busy' });
   const cfg = Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {});
-  if (action === 'config') { const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: Number(cfg.room_week) > 0 }); delete o.room_week; return json(200, cfg.on ? o : { on: false }); }
+  const link = (p) => (p ? c.url.origin + '/storage/v1/object/sign/imagine/' + p + '?token=pub' : null);
+  if (action === 'config') { // decision 28: the home page's words and the links of its own pictures; the team's own keys never leave
+    const o = Object.assign({ fashion: 'soon' }, cfg, { room_open: roomOpen(cfg), photo_shape: (cfg.shop_ai || {}).tool === 'openai' ? '3:2' : '4:3', pics: {} }); for (const k of ['room_week', 'shop_ai', 'shop_each', 'buttons', 'seeded']) delete o[k];
+    for (const p of homePics(o.home)) o.pics[p] = { l: link(p), s: link(smallOf(p) || p) };
+    return json(200, cfg.on ? o : { on: false });
+  }
   if (!cfg.on && !['shelf', 'items'].includes(action)) return json(403, { error: 'off' });
   if (action === 'track') {
     const t = trackInput(b, cfg); if (!t) return json(400, { error: 'track' });
@@ -78,16 +92,22 @@ export function imagineRoute(c) {
   // part two (0294): the prototype's shape — the same rules as the function (protoProduct · protoLook)
   if (action === 'catalog' || action === 'shelf' || action === 'items') {
     const prods = new Map();
-    for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), p._ar, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
+    for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), { name: p._ar, id: p._arOff ? null : (p.translation_ids || {}).ar || null, off: !!p._arOff, price: p._arPrice || null, regular: null }, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
     const products = Object.fromEntries([...prods].map(([k, v]) => [k, v]));
-    if (action === 'items') { const want = new Set((b.ids || []).map(Number)); return json(200, { products: Object.fromEntries([...prods].filter(([k]) => want.has(k))) }); }
+    if (action === 'items') { // over = the popup on a product's page: an Arabic page's number answers with its piece, and up to ten of its kind come with it
+      const alias = {}; if (b.over) for (const p of I.products) { const a = (p.translation_ids || {}).ar; if (a && (b.ids || []).map(Number).includes(a)) alias[a] = p.id; }
+      const want = new Set((b.ids || []).map((x) => alias[x] || Number(x))), main = [...prods.values()].find((p) => want.has(p.id));
+      if (b.over && main) for (const p of [...prods.values()].filter((x) => !x.oos && x.cat === main.cat).slice(0, 10)) want.add(p.id);
+      const list = [...prods].filter(([k]) => want.has(k)), tree = {}; for (const [, p] of list) for (let x = p.cat; CATS.has(x); x = CATS.get(x).parent_id) tree[x] = { id: x, ar: CATS.get(x).name, en: CATS.get(x).name, parent: CATS.get(x).parent_id };
+      return json(200, Object.assign({ products: Object.fromEntries(list) }, Object.keys(alias).length ? { alias } : {}, b.over ? { tree } : {}));
+    }
     if (action === 'shelf') {
-      const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: [...prods.values()].filter((p) => p.cat === c.id).length };
+      const count = new Map(); for (const p of prods.values()) if (!p.oos) { const seen = new Set(); for (let c of p.cats || [p.cat]) while (CATS.has(c) && !seen.has(c)) { seen.add(c); count.set(c, (count.get(c) || 0) + 1); c = CATS.get(c).parent_id; } } // once in every place it stands, and above it
+      const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id, kids: [...CATS.values()].filter((k) => k.parent_id === c.id).map((k) => k.id), n: count.get(c.id) || 0 };
       return json(200, { products: Object.fromEntries([...prods].filter(([, p]) => !p.oos)), tree, roots: [241, 42, 3672, 1624] });
     }
     const looks = I.looks.filter((l) => l.status === 'pub').sort((x, y) => x.sort - y.sort).map((l) => {
-      const pic = l.image || (l.image_path ? c.url.origin + '/storage/v1/object/sign/imagine/' + l.image_path + '?token=pub' : null);
-      return protoLook(l, prods, pic);
+      return protoLook(l, prods, l.image || link(l.image_path), l.image ? null : link(smallOf(l.image_path)));
     }).filter(Boolean);
     const tree = {}; for (const c of CATS.values()) tree[c.id] = { id: c.id, ar: c.name, en: c.name, parent: c.parent_id };
     return json(200, { looks, products, tree });
@@ -98,7 +118,7 @@ export function imagineRoute(c) {
   const out = I.looks.filter((l) => l.status === 'pub' && l.room === q.room).sort((x, y) => x.sort - y.sort).map((l) => {
     const items = l.items.map((it) => { const p = byId.get(it.id); return p ? publicItem(p, p._ar, it) : null; }).filter(Boolean);
     const total = items.reduce((s, it) => s + (it.price || 0), 0);
-    const pic = l.image || (l.image_path ? c.url.origin + '/storage/v1/object/sign/imagine/' + l.image_path + '?token=pub' : null); // a look the team saved: its picture from the bucket
+    const pic = l.image || link(l.image_path); // a look the team saved: its picture from the bucket
     return publicLook(l, items, pic, scoreLook(l, total, q, cfg));
   }).filter(Boolean);
   return json(200, { looks: rankLooks(out) });
@@ -109,19 +129,59 @@ export function imagineRoute(c) {
 // the server's: the editors = the admin or the role × level in I.editors (none = «designer» manager + employee), the admin alone
 // changes them; a save checks the lists, 1–5 pieces from the mirror with a dot inside, a published look complete, and «stale».
 const EDITORS_DEF = { designer: ['manager', 'employee'] };
+/** imagine_can_edit(): the admin, or the role × level in the list (settings «imagine».editors — the admin's). */
+export const imagineCanEdit = (I, u, isAdmin) => { const e = (I && I.editors) || EDITORS_DEF; return !!u && (isAdmin(u) || (u.status === 'active' && (((e[u.role_id] || []).includes(u.level || 'employee')) || (u.extra_roles || []).some((r) => (e[r] || []).includes('employee'))))); };
+// 0306 imagine_home_ok in the parts a page can get wrong: the known sections, words with no < > under their limits, pictures of the bucket or
+// a design's, buttons to a place of the page or a link of the store (the whole rule: supabase/tests/rls_imagine_home.sql)
+const isO = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const txtOk = (t, n) => isO(t) && Object.entries(t).every(([k, v]) => ['ar', 'en'].includes(k) && typeof v === 'string' && [...v].length <= n && !/[<>]/.test(v));
+const UU = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const picOk = (v) => typeof v === 'string' && new RegExp('^(look:' + UU + '|(looks|home)/[A-Za-z0-9_-]{1,100}\\.(webp|jpg|png))$').test(v);
+const toOk = (v) => typeof v === 'string' && (['studio:room', 'studio:piece', 'designs'].includes(v) || /^room:[a-z0-9_-]{1,30}$/.test(v) || new RegExp('^look:' + UU + '$').test(v) || /^https:\/\/(www\.)?ibtekr\.club(\/[A-Za-z0-9%/_.~-]{0,250})?$/.test(v));
+const only = (o, ks) => isO(o) && Object.keys(o).every((k) => ks.includes(k));
+const btnOk = (b) => only(b, ['on', 'text', 'to']) && (!('on' in b) || typeof b.on === 'boolean') && (!('text' in b) || txtOk(b.text, 40)) && (!('to' in b) || toOk(b.to));
+// imagine_buttons_ok (0306): the store's two buttons
+const KINDS = ['both', 'room', 'piece', 'none'];
+export function buttonsOk(b) {
+  if (!only(b, ['on', 'place', 'layout', 'shape', 'size', 'room', 'piece', 'note', 'all', 'cats', 'products']) || JSON.stringify(b).length > 60000) return false;
+  const one = (k, ok) => !(k in b) || ok.includes(b[k]);
+  if (('on' in b && typeof b.on !== 'boolean') || !one('place', ['after', 'before', 'price', 'gallery']) || !one('layout', ['stack', 'row']) || !one('shape', ['soft', 'round', 'square']) || !one('size', ['m', 'l']) || !one('all', KINDS) || ('note' in b && !txtOk(b.note, 100))) return false;
+  if (['room', 'piece'].some((k) => k in b && !(only(b[k], ['text', 'look', 'icon']) && (!('text' in b[k]) || txtOk(b[k].text, 40)) && (!('look' in b[k]) || ['gold', 'green', 'dark', 'line', 'soft'].includes(b[k].look)) && (!('icon' in b[k]) || typeof b[k].icon === 'boolean')))) return false;
+  return [['cats', 400], ['products', 1000]].every(([k, n]) => !(k in b) || (isO(b[k]) && Object.keys(b[k]).length <= n && Object.entries(b[k]).every(([id, v]) => /^[1-9][0-9]{0,11}$/.test(id) && KINDS.includes(v))));
+}
+export function homeOk(h) {
+  if (!only(h, ['order', 'off', 'hero', 'tiers', 'how', 'rooms', 'designs', 'banners'])) return false;
+  const bans = new Set();
+  if ('banners' in h) { if (!Array.isArray(h.banners) || h.banners.length > 6) return false;
+    for (const b of h.banners) { if (!only(b, ['id', 'title', 'text', 'cta', 'to', 'img', 'tone']) || !/^[a-z0-9]{1,12}$/.test(b.id || '') || bans.has(b.id) || !txtOk(b.title, 80) || !String(b.title.ar || '').trim()
+      || ('text' in b && !txtOk(b.text, 300)) || ('cta' in b && !txtOk(b.cta, 40)) || ('to' in b && !toOk(b.to)) || (b.img != null && !picOk(b.img)) || !['green', 'beige', 'gold'].includes(b.tone || 'green')) return false; bans.add(b.id); } }
+  for (const k of ['order', 'off']) if (k in h) { if (!Array.isArray(h[k]) || h[k].length > 20 || new Set(h[k]).size !== h[k].length || h[k].some((x) => !['hero', 'tiers', 'how', 'rooms', 'designs'].includes(x) && !(/^banner:/.test(x) && bans.has(x.slice(7))))) return false; }
+  if ('hero' in h) { const s = h.hero; if (!only(s, ['eyebrow', 'title', 'title2', 'lead', 'img', 'card', 'cta1', 'cta2'])) return false;
+    for (const [k, n] of [['eyebrow', 60], ['title', 60], ['title2', 100], ['lead', 400]]) if (k in s && !txtOk(s[k], n)) return false;
+    if (('img' in s && !picOk(s.img)) || ('card' in s && typeof s.card !== 'boolean') || ('cta1' in s && !btnOk(s.cta1)) || ('cta2' in s && !btnOk(s.cta2))) return false; }
+  if ('tiers' in h && !(only(h.tiers, ['title']) && (!('title' in h.tiers) || txtOk(h.tiers.title, 80)))) return false;
+  if ('how' in h && !(only(h.how, ['steps']) && Array.isArray(h.how.steps) && h.how.steps.length === 3 && h.how.steps.every((x) => only(x, ['title', 'text']) && (!('title' in x) || txtOk(x.title, 60)) && (!('text' in x) || txtOk(x.text, 140))))) return false;
+  if ('rooms' in h) { const s = h.rooms; if (!only(s, ['title', 'sub', 'items']) || ('title' in s && !txtOk(s.title, 80)) || ('sub' in s && !txtOk(s.sub, 200))) return false;
+    if ('items' in s && !(Array.isArray(s.items) && s.items.length <= 30 && new Set(s.items.map((x) => x && x.v)).size === s.items.length && s.items.every((x) => only(x, ['v', 'on', 'name', 'img']) && /^[a-z0-9_-]{1,30}$/.test(x.v || '')
+      && (!('on' in x) || typeof x.on === 'boolean') && (!('name' in x) || txtOk(x.name, 40)) && (!('img' in x) || picOk(x.img))))) return false; }
+  if ('designs' in h) { const s = h.designs; if (!only(s, ['title', 'sub', 'first']) || ('title' in s && !txtOk(s.title, 80)) || ('sub' in s && !txtOk(s.sub, 200))) return false;
+    if ('first' in s && !(Array.isArray(s.first) && s.first.length <= 12 && new Set(s.first).size === s.first.length && s.first.every((x) => new RegExp('^' + UU + '$').test(x)))) return false; }
+  return true;
+}
 const lookRow = (l) => Object.assign({ title_en: null, descr: null, descr_en: null, light: null, hero: (l.items && l.items[0] && l.items[0].id) || null, created_at: '2026-12-20T10:00:00Z', updated_at: l.updated_at || '2026-12-20T10:00:00Z', image_path: l.image_path !== undefined ? l.image_path : 'looks/' + l.id.slice(-4) + '.png' }, l);
 // a room picture's bytes for the bucket's signed links: a flat 400×300 PNG (the editor sizes the picture by its own pixels; fixed bytes —
 // the preview copy runs this file in the browser, so no node:zlib)
 const ROOM_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsCAIAAABi1XKVAAADAklEQVR42u3UMQ0AIAwAwepHCwqYkVAFKKkKhjaXnIIfPl4egBZCAsCwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDEsFwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMSwXAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC8CwAAwLMCwAwwIwLMCwAAwLwLAAwwIwLADDAgwLwLAADAswLADDAgwLwLAADAswLADDAjAswLAADAvAsADDAjAsAMMCDAvAsAAMCzAsAMMCMCzAsAAMC8CwAMMCMCwAwwIMC+DjsO5eAC0YFmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBhiUBYFgAhgUYFoBhARgWYFgAhgVgWIBhARgWgGEBhgVgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQGGpQJgWACGBRgWgGEBGBZgWACGBWBYgGEBGBaAYQGGBWBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYYFYFgAhgUYFoBhAYalAmBYAIYFGBaAYQEYFmBYAIYFYFiAYQEYFoBhAYMVfo/NMyljwNoAAAAASUVORK5CYII=', 'base64');
+const SEEDED = /^looks\/000[1-5]\.png$/; // the five looks' own pictures
 export function imagineSigned(c) {
   const { method, path, mock, route, cors } = c; const I = mock.imagine; if (!I) return null;
   const m = /^\/storage\/v1\/object\/sign\/imagine\/(.+)$/.exec(path); if (!(method === 'GET' && m)) return null;
   const key = decodeURIComponent(m[1]); I.objects = I.objects || new Map();
-  return I.objects.has(key) || /^looks\/000[1-5]\.png$/.test(key) ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: ROOM_PNG })
+  return I.objects.has(key) || SEEDED.test(key) ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'image/png' }, body: ROOM_PNG })
     : c.json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' });
 }
 export function imagineAdminRoute(c) {
-  const { method, path, json, mock, u, isAdmin, req, url } = c; const I = mock.imagine; if (!I) return null;
+  const { method, path, json, mock, u, isAdmin, req, url, route } = c; const I = mock.imagine; if (!I) return null;
   const isRpc = /^\/rest\/v1\/rpc\/imagine_/.test(path); const isRest = /^\/rest\/v1\/imagine_(looks|stats)$/.test(path); const st = /^\/storage\/v1\/object\/(sign\/)?imagine(?:\/(.+))?$/.exec(path);
   let gen = null; if (method === 'POST' && path === '/functions/v1/ai-images') { try { gen = c.body() || {}; } catch (e) { gen = {}; } if (!/^imagine_/.test(String(gen.action || ''))) gen = null; }
   // decision 16: an editor's save brings the site's whole-look coupons up to date (woo-sync imagine_coupons) — calls kept in I.couponCalls
@@ -134,34 +194,33 @@ export function imagineAdminRoute(c) {
     }
   }
   if (!isRpc && !isRest && !st && !gen) return null;
-  // phase 8: the shopper's room picture — no sign-in (ai-images imagine_shop / imagine_shop_fetch): the page on and the week's limit
-  // (I.week — the settings' room_week; I.shopPending = the first answer still running); every call kept in I.shopCalls
-  if (gen && /^imagine_shop/.test(gen.action)) {
-    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen)));
-    const week = I.cfg && I.cfg.room_week != null ? I.cfg.room_week : 0;
+  // the shopper's own picture — no sign-in (ai-images imagine_shop — decision 33): the page on, their tool chosen and the week's number;
+  // I.shopSlow = the answer takes that long (the tool draws inside the call); every call kept in I.shopCalls
+  if (gen && gen.action === 'imagine_shop') {
+    I.shopCalls = I.shopCalls || []; I.shopCalls.push(JSON.parse(JSON.stringify(gen))); const cfg = I.cfg || {};
     if (!I.on) return json(403, { error: 'off' });
-    if (!(week > 0)) return json(403, { error: 'closed' });
-    const done = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
-    if (gen.action === 'imagine_shop_fetch') return gen.key === I.shopKey ? done() : json(404, { error: 'not_found' });
+    if (!roomOpen(cfg)) return json(403, { error: 'closed' });
     if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
-    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > week) return json(429, { error: 'week' });
-    if (I.shopPending) { I.shopPending = false; I.shopKey = '0123abcd-0000-4000-8000-00000000000a'; return json(200, { result: 'pending', run_id: 77, key: I.shopKey }); }
-    return done();
+    if (I.shopDay) return json(429, { error: 'day' }); // this visitor's own day is full (SHOP_DAY)
+    I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > cfg.room_week) return json(429, { error: 'week' });
+    const answer = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
+    return I.shopSlow ? new Promise((ok) => setTimeout(ok, I.shopSlow)).then(answer) : answer();
   }
   I.objects = I.objects || new Map(); I.adminCalls = I.adminCalls || [];
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
-  const eds = () => I.editors || EDITORS_DEF;
-  const canEdit = () => !!u && (isAdmin(u) || (u.status === 'active' && (((eds()[u.role_id] || []).includes(u.level || 'employee')) || (u.extra_roles || []).some((r) => (eds()[r] || []).includes('employee')))));
+  const eds = () => I.editors || EDITORS_DEF; const canEdit = () => imagineCanEdit(I, u, isAdmin);
   const cfg = () => Object.assign({ on: !!I.on }, IMAGINE_DEFAULTS, I.cfg || {}, { editors: eds(), ai: Object.assign({ tool: null, model: null }, I.ai || {}) });
-  const settingsOut = () => Object.assign({}, cfg(), { defaults: Object.assign({ on: false }, IMAGINE_DEFAULTS, { editors: EDITORS_DEF, ai: { tool: null, model: null } }), can_edit: true, is_admin: isAdmin(u), editors_custom: !!I.editors });
+  const settingsOut = () => Object.assign({}, cfg(), { defaults: Object.assign({ on: false }, IMAGINE_DEFAULTS, { editors: EDITORS_DEF, ai: { tool: null, model: null } }), can_edit: true, is_admin: isAdmin(u), editors_custom: !!I.editors, room_used: I.shopUsed || 0 });
   if (st) {
     if (!u) return json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' });
     if (!canEdit()) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
     if (method === 'DELETE') { let b = {}; try { b = c.body() || {}; } catch (e) { b = {}; } (b.prefixes || []).forEach((p) => { I.objects.delete(p); I.adminCalls.push(['remove', p]); }); return json(200, (b.prefixes || []).map((name) => ({ name }))); }
-    const key = st[2] ? decodeURIComponent(st[2]) : '';
-    if (st[1]) return json(200, { signedURL: '/object/sign/imagine/' + key + '?token=im-' + (I.objects.size + 1) });
+    const key = st[2] ? decodeURIComponent(st[2]) : ''; const there = (k) => I.objects.has(k) || SEEDED.test(k);
+    if (st[1] && !key) { let b = {}; try { b = c.body() || {}; } catch (e) { b = {}; } I.adminCalls.push(['sign', (b.paths || []).length]); return json(200, (b.paths || []).map((p) => (there(p) ? { error: null, path: p, signedURL: '/object/sign/imagine/' + p + '?token=im' } : { error: 'Either the object does not exist or you do not have access to it', path: p, signedURL: null }))); }
+    if (st[1]) return there(key) ? json(200, { signedURL: '/object/sign/imagine/' + key + '?token=im-' + (I.objects.size + 1) }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+    if (method === 'GET') return there(key) ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'image/png' }, body: ROOM_PNG }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
     if (method === 'POST') {
-      if (!/^looks\/[A-Za-z0-9_.-]{1,120}$/.test(key)) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      if (!/^(looks|home)\/[A-Za-z0-9_.-]{1,120}$/.test(key)) return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
       let type = (req && req.headers()['content-type']) || ''; const bytes = (req && req.postDataBuffer()) || Buffer.alloc(0);
       if (/^multipart\/form-data/.test(type)) { const raw = bytes.toString('latin1'); const m = /Content-Type:\s*([^\r\n]+)\r\n\r\n/i.exec(raw); type = m ? m[1].trim() : ''; }
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
@@ -170,24 +229,30 @@ export function imagineAdminRoute(c) {
     return null;
   }
   if (!u) return json(401, { code: 'PGRST301', message: 'JWT could not be decoded' });
-  // decision 12: ai-images imagine_quote / imagine_room / imagine_fetch as the function answers — the tool of settings «imagine».ai,
-  // its price, the room in the bucket at looks/<uuid>.png (I.gen: { pending: true } = the first answer still running; calls in I.genCalls)
+  // decisions 12 and 24: ai-images imagine_quote / imagine_room / imagine_fetch as the function answers — the tool of settings «imagine».ai
+  // and its price; each picture made once under the page's own number (key) at looks/<key>.png. I.runs = the pictures paid for; I.gen =
+  // { pending: n } = a new one answers «pending» to its first n asks · { lost: n } = the first n answers never reach the page (the picture is
+  // made and paid for) · { fail: n } = the first n are refused by the tool. Every call is kept in I.genCalls.
   if (gen) {
-    I.genCalls = I.genCalls || []; I.genCalls.push(JSON.parse(JSON.stringify(gen)));
+    I.genCalls = I.genCalls || []; I.genCalls.push(JSON.parse(JSON.stringify(gen))); I.runs = I.runs || new Map();
     if (!canEdit()) return json(401, { error: 'unauthorized' });
     const ai = cfg().ai; const G = I.gen || {};
-    if (gen.action === 'imagine_fetch') {
-      if (!G.run || Number(gen.run_id) !== G.run.id) return json(404, { error: 'not_found' });
-      if (G.run.done) return json(409, { error: 'closed' });
-      G.run.done = true; I.objects.set(G.run.path, { type: 'image/png', by: u.id }); return json(200, { result: 'ok', bucket: 'imagine', path: G.run.path, paths: [G.run.path], run_id: G.run.id });
-    }
+    const answer = (r) => {
+      if (r.left > 0) { r.left -= 1; return json(200, { result: 'pending', run_id: r.id, provider: ai.tool }); }
+      if (!r.kept) { r.kept = true; I.objects.set(r.path, { type: 'image/png', by: u.id }); }
+      return json(200, { result: 'ok', bucket: 'imagine', path: r.path, paths: [r.path], run_id: r.id });
+    };
+    if (gen.action === 'imagine_fetch') { const r = gen.key ? I.runs.get(gen.key) : [...I.runs.values()].find((x) => x.id === Number(gen.run_id)); return r && r.by === u.id ? answer(r) : json(404, { error: 'not_found' }); }
     if (!(cfg().rooms || []).some((r) => r.v === gen.room)) return json(400, { error: 'bad_request', field: 'room' });
     if (!ai.tool) return json(409, { error: 'no_tool' });
     if (ai.tool === 'space') return json(409, { error: 'space' });
     if (gen.action === 'imagine_quote') return json(200, ai.tool === 'magnific' ? { result: 'ok', tool: 'magnific', model: ai.model, unit: 'credits', amount: 55 + (gen.items || []).length * 5, cap: 500, used: 120 } : { result: 'ok', tool: ai.tool, model: ai.model, unit: 'usd', amount: 0.17 });
-    const path = 'looks/' + '0123abcd-0000-4000-8000-' + String(I.objects.size + 1).padStart(12, '0') + '.png';
-    if (G.pending && !G.run) { G.run = { id: 901, path, done: false }; I.gen = G; return json(200, { result: 'pending', run_id: 901, provider: 'magnific' }); }
-    I.objects.set(path, { type: 'image/png', by: u.id }); return json(200, { result: 'ok', bucket: 'imagine', path, paths: [path], credits: 55, run_id: 900 });
+    const key = gen.key || '0123abcd-0000-4000-8000-' + String(I.runs.size + 1).padStart(12, '0');
+    if (I.runs.has(key)) return answer(I.runs.get(key));
+    if (G.fail > 0) { G.fail -= 1; return json(502, { error: 'ai_error', provider: ai.tool }); }
+    I.runs.set(key, { id: 900 + I.runs.size, by: u.id, path: 'looks/' + key + '.png', left: Number(G.pending) || 0 });
+    if (G.lost > 0) { G.lost -= 1; return route.abort('connectionreset'); }
+    return answer(I.runs.get(key));
   }
   if (isRest && method === 'GET') {
     if (!canEdit()) return json(200, []);
@@ -206,7 +271,15 @@ export function imagineAdminRoute(c) {
   if (fn === 'imagine_settings_set') {
     const p = b.p || {};
     for (const k of Object.keys(p)) {
-      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (!['on', 'rooms', 'styles', 'colors', 'budgets', 'ai', 'lights', 'range', 'questions', 'sell', 'fashion', 'room_week', 'shop_ai', 'shop_each', 'buttons', 'rules', 'roles', 'pals', 'home', 'site', 'seeded'].includes(k)) return refuse(400, '22023', 'invalid: ' + k);
+      if (['site', 'room_week', 'shop_ai', 'shop_each'].includes(k) && !isAdmin(u)) return refuse(403, '42501', 'invalid: ' + k); // 0306: the page's address and what the shoppers' pictures cost are the admin's
+      if (k === 'room_week' && p.room_week !== null && !(Number.isInteger(p.room_week) && p.room_week >= 0 && p.room_week <= 10000)) return refuse(400, '22023', 'invalid: room_week');
+      if (k === 'shop_each' && p.shop_each !== null && !(Number.isInteger(p.shop_each) && p.shop_each >= 1 && p.shop_each <= 20)) return refuse(400, '22023', 'invalid: shop_each');
+      if (k === 'shop_ai' && p.shop_ai && !(['openai', 'gemini'].includes(p.shop_ai.tool) && /^[a-z0-9.-]{1,60}$/.test(p.shop_ai.model || ''))) return refuse(400, '22023', 'invalid: shop_ai');
+      if (k === 'buttons' && p.buttons && !buttonsOk(p.buttons)) return refuse(400, '22023', 'invalid: buttons');
+      if (k === 'site' && p.site && (typeof p.site.on !== 'boolean' || (p.site.on && !p.site.ar) || ['ar', 'en'].some((l) => p.site[l] && !/^https:\/\/(www\.)?ibtekr\.club\/[A-Za-z0-9%/_.~-]{1,250}$/.test(p.site[l])))) return refuse(400, '22023', 'invalid: site');
+      if (k === 'seeded' && p.seeded && (!Array.isArray(p.seeded) || p.seeded.length > 200 || p.seeded.some((x) => !/^[a-z0-9-]{1,40}$/.test(x)))) return refuse(400, '22023', 'invalid: seeded');
+      if (k === 'home' && p.home && !homeOk(p.home)) return refuse(400, '22023', 'invalid: home');
       if (k === 'sell' && p.sell && (p.sell.discount < 0 || p.sell.discount > 50)) return refuse(400, '22023', 'invalid: sell');
       if (k === 'questions' && p.questions && !p.questions.some((q) => q.id === 'room')) return refuse(400, '22023', 'invalid: questions');
       if (p[k] === null) { if (k === 'on') I.on = false; else if (k === 'ai') I.ai = null; else if (I.cfg) delete I.cfg[k]; continue; }

@@ -139,6 +139,8 @@ Deno.test('imagine: catalog = the prototype\'s shape — looks, products (public
   assertEquals(l1.hero, 101);
   const p = r.body.products['101'];
   assertEquals(p.ar, 'كنبة بامبو');
+  assertEquals(p.arId, 201); // its page on the Arabic store
+  assertEquals(p.opts, false);
   assertEquals(p.maker, vendorRow(7).name);
   assertEquals(r.body.products['104'].oos, true);
   assertEquals(r.body.products['103'], undefined); // a draft product is not on sale
@@ -159,19 +161,34 @@ Deno.test('imagine: shelf = every product on sale under the home roots, in stock
   const counts: any[] = [];
   const db = fakeDb({
     vendors: [vendorRow(7)],
-    woo_categories: [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 900, name: 'Fashion', parent_id: 0 }],
-    products: [prod(301, { category_ids: [4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
-      prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' })],
+    woo_categories: [{ id: 4117, name: 'Best Seller', parent_id: 0 }, { id: 241, name: 'Furniture', parent_id: 0, ar_id: 255 }, { id: 4596, name: 'Nightstands', parent_id: 241, ar_id: 4600 }, { id: 900, name: 'Fashion', parent_id: 0 }],
+    sync_state: [],
+    products: [prod(301, { category_ids: [4117, 4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
+      prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' }),
+      prod(305, { category_ids: [4596], lang: 'ar', translation_ids: { ar: 305, en: 301 } }), // the Arabic copy of 301 = the same piece
+      prod(306, { category_ids: [4596], lang: 'ar', type: 'variable', translation_ids: { ar: 306 } }), // in Arabic only on the store
+      prod(307, { category_ids: [4596], translation_ids: { ar: 250, en: 307 } }), prod(250, { name: 'صينية تقديم', lang: 'ar', translation_ids: { ar: 250, en: 307 } }), // a lamp the store joined to a tray
+      prod(308, { category_ids: [4596], translation_ids: { ar: 408, en: 308 } }), prod(408, { name: 'كومودينو', lang: 'ar', status: 'pending', image_url: 'https://ibtekr.club/wp-content/uploads/308.jpg', translation_ids: { ar: 408, en: 308 } })],
   }, { rpc: { imagine_rate_take: () => true, imagine_public: () => CFG, imagine_count: (a: any) => { counts.push(a); return true; } } });
-  const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => NOW } as any);
-  assertEquals(res.status, 200);
-  const b = await res.json();
-  assertEquals(Object.keys(b.products), ['301']);
+  const asked: string[] = []; let down = false;
+  const store = (u: string) => { asked.push(u); return Promise.resolve(down ? new Response('no', { status: 503 }) : new Response(JSON.stringify([{ id: 255, name: 'أثاث' }, { id: 4600, name: 'كومودينو &amp; أدراج' }]), { status: 200 })); };
+  const call = async (now = NOW) => { const r = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => now, fetch: store } as any); return { status: r.status, body: await r.json() }; };
+  // the store does not answer: the English names, and it is not asked again before an hour
+  down = true; assertEquals((await call()).body.tree['241'].ar, 'Furniture'); assertEquals((await call()).body.tree['241'].ar, 'Furniture'); assertEquals(asked.length, 1);
+  down = false; const { status, body: b } = await call(new Date(Date.parse(NOW) + 3700_000).toISOString());
+  assertEquals(status, 200);
+  assertEquals(asked[1], 'https://ibtekr.club/ar/wp-json/wc/store/v1/products/categories?per_page=100&page=1');
+  assertEquals([b.tree['241'].ar, b.tree['241'].en, b.tree['4596'].ar], ['أثاث', 'Furniture', 'كومودينو & أدراج']); // the categories in Arabic, from the store's own list
+  await call(new Date(Date.parse(NOW) + 7200_000).toISOString()); assertEquals(asked.length, 2); // … asked once a day
+  assertEquals(Object.keys(b.products), ['301', '306', '308']); // 307's Arabic page is another product's: off the page until the store puts it right
+  assertEquals([b.products['308'].ar, b.products['308'].arId], ['كومودينو', null]); // its Arabic page is not published: the name, never a dead link
+  assertEquals([b.products['301'].arId, b.products['301'].opts], [null, false]);
+  assertEquals([b.products['306'].arId, b.products['306'].opts], [306, true]);
   assertEquals(b.products['301'].dims, { w: 60, d: 50, h: 50 });
   assertEquals(b.products['301'].styles, ['boho', 'natural']);
-  assertEquals(b.products['301'].group, 'furniture');
+  assertEquals([b.products['301'].cat, b.products['301'].group], [4596, 'furniture']); // not «Best Seller», where the store files it first
   assertEquals(b.tree['241'].kids, [4596]);
-  assertEquals(b.tree['4596'].n, 1);
+  assertEquals(b.tree['4596'].n, 3);
   assertEquals(b.roots, [241]);
   assert(!b.tree['900']);
 });
@@ -184,4 +201,96 @@ Deno.test('imagine: items = named products in the prototype\'s shape, with the p
   assertEquals(r.body.products['104'].oos, true);
   assertEquals((await call({ action: 'catalog' })).status, 403); // the customer's catalogue stays shut
   assertEquals((await call({ action: 'shelf' })).status, 200);
+});
+
+Deno.test('imagine: the light copies, the home page\'s pictures in one call, and a fashion the team hid stays hidden', async () => {
+  const lid = '00000000-0000-4000-8000-0000000000b1';
+  const files: any = {}; for (const f of [`looks/${lid}-l.webp`, `looks/${lid}-s.webp`, 'home/hero-l.webp', 'home/hero-s.webp', 'home/old.jpg']) files['imagine/' + f] = new Uint8Array([1]);
+  const cfg = { ...CFG, fashion: 'hidden', stamp: 5, looks_n: 1,
+    home: { hero: { img: 'home/hero-l.webp' }, rooms: { items: [{ v: 'living', img: 'home/old.jpg' }, { v: 'bedroom', img: 'look:' + lid }] }, banners: [{ id: 'b1', title: { ar: 'x' }, img: 'home/gone-l.webp' }] } };
+  const db = fakeDb({ vendors: [vendorRow(7)], products: [prod(101)], imagine_looks: [look(lid, { image_path: `looks/${lid}-l.webp` })] },
+    { rpc: { imagine_rate_take: () => true, imagine_public: () => cfg, imagine_count: () => true }, storage: files });
+  const deps = { env: { ...ENV, IMAGINE_SALT: 'salt' }, db, now: () => NOW };
+  const call = async (body: any) => { const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify(body) }), deps as any); return { status: res.status, body: await res.json() }; };
+  const c = (await call({ action: 'config' })).body;
+  assertEquals(c.fashion, 'hidden');
+  assertEquals(Object.keys(c.pics).sort(), ['home/hero-l.webp', 'home/old.jpg']); // the file that is gone has no link; a design's picture is the catalogue's
+  assert(c.pics['home/hero-l.webp'].s.includes('hero-s.webp') && c.pics['home/old.jpg'].s === c.pics['home/old.jpg'].l);
+  assertEquals(c.stamp, undefined); assertEquals(c.looks_n, undefined);
+  const a = (await call({ action: 'catalog' })).body;
+  assert(a.looks[0].image.includes('-l.webp') && a.looks[0].thumb.includes('-s.webp'));
+  // the same catalogue again: nothing read and nothing signed a second time — until the team saves something (the stamp)
+  const n = db.calls.length; const again = (await call({ action: 'catalog' })).body;
+  assertEquals(again, a); assertEquals(db.calls.slice(n).filter((x: any) => x.op !== 'rpc').length, 0);
+  cfg.stamp = 6; const m = db.calls.length; await call({ action: 'catalog' });
+  assert(db.calls.slice(m).some((x: any) => x.table === 'imagine_looks'));
+  assert(!db.calls.slice(m).some((x: any) => x.op === 'signs')); // the links are still good
+});
+
+// decision 34 — the two buttons on the store's product pages: one answer for the whole store
+const unpack = (s: string) => { let at = 0; return String(s || '').split('.').filter(Boolean).map((x) => (at += parseInt(x, 36))); };
+const BTN_CATS = [{ id: 4117, name: 'Best Seller', parent_id: 0 }, { id: 241, name: 'Furniture', parent_id: 0, ar_id: 255 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 4482, name: 'Sofas', parent_id: 241 },
+  { id: 42, name: 'Lighting', parent_id: 0 }, { id: 4106, name: 'Chandeliers', parent_id: 42 }, { id: 900, name: 'Fashion', parent_id: 0 }];
+function store(cfg: any) {
+  const pic = (id: number) => `https://ibtekr.club/wp-content/uploads/${id}.jpg`;
+  const db = fakeDb({
+    vendors: [vendorRow(7)], woo_categories: BTN_CATS, sync_state: [],
+    products: [
+      prod(301, { category_ids: [4117, 4596], translation_ids: { ar: 401, en: 301 } }), prod(401, { lang: 'ar', name: 'كومودينو', image_url: pic(301), translation_ids: { ar: 401, en: 301 } }),
+      prod(302, { category_ids: [4482], translation_ids: { ar: 402, en: 302 } }), prod(402, { lang: 'ar', status: 'pending', image_url: pic(302), translation_ids: { ar: 402, en: 302 } }), // its Arabic page is not published
+      prod(303, { category_ids: [4482], stock_status: 'outofstock' }), prod(304, { category_ids: [4106], translation_ids: { ar: 404, en: 304 } }), // the mirror does not keep 404: the page is there
+      prod(305, { category_ids: [4106], translation_ids: { ar: 250, en: 305 } }), prod(250, { lang: 'ar', name: 'صينية', translation_ids: { ar: 250, en: 305 } }), // joined to another product's page
+      prod(306, { category_ids: [900] }), prod(307, { category_ids: [900] }), prod(308, { category_ids: [4482], lang: 'ar', translation_ids: { ar: 308 } }), // in Arabic only
+      prod(309, { category_ids: [4482], status: 'draft' }),
+    ],
+  }, { rpc: { imagine_public: () => cfg.now, imagine_rate_take: () => { throw new Error('a page of the store never takes a caller\'s place'); }, imagine_count: () => { throw new Error('nothing is counted'); } } });
+  let at = Date.parse(NOW);
+  const get = async (url = 'https://x/imagine?buttons=1') => { const r = await handler(new Request(url), { env: ENV, db, now: () => new Date(at).toISOString() } as any); return { status: r.status, cache: r.headers.get('cache-control'), cors: r.headers.get('access-control-allow-origin'), body: await r.json() }; };
+  return { db, get, later: (ms: number) => { at += ms; } };
+}
+Deno.test('imagine: the store\'s buttons are off until the team turns them on, and with the page off', async () => {
+  const cfg: any = { now: CFG }; const s = store(cfg);
+  const a = await s.get(); assertEquals([a.status, a.body, a.cache, a.cors], [200, { on: false }, 'public, max-age=120', '*']);
+  cfg.now = { ...CFG, on: false, buttons: { on: true, all: 'both' } }; s.later(61_000);
+  assertEquals((await s.get()).body, { on: false });
+  assertEquals((await s.get('https://x/imagine')).status, 405); assertEquals((await s.get('https://x/imagine?buttons=2')).status, 405);
+  assert(!s.db.calls.some((c: any) => c.table === 'products'));
+});
+Deno.test('imagine: which product pages carry which button — by place, by product, in both languages, on sale only', async () => {
+  const cfg: any = { now: { ...CFG, room_open: true, buttons: { on: true, all: 'piece', place: 'before', room: { text: { ar: 'ابني أوضتك' }, look: 'gold' }, cats: { 4482: 'both', 4106: 'room' }, products: { 306: 'piece', 307: 'none' } } } };
+  const s = store(cfg); const r = await s.get();
+  assertEquals([r.status, r.cache], [200, 'public, max-age=600']);
+  assertEquals(unpack(r.body.piece), [301, 306, 401]); // the word for every piece of the home, in both languages; 306 is outside it and was named
+  assertEquals(unpack(r.body.both), [302, 308]); // 302's Arabic page is not published, 303 is sold out, 309 a draft; 308 is in Arabic only
+  assertEquals(unpack(r.body.room), [304, 404]); // 305 stays off: its Arabic page sells another product
+  assertEquals([r.body.look.place, r.body.look.room.text, r.body.look.room.look, r.body.look.piece.look], ['before', { ar: 'ابني أوضتك', en: 'Build a room around it' }, 'gold', 'green']);
+  assert(!JSON.stringify(r.body).match(/vendor|price|raw/));
+  // the same answer for a minute without a question; after it the kept list, not the products; after half an hour the products again
+  const reads = () => s.db.calls.filter((c: any) => c.table === 'products').length; const n = reads(), all = s.db.calls.length;
+  await s.get(); assertEquals(s.db.calls.length, all);
+  s.later(61_000); assertEquals((await s.get()).body, r.body); assertEquals(reads(), n);
+  s.later(31 * 60_000); await s.get(); assert(reads() > n);
+  // this week's pictures are used up: «جرّبها» is on no page, the room's button stays
+  cfg.now = { ...cfg.now, room_open: false }; s.later(61_000); const c = (await s.get()).body;
+  assertEquals([unpack(c.both), unpack(c.piece), unpack(c.room)], [[], [], [302, 304, 308, 404]]);
+});
+Deno.test('imagine: a button for one place alone reads that place alone', async () => {
+  const s = store({ now: { ...CFG, room_open: true, buttons: { on: true, all: 'none', cats: { 4482: 'room', 900: 'none' } } } });
+  const r = await s.get(); assertEquals([unpack(r.body.room), r.body.both, r.body.piece], [[302, 308], '', '']);
+  const read = s.db.calls.find((c: any) => c.table === 'products') as any; assertEquals(read.filters.find((f: any) => f[0] === 'overlaps')[2], [4482]);
+  assert(!read.columns.includes('price') && !read.columns.includes('vendor'));
+});
+Deno.test('imagine: the page\'s config never carries the store\'s buttons', async () => {
+  const db = fakeDb({}, { rpc: { imagine_rate_take: () => true, imagine_public: () => ({ ...CFG, buttons: { on: true, products: { 1: 'both' } } }) } });
+  const r = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'config' }) }), { env: ENV, db, now: () => NOW } as any);
+  assertEquals((await r.json()).buttons, undefined);
+});
+Deno.test('imagine: items = an Arabic page\'s number answers with its piece (alias), and the places the pieces stand in when asked', async () => {
+  const s = store({ now: CFG }); const db = s.db as any; const rpc = db.rpc; db.rpc = (n: string, a: any) => (n === 'imagine_rate_take' ? Promise.resolve({ data: true, error: null }) : rpc(n, a));
+  const call = async (body: any) => { const r = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'items', ...body }) }), { env: ENV, db, now: () => NOW, fetch: () => Promise.resolve(new Response('no', { status: 503 })) } as any); return await r.json(); };
+  const a = await call({ ids: [401], over: true });
+  assertEquals(a.alias, { 401: 301 }); assertEquals([a.products['301'].arId, a.products['301'].cat], [401, 4596]);
+  assertEquals(Object.keys(a.tree).sort(), ['241', '4596']); assertEquals(a.tree['4596'].parent, 241);
+  const k = await call({ ids: [308], over: true }); assertEquals(Object.keys(k.products), ['302', '308']); // … and what is on sale of its kind: 303 is sold out, 309 a draft
+  const b = await call({ ids: [308, 302] }); assertEquals([b.alias, b.tree], [undefined, undefined]); assertEquals(Object.keys(b.products), ['302', '308']);
 });

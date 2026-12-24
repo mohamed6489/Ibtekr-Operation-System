@@ -31,7 +31,9 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
       for (const r of (data ?? []) as any[]) if (!found.some((f) => f.order_id === r.order_id)) found.push(r);
     }
   } else {
-    const { data, error } = await ask(() => base().order('checked_at', { ascending: true, nullsFirst: true }).limit(opts.limit ?? 200));
+    // usage plan decision 20: a row that did not move is not written, so its checked_at stays — every open row is read each run (the
+    // order only puts the never-moved first); 1000 is far over the open Bosta shipments (≈ 30 on live, 23 Dec)
+    const { data, error } = await ask(() => base().order('checked_at', { ascending: true, nullsFirst: true }).limit(opts.limit ?? 1000));
     if (error) throw new Error(`tracking read failed (${error.code ?? 'error'})`);
     found.push(...((data ?? []) as any[]));
   }
@@ -42,7 +44,9 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
   let refused: number | null = null;
   const step = async (r: any, word: string) => {
     const s = trackStep(r, word) as { stage: string | null; carrier_state: string; finished: boolean } | null;
-    if (!s) { await db.from('order_tracking').update({ checked_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null); return; }
+    // usage plan decision 20: Bosta's word did not move the row → nothing is written. A write of checked_at alone was an «orders» signal
+    // (0236's trigger) — every open page read that order again, and the period's sales, for every open shipment twice an hour
+    if (!s) return;
     if (!known(s.carrier_state)) unknown.add(s.carrier_state);
     const patch: Record<string, unknown> = { carrier_state: s.carrier_state, checked_at: opts.now, updated_at: opts.now };
     if (s.stage !== r.stage) { patch.stage = s.stage; patch.stage_at = opts.now; }
@@ -109,6 +113,17 @@ export async function moneyRun(db: any, readOne: ReadOne, opts: { limit?: number
 // delivery (left; three in a row end the run's reads); a 429 ends them too (the next pull goes on). A write that fails is counted,
 // never thrown — the info sits beside the stage, it is not part of it. Before 0286 the read answers not_ready and nothing is asked.
 export const INFO_MAX = 40;
+// the info columns infoOf fills (0286 / 0293) — the row's own are read with it and compared (usage plan decision 20): times as instants,
+// numbers as numbers, the rest as they are
+const INFO_COLS = ['pkg_size', 'pkg_type', 'pkg_handling', 'pkg_weight', 'attempts', 'promise_at', 'promise_max_at', 'promise_late', 'carrier_cod', 'carrier_created_at', 'carrier_updated_at', 'area_city', 'area_zone'];
+const INFO_TIMES = new Set(['promise_at', 'promise_max_at', 'carrier_created_at', 'carrier_updated_at']);
+export const sameInfo = (row: any, info: Record<string, unknown>): boolean => Object.keys(info).every((k) => {
+  const a = info[k] ?? null, b = row?.[k] ?? null;
+  if (a === null || b === null) return a === b;
+  if (INFO_TIMES.has(k)) return Date.parse(String(a)) === Date.parse(String(b));
+  if (typeof a === 'number') return Number(b) === a;
+  return a === b;
+});
 export const INFO_EVERY_MS = 25 * 60000;
 const DAY_MS = 86400000;
 // Decision 42 (23 Dec): the same GET says the delivery's type (Send · Return to Origin) — kept as carrier_type (0293) — and the row's own
@@ -117,9 +132,9 @@ const DAY_MS = 86400000;
 // takes the name). The first time a Send delivery's type is known, its past «Picked up» steps read «out» too (they were the courier
 // carrying it to the customer); a return's past steps before its current one stay as they were.
 export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; limit?: number }) {
-  const counts = { due: 0, read: 0, written: 0, missing: 0, refused: 0, failed: 0, restaged: 0 };
+  const counts = { due: 0, read: 0, written: 0, same: 0, missing: 0, refused: 0, failed: 0, restaged: 0 };
   const now = Date.parse(opts.now);
-  const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, carrier_type, finished_at, info_at').eq('company', 'bosta').is('vendor_id', null)
+  const { data, error } = await db.from('order_tracking').select('order_id, delivery_id, stage, carrier_state, carrier_type, finished_at, info_at, ' + INFO_COLS.join(', ')).eq('company', 'bosta').is('vendor_id', null)
     .or('finished_at.is.null,finished_at.gte.' + new Date(now - DAY_MS).toISOString()).limit(400);
   if (error) return { result: error.code === '42703' ? 'not_ready' : 'error', counts };
   const at = (v: unknown) => Date.parse(String(v ?? '')) || 0;
@@ -137,9 +152,14 @@ export async function infoRun(db: any, readOne: ReadOne, opts: { now: string; li
     const info = x.status >= 200 && x.status < 300 ? infoOf(x.body) : null;
     if (!info) { counts.missing++; continue; }
     counts.read++;
-    const { error: e } = await db.from('order_tracking').update({ ...info, info_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null);
-    if (e) { counts.failed++; continue; }
-    counts.written++;
+    // usage plan decision 20: the same info as the row holds is not written (each write is an «orders» signal to every open page) — but
+    // a finished one is marked read once (info_at), or it would be asked again every run for a day
+    if (sameInfo(r, info) && !(r.finished_at && at(r.info_at) < at(r.finished_at))) counts.same++;
+    else {
+      const { error: e } = await db.from('order_tracking').update({ ...info, info_at: opts.now }).eq('order_id', r.order_id).is('vendor_id', null);
+      if (e) { counts.failed++; continue; }
+      counts.written++;
+    }
     // the stage moves only on the row as it was read — Bosta's call (bosta-hook) may have moved or finished it while Bosta answered.
     // A restage names the stage the word was at all along, it is no move: the stage's time stays the word's own (stage_at — «واقفة»
     // counts from it), and the step that began it in «سجل الشحنة» takes the new name (a row with no such step gets one, now)

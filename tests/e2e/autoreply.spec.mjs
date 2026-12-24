@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { INFO, customersAfter } from '../functions/ar-info.mjs';
+import { INFO, INFO2, customersAfter } from '../functions/ar-info.mjs';
+import { BANK } from '../functions/ar-bank.mjs';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { AR_SEED } from './ar-mock.mjs';
 
@@ -477,4 +478,42 @@ test('23 Dec — stage 2: «معلومات إبتكر» in the page — no stray
   await say('fe ta2seet?'); await expect(sim).toContainText('6 شهور من غير فوائد');
   await say('تمام'); await expect(sim).toContainText('السيستم مابيردّش');
   await say('الجودة وحشة مقابل السعر'); await expect(sim).toContainText('آسفين جدًا على اللي حصل');
+});
+
+test('23 Dec — stage 2.1: the customers\' own words in the page — the four new replies fill, and «جرّب المحادثة» sends every shape of the bank to the reply the engine sends it to', async ({ page }) => {
+  test.setTimeout(90_000); // some 550 conversations on the page
+  await boot(page, { autoreply: { items: [...customersAfter(AR_SEED.items, { team: true }), ...AR_SEED.items.filter((r) => r.aud !== 'customers')] } }); await signIn(page, ADMIN); await ready(page);
+  const r = await page.evaluate((ids) => { const A = window.IBPages.all().autoreply.api; const L = A.rules().filter((x) => ids.includes(x.id));
+    return { n: L.length, stray: L.map((x) => A.strayVar(x, x.text + ' ' + x.textEn)).filter(Boolean), left: L.flatMap((x) => A.fill(x.text, A.sampleVars('customers', x)).match(/\{[^{}]+\}/g) || []) }; }, INFO2.map((x) => x.id));
+  expect(r).toEqual({ n: 4, stray: [], left: [] });
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers'));
+  // the page's own steps, read from «السيستم عمل إيه» — each sentence in a conversation of its own
+  const bad = await page.evaluate((bank) => {
+    const box = [...document.querySelectorAll('.modal')].pop(); const out = [];
+    const read = (L) => { const t = L.join('\n'); const has = (x) => t.includes(x);
+      if (has('رسالة آلية من شركة تانية')) return 'hold:bot'; if (has('رد من غير سؤال') || has('إيموجي أو ستيكر')) return 'hold:no_words'; if (has('عميل متضايق')) return '!';
+      if (has('طلب يكلّم حد من الفريق')) return 'handoff:asked'; if (has('عنوان أو رقم لوحده')) return 'handoff:info'; if (has('أقرب حاجة لكلامه')) return 'menu:meaning'; if (has('ولا حاجة قريبة من كلامه')) return 'handoff:not_understood';
+      const m = /· «([^»]+)» ·/.exec(t); return m ? m[1] : t || '-'; };
+    for (const [n, L] of Object.entries(bank)) for (const text of L) {
+      [...box.querySelectorAll('button')].find((b) => b.textContent.includes('من الأول')).click();
+      const i = box.querySelector('#ar-sim-text'); i.value = text; i.form.requestSubmit();
+      const got = read([...box.querySelectorAll('[data-ar-log] li')].map((x) => x.textContent)); if (got !== n) out.push(text + ' → ' + got + ' (not «' + n + '»)');
+    }
+    return out;
+  }, BANK);
+  expect(bad).toEqual([]);
+});
+
+test('23 Dec — stage 2.1: «جرّب المحادثة» — «عندي سؤال» with its choices and the conversation still open, «قصدك», the polite line once, another business\'s broadcast, «كلموني»', async ({ page }) => {
+  await boot(page, { autoreply: { items: [...customersAfter(AR_SEED.items, { team: true }), ...AR_SEED.items.filter((r) => r.aud !== 'customers')] } }); await signIn(page, ADMIN); await ready(page);
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers'));
+  const sim = page.locator('.ar-sim-modal'); const msgs = sim.locator('[data-ar-sim-msgs]'); const log = sim.locator('[data-ar-log]'); const say = async (t) => { await sim.locator('#ar-sim-text').fill(t); await sim.locator('#ar-sim-text').press('Enter'); };
+  await say('عندي سؤال'); await expect(msgs).toContainText('اكتب سؤالك وهجاوبك على طول'); await msgs.getByRole('button', { name: /اختار من القايمة \(5\)/ }).click(); // more than three = WhatsApp's list
+  const list = page.locator('.modal').last(); await list.getByText('الاسترجاع والاستبدال', { exact: true }).click(); await list.getByRole('button', { name: 'اختار', exact: true }).click(); await expect(msgs).toContainText('14 يوم');
+  await say('والتقسيط؟'); await expect(msgs).toContainText('6 شهور من غير فوائد'); // the choice opened its answer, and the conversation stayed open
+  await say('عملاءنا الكرام، يسرنا إعلان خصومات نهاية العام على كل الفروع'); await expect(log).toContainText('رسالة آلية من شركة تانية');
+  await sim.getByRole('button', { name: 'من الأول' }).click();
+  await say('اوردر الكنبة'); await expect(msgs).toContainText('قصدك: 🙏'); await msgs.getByRole('button', { name: 'لأ، حاجة تانية' }).click(); await expect(msgs).toContainText('وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا');
+  await say('بشريطة ستان يعني وكده'); await expect(log).toContainText('السطر المهذب اتقال من شوية فمابيتكررش'); await expect(msgs.getByText('وصلتنا رسالتك')).toHaveCount(1);
+  await say('كلموني'); await expect(log).toContainText('طلب يكلّم حد من الفريق');
 });

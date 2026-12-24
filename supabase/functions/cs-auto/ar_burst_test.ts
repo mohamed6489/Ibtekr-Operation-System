@@ -101,9 +101,10 @@ Deno.test('a message a decision read already — and said nothing to — is not 
   assertEquals(s.flags().upTo, { at: at(0), id: mid(1) });
   // two minutes later the silence is over: «الجو حر النهارده» alone is nothing the system knows — «بكام ده» is not joined to it
   await s.msg(2, 'الجو حر النهارده', 120);
+  // (2026-12-23-autoreply-customers.md decision 16: most likely the rest of his talk with the member — one polite line, the team told)
   const b = await s.run(2, 'الجو حر النهارده', 120);
-  assertEquals(b.what, 'menu');
-  assertEquals(s.graph.length, 1);
+  assertEquals([b.what, b.code], ['handoff', 'info']);
+  assertEquals(s.graph.length, 1); assert(s.said(0).startsWith('وصلتنا رسالتك'), s.said(0));
 });
 
 Deno.test('a number typed on its own among a run is his pick of the choices he was sent', async () => {

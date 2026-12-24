@@ -314,8 +314,10 @@
   const genAskEls = (to, role) => (ASK[to] || []).filter((e) => genAskDs(to, e.id, role).length);
   // an element in a choice — the maker's own details are «بياناتي»
   const genElName = (el, to) => (to === 'makers' && el === 'maker' ? 'بياناتي' : reqElName(el, to));
-  const genPreview = (it, role) => (it.kind === 'req' ? genReqTypes(it.to, role).map((d) => ({ label: verbName(d, it.to), to: 'gt#' + d })) : genAskEls(it.to, role).map((e) => ({ label: e.n, to: 'ga#' + e.id })));
-  const genFlowText = (it) => (it.kind === 'req'
+  const genPreview = (it, role) => (it.to === 'customers' ? AM.general(RL, it.kind) : it.kind === 'req' ? genReqTypes(it.to, role).map((d) => ({ label: verbName(d, it.to), to: 'gt#' + d })) : genAskEls(it.to, role).map((e) => ({ label: e.n, to: 'ga#' + e.id })));
+  const genFlowText = (it) => (it.to === 'customers'
+    ? 'بيرد برسالته واختيارات جاهزة تحتها من اللي شغّال هنا، واختياره بيودّيه للرد أو الطلب على طول — والمحادثة مابتتقفلش، ولو كتب بدل ما يختار بيترد عليه عادي.'
+    : it.kind === 'req'
     ? 'بيفهم نوع الطلب من الكلمة (' + (it.to === 'customers' ? '«عايز أرجّع» · «عايز ألغي»' : '«عايز أضيف» · «عايز أعدّل»') + ') ويسأله عن العنصر بالاختيارات — ' + (it.to === 'team' ? 'اللي صلاحيات دوره تسمح بيه بس' : 'من الطلبات الشغّالة هنا') + '؛ ولو الكلمة مفيهاش نوع بيسأله عن النوع الأول.'
     : 'بيسأله بالاختيارات: العنصر ← نوع البيانات ← الوضع — ' + (it.to === 'team' ? 'العناصر اللي دوره يشوفها بس' : 'من الاستفسارات الشغّالة هنا') + '.');
   // Safwat 5 Dec — who waits for an approval (his three messages): in «العملاء» a new order · an order edit · a return · a problem ·
@@ -1459,7 +1461,7 @@
   // approval asked of the team · hold = held (the hours, the gap, the day's cap, the master switch off); result sent · queued · held ·
   // skipped · failed; lang 'en' = answered in English; code = why (RUN_WHY)
   const SENT = (x) => (x.result === 'sent' || x.result === 'queued') && x.what !== 'approval' && x.what !== 'hold';
-  const RUN_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+  const RUN_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', info: 'رد على كلام الفريق، مش سؤال', file: 'صورة أو فويس أو لينك من غير كلام', upset: 'عميل متضايق', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
   const runsOn = (day) => (AR() ? AR().runs() : []).filter((x) => dayOf(x.at) === day);
   const dayBefore = (day) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
   const mins = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' د'; };
@@ -1600,7 +1602,7 @@
   function leadNote(to) {
     const [role, lvl] = unkTo(to);
     const how = to === 'team' ? ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة»)، ولو برضه مافهمش: الموظف سؤاله بيروح لمدير دوره، والمدير بيجاوبه المساعد الخارجي (' + brainName() + ') والإجابة بتتسجّل في «السيستم اتعلّم» لدوره.'
-      : ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد»)، ولو برضه مافهمش بيبعت رسالة التحويل والمحادثة لـ «' + role + '»' + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '') + ' على رقمه' + (ST.unk.ext ? '، ولو محدش رد خلال ' + ST.unk.wait + ' دقيقة بيرد المساعد الخارجي (' + brainName() + ').' : '.');
+      : (to === 'customers' ? ' ولو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة، وإلا بيقوله إن رسالته وصلت والفريق هيرد عليه (مرة واحدة، والمحادثة بتفضل مفتوحة لو كتب سؤال)، وبيبلّغ «' + role + '»' : ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد»)، ولو برضه مافهمش بيبعت رسالة التحويل والمحادثة لـ «' + role + '»') + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '') + ' على رقمه' + (ST.unk.ext ? '، ولو محدش رد خلال ' + ST.unk.wait + ' دقيقة بيرد المساعد الخارجي (' + brainName() + ').' : '.');
     return U.InlineNote({ children: [h('b', null, 'بيرد هنا «' + LEAD[to] + '»'), ' بقواعده وكلماته. الرسالة اللي مالهاش كلمة مفتاحية بيفهمها هو،' + how],
       action: Button({ size: 'sm', type: 'text', icon: 'gear', label: 'اللي مالوش رد', attrs: { 'data-ar-unk-set': to }, onClick: () => goSettings('unknown') }) });
   }
@@ -2219,7 +2221,7 @@
     }
     // (v20) a general one's choices come by themselves — what is on here, a member's role's only — and the approval is the chosen request's
     const genChoicesNote = () => { const p = genPreview(f);
-      return grp('choices', 'الاختيارات تحت الرسالة', 'بتطلع لوحدها من اللي شغّال هنا' + (f.to === 'team' ? ' وعلى قد صلاحيات دور العضو' : '') + ' — ' + (f.kind === 'req' ? 'أنواع الطلبات، وبعدها العناصر' : 'العناصر، وبعدها نوع البيانات والوضع'),
+      return grp('choices', 'الاختيارات تحت الرسالة', 'بتطلع لوحدها من اللي شغّال هنا' + (f.to === 'team' ? ' وعلى قد صلاحيات دور العضو' : '') + ' — ' + (f.to === 'customers' ? 'اختياره بيودّيه للرد أو الطلب على طول' : f.kind === 'req' ? 'أنواع الطلبات، وبعدها العناصر' : 'العناصر، وبعدها نوع البيانات والوضع'),
         [p.length ? h('div', { class: 'ar-choices', 'data-ar-gen-choices': '' }, p.map((c) => h('span', { class: 'ar-choice' }, c.label))) : h('p', { class: 'arx-help' }, 'مفيش حاجة شغّالة لسه — أول ما ' + (f.kind === 'req' ? 'طلب' : 'استفسار') + ' يشتغل هنا هيظهر.')], { count: p.length }); };
     const genApprNote = () => grp('appr', 'الموافقة', null, [h('p', { class: 'arx-help', 'data-ar-gen-appr': '' }, f.kind === 'req' ? 'مفيش موافقة هنا — الموافقة بتاعة الطلب اللي هيختاره، بالأدوار والمستوى اللي عليه.' : 'مفيش موافقة هنا — بيسأل بالاختيارات بس، والجواب من الاستفسار اللي هيوصله.')], { panel: true, icon: 'checkCircle' });
     function stepBody() {
@@ -2386,22 +2388,22 @@
   let SIM = null;
   const simCh = (to) => { const l = CHANNELS.filter((c) => c.plat === 'whatsapp' && c.aud.includes(to)); return (l.find((c) => c.status === 'connected') || l[0] || { id: to === 'makers' ? 'wa2' : 'wa1' }).id; };
   // what the assistant understood with no keyword (sample) — else the handoff message and the member
-  const SMART = { customers: { 'عندكم فرع': 'إحنا أونلاين بس 🙏 بنوصّل لكل المحافظات، وتقدر تشوف المنتجات على الموقع.', 'بتوصلوا الغردقه': 'أيوه 🙏 بنوصّل الغردقة وكل المحافظات عن طريق بوسطة.', 'هو ده ينفع للبلكونه': 'أيوه 🙏 الخيزران بيستحمل الجو، بس الأحسن يبقى بعيد عن الشمس المباشرة.' }, makers: { 'امتي الحمله الجايه': 'الحملة الجاية بتبدأ أول الشهر، وهنبعتلك تفاصيلها هنا.' }, team: { 'مين عنده شغل النهارده': 'النهارده: العمليات والشحن 7 طلبات مفتوحة، وخدمة العملاء 4 — التفاصيل في «طلبات الفريق».' } };
-  const EXT = { customers: 'أهلًا بحضرتك 🙏 للأسف مفيش تقسيط دلوقتي، بس تقدر تدفع عربون والباقي عند الاستلام. لو محتاج حاجة تانية قولّي.', makers: 'أهلًا 🙏 تقدر تبعت الصور الجديدة هنا، وفريق متابعة المبتكرين هيحدّثها على الموقع.', team: 'مفيش حاجة في السيستم بالاسم ده — ممكن توضّح أكتر؟' };
+  const SMART = { makers: { 'امتي الحمله الجايه': 'الحملة الجاية بتبدأ أول الشهر، وهنبعتلك تفاصيلها هنا.' }, team: { 'مين عنده شغل النهارده': 'النهارده: العمليات والشحن 7 طلبات مفتوحة، وخدمة العملاء 4 — التفاصيل في «طلبات الفريق».' } };
+  const EXT = { customers: 'أهلًا بحضرتك 🙏 رسالتك عند الفريق وهيرد عليك هنا في أقرب وقت. لو محتاج حاجة تانية قولّي.', makers: 'أهلًا 🙏 تقدر تبعت الصور الجديدة هنا، وفريق متابعة المبتكرين هيحدّثها على الموقع.', team: 'مفيش حاجة في السيستم بالاسم ده — ممكن توضّح أكتر؟' };
   // (v20) the outside brain's answer to a manager, and a manager's answer to her member — samples, learnt as a reply for the role
   const EXT_TEAM = { 'ايه اكتر منتج بيرجع': 'أهلًا يا {العضو} 👋 أكتر منتج بيرجع الشهر ده «كرسي هزاز خيزران» — 3 مرتجعات، واتنين منهم سببهم «المقاس مش مناسب». تحب أبعتلك التفاصيل في شيت؟' };
   const MGR_ANS = { 'ايه اكتر منتج بيرجع': ['أهلًا يا {العضو}، أنا مريم 🙏 الكرسي الهزاز أكتر حاجة بترجع — بسبب المقاس، وبنراجع جدول المقاسات مع المبتكر الأسبوع ده.', 'الكرسي الهزاز أكتر حاجة بترجع — بسبب المقاس، وبنراجع جدول المقاسات مع المبتكر.'] };
   // v35: every role the team's starters are scoped to — the settings ones are «الإدارة»'s, the team's changes «الموارد البشرية»'s
   const SIM_ROLES = ['العمليات والشحن', 'خدمة العملاء', 'متابعة المبتكرين', 'الحسابات', 'الموارد البشرية', 'البرمجة', 'الإدارة'];
   function openSim(to, r) {
-    SIM = { to: to || (TO[S.tab] ? S.tab : 'customers'), level: 'employee', role: 'العمليات والشحن', msgs: [], log: [], first: true, product: null, order: null, pending: null, handed: false, en: false, lastIn: '', menu: false, unkText: '', lastRaw: '' };
+    SIM = { to: to || (TO[S.tab] ? S.tab : 'customers'), level: 'employee', role: 'العمليات والشحن', msgs: [], log: [], first: true, product: null, order: null, pending: null, handed: false, en: false, lastIn: '', menu: false, meant: false, told: false, unkText: '', lastRaw: '' };
     const body = h('div', { class: 'ar-sim' }); SIM.body = body;
     SIM.m = U.Modal({ title: 'جرّب المحادثة', body: [body], footer: [h('span', { class: 't-small help ar-sim-foot' }, 'تجربة بس — مفيش رسالة بتتبعت لحد.'), Button({ label: 'إغلاق', onClick: () => SIM.m.close() })], onClose: () => { SIM = null; } });
     SIM.m.el.classList.add('nr-modal', 'ar-sim-modal');
     drawSim();
     if (r) simUser(sampleAsk(r));
   }
-  const simReset = (o) => Object.assign(SIM, { msgs: [], log: [], first: true, product: null, order: null, pending: null, handed: false, en: false, lastIn: '', menu: false, unkText: '', lastRaw: '' }, o || {});
+  const simReset = (o) => Object.assign(SIM, { msgs: [], log: [], first: true, product: null, order: null, pending: null, handed: false, en: false, lastIn: '', menu: false, meant: false, told: false, unkText: '', lastRaw: '' }, o || {});
   function drawSim() {
     if (!SIM) return;
     const who = SIM.to === 'makers' ? ['Art Craft', 'مبتكر'] : SIM.to === 'team' ? ['أحمد', SIM.role + ' · ' + (SIM.level === 'manager' ? 'مدير' : 'موظف')] : ['منى', 'عميلة'];
@@ -2446,33 +2448,47 @@
     if (SIM.handed) { log('المحادثة عند الفريق دلوقتي، فالسيستم ساكت فيها'); return drawSim(); }
     // a customer's message with no words, and the site's button (2026-12-23-autoreply-customers.md decisions 3 and 4) — as the engine reads them
     const bare = cust ? AM.wordless(text) : '';
+    if (cust && AM.robot(t)) { log('رسالة آلية من شركة تانية («عملاءنا الكرام …») ← السيستم مابيردّش عليها'); return drawSim(); }
     if (cust && AM.ack(text)) { log('رد من غير سؤال («تمام» · «حاضر») ← السيستم مابيردّش'); return drawSim(); }
     if (bare === 'mark') { log('إيموجي أو ستيكر من غير كلام ← السيستم مابيردّش'); return drawSim(); }
-    if (bare === 'file' && !AM.site(RL, 'customers', text, null)) { log('رسالة من غير كلام ← راحت للفريق، والسيستم لسه بيرد لو كتب سؤال'); out('وصلتنا رسالتك 🙏 الفريق هيراجعها ويرد عليك هنا. ولو عندك سؤال اكتبه وهجاوبك على طول.'); return drawSim(); }
+    if (bare === 'file' && !AM.site(RL, 'customers', text, null)) return simTold('رسالة من غير كلام', '');
     const mm = cust ? AM.site(RL, 'customers', text, smartMatch(SIM.to, t)) : smartMatch(SIM.to, t);
     const upset = cust ? AM.upset(t) : '';
     if (upset && !(upset !== 'money' && mm && mm.r.kind === 'req' && !mm.r.gen && ['problem', 'damaged', 'return', 'exchange', 'cancel'].includes(mm.r.d))) {
       log('عميل متضايق ← راح للفريق على طول وبيتفتحله طلب، قبل أي رد تاني'); SIM.handed = true;
-      out(SIM.en ? 'We are so sorry about this 🙏 the team has your message now — they will review it and reply here. A photo or your order number helps us solve it faster.' : 'آسفين جدًا على اللي حصل 🙏 رسالتك وصلت للفريق دلوقتي، وهيراجعوها ويردوا عليك هنا. ولو معاك صورة أو رقم الأوردر ابعته عشان نحلها أسرع.'); return drawSim();
+      out(AM.LINES.sorry[SIM.en ? 1 : 0], { ltr: SIM.en }); return drawSim();
     }
     // v35: a handoff word inside a longer keyword the message matched is that keyword's («امسح الموظف ده» = «حذف عضو»)
-    if (AM.handoff(ST.handoff, t, mm)) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
+    if (AM.handoff(ST.handoff, t, mm) || (cust && AM.person(t, mm))) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
+    // a customer's (2026-12-23-autoreply-customers.md decisions 14, 16 and 19): an address or a phone answers somebody; a greeting with something after it
+    // that the system doesn't know, and a general question already written, are not understood
+    if (cust) {
+      const fact = AM.info(text); if (fact && !(mm && (mm.r.kind === 'req' || fact !== 'address'))) return simTold('عنوان أو رقم لوحده — رد على حد، مش سؤال', t);
+      const left = mm && AM.soft(mm) ? AM.more(t) : 0;
+      if ((left >= 2 && (mm.r.first || (left >= 3 && AM.asks(t)))) || (mm && mm.r.gen && mm.r.kind === 'ask' && AM.more(t) >= 4 && AM.subject(t))) { SIM.first = false; return unknown(text); }
+    }
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');
     if (!mm) {
       // the first message with no known word: just a hello → the first-message welcome; a question → the assistant, else the handoff (below)
-      if (SIM.first) { SIM.first = false; const fr = firstOf(SIM.to); const q = /[؟?]/.test(text) || t.split(' ').filter(Boolean).length > 3;
-        if (fr && !q && !SMART[SIM.to][t.replace(/[؟?]/g, '').trim()]) return route(fr, 'أول رسالة منه، مفيهاش كلمة معروفة ولا سؤال'); }
+      if (SIM.first) { SIM.first = false; const fr = firstOf(SIM.to); const q = /[؟?]/.test(text) || t.split(' ').filter(Boolean).length > 3 || (cust && (AM.asks(t) || AM.close(RL, 'customers', AM.rest(t), ST.dict).length > 0));
+        if (fr && !q && !(SMART[SIM.to] || {})[t.replace(/[؟?]/g, '').trim()]) return route(fr, 'أول رسالة منه، مفيهاش كلمة معروفة ولا سؤال'); }
       return unknown(text);
     }
-    SIM.first = false; SIM.pick = mm.k; SIM.menu = false; return route(mm.r, 'لقى كلمة «' + mm.k + '»' + (SIM.en ? ' (إنجليزي)' : ''));
+    SIM.first = false; SIM.pick = mm.k; SIM.menu = false; SIM.meant = false; return route(mm.r, 'لقى كلمة «' + mm.k + '»' + (SIM.en ? ' (إنجليزي)' : ''));
   }
   // no keyword: the audience's assistant understands it; else (v20) the choices once — «أسأل عن حاجة» · «أطلب حاجة» · a person — and,
   // still not understood: the customers' and the makers' to the team (the handoff message), a member's to his role's manager, a
   // manager's to the outside brain (and its answer is learnt for his role)
+  // a customer's goes to the team with one polite line, and the system still answers the next words he writes (decision 16)
+  // — the line is said once in the silence's hours, the messages after it just reach the team
+  function simTold(why, t) {
+    SIM.first = false; if (SIM.told) { log(why + ' ← الفريق شايفها، والسطر المهذب اتقال من شوية فمابيتكررش'); return drawSim(); }
+    SIM.told = true; log(why + ' ← سطر مهذب، والفريق اتبلّغ، والسيستم لسه بيرد لو كتب سؤال'); out(AM.LINES[AM.hello(t) ? 'gotHi' : 'got'][SIM.en ? 1 : 0], { ltr: SIM.en, by: 'لحظي' }); return drawSim();
+  }
   function unknown(text) {
-    const k = norm(text).replace(/[؟?]/g, '').trim(); const ans = SMART[SIM.to][k]; SIM.unkText = text;
+    const k = norm(text).replace(/[؟?]/g, '').trim(); const ans = (SMART[SIM.to] || {})[k]; SIM.unkText = text;
     const team = SIM.to === 'team'; const boss = team && SIM.level === 'manager';
-    const menu = !ans && !SIM.menu && !!(genItem(SIM.to, 'ask') || genItem(SIM.to, 'req'));
+    const cust = SIM.to === 'customers'; const menu = !cust && !ans && !SIM.menu && !!(genItem(SIM.to, 'ask') || genItem(SIM.to, 'req'));
     const how = ans ? 'ai' : menu ? 'menu' : team ? (boss ? 'ext' : 'mgr') : 'human';
     const seen = LEARN_NO.has(norm(text)); const row = [text, simCh(SIM.to), 'دلوقتي', how];
     if (!seen) { (UNM[SIM.to] = UNM[SIM.to] || []).unshift(row); if (how !== 'ext') { const sg = sgOf(SIM.to, row); log('السيستم اتعلّم منها ← ' + LEARN_T[sgKind(sg)][1] + ': ' + sgText(SIM.to, sg) + ' — مستني موافقتك في «السيستم اتعلّم»'); } }
@@ -2483,6 +2499,12 @@
       log('مالقاش كلمة مفتاحية و«' + LEAD[SIM.to] + '» مافهمهاش ← بيسأله بالاختيارات: ' + ch.map((c) => '«' + c.label + '»').join(' · '));
       out(SIM.en ? "Sorry, I didn't quite get that 🙏 would you like to:" : 'مش فاهمك أوي يا ' + who + ' 🙏 تحب:', { choices: ch, head: LEAD[SIM.to], name: 'مافهمش', by: 'بيسأل بالاختيارات', ltr: SIM.en });
       R(); return drawSim(); }
+    if (cust) { // «قصدك: …؟» once, when his few words nearly say something the system knows — else the polite line
+      const near = SIM.en || SIM.meant ? [] : AM.close(RL, 'customers', AM.rest(AM.words(text)), ST.dict); SIM.meant = near.length > 0;
+      if (!near.length) { R(); return simTold('مالقاش كلمة مفتاحية ولا حاجة قريبة من كلامه', AM.words(text)); }
+      log('مالقاش كلمة مفتاحية ← أقرب حاجة لكلامه: ' + near.map((r) => '«' + r.name + '»').join(' · '));
+      out('قصدك: 🙏', { choices: near.map((r) => C(r.name, 'mean#' + r.id)).concat(C('لأ، حاجة تانية', 'mean#no')), head: LEAD.customers, name: 'مافهمش', by: 'بيسأل بالاختيارات' }); R(); return drawSim();
+    }
     const why = 'مالقاش كلمة مفتاحية و«' + LEAD[SIM.to] + '» مافهمهاش' + (SIM.menu ? ' حتى بعد الاختيارات' : '');
     if (team) return boss ? extAnswer(why, text, row) : toMgr(why, text);
     return toTeam(why, true);
@@ -2546,6 +2568,11 @@
   function genGo(r) {
     const to = SIM.to; const role = to === 'team' ? SIM.role : null; const v = sampleVars(to, r, SIM); const en = SIM.en && !!r.textEn;
     const none = (why) => (to === 'team' ? (SIM.level === 'manager' ? extAnswer(why, SIM.lastRaw) : toMgr(why, SIM.lastRaw)) : toTeam(why));
+    // a customer's (2026-12-23-autoreply-customers.md decision 19): its own text and what is on to choose from — the conversation stays open
+    if (to === 'customers') {
+      const L = AM.general(RL, r.kind); log('«' + r.name + '» ← رسالته وتحتها اختيارات من اللي شغّال هنا — والمحادثة مابتتقفلش');
+      out(fill(en ? r.textEn : r.text, v), { choices: L.map((c) => C(SIM.en ? c.labelEn : c.label, c.to)), head: agentOf(r), name: r.name, by: 'بيسأل بالاختيارات', ltr: en }); return drawSim();
+    }
     if (r.kind === 'req') {
       const d = typeIn(to, SIM.lastIn);
       if (d && genReqEls(to, d, role).length) { log('«' + r.name + '» فهم نوع الطلب «' + verbName(d, to) + '» من الكلمة ← بيسأله عن العنصر' + (role ? ' — اللي دور «' + role + '» يقدر يطلبه بس' : '')); return genEls(d, r); }
@@ -2664,6 +2691,7 @@
     const grole = SIM.to === 'team' ? SIM.role : null;
     if (kind === 'gmenu') { if (id === 'mgr') return toMgr('اختار يبعت سؤاله لمديره', SIM.unkText); if (id === 'ext') return extAnswer('اختار «المساعد الخارجي»', SIM.unkText);
       const g = genItem(SIM.to, id); log('اختار «' + c.label + '»'); return g ? sendItem(g) : toTeam('مفيش ' + (id === 'ask' ? 'استفسار' : 'طلب') + ' عام شغّال'); }
+    if (kind === 'mean') { if (!r) return simTold('قال «لأ، حاجة تانية»', AM.words(SIM.unkText)); return route(r, 'اختار «' + r.name + '» من «قصدك»، والسيستم اتعلّمها'); }
     if (kind === 'gt') { log('اختار نوع الطلب «' + verbName(id, SIM.to) + '»'); return genEls(id, genItem(SIM.to, 'req')); }
     if (kind === 'ge') { const [d, el] = id.split(':'); const t = target(SIM.to, 'req:' + d + ':' + el); log('اختار «' + genElName(el, SIM.to) + '»'); SIM.menu = false; return t ? route(t, 'من «الطلب العام»') : toTeam('الطلب ده موقوف'); }
     if (kind === 'ga') { const ds = genAskDs(SIM.to, id, grole); const e = askEl(SIM.to, id) || { n: '' }; log('اختار «' + e.n + '»');
@@ -2902,8 +2930,8 @@
     function unknownSettings() {
       const steps = h('ol', { class: 'ar-unk-steps', 'data-ars-unk-steps': '' },
         h('li', null, h('b', null, 'المساعد المسؤول بيفهمها'), h('span', { class: 't-small help' }, 'الفريق «' + LEAD.team + '» · العملاء «' + LEAD.customers + '» · المبتكرين «' + LEAD.makers + '» — بقواعده وكلماته، ولو فهمها بيرد.')),
-        h('li', null, h('b', null, 'لو مافهمش: بيسأله بالاختيارات'), h('span', { class: 't-small help' }, '«أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد» — ويمشي معاه بالاختيارات («الاستفسار العام» و«الطلب العام» في كل تاب) لحد ما يفهم.')),
-        h('li', null, h('b', null, 'لو برضه مافهمش'), h('span', { class: 't-small help' }, 'العملاء والمبتكرين: رسالة التحويل والمحادثة لعضو الفريق المختص على رقمه وفي الجرس. الفريق: الموظف سؤاله لمدير دوره، والمدير بيجاوبه المساعد الخارجي.')),
+        h('li', null, h('b', null, 'لو مافهمش: بيسأله بالاختيارات'), h('span', { class: 't-small help' }, 'العميل: لو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة. المبتكر والعضو: «أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد» — ويمشي معاه بالاختيارات («الاستفسار العام» و«الطلب العام» في كل تاب) لحد ما يفهم.')),
+        h('li', null, h('b', null, 'لو برضه مافهمش'), h('span', { class: 't-small help' }, 'العميل: «' + AM.LINES.got[0] + '» — مرة واحدة، والفريق المختص بيتبلّغ، والمحادثة بتفضل مفتوحة فلو كتب سؤال بيترد عليه. المبتكر: رسالة التحويل والمحادثة لعضو الفريق المختص على رقمه وفي الجرس. الفريق: الموظف سؤاله لمدير دوره، والمدير بيجاوبه المساعد الخارجي.')),
         h('li', null, h('b', null, 'السيستم بيتعلّم منها'), h('span', { class: 't-small help' }, '«' + brainName() + '» بيشوف الناقص من الرسالة ورد الفريق عليها — كلمات لحاجة موجودة أو رد / استفسار / طلب جديد في مكانه — وكل اقتراح مستني موافقتك في «السيستم اتعلّم»؛ واللي بتشيله مابيتقترحش تاني. ورد المدير أو المساعد الخارجي على سؤال عضو بيتسجّل لدوره.')),
         h('li', null, h('b', null, 'لو محدش رد خلال ' + ST.unk.wait + ' دقيقة: المساعد الخارجي'), h('span', { class: 't-small help' }, ST.unk.ext ? brainName() + ' بيرد بقواعد المساعد المسؤول وكلماته، ومن غير بيانات حساسة — والمحادثة فاضلة عند الفريق.' : 'مقفول — المحادثة بتستنى الفريق.')));
       const toRows = ['team', 'customers', 'makers'].map((to) => { const v = ST.unk.to[to];
@@ -2913,7 +2941,7 @@
       return [K.Section('بيحصل إيه في الرسالة اللي مالهاش كلمة مفتاحية', [steps], null, { th: false }),
         K.Section('رسالة التحويل', [U.Textarea({ id: 'ars-unk-text', label: 'بالعربي', rows: 2, value: ST.unk.text, maxlength: 300, onInput: (v) => { ST.unk.text = v; mark(); } }),
           (() => { const b = U.Textarea({ id: 'ars-unk-texten', label: 'بالإنجليزي — لو الرسالة جت إنجليزي', rows: 2, value: ST.unk.textEn, maxlength: 300, onInput: (v) => { ST.unk.textEn = v; mark(); } }); const ta = b.querySelector('textarea'); if (ta) ta.setAttribute('dir', 'ltr'); return b; })(),
-          h('p', { class: 't-small help ar-p' }, 'نفس الرسالة بتتبعت لما حد يكتب «عايز أكلم حد».')], null, { th: false }),
+          h('p', { class: 't-small help ar-p' }, 'بتتبعت لأي حد يكتب «عايز أكلم حد»، وللمبتكر لما السيستم مايفهمش رسالته.')], null, { th: false }),
         K.Section('بتوصل لمين', [h('div', { class: 'ar-unk-to', 'data-ars-unk-to': '' }, toRows.map((row) => h('div', { class: 'ar-unk-row' }, row))),
           h('p', { class: 't-small help ar-p' }, 'على رقم الفريق وفي الجرس — نفس قواعد «المستلم» و«المستوى» في التنبيهات. والعضو لازم رقمه يبقى في ملفه.')], null, { th: false }),
         K.Section('المساعد الخارجي', [K.Switch({ id: 'ars-ext', label: 'المساعد الخارجي يرد لو محدش من الفريق رد', help: 'بيرد بقواعد المساعد المسؤول وكلماته — ومن غير تليفونات ولا عناوين ولا فلوس — وبيقول إنه رد آلي.', checked: ST.unk.ext, onChange: (v) => { ST.unk.ext = v; mark(); RS(); } }),

@@ -8,8 +8,8 @@
 --   * ai_phrases.by_ai — a phrase Claude learned from a customer's message for the reply it was; ar_phrase_learn(phrase, item) writes it (the
 --     server), ar_phrase_decide(id, ok) — who runs the customers' replies (cs.manage F) says «تمام» or «شيل»: a phrase taken off is never learned
 --     again, and a message that says it is the team's.
---   * ar_reply_learn(name, spec, max) — a new reply Claude wrote from our own replies (spec.by = 'claude'), at most `max` a Cairo day.
---     Deleting such a reply takes its words off the same way (ar_items_by_ai_gone).
+--   * ar_reply_learn(name, spec, max) — a new reply Claude wrote from our own replies (spec.by = 'claude'), at most `max` a Cairo day, without
+--     the words somebody took off (ar_words_left). Deleting such a reply takes its words off the same way (ar_items_by_ai_gone).
 --   * ai_phrases is read by who sees the replies (cs.view), the customers' and the makers' only — «جرّب المحادثة» reads the learned phrases like the
 --     server does; the ones still waiting for a second person or taken off, by who sees «السيستم اتعلّم» (cs.view F — ar_learned's own rule).
 --     `seen_by` (whose conversations picked it) stays with the server.
@@ -99,18 +99,31 @@ revoke execute on function public.ar_phrase_decide(bigint, boolean) from public,
 grant execute on function public.ar_phrase_decide(bigint, boolean) to authenticated, service_role;
 
 -- ---------------------------------------------------------------- the replies it adds
+-- a list of words without the ones somebody took off (in its order)
+create or replace function public.ar_words_left(p_words jsonb) returns jsonb
+language sql stable security invoker set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(w.k order by w.n), '[]'::jsonb)
+  from jsonb_array_elements_text(case when jsonb_typeof(p_words) = 'array' then p_words else '[]'::jsonb end) with ordinality w(k, n)
+  where not exists (select 1 from public.ai_phrases d where d.aud = 'customers' and d.status = 'dismissed' and d.phrase = public.ai_phrase_norm(w.k))
+$$;
+revoke execute on function public.ar_words_left(jsonb) from public, anon, authenticated;
+grant execute on function public.ar_words_left(jsonb) to service_role;
+
 create or replace function public.ar_reply_learn(p_name text, p_spec jsonb, p_max int default 5) returns uuid
 language plpgsql volatile security invoker set search_path = public, pg_temp as $$
-declare v_id uuid; v_text text := btrim(coalesce(p_spec ->> 'text', ''));
+declare v_id uuid; v_text text := btrim(coalesce(p_spec ->> 'text', '')); v_keys jsonb; v_en jsonb;
 begin
   if v_text = '' or p_spec ->> 'by' is distinct from 'claude' or jsonb_typeof(p_spec -> 'keys') is distinct from 'array' then raise exception 'invalid: spec' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('public.ar_reply_learn'));
+  -- words somebody took off («شيل») never come back on a new reply — with none left there is no reply
+  v_keys := public.ar_words_left(p_spec -> 'keys'); v_en := public.ar_words_left(p_spec -> 'keysEn');
+  if jsonb_array_length(v_keys) + jsonb_array_length(v_en) = 0 then return null; end if;
   if (select count(*) from public.ar_items where aud = 'customers' and spec ->> 'by' = 'claude' and created_at >= public.cairo_today()) >= greatest(coalesce(p_max, 0), 0) then return null; end if;
   -- two customers asked the same at once: one reply
   select id into v_id from public.ar_items where aud = 'customers' and spec ->> 'by' = 'claude' and btrim(spec ->> 'text') = v_text and active limit 1;
   if v_id is not null then return v_id; end if;
   insert into public.ar_items (aud, kind, name, spec, active, sort, created_by)
-    values ('customers', 'reply', left(btrim(p_name), 80), p_spec, true, coalesce((select max(sort) + 1 from public.ar_items where aud = 'customers' and kind = 'reply'), 0), null)
+    values ('customers', 'reply', left(btrim(p_name), 80), p_spec || jsonb_build_object('keys', v_keys, 'keysEn', v_en), true, coalesce((select max(sort) + 1 from public.ar_items where aud = 'customers' and kind = 'reply'), 0), null)
     returning id into v_id;
   return v_id;
 end $$;
@@ -124,7 +137,7 @@ begin
   if old.aud = 'customers' and old.spec ->> 'by' = 'claude' then
     insert into public.ai_phrases (aud, phrase, meaning, status, picks, by_ai, decided_by, decided_at)
       select distinct 'customers', w.p, old.id::text, 'dismissed', 0, true, auth.uid(), now()
-      from (select public.ai_phrase_norm(k) as p from jsonb_array_elements_text(case when jsonb_typeof(old.spec -> 'keys') = 'array' then old.spec -> 'keys' else '[]'::jsonb end) k) w
+      from (select public.ai_phrase_norm(k) as p from (values (old.spec -> 'keys'), (old.spec -> 'keysEn')) l(ws), jsonb_array_elements_text(case when jsonb_typeof(l.ws) = 'array' then l.ws else '[]'::jsonb end) k) w
       where w.p is not null and char_length(w.p) between 4 and 80 and w.p ~ ' '
       on conflict (aud, phrase) do nothing;
     update public.ai_phrases set status = 'dismissed', decided_by = auth.uid(), decided_at = now(), updated_at = now() where aud = 'customers' and meaning = old.id::text and status <> 'dismissed';

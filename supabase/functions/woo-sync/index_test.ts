@@ -275,6 +275,25 @@ Deno.test('the next run asks only for orders modified after the saved cursor', a
   assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00Z');
 });
 
+Deno.test('decision 22: a quiet run writes no cursor; a run that moved it writes it (and done) once', async () => {
+  // the 60-second overlap brings the newest order back every run: the cursor it gives is the one already saved
+  const kept = { cursor: '2026-10-21T09:29:00Z', last_run: 'earlier', count: 1, pages: 1, done: true };
+  const quiet = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00')]) } });
+  assertEquals((await call(quiet.deps, { action: 'orders' })).res.status, 200);
+  assertEquals(quiet.db.writes('sync_state').length, 0, 'a quiet run writes no cursor');
+  assertEquals(quiet.db.row('sync_state', 'orders', 'key').value, kept);
+  // a newer order moves it: one write after the page (done false) and one at the end (done true)
+  const moved = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1002, 44, '2026-10-21T09:30:00'), single(1004, 44, '2026-10-21T11:00:00')]) } });
+  await call(moved.deps, { action: 'orders' });
+  assertEquals(moved.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T10:59:00Z', false], ['2026-10-21T10:59:00Z', true]]);
+  // a saved state that never said done (an old row): written once with done, then quiet
+  const old = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T09:29:00Z', true]]);
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').length, 1, 'the next quiet run writes nothing');
+});
+
 Deno.test('pagination: a full page asks for the next one, X-WP-TotalPages ends the run', async () => {
   const many = Array.from({ length: 100 }, (_, i) => single(5000 + i, 44, `2026-10-21T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`));
   const rest = [single(6000, 44, '2026-10-22T08:00:00'), single(6001, 2376, '2026-10-22T08:00:01')];
@@ -779,6 +798,22 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
   assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0221's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
+});
+
+Deno.test('decision 22: all → the five parts\' woo_sync_log rows in one insert, each at a later moment, in the parts\' order', async () => {
+  const routes = { [STATES]: country([]), [CATS]: page([]), 'GET dokan/v1/stores': { status: 401, text: '{"code":"invalid_username"}' }, 'GET wc/v3/products': page([]), 'GET wc/v3/orders': page([]) };
+  const { db, deps } = setup({ routes });
+  assertEquals((await call(deps, { action: 'all' })).res.status, 502);
+  const inserts = db.writes('woo_sync_log').filter((c: any) => c.rows.some((r: any) => r.action === 'sync'));
+  assertEquals(inserts.length, 1, 'one insert');
+  const rows = inserts[0].rows;
+  assertEquals(rows.map((r: any) => [r.entity, r.result, r.kind, r.direction]), [['states', 'ok', 'cron', 'in'], ['categories', 'ok', 'cron', 'in'], ['vendors', 'error', 'cron', 'in'], ['orders', 'ok', 'cron', 'in'], ['products', 'ok', 'cron', 'in']]);
+  const at = rows.map((r: any) => Date.parse(r.at));
+  assert(at.every((t: number, i: number) => i === 0 || t > at[i - 1]), 'each a millisecond later at least (the clock here stands still)');
+  // a single part stays one row
+  const one = setup({ routes: { 'GET wc/v3/orders': page([]) } });
+  await call(one.deps, { action: 'orders' });
+  assertEquals(one.db.writes('woo_sync_log').map((c: any) => c.rows.map((r: any) => r.entity)), [['orders']]);
 });
 
 Deno.test('all keeps going when one part fails, answers 502 naming it, and the log holds neither the keys nor a phone', async () => {

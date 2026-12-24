@@ -249,19 +249,23 @@ Deno.test('0215: the orders\' number is gone — a template on «واتساب ا
 // usage plan decision 21 (24 Dec): no rule enabled, none asking for the silence's ticket and the switch off = nothing can fire — the tick
 // reads its settings and its rules and keeps its time only (no channels, team, runs or conversations), so a rule enabled later reads the
 // events from that last tick; and the approvals with nothing pending, approved or still to tell are one read
-Deno.test('decision 21: no rule and the switch off — the tick keeps its time only; a rule enabled later starts from it; the approvals one read', async () => {
-  const seed = SEED({ live: false }); seed.cs_auto_rules = []; seed.ar_approvals = []; seed.ar_runs = [];
+Deno.test('decisions 21 and 22: no rule and the switch off — the tick reads nothing more and writes nothing; a rule enabled later starts from its own change; the approvals one read', async () => {
+  const seed = SEED({ live: false, tick: '2026-11-01T00:00:00.000Z' }); seed.cs_auto_rules = []; seed.ar_approvals = []; seed.ar_runs = [];
   const s = setup({ seed });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   assertEquals(s.db.calls.filter((c: any) => c.op === 'select').map((c: any) => c.table).sort(), ['ar_approvals', 'ar_runs', 'cs_auto_rules', 'settings']);
-  assertEquals(s.db.rows('sync_state').find((x: any) => x.key === 'cs-auto').value.at, NOW, 'its time kept');
+  assertEquals(s.db.writes('sync_state').length, 0, 'decision 22: nothing written either');
   assertEquals([r.body.events, r.body.sent, r.body.approvals, r.body.arHeld], [0, 0, { told: 0, off: 0, done: 0, expired: 0, failed: 0 }, { sent: 0, dropped: 0, later: 0 }]);
-  // a rule enabled after it: the next tick reads the events since that tick (the order changed before it fires nothing)
-  await s.db.from('cs_auto_rules').insert(SEED().cs_auto_rules[0]);
+  // a rule a member enabled after a week idle (its updated_at): the events start there, not at the old tick — the order changed before it fires nothing
+  await s.db.from('cs_auto_rules').insert({ ...SEED().cs_auto_rules[0], updated_at: '2026-11-08T07:55:00.000Z' });
   const r2 = await cron({ ...s.deps, now: () => '2026-11-08T08:05:00.000Z' });
-  assertEquals([r2.body.since, r2.body.events, s.db.rows('cs_auto_runs').length], [NOW, 0, 0]);
+  assertEquals([r2.body.since, r2.body.events, s.db.rows('cs_auto_runs').length], ['2026-11-08T07:55:00.000Z', 0, 0]);
+  assertEquals(s.db.rows('sync_state').find((x: any) => x.key === 'cs-auto').value.at, '2026-11-08T08:05:00.000Z', 'a tick that works keeps its time');
+  // … and from then on the ticks go on from the last one (the rule older than it)
+  const r3 = await cron({ ...s.deps, now: () => '2026-11-08T08:10:00.000Z' });
+  assertEquals(r3.body.since, '2026-11-08T08:05:00.000Z');
   // an approval still to tell: the approvals read on as before
   await s.db.from('ar_approvals').insert({ id: '00000000-0000-4000-8000-0000000000b1', aud: 'customers', title: 'إلغاء', status: 'rejected', told: null, conversation_id: null });
-  const from = s.db.calls.length; await cron({ ...s.deps, now: () => '2026-11-08T08:10:00.000Z' });
+  const from = s.db.calls.length; await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
   assert(s.db.calls.slice(from).filter((c: any) => c.table === 'ar_approvals' && c.op === 'select').length > 1, 'past the one look');
 });

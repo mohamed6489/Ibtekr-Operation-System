@@ -117,7 +117,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const m = await moved(); if (m) return m === 'gone' ? { what: 'none', result: 'skipped', code: 'no_conversation' } : await log('hold', 'skipped', m, null);
   }
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
-  // the phrases learned from «قصدك» picks (0260 — decision 5) and by Claude (0301): the reply each one means, read with the message when nothing
+  // the phrases learned from «قصدك» picks (0260 — decision 5) and by Claude (0302): the reply each one means, read with the message when nothing
   // matched — and the ones the team took off («شيل»): a message that says one is the team's, never Claude's
   const { learned, dismissed: off } = await phraseBook(db, aud); const dismissed = off.map((phrase) => ({ phrase, item: 'x' }));
   const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
@@ -272,9 +272,10 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     return rest.map((r) => ({ me: r.kind !== 'in', text: lineFor(r.text, name) })).filter((x) => x.text).slice(0, 4).reverse();
   };
   if (aud === 'customers' && live && typeof d.unread === 'string' && d.unread && brainOn(s)) {
-    brain = await mayAsk();
-    if (!brain) {
-      const name = customer?.name; const unread = hideName(String(d.unread), name);
+    // several messages read as one: the one that is an address or a phone is left out of what he reads (decision 22)
+    const name = customer?.name; const unread = parts.length > 1 ? parts.map((p) => lineFor(p, name)).filter(Boolean).join('\n').slice(0, 500) : hideName(String(d.unread), name);
+    if (unread) brain = await mayAsk();
+    if (unread && !brain) {
       const q: Question = { s, items: items as Json[], learned, said: unread, history: await linesBefore(name), en: !!(globalThis as any).IBArMatch.isEn(said) };
       const r = await askBrain(deps, q); const v = r.verdict; brain = v ? String(v.act) : r.why ?? 'error';
       if (v) {

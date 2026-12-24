@@ -216,7 +216,7 @@ import './ar-match.js';
     if (toPerson()) return handoff('handoff', 'asked');
     // an address, a phone or a number alone answers somebody (decision 16) — «المعرض» in an address is no question about the showroom
     const fact = mine ? M.info(raw) : '';
-    if (fact && !(hit && (hit.r.kind === 'req' || fact !== 'address'))) return told('info', null);
+    if (fact && !(hit && (sure || care(hit.r)) && (hit.r.kind === 'req' || fact !== 'address'))) return told('info', null);
     // … and a greeting, or a thank-you, with something after it that the system doesn't know is not a greeting alone (decision 14)
     const left = mine && hit && M.soft(hit) ? M.more(t) : 0;
     if (left >= 2 && (hit.r.first || (left >= 3 && M.asks(t)))) return unknown();
@@ -230,6 +230,7 @@ import './ar-match.js';
     }
     return unknown();
 
+    function care(r) { return requests && r.kind === 'req' && !r.gen && r.d !== 'cancel' && CARE.includes(str(r.d)); } // a complaint: asked for its details whatever else is said
     function welcome() { return items.find((r) => r && r.to === aud && r.on && r.kind === 'reply' && r.first && !r.gen) || null; }
 
     function route(r) {
@@ -275,8 +276,8 @@ import './ar-match.js';
     // found by one word among many the reply doesn't know (decision 31): Claude reads the message first, when he is on. Without him a complaint still asks
     // for its details, and anything else is what nobody understood — a wrong reply said with confidence is worse than none
     function unsure(r) {
-      const care = requests && r.kind === 'req' && !r.gen && r.d !== 'cancel' && CARE.includes(str(r.d)); const said = mask(raw);
-      return Object.assign(care ? Object.assign(route(r), said ? { unread: said } : {}) : unknown(), { doubt: str(r.id) });
+      const said = fact ? '' : mask(raw); // (an address or a phone in it is nobody else's to read — decision 22)
+      return Object.assign(care(r) ? Object.assign(route(r), said ? { unread: said } : {}) : unknown(), { doubt: str(r.id) });
     }
     // «قصدك: …؟» — up to three of the audience's own items, the message kept for the pick (it is learned then)
     function meaning(L, message) {

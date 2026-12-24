@@ -520,7 +520,7 @@ test('23 Dec — stage 2.1: «جرّب المحادثة» — «عندي سؤا�
   await say('كلموني'); await expect(log).toContainText('طلب يكلّم حد من الفريق');
 });
 
-// ---------------------------------------------------------------- 24 Dec — stage 3 (2026-12-23-autoreply-customers.md decisions 21–31, 0301): Claude reads what the
+// ---------------------------------------------------------------- 24 Dec — stage 3 (2026-12-23-autoreply-customers.md decisions 21–31, 0302): Claude reads what the
 // system didn't understand of a customer's words and teaches it — on the page: what he added, what waits, what nobody has a reply for, the day's
 // money, and «شوف رد Claude» in «جرّب المحادثة». Every sentence here was written for the tests.
 const NOW3 = Date.now(); const ago = (min) => new Date(NOW3 - min * 6e4).toISOString();

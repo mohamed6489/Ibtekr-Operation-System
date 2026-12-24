@@ -4231,9 +4231,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد** (قراية بس، والرد الآلي مقفول): `select name, jsonb_array_length(spec->'keys') from ar_items where aud = 'customers' order by 2 desc limit 5` — أكتر واحد 56؛ و`ar_runs` الجديدة على أرقام العملاء فيها `info` لعنوان أو رقم لوحده. وفي الصفحة: «جرّب المحادثة» ← «عندي سؤال» = خمس اختيارات.
 5. **الرجوع:** revert للـ PR ونشر الدوال من الـ commit اللي قبله؛ الكلمات والردود الأربعة بتفضل من غير ضرر (وكل رد بيتقفل من مفتاحه).
 
-#### 2.7.340 الرد الآلي للعملاء — المرحلة 3 «Claude يرد ويعلّم السيستم» (صفوت 24 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md` القرارات 21–31؛ `0301`)
+#### 2.7.340 الرد الآلي للعملاء — المرحلة 3 «Claude يرد ويعلّم السيستم» (صفوت 24 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md` القرارات 21–31؛ `0302`)
 
-1. **طبّق `0301_ar_brain.sql`** على الحي (بعد `0298` و`0299`): حد اليوم وصرف النهارده (`ar_brain_start` / `ar_brain_spent`)، الجمل المتعلّمة (`ai_phrases.by_ai` · `ar_phrase_learn` / `ar_phrase_decide`)، الرد الجديد (`ar_reply_learn`)،
+1. **طبّق `0302_ar_brain.sql`** على الحي (بعد `0298` و`0299`): حد اليوم وصرف النهارده (`ar_brain_start` / `ar_brain_spent`)، الجمل المتعلّمة (`ai_phrases.by_ai` · `ar_phrase_learn` / `ar_phrase_decide`)، الرد الجديد (`ar_reply_learn`)،
    و`cs_auto_due()` بشرط جديد. من غير مسح، وتشغيله تاني مابيغيّرش حاجة. **قبل نشر الدوال**: دالة من غيره = Claude مايقراش (`busy`) والباقي زي ما هو.
 2. **ادمج** الـ PR في `main`.
 3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`. (`ai-content` و`ai-images` و`mkt-ads` بيستوردوا جدول الأوامر بس — مش محتاجين نشر.)

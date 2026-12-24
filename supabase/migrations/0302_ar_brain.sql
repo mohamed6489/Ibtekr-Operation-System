@@ -1,4 +1,4 @@
--- 0301 — «الرد الآلي»: Claude answers the customers' messages the system did not understand, and teaches it (Safwat 24 Dec — «ابدأ المرحلة 3», a
+-- 0302 — «الرد الآلي»: Claude answers the customers' messages the system did not understand, and teaches it (Safwat 24 Dec — «ابدأ المرحلة 3», a
 -- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31).
 --
 --   * ai_runs takes the action 'autoreply' (source chat = a customer's message · template = the team's own answer read into a suggestion · tool =

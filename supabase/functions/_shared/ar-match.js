@@ -302,6 +302,8 @@
   const more = (t) => said(rest(t).replace(/(^|\s)يا (?:مدام |استاذ[ه]? |انسه |دكتور[ه]? |حاج[ه]? )?[؀-ۿ]{2,}/g, ' ')).filter((w) => w.length > 1).length;
   // … how many name something («عندي استفسار عن المنتج» names nothing yet, «عندي سؤال عن الاوردر» does)
   const subject = (t) => said(rest(t)).filter((w) => w.length > 1 && w !== 'عدد' && !LIGHT.has(w) && !NOT.has(w) && !/^(?:ال)?منتج(?:ات)?(?:كم|كو|ك)?$/.test(w)).length;
+  // … and one word any sentence has («في» · «امتي» · «مش»), as it is written after norm()
+  const light = (w) => LIGHT.has(w) || NOT.has(w) || LITTLE.has(w);
   // how sure a match is (decision 31): the words he says that the reply's own never use. A reply found on one word («لون» · «المندوب») with two of them
   // beside it — or on an inquiry's phrase with five — is mostly about something else («عجبتني بس اللون مش اللي طلبته»): on a thousand real messages nine
   // of ten answers like that were wrong. It is sure when he starts with its word («مقاس السجاده الصوف»), asks by it («الكرسي ده خامته ايه») or ends with
@@ -344,7 +346,8 @@
     if (/^[+0-9٠-٩][0-9٠-٩\s+()./-]*$/.test(t)) return 'number';
     const L = said(rest(t)); const place = new Set(); let m; PLACE.lastIndex = 0; while ((m = PLACE.exec(t))) { place.add(m[1]); PLACE.lastIndex -= 1; }
     if (/(?:^|[^0-9٠-٩])\+?[0-9٠-٩]{10,14}(?:$|[^0-9٠-٩])/.test(t) && L.length <= 9 && !ASK.test(t)) return 'phone';
-    if (/(?:^|\s)(?:فين|بكام|كام|ازاي|امتي|هل|ليه|ايه|ينفع|اغير|غير|غيروا|تغيير|عدل|تعديل|where|how|change)(?=\s|$)/.test(t) || /(?:^|\s)(?:ولا|[وف]?[بهح]ت[؀-ۿ]{2,}وا)(?=\s|$)/.test(t)) return ''; // («بتطلعوا الحاجه لحد الشقه ولا تحت العماره» asks us)
+    if (/(?:^|\s)(?:فين|بكام|كام|ازاي|امتي|هل|ليه|ايه|ينفع|اغير|غير|غيروا|تغيير|عدل|تعديل|where|how|change)(?=\s|$)/.test(t)) return '';
+    if (place.size < 3 && /(?:^|\s)(?:ولا|[وف]?[بهح]ت(?!لاق|شوف|عد|دخل|طلع[^و])[؀-ۿ]{2,}وا)(?=\s|$)/.test(t)) return ''; // («بتطلعوا الحاجه لحد الشقه ولا تحت العماره» asks us, «هتلاقوا الباب» gives directions)
     return (/لوكيشن/.test(t) && HIS_PLACE.test(t)) || place.size >= 3 || (place.size >= 2 && L.length <= 25) || (/^(?:ال)?عنوان(?:ي)?(?= |$)/.test(rest(t)) && L.length >= 4) ? 'address' : '';
   };
   // another business's broadcast or away message, sent to our number: never answered (decision 18)
@@ -406,7 +409,7 @@
       const r = L.find((x) => x.kind === 'reply' && arr(x.keys).some((y) => norm(y) === w)); return r ? 'reply:' + r.id : ''; };
     return GENERAL[kind === 'req' ? 'req' : 'ask'].map(([label, labelEn, w]) => ({ label, labelEn, to: to(w) })).filter((c) => c.to);
   };
-  const api = { norm, isEn, bareOf, dictOf, match, smart, read, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, asks, soft, doubt, info, robot, hello, LINES, general, ack, upset, wordless, site };
+  const api = { norm, isEn, bareOf, dictOf, match, smart, read, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, light, asks, soft, doubt, info, robot, hello, LINES, general, ack, upset, wordless, site };
   root.IBArMatch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

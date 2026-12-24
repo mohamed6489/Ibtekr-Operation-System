@@ -1637,6 +1637,76 @@ test('«بيك أب من المبتكر»: a refused courier → «اطلب ال
   expect(pageErrors).toEqual([]);
 });
 
+// decision 15 (24 Dec — live pickup 15: Antikiano's piece was asked from «Medo crafts»' location, 200 km from his): a maker's pickup from a
+// location another maker has on his page says who has it and asks «القطع فعلًا هناك» before anything goes to Bosta; the server's
+// refusal (the page had not read that address) brings the same box up; the stuck pickup made from it says so (cancel its waybill on
+// Bosta) and «اطلب المندوب ليها» asks the same before the courier
+test('«بيك أب من المبتكر»: another maker\'s location asks «القطع فعلًا هناك» first (page or server); the stuck pickup from it says so and asks', async ({ page }) => {
+  mock.bostaKey = true;
+  const VND = (n) => 'a0000000-0000-4000-8000-00000000000' + n; // the mock's makers: 1 Art Craft, 2 Antikiano
+  const addr = (id, v, bosta) => ({ id, vendor_id: VND(v), name: bosta, first_name: 'منى', last_name: 'عادل', phone: '01000000003', state: 'xY', state_name: 'القاهرة', district: 'dZ', district_name: 'النزهة', first_line: 'شارع النزهة الكبير', is_store: false, bosta_id: bosta, bosta_at: '2026-12-22T10:39:00Z', created_at: '2026-12-22T10:39:00Z', updated_at: '2026-12-22T10:39:00Z' });
+  mock.vendorAddresses = [addr('va-art', 1, 'ARTC')]; // Art Craft's own location on Bosta
+  await openOrders(page);
+  const openPickup = async () => {
+    await card(page, '181668').locator('[data-more="s:5001"]').click();
+    await page.locator('#orders #mpop [data-ma="pickup"]').click();
+    const m = page.locator('.modal[role=dialog]').last(); await expect(m).toContainText('بيك أب من Art Craft'); return m;
+  };
+  const pickLoc = async (m, name) => { await m.locator('#location').click(); await page.locator('[role=listbox] [role=option]', { hasText: name }).first().click(); };
+  // the page does not know ZAAN is Antikiano's (read before it was added) — the server does: refused before any waybill, the box comes up
+  let m = await openPickup();
+  await expect(m.locator('#location')).toContainText('★ عنوانه — Art Craft');
+  await pickLoc(m, 'Zaan');
+  await expect(m.locator('[data-bp-other]')).toHaveCount(0);
+  mock.vendorAddresses.push(addr('va-ant', 2, 'ZAAN'));
+  await m.locator('#wn0').fill('181668');
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  await expect(page.locator('.busy-pill .busy-txt').last()).toContainText('العنوان ده متسجّل لـ «Antikiano»');
+  await expect(m.locator('[data-bp-other]')).toContainText('العنوان ده متسجّل لـ «Antikiano» مش لـ «Art Craft» — المندوب هيروح هناك');
+  expect(mock.pickupCalls || []).toEqual([]); // nothing made on Bosta
+  expect(mock.otherRefusals).toEqual([{ action: 'bosta_pickup', location: 'ZAAN' }]);
+  // not ticked → refused here; ticked → sent with other_ok
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  await expect(m.locator('[data-bp-other-err]')).toContainText('علّم «القطع فعلًا هناك»');
+  expect(mock.otherRefusals.length).toBe(1);
+  await m.locator('[data-bp-other-ok]').check();
+  await m.getByRole('button', { name: 'اطلب البيك أب' }).click();
+  let res = page.locator('.modal[role=dialog]').last();
+  await expect(res.locator('[data-bp-done="ok"]')).toBeVisible();
+  expect(mock.pickupCalls.at(-1)).toMatchObject({ location: 'ZAAN', vendor_id: VND(1), other_ok: true });
+  await res.locator('button.btn', { hasText: 'إغلاق' }).click();
+  // the page knows now: the warning under the select at once, gone with his own location; a new location drops the tick
+  await page.evaluate(() => window.IBMakerAddresses.load());
+  m = await openPickup();
+  await pickLoc(m, 'Zaan');
+  await expect(m.locator('[data-bp-other]')).toContainText('«Antikiano»');
+  await expect(m.locator('[data-bp-other-ok]')).not.toBeChecked();
+  await pickLoc(m, 'Art Craft');
+  await expect(m.locator('[data-bp-other]')).toHaveCount(0);
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // a stuck pickup made from Antikiano's location: said in its row (cancel the waybill on Bosta); «اطلب المندوب ليها» asks first
+  mock.bostaPickups.push({ id: mock.bostaPickups.length + 1, vendor_id: VND(1), vendor_name: 'Art Craft', location_id: 'ZAAN', location_name: 'Zaan', scheduled_date: cairoDay(0), slot: '10:00 to 13:00', state: 'failed', pickup_id: null, source: 'maker',
+    error: 'pickup: You can schedule only one pickup per district per day. Please select a different district or date.', delivery_id: 'dW9', tracking: '7009',
+    deliveries: [{ kind: 'warehouse', order_id: null, note: '181668', parcels: 1, delivery: 'dW9', tracking: '7009', cod: 0, error: null, message: null }], created_at: new Date().toISOString() });
+  const sid = String(mock.bostaPickups.length);
+  m = await openPickup();
+  const row = m.locator('[data-bp-stuck-row="' + sid + '"]');
+  await expect(row.locator('[data-bp-stuck-other]')).toContainText('البيك أب ده اتعمل من عنوان «Antikiano» مش عنوان «Art Craft»');
+  await expect(row.locator('[data-bp-stuck-other]')).toContainText('الغي البوليصة 7009 من داشبورد بوسطة');
+  await row.locator('[data-bp-stuck-go="' + sid + '"]').click();
+  const ag = page.locator('.modal[role=dialog]').last();
+  await expect(ag.locator('[data-bp-other]')).toContainText('العنوان ده متسجّل لـ «Antikiano» مش لـ «Art Craft»');
+  await ag.getByRole('button', { name: 'اطلب المندوب' }).click();
+  await expect(ag.locator('[data-bp-other-err]')).toBeVisible();
+  expect(mock.againCalls || []).toEqual([]);
+  await ag.locator('[data-bp-other-ok]').check();
+  await ag.getByRole('button', { name: 'اطلب المندوب' }).click();
+  await expect.poll(() => (mock.againCalls || []).length).toBe(1);
+  expect(mock.againCalls[0]).toMatchObject({ id: Number(sid), other_ok: true });
+  expect(mock.otherRefusals.length).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
 // 0144: the deposit of an order on Bosta changes → its new cash goes to Bosta at once; Bosta refusing shows on the tracking number
 test('a deposit change on an order on Bosta sends the new cash; a refusal shows «التحصيل على بوسطة مااتحدثش»', async ({ page }) => {
   mock.bostaKey = true;

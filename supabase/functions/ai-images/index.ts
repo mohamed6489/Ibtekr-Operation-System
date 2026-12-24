@@ -86,7 +86,7 @@ import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
 import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
 import { brandLine } from '../_shared/campaign-see.js';
-import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
+import { DEFAULT_SIZE, agentImagePath, agentImagePathOk, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
@@ -219,16 +219,43 @@ async function finishRun(deps: Deps, id: number, row: Json) {
 }
 
 // 2026-12-23-ai-models-live.md decision 3 (Safwat: «يفضل منصة بحالته»): Magnific's API key «رصيده خلص» while its last answer was 402
-// (its credits ran out), back with its next image — sync_state «magnific_api_state» { low, at }, no figure and no key
-const MG_API_STATE = 'magnific_api_state';
-async function apiLow(deps: Deps, low: boolean) {
+// (its credits ran out), back with its next image — sync_state «magnific_api_state» { low, at }, no figure and no key.
+// Decision 12 (the live test of 23 Dec — the account's credits all spent, its refusal said «الـ AI مارجّعش صورة سليمة»): the linked
+// account the same — «magnific_state», set when Magnific refuses a generation and the account's own balance (account_balance — a read)
+// is under its price, or the day's read of its lists finds no credits; gone with its next accepted generation or a read that finds some
+const MG_API_STATE = 'magnific_api_state'; const MG_ACC_STATE = 'magnific_state';
+async function lowSet(deps: Deps, key: string, low: boolean) {
   if (deps.test) return;
   const now = deps.now();
-  try { await deps.db.from('sync_state').upsert({ key: MG_API_STATE, value: { low, at: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next image says it again */ }
+  try { await deps.db.from('sync_state').upsert({ key, value: { low, at: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next image says it again */ }
 }
-async function apiIsLow(deps: Deps): Promise<boolean> {
-  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', MG_API_STATE).maybeSingle(); return isObj(data) && isObj(data.value) && data.value.low === true; } catch { return false; }
+async function lowOf(deps: Deps, key: string): Promise<boolean> {
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', key).maybeSingle(); return isObj(data) && isObj(data.value) && data.value.low === true; } catch { return false; }
 }
+const apiLow = (deps: Deps, low: boolean) => lowSet(deps, MG_API_STATE, low);
+const apiIsLow = (deps: Deps) => lowOf(deps, MG_API_STATE);
+const accLow = (deps: Deps, low: boolean) => lowSet(deps, MG_ACC_STATE, low);
+const accIsLow = (deps: Deps) => lowOf(deps, MG_ACC_STATE);
+// the linked account's credits left as Magnific says them (account_balance — a read, never a charge); null = not read
+async function accountCredits(deps: Deps, token: string): Promise<number | null> {
+  try {
+    const d = await deps.bridge!.callTool(token, 'account_balance', {}) as Json;
+    const n = isObj(d) && isObj(d.credits) && d.credits.available != null && d.credits.available !== '' ? Number(d.credits.available) : NaN;
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch { return null; }
+}
+// a refused generation on the account: its credits under the price = «رصيده خلص» (true — the state set); enough credits = the refusal
+// is Magnific's own (false — the state gone); no balance read = false and the state as it was
+async function accountOut(deps: Deps, token: string, price: number): Promise<boolean> {
+  const n = await accountCredits(deps, token); if (n == null) return false;
+  const out = n < Math.max(1, price);
+  if (out !== (await accIsLow(deps))) await accLow(deps, out);
+  return out;
+}
+// a read of the account's credits (the day's lists, the admin's «اختبار الربط»): none left = «رصيده خلص», some = the state gone
+async function accountState(deps: Deps, left: number | null) { if (left == null || deps.test) return; const low = left <= 0; if (low !== (await accIsLow(deps))) await accLow(deps, low); }
+// the image platforms «رصيده خلص» now (image_tools): the API key's last 402, the account's credits
+async function lowList(deps: Deps): Promise<string[]> { const out: string[] = []; if (await apiIsLow(deps)) out.push('magnific_api'); if (await accIsLow(deps)) out.push('magnific'); return out; }
 type Stored = { bucket: string; path: string }[];
 // The common path of the three actions: the cap, the reservation, the key, the provider, the files, the row.
 type Work = (prov: Provider, model: string, style: string) => Promise<{ images: { bytes: Uint8Array; mime: string }[]; credits: number | null }>;
@@ -705,26 +732,41 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
 
 // ---------------------------------------------------------------- agent_image (0084 — the designer assistant's picture, decision 6)
 
+// 2026-12-23-ai-models-live.md decision 5: the designer's picture on the platform and model the member picked (tool + model — the catalog's
+// path: its price and its cap), else the old path; one the platform had not finished = pending, and «هات الصورة» (image_fetch) brings it
 async function agentImage(deps: Deps, who: Who, args: Json) {
   if (!who.mkt || !(await who.agent('designer'))) return json(401, { error: 'unauthorized' }); // 0185: the designer works with this member
-  const parsed = parseAgentImage(args);
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  const parsed = parseAgentImage(cp ? { ...args, model: null } : args);
   if ('error' in parsed) return json(400, parsed);
   const req = parsed.req;
-  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', req.chatId).maybeSingle();
-  if (!isObj(chat) || chat.member_id !== who.uid || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });
+  if (!(await designerChat(deps, who, req.chatId))) return json(404, { error: 'not_found' });
   const base = { created_by: who.uid, action: 'image', source: 'agent', label: line(req.prompt, 200) };
   const st = stamp(deps);
-  const res = await runImages(deps, base, req.model, 1,
+  let res: Response;
+  if (cp) { const cfg = await settingsOf(deps); res = await toolImage(deps, cfg, cp.pick, req.prompt + styleOf(cfg.rules, 'post'), req.size.w + 'x' + req.size.h, req.size, [], base, (ext) => agentImagePath(who.uid, req.chatId, st, ext), null, MKT_BUCKET); }
+  else res = await runImages(deps, base, req.model, 1,
     (prov, m, style) => prov.generate({ model: m, prompt: req.prompt + style, width: req.size.w, height: req.size.h, count: 1, references: [] }),
     (img) => upload(deps.db, MKT_BUCKET, agentImagePath(who.uid, req.chatId, st, extOf(img.mime)), img), 'campaign', 'post');
   if (res.status !== 200) return res;
   const body = await res.json();
+  if (body.result === 'pending') return json(200, { result: 'pending', run_id: body.run_id, provider: body.provider ?? null });
   if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, req.chatId, body);
+}
+// a designer chat of this member, not deleted
+async function designerChat(deps: Deps, who: Who, chatId: string): Promise<boolean> {
+  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', chatId).maybeSingle();
+  return isObj(chat) && chat.member_id === who.uid && chat.agent === 'designer' && !chat.deleted_at;
+}
+// the designer's picture made: its turn in his chat (the image, its run) — on the call, or on «هات الصورة» for a late one
+async function agentTurn(deps: Deps, chatId: string, body: Json): Promise<Response> {
+  const path = typeof body.path === 'string' ? body.path : Array.isArray(body.paths) ? body.paths[0] : null;
   const now = deps.now();
-  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: req.chatId, role: 'assistant', text: '', images: [body.path], run_id: body.run_id, created_at: now })
+  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: chatId, role: 'assistant', text: '', images: [path], run_id: body.run_id, created_at: now })
     .select('id, role, text, images, created_at').single();
   if (error || !isObj(turn)) return json(500, { error: 'failed' });
-  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', req.chatId);
+  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', chatId);
   return json(200, { ...body, turn });
 }
 
@@ -1058,6 +1100,7 @@ async function bridgeBalance(deps: Deps, who: Who) {
     const d = await deps.bridge.callTool(token, 'account_balance', {}) as Json;
     const plan: Json = isObj(d) && isObj(d.plan) ? d.plan : {}; const cr: Json = isObj(d) && isObj(d.credits) ? d.credits : {};
     const num = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+    await accountState(deps, num(cr.available)); // decision 12: the admin's read sets the account's «رصيده خلص» too
     const txt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 60) : null);
     return json(200, { result: 'ok', at: deps.now(), plan: { name: txt(plan.productName), tier: txt(plan.tier), paid: plan.isPaidPlan === true, unlimited: plan.isUnlimitedMode === true },
       credits: { available: num(cr.available), total: num(cr.totalPlan), spent: num(cr.spent) } });
@@ -1737,6 +1780,7 @@ async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
     if (!list.length) return await missed();
     const now = deps.now();
     await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at: now, models: list, first: seenWith(kept ? kept.first : null, list.map((m: Json) => m.id), now) }, updated_at: now }, { onConflict: 'key' }); // decision 1: the day each model was first seen
+    await accountState(deps, await accountCredits(deps, token)); // decision 12: the day's read says the account's credits too
     return list;
   } catch (e) { console.error('magnific images_models_list', e instanceof BridgeError ? e.kind : 'failed'); return await missed(); }
 }
@@ -1813,7 +1857,7 @@ async function imageTools(deps: Deps, who: Who) {
   const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
   const hf = hfLiveOut('image');
   return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
-    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: (await apiIsLow(deps)) ? ['magnific_api'] : [], pdef: productsDefault(cfg) });
+    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: await lowList(deps), pdef: productsDefault(cfg) });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };
@@ -1846,23 +1890,32 @@ async function imagePrice(deps: Deps, who: Who, args: Json) {
 const FETCH_PATH: Record<string, (uid: string, p: string) => boolean> = {
   [TOOL_BUCKET]: (uid, p) => p.startsWith(uid + '/') && /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(p),
   [STUDIO_BUCKET]: (_uid, p) => /^[0-9a-f-]{36}\/gen-[A-Za-z0-9._-]+$/.test(p),
+  [MKT_BUCKET]: (uid, p) => agentImagePathOk(uid, p), // the designer's picture (decision 5) — its own chat's folder
 };
 async function imageFetch(deps0: Deps, who: Who, args: Json) {
   let deps = deps0;
-  if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  if (!who.add && !who.edit && !who.mkt) return json(401, { error: 'unauthorized' });
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
   const o: Json | null = isObj(r) && isObj(r.output) ? r.output : null;
   const kept = o ? (typeof o.path === 'string' ? o.path : Array.isArray(o.paths) && typeof o.paths[0] === 'string' ? o.paths[0] : null) : null;
   const bucket = o && typeof o.bucket === 'string' ? o.bucket : null;
   if (!isObj(r) || !o || r.created_by !== who.uid || !kept || !bucket || !FETCH_PATH[bucket] || !FETCH_PATH[bucket](who.uid, kept)) return json(404, { error: 'not_found' });
+  // the designer's picture: a member the designer works with, his chat still there; the products' images: the products pages
+  const agent = bucket === MKT_BUCKET; const chatId = agent ? kept.split('/')[2] : null;
+  if (agent ? !(who.mkt && await who.agent('designer')) : !who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  if (agent && !(await designerChat(deps, who, chatId!))) return json(404, { error: 'not_found' });
   const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;
   if (r.status !== 'pending' || !path || !ref) return json(409, { error: 'closed', status: r.status, path: Array.isArray(o.paths) ? o.paths[0] : null });
   const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
   if (o.test === true) deps = testDeps(deps0);
-  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { return await mgImageWait(deps, token, id, ref, path, row, bucket); } catch (e) { return bridgeFail(e); } }
-  if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { return await hfImageWait(deps, id, ref, path, row, bucket); } catch (e) { return hfQuoteFail(e); } }
-  return json(409, { error: 'closed' });
+  let res: Response;
+  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { res = await mgImageWait(deps, token, id, ref, path, row, bucket); } catch (e) { return bridgeFail(e); } }
+  else if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { res = await hfImageWait(deps, id, ref, path, row, bucket); } catch (e) { return hfQuoteFail(e); } }
+  else return json(409, { error: 'closed' });
+  if (!agent || res.status !== 200) return res;
+  const body = await res.json(); if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, chatId!, body); // the late picture in his chat once — the run is closed now (a second fetch = 409 closed)
 }
 // ---- 2026-12-23-ai-models-live.md decisions 2 and 7 (Safwat — «الكريديت اللي هياخدها الموديل فعلا مش مكتوب»): the price next to every model
 // of the menus, asked of the platform itself — Magnific's simulate_cost, Higgsfield's estimate (reads, never a charge): one image at the
@@ -2040,7 +2093,7 @@ async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
       const pay = isObj(d) && isObj(d.payment) ? Number(d.payment.userPayableCredits) : NaN; const c = Number.isFinite(pay) ? pay : isObj(d) ? Number(d.credits) : NaN;
       if (!Number.isFinite(c) || c < 0) return json(502, { error: 'quote', provider: 'magnific' });
-      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), ...(await imgCapLine(deps, cfg, 'magnific')) });
+      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), ...(await imgCapLine(deps, cfg, 'magnific')), ...((await accIsLow(deps)) ? { low: true } : {}) });
     } catch (e) { return bridgeFail(e); }
   }
   if (pick.tool === 'higgsfield') {
@@ -2156,7 +2209,13 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'magnific', used: (run as Json).used ?? 0 }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let id: string;
       try { id = firstId((await deps.bridge.callTool(token, 'images_generate', a)) as Json, 'images_generate'); }
-      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof BridgeError ? e.kind : 'ai_error', credits: 0, output: { provider: 'magnific' } }); return bridgeFail(e); }
+      catch (e) {
+        // decision 12: a refusal for the account's credits (its balance under the price) said as one — «رصيده خلص», nothing spent
+        const out = !deps.test && e instanceof BridgeError && e.kind === 'mcp_error' && await accountOut(deps, token, credits);
+        await finishRun(deps, run.id, { status: 'error', error: out ? 'credits_low' : e instanceof BridgeError ? e.kind : 'ai_error', credits: 0, model: pick.model, output: { provider: 'magnific' } });
+        return out ? json(402, { error: 'credits_low', provider: 'magnific' }) : bridgeFail(e);
+      }
+      if (await accIsLow(deps)) await accLow(deps, false); // decision 12: a generation accepted — the account has credits again
       return await mgImageWait(deps, token, run.id, id, pathOf('png'), row, bucket);
     } catch (e) { return bridgeFail(e); }
   }
@@ -2174,7 +2233,7 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'higgsfield' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let reqId: string;
       try { reqId = await deps.higgsfield!.submit(pick.model, body, 'img-' + run.id); }
-      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof ProviderError ? e.kind : 'ai_error', credits: 0, output: { provider: 'higgsfield' } }); return hfQuoteFail(e); }
+      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof ProviderError ? e.kind : 'ai_error', credits: 0, model: pick.model, output: { provider: 'higgsfield' } }); return hfQuoteFail(e); }
       return await hfImageWait(deps, run.id, reqId, pathOf('png'), row, bucket);
     } catch (e) { return hfQuoteFail(e); }
   }
@@ -3012,7 +3071,7 @@ async function videoTools(deps: Deps, who: Who) {
   const hf = hfLiveOut('video'); const mg = liveAt && tokens ? { at: liveAt, models: liveModels } : null;
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: def ? def.tool : VT.fromProvider(videoPick(cfg.ai).provider), def, paused: await pausedLinks(deps),
     live: mg || hf ? { ...(mg ? { magnific: mg } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
-    news: await newsFor(deps, { magnific: MG_LIVE_KEY, higgsfield: HF_LIVE_KEY }) });
+    news: await newsFor(deps, { magnific: MG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: (await accIsLow(deps)) ? ['magnific'] : [] }); // decision 12: the account's credits make its clips too
 }
 // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
 // the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)

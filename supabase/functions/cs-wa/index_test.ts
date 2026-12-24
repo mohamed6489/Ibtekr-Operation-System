@@ -13,9 +13,63 @@ const ADMIN = '00000000-0000-4000-8000-0000000000d1';
 // 0285: WhatsApp 1 does the campaigns here (the admin's choice on the number — none does by itself)
 const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected', campaigns: true }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' }];
 const STATE = [{ channel: 'wa1', status: 'offline', down_since: null }, { channel: 'wa2', status: 'offline', down_since: null }];
+// The usage plan's decision 30 (0305): the bridge's reads in one call each. READS on = the fake database answers 0305's functions
+// too, from its own rows by the migration's own rules (bridgeReads) — the same scenarios run again that way (withReads); off = the
+// functions are not there (PGRST202) and cs-wa reads as before 0305.
+let READS = false;
+async function withReads(fn: () => Promise<void>) { READS = true; try { await fn(); } finally { READS = false; } }
+function bridgeReads(dbOf: () => any): Record<string, (args: any) => unknown> {
+  const num = (ch: unknown) => {
+    if (typeof ch !== 'string' || !/^wa[1-9][0-9]?$/.test(ch)) return null;
+    const c = dbOf().row('cs_channels', ch);
+    return c ? { id: c.id, kind: c.kind, audience: c.audience ?? null, status: c.status ?? null, number: c.number ?? null, since: c.since ?? null } : null;
+  };
+  const by = (k: string) => (a: any, b: any) => String(a[k] ?? '').localeCompare(String(b[k] ?? ''));
+  return {
+    cs_wa_state_read: ({ p_channel }: any) => {
+      const n = num(p_channel); if (!n) return null;
+      const s = dbOf().row('cs_wa_state', p_channel, 'channel');
+      return { num: n, state: s ? { status: s.status, command: s.command, down_since: s.down_since, history: s.history, qr_svg: s.qr_svg, phone: s.phone, updated_at: s.updated_at } : null };
+    },
+    cs_wa_receipt: ({ p_channel, p_ids, p_status }: any) => {
+      if (!num(p_channel)) return null;
+      const from = p_status === 'read' ? ['sent', 'delivered'] : p_status === 'delivered' ? ['sent'] : null;
+      if (!from || !Array.isArray(p_ids) || !p_ids.length || p_ids.length > 100) return null;
+      const db = dbOf(); const ks = new Set<string>();
+      for (const m of db.rows('cs_messages')) if (p_ids.includes(m.external_id) && m.kind === 'out' && from.includes(m.delivery)) db.patch('cs_messages', m.id, { delivery: p_status });
+      for (const r of db.rows('cs_campaign_recipients')) if (p_ids.includes(r.wa_id) && from.includes(r.status)) { db.patch('cs_campaign_recipients', r.id, { status: p_status }); ks.add(String(r.campaign_id)); }
+      return { campaigns: [...ks] };
+    },
+    cs_wa_outbox_read: ({ p_channel }: any) => {
+      const n = num(p_channel); if (!n) return null;
+      if (n.kind === 'meta') return { num: n };
+      const aud = ['customers', 'vendors', 'team'].includes(String(n.audience)) ? n.audience : p_channel === 'wa2' ? 'vendors' : 'customers';
+      const db = dbOf(); const convs = db.rows('cs_conversations'); const msgs = db.rows('cs_messages');
+      const asked = msgs.filter((m: any) => m.revoke_state === 'queued' && ['out', 'auto'].includes(m.kind)).sort(by('revoke_at')).slice(0, 200)
+        .map((m: any) => ({ id: m.id, conversation_id: m.conversation_id, kind: m.kind, external_id: m.external_id, created_at: m.created_at, revoke_at: m.revoke_at }));
+      const askedIn = new Set(asked.map((m: any) => m.conversation_id));
+      const rconvs = convs.filter((c: any) => c.channel === p_channel && askedIn.has(c.id)).map((c: any) => ({ id: c.id, seg: c.seg, customer_id: c.customer_id, vendor_id: c.vendor_id, member_id: c.member_id, external_id: c.external_id }));
+      const open = new Map(convs.filter((c: any) => c.channel === p_channel && c.seg === aud && c.status !== 'اتحلت').map((c: any) => [c.id, c]));
+      const queued = msgs.filter((m: any) => open.has(m.conversation_id) && ['out', 'auto'].includes(m.kind) && m.delivery === 'queued').sort(by('created_at')).slice(0, 20)
+        .map((m: any) => { const c: any = open.get(m.conversation_id); return { id: m.id, conversation_id: m.conversation_id, kind: m.kind, text: m.text, meta: m.meta, created_at: m.created_at, claimed_at: m.claimed_at, seg: c.seg, customer_id: c.customer_id, vendor_id: c.vendor_id, member_id: c.member_id, conv_external: c.external_id }; });
+      return { num: n, aud, revokes: asked, rconvs, queued };
+    },
+    cs_wa_thread: ({ p_channel, p_phone, p_since }: any) => {
+      if (!num(p_channel) || !/^\d{6,15}$/.test(String(p_phone ?? ''))) return null;
+      const db = dbOf();
+      const cu = db.rows('cs_customers').find((c: any) => c.phone === p_phone);
+      const customer = cu ? cu.merged_into || cu.id : null;
+      const th = db.rows('cs_conversations').find((v: any) => v.channel === p_channel && v.external_id === p_phone);
+      const hits = !!customer && db.rows('cs_campaign_recipients').some((r: any) => r.customer_id === customer && ['sent', 'delivered', 'read'].includes(r.status) && r.at && Date.parse(r.at) >= Date.parse(p_since));
+      return { customer, conv: th ? { id: th.id, status: th.status, customer_id: th.customer_id, handle: th.handle } : null, hits };
+    },
+  };
+}
+// the requests a call made, in order — «select cs_channels», «rpc cs_wa_thread» …
+const seen = (db: any, from: number) => db.calls.slice(from).map((c: any) => (c.op === 'rpc' ? 'rpc ' + c.name : c.op + ' ' + c.table));
 function setup(seed: Record<string, any[]> = {}, liveCampaigns = true, open: () => string[] = () => []) {
   const at = { now: NOW }; // a test moves the clock: `at.now` (the senders' and the database's together)
-  const db: any = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed }, { rpc: campaignRpcs(() => db, () => at.now, open) });
+  const db: any = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed }, { rpc: { ...campaignRpcs(() => db, () => at.now, open), ...(READS ? bridgeReads(() => db) : {}) } });
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin' } });
   const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => at.now, userDb, userId: async (jwt: string) => (jwt === 'jwt-admin' ? ADMIN : jwt === 'jwt-member' ? '00000000-0000-4000-8000-0000000000d2' : null) };
   return { db, deps, at };
@@ -59,7 +113,7 @@ Deno.test('state: the QR (a clean SVG) for the admin only, connected → the cha
   assertEquals(db.row('cs_channels', 'wa2').status, 'error', 'a connected channel that drops is an error, not «disconnected»');
 });
 
-Deno.test('inbound on wa1: a new customer by phone + the conversation + the message (once); a reply → «مستنية ردنا»; «إيقاف» opts out; a campaign reply is marked', async () => {
+const inboundWa1 = async () => {
   const { db, deps } = setup({ cs_campaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'k', channel: 'wa1', body: 'x', status: 'شغالة' }] });
   const ev = { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0AAA1', name: 'نهى', text: 'بكام؟', at: 1762000000 };
   assertEquals((await bridge(deps, ev)).body.kind, 'in');
@@ -75,9 +129,11 @@ Deno.test('inbound on wa1: a new customer by phone + the conversation + the mess
   await bridge(deps, { ...ev, id: '3EB0AAA3', text: 'إيقاف' });
   assertEquals(db.row('cs_customers', cu.id).consent, false);
   assert(db.rows('cs_messages').some((m: any) => m.kind === 'event' && m.meta.opt_out));
-});
+};
+Deno.test('inbound on wa1: a new customer by phone + the conversation + the message (once); a reply → «مستنية ردنا»; «إيقاف» opts out; a campaign reply is marked', inboundWa1);
+Deno.test('decision 30 (0305), the reads in one call — the same: inbound on wa1: a new customer by phone + the conversation + the message (once); a reply → «مستنية ردنا»; «إيقاف» opts out; a campaign reply is marked', () => withReads(inboundWa1));
 
-Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number shows by its number (0214) and takes its maker once registered; an echo of our claimed send takes its id', async () => {
+const inboundWa2 = async () => {
   const V = '00000000-0000-4000-8000-0000000000e1';
   const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر', phone: '+20 101 234 5678', alt_phone: null, aliases: [], status: 'active' }] });
   // Safwat 3 Dec «تظهر برقمه»: an unknown number on the makers' number is a thread by its number (its WhatsApp name), no customer made
@@ -101,9 +157,11 @@ Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number sh
   assertEquals([odd.text, odd.meta], ['[رسالة]', { kind: 'other', node: 'eventMessage' }]);
   await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB6', fromMe: true, kind: 'other', text: '', node: 'bad name!' });
   assertEquals(db.rows('cs_messages').find((m: any) => m.external_id === '3EB0BBB6').meta, { echo: true, kind: 'other' });
-});
+};
+Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number shows by its number (0214) and takes its maker once registered; an echo of our claimed send takes its id', inboundWa2);
+Deno.test('decision 30 (0305), the reads in one call — the same: inbound on wa2: a maker by phone (or alt phone); an unknown number shows by its number (0214) and takes its maker once registered; an echo of our claimed send takes its id', () => withReads(inboundWa2));
 
-Deno.test('outbox: the queued messages of the channel with the WhatsApp id, claimed (not handed twice in two minutes); sent / failed', async () => {
+const outboxClaim = async () => {
   const C = '00000000-0000-4000-8000-0000000000c9'; const K = '00000000-0000-4000-8000-0000000000a9';
   const { db, deps } = setup({
     cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
@@ -118,7 +176,9 @@ Deno.test('outbox: the queued messages of the channel with the WhatsApp id, clai
   assertEquals([db.rows('cs_messages')[0].delivery, db.rows('cs_messages')[0].external_id], ['sent', '3EB0CCC1']);
   await bridge(deps, { action: 'receipt', channel: 'wa1', ids: ['3EB0CCC1'], status: 'read' });
   assertEquals(db.rows('cs_messages')[0].delivery, 'read');
-});
+};
+Deno.test('outbox: the queued messages of the channel with the WhatsApp id, claimed (not handed twice in two minutes); sent / failed', outboxClaim);
+Deno.test('decision 30 (0305), the reads in one call — the same: outbox: the queued messages of the channel with the WhatsApp id, claimed (not handed twice in two minutes); sent / failed', () => withReads(outboxClaim));
 
 // The campaigns by QR under the safety settings (Safwat 22 Dec — docs/superpowers/plans/2026-12-22-campaign-safety.md). NOW is 3 PM in Cairo
 const K1 = 'c0000000-0000-4000-8000-000000000002'; const K2 = 'c0000000-0000-4000-8000-000000000004';
@@ -209,7 +269,7 @@ Deno.test('campaigns: stopped by themselves — three refused in a row, ten numb
   assertEquals([gone.db.row('cs_campaigns', K1).status, gone.db.row('cs_campaigns', K1).stats.stopped, gone.db.row('cs_campaigns', K2).status], ['متوقفة', 'logged_out', 'مجدولة'], 'WhatsApp unlinked the number: it stops; one for later waits');
 });
 
-Deno.test('campaigns: what the phone tells back is «رسالة حملة» — no thread for the ones without one, a customer who waits for us still waits; his answer opens the thread with the campaign\'s message before it', async () => {
+const campaignEcho = async () => {
   const V = '00000000-0000-4000-8000-0000000000a5'; const words = 'أهلا نهى كود IB10\n\nاكتب «إيقاف» لو مش عايز رسايل عروض.';
   const { db, deps, at } = setup({ cs_customers: people(2), cs_campaigns: [camp({ status: 'شغالة' })], cs_campaign_recipients: queue(2), cs_conversations: [{ id: V, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: cid(1), external_id: '01011112001', status: 'مستنية ردنا', tags: [] }] });
   const it = (await ask(deps)).items[0]; assertEquals(it.text.replace(/\s+/g, ' '), words.replace(/\s+/g, ' '));
@@ -231,7 +291,9 @@ Deno.test('campaigns: what the phone tells back is «رسالة حملة» — n
   const v2 = db.rows('cs_conversations').find((c: any) => c.external_id === '01011112002');
   assertEquals(db.rows('cs_messages').filter((x: any) => x.conversation_id === v2.id).sort((a: any, b: any) => (a.created_at < b.created_at ? -1 : 1)).map((x: any) => [x.kind, x.external_id]), [['auto', '3EB0ECH2'], ['in', '3EB0ANS2']]);
   assertEquals([recip(db, 2).status, recip(db, 2).reply, db.row('cs_campaigns', K1).stats.replies], ['replied', 'بكام؟', 1]);
-});
+};
+Deno.test('campaigns: what the phone tells back is «رسالة حملة» — no thread for the ones without one, a customer who waits for us still waits; his answer opens the thread with the campaign\'s message before it', campaignEcho);
+Deno.test('decision 30 (0305), the reads in one call — the same: campaigns: what the phone tells back is «رسالة حملة» — no thread for the ones without one, a customer who waits for us still waits; his answer opens the thread with the campaign\'s message before it', () => withReads(campaignEcho));
 
 Deno.test('«إيقاف» after a campaign: no more for him from any campaign, it counts against this one, his thread waits for nobody and the auto-reply says nothing', async () => {
   const { db, deps } = setup({ settings: [{ section: 'cs', data: { live: { campaigns: true } } }, { section: 'ar', data: { live: true } }], cs_customers: people(1), cs_campaigns: [camp({ status: 'خلصت' }), camp({ id: K2, name: 'جاية', status: 'مجدولة', scheduled_at: '2026-10-30T10:00:00.000Z' })],
@@ -313,7 +375,7 @@ Deno.test('19 Dec: a member\'s reply left queued more than 12 hours never goes o
   assertEquals([row(4).delivery, row(4).meta.error], ['failed', 'stale']);
 });
 
-Deno.test('19 Dec: a reply written on the phone answers the thread («مستنية العميل») as on a Meta number — not a closed one, not under a newer message of the customer, not twice; a number we wrote to first starts answered', async () => {
+const phoneReply = async () => {
   const { db, deps } = setup();
   const T = 1762000000; const ev = (id: string, at: number, more: any = {}) => ({ action: 'inbound', channel: 'wa1', jid: JID, id, text: 'نص ' + id, at, ...more });
   await bridge(deps, ev('3EB0E001', T, { name: 'نهى' })); await bridge(deps, ev('3EB0E002', T + 5));
@@ -355,7 +417,9 @@ Deno.test('19 Dec: a reply written on the phone answers the thread («مستني
   await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '123456789012345@lid', id: '3EB0E00E', text: 'x', name: 'حد', at: T });
   await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '123456789012345@lid', id: '3EB0E00F', fromMe: true, text: 'أيوه', at: T + 30 });
   assertEquals(db.rows('cs_conversations').find((c: any) => String(c.external_id).startsWith('lid:')).status, 'مستنية العميل');
-});
+};
+Deno.test('19 Dec: a reply written on the phone answers the thread («مستنية العميل») as on a Meta number — not a closed one, not under a newer message of the customer, not twice; a number we wrote to first starts answered', phoneReply);
+Deno.test('decision 30 (0305), the reads in one call — the same: 19 Dec: a reply written on the phone answers the thread («مستنية العميل») as on a Meta number — not a closed one, not under a newer message of the customer, not twice; a number we wrote to first starts answered', () => withReads(phoneReply));
 
 Deno.test('19 Dec: what the bridge itself sent is no reply from the phone — its echo moves no thread (after «sent»: known already; before it: the row takes the id, an automatic one too)', async () => {
   const C = '00000000-0000-4000-8000-0000000000c9'; const K = '00000000-0000-4000-8000-0000000000a9';
@@ -381,7 +445,7 @@ Deno.test('19 Dec: what the bridge itself sent is no reply from the phone — it
 });
 
 // 0215 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the team's numbers; on the bridge when WhatsApp 1 or 2 is the team's
-Deno.test('0215: a team number by QR — a member writes by the phone on his profile (the team\'s thread with his id), an unknown phone the number\'s own thread; his queued alert goes to his phone; no campaign on it', async () => {
+const teamNumber = async () => {
   const M = '00000000-0000-4000-8000-0000000000f7';
   const { db, deps } = setup({ cs_channels: [CHANNELS[0], { ...CHANNELS[1], audience: 'team', name: 'واتساب 2 · الفريق' }],
     profiles: [{ id: M, member_code: 'M07', name: 'عضو', email: 'm7@x.local', phone: '01012345678', role_id: 'ops', status: 'active' }],
@@ -407,7 +471,9 @@ Deno.test('0215: a team number by QR — a member writes by the phone on his pro
   await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000ba', conversation_id: left.id, kind: 'out', text: 'عرض', author: null, delivery: 'queued', meta: {}, created_at: NOW });
   assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items, [], 'nothing of another kind\'s thread');
   assertEquals(db.row('cs_messages', '00000000-0000-4000-8000-0000000000ba').delivery, 'queued');
-});
+};
+Deno.test('0215: a team number by QR — a member writes by the phone on his profile (the team\'s thread with his id), an unknown phone the number\'s own thread; his queued alert goes to his phone; no campaign on it', teamNumber);
+Deno.test('decision 30 (0305), the reads in one call — the same: 0215: a team number by QR — a member writes by the phone on his profile (the team\'s thread with his id), an unknown phone the number\'s own thread; his queued alert goes to his phone; no campaign on it', () => withReads(teamNumber));
 
 Deno.test('0215: the orders\' number is gone — the bridge\'s wa3 is refused (state, inbound, outbox, receipt)', async () => {
   const { db, deps } = setup();
@@ -451,7 +517,7 @@ Deno.test('decision 22: campaign_next on a number with no campaign scheduled or 
   assertEquals(db.calls.slice(from).filter((c: any) => c.table === 'cs_channels').length, 1, 'its audience comes with its row');
 });
 
-Deno.test('decisions 22 and 23: a connected heartbeat that changes nothing writes the state row every 9 minutes at most and the channel row not at all; any change writes at once', async () => {
+const heartbeat = async () => {
   const { db, deps, at } = setup();
   const later = (msAhead: number) => new Date(Date.parse(at.now) + msAhead).toISOString();
   const writes = () => db.writes().filter((c: any) => c.table === 'cs_wa_state' || c.table === 'cs_channels').map((c: any) => c.table);
@@ -487,7 +553,9 @@ Deno.test('decisions 22 and 23: a connected heartbeat that changes nothing write
   const q = writes().length;
   for (const svg of ['<svg viewBox="0 0 4 4"></svg>', '<svg viewBox="0 0 5 5"></svg>']) { at.now = later(20_000); await bridge(deps, { action: 'state', channel: 'wa2', status: 'qr', qr_svg: svg }); }
   assertEquals(writes().slice(q), ['cs_wa_state', 'cs_wa_state']);
-});
+};
+Deno.test('decisions 22 and 23: a connected heartbeat that changes nothing writes the state row every 9 minutes at most and the channel row not at all; any change writes at once', heartbeat);
+Deno.test('decision 30 (0305), the reads in one call — the same: decisions 22 and 23: a connected heartbeat that changes nothing writes the state row every 9 minutes at most and the channel row not at all; any change writes at once', () => withReads(heartbeat));
 
 Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' makes customers; wa1 turned the makers\' keeps a maker\'s thread', async () => {
   const { db, deps } = setup({ cs_channels: CHANNELS.map((c) => (c.id === 'wa2' ? { ...c, audience: 'customers' } : c.id === 'wa1' ? { ...c, audience: 'vendors' } : c)),
@@ -535,7 +603,7 @@ Deno.test('0216: any number by QR — «channels» lists the numbers whose kind 
   assertEquals(db.row('cs_wa_state', 'wa9', 'channel'), null);
 });
 
-Deno.test('5 Dec «يستقبل جميع الرسائل من جميع البشر»: a hidden WhatsApp id is its own thread by the person\'s name — no customer, maker or member guessed; the reply goes back to the id', async () => {
+const hiddenId = async () => {
   const { db, deps } = setup();
   const LID = '99887766554433@lid';
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: LID, id: '3EB0HID1', name: 'عميل جديد', text: 'السعر كام؟' })).body.kind, 'in');
@@ -561,9 +629,11 @@ Deno.test('5 Dec «يستقبل جميع الرسائل من جميع البشر
   assertEquals([c1.seg, c1.external_id, c1.customer_id ?? null, c1.handle, db.rows('cs_customers').length], ['customers', 'lid:99887766554433', null, 'زبون', 0]);
   // nothing that is not a person's id
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '1203630@g.us', id: '3EB0HID6', text: 'x' })).res.status, 400);
-});
+};
+Deno.test('5 Dec «يستقبل جميع الرسائل من جميع البشر»: a hidden WhatsApp id is its own thread by the person\'s name — no customer, maker or member guessed; the reply goes back to the id', hiddenId);
+Deno.test('decision 30 (0305), the reads in one call — the same: 5 Dec «يستقبل جميع الرسائل من جميع البشر»: a hidden WhatsApp id is its own thread by the person\'s name — no customer, maker or member guessed; the reply goes back to the id', () => withReads(hiddenId));
 
-Deno.test('5 Dec: a thread a member opened by hand takes the person\'s first message — the maker\'s reply does not land in a second thread', async () => {
+const handOpened = async () => {
   const V = '00000000-0000-4000-8000-0000000000e1';
   const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }],
     cs_conversations: [{ id: '00000000-0000-4000-8000-0000000000b1', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: null, status: 'مستنية العميل', created_by: ADMIN, created_at: NOW },
@@ -576,11 +646,13 @@ Deno.test('5 Dec: a thread a member opened by hand takes the person\'s first mes
   assertEquals(db.rows('cs_messages').find((m: any) => m.external_id === '3EB0OWN1').conversation_id, t.id);
   await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0OWN2', text: 'وكمان' });
   assertEquals(db.rows('cs_conversations').length, 2);
-});
+};
+Deno.test('5 Dec: a thread a member opened by hand takes the person\'s first message — the maker\'s reply does not land in a second thread', handOpened);
+Deno.test('decision 30 (0305), the reads in one call — the same: 5 Dec: a thread a member opened by hand takes the person\'s first message — the maker\'s reply does not land in a second thread', () => withReads(handOpened));
 
 // 0220 («رسالة جديدة» to any number): a customers' thread a member opened by a number that was nobody's has no customer — the
 // person's first reply makes him (as any first message does) and the same thread takes him
-Deno.test('0220: a customers\' thread opened by its number takes its customer with the person\'s first reply — no second thread', async () => {
+const openedByNumber = async () => {
   const T = '00000000-0000-4000-8000-0000000000c1';
   const { db, deps } = setup({ cs_conversations: [{ id: T, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: null, vendor_id: null, external_id: '01012345678', status: 'مستنية العميل', created_by: ADMIN, created_at: NOW }] });
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0NUM1', name: 'منى', text: 'أهلًا' })).body.kind, 'in');
@@ -589,7 +661,9 @@ Deno.test('0220: a customers\' thread opened by its number takes its customer wi
   assert(cu, 'the person\'s first message makes the customer');
   const t = db.row('cs_conversations', T);
   assertEquals([t.customer_id, t.status], [cu.id, 'مستنية ردنا']);
-});
+};
+Deno.test('0220: a customers\' thread opened by its number takes its customer with the person\'s first reply — no second thread', openedByNumber);
+Deno.test('decision 30 (0305), the reads in one call — the same: 0220: a customers\' thread opened by its number takes its customer with the person\'s first reply — no second thread', () => withReads(openedByNumber));
 
 // 0219 (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin asks for a number's old conversations — the number is unlinked,
 // the answer to «state» says the days, and what the bridge sends after the next scan is kept at its own time, closed, nothing unread
@@ -794,6 +868,7 @@ function withDelete(seed: Record<string, any[]>) {
     cs_messages_gone: async (a: any) => { said.push(['gone', a.p_ids]); for (const id of a.p_ids) await box.db.from('cs_messages').update({ kind: 'gone', text: '—', meta: {}, delivery: null, revoke_state: null, revoke_at: null }).eq('id', id).in('kind', ['in', 'out', 'auto', 'note']); return a.p_ids.length; },
     cs_messages_revoke_failed: async (a: any) => { said.push(['failed', a.p_ids, a.p_error]); for (const id of a.p_ids) await box.db.from('cs_messages').update({ revoke_state: 'failed' }).eq('id', id).eq('revoke_state', 'queued'); return a.p_ids.length; },
     cs_messages_revoked: (a: any) => { said.push(['marked', a.p_ids]); return a.p_ids.length; },
+    ...(READS ? bridgeReads(() => box.db) : {}),
   } });
   box.db = db;
   const deps = { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => NOW, userDb: () => fakeDb({}), userId: async () => null };
@@ -811,7 +886,7 @@ const DSEED = () => ({
   ],
 });
 
-Deno.test('19 Dec «امسح رسالة من الجميع»: the outbox hands the bridge the revokes asked on its own number — beside the replies, a closed thread too; an ask left too long or past the window ends «failed»', async () => {
+const revokesOutbox = async () => {
   const { db, deps, said } = withDelete({ ...DSEED(), cs_messages: [
     { id: dm(1), conversation_id: DK1, kind: 'out', text: 'رد غلط', delivery: 'delivered', external_id: '3EB0D0000001', created_at: ago(3600e3), revoke_state: 'queued', revoke_at: ago(4e3) },
     { id: dm(2), conversation_id: DK3, kind: 'auto', text: 'رسالة تلقائية', delivery: 'sent', external_id: '3EB0D0000002', created_at: ago(7200e3), revoke_state: 'queued', revoke_at: ago(9e3) },
@@ -830,7 +905,9 @@ Deno.test('19 Dec «امسح رسالة من الجميع»: the outbox hands th
   // nothing asked: the answer is as it always was
   const none = withDelete({ ...DSEED(), cs_messages: [{ id: dm(6), conversation_id: DK1, kind: 'out', text: 'عادي', delivery: 'sent', external_id: '3EB0D0000006', created_at: ago(3600e3) }] });
   assertEquals((await bridge(none.deps, { action: 'outbox', channel: 'wa1' })).body, { result: 'ok', items: [] });
-});
+};
+Deno.test('19 Dec «امسح رسالة من الجميع»: the outbox hands the bridge the revokes asked on its own number — beside the replies, a closed thread too; an ask left too long or past the window ends «failed»', revokesOutbox);
+Deno.test('decision 30 (0305), the reads in one call — the same: 19 Dec «امسح رسالة من الجميع»: the outbox hands the bridge the revokes asked on its own number — beside the replies, a closed thread too; an ask left too long or past the window ends «failed»', () => withReads(revokesOutbox));
 
 Deno.test('19 Dec: «revoked» — the bridge says how the ask ended: done = the message is gone here too; not done = the ask ends «failed» with a code; a row nobody asked about is never touched', async () => {
   const { db, deps, said } = withDelete({ ...DSEED(), cs_messages: [
@@ -974,3 +1051,65 @@ Deno.test('decision 18: a read that fails parks nothing — the list as it was',
     assertEquals((await bridge(deps, { action: 'channels' })).body.channels, ['wa1', 'wa2'], table);
   }
 });
+
+Deno.test('decision 30 (0305): each of the bridge\'s calls reads in one request — a heartbeat, a customer\'s message and a reply typed on the phone, a receipt, the outbox; a number that is not there is refused as before', () => withReads(async () => {
+  const { db, deps, at } = setup();
+  const later = (s: number) => { at.now = new Date(Date.parse(at.now) + s * 1000).toISOString(); };
+  const T = 1762000000; const ev = (id: string, t: number, more: any = {}) => ({ action: 'inbound', channel: 'wa1', jid: JID, id, text: 'نص ' + id, at: t, ...more });
+  let from = db.calls.length;
+  await bridge(deps, { action: 'state', channel: 'wa1', status: 'connected', phone: '201000000001' });
+  assertEquals(seen(db, from), ['rpc cs_wa_state_read', 'update cs_wa_state', 'update cs_channels'], 'linked: one read, then its writes');
+  later(60); from = db.calls.length;
+  await bridge(deps, { action: 'state', channel: 'wa1', status: 'connected', phone: '201000000001' });
+  assertEquals(seen(db, from), ['rpc cs_wa_state_read'], 'a beat that changes nothing: one read, nothing written');
+  // a customer: his first message makes him and his thread (as before); his next one is found with the thread in the same call
+  await bridge(deps, ev('3EB0F301', T, { name: 'نهى' }));
+  const v = db.rows('cs_conversations')[0];
+  from = db.calls.length;
+  assertEquals((await bridge(deps, ev('3EB0F302', T + 30))).body.kind, 'in');
+  const next = seen(db, from);
+  assertEquals(next.slice(0, 4), ['select cs_channels', 'rpc cs_wa_thread', 'insert cs_messages', 'update cs_conversations'], 'no customer read, no thread read, no «take its customer»');
+  assertEquals(db.calls.slice(from).filter((c: any) => c.table === 'cs_campaign_recipients').length, 0, 'no campaign reached him: none read');
+  assertEquals(db.row('cs_conversations', v.id).status, 'مستنية ردنا');
+  // a reply typed on the phone (where the team answers): the same call, then its own rows as before
+  from = db.calls.length;
+  assertEquals((await bridge(deps, ev('3EB0F303', T + 90, { fromMe: true }))).body.kind, 'echo');
+  assertEquals(seen(db, from), ['select cs_channels', 'rpc cs_wa_thread', 'select cs_messages', 'insert cs_messages', 'select cs_messages', 'update cs_conversations']);
+  assertEquals(db.row('cs_conversations', v.id).status, 'مستنية العميل');
+  // its receipts: one request each
+  from = db.calls.length;
+  assertEquals((await bridge(deps, { action: 'receipt', channel: 'wa1', ids: ['3EB0F303', '3EB0F302'], status: 'delivered' })).body, { result: 'ok' });
+  assertEquals(seen(db, from), ['rpc cs_wa_receipt']);
+  const msg = (id: string) => db.rows('cs_messages').find((m: any) => m.external_id === id);
+  assertEquals([msg('3EB0F303').delivery, msg('3EB0F302').delivery], ['delivered', null], 'ours moves; his own message has no receipt');
+  await bridge(deps, { action: 'receipt', channel: 'wa1', ids: ['3EB0F303'], status: 'read' });
+  assertEquals(msg('3EB0F303').delivery, 'read');
+  // the outbox: nothing waiting = one read; a reply from the system = the read and its claim
+  from = db.calls.length;
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body, { result: 'ok', items: [] });
+  assertEquals(seen(db, from), ['rpc cs_wa_outbox_read']);
+  await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000f3b01', conversation_id: v.id, kind: 'out', text: 'أهلا', author: ADMIN, delivery: 'queued', external_id: null, meta: {}, created_at: at.now });
+  from = db.calls.length;
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body.items, [{ id: '00000000-0000-4000-8000-0000000f3b01', jid: JID, text: 'أهلا' }]);
+  assertEquals(seen(db, from), ['rpc cs_wa_outbox_read', 'update cs_messages']);
+  // a number that is not there — refused, as the separate reads refused it
+  for (const action of ['state', 'receipt', 'outbox']) {
+    const r = await bridge(deps, { action, channel: 'wa9', status: action === 'state' ? 'connected' : 'read', phone: '201000000001', ids: ['3EB0F303'] });
+    assertEquals(r.res.status, 400, action);
+  }
+}));
+
+Deno.test('decision 30 (0305): the outbox takes the one call\'s rows only when its kind of threads is cs-wa\'s own (audienceOf) — else the separate reads, as before 0305', () => withReads(async () => {
+  const C = '00000000-0000-4000-8000-0000000f3c01'; const K = '00000000-0000-4000-8000-0000000f3a01';
+  const { db, deps } = setup({
+    cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
+    cs_conversations: [{ id: K, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: C, external_id: '01012345678', status: 'مستنية ردنا' }],
+    cs_messages: [{ id: '00000000-0000-4000-8000-0000000f3b02', conversation_id: K, kind: 'out', text: 'أهلا', author: ADMIN, delivery: 'queued', external_id: null, meta: {}, created_at: NOW }],
+  });
+  const real = db.rpc;
+  db.rpc = async (name: string, args: any) => { const r = await real(name, args); if (name === 'cs_wa_outbox_read' && r.data) r.data = { ...r.data, aud: 'vendors' }; return r; };
+  const from = db.calls.length;
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body.items, [{ id: '00000000-0000-4000-8000-0000000f3b02', jid: JID, text: 'أهلا' }], 'the reply still goes');
+  const reads = seen(db, from);
+  assert(reads.includes('select cs_conversations') && reads.includes('select cs_messages'), 'the separate reads: ' + reads.join(', '));
+}));

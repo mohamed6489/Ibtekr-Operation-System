@@ -1890,6 +1890,10 @@
 
   // ---------- live ----------
   let live = null; let poll = null; let timer = null; const POLL_MS = 60000;
+  // usage plan decision 25: while the «marketing» line is joined it brings every change — the check (two reads) runs every 5 minutes
+  // then; with the line down or still joining, every minute as before
+  const CALM_MS = 300000; let checkedAt = 0;
+  const calm = () => !!(live && live.state === 'joined') && Date.now() - checkedAt < CALM_MS;
   function subscribe() {
     const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || !myUid() || cfg.realtime === false) return;
     if (!live) {
@@ -1931,6 +1935,8 @@
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
     const cl = c(); if (!cl) return false;
     if (!live) subscribe();
+    if (calm()) return false;
+    checkedAt = Date.now();
     try {
       const [a, b] = await quietRead(() => Promise.all([cl.from('mkt_posts').select('updated_at').order('updated_at', { ascending: false }).limit(1), cl.from('mkt_campaigns').select('updated_at').order('updated_at', { ascending: false }).limit(1)]));
       if (a.error || b.error) return false;

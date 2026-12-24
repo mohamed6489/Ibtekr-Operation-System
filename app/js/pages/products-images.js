@@ -19,8 +19,15 @@
   const Card = (title, sub, body, acts) => K.Section(title, [].concat(body).filter(Boolean), acts, { sub });
   const Tag = K.Tag;
   const safeSrc = (s) => (typeof s === 'string' && s.startsWith('https://') ? s : '');
-  // a result's thumbnail: the bucket's signed URL (IBImages caches it and announces ib:images when it lands)
-  const Thumb = (bucket, path) => { const u = path ? safeSrc(IM().imageUrl(bucket, path)) : ''; return u ? h('span', { class: 'thumb' }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })) : h('span', { class: 'thumb', role: 'img', 'aria-label': path ? 'بتحمّل الصورة' : 'مفيش صورة' }, Icon('image')); };
+  // a result's thumbnail: the bucket's signed URL (IBImages caches it and announces ib:images when it lands); a file gone says so
+  // (decision 14 of 2026-12-23-ai-models-live.md — IBImages.urlGone: the storage said «not found»)
+  const goneOf = (bucket, path) => !!path && !!IM().urlGone && IM().urlGone(bucket, path);
+  const Thumb = (bucket, path) => {
+    const u = path ? safeSrc(IM().imageUrl(bucket, path)) : '';
+    if (u) return h('span', { class: 'thumb' }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }));
+    const gone = goneOf(bucket, path);
+    return h('span', { class: 'thumb' + (gone ? ' gone' : ''), role: 'img', 'aria-label': gone ? 'الصورة مش موجودة' : path ? 'بتحمّل الصورة' : 'مفيش صورة', title: gone ? 'الصورة مش موجودة' : null }, Icon('image'));
+  };
 
   const TABS = [['i2i', 'صورة لصورة'], ['t2i', 'نص لصورة'], ['edit', 'تعديل الصورة'], ['size', 'صورة المقاس']];
   const EDITS = [['remove_bg', 'شيل الخلفية'], ['upscale', 'حسّن وكبّر']];
@@ -196,8 +203,13 @@
     if (!r.ok) { K.toast(MSG.network, 'error'); return; }
     const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, usd: x.cost, tool: x.provider || null, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
     const body = () => {
-      const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x), h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
-        x.paths.length && x.bucket === 'ai-images' ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, x.bucket === 'studio' ? 'في الدفعة' : '—')]);
+      const rows = r.rows.map((x) => {
+        // decision 14: a row whose images are all gone (the storage said «not found») says so in words, and has nothing to open
+        const shown = x.paths.slice(0, 3); const gone = shown.length > 0 && shown.every((p) => goneOf(x.bucket, p));
+        return [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x),
+          gone ? h('span', { class: 't-small help', 'data-ih-gone': '' }, shown.length > 1 ? 'الصور مش موجودة' : 'الصورة مش موجودة') : h('span', { class: 'thumbs-sm' }, shown.map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
+          x.paths.length && x.bucket === 'ai-images' && !gone ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, !gone && x.bucket === 'studio' ? 'في الدفعة' : '—')];
+      });
       return [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المكان', 'المنصة', 'الصور', 'التكلفة', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')];
     };
     // a thumbnail's signed URL lands after the popup opened (IBImages announces ib:images): its rows drawn again with it

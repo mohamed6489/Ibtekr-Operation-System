@@ -7,6 +7,11 @@
 --     the sections' order and which are hidden, each section's Arabic / English words, pictures and buttons, and up to 6 banners;
 --   * settings «imagine».site = { on, ar, en } — the page's own address on the store (a link on ibtekr.club only): the admin's, because
 --     the old address sends every visitor to it once it is on.
+--   * settings «imagine».shop_ai = { tool: openai | gemini, model } — the tool that makes a visitor's own picture (decision 33: his photo
+--     goes to a tool that answers inside the call and keeps nothing; the team's `ai` is never used for a visitor), shop_each = pictures one
+--     visitor may ask for in an hour, and room_week (0294): what the public may spend — the three are the admin's only;
+--   * settings «imagine».buttons (decision 34) = the two buttons on the store's product pages: their words and look, where they stand, and
+--     which categories and products carry them (the rest = BUTTONS0 in _shared/imagine.js).
 -- Re-runnable.
 
 -- ---------------------------------------------------------------- the bucket
@@ -156,7 +161,40 @@ language sql immutable set search_path = public as $$
      and (not (p ->> 'on')::boolean or coalesce(p ->> 'ar', '') <> ''), false)
 $$;
 
--- ---------------------------------------------------------------- the settings: home, site and seeded (the rest is 0294's as it was)
+-- the buttons on the product pages (decision 34): the words and look of the two, where they stand, a line under them, and who carries what —
+-- by category, by product, and `all` for every other piece of the home: both · room · piece · none
+create or replace function public.imagine_buttons_ok(p jsonb) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare k text; b jsonb;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' or pg_column_size(p) > 60000
+     or exists (select 1 from jsonb_object_keys(p) q where q not in ('on', 'place', 'layout', 'shape', 'size', 'room', 'piece', 'note', 'all', 'cats', 'products')) then return false; end if;
+  if (p ? 'on' and jsonb_typeof(p -> 'on') <> 'boolean')
+     or (p ? 'place' and (jsonb_typeof(p -> 'place') <> 'string' or (p ->> 'place') not in ('after', 'before', 'price', 'gallery')))
+     or (p ? 'layout' and (jsonb_typeof(p -> 'layout') <> 'string' or (p ->> 'layout') not in ('stack', 'row')))
+     or (p ? 'shape' and (jsonb_typeof(p -> 'shape') <> 'string' or (p ->> 'shape') not in ('soft', 'round', 'square')))
+     or (p ? 'size' and (jsonb_typeof(p -> 'size') <> 'string' or (p ->> 'size') not in ('m', 'l')))
+     or (p ? 'all' and (jsonb_typeof(p -> 'all') <> 'string' or (p ->> 'all') not in ('both', 'room', 'piece', 'none')))
+     or (p ? 'note' and not public.imagine_text_ok(p -> 'note', 100)) then return false; end if;
+  foreach k in array array['room', 'piece'] loop
+    continue when not p ? k;
+    b := p -> k;
+    if jsonb_typeof(b) <> 'object' or exists (select 1 from jsonb_object_keys(b) q where q not in ('text', 'look', 'icon'))
+       or (b ? 'text' and not public.imagine_text_ok(b -> 'text', 40))
+       or (b ? 'look' and (jsonb_typeof(b -> 'look') <> 'string' or (b ->> 'look') not in ('gold', 'green', 'dark', 'line', 'soft')))
+       or (b ? 'icon' and jsonb_typeof(b -> 'icon') <> 'boolean') then return false; end if;
+  end loop;
+  foreach k in array array['cats', 'products'] loop
+    continue when not p ? k;
+    if jsonb_typeof(p -> k) <> 'object' or (select count(*) from jsonb_object_keys(p -> k)) > (case k when 'cats' then 400 else 1000 end)
+       or exists (select 1 from jsonb_each(p -> k) e where e.key !~ '^[1-9][0-9]{0,11}$' or jsonb_typeof(e.value) <> 'string'
+                                                        or (e.value #>> '{}') not in ('both', 'room', 'piece', 'none')) then return false; end if;
+  end loop;
+  return true;
+end
+$$;
+
+-- ---------------------------------------------------------------- the settings: home, site, seeded, the buttons and the shoppers' tool (the rest is 0294's as it was)
 create or replace function public.imagine_settings_set(p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare k text; v_put jsonb := '{}'::jsonb; v_drop text[] := '{}';
@@ -164,10 +202,12 @@ begin
   if not public.imagine_can_edit() then raise exception 'not allowed' using errcode = '42501'; end if;
   if jsonb_typeof(p) <> 'object' then raise exception 'invalid: input' using errcode = '22023'; end if;
   for k in select jsonb_object_keys(p) loop
-    if k not in ('on', 'rooms', 'styles', 'colors', 'lights', 'budgets', 'ai', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals', 'home', 'site', 'seeded') then
+    if k not in ('on', 'rooms', 'styles', 'colors', 'lights', 'budgets', 'ai', 'range', 'questions', 'sell', 'fashion', 'room_week', 'rules', 'roles', 'pals', 'home', 'site', 'seeded',
+                 'buttons', 'shop_ai', 'shop_each') then
       raise exception 'invalid: %', k using errcode = '22023'; end if;
-    -- the page's address moves every visitor: the admin's (decision 27)
-    if k = 'site' and not public.is_admin() then raise exception 'invalid: site' using errcode = '42501'; end if;
+    -- the page's address moves every visitor (decision 27), and what visitors' own pictures may cost is money the public spends
+    -- (decision 33): the admin's, dropped back to the default too
+    if k in ('site', 'shop_ai', 'shop_each', 'room_week') and not public.is_admin() then raise exception 'invalid: %', k using errcode = '42501'; end if;
     -- «sell» dropped back to the default changes the discount too: the admin's (security review)
     if jsonb_typeof(p -> k) = 'null' then
       if k = 'sell' and not public.is_admin() then raise exception 'invalid: discount' using errcode = '42501'; end if;
@@ -178,6 +218,14 @@ begin
       raise exception 'invalid: %', k using errcode = '22023'; end if;
     if k = 'home' and not public.imagine_home_ok(p -> k) then raise exception 'invalid: home' using errcode = '22023'; end if;
     if k = 'site' and not public.imagine_site_ok(p -> k) then raise exception 'invalid: site' using errcode = '22023'; end if;
+    if k = 'buttons' and not public.imagine_buttons_ok(p -> k) then raise exception 'invalid: buttons' using errcode = '22023'; end if;
+    -- the shoppers' tool: one that takes a photo in the call itself and answers in it — never a tool that keeps the photo as a link
+    if k = 'shop_ai' and not coalesce(jsonb_typeof(p -> k) = 'object' and (p -> k ->> 'tool') in ('openai', 'gemini')
+        and jsonb_typeof(p -> k -> 'model') = 'string' and (p -> k ->> 'model') ~ '^[A-Za-z0-9._/-]{1,80}$'
+        and not exists (select 1 from jsonb_object_keys(case when jsonb_typeof(p -> k) = 'object' then p -> k else '{}'::jsonb end) a where a not in ('tool', 'model')), false) then
+      raise exception 'invalid: shop_ai' using errcode = '22023'; end if;
+    if k = 'shop_each' and not coalesce(jsonb_typeof(p -> k) = 'number' and (p ->> k)::numeric = trunc((p ->> k)::numeric) and (p ->> k)::numeric between 1 and 20, false) then
+      raise exception 'invalid: shop_each' using errcode = '22023'; end if;
     -- the ready designs the team took once (their keys in seed.js — decision 24): one it deleted is not offered again
     if k = 'seeded' and not coalesce(jsonb_typeof(p -> k) = 'array' and jsonb_array_length(case when jsonb_typeof(p -> k) = 'array' then p -> k else '[]'::jsonb end) <= 200
         and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p -> k) = 'array' then p -> k else '[]'::jsonb end) e
@@ -207,16 +255,24 @@ end
 $$;
 
 -- the public page's config: as 0294, and `stamp` — when a look or the settings last changed — so the Edge Function's short memory of the
--- catalogue is dropped the moment the team saves something (the page is behind the site's banners: the same answer is asked many times)
+-- catalogue is dropped the moment the team saves something (the page is behind the site's banners: the same answer is asked many times).
+-- room_open = a visitor's picture can be made now: a tool for shoppers, a weekly number, and some of this week's number left (decision 33 —
+-- a page that offers a picture nobody can make is worse than one that does not). The buttons travel to the function only (it answers the
+-- store's pages with them and takes them out of the page's config)
 create or replace function public.imagine_public() returns jsonb
 language sql stable security definer set search_path = public as $$
   select case when coalesce((c ->> 'on')::boolean, false)
-    then jsonb_build_object('on', true, 'room_open', coalesce((c ->> 'room_week')::int, 0) > 0,
+    then jsonb_build_object('on', true,
+           'room_open', coalesce(c -> 'shop_ai' ->> 'tool', '') in ('openai', 'gemini')
+                    and coalesce((c ->> 'room_week')::int, 0) > coalesce((select w.n from public.imagine_room_week w
+                                                                            where w.week = date_trunc('week', (now() at time zone 'Africa/Cairo'))::date), 0),
+           -- the shape the shoppers' tool draws wide in: the page cuts the photo to it, so «قبل» lies exactly over «بعد»
+           'photo_shape', case when c -> 'shop_ai' ->> 'tool' = 'openai' then '3:2' else '4:3' end,
            'stamp', (select coalesce(floor(extract(epoch from max(u)) * 1000)::bigint, 0) from (
                       select max(l.updated_at) as u from public.imagine_looks l union all
                       select s.updated_at from public.settings s where s.section = 'imagine') t),
            'looks_n', (select count(*) from public.imagine_looks l where l.status = 'pub'))
-         || (c - 'editors' - 'ai' - 'on' - 'room_week' - 'seeded')
+         || (c - 'editors' - 'ai' - 'on' - 'room_week' - 'seeded' - 'shop_ai' - 'shop_each')
     else jsonb_build_object('on', false) end
   from (select public.imagine_cfg() as c) x
 $$;
@@ -258,9 +314,9 @@ revoke execute on function public.imagine_count(text, text) from public, anon, a
 grant execute on function public.imagine_count(text, text) to service_role;
 
 revoke execute on function public.imagine_text_ok(jsonb, int), public.imagine_pic_ok(jsonb), public.imagine_target_ok(jsonb), public.imagine_button_ok(jsonb),
-  public.imagine_home_ok(jsonb), public.imagine_site_ok(jsonb) from public, anon;
+  public.imagine_home_ok(jsonb), public.imagine_site_ok(jsonb), public.imagine_buttons_ok(jsonb) from public, anon;
 grant execute on function public.imagine_text_ok(jsonb, int), public.imagine_pic_ok(jsonb), public.imagine_target_ok(jsonb), public.imagine_button_ok(jsonb),
-  public.imagine_home_ok(jsonb), public.imagine_site_ok(jsonb) to authenticated, service_role;
+  public.imagine_home_ok(jsonb), public.imagine_site_ok(jsonb), public.imagine_buttons_ok(jsonb) to authenticated, service_role;
 revoke execute on function public.imagine_settings_set(jsonb) from public, anon;
 grant execute on function public.imagine_settings_set(jsonb) to authenticated, service_role;
 revoke execute on function public.imagine_public() from public, anon, authenticated;

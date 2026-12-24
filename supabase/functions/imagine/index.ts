@@ -6,12 +6,15 @@
 //   POST { action: 'looks', room, styles?, colors?, budget? }   → { looks: [publicLook] } (the room's published looks, best fit first)
 //   POST { action: 'catalog' }                                  → { looks: [protoLook], products: { id: protoProduct }, tree } (part two — the prototype's shape)
 //   POST { action: 'shelf' }                                    → { products, tree, roots } (the studio's shelf: every product on sale under the home roots)
-//   POST { action: 'items', ids: [≤200] }                       → { products } (named products in the prototype's shape — the team's panel)
+//   POST { action: 'items', ids: [≤200], tree? }                → { products, alias?, tree? } (named products in the prototype's shape — the team's panel, and
+//                                                                  the popup over a product's page: an Arabic page's number answers with its piece, alias = { arId: id })
 //   shelf / items answer with the page off too (public product fields only — the team builds looks before the page opens)
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
+//   GET ?buttons=1                                              → { on: false } | { on: true, look, both, room, piece } (decision 34: which product pages carry
+//                                                                  «ابني أوضتك» / «جرّبها في أوضتك» — one answer for the whole store, kept ten minutes by the browser)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { HOME_ROOTS, arabicOf, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
+import { HOME_ROOTS, arabicOf, buttonList, buttonsOf, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -22,7 +25,7 @@ export type Deps = { env: Record<string, string | undefined>; db: Db; now: () =>
 const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track'];
 const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
 const ALT_MAX = 4; // in-stock alternatives per piece (same category)
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
@@ -30,6 +33,8 @@ const SIGN_SECONDS = 6 * 3600; // a picture's link
 const SIGN_KEEP = 3 * 3600_000; // … handed out again while it has half its life left
 const CATALOG_KEEP = 120_000; // the catalogue is remembered two minutes (until the team saves something — imagine_public's stamp)
 const SHELF_KEEP = 600_000;
+const BTN_NEAR = 60_000; // the buttons' answer is given again as it is for a minute; and made again from the products every half an hour
+const BTN_KEEP = 30 * 60_000;
 const RATE_MAX = 300; // requests an hour from one caller
 const RATE_ALL = 20000; // requests an hour from everyone together (the backstop)
 const LOOKS_MAX = 60;
@@ -55,10 +60,11 @@ async function signAll(deps: Deps, paths: (string | null)[]): Promise<Map<string
   return out;
 }
 // an answer asked by every visitor, made once: under its key (what it was made from) for `ms`; one that failed is forgotten
-const kept = new Map<string, { key: string; until: number; body: Promise<Json> }>();
+const memory = new WeakMap<Db, Map<string, { key: string; until: number; body: Promise<Json> }>>();
 async function remembered(deps: Deps, name: string, key: string | null, ms: number, make: () => Promise<Json>): Promise<Json> {
   if (key === null) return await make();
-  const now = Date.parse(deps.now()); const hit = kept.get(name);
+  if (!memory.has(deps.db)) memory.set(deps.db, new Map());
+  const kept = memory.get(deps.db)!; const now = Date.parse(deps.now()); const hit = kept.get(name);
   if (hit && hit.key === key && hit.until > now) return await hit.body;
   const body = make(); kept.set(name, { key, until: now + ms, body });
   try { return await body; } catch (e) { if (kept.get(name)?.body === body) kept.delete(name); throw e; }
@@ -192,22 +198,30 @@ async function catalog(deps: Deps, cfg: Json): Promise<Json> {
     const look = protoLook(l, live, url.get(String(l.image_path)) ?? null, url.get(smallOf(String(l.image_path)) ?? '') ?? null);
     if (look) looks.push(look);
   }
-  // the tree: every category a piece stands in, with the ones above it
+  return { looks, products, tree: placesOf([...live.values()], cats, ar) };
+}
+// the tree: every category a piece stands in, with the ones above it
+function placesOf(list: Json[], cats: Map<number, Json>, ar: Json): Json {
   const nodes: Json = {}; const used = new Set<number>();
-  for (const p of live.values()) for (let c of (p.cats ?? [p.cat]) as number[]) while (cats.has(c) && !used.has(c)) { used.add(c); c = Number(cats.get(c)?.parent_id) || 0; }
+  for (const p of list) for (let c of (p.cats ?? [p.cat]) as number[]) while (cats.has(c) && !used.has(c)) { used.add(c); c = Number(cats.get(c)?.parent_id) || 0; }
   for (const id of used) nodes[id] = nodeOf(id, cats, ar);
-  return { looks, products, tree: nodes };
+  return nodes;
 }
 
 // part two: the studio's shelf — every product on sale under the home roots, the tree with kids and counts (decision 15 / phase 8)
 const rootsOf = (cfg: Json): number[] => (Array.isArray(cfg.roots) ? cfg.roots : HOME_ROOTS).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 10);
+// the places under some of the tree's, with who is right under whom
+function below(cats: Map<number, Json>, from: number[]): { under: Set<number>; kids: Map<number, number[]> } {
+  const kids = new Map<number, number[]>();
+  for (const c of cats.values()) { const p = Number(c.parent_id) || 0; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(Number(c.id)); }
+  const under = new Set<number>(); const stack = from.filter((r: number) => cats.has(r));
+  while (stack.length) { const id = stack.pop() as number; if (under.has(id)) continue; under.add(id); for (const k of kids.get(id) ?? []) stack.push(k); }
+  return { under, kids };
+}
 async function shelf(deps: Deps, cfg: Json): Promise<Json> {
   const roots = rootsOf(cfg);
   const cats = await tree(deps);
-  const kids = new Map<number, number[]>();
-  for (const c of cats.values()) { const p = Number(c.parent_id) || 0; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(Number(c.id)); }
-  const under = new Set<number>(); const stack = roots.filter((r: number) => cats.has(r));
-  while (stack.length) { const id = stack.pop() as number; if (under.has(id)) continue; under.add(id); for (const k of kids.get(id) ?? []) stack.push(k); }
+  const { under, kids } = below(cats, roots);
   const raw: Json[] = [];
   const ids = [...under];
   for (let off = 0; raw.length < SHELF_MAX; off += 1000) {
@@ -234,7 +248,7 @@ async function shelf(deps: Deps, cfg: Json): Promise<Json> {
 // the page's settings as the visitor gets them: the lists, the home page's words, and the links of its own pictures (decision 28)
 async function publicConfig(deps: Deps, cfg: Json): Promise<Json> {
   if (!cfg.on) return { on: false };
-  const { stamp: _stamp, looks_n: _n, ...rest } = cfg;
+  const { stamp: _stamp, looks_n: _n, buttons: _b, ...rest } = cfg; // the buttons are the store's pages' (GET ?buttons=1), not this page's
   const paths = homePics(cfg.home); const pics: Json = {};
   if (paths.length) {
     const url = await signAll(deps, paths.flatMap((p: string) => [p, smallOf(p)]));
@@ -243,20 +257,64 @@ async function publicConfig(deps: Deps, cfg: Json): Promise<Json> {
   return { ...rest, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', pics };
 }
 
-// part two: named products in the prototype's shape (the team's panel reads its looks' pieces through this) — public fields only
+// part two: named products in the prototype's shape (the team's panel reads its looks' pieces through this) — public fields only. The popup
+// over a product's page of the store knows that page's number alone: the Arabic page's (its own product, a copy — isTwin) answers with the
+// piece it copies, named in `alias`; and tree: true adds the places these pieces stand in (where a piece goes in a room is read from them)
 async function items(deps: Deps, args: Json, cfg: Json) {
-  const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))].slice(0, 200) as number[];
   if (!ids.length) return json(200, { products: {} });
-  const { data, error } = await deps.db.from('products').select(P_COLS).in('id', ids);
-  if (error) throw new Error('items ' + (error.code ?? ''));
-  const raw: Json[] = Array.isArray(data) ? data : [];
-  const products: Json = {};
-  for (const x of await pieces(deps, raw, await tree(deps), rootsOf(cfg))) products[x.id] = x;
-  return json(200, { products });
+  const read = async (want: number[]): Promise<Json[]> => {
+    const { data, error } = await deps.db.from('products').select(P_COLS).in('id', want);
+    if (error) throw new Error('items ' + (error.code ?? ''));
+    return Array.isArray(data) ? data : [];
+  };
+  const raw = await read(ids); const alias: Json = {};
+  for (const p of raw) if (isTwin(p)) alias[Number(p.id)] = Number(p.translation_ids.en);
+  const more = [...new Set(Object.values(alias) as number[])].filter((i) => !raw.some((p) => Number(p.id) === i));
+  if (more.length) raw.push(...await read(more));
+  const cats = await tree(deps); const products: Json = {};
+  const list = await pieces(deps, raw, cats, rootsOf(cfg));
+  for (const x of list) products[x.id] = x;
+  return json(200, { products, ...(Object.keys(alias).length ? { alias } : {}), ...(args.tree === true ? { tree: placesOf(list, cats, await arabicCats(deps, siteOf(raw))) } : {}) });
+}
+
+// decision 34: which of the store's product pages carry the two buttons. Asked by every product page of the store (once in ten minutes for a
+// visitor — his browser keeps it), so it costs a visitor nothing: no caller's limit to take, nothing written, the same answer for a minute;
+// the list itself is made when the team's words or «open» change and twice an hour (a product added, sold out, moved), and kept in
+// sync_state so an instance that has just started does not read the products again. Only the places that carry a button are read.
+const BTN_KEY = 'imagine_buttons'; const BTN_COLS = 'id, lang, status, stock_status, trashed_at, translation_ids, category_ids, image_url';
+async function buttons(deps: Deps): Promise<Json> {
+  const cfg = await config(deps); if (cfg.on !== true) return { on: false }; // the page is off: a button would open nothing
+  const b = buttonsOf(cfg.buttons); if (!b.on) return { on: false };
+  const open = cfg.room_open === true, roots = rootsOf(cfg), now = Date.parse(deps.now());
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([b, open, roots]))));
+  const key = [...sum.subarray(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const { data: was } = await deps.db.from('sync_state').select('value').eq('key', BTN_KEY).maybeSingle(); const v: Json = isObj(was) && isObj(was.value) ? was.value : {};
+  if (v.key === key && isObj(v.body) && now - (Date.parse(v.at) || 0) < BTN_KEEP) return v.body;
+  const cats = await tree(deps); const yes = (m: Json) => Object.keys(m).filter((k) => m[k] !== 'none').map(Number);
+  const under = [...below(cats, b.all !== 'none' ? roots : yes(b.cats)).under]; const rows = new Map<number, Json>();
+  const add = (data: unknown) => { for (const p of Array.isArray(data) ? data : []) rows.set(Number(p.id), p); return Array.isArray(data) ? data.length : 0; };
+  for (let off = 0; under.length && off < SHELF_MAX * 2; off += 1000) {
+    const { data, error } = await deps.db.from('products').select(BTN_COLS).overlaps('category_ids', under).eq('status', 'publish').is('trashed_at', null)
+      .order('id', { ascending: false }).range(off, off + 999);
+    if (error) throw new Error('buttons ' + (error.code ?? '')); if (add(data) < 1000) break;
+  }
+  const byId = async (ids: number[]) => { for (const x of await Promise.all(inBits(ids.filter((i) => Number.isInteger(i) && i > 0 && !rows.has(i)), 300).map((w) => deps.db.from('products').select(BTN_COLS).in('id', w)))) { if (x.error) throw new Error('buttons ' + (x.error.code ?? '')); add(x.data); } };
+  await byId(yes(b.products)); await byId([...rows.values()].map((p) => Number(p.translation_ids?.ar))); // the Arabic pages of the same pieces
+  const body = buttonList(cfg.buttons, [...rows.values()], cats, open, roots) as Json;
+  await deps.db.from('sync_state').upsert({ key: BTN_KEY, value: { key, at: deps.now(), body } }, { onConflict: 'key' });
+  return body;
+}
+async function buttonsAnswer(deps: Deps): Promise<Response> {
+  try {
+    const body = await remembered(deps, 'buttons', 'one', BTN_NEAR, () => buttons(deps));
+    const res = json(200, body); res.headers.set('Cache-Control', 'public, max-age=' + (body.on ? 600 : 120)); return res;
+  } catch (e) { console.error('imagine buttons: ' + errText(e)); return json(500, { error: 'failed' }); }
 }
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method === 'GET' && new URL(req.url).searchParams.get('buttons') === '1') return await buttonsAnswer(deps);
   if (req.method !== 'POST') return json(405, { error: 'method' });
   let args: Json;
   try { args = await req.json(); } catch { return json(400, { error: 'bad_json' }); }

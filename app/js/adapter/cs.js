@@ -1260,6 +1260,10 @@
     watchShown();
   }
   const POLL_MS = 10000;
+  // usage plan decision 25: while the «cs-inbox» line is joined it brings every change, and the check only catches one it dropped —
+  // so it reads once a minute then (every 10 s it was ≈ 2K requests a day); with the line down or still joining, every 10 s as before
+  const CALM_MS = 60000; let checkedAt = 0;
+  const calm = () => !!(live && live.state === 'joined') && Date.now() - checkedAt < CALM_MS;
   // one reload per burst, and at most one every 1.5 s however many pings arrive — a light one (above). A slow database is given
   // room: the next reload waits twice what the last one took (up to 20 s). A page nobody looks at does not reload at all: the
   // signal is remembered and one reload runs when it is shown again
@@ -1285,6 +1289,8 @@
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
     const cl = c(); if (!cl) return false;
     if (!channel || !live) subscribe();
+    if (calm()) return false;
+    checkedAt = Date.now();
     try {
       const { data: rows, error } = await quietRead(() => cl.from('cs_conversations').select('updated_at').order('updated_at', { ascending: false }).limit(1));
       if (error || !rows || !rows.length || !rows[0].updated_at) return false;

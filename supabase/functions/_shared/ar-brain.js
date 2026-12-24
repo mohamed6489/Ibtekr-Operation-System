@@ -36,11 +36,11 @@ const KIND = { reply: 'reply', ask: 'inquiry', req: 'request' };
 const SPOT = new Set('شارع ش ميدان عماره عماير عمارات برج ابراج كومباوند كمباوند كمبوند كومبوند كومباند قريه تقاطع متفرع street st building bldg compound road rd'.split(' ')); // a name follows
 const HOME = new Set('شقه فيلا عقار بلوك مجاوره بوابه apartment apt villa block'.split(' ')); // (a number does, and the numbers are out)
 const BESIDE = new Set('امام بجوار جنب بجانب خلف قدام near beside behind opposite'.split(' ')); const AFTER_EN = /^(?:street|st|building|bldg|compound|road|rd)$/;
-// «اسمي …» · «باسم …» · «مدام …» · «م/ …»; «الاسم: …» and «العنوان: …» only with a sign after them («الاسم محفور عليها» is about the work)
-const NAMED = /^[وف]?(?:اسمي|باسم)$/; const TITLED = /^(?:[وفلب]?(?:ال)?(?:مدام|استاذ|استاذه|دكتور|دكتوره|انسه)|mr|mrs|ms|miss|dr)$/; const SHORT = /^[وف]?(?:م|ا|أ|د)\/$/;
+// «اسمي …» · «باسم …» · «ابني اسمه …» · «مدام …» · «م/ …», and «الاسم: …» · «العنوان: …» with a sign to the end of the line
+const NAMED = /^[وف]?(?:اسمي|باسم)$/; const CALLED = /^[وف]?(?:الاسم|اسم(?:ه|ها|هم)|named|called)$/; const SOMEBODY = /^(?:i|we|you|he|she|they|someone|somebody|nobody|one|just)$/; const TITLED = /^(?:[وفلب]?(?:ال)?(?:مدام|استاذ|استاذه|دكتور|دكتوره|انسه)|mr|mrs|ms|miss|dr)$/; const SHORT = /^[وف]?(?:م|ا|أ|د)\/$/;
 const FORM = /^(?:ال)?(?:اسم(?:ي|ه|ها|ك)?|name)$/; const PLACED = /^(?:ال)?(?:عنوان(?:ي|ه|ها)?|address)$/; const SIGN = /[:=]$|^[-–—:=]+$/; const IS = /^(?:هو|هي|is|[-–—:=]+)$/i; const ENDS = /[.،,؛;!؟?]$/;
-// … and the words that are no part of a name: «اسمي يتكتب عليها» · «my name is sara and i want»
-const WORKED = /^(?:[يت]ت[؀-ۿ]{2,}|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*|بال[؀-ۿ]+|علي[؀-ۿ]*)$/; const NOT_NAME = new Set(('كنت كان طلبت عملت ساكن ساكنه حجزت اشتريت بسال بكلم كلمت كلمتكم كلمني كلمتني قال قالت استلمت حولت دفعت مستني مستنيه اوردر الاوردر طلب الطلب شحن الشحن رقمي '
+// … and the words that are no part of a name: «الاسم محفور عليها» · «اسمي يتكتب بالعربي» are about the work, «my name is sara and i want»
+const WORKED = /^(?:[يت](?:ت|نكتب|نحفر|نطبع|نقش)[؀-ۿ]*|(?:محفور|مكتوب|مطبوع|متطرز|منقوش)[؀-ۿ]*|بال[؀-ۿ]+|علي[؀-ۿ]*|بخط|خط|عربي|انجليزي|انجلش|فرنساوي|كله|كامل|تحت|فوق|كبير|صغير|واضح|صح|غلط|ناقص|جديد)$/; const HIDDEN = /^•+[^\p{L}\p{N}]*$/u; const NOT_NAME = new Set(('كنت كان طلبت عملت ساكن ساكنه حجزت اشتريت بسال بكلم كلمت كلمتكم كلمني كلمتني قال قالت استلمت حولت دفعت مستني مستنيه اوردر الاوردر طلب الطلب شحن الشحن رقمي '
   + 'and but so please want need would like have has am im was were will if from with by at order price know ask engraved written printed').split(' '));
 const wordOf = (w) => M.norm(w.replace(/[^\p{L}\p{N}]+/gu, '')); const isOf = (S0, w) => { const n = wordOf(w); return S0.has(n) || S0.has(n.replace(/^[وبفلع]/, '')) || S0.has(n.replace(/^[وبفلع]?(?:ال|لل|ل)/, '')); };
 export function hidePlace(text) {
@@ -50,14 +50,14 @@ export function hidePlace(text) {
   // the words of its name: to the end of the clause or the line, or a word that is no part of a name («في» · «عايزه» · the next word of a place)
   const hide = (i, max) => {
     let j = i + 2; while (W[j] && IS.test(W[j])) j += 2; // «اسمي هو …» · «شارع : …»
-    for (let k = 0; k < max && W[j]; k += 1, j += 2) { const before = W[j - 2]; if (ENDS.test(before) || (!SIGN.test(before) && (L[j - 1] || '').includes('\n')) || stops(W[j])) return; out.add(j); }
+    for (let k = 0; k < max && W[j]; k += 1, j += 2) { const before = W[j - 2]; if (ENDS.test(before) || (!SIGN.test(before) && (L[j - 1] || '').includes('\n')) || (!HIDDEN.test(W[j]) && stops(W[j]))) return; out.add(j); } // (a word hidden already isn't the end of the name: «اسمي ••• محمود»)
   };
-  const back = (i, max) => { for (let k = 0, j = i - 2; k < max && W[j]; k += 1, j -= 2) { if (ENDS.test(W[j]) || L[j + 1].includes('\n') || stops(W[j])) return; out.add(j); } }; // «el nile street»
+  const back = (i, max) => { for (let k = 0, j = i - 2; k < max && W[j]; k += 1, j -= 2) { if (ENDS.test(W[j]) || L[j + 1].includes('\n') || (!HIDDEN.test(W[j]) && stops(W[j]))) return; out.add(j); } }; // «el nile street»
   W.forEach((w, i) => {
     if (!w) return; const n = wordOf(w);
     if (isOf(SPOT, w)) { hide(i, 3); if (AFTER_EN.test(n)) back(i, 3); } else if (strong && BESIDE.has(n)) hide(i, 3);
     else if (PLACED.test(n) && signed(i)) hide(i, 12); else if (FORM.test(n) && (signed(i) || (n === 'name' && (wordOf(W[i - 2] || '') === 'my' || wordOf(W[i + 2] || '') === 'is')))) hide(i, 5); else if (NAMED.test(n)) hide(i, 3);
-    else if (TITLED.test(n) || SHORT.test(w)) hide(i, 2);
+    else if (CALLED.test(n) && !(n === 'called' && SOMEBODY.test(wordOf(W[i - 2] || '')))) hide(i, 2); else if (TITLED.test(n) || SHORT.test(w)) hide(i, 2);
   });
   return L.map((w, i) => (out.has(i) ? '•••' + (/[؟?!]$/.exec(w) || '') : w)).join('').replace(/•••(?:\s+•••)+/g, '•••'); // (his question stays one)
 }

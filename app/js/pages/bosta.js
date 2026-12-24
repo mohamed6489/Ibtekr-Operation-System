@@ -31,8 +31,8 @@
   const otherOf = (f, locId, vendorId) => otherAt(locId, vendorId) || (f.srvOther && f.srvOther.loc === locId ? f.srvOther.name : '');
   const otherBox = (other, mine, f, e, set) => h('div', { 'data-bp-other': '', role: 'alert', style: 'display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--color-warning-border,#e0a100);border-radius:8px;background:var(--color-warning-bg,#fff7e0)' },
     h('p', { class: 't-body', style: 'margin:0' }, h('b', null, 'العنوان ده متسجّل لـ «' + other + '»'), (mine ? ' مش لـ «' + mine + '»' : '') + ' — المندوب هيروح هناك. لو القطع مش هناك اختار ' + (mine ? 'عنوان «' + mine + '»' : 'عنوان المبتكر') + '.'),
-    h('label', { class: 'check', style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: 'checkbox', 'data-bp-other-ok': '', checked: !!f.otherOk, onChange: (ev) => set('otherOk', ev.target.checked, true) }), 'القطع فعلًا عند «' + other + '»'),
-    e && e.otherOk ? h('div', { class: 'err t-small', tabindex: '-1', 'data-bp-other-err': '' }, e.otherOk) : null);
+    h('label', { class: 'check t-body', style: 'display:flex;gap:8px;align-items:center;opacity:1' }, h('input', { type: 'checkbox', 'data-bp-other-ok': '', checked: !!f.otherOk, onChange: (ev) => set('otherOk', ev.target.checked, true) }), 'القطع فعلًا عند «' + other + '»'),
+    e && e.otherOk ? h('div', { class: 'err err-msg', tabindex: '-1', role: 'alert', 'data-bp-other-err': '' }, e.otherOk) : null);
   const OTHER_ERR = 'علّم «القطع فعلًا هناك» — أو اختار عنوان المبتكر نفسه';
   const FIELD = { location: 'اختار عنوان المبتكر على بوسطة', date: 'اختار يوم من التلات أيام الجاية', slot: 'اختار الميعاد', receiver: 'اكتب اسم المستلم', phone: 'رقم موبايل مصري صحيح', note: 'الملاحظة من غير < >', parcels: 'من 1 لـ 99' };
   const fold = (s) => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9ء-ي]+/g, '');

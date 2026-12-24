@@ -93,10 +93,11 @@ function shopCoupons(more) {
 const callOf = ([path, body]) => ({ path: '/wc/store/v1/cart/' + path, method: 'POST', headers: { Nonce: shopNonce }, body });
 
 openCart = () => { location.href = cartHref(); };
-let buying = false;
+let buying = false, buyNo = 0;
 buy = async (all, lookId, btn, quiet) => { // the answer: { n, ids, sum, failed } — what went in (our ids), and the names that did not
-  if (buying || !all.length) return; buying = true;
+  if (buying || !all.length) return; buying = true; const no = ++buyNo;
   const t = L10(), was = btn && btn.innerHTML; const busy = (on) => { if (btn && btn.isConnected) { btn.disabled = on; btn.innerHTML = on ? `<span class="spin"></span>${isAr() ? 'بنضيف للعربة…' : 'Adding…'}` : was; } };
+  let open = true; const end = () => { if (open) { open = false; buying = false; busy(false); } }; // the button is the shopper's again as soon as the store has answered — not after the side cart has opened
   busy(true);
   try {
     const want = [], failed = [];
@@ -119,10 +120,11 @@ buy = async (all, lookId, btn, quiet) => { // the answer: { n, ids, sum, failed 
     const n = into.reduce((s, x) => s + x.qty, 0), out = { n, ids: into.map((x) => x.own), sum: into.reduce((s, x) => s + x.price * x.qty, 0), failed };
     if (!into.length) { toast((isAr() ? 'المتجر ماضفش: ' : 'The store did not add: ') + failed.join('، '), 7000); return out; }
     if (quiet) { shopFirst.then(() => shopShow(true)); return out; }
-    toast(failed.length ? (isAr() ? 'الباقي اتضاف، ودي لأ: ' : 'The rest was added, except: ') + failed.join('، ') : n === 1 ? t.addedOne : t.added(nf(n)), failed.length ? 7000 : 6000); busy(false);
+    toast(failed.length ? (isAr() ? 'الباقي اتضاف، ودي لأ: ' : 'The rest was added, except: ') + failed.join('، ') : n === 1 ? t.addedOne : t.added(nf(n)), failed.length ? 7000 : 6000); end();
     await Promise.race([shopFirst, new Promise((ok) => setTimeout(ok, 5000))]);
-    if (await shopShow()) { if (!failed.length) F.id('toast').hidden = true; } // the side cart says it now
+    const shown = await shopShow(); if (no !== buyNo) return out; // pressed again meanwhile: the line on the screen is that one's
+    if (shown) { if (!failed.length) F.id('toast').hidden = true; } // the side cart says it now
     else { const a = document.createElement('a'); a.href = cartHref(); a.textContent = isAr() ? 'افتح العربة' : 'Open the cart'; F.id('toast').append(' · ', a); }
     return out;
-  } finally { buying = false; busy(false); }
+  } finally { end(); }
 };

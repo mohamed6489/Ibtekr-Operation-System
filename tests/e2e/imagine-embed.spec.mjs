@@ -106,7 +106,7 @@ test('a piece in colours is asked about from what the store has now; the sheet c
 
 test('a piece the store refuses is named and the rest goes in; a key that grew old is asked again; a store that does not answer is said', async ({ page }) => {
   piece(165226).stock_status = 'instock';
-  const st = await openStore(page, { hash: '#look-' + MODERN, refuse: { 165226: 'عفواً، المنتج ده مش متوفر.' } });
+  const st = await openStore(page, { hash: '#look-' + MODERN, refuse: { 165226: 'عفواً، المنتج ده مش متوفر.' }, slowShow: 3000 }); // the button is the shopper's again when the store has answered, not when the side cart opens
   await expect.poll(() => st.calls.length).toBe(1); st.nonce = 'n2'; // the page was open for a day
   const add = page.locator('#ibtekr-imagine [data-addlook]:visible').first(); await add.click();
   await expect(toast(page)).toContainText('الباقي اتضاف، ودي لأ'); await expect(toast(page)).toContainText('مش متوفر');

@@ -45,7 +45,7 @@ ${form ? `<div class="elementor-widget elementor-widget-wd_single_product_add_to
 export const openProduct = (page, { id, lang = 'ar', name = 'منتج من المتجر', price = 18500, form = true, options = null, slug = 'p', ...more } = {}) => openStore(page, { lang, path: `/${lang === 'ar' ? 'ar/' : ''}product/${slug}/`,
   inner: PRODUCT({ id, name, price, form, options }), cls: `single single-product postid-${id}`, end: ONE_LINE, ...more, ...(options ? { options: { [more.parent || id]: options } } : {}) });
 
-export async function openStore(page, { lang = 'ar', path = '/ar/imagine/', hash = '', inner = TWO_LINES, head = '', cls = '', end = '', mobileBar = false, refuse = {}, options = {}, coupons = [], cart = [], codes = [], nonce = 'n1' } = {}) {
+export async function openStore(page, { lang = 'ar', path = '/ar/imagine/', hash = '', inner = TWO_LINES, head = '', cls = '', end = '', mobileBar = false, refuse = {}, options = {}, coupons = [], cart = [], codes = [], nonce = 'n1', slowShow = 0 } = {}) { // slowShow: how long the theme takes to answer what its side cart shows
   const st = { cart: cart.map((x) => ({ ...x })), codes: [...codes], calls: [], batches: [], nonce, refuse, options, coupons, price: (id) => (st.prices || {})[id] || 1000 };
   const totals = () => ({ total_items: String(st.cart.reduce((s, x) => s + x.price * x.qty, 0)), currency_minor_unit: 0 });
   const whole = () => ({ items: st.cart.map((x) => ({ id: x.id, quantity: x.qty })), items_count: st.cart.reduce((s, x) => s + x.qty, 0), coupons: st.codes.map((code) => ({ code })), totals: totals() });
@@ -66,7 +66,7 @@ export async function openStore(page, { lang = 'ar', path = '/ar/imagine/', hash
     if (p === '/batch') { const b = q.postDataJSON(); st.batches.push(b.requests.map((x) => [x.path.replace('/wc/store/v1/cart/', ''), x.body])); return json(r, { responses: b.requests.map(one) }, {}, 207); }
     return json(r, { code: 'rest_no_route' }, {}, 404);
   });
-  await page.route(/wc-ajax=get_refreshed_fragments/, (r) => { st.calls.push('fragments'); const c = whole(); return json(r, { fragments: { 'span.wd-cart-number_wd': `\t\t<span class="wd-cart-number wd-tools-count">${c.items_count}</span>\n`, 'div.widget_shopping_cart_content': `<div class="widget_shopping_cart_content">${c.items.map((x) => `<p data-side="${x.id}">${x.id} × ${x.quantity}</p>`).join('')}</div>` }, cart_hash: 'h' }); });
+  await page.route(/wc-ajax=get_refreshed_fragments/, async (r) => { st.calls.push('fragments'); if (slowShow) await new Promise((ok) => setTimeout(ok, slowShow)); const c = whole(); return json(r, { fragments: { 'span.wd-cart-number_wd': `\t\t<span class="wd-cart-number wd-tools-count">${c.items_count}</span>\n`, 'div.widget_shopping_cart_content': `<div class="widget_shopping_cart_content">${c.items.map((x) => `<p data-side="${x.id}">${x.id} × ${x.quantity}</p>`).join('')}</div>` }, cart_hash: 'h' }); });
   await page.route((u) => u.origin === PORT && u.pathname === path, (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html({ lang, inner, head, mobileBar, cls, end }) }));
   await page.goto(path + hash); return st;
 }

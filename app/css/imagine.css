@@ -672,7 +672,7 @@ tr.hs-rm td{background:var(--bg)}
 .sp-photo+p{margin-top:12px}
 @media (pointer:coarse){.sp-fine,.sp-fine2{display:none}}
 /* the picture and what stands beside it: as wide as the window lets it, never taller than what is left of it (--ar = its own shape) */
-.sp-place{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;align-items:start}
+.sp-place{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,330px);gap:24px;align-items:start}
 .sp-cv{display:grid;justify-items:center}
 .sp-canvas,.sp-ba{--sp-max:min(600px,calc(100vh - 230px));position:relative;width:min(100%,calc(var(--sp-max)*var(--ar)));border-radius:var(--r-l);overflow:hidden;background:var(--container);user-select:none;-webkit-user-select:none}
 .sp-canvas>.base,.sp-ba>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

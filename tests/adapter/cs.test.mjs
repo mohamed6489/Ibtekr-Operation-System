@@ -424,6 +424,28 @@ test('the safety net: check() reads the newest conversation; newer than what is 
   newest = null; assert.equal(await S.check(), false, 'no answer: nothing');
 });
 
+// usage plan decision 25 (24 Dec): the 10 s check is the line's safety net — ≈ 2K requests a day. While the «cs-inbox» line is joined
+// it brings every change, so the check reads once a minute; while the line is joining, dropped or missing, every call reads as before
+test('decision 25 — the check reads once a minute while the «cs-inbox» line is joined; joining / dropped / no line: every call reads', async () => {
+  let reads = 0;
+  const { S, stub } = load({ responses: { cs_conversations: (q) => { if (q.some((c) => c.op === 'select' && c.args[0] === 'updated_at')) { reads += 1; return ok([]); } return ok(CONVS); } } });
+  await S.load(); S.subscribe();
+  const line = stub.channels.find((c) => c.name === 'cs-inbox'); assert.ok(line, 'the live line');
+  const real = Date.now; let now = real.call(Date); Date.now = () => now;
+  try {
+    await S.check(); await S.check(); assert.equal(reads, 2, 'the line still joining: every call reads');
+    line.state = 'joined';
+    await S.check(); assert.equal(reads, 2, 'joined, right after a read: no read');
+    now += 50000; await S.check(); assert.equal(reads, 2, 'still within the minute: no read');
+    now += 10000; await S.check(); assert.equal(reads, 3, 'a minute after the last read: one read');
+    await S.check(); assert.equal(reads, 3, 'and quiet again');
+    line.state = 'errored'; await S.check(); await S.check(); assert.equal(reads, 5, 'the line dropped: every call reads again');
+    line.state = 'joining'; await S.check(); assert.equal(reads, 6, 'joining again: still every call');
+  } finally { Date.now = real; S.clear(); }
+  const t = load({ responses: { cs_conversations: (q) => { if (q.some((c) => c.op === 'select' && c.args[0] === 'updated_at')) { reads += 1; return ok([]); } return ok(CONVS); } } });
+  await t.S.load(); const before = reads; await t.S.check(); await t.S.check(); assert.equal(reads, before + 2, 'no line opened (the mock, a sign-in race): every call reads');
+});
+
 // 6 Dec — the evening the database choked: every message and every receipt made every open page read everything again
 test('the light reload: a signal reads the conversations and the messages of the threads that moved only; the lists come back after a write of the page, or for a customer no list has', async () => {
   let convs = CONVS.map((r) => ({ ...r })); let msgs = MSGS.map((m) => ({ ...m })); let newest = null; let custs = CUST;

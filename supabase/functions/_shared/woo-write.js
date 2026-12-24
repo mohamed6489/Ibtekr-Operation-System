@@ -55,6 +55,7 @@ import { BANK_KEYS, SYNC_FIELDS, addressText, bankDigest, canonicalCategories, c
 import { DbError, logSync, selectIn, upsertRows } from './db.js';
 import { WooError, errorText } from './woo-api.js';
 import { AUTOPULL_LABEL, AUTOPULL_NOTE, FOR_SALE, RESERVED_STATUS, autoPullPlan } from './woo-inventory.js';
+import { sameValue } from './same-value.js';
 
 export const ORDER_COLUMNS = ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'customer_state',
   'payment_method', 'payment_title', 'status', 'status_custom', 'woo_status', 'total', 'currency', 'customer_note', 'note', 'placed_at', 'woo_updated_at',
@@ -101,8 +102,7 @@ const lastById = (list) => [...new Map(list.map((o, i) => [wooId(o.id) ?? `#${i}
 // A value as one text whatever its keys' order (jsonb gives them back in its own order; undefined reads as null). The store sync and the
 // terms mirror write a row only when a value moved (usage plan decision 19): an unchanged row is never written, so the quarter-hour run no
 // longer sends every open page a «vendors» / «products» signal that makes it read its whole group again.
-const canonText = (v) => JSON.stringify(v ?? null, (_k, x) => (isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k] ?? null])) : x === undefined ? null : x));
-export const sameValue = (a, b) => canonText(a) === canonText(b);
+export { sameValue }; // decision 21: one definition for the functions that write only what changed (_shared/same-value.js)
 
 /**
  * Per-invocation state: status_map (read once), makers resolved so far, the Woo client, the log kind, the clock, and

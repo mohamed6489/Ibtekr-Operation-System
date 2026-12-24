@@ -425,9 +425,20 @@ export type TickResult = { result: string; at: string; since: string; live: bool
 export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<TickResult> {
   const now = deps.now(); const nowMs = Date.parse(now);
   const { settings, delay } = await autoSettings(deps);
+  // usage plan decision 21: the rules read once — the enabled ones fire, any with «no answer in 24 hours» may still open its ticket
+  const all = rows(await deps.db.from('cs_auto_rules').select('*').limit(500));
+  const rules = all.filter((r) => r.enabled === true);
+  // … and with no rule enabled, none asking for the silence's ticket and the switch off nothing here can happen (no event fires, nothing
+  // held is sent): the tick only keeps its time, so the events a rule enabled later reads start here — not one read more
+  if (!rules.length && !all.some((r) => r.ticket_if_silent === true) && !settings.live) {
+    const idle: TickResult = { result: opts.dry ? 'dry' : 'ok', at: now, since: now, live: settings.live, events: 0, sent: 0, held: 0, skipped: 0, failed: 0, tickets: 0, assigned: 0, tagged: 0, due: 0, silent: 0, by: {} };
+    if (opts.dry) { idle.preview = []; return idle; }
+    const { result: _r, ...value } = idle as any;
+    await deps.db.from('sync_state').upsert({ key: 'cs-auto', value, updated_at: now }, { onConflict: 'key' });
+    return idle;
+  }
   const { data: last } = await deps.db.from('sync_state').select('value').eq('key', 'cs-auto').maybeSingle();
   const since = isObj(last?.value) && typeof last.value.at === 'string' ? last.value.at : new Date(nowMs - 6 * HOUR).toISOString();
-  const rules = rows(await deps.db.from('cs_auto_rules').select('*').eq('enabled', true).limit(500));
   const n: TickResult = { result: opts.dry ? 'dry' : 'ok', at: now, since, live: settings.live, events: 0, sent: 0, held: 0, skipped: 0, failed: 0, tickets: 0, assigned: 0, tagged: 0, due: 0, silent: 0, by: {} };
   const preview: Json[] = [];
   const has = (ev: string) => rules.some((r) => r.event === ev);
@@ -542,7 +553,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
   }
   if (!opts.dry) {
     n.due = await sendDue(deps, settings, links, nowMs, today$, sendsLeft, sleep);
-    n.silent = await silentTickets(deps, nowMs);
+    n.silent = await silentTickets(deps, nowMs, all);
     for (const [id, k] of Object.entries(ruleRuns)) { const r = rules.find((x) => String(x.id) === id); if (r) await deps.db.from('cs_auto_rules').update({ runs: (Number(r.runs) || 0) + k, last_run_at: now }).eq('id', id); }
     ruleRuns = {};
     const { result: _r, preview: _p, ...value } = { ...n } as any;
@@ -581,8 +592,8 @@ async function sendDue(deps: Deps, settings: Settings, links: Links, nowMs: numb
   return done;
 }
 // «no answer in 24 hours → a ticket» (decision 7)
-async function silentTickets(deps: Deps, nowMs: number): Promise<number> {
-  const rules = rows(await deps.db.from('cs_auto_rules').select('id, name, ticket_if_silent').eq('ticket_if_silent', true).limit(200));
+async function silentTickets(deps: Deps, nowMs: number, all: Json[]): Promise<number> {
+  const rules = all.filter((r) => r.ticket_if_silent === true).slice(0, 200); // the tick's own read of the rules (decision 21)
   if (!rules.length) return 0;
   const byId: Record<string, Json> = Object.fromEntries(rules.map((r) => [String(r.id), r]));
   const runs = rows(await deps.db.from('cs_auto_runs').select('id, rule_id, entity, customer_id, conversation_id, result, at').in('rule_id', rules.map((r) => r.id)).eq('result', 'sent').gte('at', new Date(nowMs - 3 * DAY).toISOString()).lte('at', new Date(nowMs - DAY).toISOString()).limit(500));

@@ -156,7 +156,7 @@ test('a note fits ai_agent_notes: title ≤ 120 without <>, body ≤ 4000, the t
 
 test('notify runs it after the other notes and clears the refs it did not write (0130)', () => {
   const src = readFileSync(new URL('../../supabase/functions/notify/index.ts', import.meta.url), 'utf8');
-  assert.match(src, /devCheckNotes\(deps, ctx\)/);
+  assert.match(src, /devCheckNotes\(deps, ctx(, kept)?\)/); // decision 21: the round's memory rows handed over
   assert.match(src, /ai_agent_note_clear/);
   const sql = readFileSync(new URL('../../supabase/migrations/0130_dev_check.sql', import.meta.url), 'utf8');
   assert.match(sql, /revoke execute on function public\.dev_cron_health\(int\) from public, anon, authenticated/);

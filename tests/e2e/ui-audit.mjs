@@ -8,6 +8,8 @@ import { expect } from '@playwright/test';
 //   R4  two boxes one under the other in one column share their right and left edges (a row of cards and the table under it);
 //   R5  nothing comes out of the page to the side (the page never scrolls sideways — a wide table scrolls inside its own box);
 //   R6  two controls never touch (at least 4px apart).
+//   R7  (a computer) a table's ⋮ column stays at its end; a table wider than its box keeps its first column and its box shows the side
+//       that still has more (data-xs — the soft shadow of js/pages/table-edges.js).
 // Only what is on the screen counts: the open page and the orders page's own root; a popup, a menu, the side menu and the top bar apart.
 export function audit() {
   const out = [];
@@ -143,6 +145,22 @@ export function audit() {
   if (document.body.scrollWidth > document.body.clientWidth + 1 && getComputedStyle(document.body).overflowX !== 'hidden') out.push({ rule: 'R5', where: '(الصفحة)', what: 'الصفحة بتتحرك بالعرض ' + (document.body.scrollWidth - document.body.clientWidth) + 'px' });
   const mr = main ? R(main) : { left: 0, right: W };
   boxes.concat(ctls).forEach((e) => { if (inScroller(e)) return; const r = rect.get(e) || R(e); if (r.right > Math.min(W, mr.right) + 1.5 || r.left < mr.left - 1.5) out.push({ rule: 'R5', where: place(e), what: '«' + say(e) + '» طالع برّه الصفحة' }); });
+  // ---- R7 (a computer): a table's ⋮ column stays at its end, and a table wider than its box keeps its first column and says which
+  // side still has more (the box's data-xs — the soft shadow) — Safwat 24 Dec, decision 5 (js/pages/table-edges.js)
+  if (W >= 1024) {
+    all('table').forEach((t) => {
+      if (!vis(t) || out0(t)) return;
+      const hr = t.tHead && t.tHead.rows[0]; if (!hr || hr.cells.length < 2) return;
+      const n = hr.cells.length; const th = hr.cells[n - 1]; let menus = 0; let other = false;
+      for (const b of t.tBodies) for (const r of b.rows) { if (r.cells.length !== n) continue; const c = r.cells[n - 1]; if (c.querySelector('[aria-haspopup="menu"]')) menus += 1; else if ((c.textContent || '').trim()) other = true; }
+      const isMenu = th.classList.contains('act-col') || (!(th.textContent || '').trim() && menus > 0 && !other);
+      if (isMenu && getComputedStyle(th).position !== 'sticky') out.push({ rule: 'R7', where: place(t), what: 'عمود ⋮ في الجدول مش ثابت في آخره' });
+      let box = t.parentElement; while (box && box !== document.body && !/auto|scroll/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+      if (!box || box === document.body || box.scrollWidth - box.clientWidth <= 1) return;
+      if (getComputedStyle(hr.cells[0]).position !== 'sticky') out.push({ rule: 'R7', where: place(t), what: 'الجدول بيتسحب بالعرض وأول عمود مش ثابت' });
+      if (!box.hasAttribute('data-xs')) out.push({ rule: 'R7', where: place(t), what: 'الجدول بيتسحب بالعرض من غير الظل اللي بيقول إن فيه تكملة' });
+    });
+  }
   // one finding once
   const seen = new Set(); return out.filter((f) => { const k = f.rule + f.where + f.what; if (seen.has(k)) return false; seen.add(k); return true; });
 }

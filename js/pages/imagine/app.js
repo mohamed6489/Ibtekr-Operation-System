@@ -542,7 +542,7 @@ function renderProduct(){
       <div class="stack" style="align-content:start"><h1>${esc(pname(p))}</h1><div class="mk">${ic('store','s')} <span>${L10().by(`<span class="ltr">${esc(p.maker)}</span>`)}</span></div>
         <div style="font-size:24px;font-weight:800">${money(p.price)} ${p.regular?`<s class="small muted" style="font-weight:500">${money(p.regular)}</s>`:''}</div>
         <span class="tag b-ok" style="justify-self:start">${ic('check','s')}${L10().inStock}</span>
-        <div class="row"><span class="qty"><button aria-label="−">${ic('minus','s')}</button><span class="num">${nf(1)}</span><button aria-label="+">${ic('plus','s')}</button></span><button class="btn btn-gold btn-l" data-add1="${p.id}">${ic('cart')}${L10().addOne}</button></div>
+        <div class="row"><span class="qty l"><button aria-label="−">${ic('minus','s')}</button><span class="num">${nf(1)}</span><button aria-label="+">${ic('plus','s')}</button></span><button class="btn btn-gold btn-l" data-add1="${p.id}">${ic('cart')}${L10().addOne}</button></div>
         <div style="margin-top:10px"><div class="lbl" style="margin-bottom:6px">${L10().try}</div><div class="picker">${cands.map(c=>`<button data-pdp="${c}" aria-pressed="${c===S.pdp}" aria-label="${esc(pname(P(c)))}"><img src="${pimg(c)}" alt=""></button>`).join('')}</div></div></div></div>
     <section class="inlook"><div class="sec-head"><div><span class="eyebrow">${MOTIF} ${esc(lv(S.settings.name))}</span><h2 style="margin-top:4px">${L10().inLookT}</h2><p class="small muted">${L10().inLookS}</p></div></div>
       <div class="row-scroll">${[...inL,...same].map(L=>inLookCard(L,inL.includes(L))).join('')}</div></section></div>` + footer();

@@ -33,6 +33,10 @@ export function toldLine(kind: string, title: string, note: string | null, en: b
 export async function approvalsTick(deps: Deps): Promise<Json> {
   const db = deps.db; const now = deps.now(); const nowMs = Date.parse(now);
   const out = { told: 0, off: 0, done: 0, expired: 0, failed: 0 };
+  // usage plan decision 21: one look first — nothing pending, nothing approved (its team's request may end) and nothing decided still to
+  // tell = none of the three reads below has anything to find (the cron asks every 5 minutes; most of the time there is none)
+  const gate = await db.from('ar_approvals').select('id').or('status.eq.pending,status.eq.approved,told.is.null').limit(1);
+  if (!gate.error && Array.isArray(gate.data) && !gate.data.length) return out;
   const cols = 'id, item_id, aud, conversation_id, customer_id, vendor_id, member_id, title, answers, after, timeout_at, status, note, ticket_id, told';
   // 1) pending past their time with «إرسال تلقائي» → expired + the team's request
   const late = rows(await db.from('ar_approvals').select(cols).eq('status', 'pending').lte('timeout_at', now).limit(100))

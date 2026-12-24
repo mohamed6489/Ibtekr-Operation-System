@@ -47,7 +47,7 @@ test('0132: what goes and what never does; both functions the server\'s only; no
   assert.match(sql, /revoke execute on function public\.cleanup_plan\(int\) from public, anon, authenticated/);
   assert.match(sql, /revoke execute on function public\.data_cleanup\(uuid\[\], bigint\[\], uuid\[\]\) from public, anon, authenticated/);
   const src = readFileSync(new URL('../../supabase/functions/notify/index.ts', import.meta.url), 'utf8');
-  assert.match(src, /autoCleanup\(deps, ctx\)/);
+  assert.match(src, /autoCleanup\(deps, ctx(, kept)?\)/); // decision 21: the round's memory rows handed over
 });
 
 // Safwat 7 Dec — the chats' incoming files go after 3 days (0234)

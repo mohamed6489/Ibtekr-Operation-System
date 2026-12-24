@@ -33,7 +33,13 @@ for (const S of RUN) {
     for (const G of GROUPS) {
       test('the layout rules hold on every tab — ' + G.join(' · '), async ({ page }) => {
         test.setTimeout(480000);
-        const mock = await setup(page, MORE); seed2b(mock); await signIn(page);
+        const mock = await setup(page, MORE); seed2b(mock);
+        // the movement logs drawn with rows (an empty log has no table, so no «بحث» and no head order to check — the live check 24 Dec
+        // found «تحديث» after «فلتر» there; decision 6)
+        const at = new Date().toISOString();
+        mock.activityRows.push({ id: 99001, at, actor: null, action: 'vendor.create', entity: 'vendor', entity_id: 'a0000000-0000-4000-8000-000000000001', old_value: null, new_value: null },
+          { id: 99002, at, actor: null, action: 'product.save', entity: 'product', entity_id: '101', old_value: null, new_value: 'regular_price' });
+        await signIn(page);
         const res = []; for (const pid of G) res.push(...(pid.startsWith('settings-') ? await auditHash(page, pid, pid) : await auditPage(page, pid)));
         if (process.env.UI_AUDIT_PRINT) { console.log('\n' + res.map(fmt).join('\n') + '\n'); return; }
         expect(res.map(fmt), res.map(fmt).join('\n')).toEqual([]);

@@ -567,13 +567,13 @@ async function pullCategories(run: Run) {
   const ctx = await run.ctx();
   const totals = { categories: 0, skipped: 0, failed: 0 };
   const res = await ctx.woo.eachPage(CATEGORIES_PATH, {}, async (page: Json[]) => {
-    const r = await writeCategories(ctx, page);
+    const r = await writeCategories(ctx, page, true); // usage plan decision 19: only the categories the site changed are written
     totals.categories += r.written.length; totals.skipped += r.skipped; totals.failed += r.failed;
   });
   // phase 5 (decision 6): the site's WooCommerce Brands the same way (a site without the Brands plugin answers 404: none)
   let brands = 0;
   try {
-    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page); brands += r.written.length; totals.failed += r.failed; });
+    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page, true); brands += r.written.length; totals.failed += r.failed; });
   } catch (e) { if (!(e instanceof WooError && e.status === 404)) throw e; }
   return { ...totals, brands, pages: res.pages, done: res.done };
 }

@@ -692,15 +692,14 @@ Deno.test('vendors (the owner, 2 Nov): a store gone from the site marks its make
   assertEquals([r4.body.counts.vendors.removed, empty.db.rows('vendors').filter((x: any) => x.site_removed_at).length], [0, 0]);
 });
 
-Deno.test('vendors: a second run over the same stores with no change on either side writes the mirrors only (no activity row); the team\'s rename stays and is not pushed when nothing is pending', async () => {
+Deno.test('vendors (usage plan decision 19): a second run over the same stores with no change on either side writes nothing — no UPDATE, no activity row, no «vendors» signal; the team\'s rename stays and is not pushed when nothing is pending', async () => {
   const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900)]) } });
   await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
   assertEquals(db.rows('vendors').map((v: any) => [v.woo_vendor_id, v.name, v.joined_at]), [[44, 'Store 44', '2025-01-02'], [900, 'Store 900', '2025-01-02']]);
-  // the same page again: nothing changed on the site, nothing changed here
+  // the same page again: nothing changed on the site, nothing changed here — the rows are not written (their woo_synced_at is fresh)
   const { body } = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
-  assertEquals(body.counts.vendors.vendors, 2);
-  assertEquals(db.writes('vendors').slice(1).map((w: any) => [w.op, Object.keys(w.patch).sort(), w.filters]),
-    [['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 44]]], ['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 900]]]]);
+  assertEquals(body.counts.vendors.vendors, 2, 'both still counted as synced');
+  assertEquals(db.writes('vendors').slice(1), [], 'an unchanged maker is never written');
   assertEquals(db.rows('activity_log'), []);
   // the team renamed one in between (the adapter's push is a separate call; here it is not pending), the site renamed the other
   const snap = (id: number) => db.row('vendors', id, 'woo_vendor_id').woo_snapshot;
@@ -712,6 +711,50 @@ Deno.test('vendors: a second run over the same stores with no change on either s
   assertEquals(woo2.calls.filter((c) => c.method === 'PUT').length, 0, 'a system-side change that is not pending is left alone');
   assertEquals(db2.rows('activity_log').map((r: any) => [r.entity_id, r.new_value]), [[vendorId(900), 'name']]);
   assertEquals(db2.rows('woo_sync_log').filter((r: any) => r.result !== 'ok').length, 0, 'no error row: the write is an update, never a partial upsert');
+});
+
+Deno.test('vendors (usage plan decision 19): an unchanged maker\'s «آخر مزامنة مع الموقع» is confirmed at most every 6 hours — all of them in one UPDATE of woo_synced_at alone; a moved mirror (the logo) writes that maker only', async () => {
+  const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900), wooStore(2376)]) } });
+  await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const before = db.writes('vendors').length;
+  // 44 and 900 last confirmed 7 hours ago, 2376 an hour ago — nothing changed on either side
+  const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600 * 1000).toISOString();
+  db.patch('vendors', 44, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 900, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 2376, { woo_synced_at: ago(1) }, 'woo_vendor_id');
+  const r1 = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  assertEquals(r1.body.counts.vendors.vendors, 3);
+  assertEquals(db.writes('vendors').slice(before).map((w: any) => [w.op, w.patch, w.filters]), [['update', { woo_synced_at: NOW }, [['in', 'woo_vendor_id', [44, 900]]]]], 'one statement for the stale ones, woo_synced_at alone');
+  assertEquals([db.row('vendors', 44, 'woo_vendor_id').woo_synced_at, db.row('vendors', 2376, 'woo_vendor_id').woo_synced_at], [NOW, ago(1)]);
+  // the site changed 900's logo (a read-only mirror): that maker alone is written, with the whole patch as before
+  const mid = db.writes('vendors').length;
+  const { deps: deps2, db: db2 } = setup({ seed: { vendors: db.rows('vendors') }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900, { gravatar: 'https://woo.test/g/900-new.jpg' }), wooStore(2376)]) } });
+  await call(deps2, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const w2 = db2.writes('vendors');
+  assertEquals(w2.map((w: any) => w.filters), [[['eq', 'woo_vendor_id', 900]]], 'only the maker whose mirror moved');
+  assertEquals([w2[0].patch.logo_url, w2[0].patch.woo_synced_at], ['https://woo.test/g/900-new.jpg', NOW]);
+  assert(mid >= before);
+});
+
+Deno.test('categories (usage plan decision 19): the quarter-hour pull writes only the categories and brands the site changed — the mirror read once a run (it also tells that menu_order / ar_id are there: no one-column probes); unchanged → no write, no «products» signal', async () => {
+  const cats = [{ id: 10, name: 'Lighting', slug: 'lighting', parent: 0, menu_order: 1 }, { id: 11, name: 'Wall Lamp', slug: 'wall-lamp', parent: 10, menu_order: 2 }];
+  const brands = [{ id: 70, name: 'Ibtekr', slug: 'ibtekr', parent: 0 }];
+  const routes = { 'GET wc/v3/products/categories': page(cats), 'GET wc/v3/products/brands': page(brands) };
+  const { db, deps } = setup({ routes });
+  await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals(db.rows('woo_categories').map((c: any) => [c.id, c.name, c.parent_id, c.menu_order]), [[10, 'Lighting', null, 1], [11, 'Wall Lamp', 10, 2]]);
+  assertEquals(db.rows('woo_brands').map((b: any) => [b.id, b.name]), [[70, 'Ibtekr']]);
+  // the same answer again: nothing is written
+  const n = db.writes().length;
+  const again = await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals([again.body.counts.categories.categories, again.body.counts.categories.brands], [2, 1], 'still counted');
+  assertEquals(db.writes().slice(n).filter((w: any) => w.table === 'woo_categories' || w.table === 'woo_brands'), [], 'unchanged terms are not written');
+  assertFalse(db.calls.some((c: any) => c.table === 'woo_categories' && c.op === 'select' && (c.columns === 'menu_order' || c.columns === 'ar_id')), 'the one-column probes are not asked');
+  // the site renamed one category and moved the brand's slug: those two rows alone
+  const { db: db2, deps: deps2 } = setup({ seed: { woo_categories: db.rows('woo_categories'), woo_brands: db.rows('woo_brands') },
+    routes: { 'GET wc/v3/products/categories': page([cats[0], { ...cats[1], name: 'Wall Lamps' }]), 'GET wc/v3/products/brands': page([{ ...brands[0], slug: 'ibtekr-club' }]) } });
+  await call(deps2, { action: 'categories' }, { jwt: 'jwt-admin' });
+  const w = db2.writes().filter((x: any) => x.table === 'woo_categories' || x.table === 'woo_brands');
+  assertEquals(w.map((x: any) => [x.table, x.op, x.rows.map((r: any) => r.id)]), [['woo_categories', 'upsert', [11]], ['woo_brands', 'upsert', [70]]]);
+  assertEquals([db2.row('woo_categories', 11).name, db2.row('woo_brands', 70).slug], ['Wall Lamps', 'ibtekr-club']);
 });
 
 Deno.test('products: pulled with the cursor params and upserted (image_url = images[0].src, maker linked or null, permalink https only)', async () => {

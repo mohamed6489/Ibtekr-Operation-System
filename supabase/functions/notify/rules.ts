@@ -1256,9 +1256,20 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
     const page = rows(await db.from('alerts').select('id, rule_id, entity_id, user_id, at, hide_at').in('rule_id', ids).is('hide_at', null).order('id').range(i, i + 999));
     shown.push(...page); if (page.length < 1000) break;
   }
+  // the reads of those alerts: every read since the oldest of them, a page of 1000 at a time (usage plan decision 22 — they were asked
+  // 500 alert ids a read: 3,868 showing = 8 reads a tick, while the reads of the whole window are ≈ 1,200 rows); a read is always after
+  // its alert, so none of theirs is older than that
   const reads = new Map<string, string>();
-  const shownIds = shown.map((a) => a.id);
-  for (let i = 0; i < shownIds.length; i += 500) for (const r of rows(await db.from('alert_reads').select('alert_id, read_at').in('alert_id', shownIds.slice(i, i + 500)))) reads.set(String(r.alert_id), String(r.read_at));
+  const shownSet = new Set(shown.map((a) => String(a.id)));
+  const oldestMs = shown.reduce((m, a) => { const t = Date.parse(String(a.at ?? '')); return Number.isFinite(t) && t < m ? t : m; }, Infinity);
+  if (shownSet.size) {
+    const from = new Date(Number.isFinite(oldestMs) ? oldestMs : 0).toISOString();
+    for (let i = 0; i < 200_000; i += 1000) {
+      const page = rows(await db.from('alert_reads').select('alert_id, user_id, read_at').gte('read_at', from).order('alert_id').order('user_id').range(i, i + 999));
+      for (const r of page) if (shownSet.has(String(r.alert_id))) reads.set(String(r.alert_id), String(r.read_at));
+      if (page.length < 1000) break;
+    }
+  }
   const inserts: Json[] = []; const retired: number[] = []; const hides: Json[] = []; const ranIds: string[] = []; const ext: Json[] = [];
   for (const rule of rules) {
     try {

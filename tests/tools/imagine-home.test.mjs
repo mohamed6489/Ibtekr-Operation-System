@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 // The first page's model (app/js/pages/imagine/home.js — what the panel writes and the page draws) against what the server takes
-// (imagine_home_ok in 0304): the same sections, the same longest texts, the same number of banners and of designs put first, the same colours.
+// (imagine_home_ok in 0306): the same sections, the same longest texts, the same number of banners and of designs put first, the same colours.
 const win = {}; vm.runInNewContext(readFileSync(new URL('../../app/js/pages/imagine/home.js', import.meta.url), 'utf8'), { window: win });
 const H = win.IBImagineHome; const plain = (o) => JSON.parse(JSON.stringify(o));
-const sql = readFileSync(new URL('../../supabase/migrations/0304_imagine_home.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/0306_imagine_home.sql', import.meta.url), 'utf8');
 const fn = sql.slice(sql.indexOf('function public.imagine_home_ok'), sql.indexOf('function public.imagine_site_ok'));
 const max = (path) => Number((fn.match(new RegExp("imagine_text_ok\\(" + path + ", (\\d+)\\)")) || [])[1]);
 

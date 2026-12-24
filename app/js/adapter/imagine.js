@@ -8,7 +8,7 @@
   'use strict';
   const cl = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const BUCKET = 'imagine';
-  const MAX_BYTES = 20 * 1024 * 1024; // the bucket's (0304) — what comes in; what stays is light
+  const MAX_BYTES = 20 * 1024 * 1024; // the bucket's (0306) — what comes in; what stays is light
   const MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const COLS = 'id, title, title_en, descr, descr_en, room, light, hero, styles, colors, image_path, items, status, sort, created_at, updated_at';
   const PCOLS = 'id, sku, name, price, image_url, permalink, status, lang';

@@ -517,3 +517,134 @@ test('23 Dec — stage 2.1: «جرّب المحادثة» — «عندي سؤا�
   await say('بشريطة ستان يعني وكده'); await expect(log).toContainText('السطر المهذب اتقال من شوية فمابيتكررش'); await expect(msgs.getByText('وصلتنا رسالتك')).toHaveCount(1);
   await say('كلموني'); await expect(log).toContainText('طلب يكلّم حد من الفريق');
 });
+
+// ---------------------------------------------------------------- 24 Dec — stage 3 (2026-12-23-autoreply-customers.md decisions 21–30, 0301): Claude reads what the
+// system didn't understand of a customer's words and teaches it — on the page: what he added, what waits, what nobody has a reply for, the day's
+// money, and «شوف رد Claude» in «جرّب المحادثة». Every sentence here was written for the tests.
+const NOW3 = Date.now(); const ago = (min) => new Date(NOW3 - min * 6e4).toISOString();
+function stage3(x = {}) {
+  const items = customersAfter(AR_SEED.items, { team: true }); const by = (name) => items.find((r) => r.name === name); const pay = by('طرق الدفع'); const back = by('الاسترجاع والاستبدال');
+  const CL = { id: 'c1a0de00-0000-4000-8000-000000000001', aud: 'customers', kind: 'reply', name: 'التوصيل للساحل', active: true, sort: 2000, created_at: ago(20), updated_at: ago(20),
+    spec: { ...pay.spec, d: null, modes: [], keys: ['بتوصلوا الساحل', 'شحن الساحل'], keysEn: ['deliver north coast'], text: 'أيوه 🙏 بنشحن لكل محافظات مصر، والساحل منهم.', textEn: 'Yes, we ship to every governorate, the North Coast too.', choices: [], by: 'claude', from: [pay.id, back.id] } };
+  const phrases = [['بتاخدوا فيزا عادي', pay.id, true], ['ينفع ادفع نص ونص', pay.id, true], ['لو مقاسه طلع غلط اعمل ايه', back.id, true], ['الدفع ازاي عندكم', pay.id, false]]
+    .map(([phrase, meaning, by_ai], i) => ({ id: 101 + i, aud: 'customers', phrase, meaning, status: 'learned', by_ai, decided_at: by_ai ? null : ago(9000), created_at: ago(10 + i) }));
+  const row = (n, message, suggestion, more = {}) => ({ id: 'aaaa0000-0000-4000-8000-00000000000' + n, aud: 'customers', message, how: 'human', reply: null, suggestion, created_at: ago(60 * n), ...more });
+  const learned = [
+    row(1, 'بتغلفوا هدايا؟', { t: 'new', kind: 'reply', el: '', name: 'تغليف الهدايا', words: ['بتغلفوا هدايا'], wordsEn: ['gift wrap'], text: 'أيوه 🙏 بنغلّف هدايا مجانًا لو طلبت وقت الأوردر.', textEn: 'Yes, gift wrapping is free when you ask for it with your order.' }, { reply: 'أيوه بنغلف هدايا مجانًا لو طلبت وقت الأوردر' }),
+    row(2, 'ممكن فيزا على مرتين', { t: 'kw', rule: 'اسم اتغيّر', item: pay.id, words: ['فيزا على مرتين'], wordsEn: [] }),
+    row(3, 'مساء الخير الكرسي يستحمل المطر؟', { about: 'تحمّل الكرسي برّه البيت' }, { conversation_id: 'c0000000-0000-4000-8000-0000000000c1' }),
+    row(4, 'عندكم سجل تجاري؟', {})];
+  return { ids: { pay: pay.id, back: back.id, claude: CL.id }, opts: { autoreply: { items: [...items, CL, ...AR_SEED.items.filter((r) => r.aud !== 'customers')], phrases, learned, spent: 0.38, ...x } } };
+}
+const item3 = (id) => mock.ar.items.find((r) => r.id === id); const ph3 = (id) => mock.aiPhrases.find((r) => r.id === id);
+const card3 = (page, id) => P(page).locator('[data-ar-rule="' + id + '"]');
+
+test('24 Dec — stage 3: a reply Claude added carries his sign until somebody says «تمام», and a reply shows the phrases it learned — one is moved, one taken off', async ({ page }) => {
+  const { ids, opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN); await ready(page);
+  await expect(card3(page, ids.claude).locator('[data-ar-by="claude"]')).toHaveText('ضافه Claude');
+  await expect(card3(page, ids.claude).locator('[data-ar-by="claude"]')).toHaveAttribute('title', 'Claude كتبه من كلامنا في: طرق الدفع · الاسترجاع والاستبدال');
+  await expect(card3(page, ids.pay).locator('[data-ar-by]')).toHaveCount(0);
+  // the learned phrases behind one chip — the word on the wrong reply goes to the right one (its own word there), another is taken off for good
+  const chip = card3(page, ids.pay).locator('[data-ar-learnt]'); await expect(chip).toHaveText('اتعلّم 3'); await chip.click();
+  const list = page.locator('.modal').last(); await expect(list.locator('[data-ar-ph]')).toHaveCount(3);
+  await list.locator('[data-ar-ph="102"]').getByRole('button', { name: 'انقل «ينفع ادفع نص ونص» لرد تاني' }).click();
+  const f = page.locator('.modal').last(); await f.locator('button.select#rid').click(); await page.getByRole('option', { name: /› التقسيط$/ }).click(); await f.getByRole('button', { name: 'انقلها', exact: true }).click();
+  await expect(page.locator('.toast', { hasText: '«ينفع ادفع نص ونص» بقت كلمة من كلمات «التقسيط»' })).toBeVisible();
+  const inst = mock.ar.items.find((r) => r.name === 'التقسيط'); expect(inst.spec.keys).toContain('ينفع ادفع نص ونص'); expect(ph3(102).status).toBe('dismissed');
+  await expect(list.locator('[data-ar-ph]')).toHaveCount(2);
+  await list.locator('[data-ar-ph="101"]').getByRole('button', { name: 'شيل «بتاخدوا فيزا عادي»' }).click(); await expect(list.locator('[data-ar-ph]')).toHaveCount(1); expect(ph3(101).status).toBe('dismissed');
+  await list.getByRole('button', { name: 'إغلاق', exact: true }).last().click(); await expect(card3(page, ids.pay).locator('[data-ar-learnt]')).toHaveText('اتعلّم 1');
+  // «تمام على الرد ده» from its ⋮: the sign goes, the reply stays
+  await card3(page, ids.claude).getByRole('button', { name: 'إجراءات' }).click(); await page.getByRole('menuitem', { name: 'تمام على الرد ده' }).click();
+  await expect(card3(page, ids.claude).locator('[data-ar-by]')).toHaveCount(0); await expect.poll(() => item3(ids.claude).spec.ok).toBe(true); expect([item3(ids.claude).spec.by, item3(ids.claude).spec.from]).toEqual(['claude', [ids.pay, ids.back]]);
+  for (const a of mock.activity.filter((r) => /^cs\.ar\./.test(r.action || ''))) expect(JSON.stringify(a)).not.toMatch(/فيزا|نص ونص|الساحل/); // ids and counts only
+});
+
+test('24 Dec — stage 3: «السيستم اتعلّم» — «Claude ضاف» (تمام · عدّل · شيل), «مستني «ضيف»» with its English, and the questions with no reply', async ({ page }) => {
+  const { ids, opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN); await ready(page);
+  await expect(P(page).locator('.ar-notes')).toContainText('Claude ضاف رد و3 كلمات وشغّالين من دلوقتي · اقتراحين مستنيين «ضيف» · سؤالين لسه من غير رد.');
+  const open = () => P(page).locator('[data-ar-unm="customers"]').click(); await open();
+  const d = page.locator('.drawer'); const tab = (n) => d.getByRole('tab').nth(n); await expect(d.getByRole('tab')).toHaveText([/Claude ضاف\s*4/, /مستني «ضيف»\s*2/, /لسه من غير رد\s*2/]); await expect(tab(0)).toHaveAttribute('aria-selected', 'true');
+  // his phrases, by the reply each means: one press for all of them
+  await expect(d.locator('[data-ar-cl="' + ids.claude + '"]')).toContainText('كتبه من كلامنا في: «طرق الدفع» · «الاسترجاع والاستبدال»');
+  await expect(d.locator('[data-ar-cl-words="' + ids.pay + '"] [data-ar-ph]')).toHaveCount(2); await d.locator('[data-ar-cl-words-ok="' + ids.pay + '"]').click();
+  await expect(d.locator('[data-ar-cl-words="' + ids.pay + '"]')).toHaveCount(0); expect([ph3(101).status, !!ph3(101).decided_at, !!ph3(102).decided_at, ph3(103).decided_at]).toEqual(['learned', true, true, null]); await expect(tab(0)).toHaveText(/Claude ضاف\s*2/);
+  // «شيل» on a reply of his: asked first; the row goes, and so do the phrases that meant it
+  mock.aiPhrases.push({ id: 200, aud: 'customers', phrase: 'الساحل بتروحوه', meaning: ids.claude, status: 'learned', by_ai: true, decided_at: null, created_at: ago(1) });
+  await d.locator('[data-ar-cl-no="' + ids.claude + '"]').click(); const ask = page.locator('.modal').last(); await expect(ask).toContainText('كلماته مش هتتضاف لوحدها تاني'); await ask.getByRole('button', { name: 'شيل', exact: true }).click();
+  await expect(d.locator('[data-ar-cl="' + ids.claude + '"]')).toHaveCount(0); expect(item3(ids.claude)).toBeUndefined(); expect(ph3(200).status).toBe('dismissed');
+  // what waits for «ضيف»: a new reply with its English words and text; words for a reply we have — found by its id, whatever it was called
+  await tab(1).click(); await expect(d.locator('[data-ar-learn="kw"]')).toContainText('تتضاف لـ «طرق الدفع» (رد ذكي): فيزا على مرتين');
+  await d.locator('[data-ar-learn-ok="aaaa0000-0000-4000-8000-000000000001"]').click(); await expect.poll(() => mock.ar.items.some((r) => r.name === 'تغليف الهدايا')).toBe(true);
+  const wrap = mock.ar.items.find((r) => r.name === 'تغليف الهدايا'); expect([wrap.spec.keys, wrap.spec.keysEn, wrap.spec.textEn, wrap.spec.by]).toEqual([['بتغلفوا هدايا'], ['gift wrap'], 'Yes, gift wrapping is free when you ask for it with your order.', undefined]);
+  await d.locator('[data-ar-learn-ok="aaaa0000-0000-4000-8000-000000000002"]').click(); await expect.poll(() => item3(ids.pay).spec.keys.includes('فيزا على مرتين')).toBe(true);
+  await expect.poll(() => mock.ar.learned.slice(0, 2).map((x) => x.status)).toEqual(['added', 'added']); await expect(d).toContainText('مفيش اقتراحات مستنياك');
+  // the questions nobody has a reply for: what he asks about, his conversation, a word for a reply we have, and the form with all we know
+  await tab(2).click(); const q = d.locator('[data-ar-ask="aaaa0000-0000-4000-8000-000000000003"]'); await expect(q.locator('[data-ar-about]')).toHaveText('بيسأل عن: تحمّل الكرسي برّه البيت');
+  await page.evaluate(() => { window.__conv = []; window.IBChatOpen.conv = (id) => { window.__conv.push(id); return Promise.resolve(true); }; }); await q.locator('[data-ar-ask-chat]').click(); expect(await page.evaluate(() => window.__conv)).toEqual(['c0000000-0000-4000-8000-0000000000c1']);
+  const w = d.locator('[data-ar-ask="aaaa0000-0000-4000-8000-000000000004"]'); await expect(w.locator('[data-ar-ask-chat]')).toHaveCount(0); await w.locator('[data-ar-ask-word]').click();
+  const kw = page.locator('.modal').last(); await expect(kw.locator('#kw')).toHaveValue('عندكم سجل تجاري'); await kw.getByRole('button', { name: 'ضيف الكلمة' }).click(); await expect(kw.locator('.err-msg')).toBeVisible(); // no reply is guessed for him
+  await kw.locator('button.select#rid').click(); await page.getByRole('option', { name: /› المعرض والفرع$/ }).click(); await kw.getByRole('button', { name: 'ضيف الكلمة' }).click();
+  await expect.poll(() => mock.ar.items.find((r) => r.name === 'المعرض والفرع').spec.keys.includes('عندكم سجل تجاري')).toBe(true); await expect.poll(() => mock.ar.learned[3].status).toBe('added');
+  await q.locator('[data-ar-ask-write]').click(); await expect(d).toHaveCount(0); const m = page.locator('.modal.ar-form'); await expect(m.locator('#ar-f-name')).toHaveValue('تحمّل الكرسي برّه البيت');
+  await m.locator('[data-ar-next]').click(); await expect(m).toContainText('الكرسي يستحمل المطر'); await page.keyboard.press('Escape'); expect(mock.ar.learned[2].status).toBe('pending'); // closed without a save: it still waits
+});
+
+test('24 Dec — stage 3: an edit keeps what the page doesn\'t show — the choices\' English names, whose reply it is — and an edited reply of Claude\'s is one of ours', async ({ page }) => {
+  const { ids, opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN); await ready(page);
+  const was = item3(ids.back).spec.choices; expect(was.map((c) => c.labelEn)).toEqual(['I want to return', 'I want to exchange']);
+  const edit = (id) => page.evaluate((x) => { const A = window.IBPages.all().autoreply.api; A.openForm(A.rules().find((r) => r.id === x)); }, id); const m = page.locator('.modal.ar-form');
+  await edit(ids.back); await m.locator('#ar-f-name').fill('الاسترجاع والتبديل'); await m.locator('[data-ar-save]').click(); await expect(m).toHaveCount(0);
+  expect([item3(ids.back).name, item3(ids.back).spec.choices]).toEqual(['الاسترجاع والتبديل', was]); expect(item3(ids.back).spec.by).toBeUndefined();
+  await edit(ids.claude); await m.locator('#ar-f-name').fill('الشحن للساحل'); await m.locator('[data-ar-save]').click(); await expect(m).toHaveCount(0);
+  expect([item3(ids.claude).name, item3(ids.claude).spec.by, item3(ids.claude).spec.ok]).toEqual(['الشحن للساحل', 'claude', true]); await expect(card3(page, ids.claude).locator('[data-ar-by]')).toHaveCount(0);
+});
+
+test('24 Dec — stage 3: «الإعدادات › اللي مالوش رد» — Claude\'s switch, the day\'s money, «يضيف اللي اتعلّمه لوحده», what today cost, and a warning with no key', async ({ page }) => {
+  const { opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN, '#settings-autoreply-unknown'); const S = page.locator('[data-set-wrap="autoreply"]');
+  const unk = () => mock.settings.find((x) => x.section === 'ar').data.unk; const save = async () => { await S.locator('[data-ars-save]').click(); await expect(S.locator('[data-ars-dirty]')).toBeHidden(); };
+  await expect(S.locator('#ars-ext')).toBeChecked(); await expect(S.locator('#ars-ext-learn')).toBeChecked(); await expect(S.locator('button.select#ars-ext-day')).toHaveText(/دولار — حوالي 20 رسالة/);
+  await expect(S.locator('[data-ars-spent]')).toHaveText('صرف النهارده: 0.38 من 1 دولار.');
+  await S.locator('button.select#ars-ext-day').click(); await page.getByRole('option', { name: /^2 دولار/ }).click(); await S.locator('#ars-ext-learn').click(); await expect(S.locator('[data-ars-unk-steps]')).toContainText('اللي Claude عرفه بيستنى «ضيف»');
+  const before = unk(); await save(); expect([unk().day, unk().learn, unk().ext]).toEqual([2, false, true]); expect([unk().brain, unk().wait]).toEqual([before.brain, before.wait]); // the old two stay in the row
+  await S.locator('#ars-ext').click(); await expect(S.locator('#ars-ext-day')).toHaveCount(0); await expect(S.locator('[data-ars-brain-step="off"]')).toHaveText('مقفول — رسالة العميل بتمشي للخطوة اللي بعدها.'); await save(); expect(unk().ext).toBe(false);
+  await page.evaluate(() => { window.IBSettings.brainsReady = () => true; window.IBSettings.textBrains = () => []; }); await S.locator('#ars-ext').click(); await expect(S).toContainText('مفتاح Claude مش مربوط دلوقتي');
+});
+
+test('24 Dec — stage 3: «جرّب المحادثة» — «شوف رد Claude» is a press, shows what he would do, and writes nothing', async ({ page }) => {
+  const { ids, opts } = stage3(); await boot(page, opts); await signIn(page, ADMIN); await ready(page);
+  const answers = { 'زرافة بتلعب كورة مع القطة اول': { act: 'match', item: ids.pay, words: ['زرافه بتلعب كوره'], cost_usd: 0.031 }, 'زرافة بتلعب كورة مع القطة تاني': { act: 'answer', name: 'الشركة', text: 'إحنا دلوقتي أونلاين وبنشحن لكل مصر.', textEn: '', from: ['المعرض والفرع'], words: ['انتوا شركه'], cost_usd: 0.043 },
+    'زرافة بتلعب كورة مع القطة تالت': { act: 'choose', items: [{ id: ids.pay, name: 'طرق الدفع' }, { id: ids.back, name: 'x' }], cost_usd: 0.04 }, 'زرافة بتلعب كورة مع القطة رابع': { act: 'upset', cost_usd: 0.03 }, 'زرافة بتلعب كورة مع القطة خامس': { act: 'none', cost_usd: 0.03 }, 'زرافة بتلعب كورة مع القطة سادس': { act: 'team', about: 'التركيب في البيت', cost_usd: 0.03 }, 'زرافة بتلعب': { act: 'none', cost_usd: 0.03 } };
+  mock.ar.tryAnswer = (t) => (answers[t] ? { result: 'ok', ...answers[t] } : { result: 'failed', why: 'cap' });
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers')); const sim = page.locator('.ar-sim-modal'); const msgs = sim.locator('[data-ar-sim-msgs]'); const log = sim.locator('[data-ar-log]');
+  const say = async (t) => { await sim.getByRole('button', { name: 'من الأول' }).click(); await sim.locator('#ar-sim-text').fill(t); await sim.locator('#ar-sim-text').press('Enter'); await expect(msgs).toContainText('في المحادثة الحقيقية Claude بيقرا الرسالة دي الأول'); };
+  const see = async (t) => { await say(t); await msgs.getByRole('button', { name: 'شوف رد Claude' }).click(); };
+  await say('زرافة بتلعب كورة مع القطة اول'); expect(mock.ar.tries || []).toEqual([]); // nothing is asked before the press
+  await see('زرافة بتلعب كورة مع القطة اول'); await expect(msgs).toContainText('النداء ده كلّف 3 سنت'); await expect(msgs).toContainText('تقدر تدفع من الموقع'); await expect(log).toContainText('Claude فهم إنها «طرق الدفع»'); await expect(log).toContainText('كلامه («زرافه بتلعب كوره») بيتضاف لوحده');
+  await see('زرافة بتلعب كورة مع القطة تاني'); await expect(msgs).toContainText('إحنا دلوقتي أونلاين وبنشحن لكل مصر.'); await expect(log).toContainText('Claude كتب الرد من كلامنا في: «المعرض والفرع»');
+  await see('زرافة بتلعب كورة مع القطة تالت'); await expect(msgs.getByRole('button', { name: 'الاسترجاع والاستبدال' })).toBeVisible(); await msgs.getByRole('button', { name: 'الاسترجاع والاستبدال' }).click(); await expect(msgs).toContainText('14 يوم');
+  await see('زرافة بتلعب كورة مع القطة رابع'); await expect(log).toContainText('العميل متضايق'); await expect(msgs).toContainText('آسفين جدًا على اللي حصل');
+  await see('زرافة بتلعب كورة مع القطة خامس'); await expect(log).toContainText('مفيش سؤال ← السيستم مابيردّش');
+  await see('زرافة بتلعب كورة مع القطة سادس'); await expect(log).toContainText('بيسأل عن «التركيب في البيت»، وهتظهر في «لسه من غير رد»');
+  await see('زرافة بتلعب كورة مع القطة سابع'); await expect(msgs).toContainText('Claude مارجّعش رد: حد النهارده خلص'); await expect(msgs.getByRole('button', { name: 'شوف رد Claude' })).toHaveCount(0);
+  // a first message of two words that name something: the welcome — and he would have read it first
+  await see('زرافة بتلعب'); await expect(msgs).toContainText('في أكبر نادي هاندميد'); await expect(log).toContainText('Claude شاف إن مفيش سؤال ← رد الترحيب زي ما هو');
+  expect(mock.ar.tries.length).toBe(8); expect(mock.ar.writes).toEqual([]); expect(mock.aiPhrases.length).toBe(4); // a try leaves nothing behind
+  // the phrases the customers taught it are read here as the engine reads them — after the team's own words, without Claude
+  await sim.getByRole('button', { name: 'من الأول' }).click(); await sim.locator('#ar-sim-text').fill('هو ينفع ادفع نص ونص؟'); await sim.locator('#ar-sim-text').press('Enter'); await expect(log).toContainText('طرق الدفع'); await expect(msgs.getByRole('button', { name: 'شوف رد Claude' })).toHaveCount(0);
+  // … and the choices under a reply can be read: cream on the green bubble, not green on green
+  const b = msgs.locator('.ar-wa-b').first(); expect(await b.evaluate((n) => getComputedStyle(n).color === getComputedStyle(n.closest('.bub')).backgroundColor)).toBe(false);
+});
+
+test('24 Dec — stage 3: who sees customer service without «إدارة خدمة العملاء» reads what it learned and changes nothing; the reports count what Claude did', async ({ page }) => {
+  const runs = [['match', 'reply'], ['match', 'reply'], ['answer', 'reply'], ['choose', 'menu'], ['team', 'handoff'], ['cap', 'handoff'], [null, 'reply']].map(([brain, what], i) => ({ at: ago(1 + i), aud: 'customers', channel: 'wa1', conversation_id: 'c0000000-0000-4000-8000-00000000000' + i, what, result: 'sent', meta: brain ? { brain } : {} }));
+  const { ids, opts } = stage3({ runs }); await boot(page, opts); await signIn(page, OPS); await ready(page);
+  await expect(card3(page, ids.pay).locator('[data-ar-learnt]')).toHaveText('اتعلّم 3'); await P(page).locator('[data-ar-unm="customers"]').click(); const d = page.locator('.drawer');
+  await expect(d.locator('[data-ar-cl]')).toHaveCount(1); await expect(d.locator('.ar-unm-acts, .ar-ph-a')).toHaveCount(0); await d.locator('[data-ar-learn-x]').click();
+  expect(await page.evaluate(async () => [(await window.IBAutoReply.decidePhrase(101, false)).reason, (await window.IBAutoReply.brainTry('سؤال')).reason])).toEqual(['forbidden', 'forbidden']);
+  await page.evaluate(() => window.IBPages.all().autoreply.api.openSim('customers')); const sim = page.locator('.ar-sim-modal'); await sim.locator('#ar-sim-text').fill('زرافة بتلعب كورة مع القطة اول'); await sim.locator('#ar-sim-text').press('Enter'); await expect(sim.locator('[data-ar-sim-msgs]')).toContainText('وصلتنا رسالتك');
+  await expect(sim.getByRole('button', { name: 'شوف رد Claude' })).toHaveCount(0); await page.keyboard.press('Escape');
+  await expect(P(page).locator('.ar-kpis')).toContainText('وClaude رد على 4'); await page.evaluate(() => { location.hash = '#autoreply-reports'; });
+  const c = P(page).locator('.card', { hasText: 'رسايل قراها Claude' }).last(); await expect(c.locator('.bar-row')).toHaveText([/عرف إنها من ردودنا\s*2/, /كتب رد من كلامنا\s*1/, /سأل «قصدك: …؟»\s*1/, /سابها للفريق\s*1/]); // «cap» wasn't read by him
+  expect(mock.ar.writes).toEqual([]);
+});

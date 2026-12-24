@@ -7,7 +7,8 @@
 //   · استفسار ذكي = العنصر › نوع البيانات من كتالوج التقارير والتنبيهات نفسه ← الجواب من بيانات صاحب الرسالة بس (للفريق والمبتكرين: بعد الجواب «محتاج شيت؟»)
 //   · طلب ذكي     = نوع الطلب × العنصر — خطوة خطوة في الواتساب، أو لينك يفتح السيستم والبوب أب متملّي (الفلوس والمسح والصلاحيات وأي كتابة على
 //                   الموقع لينك دايمًا — القراران 2 و6)؛ موافقة الفريق على طلب عميل أو مبتكر عمرها ما تنفّذه لوحدها (القرار 1)
-//   · الرسالة اللي مالهاش كلمة: المساعد المسؤول يفهمها، ولو مافهمش رسالة تحويل وعضو الفريق المختص على رقمه، ولو محدش رد المساعد الخارجي
+//   · الرسالة اللي مالهاش كلمة: العميل — Claude بيقراها على طول ويعلّم السيستم (2026-12-23-autoreply-customers.md، القرارات 21–30)، ولو ماعرفش
+//     «قصدك: …؟» أو سطر مهذب والفريق؛ المبتكر والعضو — الاختيارات، ثم رسالة التحويل وعضو الفريق المختص
 // المحاكي «جرّب المحادثة» تجربة بس — مفيش رسالة بتتبعت لحد. والإرسال نفسه في المرحلة 3 (cs-auto) والمفتاح الرئيسي مقفول لحد ما صفوت يشغّله.
 (function () {
   'use strict';
@@ -1150,28 +1151,33 @@
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const isRow = (id) => UUID.test(String(id || ''));
   const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  // a choice keeps its English name (`labelEn` — the customers' general ones, 0298) while its Arabic one is as it was
+  const choiceOf = (c) => Object.assign({ label: String(c.label || ''), to: String(c.to || '') }, typeof c.labelEn === 'string' && c.labelEn.trim() ? { labelEn: c.labelEn } : {});
   function itemOf(row) {
     const s = row.spec || {}; const a = s.approval || {}; const af = s.after || {}; const t = s.timing || {}; const all = !Array.isArray(s.channels);
     return { id: row.id, to: row.aud, kind: row.kind, name: row.name, sub: row.sub_id || '', on: row.active !== false, sort: Number(row.sort) || 0, at: row.updated_at || null,
       el: s.el || '', d: s.d == null ? null : s.d, modes: arr(s.modes), keys: arr(s.keys), keysEn: arr(s.keysEn), text: s.text || '', textEn: s.textEn || '',
-      choices: arr(s.choices).filter((c) => c && c.label && c.to).map((c) => ({ label: String(c.label), to: String(c.to) })),
+      choices: arr(s.choices).filter((c) => c && c.label && c.to).map(choiceOf),
       first: !!s.first, gen: !!s.gen, file: !!s.file, how: s.how || 'both', mgr: s.mgr !== false, team: rname(s.team || ''),
       after: { act: af.act || 'none', team: rname(af.team || '') || 'العمليات والشحن', tk: af.tk || 'مشكلة عميل' },
       timing: { mode: t.mode === 'wait' ? 'wait' : 'instant', n: Number(t.n) || 30, unit: t.unit === 'h' ? 'h' : 'm' },
       approval: { on: !!a.on, roles: arr(a.roles).map(rname), level: a.level || 'manager', timeout: Number(a.timeout) || 15, after: arr(a.after), channels: Array.isArray(a.channels) ? a.channels.slice() : APPR_CH_DEF.slice() },
       channels: all ? chansFor(row.aud) : s.channels.filter((x) => typeof x === 'string'), allCh: all,
-      forRoles: Array.isArray(s.forRoles) && s.forRoles.length ? s.forRoles.map(rname) : undefined };
+      forRoles: Array.isArray(s.forRoles) && s.forRoles.length ? s.forRoles.map(rname) : undefined,
+      // a reply Claude added (0301 — `from`: the replies it was taken from): read after the team's own until somebody says «تمام» or edits it
+      by: s.by === 'claude' ? 'claude' : undefined, from: Array.isArray(s.from) ? s.from.map(String) : undefined, ok: s.ok === true || undefined };
   }
   function rowOf(it) {
     const a = it.approval || {}; const af = it.after || {}; const t = it.timing || {};
     const spec = { el: it.el || '', d: it.d == null ? null : it.d, modes: modesOf(it).slice(), keys: arr(it.keys), keysEn: arr(it.keysEn), text: it.text || '', textEn: it.textEn || '',
-      choices: arr(it.choices).map((c) => ({ label: String(c.label || '').trim(), to: String(c.to || '') })), first: !!it.first, gen: !!it.gen, file: !!it.file, how: it.how || 'both', mgr: it.mgr !== false,
+      choices: arr(it.choices).map((c) => Object.assign(choiceOf(c), { label: String(c.label || '').trim() })), first: !!it.first, gen: !!it.gen, file: !!it.file, how: it.how || 'both', mgr: it.mgr !== false,
       team: rid(it.team || ''), after: { act: af.act || 'none', team: rid(af.team || ''), tk: af.tk || '' },
       timing: { mode: t.mode === 'wait' ? 'wait' : 'instant', n: Number(t.n) || 30, unit: t.unit === 'h' ? 'h' : 'm' },
       approval: { on: !!a.on, roles: apprRoles(a).map(rid), level: a.level || 'manager', timeout: Number(a.timeout) || 15, after: afterArr(a), channels: apprChs(a) } };
     const all = chansFor(it.to); const ch = CHANNELS.length ? arr(it.channels).filter((x) => all.includes(x)) : arr(it.channels);
     if (CHANNELS.length ? !sameSet(ch, all) : !it.allCh) spec.channels = ch;
     if (it.forRoles && it.forRoles.length) spec.forRoles = it.forRoles.map(rid);
+    if (it.by === 'claude') { spec.by = 'claude'; spec.from = arr(it.from); if (it.ok) spec.ok = true; }
     return { id: isRow(it.id) ? it.id : null, aud: it.to, kind: it.kind, name: String(it.name || '').trim(), sub_id: isRow(it.sub) ? it.sub : null, spec, active: it.on !== false, sort: Number(it.sort) || 0, at: it.at || null };
   }
   // a spec by its meaning (the keys in any order) — what changed on an item since the server's row
@@ -1203,7 +1209,8 @@
     const u = x.unk; if (u && typeof u === 'object') {
       if (typeof u.text === 'string') ST.unk.text = u.text; if (typeof u.textEn === 'string') ST.unk.textEn = u.textEn;
       if (u.to && typeof u.to === 'object') ['customers', 'makers', 'team'].forEach((to) => { const v = u.to[to]; if (Array.isArray(v) && v[0]) ST.unk.to[to] = [rname(v[0]), v[1] || 'all']; });
-      if (typeof u.ext === 'boolean') ST.unk.ext = u.ext; if (typeof u.brain === 'string') ST.unk.brain = u.brain; if (u.wait != null) ST.unk.wait = String(u.wait); }
+      if (typeof u.ext === 'boolean') ST.unk.ext = u.ext; if (typeof u.brain === 'string') ST.unk.brain = u.brain; if (u.wait != null) ST.unk.wait = String(u.wait);
+      if (Number(u.day) > 0) ST.unk.day = String(Number(u.day)); if (typeof u.learn === 'boolean') ST.unk.learn = u.learn; }
     if (x.rules && typeof x.rules === 'object') RULE_AUDS.forEach((a) => { const r = x.rules[a]; if (r && typeof r === 'object') ['req', 'rep'].forEach((k) => { if (r[k] != null && r[k] !== '') ST.rules[a][k] = String(r[k]); }); });
     if (x.def && typeof x.def === 'object') DEF_KEYS.forEach((k) => { if (x.def[k]) DEF[k] = defIn(k, x.def[k]); });
     if (Array.isArray(x.after)) AFTER_DEF = x.after.filter((k) => AFTER_EV.some((e) => e[0] === k));
@@ -1221,7 +1228,7 @@
     return { from: ST.from, to: ST.to, outside: ST.outside, outsideText: String(ST.outsideText || '').trim(), payMethods: String(ST.payMethods || '').replace(/[<>]/g, '').trim().slice(0, 300), apprDefault: !!ST.apprDefault, timeout: Number(ST.timeout) || 15,
       notifyOn: ST.notifyOn, gapMin: Number(ST.gapMin) || 20, gapMax: Number(ST.gapMax) || 60, silenceH: Number(ST.silenceH) || 2, maxChain: Number(ST.maxChain) || 3,
       handoff: ST.handoff.slice(), voice: !!ST.voice, image: !!ST.image, lang: !!ST.lang, dict: ST.dict.map((x) => x.slice(0, 3)),
-      unk: { text: String(ST.unk.text || '').trim(), textEn: String(ST.unk.textEn || '').trim(), to: Object.fromEntries(Object.entries(ST.unk.to).map(([k, v]) => [k, [rid(v[0]), v[1]]])), ext: !!ST.unk.ext, brain: ST.unk.brain, wait: Number(ST.unk.wait) || 15 },
+      unk: { text: String(ST.unk.text || '').trim(), textEn: String(ST.unk.textEn || '').trim(), to: Object.fromEntries(Object.entries(ST.unk.to).map(([k, v]) => [k, [rid(v[0]), v[1]]])), ext: !!ST.unk.ext, brain: ST.unk.brain, wait: Number(ST.unk.wait) || 15, day: Number(ST.unk.day) > 0 ? Number(ST.unk.day) : 1, learn: ST.unk.learn !== false },
       def: defRow(), after: AFTER_DEF.slice(), apprCh: APPR_CH_DEF.slice(),
       team: { who: TEAM.who.map(([r, lv]) => [rid(r), lv]), agents: Object.fromEntries(TEAM.agents.filter((ag) => AGENT_ID[ag.n]).map((ag) => [AGENT_ID[ag.n], !!ag.on])) },
       chans: Object.fromEntries(Object.entries(ST.chans).map(([id, s]) => [id, { on: !!s.on, cap: Math.max(0, Number(s.cap) || 0) }])),
@@ -1247,11 +1254,11 @@
   }
   const pItem = (p) => (p.item && RL.find((x) => x.id === p.item)) || refItem(p.ref);
   function unmOf(x) {
-    const cv = convOf(x.conversation_id); const sg = x.suggestion && typeof x.suggestion === 'object' && (x.suggestion.t === 'kw' || ['reply', 'ask', 'req'].includes(x.suggestion.kind)) ? x.suggestion : null;
+    const cv = convOf(x.conversation_id); const s0 = x.suggestion && typeof x.suggestion === 'object' ? x.suggestion : {}; const sg = s0.t === 'kw' || ['reply', 'ask', 'req'].includes(s0.kind) ? s0 : null;
     if (sg && sg.t === 'kw') { sg.words = arr(sg.words); sg.wordsEn = arr(sg.wordsEn); }
     if (sg && sg.role) sg.role = rname(sg.role);
     const how = UNM_HOW[x.how] ? x.how : 'human';
-    return [x.message, (cv && cv.channel) || '', whenOf(x.created_at), how, { sg: sg || undefined, reply: x.reply || '', who: 'الفريق', lid: x.id }];
+    return [x.message, (cv && cv.channel) || '', whenOf(x.created_at), how, { sg: sg || undefined, reply: x.reply || '', who: how === 'ext' ? 'Claude' : 'الفريق', lid: x.id, conv: x.conversation_id || '', about: typeof s0.about === 'string' ? s0.about : '' }];
   }
   let HYD = 0; // how many times the rows came in
   function hydrate() {
@@ -1302,7 +1309,7 @@
   // the messages no keyword caught (the last 7 days) and what happened to each: the assistant understood · sent to the team · the outside assistant
   // [the message, the channel, when, who answered it, what the system learnt from it (+ the team's answer)] — Safwat 5 Dec
   const UNM = { customers: [], makers: [], team: [] }; // «اللي مالوش رد» — ar_learned (the engine's from phase 3), by hydrate()
-  const UNM_HOW = { pick: ['brand', 'اختار من «قصدك»'], ai: ['brand', 'المساعد رد'], human: ['orange', 'اتحوّلت للفريق'], ext: ['gold', 'المساعد الخارجي رد'], menu: ['neutral', 'اتسأل بالاختيارات'], mgr: ['orange', 'اتبعت لمدير دوره'] };
+  const UNM_HOW = { pick: ['brand', 'اختار من «قصدك»'], ai: ['brand', 'المساعد رد'], human: ['orange', 'اتحوّلت للفريق'], ext: ['gold', 'Claude رد'], menu: ['neutral', 'اتسأل بالاختيارات'], mgr: ['orange', 'اتبعت لمدير دوره'] };
   const TEAM = {
     who: [['الإدارة', 'all'], ['العمليات والشحن', 'all'], ['خدمة العملاء', 'manager'], ['متابعة المبتكرين', 'all']],
     agents: [{ n: 'المدير العام', d: 'بيفهم السؤال ويحوّله للمساعد المختص', on: true, fixed: true }, { n: 'التشغيل الذكي', d: 'الأوردرات والمبتكرين والمخزن', on: true }, { n: 'خدمة العملاء الذكية', d: 'العملاء والمحادثات', on: true }, { n: 'خدمة المبتكرين الذكية', d: 'المبتكرين وحساباتهم', on: true }, { n: 'المحاسب الذكي', d: 'المصروفات والمبيعات', on: true }, { n: 'الموارد البشرية الذكية', d: 'الحضور والطلبات والأعضاء', on: true }, { n: 'المبرمج الذكي', d: 'الأعطال والموقع والإعدادات', on: false }, { n: 'الميديا باير', d: 'الإعلانات والحملات', on: true }],
@@ -1310,10 +1317,12 @@
   const S = { tab: 'customers', kind: { team: 'reply', customers: 'reply', makers: 'reply' }, view: 'cards', q: '', f: { team: {}, customers: {}, makers: {} }, flash: null, live: false, liveFor: [], liveLast: [] };
   // the settings (Settings › التشغيل › الرد الآلي) — a draft the page's «حفظ» keeps
   const ST = { from: '09:00', to: '22:00', outside: 'note', outsideText: 'أهلًا بيك 🙏 إحنا برّه مواعيد الشغل دلوقتي، وهنرد عليك أول ما نبدأ الصبح.', payMethods: '', apprDefault: true, timeout: '15', notifyOn: 'both', gapMin: '20', gapMax: '60', silenceH: '2', maxChain: '3', handoff: ['كلم حد', 'عايز أكلم حد', 'موظف', 'حد من الفريق'], voice: true, image: true, chans: {}, dirty: false,
-    // the message no keyword caught (Safwat 5 Dec): the assistant first; not understood → the handoff message and the member on his number;
-    // nobody answered in the wait → the outside assistant (Claude for now)
+    // the message no keyword caught (Safwat 5 Dec): the assistant first; not understood → the handoff message and the member on his number.
+    // A customer's goes to Claude first (`ext` — decision 21); `brain` and `wait` stay in the row as they are (nothing reads them)
     unk: { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.',
-      to: { customers: ['خدمة العملاء', 'all'], makers: ['متابعة المبتكرين', 'all'], team: ['الإدارة', 'manager'] }, ext: true, brain: 'claude', wait: '15' },
+      to: { customers: ['خدمة العملاء', 'all'], makers: ['متابعة المبتكرين', 'all'], team: ['الإدارة', 'manager'] }, ext: true, brain: 'claude', wait: '15',
+      // Claude and the customers (2026-12-23-autoreply-customers.md decisions 25 and 26): dollars a day at most, and he adds what he learned himself
+      day: '1', learn: true },
     lang: true,
     // «قواعد المحادثة» (Safwat 13 Dec — each group its own): requests a day from one conversation, and minutes before the same reply again
     // (0 = no limit) — the engine reads them per message (`convRules` in _shared/ar-run.ts)
@@ -1324,8 +1333,6 @@
   // a channel's own row of «الأرقام والقنوات» — a number linked after the page read its settings (CHANNELS follows خدمة العملاء's
   // rows on every draw) starts on its default: on once connected, its own daily cap
   const chanSet = (c) => ST.chans[c.id] || (ST.chans[c.id] = { on: c.status === 'connected', cap: String(c.cap || 0) });
-  const BRAINS = [['claude', 'Claude', true], ['openai', 'ChatGPT', false], ['gemini', 'Gemini', false]];
-  const brainName = () => (BRAINS.find((b) => b[0] === ST.unk.brain) || BRAINS[0])[1];
   // v33: the templates a number on Meta needs, by its kind — a QR number sends plain text any time, no template
   const TPL_FOR = { customers: ['order_received'], makers: ['ibtekr_alert'], team: ['ibtekr_alert', 'ibtekr_approval'] };
   const tplReady = (aud) => { const need = (TPL_FOR[aud] || []).map((n) => TEMPLATES.find((t) => t[0] === n)).filter(Boolean); const miss = need.filter((t) => t[3][1] !== 'معتمد'); return { ok: !miss.length, miss: miss.map((t) => t[0]) }; };
@@ -1377,7 +1384,20 @@
     for (const r of RL) { if (r.to !== to || r.gen) continue; const bag = norm(r.name + ' ' + r.keys.join(' ')); const n = ws.filter((w) => bag.includes(w)).length; if (n && (!best || n > best.n)) best = { r, n }; }
     return best ? { t: 'kw', rule: best.r.name, words: [short(text)] } : { t: 'new', kind: 'reply', el: '', name: short(text), words: [short(text)], text: '[اكتب الرد — زي ما الفريق رد عليها]' }; };
   const sgOf = (to, x) => { if (!x[4]) x[4] = {}; if (!x[4].sg) x[4].sg = guessSg(to, x[0]); return x[4].sg; };
-  const sgRule = (to, sg) => (sg.t === 'kw' ? RL.find((r) => r.to === to && r.name === sg.rule) || null : null);
+  // the customers' (2026-12-23-autoreply-customers.md decision 28): what Claude added and nobody looked at yet — his replies, and his phrases by the
+  // reply each means —, the suggestions waiting for «ضيف», and the questions no reply was written for (no guess is made for them here)
+  const PHR = () => (AR() && AR().phrases ? AR().phrases() : []);
+  const phrasesOf = (id) => PHR().filter((p) => p.item === id);
+  const isNew = (r) => r.by === 'claude' && !r.ok;
+  const fromNames = (r) => arr(r.from).map((id) => (RL.find((x) => x.id === id) || {}).name).filter(Boolean);
+  function claudeNew() {
+    const replies = RL.filter((r) => r.to === 'customers' && isNew(r)).sort((a, b) => (String(a.at || '') < String(b.at || '') ? 1 : -1)); const by = new Map();
+    PHR().forEach((p) => { if (!p.ai || p.seen) return; const r = RL.find((x) => x.id === p.item); if (r) by.set(r, (by.get(r) || []).concat(p)); });
+    const words = [...by.entries()]; const w = words.reduce((n, x) => n + x[1].length, 0); return { replies, words, w, n: replies.length + w };
+  }
+  const waiting = () => UNM.customers.filter((x) => x[4] && x[4].sg); const unanswered = () => UNM.customers.filter((x) => !(x[4] && x[4].sg));
+  const cnt = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + (many || one));
+  const sgRule = (to, sg) => (sg.t === 'kw' ? RL.find((r) => r.to === to && sg.item && r.id === sg.item) || RL.find((r) => r.to === to && r.name === sg.rule) || null : null);
   const sgKind = (sg) => (sg.t === 'kw' ? 'kw' : sg.kind);
   const sgText = (to, sg) => { const r = sgRule(to, sg); if (sg.t === 'kw') return r ? 'تتضاف لـ «' + r.name + '» (' + KIND1[r.kind] + '): ' + sg.words.concat(sg.wordsEn || []).join(' · ') : 'الحاجة اللي كانت هتتضافلها اتشالت';
     return 'في «' + TO[to] + ' › ' + KIND1[sg.kind] + ' › ' + (sg.kind === 'reply' ? replyElName(to, sg.el) : sg.kind === 'req' ? reqName(sg.d, sg.el, to) : (askEl(to, sg.el) || {}).n || '') + '»: «' + sg.name + '» — كلماته ' + sg.words.concat(sg.wordsEn || []).join(' · ') + (sg.role ? ' — لدور «' + sg.role + '»' : ''); };
@@ -1462,21 +1482,24 @@
   // skipped · failed; lang 'en' = answered in English; code = why (RUN_WHY)
   const SENT = (x) => (x.result === 'sent' || x.result === 'queued') && x.what !== 'approval' && x.what !== 'hold';
   const RUN_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', meaning: 'سأل «قصدك: …؟»', info: 'رد على كلام الفريق، مش سؤال', file: 'صورة أو فويس أو لينك من غير كلام', upset: 'عميل متضايق', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+  // what Claude did with a customer's message the system didn't understand (ar_runs' `brain` — decision 29); anything else there is why he didn't read it
+  const BRAIN = { match: 'عرف إنها من ردودنا', answer: 'كتب رد من كلامنا', choose: 'سأل «قصدك: …؟»', team: 'سابها للفريق', upset: 'عميل متضايق', none: 'مفيش سؤال', refused: 'ماقدرش يرد', error: 'ماقدرش يرد' };
+  const byClaude = (x) => ['match', 'answer', 'choose'].includes(x.brain) && SENT(x);
   const runsOn = (day) => (AR() ? AR().runs() : []).filter((x) => dayOf(x.at) === day);
   const dayBefore = (day) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
   const mins = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' د'; };
   function kpis() {
     const today = runsOn(todayCairo()); const yest = runsOn(dayBefore(todayCairo()));
     const sent = today.filter(SENT).length; const sentY = yest.filter(SENT).length; const diff = sent - sentY;
-    const hand = today.filter((x) => x.what === 'handoff'); const ext = today.filter((x) => x.what === 'ext').length;
+    const hand = today.filter((x) => x.what === 'handoff'); const ext = today.filter(byClaude).length;
     const pendRows = PEND.map((p) => { const it = pItem(p); return [p.who, chOf(p.ch).name, p.q, it ? it.name : '—', 'فاضل ' + p.left + ' دقيقة']; });
     const unmRows = ['customers', 'makers', 'team'].flatMap((to) => UNM[to].map((u) => [u[0], u[1] ? chOf(u[1]).name : '—', TO[to], UNM_HOW[u[3]][1], u[2]]));
     const handRows = hand.map((x) => [clockOf(x.at), x.channel ? chOf(x.channel).name : '—', TO[x.aud], RUN_WHY[x.code] || '—']);
     return h('div', { class: 'cards four ar-kpis' },
       K.Stat('اترد آليًا النهارده', sent, 'رسالة', sent || sentY ? (diff > 0 ? '\u200e+' + diff + ' عن امبارح' : diff < 0 ? '\u200e−' + -diff + ' عن امبارح' : 'زي امبارح') : 'مفيش ردود آلية لسه', sent ? 'positive' : 'off'),
       K.Stat('مستني موافقة', PEND.length, 'طلب', PEND.length ? 'أقربهم بيخلص بعد ' + Math.min(...PEND.map((p) => p.left)) + ' دقيقة' : 'مفيش حاجة مستنياك', PEND.length ? 'neutral' : 'off', { title: 'مستني موافقة', headers: ['مين', 'القناة', 'كتب', 'الرد / الطلب', 'المهلة'], rows: pendRows, note: 'أول واحد يرد بيقفله للباقي.' }),
-      K.Stat('اتحوّل لعضو الفريق', hand.length, 'محادثة', hand.length ? (ext ? 'المساعد الخارجي رد على ' + ext : 'النهارده') : 'محدش اتحوّل النهارده', 'off', { title: 'محادثات اتحوّلت للفريق النهارده', headers: ['الساعة', 'القناة', 'من', 'ليه'], rows: handRows }),
-      K.Stat('مالهاش كلمة مفتاحية', unmTotal(), 'رسالة', 'المساعد فهم ' + unmBy('ai') + ' · اتحوّل ' + unmBy('human') + ' · المساعد الخارجي ' + unmBy('ext'), unmTotal() ? 'negative' : 'off', { title: 'رسايل مالهاش كلمة مفتاحية', headers: ['الرسالة', 'القناة', 'من', 'اتعمل فيها إيه', 'إمتى'], rows: unmRows }));
+      K.Stat('اتحوّل لعضو الفريق', hand.length, 'محادثة', ext ? 'وClaude رد على ' + ext + ' السيستم مافهمهاش' : hand.length ? 'النهارده' : 'محدش اتحوّل النهارده', 'off', { title: 'محادثات اتحوّلت للفريق النهارده', headers: ['الساعة', 'القناة', 'من', 'ليه'], rows: handRows }),
+      K.Stat('مالهاش كلمة مفتاحية', unmTotal(), 'رسالة', 'اتحوّل للفريق ' + unmBy('human') + ' · اتسأل بالاختيارات ' + (unmBy('menu') + unmBy('pick')) + ' · Claude رد ' + unmBy('ext'), unmTotal() ? 'negative' : 'off', { title: 'رسايل مالهاش كلمة مفتاحية', headers: ['الرسالة', 'القناة', 'من', 'اتعمل فيها إيه', 'إمتى'], rows: unmRows }));
   }
 
   // ---------- الفريق / العملاء / المبتكرين — the kind's tabs, then the system's elements as the boxes
@@ -1600,10 +1623,12 @@
   }
   // who answers here and what happens to a message no keyword caught — one line on every tab
   function leadNote(to) {
-    const [role, lvl] = unkTo(to);
-    const how = to === 'team' ? ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة»)، ولو برضه مافهمش: الموظف سؤاله بيروح لمدير دوره، والمدير بيجاوبه المساعد الخارجي (' + brainName() + ') والإجابة بتتسجّل في «السيستم اتعلّم» لدوره.'
-      : (to === 'customers' ? ' ولو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة، وإلا بيقوله إن رسالته وصلت والفريق هيرد عليه (مرة واحدة، والمحادثة بتفضل مفتوحة لو كتب سؤال)، وبيبلّغ «' + role + '»' : ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد»)، ولو برضه مافهمش بيبعت رسالة التحويل والمحادثة لـ «' + role + '»') + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '') + ' على رقمه' + (ST.unk.ext ? '، ولو محدش رد خلال ' + ST.unk.wait + ' دقيقة بيرد المساعد الخارجي (' + brainName() + ').' : '.');
-    return U.InlineNote({ children: [h('b', null, 'بيرد هنا «' + LEAD[to] + '»'), ' بقواعده وكلماته. الرسالة اللي مالهاش كلمة مفتاحية بيفهمها هو،' + how],
+    const [role, lvl] = unkTo(to); const at = '«' + role + '»' + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '');
+    const how = to === 'customers' && ST.unk.ext ? ' الرسالة اللي مايفهمهاش بيقراها Claude على طول: لو يقصد رد من دول بيبعتهوله ويعلّم السيستم كلمته، ولو مالهاش رد عندنا بيسأله «قصدك: …؟» أو بيقوله إن رسالته وصلت، ويبلّغ ' + at + ' على رقمه.'
+      : ' الرسالة اللي مالهاش كلمة مفتاحية بيفهمها هو،' + (to === 'customers' ? ' ولو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة، وإلا بيقوله إن رسالته وصلت والفريق هيرد عليه (مرة واحدة، والمحادثة بتفضل مفتوحة لو كتب سؤال)، وبيبلّغ ' + at + ' على رقمه.'
+        : to === 'team' ? ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة»)، ولو برضه مافهمش: الموظف سؤاله بيروح لمدير دوره، والمدير سؤاله بيروح لـ ' + at + '.'
+        : ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد»)، ولو برضه مافهمش بيبعت رسالة التحويل والمحادثة لـ ' + at + ' على رقمه.');
+    return U.InlineNote({ children: [h('b', null, 'بيرد هنا «' + LEAD[to] + '»'), ' بقواعده وكلماته.' + how],
       action: Button({ size: 'sm', type: 'text', icon: 'gear', label: 'اللي مالوش رد', attrs: { 'data-ar-unk-set': to }, onClick: () => goSettings('unknown') }) });
   }
   const kindNote = (to, kind) => (kind === 'ask' ? 'كل استفسار = العنصر › نوع البيانات من نفس كتالوج التقارير والتنبيهات — ' + SCOPE[to] + (to === 'team' || to === 'makers' ? '، وبعد الجواب بيسأل «محتاج المعلومات دي في شيت؟».' : '.')
@@ -1611,8 +1636,14 @@
     : kind === 'req' ? 'كل طلب = نوع الطلب × العنصر من «إضافة طلب ذكي»، وصاحبه المساعد المسؤول — ' + (to === 'team' ? 'بيتنفّذ بتأكيد العضو' + (DEF.teamReq.on ? ' وموافقة ' + whoDef(DEF.teamReq) + ' (واللي بيوافق نفسه على طول)' : '') + '، أو بلينك للسيستم.' : 'وفي الآخر بيستنى موافقة الفريق المسؤول (من «الإعدادات › الموافقة») أو بيتفتح طلب للفريق؛ الواتساب مابيعدّلش في البيانات بنفسه.')
       : 'كلمات مفتاحية ← رد ثابت، وبعده ممكن يفتح طلب للفريق أو يحوّل لموظف.');
   function unmNote(to) {
-    const u = UNM[to] || [];
-    const miss = u.length ? U.InlineNote({ kind: 'warning', children: [h('b', null, 'السيستم اتعلّم ' + u.length + ' حاجة'), ' من الرسايل اللي مالهاش كلمة مفتاحية وردود الفريق عليها — كلمات لحاجة موجودة أو رد / استفسار / طلب جديد، ومستنية موافقتك.'], action: Button({ size: 'sm', icon: 'sparkle', label: 'راجع اللي اتعلّمه', attrs: { 'data-ar-unm': to }, onClick: () => unmDrawer(to) }) }) : null;
+    const u = UNM[to] || []; const btn = Button({ size: 'sm', icon: 'sparkle', label: 'راجع اللي اتعلّمه', attrs: { 'data-ar-unm': to }, onClick: () => (to === 'customers' ? learnDrawer() : unmDrawer(to)) });
+    if (to === 'customers') {
+      const c = claudeNew(); const w = waiting().length; const q = unanswered().length;
+      const parts = [c.n ? 'Claude ضاف ' + [c.replies.length ? cnt(c.replies.length, 'رد', 'ردين', 'ردود') : '', c.w ? cnt(c.w, 'كلمة', 'كلمتين', 'كلمات') : ''].filter(Boolean).join(' و') + ' وشغّالين من دلوقتي' : '',
+        w ? cnt(w, 'اقتراح مستني', 'اقتراحين مستنيين', 'اقتراحات مستنية') + ' «ضيف»' : '', q ? cnt(q, 'سؤال', 'سؤالين', 'أسئلة') + ' لسه من غير رد' : ''].filter(Boolean);
+      return parts.length ? h('div', { class: 'ar-notes' }, U.InlineNote({ kind: 'warning', children: [h('b', null, 'السيستم بيتعلّم من العملاء:'), ' ' + parts.join(' · ') + '.'], action: btn })) : null;
+    }
+    const miss = u.length ? U.InlineNote({ kind: 'warning', children: [h('b', null, 'السيستم اتعلّم ' + u.length + ' حاجة'), ' من الرسايل اللي مالهاش كلمة مفتاحية وردود الفريق عليها — كلمات لحاجة موجودة أو رد / استفسار / طلب جديد، ومستنية موافقتك.'], action: btn }) : null;
     return miss ? h('div', { class: 'ar-notes' }, miss) : null;
   }
   function cardsView(to, kind, all, list, sel) {
@@ -1659,10 +1690,11 @@
     const chIcons = [...new Set(r.channels.map((c) => chOf(c).icon))]; const choices = isGen(r) ? genPreview(r) : r.choices;
     const row = (k, icon, label, kids) => h('div', { class: 'ar-row', 'data-ar-row': k }, h('span', { class: 'ar-lbl' }, Icon(icon, 'sm'), label), h('div', { class: 'ar-row-v' }, kids));
     const fact = (k, label, value, attrs) => h('div', Object.assign({ class: 'ar-fact', 'data-ar-fact': k }, attrs || {}), h('dt', null, label), h('dd', null, value));
-    const kw = r.keys.slice(0, 4); const more = r.keys.length - kw.length;
-    const words = r.keys.length || r.keysEn.length
+    const kw = r.keys.slice(0, 4); const more = r.keys.length - kw.length; const learnt = r.to === 'customers' ? phrasesOf(r.id) : [];
+    const words = r.keys.length || r.keysEn.length || learnt.length
       ? h('div', { class: 'ar-kws' }, kw.map((x) => h('span', { class: 'ar-kw' }, x)), more > 0 ? h('span', { class: 'ar-kw more', dir: 'ltr', title: r.keys.slice(4).join(' · ') }, '+' + more) : null,
-        r.keysEn.length ? h('span', { class: 'ar-kw en', dir: 'ltr', title: r.keysEn.join(' · ') }, 'EN ' + r.keysEn.length) : null)
+        r.keysEn.length ? h('span', { class: 'ar-kw en', dir: 'ltr', title: r.keysEn.join(' · ') }, 'EN ' + r.keysEn.length) : null,
+        learnt.length ? h('button', { type: 'button', class: 'ar-kw learnt', 'data-ar-learnt': r.id, title: 'اتعلّمها من كلام العملاء: ' + learnt.slice(0, 12).map((p) => p.phrase).join(' · '), onClick: () => learntOf(r) }, Icon('sparkle', 'sm'), 'اتعلّم ' + learnt.length) : null)
       : h('span', { class: 'ar-trig-none' }, r.kind === 'reply' && r.first ? 'أول رسالة من حد جديد' : 'من اختيار في رد تاني');
     const after = r.kind === 'reply' && r.after.act === 'ticket' ? ['send', 'بيفتح طلب «' + r.after.tk + '» لـ «' + r.after.team + '» بلينك المحادثة']
       : r.kind === 'reply' && r.after.act === 'human' ? ['headset', 'المحادثة بتتحوّل لموظف']
@@ -1677,6 +1709,7 @@
             h('span', { class: 'ar-si ar-type src-' + sk }, h('i', { 'aria-hidden': 'true' }), src[0]),
             h('span', { class: 'ar-si nr-part' + (r.kind === 'reply' && !r.el && !r.first ? ' ar-gen' : ''), title: pathOf(r) }, partOf(r) + (r.kind === 'ask' && modesOf(r).length ? ' · ' + modesText(r) : '')),
             r.textEn ? h('span', { class: 'ar-en-tag', title: 'ليه رد بالإنجليزي' }, 'EN') : null,
+            isNew(r) ? h('span', { class: 'ar-ai-tag', 'data-ar-by': 'claude', title: 'Claude كتبه من كلامنا' + (fromNames(r).length ? ' في: ' + fromNames(r).join(' · ') : '') }, Icon('sparkle', 'sm'), 'ضافه Claude') : null,
             r.forRoles && r.forRoles.length ? h('span', { class: 'nr-off-tag ar-role-tag', title: 'اتعلّمه السيستم من سؤال حد في الدور ده' }, 'لدور ' + r.forRoles.join(' · ')) : null,
             r.on ? null : h('span', { class: 'nr-off-tag' }, 'متوقف'))),
         h('div', Object.assign({ class: 'nr-rule-side' }, shut ? { title: shutWhy(r.to) } : {}), K.Switch({ id: 'ar-on-' + r.id, label: shut ? SHUT : r.on ? 'شغّال' : 'متوقف', checked: r.on && !shut, disabled: shut || !mayEdit(r.to), onChange: (v) => { if (noEdit(r.to)) { R(); return; } r.on = v; R(); write(AR().setActive([r.id], v), () => K.toast((v ? 'اتشغّل' : 'اتوقف') + ' «' + r.name + '»', 'success')); } })),
@@ -1697,7 +1730,7 @@
         fact('ch', 'القنوات', h('span', { class: 'ar-chs', title: r.channels.map((c) => chOf(c).name).join('، ') }, chIcons.map((ic) => Icon(ic, 'sm')), h('span', null, chansText(r))))));
   }
   // the same ⋮ on a card and on its place in «شكل المحادثة» (Safwat 5 Dec — «خلي الكروت لو علي شكل المحادثة يكون في الكارت تلات نقط»)
-  const itemMenu = (r) => (mayEdit(r.to) ? [{ label: 'تعديل', icon: 'edit', run: () => openForm(r) }, { label: 'جرّبه في المحادثة', icon: 'play', run: () => openSim(r.to, r) },
+  const itemMenu = (r) => (mayEdit(r.to) ? [isNew(r) ? { label: 'تمام على الرد ده', icon: 'check', run: () => okReply(r) } : null, { label: 'تعديل', icon: 'edit', run: () => openForm(r) }, { label: 'جرّبه في المحادثة', icon: 'play', run: () => openSim(r.to, r) },
     isGen(r) ? null : { label: 'انقل لقسم تاني', icon: 'box', run: () => moveTo([r]) },
     isGen(r) ? null : { label: 'حذف', icon: 'trash', danger: true, run: () => delItem(r) }] : [{ label: 'جرّبه في المحادثة', icon: 'play', run: () => openSim(r.to, r) }]).filter(Boolean);
   // «شكل المحادثة»: each element as the person sees it — his question, the reply filled with sample data, its buttons
@@ -1735,46 +1768,132 @@
   }
   const flashLater = () => { setTimeout(() => { const n = document.querySelector('.ar-rule.flash, .ar-tree-it.flash'); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60); setTimeout(() => { S.flash = null; const n = document.querySelector('.ar-rule.flash, .ar-tree-it.flash'); if (n) n.classList.remove('flash'); }, 2600); };
 
-  // ---------- «مالهاش كلمة مفتاحية» — a drawer of the kit
-  function unmDrawer(to) {
-    const d = U.Drawer({ label: 'السيستم اتعلّم' });
-    const drop = (i, how) => { const x = UNM[to][i]; if (!x) return; UNM[to].splice(i, 1); if (how === 'no') LEARN_NO.add(norm(x[0])); draw(); R(); const lid = x[4] && x[4].lid; if (lid) write(AR().decideLearned(lid, how === 'no' ? 'dismissed' : 'added')); };
-    const take = (i) => { if (noEdit(to)) return; const x = UNM[to][i]; const sg = sgOf(to, x);
+  // ---------- «السيستم اتعلّم» — a drawer of the kit. What is done with a suggestion goes by the row itself: the list moves under an open
+  // drawer (somebody writes, another member decides)
+  const WORDS_MAX = 60; // ar_words_ok (0222)
+  const wordsIn = (r, words) => { // the words onto a reply — false (and why) when it is full
+    const L = words.map((k) => [isEn(k) ? r.keysEn : r.keys, k]).filter(([l, k]) => !l.includes(k)); const full = L.length && Math.max(r.keys.length + L.filter((x) => x[0] === r.keys).length, r.keysEn.length + L.filter((x) => x[0] === r.keysEn).length) > WORDS_MAX;
+    if (full) { K.toast('«' + r.name + '» وصل لـ ' + WORDS_MAX + ' كلمة — شيل منه كلمة الأول', 'error'); return false; }
+    L.forEach(([l, k]) => l.push(k)); return true; };
+  function hands(to, draw, close) {
+    const same = (x) => (u) => u === x || !!(x[4] && x[4].lid && u[4] && u[4].lid === x[4].lid);
+    const off = (x) => { const i = UNM[to].findIndex(same(x)); if (i >= 0) UNM[to].splice(i, 1); };
+    const drop = (x, how) => { if (noEdit(to)) return; off(x); if (how === 'no') LEARN_NO.add(norm(x[0])); draw(); R(); const lid = x[4] && x[4].lid; if (lid) write(AR().decideLearned(lid, how === 'no' ? 'dismissed' : 'added')); };
+    const take = (x) => { if (noEdit(to)) return; const sg = sgOf(to, x);
       if (sg.t === 'kw') { const r = sgRule(to, sg); if (!r) { K.toast('الحاجة دي اتشالت — اختار مكان تاني من «عدّل»'); return; }
-        sg.words.forEach((k) => { if (!r.keys.includes(k)) r.keys.push(k); }); (sg.wordsEn || []).forEach((k) => { if (!r.keysEn.includes(k)) r.keysEn.push(k); });
-        saveIt(r); K.toast('اتضافت ' + (sg.words.length + (sg.wordsEn || []).length) + ' كلمة لـ «' + r.name + '»', 'success'); return drop(i); }
-      if (sgGap(sg)) { K.toast('كمّل اللي بين [ ] الأول'); return edit(i); }
-      saveIt(add({ to, kind: sg.kind, el: sg.el || '', d: sg.d || null, name: sg.name, keys: sg.words.slice(), keysEn: (sg.wordsEn || []).slice(), text: sg.text, team: sg.kind === 'req' ? reqTeam(to, sg.d, sg.el) : '', forRoles: sg.role ? [sg.role] : undefined }));
-      K.toast('اتعمل «' + sg.name + '» — شغّال من دلوقتي', 'success'); drop(i); };
-    const edit = (i) => { const x = UNM[to][i]; const sg = sgOf(to, x);
-      if (sg.t === 'kw') return keyToItem(to, i, draw, sg);
-      d.close(); openForm(null, { to, kind: sg.kind, el: sg.el || '', d: sg.d, name: sg.name, keys: sg.words, keysEn: sg.wordsEn || [], text: sg.text, forRoles: sg.role ? [sg.role] : undefined, lid: x[4] && x[4].lid }); };
-    const draw = () => {
-      const u = UNM[to] || [];
-      d.set(h('div', { class: 'drawer-h' }, h('div', { class: 'row1' }, h('div', { class: 'ids' }, K.Tag('orange', u.length + ' اقتراح'), K.Tag('neutral', TO[to])), IconButton({ icon: 'close', label: 'إغلاق', onClick: () => d.close() })),
-          h('h2', { class: 't-h4' }, 'السيستم اتعلّم'), h('div', { class: 'meta t-small' }, h('span', null, 'من الرسايل اللي مالهاش كلمة مفتاحية وردود الفريق عليها — «' + brainName() + '» شاف الناقص في مكانه. مفيش حاجة بتشتغل غير لما تدوس «ضيف»، واللي بتشيله مابيتقترحش تاني.'))),
-        h('div', { class: 'drawer-b' }, u.length ? u.map((x, i) => { const sg = sgOf(to, x); const kt = LEARN_T[sgKind(sg)]; const why = x[4] && x[4].reply;
-          return U.DrawerCard({ title: '«' + x[0] + '»', cls: 'ar-unm', attrs: { 'data-ar-unm-row': String(i) } }, null,
-            h('div', { class: 'ar-unm-meta t-small' }, Icon(chOf(x[1]).icon, 'sm'), h('span', null, chOf(x[1]).name + ' · ' + x[2]), K.Tag(UNM_HOW[x[3]][0], UNM_HOW[x[3]][1])),
-            why ? h('blockquote', { class: 'ar-learn-ans' }, h('b', null, 'رد ' + (x[4].who || 'الفريق') + ':'), ' ' + x[4].reply) : null,
-            h('div', { class: 'ar-learn', 'data-ar-learn': sgKind(sg) }, h('span', { class: 'ar-learn-h' }, Icon('sparkle', 'sm'), h('b', null, 'السيستم اقترح'), K.Tag(kt[0], kt[1])),
-              h('p', null, sgText(to, sg)), sg.t !== 'kw' ? h('p', { class: 'ar-learn-txt' + (sgGap(sg) ? ' gap' : '') }, withVars(sg.text)) : null,
-              sgGap(sg) ? h('p', { class: 't-small help' }, 'فيه معلومة مش في السيستم بين [ ] — «ضيف» هيفتحه تكمّله الأول.') : null),
-            h('div', { class: 'ar-unm-acts' },
-              Button({ size: 'sm', type: 'primary', icon: 'check', label: 'ضيف', attrs: { 'data-ar-learn-ok': String(i) }, onClick: () => take(i) }),
-              Button({ size: 'sm', icon: 'edit', label: 'عدّل', attrs: { 'data-ar-learn-edit': String(i) }, onClick: () => edit(i) }),
-              Button({ size: 'sm', type: 'text', label: 'شيل', attrs: { 'data-ar-learn-no': String(i) }, onClick: () => { drop(i, 'no'); K.toast('اتشال — مش هيتقترح تاني'); } }))); })
-          : K.Empty('مفيش حاجة مستنياك', 'أول ما رسالة تيجي من غير كلمة مفتاحية، السيستم هيتعلّم منها ويقترح هنا.')));
-    };
-    draw();
+        const L = arr(sg.words).concat(arr(sg.wordsEn)); if (!wordsIn(r, L)) return;
+        saveIt(r); K.toast('اتضافت ' + L.length + ' كلمة لـ «' + r.name + '»', 'success'); return drop(x); }
+      if (sgGap(sg)) { K.toast('كمّل اللي بين [ ] الأول'); return edit(x); }
+      saveIt(add({ to, kind: sg.kind, el: sg.el || '', d: sg.d || null, name: sg.name, keys: sg.words.slice(), keysEn: (sg.wordsEn || []).slice(), text: sg.text, textEn: sg.textEn || '', team: sg.kind === 'req' ? reqTeam(to, sg.d, sg.el) : '', forRoles: sg.role ? [sg.role] : undefined }));
+      K.toast('اتعمل «' + sg.name + '» — شغّال من دلوقتي', 'success'); drop(x); };
+    const edit = (x) => { const sg = sgOf(to, x);
+      if (sg.t === 'kw') return keyToItem(to, x, draw, sg);
+      close(); openForm(null, { to, kind: sg.kind, el: sg.el || '', d: sg.d, name: sg.name, keys: sg.words, keysEn: sg.wordsEn || [], text: sg.text, textEn: sg.textEn || '', forRoles: sg.role ? [sg.role] : undefined, lid: x[4] && x[4].lid }); };
+    return { off, drop, take, edit };
   }
-  function keyToItem(to, i, redraw, sg) {
-    const x = UNM[to][i]; const opts = RL.filter((r) => r.to === to).map((r) => ({ value: r.id, label: KIND1[r.kind] + ' › ' + elNameOf(r) + ' › ' + r.name }));
-    const r0 = sg ? sgRule(to, sg) : null;
-    K.form({ title: 'ضيف «' + x[0] + '» كلمة لـ…', values: { rid: r0 ? r0.id : opts[0] ? opts[0].value : '', kw: sg ? sg.words[0] : x[0].replace(/[؟?]/g, '').trim() }, submitLabel: 'ضيف الكلمة',
+  const unmMeta = (x) => h('div', { class: 'ar-unm-meta t-small' }, x[1] ? Icon(chOf(x[1]).icon, 'sm') : null, h('span', null, [x[1] ? chOf(x[1]).name : '', x[2]].filter(Boolean).join(' · ')), K.Tag(UNM_HOW[x[3]][0], UNM_HOW[x[3]][1]),
+    x[4] && x[4].about ? h('span', { class: 'ar-asks', 'data-ar-about': '' }, 'بيسأل عن: ' + x[4].about) : null);
+  const saidBy = (x) => (x[4] && x[4].reply ? h('blockquote', { class: 'ar-learn-ans' }, h('b', null, 'رد ' + (x[4].who || 'الفريق') + ':'), ' ' + x[4].reply) : null);
+  const enLine = (t) => (t ? h('p', { class: 'ar-learn-txt', dir: 'ltr' }, withVars(t)) : null);
+  function sgCard(to, x, H) {
+    const sg = sgOf(to, x); const kt = LEARN_T[sgKind(sg)]; const id = (x[4] && x[4].lid) || '';
+    return U.DrawerCard({ title: '«' + x[0] + '»', cls: 'ar-unm', attrs: { 'data-ar-unm-row': id } }, null, unmMeta(x), saidBy(x),
+      h('div', { class: 'ar-learn', 'data-ar-learn': sgKind(sg) }, h('span', { class: 'ar-learn-h' }, Icon('sparkle', 'sm'), h('b', null, 'السيستم اقترح'), K.Tag(kt[0], kt[1])),
+        h('p', null, sgText(to, sg)), sg.t !== 'kw' ? h('p', { class: 'ar-learn-txt' + (sgGap(sg) ? ' gap' : '') }, withVars(sg.text)) : null, sg.t !== 'kw' ? enLine(sg.textEn) : null,
+        sgGap(sg) ? h('p', { class: 't-small help' }, 'فيه معلومة مش في السيستم بين [ ] — «ضيف» هيفتحه تكمّله الأول.') : null),
+      h('div', { class: 'ar-unm-acts' },
+        Button({ size: 'sm', type: 'primary', icon: 'check', label: 'ضيف', attrs: { 'data-ar-learn-ok': id }, onClick: () => H.take(x) }),
+        Button({ size: 'sm', icon: 'edit', label: 'عدّل', attrs: { 'data-ar-learn-edit': id }, onClick: () => H.edit(x) }),
+        Button({ size: 'sm', type: 'text', label: 'شيل', attrs: { 'data-ar-learn-no': id }, onClick: () => { H.drop(x, 'no'); K.toast('اتشال — مش هيتقترح تاني'); } })));
+  }
+  // the drawer itself: drawn again when the rows change, where it was — `see(o)` gives its head and its cards
+  function learnShell(see) {
+    const d = U.Drawer({ label: 'السيستم اتعلّم', onClose: () => document.removeEventListener('ib:autoreply', draw) }); let seen = '';
+    function draw() {
+      const v = see(); const was = d.el.querySelector('.drawer-b'); const top = was && seen === v.key ? was.scrollTop : 0; const had = d.el.contains(document.activeElement); seen = v.key;
+      const box = h('div', { class: 'drawer-b' }, v.cards.length ? v.cards : K.Empty(v.none[0], v.none[1]));
+      d.set(h('div', { class: 'drawer-h' }, h('div', { class: 'row1' }, h('div', { class: 'ids' }, v.tags), IconButton({ icon: 'close', label: 'إغلاق', attrs: { 'data-ar-learn-x': '' }, onClick: () => d.close() })),
+        h('h2', { class: 't-h4' }, 'السيستم اتعلّم'), h('div', { class: 'meta t-small' }, h('span', null, v.note)), v.tabs || null), box);
+      const on = d.el.querySelector('.drawer-h .subtab[aria-selected=true]'); if (on) { // the chosen tab whole, where the row is wider than the phone
+        const l = on.parentElement; const a = on.getBoundingClientRect(); const b = l.getBoundingClientRect(); if (a.left < b.left) l.scrollLeft -= b.left - a.left + 8; else if (a.right > b.right) l.scrollLeft += a.right - b.right + 8; }
+      box.scrollTop = top; if (had && !d.el.contains(document.activeElement)) { const n = d.el.querySelector('.subtab[aria-selected=true]') || d.el.querySelector('[data-ar-learn-x]'); if (n) n.focus({ preventScroll: true }); }
+    }
+    document.addEventListener('ib:autoreply', draw);
+    return { draw, close: () => d.close() };
+  }
+  function unmDrawer(to) {
+    const s = learnShell(() => { const u = UNM[to] || []; const H = hands(to, () => s.draw(), () => s.close());
+      return { key: to, tags: [K.Tag('orange', u.length + ' اقتراح'), K.Tag('neutral', TO[to])], cards: u.map((x) => sgCard(to, x, H)),
+        note: 'من الرسايل اللي مالهاش كلمة مفتاحية وردود الفريق عليها — السيستم شاف الناقص في مكانه. مفيش حاجة بتشتغل غير لما تدوس «ضيف»، واللي بتشيله مابيتقترحش تاني.',
+        none: ['مفيش حاجة مستنياك', 'أول ما رسالة تيجي من غير كلمة مفتاحية، السيستم هيتعلّم منها ويقترح هنا.'] }; });
+    s.draw();
+  }
+
+  // ---------- the customers' «السيستم اتعلّم» (decision 28)
+  const okReply = (r) => { if (noEdit(r.to)) return; r.ok = true; saveIt(r, () => K.toast('تمام — «' + r.name + '» بقى زي أي رد', 'success')); };
+  const dropReply = (r) => K.confirm({ title: 'شيل «' + r.name + '»', text: 'الرد هيتمسح، وكلماته مش هتتضاف لوحدها تاني — اللي يكتبها هيروح للفريق.', okLabel: 'شيل', okType: 'danger',
+    onOk: () => { if (noEdit(r.to)) return; write(AR().removeItems([r.id]), () => K.toast('اتشال «' + r.name + '»', 'success')); } });
+  async function okPhrases(list, r) { if (noEdit('customers')) return; for (const p of list) { const x = await AR().decidePhrase(p.id, true); if (!x || !x.ok) return failed(x); } K.toast('تمام — ' + cnt(list.length, 'الكلمة فضلت', 'الكلمتين فضلوا', 'كلمات فضلوا', 'كلمة فضلوا') + ' لـ «' + r.name + '»', 'success'); }
+  async function dropPhrase(p) { if (noEdit('customers')) return; const x = await AR().decidePhrase(p.id, false); if (!x || !x.ok) return failed(x); K.toast('اتشالت «' + p.phrase + '» — مش هتتضاف تاني', 'success'); }
+  // a phrase on the wrong reply: a word of the right one (written first), and off the learned list
+  function movePhrase(p, r) {
+    const opts = RL.filter((x) => x.to === 'customers' && x.id !== r.id && !x.gen).map((x) => ({ value: x.id, label: KIND1[x.kind] + ' › ' + elNameOf(x) + ' › ' + x.name }));
+    K.form({ title: 'انقل «' + p.phrase + '»', values: { rid: '' }, submitLabel: 'انقلها',
+      fields: (f, e, set) => [K.field.select('rid', 'الرد أو الاستفسار أو الطلب الصح', opts, f, e, set, { required: true })], validate: (f) => K.req(f, ['rid']),
+      submit: (f) => { const x = RL.find((y) => y.id === f.rid); if (!x || noEdit('customers') || !wordsIn(x, [p.phrase])) return; saveIt(x, async () => { const z = await AR().decidePhrase(p.id, false); if (!z || !z.ok) return failed(z); K.toast('«' + p.phrase + '» بقت كلمة من كلمات «' + x.name + '»', 'success'); }); } });
+  }
+  const phraseRow = (p, r) => h('li', { class: 'ar-ph', 'data-ar-ph': String(p.id) }, h('span', { class: 'ar-ph-t' }, h('bdi', null, '«' + p.phrase + '»')),
+    mayEdit('customers') ? h('span', { class: 'ar-ph-a' }, Button({ size: 'sm', type: 'text', label: 'انقلها', attrs: { 'aria-label': 'انقل «' + p.phrase + '» لرد تاني', 'data-ar-ph-move': '' }, onClick: () => movePhrase(p, r) }),
+      Button({ size: 'sm', type: 'text', label: 'شيل', attrs: { 'aria-label': 'شيل «' + p.phrase + '»', 'data-ar-ph-no': '' }, onClick: () => dropPhrase(p) })) : null);
+  // the phrases of one reply, from its card
+  function learntOf(r) {
+    const box = h('div', { class: 'ar-learnt', 'data-ar-learnt-list': r.id }); let m = null;
+    const fill0 = () => { const L = phrasesOf(r.id); if (!L.length) { if (m) m.close(); return; } box.replaceChildren(h('p', { class: 't-small help' }, 'جمل من كلام العملاء السيستم اتعلّم إنها «' + r.name + '» — بتشتغل بعد كلمات الفريق. اللي في غير مكانها انقلها أو شيلها.'), h('ul', { class: 'ar-phs' }, L.map((p) => phraseRow(p, r)))); };
+    m = U.Modal({ title: 'اتعلّم لـ «' + r.name + '»', body: [box], footer: [Button({ label: 'إغلاق', onClick: () => m.close() })], onClose: () => document.removeEventListener('ib:autoreply', fill0) });
+    document.addEventListener('ib:autoreply', fill0); fill0();
+  }
+  const core = (text) => { const t = String(text || '').replace(/•+/g, ' '); return (AM.rest(AM.words(t)) || norm(t)).split(' ').filter(Boolean).slice(0, 4).join(' '); }; // what he asks, without the greeting
+  function learnDrawer() {
+    let tab = null; const to = 'customers';
+    const s = learnShell(() => {
+      const H = hands(to, () => s.draw(), () => s.close()); const N = claudeNew(); const W = waiting(); const Q = unanswered();
+      const TABS = [['claude', 'Claude ضاف', N.n], ['wait', 'مستني «ضيف»', W.length], ['ask', 'لسه من غير رد', Q.length]]; if (!tab) tab = (TABS.find((x) => x[2]) || TABS[0])[0];
+      const may = mayEdit(to); const acts = (...L) => (may ? h('div', { class: 'ar-unm-acts' }, L) : null);
+      const V = {
+        claude: { note: 'ردود وكلمات Claude ضافها من كلام العملاء وشغّالة من دلوقتي. «تمام» بتخلّيها زي أي رد، و«شيل» بتوقفها ومابتتضافش تاني.',
+          none: ['مفيش حاجة جديدة ضافها Claude', ST.unk.ext ? 'أول ما يعرف رسالة السيستم مافهمهاش، اللي اتعلّمه هيظهر هنا.' : 'Claude مقفول من «الإعدادات › الرد الآلي › اللي مالوش رد».'],
+          cards: () => N.replies.map((r) => U.DrawerCard({ title: '«' + r.name + '»', cls: 'ar-unm', attrs: { 'data-ar-cl': r.id } }, null,
+            h('div', { class: 'ar-unm-meta t-small' }, h('span', null, whenOf(r.at)), K.Tag('gold', 'رد جديد')),
+            h('p', { class: 'ar-learn-txt' }, withVars(r.text)), enLine(r.textEn),
+            h('div', { class: 'ar-kws' }, r.keys.concat(r.keysEn).map((k) => h('span', { class: 'ar-kw', dir: isEn(k) ? 'ltr' : null }, k))),
+            fromNames(r).length ? h('p', { class: 't-small help' }, 'كتبه من كلامنا في: ' + fromNames(r).map((n) => '«' + n + '»').join(' · ')) : null,
+            acts(Button({ size: 'sm', type: 'primary', icon: 'check', label: 'تمام', attrs: { 'data-ar-cl-ok': r.id }, onClick: () => okReply(r) }),
+              Button({ size: 'sm', icon: 'edit', label: 'عدّل', attrs: { 'data-ar-cl-edit': r.id }, onClick: () => { s.close(); openForm(r); } }),
+              Button({ size: 'sm', type: 'text', label: 'شيل', attrs: { 'data-ar-cl-no': r.id }, onClick: () => dropReply(r) }))))
+            .concat(N.words.map(([r, L]) => U.DrawerCard({ title: 'كلمات لـ «' + r.name + '»', cls: 'ar-unm', attrs: { 'data-ar-cl-words': r.id } }, null,
+              h('div', { class: 'ar-unm-meta t-small' }, h('span', null, whenOf(L[0].at)), K.Tag('brand', KIND1[r.kind] + ' موجود')),
+              h('ul', { class: 'ar-phs' }, L.map((p) => phraseRow(p, r))),
+              acts(Button({ size: 'sm', type: 'primary', icon: 'check', label: L.length > 1 ? 'تمام عليهم كلهم' : 'تمام', attrs: { 'data-ar-cl-words-ok': r.id }, onClick: () => okPhrases(L, r) }))))) },
+        wait: { note: 'اقتراحات من ردود الفريق على العملاء' + (ST.unk.learn === false ? '، ومن اللي Claude عرفه' : '') + '. مفيش حاجة بتشتغل غير لما تدوس «ضيف»، واللي بتشيله مابيتقترحش تاني.', none: ['مفيش اقتراحات مستنياك', 'لما حد من الفريق يرد على سؤال السيستم مايعرفوش، رده بيبقى اقتراح هنا بعد شوية.'], cards: () => W.map((x) => sgCard(to, x, H)) },
+        ask: { note: 'أسئلة السيستم مالقاش لها رد وراحت للفريق. اكتب الرد مرة، والمرة الجاية يرد لوحده.', none: ['مفيش أسئلة من غير رد', 'كل اللي العملاء كتبوه ليه رد أو اتشال.'],
+          cards: () => Q.map((x) => { const id = (x[4] && x[4].lid) || ''; const conv = x[4] && x[4].conv; const CO = window.IBChatOpen;
+            return U.DrawerCard({ title: '«' + x[0] + '»', cls: 'ar-unm', attrs: { 'data-ar-ask': id } }, null, unmMeta(x), saidBy(x),
+              acts(Button({ size: 'sm', type: 'primary', icon: 'edit', label: 'اكتب الرد', attrs: { 'data-ar-ask-write': id }, onClick: () => { s.close(); openForm(null, { to, kind: 'reply', el: '', name: (x[4] && x[4].about) || core(x[0]), keys: [core(x[0])].filter(Boolean), text: (x[4] && x[4].reply) || '', lid: id }); } }),
+                Button({ size: 'sm', icon: 'tag', label: 'كلمة لرد موجود', attrs: { 'data-ar-ask-word': id }, onClick: () => keyToItem(to, x, () => s.draw(), null) }),
+                conv && CO && CO.can() ? Button({ size: 'sm', icon: 'msg', label: 'المحادثة', attrs: { 'data-ar-ask-chat': id }, onClick: () => CO.conv(conv) }) : null,
+                Button({ size: 'sm', type: 'text', label: 'شيل', attrs: { 'data-ar-ask-no': id }, onClick: () => { H.drop(x, 'no'); K.toast('اتشال من القايمة'); } }))); }) } }[tab];
+      return { key: tab, tags: [K.Tag('neutral', TO[to])], note: V.note, none: V.none, cards: V.cards(),
+        tabs: K.SubTabs({ items: TABS.map(([id, label, count]) => ({ id, label, count })), active: tab, label: 'اللي السيستم اتعلّمه', onChange: (id) => { tab = id; s.draw(); } }) };
+    });
+    s.draw();
+  }
+  function keyToItem(to, x, redraw, sg) {
+    const opts = RL.filter((r) => r.to === to).map((r) => ({ value: r.id, label: KIND1[r.kind] + ' › ' + elNameOf(r) + ' › ' + r.name }));
+    const r0 = sg ? sgRule(to, sg) : null; const H = hands(to, redraw, () => {});
+    K.form({ title: 'ضيف «' + x[0] + '» كلمة لـ…', values: { rid: r0 ? r0.id : to === 'customers' ? '' : opts[0] ? opts[0].value : '', kw: sg ? sg.words[0] || (sg.wordsEn || [])[0] || '' : to === 'customers' ? core(x[0]) : x[0].replace(/[؟?]/g, '').trim() }, submitLabel: 'ضيف الكلمة',
       fields: (f, e, set) => [K.field.select('rid', 'الرد أو الاستفسار أو الطلب', opts, f, e, set, { required: true }), K.field.text('kw', 'الكلمة', f, e, set, { required: true, help: 'تقدر تقصّرها لكلمة أو كلمتين بس — والإنجليزي بيروح للكلمات الإنجليزي لوحده' })],
-      validate: (f) => K.req(f, ['rid', 'kw']),
-      submit: (f) => { const r = RL.find((y) => y.id === f.rid); if (!r || noEdit(to)) return; const k = f.kw.trim(); const list = isEn(k) ? r.keysEn : r.keys; if (!list.includes(k)) list.push(k); const lid = x[4] && x[4].lid; UNM[to].splice(i, 1); saveIt(r, () => { if (lid) AR().decideLearned(lid, 'added'); }); K.toast('اتضافت «' + k + '» لـ «' + r.name + '»', 'success'); redraw(); R(); } });
+      validate: (f) => Object.assign(K.req(f, ['rid', 'kw']), f.kw.trim().length > 60 ? { kw: 'لحد 60 حرف' } : {}),
+      submit: (f) => { const r = RL.find((y) => y.id === f.rid); const k = f.kw.trim(); if (!r || noEdit(to) || !wordsIn(r, [k])) return; const lid = x[4] && x[4].lid; H.off(x); saveIt(r, () => { if (lid) AR().decideLearned(lid, 'added'); }); K.toast('اتضافت «' + k + '» لـ «' + r.name + '»', 'success'); redraw(); R(); } });
   }
 
   // ---------- الفريق: its settings live in «الإعدادات › الرد الآلي › الفريق»
@@ -1835,7 +1954,7 @@
     const convs = new Set(sent.filter((x) => x.conversation_id).map((x) => x.conversation_id));
     const handed = new Set(runs.filter((x) => x.what === 'handoff' && x.conversation_id).map((x) => x.conversation_id));
     const solved = [...convs].filter((cv) => !handed.has(cv)).length;
-    const hand = runs.filter((x) => x.what === 'handoff').length; const ext = runs.filter((x) => x.what === 'ext').length; const en = sent.filter((x) => x.lang === 'en').length;
+    const hand = runs.filter((x) => x.what === 'handoff').length; const ext = runs.filter(byClaude).length; const en = sent.filter((x) => x.lang === 'en').length;
     const count = (list, key) => { const m = new Map(); list.forEach((x) => { const k = key(x); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const kinds = KINDS.map(([k, n]) => [n, sent.filter((x) => x.what === k).length]);
     const chs = count(sent, (x) => (x.channel ? chOf(x.channel).name : null));
@@ -1849,14 +1968,16 @@
       if (p.decided_at) { x.ms += Date.parse(p.decided_at) - Date.parse(p.created_at); x.n += 1; } byRole.set(n, x); }));
     const roleRows = [...byRole.entries()].map(([n, x]) => [n, K.Num(String(x.ok)), K.Num(String(x.no)), K.Num(String(x.late)), x.n ? mins(x.ms / x.n) : '—']);
     const tm = runs.filter((x) => x.aud === 'team');
+    const read = runs.filter((x) => BRAIN[x.brain]); const brows = [...new Set(Object.values(BRAIN))].map((n) => [n, read.filter((x) => BRAIN[x.brain] === n).length]).filter((x) => x[1]);
     return [h('div', { class: 'cards four ar-kpis' },
         K.Stat('اترد آليًا', K.n0(sent.length), 'رسالة', 'على ' + K.n0(convs.size) + ' محادثة في الفترة', sent.length ? 'positive' : 'off'),
         K.Stat('اتحل من غير موظف', convs.size ? Math.round((solved / convs.size) * 100) + '%' : '—', '', 'محادثات مااتحوّلتش لعضو من الفريق', 'off'),
-        K.Stat('اتحوّل لعضو الفريق', K.n0(hand), 'محادثة', ext ? 'المساعد الخارجي رد على ' + ext : 'في الفترة', 'off'),
+        K.Stat('اتحوّل لعضو الفريق', K.n0(hand), 'محادثة', ext ? 'وClaude رد على ' + ext : 'في الفترة', 'off'),
         K.Stat('باللغة الإنجليزي', K.n0(en), 'رسالة', 'اترد عليها بالإنجليزي', 'off')),
       h('div', { class: 'ar-grid2' },
         K.Section('حسب النوع', bars(kinds, 'brand'), null, { sub: 'بعدد مرات الرد', th: false }),
         K.Section('القنوات', bars(chs, 'gold'), null, { sub: 'الردود الآلية على كل قناة', th: false })),
+      K.Section('رسايل قراها Claude', read.length ? brows.map(([n, v]) => U.BarRow({ tone: 'brand', label: n, value: K.n0(v), pct: v / mx(brows) })) : [h('p', { class: 't-small help' }, 'مفيش رسايل اتقرت في الفترة دي.')], null, { sub: 'رسايل العملاء اللي السيستم مافهمهاش', th: false }),
       K.Section('أكتر حاجة اتسألت', bars(top, 'brand'), null, { sub: 'المكان كامل: مين › النوع › العنصر › نوع البيانات', th: false }),
       K.TableSection({ title: 'الموافقات لكل دور', noun: ['دور', 'الأدوار'], body: roleRows.length ? U.Table({ headers: ['الدور', 'اتوافق', 'اترفض', 'المهلة خلصت', 'متوسط الوقت'], rows: roleRows }) : h('p', { class: 't-small help' }, 'مفيش موافقات في الفترة دي.') }),
       K.Section('طلبات الفريق على الواتساب', K.Kv([['اتنفّذت بالخطوات', K.n0(tm.filter((x) => x.what === 'req' && x.result === 'sent' && x.code !== 'link').length) + ' طلب'], ['اتفتحت باللينك في السيستم', K.n0(tm.filter((x) => x.what === 'req' && x.code === 'link').length) + ' طلب'],
@@ -2099,7 +2220,7 @@
     const defaultKey = (t) => (t === 'ask' ? 'ask:' + ASK[f.to][0].id + ':' + ASK[f.to][0].d[0][0] : t === 'req' ? ((RL.find((x) => x.to === f.to && x.kind === 'req' && x.on) && keyOf(RL.find((x) => x.to === f.to && x.kind === 'req' && x.on))) || 'req:add:' + elsOf('add', f.to)[0]) : t === 'reply' ? 'reply:' + ((RL.find((x) => x.to === f.to && x.kind === 'reply' && x.id !== f.id) || {}).id || '') : 'human');
     function choiceRow(c, i) {
       const p = keyParts(c.to);
-      const setKey = (key) => { const was = autoName(f.to, c.to); c.to = key; if (!c.label.trim() || c.label === was) c.label = autoName(f.to, key); draw(); };
+      const setKey = (key) => { const was = autoName(f.to, c.to); c.to = key; if (!c.label.trim() || c.label === was) { c.label = autoName(f.to, key); delete c.labelEn; } draw(); };
       const none = (id, label) => U.Select({ id, label, value: '', disabled: true, search: false, options: [{ value: '', label: '—' }] });
       let a, b;
       if (p.t === 'ask') { const e = askEl(f.to, p.a) || ASK[f.to][0];
@@ -2117,7 +2238,7 @@
           IconButton({ icon: 'close', label: 'شيل الاختيار ' + (i + 1), onClick: () => { f.choices.splice(i, 1); draw(); } })),
         h('div', { class: 'arx-ch-f' },
           U.Select({ id: 'ar-f-ct' + i, label: 'بيودّي لـ', value: p.t, search: false, options: [{ value: 'ask', label: 'استفسار' }, { value: 'req', label: 'طلب' }, { value: 'reply', label: 'رد' }, { value: 'human', label: 'موظف' }], onChange: (v) => setKey(defaultKey(v)) }),
-          a, b, U.TextInput({ id: 'ar-f-c' + i, label: 'اسم الزرار', value: c.label, placeholder: autoName(f.to, c.to) || 'اسم الاختيار', maxlength: 24, onInput: chg((v) => { c.label = v; }, false) })),
+          a, b, U.TextInput({ id: 'ar-f-c' + i, label: 'اسم الزرار', value: c.label, placeholder: autoName(f.to, c.to) || 'اسم الاختيار', maxlength: 24, onInput: chg((v) => { c.label = v; delete c.labelEn; }, false) })),
         miss ? h('p', { class: 'arx-warn', 'data-ar-ch-miss': String(i) }, Icon('alert', 'sm'), h('span', null, 'مفيش حاجة شغّالة في «' + keyPath(f.to, c.to) + '» — الاختيار ده هيحوّل لموظف لحد ما تتعمل.')) : null);
     }
     const choicesBlock = () => h('div', { 'data-ar-choices': '' }, grp('choices', 'الاختيارات تحت الرسالة', 'كل اختيار زرار تحت الرسالة بيودّي لاستفسار أو طلب أو رد أو موظف — أول 3 زراير، والزيادة لحد 10 بتبقى «اختار من القايمة»', [
@@ -2371,6 +2492,7 @@
       if (Object.keys(errs).length) { const i = FS().findIndex((st) => st.errs.some((k) => errs[k])); at = i < 0 ? at : i; seen = Math.max(seen, at); errs = checkStep(at); draw(); focusStep(); return; }
       f.choices = f.choices.filter((c) => c.label.trim());
       // the server keeps it (one «أول رسالة» for each people — 0223 takes it off the others); a refusal keeps the form open, the toast says why
+      if (f.by === 'claude') f.ok = true; // edited by a person: a reply like any other
       saving = true; const row = await saveIt(f); saving = false;
       if (!row) return;
       if (pre && pre.lid) AR().decideLearned(pre.lid, 'added');
@@ -2389,9 +2511,7 @@
   const simCh = (to) => { const l = CHANNELS.filter((c) => c.plat === 'whatsapp' && c.aud.includes(to)); return (l.find((c) => c.status === 'connected') || l[0] || { id: to === 'makers' ? 'wa2' : 'wa1' }).id; };
   // what the assistant understood with no keyword (sample) — else the handoff message and the member
   const SMART = { makers: { 'امتي الحمله الجايه': 'الحملة الجاية بتبدأ أول الشهر، وهنبعتلك تفاصيلها هنا.' }, team: { 'مين عنده شغل النهارده': 'النهارده: العمليات والشحن 7 طلبات مفتوحة، وخدمة العملاء 4 — التفاصيل في «طلبات الفريق».' } };
-  const EXT = { customers: 'أهلًا بحضرتك 🙏 رسالتك عند الفريق وهيرد عليك هنا في أقرب وقت. لو محتاج حاجة تانية قولّي.', makers: 'أهلًا 🙏 تقدر تبعت الصور الجديدة هنا، وفريق متابعة المبتكرين هيحدّثها على الموقع.', team: 'مفيش حاجة في السيستم بالاسم ده — ممكن توضّح أكتر؟' };
-  // (v20) the outside brain's answer to a manager, and a manager's answer to her member — samples, learnt as a reply for the role
-  const EXT_TEAM = { 'ايه اكتر منتج بيرجع': 'أهلًا يا {العضو} 👋 أكتر منتج بيرجع الشهر ده «كرسي هزاز خيزران» — 3 مرتجعات، واتنين منهم سببهم «المقاس مش مناسب». تحب أبعتلك التفاصيل في شيت؟' };
+  // (v20) a manager's answer to her member — a sample, learnt as a reply for the role
   const MGR_ANS = { 'ايه اكتر منتج بيرجع': ['أهلًا يا {العضو}، أنا مريم 🙏 الكرسي الهزاز أكتر حاجة بترجع — بسبب المقاس، وبنراجع جدول المقاسات مع المبتكر الأسبوع ده.', 'الكرسي الهزاز أكتر حاجة بترجع — بسبب المقاس، وبنراجع جدول المقاسات مع المبتكر.'] };
   // v35: every role the team's starters are scoped to — the settings ones are «الإدارة»'s, the team's changes «الموارد البشرية»'s
   const SIM_ROLES = ['العمليات والشحن', 'خدمة العملاء', 'متابعة المبتكرين', 'الحسابات', 'الموارد البشرية', 'البرمجة', 'الإدارة'];
@@ -2442,7 +2562,9 @@
   const log = (t) => SIM.log.push(t);
   // v35 — «ال» never decides a match, and a message nothing matched as written is read again with the general dictionary's main word for
   // each synonym («عايز إحصائية» = «عايز تقرير») — the shared matcher (IBArMatch), on the page's items and its dictionary
-  const smartMatch = (to, t) => { const m = AM.smart(RL, to, t, ST.dict); return m && m.via ? Object.assign({}, m, { via: 'بـ «الكلمات المفتاحية» العامة' }) : m; };
+  // … and in the engine's order (decision 25): the team's own words, then a reply Claude added, then the phrases learned from the customers
+  const VIA = { words: 'بترتيب تاني للكلام', typo: 'بعد تصليح حرف', learned: 'باللي اتعلّمه من كلام العملاء' };
+  const smartMatch = (to, t) => { const m = AM.read(RL, to, t, ST.dict, to === 'customers' ? PHR() : []); return m && m.via ? Object.assign({}, m, { via: VIA[m.via] || 'بـ «الكلمات المفتاحية» العامة' }) : m; };
   function simUser(text) {
     if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const cust = SIM.to === 'customers'; const plain = cust ? AM.plain(text) : text; const t = cust ? AM.words(text) : norm(plain); SIM.pick = null; SIM.en = isEn(plain); SIM.lastIn = t; SIM.lastRaw = text;
     if (SIM.handed) { log('المحادثة عند الفريق دلوقتي، فالسيستم ساكت فيها'); return drawSim(); }
@@ -2471,14 +2593,14 @@
     if (!mm) {
       // the first message with no known word: just a hello → the first-message welcome; a question → the assistant, else the handoff (below)
       if (SIM.first) { SIM.first = false; const fr = firstOf(SIM.to); const q = /[؟?]/.test(text) || t.split(' ').filter(Boolean).length > 3 || (cust && (AM.asks(t) || AM.close(RL, 'customers', AM.rest(t), ST.dict).length > 0));
-        if (fr && !q && !(SMART[SIM.to] || {})[t.replace(/[؟?]/g, '').trim()]) return route(fr, 'أول رسالة منه، مفيهاش كلمة معروفة ولا سؤال'); }
+        // (a customer's that names something in two words is Claude's to read first — decision 21)
+        if (fr && !q && !(SMART[SIM.to] || {})[t.replace(/[؟?]/g, '').trim()]) { route(fr, 'أول رسالة منه، مفيهاش كلمة معروفة ولا سؤال'); return cust && AM.subject(t) >= 2 ? brainNote(text, true) : undefined; } }
       return unknown(text);
     }
     SIM.first = false; SIM.pick = mm.k; SIM.menu = false; SIM.meant = false; return route(mm.r, 'لقى كلمة «' + mm.k + '»' + (SIM.en ? ' (إنجليزي)' : ''));
   }
-  // no keyword: the audience's assistant understands it; else (v20) the choices once — «أسأل عن حاجة» · «أطلب حاجة» · a person — and,
-  // still not understood: the customers' and the makers' to the team (the handoff message), a member's to his role's manager, a
-  // manager's to the outside brain (and its answer is learnt for his role)
+  // no keyword: the audience's assistant understands it; else (v20) the choices once — «أسأل عن حاجة» · «أطلب حاجة» · a person — and, still not
+  // understood: the makers' and a manager's to the team (the handoff message), a member's to his role's manager. A customer's: «قصدك: …؟» or
   // a customer's goes to the team with one polite line, and the system still answers the next words he writes (decision 16)
   // — the line is said once in the silence's hours, the messages after it just reach the team
   function simTold(why, t) {
@@ -2489,25 +2611,45 @@
     const k = norm(text).replace(/[؟?]/g, '').trim(); const ans = (SMART[SIM.to] || {})[k]; SIM.unkText = text;
     const team = SIM.to === 'team'; const boss = team && SIM.level === 'manager';
     const cust = SIM.to === 'customers'; const menu = !cust && !ans && !SIM.menu && !!(genItem(SIM.to, 'ask') || genItem(SIM.to, 'req'));
-    const how = ans ? 'ai' : menu ? 'menu' : team ? (boss ? 'ext' : 'mgr') : 'human';
-    const seen = LEARN_NO.has(norm(text)); const row = [text, simCh(SIM.to), 'دلوقتي', how];
-    if (!seen) { (UNM[SIM.to] = UNM[SIM.to] || []).unshift(row); if (how !== 'ext') { const sg = sgOf(SIM.to, row); log('السيستم اتعلّم منها ← ' + LEARN_T[sgKind(sg)][1] + ': ' + sgText(SIM.to, sg) + ' — مستني موافقتك في «السيستم اتعلّم»'); } }
+    const how = ans ? 'ai' : menu ? 'menu' : team && !boss ? 'mgr' : 'human';
+    // (a customer's words tried here leave nothing in the list: there it is what the customers really wrote)
+    const seen = cust || LEARN_NO.has(norm(text)); const row = [text, simCh(SIM.to), 'دلوقتي', how];
+    if (!seen) { (UNM[SIM.to] = UNM[SIM.to] || []).unshift(row); const sg = sgOf(SIM.to, row); log('السيستم اتعلّم منها ← ' + LEARN_T[sgKind(sg)][1] + ': ' + sgText(SIM.to, sg) + ' — مستني موافقتك في «السيستم اتعلّم»'); }
     if (ans) { log('مالقاش كلمة مفتاحية ← «' + LEAD[SIM.to] + '» فهمها بقواعده ورد، والرسالة اتسجّلت في «مالهاش كلمة مفتاحية»'); out(ans, { head: LEAD[SIM.to], by: 'فهمها من غير كلمة' }); R(); return drawSim(); }
     if (menu) { SIM.menu = true; const who = SIM.to === 'makers' ? 'Art Craft' : team ? 'أحمد' : 'منى';
-      const third = team ? (boss ? C('جاوبني من المساعد الخارجي', 'gmenu#ext') : C('ابعت سؤالي لمديري', 'gmenu#mgr')) : C('أكلّم حد من الفريق', 'human');
+      const third = team && !boss ? C('ابعت سؤالي لمديري', 'gmenu#mgr') : C('أكلّم حد من الفريق', 'human');
       const ch = [genItem(SIM.to, 'ask') ? C('أسأل عن حاجة', 'gmenu#ask') : null, genItem(SIM.to, 'req') ? C('أطلب حاجة', 'gmenu#req') : null, third].filter(Boolean);
       log('مالقاش كلمة مفتاحية و«' + LEAD[SIM.to] + '» مافهمهاش ← بيسأله بالاختيارات: ' + ch.map((c) => '«' + c.label + '»').join(' · '));
       out(SIM.en ? "Sorry, I didn't quite get that 🙏 would you like to:" : 'مش فاهمك أوي يا ' + who + ' 🙏 تحب:', { choices: ch, head: LEAD[SIM.to], name: 'مافهمش', by: 'بيسأل بالاختيارات', ltr: SIM.en });
       R(); return drawSim(); }
     if (cust) { // «قصدك: …؟» once, when his few words nearly say something the system knows — else the polite line
       const near = SIM.en || SIM.meant ? [] : AM.close(RL, 'customers', AM.rest(AM.words(text)), ST.dict); SIM.meant = near.length > 0;
-      if (!near.length) { R(); return simTold('مالقاش كلمة مفتاحية ولا حاجة قريبة من كلامه', AM.words(text)); }
+      if (!near.length) { simTold('مالقاش كلمة مفتاحية ولا حاجة قريبة من كلامه', AM.words(text)); return brainNote(text); }
       log('مالقاش كلمة مفتاحية ← أقرب حاجة لكلامه: ' + near.map((r) => '«' + r.name + '»').join(' · '));
-      out('قصدك: 🙏', { choices: near.map((r) => C(r.name, 'mean#' + r.id)).concat(C('لأ، حاجة تانية', 'mean#no')), head: LEAD.customers, name: 'مافهمش', by: 'بيسأل بالاختيارات' }); R(); return drawSim();
+      out('قصدك: 🙏', { choices: near.map((r) => C(r.name, 'mean#' + r.id)).concat(C('لأ، حاجة تانية', 'mean#no')), head: LEAD.customers, name: 'مافهمش', by: 'بيسأل بالاختيارات' }); brainNote(text); return drawSim();
     }
     const why = 'مالقاش كلمة مفتاحية و«' + LEAD[SIM.to] + '» مافهمهاش' + (SIM.menu ? ' حتى بعد الاختيارات' : '');
-    if (team) return boss ? extAnswer(why, text, row) : toMgr(why, text);
-    return toTeam(why, true);
+    return team && !boss ? toMgr(why, text) : toTeam(why, true);
+  }
+  // «شوف رد Claude» (decision 28): in the real conversation he reads a message nothing understood first. Here it takes a press — a real call on the
+  // day's money; nothing is sent and nothing is learned
+  const BRAIN_NO = { off: 'مفتاح Claude مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»', cap: 'حد النهارده خلص — الرسايل بتمشي من غيره لحد بكرة', month: 'سقف الذكاء الاصطناعي للشهر خلص', busy: 'فيه ضغط دلوقتي — جرّب بعد شوية', refused: 'اعتذر عن الرسالة دي — في الحقيقي بتروح للفريق' };
+  function brainNote(text, hello) {
+    if (!SIM || !ST.unk.ext || !mayEdit('customers')) return;
+    note('في المحادثة الحقيقية Claude بيقرا الرسالة دي الأول، واللي فوق بيحصل لو ماعرفش.', 'sparkle', [{ act: 'brain', label: 'شوف رد Claude', type: 'primary' }], { q: text, hello: !!hello }); drawSim();
+  }
+  async function simBrain(m) {
+    const sim = SIM; const at = SIM.msgs; m.icon = 'clock'; m.text = 'Claude بيقرا الرسالة…'; drawSim();
+    const r = await AR().brainTry(m.q); if (!SIM || SIM !== sim || SIM.msgs !== at) return; // closed or started again meanwhile
+    m.icon = 'sparkle'; if (!r || !r.ok) { m.text = 'Claude مارجّعش رد: ' + (BRAIN_NO[r && r.why] || (r && r.message) || 'جرّب تاني'); if (!r || !['refused', 'cap', 'month', 'off'].includes(r.why)) m.done = false; return drawSim(); }
+    m.text = 'Claude قرا الرسالة — النداء ده كلّف ' + Math.max(1, Math.round((Number(r.cost_usd) || 0) * 100)) + ' سنت من حد النهارده.';
+    const learns = (what) => (ST.unk.learn === false ? 'في الحقيقي ' + what + ' بيستنى «ضيف»' : 'في الحقيقي ' + what + ' بيتضاف لوحده'); const W = arr(r.words).map((w) => '«' + w + '»').join(' · ');
+    if (r.act === 'match') { const it = RL.find((x) => x.id === r.item); if (it) { route(it, 'Claude فهم إنها «' + it.name + '»'); if (W) log(learns('كلامه (' + W + ')') + '، فالمرة الجاية السيستم يرد من غيره'); return drawSim(); } }
+    if (r.act === 'answer') { log('Claude كتب الرد من كلامنا في: ' + arr(r.from).map((n) => '«' + n + '»').join(' · ')); log(learns('الرد ده باسم «' + r.name + '» وكلماته ' + W)); const en = SIM.en && r.textEn; out(en ? r.textEn : r.text, { head: 'Claude', icon: 'sparkle', by: 'من ردودنا إحنا', ltr: !!en }); return drawSim(); }
+    if (r.act === 'choose') { const L = arr(r.items).map((x) => RL.find((y) => y.id === x.id)).filter(Boolean); log('Claude شاف إنه يقصد واحد من: ' + L.map((x) => '«' + x.name + '»').join(' · ')); out('قصدك: 🙏', { choices: L.map((x) => C(x.name, 'mean#' + x.id)).concat(C('لأ، حاجة تانية', 'mean#no')), head: 'Claude', icon: 'sparkle', by: 'بيسأل بالاختيارات' }); return drawSim(); }
+    if (r.act === 'upset') { log('Claude شاف إن العميل متضايق ← للفريق على طول وبيتفتحله طلب'); SIM.handed = true; out(AM.LINES.sorry[SIM.en ? 1 : 0], { ltr: SIM.en }); return drawSim(); }
+    if (r.act === 'none') { log('Claude شاف إن مفيش سؤال ← ' + (m.hello ? 'رد الترحيب زي ما هو' : 'السيستم مابيردّش')); return drawSim(); }
+    log('Claude سابها للفريق' + (r.about ? ' — بيسأل عن «' + r.about + '»، وهتظهر في «لسه من غير رد»' : '') + ' ← سطر مهذب والفريق اتبلّغ'); return drawSim();
   }
   // (v20) a member's message nobody understood → his role's manager on the team number and the bell; her answer teaches the system
   function toMgr(why, text) {
@@ -2515,26 +2657,14 @@
     const row = (UNM.team || []).find((u) => u[0] === SIM.unkText); if (row) row[3] = 'mgr';
     log(why + ' ← أحمد «موظف» ← سؤاله اتبعت لمدير دوره «' + mgr + '» (' + SIM.role + ') على رقم الفريق وفي الجرس');
     out(SIM.en ? "I couldn't answer that 🙏 I sent your question to your manager " + mgr + ', who will reply here.' : 'مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «' + mgr + '»، وهترد عليك هنا.', { head: LEAD.team, name: 'لمدير دوره', by: 'لحظي', ltr: SIM.en });
-    note('السؤال عند «' + mgr + '» — مدير «' + SIM.role + '» — مستنيين ردها', 'headset', [{ act: 'mgrAns', label: 'المدير رد (تجربة)', type: 'primary' }, ST.unk.ext ? { act: 'ext', label: 'عدّي ' + ST.unk.wait + ' دقيقة من غير رد (تجربة)' } : null].filter(Boolean));
+    note('السؤال عند «' + mgr + '» — مدير «' + SIM.role + '» — مستنيين ردها', 'headset', [{ act: 'mgrAns', label: 'المدير رد (تجربة)', type: 'primary' }]);
     R(); return drawSim();
-  }
-  // (v20) a manager's message nobody understood — or a member whose manager didn't answer in time — the outside brain answers with
-  // the general assistant's rules and his role's permissions, and the answer is learnt as a reply for his role (it waits for «ضيف»)
-  function extAnswer(why, text, row0) {
-    const q = text || SIM.unkText || ''; const k = norm(q).replace(/[؟?]/g, '').trim(); const vars = sampleVars('team', null, SIM);
-    const tpl = EXT_TEAM[k] || 'أهلًا يا {العضو} 👋 ده رد ' + brainName() + ' على «' + q + '» بصلاحيات دورك (في التجربة الرد ده مثال).';
-    log(why + ' ← المساعد الخارجي (' + brainName() + ') جاوب أحمد بقواعد «' + LEAD.team + '» وبصلاحيات دور «' + SIM.role + '» — من غير بيانات حساسة');
-    out(fill(tpl, vars), { head: 'المساعد الخارجي · ' + brainName(), icon: 'sparkle', by: 'المساعد مافهمش — المخ الخارجي جاوب' });
-    const row = row0 || (UNM.team || []).find((u) => u[0] === q);
-    if (row && !LEARN_NO.has(norm(q))) { row[3] = 'ext'; row[4] = Object.assign(row[4] || {}, { reply: fill(tpl, vars), who: 'المساعد الخارجي', sg: { t: 'new', kind: 'reply', el: '', name: short(q), words: [short(q)], text: tpl, role: SIM.role } });
-      log('الإجابة اتسجّلت في «السيستم اتعلّم» تحت «الفريق» — رد جديد بكلمات السؤال لدور «' + SIM.role + '»، وبيستنى «ضيف»'); }
-    SIM.handed = false; R(); return drawSim();
   }
   function toTeam(why, unk) {
     const [role, lvl] = unkTo(SIM.to); SIM.handed = true;
     log(why + ' ← رسالة التحويل، والمحادثة اتبعتت لـ «' + role + '»' + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '') + ' على رقم الفريق وفي الجرس');
     out(SIM.en && ST.unk.textEn ? ST.unk.textEn : ST.unk.text, { head: 'رد آلي', name: 'رسالة التحويل', ltr: SIM.en && !!ST.unk.textEn, by: 'لحظي' });
-    note('المحادثة عند «' + role + '» — مستنيين رده', 'headset', [ST.unk.ext ? { act: 'ext', label: 'عدّي ' + ST.unk.wait + ' دقيقة من غير رد (تجربة)', type: 'primary' } : null, { act: 'member', label: 'الموظف رد (تجربة)' }].filter(Boolean));
+    note('المحادثة عند «' + role + '» — مستنيين رده', 'headset', [{ act: 'member', label: 'الموظف رد (تجربة)' }]);
     if (unk) R(); drawSim();
   }
   function route(r, why) {
@@ -2567,7 +2697,7 @@
   // elements; the inquiry's element, its data type (and «التفاصيل»'s mode)
   function genGo(r) {
     const to = SIM.to; const role = to === 'team' ? SIM.role : null; const v = sampleVars(to, r, SIM); const en = SIM.en && !!r.textEn;
-    const none = (why) => (to === 'team' ? (SIM.level === 'manager' ? extAnswer(why, SIM.lastRaw) : toMgr(why, SIM.lastRaw)) : toTeam(why));
+    const none = (why) => (to === 'team' && SIM.level !== 'manager' ? toMgr(why, SIM.lastRaw) : toTeam(why));
     // a customer's (2026-12-23-autoreply-customers.md decision 19): its own text and what is on to choose from — the conversation stays open
     if (to === 'customers') {
       const L = AM.general(RL, r.kind); log('«' + r.name + '» ← رسالته وتحتها اختيارات من اللي شغّال هنا — والمحادثة مابتتقفلش');
@@ -2640,6 +2770,7 @@
   }
   function simAct(act, i) {
     const m = SIM.msgs[i]; if (!m || m.done) return; m.done = true; const r = RL.find((x) => x.id === m.rid);
+    if (act === 'brain') return simBrain(m);
     if ((act === 'late' || act === 'late2') && r) return lateOf(r);
     if (act === 'steps' && r) { SIM.msgs.push({ who: 'in', text: STEP_SAY[r.to + ':' + r.d + '.' + r.el] || 'التفاصيل' }); log('جاوب الخطوات ← الملخص قبل أي حاجة');
       out(fill(confirmOf(r), sampleVars(SIM.to, r, SIM)), { choices: [C('تأكيد', 'confirm#' + r.id), C('إلغاء', 'cancel#' + r.id)], by: 'آخر خطوة — مفيش حاجة بتتكتب من غير «تأكيد»', head: agentOf(r), name: 'الملخص' }); return drawSim(); }
@@ -2648,7 +2779,6 @@
     if (act === 'reqOk' && r) { log(whoText(r) + ' وافق ← «' + r.name + '» اتنفّذ واتبعت «تم»'); out(SIM.en ? 'Done ✓ your request is confirmed.' : 'تم ✓ «' + r.name + '» اتأكد — وفريق «' + r.team + '» بيكمّل معاك.', { head: agentOf(r), ltr: SIM.en, by: 'بعد موافقة ' + whoText(r) }); return drawSim(); }
     if (act === 'reqNo' && r) return toTeam(whoText(r) + ' رفض «' + r.name + '»');
     if (act === 'no') { if (SIM.to === 'team') { log('الموافقة اترفضت ← الرد مااتبعتش'); out('الموافقة اترفضت — الرد ده مااتبعتش.', { head: r ? agentOf(r) : '' }); return drawSim(); } return toTeam('اترفض'); }
-    if (act === 'ext' && SIM.to === 'team') { log('«' + (MEMBER['المدير'] || 'المدير') + '» مردّتش خلال ' + ST.unk.wait + ' دقيقة'); return extAnswer('مدير دوره مردّش', SIM.unkText); }
     if (act === 'mgrAns') { const mgr = MEMBER['المدير'] || 'المدير'; const q = SIM.unkText || ''; const k = norm(q).replace(/[؟?]/g, '').trim(); const vars = sampleVars('team', null, SIM);
       const pair = MGR_ANS[k] || ['أهلًا يا {العضو}، أنا ' + mgr + ' 🙏 خليني أشوفها وأرد عليك في خلال ساعة.', '[اكتب الرد — زي ما مدير الدور رد عليها]']; const said = fill(pair[0], vars);
       out(said, { head: mgr + ' · مدير ' + SIM.role, icon: 'headset', by: 'رد المدير' });
@@ -2656,8 +2786,6 @@
       if (row && !LEARN_NO.has(norm(q))) { row[4] = Object.assign(row[4] || {}, { reply: said, who: mgr, sg: { t: 'new', kind: 'reply', el: '', name: short(q), words: [short(q)], text: pair[1], role: SIM.role } });
         log('ورد «' + mgr + '» السيستم اتعلّم منه ← رد جديد لدور «' + SIM.role + '» في «السيستم اتعلّم» — مستني موافقتك'); }
       SIM.handed = false; R(); return drawSim(); }
-    if (act === 'ext') { const [role] = unkTo(SIM.to); log('محدش من «' + role + '» رد خلال ' + ST.unk.wait + ' دقيقة ← المساعد الخارجي (' + brainName() + ') رد بقواعد «' + LEAD[SIM.to] + '» وكلماته، ومن غير بيانات حساسة؛ والمحادثة لسه عند «' + role + '»');
-      out(EXT[SIM.to], { head: 'المساعد الخارجي · ' + brainName(), icon: 'sparkle', by: 'رد بعد ' + ST.unk.wait + ' دقيقة من غير رد الفريق' }); SIM.handed = false; return drawSim(); }
     if (act === 'member') { const [role] = unkTo(SIM.to); log('«' + role + '» رد ← السيستم ساكت في المحادثة ' + ST.silenceH + ' ساعة');
       out('أهلًا، أنا مريم من ' + role + ' 🙏 قولّي محتاج إيه.', { head: 'مريم · ' + role, icon: 'headset', by: 'رد الموظف' });
       const last = (UNM[SIM.to] || [])[0]; if (last && last[2] === 'دلوقتي') { last[4] = Object.assign(last[4] || {}, { who: 'مريم' }); log('ورد «مريم» بيتعلّم منه السيستم كمان — الاقتراح بيستخدم ردها لما تكتب الإجابة'); }
@@ -2689,7 +2817,7 @@
     if (SIM.handed) { log('المحادثة عند الفريق، فالسيستم ساكت'); return drawSim(); }
     // (v20) the general ones' choices — the type, the element; the inquiry's element, data type, mode; and the «مافهمش» choices
     const grole = SIM.to === 'team' ? SIM.role : null;
-    if (kind === 'gmenu') { if (id === 'mgr') return toMgr('اختار يبعت سؤاله لمديره', SIM.unkText); if (id === 'ext') return extAnswer('اختار «المساعد الخارجي»', SIM.unkText);
+    if (kind === 'gmenu') { if (id === 'mgr') return toMgr('اختار يبعت سؤاله لمديره', SIM.unkText);
       const g = genItem(SIM.to, id); log('اختار «' + c.label + '»'); return g ? sendItem(g) : toTeam('مفيش ' + (id === 'ask' ? 'استفسار' : 'طلب') + ' عام شغّال'); }
     if (kind === 'mean') { if (!r) return simTold('قال «لأ، حاجة تانية»', AM.words(SIM.unkText)); return route(r, 'اختار «' + r.name + '» من «قصدك»، والسيستم اتعلّمها'); }
     if (kind === 'gt') { log('اختار نوع الطلب «' + verbName(id, SIM.to) + '»'); return genEls(id, genItem(SIM.to, 'req')); }
@@ -2925,17 +3053,26 @@
         wait ? null : tabs,
         wait || h('div', { class: 'set-body set-page', role: 'tabpanel', 'data-ars-panel': open, 'data-no-tq': '', 'data-no-cols': '' }, SEC[open]()))];
     }
-    // «اللي مالوش رد» (Safwat 5 Dec — «يقول للعميل رسالة تحويلية … و يبعت لرقم عضو الفريق المختص … و خلي فيه امكانية لمساعد خارجي و حاليا
-    // اربطوا بكلود بحيث لو الموظف مردش خلال وقت معين المساعد الخارجي يرد»)
+    // «اللي مالوش رد» (Safwat 5 Dec — «يقول للعميل رسالة تحويلية … و يبعت لرقم عضو الفريق المختص»; 24 Dec — «اللي ما يتفهمش يروح لكلود و هو يضيفوا
+    // لوحدوا»: the customers' only, at once, a day's money at most — 2026-12-23-autoreply-customers.md decisions 21–30)
+    const spent = { at: 0, v: null }; // what today cost — the admin's to see, asked for once a minute at most
+    function spentLine() {
+      const A = AR(); if (!A || !A.can().admin || !A.brainSpent) return null;
+      if (Date.now() - spent.at > 60000) { spent.at = Date.now(); A.brainSpent().then((v) => { if (v !== spent.v) { spent.v = v; RS(); } }); }
+      return spent.v == null ? null : h('p', { class: 't-small help ar-p', 'data-ars-spent': '' }, 'صرف النهارده: ', h('b', null, h('bdi', null, spent.v.toFixed(2))), ' من ', h('bdi', null, String(ST.unk.day)), ' دولار.');
+    }
+    const noClaude = () => { const S0 = window.IBSettings; return !!(S0 && S0.brainsReady && S0.brainsReady() && !S0.textBrains().some((b) => b.id === 'claude')); };
+    const DAYS = [['0.5', 'نص دولار — حوالي 10 رسايل'], ['1', 'دولار — حوالي 20 رسالة'], ['2', '2 دولار — حوالي 45 رسالة'], ['5', '5 دولار — حوالي 110 رسالة']];
+    const dayOpts = () => DAYS.concat(DAYS.some((x) => x[0] === ST.unk.day) ? [] : [[ST.unk.day, ST.unk.day + ' دولار']]).map(([value, label]) => ({ value, label }));
     function unknownSettings() {
       const steps = h('ol', { class: 'ar-unk-steps', 'data-ars-unk-steps': '' },
         h('li', null, h('b', null, 'المساعد المسؤول بيفهمها'), h('span', { class: 't-small help' }, 'الفريق «' + LEAD.team + '» · العملاء «' + LEAD.customers + '» · المبتكرين «' + LEAD.makers + '» — بقواعده وكلماته، ولو فهمها بيرد.')),
-        h('li', null, h('b', null, 'لو مافهمش: بيسأله بالاختيارات'), h('span', { class: 't-small help' }, 'العميل: لو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة. المبتكر والعضو: «أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد» — ويمشي معاه بالاختيارات («الاستفسار العام» و«الطلب العام» في كل تاب) لحد ما يفهم.')),
-        h('li', null, h('b', null, 'لو برضه مافهمش'), h('span', { class: 't-small help' }, 'العميل: «' + AM.LINES.got[0] + '» — مرة واحدة، والفريق المختص بيتبلّغ، والمحادثة بتفضل مفتوحة فلو كتب سؤال بيترد عليه. المبتكر: رسالة التحويل والمحادثة لعضو الفريق المختص على رقمه وفي الجرس. الفريق: الموظف سؤاله لمدير دوره، والمدير بيجاوبه المساعد الخارجي.')),
-        h('li', null, h('b', null, 'السيستم بيتعلّم منها'), h('span', { class: 't-small help' }, '«' + brainName() + '» بيشوف الناقص من الرسالة ورد الفريق عليها — كلمات لحاجة موجودة أو رد / استفسار / طلب جديد في مكانه — وكل اقتراح مستني موافقتك في «السيستم اتعلّم»؛ واللي بتشيله مابيتقترحش تاني. ورد المدير أو المساعد الخارجي على سؤال عضو بيتسجّل لدوره.')),
-        h('li', null, h('b', null, 'لو محدش رد خلال ' + ST.unk.wait + ' دقيقة: المساعد الخارجي'), h('span', { class: 't-small help' }, ST.unk.ext ? brainName() + ' بيرد بقواعد المساعد المسؤول وكلماته، ومن غير بيانات حساسة — والمحادثة فاضلة عند الفريق.' : 'مقفول — المحادثة بتستنى الفريق.')));
+        h('li', null, h('b', null, 'لو مافهمش رسالة عميل: Claude بيقراها'), h('span', { class: 't-small help', 'data-ars-brain-step': ST.unk.ext ? 'on' : 'off' }, ST.unk.ext ? 'على طول، قبل أي حد: لو يقصد رد أو استفسار أو طلب عندنا السيستم بيكمّل منه، ولو إجابته في كلامنا بيكتبها منه هو بس — من غير سعر ولا وعد من عنده. مابياخدش اسم ولا تليفون ولا عنوان.' : 'مقفول — رسالة العميل بتمشي للخطوة اللي بعدها.')),
+        h('li', null, h('b', null, 'لو برضه مافهمش: بيسأله بالاختيارات'), h('span', { class: 't-small help' }, 'العميل: لو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة. المبتكر والعضو: «أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد» — ويمشي معاه بالاختيارات («الاستفسار العام» و«الطلب العام» في كل تاب) لحد ما يفهم.')),
+        h('li', null, h('b', null, 'وفي الآخر: الفريق'), h('span', { class: 't-small help' }, 'العميل: «' + AM.LINES.got[0] + '» — مرة واحدة، والفريق المختص بيتبلّغ، والمحادثة بتفضل مفتوحة فلو كتب سؤال بيترد عليه. المبتكر: رسالة التحويل والمحادثة لعضو الفريق المختص على رقمه وفي الجرس. الفريق: الموظف سؤاله لمدير دوره، والمدير سؤاله لـ «' + ST.unk.to.team[0] + '».')),
+        h('li', null, h('b', null, 'السيستم بيتعلّم منها'), h('span', { class: 't-small help' }, (ST.unk.ext ? (ST.unk.learn ? 'اللي Claude عرفه بيتضاف لوحده فالمرة الجاية السيستم يرد من غيره، وتقدر تراجعه في «السيستم اتعلّم». ' : 'اللي Claude عرفه بيستنى «ضيف» في «السيستم اتعلّم». ') : '') + 'ورد الفريق على سؤال مالوش رد بيبقى اقتراح بيستنى «ضيف»؛ واللي بتشيله مابيتقترحش تاني. ورد المدير على سؤال عضو بيتسجّل لدوره.')));
       const toRows = ['team', 'customers', 'makers'].map((to) => { const v = ST.unk.to[to];
-        if (to === 'team') return [h('b', null, TO[to]), h('p', { class: 't-small help ar-unk-team', 'data-ars-unk-team': '' }, 'الموظف ← مدير دوره هو · المدير ← المساعد الخارجي (' + brainName() + ')، وإجابته بتتسجّل لدوره في «السيستم اتعلّم»')];
+        if (to === 'team') return [h('b', null, TO[to]), h('p', { class: 't-small help ar-unk-team', 'data-ars-unk-team': '' }, 'الموظف ← مدير دوره هو · المدير ← «' + v[0] + '»')];
         return [h('b', null, TO[to]), U.Select({ id: 'ars-unk-role-' + to, label: 'الدور — ' + TO[to], value: v[0], options: ROLES.map((x) => ({ value: x, label: x })), onChange: (x) => { v[0] = x; mark(); } }),
           U.Select({ id: 'ars-unk-lvl-' + to, label: 'المستوى — ' + TO[to], value: v[1], search: false, options: LEVELS.map(([k, n]) => ({ value: k, label: n })), onChange: (x) => { v[1] = x; mark(); } })]; });
       return [K.Section('بيحصل إيه في الرسالة اللي مالهاش كلمة مفتاحية', [steps], null, { th: false }),
@@ -2944,10 +3081,12 @@
           h('p', { class: 't-small help ar-p' }, 'بتتبعت لأي حد يكتب «عايز أكلم حد»، وللمبتكر لما السيستم مايفهمش رسالته.')], null, { th: false }),
         K.Section('بتوصل لمين', [h('div', { class: 'ar-unk-to', 'data-ars-unk-to': '' }, toRows.map((row) => h('div', { class: 'ar-unk-row' }, row))),
           h('p', { class: 't-small help ar-p' }, 'على رقم الفريق وفي الجرس — نفس قواعد «المستلم» و«المستوى» في التنبيهات. والعضو لازم رقمه يبقى في ملفه.')], null, { th: false }),
-        K.Section('المساعد الخارجي', [K.Switch({ id: 'ars-ext', label: 'المساعد الخارجي يرد لو محدش من الفريق رد', help: 'بيرد بقواعد المساعد المسؤول وكلماته — ومن غير تليفونات ولا عناوين ولا فلوس — وبيقول إنه رد آلي.', checked: ST.unk.ext, onChange: (v) => { ST.unk.ext = v; mark(); RS(); } }),
-          ST.unk.ext ? h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-ext-brain', label: 'المساعد', value: ST.unk.brain, search: false, options: BRAINS.map(([id, n, ok]) => ({ value: id, label: n + (ok ? ' — مربوط' : ' (مش مربوط)') })), onChange: (v) => { ST.unk.brain = v; mark(); RS(); } }),
-            U.Select({ id: 'ars-ext-wait', label: 'لو محدش رد خلال', value: ST.unk.wait, search: false, options: ['5', '10', '15', '30', '60'].map((x) => ({ value: x, label: x + ' دقيقة' })), onChange: (v) => { ST.unk.wait = v; mark(); RS(); } })) : null,
-          ST.unk.ext ? h('p', { class: 't-small help ar-p' }, 'الشركة من «الإعدادات › الذكاء الاصطناعي › المزوّدين» — Claude مربوط دلوقتي. ولو رد الموظف قبل المهلة المساعد الخارجي مابيردش.') : null], null, { th: false })];
+        K.Section('المساعد الخارجي', [K.Switch({ id: 'ars-ext', label: 'Claude يقرا رسالة العميل اللي السيستم مافهمهاش', help: 'بيرد على طول من ردودنا إحنا بس، وبيعلّم السيستم. للعملاء بس — المبتكرين والفريق من غيره.', checked: ST.unk.ext, onChange: (v) => { ST.unk.ext = v; mark(); RS(); } }),
+          ST.unk.ext && noClaude() ? U.InlineNote({ kind: 'warning', children: 'مفتاح Claude مش مربوط دلوقتي — اربطه من «الإعدادات › الربط بالمنصات»، ولحد ساعتها الرسايل بتمشي من غيره.' }) : null,
+          ST.unk.ext ? h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-ext-day', label: 'الحد في اليوم', value: ST.unk.day, search: false, options: dayOpts(), onChange: (v) => { ST.unk.day = v; mark(); RS(); } })) : null,
+          ST.unk.ext ? K.Switch({ id: 'ars-ext-learn', label: 'يضيف اللي اتعلّمه لوحده', help: 'كلام العميل بيبقى كلمة على ردّه، والإجابة الجديدة بتبقى رد — لحد 5 ردود في اليوم. لو مقفول كله بيستنى «ضيف».', checked: ST.unk.learn, onChange: (v) => { ST.unk.learn = v; mark(); RS(); } }) : null,
+          ST.unk.ext ? spentLine() : null,
+          ST.unk.ext ? h('p', { class: 't-small help ar-p' }, 'لما الحد يخلص الرسايل بتمشي من غيره لحد بكرة. ونص الحد بالكتير بيروح لقراية ردود الفريق.') : null], null, { th: false })];
     }
     // «الكلمات المفتاحية» (Safwat — the general keywords every assistant reads, in Arabic and English, in the system and on WhatsApp)
     function keywordSettings() {

@@ -148,12 +148,21 @@ export async function learnFrom(deps: Deps, q: Question, v: Json, conv: string |
 
 // ---------------------------------------------------------------- the team's own answers (decision 27)
 const TICK_MAX = 3; const ANSWER_MS = 10 * 60_000; const TICK_DAYS = 3;
+/** the phrases learned for one people (`item` = the reply each means) and the ones the team took off, the newest first — the API gives a thousand
+ *  rows at a time, and a phrase left out would be one it had learned and doesn't know */
+export async function phraseBook(db: any, aud: string): Promise<{ learned: Learned; dismissed: string[] }> {
+  const P: Json[] = [];
+  for (let i = 0; i < 4000; i += 1000) {
+    const r = rows(await db.from('ai_phrases').select('phrase, meaning, status').eq('aud', aud).in('status', ['learned', 'dismissed']).order('id', { ascending: false }).range(i, i + 999));
+    P.push(...r); if (r.length < 1000) break;
+  }
+  return { learned: P.filter((r) => r.status === 'learned' && r.meaning).map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning) })), dismissed: P.filter((r) => r.status === 'dismissed').map((r) => String(r.phrase ?? '')) };
+}
 /** the customers' items and learned phrases as arInbound reads them */
 export async function customersBook(deps: Deps): Promise<{ items: Json[]; learned: Learned; dismissed: string[] }> {
   const items = rows(await deps.db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', 'customers').eq('active', true).limit(1000))
     .map((r) => ({ ...(isObj(r.spec) ? r.spec : {}), id: String(r.id), to: r.aud, kind: r.kind, name: String(r.name ?? ''), on: r.active !== false }));
-  const P = rows(await deps.db.from('ai_phrases').select('phrase, meaning, status').eq('aud', 'customers').in('status', ['learned', 'dismissed']).limit(2000));
-  return { items, learned: P.filter((r) => r.status === 'learned' && r.meaning).map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning) })), dismissed: P.filter((r) => r.status === 'dismissed').map((r) => String(r.phrase ?? '')) };
+  return { items, ...(await phraseBook(deps.db, 'customers')) };
 }
 /** cs-auto's tick: questions of the last three days the system couldn't answer and a member did — read once each, on half of the day's money */
 export async function brainTick(deps: Deps): Promise<{ read: number; kept: number }> {

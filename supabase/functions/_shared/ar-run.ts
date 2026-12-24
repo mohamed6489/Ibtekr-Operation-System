@@ -21,7 +21,7 @@ import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll, trimAll } from './ar
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
 import { answer, customerFill, type AskQuery } from './ar-read.ts';
-import { askBrain, brainOn, hideName, learnFrom, lineFor, type Line, type Question } from './ar-brain-run.ts';
+import { askBrain, brainOn, hideName, learnFrom, lineFor, phraseBook, type Line, type Question } from './ar-brain-run.ts';
 
 type Json = Record<string, any>;
 const E = (globalThis as any).IBArEngine;
@@ -119,9 +119,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
   // the phrases learned from «قصدك» picks (0260 — decision 5) and by Claude (0301): the reply each one means, read with the message when nothing
   // matched — and the ones the team took off («شيل»): a message that says one is the team's, never Claude's
-  const phrases = rows(await db.from('ai_phrases').select('phrase, meaning, status').eq('aud', aud).in('status', ['learned', 'dismissed']).limit(2000));
-  const learned = phrases.filter((r) => r.status === 'learned' && r.meaning).map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning) }));
-  const dismissed = phrases.filter((r) => r.status === 'dismissed').map((r) => ({ phrase: String(r.phrase ?? ''), item: 'x' }));
+  const { learned, dismissed: off } = await phraseBook(db, aud); const dismissed = off.map((phrase) => ({ phrase, item: 'x' }));
   const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
   const { data: lastOut } = await db.from('cs_messages').select('created_at').eq('conversation_id', conv.id).eq('kind', 'out').order('created_at', { ascending: false }).limit(1);
   const lastHuman = Array.isArray(lastOut) && isObj(lastOut[0]) ? Date.parse(String(lastOut[0].created_at)) || null : null;

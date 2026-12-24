@@ -16,7 +16,7 @@ const ITEMS = customersAfter((SEED as any).items) as any[]; const idOf = (name: 
 const LIVE = ITEMS.filter((x) => x.active !== false && !x.spec.gen);
 const nOf = (name: string) => LIVE.findIndex((x) => x.name === name) + 1; // the number Claude sees it by
 const EMPTY = { act: 'team', items: [], from: [], reply: '', reply_en: '', name: '', asks: [], asks_en: [], phrases: [] };
-type Opt = { claude?: (p: any, n: number) => any; unk?: any; ar?: any; ai?: any; budget?: string; key?: string | null; phrases?: any[]; messages?: any[]; learned?: any[]; runs?: any[]; customer?: any; chan?: any; repliesMax?: number; due?: boolean };
+type Opt = { claude?: (p: any, n: number) => any; unk?: any; ar?: any; ai?: any; budget?: string; key?: string | null; phrases?: any[]; messages?: any[]; learned?: any[]; runs?: any[]; customer?: any; chan?: any; repliesMax?: number; due?: boolean; maxRows?: number };
 function setup(o: Opt = {}) {
   const graph: string[] = []; const asked: any[] = []; const waits: number[] = []; const starts: any[] = []; let seq = 0;
   const put = async (t: string, row: any) => { const { error } = await db.from(t).insert(row); if (error) throw new Error(t + ': ' + error.message); };
@@ -29,7 +29,7 @@ function setup(o: Opt = {}) {
     cs_messages: o.messages ?? [{ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: at(-600) }],
     vendors: [], profiles: [], products: [], roles: [{ id: 'cs', name: 'خدمة العملاء' }], tickets: [], ticket_events: [], ar_approvals: [], orders: [], order_items: [],
     ar_items: ITEMS, ai_phrases: o.phrases ?? [], ar_learned: o.learned ?? [], ar_runs: o.runs ?? [], ai_runs: [],
-  }, { rpc: {
+  }, { ...(o.maxRows ? { maxRows: o.maxRows } : {}), rpc: {
     cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 't', waba_id: '1', phone_id: '5' }) : null), ar_customer_orders: () => [], ar_sale_count: () => 0, ar_ship_cost: () => null,
     app_secret_env: () => (o.key === null ? {} : { ANTHROPIC_API_KEY: o.key ?? 'sk-test' }),
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync', ar_brain_due: () => o.due !== false,
@@ -55,6 +55,11 @@ Deno.test('match: his words are one of our replies — it goes out as itself, an
   assertEquals(s.run().item_id, idOf('التقسيط')); assertEquals(s.run().meta.brain, 'match'); assertEquals(s.db.rows('ai_phrases').map((x: any) => [x.phrase, x.meaning]), [['بتبيعوا بالاجل', idOf('التقسيط')]]);
   assertEquals([s.book().status, s.book().action, s.book().output, s.book().model, s.book().cost_usd], ['ok', 'autoreply', { act: 'match' }, 'claude-opus-5-5', 0.048]); assertEquals(s.db.rows('ar_learned').length, 0);
   const b = setup({ phrases: s.db.rows('ai_phrases') }); const r2 = await b.say('مساء الخير هو انتوا بتبيعوا بالاجل؟'); assertEquals([r2.what, b.asked.length], ['reply', 0]); assertMatch(b.graph[0], /تقسيط/); assertEquals(b.run().meta.brain, undefined);
+});
+
+Deno.test('more than a thousand phrases learned: the API gives a thousand rows at a time, and the oldest still answers without Claude', async () => {
+  const many = Array.from({ length: 1400 }, (_, i) => ({ id: i + 1, aud: 'customers', phrase: i ? 'جمله ' + 'ا'.repeat(1 + (i % 40)) + ' ' + 'ب'.repeat(1 + Math.floor(i / 40)) : 'بتبيعوا بالاجل', meaning: idOf('التقسيط'), status: 'learned' }));
+  const s = setup({ phrases: many, maxRows: 1000 }); const r = await s.say('هو انتوا بتبيعوا بالاجل؟'); assertEquals([r.what, s.asked.length], ['reply', 0]); assertMatch(s.graph[0], /تقسيط/);
 });
 
 Deno.test('match on an inquiry: the system reads its own data — the product asked for when he named none, once only', async () => {

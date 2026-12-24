@@ -56,6 +56,8 @@
 button.ar-wa-b{cursor:pointer}
 button.ar-wa-b:hover:not(:disabled){background:var(--color-bg-hover)}
 button.ar-wa-b:disabled{opacity:.5;cursor:default}
+.cs-msgs :is(.b-out,.b-auto) .ar-wa-b{color:var(--color-text-on-brand)}
+.cs-msgs :is(.b-out,.b-auto) button.ar-wa-b:hover:not(:disabled){background:rgba(255,247,239,.14)}
 .ar-sys{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 8px;align-self:center;max-width:94%;padding:6px 12px;border:1px solid var(--color-warning-border);border-radius:999px;background:var(--color-warning-bg);color:var(--color-orange-text);font-size:12px;font-weight:600;text-align:center}
 .ar-sys.done{opacity:.7}
 .ar-sys-acts{display:inline-flex;gap:6px;flex-wrap:wrap}
@@ -734,6 +736,26 @@ button.ar-wa-b:disabled{opacity:.5;cursor:default}
 .ar-kws{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .ar-kw{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:6px;background:var(--color-bg-tint);font-size:12.5px;color:var(--color-text-primary);white-space:nowrap}
 .ar-kw.more,.ar-kw.en{background:none;border:1px solid var(--color-border-subtle);color:var(--color-text-secondary)}
+/* what the customers taught it (2026-12-23-autoreply-customers.md decision 28): the learned phrases of a reply behind one chip, a reply Claude
+   added and nobody looked at yet, and the drawer's lists */
+button.ar-kw.learnt{gap:4px;border:1px dashed var(--color-brand-default);background:none;font:inherit;font-size:12.5px;color:var(--color-brand-default);cursor:pointer}
+button.ar-kw.learnt:hover{background:var(--color-bg-hover)}
+button.ar-kw.learnt>.ic{width:14px;height:14px;color:var(--color-text-gold)}
+.ar-ai-tag{display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;background:var(--color-warning-bg);color:var(--color-warning-text,#8a5a00);border:1px solid var(--color-warning-border)}
+.ar-ai-tag>.ic{width:12px;height:12px;color:var(--color-warning-base)}
+.ar-unm.vsection{gap:10px}
+.ar-unm.vsection>.head{margin-bottom:2px}
+.ar-unm>:is(p,.ar-learn,.ar-learn-ans){margin:0}
+.ar-unm>.ar-learn-txt+.ar-learn-txt{margin-top:-4px}
+.ar-unm-meta{flex-wrap:wrap}
+.ar-unm-meta>span{white-space:nowrap}
+.ar-unm-meta>.ar-asks{flex:1 1 100%;white-space:normal;overflow-wrap:anywhere;color:var(--color-text-primary);font-weight:600}
+.ar-phs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ar-ph{display:flex;align-items:center;gap:8px;padding:4px 0}
+.ar-ph+.ar-ph{border-top:1px solid var(--color-border-subtle)}
+.ar-ph-t{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:1.7}
+.ar-ph-a{display:flex;align-items:center;gap:4px;flex:none}
+.ar-learnt{display:flex;flex-direction:column;gap:8px}
 .ar-trig-none{display:inline-block;line-height:26px;font-size:13px;color:var(--color-text-secondary)}
 .ar-card .ar-prev{border:1px solid var(--color-border-subtle);border-radius:10px;padding:10px 14px;background:var(--color-bg-base);gap:8px}
 .ar-card .ar-prev-en{border-top-style:solid}

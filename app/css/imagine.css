@@ -529,8 +529,8 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
 .pal-edit .bars{display:flex;height:40px;border-radius:var(--r);overflow:hidden} .pal-edit .bars i{flex:1}
 .ruletbl input{max-width:90px}
 
-/* decision 19 (mobile first): every tap 44px on phones — the prototype's icon buttons and tabs were 40px */
-@media (max-width:767px){
+/* decision 19 (mobile first): every tap 44px on phones — the prototype's icon buttons and tabs were 40px; decision 23: on a tablet under a finger too */
+@media (max-width:767px),(max-width:1023px) and (pointer:coarse){
   .icon-btn{width:44px;height:44px;min-width:44px;min-height:44px}
   .exp-tabs button,.tabs button,.chips button{min-height:44px}
   .btn,#selAll,#copyLink{min-height:44px}
@@ -560,11 +560,11 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
 @media (max-width:1100px){.disc-grid{grid-template-columns:1fr}}
 .disc-ro{display:flex;gap:8px;align-items:center;background:#fbf6ec}
 .disc-rows{display:grid;gap:10px}
-.disc-row{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr) 44px;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e6dac3);border-radius:12px;background:#fff}
+.disc-row{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--line,#e6dac3);border-radius:var(--r-l);background:#fff}
 .disc-row .field{margin:0}
 .disc-n{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brand,#005642);color:#f3ebdd;font-weight:800;align-self:center}
-.disc-code code{display:block;min-height:40px;padding:9px 10px;border-radius:10px;background:#f6f1e7;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.disc-del{width:44px;height:44px}
+.disc-code code{display:block;height:var(--h);line-height:var(--h);padding:0 10px;border-radius:var(--r);background:#f6f1e7;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.disc-del{width:var(--h);height:var(--h)}
 .disc-err{margin-top:10px;color:#a33;font-size:13px;display:flex;gap:6px;align-items:center}
 .disc-bad{color:#a33}
 @media (max-width:640px){
@@ -576,3 +576,52 @@ textarea.inp{min-height:88px;line-height:1.6;resize:vertical}
 .seed-box>h2{margin:0}
 .seed-box p{margin:0}
 .seed-box .btn{min-height:44px}
+
+/* «إيقاع الواجهة» (decision 23; CLAUDE.md R1 — docs/superpowers/plans/2026-12-23-ui-rhythm.md): controls on one line are one height, from the
+   size variables — --h-s 32 inside rows, --h 36 in heads, toolbars and forms, --h-l 44 for a page's main action — and all of them 44 under a
+   finger up to 1023. A new control takes its size from here, never a number of its own (tests/e2e/ui-rhythm-imagine.spec.mjs measures it). */
+:root{--h-s:32px}
+input.inp,select.inp,select.inp-s,.search input{height:var(--h);min-height:0;padding-block:0}
+.search svg{top:50%;transform:translateY(-50%)}
+.inp.r{height:var(--h-s)}
+.btn-s{min-height:var(--h-s)}
+.icon-btn.sq{width:var(--h-s);height:var(--h-s)}
+.row:not(.between)>.icon-btn:not(.sq){width:var(--h);height:var(--h)}
+.seg{min-height:var(--h)}
+.seg button:not(.dot):not(.tile){min-height:calc(var(--h) - 8px)}
+.swap{min-height:var(--h-s)}
+.qty{height:var(--h-s);border:0;box-shadow:inset 0 0 0 1px var(--line-2)}
+.qty.l{height:var(--h-l)}
+.qty button{height:100%}
+/* a design's piece in the editor on a phone: the name and price take the line, the controls the one under it */
+@media (max-width:640px){
+  .ed-item{grid-template-columns:52px minmax(0,1fr) auto auto;row-gap:8px}
+  .ed-item>img{grid-row:1}.ed-item>img+div{grid-column:2/-1;grid-row:1}
+  .ed-item>.hero-r{grid-column:1/3;grid-row:2}
+}
+.st-foot .btn,.sheet-foot .btn{min-height:var(--h-l)}
+@media (max-width:767px),(max-width:1023px) and (pointer:coarse){
+  :root{--h-s:44px;--h:44px}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px} /* under 16 an iPhone zooms the page into the box */
+}
+
+/* the panel's tables (CLAUDE.md R7 — Safwat 24 Dec: «اول عمود و اخر عمود اللي فيه ال 3 نقط دول دايما ثابتين … و لو الجدول فيه سكرول عرفني
+   بشادو ايفيكت بسيط»): js/pages/table-edges.js, the system's own script, marks them — the ⋮ column stays at the table's end, a table wider
+   than its box keeps its first column (with the one after the checkbox), and a soft shadow says which side has more. From 701: under it
+   they are cards (above). A new table only needs its scroller .tbl-w, inside its .box (the box has the padding, the scroller none). */
+td .mini{max-width:none} /* the pinned picture keeps its 64px: with max-width 100% a tight table squeezed it to nothing */
+@media (min-width:701px){
+  table.sticky-end tr>:last-child{position:sticky;inset-inline-end:0;z-index:2;background:var(--surface)}
+  table.sticky-col1 tr>:first-child{position:sticky;inset-inline-start:0;z-index:2;background:var(--surface)}
+  table.sticky-col1.sticky-sel tr>:nth-child(2){position:sticky;inset-inline-start:var(--sel-w,44px);z-index:2;background:var(--surface)}
+  table.sticky-end tr>:last-child:has(.menu){z-index:9} /* an open ⋮ menu goes over the pinned cells of the rows under it */
+}
+/* the menu of the last rows was cut by the table's own box («إخفاء» and «حذف» out of reach): a box that does not slide lets it out while open */
+.tbl-w:not([data-xs]):has(.menu){overflow:visible}
+[data-xs]{position:relative}
+[data-xs]::before,[data-xs]::after{content:"";position:absolute;top:0;bottom:0;width:18px;pointer-events:none;z-index:6;opacity:0;transition:opacity .16s ease;transform:translateX(var(--xs-x,0px))}
+[data-xs]::before{inset-inline-start:var(--xs-so,0px);background:linear-gradient(to left,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs]::after{inset-inline-end:var(--xs-eo,0px);background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[dir=ltr] [data-xs]::before{background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[dir=ltr] [data-xs]::after{background:linear-gradient(to left,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs~="s"]::before,[data-xs~="e"]::after{opacity:1}

@@ -216,6 +216,59 @@ export function hrRoute(c) {
     H.objects.set(key, { type: 'application/pdf', by: u.id }); return json(200, { Key: 'hr-docs/' + key, Id: 'obj-hr-' + H.objects.size });
   }
 
+  // usage plan decision 26 (0301): hr_screen — every part IBHR.load() reads, answered by this mock's own routes for this member (so the
+  // same rows the separate reads give, with the same filters); H.screenOff = the database before 0301 (PGRST202). The parts' own RPC
+  // calls are not kept in H.calls — the page made one call.
+  if (rpc && rpc[1] === 'hr_screen') {
+    if (H.screenOff) return refuse(404, 'PGRST202', 'Could not find the function public.hr_screen in the schema cache');
+    if (H.down) return json(503, { message: 'mock: hr down' });
+    const b = c.body() || {}; const kept = H.calls.length;
+    const ask = (verb, where, params, body) => {
+      let out = { status: 0, body: null }; const qs = new URLSearchParams(params || {}).toString();
+      hrRoute({ ...c, method: verb, path: '/rest/v1/' + where, url: new URL('http://mock/rest/v1/' + where + (qs ? '?' + qs : '')), hd: { accept: 'application/json' }, body: () => body || {},
+        json: (status, data) => { out = { status, body: data }; return out; } });
+      return out;
+    };
+    const need = (table, params) => { const r = ask('GET', table, params); if (r.status !== 200 || !Array.isArray(r.body)) throw new Error(table + ' ' + r.status); return r.body; };
+    const soft = (table, params) => { const r = ask('GET', table, params); return r.status === 200 && Array.isArray(r.body) ? r.body : []; };
+    const call = (fn, args, none) => { const r = ask('POST', 'rpc/' + fn, null, args); return r.status === 200 && r.body != null ? r.body : none; };
+    const TASKS = 'id,member_id,title,status,day,reason,reviewer_id,until,review_note,done_at,created_by,created_at';
+    try {
+      const out = {
+        team: call('hr_team', {}, []),
+        members: need('hr_members', { select: 'member_id,shift_start,shift_end,hire_date,leave_days' }),
+        pay: soft('hr_pay', { select: 'member_id,salary,holdback,allowances' }),
+        att: need('hr_attendance', { select: 'id,member_id,day,in_at,out_at,remote,source,note,by_id,ot_from,ot_ticket,presence_due', day: 'gte.' + b.p_since, order: 'day.desc', limit: '5000' }),
+        ot: need('hr_overtime', { select: 'id,member_id,day,start_at,end_at,minutes,kind,note,status,paid_minutes,pay_month,decided_by,decided_at,reason,created_at,ticket_id', day: 'gte.' + b.p_since, order: 'created_at.desc', limit: '3000' }),
+        req: need('hr_requests_v', { select: 'id,member_id,type,from_day,to_day,at_time,hours,amount,months,note,status,decided_by,decided_at,reason,created_by,created_at,doc_path,ticket_id', created_at: 'gte.' + b.p_req_since, order: 'created_at.desc', limit: '3000' }),
+        hol: need('hr_holidays', { select: 'id,name,day,days,kind,status' }),
+        lt: need('hr_leave_types', { select: 'name,days,paid,doc,carry,approval,deducts,unpaid,sort' }),
+        br: need('hr_bonus_rules', { select: 'id,name,cond,amount,active', order: 'id.asc' }),
+        otp: need('hr_ot_periods', { select: 'id,range_text,scope,counts,created_by,created_at', order: 'created_at.desc' }),
+        kpis: need('hr_kpis', { select: 'id,member_id,name,src,weight,target,inverse,sort,active' }),
+        scores: need('hr_scores', { select: 'member_id,month,score,actuals,note,rated_by,rated_at', month: 'gte.' + b.p_score_since }),
+        extras: soft('hr_extras', { select: 'id,member_id,quarter,rule,amount,status', order: 'created_at.desc', limit: '500' }),
+        meet: need('hr_meetings', { select: 'id,member_id,reason,status,day,time_text,place,outcome,plan,goals,support,review_on,progress,notes,ref,created_at', order: 'created_at.desc', limit: '500' }),
+        adj: soft('hr_adjustments', { select: 'id,member_id,month,amount,label,note,kind,voided_at', month: 'gte.' + b.p_adj_since }),
+        payroll: soft('hr_payroll', { select: 'month,status,total,paid_account', order: 'month.desc', limit: '36' }),
+        docs: soft('hr_documents', { select: 'id,member_id,kind,path,name,start_on,end_on,created_at', voided_at: 'is.null' }),
+        settings: call('hr_settings', {}, {}),
+        notes: u.status === 'active' && hasPerm(u, 'hr.edit') === 'F' ? call('hr_member_notes', {}, []) : [],
+        tasks_open: need('hr_tasks', { select: TASKS, status: 'neq.خلصت', order: 'id.asc', limit: '3000' }),
+        tasks_done: need('hr_tasks', { select: TASKS, status: 'eq.خلصت', done_at: 'gte.' + b.p_task_since, order: 'done_at.desc', limit: '2000' }),
+        people: call('hr_task_people', {}, []),
+        paid: soft('hr_payroll_paid', { select: 'month,member_id,amount,account,early_reason,paid_at', month: 'gte.' + b.p_adj_since }),
+        ot_adjust: soft('hr_ot_adjust', { select: 'id,member_id,month,minutes,reason,by_id,at', month: 'gte.' + b.p_adj_since, order: 'at.desc' }),
+        evals: call('hr_evaluations_list', { p_from: b.p_ev_from, p_to: b.p_ev_to }, []),
+        carry: soft('hr_members', { select: 'member_id,leave_carry,leave_carry_year,leave_used_open,leave_used_open_year' }),
+        note_log: soft('hr_notes_log', { select: 'id,member_id,kind,period,body,due_at,ticket_id,by_id,at', order: 'at.desc', limit: '1000' }),
+        pay_edit: Number((soft('hr_payroll_edits', { select: 'id', order: 'id.desc', limit: '1' })[0] || {}).id) || 0,
+      };
+      H.calls.length = kept; H.calls.push({ fn: 'hr_screen', ...JSON.parse(JSON.stringify(b)), by: u.id }); H.screenCalls = (H.screenCalls || 0) + 1;
+      return json(200, out);
+    } catch (e) { H.calls.length = kept; return refuse(500, 'XX000', 'mock: ' + e.message); }
+  }
+
   // ---------- the RPCs ----------
   if (rpc) {
     const f = rpc[1]; const b = c.body(); H.calls.push({ fn: f, ...JSON.parse(JSON.stringify(b)), by: u.id });

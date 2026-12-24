@@ -112,7 +112,7 @@
   }
   const LV = [['manager', 'مدير'], ['employee', 'موظف'], ['viewer', 'مشاهد']];
   function settingsTab() {
-    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal.html';
+    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal/';
     const copy = () => { try { navigator.clipboard.writeText(link).then(() => K.toast('اتنسخ لينك البوابة', 'success'), () => K.toast('اتنسخ لينك البوابة')); } catch (e) { K.toast('اتنسخ لينك البوابة'); } };
     const linkCard = K.Section('لينك البوابة', [h('div', { class: 'pa-link' }, h('code', { dir: 'ltr' }, link)),
       h('div', { class: 'row', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, Button({ icon: 'copy', label: 'نسخ', attrs: { 'data-pa-copy': '' }, onClick: copy }), // ui-rhythm R6 (Safwat 23 Dec): «نسخ» and «واتساب» touched — a .row is no flex box by itself
@@ -148,7 +148,7 @@
   const TABS = [['requests', 'الطلبات'], ['users', 'المستخدمين'], ['settings', 'الإعدادات']];
   function view() {
     const pending = st.rows ? st.rows.filter((r) => r.status === 'pending').length : null;
-    const head = K.PageHead('بوابة المبتكرين', 'طلبات المبتكرين من البوابة، ومستخدمينها، وإعداداتها', Button({ icon: 'external', label: 'افتح البوابة', onClick: () => window.open('portal.html', '_blank', 'noopener') }));
+    const head = K.PageHead('بوابة المبتكرين', 'طلبات المبتكرين من البوابة، ومستخدمينها، وإعداداتها', Button({ icon: 'external', label: 'افتح البوابة', onClick: () => window.open('portal/', '_blank', 'noopener') }));
     const tabs = K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label: id === 'requests' && pending ? label + ' (' + pending + ')' : label })), active: st.tab, label: 'أقسام بوابة المبتكرين',
       onChange: (id) => { st.tab = id; try { history.replaceState(null, '', '#portal-' + id); } catch (e) { /* sandboxed */ } R(); } });
     const body = st.tab === 'users' ? usersTab() : st.tab === 'settings' ? settingsTab() : requestsTab();

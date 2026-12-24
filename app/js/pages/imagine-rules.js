@@ -5,7 +5,8 @@
      usedBy(kind, v, looks) → the looks that use a value (a room / style / colour) — the page refuses to delete one in use
      lookIssues(look) → what a look still needs to be published (empty = ready)
      dotOf(x, y, w, h) → { x, y } in % of the picture, rounded to 0.1 and kept inside it
-     statsOf(rows, cfg) → the counters summed: { open, rooms: [[ar, n]], styles, colors, budgets, looks: [[id, n]], products: [[id, n]] } */
+     statsOf(rows, cfg) → the counters summed: { open, rooms: [[ar, n]], styles, colors, budgets, looks: [[id, n]], products: [[id, n]],
+       and the two popups' (decision 31): studio, tries, made, carts (a design, a room or a piece put in the cart), tried: [[id, n]] } */
 (function (root, factory) {
   const api = factory(); root.IBImagineRules = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -83,8 +84,9 @@
     const sum = (kind) => { const m = new Map(); R.filter((r) => r.kind === kind).forEach((r) => m.set(r.key, (m.get(r.key) || 0) + (Number(r.n) || 0))); return m; };
     const named = (kind, list) => { const m = sum(kind); const names = new Map((list || []).map((x) => [x.v, x.ar])); return [...m.entries()].filter(([k]) => names.has(k)).map(([k, n]) => [names.get(k), n]).sort((a, b) => b[1] - a[1]); };
     const top = (kind) => [...sum(kind).entries()].sort((a, b) => b[1] - a[1]);
-    const open = [...sum('open').values()].reduce((a, b) => a + b, 0);
-    return { open, rooms: named('room', C.rooms), styles: named('style', C.styles), colors: named('color', C.colors), budgets: named('budget', C.budgets), looks: top('look'), products: top('product') };
+    const all = (...kinds) => kinds.reduce((n, k) => n + [...sum(k).values()].reduce((a, b) => a + b, 0), 0);
+    return { open: all('open'), rooms: named('room', C.rooms), styles: named('style', C.styles), colors: named('color', C.colors), budgets: named('budget', C.budgets), looks: top('look'), products: top('product'),
+      studio: all('studio'), tries: all('try'), made: all('made'), carts: all('cart', 'cart_room', 'cart_piece'), tried: top('try').filter(([k]) => Number(k) > 0) };
   }
   // a look's id as the counters keep it (the uuid without its dashes — imagine_count)
   const lookKey = (id) => String(id || '').replace(/-/g, '').toLowerCase();

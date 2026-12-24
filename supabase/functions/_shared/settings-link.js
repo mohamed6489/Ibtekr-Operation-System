@@ -18,7 +18,8 @@ export const SECRET_FIELDS = Object.freeze({
   woo: { url: { kind: 'url' }, ck: { ...KEY, re: /^ck_[A-Za-z0-9]{20,64}$/ }, cs: { ...KEY, re: /^cs_[A-Za-z0-9]{20,64}$/ }, wp_user: { kind: 'id', optional: true, re: /^[A-Za-z0-9._@-]{1,60}$/ }, wp_app_password: { ...KEY, optional: true, re: /^[A-Za-z0-9 ]{16,64}$/ }, push: { kind: 'bool', optional: true } },
   anthropic: { key: { ...KEY, re: /^sk-ant-[A-Za-z0-9_-]{20,200}$/ } },
   openai: { key: { ...KEY, re: /^sk-[A-Za-z0-9_-]{20,200}$/ } },
-  gemini: { key: { ...KEY, re: /^[A-Za-z0-9_-]{20,120}$/ } },
+  // Google AI Studio's keys: «AIza…» until May 2026, «AQ.…» (with a dot) since — both are sent in the same header
+  gemini: { key: { ...KEY, re: /^[A-Za-z0-9._-]{20,200}$/ } },
   elevenlabs: { key: { ...KEY, re: /^[A-Za-z0-9_-]{20,120}$/ } },
   // Higgsfield (video tools phase F — Safwat 3 Dec: «عايز ابدل mcp ب api»): its API key in one field, pasted as-is from
   // open.higgsfield.ai (console.higgsfield.ai's «<id>:<secret>» is the same field) — sent as «Authorization: Key <the key>»; the

@@ -1,67 +1,27 @@
-/* «تخيّل» — the team's page (docs/superpowers/plans/2026-12-23-imagine.md phase 3). The system's tokens only; mobile first. */
-#pg-imagine .ima-tools { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
-#pg-imagine .ima-tools .row.cols2 { gap: 12px; }
-#pg-imagine .ima-list, #pg-imagine .ima-opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#pg-imagine .ima-row, #pg-imagine .ima-opt { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--color-border-default, #e6dccb); border-radius: var(--radius-md, 10px); background: var(--color-bg-surface, #fff); min-height: 56px; }
-#pg-imagine .ima-row.dragging, #pg-imagine .ima-opt.dragging { box-shadow: var(--shadow-card); opacity: .9; }
-#pg-imagine .ima-row-t, #pg-imagine .ima-opt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#pg-imagine .ima-ttl { appearance: none; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--color-brand-default, #005642); cursor: pointer; text-align: start; min-height: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-#pg-imagine .ima-ttl:hover { text-decoration: underline; }
-.ima-thumb { width: 72px; height: 54px; flex: none; object-fit: cover; border-radius: var(--radius-sm, 6px); background: var(--color-brand-subtle-bg, #efe3cb); }
-.ima-thumb.empty { display: inline-flex; align-items: center; justify-content: center; color: var(--color-text-muted, #8a7f6e); }
-.ima-warn { color: var(--color-warning-default, #a36a00); }
-.ima-sw { display: inline-flex; gap: 2px; flex: none; }
-.ima-sw i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); display: inline-block; }
-#pg-imagine .ima-link code { display: block; padding: 10px 12px; border-radius: var(--radius-md, 10px); background: var(--color-brand-subtle-bg, #efe3cb); overflow-wrap: anywhere; margin-bottom: 10px; }
-#pg-imagine .ima-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } /* Safwat 23 Dec (ui-rhythm R6): «نسخ» · «واتساب» · «افتح صفحة تخيّل» touched — a .row is no flex box by itself */
-#pg-imagine .ima-stats { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
-@media (min-width: 1024px) { #pg-imagine .ima-stats { grid-template-columns: 1fr 1fr; } }
-
-/* the look editor */
-.modal.ima-modal { width: min(1040px, 96vw); max-width: 96vw; }
-.ima-ed { display: grid; grid-template-columns: 1fr; gap: 16px; }
-@media (min-width: 900px) { .ima-ed { grid-template-columns: 1.2fr 1fr; } .ima-ed-items { grid-column: 1 / -1; } }
-.ima-ed-pic { position: relative; border-radius: var(--radius-md, 10px); overflow: hidden; background: var(--color-brand-subtle-bg, #efe3cb); min-height: 200px; display: flex; align-items: center; justify-content: center; }
-.ima-ed-pic.placing { cursor: crosshair; outline: 2px dashed var(--color-action-default, #c39e57); outline-offset: -2px; }
-.ima-ed-frame { position: relative; display: inline-block; line-height: 0; max-width: 100%; }
-.ima-ed-frame[hidden] { display: none; }
-.ima-ed-img { display: block; max-width: 100%; max-height: 52vh; width: auto; height: auto; }
-.ima-ed-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px; text-align: center; color: var(--color-text-muted, #8a7f6e); }
-.ima-ed-empty[hidden] { display: none; }
-.ima-dots { position: absolute; inset: 0; pointer-events: none; }
-.ima-dot { position: absolute; inset-inline-start: auto; right: auto; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%; background: var(--color-brand-default, #005642); color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
-.ima-dot.on { background: var(--color-action-default, #c39e57); }
-.ima-ed-picbar { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
-.ima-ed-picbar .btn.is-busy { opacity: .6; pointer-events: none; }
-.ima-tip { margin: 6px 0 0; min-height: 1.4em; }
-.ima-ed-fields { display: flex; flex-direction: column; gap: 12px; }
-.ima-chips { flex-wrap: wrap; gap: 6px; }
-.ima-chips .chip { min-height: 36px; }
-.ima-pieces { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ima-piece, .ima-res { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--color-border-default, #e6dccb); border-radius: var(--radius-md, 10px); background: var(--color-bg-surface, #fff); }
-.ima-piece img, .ima-res img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-sm, 6px); flex: none; }
-.ima-piece .ima-thumb, .ima-res .ima-thumb { width: 48px; height: 48px; }
-.ima-n { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--color-brand-default, #005642); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
-.ima-res-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ima-res-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ima-results { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.ima-res { width: 100%; text-align: start; cursor: pointer; min-height: 56px; font: inherit; }
-.ima-res:hover:not([disabled]) { background: var(--color-bg-hover); }
-.ima-res[disabled] { opacity: .6; cursor: default; }
-.ima-color { width: 100%; height: 40px; padding: 2px; }
-@media (max-width: 767px) {
-  .ima-piece { flex-wrap: wrap; }
-  .ima-piece .ima-res-t { flex-basis: calc(100% - 100px); }
-  #pg-imagine .ima-row { flex-wrap: wrap; }
-  #pg-imagine .ima-row .ima-row-t { flex-basis: calc(100% - 140px); }
-  #pg-imagine .ima-ttl { min-height: 44px; }
-  #pg-imagine .icon-btn, .modal.ima-modal .icon-btn, #pg-imagine .btn, .modal.ima-modal .btn, #pg-imagine .chip, .modal.ima-modal .chip, .modal.ima-gen-modal .btn { min-height: 44px; min-width: 44px; height: auto; }
+/* «تخيّل» — the team's page (docs/superpowers/plans/2026-12-23-imagine.md phase 3; decision 35: the designs and the settings are the panel's —
+   imagine.css). The system's tokens only; mobile first. */
+#pg-imagine .ima-tools { max-width: 320px; }
+/* the counters: short lists of two columns — half a page each, a line for a row on a phone too */
+#pg-imagine .ima-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#pg-imagine .ima-stats table { min-width: 0; width: 100%; }
+@media (min-width: 1024px) { #pg-imagine .ima-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1023px) {
+  #pg-imagine .ima-stats tbody tr { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--color-border-subtle, #efe6d3); border-radius: 0; background: none; }
+  #pg-imagine .ima-stats tbody tr:last-child { border-bottom: 0; }
+  #pg-imagine .ima-stats td { flex: none; font-weight: 700; }
+  #pg-imagine .ima-stats td:first-child { flex: 1 1 0; min-width: 0; padding: 0; border: 0; font-weight: 400; color: var(--color-text-primary); }
+  #pg-imagine .ima-stats td[data-l]::before { display: none; }
 }
-/* decision 12: «ولّد صورة الغرفة» — the price line of the popup */
-.ima-gen { display: grid; gap: 12px; }
-.ima-gen-price { margin: 0; min-height: 22px; font-size: var(--font-size-sm, 14px); }
+/* a place named inside a line (the note above the panel): a link in its looks */
+#pg-imagine .ima-ttl { appearance: none; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--color-brand-default, #005642); cursor: pointer; min-height: 32px; }
+#pg-imagine .ima-ttl:hover { text-decoration: underline; }
+#pg-imagine [data-ima-off]:empty { display: none; }
 
-/* «لوحة التحكم»: the prototype's panel (imagine-admin.html — decision 21) inside the page */
+/* «لوحة التحكم»: the panel (imagine-admin.html) in its frame */
 #pg-imagine .ima-frame { display: block; width: 100%; height: calc(100vh - 230px); min-height: 560px; border: 1px solid var(--color-border-default, #e6dac3); border-radius: 12px; background: #fff; box-shadow: var(--shadow-card); }
 #pg-imagine .ima-frame-note { margin: 8px 2px 0; }
-@media (max-width: 767px) { #pg-imagine .ima-frame { height: calc(100vh - 190px); min-height: 480px; border-radius: 8px; } }
+@media (max-width: 767px) {
+  #pg-imagine .ima-frame { height: calc(100vh - 190px); min-height: 480px; border-radius: 8px; }
+  #pg-imagine .ima-ttl { min-height: 44px; }
+  #pg-imagine .btn, #pg-imagine .chip { min-height: 44px; min-width: 44px; height: auto; }
+}

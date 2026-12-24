@@ -1,6 +1,8 @@
 // «تخيّل» — the room image made by the AI tool the editors chose (settings «imagine».ai = { tool, model } — decision 8; the button in the
 // look's editor, decision 12 — Safwat 23 Dec «ابدأ زرار التوليد»). Pure: what the request may carry, the prompt, the size, the path, the
 // pick. The tool, its price and its cap are ai-images' (the campaign's own paths — imagine_quote / imagine_room / imagine_fetch).
+import { catsOf, dimsOf } from './imagine.js';
+
 const KEY = /^[a-z0-9_-]{1,30}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const ROOM_SIZE = '1600x1200'; // the look's picture is 4:3 on the customer's page (.im-scene)
@@ -8,13 +10,17 @@ export const ROOM_W = 1600;
 export const ROOM_H = 1200;
 export const NOTES_MAX = 500;
 export const MAX_PIECES = 5;
-export const ROOM_PATH = /^looks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;
+export const ROOM_PATH = /^looks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-l)?\.(png|jpg|webp)$/; // as the tool made it, or the page's light copy of it (decision 24)
 export const roomPathOk = (p) => typeof p === 'string' && ROOM_PATH.test(p);
 export const roomPath = (id, ext) => (UUID.test(String(id)) ? 'looks/' + id + '.' + (['png', 'jpg', 'webp'].includes(ext) ? ext : 'png') : null);
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const listOf = (cfg, kind) => (isObj(cfg) && Array.isArray(cfg[kind]) ? cfg[kind] : []);
 const entryOf = (cfg, kind, v) => listOf(cfg, kind).find((x) => isObj(x) && x.v === v) || null;
 const word = (x) => String((x && (x.en || x.ar)) || '').replace(/[<>]/g, '').trim();
+
+/** The page's own number for one picture (decision 24) — a uuid: a reply that never came, or a page closed half way, is asked for again by
+ *  it, and the same number never starts a second paid picture. */
+export const roomKeyOk = (k) => typeof k === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k);
 
 /** What a room request may carry: its room (one of the list), its styles and colors (of the lists), the editor's notes (≤ 500, no
  *  <>), up to 5 of the site's products (their photos the references), and an existing look picture of the bucket as the base. */
@@ -35,7 +41,9 @@ export function parseRoomGen(args, cfg) {
   if (!Array.isArray(items) || items.length > MAX_PIECES || items.some((x) => !Number.isInteger(x) || x <= 0)) return { error: 'bad_request', field: 'items' };
   const ref = a.ref == null || a.ref === '' ? null : a.ref;
   if (ref != null && !roomPathOk(ref)) return { error: 'bad_request', field: 'ref' };
-  return { req: { room, styles, colors, notes: notes.trim(), items: [...new Set(items)], ref } };
+  const key = a.key == null || a.key === '' ? null : a.key; // decision 24: the page's own number for this picture (its file is looks/<key>.…)
+  if (key != null && !roomKeyOk(key)) return { error: 'bad_request', field: 'key' };
+  return { req: { room, styles, colors, notes: notes.trim(), items: [...new Set(items)], ref, key } };
 }
 
 /** The tool and model to make it with — the editors' choice, its model of the catalog (IBImageTools); the Space has no request path. */
@@ -65,12 +73,21 @@ export function roomPrompt(q, cfg, pieces, base) {
   return parts.join(' ');
 }
 
-// ---------------------------------------------------------------- the customer's own room (part two — decision 15, phase 8)
-// «فرّش أوضتك» / «قطعة لأوضة عندي» on the public page: one realistic picture of the shopper's design, made by the same tool, under the
-// team's weekly limit (imagine_room_take). Everything the prompt says is built here from checked values — nothing the shopper typed reaches
-// the model. The shopper's room photo (optional) is a reference for this one request only, and only for a tool that takes references inline
-// (OpenAI / Gemini — ai-images PHOTO_TOOLS; Magnific / Higgsfield would keep an upload in the account): never stored, never logged; the picture made
-// is kept in the bucket only between the tool and the answer (shop/<uuid>.<ext>, read back and removed in the same call).
+// ---------------------------------------------------------------- the customer's own picture (part two — decisions 15 and 33)
+// «شوف تصميمك صورة حقيقية» (the whole room) and «جرّب القطعة في أوضتك» (one piece in the shopper's own photo): one realistic picture made by the
+// tool the admin chose for shoppers (settings «imagine».shop_ai — SHOP_TOOLS only), under the team's weekly limit (imagine_room_take) and a
+// number for each visitor in an hour (shop_each). Everything the prompt says is built here from checked values and the store's own rows —
+// nothing the shopper typed reaches the model. The room photo is a reference for this one request only: the tools of SHOP_TOOLS take it inside
+// the request and answer in it (Magnific / Higgsfield would keep an upload in the account); it is never stored, never logged, and the picture
+// made is in the bucket only between the tool and the answer (shop/<uuid>.<ext>, read back and removed in the same call).
+export const SHOP_TOOLS = ['openai', 'gemini'];
+export const SHOP_EACH = 4; // pictures one visitor may ask for in an hour, when the admin said nothing
+export const SHOP_DAY = 3; // … and three hours' worth in a day: asking every hour, one address would take the week's number from everyone (security review)
+export const shopEach = (cfg) => { const n = Number(isObj(cfg) ? cfg.shop_each : NaN); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : SHOP_EACH; };
+/** What one visitor has had today: rows = his hours of the day ({ n } asks — the ones past the hour's number were refused, not made). */
+export const shopToday = (rows, each) => (Array.isArray(rows) ? rows : []).reduce((t, r) => t + Math.min(each, Math.max(0, Number(r && r.n) || 0)), 0);
+/** The shoppers' tool: the admin's choice (shop_ai) from the two that keep nothing — the team's own `ai` is never used for a visitor. */
+export const shopPick = (cfg, IT) => (isObj(cfg) && isObj(cfg.shop_ai) && SHOP_TOOLS.includes(cfg.shop_ai.tool) ? roomPick(cfg.shop_ai, IT) : { error: 'no_tool' });
 export const PHOTO_MAX = 3 * 1024 * 1024;
 export const SHOP_PATH = /^shop\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;
 export const shopPathOk = (p) => typeof p === 'string' && SHOP_PATH.test(p);
@@ -85,12 +102,14 @@ export function photoMime(b) {
   if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
   return null;
 }
-/** What the shopper's request may carry: the room (of the list), one style (of the list), up to 5 palette colours (#RRGGBB), up to 5 of
- *  the site's products, the room's size in metres (1.5–15), where the one piece goes (0–100 %), and the room photo (a data URL, ≤ 3 MB). */
+/** What the shopper's request may carry: the room (of the list — one piece in the shopper's own photo needs none: the room is in the
+ *  picture), one style (of the list), up to 5 palette colours (#RRGGBB), up to 5 of the site's products, the room's size in metres (1.5–15),
+ *  where the one piece goes and how wide it is there (0–100 %, 5–95 %), the room photo (a data URL, ≤ 3 MB) and its shape. */
 export function parseShopGen(args, cfg) {
   const a = isObj(args) ? args : {};
-  const room = typeof a.room === 'string' ? a.room : '';
-  if (!KEY.test(room) || !entryOf(cfg, 'rooms', room)) return { error: 'bad_request', field: 'room' };
+  const alone = a.photo != null && a.photo !== '' && Array.isArray(a.items) && a.items.length === 1;
+  const room = alone && (a.room == null || a.room === '') ? null : typeof a.room === 'string' ? a.room : '';
+  if (room !== null && (!KEY.test(room) || !entryOf(cfg, 'rooms', room))) return { error: 'bad_request', field: 'room' };
   const style = a.style == null || a.style === '' ? null : a.style;
   if (style !== null && (typeof style !== 'string' || !KEY.test(style) || !entryOf(cfg, 'styles', style))) return { error: 'bad_request', field: 'style' };
   const palette = a.palette == null ? [] : a.palette;
@@ -101,7 +120,11 @@ export function parseShopGen(args, cfg) {
   let size = null;
   if (a.size != null) { const L = num(isObj(a.size) ? a.size.L : null, 1.5, 15), W = num(isObj(a.size) ? a.size.W : null, 1.5, 15); if (L === undefined || W === undefined) return { error: 'bad_request', field: 'size' }; size = { L, W }; }
   let spot = null;
-  if (a.spot != null) { const x = num(isObj(a.spot) ? a.spot.x : null, 0, 100), y = num(isObj(a.spot) ? a.spot.y : null, 0, 100); if (x === undefined || y === undefined) return { error: 'bad_request', field: 'spot' }; spot = { x, y }; }
+  if (a.spot != null) {
+    const s = isObj(a.spot) ? a.spot : {}, x = num(s.x, 0, 100), y = num(s.y, 0, 100), w = s.w == null ? null : num(s.w, 5, 95);
+    if (x === undefined || y === undefined || w === undefined) return { error: 'bad_request', field: 'spot' }; spot = { x, y, w };
+  }
+  const shape = a.shape == null ? 'wide' : a.shape; if (!SHOP_SHAPE[shape]) return { error: 'bad_request', field: 'shape' };
   let photo = null;
   if (a.photo != null && a.photo !== '') {
     const m = typeof a.photo === 'string' ? /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(a.photo) : null;
@@ -110,14 +133,60 @@ export function parseShopGen(args, cfg) {
     if (!bytes || !mime || bytes.length > PHOTO_MAX) return { error: 'bad_request', field: 'photo' };
     photo = { bytes, mime };
   }
-  return { req: { room, style, palette: [...new Set(palette)], items: [...new Set(items)], size, spot }, photo };
+  return { req: { room, style, palette: [...new Set(palette)], items: [...new Set(items)], size, spot, shape: photo ? shape : 'wide' }, photo };
 }
-/** The shopper's prompt: the room in its style, its palette and size, the pieces, and — for one piece — where it stands; the shopper's
- *  photo kept as the room when there is one. Built from the checked values only. */
-export function shopPrompt(q, cfg, pieces, base) {
-  const parts = [roomPrompt({ room: q.room, styles: q.style ? [q.style] : [], colors: [], notes: '', items: q.items }, cfg, pieces, base)];
-  if (q.palette.length) parts.push('Colour palette of the room: ' + q.palette.join(' ') + '.');
-  if (q.size && !base) parts.push('The room is about ' + q.size.L + ' by ' + q.size.W + ' metres; keep the furniture at a true scale for it.');
-  if (q.spot && pieces === 1) parts.push('Place the piece at about ' + Math.round(q.spot.x) + '% from the left and ' + Math.round(q.spot.y) + '% from the top of the picture.');
-  return parts.join(' ');
+/** The picture's size: the photo's own shape (the page cut it to one of these), so «قبل» lies exactly over «بعد»; wide without one. */
+export const SHOP_SHAPE = Object.freeze({ wide: { w: ROOM_W, h: ROOM_H }, tall: { w: ROOM_H, h: ROOM_W }, square: { w: 1200, h: 1200 } });
+
+// Where a piece stands, from its place in the store's tree — the same category numbers the page's own engine reads (CH · WALLDEC · WL · RUG ·
+// MAT · CUSH · LS · OBJ in app/js/pages/imagine/app.js; tests/functions/imagine-room.test.mjs compares the two); the first that fits, else the floor
+export const PLACES = Object.freeze({
+  ceiling: [4106, 4105, 4665],
+  wall: [3621, 4049, 3856, 3623, 3624, 3622, 3620, 3744, 5305, 4762, 3666, 4062, 4282, 4296, 4748, 4750],
+  rug: [4041, 4043, 4042, 4742, 3855, 3853, 4038, 4040],
+  cushion: [5307, 5309, 5311, 5313],
+  table: [4744],
+  object: [4293, 4292, 240, 270, 239],
+});
+const SAY = {
+  ceiling: 'hanging from the ceiling, its cord or chain reaching up to it', wall: 'fixed flat to the wall', rug: 'lying flat on the floor in the perspective of the room, under the furniture that stands there',
+  cushion: 'resting on the sofa, chair or bed', table: 'standing on a table or another surface', object: 'standing on a surface — a table, a shelf or the floor', floor: 'standing on the floor',
+};
+export function placeOf(catIds, cats) {
+  const up = new Set(); for (const c of catsOf(catIds, cats)) for (let x = c; cats.has(x) && !up.has(x); x = Number(cats.get(x).parent_id) || 0) up.add(x);
+  return Object.keys(PLACES).find((k) => PLACES[k].some((c) => up.has(c))) || 'floor';
+}
+/** A product row → what the prompt says of it: its English name (letters and digits only, else its category's), where it stands, its real size. */
+export function pieceOf(p, cats) {
+  const clean = (x) => String(x || '').replace(/&amp;/g, '&').replace(/[^A-Za-z0-9 ,&'()/-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70);
+  const cat = cats.get(catsOf(p.category_ids, cats)[0]), name = clean(p.name), d = dimsOf(isObj(p.attrs) ? p.attrs.size : null);
+  return { id: Number(p.id), name: (/[A-Za-z]{3}/.test(name) ? name : clean(cat && cat.name)) || 'home piece', place: placeOf(p.category_ids, cats), dims: d };
+}
+const sizeSay = (d) => (d.d ? `${d.w} × ${d.d} × ${d.h} cm (width × depth × height)` : `${d.w} × ${d.h} cm (width × height)`);
+const EXACT = (many) => `Show ${many ? 'each product' : 'the product'} exactly as it is in its photo — the same shape, proportions, parts, material and colours, whole and in clear view. Do not redesign ${many ? 'any of them' : 'it'}, do not add another one, and leave out whatever else is in the product photo${many ? 's' : ''}.`;
+const CLEAN = 'No people, no words, no letters, no logos, no watermark, no frame, no collage.';
+/** The shopper's prompt. list = the pieces whose photos go with it (pieceOf), in the order of the images; base = the shopper's own photo is the
+ *  first image. One piece in that photo = an edit that touches nothing else; a design in it = the room kept, the pieces in; no photo = a room of
+ *  its own in the style, the palette and the size. Built from the checked values only. */
+export function shopPrompt(q, cfg, list, base) {
+  const many = list.length > 1, spot = q.spot && list.length === 1 ? `Its centre is about ${Math.round(q.spot.x)}% from the left edge and ${Math.round(q.spot.y)}% from the top edge of the picture${q.spot.w ? `, and it is about ${Math.round(q.spot.w)}% of the picture's width` : ''}.` : '';
+  const pal = q.palette.length ? 'Colour palette of the room: ' + q.palette.join(' ') + '.' : '';
+  if (base && list.length === 1) {
+    const p = list[0];
+    return ['Edit the first image: it is a photo of a real room, taken by the person who lives in it. The second image is a product photo.',
+      `Add the product of the second image (${p.name}) to the room, once, ${SAY[p.place]}.`, spot,
+      p.dims ? `Its real size is ${sizeSay(p.dims)}: keep it in scale with the walls, the door and the furniture around it, in the perspective of the room${q.spot && q.spot.w ? ' — where that and its share of the picture differ, the real size is the one to follow' : ''}.` : 'Keep it at a believable scale, in the perspective of the room.',
+      EXACT(false), 'If a piece of the same kind already stands on that spot, this one takes its place; nothing else moves.',
+      'Keep the rest of the first image exactly as it is: the same walls, floor, windows, furniture, objects, camera angle, framing, light and colours.',
+      'Light the piece like the room: the same direction and warmth of light, a soft shadow where it touches, the same sharpness as the photo.',
+      'The result is one photograph with the framing of the first image.', CLEAN].filter(Boolean).join(' ');
+  }
+  const pieces = list.map((p, i) => `image ${i + 1 + (base ? 1 : 0)}: ${p.name}, ${SAY[p.place]}${p.dims ? ', ' + sizeSay(p.dims) : ''}`).join('; ');
+  const room = (word(entryOf(cfg, 'rooms', q.room)) || 'living room').toLowerCase(), style = q.style ? word(entryOf(cfg, 'styles', q.style)).toLowerCase() : '';
+  const head = base
+    ? ['Edit the first image: it is a photo of a real room, taken by the person who lives in it. The other images are product photos.', `Furnish this ${room}${style ? ` in a ${style} style` : ''} with those products and only them — ${pieces}.`,
+      'Keep the room itself as it is: the same walls, floor, ceiling, windows, doors, camera angle, framing and daylight. Furniture that is in their way gives them its place.']
+    : [`A photorealistic interior photograph of a ${room}${style ? ` in a ${style} style` : ''}${q.size ? `, about ${q.size.L} by ${q.size.W} metres` : ''}.`, ...(list.length ? [`It is furnished with the product${many ? 's of the images and only them' : ' of the image'} — ${pieces}.`] : [])];
+  return [...head, spot, ...(list.length ? [EXACT(many), 'Everything is at its true scale for the room, with space to walk between the pieces.'] : []), base ? '' : pal, // the shopper's walls keep their colours
+    base ? 'Light the pieces like the room, with soft shadows where they touch. The result is one photograph with the framing of the first image.' : 'A wide shot from a distance so the whole room and every piece are seen, natural daylight, soft shadows, a calm uncluttered composition, landscape 4:3.', CLEAN].filter(Boolean).join(' ');
 }

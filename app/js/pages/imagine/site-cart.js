@@ -71,7 +71,11 @@ async function shopShow() {
     if (!side.length || !side.hasClass('wd-opened')) return false;
     // and it closes by itself after the seconds the team gave the theme, unless the shopper is in it
     const m = window.woodmart_settings || {}, secs = m.add_to_cart_action_timeout === 'yes' ? Number(m.add_to_cart_action_timeout_number) : 0;
-    if (secs > 0) { let used = false; side.one('pointerenter pointerdown touchstart', () => { used = true; }); setTimeout(() => { if (!used && side.hasClass('wd-opened')) $('.wd-close-side').trigger('click'); }, secs * 1000); }
+    if (secs > 0) { // it closes by itself unless the shopper is in it — a hand that moves there; the panel sliding in under a mouse at rest is not one
+      let used = false; const el = side[0]; const on = (e) => { if (e.type !== 'pointermove' || e.movementX || e.movementY) used = true; }; const kinds = ['pointermove', 'pointerdown', 'wheel'];
+      kinds.forEach((k) => el.addEventListener(k, on, { passive: true }));
+      setTimeout(() => { kinds.forEach((k) => el.removeEventListener(k, on)); if (!used && side.hasClass('wd-opened')) $('.wd-close-side').trigger('click'); }, secs * 1000);
+    }
     return true;
   } catch (e) { return false; }
 }

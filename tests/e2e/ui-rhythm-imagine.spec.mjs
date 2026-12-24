@@ -20,7 +20,7 @@ const SIZES = [{ name: 'desktop 1440', viewport: { width: 1440, height: 900 } },
 // the prototype's class names: the stepper, the switch and the search box are one control each; a button that holds a picture is a card
 const PAGE = { root: 'body',
   ctl: 'button, a.btn, a.wa, label.btn, .qty, .seg, .search, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select',
-  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .opt, .sty, .switch',
+  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .ptile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .opt, .sty, .switch',
   skip: '.scrim, .drawer, .sheet, .menu, [role=menu], .st-foot, .sticky-buy, .cart-fab, .mbar, .toast, #toast' }; // the bars and the button that stay over the page are looked at on their own
 const LAYER = (root) => ({ ...PAGE, root, skip: '.menu, [role=menu], #toast' });
 
@@ -66,6 +66,14 @@ for (const S of SIZES) {
       const tabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.side a[href^="#admin-"]')].map((x) => x.getAttribute('href').slice(1)))]);
       expect(tabs.length).toBeGreaterThan(9);
       for (const t of tabs) { await page.goto('/imagine-admin.html#' + t); await take(page, t); }
+      // «الواجهة الرئيسية» with each of its sections open, a banner, the picture picker, the bar of «احفظ», and the page beside it (front.js)
+      await page.goto('/imagine-admin.html#admin-home'); await expect(page.locator('.hs-i')).toHaveCount(5);
+      for (const k of ['hero', 'tiers', 'how', 'rooms', 'designs']) { await page.locator(`[data-hs-open="${k}"]`).first().click(); await expect(page.locator('.hs-b')).toHaveCount(1); await take(page, 'الواجهة الرئيسية › ' + k); }
+      await page.locator('#hs-ban').click(); await page.selectOption('#hs-banners-b1-to', 'web'); await take(page, 'الواجهة الرئيسية › بانر'); await take(page, 'الواجهة الرئيسية › شريط الحفظ', LAYER('.hs-bar'));
+      await page.locator('#hs-banners-b1-img').click(); await expect(page.locator('.sheet')).toBeVisible(); await take(page, 'الواجهة الرئيسية › اختار الصورة', LAYER('.sheet')); await page.locator('.sheet [data-close]').first().click();
+      const see = page.locator('[data-hs-pane="see"]'); if (await see.isVisible()) { await see.click(); await take(page, 'الواجهة الرئيسية › المعاينة'); }
+      await page.locator('[data-hs-view="desktop"]').click(); await take(page, 'الواجهة الرئيسية › المعاينة الكبيرة', LAYER('#hsPv')); await page.locator('.hs-back').click(); await page.evaluate(() => { document.querySelector('[data-hs-undo]').click(); });
+      await page.goto('/imagine-admin.html#admin-links'); await page.locator('#lk-on').check(); await take(page, 'لينكات الصفحة › ناقصة'); await page.fill('#lk-ar', 'https://ibtekr.club/ar/imagine/'); await page.fill('#lk-en', 'https://ibtekr.club/imagine/'); await page.locator('#lk-save').click(); await expect(page.locator('.tag.b-ok').first()).toBeVisible(); await take(page, 'لينكات الصفحة › على الموقع');
       await page.goto('/imagine-admin.html#admin-edit-' + BOHO); await expect(page.locator('#dtAr')).toBeVisible(); await take(page, 'تعديل التصميم');
       await page.locator('#openPicker').click(); await expect(page.locator('.sheet')).toBeVisible(); await take(page, 'تعديل التصميم › أضف منتجات', LAYER('.sheet'));
       const w = {}; vm.runInNewContext(readFileSync(new URL('../../app/js/pages/imagine/seed.js', import.meta.url), 'utf8'), { window: w });

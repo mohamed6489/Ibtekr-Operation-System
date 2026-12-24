@@ -56,7 +56,14 @@ test('«أضف للعربة»: the whole design in one call to the store\'s cart
   await expect(page.locator('.wd-cart-number')).toHaveText('5'); await expect(page.locator('[data-side="173671"]')).toBeVisible();
   await expect(toast(page)).toBeHidden(); // the side cart says it
   expect(mock.imagine.counts.filter((c) => c[0] === 'cart').length).toBe(1);
-  await expect(page.locator('.cart-widget-side')).not.toHaveClass(/wd-opened/, { timeout: 8000 });
+  await page.mouse.move(900, 300); await expect(page.locator('.cart-widget-side')).not.toHaveClass(/wd-opened/, { timeout: 8000 });
+});
+
+test('the side cart closes though the mouse rests where it comes, and stays while the shopper is in it', async ({ page }) => {
+  await openStore(page, { hash: '#look-' + BOHO }); await expect(page.getByRole('heading', { name: 'صالة بوهو دافية' })).toBeVisible(); const side = page.locator('.cart-widget-side');
+  const add = page.locator('#ibtekr-imagine [data-addlook]:visible').first(); const go = async () => { await add.focus(); await page.keyboard.press('Enter'); await expect(side).toHaveClass(/wd-opened/); };
+  await page.mouse.move(160, 400); await go(); await expect(side).not.toHaveClass(/wd-opened/, { timeout: 8000 }); // it slid in under a mouse nobody moved
+  await go(); await page.waitForTimeout(500); await page.mouse.move(150, 420, { steps: 3 }); await page.waitForTimeout(5600); await expect(side).toHaveClass(/wd-opened/);
 });
 
 test('the discount follows the cart: a lower one of ours comes off, a coupon the shopper put there is left alone', async ({ page }) => {

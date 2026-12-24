@@ -70,12 +70,14 @@ const pendingImgs = () => S.looks.filter(l=>!hasImg(l));
 function adminShell(sec, inner){
   const t=L10();
   const nav=[['admin-overview','chart',t.aOverview],['admin-library','grid',t.aLibrary,S.looks.filter(l=>l.kind==='room').length],['admin-queue','queue',t.aQueue,pendingImgs().filter(l=>l.kind==='room').length]];
-  const set=[['admin-rules','tag',t.aRules],['admin-palettes','palette',t.aPal],['admin-mapping','link',t.aMap],['admin-ai','plug',t.aAI],['admin-questions','list',t.aQ],['admin-discounts','tag',DW().title],['admin-commerce','store',t.aCom]];
+  const set=[['admin-home','home','الواجهة الرئيسية'],['admin-links','link','لينكات الصفحة'],['admin-rules','tag',t.aRules],['admin-palettes','palette',t.aPal],['admin-mapping','link',t.aMap],['admin-ai','plug',t.aAI],['admin-questions','list',t.aQ],['admin-discounts','tag',DW().title],['admin-commerce','store',t.aCom]];
   const item=([h,i,label,c])=>`<a href="#${h}" class="${sec===h?'on':''}">${ic(i)}${label}${c!=null?`<span class="cnt num">${nf(c)}</span>`:''}</a>`;
   app.innerHTML=`<div class="admin"><nav class="side" aria-label="${t.vAdmin}"><div class="brand">${LOGO}</div>
     ${nav.map(item).join('')}<a href="#admin-new-room" class="${sec==='admin-new'?'on':''}">${ic('plus')}${t.aNew}</a><div class="grp-l">${t.aSettings}</div>
     ${set.map(item).join('')}<div class="spacer"></div><a class="lnk" href="${esc(IBImagineAdmin.pageHref())}" target="_blank" rel="noopener">${ic('eye')}${IBImagineAdmin.word('customer')}</a></nav>
     <main class="main"><div class="in">${inner}</div></main></div>`;
+  // on a phone the menu is one line that slides: the page we are on is the one in view
+  const sd=app.querySelector('.side'), on=sd.querySelector('a.on'); if(on&&sd.scrollWidth>sd.clientWidth){ const a=on.getBoundingClientRect(), b=sd.getBoundingClientRect(); sd.scrollLeft+=a.left+a.width/2-b.left-b.width/2; }
 }
 function adminOverview(){
   const pub=S.looks.filter(l=>l.status==='pub'), st=S.looks.map(L=>({L,...stats(L)}));
@@ -391,6 +393,8 @@ render = function(){
   if(r==='admin-queue') return adminQueue();
   if(r.startsWith('admin-new-')){ if(!S.draft||!S.draft.isNew){ S.draft=newLook('room'); S.draftErr=null; HOT=null } return adminEditor(); }
   if(r.startsWith('admin-edit-')){ const id=r.slice(11); const L=lookById(id); if(!L) return go('admin-library'); if(!S.draft||S.draft.id!==id){ S.draft=clone(L); S.draftErr=null; HOT=null } return adminEditor(); }
+  if(r==='admin-home') return adminHome();   // front.js
+  if(r==='admin-links') return adminLinks(); // front.js
   if(r==='admin-ai') return adminAI();
   if(r==='admin-mapping') return adminMapping();
   if(r==='admin-questions') return adminQuestions();

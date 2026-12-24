@@ -451,5 +451,28 @@
   // the customer's page: the store's page once the team wrote its address (settings site — decision 26), else the page of our own
   const pageHref = () => { const s = ctx && ctx.S.site; return s && s.on && s.ar ? s.ar : 'imagine.html'; };
 
-  window.IBImagineAdmin = { start, persist, pageHref, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, seed, seedCard, seedWire, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
+  // ---------------------------------------------------------------- «الواجهة الرئيسية» and «لينكات الصفحة» (decisions 27–28 — front.js)
+  // the links of the pictures the first page names (files of the bucket): S.pics = { path: { l, s } }, what the page itself is given
+  async function pics(paths) {
+    const { S } = ctx; const want = [...new Set(paths)].filter((p) => p && !p.startsWith('look:') && !S.pics[p]); if (!want.length) return false;
+    const link = await linksOf(want); let any = false;
+    for (const p of want) { const x = link(p); if (x.image) { S.pics[p] = { l: x.image, s: x.thumb }; any = true; } }
+    return any;
+  }
+  // the first page as the customer would have it with this `home`: the panel's own settings and published designs, with only their pieces
+  function previewData(home) {
+    const { S, cfg } = ctx; const p = setPayload(S); const looks = S.looks.filter((L) => L.status === 'pub' && (!L.kind || L.kind === 'room'));
+    const ids = new Set(looks.flatMap((L) => L.items.map((i) => i.id))); for (const r of p.rooms) if (r.img) ids.add(r.img);
+    const products = {}; for (const id of ids) if (S.data.products[id]) products[id] = S.data.products[id];
+    return { cfg: { on: true, budgets: cfg.budgets, range: cfg.range, ...p, home, pics: S.pics }, cat: { products, looks, tree: S.data.tree } };
+  }
+  async function keySave(key, value) {
+    const x = await D().settingsSet({ [key]: value });
+    if (x.ok) { ctx.cfg = x.settings; ctx.S.home = x.settings.home || {}; ctx.S.site = x.settings.site || { on: false }; }
+    return x;
+  }
+  const homeSave = (home) => keySave('home', home && Object.keys(home).length ? home : null); // nothing changed from the original = no key
+  const siteSave = (site) => keySave('site', site);
+
+  window.IBImagineAdmin = { pics, previewData, homeSave, siteSave, start, persist, pageHref, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, seed, seedCard, seedWire, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
 })();

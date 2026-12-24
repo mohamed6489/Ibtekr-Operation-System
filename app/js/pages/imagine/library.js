@@ -278,7 +278,7 @@
     if (!hasImg(d)) { put($('edMain'), '<div class="gen-2" id="edGen"></div>'); put($('edGen'), genCard(d) + `<section class="box gen"><div class="h2">${ic('upload', 's')}صورة جاهزة عندك</div>${upCard(false)}<p class="xs muted">صورة الأوضة نفسها وفيها القطع. بعد ما تتحط هتعلّم مكان كل قطعة عليها.</p></section>`); }
     else {
       put($('edMain'), `<section class="box sc"><div class="row between"><div class="h2">أماكن القطع على الصورة</div><span class="tag" id="scN"></span></div><p class="small" id="scSay" role="status"></p><ul class="dock" id="dock" aria-label="القطع"></ul><div class="ed-scene" id="edScene"><img id="scImg" alt=""><div id="scDots"></div></div></section>
-        <details class="box gen-more" id="genMore"><summary>غيّر الصورة</summary><div class="gen-2" id="edGen"></div></details>`);
+        <details class="box gen-more" id="genMore"><summary>غيّر الصورة${ic('chev', 's')}</summary><div class="gen-2" id="edGen"></div></details>`);
       const im = $('scImg'); if (im.getAttribute('src') !== d.image) im.src = d.image; const hot = d.items.find((it) => it.id === ED.hot), n = spots(d), all = n === d.items.length;
       const tag = $('scN'); tag.textContent = nf(n) + ' من ' + nf(d.items.length); tag.className = 'tag ' + (all && n ? 'b-ok' : 'b-warn');
       put($('scSay'), !d.items.length ? 'مفيش قطع في التصميم لسه.' : hot && !d.hotspots[hot.id] ? `دوس على مكان <b>«${esc(pname(P(hot.id)))}»</b> في الصورة، أو اسحبها عليها.` : hot ? `اسحب نقطة <b>«${esc(pname(P(hot.id)))}»</b> أو دوس على مكانها الجديد. <button class="btn btn-ghost btn-s" type="button" data-spot-off="${hot.id}">شيل النقطة</button>` : 'كل قطعة عليها نقطتها. اسحب أي نقطة لو عايز تظبط مكانها.');

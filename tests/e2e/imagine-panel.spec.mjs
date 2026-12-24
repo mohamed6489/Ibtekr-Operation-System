@@ -197,7 +197,7 @@ test('the ready designs: the empty library offers 24, four for every room — th
   expect(mock.imagine.looks.map((l) => l.title)).toEqual(SEED.LOOKS.map((x) => x.title.ar));
   // what stays in the bucket is light: two copies a picture, the tool's own heavy file gone — and nothing left to be asked for again
   for (const l of mock.imagine.looks) { expect(l.image_path).toMatch(/^looks\/[0-9a-f-]{36}-l\.(webp|jpg)$/); expect(mock.imagine.objects.has(l.image_path.replace('-l.', '-s.'))).toBe(true); }
-  expect([...mock.imagine.objects.keys()].filter((k) => !/-[ls]\.(webp|jpg)$/.test(k))).toEqual([]);
+  await expect.poll(() => [...mock.imagine.objects.keys()].filter((k) => !/-[ls]\.(webp|jpg)$/.test(k))).toEqual([]); // the run does not wait for the last one's removal
   expect(await page.evaluate(() => localStorage.getItem('ib.imagine.pend') || '{}')).toBe('{}');
   expect(calls('imagine_settings_set').map((b) => b.p).find((p) => p.seeded).seeded.slice().sort()).toEqual(SEED.LOOKS.map((x) => x.key).slice().sort());
   // done: the card goes, the library has the 24 — and one the team deletes is not offered again

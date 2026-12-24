@@ -129,12 +129,21 @@ test('«الصور والتكلفة»: the designs\' tool with its price; the sh
 test('«الصور والتكلفة»: a tool that stopped is said where it matters — here, on the overview and beside the button; «جرّب تاني» when the tools could not be read', async ({ page }) => {
   mock.imagine.cfg = { room_week: 100, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' }, buttons: { on: true, all: 'piece' } }; mock.imgTools = { linked: ['higgsfield'] };
   await open(page, 'admin-ai'); const card = page.locator('#pxShop');
-  await expect(card.locator('.tag').first()).toContainText('مش مربوطة'); await expect(card.locator('.callout')).toContainText('لسه مش مربوطة — حط مفتاحها في «الربط بالمنصات»'); await expect(card.locator('.callout a')).toHaveAttribute('href', 'index.html#settings-integrations');
+  await expect(card.locator('.tag').first()).toContainText('مش مربوطة'); await expect(card.locator('.callout')).toContainText('لسه مش مربوطة — حط مفتاحها في «الربط بالمنصات»'); await expect(card.locator('.callout a')).toHaveCount(2); await expect(card.locator('.callout a').first()).toHaveAttribute('href', 'index.html#settings-integrations');
   await page.goto('/imagine-admin.html#admin-buttons'); await expect(page.locator('#bpOn .callout')).toContainText('مش هيعمل صور للعميل'); await expect(page.locator('#bpOn .callout')).toContainText('مش مربوطة');
   await page.goto('/imagine-admin.html#admin-overview'); await expect(page.locator('.main')).toContainText('مش مربوطة');
   // the read itself fails once: said, with a way to ask again
   let fail = true; await page.route('**/functions/v1/ai-images', async (r) => { const b = r.request().postDataJSON() || {}; if (fail && b.action === 'image_tools') return r.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"server"}' }); return r.fallback(); });
   await page.goto('/imagine-admin.html#admin-ai'); await page.reload(); await expect(page.locator('#pxErr')).toContainText('مقدرناش نقرا الأدوات المربوطة'); fail = false; await page.locator('#pxAgain').click(); await expect(page.locator('#pxErr .callout')).toHaveCount(0);
+});
+
+test('«الصور والتكلفة»: neither of the shoppers\' two tools was ever linked = closed, and the way to open it is said: where the key is made, that it is paid, where it goes', async ({ page }) => {
+  mock.imgTools = { linked: ['higgsfield'] }; await open(page, 'admin-ai'); const say = page.locator('#pxShop .callout');
+  await expect(page.locator('#px-shop')).toHaveValue(''); await expect(page.locator('#px-shop option[value="gemini"]')).toBeDisabled(); await expect(page.locator('#px-shop option[value="openai"]')).toBeDisabled();
+  await expect(say).toContainText('حط مفتاحها في «الربط بالمنصات»'); await expect(say).toContainText('مالهاش باقة مجانية');
+  await expect(say.locator('a').first()).toHaveAttribute('href', 'index.html#settings-integrations'); await expect(say.locator('a').nth(1)).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
+  // linked meanwhile: the words go and the tool can be chosen
+  mock.imgTools = { linked: ['higgsfield', 'gemini'] }; await page.reload(); await expect(page.locator('#px-shop option[value="gemini"]')).toBeEnabled(); await expect(say).toHaveCount(0);
 });
 
 test('«الصور والتكلفة»: an editor who is not the admin chooses the designs\' tool only — what the shoppers\' pictures cost is there to read', async ({ page }) => {

@@ -294,6 +294,10 @@
 
   // ---------- live (decision 9) ----------
   let live = null; let poll = null; let timer = null; let lastLive = 0; const POLL_MS = 30000;
+  // usage plan decision 25: while the «tickets» line is joined it brings every change — the check reads every 2 minutes then (every
+  // 30 s it was ≈ 800 requests a day); with the line down or still joining, every 30 s as before
+  const CALM_MS = 120000; let checkedAt = 0;
+  const calm = () => !!(live && live.state === 'joined') && Date.now() - checkedAt < CALM_MS;
   function subscribe() {
     const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || !myUid() || cfg.realtime === false) return;
     if (!live) {
@@ -315,6 +319,8 @@
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
     const cl = c(); if (!cl) return false;
     if (!live) subscribe();
+    if (calm()) return false;
+    checkedAt = Date.now();
     try {
       const { data: r, error } = await quietRead(() => cl.from('tickets').select('last_update').order('last_update', { ascending: false }).limit(1));
       if (error || !r || !r.length) return false;

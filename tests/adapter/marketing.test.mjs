@@ -603,3 +603,20 @@ test('the reads behind the member\'s back — the minute\'s check and a teammate
   assert(full.length && full.every((n) => n >= 1), 'a teammate\'s change: the reload under the hush');
   assert.equal(busy.st.n, 0, 'nothing left hushed');
 });
+
+// usage plan decision 25 (24 Dec): the minute's check (two reads) runs every 5 minutes while the «marketing» line is joined
+test('decision 25 — the check reads every 5 minutes while the «marketing» line is joined; joining / dropped: every call reads', async () => {
+  let reads = 0; let t = Date.parse('2026-12-24T10:00:00Z');
+  const head = (q) => q.some((c) => c.op === 'select' && c.args[0] === 'updated_at');
+  const { M, stub } = load({ realtime: true, now: () => t, responses: {
+    mkt_posts: (q) => { if (head(q)) { reads += 1; return ok([]); } return ok(POSTS); },
+    mkt_campaigns: (q) => (head(q) ? ok([]) : ok(CAMPS)),
+  } });
+  await M.load(); M.subscribe();
+  const line = stub.channels.find((c) => c.name === 'marketing'); assert.ok(line, 'the live line');
+  await M.check(); await M.check(); assert.equal(reads, 2, 'joining: every call reads');
+  line.state = 'joined';
+  t += 240000; await M.check(); assert.equal(reads, 2, 'joined, 4 minutes after the last read: no read');
+  t += 60000; await M.check(); assert.equal(reads, 3, 'five minutes after the last read: one read');
+  line.state = 'errored'; await M.check(); assert.equal(reads, 4, 'the line dropped: every call reads again');
+});

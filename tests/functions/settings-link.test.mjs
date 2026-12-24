@@ -33,6 +33,10 @@ test('parseSecret merges over the stored link: given replaces, empty removes, om
   assert.deepEqual(parseSecret('custom_x', { name: 'Runway', conn: 'API', key: 'rk_12345678' }, null).link, { name: 'Runway', conn: 'API', key: 'rk_12345678' });
   assert.deepEqual(parseSecret('custom_x', { name: 'Runway', conn: 'FTP' }, null), { error: 'invalid', field: 'conn' });
 });
+test('a Gemini key: the old shape «AIza…» and the new one of Google AI Studio «AQ.…» (a dot in it); spaces, tags and a cut one refused', () => {
+  for (const key of ['AIza' + 'a'.repeat(35), 'AQ.Ab8R' + 'N6-x_'.repeat(9)]) { assert.deepEqual(parseSecret('gemini', { key }, null).link, { key }); assert.equal(linkReady('gemini', { key }), true); }
+  for (const key of ['AQ.Ab8', 'AQ.Ab8R N6' + 'x'.repeat(30), 'AQ.<b>' + 'x'.repeat(30)]) assert.deepEqual(parseSecret('gemini', { key }, null), { error: 'invalid', field: 'key' }, key);
+});
 test('secretPublic shows a secret as its tail only; probesOf names a safe read or null; probeCode maps the status', () => {
   const p = secretPublic('openai', { key: 'sk-' + 'x'.repeat(30) + '1234' }, { linked_at: 't', linked_by: 'u', test: { ok: true } });
   assert.deepEqual(p, { name: 'openai', fields: { key: '••••1234' }, ready: true, linked_at: 't', linked_by: 'u', test: { ok: true } });

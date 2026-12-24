@@ -4,6 +4,9 @@
 --   * settings «site»: the admin's only, links of ibtekr.club only, never on without the Arabic link;
 --   * settings «seeded»: the ready designs' keys the team took once — an editor's, never on the public page;
 --   * the public config carries home and site, and the stamp the Edge Function's memory hangs on;
+--   * settings «buttons» (decision 34): the look of the two buttons and who carries them — an editor's, its shape checked;
+--   * settings «shop_ai» · «shop_each» · «room_week» (decision 33): the admin's only, a tool of the two, never on the public page — and
+--     room_open only while there is a tool, a weekly number and some of this week's left;
 --   * the bucket takes 20 MB and the editors upload under looks/ and home/ only;
 --   * the popups' counters (decision 31): studio · try (with a product on sale, or alone) · made · cart_room · cart_piece.
 -- One transaction rolled back; prints NOTICE 'rls_imagine_home: ok'. Live-safe.
@@ -53,6 +56,23 @@ begin
   end loop;
 end $$;
 
+-- the buttons' shape
+do $$
+declare ok jsonb := '{"on":true,"place":"before","layout":"row","shape":"round","size":"l","all":"none","note":{"ar":"من غير ما تنزل من بيتك","en":""},
+  "room":{"text":{"ar":"ابني أوضتك","en":"Build your room"},"look":"line","icon":false},"piece":{"text":{"ar":"جرّبها"},"look":"gold","icon":true},
+  "cats":{"4482":"both","9":"none"},"products":{"179126":"piece"}}'::jsonb; bad jsonb;
+begin
+  if not public.imagine_buttons_ok(ok) or not public.imagine_buttons_ok('{}'::jsonb) then raise exception 'case good buttons refused'; end if;
+  foreach bad in array array[
+    '[]'::jsonb, '{"x":1}'::jsonb, jsonb_set(ok, '{on}', '"yes"'), jsonb_set(ok, '{place}', '"top"'), jsonb_set(ok, '{place}', '1'), jsonb_set(ok, '{layout}', '"grid"'), jsonb_set(ok, '{shape}', '"star"'),
+    jsonb_set(ok, '{size}', '"xl"'), jsonb_set(ok, '{all}', '"every"'), jsonb_set(ok, '{note,ar}', to_jsonb(repeat('ا', 101))), jsonb_set(ok, '{room,text,ar}', to_jsonb(repeat('ا', 41))),
+    jsonb_set(ok, '{room,text,ar}', '"<img src=x>"'), jsonb_set(ok, '{piece,look}', '"#ff0000"'), jsonb_set(ok, '{piece,icon}', '"sofa"'), jsonb_set(ok, '{piece,href}', '"x"'),
+    jsonb_set(ok, '{cats}', '["4482"]'), jsonb_set(ok, '{cats}', '{"sofas":"both"}'), jsonb_set(ok, '{cats}', '{"0":"both"}'), jsonb_set(ok, '{cats}', '{"9":"yes"}'), jsonb_set(ok, '{products}', '{"9":true}'),
+    jsonb_set(ok, '{products}', (select jsonb_object_agg(i::text, 'none') from generate_series(1, 1001) i))] loop
+    if public.imagine_buttons_ok(bad) then raise exception 'case bad buttons taken: %', left(bad::text, 300); end if;
+  end loop;
+end $$;
+
 -- an editor writes the home, never the page's address
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030a1","role":"authenticated"}';
@@ -72,6 +92,14 @@ begin
   if s -> 'seeded' <> '["r-living-boho","r-kids"]'::jsonb then raise exception 'case seeded failed: %', s -> 'seeded'; end if;
   begin perform public.imagine_settings_set('{"seeded":"r-kids"}'::jsonb); raise exception 'case a bad seeded (text) failed'; exception when invalid_parameter_value then null; end;
   begin perform public.imagine_settings_set('{"seeded":["<b>"]}'::jsonb); raise exception 'case a bad seeded (key) failed'; exception when invalid_parameter_value then null; end;
+  -- the buttons are an editor's; what visitors' own pictures may cost is not — nor dropping it back to the default
+  s := public.imagine_settings_set('{"buttons":{"on":true,"all":"both","products":{"9293001":"none"}}}'::jsonb);
+  if s -> 'buttons' -> 'products' ->> '9293001' <> 'none' then raise exception 'case the buttons saved failed: %', s -> 'buttons'; end if;
+  begin perform public.imagine_settings_set('{"buttons":{"on":true,"all":"every"}}'::jsonb); raise exception 'case bad buttons failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini","model":"gemini-2.5-flash-image"}}'::jsonb); raise exception 'case an editor choosing the shoppers'' tool failed'; exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"shop_each":20}'::jsonb); raise exception 'case an editor raising the pictures of one visitor failed'; exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"room_week":100}'::jsonb); raise exception 'case an editor opening the pictures failed'; exception when insufficient_privilege then null; end;
+  begin perform public.imagine_settings_set('{"room_week":null}'::jsonb); raise exception 'case an editor dropping the weekly number failed'; exception when insufficient_privilege then null; end;
 end $$;
 
 -- a member who is not an editor writes nothing
@@ -85,14 +113,40 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","r
 do $$ begin
   perform public.imagine_settings_set('{"on":true,"site":{"on":true,"ar":"https://ibtekr.club/ar/imagine/","en":"https://ibtekr.club/imagine/"}}'::jsonb);
   begin perform public.imagine_public(); raise exception 'case imagine_public is the server''s failed'; exception when insufficient_privilege then null; end;
+  -- the shoppers' tool: one of the two that answer inside the call, a model's name and nothing else
+  perform public.imagine_settings_set('{"room_week":2}'::jsonb);
+  begin perform public.imagine_settings_set('{"shop_ai":{"tool":"higgsfield","model":"marketing-studio/image/sunburst"}}'::jsonb); raise exception 'case a tool that keeps the photo failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini"}}'::jsonb); raise exception 'case a tool without a model failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini","model":"a b"}}'::jsonb); raise exception 'case a bad model''s name failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini","model":"m","key":"x"}}'::jsonb); raise exception 'case a key in the settings failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_each":0}'::jsonb); raise exception 'case no picture for a visitor failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_each":21}'::jsonb); raise exception 'case 21 pictures for a visitor failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.imagine_settings_set('{"shop_each":2.5}'::jsonb); raise exception 'case half a picture failed'; exception when invalid_parameter_value then null; end;
 end $$;
 reset role;
+-- a weekly number without a tool opens nothing; with one it is open until this week's number is reached
+delete from public.imagine_room_week;
+do $$ begin
+  if (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case open without a tool failed'; end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000003030b1","role":"authenticated"}';
+do $$ begin perform public.imagine_settings_set('{"shop_ai":{"tool":"gemini","model":"gemini-2.5-flash-image"},"shop_each":3}'::jsonb); end $$;
+reset role;
+do $$ begin
+  if not (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case open with a tool failed'; end if;
+  perform public.imagine_room_take(); if not (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case one of two taken failed'; end if;
+  perform public.imagine_room_take(); if (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case the week''s number reached failed'; end if;
+  perform public.imagine_room_take(true); if not (public.imagine_public() ->> 'room_open')::boolean then raise exception 'case a picture given back failed'; end if;
+end $$;
 do $$
 declare r jsonb; a bigint; b bigint;
 begin
   r := public.imagine_public();
-  if r -> 'home' -> 'off' <> '["how"]'::jsonb or r -> 'site' ->> 'ar' <> 'https://ibtekr.club/ar/imagine/' or r ? 'editors' or r ? 'ai' or r ? 'room_week' or r ? 'seeded' then
+  if r -> 'home' -> 'off' <> '["how"]'::jsonb or r -> 'site' ->> 'ar' <> 'https://ibtekr.club/ar/imagine/' or r ? 'editors' or r ? 'ai' or r ? 'room_week' or r ? 'seeded' or r ? 'shop_ai' or r ? 'shop_each' then
     raise exception 'case the public config failed: %', r; end if;
+  if r -> 'buttons' ->> 'all' <> 'both' then raise exception 'case the buttons for the function failed: %', r -> 'buttons'; end if;
+  if r ->> 'photo_shape' <> '4:3' then raise exception 'case the photo''s shape failed: %', r ->> 'photo_shape'; end if;
   a := (r ->> 'stamp')::bigint;
   if a <= 0 or (r ->> 'looks_n') is null then raise exception 'case the stamp failed: %', r; end if;
   insert into public.imagine_looks (title, room, items, updated_at) values ('ختم', 'living', '[]'::jsonb, now() + interval '5 seconds');

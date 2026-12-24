@@ -274,6 +274,57 @@ export function protoLook(look, products, image, thumb) {
   };
 }
 
+// ---------------------------------------------------------------- the two buttons on the store's product pages (decision 34)
+// «ابني أوضتك» and «جرّبه في أوضتك» under a product's «أضف للسلة»: how they look, where they stand, and which products carry them — the
+// team's (settings «imagine».buttons), what it left alone = BUTTONS0. The page's copy of this block = app/js/pages/imagine/buttons.js
+// (tests/tools/imagine-buttons.test.mjs compares the two).
+export const BUTTONS0 = {
+  on: false, place: 'after', layout: 'row', shape: 'soft', size: 'm',
+  room: { text: { ar: 'ابني أوضتك حواليها', en: 'Build a room around it' }, look: 'line', icon: true },
+  piece: { text: { ar: 'جرّبها في أوضتك', en: 'See it in your room' }, look: 'green', icon: true },
+  note: { ar: '', en: '' }, all: 'none', cats: {}, products: {},
+};
+const BTN = { place: ['after', 'before', 'price', 'gallery'], layout: ['stack', 'row'], shape: ['soft', 'round', 'square'], size: ['m', 'l'], look: ['gold', 'green', 'dark', 'line', 'soft'], kind: ['both', 'room', 'piece', 'none'] };
+export function buttonsOf(saved) {
+  const s = isObj(saved) ? saved : {}, one = (k, v, d) => (BTN[k].includes(v) ? v : d);
+  const words = (t, d) => { const x = isObj(t) ? t : {}; return { ar: text(x.ar, 100) || d.ar, en: text(x.en, 100) || d.en }; };
+  const btn = (k) => { const b = isObj(s[k]) ? s[k] : {}, d = BUTTONS0[k]; return { text: words(b.text, d.text), look: one('look', b.look, d.look), icon: typeof b.icon === 'boolean' ? b.icon : d.icon }; };
+  const map = (m) => Object.fromEntries(Object.entries(isObj(m) ? m : {}).filter(([id, v]) => /^[0-9]{1,12}$/.test(id) && BTN.kind.includes(v)));
+  return { on: s.on === true, place: one('place', s.place, BUTTONS0.place), layout: one('layout', s.layout, BUTTONS0.layout), shape: one('shape', s.shape, BUTTONS0.shape), size: one('size', s.size, BUTTONS0.size),
+    room: btn('room'), piece: btn('piece'), note: words(s.note, BUTTONS0.note), all: one('kind', s.all, BUTTONS0.all), cats: map(s.cats), products: map(s.products) };
+}
+/** Which buttons a product carries: what was said about the product itself, else about the places it stands in — each place's own word or
+ *  the nearest one above it (a word said beats a place nobody spoke about; two places = both their buttons) — else the word for every
+ *  piece of the home (`all`). A product outside the home's categories carries what was said about itself only. */
+export function buttonFor(b, id, catIds, cats, roots = HOME_ROOTS) {
+  const own = b.products[String(id)]; if (own) return own;
+  const at = catsOf(catIds, cats, roots).filter((c) => roots.includes(rootOf(c, cats))); if (!at.length) return 'none';
+  const said = [];
+  for (const c of at) { const seen = new Set(); for (let x = c; cats.has(x) && !seen.has(x); x = Number(cats.get(x)?.parent_id) || 0) { seen.add(x); const v = b.cats[String(x)]; if (v) { said.push(v); break; } } }
+  const all = said.length ? said : [b.all], room = all.some((v) => v === 'both' || v === 'room'), piece = all.some((v) => v === 'both' || v === 'piece');
+  return room && piece ? 'both' : room ? 'room' : piece ? 'piece' : 'none';
+}
+/** Product numbers in as few letters as they take: sorted, each as its distance from the one before it, base 36 («3o7.1.4»). */
+export function packIds(ids) {
+  let at = 0; const out = [];
+  for (const n of [...new Set(ids.map(Number))].filter((x) => Number.isInteger(x) && x > 0).sort((a, b) => a - b)) { out.push((n - at).toString(36)); at = n; }
+  return out.join('.');
+}
+/** The store's answer: the look, and the numbers — in both languages — that carry both buttons, the room's alone, the piece's alone.
+ *  rows = the products on sale; open = shoppers' pictures can be made now (closed: no «جرّبه» anywhere). */
+export function buttonList(saved, rows, cats, open, roots = HOME_ROOTS) {
+  const b = buttonsOf(saved); if (!b.on) return { on: false };
+  const got = { both: [], room: [], piece: [] }, ar = new Map(rows.map((p) => [Number(p.id), p]));
+  for (const p of rows) {
+    if (!isObj(p) || isTwin(p) || p.status !== 'publish' || p.trashed_at || p.stock_status === 'outofstock') continue;
+    let k = buttonFor(b, p.id, p.category_ids, cats, roots); if (!open) k = k === 'both' ? 'room' : k === 'piece' ? 'none' : k; if (k === 'none') continue;
+    const twin = ar.get(Number(p.translation_ids?.ar)), other = arabicOf(p, twin); if (other.wrong) continue;
+    got[k].push(Number(p.id)); if (other.id && !other.off) got[k].push(other.id);
+  }
+  const { place, layout, shape, size, room, piece, note } = b;
+  return { on: true, look: { place, layout, shape, size, room, piece, note }, both: packIds(got.both), room: packIds(got.room), piece: packIds(got.piece) };
+}
+
 // ---------------------------------------------------------------- the discount coupons on the site (part two — decision 16, phase 9)
 // The site's coupons of ours (the prefix, then the value — isOurCoupon) with no tier behind them are put to draft (never deleted); a
 // coupon of the site's own with a name that only starts the same («imagine-winter») is never touched. The prefix is «imagine-»

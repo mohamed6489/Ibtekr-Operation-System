@@ -55,12 +55,13 @@
     salam: 'سلام', alaykom: 'عليكم', '3alaykom': 'عليكم', '3likom': 'عليكم', saba7: 'صباح', sabah: 'صباح', masa2: 'مساء', masaa: 'مساء', '5er': 'الخير', '5eir': 'الخير', kheir: 'الخير', elkher: 'الخير', el5er: 'الخير', momken: 'ممكن', mmkn: 'ممكن', a3rf: 'اعرف', a3raf: 'اعرف',
     msh: 'مش', mesh: 'مش', mosh: 'مش', da: 'ده', di: 'دي', dy: 'دي', deh: 'ده', w: 'و', fe: 'في', fi: 'في', fy: 'في', feh: 'فيه', law: 'لو', lw: 'لو', sam7t: 'سمحت', sama7t: 'سمحت', eh: 'ايه', eih: 'ايه', a: 'ا', ana: 'انا', '3la': 'علي', '3ala': 'علي', '3an': 'عن', l: 'ل',
     bta5od: 'بتاخد', bta5d: 'بتاخد', btakhod: 'بتاخد', bya5od: 'بياخد', bya5d: 'بياخد', byakhod: 'بياخد', hya5od: 'هياخد', haya5od: 'هياخد', hyakhod: 'هياخد', ad: 'قد', '2ad': 'قد', btwsal: 'بتوصل', btewsal: 'بتوصل', betewsal: 'بتوصل', betwsal: 'بتوصل', bywsal: 'بيوصل', byewsal: 'بيوصل', beyewsal: 'بيوصل', beywsal: 'بيوصل', tawsel: 'توصيل', twsel: 'توصيل', twsil: 'توصيل', btwaslo: 'بتوصلوا', btewaslo: 'بتوصلوا', btwaslu: 'بتوصلوا', betwaslu: 'بتوصلوا', betwasalo: 'بتوصلوا', btsh7no: 'بتشحنوا', bet4a7no: 'بتشحنوا', wa2t: 'وقت', modet: 'مده',
+    korsy: 'كرسي', korsi: 'كرسي', karasy: 'كراسي', tarabeza: 'ترابيزه', tarabeeza: 'ترابيزه', trabeza: 'ترابيزه', kanaba: 'كنبه', kanba: 'كنبه', meraya: 'مرايه', mraya: 'مرايه', segada: 'سجاده', abajora: 'ابجوره', abagora: 'ابجوره', ba2y: 'باقي', ba2i: 'باقي', baky: 'باقي', kamelo: 'كملوا', kamlo: 'كملوا', kamelu: 'كملوا', bta3y: 'بتاعي', bta3i: 'بتاعي', bta3ty: 'بتاعتي', etshan: 'اتشحن', et4a7an: 'اتشحن', etsha7an: 'اتشحن', wla: 'ولا', wala: 'ولا', wslet: 'وصلت', weslet: 'وصلت', wesslet: 'وصلت', '7aga': 'حاجه', '7agat': 'حاجات', gamela: 'جميله', gamila: 'جميله', '3andoko': 'عندكم', menha: 'منها', meno: 'منه', nafs: 'نفس', araga3: 'ارجع', aragaa: 'ارجع', arag3o: 'ارجعه', araga3o: 'ارجعه', astelem: 'استلم', yestahmel: 'يستحمل',
     ordry: 'اوردري', ordri: 'اوردري', orderi: 'اوردري', ordr: 'اوردر', talaby: 'اوردري', talabi: 'اوردري', wsal: 'وصل', wasal: 'وصل', wslny: 'وصلني', waslni: 'وصلني', wesly: 'وصلي', yewsal: 'يوصل', ywsl: 'يوصل', htwsl: 'هتوصل', hatewsal: 'هتوصل', hayegy: 'هيجي', haygy: 'هيجي', hygy: 'هيجي',
     astlm: 'استلم', astelem: 'استلم', hastlm: 'هستلم', hastelem: 'هستلم', estalamt: 'استلمت', astlmt: 'استلمت', lesa: 'لسه', lessa: 'لسه', lsa: 'لسه', sowar: 'صور', swar: 'صور', sora: 'صوره', soora: 'صوره', maksoor: 'مكسور', maksoora: 'مكسوره', wehsh: 'وحش', we7sh: 'وحش', we7sha: 'وحشه', we7esh: 'وحش', w7sh: 'وحش',
     '7ala': 'حاله', '7alet': 'حاله', halet: 'حاله', '3arboon': 'عربون', '3ndko': 'عندكم', '3andko': 'عندكم', '3andokom': 'عندكم', '3ndkm': 'عندكم', '3ndk': 'عندك', '3andak': 'عندك', yenfa3: 'ينفع', ynf3: 'ينفع', '3ayzha': 'عايزها', '3ayzaha': 'عايزها', el3nwan: 'العنوان', a8yr: 'اغير', aghayar: 'اغير', aghyr: 'اغير', '8aly': 'غالي', ghaly: 'غالي', ghali: 'غالي',
     a5er: 'اخر', akher: 'اخر', kelmony: 'كلموني', klmony: 'كلموني', klmny: 'كلمني', ye5alas: 'يخلص', '5eles': 'خلص', khales: 'خلص', yom: 'يوم', youm: 'يوم', ayam: 'ايام', awy: 'اوي', awi: 'اوي', gedan: 'جدا', '7elw': 'حلو', '7elwa': 'حلوه', ma3lesh: 'معلش', m3lsh: 'معلش', 'mafe4': 'مفيش', mafish: 'مفيش', mfesh: 'مفيش', mafeesh: 'مفيش', rad: 'رد', rado: 'ردوا', rodo: 'ردوا', '3alaya': 'عليا', '3lya': 'عليا', '7d': 'حد',
     '7ad': 'حد', yrod: 'يرد', '3enwan': 'عنوان', '3nwan': 'عنوان', '3nwanko': 'عنوانكم', '3enwanko': 'عنوانكم', far3: 'فرع', ma3rad: 'معرض', '3arbon': 'عربون', '3rbon': 'عربون', maksor: 'مكسور', maksora: 'مكسوره', bayez: 'بايظ', moshkela: 'مشكله', mshkla: 'مشكله', moshkla: 'مشكله' };
-  const FR_SURE = new Set(Object.keys(FR).filter((w) => !['el', 'al', 'order', 'da', 'di', 'w', 'fe', 'fi', 'eh', 'a', 'ana', 'l', 'law', 'deh', 'loon', 'lon', 'kam', 'ad', 'mesh', 'dy', 'salam', 'sabah', 'rad', 'rado', 'yom', 'halet', 'sora', 'lesa', 'lessa', 'ghali', 'ghaly'].includes(w)));
+  const FR_SURE = new Set(Object.keys(FR).filter((w) => !['el', 'al', 'order', 'da', 'di', 'w', 'fe', 'fi', 'eh', 'a', 'ana', 'l', 'law', 'deh', 'loon', 'lon', 'kam', 'ad', 'wala', 'mesh', 'dy', 'salam', 'sabah', 'rad', 'rado', 'yom', 'halet', 'sora', 'lesa', 'lessa', 'ghali', 'ghaly'].includes(w)));
   function franco(s) {
     const text = String(s || ''); const L = text.toLowerCase().match(/[a-z0-9']+/g) || [];
     if (!L.some((w) => FR_SURE.has(w) || (/^(el|al|be|w)./.test(w) && FR_SURE.has(w.replace(/^(el|al|be|w)/, ''))))) return text;
@@ -82,7 +83,7 @@
   };
   const arr = (v) => (Array.isArray(v) ? v : []);
   // … and a keyword so general that anything else he says comes first: «القسط كام» is no price, «هترجع الفلوس بعد قد ايه» no delivery time
-  const WEAK = new Set(['كام', 'كام يوم', 'بعد قد ايه', 'تاكيد', 'confirm', 'do you have', 'مندوب', 'المندوب']);
+  const WEAK = new Set(['كام', 'كام يوم', 'بعد قد ايه', 'تاكيد', 'confirm', 'do you have', 'مندوب', 'المندوب', 'من شهر', 'من شهرين', 'من اسبوعين']);
   const scoreOf = (r, nk, to) => (to === 'customers' && r.gen ? nk.length / 100 : 0) || (to === 'customers' && WEAK.has(nk) ? 1 : 0) || (r.gen ? 3 : r.kind === 'reply' && !r.first ? 6 : r.kind === 'reply' ? 1 : 10) + nk.length + (r.after && r.after.act === 'ticket' ? 30 : 0) + (r.kind === 'req' && !r.gen ? 4 : 0)
     + (to === 'customers' && r.kind === 'reply' && r.el && nk.includes(' ') ? 8 : 0);
   // a customer's (decision 14): a greeting, a thank-you, a compliment or a goodbye — it never hides what he asks in the same message
@@ -105,6 +106,7 @@
   const BUT = /(?:^| )[وف]?(?:بس|لكن|ولكن|غير|مش|مو|لسه|فيه|فيها|ناقص\S*|مكسور\S*|غلط\S*|مختلف\S*|عيب|هو|هل|امتي|فين|لفين|ليه|ولا|but|not|missing|broken|wrong|different|is|did|when|has)(?= |$)|[؟?]/;
   const rx = (k) => String(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // a keyword the page wrote with a sign in it («مقاس (كبير)») inside a pattern
   const CARE = new Set(['problem', 'damaged', 'return', 'exchange']); const IF = (nk) => new RegExp('(?:^|[^؀-ۿa-z])[وف]?(?:لو(?! ?سمحت)|افرض|افترض|اذا|if) (?:[^ ]+ ){0,2}' + rx(nk));
+  const IF_CAN = /(?:^| )if (?:[^ ]+ ){1,16}(?:can|could|may|do) (?:i|we) /; const POLICY = /^(?:سياسه|فتره|مده) (?:ال)?(?:استرجاع|ارجاع|استبدال)$|^return policy$/; // … and what happens then is the policy's to say
   // «عامله ايه» greets at the start or after a greeting — «الجوده عامله ايه» asks
   const HOW_ARE = /^عامل(?:ه|ين)? ايه$/; const HOW_AFTER = '(?:^|(?:سلام|عليكم|بركاته|خير|نور|حضرتك|حضراتكم|فندم|انت|انتي|انتم|انتو|انتوا|جماعه|هاي|اهلا|الو|سعاد|يا [؀-ۿ]+) )';
   // «مش عايزه الغيه بس عايزه اعرف هييجي امتي» · «لو لغيت العربون بيرجع؟» — no cancelling asked
@@ -116,12 +118,31 @@
   // «القماش ده بيتغسل» · «الخشب بيتاثر بالميه» ask how it is kept, not what it is made of
   const MATTER = /^(?:ال)?(?:خشب|قماش|جلد|خيوط|خيط|حشو|حشوه)$|^(?:fabric|leather|cotton|stuffing|filling)$/;
   const KEPT = /غسل|غسيل|غساله|[وفيتنا ]نضف|تنضيف|[وفيتنا ]نظف|تنظيف|[يتا]ستحمل|[يتا]تاثر|مقاوم|ضد ال?(?:مي|ماي|ماء|شمس|رطوب)|[يت]بوش|[يت]صدي|[يت]بهت|[يت]تشقق|رطوبه|مطر|شمس|حراره|waterproof|water resistant|wash|clean|rain|humid/;
-  const kept = (nk, t) => MATTER.test(nk) && KEPT.test(t);
-  const apart = (nk, t) => gift(nk, t) || kept(nk, t) || (OUR_PLACE.test(nk) && HIS_PLACE.test(t)); // a keyword said about something else
+  const HUES = /^(?:ال)?(?:لون|الوان)(?:ه|ها|هم)?$|^colou?rs?$/; // … nor «الالوان بتبهت مع الغسيل» which colours there are
+  const kept = (nk, t) => (MATTER.test(nk) || HUES.test(nk)) && KEPT.test(t);
+  const THERE = /^(?:متاح|موجود|متوفر)(?:ه|ين)?$|^available$|^do you have$/;
+  // (decision 33) «فاتوره ضريبيه» is no order's bill, «اللمبه نوعها ايه» no material, «how long is the console» no delivery time, «بالسعر ده» no price asked, «اجي اشوفه على الطبيعه»
+  // no photo — and «الشحن لو رجعت» no place it ships to
+  const ELSE = [[/^(?:ال)?فاتوره$|^invoice$/, /ضريب|رسمي|باسم (?:ال)?شرك|\btax\b/], [/^نوع(?:ه|ها) ايه$/, /لمب|اضاء|دواي|كهرب|موتور|بطاري/], [/^how long$/, /how long (?:(?:is|are) (?:the |this |that |it|your )?(?!.*\b(?:delivery|shipping|wait|take|process)\b)|(?:do|can|have) (?:i|we) (?:have|got|return|keep))/],
+    [/^(?:ال)?سعر$/, /(?:^| )بالسعر د[هاي](?= |$)/], [/^علي (?:ال)?(?:طبيعه|حقيقه)$/, /(?:^| )[وف]?(?:اجي|نيجي|اعدي|ازور|ازوركم|مكان|معرض|محل|فرع)(?:كم|كو|كوا)?(?= |$)/],
+    // «بتوصل بكام لحد طنطا» asks for no product's price, «فيه فودافون كاش متاح» · «valU متاح» for no product
+    [/^(?:بكام|بكم)$/, /(?:^| )[وف]?(?:ب|ه)?(?:ت|ن)?(?:توصل|شحن|وصل)[؀-ۿ]{0,3}(?: (?!و)[^ ]+){0,2} (?:بكام|بكم)|(?:بكام|بكم) (?:ال)?(?:توصيل|شحن)/],
+    [THERE, /(?:^| )(?:ال)?(?:valu|sympl|tabby|tamara|paypal|فاليو|سيمبل|سمبل|تابي|تمارا|فودافون|انستا ?باي|اورنج كاش|باي ?بال)/],
+    [/^فين (?:ال)?حاجه$/, /(?:^| )[وف]?[انت]?(?:شوف|تفرج|عاين)/], [/^خلص ولا لسه$/, /لسه (?:فيه|موجود|متاح|متوفر)/], [/^اطلب منكم$/, /اول مره/], [/^(?:ال)?ضمان$|^warranty$|^guarantee$/, /كام|سنه|سنتين|سنين|سنوات|شهور|\byears?\b|\bmonths?\b/],
+    [/^(?:ممكن |ينفع )?ب?(?:مقاس|لون|حجم) (?:تاني|مختلف|اكبر|اصغر)$/, /(?:^| )[وف]?(?:وصل(?:ت|ني|تني|لي|تلي)?|استلمت(?:ه|ها)?|جالي|جاتلي|جاتني)(?= )|بدال(?:ه|ها)(?= |$)/],
+    // «مش عايزه الكرسي كملوا الباقي» cancels a piece of it, not the order
+    [/^مش (?:عايز|عاوز|محتاج)|^(?:الغي|الغوا|الغو|الغاء|كنسل|كانسل|cancel)/, /(?:كمل|ابعت|سيب|خل[يو]|نفذ|اشحن|keep|send)[؀-ۿa-z]* (?:لي |ليا |me )?(?:ال|the )?(?:باقي|rest)|(?:ال)?باقي (?:زي ما|عادي|يكمل|كمل|ابعت|يوصل|ييجي)/]];
+  const TO_NOTHING = /^ل(?:و|ما|سه|يه|ازم|كن|ان|حد)(?= |$)/;
+  const elsewhere = (nk, t) => ELSE.some(([k, x]) => k.test(nk) && x.test(t)) || (nk.endsWith(' ل') && ((L) => L.length > 0 && L.every((x) => TO_NOTHING.test('ل' + x)))(bareOf(t).split(bareOf(nk)).slice(1)));
+  const apart = (nk, t) => gift(nk, t) || kept(nk, t) || elsewhere(nk, t) || (OUR_PLACE.test(nk) && HIS_PLACE.test(t)); // a keyword said about something else
+  // … and a keyword starts a word of his, or follows what Arabic joins to one (و · ف · ب · ل · «ال» · a verb's first letters): «غالي» is not in «شغالين», nor «اكد الاوردر» in
+  // «محدش ياكد الاوردر» (decision 33)
+  const LEAD = /^(?:ال|[وفبلكهحيتناسم]){0,4}$/;
+  const starts = (x, k) => { for (let i = x.indexOf(k); i >= 0; i = x.indexOf(k, i + 1)) { const p = /[ء-ي]*$/.exec(x.slice(0, i))[0]; if (k.includes(' ') ? !/^[وف]?ي$/.test(p) : LEAD.test(p)) return true; } return false; };
   function match(items, to, t) {
     let best = null; const hits = []; const tb = bareOf(t); const words = ' ' + t.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' '; const wordsB = ' ' + tb.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' '; const mine = to === 'customers';
-    const inside = (x, k) => x.includes(k) && (!mine || NEG.test(k) || x.split(' ').some((w) => w.includes(k) && !NEG.test(w) && !(k[0] === 'ل' && w.endsWith('ا' + k)))); // («لشركه» is not in «الشركه»)
-    const test = (x, w, k) => (k.includes(' ') ? x.includes(k) : w.includes(' ' + k + ' ') || (k.length >= 4 && inside(x, k)))
+    const inside = (x, k) => x.includes(k) && (!mine || NEG.test(k) || x.split(' ').some((w) => w.includes(k) && !NEG.test(w) && starts(w, k) && !(k[0] === 'ل' && w.endsWith('ا' + k)))); // («لشركه» is not in «الشركه»)
+    const test = (x, w, k) => (k.includes(' ') ? x.includes(k) && (!mine || starts(x, k)) : w.includes(' ' + k + ' ') || (k.length >= 4 && inside(x, k)))
       && (!mine || !/^[a-z]/.test(k) || new RegExp('(?:^|[^a-z0-9])' + rx(k) + "(?:'?s|es|e?d|ing)?(?![a-z0-9])").test(x)); // («deliver to» is not in «deliver tomorrow», «custom» not in «customer»)
     const wrongPay = mine && PAID_SAID.test(t) && PAY_WRONG.test(t);
     for (const r of arr(items)) {
@@ -135,16 +156,20 @@
         if (hit && wrongPay && (PAID.test(nk) || r.el === 'phone')) continue;
         if (mine && hit && (nk === 'تاكيد' || nk === 'confirm') && t.split(' ').length > 4) continue; // his «yes» is a word or two
         if (mine && hit && NO_MORE.test(nk) && !new RegExp(rx(nk) + '(?:ه|ها|اه|اها)?' + NO_MORE_THEN).test(t)) continue;
-        if (!hit || (mine && r.kind === 'reply' && ((!taughtKey(r) && (GLAD.test(nk) || PRAISE.test(nk)) && BUT.test(t)) || (PAID.test(nk) && !new RegExp('(?:^|[^؀-ۿ])[وف]?' + rx(nk)).test(t)) || new RegExp('(?:^|[^؀-ۿ])[وف]?(?:مش|مو) ' + rx(nk)).test(t)))) continue;
-        const sc = mine && r.kind === 'req' && CARE.has(r.d) && IF(nk).test(t) ? 2 : scoreOf(r, nk, to); // «لو المقاس مش مظبوط» asks what happens then
+        if (!hit || (mine && r.kind === 'reply' && ((!taughtKey(r) && (GLAD.test(nk) || PRAISE.test(nk)) && BUT.test(t)) || (PAID.test(nk) && !new RegExp('(?:^|[^؀-ۿ])[وف]?' + rx(nk)).test(t)) || new RegExp('(?:^|[^؀-ۿ])[وف]?(?:مش|مو) ' + rx(nk)).test(t)
+          || (GLAD.test(nk) && new RegExp('(?:^|[^؀-ۿ])[وف]?(?:مفيش|مافيش|ولا|محدش|ماحدش|لسه) (?:ال)?' + rx(bareOf(nk))).test(t))))) continue; // («ومفيش حاجه وصلت» — nor glad of it)
+        const sc = mine && r.kind === 'req' && CARE.has(r.d) && (IF(nk).test(t) || (/^[a-z]/.test(nk) && IF_CAN.test(t))) ? 2 : scoreOf(r, nk, to); // «لو المقاس مش مظبوط» asks what happens then
         hits.push({ r, k, sc, nk, lead: r.kind === 'req' && !r.gen && nk.includes(' ') && ((t + ' ').startsWith(nk + ' ') || (tb + ' ').startsWith(bareOf(nk) + ' ')) });
         if (!best || sc > best.sc) best = { r, k, sc, nk };
       }
     }
     // v35 — the more specific phrase wins: a key that holds the best one's whole key («عايز أطلب حاجة» over «عايز أطلب»)
-    if (best) { const sup = hits.filter((x) => x.nk.length > best.nk.length && x.nk.includes(best.nk)); if (sup.length) best = sup.reduce((a, x) => (x.sc > a.sc ? x : a)); }
+    if (best) { const sup = hits.filter((x) => x.nk.length > best.nk.length && (x.nk.includes(best.nk) || (mine && bareOf(x.nk).includes(bareOf(best.nk))))); if (sup.length) best = sup.reduce((a, x) => (x.sc > a.sc ? x : a)); }
     // … and a request said first wins over the inquiry / reply about its thing («ضيف تنبيه للأوردرات المتأخرة» = إضافة تنبيه)
     if (best && best.r.kind !== 'req') { const lead = hits.filter((x) => x.lead); if (lead.length) best = lead.reduce((a, x) => (x.sc > a.sc ? x : a)); }
+    if (mine && best && best.sc === 2) { const p = arr(items).find((r) => r && r.to === to && r.on && r.kind === 'reply' && arr(r.keys).concat(arr(r.keysEn)).some((k) => POLICY.test(norm(k)))); if (p) best = Object.assign({}, best, { r: p }); }
+    // «التقسيط متاح؟» · «موجود عندكم فرع» ask about the thing named beside it, not whether a product is there (decision 33)
+    if (mine && best && best.r.d === 'stock' && THERE.test(best.nk)) { const real = hits.filter((x) => !soft(x) && !x.r.gen && !WEAK.has(x.nk) && (x.r.kind === 'reply' || (x.r.el !== 'products' && x.r.el !== 'product'))); if (real.length) best = real.reduce((a, x) => (x.sc > a.sc ? x : a)); }
     if (mine && best && best.r.gen) { const w = hits.find((x) => WEAK.has(x.nk)); if (w) best = w; } // «سؤال: الكرسي ده كام» asks the price
     if (mine && soft(best)) { const real = hits.filter((x) => !soft(x)); if (real.length) best = real.reduce((a, x) => (x.sc > a.sc ? x : a)); }
     return best ? { r: best.r, k: best.k, sc: best.sc, nk: best.nk } : null;
@@ -159,8 +184,12 @@
   // … «وزنه كام» · «كام كيلو» ask no price: how much of something else (decision 17)
   const KAM = /(^|\s)([وف]?(?:ال)?(?:وزن|عمر|ضمان|عدد|حمول|قوه|قوت|درج|رقم|سمك|تخان|سرع|ساع)[؀-ۿ]{0,3} )كام(?=\s|$)|(^|\s)كام(?= (?:كيلو|كجم|جرام|سنه|سنين|سنوات|شخص|فرد|نفر|وات|لمبه|درج|ادراج|رف|رفوف|نوع|انواع|موديل|شكل|فرع|فروع|مره|مرات|دور|ساعه|ساعات|كرسي|كراسي|جزء|طبق|طبقه|عين|باب)(?=\s|$)| قطع(?:ه)? (?:في|فيه|فيها|جوه|بالطقم)(?=\s|$))/g;
   // … and «هكلمك بعد كام يوم» · «مستني من كام يوم» · «هاخد كام يوم افكر» count some days, they ask for none (decision 32)
-  const SOME_DAYS = /((?:^|\s)[وف]?[هح]ا?(?:كلم|رد|رجع|قول|بعت|عدي|حول|دفع|خد|فكر|شوف|طلب|قرر|حدد)[؀-ۿ]*(?:\s[؀-ۿ]+){0,3}?)\s(?:(?:بعد|في|خلال) )?كام يوم(?=\s|$)|(^|\s)(?:من|كل|بقالي|بقالنا) كام يوم(?=\s|$)/g;
-  const smart = (items, to, t0, dict) => {
+  const SOME_DAYS = /((?:^|\s)[وف]?[هح]ا?(?:كلم|رد|رجع|قول|بعت|عدي|حول|دفع|خد|فكر|شوف|طلب|قرر|حدد)[؀-ۿ]*(?:\s(?![وف]?[هنامت]{0,2}ستن)[؀-ۿ]+){0,3}?)\s(?:(?:بعد|في|خلال) )?كام يوم(?=\s|$)|(^|\s)(?:من|كل|بقالي|بقالنا) كام يوم(?=\s|$)/g;
+  // «متوفر منها اسود؟» asks whether there is a black one, not whether there is one (decision 33)
+  const hue = (items, h, t) => (h && h.r.to === 'customers' && h.r.el === 'products' && h.r.d === 'stock' && said(t).some((w) => forms(w).has('@لون'))
+    ? Object.assign({}, h, { was: h.r, r: arr(items).find((r) => r && r.to === 'customers' && r.on && r.kind === 'ask' && r.el === 'products' && arr(r.modes).includes('colors')) || h.r }) : h);
+  const smart = (items, to, t0, dict) => hue(items, sense(items, to, t0, dict), String(t0 || ''));
+  const sense = (items, to, t0, dict) => {
     const mine = to === 'customers'; const t = mine ? String(t0 || '').replace(COURIER, ' شكرا ').replace(NOISE, ' ').replace(KAM, '$1$2$3').replace(SOME_DAYS, '$1$2').replace(/\s+/g, ' ').trim() : t0;
     const m = match(items, to, t); const weak = mine && !!m && (WEAK.has(m.nk) || (!!m.r.gen && more(t) > m.nk.split(' ').length)); // («عايزه اعرف هييجي امتي» asks when, not «عندي سؤال»)
     if (m && !weak && !(mine && soft(m))) return Object.assign({}, m, { via: '' });
@@ -208,7 +237,7 @@
   const forms = (w) => {
     if (/^(?:وصلكم|جالكم|بعت|دفعت|حولت|محوله|نفذوا|عندي|عندنا)/.test(w)) return new Set([w]); // «وصلكم الاوردر؟» is no «وصل نص الاوردر»
     const out = new Set(); const add = (x) => { if (x.length >= 2) { out.add(x); if (SAY[x]) out.add(SAY[x]); } };
-    const cut = [w]; const a = /^(?:وال|فال|بال|كال|ال|لل|عال)([؀-ۿ]{3,})$/.exec(w); if (a) cut.push(a[1]); const b = /^[وفبل]([؀-ۿ]{3,})$/.exec(w); if (b) { cut.push(b[1]); const c = /^ال([؀-ۿ]{3,})$/.exec(b[1]); if (c) cut.push(c[1]); }
+    const cut = [w]; if (/^[؀-ۿ]{3,}و$/.test(w)) cut.push(w + 'ا'); const a = /^(?:وال|فال|بال|كال|ال|لل|عال)([؀-ۿ]{3,})$/.exec(w); if (a) cut.push(a[1]); const b = /^[وفبل]([؀-ۿ]{3,})$/.exec(w); if (b) { cut.push(b[1]); const c = /^ال([؀-ۿ]{3,})$/.exec(b[1]); if (c) cut.push(c[1]); }
     for (const x of cut) { add(x); const e = /^([؀-ۿ]{3,}?)(?:هم|ها|ه|كم|كو|ك|نا|ي)$/.exec(x); if (e) { add(e[1]); if (e[1].endsWith('ت') && e[1].length >= 4) add(e[1].slice(0, -1) + 'ه'); } }
     return out;
   };
@@ -219,7 +248,7 @@
   const UNIT = /^(?:ايام|يوم|ساعه|ساعات|جنيه|جنيهات|ج|الف|الاف|سم|سنتي|متر|مم|كيلو|كجم|جرام|شهر|شهور|اسبوع|اسابيع|سنه|سنين|سنوات|دقيقه|دقايق|مره|مرات|شخص|فرد|درجه|وات|لتر|x|في|فيه|by|cm|m|kg|egp|le|days?|weeks?|months?|hours?)$/;
   const BEFORE = /^(?:يوم|الساعه|ساعه|مقاس|المقاس|بعد|قبل|خلال|رقم|الرقم|اوردر|الاوردر|سعر|السعر|ب|عماره|شقه|دور|الدور|شارع|ش|طول|عرض|ارتفاع|قطر|عمق|فوق|تحت|اقل|اكتر|حدود|x|في|فيه|by|order|size|day|number)$/;
   const said = (t) => String(t || '').replace(/[^؀-ۿa-z0-9]+/g, ' ').split(' ').filter((w) => w && !LITTLE.has(w)).map((w, i, L) => (w === 'في' && L[i + 1] && !/^(?:ال|لل|[0-9٠-٩])/.test(L[i + 1]) ? 'فيه'
-    : /^[0-9٠-٩]{1,3}$/.test(w) && !UNIT.test(L[i + 1] || '') && !BEFORE.test(L[i - 1] || '') && !/^[0-9٠-٩]+$/.test((L[i - 1] || '') + (L[i + 1] || '')) ? 'عدد' : w));
+    : /^[0-9٠-٩]{1,3}$/.test(w) && !UNIT.test(L[i + 1] || '') && !BEFORE.test(L[i - 1] || '') && !/^[0-9٠-٩]+$/.test((L[i - 1] || '') + (L[i + 1] || '')) ? (Number(w.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))) >= 20 ? 'كميه' : 'عدد') : w)); // (thirty chairs are a quantity)
   const KEYS = new WeakMap(); // an item's keywords cut once
   const cutKeys = (r) => {
     const all = arr(r.keys).concat(arr(r.keysEn)); const sig = all.join('|'); const had = KEYS.get(r); if (had && had.sig === sig) return had.L;
@@ -228,16 +257,18 @@
     KEYS.set(r, { sig, L }); return L;
   };
   const PREP = new Set(['لحد', 'قبل', 'بعد', 'علي', 'من', 'عن', 'مع', 'الي', 'بين', 'زي']); // «مش هكون في البيت لحد الساعه 5» is no «لحد البيت»
+  // … «عندي صوره لمكتبه عايزه انفذها» is no «عايزه صوره», «نقلت شقه جديده ومحتاج الاوردر» no «اوردر جديد» (decision 33)
+  const LATER = new Set(['جديد', 'جديده', 'تاني', 'تانيه', 'غلط', 'كله', 'كلها']); const turned = (x, at) => x.w.some((w, i) => (forms(w).has('عايز') && i + 1 < x.w.length && at[i + 1] < at[i]) || (LATER.has(w) && i > 0 && at[i] < at[i - 1]));
   function loose(items, to, t0) {
     const t = String(t0 || '').replace(/(?:^| )رقم(?:ه|ها)? ?#?[0-9٠-٩]+(?= |$)/g, ' '); const S = said(t); if (!S.length || S.length > 40) return null; const L = S.map(forms); let best = null;
     for (const r of arr(items)) {
       if (!r || r.to !== to || !r.on || r.gen || r.first) continue;
       const fact = r.kind === 'ask' && r.el === 'products' && r.d === 'details' && !arr(r.modes).includes('style');
       for (const x of cutKeys(r)) {
-        const n = x.c.length; if (WEAK.has(x.nk) || gift(x.nk, t) || kept(x.nk, t) || (r.d === 'cancel' && WHO_CANCEL.test(t)) || (r.d === 'return' && BACK.test(t))) continue; if (n === 1 && !(fact && !x.nk.includes(' '))) continue;
+        const n = x.c.length; if (WEAK.has(x.nk) || apart(x.nk, t) || (r.d === 'cancel' && WHO_CANCEL.test(t)) || (r.d === 'return' && BACK.test(t))) continue; if (n === 1 && !(fact && !x.nk.includes(' '))) continue;
         // each word of the keyword in a place of its own, all of them near each other — and no «مش» among them («مش عارفه هستلم» is no «مش هستلم»)
         const at = []; const ok = x.c.every((f) => { const i = L.findIndex((g, j) => !at.includes(j) && meet(f, g)); if (i < 0) return false; at.push(i); return true; });
-        if (!ok || x.w.some((w, i) => PREP.has(w) && (i + 1 < n ? at[i + 1] < at[i] || at[i + 1] - at[i] > 2 : at[i] < at[i - 1]))) continue; const a = Math.min(...at); const b = Math.max(...at); if (b - a > (n > 2 || x.w.some((w) => ASKED.has(w)) ? n + 1 : x.c.some((f) => f.has('فيه')) ? 1 : 2) || S.slice(Math.max(0, a - 1), b).some((w) => NOT.has(w))) continue;
+        if (!ok || turned(x, at) || x.w.some((w, i) => PREP.has(w) && (i + 1 < n ? at[i + 1] < at[i] || at[i + 1] - at[i] > 2 : at[i] < at[i - 1]))) continue; const a = Math.min(...at); const b = Math.max(...at); if (b - a > (n > 2 || x.w.some((w) => ASKED.has(w)) ? n + 1 : x.c.some((f) => f.has('فيه')) ? 1 : 2) || S.slice(Math.max(0, a - 1), b).some((w) => NOT.has(w))) continue;
         const sc = scoreOf(r, x.nk, to); if (soft({ r, nk: x.nk }) || (r.kind === 'reply' && GLAD.test(x.nk))) continue;
         if (!best || sc > best.sc) best = { r, k: x.k, sc, nk: x.nk };
       }
@@ -251,7 +282,7 @@
   const ASKED = new Set(['كام', 'امتي', 'فين', 'ازاي', 'ايه', 'مين', 'ليه', 'how', 'when', 'where', 'why', 'who']);
   const MAIN = new Set('اوردر شحن شحنه توصيل بوسطه مندوب سعر عربون خصم عرض عروض مقاس لون خامه ارجع مرتجع استرجاع ابدل استبدال تقسيط دفع ادفع فاتوره order shipping delivery price size color colour refund return exchange deposit discount'.split(' '));
   function close(items, to, t, dict) {
-    const L0 = said(rest(String(t || '').replace(NOISE, ' '))); const all = L0.map(forms); const S = Array.from(new Set(L0)).filter((w) => w.length > 1 && w !== 'عدد' && !LIGHT.has(w) && !NOT.has(w) && !/^[0-9٠-٩]+$/.test(w)); if (!S.length || S.length > 5) return [];
+    const L0 = said(rest(String(t || '').replace(NOISE, ' '))); const all = L0.map(forms); const S = Array.from(new Set(L0)).filter((w) => w.length > 1 && w !== 'عدد' && w !== 'كميه' && !LIGHT.has(w) && !NOT.has(w) && !/^[0-9٠-٩]+$/.test(w)); if (!S.length || S.length > 5) return [];
     const L = S.map((w) => ({ w, f: forms(w) })).filter((x) => !Array.from(x.f).some((y) => LIGHT.has(y) && y !== 'فيه')); if (!L.length) return [];
     L.forEach((x) => { const d = dictOf(x.w, dict); if (d !== x.w) forms(d).forEach((y) => x.f.add(y)); });
     const out = []; const iff = /(?:^| )[وف]?(?:لو(?! ?سمحت)|افرض|افترض|اذا|if) /.test(String(t || '')); // «العربون بيرجع لو غيرت رايي» asks for no request
@@ -283,7 +314,8 @@
   const plain = (s) => String(s || '').replace(LINK, ' ').replace(MARK, ' ').replace(FILE, ' ').replace(/[ \t]+/g, ' ').trim();
   const words = (s) => norm(franco(plain(s)).replace(/[؟،؛٪]/g, ' ').replace(/([؀-ۿ])\1{2,}/g, '$1').replace(/([a-z])\1{3,}/gi, '$1'))
     .replace(/(^|[^؀-ۿ])((?:وال|بال|فال|ال|لل|و|ف|ب|ل)?)(?:اوردار|اوردور|اوردير|اودر|اردر|اوردرر|اوردز)(?=(?:ي|نا|ات|ه|ك|كم)?(?:$|[^؀-ۿ]))/g, '$1$2اوردر')
-    .replace(/(^|\s)(?:اد ايه|ادايه|اديه|قديه|قدايه|قد اي|اد اي|اد ا)(?=\s|$)/g, '$1قد ايه').replace(/(^|\s)ب كام(?=\s|$)/g, '$1بكام');
+    .replace(/(^|\s)(?:اد ايه|ادايه|اديه|قديه|قدايه|قد اي|اد اي|اد ا)(?=\s|$)/g, '$1قد ايه').replace(/(^|\s)ب كام(?=\s|$)/g, '$1بكام')
+    .replace(/(^|\s)(سعر|عرض|طول|مقاس|لون|شكل|وزن|حجم|ارتفاع)و(?=\s|$)/g, '$1$2ه').replace(/(^|\s)ح(?=[يتن](?:وصل|جي|يجي|ستلم|بعت|شحن|خلص|دفع|طلب|رجع|رد))/g, '$1ه').replace(/(^|\s)الغو(?=\s|$)/g, '$1الغوا'); // («عرضو» · «حيوصل» · «الغو»)
   // one letter off a keyword's word (Arabic, 6 letters and more, the first one the same): a slip of the keyboard — only for a message nothing matched
   const near = (a, b) => {
     if (a === b || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return false;
@@ -304,7 +336,7 @@
   // how many of its words say something (a name after «يا» doesn't)
   const more = (t) => said(rest(t).replace(/(^|\s)يا (?:مدام |استاذ[ه]? |انسه |دكتور[ه]? |حاج[ه]? )?[؀-ۿ]{2,}/g, ' ')).filter((w) => w.length > 1).length;
   // … how many name something («عندي استفسار عن المنتج» names nothing yet, «عندي سؤال عن الاوردر» does)
-  const subject = (t) => said(rest(t)).filter((w) => w.length > 1 && w !== 'عدد' && !LIGHT.has(w) && !NOT.has(w) && !/^(?:ال)?منتج(?:ات)?(?:كم|كو|ك)?$/.test(w)).length;
+  const subject = (t) => said(rest(t)).filter((w) => w.length > 1 && w !== 'عدد' && w !== 'كميه' && !LIGHT.has(w) && !NOT.has(w) && !/^(?:ال)?منتج(?:ات)?(?:كم|كو|ك)?$/.test(w)).length;
   // … and one word any sentence has («في» · «امتي» · «مش»), as it is written after norm()
   const light = (w) => LIGHT.has(w) || NOT.has(w) || LITTLE.has(w);
   // how sure a match is (decision 31): the words he says that the reply's own never use. A reply found on one word («لون» · «المندوب») with two of them
@@ -313,21 +345,22 @@
   // it («الابجوره الطويله متوفره») and no «مش» is in what is left — a product's name may be long; a request's phrase («الغي الاوردر») brings its details
   // with it, and the site's own message about a product and what the messages themselves taught it are sure too
   const OWN = new WeakMap(); const SIGN = new Set(['ليه', 'لو', 'بس', 'why', 'if']); const PRICE = /^(?:بكام|بكم)$/; const ASKS_IT = new Set(['كام', 'ايه', 'اي', 'قد', 'ازاي', 'how', 'what']);
-  const OURS = new Set(['موقع', 'منتج', 'منتجات', 'اوردر', 'قطعه', 'صفحه', 'استلام', 'تسليم', 'صبح', 'بليل', 'ليل', 'عصر', 'ضهر', 'مغرب', 'website', 'product', 'order', 'item']);
+  const OURS = new Set('قاهره جيزه اسكندريه طنطا منصوره زقازيق اسيوط سوهاج قنا اقصر اسوان منيا فيوم بورسعيد اسماعيليه سويس دمياط دقهليه شرقيه غربيه منوفيه بحيره قليوبيه مطروح غردقه شرم عريش حلوان اكتوبر زايد تجمع معادي هرم فيصل ساحل محافظه cairo giza alexandria'.split(' ').concat(['موقع', 'منتج', 'منتجات', 'اوردر', 'قطعه', 'صفحه', 'استلام', 'تسليم', 'صبح', 'بليل', 'ليل', 'عصر', 'ضهر', 'مغرب', 'website', 'product', 'order', 'item'])); // (a place he names, and what every message of ours has)
   const EN = new Set('a an have has had with without any some this that these those there please want would like know need about be been was were am im will if from get got at by also just so much many more tell hi hello thanks thank ask let us our one ones all buy see if its thats'.split(' '));
   const ownOf = (r) => {
     const all = arr(r.keys).concat(arr(r.keysEn), r.name || ''); const sig = all.join('|'); const had = OWN.get(r); if (had && had.sig === sig) return had.S;
     const S = new Set(OURS); all.forEach((k) => said(norm(k)).forEach((w) => forms(w).forEach((f) => S.add(f)))); OWN.set(r, { sig, S }); return S;
   };
-  const doubt = (h, t, raw) => {
+  const doubt = (h0, t, raw) => {
+    const h = h0 && h0.was ? Object.assign({}, h0, { r: h0.was }) : h0;
     if (!h || h.r.to !== 'customers' || h.via === 'learned' || h.via === 'link' || taughtKey(h.r) || h.r.gen || soft(h) || /https?:\/\/\S*\/product\//i.test(String(raw || ''))) return false;
     if (NEG.test(h.nk)) return false; // «ماوصلتش» · «مرديتوش»: the word says it all
     const own = ownOf(h.r); const key = ' ' + h.nk + ' '; const W = said(rest(String(t || '').replace(NOISE, ' '))); const any = (w, S) => S.has(w) || Array.from(forms(w)).some((f) => S.has(f));
-    const L = Array.from(new Set(W)).filter((w) => w.length > 1 && w !== 'عدد' && !/[0-9٠-٩]/.test(w)); const no = L.filter((w) => (NOT.has(w) || SIGN.has(w)) && !key.includes(' ' + w + ' '));
-    const odd = L.filter((w) => !NOT.has(w) && !SIGN.has(w) && !any(w, LIGHT) && !EN.has(w) && !any(w, own)); if (h.nk.includes(' ')) return h.r.kind !== 'req' && no.length + odd.length >= 5;
+    const L = Array.from(new Set(W)).filter((w) => w.length > 1 && w !== 'عدد' && w !== 'كميه' && !/[0-9٠-٩]/.test(w)); const no = L.filter((w) => (NOT.has(w) || SIGN.has(w)) && !key.includes(' ' + w + ' '));
+    const odd = L.filter((w) => !NOT.has(w) && !SIGN.has(w) && !any(w, LIGHT) && !EN.has(w) && !any(w, own)); if (h.nk.includes(' ') && !WEAK.has(h.nk)) return h.r.kind !== 'req' && no.length + odd.length >= 5;
     if (odd.length <= (h.r.el === 'products' ? 8 : 3) && no.every((w) => w === 'لو' || w === 'if') && !WEAK.has(h.nk)) {
       const K = forms(h.nk); const first = L.find((w) => (!any(w, LIGHT) && !EN.has(w)) || any(w, own)); const at = W.findIndex((w) => w.includes(h.nk) || meet(forms(w), K));
-      if (PRICE.test(h.nk) || (first && any(first, own)) || (at >= 0 && (ASKS_IT.has(W[at + 1]) || ASKS_IT.has(W[at - 1]) || (h.r.d === 'stock' && (/^(?:is|are) /.test(String(t)) || W.slice(at + 1).every((w) => any(w, LIGHT))))))) return false;
+      if (PRICE.test(h.nk) || (h.r.d === 'cancel' && at > 0 && forms(W[at - 1]).has('عايز')) || (first && any(first, own)) || (at >= 0 && (ASKS_IT.has(W[at + 1]) || ASKS_IT.has(W[at - 1]) || (h.r.d === 'stock' && (/^(?:is|are) /.test(String(t)) || W.slice(at + 1).every((w) => any(w, LIGHT))))))) return false;
     }
     return no.length + odd.length >= (h.via === 'dict' || h.via === 'typo' ? 3 : 2); // (his own word for it, or a slip of it, is one of the odd ones)
   };

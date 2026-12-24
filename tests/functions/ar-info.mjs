@@ -29,13 +29,11 @@ export const customersAfter0296 = (items) => items.filter((x) => x.aud === 'cust
   return { ...x, spec: s };
 }).concat(INFO);
 /** … and as they are after 0298 and 0302: what the live site has (with `team` — the row the team added on the page) */
-export const customersAfter = (items, { team = false } = {}) => customersAfter0296(items).concat(SITE, team ? [SHIP] : []).map((x) => {
-  const s = { ...x.spec };
-  for (const [OFF, W] of [[OFF2, WORDS2], [OFF3, WORDS3]]) {
-    const off = OFF[x.id]; const w = W[x.id];
-    if (off) { s.keys = s.keys.filter((k) => !off.includes(k)); s.keysEn = (s.keysEn || []).filter((k) => !off.includes(k)); }
-    if (w) { s.keys = add(s.keys, w[0]).slice(0, Math.max(60, s.keys.length)); s.keysEn = add(s.keysEn, w[1]).slice(0, Math.max(60, (s.keysEn || []).length)); }
-  }
-  if (x.id.endsWith('000192')) { s.text = 'أكيد يا {الاسم} 👋 اكتب سؤالك وهجاوبك على طول، أو اختار من دول:'; s.textEn = 'Sure {الاسم} 👋 type your question and I will answer right away, or pick one:'; }
+const worded = (x, OFF, W) => { // the words a migration takes off a row, then the ones it adds while there is place
+  const s = { ...x.spec }; const off = OFF[x.id]; const w = W[x.id];
+  if (off) { s.keys = s.keys.filter((k) => !off.includes(k)); s.keysEn = (s.keysEn || []).filter((k) => !off.includes(k)); }
+  if (w) { s.keys = add(s.keys, w[0]).slice(0, Math.max(60, s.keys.length)); s.keysEn = add(s.keysEn, w[1]).slice(0, Math.max(60, (s.keysEn || []).length)); }
   return { ...x, spec: s };
-}).concat(INFO2);
+};
+export const customersAfter = (items, { team = false } = {}) => customersAfter0296(items).concat(SITE, team ? [SHIP] : []).map((x) => worded(x, OFF2, WORDS2)).map((x) => (x.id.endsWith('000192')
+  ? { ...x, spec: { ...x.spec, text: 'أكيد يا {الاسم} 👋 اكتب سؤالك وهجاوبك على طول، أو اختار من دول:', textEn: 'Sure {الاسم} 👋 type your question and I will answer right away, or pick one:' } } : x)).concat(INFO2).map((x) => worded(x, OFF3, WORDS3));

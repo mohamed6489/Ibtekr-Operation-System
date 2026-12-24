@@ -45,8 +45,26 @@ test('decision 13: the same words in another order, with a word between them, jo
 test('decision 32: «قد إيه» · «إمتى» beside a delivery word ask how long, not how much — and «كام يوم» of a statement asks nothing', () => {
   for (const t of ['هكلمك بعد كام يوم', 'هرد عليكم بعد كام يوم', 'هاخد كام يوم افكر وارد عليكم', 'مستنيه ردكم من كام يوم', 'لو طلبت النهارده وغيرت رايي بكره', 'لو عملت اوردر ينفع ادفع كاش؟', 'لو طلبت النهارده فيه خصم؟']) assert.notEqual(name(t), 'مدة التوصيل', t);
   assert.equal(name('لو عملت اوردر ينفع ادفع كاش؟'), 'طرق الدفع'); assert.equal(M.words('bta5od ad eh'), 'بتاخد قد ايه'); assert.equal(M.words('nice ad'), 'nice ad', 'an English «ad» is no «قد»');
-  assert.deepEqual(Object.keys(WORDS3).length, 3); for (const [id, L] of Object.entries(OFF3)) for (const w of L) assert.ok(!ITEMS.find((r) => r.id === id).keys.includes(w), w);
+  assert.ok(Object.keys(WORDS3).length >= 20); for (const [id, L] of Object.entries(OFF3)) for (const w of L) assert.ok(!ITEMS.find((r) => r.id === id).keys.includes(w), w);
   for (const r of ITEMS) assert.ok(r.keys.length <= 56, r.name + ': room for the team\'s own words');
+});
+
+test('decision 33: a keyword is read for what it is said about — inside another word, after «مفيش», beside a colour, a delivery word or thirty chairs it says something else', () => {
+  for (const [t, n] of Object.entries({
+    // where the word starts: «غالي» is not in «شغالين», «اكد الاوردر» not in «ياكد الاوردر» — a joined «و · ب · ال» is no matter
+    'انتوا شغالين النهارده': 'مواعيد الشغل', 'محدش كلمني يأكد الاوردر': 'محدش رد عليا', 'والمقاس كام': 'مقاس المنتج',
+    // a colour beside «متوفر», a delivery word beside «بكام», another thing beside «متاح»
+    'متوفر منها اسود؟': 'ألوان المنتج', 'المنتج متوفر؟': 'المنتج متاح؟', 'بتوصل بكام لحد طنطا': 'سعر الشحن', 'الكرسي بكام وبتوصلوا طنطا': 'سعر المنتج', 'موجود عندكم فرع في اسكندريه': 'المعرض والفرع',
+    // thirty are a quantity, three an order
+    'عايز 30 كرسي': 'كميات وجملة', 'عايز 3 كراسي': 'أوردر جديد',
+    // «لو … ارجعها» asks what happens then, «عايزه ارجعها» asks for it
+    'لو معجبتنيش ممكن ارجعها': 'الاسترجاع والاستبدال', 'if it is too big can i send it back': 'الاسترجاع والاستبدال', 'عايزه ارجعها': 'طلب مرتجع',
+    'اتأخرتوا الغو كل حاجه': 'إلغاء الأوردر', 'انا مطلبتش حاجه عايزه الغي': 'إلغاء الأوردر', 'السرير ده عرضو كام': 'مقاس المنتج', 'حيوصل امتي': 'الشحن',
+  })) assert.equal(name(t), n, t);
+  // … and what no reply speaks of gets none: Claude's to read, else the team's
+  for (const t of ['ضمان الكرسي كام سنه', 'فاتوره ضريبيه لو سمحتوا', 'نوعها ايه اللمبه دي', 'مفيش حاجه وصلت لحد دلوقتي يا جماعه', 'how long is the shelf', 'لون القماش بيبهت؟']) assert.equal(name(t), 'handoff:not_understood', t);
+  // the makers and the team read a word wherever it is, as before
+  assert.equal(M.match([{ id: 'x', to: 'makers', on: true, kind: 'reply', keys: ['غالي'] }], 'makers', 'انتوا شغالين').k, 'غالي');
 });
 
 test('decision 14: a greeting or a thank-you never hides what he says after it', () => {

@@ -53,6 +53,25 @@ function load({ realtime, session = { user: { id: ME } }, adapters = {} } = {}) 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const names = (calls) => plain(calls.map((c) => c.slice(0, 2).join('.')));
 
+test('usage decision 24: with orders_screen on (IBOrders.batches()), up to 30 signalled orders are refetched (one call there) instead of the whole list; more or none → the list', async () => {
+  const batched = { refetch: (id) => { batched.got.push(String(id)); return Promise.resolve(); }, got: [], batches: () => true, state: () => 'ready', load: () => { batched.loads += 1; return Promise.resolve(); }, loads: 0 };
+  const { L, tick } = load({ adapters: { IBOrders: batched } });
+  const ids = Array.from({ length: 12 }, (_, i) => 100 + i);
+  L.signal({ payload: { t: 'orders', ids } }); await tick(700);
+  assert.deepEqual(batched.got, ids.map(String)); assert.equal(batched.loads, 0);
+  batched.got = [];
+  L.signal({ payload: { t: 'orders', ids: Array.from({ length: 30 }, (_, i) => 200 + i) } }); await tick(700);
+  assert.equal(batched.got.length, 30); assert.equal(batched.loads, 0);
+  batched.got = [];
+  L.signal({ payload: { t: 'orders', ids: Array.from({ length: 31 }, (_, i) => 300 + i) } }); await tick(700);
+  assert.equal(batched.got.length, 0); assert.equal(batched.loads, 1, 'more than the signal names (31): the list');
+  L.signal({ payload: { t: 'orders' } }); await tick(700);
+  assert.equal(batched.loads, 2, 'no list: the list');
+  batched.batches = () => false; batched.got = [];
+  L.signal({ payload: { t: 'orders', ids } }); await tick(700);
+  assert.equal(batched.got.length, 0); assert.equal(batched.loads, 3, 'off (before 0300): more than 8 = the list, as before');
+});
+
 test('subscribe: the private channel «sync», the «changed» broadcast; once; no socket or no session → nothing; clear removes it', () => {
   const { L, stub } = load();
   L.subscribe(); L.subscribe();

@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
-// The system's layout rules (CLAUDE.md «إيقاع الواجهة», R1–R6 — tests/e2e/ui-audit.mjs) on «تخيّل»'s two pages of their own, which
+// The system's layout rules (CLAUDE.md «إيقاع الواجهة», R1–R7 — tests/e2e/ui-audit.mjs) on «تخيّل»'s two pages of their own, which
 // ui-rhythm.spec.mjs does not open: the customer's page (app/imagine.html — the home, a design, the cart, the saved ones, the studio to the
 // furnished room, the swap sheet) and the team's panel (app/imagine-admin.html — every tab, a design's editor, the pieces' picker, the
 // starting designs' box), on a desktop, a tablet and a phone with a finger. docs/superpowers/plans/2026-12-23-imagine.md decision 23.

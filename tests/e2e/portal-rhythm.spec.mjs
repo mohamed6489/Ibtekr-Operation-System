@@ -3,9 +3,9 @@ import { installSupabaseMock, LIVE, TEST_PW } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
 import { auditScreen } from './ui-audit.mjs';
 
-// The system's layout rules (R1–R6 — ui-audit.mjs, Safwat 23 Dec: «ال مسافات و ال align») on the maker portal: ui-rhythm.spec.mjs walks the
+// The system's layout rules (ui-audit.mjs — Safwat 23 Dec: «ال مسافات و ال align», and his tables' rule of 24 Dec) on the maker portal: ui-rhythm.spec.mjs walks the
 // system's pages, the portal is a page of its own (portal.html). And three of the portal's (docs/superpowers/plans/2026-12-23-maker-portal-v2.md
-// decision 14), found by looking at it at 1440 · 820 · 390:
+// decision 14), found by looking at it from 1440 to 390:
 //   one edge — the sticky bar of a card (search · chips · lists) starts where the card's title starts: it touched the card's edge on a
 //   computer, and a tablet cut the first letter of «الأقسام»;
 //   the page scrolls — never a list in a box of its own: the system's .ord-table (the order reports' popup) limited the orders to 560px;
@@ -48,7 +48,7 @@ const starts = (page) => page.evaluate(() => {
     inner: [...main.querySelectorAll('.table-card, .table-card *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 60).map((e) => e.className) };
 });
 
-const SIZES = [{ name: 'desktop 1440', viewport: { width: 1440, height: 900 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 }, touch: true }, { name: 'phone 390', viewport: { width: 390, height: 844 }, touch: true }];
+const SIZES = [{ name: 'desktop 1440', viewport: { width: 1440, height: 900 } }, { name: 'laptop 1280 (its tables are cards)', viewport: { width: 1280, height: 800 } }, { name: 'tablet 820', viewport: { width: 820, height: 1180 }, touch: true }, { name: 'phone 390', viewport: { width: 390, height: 844 }, touch: true }];
 for (const S of SIZES) {
   test.describe(S.name, () => {
     test.use({ viewport: S.viewport, hasTouch: !!S.touch, isMobile: !!S.touch });

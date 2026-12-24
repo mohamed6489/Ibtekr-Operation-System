@@ -27,7 +27,7 @@ function setup(live: boolean, cap = 250, more: Record<string, any[]> = {}) {
     ar_items: [
       { id: W, aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['صباح الخير'], keysEn: ['hello'], text: 'أهلًا يا {الاسم} 👋 تحب تسأل عن إيه؟', textEn: 'Welcome', first: true, after: { act: 'none' }, timing: { mode: 'instant' },
         choices: [{ label: 'سعر منتج', to: 'ask:products:details:price' }] } },
-      { id: ASK, aud: 'customers', kind: 'ask', name: 'سعر المنتج', active: true, spec: { keys: ['بكام'], keysEn: [], after: {} } },
+      { id: ASK, aud: 'customers', kind: 'ask', name: 'سعر المنتج', active: true, spec: { keys: ['بكام', 'سعر الكرسي الهزاز'], keysEn: [], after: {} } },
       { id: GEN, aud: 'customers', kind: 'ask', name: 'استفسار عام', active: true, spec: { keys: ['عندي سؤال'], keysEn: [], gen: true, after: {} } },
     ],
   }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null) } });
@@ -63,27 +63,30 @@ Deno.test('the switch on: the welcome sent on the number by its own link, the fi
   const q = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'لسه مستني' }); assertEquals([q.what, q.code, q.result], ['hold', 'handed', 'skipped']); assertEquals(graph.length, 2);
 });
 
-Deno.test('nobody understood it: the choices once, then the team — learnt once, masked; a team number nobody has; the comments never', async () => {
+Deno.test('nobody understood it: one polite line and the team told, once — learnt once, masked, and the next words he writes are still answered; a team number nobody has; the comments never', async () => {
   const { db, deps, graph } = setup(true, 250, { cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f2', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }] });
-  const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلمني على 01012345678 بخصوص حاجة' }); assertEquals([m.what, m.code], ['menu', 'not_understood']);
-  const l = db.rows('ar_learned'); assertEquals(l.length, 1); assert(!/\d/.test(l[0].message), l[0].message); assertEquals(l[0].how, 'menu');
-  const h = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلمني على 01012345678 بخصوص حاجة' }); assertEquals([h.what, h.code], ['handoff', 'not_understood']);
+  // (2026-12-23-autoreply-customers.md decision 16: a customer's — no «مش فاهمك», and the conversation stays open)
+  const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'ممكن تشوفولي الموضوع بتاع 01012345678' }); assertEquals([m.what, m.code, m.result], ['handoff', 'not_understood', 'sent']);
+  assert(String(graph[0].body.text.body).startsWith('وصلتنا رسالتك 🙏'), graph[0].body.text.body);
+  const l = db.rows('ar_learned'); assertEquals(l.length, 1); assert(!/\d/.test(l[0].message), l[0].message); assertEquals(l[0].how, 'human');
+  const h = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'ممكن تشوفولي الموضوع بتاع 01012345678' }); assertEquals([h.what, h.code, h.result], ['hold', 'not_understood', 'skipped']); assertEquals(graph.length, 1, 'said once');
   assertEquals(db.rows('ar_learned').length, 1, 'the same masked message is pending once');
+  const w = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'صباح الخير' }); assertEquals([w.what, w.result], ['reply', 'sent'], 'not handed over: the system still answers');
   const t1 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'مين معايا' }); assertEquals([t1.what, t1.code, t1.result], ['scope', 'not_member', 'sent']);
   const t2 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'تاني' }); assertEquals(t2.result, 'skipped');
   const n = graph.length; const cm = await arInbound(deps as any, { conversationId: COMM, channel: 'messenger', text: 'بكام' }); assertEquals(cm.code, 'seg'); assertEquals(graph.length, n);
 });
 
-Deno.test('0260 (decision 5): nothing matched — «قصدك:» with this audience\'s replies by their shared words; the pick routes it and is taught (ar_phrase_teach); a learned phrase routes it straight', async () => {
+Deno.test('0260 (decision 5): nothing matched — «قصدك:» with the replies his few words nearly say (a customer\'s: decision 16 of 2026-12-23); the pick routes it and is taught (ar_phrase_teach); a learned phrase routes it straight', async () => {
   const { db, deps, graph } = setup(true, 250, { cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f2', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }],
   });
   const taught = () => (db.calls as any[]).filter((c) => c.op === 'rpc' && c.name === 'ar_phrase_teach').map((c) => c.args);
-  const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'المنتج ده غالي' });
+  const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'الكرسي الهزاز عاجبني اوي' });
   assertEquals([m.what, m.code], ['menu', 'meaning']);
   const body = String(graph[0].body.text.body); assert(body.startsWith('قصدك'), body); assert(body.includes('1) سعر المنتج'), body); assert(body.includes('لأ، حاجة تانية'), body);
   assertEquals(db.rows('ar_learned').length, 0, 'an offer is not learnt yet');
   const p = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: '1' }); assertEquals(p.what, 'ask');
-  const t = taught(); assertEquals(t.length, 1); assertEquals([t[0].p_aud, t[0].p_item, t[0].p_conv], ['customers', ASK, CONV]); assertEquals(t[0].p_phrase, 'المنتج ده غالي');
+  const t = taught(); assertEquals(t.length, 1); assertEquals([t[0].p_aud, t[0].p_item, t[0].p_conv], ['customers', ASK, CONV]); assertEquals(t[0].p_phrase, 'الكرسي الهزاز عاجبني اوي');
   // a phrase learned for this audience: the reply it means, with no offer (a phrase still in review is not read)
   // (a fresh conversation — this one went to the team after the pick, the inquiry having nothing to read)
   const f = setup(true, 250, { ai_phrases: [{ id: 1, aud: 'customers', phrase: 'غالي اوي', meaning: ASK, status: 'learned', others: [], picks: 2, seen_by: [] }] });

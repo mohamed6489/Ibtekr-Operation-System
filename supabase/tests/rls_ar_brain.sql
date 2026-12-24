@@ -1,5 +1,5 @@
 -- Tests for 0302_ar_brain (Safwat 24 Dec — Claude answers what the customers' auto-reply did not understand, a dollar a day at most;
--- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–32). Depends on 0001_identity … 0302. Runs in one transaction and rolls back;
+-- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–33). Depends on 0001_identity … 0302. Runs in one transaction and rolls back;
 -- prints NOTICE 'rls_ar_brain: ok' only if every case passed. Live-safe: its made-up members and rows are rolled back.
 
 begin;
@@ -175,6 +175,9 @@ do $$
 declare t jsonb := (select spec -> 'keys' from public.ar_items where id = 'a2230000-0000-4000-8000-000000000080'); c jsonb := (select spec -> 'keys' from public.ar_items where id = 'a2960000-0000-4000-8000-000000000001'); w text;
 begin
   if not t ?& array['في قد ايه', 'بتوصلوا امتي', 'كام اسبوع', 'لو طلبت النهارده هيوصل'] or t ?| array['لو طلبت النهارده', 'لو عملت اوردر'] or not c ? 'بتوصلوا بكام' then raise exception 'case the delivery words'; end if;
+  -- … and the ones a second set missed (decision 33), 0298's replies too
+  if not (select spec -> 'keys' from public.ar_items where id = 'a2230000-0000-4000-8000-000000000021') ? 'مش بتنور' or not (select spec -> 'keysEn' from public.ar_items where id = 'a2980000-0000-4000-8000-000000000003') ? 'can i sell'
+    or (select spec -> 'keys' from public.ar_items where id = 'a2960000-0000-4000-8000-000000000004') ? 'الضمان' then raise exception 'case the other words'; end if;
   select string_agg(name, ' · ') into w from public.ar_items i where aud = 'customers' and (jsonb_array_length(spec -> 'keys') > 56 or jsonb_array_length(coalesce(spec -> 'keysEn', '[]')) > 56 or not public.ar_spec_ok(kind, spec)
     or (select count(*) from jsonb_array_elements(spec -> 'keys')) <> (select count(distinct x) from jsonb_array_elements(spec -> 'keys') x));
   if w is not null then raise exception 'case the lists: %', w; end if;

@@ -1,5 +1,5 @@
 -- 0302 — «الرد الآلي»: Claude answers the customers' messages the system did not understand, and teaches it (Safwat 24 Dec — «ابدأ المرحلة 3», a
--- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–32).
+-- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–33).
 --
 --   * ai_runs takes the action 'autoreply' (source chat = a customer's message · template = the team's own answer read into a suggestion · tool =
 --     «شوف رد Claude» of the page's trial). The row keeps the model, the tokens, the cost and what was decided — never a customer's words.
@@ -180,15 +180,18 @@ grant execute on function public.cs_auto_due() to service_role;
 -- the alert «المساعد الخارجي رد على محادثة» (0224) by the name the page says now — only where the admin left it as it was
 update public.notif_rules set name = 'Claude رد على محادثة' where element = 'autoreply' and type = 'sending' and state = 'ext' and name = 'المساعد الخارجي رد على محادثة';
 
--- ---------------------------------------------------------------- «قد إيه» and «إمتى» (decision 32)
+-- ---------------------------------------------------------------- the customers' words: «قد إيه» and «إمتى» (decision 32), and what a second set missed (33)
 -- the question a shop is asked most, in words its reply didn't have: «بتوصلوا في قد إيه؟» · «بتشحنوا إمتى؟» · «كام أسبوع» were read by «بتوصلوا» and got the shipping
 -- cost, «بتوصلوا بكام؟» by «بكام» and got a product's price; and «لو طلبت النهارده» alone opened the delivery time whatever came after it («… فيه خصم؟»).
 -- Off with it: the ones another word of the same reply already says («الشحن مجاني» · «امتي التسليم»), so each list keeps its room for the team's own (56 at most).
+-- And the words two hundred messages written without seeing the lists were missing («مش بتنور» · «العنوان فين» · «can i sell» …) — on their own replies.
 -- 0298's own two statements: a word that is there isn't added twice, a row the team changed keeps what it has
 with o(id, words) as (values
   ('a2230000-0000-4000-8000-000000000080'::uuid, '["لو طلبت النهارده", "لو طلبته النهارده", "لو طلبت دلوقتي", "لو عملت اوردر", "يوصلوا في قد ايه", "بيخلص في كام يوم", "مده التوصيل قد ايه", "مده الشحن كام"]'::jsonb),
   ('a2960000-0000-4000-8000-000000000001'::uuid, '["الشحن مجاني", "التوصيل مجاني"]'::jsonb),
-  ('a2230000-0000-4000-8000-000000000012'::uuid, '["امتي التسليم", "ايمتي التسليم", "امتي هستلم", "يوصل امتي"]'::jsonb)
+  ('a2230000-0000-4000-8000-000000000012'::uuid, '["امتي التسليم", "ايمتي التسليم", "امتي هستلم", "يوصل امتي", "التسليم هيكون امتي", "حيوصل", "حتوصل"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000004'::uuid, '["الضمان"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000005'::uuid, '["بمقاس مختلف"]'::jsonb)
 ), k as (
   select i.id, coalesce((select jsonb_agg(w order by n) from jsonb_array_elements(coalesce(i.spec -> 'keys', '[]'::jsonb)) with ordinality x(w, n) where not o.words @> jsonb_build_array(w)), '[]'::jsonb) as ar,
     coalesce((select jsonb_agg(w order by n) from jsonb_array_elements(coalesce(i.spec -> 'keysEn', '[]'::jsonb)) with ordinality x(w, n) where not o.words @> jsonb_build_array(w)), '[]'::jsonb) as en
@@ -196,9 +199,31 @@ with o(id, words) as (values
 update public.ar_items i set spec = i.spec || jsonb_build_object('keys', k.ar, 'keysEn', k.en) from k
 where k.id = i.id and (i.spec -> 'keys' is distinct from k.ar or i.spec -> 'keysEn' is distinct from k.en);
 with a(id, ar, en) as (values
-  ('a2230000-0000-4000-8000-000000000080'::uuid, '["في قد ايه", "خلال قد ايه", "خلال كام", "علي كام يوم", "كام اسبوع", "بياخد وقت", "هياخد وقت", "بتوصلوا امتي", "بتوصلوا بعد", "بتشحنوا امتي", "بتسلموا امتي", "مده الشحن", "مده التوصيل", "فتره التوصيل", "وقت الشحن", "اقصي مده", "اسرع توصيل", "لو طلبت النهارده هيوصل", "لو طلبت النهارده هتوصل", "لو طلبت النهارده يوصل", "لو طلبت النهارده توصل", "لو طلبت دلوقتي هيوصل"]'::jsonb, '["when do you deliver", "how long to deliver", "how long will", "if i order today", "delivery takes"]'::jsonb),
-  ('a2960000-0000-4000-8000-000000000001'::uuid, '["بتوصلوا بكام", "بتشحنوا بكام"]'::jsonb, '["how much is delivery", "how much for delivery", "delivery price", "shipping price"]'::jsonb),
-  ('a2230000-0000-4000-8000-000000000012'::uuid, '["هيوصل في قد ايه", "هتوصل في قد ايه", "هيوصل خلال كام", "بتوصل امتي"]'::jsonb, '[]'::jsonb)
+  ('a2230000-0000-4000-8000-000000000080'::uuid, '["في قد ايه", "خلال قد ايه", "خلال كام", "علي كام يوم", "كام اسبوع", "بياخد وقت", "هياخد وقت", "بتوصلوا امتي", "بتوصلوا بعد", "بتشحنوا امتي", "بتسلموا امتي", "مده الشحن", "مده التوصيل", "فتره التوصيل", "وقت الشحن", "هستني كام", "اسرع توصيل", "لو طلبت النهارده هيوصل", "لو طلبت النهارده هتوصل", "لو طلبت النهارده يوصل", "لو طلبت النهارده توصل", "لو طلبت دلوقتي هيوصل", "خلال اسبوع", "هستني قد ايه"]'::jsonb, '["when do you deliver", "how long to deliver", "how long will", "if i order today", "delivery takes"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000001'::uuid, '["بتوصلوا بكام", "بتشحنوا بكام", "كام شحن"]'::jsonb, '["how much is delivery", "how much for delivery", "delivery price", "shipping price", "shipping free"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000012'::uuid, '["هيوصل في قد ايه", "هتوصل في قد ايه", "هيوصل خلال كام", "بتوصل امتي", "هيخرج امتي", "مجتش", "ماجتش"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000006'::uuid, '[]'::jsonb, '["come in"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000007'::uuid, '[]'::jsonb, '["real wood", "solid wood"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000004'::uuid, '["مده الاسترجاع", "فتره الاسترجاع", "الشحن لو رجعت"]'::jsonb, '["have to return", "can i send it back"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000007'::uuid, '["تعملولي كام", "تعمللي كام", "لو اخدت اتنين", "لو اخدت قطعتين"]'::jsonb, '[]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000006'::uuid, '["العنوان فين", "فين العنوان", "اعدي عليكم", "اعدي اخدها"]'::jsonb, '["your store", "your shop"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000011'::uuid, '["فين الحاجه"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000021'::uuid, '["خدوش", "مش بتنور", "مش بينور", "مبتنورش", "مبينورش", "شرخ"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000076'::uuid, '["رقم الموبايل غلط", "رقم التليفون غلط", "رقمي غلط", "الرقم غلط في الاوردر"]'::jsonb, '["number changed"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000017'::uuid, '["العنوان غلط في الاوردر", "عنوان الشغل"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000018'::uuid, '["الغولي", "الغيهولي", "الغوهولي"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000078'::uuid, '["لحد الساعه كام", "بتردوا امتي", "الجمعه اجازه", "اجازه الجمعه"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000082'::uuid, '["فين الرد", "محدش معبرني"]'::jsonb, '[]'::jsonb),
+  ('a2980000-0000-4000-8000-000000000003'::uuid, '[]'::jsonb, '["want to join", "join you", "can i sell"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000081'::uuid, '["عندكم فيديو", "فيه فيديو", "تصورهالي", "فيديو ليها"]'::jsonb, '[]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000005'::uuid, '["انفذ زي"]'::jsonb, '[]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000003'::uuid, '["لازم ادفع حاجه"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000014'::uuid, '["علي رقم ايه", "العربون بيتحول"]'::jsonb, '[]'::jsonb),
+  ('a2980000-0000-4000-8000-000000000004'::uuid, '["عندي فندق", "عندي كافيه", "عندي مطعم", "لفندق", "لكافيه", "لمطعم", "ابيع شغلكم"]'::jsonb, '[]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000002'::uuid, '["تقصيط", "كذا شهر"]'::jsonb, '[]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000009'::uuid, '["مودرن ولا كلاسيك"]'::jsonb, '["modern or classic"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000064'::uuid, '[]'::jsonb, '["change something"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000022'::uuid, '[]'::jsonb, '["sent me the wrong"]'::jsonb)
 ), m as (
   select i.id, (select coalesce(jsonb_agg(w order by n), '[]'::jsonb) from (select w, n from jsonb_array_elements(coalesce(i.spec -> 'keys', '[]'::jsonb) || coalesce((select jsonb_agg(w order by o) from jsonb_array_elements(a.ar) with ordinality y(w, o) where not coalesce(i.spec -> 'keys', '[]'::jsonb) @> jsonb_build_array(w)), '[]'::jsonb)) with ordinality x(w, n) where n <= greatest(60, jsonb_array_length(coalesce(i.spec -> 'keys', '[]'::jsonb)))) z) as ar,
     (select coalesce(jsonb_agg(w order by n), '[]'::jsonb) from (select w, n from jsonb_array_elements(coalesce(i.spec -> 'keysEn', '[]'::jsonb) || coalesce((select jsonb_agg(w order by o) from jsonb_array_elements(a.en) with ordinality y(w, o) where not coalesce(i.spec -> 'keysEn', '[]'::jsonb) @> jsonb_build_array(w)), '[]'::jsonb)) with ordinality x(w, n) where n <= greatest(60, jsonb_array_length(coalesce(i.spec -> 'keysEn', '[]'::jsonb)))) z) as en

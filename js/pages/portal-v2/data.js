@@ -8,7 +8,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const r2 = (n) => Math.round(n * 100) / 100;
-  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  // a moment (a request, a withdrawal) is shown on Cairo's day, as the system shows it; a plain date stays as it is
+  const CAIRO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const day = (v) => { if (!v) return null; const s = String(v); const t = /T.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(t) ? CAIRO.format(new Date(t)) : s.slice(0, 10); };
 
   // the line's status in the prototype's words (its STATUS_TONE): the line's own cancel / return first, then the order's end, then the line
   const DONE = { 'مكتمل': 'مكتمل', 'ملغي': 'ملغي', 'استرجاع': 'مرتجع', 'فشل': 'ملغي' };
@@ -105,7 +107,8 @@
     const joined = me.v && me.v.joined ? String(me.v.joined).slice(0, 10) : null;
     const back = new Date(Date.parse(today + 'T00:00:00Z') - 399 * 86400000).toISOString().slice(0, 10);
     const ledger = await api.ledger(joined && joined > back ? joined : back, today);
-    return { ok: true, data: build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, ledger: ledger && ledger.ok ? ledger : null }) };
+    // at: when the server answered — «آخر تحديث» on «نظرة عامة»
+    return { ok: true, data: Object.assign(build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, ledger: ledger && ledger.ok ? ledger : null }), { at: Date.now() }) };
   }
 
   return { build, load, statusOf };

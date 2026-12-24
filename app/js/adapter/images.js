@@ -355,22 +355,30 @@
   }
 
   // ---------- the buckets ----------
-  const urls = new Map(); // bucket/path → { url, at } | { loading, at }
-  // a signed URL (an hour; cached 50 minutes); null while it loads (ib:images { url: path } when it lands)
+  const urls = new Map(); // bucket/path → { url, at } | { loading, at } | { gone, at } | { failed, at }
+  // a path the bucket would not sign is not asked again for a while (decision 14 of 2026-12-23-ai-models-live.md): the pages draw
+  // again on every ib:images, and a refusal asked again at each drawing was a request loop — 175 requests in 3 seconds for one image
+  // («سجل الصور» outlives its files: the cleanup, the images deleted after a test). Its file gone (the storage's «not found») → GONE_MS,
+  // and the page says so (urlGone); any other refusal or a dropped request → FAIL_MS, then asked again on the next drawing
+  const URL_MS = 50 * 60 * 1000, GONE_MS = 10 * 60 * 1000, FAIL_MS = 60 * 1000;
+  const notFound = (e) => !!e && (String(e.statusCode) === '404' || /not.?found/i.test(String(e.message || '')));
+  // a signed URL (an hour; cached 50 minutes); null while it loads or when it was refused (ib:images { url: path } when it lands)
   function imageUrl(bucket, path) {
     if (!path) return null;
     const key = bucket + '/' + path;
     const hit = urls.get(key);
-    if (hit && hit.url && Date.now() - hit.at < 50 * 60 * 1000) return hit.url;
-    if (hit && hit.loading) return null;
+    if (hit && hit.url && Date.now() - hit.at < URL_MS) return hit.url;
+    if (hit && (hit.loading || (hit.gone && Date.now() - hit.at < GONE_MS) || (hit.failed && Date.now() - hit.at < FAIL_MS))) return null;
     const cl = c(); if (!cl) return null;
     urls.set(key, { loading: true, at: Date.now() });
-    Promise.resolve(cl.storage.from(bucket).createSignedUrl(path, 3600)).then(({ data }) => {
+    Promise.resolve(cl.storage.from(bucket).createSignedUrl(path, 3600)).then(({ data, error }) => {
       const u = data && typeof data.signedUrl === 'string' && data.signedUrl.startsWith('https://') ? data.signedUrl : null;
-      urls.set(key, { url: u, at: Date.now() }); emit({ url: path, bucket });
-    }, () => urls.delete(key));
+      urls.set(key, u ? { url: u, at: Date.now() } : notFound(error) ? { gone: true, at: Date.now() } : { failed: true, at: Date.now() }); emit({ url: path, bucket });
+    }, () => urls.set(key, { failed: true, at: Date.now() }));
     return null;
   }
+  // the file behind a path is gone (the storage said «not found» within GONE_MS) — the page writes «الصورة مش موجودة», not «بتحمّل»
+  const urlGone = (bucket, path) => { const hit = path ? urls.get(bucket + '/' + path) : null; return !!(hit && hit.gone && Date.now() - hit.at < GONE_MS); };
   // the bytes of an image (for a download or an upload to the site) → { ok, blob }
   async function download(bucket, path) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -570,7 +578,7 @@
     return a.result === 'ok' ? await webpAll(a, frame || null) : a;
   }
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, tools, prices, priceOf, price, fetchRun, PLATFORM, FRAME, SQUARE, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, urlGone, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

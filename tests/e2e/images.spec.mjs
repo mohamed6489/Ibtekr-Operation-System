@@ -378,3 +378,32 @@ test('decision 13 — «سجل الصور»: «المكان» and «المنصة
   // the query asked for the images only (IBImages.history's or — the mock refuses any other)
   await page.locator('.modal').getByRole('button', { name: 'قفل' }).click();
 });
+
+// decision 14 (found before the live picture of «سجل الصور», 24 Dec): a row whose file is gone (the storage's «not found» — the log
+// outlives its files: the cleanup after 30 days, the images deleted after a test) was asked for its link again at every drawing of the
+// popup — a request loop, 175 requests in 3 seconds for one image. Now one request; the row says «الصورة مش موجودة» with nothing to open.
+test('decision 14 — «سجل الصور»: an image whose file is gone is asked for once while the popup stays open (no request loop), says «الصورة مش موجودة» and has no «افتح»', async ({ page }) => {
+  const at = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const run = (id, min, x) => ({ id, created_at: at(min), created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 0, cost_usd: 0, ...x });
+  mock.imgObjects.set(OPS_ID + '/here-1.webp', { type: 'image/webp', size: 1, by: 'ai' });
+  mock.aiRuns.push(
+    run(911, 1, { source: 'video', tool: 'higgsfield_img', label: 'صورة ملفها اتمسح', model: 'higgsfield-ai-soul-v2-standard', credits: 1, output: { provider: 'higgsfield', bucket: 'ai-images', paths: [OPS_ID + '/gone-1.webp'] } }),
+    run(912, 2, { source: 'tool', tool: null, label: 'صورة موجودة', model: 'seedream-5-pro', credits: 75, output: { provider: 'magnific', bucket: 'ai-images', paths: [OPS_ID + '/here-1.webp'] } }));
+  const signs = { gone: 0, here: 0 };
+  // the sign itself is a POST (the picture's own GET on the signed link is no sign)
+  page.on('request', (r) => { const u = r.url(); if (r.method() !== 'POST' || !u.includes('/storage/v1/object/sign/ai-images/')) return; if (u.includes('gone-1.webp')) signs.gone += 1; if (u.includes('here-1.webp')) signs.here += 1; });
+  await openProducts(page);
+  await openTool(page);
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  const gone = modal.locator('tbody tr', { hasText: 'صورة ملفها اتمسح' });
+  await expect(gone.locator('[data-ih-gone]')).toHaveText('الصورة مش موجودة'); // said in words, not a frame that looks like it still loads
+  await expect(gone.locator('[data-ihopen]')).toHaveCount(0); // nothing to open
+  await expect(gone.locator('[data-ih-place]')).toHaveText('أداة الصور'); // the row itself stays (decision 13)
+  const here = modal.locator('tbody tr', { hasText: 'صورة موجودة' });
+  await expect(here.locator('.thumb img')).toHaveCount(1);
+  await expect(here.locator('[data-ihopen]')).toHaveCount(1);
+  await page.waitForTimeout(1500); // the popup stays open: the loop asked about a hundred times in this while
+  expect(signs).toEqual({ gone: 1, here: 1 });
+  await modal.getByRole('button', { name: 'قفل' }).click();
+});

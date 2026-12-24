@@ -446,6 +446,23 @@ test('decision 25 — the check reads once a minute while the «cs-inbox» line 
   await t.S.load(); const before = reads; await t.S.check(); await t.S.check(); assert.equal(reads, before + 2, 'no line opened (the mock, a sign-in race): every call reads');
 });
 
+// usage plan decision 27 (24 Dec): the customers' side (the lists, notes, ratings, segments, campaigns, templates, replies, rules)
+// stays 30 minutes — a light reload inside them reads no list, the first one after them reads the lists again
+test('decision 27 — the customers\' side stays 30 minutes: a light reload inside them reads no list, after them the lists come again', async () => {
+  let newest = null;
+  const { S, stub } = load({ responses: { cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) } });
+  const lists = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  const sides = () => ['cs_customer_notes', 'cs_team_ratings', 'cs_templates', 'cs_quick_replies', 'cs_auto_rules'].map((t) => stub.calls.filter((c) => c.op === 'from' && c.table === t).length);
+  const real = Date.now; let now = real.call(Date); Date.now = () => now;
+  try {
+    await S.load(); const l0 = lists(); const s0 = sides();
+    now += 29 * 60000; newest = new Date(now + 60000).toISOString();
+    assert.equal(await S.check(), true); assert.equal(lists(), l0, '29 minutes after the full load: light — no list'); eq(sides(), s0);
+    now += 2 * 60000; newest = new Date(now + 60000).toISOString();
+    assert.equal(await S.check(), true); assert.equal(lists(), l0 + 1, '31 minutes: the lists again'); eq(sides(), s0.map((n) => n + 1));
+  } finally { Date.now = real; }
+});
+
 // 6 Dec — the evening the database choked: every message and every receipt made every open page read everything again
 test('the light reload: a signal reads the conversations and the messages of the threads that moved only; the lists come back after a write of the page, or for a customer no list has', async () => {
   let convs = CONVS.map((r) => ({ ...r })); let msgs = MSGS.map((m) => ({ ...m })); let newest = null; let custs = CUST;

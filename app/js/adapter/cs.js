@@ -142,7 +142,7 @@
   // never asked (the panel asks once — bostaRate), undefined = unknown (the read failed or the migration is not there): nothing shown or asked
   const readBosta = (cl) => rpcPages(cl, 'cs_customers_bosta').catch(() => null);
   const bostaOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, { rate: r.rate == null ? null : Number(r.rate), state: r.state || null, trend: r.trend || null, at: r.at || null }); }); return m; };
-  // the answers this visit got (bostaRate): a light reload builds the customers again from the list read up to 5 minutes ago (side), which
+  // the answers this visit got (bostaRate): a light reload builds the customers again from the list read up to SIDE_MS ago (side), which
   // has not got them yet — the server's own read wins when it has the customer, else the visit's answer (CI 22 Dec: the cell went back to
   // «بنسأل بوسطة…» 10 seconds after the answer, and stayed — the ask is once a visit)
   const rateGot = new Map();
@@ -332,7 +332,10 @@
   //   · a thread's messages are read again when the thread changed (updated_at), was active lately (a picture's bytes, a hidden
   //     comment — changes that do not stamp the thread), or has a message of ours still waiting for its receipt; the others keep
   //     the rows of the last read. A full load (the sign-in, every SIDE_MS at the next signal) reads everything as before.
-  const SIDE_MS = 5 * 60000; const FRESH_MS = 30 * 60000; const RECEIPT_MS = 48 * 3600e3;
+  // usage plan decision 27 (24 Dec): the side is nearly still — 9 days of the live project wrote no note, no rating, no campaign,
+  // template, reply or rule and 3 segments; the customers ≈ 50 writes a day, a new one coming by «a customer no list has» above.
+  // Read again every 5 minutes at the next signal it was ≈ 1.3K requests and ≈ 4 minutes of the database a day: 30 minutes now
+  const SIDE_MS = 30 * 60000; const FRESH_MS = 30 * 60000; const RECEIPT_MS = 48 * 3600e3;
   let side = null; let kept = null; let lastLoadMs = 0;
   const WAITING = ['queued', 'sent', 'delivered'];
   const readAgain = (r, now) => {

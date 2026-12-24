@@ -441,6 +441,40 @@ Deno.test('down_since: a linked number that drops keeps the start of the outage;
   assertEquals([db.row('cs_wa_state', 'wa2', 'channel').logout_at, db.row('cs_wa_state', 'wa2', 'channel').down_since], [null, null], 'linked again: both cleared');
 });
 
+Deno.test('decision 22: a connected heartbeat that changes nothing writes the state row every 4 minutes at most and the channel row not at all; any change writes at once', async () => {
+  const { db, deps, at } = setup();
+  const later = (msAhead: number) => new Date(Date.parse(at.now) + msAhead).toISOString();
+  const writes = () => db.writes().filter((c: any) => c.table === 'cs_wa_state' || c.table === 'cs_channels').map((c: any) => c.table);
+  const beat = () => bridge(deps, { action: 'state', channel: 'wa1', status: 'connected', phone: '201000000001' });
+  await beat();
+  assertEquals(writes(), ['cs_wa_state', 'cs_channels'], 'linked: both rows');
+  at.now = later(60_000); await beat(); // a line back on its one-minute beat
+  assertEquals(writes().length, 2, 'a minute later: nothing written');
+  at.now = later(3 * 60_000); await beat();
+  assertEquals(writes().slice(2), ['cs_wa_state'], '4 minutes after the last write: the state row again — the channel row did not move');
+  assertEquals(db.row('cs_wa_state', 'wa1', 'channel').updated_at, at.now, 'notify\'s «silent bridge» reads this time');
+  at.now = later(5 * 60_000); await beat(); // a proven line: every 5-minute beat writes the state row
+  assertEquals(writes().slice(3), ['cs_wa_state']);
+  // the admin's unlink reaches the very next beat, which clears the command at once
+  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa1' }, 'jwt-admin')).res.status, 200);
+  const k = writes().length;
+  at.now = later(30_000);
+  assertEquals((await beat()).body.command, 'logout');
+  assertEquals(writes().slice(k), ['cs_wa_state']);
+  assertEquals(db.row('cs_wa_state', 'wa1', 'channel').command, null);
+  // a new phone on the same link, then a drop: written at once, both rows
+  at.now = later(30_000); await bridge(deps, { action: 'state', channel: 'wa1', status: 'connected', phone: '201000000009' });
+  assertEquals(writes().slice(k + 1), ['cs_wa_state', 'cs_channels']);
+  assertEquals(db.row('cs_channels', 'wa1').number, '01000000009');
+  at.now = later(30_000); await bridge(deps, { action: 'state', channel: 'wa1', status: 'offline' });
+  assertEquals(writes().slice(k + 3), ['cs_wa_state', 'cs_channels']);
+  assertEquals([db.row('cs_wa_state', 'wa1', 'channel').status, db.row('cs_channels', 'wa1').status], ['offline', 'error']);
+  // a number waiting for a scan: every new QR is written (the page shows a QR a minute old at most), the unchanged channel row is not
+  const q = writes().length;
+  for (const svg of ['<svg viewBox="0 0 4 4"></svg>', '<svg viewBox="0 0 5 5"></svg>']) { at.now = later(20_000); await bridge(deps, { action: 'state', channel: 'wa2', status: 'qr', qr_svg: svg }); }
+  assertEquals(writes().slice(q), ['cs_wa_state', 'cs_wa_state']);
+});
+
 Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' makes customers; wa1 turned the makers\' keeps a maker\'s thread', async () => {
   const { db, deps } = setup({ cs_channels: CHANNELS.map((c) => (c.id === 'wa2' ? { ...c, audience: 'customers' } : c.id === 'wa1' ? { ...c, audience: 'vendors' } : c)),
     vendors: [{ id: '00000000-0000-4000-8000-0000000000e3', name: 'مبتكر', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }] });

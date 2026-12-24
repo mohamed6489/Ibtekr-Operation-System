@@ -481,10 +481,10 @@ Deno.test('comments pull (decision 18): the cron (X-Sync-Secret) reads the lates
     ['111_9', 'facebook', 'كرسي خشب جديد', 'https://www.facebook.com/ibtekr/posts/9', 'https://scontent.xx.fbcdn.net/9.jpg', 'added_photos'],
     ['1801', 'instagram', 'ريل الكرسي', 'https://www.instagram.com/reel/x/', 'https://scontent.cdninstagram.com/t.jpg', 'video'],
   ]);
-  // the next minute: nothing new, nothing written, no log row
-  const events = db.rows('cs_channel_events').length;
+  // the next minute: nothing new, nothing written, no log row — and no post row either (decision 22: the deep read and a new comment's post only)
+  const events = db.rows('cs_channel_events').length; const postWrites = db.writes('cs_posts').length;
   await cron('sync-secret-ok');
-  assertEquals([db.rows('cs_messages').length, db.rows('cs_channel_events').length], [msgs.length, events]);
+  assertEquals([db.rows('cs_messages').length, db.rows('cs_channel_events').length, db.writes('cs_posts').length], [msgs.length, events, postWrites]);
   assertEquals((await call(deps, { action: 'comments_pull' }, 'jwt-reply')).res.status, 401);
   assertEquals((await call(deps, { action: 'comments_pull' }, 'jwt-admin')).res.status, 200);
 });
@@ -558,6 +558,22 @@ Deno.test('29 Nov — the deep read: the feed\'s next page without the token, th
   const byId = graph.calls.filter((c) => c.path === '').length;
   const r3 = await (await cronPull(deps)).json();
   assertEquals([r3.deep, graph.calls.filter((c) => c.path === '').length], [false, byId]);
+});
+
+Deno.test('decision 22: between two deep reads a run asks the inbox about the last 30 minutes of comments only — an older one waits for the deep read, a new one lands at once', async () => {
+  const comments = [{ id: '90_1', created_time: minsAgo(45), from: { id: '61', name: 'Old' }, message: 'قديم' }, { id: '90_2', created_time: minsAgo(5), from: { id: '62', name: 'New' }, message: 'جديد' }];
+  const routes: Record<string, Route> = { 'GET 111/feed': { body: { data: [{ id: '111_90', created_time: minsAgo(60 * 24), message: 'بوست', comments: { data: comments } }] } }, 'GET 777/media': { body: { data: [] } } };
+  const { deps, db } = setup({ vault: linked(), routes, seed: { sync_state: [{ key: 'cs_comments_sync', value: { at: minsAgo(5), more: false } }] } });
+  const asked = () => db.calls.filter((c: any) => c.table === 'cs_messages' && c.op === 'select').flatMap((c: any) => c.filters.filter((f: any) => f[0] === 'in').flatMap((f: any) => f[2]));
+  const r1 = await (await cronPull(deps)).json();
+  assertEquals(r1.deep, false);
+  assertEquals(asked(), ['90_2'], 'the inbox asked about the recent comment only');
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id), ['90_2'], 'the new one landed at once');
+  // the deep read (16 minutes after the last one) asks about every comment of the window: the older one lands
+  await db.from('sync_state').upsert({ key: 'cs_comments_sync', value: { at: minsAgo(16), more: false } }, { onConflict: 'key' });
+  const r2 = await (await cronPull(deps)).json();
+  assertEquals(r2.deep, true);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort(), ['90_1', '90_2']);
 });
 
 Deno.test('29 Nov — a reply written on Facebook itself answers the thread («مستنية العميل»); our own reply that comes back before its answer takes its comment id, no second row', async () => {

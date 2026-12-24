@@ -429,16 +429,21 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
   const all = rows(await deps.db.from('cs_auto_rules').select('*').limit(500));
   const rules = all.filter((r) => r.enabled === true);
   // … and with no rule enabled, none asking for the silence's ticket and the switch off nothing here can happen (no event fires, nothing
-  // held is sent): the tick only keeps its time, so the events a rule enabled later reads start here — not one read more
-  if (!rules.length && !all.some((r) => r.ticket_if_silent === true) && !settings.live) {
+  // held is sent): the tick reads and writes nothing more (decision 22 — decision 21 still wrote its time every 5 minutes)
+  const working = all.filter((r) => r.enabled === true || r.ticket_if_silent === true);
+  if (!working.length && !settings.live) {
     const idle: TickResult = { result: opts.dry ? 'dry' : 'ok', at: now, since: now, live: settings.live, events: 0, sent: 0, held: 0, skipped: 0, failed: 0, tickets: 0, assigned: 0, tagged: 0, due: 0, silent: 0, by: {} };
-    if (opts.dry) { idle.preview = []; return idle; }
-    const { result: _r, ...value } = idle as any;
-    await deps.db.from('sync_state').upsert({ key: 'cs-auto', value, updated_at: now }, { onConflict: 'key' });
+    if (opts.dry) idle.preview = [];
     return idle;
   }
   const { data: last } = await deps.db.from('sync_state').select('value').eq('key', 'cs-auto').maybeSingle();
-  const since = isObj(last?.value) && typeof last.value.at === 'string' ? last.value.at : new Date(nowMs - 6 * HOUR).toISOString();
+  const stored = isObj(last?.value) && typeof last.value.at === 'string' && Number.isFinite(Date.parse(last.value.at)) ? last.value.at : null;
+  // back from an idle stretch: every rule that makes this tick work changed (a member enabled it — the guard stamps updated_at) after the
+  // last tick that worked — the events start at the earliest of those changes, never at a tick hours or days before (decision 22)
+  const woke = working.map((r) => Date.parse(String(r.updated_at ?? ''))).filter(Number.isFinite);
+  const wokeAt = woke.length === working.length && woke.length ? Math.min(...woke) : NaN;
+  const since = stored && Number.isFinite(wokeAt) && wokeAt > Date.parse(stored) ? new Date(wokeAt).toISOString()
+    : stored ?? new Date(nowMs - 6 * HOUR).toISOString();
   const n: TickResult = { result: opts.dry ? 'dry' : 'ok', at: now, since, live: settings.live, events: 0, sent: 0, held: 0, skipped: 0, failed: 0, tickets: 0, assigned: 0, tagged: 0, due: 0, silent: 0, by: {} };
   const preview: Json[] = [];
   const has = (ev: string) => rules.some((r) => r.event === ev);

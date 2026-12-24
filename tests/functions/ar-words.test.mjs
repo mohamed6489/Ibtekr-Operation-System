@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../../tools/autoreply-proto/seed.mjs';
 import { BANK, UNSURE } from './ar-bank.mjs';
-import { INFO2, OFF2, WORDS2, customersAfter } from './ar-info.mjs';
+import { INFO2, OFF2, OFF3, WORDS2, WORDS3, customersAfter } from './ar-info.mjs';
 
 // «الرد الآلي» for the customers, stage 2.1 — «الكلمات الناقصة» (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 13–20): the shapes
 // customers write in, one line a reply. Every sentence here was written for the test — none is a customer's message.
@@ -40,6 +40,13 @@ test('decision 13: the same words in another order, with a word between them, jo
   // «على طول» is no length, «ألفين» is no «فين»
   assert.notEqual(name('هبعتهالك على طول'), 'مقاس المنتج'); assert.notEqual(name('يوصل الفين جنيه'), 'حالة الأوردر');
   assert.equal(M.words('فين الاوردار'), 'فين الاوردر'); assert.equal(M.words('بياخد اد ايه'), 'بياخد قد ايه'); assert.equal(M.words('ب كام دي'), 'بكام دي'); assert.equal(M.words('fen el order'), 'فين الاوردر');
+});
+
+test('decision 32: «قد إيه» · «إمتى» beside a delivery word ask how long, not how much — and «كام يوم» of a statement asks nothing', () => {
+  for (const t of ['هكلمك بعد كام يوم', 'هرد عليكم بعد كام يوم', 'هاخد كام يوم افكر وارد عليكم', 'مستنيه ردكم من كام يوم', 'لو طلبت النهارده وغيرت رايي بكره', 'لو عملت اوردر ينفع ادفع كاش؟', 'لو طلبت النهارده فيه خصم؟']) assert.notEqual(name(t), 'مدة التوصيل', t);
+  assert.equal(name('لو عملت اوردر ينفع ادفع كاش؟'), 'طرق الدفع'); assert.equal(M.words('bta5od ad eh'), 'بتاخد قد ايه'); assert.equal(M.words('nice ad'), 'nice ad', 'an English «ad» is no «قد»');
+  assert.deepEqual(Object.keys(WORDS3).length, 3); for (const [id, L] of Object.entries(OFF3)) for (const w of L) assert.ok(!ITEMS.find((r) => r.id === id).keys.includes(w), w);
+  for (const r of ITEMS) assert.ok(r.keys.length <= 56, r.name + ': room for the team\'s own words');
 });
 
 test('decision 14: a greeting or a thank-you never hides what he says after it', () => {

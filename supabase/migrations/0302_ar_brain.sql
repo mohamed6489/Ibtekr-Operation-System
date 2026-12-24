@@ -1,5 +1,5 @@
 -- 0302 — «الرد الآلي»: Claude answers the customers' messages the system did not understand, and teaches it (Safwat 24 Dec — «ابدأ المرحلة 3», a
--- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31).
+-- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–32).
 --
 --   * ai_runs takes the action 'autoreply' (source chat = a customer's message · template = the team's own answer read into a suggestion · tool =
 --     «شوف رد Claude» of the page's trial). The row keeps the model, the tokens, the cost and what was decided — never a customer's words.
@@ -14,6 +14,7 @@
 --     server does; the ones still waiting for a second person or taken off, by who sees «السيستم اتعلّم» (cs.view F — ar_learned's own rule).
 --     `seen_by` (whose conversations picked it) stays with the server.
 --   * cs_auto_due() (0299's) + the questions the team answered itself, waiting to be read (ar_brain_due — cs-auto's tick).
+--   * the words of «قد إيه» and «إمتى» for the delivery time and cost (decision 32).
 -- Re-runnable.
 
 alter table public.ai_runs drop constraint if exists ai_runs_action_check;
@@ -178,3 +179,29 @@ grant execute on function public.cs_auto_due() to service_role;
 
 -- the alert «المساعد الخارجي رد على محادثة» (0224) by the name the page says now — only where the admin left it as it was
 update public.notif_rules set name = 'Claude رد على محادثة' where element = 'autoreply' and type = 'sending' and state = 'ext' and name = 'المساعد الخارجي رد على محادثة';
+
+-- ---------------------------------------------------------------- «قد إيه» and «إمتى» (decision 32)
+-- the question a shop is asked most, in words its reply didn't have: «بتوصلوا في قد إيه؟» · «بتشحنوا إمتى؟» · «كام أسبوع» were read by «بتوصلوا» and got the shipping
+-- cost, «بتوصلوا بكام؟» by «بكام» and got a product's price; and «لو طلبت النهارده» alone opened the delivery time whatever came after it («… فيه خصم؟»).
+-- Off with it: the ones another word of the same reply already says («الشحن مجاني» · «امتي التسليم»), so each list keeps its room for the team's own (56 at most).
+-- 0298's own two statements: a word that is there isn't added twice, a row the team changed keeps what it has
+with o(id, words) as (values
+  ('a2230000-0000-4000-8000-000000000080'::uuid, '["لو طلبت النهارده", "لو طلبته النهارده", "لو طلبت دلوقتي", "لو عملت اوردر", "يوصلوا في قد ايه", "بيخلص في كام يوم", "مده التوصيل قد ايه", "مده الشحن كام"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000001'::uuid, '["الشحن مجاني", "التوصيل مجاني"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000012'::uuid, '["امتي التسليم", "ايمتي التسليم", "امتي هستلم", "يوصل امتي"]'::jsonb)
+), k as (
+  select i.id, coalesce((select jsonb_agg(w order by n) from jsonb_array_elements(coalesce(i.spec -> 'keys', '[]'::jsonb)) with ordinality x(w, n) where not o.words @> jsonb_build_array(w)), '[]'::jsonb) as ar,
+    coalesce((select jsonb_agg(w order by n) from jsonb_array_elements(coalesce(i.spec -> 'keysEn', '[]'::jsonb)) with ordinality x(w, n) where not o.words @> jsonb_build_array(w)), '[]'::jsonb) as en
+  from public.ar_items i join o on o.id = i.id)
+update public.ar_items i set spec = i.spec || jsonb_build_object('keys', k.ar, 'keysEn', k.en) from k
+where k.id = i.id and (i.spec -> 'keys' is distinct from k.ar or i.spec -> 'keysEn' is distinct from k.en);
+with a(id, ar, en) as (values
+  ('a2230000-0000-4000-8000-000000000080'::uuid, '["في قد ايه", "خلال قد ايه", "خلال كام", "علي كام يوم", "كام اسبوع", "بياخد وقت", "هياخد وقت", "بتوصلوا امتي", "بتوصلوا بعد", "بتشحنوا امتي", "بتسلموا امتي", "مده الشحن", "مده التوصيل", "فتره التوصيل", "وقت الشحن", "اقصي مده", "اسرع توصيل", "لو طلبت النهارده هيوصل", "لو طلبت النهارده هتوصل", "لو طلبت النهارده يوصل", "لو طلبت النهارده توصل", "لو طلبت دلوقتي هيوصل"]'::jsonb, '["when do you deliver", "how long to deliver", "how long will", "if i order today", "delivery takes"]'::jsonb),
+  ('a2960000-0000-4000-8000-000000000001'::uuid, '["بتوصلوا بكام", "بتشحنوا بكام"]'::jsonb, '["how much is delivery", "how much for delivery", "delivery price", "shipping price"]'::jsonb),
+  ('a2230000-0000-4000-8000-000000000012'::uuid, '["هيوصل في قد ايه", "هتوصل في قد ايه", "هيوصل خلال كام", "بتوصل امتي"]'::jsonb, '[]'::jsonb)
+), m as (
+  select i.id, (select coalesce(jsonb_agg(w order by n), '[]'::jsonb) from (select w, n from jsonb_array_elements(coalesce(i.spec -> 'keys', '[]'::jsonb) || coalesce((select jsonb_agg(w order by o) from jsonb_array_elements(a.ar) with ordinality y(w, o) where not coalesce(i.spec -> 'keys', '[]'::jsonb) @> jsonb_build_array(w)), '[]'::jsonb)) with ordinality x(w, n) where n <= greatest(60, jsonb_array_length(coalesce(i.spec -> 'keys', '[]'::jsonb)))) z) as ar,
+    (select coalesce(jsonb_agg(w order by n), '[]'::jsonb) from (select w, n from jsonb_array_elements(coalesce(i.spec -> 'keysEn', '[]'::jsonb) || coalesce((select jsonb_agg(w order by o) from jsonb_array_elements(a.en) with ordinality y(w, o) where not coalesce(i.spec -> 'keysEn', '[]'::jsonb) @> jsonb_build_array(w)), '[]'::jsonb)) with ordinality x(w, n) where n <= greatest(60, jsonb_array_length(coalesce(i.spec -> 'keysEn', '[]'::jsonb)))) z) as en
+  from public.ar_items i join a on a.id = i.id)
+update public.ar_items i set spec = i.spec || jsonb_build_object('keys', m.ar, 'keysEn', m.en) from m
+where m.id = i.id and (i.spec -> 'keys' is distinct from m.ar or i.spec -> 'keysEn' is distinct from m.en);

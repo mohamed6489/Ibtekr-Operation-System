@@ -444,20 +444,50 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
   // the settings row did not answer = the admin's own rules are not known: nothing is judged this time
   return st ? { facts, agents, ai: sec.ai ?? {}, single } : null;
 }
+// usage plan decision 19: a tick writes an assistant's note only when it is new, changed, or due for its weekly renewal (ai_agent_note_add
+// renews a note older than 7 days: it comes back unread) — the rows already there are read once for the batch. A read that failed →
+// every note is written, as before. The title and body are compared the way the function stores them (btrim, 120 / 4000 characters).
+const NOTE_RENEW_MS = 7 * 864e5;
+type NoteArgs = { p_agent: string; p_kind: string; p_title: string; p_body: string; p_ref: string | null; p_link: string | null; p_perm?: string | null };
+const chars = (v: unknown, n: number) => Array.from(String(v ?? '')).slice(0, n).join('');
+async function notesWhere(deps: Deps, narrow: (q: any) => any): Promise<Map<string, Json> | null> {
+  try {
+    const r = await narrow(deps.db.from('ai_agent_notes').select('agent, ref, kind, title, body, link, perm, created_at')).limit(2000);
+    if (r?.error || !Array.isArray(r?.data)) return null;
+    return new Map((r.data as Json[]).map((x) => [String(x.agent) + '|' + String(x.ref), x]));
+  } catch { return null; }
+}
+const noteSame = (old: Json | undefined, a: NoteArgs, nowMs: number): boolean => !!old && String(old.kind ?? '') === String(a.p_kind ?? '')
+  && String(old.title ?? '') === chars(String(a.p_title ?? '').replace(/^ +| +$/g, ''), 120) && String(old.body ?? '') === chars(a.p_body, 4000)
+  && (old.link ?? null) === (a.p_link ?? null) && (old.perm ?? null) === (a.p_perm ?? null)
+  && Date.parse(String(old.created_at ?? '')) >= nowMs - NOTE_RENEW_MS;
+// → how many notes are there as they should be (written now, or already so)
+async function addNotes(deps: Deps, list: NoteArgs[], nowMs: number, there?: Map<string, Json> | null): Promise<number> {
+  const refs = [...new Set(list.map((a) => a.p_ref).filter((r): r is string => typeof r === 'string' && r !== ''))];
+  const have = there !== undefined ? there : refs.length ? await notesWhere(deps, (q) => q.in('ref', refs.slice(0, 500))) : new Map<string, Json>();
+  let n = 0;
+  for (const a of list) {
+    if (have && a.p_ref && noteSame(have.get(a.p_agent + '|' + a.p_ref), a, nowMs)) { n++; continue; }
+    const { error } = await deps.db.rpc('ai_agent_note_add', a);
+    if (!error) n++;
+  }
+  return n;
+}
 // the rules that hold → one note each for its assistant (the same row while it keeps holding, its number in the title); a rule that
 // stopped holding, was switched off or deleted → its note goes; the numbers are kept for the assistants' chats. Nothing is executed.
 async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const r = await ruleRead(deps, ctx); if (!r) return null;
   const live = r.agents.filter((a) => !a.archived_at);
   const { notes, keep } = evaluate(r.ai, live, r.facts, { single: r.single }) as { notes: Json[]; keep: string[] };
-  let n = 0;
-  for (const x of notes) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: null, p_perm: x.perm || null }); // the note is seen with its number's page in full
-    if (!error) n++;
-  }
+  // decision 19: the rules' notes already there, read once — the same note is not written again, and an assistant with nothing to take
+  // away is not asked to clear
+  const there = await notesWhere(deps, (q) => q.like('ref', 'rule:%'));
+  // the note is seen with its number's page in full (p_perm)
+  const n = await addNotes(deps, notes.map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: null, p_perm: x.perm || null })), ctx.nowMs, there);
   let cleared = 0;
   for (const a of live) {
     const mine = 'rule:' + String(a.id) + ':'; const stay = notes.filter((x) => x.agent === a.id).map((x) => String(x.ref)).concat(keep.filter((k) => k.startsWith(mine)));
+    if (there && ![...there.values()].some((x) => x.agent === a.id && !stay.includes(String(x.ref)))) continue;
     try { const { data: c, error } = await deps.db.rpc('ai_agent_note_clear', { p_agent: a.id, p_prefix: 'rule:', p_keep: stay }); if (!error && typeof c === 'number') cleared += c; } catch { /* before 0130: nothing cleared */ }
   }
   // before 0150 the table is not there: the notes above still went out
@@ -546,12 +576,7 @@ async function teamAgentNotes(deps: Deps, ctx: Ctx): Promise<number> {
   const tk = rows(await deps.db.from('tickets').select('id, title, priority, status, follow_up, created_at, last_update, assignee_member, assignee_member_name, assignee_role').in('status', TEAM_OPEN).limit(LIMIT));
   const byTeam: Record<string, Json[]> = {};
   for (const r of ctx.roles) byTeam[String(r.name)] = ctx.members.filter((m) => m.role_id === r.id).map((m) => ({ id: m.id, name: m.name }));
-  let n = 0;
-  for (const x of teamNotes(ag, tk, byTeam, ctx.cairo) as Json[]) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
-    if (!error) n++;
-  }
-  return n;
+  return await addNotes(deps, (teamNotes(ag, tk, byTeam, ctx.cairo) as Json[]).map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link })), ctx.nowMs);
 }
 // agents-brain decision 7 / T7: the customer-service assistant writes a ready reply for every customer conversation waiting for us past the
 // SLA (the setting «sla_late_min», 60 by default) — the bell's click opens the conversation with the reply in its box; nothing is sent
@@ -562,12 +587,7 @@ async function readyActionNotes(deps: Deps, ctx: Ctx, now: number): Promise<numb
   const ids = [...new Set(convs.map((c) => c.customer_id).filter((x) => typeof x === 'string'))];
   const names: Record<string, string> = {};
   if (ids.length) for (const c of rows(await deps.db.from('cs_customers').select('id, name').in('id', ids.slice(0, 200)))) names[String(c.id)] = String(c.name ?? '');
-  let n = 0;
-  for (const x of csLateNotes(convs, names, now, Number((ctx.settings.cs ?? {}).sla_late_min) || 60) as Json[]) {
-    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
-    if (!error) n++;
-  }
-  return n;
+  return await addNotes(deps, (csLateNotes(convs, names, now, Number((ctx.settings.cs ?? {}).sla_late_min) || 60) as Json[]).map((x) => ({ p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link })), ctx.nowMs);
 }
 // agents-brain decision 5, «طريقة أ» (the owner 18 Nov): once a day from 9 Cairo the developer assistant reads the system's health — the
 // screen's errors, the sync with the site, the scheduled jobs, the site's speed and updates, the links — and writes a note per problem

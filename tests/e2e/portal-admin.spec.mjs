@@ -58,7 +58,7 @@ test('the admin: the page in the side menu; the pending requests with their deta
   await pg(page).locator('[data-pa-f="all"]').click(); await expect(rows).toHaveCount(3);
   // الإعدادات: the link, who decides (the default «متابعة الموردين» at «مدير»), a press saves
   await pg(page).locator('[role=tab]', { hasText: 'الإعدادات' }).click();
-  await expect(pg(page)).toContainText('portal.html');
+  await expect(pg(page)).toContainText('/portal/');
   await expect(pg(page).locator('[data-pa-appr="vendors_followup:manager"]')).toHaveAttribute('aria-pressed', 'true');
   await pg(page).locator('[data-pa-appr="ops:manager"]').click();
   await expect(page.locator('.toast', { hasText: 'اتضاف مدير «عمليات»' })).toBeVisible();

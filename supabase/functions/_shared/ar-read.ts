@@ -17,7 +17,7 @@ import { teamAnswer } from './ar-read-team.ts';
 import { shipDateOf } from './cs-auto.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
 import './notif-catalog.js';
-import { MAKER_EMPTY, PERIOD_CHOICES, TICKET_OPEN, balanceVars, govIn, lostVars, offersLine, makerProductVars, makerSubsVars, movesVars, orderNumberIn, orderVars, periodIn, periodRange,
+import { MAKER_EMPTY, PERIOD_CHOICES, TICKET_OPEN, abroad, balanceVars, govIn, lostVars, offersLine, makerProductVars, makerSubsVars, movesVars, orderNumberIn, orderVars, periodIn, periodRange,
   pickProduct, pickupVars, productQuery, productVars, ticketVars, transferVars, withdrawVars } from './ar-answer.js';
 
 type Json = Record<string, any>;
@@ -139,7 +139,7 @@ export async function customerFill(deps: Deps, q: AskQuery, tpl: string, req: bo
   // «معلومات إبتكر» (decisions 7 and 8): the shipping of the governorate he named (what the site charged there lately — ar_ship_cost), how long
   // the product takes (the same line the orders' alerts say — settings «notif_eta») and what is on sale now
   if (wants('سعر_الشحن')) {
-    const g = govIn(q.text, q.en); if (!g && !q.ask.retry) return { ...out, need: 'gov' };
+    const g = govIn(q.text, q.en); if (!g && !q.ask.retry && !abroad(q.text)) return { ...out, need: 'gov' };
     if (g) { const { data: c } = await deps.db.rpc('ar_ship_cost', { p_state: g.code }); if (Number(c) > 0) { out.vars['المحافظة'] = g.name; out.vars['سعر_الشحن'] = q.en ? 'EGP ' + Math.round(Number(c)) : Math.round(Number(c)) + ' ج.م'; } }
   }
   if (wants('مدة_التوصيل') || wants('العروض')) {

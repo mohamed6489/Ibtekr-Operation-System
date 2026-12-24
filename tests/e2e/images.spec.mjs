@@ -341,3 +341,40 @@ test('decision 12 — Higgsfield\'s image costs its dollars in the footer and th
   expect(mock.imgToolsCalls).toBe(reads); // the state came with the refusal itself
   await page.keyboard.press('Escape');
 });
+
+// 2026-12-23-ai-models-live.md decision 13 (Safwat 24 Dec — «صلّح سجل الصور»): the log said «video» beside an image made on a tool's
+// cap (ai_video_credits_start writes source «video» — 0187) and «campaign» beside a campaign's piece, and it listed the video clips
+// too. Now: where each image was made and the platform that made it, in Arabic, the model under the platform; the clips left out.
+// The rows are seeded as the server keeps them (a capped run: source «video», its image cap's key in tool).
+test('decision 13 — «سجل الصور»: «المكان» and «المنصة» in Arabic (a capped run by its bucket, the model under the platform), never «video» / «campaign»; the video clips left out', async ({ page }) => {
+  const at = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const run = (id, min, x) => ({ id, created_at: at(min), created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 0, cost_usd: 0, ...x });
+  mock.imgObjects.set(OPS_ID + '/hf-1.webp', { type: 'image/webp', size: 1, by: 'ai' });
+  mock.mkt.objects.set('c1/gen-1.png', { type: 'image/png' });
+  mock.aiRuns.push(
+    run(901, 1, { source: 'video', tool: 'higgsfield_img', label: 'مخدة مكرمية بيج', model: 'higgsfield-ai-soul-v2-standard', credits: 1, output: { provider: 'higgsfield', bucket: 'ai-images', paths: [OPS_ID + '/hf-1.webp'] } }),
+    run(902, 2, { source: 'campaign', tool: null, label: 'اختبار · بوست 1', model: 'seedream-5-pro', output: { provider: 'magnific', bucket: 'marketing', paths: ['c1/gen-1.png'] } }),
+    run(903, 3, { source: 'video', tool: 'higgsfield', label: 'فيديو 1 · المشهد 1', model: null, credits: 30, output: { job: 'j-1', credits: 30 } }),
+    run(904, 4, { source: 'video', tool: null, label: 'اختبار · فيديو 1 · التجميع', model: null, output: { job: 'j-2' } }));
+  await openProducts(page);
+  await openTool(page);
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  await expect(modal.locator('th')).toContainText(['المكان', 'المنصة']);
+  await expect(modal.locator('tbody tr')).toHaveCount(2); // the two images; the clip and the assembly are not in the image log
+  const hf = modal.locator('tbody tr', { has: page.locator('[data-ih-platform="higgsfield"]') });
+  await expect(hf.locator('[data-ih-place="tool"]')).toHaveText('أداة الصور'); // kept in ai-images: made in the images tool
+  await expect(hf.locator('[data-ih-platform]')).toContainText('Higgsfield');
+  await expect(hf.locator('[data-ih-platform]')).toContainText('Soul 2.0'); // the catalog's name of the model the run kept
+  await expect(hf).toContainText('$0.01');
+  await expect(hf.locator('.thumb img')).toHaveCount(1); // its picture drawn in once its signed link lands (ib:images) — not the empty frame
+  const camp = modal.locator('tbody tr', { has: page.locator('[data-ih-place="campaign"]') });
+  await expect(camp.locator('[data-ih-place]')).toHaveText('الكامبين');
+  await expect(camp.locator('[data-ih-platform="magnific_any"]')).toContainText('Magnific');
+  await expect(modal).not.toContainText('video');
+  await expect(modal).not.toContainText('campaign');
+  await expect(modal).not.toContainText('المشهد 1');
+  await expect(modal).not.toContainText('التجميع');
+  // the query asked for the images only (IBImages.history's or — the mock refuses any other)
+  await page.locator('.modal').getByRole('button', { name: 'قفل' }).click();
+});

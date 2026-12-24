@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import {
   START_DATE, OPEN_WOO, WOO_FALLBACK, META_KEEP,
   verifySignature, isSubOrder, normalizePhone, redactPII,
-  incomingStatus, outgoingWooStatus, splitStatus, mapOrder, mapSubOrder, mapStore, nextCursor,
+  incomingStatus, outgoingWooStatus, splitStatus, mapOrder, mapSubOrder, mapStore, newestChange, nextCursor, siteGmt,
   SYNC_FIELDS, ADDRESS_KEYS, SOCIAL_KEYS, BANK_KEYS, bankDigest, addressText, storeSnapshot, diffStore, sameField, commissionOf, toDokanCommission, toDokanStore,
   commissionType, categoryTree, canonicalCategories, explicitCategories,
 } from '../../supabase/functions/_shared/woo-core.js';
@@ -739,27 +739,35 @@ test('mapProduct: the phase 5 columns — WPML lang + translation ids, prices, s
   assert.deepEqual([t.status, t.trashed_at, t.lang, t.translation_ids, t.category_ids, t.manage_stock], ['trash', '2026-10-21T09:00:00Z', null, null, null, null]);
 });
 
-// ---------------------------------------------------------------- nextCursor
+// ---------------------------------------------------------------- the pull's cursor
 
-test('nextCursor: newest date_modified_gmt − 60 s, never before the previous cursor', () => {
-  const orders = [{ date_modified_gmt: '2026-10-19T10:00:00' }, { date_modified_gmt: '2026-10-20T08:30:15' }, { date_modified_gmt: '2026-10-20T08:00:00' }];
-  assert.equal(nextCursor('2026-10-18T00:00:00Z', orders), '2026-10-20T08:29:15Z');
-  assert.equal(nextCursor(null, orders), '2026-10-20T08:29:15Z');
-  assert.equal(nextCursor('2026-10-18T00:00:00', orders), '2026-10-20T08:29:15Z'); // a zone-less previous is GMT
-  assert.equal(nextCursor('2026-10-20T08:29:40Z', orders), '2026-10-20T08:29:40Z'); // within the 60 s overlap: stay
-  assert.equal(nextCursor('2026-10-21T00:00:00Z', orders), '2026-10-21T00:00:00Z');
+test('siteGmt: what modified_after is told — UTC with no zone on it, whatever form the cursor was kept in', () => {
+  for (const v of ['2026-11-03T15:32:41Z', '2026-11-03T15:32:41', '2026-11-03T15:32:41.000Z', '2026-11-03T18:32:41+03:00', '2026-11-03 15:32:41+00:00']) assert.equal(siteGmt(v), '2026-11-03T15:32:41');
+  assert.deepEqual([siteGmt(null), siteGmt(''), siteGmt('garbage')], [null, null, null]);
 });
 
-test('nextCursor: no usable dates → the previous cursor, in the same UTC form', () => {
-  assert.equal(nextCursor('2026-10-18T00:00:00Z', []), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-18T00:00:00Z', undefined), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-18T00:00:00Z', [{ date_modified_gmt: null }, { date_modified_gmt: 'not a date' }, {}]), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-18T00:00:00', []), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-18T03:00:00+03:00', []), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-18T00:00:00.000Z', []), '2026-10-18T00:00:00Z');
-  assert.equal(nextCursor('2026-10-21T03:00:00+03:00', [{ date_modified_gmt: '2026-10-20T08:30:15' }]), '2026-10-21T00:00:00Z');
-  assert.equal(nextCursor('garbage', []), null);
-  assert.equal(nextCursor(null, []), null);
+test('newestChange: the newest date_modified_gmt of the items, or the one known before when it is later', () => {
+  const orders = [{ date_modified_gmt: '2026-10-19T10:00:00' }, { date_modified_gmt: '2026-10-20T08:30:15' }, { date_modified_gmt: '2026-10-20T08:00:00' }];
+  assert.equal(newestChange(null, orders), '2026-10-20T08:30:15Z');
+  assert.equal(newestChange('2026-10-20T08:00:00Z', orders), '2026-10-20T08:30:15Z');
+  assert.equal(newestChange('2026-10-21T00:00:00Z', orders), '2026-10-21T00:00:00Z');
+  assert.equal(newestChange('2026-10-18T00:00:00Z', [{ date_modified_gmt: null }, { date_modified_gmt: 'not a date' }, {}]), '2026-10-18T00:00:00Z');
+  assert.deepEqual([newestChange(null, []), newestChange(null, undefined), newestChange('garbage', [])], [null, null, null]);
+});
+
+test('nextCursor: the newest change of the window, a minute before the window began at the latest, never before the previous cursor', () => {
+  const began = '2026-10-20T09:00:00.000Z';
+  assert.equal(nextCursor('2026-10-18T00:00:00Z', '2026-10-20T08:30:15Z', began), '2026-10-20T08:30:15Z');
+  assert.equal(nextCursor(null, '2026-10-20T08:30:15Z', began), '2026-10-20T08:30:15Z');
+  assert.equal(nextCursor('2026-10-18T00:00:00Z', '2026-10-20T08:59:40Z', began), '2026-10-20T08:59:00Z'); // saved in the last minute: read once more
+  assert.equal(nextCursor('2026-10-18T00:00:00Z', '2026-10-20T09:05:00Z', began), '2026-10-20T08:59:00Z'); // saved while the window was read
+  assert.equal(nextCursor('2026-10-20T08:59:30Z', '2026-10-20T08:59:40Z', began), '2026-10-20T08:59:30Z');
+  assert.equal(nextCursor('2026-10-21T00:00:00Z', '2026-10-20T08:30:15Z', began), '2026-10-21T00:00:00Z');
+});
+
+test('nextCursor: nothing read → the previous cursor, in the same UTC form', () => {
+  for (const v of ['2026-10-18T00:00:00Z', '2026-10-18T00:00:00', '2026-10-18T03:00:00+03:00', '2026-10-18T00:00:00.000Z']) assert.equal(nextCursor(v, null, '2026-10-20T09:00:00.000Z'), '2026-10-18T00:00:00Z');
+  assert.deepEqual([nextCursor('garbage', null, null), nextCursor(null, null, '2026-10-20T09:00:00.000Z')], [null, null]);
 });
 
 // ---------------------------------------------------------------- phase 3.3: the full store, the snapshot, the diff, the commission

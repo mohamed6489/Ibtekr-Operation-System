@@ -304,16 +304,18 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     return bad ? err('42703', `column "${bad}" of relation "${table}" does not exist`) : null;
   }
 
+  // two numbers as numbers (0284: a count under a cap; an id: '10000' < '9950' as text), anything else as text — ISO timestamps of one format
+  const order = (a: unknown, b: unknown): number => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
   function matches(row: Row, filters: any[]): boolean {
     return filters.every(([kind, col, value]) => {
       if (kind === 'eq') return same(row[col], value);
       if (kind === 'in') return (value as unknown[]).some((v) => same(row[col], v));
       if (kind === 'is') return value === null ? row[col] === null || row[col] === undefined : row[col] === value;
       if (kind === 'not.in') return !String(value).replace(/^\(|\)$/g, '').split(',').some((v) => same(row[col], v.trim()));
-      if (kind === 'gte') return row[col] != null && String(row[col]) >= String(value); // ISO timestamps of one format
-      if (kind === 'lte') return row[col] != null && String(row[col]) <= String(value);
-      if (kind === 'gt') return row[col] != null && String(row[col]) > String(value);
-      if (kind === 'lt') return row[col] != null && (typeof row[col] === 'number' && typeof value === 'number' ? (row[col] as number) < value : String(row[col]) < String(value)); // 0284: a count under a cap
+      if (kind === 'gte') return row[col] != null && order(row[col], value) >= 0;
+      if (kind === 'lte') return row[col] != null && order(row[col], value) <= 0;
+      if (kind === 'gt') return row[col] != null && order(row[col], value) > 0;
+      if (kind === 'lt') return row[col] != null && order(row[col], value) < 0;
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
       if (kind === 'overlaps') return Array.isArray(row[col]) && (value as unknown[]).some((v) => (row[col] as unknown[]).some((x) => same(x, v))); // 0294: any shared value
@@ -342,7 +344,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
 
     if (q.op === 'select') {
       let rows = tables[table].filter((r) => matches(r, q.filters));
-      if (q.order) { rows = [...rows].sort((x, y) => String(x[q.order]).localeCompare(String(y[q.order]))); if (q.desc) rows.reverse(); }
+      if (q.order) { rows = [...rows].sort((x, y) => (typeof x[q.order] === 'number' && typeof y[q.order] === 'number' ? x[q.order] - y[q.order] : String(x[q.order]).localeCompare(String(y[q.order])))); if (q.desc) rows.reverse(); }
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
       if (opts.maxRows) rows = rows.slice(0, opts.maxRows); // the API's max rows (Supabase: 1000), opt-in
       return finish(done, project(rows, q.columns), q.single);

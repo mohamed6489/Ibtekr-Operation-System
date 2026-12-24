@@ -10,14 +10,15 @@
 //              own governorate list (EG-01 …, not WooCommerce's EGALX …), shown by name for orders.customer_state.
 //   'categories'  wc/v3/products/categories, page by page → woo_categories on id (the names behind the per-category
 //              commission of phase 3.3).
-//   'orders'   wc/v3/orders?after=2026-08-14T00:00:00&dates_are_gmt=true&modified_after={cursor}&orderby=modified&
-//              order=asc&status=any, page by page (100; at most 50 pages per run): parents + Dokan sub-orders;
-//              sync_state['orders'] = { cursor, last_run, count, pages, done } after every page.
+//   'orders'   wc/v3/orders?after=2026-08-14T00:00:00&dates_are_gmt=true&modified_after={cursor}&orderby=id&order=asc&
+//              status=any, page by page (100; at most 50 pages per run): parents + Dokan sub-orders; sync_state['orders'] =
+//              { cursor, last_run, count, pages, done }, and its place while the window is not read to its end (cursorPull).
 //   'vendors'  dokan/v1/stores → vendors on woo_vendor_id: a new store whole, an existing one through the snapshot
 //              comparison of phase 3.3 (woo-write's store sync: the site's changes are written here, the pending
 //              changes of the team are pushed in the same run when WOO_PUSH_ENABLED is 1, a change on both sides is
 //              the site's with a conflict row). Counts: { vendors, from_site, conflicts, pushed, push_failed, pages, done }.
-//   'products' wc/v3/products?modified_after={cursor} → products.
+//   'products' wc/v3/products?modified_after={cursor} → products: the default language, then lang=ar, then status=trash, each with its
+//              own cursor; once an hour a stretch of the numbers' check after them (hourlyCheck).
 //   'all'      states, categories, vendors, orders, products (a failed part does not stop the next ones; states and
 //              categories are cheap; orders come before the ~40 product pages so a first run that hits the gateway's
 //              time limit has the orders already).
@@ -133,9 +134,9 @@
 //              the visitor typed, the total, the item count, the plugin's status and recovery link; never the contents). The snippet
 //              not installed (404, or 401 invalid_username — the route unknown to WordPress) = ok with installed: false, no error
 //              row. The cron woo-sync-carts (0062) ran it every 10 minutes — off since 0085 (the owner keeps the snippet off); by hand the admin.
-//   'products' { full: true }  (phase 5, decision 4) every product of both languages by id, page by page from
-//              sync_state['products_full'] (the products the delta cursor missed); the delta 'products' pull itself reads
-//              the default language, then lang=ar, then status=trash, each with its own cursor.
+//   'products' { full: true, dry?, page?, after? }  (24 Dec) the numbers of the site's products against the mirror's, both languages: what is
+//              missing here or at another version comes in, what the site trashed or deleted leaves the register (checkProducts); dry
+//              only counts. → counts { listed, missing by language and status, changed, absent, pulled, trashed, gone, failed, done, next }.
 //   'product_get' { id }  (phase 5, decision 5) the product live + its Arabic translation's name / descriptions + its
 //              variations, allow-listed (woo-products.js editView); products.view <> N.
 //   'product_save' { id, fields, ar?, variations? } (products.edit = F) / 'products_batch' { update: [{ id, …fields }] } (≤ 100,
@@ -164,7 +165,7 @@
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
-import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
+import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
 import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
@@ -187,7 +188,7 @@ import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
-import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, pushStoreFields, retryablePush, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
+import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -333,33 +334,41 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
 
 // ---------------------------------------------------------------- pulls
 
-// Page through `path` from sync_state[key].cursor, writing each page. The state is saved after a page that moved the cursor, and at
-// the end when the cursor or `done` changed — a quiet run writes nothing (usage plan decision 22: the four cursors wrote eight rows
-// every 15 minutes for nothing; nothing reads their last_run / count / pages — the run's own counts go to woo_sync_log).
+// What changed on `path` since sync_state[key].cursor, as one window: every page asks for the same modified_after, in the order of the ids —
+// an order no two items share and no change moves (24 Dec, docs/superpowers/plans/2026-12-24-products-sync.md: sorted by the change itself,
+// an item changed again while the pages were read pushed the ones after it back a place, over the edge of a page already read). The
+// window's place { page, newest, from } is kept after a page that another follows, so a run that is cut (the 150 seconds, the site not
+// answering) or stopped at 50 pages goes on in the next one — from a page back: what left the list meanwhile (trashed, a sub-order Dokan
+// split again) moved the rest up. The cursor moves once the whole window was read (nextCursor). A quiet run writes nothing (usage plan
+// decision 22: the four cursors wrote eight rows every 15 minutes for nothing; nothing reads their last_run / count / pages — the run's own
+// counts go to woo_sync_log).
 async function cursorPull(run: Run, key: string, path: string, query: Json, write: (page: Json[]) => Promise<Json>) {
   const ctx = await run.ctx();
   const prev = await getState(run.db, key);
-  let cursor: string | null = prev.cursor ?? null;
-  const kept = { cursor, done: prev.done === true };
+  const cursor: string | null = prev.cursor ?? null;
+  const open: Json | null = isObj(prev.window) && Number.isInteger(prev.window.page) && prev.window.page > 1 ? prev.window : null;
+  const from: string = open?.from ?? run.now();
+  let newest: string | null = open?.newest ?? null;
+  let kept = open !== null;
   const totals: Json = {};
   let count = 0;
-  const save = async (pages: number, done: boolean) => {
-    await setState(run.db, key, { cursor, last_run: run.now(), count, pages, done }, run.now());
-    kept.cursor = cursor; kept.done = done;
-  };
-  const res = await ctx.woo.eachPage(path, { ...query, modified_after: cursor ?? undefined }, async (page: Json[], n: number) => {
+  const save = (value: Json) => setState(run.db, key, { last_run: run.now(), count, ...value }, run.now());
+  const res = await ctx.woo.eachPage(path, { ...query, dates_are_gmt: 'true', orderby: 'id', order: 'asc', modified_after: siteGmt(cursor) ?? undefined }, async (page: Json[], n: number, more: boolean) => {
     for (const [k, v] of Object.entries(await write(page))) totals[k] = (totals[k] ?? 0) + v;
     count += page.length;
-    cursor = nextCursor(cursor, page);
-    if (cursor !== kept.cursor) await save(n, false);
-  });
-  if (cursor !== kept.cursor || res.done !== kept.done) await save(res.pages, res.done);
+    newest = newestChange(newest, page);
+    if (more) { await save({ cursor, pages: n, done: false, window: { page: n + 1, newest, from } }); kept = true; }
+  }, { startPage: open ? open.page - 1 : 1 });
+  if (res.done) {
+    const next = nextCursor(cursor, newest, from);
+    if (kept || next !== cursor || prev.done !== true) await save({ cursor: next, pages: res.pages, done: true });
+  }
   return { ...totals, pages: res.pages, done: res.done };
 }
 
 const pullOrders = (run: Run) => run.ctx().then(async (ctx) => {
   const r = await cursorPull(run, 'orders', 'wc/v3/orders',
-    { after: `${START_DATE}T00:00:00`, dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any' },
+    { after: `${START_DATE}T00:00:00`, status: 'any' },
     (page) => writeOrderPage(ctx, page));
   let healed: number | string = 0;
   try { healed = await healOrders(run, ctx); } catch (e) { // the heal never fails the pull
@@ -469,16 +478,17 @@ async function healOrders(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>) {
 }
 
 // Products (phase 5, decision 4): the default language (en), then the Arabic translations (lang=ar) and the trash
-// (status=trash, every language), each with its own cursor. The counts of the two extra pulls come back under ar / trash.
-const PRODUCT_QUERY = { dates_are_gmt: 'true', orderby: 'modified', order: 'asc' };
+// (status=trash, every language), each with its own cursor; only what the mirror does not hold at that version is written (movedProducts).
+// The counts of the two extra pulls come back under ar / trash. Once an hour a stretch of the numbers' check comes after them.
 async function pullProducts(run: Run) {
   const ctx = await run.ctx();
-  const write = async (page: Json[]) => { const r = await writeProducts(ctx, page); return { products: r.written.length, failed: r.failed }; };
-  const en: Json = await cursorPull(run, 'products', 'wc/v3/products', PRODUCT_QUERY, write);
-  const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { ...PRODUCT_QUERY, lang: 'ar' }, write);
-  const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { ...PRODUCT_QUERY, status: 'trash', lang: 'all' }, write);
+  const write = async (page: Json[]) => { const r = await writeProducts(ctx, await movedProducts(ctx, page)); return { products: r.written.length, failed: r.failed }; };
+  const en: Json = await cursorPull(run, 'products', 'wc/v3/products', {}, write);
+  const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { lang: 'ar' }, write);
+  const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { status: 'trash', lang: 'all' }, write);
   const { read: attrs } = await detailsBackfill(run);
-  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
+  const check = en.done && ar.done && checkDue(run.now()) ? await hourlyCheck(run) : null;
+  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
 }
 
 // What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:
@@ -517,30 +527,115 @@ async function productPhotos(run: Run): Promise<Response> {
   return json(200, { action: 'product_photos', result: 'ok', ...(await detailsBackfill(run)) });
 }
 
-// A full products pull (decision 4: the products the cursor missed): every product of both languages by id, from the page
-// sync_state['products_full'] holds (saved after every page, so the next run goes on); done → back to page 1. The cursors
-// of the delta pulls are not touched.
-async function fullProducts(run: Run) {
+// The numbers' check: the site's products against the mirror's, whatever made one fall — a webhook that never came, a change no cursor saw,
+// a trash or a deletion nobody told (24 Dec, Safwat's 396 products that sold on the site and were not here: 2026-12-24-products-sync.md).
+// A stretch = CHECK_PAGES pages of the site's list from `at`: the ids alone (_fields; both languages, any status but the trash, in the
+// order of the ids), and the mirror's rows of the same ids in one read. Only a product the mirror lacks, or holds at another version, is
+// read whole and written. One the mirror holds and the list does not is asked for by its own number (ABSENT_MAX a stretch, the rest in the
+// next round): in the trash, or changed since → as the site says; the site knows no such product → `trash` here too, so it leaves the
+// register — never on a list's word alone. A variation is no product of the list. `dry` counts and writes nothing.
+const CHECK_KEY = 'products_full'; // sync_state: { page, after: the last id checked, last_run } — where the next stretch starts
+const CHECK_PAGES = 4;
+const ABSENT_MAX = 20;
+type Spot = { page: number; after: number };
+type Check = { listed: number; missing: Record<string, number>; changed: number; absent: number; pulled: number; trashed: number; gone: number[]; failed: number };
+const spotOf = (v: Json): Spot => (Number.isInteger(v?.page) && v.page > 1 && Number.isInteger(v?.after) && v.after > 0 ? { page: v.page, after: v.after } : { page: 1, after: 0 });
+
+async function checkProducts(run: Run, at: Spot, dry: boolean): Promise<{ counts: Check; next: Spot; done: boolean }> {
   const ctx = await run.ctx();
-  const state = await getState(run.db, 'products_full');
-  let lang: string = state.lang === 'ar' ? 'ar' : 'en';
-  let start = Number.isInteger(state.page) && state.page > 0 ? state.page : 1;
-  let products = 0, failed = 0, done = false;
-  for (;;) {
-    const res = await ctx.woo.eachPage('wc/v3/products', { orderby: 'id', order: 'asc', status: 'any', lang }, async (page: Json[], n: number) => {
-      const r = await writeProducts(ctx, page);
-      products += r.written.length; failed += r.failed;
-      await setState(run.db, 'products_full', { lang, page: n + 1, last_run: run.now() }, run.now());
-    }, { startPage: start });
-    if (!res.done) break;
-    if (lang === 'ar') { done = true; break; }
-    lang = 'ar'; start = 1;
-    await setState(run.db, 'products_full', { lang, page: 1, last_run: run.now() }, run.now());
+  const listed = new Map<number, Json>();
+  const res = await ctx.woo.eachPage('wc/v3/products', { status: 'any', lang: 'all', orderby: 'id', order: 'asc', _fields: 'id,status,lang,date_modified_gmt' }, (page: Json[]) => {
+    for (const p of page.filter(isObj)) { const id = wooId(p.id); if (id !== null && id > at.after) listed.set(id, p); }
+  }, { startPage: at.page, maxPages: CHECK_PAGES });
+  const last = Math.max(at.after, ...listed.keys());
+
+  const held = new Map<number, Json>();
+  for (let from = 0, more = true; more; from += 1000) {
+    let q = run.db.from('products').select('id, status, type, woo_modified_at, trashed_at').gt('id', at.after);
+    if (!res.done) q = q.lte('id', last); // the list's last stretch: every row above it too
+    const { data, error } = await q.order('id', { ascending: true }).range(from, from + 999);
+    if (error) throw new Error(`products: ${error.message}`);
+    for (const r of (data ?? []) as Json[]) held.set(Number(r.id), r);
+    more = (data ?? []).length === 1000;
   }
-  if (done) await setState(run.db, 'products_full', { lang: 'en', page: 1, last_run: run.now(), done_at: run.now() }, run.now());
-  const counts = { products, failed, lang, done };
-  await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'products', action: 'full', result: 'ok', detail: counts });
-  return json(200, { action: 'products', result: 'ok', full: true, counts });
+
+  const counts: Check = { listed: listed.size, missing: {}, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 };
+  const moved = [...listed].filter(([id, p]) => !sameVersion(held.get(id), p));
+  for (const [id, p] of moved) {
+    if (held.has(id)) { counts.changed += 1; continue; }
+    const kind = `${p.lang ?? '?'} ${p.status ?? '?'}`; // 'en publish', 'ar draft' …
+    counts.missing[kind] = (counts.missing[kind] ?? 0) + 1;
+  }
+  const whole: Json[] = []; // the products to write
+  for (let i = 0; !dry && i < moved.length; i += 100) {
+    const { data } = await ctx.woo.get('wc/v3/products', { include: moved.slice(i, i + 100).map(([id]) => id).join(','), per_page: 100, status: 'any', lang: 'all' });
+    if (!Array.isArray(data)) throw new WooError(200, 'GET wc/v3/products', 'expected a JSON array');
+    whole.push(...data.filter(isObj));
+  }
+  const absent = [...held].filter(([id, r]) => !listed.has(id) && !r.trashed_at && r.type !== 'variation');
+  counts.absent = absent.length;
+  for (const [id, row] of absent.slice(0, ABSENT_MAX)) {
+    let p: Json;
+    try { p = (await ctx.woo.get(`wc/v3/products/${id}`)).data; } catch (e) {
+      if (wooCode(e) !== 'woocommerce_rest_product_invalid_id') throw e; // the site did not answer the question
+      counts.gone.push(id);
+      continue;
+    }
+    if (!isObj(p) || wooId(p.id) !== id || sameVersion(row, p)) continue; // it is there: it only moved to another page meanwhile
+    if (p.status === 'trash') counts.trashed += 1;
+    whole.push(p);
+  }
+
+  if (!dry) { // written in one go: every statement on the table makes the open pages read their products again
+    const r = await writeProducts(ctx, whole);
+    counts.pulled = r.written.length; counts.failed = r.failed;
+    if (counts.gone.length) {
+      const { error } = await run.db.from('products').update({ status: 'trash', trashed_at: run.now() }).in('id', counts.gone);
+      if (error) throw new Error(`products: ${error.message}`);
+    }
+  }
+  return { counts, next: res.done ? { page: 1, after: 0 } : { page: res.pages + 1, after: last }, done: res.done };
+}
+
+// 'products' { full: true, dry?, page?, after? } — the check by hand: stretch after stretch from the first (or from { page, after }) until
+// the list ends or FULL_BUDGET_MS is passed (the gateway gives up at 150 s) — then `next` is where to call it again from. dry: true only
+// counts: what is missing by language and status, before anything comes in.
+const FULL_BUDGET_MS = 60_000;
+async function fullProducts(run: Run, args: Json) {
+  const dry = args.dry === true, began = ms(run.now()) ?? 0;
+  const sum: Check = { listed: 0, missing: {}, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 };
+  let at = spotOf(args), done = false;
+  do {
+    const r = await checkProducts(run, at, dry);
+    for (const k of ['listed', 'changed', 'absent', 'pulled', 'trashed', 'failed'] as const) sum[k] += r.counts[k];
+    for (const [k, n] of Object.entries(r.counts.missing)) sum.missing[k] = (sum.missing[k] ?? 0) + n;
+    sum.gone.push(...r.counts.gone);
+    ({ next: at, done } = r);
+    if (!dry) await setState(run.db, CHECK_KEY, { ...at, last_run: run.now() }, run.now());
+  } while (!done && (ms(run.now()) ?? 0) - began < FULL_BUDGET_MS);
+  const detail = { ...sum, done, ...(done ? {} : { next: at }) };
+  if (!dry) await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'products', action: 'full', result: 'ok', detail });
+  return json(200, { action: 'products', result: 'ok', full: true, ...(dry ? { dry } : {}), counts: detail });
+}
+
+// The same check by itself: a stretch an hour, after the pulls of the hour's second quarter (the other crons crowd the first) — ≈ 80 pages
+// of ids, so every product is looked at about once a day for four small requests an hour. It begins once a person ran the check
+// (fullProducts keeps its place): the owner hears the number before anything comes in, and a deploy alone brings nothing. It never fails
+// the pull, and has a row of its own in the log only when it brought or marked something.
+const checkDue = (now: string) => Math.floor(new Date(now).getUTCMinutes() / 15) === 1;
+async function hourlyCheck(run: Run): Promise<Json | 'error' | null> {
+  const entry = { kind: run.kind, direction: 'in', entity: 'products', action: 'check' };
+  try {
+    const kept = await getState(run.db, CHECK_KEY);
+    if (!kept.page) return null;
+    const { counts, next } = await checkProducts(run, spotOf(kept), false);
+    await setState(run.db, CHECK_KEY, { ...next, last_run: run.now() }, run.now());
+    if (counts.pulled || counts.failed || counts.gone.length) await logSync(run.db, { ...entry, result: 'ok', detail: counts });
+    return { listed: counts.listed, pulled: counts.pulled, gone: counts.gone.length };
+  } catch (e) {
+    await logSync(run.db, { ...entry, result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return 'error';
+  }
 }
 
 async function pullVendors(run: Run) {
@@ -4904,7 +4999,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'products_batch') return await productsBatch(run, args);
     if (action === 'products_vendor') return await productsVendor(run, args);
     if (action === 'products_trash' || action === 'products_restore') return await productsTrash(run, args, action === 'products_restore');
-    if (action === 'products' && args.full === true) return await fullProducts(run);
+    if (action === 'products' && args.full === true) return await fullProducts(run, args);
     if (action === 'studio_upload') return await studioUpload(run, args);
     if (action === 'studio_media') return await studioMedia(run, args);
     if (action === 'category_create') return await categoryCreate(run, args);

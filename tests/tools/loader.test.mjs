@@ -67,7 +67,7 @@ test('the first-paint cover in index.html is the same drawing, and the loader is
   assert.ok(cover.includes(`d="${CLIP}"`)); assert.match(cover, /class="w-body"/); assert.match(cover, /class="w-head"/); assert.match(cover, /class="w-tile" width="32" height="32" rx="6"/);
   const order = ['<div id="root"', '<div id="ib-boot"', '<script src="js/pages/loader.js">', '<script src="config.js">', 'js/adapter/supabase-client.js', 'js/adapter/busy.js', 'js/blocks/14-kit.js'].map((x) => html.indexOf(x));
   assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), 'the cover, then the loader, then the rest: ' + order);
-  assert.match(read('app/portal.html'), /<script src="js\/pages\/loader\.js"><\/script>/);
+  assert.match(read('app/portal/index.html'), /<script src="\.\.\/js\/pages\/loader\.js"><\/script>/);
   // the Supabase client hands its requests to the busy adapter (every member-started request shows the running pill)
   assert.match(read('app/js/adapter/supabase-client.js'), /global: \{ fetch: viaBusy \}/);
 });

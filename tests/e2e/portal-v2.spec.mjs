@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 
 async function signIn(page) {
-  await page.goto('/portal.html');
+  await page.goto('/portal/');
   await page.fill('#pt-user', 'antikiano'); await page.fill('#pt-pw', TEST_PW); await page.locator('[data-pt-login]').click();
   await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
   await expect(page.locator('#portal #page-title')).toHaveText('أهلاً، Antikiano');

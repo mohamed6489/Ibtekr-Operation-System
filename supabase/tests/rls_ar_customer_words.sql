@@ -2,7 +2,7 @@
 --   * the four new replies, in a shape ar_spec_ok takes; who wants to sell here = a request for «متابعة المبتكرين», a quantity = one for «خدمة العملاء»; no phone in a text;
 --   * the words moved off the reply they misled, on the right one; no list past 60 words, none twice in a list, none in two of the customers' replies and requests by mistake;
 --   * run again: nothing changes — and what the team wrote on the page (a text, a word of its own, a reply stopped) stays.
--- Depends on 0001 … 0298. One transaction, rolled back.
+-- Depends on 0001 … 0302. One transaction, rolled back.
 begin;
 do $$
 declare n int; w text;
@@ -40,6 +40,8 @@ update public.ar_items set active = false where id = 'a2980000-0000-4000-8000-00
 update public.ar_items set spec = jsonb_set(spec, '{keys}', (spec -> 'keys') || '["كلمه الفريق"]') where id = 'a2230000-0000-4000-8000-000000000004';
 create temp table before_again as select id, name, active, spec from public.ar_items;
 \ir ../migrations/0298_ar_customer_words.sql
+-- (0302 took a few of 0298's words off again — decision 32: the two run in their order)
+\ir ../migrations/0302_ar_brain.sql
 do $$
 declare w text;
 begin

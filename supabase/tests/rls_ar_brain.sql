@@ -1,5 +1,5 @@
 -- Tests for 0302_ar_brain (Safwat 24 Dec — Claude answers what the customers' auto-reply did not understand, a dollar a day at most;
--- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31). Depends on 0001_identity … 0302. Runs in one transaction and rolls back;
+-- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–32). Depends on 0001_identity … 0302. Runs in one transaction and rolls back;
 -- prints NOTICE 'rls_ar_brain: ok' only if every case passed. Live-safe: its made-up members and rows are rolled back.
 
 begin;
@@ -168,6 +168,22 @@ begin
   update public.settings set data = '{"live":true,"unk":{"ext":true}}' where section = 'ar'; if not public.ar_brain_due() then raise exception 'case on for everybody, a dollar by default'; end if;
   insert into public.ai_runs (action, source, status, cost_usd) values ('autoreply', 'chat', 'ok', 0.5); if public.ar_brain_due() then raise exception 'case half the day''s money is the customers'''; end if;
   delete from public.ai_runs where action = 'autoreply'; update public.ar_learned set suggestion = '{"t":"none"}' where conversation_id = v_c; if public.ar_brain_due() then raise exception 'case read once'; end if;
+end $$;
+
+-- the words of «قد إيه» and «إمتى» (decision 32): on the reply they mean, the ones that misled off it, room left for the team's own — and run again nothing changes
+do $$
+declare t jsonb := (select spec -> 'keys' from public.ar_items where id = 'a2230000-0000-4000-8000-000000000080'); c jsonb := (select spec -> 'keys' from public.ar_items where id = 'a2960000-0000-4000-8000-000000000001'); w text;
+begin
+  if not t ?& array['في قد ايه', 'بتوصلوا امتي', 'كام اسبوع', 'لو طلبت النهارده هيوصل'] or t ?| array['لو طلبت النهارده', 'لو عملت اوردر'] or not c ? 'بتوصلوا بكام' then raise exception 'case the delivery words'; end if;
+  select string_agg(name, ' · ') into w from public.ar_items i where aud = 'customers' and (jsonb_array_length(spec -> 'keys') > 56 or jsonb_array_length(coalesce(spec -> 'keysEn', '[]')) > 56 or not public.ar_spec_ok(kind, spec)
+    or (select count(*) from jsonb_array_elements(spec -> 'keys')) <> (select count(distinct x) from jsonb_array_elements(spec -> 'keys') x));
+  if w is not null then raise exception 'case the lists: %', w; end if;
+end $$;
+update public.ar_items set spec = jsonb_set(spec, '{keys}', (spec -> 'keys') || '["كلمه من الفريق"]') where id = 'a2230000-0000-4000-8000-000000000080';
+create temp table words_before as select id, spec from public.ar_items;
+\ir ../migrations/0302_ar_brain.sql
+do $$ begin
+  if exists (select 1 from public.ar_items a join words_before b using (id) where a.spec is distinct from b.spec) then raise exception 'case run again'; end if;
 end $$;
 
 do $$ begin raise notice 'rls_ar_brain: ok'; end $$;

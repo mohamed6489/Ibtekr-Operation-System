@@ -95,6 +95,14 @@ window.IBImagineHost = { el: el, css: ":root,:host{color-scheme:light;\n--green:
     t.remove(); return ok;
   }
 
+  // a picture held as data (data:image/…;base64,…) as a file. Not with fetch(): our own site's policy (connect-src in app/.htaccess) refuses
+  // it a data address — the picture would never be downloaded, shared or put in the bucket (tests/e2e/imagine-policy.spec.mjs)
+  function file(url, name) {
+    const m = /^data:image\/(jpeg|png|webp);base64,/.exec(url || ''); if (!m) return null;
+    const s = atob(url.slice(m[0].length)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return new File([a], name + '.' + m[1].replace('jpeg', 'jpg'), { type: 'image/' + m[1] });
+  }
+
   // on the store: as wide as the screen whatever box the theme put it in, right under the header and down to the footer — the theme's own
   // paddings around a page's content are taken back, up to the nearest thing it shows next to us (from the paddings, not from where the box
   // is now: the page grows after this) — and the bars of ours that stay at the bottom go over the theme's
@@ -124,7 +132,7 @@ window.IBImagineHost = { el: el, css: ":root,:host{color-scheme:light;\n--green:
     setTimeout(bars, 1500); // the theme's toolbar comes with its own scripts
   }
 
-  window.IBImagineFrame = { site, pop, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, fit, bars, lock,
+  window.IBImagineFrame = { site, pop, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, file, fit, bars, lock,
     // the language of the store's page we are on (WPML writes it on <html>)
     pageLang: () => (site ? (/^en/i.test(de.lang || '') ? 'en' : 'ar') : null) };
 })();
@@ -1357,7 +1365,7 @@ Object.assign(T.ar, {
   busyT: 'بنحط القطعة في أوضتك', busyR: 'بنعمل صورة أوضتك', busyS: ['بنقيس المكان والمسافات', 'بنظبط النور والضل', 'بنلمّع التفاصيل', 'قرّبنا خلاص'], busyGo: 'بنكمّل صورتك — هنقولك أول ما تجهز.', ready: 'صورتك جاهزة', openIt: 'شوفها',
   before: 'قبل', after: 'بعد', drag: 'اسحب الخط وشوف الفرق', addThis: (p) => `ضيف للسلة · ${p}`, movePiece: 'غيّر المكان', another: 'جرّب قطعة تانية', saveIt: 'نزّل الصورة', again: 'جرّب تاني', aiNote: 'صورة بالذكاء الاصطناعي — ممكن تختلف شوية عن مقاس القطعة ولونها الحقيقي.', alike: 'قطع زيها تجرّبها في نفس الصورة', seePage: 'صفحة القطعة',
   realT: 'شوف تصميمك صورة حقيقية', realS: 'صورة واقعية بالذكاء الاصطناعي من نفس القطع اللي اخترناها.', realMine: 'جوه صورة أوضتي', realVirtual: 'في أوضة زي أوضتي', realBtn: 'اعمل الصورة', realAgain: 'اعمل صورة تانية',
-  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.',
+  realWeek: 'صور الأسبوع ده خلصت — جرّب الأسبوع الجاي.', realErr: 'مقدرناش نعمل الصورة دلوقتي — جرّب تاني بعد شوية.', realRefused: 'الصورة دي ماتعملتش — جرّب صورة أوضة تانية.', realMany: 'وصلت لآخر عدد صور في الساعة دي — جرّب كمان شوية.', realDay: 'وصلت لآخر عدد صور النهارده — جرّب بكرة.',
   closedT: 'صور الأسبوع ده خلصت', closedS: 'بنعمل عدد محدود من الصور كل أسبوع. تقدر تبني أوضتك كاملة دلوقتي وتشوف القطع على مقاسها.', loadErr: 'مقدرناش نحمّل القطع. اتأكد من النت وجرّب تاني.', gonePiece: 'القطعة دي مش متاحة دلوقتي', offT: 'تخيّل جاي قريب', offS: 'بنجهّزلك تجربة جديدة تشوف بيها قطع ابتكر في أوضتك قبل ما تشتري.',
 });
 Object.assign(T.en, {
@@ -1383,7 +1391,7 @@ Object.assign(T.en, {
   busyT: 'Placing the piece in your room', busyR: 'Making your room’s photo', busyS: ['Measuring the space', 'Matching the light and shadows', 'Polishing the details', 'Almost there'], busyGo: 'We’ll finish your photo and tell you when it’s ready.', ready: 'Your photo is ready', openIt: 'See it',
   before: 'Before', after: 'After', drag: 'Drag the line to compare', addThis: (p) => `Add to cart · ${p}`, movePiece: 'Move it', another: 'Try another piece', saveIt: 'Download', again: 'Try again', aiNote: 'AI photo — it may differ a little from the piece’s real size and colour.', alike: 'Try similar pieces in the same photo', seePage: 'Product page',
   realT: 'See your design as a real photo', realS: 'A realistic AI photo made from the same pieces.', realMine: 'Inside my room photo', realVirtual: 'In a room like mine', realBtn: 'Make the photo', realAgain: 'Make another photo',
-  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.',
+  realWeek: 'This week’s photos are used up — try next week.', realErr: 'We could not make the photo right now — try again shortly.', realRefused: 'This photo could not be made — try another room photo.', realMany: 'You’ve reached this hour’s photos — try again a little later.', realDay: 'You’ve reached today’s photos — try again tomorrow.',
   closedT: 'This week’s photos are used up', closedS: 'We make a limited number of photos every week. You can build your whole room now and see the pieces to scale.', loadErr: 'We couldn’t load the pieces. Check your connection and try again.', gonePiece: 'This piece isn’t available right now', offT: 'Imagine is coming soon', offS: 'We are preparing a new way to see Ibtekr pieces in your own room before you buy.',
 });
 I.download = '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>';
@@ -1711,7 +1719,7 @@ function realBody(st) {
   return body;
 }
 const realNow = (st) => (st.real && st.real.sig === realSig(st) ? st.real : null);
-const realWord = (r) => (r.error === 'week' || r.error === 'closed' ? 'realWeek' : r.status === 429 ? 'realMany' : r.result === 'refused' ? 'realRefused' : 'realErr');
+const realWord = (r) => (r.error === 'week' || r.error === 'closed' ? 'realWeek' : r.error === 'day' ? 'realDay' : r.status === 429 ? 'realMany' : r.result === 'refused' ? 'realRefused' : 'realErr');
 async function realMake() {
   const st = S.st, sig = realSig(st), me = ++SP.gen, mine = isPhoto(st.photo) && (st.path === 'piece' || st.inMine !== false);
   const show = () => { if (SP.open && S.st === st) spDraw(); };
@@ -1779,11 +1787,11 @@ function placeWire() {
   const size = (v) => { st.scale = Math.max(8, Math.min(90, Math.round(v))); pc.style.width = st.scale + '%'; rg.value = st.scale; }; rg.oninput = () => size(+rg.value);
   F.qa('[data-sp-scale]').forEach((b) => { b.onclick = () => size(st.scale + +b.dataset.spScale); });
 }
-const imgFile = async (url) => new File([await (await fetch(url)).blob()], 'imagine-ibtekr.' + (/^data:image\/(\w+)/.exec(url) || ['', 'png'])[1].replace('jpeg', 'jpg'), { type: (/^data:(image\/\w+)/.exec(url) || ['', 'image/png'])[1] });
-async function saveImg(url) { const f = await imgFile(url), u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+const imgFile = (url) => F.file(url, 'imagine-ibtekr');
+function saveImg(url) { const f = imgFile(url); if (!f) return; const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 async function shareImg(st) {
   const p = P(st.pid), text = pname(p) + '\n' + purl(p), R = realNow(st); if (!R || !R.img) return;
-  try { const f = await imgFile(R.img); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { const f = imgFile(R.img); if (f && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
 }
 function designNow() { // the pieces that fit, a breath to see it, then the room

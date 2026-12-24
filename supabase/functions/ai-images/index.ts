@@ -97,7 +97,7 @@ import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaig
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
 import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
 import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
-import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt } from '../_shared/imagine-room.js';
+import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday } from '../_shared/imagine-room.js';
 import { rateTag } from '../_shared/imagine.js';
 import { callerOf } from '../_shared/caller.ts'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
@@ -2358,7 +2358,7 @@ async function imagineFetch(deps: Deps, who: Who, args: Json) {
 // ---- «تخيّل» the shopper's own room (part two — decision 15, phase 8): no sign-in, like the public page. Only when the page is on, the
 // admin chose a tool for shoppers (settings «imagine».shop_ai — decision 33: one of SHOP_TOOLS, which take the photo inside the request and
 // answer in it; the team's own tool is never a visitor's) and the weekly limit (room_week — imagine_room_take) has room; a few a caller in an
-// hour (shop_each — imagine_rate_take on a salted hash). Its price is held on the AI's monthly dollars (toolImage — the run has no member:
+// hour (shop_each — imagine_rate_take on a salted hash) and SHOP_DAY hours' worth in a day. Its price is held on the AI's monthly dollars (toolImage — the run has no member:
 // created_by null). The shopper's photo is a reference for this request only — never stored or logged here; the picture made passes through
 // the bucket (shop/<uuid>) and is answered as bytes and removed in the same call. A refusal or a failure gives the week's place back.
 const SHOP_ALL = 20000; // the page's own backstop row (imagine_rate_take's shared total — the same as the public page's; the week's limit is the real one)
@@ -2371,7 +2371,10 @@ async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
   if (c.cfg.on !== true) return json(403, { error: 'off' });
   if (!(Number(c.cfg.room_week) > 0) || 'error' in shopPick(c.cfg, IT)) return json(403, { error: 'closed' });
   const tag = await rateTag('shop|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
-  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: shopEach(c.cfg), p_all: SHOP_ALL });
+  const each = shopEach(c.cfg);
+  const { data: hours } = await deps.db.from('imagine_rate').select('n').eq('tag', tag); // the tag is of one day: its hours so far
+  if (shopToday(hours, each) >= each * SHOP_DAY) return json(429, { error: 'day' });
+  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: each, p_all: SHOP_ALL });
   if (error || ok !== true) return json(429, { error: 'busy' });
   return c;
 }

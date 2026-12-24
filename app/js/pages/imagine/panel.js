@@ -167,8 +167,7 @@
       const now = sig(L);
       if (ctx.snap.looks.get(id) === now) continue;
       if (String(L.image || '').startsWith('data:')) {
-        const blob = await (await fetch(L.image)).blob();
-        const up = await D().upload(new File([blob], 'look.' + (blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'), { type: blob.type || 'image/jpeg' }));
+        const up = await D().upload(window.IBImagineFrame.file(L.image, 'look'));
         if (!up || !up.ok) { fails.set(id, up || { message: WORD.failed }); if (id !== one) say((up && up.message) || WORD.failed, false); continue; }
         L.imagePath = up.path;
       }

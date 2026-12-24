@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PHOTO_MAX, PLACES, SHOP_SHAPE, parseShopGen, photoMime, pieceOf, placeOf, shopEach, shopPath, shopPathOk, shopPick, shopPrompt } from '../../supabase/functions/_shared/imagine-room.js';
+import { PHOTO_MAX, PLACES, SHOP_SHAPE, parseShopGen, photoMime, pieceOf, placeOf, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday, SHOP_DAY } from '../../supabase/functions/_shared/imagine-room.js';
 
 const CFG = { rooms: [{ v: 'living', ar: 'ليفينج', en: 'Living room' }], styles: [{ v: 'boho', ar: 'بوهو', en: 'Boho' }] };
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
@@ -57,6 +57,12 @@ test('the tool of a visitor\'s picture: the admin\'s choice of the two that keep
   assert.equal(shopPick({ shop_ai: { tool: 'gemini', model: 'nano' } }, IT).pick.model, 'nano');
   for (const c of [null, {}, { ai: { tool: 'gemini', model: 'nano' } }, { shop_ai: { tool: 'magnific', model: 'mg' } }, { shop_ai: { tool: 'gemini', model: 'old' } }, { shop_ai: 'gemini' }]) assert.ok(shopPick(c, IT).error, JSON.stringify(c));
   assert.deepEqual([{}, { shop_each: 9 }, { shop_each: 0 }, { shop_each: 21 }, { shop_each: '5' }, { shop_each: 2.5 }].map(shopEach), [4, 9, 4, 4, 5, 4]);
+});
+
+test('a day\'s ceiling for one visitor: three hours\' worth — the asks past an hour\'s number were refused, so they do not count; the panel says the same number', () => {
+  assert.equal(SHOP_DAY, 3);
+  assert.deepEqual([null, [], [{ n: 2 }], [{ n: 4 }, { n: 4 }], [{ n: 40 }, { n: 1 }], [{ n: 'x' }, {}, null, { n: -3 }]].map((r) => shopToday(r, 4)), [0, 0, 2, 8, 5, 0]);
+  assert.match(readFileSync(new URL('../../app/js/pages/imagine/pictures.js', import.meta.url), 'utf8'), new RegExp('const DAY = ' + SHOP_DAY + ';'));
 });
 
 test('shopPrompt: one piece in the shopper\'s photo = an edit of that photo; a design in it keeps the room; no photo = a room of its own — nothing typed by anyone', () => {

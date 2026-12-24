@@ -139,6 +139,7 @@ const COLUMNS: Record<string, string[]> = {
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
   settings: ['section', 'data', 'updated_at', 'updated_by'],
   imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at', 'descr_en', 'light', 'hero'], // 0291 · descr_en / light / hero: 0294
+  imagine_rate: ['tag', 'hour', 'n'], // 0291: a caller's asks by the hour (a salted hash, never the address)
   // 0246: the makers' execution limits
   maker_exec: ['vendor_id', 'near_at', 'paused_at', 'product_ids', 'orders', 'pieces', 'back_at', 'armed', 'resumed_at', 'resumed_by', 'updated_at'],
   maker_exec_events: ['id', 'vendor_id', 'kind', 'orders', 'pieces', 'o_max', 'p_max', 'products', 'by', 'at'],

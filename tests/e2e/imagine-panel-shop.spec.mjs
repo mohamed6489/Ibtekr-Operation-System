@@ -112,13 +112,13 @@ test('«الصور والتكلفة»: the designs\' tool with its price; the sh
   await page.selectOption('#px-model', 'marketing-studio/image/sunburst'); await expect(page.locator('#pxTeam')).toContainText('$0.17');
   // the shoppers': closed until a tool is chosen; then a hundred a week, four for one visitor in an hour
   await expect(card.locator('.tag').first()).toHaveText('مقفولة'); await expect(page.locator('#px-week')).toHaveCount(0);
-  await page.selectOption('#px-shop', 'gemini'); await expect(page.locator('#px-smodel')).toHaveValue('gemini-2.5-flash-image'); await expect(page.locator('#px-week')).toHaveValue('100'); await expect(page.locator('#px-each')).toHaveValue('4');
-  await expect(page.locator('#px-cost')).toHaveText('$4');
-  await page.fill('#px-week', '250'); await page.locator('#px-week').blur(); await expect(page.locator('#px-cost')).toHaveText('$10');
+  await page.selectOption('#px-shop', 'gemini'); await expect(page.locator('#px-smodel')).toHaveValue('gemini-nano-banana-3'); await expect(page.locator('#px-week')).toHaveValue('100'); await expect(page.locator('#px-each')).toHaveValue('4');
+  await expect(page.locator('#px-cost')).toHaveText('$3.40'); await expect(card).toContainText('والعميل الواحد ليه ١٢ في اليوم بالكتير');
+  await page.fill('#px-week', '250'); await page.locator('#px-week').blur(); await expect(page.locator('#px-cost')).toHaveText('$8.50');
   await page.fill('#px-each', '99'); await page.locator('#px-each').blur(); await expect(page.locator('#px-each')).toHaveValue('20'); await page.fill('#px-each', '3'); await page.locator('#px-each').blur();
   await expect(card.locator('.tag').first()).toHaveText('مقفولة'); // still what the server has
   await page.locator('#pxSave').click(); await expect(card.locator('.tag').first()).toHaveText('شغّالة'); await expect(page.locator('#pxBar')).toBeHidden();
-  expect(saved()).toEqual([{ ai: { tool: 'higgsfield', model: 'marketing-studio/image/sunburst' }, shop_ai: { tool: 'gemini', model: 'gemini-2.5-flash-image' }, room_week: 250, shop_each: 3 }]);
+  expect(saved()).toEqual([{ ai: { tool: 'higgsfield', model: 'marketing-studio/image/sunburst' }, shop_ai: { tool: 'gemini', model: 'gemini-nano-banana-3' }, room_week: 250, shop_each: 3 }]);
   // what the week used so far
   mock.imagine.shopUsed = 40; await page.reload(); await expect(card).toContainText('٤٠ من ٢٥٠');
   // closed again: no tool, no number — and the shoppers' button goes with it

@@ -82,7 +82,10 @@ export function roomPrompt(q, cfg, pieces, base) {
 // made is in the bucket only between the tool and the answer (shop/<uuid>.<ext>, read back and removed in the same call).
 export const SHOP_TOOLS = ['openai', 'gemini'];
 export const SHOP_EACH = 4; // pictures one visitor may ask for in an hour, when the admin said nothing
+export const SHOP_DAY = 3; // … and three hours' worth in a day: asking every hour, one address would take the week's number from everyone (security review)
 export const shopEach = (cfg) => { const n = Number(isObj(cfg) ? cfg.shop_each : NaN); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : SHOP_EACH; };
+/** What one visitor has had today: rows = his hours of the day ({ n } asks — the ones past the hour's number were refused, not made). */
+export const shopToday = (rows, each) => (Array.isArray(rows) ? rows : []).reduce((t, r) => t + Math.min(each, Math.max(0, Number(r && r.n) || 0)), 0);
 /** The shoppers' tool: the admin's choice (shop_ai) from the two that keep nothing — the team's own `ai` is never used for a visitor. */
 export const shopPick = (cfg, IT) => (isObj(cfg) && isObj(cfg.shop_ai) && SHOP_TOOLS.includes(cfg.shop_ai.tool) ? roomPick(cfg.shop_ai, IT) : { error: 'no_tool' });
 export const PHOTO_MAX = 3 * 1024 * 1024;

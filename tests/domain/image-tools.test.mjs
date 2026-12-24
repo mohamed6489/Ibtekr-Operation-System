@@ -29,6 +29,18 @@ test('the tools in his order — Magnific on the account, the Space free, Higgsf
   for (const t of I.TOOLS) for (const m of t.models) assert.equal(m.usd != null, t.id === 'openai' || t.id === 'gemini', t.id + ' ' + m.id);
 });
 
+test('the direct tools (OpenAI, Gemini): the catalog, the server\'s lists and prices, the provider\'s own list and the settings page say the same models', async () => {
+  const { IMAGE_PROVIDERS, IMAGE_USD } = await import('../../supabase/functions/_shared/ai-providers.js');
+  const text = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'); const list = (src, re) => re.exec(src)[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1));
+  const own = { openai: list(text('supabase/functions/ai-images/providers/openai-image.ts'), /OPENAI_IMAGE_MODELS = \[([^\]]+)\]/), gemini: list(text('supabase/functions/ai-images/providers/gemini-image.ts'), /GEMINI_IMAGE_MODELS = \[([^\]]+)\]/) };
+  const routing = text('app/js/pages/ai-routing.js');
+  for (const t of ['openai', 'gemini']) {
+    const m = I.tool(t).models; assert.deepEqual(J(m.map((x) => x.id)), IMAGE_PROVIDERS[t].models, t); assert.deepEqual(own[t], IMAGE_PROVIDERS[t].models, t);
+    for (const x of m) { assert.equal(x.usd, IMAGE_USD[x.id], x.id); assert.ok(routing.includes("'" + x.id + "'"), x.id + ' in the settings page\'s list'); }
+  }
+  assert.equal(I.tool('gemini').models.slice().sort((a, b) => a.usd - b.usd)[0].id, 'gemini-nano-banana-3'); // what «تخيّل» starts a shopper's tool with (pictures.js): the cheapest
+});
+
 test('Higgsfield: every image workflow of its docs (docs/superpowers/reference/higgsfield-image-models.json) with its ratios, resolutions and reference field', () => {
   const H = I.tool('higgsfield').models;
   assert.deepEqual(J(H.map((m) => m.id).sort()), REF.models.map((m) => m.id).sort());

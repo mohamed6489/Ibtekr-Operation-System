@@ -3,7 +3,7 @@
    (tools/imagine/embed.mjs), which draws in a Shadow DOM so the theme's styles and ours never meet: the content in the page, and the
    popups on <body> over everything the theme keeps on the screen; or as the popup alone over any other page of the store (`pop`,
    decision 34 — opened by app/imagine-buttons.js: there is no page of ours under it). The page's code asks this file — id · q · qa · on ·
-   active · top · to · lang · title · copy · lock — and never `document` or `window.scrollTo` directly. Loaded before the page's other files. */
+   active · top · to · lang · title · copy · file · lock — and never `document` or `window.scrollTo` directly. Loaded before the page's other files. */
 (function () {
   'use strict';
   const kit = window.IBImagineHost || null; // the embed's only: { css, el } — the page's styles and the box it was given (none = the popup alone)
@@ -87,6 +87,14 @@
     t.remove(); return ok;
   }
 
+  // a picture held as data (data:image/…;base64,…) as a file. Not with fetch(): our own site's policy (connect-src in app/.htaccess) refuses
+  // it a data address — the picture would never be downloaded, shared or put in the bucket (tests/e2e/imagine-policy.spec.mjs)
+  function file(url, name) {
+    const m = /^data:image\/(jpeg|png|webp);base64,/.exec(url || ''); if (!m) return null;
+    const s = atob(url.slice(m[0].length)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return new File([a], name + '.' + m[1].replace('jpeg', 'jpg'), { type: 'image/' + m[1] });
+  }
+
   // on the store: as wide as the screen whatever box the theme put it in, right under the header and down to the footer — the theme's own
   // paddings around a page's content are taken back, up to the nearest thing it shows next to us (from the paddings, not from where the box
   // is now: the page grows after this) — and the bars of ours that stay at the bottom go over the theme's
@@ -116,7 +124,7 @@
     setTimeout(bars, 1500); // the theme's toolbar comes with its own scripts
   }
 
-  window.IBImagineFrame = { site, pop, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, fit, bars, lock,
+  window.IBImagineFrame = { site, pop, id, q, qa, on, active, top, to, y: () => window.scrollY, back: (y) => go(y), lang, title, copy, file, fit, bars, lock,
     // the language of the store's page we are on (WPML writes it on <html>)
     pageLang: () => (site ? (/^en/i.test(de.lang || '') ? 'en' : 'ar') : null) };
 })();

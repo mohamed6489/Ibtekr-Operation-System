@@ -85,7 +85,7 @@ test('rateTag: a hash that never carries the address, different per day and salt
 });
 
 // ---- part two (0294): the prototype's shape
-import { catsOf, dimsOf, isTwin, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
+import { arabicOf, catsOf, dimsOf, isTwin, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
 test('imagine part two: dimsOf reads the site\'s size forms', () => {
   assert.deepEqual(dimsOf(['60*50*50 cm']), { w: 60, d: 50, h: 50 });
   assert.deepEqual(dimsOf('120 x 60 x 75 سم'), { w: 120, d: 60, h: 75 });
@@ -123,10 +123,20 @@ test('imagine part two: protoProduct = public fields + the store name, nothing p
   assert.deepEqual(p.dims, { w: 60, d: 50, h: 50 }); assert.equal(p.oos, false);
   for (const k of ['vendor_id', 'raw', 'cost']) assert.ok(!(k in p));
   assert.equal(p.arId, null); assert.equal(p.opts, false); // no Arabic copy; sold as it is
-  const v = protoProduct({ id: 8, name: 'Vase', type: 'variable', price: 100, status: 'publish', permalink: 'https://ibtekr.club/product/v/', translation_ids: { ar: '9', en: 8 } }, 'فازة', '', cats);
+  const v = protoProduct({ id: 8, name: 'Vase', type: 'variable', price: 100, status: 'publish', permalink: 'https://ibtekr.club/product/v/', translation_ids: { ar: '9', en: 8 } }, arabicOf({ id: 8 }, { id: 9, name: 'فازة', status: 'publish' }), '', cats);
   assert.equal(v.arId, 9); assert.equal(v.opts, true);
   assert.equal(protoProduct({ id: 6, name: 'x', status: 'draft', permalink: 'https://a/' }, '', '', cats), null);
   assert.equal(protoProduct({ id: 7, name: 'x', status: 'publish', permalink: 'javascript:alert(1)' }, '', '', cats), null);
+});
+test('imagine part two: arabicOf = the Arabic copy\'s name and page — never another product\'s', () => {
+  const p = { id: 166495, name: 'Bamboo Chandelier', price: 10, status: 'publish', permalink: 'https://ibtekr.club/product/c/', image_url: 'https://ibtekr.club/a.webp' };
+  const tray = arabicOf(p, { id: 151263, name: 'صينية تقديم', status: 'publish', image_url: 'https://ibtekr.club/tray.webp' });
+  assert.deepEqual(tray, { name: '', id: null, wrong: true }); assert.equal(protoProduct(p, tray, '', new Map()), null); // off the page
+  assert.deepEqual(arabicOf(p, { id: 151263, name: 'نجفة', status: 'publish', image_url: p.image_url }), { name: 'نجفة', id: 151263, wrong: false }); // older, the same picture
+  assert.deepEqual(arabicOf(p, { id: 170000, name: 'نجفة', status: 'publish', image_url: 'https://ibtekr.club/b.webp' }), { name: 'نجفة', id: 170000, wrong: false }); // newer, another picture
+  assert.deepEqual(arabicOf(p, { id: 170000, name: 'نجفة', status: 'pending', image_url: p.image_url }), { name: 'نجفة', id: null, wrong: false }); // its page is a 404
+  assert.deepEqual(arabicOf(p, undefined), { name: '', id: null, wrong: false });
+  assert.equal(protoProduct(p, 'نجفة', '', new Map()).ar, 'نجفة'); // the name alone
 });
 test('imagine part two: isTwin = the Arabic copy of a product that has an English one', () => {
   assert.equal(isTwin({ lang: 'ar', translation_ids: { ar: 9, en: 8 } }), true);

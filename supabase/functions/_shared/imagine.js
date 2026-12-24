@@ -182,8 +182,19 @@ export function matOf(raw) {
 // the store keeps a product twice, once in each language: the Arabic copy of a product that has an English one is the same piece (its name and
 // its page go on the English row), so it never stands on the shelf by itself; a product the store has in Arabic only does
 export const isTwin = (p) => isObj(p) && p.lang === 'ar' && Number(p.translation_ids?.en) > 0;
-export function protoProduct(p, arName, maker, cats, roots) {
-  if (!isObj(p) || p.status !== 'publish' || p.trashed_at) return null;
+// the Arabic copy of a product as the page may use it: its name, and its page while that page is open (156 copies are not published — a
+// link to one is a 404). Some lamps of the store (26 of them, 24 Dec) are joined to the Arabic page of another product altogether — a tray, a
+// bandana: made long before, with another picture — and the store itself puts that other product in an Arabic visitor's cart: `wrong` = the
+// piece stays off the page until the store's own translation is put right.
+export function arabicOf(p, row) {
+  if (!isObj(row)) return { name: '', id: null, wrong: false };
+  const id = Number(row.id), wrong = id < Number(p.id) && !!row.image_url && !!p.image_url && row.image_url !== p.image_url;
+  return { name: wrong ? '' : String(row.name ?? ''), id: !wrong && row.status === 'publish' && Number.isInteger(id) ? id : null, wrong };
+}
+// ar = what arabicOf says (or the Arabic name alone)
+export function protoProduct(p, ar, maker, cats, roots) {
+  const other = isObj(ar) ? ar : { name: ar, id: null, wrong: false };
+  if (!isObj(p) || p.status !== 'publish' || p.trashed_at || other.wrong) return null;
   const url = https(p.permalink);
   if (!url) return null;
   const price = Number(p.price); const regular = Number(p.regular_price);
@@ -194,7 +205,7 @@ export function protoProduct(p, arName, maker, cats, roots) {
   const root = cat !== null && cats ? rootOf(cat, cats) : null;
   return {
     id: Number(p.id),
-    ar: text(arName || p.name, 120),
+    ar: text(other.name || p.name, 120),
     en: text(p.name, 120),
     price: Number.isFinite(price) && price > 0 ? price : 0,
     regular: Number.isFinite(regular) && regular > price ? regular : null,
@@ -211,7 +222,7 @@ export function protoProduct(p, arName, maker, cats, roots) {
     mat: matOf(a.material),
     img: https(p.image_url),
     oos: p.stock_status === 'outofstock',
-    arId: Number.isInteger(Number(p.translation_ids?.ar)) && Number(p.translation_ids?.ar) > 0 ? Number(p.translation_ids.ar) : null, // the same product on the Arabic store (its page's link, its colours' list)
+    arId: other.id, // the same product on the Arabic store (its page's link, its colours' list)
     opts: p.type === 'variable', // sold in colours / sizes: the page asks which one before it goes in the cart (decision 26)
   };
 }

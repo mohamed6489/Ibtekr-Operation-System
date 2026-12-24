@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, TEST_PW } from './supabase-mock.mjs';
-import { cairoDay } from './cairo.mjs';
+import { cairoAt, cairoClock, cairoDay, cairoMonth } from './cairo.mjs';
 
 // docs/superpowers/plans/2026-12-23-maker-portal-v2.md phase 2: the prototype's six screens on the portal function (the mock's
 // portal-mock.mjs on the mock's rows). Antikiano (VND 2) signs in for the first time; his products are Macrame Curtain (published) and
@@ -157,4 +157,31 @@ test.describe('the phone (390 × 844, touch)', () => {
       expect(over, label).toBeLessThanOrEqual(1);
     }
   });
+});
+
+// Safwat 24 Dec — «هيا شغالة حقيقي بداتا حقيقي ولا ده بروتو تايب؟»: two things the prototype had written in (the hour of «آخر تحديث», the
+// chart's July–December 2026) and one the server cut (90 days of orders under a chart of six months)
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const sixMonths = () => [-5, -4, -3, -2, -1, 0].map((n) => ({ key: cairoMonth(n), name: MONTHS[Number(cairoMonth(n).slice(5)) - 1] }));
+test('نظرة عامة: «آخر تحديث» is when the server answered, and «مبيعاتك آخر 6 شهور» the last six months with every order in them', async ({ page }) => {
+  const months = sixMonths();
+  const o = mock.orders.find((x) => x.id === 181668); const l = mock.orderItems.find((x) => x.id === 5002);
+  [[170001, 0, 5400], [170002, 1, 491]].forEach(([id, i, total]) => { mock.orders.push({ ...o, id, number: String(id), status: 'مكتمل', placed_at: cairoAt(months[i].key + '-10') }); mock.orderItems.push({ ...l, id: id * 10, order_id: id, sub_order_id: null, total, special: null, special_total: null, status: '' }); });
+  await signIn(page);
+  const now = cairoClock().min;
+  const [, h, m, ap] = (await page.locator('#portal .page-head').innerText()).match(/الساعة\s*(\d{1,2}):(\d\d)\s*([صم])/);
+  const shown = (Number(h) % 12) * 60 + Number(m) + (ap === 'م' ? 720 : 0); expect(Math.abs(now - shown) % 1438).toBeLessThanOrEqual(2); // the minute may turn
+  await page.locator('#portal [data-fk="acc-sales"]').click();
+  const bars = page.locator('#portal .cols .col'); await expect(bars).toHaveCount(6);
+  expect(await bars.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label').split(':')[0]))).toEqual(months.map((x) => x.name));
+  await expect(bars.nth(0)).toHaveAttribute('aria-label', months[0].name + ': 5,400 جنيه'); await expect(bars.nth(0)).toContainText('5');
+  await expect(bars.nth(1)).toHaveAttribute('aria-label', months[1].name + ': 491 جنيه'); await expect(bars.nth(1)).toContainText('0.5'); // under a thousand is not 0
+});
+test('نظرة عامة in a new year: the chart ends on January, and the hour is Cairo\'s', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T13:07:00Z'));
+  await signIn(page);
+  await expect(page.locator('#portal .page-head')).toContainText('05/01/2027 الساعة 3:07 م');
+  await page.locator('#portal [data-fk="acc-sales"]').click();
+  expect(await page.locator('#portal .cols .col').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label').split(':')[0]))).toEqual(['أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر', 'يناير']);
+  await expect(page.locator('#portal .chart-foot')).toContainText('يناير لحد 05/01/2027');
 });

@@ -6,11 +6,12 @@
        input: { aud: customers | makers | team, level: manager | employee | viewer, role, text, items, settings,
                 state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open,
                 parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice }
-       what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
+       what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval · ext (a line Claude wrote)
        code   — why (ar_runs.code): asked · not_understood · info · later · out_of_role · hours · member · handed · file · no_words · bot · upset · null
        say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
        handoff — null · { mgr: true } (a member's own role manager) · { role, level } (settings.unk.to of the audience)
-       learn  — null · { how: menu | human | mgr, message } — «السيستم اتعلّم», the message masked (decision 16)
+       learn  — null · { how: menu | human | mgr, message, about? } — «السيستم اتعلّم», the message masked (decision 16); about = what he asks, in
+                two to four words (Claude's — 2026-12-23-autoreply-customers.md decision 23)
        after  — null · 'ticket' · 'human' — what the reply asks after it (the request itself waits for phase 5)
        state  — the conversation's new flags: { seen, menu, handed, handedAt, choices, night }
      IBArEngine.mask(text)          → digits, e-mails and links as ••• (never a phone in «السيستم اتعلّم»)
@@ -23,7 +24,12 @@
    («ask:el:d:mode») answer about the same product / order (`state.ctx`), «pick:order:<id>» picks one of his open orders (decision 19), and the
    message after «ابعتلي اسم المنتج» (`state.need = 'product'`) is that product (decision 20); «period:<key>» answers the inquiry that asked
    for a period (4b — `ask.period`, decision 26); nobody understood it → the general choices once, then the team — a member to his
-   role's manager (decision 16). The outside brain comes after phase 4. */
+   role's manager (decision 16).
+   A customer's message nothing here understood carries `unread` (the message, masked) in its result: the runner may ask Claude (2026-12-23-
+   autoreply-customers.md decisions 21–23 — _shared/ar-brain.js) and decide again with what he found, checked, in `input.brain`:
+     { act: 'match', item } the reply / inquiry / request it is — it goes the same road as if its word was said · { act: 'answer', text, textEn, item }
+     a line written from our own replies (what: 'ext') · { act: 'choose', items } «قصدك: …؟» · { act: 'upset' } the upset customer's road ·
+     { act: 'team' } the team is told · { act: 'none' } nothing was asked. */
 import './ar-match.js';
 
 (function (root) {
@@ -37,8 +43,11 @@ import './ar-match.js';
   const inHours = (s, min) => { const f = minOf(s && s.from, 540); const t = minOf(s && s.to, 1320); return f === t ? true : f < t ? min >= f && min < t : min >= f || min < t; };
   // one «we answer in the morning» line a night: the night is named by the day it started
   const nightOf = (s, now) => { const f = minOf(s && s.from, 540); if (now.min >= f) return now.day; const d = new Date(now.day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  // (a single digit inside a Franco word is a letter — «m7tag» · «btb3to» — and stays: nobody's number has one digit)
   const mask = (t) => str(t).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
-    .replace(/[0-9٠-٩][0-9٠-٩\s+()-]*[0-9٠-٩]|[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').trim().slice(0, 500);
+    .replace(/(?<=[a-z])[2356789](?![0-9٠-٩])|(?<![0-9٠-٩])[2356789](?=[a-z])/gi, (d) => String.fromCharCode(0xE100 + Number(d)))
+    .replace(/[0-9٠-٩][0-9٠-٩\s+()-]*[0-9٠-٩]|[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ')
+    .replace(/[\uE102-\uE109]/g, (c) => String(c.charCodeAt(0) - 0xE100)).trim().slice(0, 500);
   const LABELS = {
     ask: ['أسأل عن حاجة', 'Ask about something'], req: ['أطلب حاجة', 'Request something'],
     human: ['أكلّم حد من الفريق', 'Talk to someone'], mgr: ['ابعت سؤالي لمديري', 'Send my question to my manager'],
@@ -121,10 +130,13 @@ import './ar-match.js';
       }
       return p || null;
     };
+    const meantBefore = !!st.meant;
     let picked = pickIn(t);
     // a run of messages read as one (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-autoreply-burst.md decision 3): one of them
     // on its own may be his pick — «3», then what he means in the next message — so each is read alone too, the first that picks wins
     if (!picked) { for (const p of arr(x.parts)) { const tp = mine ? M.words(str(p)) : M.norm(str(p)); if (tp && tp !== t) { picked = pickIn(tp); if (picked) break; } } }
+    // what Claude found in a message nothing here understood (2026-12-23-autoreply-customers.md decision 23)
+    if (mine && x.brain) { picked = null; return brained(x.brain); }
     if (picked) {
       const to = str(picked.to); st.choices = [];
       if ((to === 'req:yes' || to === 'req:no') && requests && st.req === 'confirm') {
@@ -170,11 +182,9 @@ import './ar-match.js';
     }
 
     // «قصدك» is offered once: anything typed after it but its choices clears it (and the menu comes instead)
-    const meantBefore = !!st.meant; st.meant = false; st.meanText = '';
-    // a phrase the system learned from a «قصدك» pick (ai_phrases — x.learned [{ phrase, item }]): the reply it means, when nothing matched
-    const learnedHit = () => { const w = ' ' + M.norm(t.replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-      for (const l of arr(x.learned)) { const p = M.norm(l && l.phrase); const r = p && byId(str(l.item)); if (r && w.includes(' ' + p + ' ')) return { r, k: p, sc: 0, nk: p, via: 'learned' }; } return null; };
-    const said0 = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
+    st.meant = false; st.meanText = '';
+    // the team's replies, what Claude added, then the phrases learned (ai_phrases — x.learned [{ phrase, item }]): IBArMatch.read
+    const said0 = t ? M.read(items, aud, t, s.dict, x.learned) : null;
     const hit = mine ? M.site(items, aud, raw, said0) : said0; // decision 3: the site's button = everything about its product
     const toPerson = () => !!t && !!(M.handoff(s.handoff, t, hit) || (mine && M.person(t, hit))); // the page's words, and a customer's own (decision 15)
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
@@ -198,10 +208,7 @@ import './ar-match.js';
 
     // … unless what he wrote is a request the system takes with its details (a damaged product, a return)
     const upset = mine && t ? M.upset(t) : '';
-    if (upset && !(upset !== 'money' && requests && hit && hit.r.kind === 'req' && !hit.r.gen && CARE.includes(str(hit.r.d)))) {
-      const r = items.find((y) => y && y.to === aud && y.on && y.kind === 'req' && !y.gen && y.d === 'problem' && y.el === 'order') || null;
-      const out = handoff('handoff', 'upset', r); out.say = [{ tpl: SORRY[en ? 1 : 0], en, choices: [] }]; out.after = 'ticket'; return out;
-    }
+    if (upset && !(upset !== 'money' && requests && hit && hit.r.kind === 'req' && !hit.r.gen && CARE.includes(str(hit.r.d)))) return sorry();
     if (toPerson()) return handoff('handoff', 'asked');
     // an address, a phone or a number alone answers somebody (decision 16) — «المعرض» in an address is no question about the showroom
     const fact = mine ? M.info(raw) : '';
@@ -210,13 +217,16 @@ import './ar-match.js';
     const left = mine && hit && M.soft(hit) ? M.more(t) : 0;
     if (left >= 2 && (hit.r.first || (left >= 3 && M.asks(t)))) return unknown();
     if (hit) { st.seen = true; return route(hit.r); }
-    // the first message with no known word and no question — just a hello → the first-message welcome
+    // the first message with no known word and no question — just a hello → the first-message welcome (a customer's that names something in two
+    // words is Claude's to read first, when he is on: `unread` — 2026-12-23-autoreply-customers.md decision 21)
     if (!st.seen) {
-      st.seen = true; const fr = items.find((r) => r && r.to === aud && r.on && r.kind === 'reply' && r.first && !r.gen);
+      st.seen = true; const fr = welcome();
       const asked = mine && (M.asks(t) || M.close(items, aud, M.rest(t), s.dict).length > 0); // «اوردر الكنبه» · «ينفع تتغلف» — a question in two words is no hello (decision 14)
-      if (fr && t && !asked && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return route(fr);
+      if (fr && t && !asked && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return Object.assign(route(fr), mine && M.subject(t) >= 2 ? { unread: mask(raw) } : {});
     }
     return unknown();
+
+    function welcome() { return items.find((r) => r && r.to === aud && r.on && r.kind === 'reply' && r.first && !r.gen) || null; }
 
     function route(r) {
       // the team: a reply of other roles isn't his — «ده مش من شغل دورك»
@@ -241,6 +251,32 @@ import './ar-match.js';
       const choices = M.general(items, r.kind);
       const useEn = en && !!str(r.textEn).trim();
       return res({ what: 'reply', item: r, say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices } });
+    }
+    // what Claude found (x.brain — checked by _shared/ar-brain.js): the item goes its own road, a line of his is sent as it is, and what he
+    // couldn't answer is the team's — what the system was waiting for before (a choice, a name, details) is over: this was none of it
+    function brained(b) {
+      const asked = st.need ? str(st.pending) : ''; const met = !!st.seen; // the inquiry that asked him for a name (a product, a governorate) just before
+      st = Object.assign(st, { menu: false, meant: false, meanText: '', need: '', pending: '', req: '', reqText: '', choices: [], seen: true });
+      const r = b.item ? byId(str(b.item)) : null; const said = str(b.said);
+      if (b.act === 'match' && r) {
+        if (asked === r.id && r.kind === 'ask' && answers) return ask(r, true); // it asked once and this wasn't it: read without it, or the team
+        const out = route(r); if (asked === r.id) out.again = true; return out;
+      }
+      if (b.act === 'answer' && str(b.text).trim()) { const useEn = en && !!str(b.textEn).trim(); return res({ what: 'ext', item: r, say: [{ tpl: useEn ? str(b.textEn) : str(b.text), en: useEn, choices: [] }] }); }
+      if (b.act === 'choose') { const L = arr(b.items).map((id) => byId(str(id))).filter(Boolean).slice(0, 3); if (L.length > 1 && !en) return meaning(L, said); if (L.length === 1) return route(L[0]); }
+      if (b.act === 'upset') return sorry();
+      if (b.act === 'none') { const fr = met ? null : welcome(); return fr ? route(fr) : res({ what: 'hold', code: 'info' }); } // a hello of his own words
+      return told('not_understood', said ? { how: 'human', message: said, about: str(b.about).slice(0, 60) } : null);
+    }
+    // «قصدك: …؟» — up to three of the audience's own items, the message kept for the pick (it is learned then)
+    function meaning(L, message) {
+      const choices = L.map((r) => ({ label: str(r.name), labelEn: str(r.name), to: 'mean:' + r.id })).concat([MEAN_NO]);
+      return res({ what: 'menu', code: 'meaning', say: [{ tpl: MEAN[0], en: false, choices }], state: { meant: true, meanText: message.replace(/•+/g, ' ').replace(/\s+/g, ' ').trim(), seen: true, choices } });
+    }
+    // a customer who is upset (decision 9): the team at once with a request, and one line that says sorry
+    function sorry() {
+      const r = items.find((y) => y && y.to === aud && y.on && y.kind === 'req' && !y.gen && y.d === 'problem' && y.el === 'order') || null;
+      const out = handoff('handoff', 'upset', r); out.say = [{ tpl: SORRY[en ? 1 : 0], en, choices: [] }]; out.after = 'ticket'; return out;
     }
     // an inquiry the system answers from its data: the runner reads it and fills the text; can't → `fallback` (the team, or — the product
     // asked for once and still not found — what nobody understood)
@@ -279,10 +315,7 @@ import './ar-match.js';
       // «قصدك: …؟» once a message (never twice in a row, never in English — the items' names are Arabic)
       if (said == null && !st.menu && !meantBefore && !en && message) {
         const sug = meaningsOf(message);
-        if (sug.length) {
-          const choices = sug.map((r) => ({ label: str(r.name), labelEn: str(r.name), to: 'mean:' + r.id })).concat([MEAN_NO]);
-          return res({ what: 'menu', code: 'meaning', say: [{ tpl: MEAN[0], en: false, choices }], state: { meant: true, meanText: message.replace(/•+/g, ' ').replace(/\s+/g, ' ').trim(), seen: true, choices } });
-        }
+        if (sug.length) return meaning(sug, message);
       }
       const ga = general('ask'); const gr = general('req');
       if (!st.menu && (ga || gr)) {
@@ -294,16 +327,14 @@ import './ar-match.js';
     }
     // a customer's message nothing matched (decisions 14 and 16): no «مش فاهمك» — «قصدك: …؟» when he asks something close to what the system
     // knows, else one polite line and the team is told; a question, or a stranger's first words, are kept in «السيستم اتعلّم»
+    // (`unread` — decision 21: the message as Claude may read it, when he is on: its digits, links and e-mails masked)
     function lost(said, message, learn) {
       const asking = said != null || M.asks(t) || QUESTION.test(raw); const talking = !!human && now.ms - human < TALK;
       if (said == null && !meantBefore && !en && message && (asking || !talking)) {
         const sug = M.close(items, aud, M.rest(t), s.dict);
-        if (sug.length) {
-          const choices = sug.map((r) => ({ label: str(r.name), labelEn: str(r.name), to: 'mean:' + r.id })).concat([MEAN_NO]);
-          return res({ what: 'menu', code: 'meaning', say: [{ tpl: MEAN[0], en: false, choices }], state: { meant: true, meanText: message.replace(/•+/g, ' ').replace(/\s+/g, ' ').trim(), seen: true, choices } });
-        }
+        if (sug.length) return Object.assign(meaning(sug, message), { unread: message });
       }
-      return asking || !talking ? told('not_understood', learn('human')) : told('info', null);
+      return asking || !talking ? Object.assign(told('not_understood', learn('human')), message ? { unread: message } : {}) : told('info', null);
     }
     // the team is told and the door stays open: one line, said once in the silence's hours — the next words he writes are still answered
     function told(code, keep) {

@@ -43,12 +43,14 @@ export const KNOWN_MODELS = Object.freeze(['claude-fable-5-2', 'claude-mythos-5-
  * (`min` — the web search tool is not served on the light model).
  *   light — mechanical: a short, checkable answer from what is on the screen
  *   mid   — writing in the house voice from the product's data or the campaign's brief
- *   heavy — several steps with tools, reading screenshots into a sheet, numbers that decide money
+ *   heavy — several steps with tools, reading screenshots into a sheet, numbers that decide money, an answer that goes to a customer
  */
 export const COMMANDS = Object.freeze({
   filter: { tier: 'light' }, rewrite: { tier: 'light' }, translate: { tier: 'light' }, kb: { tier: 'light' }, alert: { tier: 'light' },
   write: { tier: 'mid' }, studio: { tier: 'mid' }, prompts: { tier: 'mid' }, marketing: { tier: 'mid' }, scenes: { tier: 'mid' }, agent: { tier: 'mid' },
   assistant: { tier: 'heavy' }, extract: { tier: 'heavy' }, buyer: { tier: 'heavy' }, research: { tier: 'heavy', min: 'mid' },
+  // «الرد الآلي»: a customer's message the system did not understand (2026-12-23-autoreply-customers.md decision 26): it is answered to him, never by the light model
+  autoreply: { tier: 'heavy', min: 'mid' },
 });
 export const COMMAND_KEYS = Object.freeze(Object.keys(COMMANDS));
 /**

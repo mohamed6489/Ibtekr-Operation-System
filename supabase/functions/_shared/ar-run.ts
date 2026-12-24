@@ -7,18 +7,21 @@
 //   On: the conversation's flags in `ar_states`, «السيستم اتعلّم» in `ar_learned` (the message masked — decision 16), and each line sent
 //   on the conversation's own channel through `sendAuto` (the same road as the old rules: a Meta number by its own link, the page's DMs,
 //   a QR number left queued for the bridge). A blocked / merged customer or one who turned the automatic messages off gets nothing.
+//   A customer's message nothing understood goes to Claude first (2026-12-23-autoreply-customers.md decisions 21–30 — _shared/ar-brain-run.ts),
+//   on the switch settings «ar».unk.ext and the day's money: what he found is decided by the same engine, and learned for the next one.
 //   Nothing here logs a message's text, a phone or a token; `ar_runs.meta` holds counts and codes only.
 // cs-whatsapp / cs-channel / cs-wa call arInboundSafe right after an `in` row (it never breaks their webhook).
 import './ar-engine.js';
 import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
-import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, deliver, linksOf, numbersOf, onBridge, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
+import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, deliver, linksOf, numbersOf, onBridge, quiet, sendAuto, type Deps, type Nums } from './cs-auto-run.ts';
 import { doesUse, isWa } from './wa-numbers.js';
 import { normPhone } from './cs-wa.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll, trimAll } from './ar-answer.js';
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
 import { answer, customerFill, type AskQuery } from './ar-read.ts';
+import { askBrain, brainOn, hideName, learnFrom, lineFor, type Line, type Question } from './ar-brain-run.ts';
 
 type Json = Record<string, any>;
 const E = (globalThis as any).IBArEngine;
@@ -39,6 +42,9 @@ const INFO = { cost: 'a2960000-0000-4000-8000-000000000001', time: 'a2230000-000
 const TIME_ASKED = /امتي|امتا|امته|يوم|ايام|قد ايه|اد ايه|وقت|مده|بدري|متوقع|مستعجل|ضروري|بكره|يلحق|تلحق|قبل|when|long|days|time|urgent|asap|soon|before/;
 const ASK_GOV = ['الشحن لأي محافظة؟ 🚚', 'Which governorate would it ship to? 🚚'];
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
+// what Claude did with a message (ar_runs.meta.brain) — or how a call of his ended with nothing (`refused` · `error`: paid for, so counted); anything
+// else there says why he was not called. A conversation has six calls a day
+const BRAIN_CALLS = ['match', 'answer', 'choose', 'upset', 'team', 'none', 'refused', 'error']; const BRAIN_A_DAY = 6;
 
 // `messageId`: the message's own id on its channel (cs_messages.external_id) — with it the run knows its message among the person's others
 export type ArInbound = { conversationId: string; channel: string; text: string; messageId?: string | null };
@@ -88,29 +94,34 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // the conversation as it is then and answers all he wrote since the last decision as one message, sent at once.
   const mine: Json | null = live && ev.messageId
     ? rows(await db.from('cs_messages').select('id, kind, text, created_at').eq('conversation_id', conv.id).eq('external_id', String(ev.messageId)).limit(1))[0] ?? null : null;
-  const settle = (deps as any).arWait as ((ms: number) => Promise<void>) | undefined;
-  if (live && settle && !(aud !== 'team' && chanOf(s, conv.channel).on === false)) {
-    const ms = settleOf(s, onBridge(await numbersOf(deps), conv.channel), (deps.rand ?? Math.random)());
-    if (ms > 0) await settle(ms);
-    now = deps.now(); nowMs = Date.parse(now);
+  // the conversation moved on while the run waited (its seconds, or Claude reading): a newer message of his takes the turn (`newer`); a member of
+  // the team answered, or closed the chat (15 Dec — 2026-12-15-autoreply-switch.md decision 2) — his answer wins (`answered`): nothing is decided,
+  // kept or asked of the team for this message
+  const moved = async (): Promise<string | null> => {
     if (isObj(mine)) {
       const me = spotOf(mine);
       const since = rows(await db.from('cs_messages').select('id, created_at').eq('conversation_id', conv.id).eq('kind', 'in').gte('created_at', me.at).order('created_at', { ascending: false }).limit(50));
-      if (since.some((r) => String(r.id) !== me.id && later(spotOf(r), me))) return await log('hold', 'skipped', 'newer', null);
+      if (since.some((r) => String(r.id) !== me.id && later(spotOf(r), me))) return 'newer';
     }
-    // a member of the team answered in those seconds, or closed the chat (15 Dec — 2026-12-15-autoreply-switch.md decision 2): his
-    // answer wins — nothing is decided, kept or asked of the team for this message
     const { data: answered } = await db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').gt('created_at', start).limit(1);
-    if (Array.isArray(answered) && answered.length) return await log('hold', 'skipped', 'answered', null);
-    const fresh = await convOf();
-    if (!isObj(fresh)) return { what: 'none', result: 'skipped', code: 'no_conversation' };
-    if (fresh.status === 'اتحلت') return await log('hold', 'skipped', 'answered', null);
-    conv = fresh;
+    if (Array.isArray(answered) && answered.length) return 'answered';
+    const fresh = await convOf(); if (!isObj(fresh)) return 'gone'; if (fresh.status === 'اتحلت') return 'answered';
+    conv = fresh; return null;
+  };
+  let numbers: Nums | null = null; const numbersNow = async (): Promise<Nums> => (numbers ??= await numbersOf(deps)); // the WhatsApp numbers, read once a run
+  const settle = (deps as any).arWait as ((ms: number) => Promise<void>) | undefined;
+  if (live && settle && !(aud !== 'team' && chanOf(s, conv.channel).on === false)) {
+    const ms = settleOf(s, onBridge(await numbersNow(), conv.channel), (deps.rand ?? Math.random)());
+    if (ms > 0) await settle(ms);
+    now = deps.now(); nowMs = Date.parse(now);
+    const m = await moved(); if (m) return m === 'gone' ? { what: 'none', result: 'skipped', code: 'no_conversation' } : await log('hold', 'skipped', m, null);
   }
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
-  // the phrases learned from «قصدك» picks (0260 — decision 5): the reply each one means, read with the message when nothing matched
-  const learned = rows(await db.from('ai_phrases').select('phrase, meaning').eq('aud', aud).eq('status', 'learned').not('meaning', 'is', null).limit(1000))
-    .map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning ?? '') }));
+  // the phrases learned from «قصدك» picks (0260 — decision 5) and by Claude (0301): the reply each one means, read with the message when nothing
+  // matched — and the ones the team took off («شيل»): a message that says one is the team's, never Claude's
+  const phrases = rows(await db.from('ai_phrases').select('phrase, meaning, status').eq('aud', aud).in('status', ['learned', 'dismissed']).limit(2000));
+  const learned = phrases.filter((r) => r.status === 'learned' && r.meaning).map((r) => ({ phrase: String(r.phrase ?? ''), item: String(r.meaning) }));
+  const dismissed = phrases.filter((r) => r.status === 'dismissed').map((r) => ({ phrase: String(r.phrase ?? ''), item: 'x' }));
   const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
   const { data: lastOut } = await db.from('cs_messages').select('created_at').eq('conversation_id', conv.id).eq('kind', 'out').order('created_at', { ascending: false }).limit(1);
   const lastHuman = Array.isArray(lastOut) && isObj(lastOut[0]) ? Date.parse(String(lastOut[0].created_at)) || null : null;
@@ -128,7 +139,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const kept: Json | null = live && isObj(strow?.flags) ? strow.flags : null;
   // what the person wrote: this message — and, with its id, every message of his before it that no decision read yet (back to the last
   // reply or member's message, ten minutes and eight messages at most), in their order, as one text
-  let said = String(ev.text ?? ''); let parts: string[] = []; let spot: Spot | null = null; let ran = 1;
+  let said = String(ev.text ?? ''); let parts: string[] = []; let spot: Spot | null = null; let ran = 1; const runIds = new Set<string>();
   if (isObj(mine)) {
     const me = spotOf(mine); spot = me;
     const upTo: Spot | null = kept && isObj(kept.upTo) ? { at: String(kept.upTo.at ?? ''), id: String(kept.upTo.id ?? '') } : null;
@@ -138,7 +149,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const run: string[] = [];
     if (L.length && L[0].p.id === me.id) for (const x of L) {
       if (x.r.kind !== 'in' || (upTo && !later(x.p, upTo)) || run.length >= RUN_MAX) break;
-      run.unshift(String(x.r.text ?? '').trim());
+      run.unshift(String(x.r.text ?? '').trim()); runIds.add(x.p.id);
     }
     // (a message with no words — a picture — among them adds nothing; the one with the words is still read)
     if (run.length > 1) { ran = run.length; parts = run.filter(Boolean); said = parts.join('\n'); }
@@ -150,84 +161,133 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // starts over all the same — 0264's trigger clears those flags at the closing itself, 2026-12-19-autoreply-close.md)
   const open = conv.status !== 'اتحلت';
 
+  // `brain` — what Claude found in the message (decision 23): the engine decides again with it
+  const think = (brain?: Json): Json => E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: said, parts, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS, ...(brain ? { brain } : {}) });
   let d: Json;
   if (aud === 'team' && !(isObj(member) && member.status === 'active')) {
     // a number nobody of the team has: once, «الرقم ده لفريق إبتكر بس» — no item, no handoff, nothing learnt
     const en = (globalThis as any).IBArMatch.isEn(said);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: said, parts, items, learned, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
+    d = think();
   }
   const pick = d.learn && d.learn.how === 'pick' && d.learn.item ? { message: String(d.learn.message ?? ''), item: String(d.learn.item) } : null;
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
   let data: Json = {};
-  let sheetFile: { title: string; rows: unknown[][] } | null = null;
-  if (d.what === 'sheet' && isObj(d.ask)) {
-    // «محتاج المعلومات دي في شيت؟» — «أيوه» (4c2 — decision 29): the same answer read again, its rows as a file
-    const en = M_EN(said); let a: any = null;
-    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: '', en, today: c.day, customerId: null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
-      memberId: isObj(member) ? String(member.id) : null, tpl: String(d.item?.text ?? ''), nowIso: now, state: d.state, settings: s, sheet: true }); } catch (e) { console.error('ar sheet: ' + quiet(e)); a = null; }
-    const L = en ? 1 : 0;
-    if (a && isObj(a.vars)) {
-      sheetFile = { title: String(a.sheet?.title || d.item?.name || 'Sheet'), rows: Array.isArray(a.sheet?.rows) && a.sheet.rows.length > 1 ? a.sheet.rows : varsRows(a.vars, en) };
-      d = { ...d, say: [{ tpl: SHEET_SENT[L], en, choices: [] }] };
-    } else d = { ...d, code: 'sheet_fail', say: [{ tpl: SHEET_FAIL[L], en, choices: [] }] };
-  }
-  if (d.what === 'ask' && isObj(d.ask)) {
-    const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
-    let a: any = null;
-    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: said, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
-      memberId: isObj(member) ? String(member.id) : null, tpl: String(d.say[0]?.tpl ?? ''), nowIso: now, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
-    const ask0 = !a || (d.ask as Json).d === 'pay' ? d.ask : null; const back = (code: string) => ({ ...d.fallback, ask0, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
-    if (a && isObj(a.vars)) {
-      // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
-      // (the site's button — everything about the product: what the site doesn't say of it is left out, its name and one fact at least)
-      if (aud === 'customers' && d.item && d.item.el === 'products' && d.item.d === 'details' && !(Array.isArray(d.item.modes) && d.item.modes.length)) {
-        const facts = ['السعر', 'المقاسات', 'الألوان', 'الخامة', 'الوزن', 'الستايل'].some((k) => a.vars[k]);
-        d = { ...d, say: [{ ...d.say[0], tpl: a.vars['المنتج'] && facts ? trimAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '{' + k + '}'])), ...a.vars }, en) : '{بيانات_المنتج}' }] };
-      }
-      // his order's own answer (decision 12): «الشحن» of an order already on its way = its shipment; and a line that lost a side fact (no confirmation
-      // day yet, no tracking number with the maker's courier) goes without it, as long as what he asked is known
-      if (aud === 'customers' && d.item && ['orders', 'subs'].includes(String(d.item.el))) {
-        const sent = a.vars['حالة_الشحن'] && a.vars['شركة_الشحن'] && !a.vars['لسه_ماخرجش']; const r = d.item.d === 'shipping' && sent ? (items as Json[]).find((x) => x.kind === 'ask' && !x.gen && x.el === 'orders' && x.d === 'ship') : null;
-        if (r) { const E2 = en && !!String(r.textEn ?? '').trim(); const choices = (Array.isArray(r.choices) ? r.choices : []).slice(0, 10); d = { ...d, item: r, say: [{ tpl: E2 ? r.textEn : r.text, en: E2, choices }], state: { ...d.state, choices, pending: r.id } }; }
-        const key = ({ 'orders.status': 'حالة_الأوردر', 'orders.confirm': 'حالة_التأكيد', 'orders.ship': 'حالة_الشحن', 'orders.value': 'المتبقي', 'subs.status': 'حالة_المنتجات' } as Json)[String(d.item.el) + '.' + String(d.item.d)];
-        if (key && a.vars[key]) d = { ...d, say: [{ ...d.say[0], tpl: trimAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '{' + k + '}'])), ...a.vars }, !!d.say[0]?.en) }] };
-      }
-      if (Array.isArray(a.line)) d = { ...d, code: 'nothing', say: [{ ...d.say[0], tpl: String(a.line[L] ?? a.line[0]), en }] };
-      const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
-      if (ok) {
-        data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } };
-        // a member's inquiry with a sheet (4c2 — decision 29): «محتاج المعلومات دي في شيت؟» after the answer — on its own line, or with the
-        // answer's own follow-up choices when it has some (one numbered list on WhatsApp)
-        if (aud === 'team' && d.item && d.item.file === true && d.code !== 'nothing') {
-          const sheet = { id: String(d.item.id), ask: { ...(a.resolved?.pick ? { pick: String(a.resolved.pick) } : {}), ...(a.resolved?.period ? { period: String(a.resolved.period) } : {}) } };
-          const own = Array.isArray(d.say[0]?.choices) ? d.say[0].choices : [];
-          if (own.length) {
-            const yes = { label: en ? 'Send it as a sheet' : 'ابعتهالي في شيت', labelEn: 'Send it as a sheet', to: 'sheet:yes' };
-            d = { ...d, say: [{ ...d.say[0], choices: [...own, yes] }], state: { ...d.state, sheet, choices: [...own, yes] } };
-          } else d = { ...d, say: [...d.say, { tpl: SHEET_ASK[L], en, choices: SHEET_CHOICES }], state: { ...d.state, sheet, choices: SHEET_CHOICES } };
+  let sheetFile = null as { title: string; rows: unknown[][] } | null;
+  const chan: Json = chanOf(s, conv.channel);
+  const dayStart = (() => { const [y, mo, dd] = c.day.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); })(); // Cairo's midnight
+  // how many automatic lines the WhatsApp number may still send today (the counting: the note at the sending below)
+  const roomToday = async (nums: Nums, settings: Json): Promise<number> => {
+    const ch = String(conv.channel);
+    const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', dayStart).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
+    // the number's own cap on the page («الحد في اليوم» — chans.<id>.cap) over the old settings' one when it is set
+    return (Number(chan.cap) > 0 ? Math.round(Number(chan.cap)) : autoCap(settings as any, nums, ch)) - ((await autoSentToday(deps, nowMs))[ch] ?? 0) - ext;
+  };
+  const read = async (): Promise<void> => {
+    if (d.what === 'sheet' && isObj(d.ask)) {
+      // «محتاج المعلومات دي في شيت؟» — «أيوه» (4c2 — decision 29): the same answer read again, its rows as a file
+      const en = M_EN(said); let a: any = null;
+      try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: '', en, today: c.day, customerId: null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
+        memberId: isObj(member) ? String(member.id) : null, tpl: String(d.item?.text ?? ''), nowIso: now, state: d.state, settings: s, sheet: true }); } catch (e) { console.error('ar sheet: ' + quiet(e)); a = null; }
+      const L = en ? 1 : 0;
+      if (a && isObj(a.vars)) {
+        sheetFile = { title: String(a.sheet?.title || d.item?.name || 'Sheet'), rows: Array.isArray(a.sheet?.rows) && a.sheet.rows.length > 1 ? a.sheet.rows : varsRows(a.vars, en) };
+        d = { ...d, say: [{ tpl: SHEET_SENT[L], en, choices: [] }] };
+      } else d = { ...d, code: 'sheet_fail', say: [{ tpl: SHEET_FAIL[L], en, choices: [] }] };
+    }
+    if (d.what === 'ask' && isObj(d.ask)) {
+      const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
+      let a: any = null;
+      try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: said, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
+        memberId: isObj(member) ? String(member.id) : null, tpl: String(d.say[0]?.tpl ?? ''), nowIso: now, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
+      const ask0 = !a || (d.ask as Json).d === 'pay' ? d.ask : null; const back = (code: string) => ({ ...d.fallback, ask0, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
+      if (a && isObj(a.vars)) {
+        // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
+        // (the site's button — everything about the product: what the site doesn't say of it is left out, its name and one fact at least)
+        if (aud === 'customers' && d.item && d.item.el === 'products' && d.item.d === 'details' && !(Array.isArray(d.item.modes) && d.item.modes.length)) {
+          const facts = ['السعر', 'المقاسات', 'الألوان', 'الخامة', 'الوزن', 'الستايل'].some((k) => a.vars[k]);
+          d = { ...d, say: [{ ...d.say[0], tpl: a.vars['المنتج'] && facts ? trimAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '{' + k + '}'])), ...a.vars }, en) : '{بيانات_المنتج}' }] };
         }
+        // his order's own answer (decision 12): «الشحن» of an order already on its way = its shipment; and a line that lost a side fact (no confirmation
+        // day yet, no tracking number with the maker's courier) goes without it, as long as what he asked is known
+        if (aud === 'customers' && d.item && ['orders', 'subs'].includes(String(d.item.el))) {
+          const sent = a.vars['حالة_الشحن'] && a.vars['شركة_الشحن'] && !a.vars['لسه_ماخرجش']; const r = d.item.d === 'shipping' && sent ? (items as Json[]).find((x) => x.kind === 'ask' && !x.gen && x.el === 'orders' && x.d === 'ship') : null;
+          if (r) { const E2 = en && !!String(r.textEn ?? '').trim(); const choices = (Array.isArray(r.choices) ? r.choices : []).slice(0, 10); d = { ...d, item: r, say: [{ tpl: E2 ? r.textEn : r.text, en: E2, choices }], state: { ...d.state, choices, pending: r.id } }; }
+          const key = ({ 'orders.status': 'حالة_الأوردر', 'orders.confirm': 'حالة_التأكيد', 'orders.ship': 'حالة_الشحن', 'orders.value': 'المتبقي', 'subs.status': 'حالة_المنتجات' } as Json)[String(d.item.el) + '.' + String(d.item.d)];
+          if (key && a.vars[key]) d = { ...d, say: [{ ...d.say[0], tpl: trimAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '{' + k + '}'])), ...a.vars }, !!d.say[0]?.en) }] };
+        }
+        if (Array.isArray(a.line)) d = { ...d, code: 'nothing', say: [{ ...d.say[0], tpl: String(a.line[L] ?? a.line[0]), en }] };
+        const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
+        if (ok) {
+          data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } };
+          // a member's inquiry with a sheet (4c2 — decision 29): «محتاج المعلومات دي في شيت؟» after the answer — on its own line, or with the
+          // answer's own follow-up choices when it has some (one numbered list on WhatsApp)
+          if (aud === 'team' && d.item && d.item.file === true && d.code !== 'nothing') {
+            const sheet = { id: String(d.item.id), ask: { ...(a.resolved?.pick ? { pick: String(a.resolved.pick) } : {}), ...(a.resolved?.period ? { period: String(a.resolved.period) } : {}) } };
+            const own = Array.isArray(d.say[0]?.choices) ? d.say[0].choices : [];
+            if (own.length) {
+              const yes = { label: en ? 'Send it as a sheet' : 'ابعتهالي في شيت', labelEn: 'Send it as a sheet', to: 'sheet:yes' };
+              d = { ...d, say: [{ ...d.say[0], choices: [...own, yes] }], state: { ...d.state, sheet, choices: [...own, yes] } };
+            } else d = { ...d, say: [...d.say, { tpl: SHEET_ASK[L], en, choices: SHEET_CHOICES }], state: { ...d.state, sheet, choices: SHEET_CHOICES } };
+          }
+        } else d = back('no_data');
+      } else if (a && (a.need === 'product' || a.need === 'maker')) {
+        // a product (decision 20) / a maker (4c2 — «رصيد مبتكر») not named: ask for its name once
+        d = { ...d, code: 'need_' + a.need, say: [{ tpl: (a.need === 'maker' ? ASK_MAKER : ASK_PRODUCT)[L], en, choices: [] }], state: { ...d.state, need: a.need, choices: [] } };
+      } else if (a && a.deny === true) {
+        // a member's inquiry about a page he can't see (4c — decision 32): «ده مش من صلاحياتك» — nothing read
+        d = { ...d, code: 'no_perm', say: [{ tpl: NO_PERM[L], en, choices: [] }], state: { ...d.state, choices: [], pending: '' } };
+      } else if (a && Array.isArray(a.choose)) {
+        // which period (4b — decision 26), which «{الوضع}» (4c — decision 31), else which of his open orders (decision 19)
+        const about = a.about === 'period' ? 'period' : a.about === 'mode' ? 'mode' : 'order';
+        const line = about === 'period' ? CHOOSE_PERIOD : about === 'mode' ? CHOOSE_MODE : CHOOSE_ORDER;
+        d = { ...d, code: 'choose_' + about, say: [{ tpl: line[L], en, choices: a.choose }], state: { ...d.state, choices: a.choose, ...(a.pick ? { pick: String(a.pick) } : {}) } };
       } else d = back('no_data');
-    } else if (a && (a.need === 'product' || a.need === 'maker')) {
-      // a product (decision 20) / a maker (4c2 — «رصيد مبتكر») not named: ask for its name once
-      d = { ...d, code: 'need_' + a.need, say: [{ tpl: (a.need === 'maker' ? ASK_MAKER : ASK_PRODUCT)[L], en, choices: [] }], state: { ...d.state, need: a.need, choices: [] } };
-    } else if (a && a.deny === true) {
-      // a member's inquiry about a page he can't see (4c — decision 32): «ده مش من صلاحياتك» — nothing read
-      d = { ...d, code: 'no_perm', say: [{ tpl: NO_PERM[L], en, choices: [] }], state: { ...d.state, choices: [], pending: '' } };
-    } else if (a && Array.isArray(a.choose)) {
-      // which period (4b — decision 26), which «{الوضع}» (4c — decision 31), else which of his open orders (decision 19)
-      const about = a.about === 'period' ? 'period' : a.about === 'mode' ? 'mode' : 'order';
-      const line = about === 'period' ? CHOOSE_PERIOD : about === 'mode' ? CHOOSE_MODE : CHOOSE_ORDER;
-      d = { ...d, code: 'choose_' + about, say: [{ tpl: line[L], en, choices: a.choose }], state: { ...d.state, choices: a.choose, ...(a.pick ? { pick: String(a.pick) } : {}) } };
-    } else d = back('no_data');
+    }
+    if (aud === 'customers' && d.what === 'ask' && d.code === 'no_data' && isObj(d.ask0) && d.ask0.el === 'orders' && ['shipping', 'ship', 'pay'].includes(String(d.ask0.d))) {
+      const id = d.ask0.d === 'pay' ? INFO.pay : TIME_ASKED.test((globalThis as any).IBArMatch.words(said)) || d.ask0.d === 'ship' ? INFO.time : INFO.cost; const r = (items as Json[]).find((x) => x.id === id);
+      if (r) { const en = M_EN(said) && !!String(r.textEn ?? '').trim(); const choices = (Array.isArray(r.choices) ? r.choices : []).slice(0, 10);
+        d = { what: 'reply', code: null, item: r, say: [{ tpl: en ? r.textEn : r.text, en, choices }], handoff: null, learn: null, after: null, state: { ...flags, seen: true, menu: false, handed: false, choices, pending: '', need: '', req: '' } }; }
+    }
+  };
+  await read();
+  // a customer's message nothing here understood (2026-12-23-autoreply-customers.md decisions 21–25): Claude reads it — when he is on, the reply could
+  // go out at all, and the day's money allows it. What he found is learned, then decided by the same engine; not available = the line above
+  let brain: string | null = null;
+  // why he may not read it (kept in the log), or null: nothing is paid for a line that could not go out, for words the team took off («شيل»), or past
+  // six messages a day of one conversation
+  const mayAsk = async (): Promise<string | null> => {
+    if (chan.on === false || (isWa(conv.channel) && !doesUse((await numbersNow()).get(String(conv.channel)), 'auto'))) return 'chan';
+    if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return 'blocked';
+    const M = (globalThis as any).IBArMatch;
+    if (dismissed.length && M.read([{ id: 'x', to: 'customers', on: true, kind: 'reply', name: '', keys: [], text: '' }], 'customers', M.words(String(d.unread)), s.dict, dismissed)) return 'dismissed';
+    const today = rows(await db.from('ar_runs').select('meta').eq('conversation_id', conv.id).gte('at', dayStart).limit(500)).filter((r) => isObj(r.meta) && BRAIN_CALLS.includes(String(r.meta.brain))).length;
+    if (today >= BRAIN_A_DAY) return 'limit';
+    if (isWa(conv.channel) && await roomToday(await numbersNow(), (await autoSettings(deps)).settings) < 1) return 'full';
+    return null;
+  };
+  // the last lines of the hour before what he wrote now, as Claude may read them (lineFor), oldest first
+  const linesBefore = async (name: unknown): Promise<Line[]> => {
+    const L = rows(await db.from('cs_messages').select('id, kind, text, created_at').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).gte('created_at', new Date(nowMs - 3_600_000).toISOString()).order('created_at', { ascending: false }).limit(30));
+    const rest = runIds.size ? L.filter((r) => !runIds.has(String(r.id))) : L[0]?.kind === 'in' ? L.slice(1) : L;
+    return rest.map((r) => ({ me: r.kind !== 'in', text: lineFor(r.text, name) })).filter((x) => x.text).slice(0, 4).reverse();
+  };
+  if (aud === 'customers' && live && typeof d.unread === 'string' && d.unread && brainOn(s)) {
+    brain = await mayAsk();
+    if (!brain) {
+      const name = customer?.name; const unread = hideName(String(d.unread), name);
+      const q: Question = { s, items: items as Json[], learned, said: unread, history: await linesBefore(name), en: !!(globalThis as any).IBArMatch.isEn(said) };
+      const r = await askBrain(deps, q); const v = r.verdict; brain = v ? String(v.act) : r.why ?? 'error';
+      if (v) {
+        const { row } = await learnFrom(deps, q, v, String(conv.id)); if (row) { items.push(row as any); v.item = row.id; }
+        now = deps.now(); nowMs = Date.parse(now);
+        const m = await moved(); if (m) return m === 'gone' ? { what: 'none', result: 'skipped', code: 'no_conversation' } : await log('hold', 'skipped', m, null, { brain });
+        d = think({ ...v, said: d.unread }); await read();
+      }
+    }
   }
-  if (aud === 'customers' && d.what === 'ask' && d.code === 'no_data' && isObj(d.ask0) && d.ask0.el === 'orders' && ['shipping', 'ship', 'pay'].includes(String(d.ask0.d))) {
-    const id = d.ask0.d === 'pay' ? INFO.pay : TIME_ASKED.test((globalThis as any).IBArMatch.words(said)) || d.ask0.d === 'ship' ? INFO.time : INFO.cost; const r = (items as Json[]).find((x) => x.id === id);
-    if (r) { const en = M_EN(said) && !!String(r.textEn ?? '').trim(); const choices = (Array.isArray(r.choices) ? r.choices : []).slice(0, 10);
-      d = { what: 'reply', code: null, item: r, say: [{ tpl: en ? r.textEn : r.text, en, choices }], handoff: null, learn: null, after: null, state: { ...flags, seen: true, menu: false, handed: false, choices, pending: '', need: '', req: '' } }; }
-  }
-  const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
+  const meta: Json = { n: d.say.length, ...(brain ? { brain } : {}), ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
   if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
   // a «قصدك» pick (decision 5): what the person picked is learnt whatever its answer turns out to be — the team's at once, a customer's /
@@ -238,15 +298,13 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
   // phase 8 prep (Safwat 13 Dec — «ابدء»): each number's own «يرد آليًا» on the page (settings «ar».chans.<id>.on) — off = nothing sent on
   // it (`chan_off`, logged like «off»); no entry = on. A team's number has no switch (its assistants and approvals)
-  const chan: Json = chanOf(s, conv.channel);
   if (aud !== 'team' && chan.on === false) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
   // and the number's own job (0283 — Safwat 22 Dec «تنبيهات او رد الي او الاتنين»): a number set to the alerts only never answers by
   // itself, whatever the page's switch says (the same word: the number is shut for the auto-reply)
-  const numsEarly = isWa(conv.channel) ? await numbersOf(deps) : null;
-  if (numsEarly && !doesUse(numsEarly.get(String(conv.channel)), 'auto')) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
+  if (isWa(conv.channel) && !doesUse((await numbersNow()).get(String(conv.channel)), 'auto')) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
   // «قواعد المحادثة» (Safwat 13 Dec — the settings' «سلوك المحادثة», each group its own): the same reply to the same person not again
   // within its gap (the conversation reads as the team's after it — nothing is lost), and at most N requests a day from one conversation
-  const rule = convRules(s, aud); const dayStart = (() => { const [y, mo, dd] = c.day.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); })(); // Cairo's midnight
+  const rule = convRules(s, aud);
   if (d.what === 'reply' && itemId && rule.rep > 0 && d.again !== true) { // (the governorate he was asked for: the same reply, its answer)
     const recent = rows(await db.from('ar_runs').select('id').eq('conversation_id', conv.id).eq('item_id', itemId).in('result', ['sent', 'queued', 'held']).gte('at', new Date(nowMs - rule.rep * 60_000).toISOString()).limit(1));
     if (recent.length) return await log(d.what, 'skipped', 'repeat', itemId, meta);
@@ -271,20 +329,16 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
   if (d.learn && d.learn.message && d.learn.how !== 'pick') {
     const { data: had } = await db.from('ar_learned').select('id').eq('aud', aud).eq('status', 'pending').eq('message', d.learn.message).limit(1);
-    if (!(Array.isArray(had) && had.length)) await db.from('ar_learned').insert({ aud, message: d.learn.message, how: d.learn.how, conversation_id: conv.id });
+    if (!(Array.isArray(had) && had.length)) await db.from('ar_learned').insert({ aud, message: d.learn.message, how: d.learn.how, conversation_id: conv.id, ...(d.learn.about ? { suggestion: { about: d.learn.about } } : {}) });
   }
   if (!d.say.length) return await log(d.what, 'skipped', d.code ?? null, itemId, meta);
   if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
   // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
-  const nums = numsEarly ?? await numbersOf(deps); const { settings } = await autoSettings(deps);
+  const nums = await numbersNow(); const { settings } = await autoSettings(deps);
   let hold: string | null = null;
   if (isWa(conv.channel)) {
-    const ch = String(conv.channel); const start = dayStart;
-    const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
-    const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
-    // the number's own cap on the page («الحد في اليوم» — chans.<id>.cap) over the old settings' one when it is set
-    if (used + d.say.length > (Number(chan.cap) > 0 ? Math.round(Number(chan.cap)) : autoCap(settings, nums, ch))) {
+    if (d.say.length > await roomToday(nums, settings)) {
       // phase 8 prep: a fixed reply past the cap waits for tomorrow's opening hour (`held` / `cap` — arSendDue sends it then, unless the
       // conversation moved on); an answer from the data, a request or a sheet is never held (its data would be a day old) — skipped
       if (d.what !== 'reply') return await log(d.what, 'skipped', 'cap', itemId, meta);

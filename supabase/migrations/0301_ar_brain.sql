@@ -1,0 +1,164 @@
+-- 0301 — «الرد الآلي»: Claude answers the customers' messages the system did not understand, and teaches it (Safwat 24 Dec — «ابدأ المرحلة 3», a
+-- dollar a day at most; docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–30).
+--
+--   * ai_runs takes the action 'autoreply' (source chat = a customer's message · template = the team's own answer read into a suggestion · tool =
+--     «شوف رد Claude» of the page's trial). The row keeps the model, the tokens, the cost and what was decided — never a customer's words.
+--   * ar_brain_spent() — what today (Cairo) cost; ar_brain_start(row, day, month, reserve, throttle) — the day's cap and the month's under
+--     ai_run_start's own lock, before Claude is called: two messages of the same second never pass the cap together.
+--   * ai_phrases.by_ai — a phrase Claude learned from a customer's message for the reply it was; ar_phrase_learn(phrase, item) writes it (the
+--     server), ar_phrase_decide(id, ok) — who runs the customers' replies (cs.manage F) says «تمام» or «شيل»: a phrase taken off is never learned
+--     again, and a message that says it is the team's.
+--   * ar_reply_learn(name, spec, max) — a new reply Claude wrote from our own replies (spec.by = 'claude'), at most `max` a Cairo day.
+--     Deleting such a reply takes its words off the same way (ar_items_by_ai_gone).
+--   * ai_phrases is read by who sees the replies (cs.view), the customers' and the makers' only — «جرّب المحادثة» reads the learned phrases like the
+--     server does; the ones still waiting for a second person or taken off, by who sees «السيستم اتعلّم» (cs.view F — ar_learned's own rule).
+--     `seen_by` (whose conversations picked it) stays with the server.
+--   * cs_auto_due() (0299's) + the questions the team answered itself, waiting to be read (ar_brain_due — cs-auto's tick).
+-- Re-runnable.
+
+alter table public.ai_runs drop constraint if exists ai_runs_action_check;
+alter table public.ai_runs add constraint ai_runs_action_check check (action in ('write', 'studio', 'image', 'marketing', 'assistant', 'autoreply'));
+
+-- ---------------------------------------------------------------- the money of a day
+create or replace function public.cairo_today() returns timestamptz
+language sql stable set search_path = public, pg_temp as $$ select date_trunc('day', now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo' $$;
+revoke execute on function public.cairo_today() from public, anon;
+grant execute on function public.cairo_today() to authenticated, service_role;
+
+-- invoker: the server sums every row, the admin too (his policy), a member only his own
+create or replace function public.ar_brain_spent() returns numeric
+language sql stable security invoker set search_path = public, pg_temp as $$
+  select coalesce(sum(cost_usd), 0) from public.ai_runs where action = 'autoreply' and created_at >= public.cairo_today()
+$$;
+revoke execute on function public.ar_brain_spent() from public, anon;
+grant execute on function public.ar_brain_spent() to authenticated, service_role;
+
+create or replace function public.ar_brain_start(p_row jsonb, p_day numeric, p_month numeric, p_reserve numeric, p_throttle int default null) returns jsonb
+language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('public.ai_run_start')); -- the same lock: the day's sum and the booking are one step
+  if public.ar_brain_spent() + greatest(coalesce(p_reserve, 0), 0) > coalesce(p_day, 0) then return jsonb_build_object('result', 'day'); end if;
+  return public.ai_run_start(p_row || jsonb_build_object('action', 'autoreply'), p_month, p_reserve, p_throttle, 10);
+end $$;
+revoke execute on function public.ar_brain_start(jsonb, numeric, numeric, numeric, int) from public, anon, authenticated;
+grant execute on function public.ar_brain_start(jsonb, numeric, numeric, numeric, int) to service_role;
+
+-- ---------------------------------------------------------------- the phrases it learns
+alter table public.ai_phrases add column if not exists by_ai boolean not null default false;
+revoke select on public.ai_phrases from authenticated;
+grant select (id, aud, phrase, meaning, status, others, picks, by_ai, by_member, decided_by, decided_at, created_at, updated_at) on public.ai_phrases to authenticated;
+drop policy if exists ai_phrases_cs_read on public.ai_phrases;
+create policy ai_phrases_cs_read on public.ai_phrases for select to authenticated
+  using (aud in ('customers', 'makers') and ((select public.has_perm('cs.view')) = 'F' or (status = 'learned' and (select public.has_perm('cs.view')) <> 'N')));
+
+-- a piece of a customer's message → the reply it was (the server, after Claude's answer was checked): learned at once. Forty a day at most
+create or replace function public.ar_phrase_learn(p_phrase text, p_item uuid) returns text
+language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+declare v_p text := public.ai_phrase_norm(p_phrase); v_row public.ai_phrases;
+begin
+  if v_p is null or char_length(v_p) not between 4 and 80 or v_p !~ ' ' then return 'skipped'; end if;
+  if not exists (select 1 from public.ar_items where id = p_item and aud = 'customers' and active) then return 'skipped'; end if;
+  perform pg_advisory_xact_lock(hashtext('public.ar_phrase_learn'));
+  select * into v_row from public.ai_phrases where aud = 'customers' and phrase = v_p for update;
+  if not found then
+    if (select count(*) from public.ai_phrases where aud = 'customers' and by_ai and created_at >= public.cairo_today()) >= 40 then return 'full'; end if;
+    insert into public.ai_phrases (aud, phrase, meaning, status, by_ai) values ('customers', v_p, p_item::text, 'learned', true); return 'learned';
+  end if;
+  if v_row.status = 'dismissed' then return 'dismissed'; end if;
+  if v_row.meaning = p_item::text and cardinality(v_row.others) = 0 then
+    -- one person had picked the same reply and it was waiting for a second one: this settles it
+    if v_row.status = 'review' then
+      update public.ai_phrases set status = 'learned', by_ai = true, updated_at = now() where id = v_row.id;
+      update public.ar_learned set status = 'added', decided_at = now() where aud = 'customers' and status = 'pending' and how = 'pick' and message = v_p;
+    end if;
+    return 'learned';
+  end if;
+  -- the reply it meant is gone (deleted or switched off): it means this one now — anything else stays as it was decided
+  if v_row.status = 'learned' and not exists (select 1 from public.ar_items where id::text = v_row.meaning and aud = 'customers' and active) then
+    update public.ai_phrases set meaning = p_item::text, others = '{}', by_ai = true, decided_by = null, decided_at = null, updated_at = now() where id = v_row.id; return 'learned';
+  end if;
+  return v_row.status;
+end $$;
+revoke execute on function public.ar_phrase_learn(text, uuid) from public, anon, authenticated;
+grant execute on function public.ar_phrase_learn(text, uuid) to service_role;
+
+-- «تمام» · «شيل» on a learned phrase of the customers / the makers
+create or replace function public.ar_phrase_decide(p_id bigint, p_ok boolean) returns void
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare v_aud text;
+begin
+  if coalesce(public.has_perm('cs.manage'), 'N') <> 'F' then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_ok is null then raise exception 'invalid: ok' using errcode = '22023'; end if;
+  select aud into v_aud from public.ai_phrases where id = p_id and aud in ('customers', 'makers') for update;
+  if v_aud is null then raise exception 'not found' using errcode = 'P0002'; end if;
+  update public.ai_phrases set status = case when p_ok then 'learned' else 'dismissed' end, others = '{}', decided_by = auth.uid(), decided_at = now(), updated_at = now()
+    where id = p_id and meaning is not null;
+  perform public.log_activity('cs.ar.phrase', 'cs', p_id::text, null, to_jsonb(case when p_ok then 'added' else 'dismissed' end)); -- the decision only, never the words
+end $$;
+revoke execute on function public.ar_phrase_decide(bigint, boolean) from public, anon;
+grant execute on function public.ar_phrase_decide(bigint, boolean) to authenticated, service_role;
+
+-- ---------------------------------------------------------------- the replies it adds
+create or replace function public.ar_reply_learn(p_name text, p_spec jsonb, p_max int default 5) returns uuid
+language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+declare v_id uuid; v_text text := btrim(coalesce(p_spec ->> 'text', ''));
+begin
+  if v_text = '' or p_spec ->> 'by' is distinct from 'claude' or jsonb_typeof(p_spec -> 'keys') is distinct from 'array' then raise exception 'invalid: spec' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(hashtext('public.ar_reply_learn'));
+  if (select count(*) from public.ar_items where aud = 'customers' and spec ->> 'by' = 'claude' and created_at >= public.cairo_today()) >= greatest(coalesce(p_max, 0), 0) then return null; end if;
+  -- two customers asked the same at once: one reply
+  select id into v_id from public.ar_items where aud = 'customers' and spec ->> 'by' = 'claude' and btrim(spec ->> 'text') = v_text and active limit 1;
+  if v_id is not null then return v_id; end if;
+  insert into public.ar_items (aud, kind, name, spec, active, sort, created_by)
+    values ('customers', 'reply', left(btrim(p_name), 80), p_spec, true, coalesce((select max(sort) + 1 from public.ar_items where aud = 'customers' and kind = 'reply'), 0), null)
+    returning id into v_id;
+  return v_id;
+end $$;
+revoke execute on function public.ar_reply_learn(text, jsonb, int) from public, anon, authenticated;
+grant execute on function public.ar_reply_learn(text, jsonb, int) to service_role;
+
+-- a reply Claude added and somebody deleted: its words are taken off — never learned again (whoever deletes it may, by ar_items' own policy)
+create or replace function public.ar_items_by_ai_gone() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if old.aud = 'customers' and old.spec ->> 'by' = 'claude' then
+    insert into public.ai_phrases (aud, phrase, meaning, status, picks, by_ai, decided_by, decided_at)
+      select distinct 'customers', w.p, old.id::text, 'dismissed', 0, true, auth.uid(), now()
+      from (select public.ai_phrase_norm(k) as p from jsonb_array_elements_text(case when jsonb_typeof(old.spec -> 'keys') = 'array' then old.spec -> 'keys' else '[]'::jsonb end) k) w
+      where w.p is not null and char_length(w.p) between 4 and 80 and w.p ~ ' '
+      on conflict (aud, phrase) do nothing;
+    update public.ai_phrases set status = 'dismissed', decided_by = auth.uid(), decided_at = now(), updated_at = now() where aud = 'customers' and meaning = old.id::text and status <> 'dismissed';
+  end if;
+  return old;
+end $$;
+revoke execute on function public.ar_items_by_ai_gone() from public, anon, authenticated;
+drop trigger if exists ar_items_by_ai_gone on public.ar_items;
+create trigger ar_items_by_ai_gone after delete on public.ar_items for each row execute function public.ar_items_by_ai_gone();
+
+-- ---------------------------------------------------------------- cs-auto's tick: the questions the team answered itself
+-- on for the customers, half of the day's money still there (the other half is the customers' waiting messages), and a question of the last three days nobody
+-- read yet whose first answer of a member is ten minutes old (the rest of his answer is in by then)
+create or replace function public.ar_brain_due() returns boolean
+language sql stable set search_path = public, pg_temp as $$
+  select coalesce((select (s.data -> 'live' = 'true'::jsonb or coalesce(s.data -> 'liveFor', '[]'::jsonb) ? 'customers') and s.data -> 'unk' -> 'ext' = 'true'::jsonb
+      and public.ar_brain_spent() < (case when jsonb_typeof(s.data -> 'unk' -> 'day') = 'number' and (s.data -> 'unk' ->> 'day')::numeric > 0 then (s.data -> 'unk' ->> 'day')::numeric else 1 end) / 2
+    from public.settings s where s.section = 'ar'), false)
+  and exists (select 1 from public.ar_learned l where l.aud = 'customers' and l.status = 'pending' and l.how in ('human', 'menu') and not (l.suggestion ? 't') and l.conversation_id is not null
+    and l.created_at > now() - interval '3 days'
+    and exists (select 1 from public.cs_messages m where m.conversation_id = l.conversation_id and m.kind = 'out' and m.created_at > l.created_at and m.created_at < now() - interval '10 minutes'))
+$$;
+revoke execute on function public.ar_brain_due() from public, anon, authenticated;
+grant execute on function public.ar_brain_due() to service_role;
+
+create or replace function public.cs_auto_due() returns boolean
+language sql stable
+set search_path = public, pg_temp
+as $$
+  select exists (select 1 from public.cs_auto_rules where enabled is true or ticket_if_silent is true)
+      or coalesce((select s.data -> 'auto' -> 'live' = 'true'::jsonb from public.settings s where s.section = 'cs'), false)
+      or exists (select 1 from public.ar_approvals where status in ('pending', 'approved') or told is null)
+      or exists (select 1 from public.ar_runs where result = 'held' and code = 'cap')
+      or public.ar_brain_due();
+$$;
+revoke execute on function public.cs_auto_due() from public, anon, authenticated;
+grant execute on function public.cs_auto_due() to service_role;

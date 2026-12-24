@@ -173,7 +173,7 @@ const COLUMNS: Record<string, string[]> = {
   ar_items: ['id', 'aud', 'kind', 'name', 'sub_id', 'spec', 'active', 'sort', 'created_by', 'created_at', 'updated_by', 'updated_at'],
   ar_approvals: ['id', 'item_id', 'aud', 'conversation_id', 'customer_id', 'vendor_id', 'member_id', 'title', 'answers', 'roles', 'level', 'channels', 'after', 'timeout_at', 'status', 'decided_by', 'decided_at', 'note', 'ticket_id', 'told', 'told_at', 'created_at', 'updated_at'],
   ar_learned: ['id', 'aud', 'message', 'how', 'reply', 'suggestion', 'conversation_id', 'status', 'decided_by', 'decided_at', 'created_at'],
-  ai_phrases: ['id', 'aud', 'phrase', 'meaning', 'status', 'others', 'picks', 'seen_by', 'by_member', 'decided_by', 'decided_at', 'created_at', 'updated_at'], // 0260
+  ai_phrases: ['id', 'aud', 'phrase', 'meaning', 'status', 'others', 'picks', 'seen_by', 'by_member', 'decided_by', 'decided_at', 'created_at', 'updated_at', 'by_ai'], // 0260 · by_ai: 0301
   ar_runs: ['id', 'at', 'aud', 'channel', 'conversation_id', 'item_id', 'what', 'result', 'code', 'meta'],
   ar_states: ['conversation_id', 'item_id', 'step', 'answers', 'flags', 'updated_at'], // the engine's flags of a conversation (2026-12-06-autoreply-live.md phase 3)
 };
@@ -236,7 +236,7 @@ const CHECK: Record<string, Record<string, unknown[]>> = {
   vendors: { status: ['active', 'leave', 'inactive'] },
   woo_webhook_events: { status: ['ok', 'ignored', 'duplicate', 'error'] },
   woo_sync_log: { kind: ['webhook', 'sync', 'push', 'manual', 'cron'], direction: [null, 'in', 'out'], result: ['ok', 'error', 'conflict', 'skipped'] },
-  ai_runs: { action: ['write', 'studio', 'image', 'marketing', 'assistant'], source: [null, 'data', 'image', 'product', 'studio', 'tool', 'edit', 'import', 'campaign', 'template', 'post', 'buyer', 'video', 'chat', 'filter', 'agent', 'trends', 'research'], status: ['pending', 'ok', 'refused', 'error', 'cap'] }, // image: 0025, import: 0026 (phase 5.4), buyer: 0053, video: 0054, assistant / chat / filter: 0059 (phase 12), agent: 0084
+  ai_runs: { action: ['write', 'studio', 'image', 'marketing', 'assistant', 'autoreply'], source: [null, 'data', 'image', 'product', 'studio', 'tool', 'edit', 'import', 'campaign', 'template', 'post', 'buyer', 'video', 'chat', 'filter', 'agent', 'trends', 'research'], status: ['pending', 'ok', 'refused', 'error', 'cap'] }, // image: 0025, import: 0026 (phase 5.4), buyer: 0053, video: 0054, assistant / chat / filter: 0059 (phase 12), agent: 0084
   image_imports: { source: ['magnific'], status: ['pending', 'ok', 'partial', 'error'], target: [null, 'tool', 'studio', 'batch'], batch_type: [null, 'Simple', 'Variable'] },
   image_shares: { status: ['pending', 'sent', 'error'] },
   notif_ext_out: { ch: ['whatsapp', 'email'], result: [null, 'queued', 'sent', 'failed', 'no_contact', 'not_linked', 'off', 'stale', 'opted_out'] }, // 0213, 0217

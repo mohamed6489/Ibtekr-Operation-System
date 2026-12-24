@@ -28,6 +28,9 @@
      IBArMatch.upset(t)                    → 'upset' · 'money' · '' — the message says he is upset («مش زي الصوره» · «عايز فلوسي» · «very disappointed»)
      IBArMatch.match(items, to, t)         → { r, k, sc, nk } — the best active item of the audience `to` whose keyword is in the folded message
      IBArMatch.smart(items, to, t, dict)   → match(), else the message read again with the dictionary's main words ({ …, via: 'dict' })
+     IBArMatch.read(items, to, t, dict, learned) → what a message is, in the order of who wrote it (decision 25): the team's own items (smart), then
+                                             what Claude added and nobody looked at yet (`by: 'claude'` without `ok`), then the phrases learned
+                                             ([{ phrase, item }] — ai_phrases; { …, via: 'learned' }) — nothing learned takes a message from the team's
      IBArMatch.handoff(words, t, hit)      → the «عايز أكلّم حد» word said in the message — not one inside the keyword it matched — or ''
      IBArMatch.plain(text)                 → the message without its links and its files' marks («[صورة]» …): what the person said
      IBArMatch.wordless(text)              → '' it has words · 'file' a picture / a voice note / a link / «؟؟» alone · 'mark' an emoji or a sticker alone
@@ -83,7 +86,9 @@
     + (to === 'customers' && r.kind === 'reply' && r.el && nk.includes(' ') ? 8 : 0);
   // a customer's (decision 14): a greeting, a thank-you, a compliment or a goodbye — it never hides what he asks in the same message
   const SOFT = /^(?:(?:ال)?سلام|صباح|مساء|مسا |هاي|اهل|مرحبا|الو$|هلا|ازيك|ازي |اخبارك|عامل|شكرا|متشكر|تسلم|ميرسي|الف شكر|اشكرك|تحف|حلو|جميل|روعه|رائع|عجب|يجنن|تجنن|شغلك?م? |(?:شكل(?:ه|ها|هم)|منتجات(?:كم)?|حاجات|حاجتكم|ذوقكم|شغل) (?:حلو|جميل|تحف|روعه|رائع)|ما ?شاء|الله ينور|كتر خير|ربنا |جزاك|ممنون|باي|مع السلام|تصبح|في امان|كل سنه|كل عام|رمضان كريم|جمعه مبارك|عيد (?:سعيد|مبارك)|الف مبروك|موفقين|بالتوفيق|hi$|hello|hey|good |thank|appreciate|bye|goodbye|see you|love|beautiful|amazing|awesome|perfect|so nice|great |ramadan|eid |happy new)/;
-  const soft = (h) => !!h && h.r.kind === 'reply' && !h.r.el && (SOFT.test(h.nk) || GLAD.test(h.nk));
+  // (… and «شغلكم يدوي» among the words Claude gave a reply, or learned for one, names what is asked: no compliment — decision 25)
+  const taughtKey = (r) => r.by === 'claude' || r.learnt === true;
+  const soft = (h) => !!h && h.r.kind === 'reply' && !h.r.el && (h.r.softly === true || (!taughtKey(h.r) && (SOFT.test(h.nk) || GLAD.test(h.nk))));
   // … «متحولتش» is the opposite of «حولت»: a word inside it is not said (decision 17)
   const NEG = /^[وف]?(?:ما|م)[؀-ۿ]{2,}ش$/;
   // … and «وصلني الأوردر» is good news only alone: with a «بس», a «مش» or a question it is something else
@@ -125,7 +130,7 @@
         if (hit && wrongPay && (PAID.test(nk) || r.el === 'phone')) continue;
         if (mine && hit && (nk === 'تاكيد' || nk === 'confirm') && t.split(' ').length > 4) continue; // his «yes» is a word or two
         if (mine && hit && NO_MORE.test(nk) && !new RegExp(rx(nk) + '(?:ه|ها|اه|اها)?' + NO_MORE_THEN).test(t)) continue;
-        if (!hit || (mine && r.kind === 'reply' && (((GLAD.test(nk) || PRAISE.test(nk)) && BUT.test(t)) || (PAID.test(nk) && !new RegExp('(?:^|[^؀-ۿ])[وف]?' + rx(nk)).test(t)) || new RegExp('(?:^|[^؀-ۿ])[وف]?(?:مش|مو) ' + rx(nk)).test(t)))) continue;
+        if (!hit || (mine && r.kind === 'reply' && ((!taughtKey(r) && (GLAD.test(nk) || PRAISE.test(nk)) && BUT.test(t)) || (PAID.test(nk) && !new RegExp('(?:^|[^؀-ۿ])[وف]?' + rx(nk)).test(t)) || new RegExp('(?:^|[^؀-ۿ])[وف]?(?:مش|مو) ' + rx(nk)).test(t)))) continue;
         const sc = mine && r.kind === 'req' && CARE.has(r.d) && IF(nk).test(t) ? 2 : scoreOf(r, nk, to); // «لو المقاس مش مظبوط» asks what happens then
         hits.push({ r, k, sc, nk, lead: r.kind === 'req' && !r.gen && nk.includes(' ') && ((t + ' ').startsWith(nk + ' ') || (tb + ' ').startsWith(bareOf(nk) + ' ')) });
         if (!best || sc > best.sc) best = { r, k, sc, nk };
@@ -159,6 +164,27 @@
     const f = fix(items, to, x); const m4 = f !== x ? match(items, to, f) || loose(items, to, f) : null; if (m4 && !soft(m4) && !(weak && (WEAK.has(m4.nk) || m4.r.gen))) return Object.assign({}, m4, { via: 'typo' });
     return m || m2 ? Object.assign({}, m || m2, { via: '' }) : null;
   };
+  // ------ who wrote it decides who is read first (2026-12-23-autoreply-customers.md decision 25): the team's own replies, then what Claude added and
+  // nobody looked at yet, then the phrases learned from the messages themselves — each round only when the one before found nothing, or only a
+  // greeting or a word as general as «كام». The makers and the team: their items, then a learned phrase said as it is (as before)
+  const added = (r) => !!r && r.by === 'claude' && r.ok !== true;
+  const thin = (h) => !h || soft(h) || !!h.r.gen || WEAK.has(h.nk);
+  function read(items, to, t, dict, learned) {
+    const all = arr(items); const mine = to === 'customers'; const m = smart(mine ? all.filter((r) => !added(r)) : all, to, t, dict);
+    if (m && !(mine && thin(m))) return m;
+    const live = new Map(); all.forEach((r) => { if (r && r.to === to && r.on) live.set(String(r.id), r); });
+    if (!mine) {
+      if (m) return m; const w = ' ' + norm(String(t || '').replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+      for (const l of arr(learned)) { const p = norm(l && l.phrase); const r = p && live.get(String(l.item)); if (r && w.includes(' ' + p + ' ')) return { r, k: p, sc: 0, nk: p, via: 'learned' }; }
+      return null;
+    }
+    const a = all.some(added) ? smart(all.filter(added), to, t, dict) : null; if (a && !thin(a)) return a;
+    const said = new Map(); arr(learned).forEach((l) => { const id = String((l && l.item) || ''); if (l && l.phrase && live.has(id)) { if (!said.has(id)) said.set(id, []); said.get(id).push(String(l.phrase)); } });
+    // the reply it means with the learned phrases for its words (a thank-you said in new words is still only a thank-you: `softly`)
+    const L = Array.from(said, ([id, keys]) => { const r = live.get(id); return Object.assign({}, r, { keys, keysEn: [], gen: false, first: false, learnt: true, softly: r.kind === 'reply' && !r.el && !taughtKey(r) && arr(r.keys).some((k) => SOFT.test(norm(k)) || GLAD.test(norm(k))) }); });
+    const l = L.length ? smart(L, to, t, dict) : null; const hit = l && { r: live.get(String(l.r.id)), k: l.k, sc: l.sc, nk: l.nk, via: 'learned' };
+    return (l && !thin(l) ? hit : null) || m || a || hit;
+  }
   // ------ a customer's words in another order, with a word between them or with an ending (decision 13) — read only when nothing matched as written
   // the forms of a word: without «ال», a joined و / ف / ب / ل and «ه · ها · ي · كم …» — and the main word of the ones that say the same
   const SAY = Object.create(null); const same = (main, l) => l.split(' ').forEach((w) => { SAY[w] = main; });
@@ -352,7 +378,7 @@
       const r = L.find((x) => x.kind === 'reply' && arr(x.keys).some((y) => norm(y) === w)); return r ? 'reply:' + r.id : ''; };
     return GENERAL[kind === 'req' ? 'req' : 'ask'].map(([label, labelEn, w]) => ({ label, labelEn, to: to(w) })).filter((c) => c.to);
   };
-  const api = { norm, isEn, bareOf, dictOf, match, smart, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, asks, soft, info, robot, hello, LINES, general, ack, upset, wordless, site };
+  const api = { norm, isEn, bareOf, dictOf, match, smart, read, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, asks, soft, info, robot, hello, LINES, general, ack, upset, wordless, site };
   root.IBArMatch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

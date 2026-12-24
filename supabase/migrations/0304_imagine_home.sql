@@ -221,6 +221,42 @@ language sql stable security definer set search_path = public as $$
   from (select public.imagine_cfg() as c) x
 $$;
 
+-- ---------------------------------------------------------------- the counters: the popups' (decision 31 — 0294's list and four more)
+-- studio = «ابني أوضتك» opened · try = «جرّب القطعة في أوضتك» opened (its key: the product's page it was opened on, or nothing) · made = a
+-- picture came out · cart_room / cart_piece = what each popup put in the cart
+alter table public.imagine_stats drop constraint if exists imagine_stats_kind_check;
+alter table public.imagine_stats add constraint imagine_stats_kind_check
+  check (kind in ('open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio',
+                  'try', 'made', 'cart_room', 'cart_piece')
+         and key ~ '^[a-z0-9_-]{0,40}$');
+create or replace function public.imagine_count(p_kind text, p_key text default '') returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_kind not in ('open', 'room', 'style', 'color', 'light', 'budget', 'look', 'product', 'cart', 'wa', 'share', 'save', 'swap', 'checkout', 'notify', 'studio',
+                    'try', 'made', 'cart_room', 'cart_piece')
+     or coalesce(p_key, '') !~ '^[a-z0-9_-]{0,40}$' then return false; end if;
+  if p_kind in ('look', 'cart', 'wa', 'share', 'save', 'checkout') and coalesce(p_key, '') <> ''
+     and not exists (select 1 from public.imagine_looks l where l.status = 'pub' and replace(l.id::text, '-', '') = p_key) then return false; end if;
+  if p_kind = 'look' and coalesce(p_key, '') = '' then return false; end if;
+  -- a product counts only when it is a piece of a published look (0291's security review); a swap and a try name any product on sale
+  if p_kind = 'product' and not exists (select 1 from public.imagine_looks l, jsonb_array_elements(l.items) it
+                                          where l.status = 'pub' and (it ->> 'id') = p_key) then return false; end if;
+  if (p_kind = 'swap' or (p_kind = 'try' and coalesce(p_key, '') <> ''))
+     and not exists (select 1 from public.products pr where pr.id::text = p_key and pr.status = 'publish' and pr.trashed_at is null) then
+    return false; end if;
+  if p_kind in ('notify', 'studio', 'made', 'cart_room', 'cart_piece') and coalesce(p_key, '') <> '' then return false; end if;
+  if p_kind in ('room', 'style', 'color', 'light', 'budget') and not exists (
+       select 1 from jsonb_array_elements(public.imagine_cfg() -> (case p_kind when 'room' then 'rooms' when 'style' then 'styles'
+                                                                      when 'color' then 'colors' when 'light' then 'lights' else 'budgets' end)) o
+        where o ->> 'v' = p_key) then return false; end if;
+  insert into public.imagine_stats (day, kind, key, n) values ((now() at time zone 'Africa/Cairo')::date, p_kind, coalesce(p_key, ''), 1)
+  on conflict (day, kind, key) do update set n = public.imagine_stats.n + 1;
+  return true;
+end
+$$;
+revoke execute on function public.imagine_count(text, text) from public, anon, authenticated;
+grant execute on function public.imagine_count(text, text) to service_role;
+
 revoke execute on function public.imagine_text_ok(jsonb, int), public.imagine_pic_ok(jsonb), public.imagine_target_ok(jsonb), public.imagine_button_ok(jsonb),
   public.imagine_home_ok(jsonb), public.imagine_site_ok(jsonb) from public, anon;
 grant execute on function public.imagine_text_ok(jsonb, int), public.imagine_pic_ok(jsonb), public.imagine_target_ok(jsonb), public.imagine_button_ok(jsonb),

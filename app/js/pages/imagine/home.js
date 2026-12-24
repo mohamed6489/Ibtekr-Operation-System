@@ -14,8 +14,8 @@
         en: 'Pick the room type, its size and your style, and we’ll build a complete room from Ibtekr makers’ pieces that match each other and fit the space. Or upload a photo of your room and see any piece inside it before you buy.' },
       img: null, // «تلقائي»: the first design with a picture
       card: true, // the main piece of the pictured design, over it
-      cta1: { on: true, text: { ar: 'فرّش غرفة كاملة', en: 'Furnish a whole room' }, to: 'studio:room' },
-      cta2: { on: true, text: { ar: 'قطعة لأوضة عندي', en: 'A piece for my room' }, to: 'studio:piece' },
+      cta1: { on: true, text: { ar: 'ابني أوضتك', en: 'Build your room' }, to: 'studio:room' },
+      cta2: { on: true, text: { ar: 'جرّب قطعة في أوضتك', en: 'Try a piece in your room' }, to: 'studio:piece' },
     },
     tiers: { title: { ar: 'خصم على سلتك من «تخيّل»', en: 'A discount on your «Imagine» cart' } },
     how: { steps: [

@@ -27,7 +27,7 @@ export function undefinedNames(report, known) {
 
 // pages made of classic scripts sharing one global scope: the later file may use the earlier one's top-level names
 // (the «تخيّل» panel runs the prototype's admin after the customer's app.js — decision 21 in 2026-12-23-imagine.md)
-const SHARED = { 'app/js/pages/imagine/admin.js': ['app/js/pages/imagine/app.js'], 'app/js/pages/imagine/real.js': ['app/js/pages/imagine/app.js'], 'app/js/pages/imagine/buy.js': ['app/js/pages/imagine/app.js'] };
+const SHARED = Object.fromEntries(['admin', 'real', 'buy', 'site-cart'].map((f) => ['app/js/pages/imagine/' + f + '.js', ['app/js/pages/imagine/app.js']]));
 export const topNames = (src) => {
   const out = new Set([...src.matchAll(/(?:^|;\s*)(?:async\s+)?(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
   for (const line of src.split('\n')) if (/^(?:const|let|var)\s/.test(line)) for (const m of line.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=(?!=)/g)) out.add(m[1]);

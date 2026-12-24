@@ -1,13 +1,17 @@
-/* «تخيّل مع ابتكر» — the bridge between the prototype's page (app.js, the Artifact «تخيّل مع ابتكر» as is — decision 13 in
-   docs/superpowers/plans/2026-12-23-imagine.md) and the server. The prototype read data.json and kept its looks, settings and questions in
-   localStorage; here they come from the Edge Function `imagine` (catalog · config · shelf) and only the shopper's own things stay in the
-   browser (language, cart, saved, swaps). The anonymous counters ride on the shopper's clicks — names only, never anything typed. */
+/* «تخيّل مع ابتكر» — the bridge between the page (app.js) and the server (docs/superpowers/plans/2026-12-23-imagine.md): the looks, settings
+   and questions come from the Edge Function `imagine` (config · catalog · shelf) and only the shopper's own things stay in the browser
+   (language, cart, saved, swaps). Inside a page of the store the language is that page's (frame.js); on the page of our own, once the team
+   has written the store page's address, this one only forwards to it (decision 26). «?preview=1» = the picture of the first page inside
+   the panel's «الواجهة الرئيسية» (decision 28): the panel hands it the data, saved or not, and nothing is counted or kept. The anonymous
+   counters ride on the shopper's clicks — names only, never anything typed. */
 (function () {
   'use strict';
   const API = () => window.IBImagineAPI;
+  const F = window.IBImagineFrame;
   const SHOP = 'https://ibtekr.club/shop/';
   let state = null;
   const team = () => document.documentElement.dataset.imagine === 'admin'; // the team's panel counts nothing
+  const preview = !F.site && /[?&]preview=1\b/.test(location.search) && window.parent !== window;
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const list = (cfg, k) => (Array.isArray(cfg && cfg[k]) ? cfg[k] : []);
@@ -40,27 +44,20 @@
     return { room, fashion: clone(Q0.fashion) };
   }
 
-  function off(app, msg) {
+  // the page has nothing to show: a word about it and the way to the store
+  const say = (ar, en) => ((state && state.S.lang === 'en') ? en : ar);
+  function off(app, title, text) {
     app.innerHTML = '';
-    const box = document.createElement('div'); box.className = 'wrap section';
+    const box = document.createElement('div'); box.className = 'wrap page';
     const e = document.createElement('div'); e.className = 'empty box';
-    const b = document.createElement('b'); b.textContent = msg.title;
-    const p = document.createElement('p'); p.textContent = msg.text;
-    const a = document.createElement('a'); a.className = 'btn btn-gold'; a.href = SHOP; a.textContent = msg.cta; a.rel = 'noopener';
+    const b = document.createElement('b'); b.textContent = title;
+    const p = document.createElement('p'); p.textContent = text;
+    const a = document.createElement('a'); a.className = 'btn btn-gold'; a.href = SHOP; a.textContent = say('روح للمتجر', 'Go to the store'); a.rel = 'noopener';
     e.append(b, p, a); box.append(e); app.append(box);
   }
 
-  async function start(S, o) {
-    state = { S, render: o.render };
-    // the team's panel (imagine-admin.html — decision 21): its own loading, on the system's session
-    if (team() && window.IBImagineAdmin) return window.IBImagineAdmin.start(S, o);
-    const [cfg, cat] = await Promise.all([API().config(), API().catalog()]);
-    if (cfg.ok && cfg.on === false) return off(o.app, { title: 'تخيّل جاي قريب', text: 'بنجهّز تجربة جديدة تشوف فيها غرف كاملة من قطع صنّاع ابتكر قبل ما تشتري.', cta: 'روح للمتجر' });
-    if (!cfg.ok || !cat.ok) {
-      return off(o.app, cfg.status === 429 || cat.status === 429
-        ? { title: 'في طلبات كتير دلوقتي', text: 'جرّب كمان شوية.', cta: 'روح للمتجر' }
-        : { title: 'تعذّر تحميل البيانات', text: 'اعمل رفريش للصفحة.', cta: 'روح للمتجر' });
-    }
+  // what the server (or the panel's preview) says → the page's state
+  function take(S, o, cfg, cat) {
     S.data = { products: cat.products || {}, looks: cat.looks || [], tree: cat.tree || {}, roots: [] };
     S.looks = S.data.looks;
     const sell = cfg.sell || {};
@@ -70,49 +67,86 @@
       coupon: sell.coupon || null, fashion: cfg.fashion === 'hidden' ? 'hidden' : 'soon', roomOpen: !!cfg.room_open,
     });
     S.Q = questions(cfg, o.Q0);
-    // the studio's own settings (decision 21): the team's, else the prototype's defaults (rules() / roles() / pals() in app.js)
-    if (cfg.rules && typeof cfg.rules === 'object') S.rules = cfg.rules;
-    if (cfg.roles && typeof cfg.roles === 'object') S.roles = cfg.roles;
-    if (cfg.pals && typeof cfg.pals === 'object') S.pals = cfg.pals;
+    S.home = cfg.home || null; S.pics = cfg.pics || {};
+    // the studio's own settings (decision 21): the team's, else the originals (rules() / roles() / pals() in app.js)
+    for (const k of ['rules', 'roles', 'pals']) S[k] = cfg[k] && typeof cfg[k] === 'object' ? cfg[k] : undefined;
+  }
+
+  async function start(S, o) {
+    state = { S, o };
+    // the team's panel (imagine-admin.html — decision 21): its own loading, on the system's session
+    if (team() && window.IBImagineAdmin) return window.IBImagineAdmin.start(S, o);
+    if (preview) return showPreview(S, o);
     let sv = null; try { sv = JSON.parse(localStorage.getItem(o.persistKey) || 'null'); } catch (e) { sv = null; }
+    S.lang = F.pageLang() || (sv && sv.lang === 'en' ? 'en' : 'ar'); F.lang(S.lang);
+    const both = [API().config(), API().catalog()];
+    const cfg = await both[0];
+    // the page lives in the store now: this address takes whoever has its old link there, to the same design or room
+    const site = cfg.ok && !F.site && cfg.site && cfg.site.on ? cfg.site[S.lang] || cfg.site.ar || cfg.site.en : null;
+    if (site) { location.replace(site + location.hash); return; }
+    if (cfg.ok && cfg.on === false) return off(o.app, say('تخيّل جاي قريب', 'Imagine is coming soon'), say('بنجهّز تجربة جديدة تشوف فيها غرف كاملة من قطع صنّاع ابتكر قبل ما تشتري.', 'We are preparing a new way to see whole rooms of Ibtekr makers’ pieces before you buy.'));
+    const cat = await both[1];
+    if (!cfg.ok || !cat.ok) {
+      return cfg.status === 429 || cat.status === 429
+        ? off(o.app, say('في طلبات كتير دلوقتي', 'We are very busy right now'), say('جرّب كمان شوية.', 'Try again in a little while.'))
+        : off(o.app, say('تعذّر تحميل البيانات', 'We couldn’t load the designs'), say('اتأكد من النت واعمل رفريش للصفحة.', 'Check your connection and refresh the page.'));
+    }
+    take(S, o, cfg, cat);
     if (sv) {
-      S.lang = sv.lang === 'en' ? 'en' : 'ar';
       S.cart = (Array.isArray(sv.cart) ? sv.cart : []).filter((c) => c && S.data.products[c.id]);
       (Array.isArray(sv.favs) ? sv.favs : []).forEach((f) => S.favs.add(f));
       S.replaced = sv.replaced && typeof sv.replaced === 'object' ? sv.replaced : {};
     }
     API().track('open');
     o.render();
+    if (location.hash.length > 1) o.land(); // opened on a room or a design (a banner's link)
     route();
-    shelf(S); // the studio's shelf in the background (the prototype loaded its thumbnails the same way)
   }
 
-  // the studio's shelf: every product under the home roots (merged into the products; the looks' pieces stay as they are)
-  let shelfP = null;
-  function shelf(S) {
-    if (shelfP) return shelfP;
-    shelfP = API().shelf().then((r) => {
-      if (!r.ok) { shelfP = null; return; }
-      for (const [id, p] of Object.entries(r.products || {})) if (!S.data.products[id]) S.data.products[id] = p;
-      Object.assign(S.data.tree, r.tree || {});
-      S.data.roots = Array.isArray(r.roots) ? r.roots : [];
+  // the panel's preview: the panel (this same address, the window around us) sends { cfg, cat, lang } now and after every change
+  function showPreview(S, o) {
+    S.preview = true;
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ib-imagine-preview') return;
+      take(S, o, e.data.cfg || {}, e.data.cat || {}); S.lang = e.data.lang === 'en' ? 'en' : 'ar'; o.render();
     });
-    return shelfP;
+    window.parent.postMessage({ type: 'ib-imagine-preview-ready' }, location.origin);
+  }
+
+  // a picture's link lives some hours (the server signs it): a page left open longer asks for new ones, once a minute at most
+  let renewed = 0;
+  async function renew() {
+    if (!state || team() || preview || Date.now() - renewed < 60000) return; renewed = Date.now();
+    const [cfg, cat] = await Promise.all([API().config(), API().catalog()]); if (!cfg.ok || !cfg.on || !cat.ok) return;
+    const { S, o } = state; const now = new Map((cat.looks || []).map((l) => [l.id, l]));
+    for (const l of S.looks) { const n = now.get(l.id); if (n) { l.image = n.image; l.thumb = n.thumb; } }
+    S.pics = cfg.pics || {}; if (!F.q('[role=dialog]')) { const y = F.y(); o.render(); F.back(y); }
+  }
+
+  // the studio's shelf: every product under the home roots (merged into the products; the looks' pieces stay as they are) — asked for
+  // when the studio opens (ensureShelf in app.js): a visitor who only looks at the designs never downloads it
+  let shelfP = null;
+  async function shelf(S) {
+    if (!shelfP) shelfP = API().shelf().then((r) => { if (!r.ok) shelfP = null; return r; });
+    const r = await shelfP; if (!r.ok) return;
+    for (const [id, p] of Object.entries(r.products || {})) if (!S.data.products[id]) S.data.products[id] = p;
+    Object.assign(S.data.tree, r.tree || {});
+    S.data.roots = Array.isArray(r.roots) ? r.roots : [];
   }
 
   // the counters: a look opened (its route)
   function route() {
-    if (team()) return;
+    if (team() || preview) return;
     const h = (location.hash || '').slice(1);
     if (h.startsWith('look-')) { const id = h.slice(5); if (/^[0-9a-f-]{36}$/.test(id)) API().track('look', id); }
     if (h === 'studio') API().track('studio');
   }
   const lookNow = () => { const h = (location.hash || '').slice(1); return h.startsWith('look-') ? h.slice(5) : undefined; };
-  document.addEventListener('click', (e) => {
-    if (!state || team()) return;
+  F.on('click', (e) => {
+    if (!state || team() || preview) return;
     const t = e.target.closest && e.target.closest('button,a'); if (!t) return;
     const d = t.dataset || {};
-    if ('addlook' in d || d.buylook || d.add1 || 'stAdd' in d) API().track('cart', d.buylook || lookNow());
+    if ('addlook' in d || d.add1 || 'stAdd' in d) API().track('cart', lookNow());
     else if (t.classList.contains('wa')) API().track('wa', lookNow());
     else if (t.id === 'copyLink' || (t.href || '').startsWith('https://wa.me/?text=')) API().track('share', lookNow());
     else if (d.fav && /^[0-9a-f-]{36}$/.test(d.fav) && !state.S.favs.has(d.fav)) API().track('save', d.fav);
@@ -121,5 +155,5 @@
     else if (d.rep && d.to) API().track('swap', d.to);
   }, true);
 
-  window.IBImagineBoot = { start, shelf, route, questions, SHOP };
+  window.IBImagineBoot = { start, shelf, route, questions, renew, SHOP };
 })();

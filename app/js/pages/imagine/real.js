@@ -45,8 +45,8 @@ async function realMake(rerender) {
 }
 function realPanel(st) {
   const t = L10(); const R = st.real && st.real.sig === realSig(st) ? st.real : null;
-  if (R && R.state === 'done') return `<div class="canvas real"><img class="base" src="${R.img}" alt="${esc(t.viewReal)}"><span class="cap">${ic('spark', 's')}<span>${t.realNote}</span></span></div>${R.noPhoto ? `<p class="xs muted">${t.realNoTool}</p>` : ''}
-    <div class="row"><a class="btn btn-line" href="${R.img}" download="imagine-ibtekr.png">${ic('download', 's')}${t.realSave}</a><button class="btn btn-ghost" id="stReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
+  if (R && R.state === 'done') return `<div class="canvas real"><img class="base" src="${esc(R.img)}" alt="${esc(t.viewReal)}"><span class="cap">${ic('spark', 's')}<span>${t.realNote}</span></span></div>${R.noPhoto ? `<p class="xs muted">${t.realNoTool}</p>` : ''}
+    <div class="row"><a class="btn btn-line" href="${esc(R.img)}" download="imagine-ibtekr.png">${ic('download', 's')}${t.realSave}</a><button class="btn btn-ghost" id="stReal">${ic('refresh', 's')}${t.realAgain}</button></div>`;
   const busy = R && R.state === 'busy';
   return `<div class="canvas real-empty"><div class="real-box">${ic('spark')}<b>${t.realT}</b><span class="small muted">${t.realS}</span>
     <span class="xs muted">${st.photo ? t.realPhoto : t.realNoPhoto}</span>
@@ -61,18 +61,18 @@ function realTabs(st, views) {
 const renderStudioRoomR = renderStudioRoom;
 renderStudioRoom = function () {
   renderStudioRoomR(); const st = S.st; if (!st.picks || !realOn()) return; const t = L10();
-  const seg = document.querySelector('.look .stack > .seg'); if (!seg) return;
+  const seg = F.q('.look .stack > .seg'); if (!seg) return;
   seg.insertAdjacentHTML('beforeend', `<button data-sview="real" aria-pressed="${st.view === 'real'}">${ic('spark', 's')}${t.viewReal}</button>`);
   if (st.view === 'real') { const cv = seg.nextElementSibling; const w = document.createElement('div'); w.className = 'stack'; w.style.gap = '10px'; w.innerHTML = realPanel(st); cv.replaceWith(w); }
 };
 const renderStudioPieceR = renderStudioPiece;
 renderStudioPiece = function () {
   renderStudioPieceR(); const st = S.st; if (!st.pid || !realOn()) return; const t = L10(); if (st.view === 'plan') st.view = 'prev';
-  const cv = document.querySelector('.look .stack > .canvas'); if (!cv) return;
+  const cv = F.q('.look .stack > .canvas'); if (!cv) return;
   cv.insertAdjacentHTML('beforebegin', realTabs(st, [['prev', 'image', t.viewPrev], ['real', 'spark', t.viewReal]]));
   if (st.view === 'real') { const w = document.createElement('div'); w.className = 'stack'; w.style.gap = '10px'; w.innerHTML = realPanel(st); cv.replaceWith(w); }
 };
-document.addEventListener('click', (e) => {
+F.on('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   const r = route();
   if (t.dataset.sview && r === 'studio-piece') { S.st.view = t.dataset.sview; renderStudioPiece(); e.stopImmediatePropagation(); return; }

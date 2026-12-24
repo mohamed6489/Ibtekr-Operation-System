@@ -139,6 +139,8 @@ Deno.test('imagine: catalog = the prototype\'s shape — looks, products (public
   assertEquals(l1.hero, 101);
   const p = r.body.products['101'];
   assertEquals(p.ar, 'كنبة بامبو');
+  assertEquals(p.arId, 201); // its page on the Arabic store
+  assertEquals(p.opts, false);
   assertEquals(p.maker, vendorRow(7).name);
   assertEquals(r.body.products['104'].oos, true);
   assertEquals(r.body.products['103'], undefined); // a draft product is not on sale
@@ -159,19 +161,23 @@ Deno.test('imagine: shelf = every product on sale under the home roots, in stock
   const counts: any[] = [];
   const db = fakeDb({
     vendors: [vendorRow(7)],
-    woo_categories: [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 900, name: 'Fashion', parent_id: 0 }],
-    products: [prod(301, { category_ids: [4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
-      prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' })],
+    woo_categories: [{ id: 4117, name: 'Best Seller', parent_id: 0 }, { id: 241, name: 'Furniture', parent_id: 0 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 900, name: 'Fashion', parent_id: 0 }],
+    products: [prod(301, { category_ids: [4117, 4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
+      prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' }),
+      prod(305, { category_ids: [4596], lang: 'ar', translation_ids: { ar: 305, en: 301 } }), // the Arabic copy of 301 = the same piece
+      prod(306, { category_ids: [4596], lang: 'ar', type: 'variable', translation_ids: { ar: 306 } })], // in Arabic only on the store
   }, { rpc: { imagine_rate_take: () => true, imagine_public: () => CFG, imagine_count: (a: any) => { counts.push(a); return true; } } });
   const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => NOW } as any);
   assertEquals(res.status, 200);
   const b = await res.json();
-  assertEquals(Object.keys(b.products), ['301']);
+  assertEquals(Object.keys(b.products), ['301', '306']);
+  assertEquals([b.products['301'].arId, b.products['301'].opts], [null, false]);
+  assertEquals([b.products['306'].arId, b.products['306'].opts], [306, true]);
   assertEquals(b.products['301'].dims, { w: 60, d: 50, h: 50 });
   assertEquals(b.products['301'].styles, ['boho', 'natural']);
-  assertEquals(b.products['301'].group, 'furniture');
+  assertEquals([b.products['301'].cat, b.products['301'].group], [4596, 'furniture']); // not «Best Seller», where the store files it first
   assertEquals(b.tree['241'].kids, [4596]);
-  assertEquals(b.tree['4596'].n, 1);
+  assertEquals(b.tree['4596'].n, 2);
   assertEquals(b.roots, [241]);
   assert(!b.tree['900']);
 });

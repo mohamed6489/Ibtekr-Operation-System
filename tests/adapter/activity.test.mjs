@@ -133,6 +133,20 @@ test('dayBounds: the instants a period of Cairo days covers (winter +2, summer +
   assert.equal(A.inPeriod({ from: '2026-11-16' }, 'x'), true, 'half a period is no period');
 });
 
+// decision 15 of 2026-12-23-ai-models-live.md (Safwat 24 Dec — «صلّح الوقت»): «سجل الصور» wrote the instant's UTC slice. A log's time
+// column is Cairo's clock, whatever the machine's own zone (CI runs in UTC: a time read from the machine's clock fails here)
+test('cairoClock: a stamp\'s day and time on Cairo\'s clock — past midnight, summer time, a stamp already in Cairo time, not an instant', () => {
+  const { A } = load();
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  assert.deepEqual(plain(A.cairoClock('2026-12-23T21:19:04.123456+00:00')), { day: '2026-12-23', hm: '23:19' }, 'the run on the screenshot: 21:19 UTC = 11:19 PM in Cairo');
+  assert.deepEqual(plain(A.cairoClock('2026-12-13T22:30:00Z')), { day: '2026-12-14', hm: '00:30' }, 'past midnight in Cairo: the next day');
+  assert.deepEqual(plain(A.cairoClock('2026-07-01T21:30:00Z')), { day: '2026-07-02', hm: '00:30' }, 'summer time (+3)');
+  assert.deepEqual(plain(A.cairoClock('2026-07-01T20:30:00Z')), { day: '2026-07-01', hm: '23:30' });
+  assert.deepEqual(plain(A.cairoClock('2026-11-15 09:00')), { day: '2026-11-15', hm: '09:00' }, 'a stamp already in Cairo time (= cairoDay)');
+  assert.deepEqual(plain(A.cairoClock('2026-11-15')), { day: '2026-11-15', hm: '' });
+  for (const v of ['', null, undefined, 'x', 'xT']) assert.equal(A.cairoClock(v), null, String(v));
+});
+
 
 // Safwat 23 Dec («اصلحه»): «آخر نشاط» is read again right after an action is logged (and every 5 minutes on the dashboard) — behind
 // the member's back, so under IBBusy.hush: the pill showed after a click as if the click were still loading

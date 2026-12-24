@@ -20,7 +20,8 @@
   const Tag = K.Tag;
   const money = (n) => (n == null || !Number.isFinite(Number(n)) ? '—' : K.n0(n) + ' ج.م');
   const safeSrc = (s) => (typeof s === 'string' && s.startsWith('https://') ? s : '');
-  const Thumb = (path, cls) => { const u = path ? safeSrc(ST().imageUrl(path)) : ''; return u ? h('span', { class: 'thumb ' + (cls || '') }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })) : h('span', { class: 'thumb empty-img ' + (cls || ''), role: 'img', 'aria-label': path ? 'بتحمّل الصورة' : 'مفيش صورة' }, Icon('image', 'sm')); };
+  // a photo's file gone (IBStudio.urlGone — the storage said «not found»; decision 14 of 2026-12-23-ai-models-live.md) says so
+  const Thumb = (path, cls) => { const u = path ? safeSrc(ST().imageUrl(path)) : ''; const gone = !u && !!path && !!ST().urlGone && ST().urlGone(path); return u ? h('span', { class: 'thumb ' + (cls || '') }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })) : h('span', { class: 'thumb empty-img ' + (gone ? 'gone ' : '') + (cls || ''), role: 'img', 'aria-label': gone ? 'الصورة مش موجودة' : path ? 'بتحمّل الصورة' : 'مفيش صورة', title: gone ? 'الصورة مش موجودة' : null }, Icon('image', 'sm')); };
   const chipBtn = (label, on, onClick, attrs) => h('button', Object.assign({ type: 'button', class: 'chip', 'aria-pressed': String(!!on), onClick }, attrs || {}), label);
   const Card = (title, sub, body, acts) => K.Section(title, [].concat(body).filter(Boolean), acts, { sub });
   const soon = (label) => Button({ size: 'sm', icon: 'sparkle', label: label + ' — soon', disabled: true });

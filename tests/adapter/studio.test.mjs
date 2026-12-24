@@ -78,3 +78,28 @@ test('categoryDelete: done → the mirror drops it and the log says which; refus
   const left = load(() => ({ data: { action: 'category_delete', result: 'ok', id: 152, ar: 'ok', ar_left: 3 }, error: null }));
   assert.deepEqual(plain(await left.S.categoryDelete(152, 'أباجورات')), { ok: true, ar: 'ok', arLeft: 3 });
 });
+
+// decision 14 of 2026-12-23-ai-models-live.md: IBStudio.imageUrl keeps a refused sign like IBImages.imageUrl — the studio draws again
+// on every ib:studio, so a batch photo whose file was gone asked again at every drawing (a request loop)
+test('decision 14 — imageUrl: a refused signed link is not asked again at each drawing (the file gone waits ten minutes and urlGone says so, any other refusal a minute)', async () => {
+  let now = Date.parse('2026-12-24T10:00:00Z');
+  class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const GONE = 'b1/gone.webp', BUSY = 'b1/busy.webp', HERE = 'b1/here.webp';
+  const stub = stubClient({ responses: { 'storage:studio:createSignedUrl': ([p]) => (p === GONE ? { data: null, error: { message: 'Object not found', status: 400, statusCode: '404' } }
+    : p === BUSY ? { data: null, error: { message: 'Bad Gateway', status: 502, statusCode: '502' } } : { data: { signedUrl: 'https://x.supabase.co/sign/s?token=t' }, error: null }) } });
+  const events = [];
+  const window = { IBSupabase: { client: stub.client }, IBDirectory: { perm: () => 'F' }, IBActivity: { log: () => Promise.resolve() }, IBProducts: {} };
+  runInNewContext(src, { window, document: { dispatchEvent: (e) => events.push(e.detail) }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date: FakeDate, Number, String, Array, Object, JSON, Map, Set, Error, Uint8Array, btoa });
+  const S = window.IBStudio;
+  const signs = (p) => stub.calls.filter((c) => c.table === 'storage:studio' && c.op === 'createSignedUrl' && c.args[0] === p).length;
+  const draw = async (n) => { for (let i = 0; i < n; i++) { [GONE, BUSY, HERE].forEach((p) => S.imageUrl(p)); await new Promise((r) => setTimeout(r, 0)); } };
+  await draw(10);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(HERE)], [1, 1, 1], 'one request each for ten drawings — no loop');
+  assert.equal(S.imageUrl(HERE), 'https://x.supabase.co/sign/s?token=t');
+  assert.deepEqual([S.urlGone(GONE), S.urlGone(BUSY), S.urlGone(HERE)], [true, false, false]);
+  assert.deepEqual(events.map((e) => e.url).sort(), [BUSY, GONE, HERE].sort(), 'each settled sign announced once');
+  now += 61 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(HERE)], [1, 2, 1], 'a minute on: the other refusal asked once again, the gone file not');
+  now += 10 * 60 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(HERE)], [2, 3, 1], 'ten minutes on: the gone file once again');
+});

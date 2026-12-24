@@ -237,7 +237,7 @@ function applyLang(){ F.lang(S.lang); }
 // what the store gives its pages and a page of our own has to bring: the cart's button, the other language, the way to the store
 const cartCount = () => S.cart.reduce((s,c)=>s+(P(c.id)?c.qty:0),0);
 function ownEnd(){
-  if(F.site) return ''; const n=cartCount();
+  if(F.site||S.preview) return ''; const n=cartCount();
   return `${n?`<button class="cart-fab" id="cartBtn" aria-label="${L10().cart}">${ic('cart')}<span class="count-b num">${nf(n)}</span></button>`:''}
   <div class="wrap own-end"><a href="${IBImagineBoot.SHOP}" rel="noopener">ibtekr.club</a><button class="btn btn-ghost btn-s" id="langBtn">${L10().lang}</button></div>`;
 }

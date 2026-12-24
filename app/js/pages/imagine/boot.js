@@ -104,13 +104,21 @@
     route();
   }
 
-  // the panel's preview: the panel (this same address, the window around us) sends { cfg, cat, lang } now and after every change
+  // the panel's preview: the panel (this same address, the window around us) sends { cfg, cat, lang } now and after every change, and
+  // `focus` — the section open there, brought under the eye. A section pressed here opens there; nothing else in the picture works.
   function showPreview(S, o) {
-    S.preview = true;
+    S.preview = true; document.body.classList.add('pv');
+    const secOf = (e) => (e.target.closest ? e.target.closest('[data-sec]') : null);
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ib-imagine-preview') return;
-      S.lang = e.data.lang === 'en' ? 'en' : 'ar'; take(S, o, e.data.cfg || {}, e.data.cat || {}); o.render();
+      const { cfg, cat, lang, focus } = e.data;
+      if (cfg) { S.lang = lang === 'en' ? 'en' : 'ar'; take(S, o, cfg, cat || {}); o.render(); }
+      F.qa('[data-sec]').forEach((x) => { const on = !!focus && x.dataset.sec === focus; x.classList.toggle('pv-on', on); if (on && e.data.go) F.to(x, true); });
     });
+    for (const type of ['click', 'mousedown']) window.addEventListener(type, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const x = type === 'click' && secOf(e); if (x) window.parent.postMessage({ type: 'ib-imagine-preview-pick', sec: x.dataset.sec }, location.origin);
+    }, true);
     window.parent.postMessage({ type: 'ib-imagine-preview-ready' }, location.origin);
   }
 

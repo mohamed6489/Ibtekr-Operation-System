@@ -43,8 +43,8 @@
   const levelsOfModel = (p, m) => TIERS.filter((t) => PROVIDERS[provOf(p)].tiers[t] === m).map((t) => TIER[t].label).join(' و');
   // the free chats: their level is read from the message itself (the server's SIZED) unless the admin gave one
   const SIZED = ['assistant', 'agent'];
-  // what runs on Claude whatever the text company is (the tool loop, the screenshots, the web search)
-  const CLAUDE_ONLY = ['assistant', 'extract', 'research'];
+  // what runs on Claude whatever the text company is (the tool loop, the screenshots, the web search, the customers' auto-reply)
+  const CLAUDE_ONLY = ['assistant', 'extract', 'research', 'autoreply'];
   // the commands in the server's order; min = the lowest level a command can run on
   const COMMANDS = {
     filter: { tier: 'light', label: 'فلتر الأوردرات بالكلام', why: 'بيحوّل جملة لشروط فلتر — إجابة واحدة محددة.' },
@@ -62,6 +62,7 @@
     extract: { tier: 'heavy', label: 'استخراج شيت من الواتساب', why: 'قراية سكرين شوتس وتحويلها لصفوف منتجات.' },
     buyer: { tier: 'heavy', label: 'الميديا باير', why: 'تحليل أرقام الإعلانات واقتراحات الميزانية.' },
     research: { tier: 'heavy', min: 'mid', label: 'البحث على الويب والتريندات', why: 'بحث بمصادر ومقارنتها — البحث مش متاح على الموديل الضعيف.' },
+    autoreply: { tier: 'heavy', min: 'mid', label: 'الرد الآلي — رسالة عميل مش مفهومة', why: 'بيرد على العميل من ردودنا ويعلّم السيستم — رد بيروح لعميل، فمش على الموديل الضعيف.' },
   };
   const KEYS = Object.keys(COMMANDS);
   // this month's runs by kind of work: what ai_runs stores (action + source), in the member's words
@@ -73,6 +74,7 @@
     ['alert', 'نص التنبيه', (r) => r.action === 'assistant' && r.source === 'template'],
     ['marketing', 'كتابة التسويق', (r) => r.action === 'marketing' && ['campaign', 'post', 'template'].includes(r.source)],
     ['agent', 'شات المساعدين', (r) => r.action === 'marketing' && r.source === 'agent'],
+    ['autoreply', 'الرد الآلي للعملاء', (r) => r.action === 'autoreply'],
     ['buyer', 'الميديا باير', (r) => r.action === 'marketing' && r.source === 'buyer'],
     ['research', 'البحث والتريندات', (r) => r.action === 'marketing' && ['research', 'trends'].includes(r.source)],
   ];

@@ -21,7 +21,7 @@ import { LIVE_FROM, isLegacy } from './legacy.js'; // phase 9: no automatic mess
 import { askedOf, audienceOf, capOf as numberCap, conversationFor, doesUse, isWa, numberFor, secretName, waRows, windowOpen } from './wa-numbers.js';
 
 type Json = Record<string, any>;
-export type Deps = { env: Record<string, string | undefined>; db: any; now: () => string; fetch?: typeof fetch; rand?: () => number; sleep?: (ms: number) => Promise<void> };
+export type Deps = { env: Record<string, string | undefined>; db: any; now: () => string; fetch?: typeof fetch; rand?: () => number; sleep?: (ms: number) => Promise<void>; claude?: (params: Json) => Promise<Json> };
 type Settings = ReturnType<typeof settingsOf>;
 // the WhatsApp numbers (0214): their role, kind and state; each Meta number's link by its channel
 export type Nums = Map<string, Json>;

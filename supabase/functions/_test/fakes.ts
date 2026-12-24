@@ -304,8 +304,12 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     return bad ? err('42703', `column "${bad}" of relation "${table}" does not exist`) : null;
   }
 
-  function matches(row: Row, filters: any[]): boolean {
+  // PostgREST's path into a json column («output->>path», «output->paths->>0»)
+  const baseCol = (c: string) => String(c).split('->')[0];
+  const cell = (row: any, col: string) => { const p = String(col).split(/->>?/); let v: any = row[p[0]]; for (const k of p.slice(1)) v = v == null ? undefined : v[/^\d+$/.test(k) ? Number(k) : k]; return v; };
+  function matches(row0: Row, filters: any[]): boolean {
     return filters.every(([kind, col, value]) => {
+      const row: Row = typeof col === 'string' && col.includes('->') ? { [col]: cell(row0, col) } as Row : row0;
       if (kind === 'eq') return same(row[col], value);
       if (kind === 'in') return (value as unknown[]).some((v) => same(row[col], v));
       if (kind === 'is') return value === null ? row[col] === null || row[col] === undefined : row[col] === value;
@@ -321,7 +325,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
       // «*» is PostgREST's own wildcard in a filter string (`or=(name.ilike.*x*)`), «%» supabase-js's
       if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%|\\\*/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
-      if (kind === 'or') return (value as any[]).some((f) => matches(row, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
+      if (kind === 'or') return (value as any[]).some((f) => matches(row0, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
       throw new Error(`fakeDb: unsupported filter ${kind}`);
     });
   }
@@ -335,7 +339,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     const injected = opts.fail?.(call);
     if (injected) return done(null, injected);
     const table = q.table as string;
-    const names = [...(q.rows ?? []).flatMap((r: Row) => Object.keys(r)), ...Object.keys(q.patch ?? {}), ...q.filters.map((f: any) => f[1]),
+    const names = [...(q.rows ?? []).flatMap((r: Row) => Object.keys(r)), ...Object.keys(q.patch ?? {}), ...q.filters.map((f: any) => (typeof f[1] === 'string' ? baseCol(f[1]) : f[1])),
       ...(q.op === 'select' ? colsOf(q.columns) : []), ...(q.returning ? colsOf(q.returning) : []), ...(q.onConflict ? colsOf(q.onConflict) : [])];
     const colErr = checkColumns(table, names);
     if (colErr) return done(null, colErr);
@@ -437,6 +441,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       download: async (path: string) => { calls.push({ op: 'download', table: bucket, args: { path } } as any); const b = opts.storage?.[`${bucket}/${path}`]; return b ? { data: new Blob([b as BlobPart]), error: null } : { data: null, error: { message: 'Object not found' } }; },
       // phase 5.4: a signed URL of an existing object (the fake host signed.test), none for a missing one
       createSignedUrl: async (path: string, seconds: number) => { calls.push({ op: 'sign', table: bucket, args: { path, seconds } } as any); return opts.storage?.[`${bucket}/${path}`] ? { data: { signedUrl: `https://signed.test/${bucket}/${path}?token=t` }, error: null } : { data: null, error: { message: 'Object not found' } }; },
+      // «تخيّل» (24 Dec): many links in one call — a missing file answers its own error, like the real one
+      createSignedUrls: async (paths: string[], seconds: number) => { calls.push({ op: 'signs', table: bucket, args: { paths, seconds } } as any); return { data: paths.map((path) => (opts.storage?.[`${bucket}/${path}`] ? { path, signedUrl: `https://signed.test/${bucket}/${path}?token=t`, error: null } : { path, signedUrl: '', error: 'Object not found' })), error: null }; },
       upload: async (path: string, body: Uint8Array | Blob, o: { contentType?: string; upsert?: boolean } = {}) => {
         const call: Call = { op: 'upload', table: bucket, args: { path, contentType: o.contentType ?? null, upsert: !!o.upsert } };
         calls.push(call);

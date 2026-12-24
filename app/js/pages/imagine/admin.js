@@ -51,7 +51,7 @@ function adminLibrary(){
      <div class="row"><div class="seg">${['all','room','fashion'].map(k=>`<button data-libtype="${k}" aria-pressed="${f.type===k}">${k==='all'?L10().all:k==='room'?L10().rooms:L10().fashion}</button>`).join('')}</div>
        <select class="inp-s" id="libSt" aria-label="${L10().status}"><option value="all">${L10().status}: ${L10().all}</option>${Object.entries(L10().st).map(([k,v])=>`<option value="${k}" ${f.st===k?'selected':''}>${v}</option>`).join('')}</select></div></div></div>
    <div class="box" style="padding:6px 12px"><div class="tbl-w">${rows.length?`<table class="lib"><thead><tr><th></th><th>${L10().colD}</th><th>${L10().colT}</th><th>${L10().colP}</th><th>${L10().colTot}</th><th>${L10().colImg}</th><th>${L10().colS}</th><th></th></tr></thead><tbody>
-    ${rows.map(L=>`<tr><td><img class="mini" src="${L.image||pimg(heroOf(L),'t')}" alt=""></td>
+    ${rows.map(L=>`<tr><td><img class="mini" src="${esc(L.thumb||L.image||pimg(heroOf(L),'t'))}" alt="" loading="lazy"></td>
       <td style="min-width:180px"><a href="#admin-edit-${L.id}" style="font-weight:700;color:var(--ink);text-decoration:none">${esc(lv(L.title))}</a><div class="xs muted">${esc(labelOf(L)||'')}${L.oos?` · <span style="color:var(--warn)">${L10().altShown}</span>`:''}</div></td>
       <td>${L.kind==='room'?L10().rooms:L10().fashion}</td><td class="num">${nf(L.items.length)}</td><td style="white-space:nowrap">${money(lookTotal(L))}</td>
       <td>${hasImg(L)?`<span class="tag b-ok">${L10().imgDone}</span>`:`<span class="tag b-warn">${L10().imgPending}</span>`}</td>

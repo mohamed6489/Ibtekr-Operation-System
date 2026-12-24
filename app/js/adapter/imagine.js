@@ -1,13 +1,14 @@
 // IBImagineData — «تخيّل مع ابتكر» for the team (0291; docs/superpowers/plans/2026-12-23-imagine.md phase 3). Every write goes
 // through the RPCs (imagine_look_save / _delete / _order, imagine_settings_set, imagine_editors_set — the admin) and the private
-// bucket «imagine» (the editors upload under looks/, sign for a minute's preview). The looks and the counters are read under their
+// bucket «imagine» (the editors upload under looks/ and home/, sign for a preview; every picture kept as two light copies — decision 24).
+// The looks and the counters are read under their
 // RLS (imagine_can_edit). The products are the site's mirror (`products`) — the public fields only: id, sku, name, price, image,
 // link, status. Who sees the page = imagine_can_edit() (asked once after sign-in → `ib:imagine`, the menu hides the page for a no).
 (function () {
   'use strict';
   const cl = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const BUCKET = 'imagine';
-  const MAX_BYTES = 5 * 1024 * 1024;
+  const MAX_BYTES = 20 * 1024 * 1024; // the bucket's (0303) — what comes in; what stays is light
   const MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const COLS = 'id, title, title_en, descr, descr_en, room, light, hero, styles, colors, image_path, items, status, sort, created_at, updated_at';
   const PCOLS = 'id, sku, name, price, image_url, permalink, status, lang';
@@ -19,7 +20,8 @@
     status: 'الحالة مش صالحة', input: 'البيانات مش صالحة', title: 'العنوان من 1 لـ 80 حرف من غير < >',
     light: 'نوع الإضاءة مش من القايمة', qty: 'الكمية من 1 لـ 9', hero: 'القطعة الأساسية لازم تبقى من قطع اللوك', lights: 'قايمة الإضاءة مش صالحة', budgets: 'قايمة الميزانيات مش صالحة',
     rooms: 'قايمة الغرف مش صالحة', sell: 'بيانات البيع مش صالحة (الخصم 0–50، الكوبون حروف وأرقام، رقم الواتساب)', questions: 'الأسئلة مش صالحة — سؤال الغرفة لازم يفضل', range: 'مدى الميزانية مش صالح',
-    fashion: 'حالة الفاشون مش صالحة', room_week: 'عدد صور الأسبوع من 0 لـ 10000', rules: 'قواعد التصميم مش صالحة', roles: 'الأدوار مش صالحة', pals: 'لوحات الألوان مش صالحة', ai: 'أداة الصور مش صالحة' };
+    fashion: 'حالة الفاشون مش صالحة', room_week: 'عدد صور الأسبوع من 0 لـ 10000', rules: 'قواعد التصميم مش صالحة', roles: 'الأدوار مش صالحة', pals: 'لوحات الألوان مش صالحة', ai: 'أداة الصور مش صالحة',
+    home: '«الواجهة الرئيسية» فيها خانة مش صالحة — العناوين من غير < >، والزرار بيودّي على مكان في الصفحة أو لينك على ibtekr.club', site: 'لينك الصفحة لازم يبقى على ibtekr.club', seeded: 'البيانات مش صالحة' };
   function refusal(error) {
     const code = error && error.code; const m = /invalid: (\w+)/.exec((error && error.message) || '');
     if (code === '42501') return no('forbidden', 'التعديل في «تخيّل» مش من صلاحياتك.');
@@ -84,7 +86,7 @@
     const { data, error } = await c.rpc('imagine_look_delete', { p_id: id });
     if (error) return refusal(error);
     const path = data && data.image_path;
-    if (path && !(opt && opt.keepFile)) { try { await c.storage.from(BUCKET).remove([path]); } catch (e) { /* the row is gone; a file left is the cleanup's */ } }
+    if (path && !(opt && opt.keepFile)) await drop(path); // the row is gone; a file left is the cleanup's
     return { ok: true };
   }
   async function order(ids) {
@@ -95,23 +97,72 @@
 
   // ---------- the picture ----------
   const uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-  async function upload(file) {
+  // Two light copies of every picture (decision 24): «…-l» 1600 on its long side for the look's page and the hero, «…-s» 800 for the cards
+  // and the rooms — a generator's PNG is 6–8 MB, these are a tenth of a megabyte or two. WebP, or JPEG where the browser cannot write WebP.
+  const LIGHT = [['l', 1600, 0.84], ['s', 800, 0.8]];
+  const smallOf = (path) => (typeof path === 'string' && /-l\.(webp|jpg)$/.test(path) ? path.replace(/-l\.(webp|jpg)$/, '-s.$1') : null);
+  async function decode(blob) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* the element below */ } }
+    const url = URL.createObjectURL(blob);
+    try { const im = new Image(); im.src = url; await im.decode(); return im; } catch (e) { return null; } finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  }
+  const toBlob = (cv, type, q) => new Promise((ok) => cv.toBlob(ok, type, q));
+  async function light(pic, max, q) {
+    const w = pic.naturalWidth || pic.width; const h = pic.naturalHeight || pic.height; if (!w || !h) return null;
+    const k = Math.min(1, max / Math.max(w, h)); const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(pic, 0, 0, cv.width, cv.height);
+    let b = await toBlob(cv, 'image/webp', q);
+    if (!b || b.type !== 'image/webp') { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); b = await toBlob(cv, 'image/jpeg', q); }
+    return b;
+  }
+  /** Keeps a picture as its two light copies under `dir` (looks | home): { ok, path } — the large one's (smallOf names the other). */
+  async function keepLight(blob, dir) {
     const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
-    const ext = file && MIME[file.type];
-    if (!ext) return no('type', 'الصورة لازم تبقى JPG أو PNG أو WebP.');
-    if (file.size > MAX_BYTES) return no('size', 'الصورة أكبر من 5 ميجا — صغّرها وجرّب تاني.');
-    const path = 'looks/' + uid() + '.' + ext;
-    try { const { error } = await c.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false }); if (error) return no('network', 'تعذّر رفع الصورة — جرّب تاني.'); }
-    catch (e) { return no('network', 'تعذّر رفع الصورة — جرّب تاني.'); }
+    const pic = await decode(blob); if (!pic) return no('type', 'الصورة دي مابتتفتحش — جرّب صورة JPG أو PNG أو WebP تانية.');
+    const id = uid(); let path = null;
+    for (const [name, max, q] of LIGHT) {
+      const b = await light(pic, max, q); if (!b) return no('type', 'الصورة دي مابتتفتحش — جرّب صورة JPG أو PNG أو WebP تانية.');
+      const p = (dir === 'home' ? 'home/' : 'looks/') + id + '-' + name + '.' + (b.type === 'image/webp' ? 'webp' : 'jpg');
+      try { const { error } = await c.storage.from(BUCKET).upload(p, b, { contentType: b.type, upsert: false, cacheControl: '31536000' }); if (error) { if (path) await drop(path); return no('network', 'تعذّر رفع الصورة — جرّب تاني.'); } }
+      catch (e) { if (path) await drop(path); return no('network', 'تعذّر رفع الصورة — جرّب تاني.'); }
+      if (name === 'l') path = p;
+    }
     return { ok: true, path };
   }
-  async function drop(path) { const c = cl(); if (!c || !path) return; try { await c.storage.from(BUCKET).remove([path]); } catch (e) { /* best effort */ } }
+  async function upload(file, dir) {
+    if (!cl()) return no('offline', 'مفيش اتصال');
+    if (!(file && MIME[file.type])) return no('type', 'الصورة لازم تبقى JPG أو PNG أو WebP.');
+    if (file.size > MAX_BYTES) return no('size', 'الصورة أكبر من 20 ميجا — صغّرها وجرّب تاني.');
+    return keepLight(file, dir);
+  }
+  /** The light copies of a picture the tool made (looks/<uuid>.png in the bucket): the new path — or the same one when anything on the way
+   *  fails (the picture is paid for: it stays as it is, only heavier). The first file stays until its design is saved — drop(path) then. */
+  async function lighten(path) {
+    const c = cl(); if (!c || !/^looks\/[0-9a-f-]{36}\.(png|jpg|webp)$/.test(path || '')) return path;
+    try {
+      const { data, error } = await c.storage.from(BUCKET).download(path); if (error || !data) return path;
+      const kept = await keepLight(data, 'looks'); return kept.ok ? kept.path : path;
+    } catch (e) { return path; }
+  }
+  async function drop(path) { const c = cl(); if (!c || !path) return; const s = smallOf(path); try { await c.storage.from(BUCKET).remove(s ? [path, s] : [path]); } catch (e) { /* best effort */ } }
+  const FILE = /^(looks|home)\/[A-Za-z0-9_.-]{1,120}$/;
   const urls = new Map();
   async function sign(path) {
-    const c = cl(); if (!c || !/^looks\/[A-Za-z0-9_.-]{1,120}$/.test(path || '')) return null;
+    const c = cl(); if (!c || !FILE.test(path || '')) return null;
     const hit = urls.get(path); if (hit && hit.until > Date.now()) return hit.url;
-    try { const { data, error } = await c.storage.from(BUCKET).createSignedUrl(path, 600); if (error || !data || !data.signedUrl) return null; urls.set(path, { url: data.signedUrl, until: Date.now() + 540000 }); return data.signedUrl; }
+    try { const { data, error } = await c.storage.from(BUCKET).createSignedUrl(path, 3600); if (error || !data || !data.signedUrl) return null; urls.set(path, { url: data.signedUrl, until: Date.now() + 3000000 }); return data.signedUrl; }
     catch (e) { return null; }
+  }
+  /** The links of many pictures in one call: { path: url } (a file that is not there has none). */
+  async function signMany(paths) {
+    const c = cl(); const out = {}; const want = [];
+    for (const p of new Set(paths || [])) { if (!FILE.test(p || '')) continue; const hit = urls.get(p); if (hit && hit.until > Date.now()) out[p] = hit.url; else want.push(p); }
+    if (!c || !want.length) return out;
+    try {
+      const { data } = await c.storage.from(BUCKET).createSignedUrls(want, 3600);
+      for (const r of Array.isArray(data) ? data : []) if (r && !r.error && r.signedUrl && r.path) { out[r.path] = r.signedUrl; urls.set(r.path, { url: r.signedUrl, until: Date.now() + 3000000 }); }
+    } catch (e) { /* the page shows them without a picture */ }
+    return out;
   }
 
   // ---------- the products (the mirror — public fields only) ----------
@@ -166,7 +217,7 @@
         const k = b && typeof b.error === 'string' ? b.error : '';
         if (s === 401 || s === 403) return no('forbidden', 'توليد صور «تخيّل» مش من صلاحياتك.');
         if (s === 400) return no('invalid', GEN_FIELD[b && b.field] || 'البيانات مش صالحة.', { field: b && b.field });
-        if (GEN_WORD[k]) return no(k, GEN_WORD[k]);
+        if (GEN_WORD[k]) return no(k, GEN_WORD[k], { status: b.status, path: typeof b.path === 'string' ? b.path : null });
         if (s === 402) return no('cap', GEN_WORD.ai_cap);
         if (s === 503) return no('not_configured', GEN_WORD.not_configured);
         if (s === 502) return no('ai_error', 'الأداة ماعرفتش تعمل الصورة — جرّب تاني أو غيّر الوصف.');
@@ -186,13 +237,14 @@
   const roomAnswer = (b) => (b.result === 'pending' ? { ok: true, pending: true, runId: Number(b.run_id) || null }
     : b.result === 'refused' ? no('refused', 'الأداة رفضت الطلب ده — غيّر الوصف وجرّب تاني.')
       : typeof b.path === 'string' && /^looks\//.test(b.path) ? { ok: true, path: b.path } : no('ai_error', 'الأداة ماعرفتش تعمل الصورة — جرّب تاني.'));
-  /** Makes the room picture (paid — the tool's credits / dollars): { ok, path } in the bucket, or { ok, pending, runId } still running. */
+  /** Makes the room picture (paid — the tool's credits / dollars): { ok, path } in the bucket, or { ok, pending, runId } still running.
+   *  q.key = the page's own number for it (a uuid — decision 24): the same number is the same picture, never a second paid one. */
   async function roomMake(q) {
-    const r = await gen(Object.assign({ action: 'imagine_room' }, roomBody(q))); if (!r.ok) return r;
+    const r = await gen(Object.assign({ action: 'imagine_room' }, roomBody(q), q.key ? { key: q.key } : {})); if (!r.ok) return r;
     return roomAnswer(r.body);
   }
-  /** A room still running asked again (the member's own run). */
-  async function roomFetch(runId) { const r = await gen({ action: 'imagine_fetch', run_id: Number(runId) }); return r.ok ? roomAnswer(r.body) : r; }
+  /** A room still running, or whose answer never came, asked again (the member's own): by its run's number or { key }. */
+  async function roomFetch(by) { const r = await gen(Object.assign({ action: 'imagine_fetch' }, by && by.key ? { key: by.key } : { run_id: Number(by) })); return r.ok ? roomAnswer(r.body) : r; }
   // decision 16: the discount's coupons on the site (one a fixed value on the cart — woo-sync imagine_coupons) after the selling settings change
   async function coupons() {
     const c = cl(); if (!c) return no('offline', 'مفيش اتصال');
@@ -204,5 +256,5 @@
       return { ok: true, counts: data.counts, coupon: data.coupon };
     } catch (e) { return no('network', 'كوبونات الموقع مااتحدّثتش — دوس «حدّث الكوبونات على الموقع» في «إعدادات الخصم».'); }
   }
-  window.IBImagineData = { coupons, access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, drop, sign, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
+  window.IBImagineData = { coupons, access, can: () => canEdit, settings, settingsSet, editorsSet, looks, save, remove, order, upload, lighten, drop, sign, signMany, smallOf, products, productOf, findProducts, stats, roomQuote, roomMake, roomFetch, BUCKET, MAX_BYTES, MIME };
 })();

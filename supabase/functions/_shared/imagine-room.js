@@ -8,13 +8,17 @@ export const ROOM_W = 1600;
 export const ROOM_H = 1200;
 export const NOTES_MAX = 500;
 export const MAX_PIECES = 5;
-export const ROOM_PATH = /^looks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;
+export const ROOM_PATH = /^looks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-l)?\.(png|jpg|webp)$/; // as the tool made it, or the page's light copy of it (decision 24)
 export const roomPathOk = (p) => typeof p === 'string' && ROOM_PATH.test(p);
 export const roomPath = (id, ext) => (UUID.test(String(id)) ? 'looks/' + id + '.' + (['png', 'jpg', 'webp'].includes(ext) ? ext : 'png') : null);
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const listOf = (cfg, kind) => (isObj(cfg) && Array.isArray(cfg[kind]) ? cfg[kind] : []);
 const entryOf = (cfg, kind, v) => listOf(cfg, kind).find((x) => isObj(x) && x.v === v) || null;
 const word = (x) => String((x && (x.en || x.ar)) || '').replace(/[<>]/g, '').trim();
+
+/** The page's own number for one picture (decision 24) — a uuid: a reply that never came, or a page closed half way, is asked for again by
+ *  it, and the same number never starts a second paid picture. */
+export const roomKeyOk = (k) => typeof k === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k);
 
 /** What a room request may carry: its room (one of the list), its styles and colors (of the lists), the editor's notes (≤ 500, no
  *  <>), up to 5 of the site's products (their photos the references), and an existing look picture of the bucket as the base. */
@@ -35,7 +39,9 @@ export function parseRoomGen(args, cfg) {
   if (!Array.isArray(items) || items.length > MAX_PIECES || items.some((x) => !Number.isInteger(x) || x <= 0)) return { error: 'bad_request', field: 'items' };
   const ref = a.ref == null || a.ref === '' ? null : a.ref;
   if (ref != null && !roomPathOk(ref)) return { error: 'bad_request', field: 'ref' };
-  return { req: { room, styles, colors, notes: notes.trim(), items: [...new Set(items)], ref } };
+  const key = a.key == null || a.key === '' ? null : a.key; // decision 24: the page's own number for this picture (its file is looks/<key>.…)
+  if (key != null && !roomKeyOk(key)) return { error: 'bad_request', field: 'key' };
+  return { req: { room, styles, colors, notes: notes.trim(), items: [...new Set(items)], ref, key } };
 }
 
 /** The tool and model to make it with — the editors' choice, its model of the catalog (IBImageTools); the Space has no request path. */

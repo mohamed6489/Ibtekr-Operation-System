@@ -19,7 +19,7 @@
   const keyOf = (id) => String(id).replace(/-/g, '').slice(0, 32);
 
   // ---------------------------------------------------------------- the server's rows ↔ the prototype's looks
-  function toLook(row, image, products) {
+  function toLook(row, image, products, thumb) {
     const items = (Array.isArray(row.items) ? row.items : []).map((it) => ({ id: Number(it.id), qty: Math.min(9, Math.max(1, Number(it.qty) || 1)) }));
     const hotspots = {};
     for (const it of row.items || []) if (it && it.x !== null && it.x !== undefined && it.y !== null && it.y !== undefined) hotspots[Number(it.id)] = [Number(it.x), Number(it.y)];
@@ -27,7 +27,7 @@
     return {
       id: row.id, kind: 'room', room: row.room || 'living', light: row.light || null, styles: row.styles || [], colors: row.colors || [],
       title: { ar: row.title || '', en: row.title_en || '' }, desc: { ar: row.descr || '', en: row.descr_en || '' },
-      items, hero: Number(row.hero) || (items[0] && items[0].id) || null, status: row.status, image: image || null, imagePath: row.image_path || null,
+      items, hero: Number(row.hero) || (items[0] && items[0].id) || null, status: row.status, image: image || null, thumb: thumb || image || null, imagePath: row.image_path || null,
       hotspots, oos: oos ? oos.id : null, updated_at: row.updated_at, created: String(row.created_at || '').slice(0, 10),
     };
   }
@@ -65,7 +65,13 @@
   }
 
   // ---------------------------------------------------------------- loading
-  async function signed(path) { if (!path) return null; try { const u = await D().sign(path); return typeof u === 'string' ? u : (u && u.url) || null; } catch (e) { return null; } }
+  // a picture's two links (decision 24): the large one, and the small one of the lists (the same when it has no light copy)
+  async function linksOf(paths) {
+    const all = (paths || []).filter(Boolean); const small = (p) => (D().smallOf ? D().smallOf(p) : null);
+    let u = {}; try { u = await D().signMany(all.flatMap((p) => [p, small(p)]).filter(Boolean)); } catch (e) { u = {}; }
+    return (path) => { const image = (path && u[path]) || null; return { image, thumb: (path && u[small(path)]) || image }; };
+  }
+  async function dress(L) { const x = (await linksOf([L.imagePath]))(L.imagePath); if (x.image) { L.image = x.image; L.thumb = x.thumb; } return !!x.image; }
   function gate(app, text) { app.innerHTML = ''; const box = document.createElement('div'); box.className = 'wrap section'; const e = document.createElement('div'); e.className = 'empty box'; const b = document.createElement('b'); b.textContent = text; e.append(b); box.append(e); app.append(box); }
 
   async function start(S, o) {
@@ -83,8 +89,8 @@
     // a piece the site no longer sells keeps its row (the editor shows it gone, the team swaps it)
     for (const id of want) if (!products[id]) products[id] = { id, ar: 'منتج مابقاش على الموقع', en: 'Product no longer on the site', price: 0, regular: 0, url: null, maker: '', cat: null, group: 'decor', styles: [], colors: [], img: '', oos: true };
     S.data = { products, looks: [], tree: (shelf.ok && shelf.tree) || {}, roots: (shelf.ok && shelf.roots) || [] };
-    const imgs = await Promise.all((rows.rows || []).map((r) => signed(r.image_path)));
-    S.looks = (rows.rows || []).map((r, i) => toLook(r, imgs[i], products));
+    const links = await linksOf((rows.rows || []).map((r) => r.image_path));
+    S.looks = (rows.rows || []).map((r) => { const x = links(r.image_path); return toLook(r, x.image, products, x.thumb); });
     applySettings(S, set.settings, o);
     snapshot();
     loadStats();
@@ -111,9 +117,22 @@
     const m = new Map();
     for (const r of x.rows) { if (!['look', 'cart', 'wa'].includes(r.kind) || !r.key) continue; const e = m.get(r.key) || { views: 0, atc: 0, wa: 0 }; e[r.kind === 'look' ? 'views' : r.kind === 'cart' ? 'atc' : 'wa'] += Number(r.n) || 0; m.set(r.key, e); }
     ctx.stats = m;
-    if (String(location.hash).startsWith('#admin-overview')) ctx.render();
+    if (String(location.hash).startsWith('#admin-overview')) redraw();
   }
   const statsOf = (L) => (ctx && ctx.stats.get(keyOf(L.id))) || { views: 0, atc: 0, wa: 0 };
+
+  // the page drawn again under the member's hands (a picture that came, a save that ended): the field keeps its cursor, the page its place
+  function redraw() {
+    const a = document.activeElement; const id = a && a !== document.body ? a.id : ''; const y = window.scrollY; let sel = null;
+    try { sel = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { sel = null; }
+    ctx.render();
+    const b = id ? document.getElementById(id) : null;
+    if (b && b !== document.activeElement) { b.focus({ preventScroll: true }); if (sel) { try { b.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text field */ } } }
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+  }
+  const lookOf = (id) => ctx.S.looks.find((L) => String(L.id) === String(id)) || null;
+  // the editor's open copy of a design: it takes the picture that came meanwhile and the server's stamp — its words stay the member's
+  const draftOf = (L) => { const d = ctx.S.draft; return d && d !== L && String(d.id) === String(L.id) ? d : null; };
 
   // ---------------------------------------------------------------- persist: write what changed (the prototype's persist() calls land here)
   let writing = Promise.resolve();
@@ -147,7 +166,11 @@
       const row = x.row || x.look || {};
       if (!UUID.test(id) && row.id) { ctx.snap.looks.delete(id); L.id = row.id; seen.add(String(row.id)); replaceIn(S, id, row.id); } // its new id is seen too — else the loop below takes it for a removed look
       L.updated_at = row.updated_at || L.updated_at; L.status = row.status || L.status;
-      if (L.imagePath && String(L.image || '').startsWith('data:')) L.image = (await signed(L.imagePath)) || L.image;
+      { const d = draftOf(L); if (d) d.updated_at = L.updated_at; }
+      if (L.imagePath && String(L.image || '').startsWith('data:')) await dress(L);
+      const was = ctx.paths.get(id); // the file this one replaced: gone from the bucket when no other design shows it
+      if (was && was !== L.imagePath && !S.looks.some((x) => x.imagePath === was)) D().drop(was);
+      if (String(L.id) !== id) ctx.paths.delete(id);
       ctx.snap.looks.set(String(L.id), sig(L)); ctx.paths.set(String(L.id), L.imagePath);
     }
     for (const id of [...ctx.snap.looks.keys()]) {
@@ -157,30 +180,30 @@
       if (x.ok) ctx.snap.looks.delete(id); else say(x.message || WORD.failed, false);
     }
     if (couponsDue) await syncCoupons(true);
-    ctx.render();
+    redraw();
   }
   // the site's coupons for the discount's fixed values (woo-sync imagine_coupons — the admin or an editor; WOO_PUSH_ENABLED): the state the
   // «إعدادات الخصم» page shows, and «حدّث الكوبونات على الموقع»
   let coupon = { at: null, ok: null, counts: null, reason: null };
   async function syncCoupons(quiet) {
     if (!ctx || !D().coupons) return coupon;
-    coupon = { ...coupon, busy: true }; if (!quiet) ctx.render();
+    coupon = { ...coupon, busy: true }; if (!quiet) redraw();
     const cp = await D().coupons();
     coupon = { at: new Date(), ok: !!cp.ok, counts: cp.counts || null, reason: cp.ok ? null : cp.reason || 'failed', message: cp.message || null, busy: false };
     if (cp.ok) { ctx.S.settings.coupon = cp.coupon || null; ctx.snap.set.sell = JSON.stringify(setPayload(ctx.S).sell); }
-    ctx.render(); return coupon;
+    redraw(); return coupon;
   }
   let admin = false; // read once at the start (imagine_settings().is_admin — the server's)
   const isAdmin = () => admin;
   function replaceIn(S, from, to) { if (S.favs && S.favs.has(from)) { S.favs.delete(from); S.favs.add(to); } if (location.hash === '#admin-edit-' + from) history.replaceState(null, '', '#admin-edit-' + to); }
 
   // ---------------------------------------------------------------- the room picture: the system's tool, its price first (ai-images)
-  // One price for all the pictures asked for (each look's quote, summed — the tool's own), one «أيوه», then made one at a time; a look
-  // whose picture is in is published when `publish` (the starting looks — decision 18). The references are the hero and the pieces
+  // One price for all the pictures asked for (each look's quote, summed — the tool's own), one «أيوه», then made two at a time; a look
+  // whose picture is in is published when `publish` (the ready designs — decisions 18 and 24). The references are the hero and the pieces
   // after it, five at most (MAX_PIECES); the editor's words = the look's English description, else its title.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nf = (n) => Number(n).toLocaleString('ar-EG'); // the panel's digits (admin.js nf)
-  const WAIT_MS = 4000; // between the asks for a picture the tool is still making (90 asks at most — 6 minutes)
+  const WAIT_MS = Number(window.IB_IMAGINE_WAIT_MS) || 4000; // between the asks for a picture the tool is still making (90 asks at most — 6 minutes)
   const roomQ = (L) => ({ room: L.room, styles: L.styles || [], colors: L.colors || [],
     items: [L.hero, ...(L.items || []).map((i) => i.id)].filter((v, i, a) => Number.isInteger(v) && v > 0 && a.indexOf(v) === i).slice(0, 5),
     notes: String((L.desc && L.desc.en) || (L.title && L.title.ar) || '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) });
@@ -188,50 +211,105 @@
   const STOP = new Set(['no_tool', 'space', 'model_gone', 'not_ready', 'not_linked', 'not_configured', 'credit_cap', 'ai_cap', 'cap', 'forbidden', 'network']);
   const money = (n, unit) => (unit === 'credits' ? '≈ ' + Math.ceil(n).toLocaleString('en') + ' كريدت' : unit === 'usd' ? '≈ $' + (Math.round(n * 100) / 100) : unit === 'free' ? 'من غير صرف' : '');
   async function quoteAll(looks, say) {
-    let sum = 0; let unit = null; let upto = false;
-    for (let i = 0; i < looks.length; i++) {
-      say('بنسأل الأداة عن السعر… (' + nf(i + 1) + ' من ' + nf(looks.length) + ')');
-      const price = await D().roomQuote(roomQ(looks[i]));
-      if (!price.ok) return { ok: false, message: price.message };
-      if (unit && price.unit && price.unit !== unit) return { ok: false, message: 'الأداة رجّعت السعر بأكتر من عملة — جرّب تاني.' };
-      unit = price.unit || unit; upto = upto || price.upto; if (Number.isFinite(price.amount)) sum += price.amount;
-    }
+    let sum = 0; let unit = null; let upto = false; let at = 0; let done = 0; let bad = null;
+    const line = () => say('بنسأل الأداة عن السعر… (' + nf(done) + ' من ' + nf(looks.length) + ')');
+    line();
+    const ask = async () => {
+      while (at < looks.length && !bad) {
+        const price = await D().roomQuote(roomQ(looks[at++]));
+        if (!price.ok) { bad = price.message; return; }
+        if (unit && price.unit && price.unit !== unit) { bad = 'الأداة رجّعت السعر بأكتر من عملة — جرّب تاني.'; return; }
+        unit = price.unit || unit; upto = upto || price.upto; if (Number.isFinite(price.amount)) sum += price.amount;
+        done++; if (!bad) line();
+      }
+    };
+    await Promise.all([ask(), ask(), ask()]);
+    if (bad) return { ok: false, message: bad };
     return { ok: true, text: (upto && unit === 'usd' ? 'لحد $' + (Math.round(sum * 100) / 100) : money(sum, unit)) || 'السعر من الأداة' };
   }
-  async function makeOne(L, say) {
-    let r = await D().roomMake(roomQ(L));
-    for (let i = 0; r.ok && r.pending && i < 90; i++) { await new Promise((ok) => setTimeout(ok, WAIT_MS)); r = await D().roomFetch(r.runId); }
-    if (r.ok && r.pending) return { ok: false, reason: 'slow', message: 'الأداة لسه بتعمل الصورة — هاتها بعدين من «طابور الصور».' };
-    if (!r.ok || !r.path) return { ok: false, reason: (r && r.reason) || 'ai_error', message: (r && r.message) || 'الأداة ماعرفتش تعمل الصورة — جرّب تاني.' };
-    L.imagePath = r.path; L.image = await signed(r.path); L.hotspots = {}; L.imageSrc = 'ai';
-    say('الصورة جت — بنحفظها…');
-    return { ok: true };
+  // The pictures asked for and not on their design yet: { design id: its number } (decision 24) — kept in this browser, so a page closed half
+  // way or an answer that never came is asked for again by the same number: the same picture, never paid for twice.
+  const PEND = 'ib.imagine.pend';
+  const pend = () => { try { const o = JSON.parse(localStorage.getItem(PEND) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  const pendSet = (id, key) => { const o = pend(); if (key) o[id] = key; else delete o[id]; try { localStorage.setItem(PEND, JSON.stringify(o)); } catch (e) { /* this visit only */ } };
+  const newKey = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)));
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // the tool's file → its light copies on the design (the first file is dropped once the design is saved — settle)
+  async function place(L, path) {
+    const kept = await D().lighten(path); const before = [L.imagePath, L.image, L.thumb];
+    L.imagePath = kept;
+    if (!(await dress(L))) { [L.imagePath, L.image, L.thumb] = before; return false; }
+    L.hotspots = {}; L.imageSrc = 'ai';
+    const d = draftOf(L); if (d) Object.assign(d, { image: L.image, thumb: L.thumb, imagePath: L.imagePath, imageSrc: 'ai', hotspots: {} });
+    return true;
+  }
+  async function makeOne(id) {
+    let key = pend()[id]; if (!key) { key = newKey(); pendSet(id, key); }
+    const fetchIt = () => D().roomFetch({ key }); const at = lookOf(id); if (!at) { pendSet(id, null); return { ok: false, reason: 'gone', message: 'التصميم اتمسح.' }; }
+    let r = await D().roomMake({ ...roomQ(at), key });
+    for (let i = 0; !r.ok && r.reason === 'network' && i < 5; i++) { await wait(WAIT_MS * 2); const a = await fetchIt(); if (a.ok || a.reason !== 'not_found') r = a; } // no answer: the tool may still be on it
+    for (let i = 0; r.ok && r.pending && i < 90; i++) { await wait(WAIT_MS); const a = await fetchIt(); if (a.ok || a.reason !== 'network') r = a; }
+    if (r.ok && r.pending) return { ok: false, reason: 'slow', message: 'الأداة لسه بتعمل الصورة — دوس تاني بعد شوية وهتيجي من غير صرف.' };
+    if (!r.ok || !r.path) {
+      if (!['network', 'busy'].includes(r.reason)) pendSet(id, null); // refused or failed: the next try is a new picture
+      return { ok: false, reason: (r && r.reason) || 'ai_error', message: (r && r.message) || 'الأداة ماعرفتش تعمل الصورة — جرّب تاني.' };
+    }
+    const L = lookOf(id); // the one in the library now (saved from the editor meanwhile = another object)
+    if (!L) { pendSet(id, null); D().drop(r.path); return { ok: false, reason: 'gone', message: 'التصميم اتمسح.' }; }
+    if (!(await place(L, r.path))) { pendSet(id, null); return { ok: false, reason: 'ai_error', message: 'الصورة ماتفتحتش — جرّب تاني.' }; }
+    return { ok: true, orig: r.path };
+  }
+  // the design saved with its picture: its number forgotten and the tool's first file dropped; not saved = both stay (the next press brings it)
+  async function settle(id, orig, publish) {
+    let L = lookOf(id); if (!L) return false;
+    const was = L.status; if (publish) { L.status = 'pub'; const d = draftOf(L); if (d) d.status = 'pub'; }
+    await persist();
+    L = lookOf(id); if (!L) return false;
+    if (ctx.snap.looks.get(id) !== sig(L)) { L.status = was; return false; }
+    pendSet(id, null); if (orig && orig !== L.imagePath) D().drop(orig);
+    return true;
   }
   /** Makes the pictures of `looks` after one price for all: { made, failed, stopped, cancelled, message }. */
+  const AT_ONCE = 2; // pictures the tool makes at the same time
   async function makeAll(looks, opt) {
-    const o = opt || {}; const say = o.say || (() => {});
-    const price = await quoteAll(looks, say);
-    if (!price.ok) { say(price.message); return { made: 0, failed: looks.length, stopped: true, message: price.message }; }
-    const n = looks.length;
-    const ask = (n === 1 ? 'صورة «' + ((looks[0].title && looks[0].title.ar) || '') + '»' : nf(n) + ' صورة') + ' — ' + price.text + ' على ' + toolName() + (o.publish ? '. أولّدهم وأنشر كل تصميم أول ما صورته تيجي؟' : '. أولّد' + (n === 1 ? 'ها' : 'هم') + '؟');
-    if (!window.confirm(ask)) { say('اتلغى — مفيش صرف.'); return { made: 0, failed: 0, cancelled: true }; }
-    let made = 0; let failed = 0; let last = '';
-    for (let i = 0; i < n; i++) {
-      const L = looks[i];
-      say('بنولّد صورة ' + nf(i + 1) + ' من ' + nf(n) + ' — «' + ((L.title && L.title.ar) || '') + '»…');
-      const x = await makeOne(L, say);
-      if (!x.ok) { failed++; last = x.message; if (STOP.has(x.reason)) { say(x.message); return { made, failed: n - made, stopped: true, message: x.message }; } continue; }
-      if (o.publish) L.status = 'pub';
-      await persist();
-      if (ctx.snap.looks.get(String(L.id)) !== sig(L)) { if (o.publish) L.status = 'draft'; failed++; last = 'التصميم ماتحفظش بصورته — افتحه من «تعديل» واحفظه.'; continue; }
-      made++;
+    const o = opt || {}; const say = o.say || (() => {}); const n = looks.length;
+    // the ones asked for before (a page closed half way): theirs already — no price for them
+    const paid = new Set(); const mine = pend();
+    for (const L of looks.filter((x) => mine[String(x.id)])) {
+      say('بندوّر على الصور اللي اتعملت قبل كده…');
+      const a = await D().roomFetch({ key: mine[String(L.id)] });
+      if (a.ok) paid.add(L); else if (a.reason !== 'network') pendSet(String(L.id), null); else { say(a.message); return { made: 0, failed: n, stopped: true, message: a.message }; }
     }
+    const fresh = looks.filter((L) => !paid.has(L));
+    if (fresh.length) {
+      const price = await quoteAll(fresh, say);
+      if (!price.ok) { say(price.message); return { made: 0, failed: n, stopped: true, message: price.message }; }
+      const k = fresh.length;
+      const ask = (k === 1 ? 'صورة «' + ((fresh[0].title && fresh[0].title.ar) || '') + '»' : nf(k) + ' صورة') + ' — ' + price.text + ' على ' + toolName()
+        + (paid.size ? ' (و' + nf(paid.size) + ' اتعملوا قبل كده هييجوا من غير صرف)' : '')
+        + (o.publish ? '. أولّدهم وأنشر كل تصميم أول ما صورته تيجي؟' : '. أولّد' + (k === 1 ? 'ها' : 'هم') + '؟');
+      if (!window.confirm(ask)) { say('اتلغى — مفيش صرف.'); return { made: 0, failed: 0, cancelled: true }; }
+    }
+    let made = 0; let failed = 0; let last = ''; let stop = null; const queue = [...paid, ...fresh].map((L) => String(L.id));
+    const line = () => say(n === 1 ? 'بنولّد الصورة…' : 'بنولّد الصور — خلص ' + nf(made) + ' من ' + nf(n) + (failed ? ' (' + nf(failed) + ' محتاجين محاولة تانية)' : '') + '. سيب الصفحة مفتوحة.');
+    line();
+    const worker = async () => {
+      while (queue.length && !stop) {
+        const id = queue.shift(); let x = await makeOne(id);
+        for (let i = 0; !x.ok && x.reason === 'busy' && i < 3 && !stop; i++) { await wait(WAIT_MS * 5); x = await makeOne(id); } // the tool takes a few at a time: the same number again
+        if (!x.ok) { failed++; last = x.message; if (STOP.has(x.reason)) stop = x.message; } else if (await settle(id, x.orig, o.publish)) made++;
+        else { failed++; last = 'التصميم ماتحفظش بصورته — افتحه من «تعديل» واحفظه.'; }
+        if (!stop) line();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, n) }, worker));
+    if (stop) { say(stop); return { made, failed: n - made, stopped: true, message: stop }; }
     return { made, failed, message: last };
   }
   async function generate(boxId, ids) {
-    const el = document.getElementById(boxId); if (!el || !ctx) return;
+    if (!document.getElementById(boxId) || !ctx) return;
     const looks = ids.map((id) => ctx.S.looks.find((L) => String(L.id) === String(id))).filter(Boolean);
-    const line = (t) => { el.innerHTML = ''; const b = document.createElement('div'); b.className = 'callout'; b.setAttribute('role', 'status'); b.textContent = t; el.append(b); };
+    const line = (t) => { const el = document.getElementById(boxId); if (!el) return; el.innerHTML = ''; const b = document.createElement('div'); b.className = 'callout'; b.setAttribute('role', 'status'); b.textContent = t; el.append(b); };
     if (!looks.length) return;
     if (looks.some((L) => !UUID.test(String(L.id)))) { line('احفظ التصميم الأول وبعدين ولّد صورته.'); return; }
     const x = await makeAll(looks, { say: line });
@@ -239,20 +317,28 @@
     line(x.failed ? 'اتعمل ' + nf(x.made) + ' من ' + nf(looks.length) + ' — ' + x.message : (x.made === 1 ? 'الصورة جاهزة' : 'الصور جاهزة') + ' — حط النقط على القطع من «تعديل».');
   }
 
-  // ---------------------------------------------------------------- the starting looks (decision 18 — صفوت «موافق انشر وولّد»)
-  // While the library has no looks: the 12 of IBImagineSeed saved as drafts (the lists the team has now; a piece the site no longer sells
-  // left out), the pictures priced once and made one by one with the tool of «الإعدادات» (none chosen = the system's linked Higgsfield, its
-  // default model for references — saved as «تخيّل»'s tool), each look published when its picture is in. Stopped half way: the drafts
-  // that still have no picture are offered again («كمّل»).
+  // ---------------------------------------------------------------- the ready designs (decision 18 — صفوت «موافق انشر وولّد»; decision 24)
+  // IBImagineSeed's 24, four for every room: the ones the library does not have are saved as drafts (the lists the team has now; a piece
+  // the site no longer sells left out), the pictures priced once and made with the tool of «الإعدادات» (none chosen = the system's linked
+  // Higgsfield, its default model for references — saved as «تخيّل»'s tool), each design published when its picture is in. Stopped half way:
+  // the drafts that still have no picture are offered again («كمّل»). Settings «seeded» = the keys the team took once: a ready design it
+  // deleted is not offered again (until the library is empty).
   let seedRun = { busy: false, msg: '' };
   const SEED = () => (window.IBImagineSeed && window.IBImagineSeed.LOOKS) || [];
   const seedTitles = () => new Set(SEED().map((x) => x.title.ar));
   const rooms = (S) => S.looks.filter((L) => !L.kind || L.kind === 'room');
   const seedLeft = () => (ctx ? rooms(ctx.S).filter((L) => seedTitles().has(L.title && L.title.ar) && !L.image && L.status !== 'pub') : []);
+  function seedNew() {
+    if (!ctx) return [];
+    const have = new Set(rooms(ctx.S).map((L) => L.title && L.title.ar)); const fresh = SEED().filter((x) => !have.has(x.title.ar));
+    if (!have.size) return fresh; // an empty library: all of them, whatever was taken before
+    const taken = new Set((ctx.cfg && Array.isArray(ctx.cfg.seeded) && ctx.cfg.seeded) || []);
+    return fresh.filter((x) => !taken.has(x.key));
+  }
   function seedMode() {
     if (!ctx || !SEED().length) return null;
     if (!rooms(ctx.S).length) return 'start';
-    return seedLeft().length ? 'resume' : null;
+    return seedNew().length ? 'more' : seedLeft().length ? 'resume' : null;
   }
   function seedTool() {
     const ai = (ctx && ctx.cfg && ctx.cfg.ai) || {}; const IT = window.IBImageTools;
@@ -262,19 +348,20 @@
   }
   function seedCard() {
     const mode = seedMode(); if (!mode && !seedRun.busy && !seedRun.msg) return '';
-    const n = SEED().length; const left = seedLeft().length; const t = seedTool();
+    const n = SEED().length; const left = seedLeft().length; const add = seedNew().length; const t = seedTool();
     const IT = window.IBImageTools; const tl = IT && IT.tool ? IT.tool(t.tool) : null; const mo = IT && IT.model && t.model ? IT.model(t.tool, t.model) : null;
     const tName = (tl ? tl.short : t.tool) + (mo ? ' · ' + mo.name : '');
-    const head = mode === 'resume' ? 'كمّل صور التصميمات الجاهزة' : 'ابدأ بـ ' + nf(n) + ' تصميم جاهز';
-    const text = mode === 'resume'
-      ? nf(left) + ' تصميم من التصميمات الجاهزة لسه من غير صورة. السيستم هيقولك سعر صورهم كلها مرة واحدة، وبعد موافقتك يولّدهم واحد واحد وينشر كل تصميم أول ما صورته تيجي.'
-      : 'تصميمات أوض من البروتوتايب على منتجات متاحة على الموقع دلوقتي — صالات ونوم وسفرة وبرّه ومداخل وأطفال، بأساميها ووصفها بالعربي والإنجليزي. بتتحفظ مسودة الأول، وبعدين السيستم يقولك سعر صورهم كلها مرة واحدة، وبعد موافقتك يولّدهم واحد واحد وينشر كل تصميم أول ما صورته تيجي.';
+    const head = mode === 'start' ? 'ابدأ بـ ' + nf(n) + ' تصميم جاهز' : mode === 'more' ? nf(add) + ' تصميم جاهز لسه مش عندك' : 'كمّل صور التصميمات الجاهزة';
+    const then = 'السيستم هيقولك سعر الصور كلها مرة واحدة، وبعد موافقتك يولّدهم وينشر كل تصميم أول ما صورته تيجي.';
+    const text = mode === 'resume' ? nf(left) + ' تصميم من التصميمات الجاهزة لسه من غير صورة. ' + then
+      : (mode === 'more' ? 'بيكمّلوا المكتبة لأربع تصميمات في كل غرفة' : 'أربع تصميمات لكل غرفة') + '، على منتجات متاحة على الموقع دلوقتي وبأساميها ووصفها بالعربي والإنجليزي.'
+        + (mode === 'more' && left ? ' ومعاهم ' + nf(left) + ' عندك لسه من غير صورة.' : '') + ' بتتحفظ مسودة الأول، وبعدها ' + then;
     return `<div class="box seed-box" data-seed>
       <h2>${esc(head)}</h2>
       <p class="small">${esc(text)}</p>
-      <p class="small muted">أداة الصور: <b>${esc(tName)}</b>${t.chosen ? '' : ' — المربوطة في السيستم، وهتتحفظ كأداة صور «تخيّل»'}. النقط على القطع بتتحط بعدين من «تعديل».</p>
+      <p class="small muted">أداة الصور: <b>${esc(tName)}</b>${t.chosen ? '' : ' — المربوطة في السيستم، وهتتحفظ كأداة صور «تخيّل»'}. سيب الصفحة مفتوحة لحد ما يخلصوا؛ ولو اتقفلت افتحها ودوس «كمّل» — الصورة اللي اتدفع فيها بتيجي من غير صرف تاني. النقط على القطع بتتحط بعدين من «تعديل».</p>
       <div id="seedMsg" role="status" aria-live="polite">${seedRun.msg ? '<div class="callout">' + esc(seedRun.msg) + '</div>' : ''}</div>
-      ${mode ? `<div class="row"><button class="btn btn-gold" id="seedGo" ${seedRun.busy ? 'disabled' : ''}>${esc(seedRun.busy ? 'شغّال…' : mode === 'resume' ? 'كمّل' : 'ابدأ')}</button></div>` : ''}
+      ${mode ? `<div class="row"><button class="btn btn-gold" id="seedGo" ${seedRun.busy ? 'disabled' : ''}>${esc(seedRun.busy ? 'شغّال…' : mode === 'start' ? 'ابدأ' : mode === 'more' ? 'ضيفهم' : 'كمّل')}</button></div>` : ''}
     </div>`;
   }
   function seedWire() {
@@ -294,9 +381,8 @@
         if (!x.ok) { seedSay(x.message || WORD.failed); return; }
         ctx.cfg = x.settings;
       }
-      // the drafts: the seed looks not in the library yet, on the lists the team has now and the pieces the site still sells
-      const have = new Set(rooms(S).map((L) => L.title && L.title.ar));
-      const want = SEED().filter((x) => !have.has(x.title.ar));
+      // the drafts: the ready designs not in the library yet, on the lists the team has now and the pieces the site still sells
+      const want = seedNew();
       const listed = (id) => new Set((((S.Q.room || []).find((q) => q.id === id) || {}).opts || []).map((o) => o.v));
       const R = listed('room'); const ST = listed('styles'); const CO = listed('colors'); const LI = listed('light');
       const sells = (id) => { const p = S.data.products[id]; return !!(p && p.url); }; // a piece the site sells has its page (the placeholders have none)
@@ -319,14 +405,20 @@
           status: 'draft', image: null, imagePath: null, hotspots: {}, oos: null, updated_at: null, created: '' };
         S.looks.push(L); saved++;
       }
-      if (saved) await persist();
+      if (saved) {
+        await persist();
+        // taken once: the ones in the library now are never offered again after they are deleted (a server without the key keeps going)
+        const now = new Set(rooms(S).filter((L) => UUID.test(String(L.id))).map((L) => L.title && L.title.ar));
+        const keys = [...new Set([...((ctx.cfg && Array.isArray(ctx.cfg.seeded) && ctx.cfg.seeded) || []), ...SEED().filter((x) => now.has(x.title.ar)).map((x) => x.key)])];
+        const m = await D().settingsSet({ seeded: keys }); if (m.ok) ctx.cfg = m.settings;
+      }
       const todo = seedLeft().filter((L) => UUID.test(String(L.id)));
       if (!todo.length) { seedSay(saved ? 'التصميمات اتحفظت — بس ماقدرناش نحفظها على السيرفر، جرّب تاني.' : 'مفيش تصميمات من غير صورة.'); return; }
       const res = await makeAll(todo, { publish: true, say: seedSay });
       if (res.cancelled) { seedSay('التصميمات اتحفظت مسودة ومفيش صرف — تقدر تولّد صورهم بعدين من هنا أو من «طابور الصور».'); return; }
       if (res.stopped) return;
-      seedSay(res.failed ? 'اتنشر ' + nf(res.made) + ' تصميم، و' + nf(res.failed) + ' لسه من غير صورة — ' + res.message : 'اتعمل ' + nf(res.made) + ' تصميم بصورهم واتنشروا. النقط على القطع بتتحط من «تعديل» لما تحب.');
-    } finally { seedRun.busy = false; if (ctx) ctx.render(); }
+      seedSay(res.failed ? 'اتنشر ' + nf(res.made) + ' تصميم، و' + nf(res.failed) + ' لسه من غير صورة — ' + res.message + ' دوس «كمّل».' : 'اتعمل ' + nf(res.made) + ' تصميم بصورهم واتنشروا. النقط على القطع بتتحط من «تعديل» لما تحب.');
+    } finally { seedRun.busy = false; if (ctx) redraw(); }
   }
 
   // ---------------------------------------------------------------- «ربط الذكاء الاصطناعي»: the system's own tool (chosen in the system page) + the weekly limit

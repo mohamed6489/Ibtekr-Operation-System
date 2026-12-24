@@ -19,6 +19,7 @@ artifact «نظام إبتكر» نسخة `1793131460`: الكتلة 17 (`Ibtekr
   (publish 2786، draft 844، pending 361، private 0، **trash 0**)؛ simple 3738، variable 253؛ `lang=en` 3991،
   `lang=ar` 5092، `lang=all` 8081.
 - المرآة عندنا 3620 بس (publish 2415) → **ناقصها ~371 منتج منشور** (معروفة من المرحلة 2: 3620 مقابل 3991).
+  (24 ديسمبر: السبب اتعرف واتصلّح — `2026-12-24-products-sync.md`.)
 - الحقول القابلة للكتابة (OPTIONS): `name`، `sku`، `status`، `regular_price`، `sale_price`، `manage_stock`،
   `stock_quantity`، `stock_status`، `backorders`، `low_stock_amount`، `categories`، **`brands`**، `images`، `weight`،
   `dimensions`، `short_description`، `description`، `featured`، `catalog_visibility`… للقراءة بس: `total_sales`، `price`،

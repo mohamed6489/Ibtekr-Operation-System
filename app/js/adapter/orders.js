@@ -29,6 +29,9 @@
 // never carries the phone) with its lines and sub-orders, rebuilds it, hands it to OrdersApp.applyOrder and
 // dispatches ib:notify (one per 250 ms burst); an order the screen does not have and placed before the 12-month window is
 // left out. The channel subscribed again after the socket was down → one load() (the events missed meanwhile).
+// Usage plan decision 24 (0300): load() asks orders_screen first — the whole screen in one request, read as the member — and the
+// separate reads are what it does without it (before 0300, or when the call failed); refetch(id) of the same moment go together
+// in one orders_screen call (p_ids). batches() says the one-call way is on (IBLive refetches up to 30 signalled orders with it).
 // clear() (IBDirectory.clear) unsubscribes and drops everything (state 'idle'); a load in flight is abandoned.
 (function () {
   'use strict';
@@ -40,7 +43,6 @@
   };
   let orders = null; let archOn = false; let archCount = null; let archSt = 'idle'; let custom = new Map(); let vendorRows = []; let leads = new Map(); let images = {}; let links = {}; let states = new Map(); let statuses = []; let names = []; let channel = null; let gen = 0; let st = 'idle';
   const asked = new Set(); // skus already asked of products
-  const busy = new Map(); // order id → its running Realtime refetch
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const uid = () => { const s = window.IBAuth && window.IBAuth.session(); return (s && s.user && s.user.id) || null; };
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
@@ -194,6 +196,43 @@
       list.forEach((o) => { if (m.has(o.id)) o.shipFee = m.get(o.id); });
     } catch (e) { /* the orders show without it */ }
   }
+  // usage plan decision 24 (0300 — docs/superpowers/plans/2026-12-14-usage-architecture.md): the whole screen in one request.
+  // orders_screen answers what the separate reads below gave (about 42 requests: orders_v by pages, the lines, sub-orders, pictures
+  // and making days in chunks of ids, vendors, statuses, states, the archive's count, the added statuses, the shipping charges),
+  // read as the member — security invoker, so the same RLS and column grants. null when the call failed (the separate reads this
+  // time) or the project has no such function yet (PGRST202 / 42883 — the separate reads from then on, for the session).
+  let screenOn = true;
+  const missingFn = (e) => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(String(e.message || '')));
+  async function screen(cl, args) {
+    if (!screenOn) return null;
+    try {
+      const { data: d, error } = await cl.rpc('orders_screen', args);
+      if (error) { if (missingFn(error)) screenOn = false; return null; }
+      return d && typeof d === 'object' && Array.isArray(d.orders) && Array.isArray(d.items) && Array.isArray(d.subs) ? d : null;
+    } catch (e) { return null; }
+  }
+  // the customers' shipping charges ([{ order_id, amount }], summed per order) onto the screen's orders that have them
+  function putShips(list, ships) {
+    const m = new Map((Array.isArray(ships) ? ships : []).map((r) => [String(r.order_id), Math.round((Number(r.amount) || 0) * 100) / 100]));
+    list.forEach((o) => { if (m.has(o.id)) o.shipFee = m.get(o.id); });
+  }
+  const pidOf = (it) => (it && it.product_id != null && /^[1-9]\d{0,15}$/.test(String(it.product_id)) ? String(it.product_id) : '');
+  // orders_screen's answer → the adapter's state, as the separate reads leave it
+  function fromScreen(snap, wantOld) {
+    const rows = uniq(snap.orders); const items = snap.items; const subs = snap.subs;
+    if (snap.archived != null && Number.isFinite(Number(snap.archived))) archCount = Number(snap.archived);
+    if (wantOld) archSt = 'ready';
+    leads = new Map((Array.isArray(snap.leads) ? snap.leads : []).map((x) => [String(x.product_id), Number(x.days)])); leadAsked.clear();
+    items.forEach((it) => { const p = pidOf(it); if (p) leadAsked.add(p); }); // asked: a product without a row has the maker's days
+    vendorRows = Array.isArray(snap.vendors) ? snap.vendors : []; statuses = Array.isArray(snap.statuses) ? snap.statuses : [];
+    custom = new Map((Array.isArray(snap.customs) ? snap.customs : []).filter((r) => r && r.status_custom).map((r) => [String(r.id), String(r.status_custom)])); customOk = true;
+    images = {}; links = {}; asked.clear();
+    seenO.clear(); seenI.clear(); remember(rows, items);
+    if (Array.isArray(snap.states)) states = stateMap(snap.states);
+    [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))].forEach((s) => asked.add(s)); keepAll(Array.isArray(snap.products) ? snap.products : []);
+    orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
+    putShips(orders, snap.ships);
+  }
   // opts.quiet (IBLive — 0104): a live re-read of a list that is already shown — no «loading» state, and a failed read keeps it
   async function load(opts) {
     const cl = c();
@@ -203,36 +242,42 @@
     if (!soft) setState('loading');
     try {
       const wantOld = archOn; // 0182 (decision 6): the archive's orders older than the 12 months, once the archive was asked for
-      const [found, vs, sm, ws, old, ac] = await Promise.all([
-        pages(() => cl.from('orders_v').select(COLS.order).gte('placed_at', windowStart().toISOString()).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP),
-        pages(() => cl.from('vendors').select('id, name, lead_days').order('id', { ascending: true }), g),
-        cl.from('status_map').select('system_status, woo_status, direction, sort, base').order('sort', { ascending: true }),
-        cl.from('woo_states').select('code, name').order('code', { ascending: true }), // small: the website's list
-        wantOld ? pages(() => cl.from('orders_v').select(COLS.order).lt('placed_at', windowStart().toISOString()).not('archived_at', 'is', null).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP) : Promise.resolve([]),
-        archCounted(cl),
-      ]);
-      if (sm.error) throw sm.error;
+      const snap = await screen(cl, { p_from: windowStart().toISOString(), p_old: !!wantOld });
       stale(g);
-      const rows = uniq(found.concat(old)); // an order placed while paging shifts the next page by one
-      if (ac !== null) archCount = ac;
-      if (wantOld) archSt = 'ready';
-      const ids = rows.map((r) => r.id);
-      const [items, subs, cs] = await Promise.all([within(cl, 'order_items', COLS.item, 'order_id', ids, IDS, g), within(cl, 'sub_orders', COLS.sub, 'order_id', ids, IDS, g), customs(cl)]);
-      stale(g);
-      const skus = [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))];
-      const ps = await within(cl, 'products', 'sku, image_url, permalink, lang', 'sku', skus, SKUS, g);
-      stale(g);
-      leads = new Map(); leadAsked.clear(); await loadLeads(cl, items, g);
-      vendorRows = vs; statuses = sm.data || []; if (cs) custom = cs; customOk = !!cs; images = {}; links = {}; asked.clear();
-      seenO.clear(); seenI.clear(); remember(rows, items);
-      if (ws && !ws.error) states = stateMap(ws.data); // refused (no grant yet) or down: the last list stays, the codes show without one
-      skus.forEach((s) => asked.add(s)); keepAll(ps);
-      orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
-      await shipFees(cl, orders, g);
+      if (snap) fromScreen(snap, wantOld); else await fromTables(cl, wantOld, g);
       setState('ready');
       const app = window.OrdersApp; if (app && app.hydrate) report(() => app.hydrate(data()));
       notify(); // the bell and the dashboard read the orders
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
+  }
+  // the separate reads (before 0300, or when orders_screen failed) — what load() did before decision 24
+  async function fromTables(cl, wantOld, g) {
+    const [found, vs, sm, ws, old, ac] = await Promise.all([
+      pages(() => cl.from('orders_v').select(COLS.order).gte('placed_at', windowStart().toISOString()).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP),
+      pages(() => cl.from('vendors').select('id, name, lead_days').order('id', { ascending: true }), g),
+      cl.from('status_map').select('system_status, woo_status, direction, sort, base').order('sort', { ascending: true }),
+      cl.from('woo_states').select('code, name').order('code', { ascending: true }), // small: the website's list
+      wantOld ? pages(() => cl.from('orders_v').select(COLS.order).lt('placed_at', windowStart().toISOString()).not('archived_at', 'is', null).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP) : Promise.resolve([]),
+      archCounted(cl),
+    ]);
+    if (sm.error) throw sm.error;
+    stale(g);
+    const rows = uniq(found.concat(old)); // an order placed while paging shifts the next page by one
+    if (ac !== null) archCount = ac;
+    if (wantOld) archSt = 'ready';
+    const ids = rows.map((r) => r.id);
+    const [items, subs, cs] = await Promise.all([within(cl, 'order_items', COLS.item, 'order_id', ids, IDS, g), within(cl, 'sub_orders', COLS.sub, 'order_id', ids, IDS, g), customs(cl)]);
+    stale(g);
+    const skus = [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))];
+    const ps = await within(cl, 'products', 'sku, image_url, permalink, lang', 'sku', skus, SKUS, g);
+    stale(g);
+    leads = new Map(); leadAsked.clear(); await loadLeads(cl, items, g);
+    vendorRows = vs; statuses = sm.data || []; if (cs) custom = cs; customOk = !!cs; images = {}; links = {}; asked.clear();
+    seenO.clear(); seenI.clear(); remember(rows, items);
+    if (ws && !ws.error) states = stateMap(ws.data); // refused (no grant yet) or down: the last list stays, the codes show without one
+    skus.forEach((s) => asked.add(s)); keepAll(ps);
+    orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
+    await shipFees(cl, orders, g);
   }
 
   // ---------- the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md) ----------
@@ -887,14 +932,63 @@
       notifySoon();
     } catch (e) { /* the next event or load brings it */ }
   }
-  // one refetch per order at a time; events that arrive meanwhile ask for one more round
+  // usage plan decision 24: the orders asked again, together — one orders_screen call (p_ids) for every order asked in the same
+  // moment (a signal's ids, a write's refetch), instead of 4–6 requests per order. The answer is applied like refresh(): an order
+  // not returned (deleted, or no longer visible) is dropped, one new to the screen and older than its 12 months is left out.
+  // Without the function: each order alone, as before.
+  async function refreshMany(ids) {
+    const cl = c(); const g = gen;
+    if (!cl || !orders) return;
+    const nums = ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+    const snap = nums.length ? await screen(cl, { p_ids: nums }) : null;
+    if (!snap) { for (const id of ids) await refresh(id); return; }
+    if (g !== gen || !orders) return;
+    try {
+      const known = new Set(vendorRows.map((v) => String(v.id)));
+      const fresh = (Array.isArray(snap.vendors) ? snap.vendors : []).filter((v) => v && !known.has(String(v.id)));
+      if (fresh.length) vendorRows = vendorRows.concat(fresh);
+      snap.items.forEach((it) => { if (!it.removed && it.sku) asked.add(it.sku); const p = pidOf(it); if (p) leadAsked.add(p); });
+      keepAll(Array.isArray(snap.products) ? snap.products : []);
+      (Array.isArray(snap.leads) ? snap.leads : []).forEach((x) => leads.set(String(x.product_id), Number(x.days)));
+      const cu = new Map((Array.isArray(snap.customs) ? snap.customs : []).filter((r) => r && r.status_custom).map((r) => [String(r.id), String(r.status_custom)]));
+      const rowOf = new Map(snap.orders.map((r) => [String(r.id), r]));
+      const app = window.OrdersApp; const shown = [];
+      // the ones new to the screen go in oldest first, so the newest ends up on top
+      const order = ids.map(String).filter((id, i, a) => a.indexOf(id) === i).sort((a, b) => (Date.parse((rowOf.get(a) || {}).placed_at) || 0) - (Date.parse((rowOf.get(b) || {}).placed_at) || 0));
+      for (const id of order) {
+        const row = rowOf.get(id);
+        if (!row) { // gone from the view (deleted on another screen, 5.5 decision 10): drop it here too
+          const gone = orders.findIndex((x) => x.id === id);
+          if (gone >= 0) { orders.splice(gone, 1); if (app && app.removeOrder) report(() => app.removeOrder(id)); }
+          continue;
+        }
+        const i = orders.findIndex((x) => x.id === id);
+        if (i < 0 && !(Date.parse(row.placed_at) >= windowStart().getTime())) continue; // older than the screen's 12 months
+        if (cu.has(id)) custom.set(id, cu.get(id)); else custom.delete(id);
+        const its = snap.items.filter((it) => String(it.order_id) === id); const sbs = snap.subs.filter((s) => String(s.order_id) === id);
+        remember([row], its);
+        const next = toScreen([row], its, sbs, vendorRows, { links, states, leads, custom })[0];
+        putShips([next], snap.ships);
+        if (i >= 0) orders[i] = next; else orders.unshift(next);
+        shown.push(next);
+      }
+      names = vendorNames(orders);
+      shown.forEach((o) => { if (app && app.applyOrder) report(() => app.applyOrder(o)); });
+      notifySoon();
+    } catch (e) { /* the next event or load brings it */ }
+  }
+  // the orders waiting to be read again: every refetch(id) of the same moment joins one call (it starts a tick later); an order asked
+  // again while its read is on the way is read once more after it. → a promise settled once every order asked so far was read.
+  const want = new Set(); let draining = null; const BATCH = 200;
   function refetch(id) {
-    const run = busy.get(id);
-    if (run) { run.again = true; return run.done; }
-    const st = { again: true };
-    st.done = (async () => { try { while (st.again) { st.again = false; await refresh(id); } } finally { if (busy.get(id) === st) busy.delete(id); } })();
-    busy.set(id, st);
-    return st.done;
+    want.add(String(id));
+    if (!draining) draining = Promise.resolve().then(drain);
+    return draining;
+  }
+  async function drain() {
+    try {
+      while (want.size) { const ids = Array.from(want).slice(0, BATCH); ids.forEach((x) => want.delete(x)); await refreshMany(ids); }
+    } finally { draining = null; }
   }
   function onChange(p) {
     const row = p && p.new; if (!row) return undefined;
@@ -987,7 +1081,7 @@
     return out;
   }
   const imageOf = (sku) => (sku && images[sku]) || '';
-  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
+  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); want.clear(); screenOn = true; setState('idle'); }
   // 0244 (Safwat 12 Dec — docs/superpowers/plans/2026-12-12-returns-split.md): an order cancelled after its Bosta shipment went out and
   // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
@@ -995,7 +1089,7 @@
   window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaPrep, bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickupAgain, bostaSays, bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
-    setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
+    setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch, batches: () => screenOn,
     makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };
   window.IBOrdersStore = window.IBOrders; // the name block 29's write hooks call
 })();

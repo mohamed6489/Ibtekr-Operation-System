@@ -161,23 +161,34 @@ Deno.test('imagine: shelf = every product on sale under the home roots, in stock
   const counts: any[] = [];
   const db = fakeDb({
     vendors: [vendorRow(7)],
-    woo_categories: [{ id: 4117, name: 'Best Seller', parent_id: 0 }, { id: 241, name: 'Furniture', parent_id: 0 }, { id: 4596, name: 'Nightstands', parent_id: 241 }, { id: 900, name: 'Fashion', parent_id: 0 }],
+    woo_categories: [{ id: 4117, name: 'Best Seller', parent_id: 0 }, { id: 241, name: 'Furniture', parent_id: 0, ar_id: 255 }, { id: 4596, name: 'Nightstands', parent_id: 241, ar_id: 4600 }, { id: 900, name: 'Fashion', parent_id: 0 }],
+    sync_state: [],
     products: [prod(301, { category_ids: [4117, 4596], attrs: { size: ['60*50*50 cm'], style: ['Bohemian'], material: ['Rattan'] } }), prod(302, { category_ids: [900] }),
       prod(303, { category_ids: [4596], stock_status: 'outofstock' }), prod(304, { category_ids: [4596], status: 'draft' }),
       prod(305, { category_ids: [4596], lang: 'ar', translation_ids: { ar: 305, en: 301 } }), // the Arabic copy of 301 = the same piece
-      prod(306, { category_ids: [4596], lang: 'ar', type: 'variable', translation_ids: { ar: 306 } })], // in Arabic only on the store
+      prod(306, { category_ids: [4596], lang: 'ar', type: 'variable', translation_ids: { ar: 306 } }), // in Arabic only on the store
+      prod(307, { category_ids: [4596], translation_ids: { ar: 250, en: 307 } }), prod(250, { name: 'صينية تقديم', lang: 'ar', translation_ids: { ar: 250, en: 307 } }), // a lamp the store joined to a tray
+      prod(308, { category_ids: [4596], translation_ids: { ar: 408, en: 308 } }), prod(408, { name: 'كومودينو', lang: 'ar', status: 'pending', image_url: 'https://ibtekr.club/wp-content/uploads/308.jpg', translation_ids: { ar: 408, en: 308 } })],
   }, { rpc: { imagine_rate_take: () => true, imagine_public: () => CFG, imagine_count: (a: any) => { counts.push(a); return true; } } });
-  const res = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => NOW } as any);
-  assertEquals(res.status, 200);
-  const b = await res.json();
-  assertEquals(Object.keys(b.products), ['301', '306']);
+  const asked: string[] = []; let down = false;
+  const store = (u: string) => { asked.push(u); return Promise.resolve(down ? new Response('no', { status: 503 }) : new Response(JSON.stringify([{ id: 255, name: 'أثاث' }, { id: 4600, name: 'كومودينو &amp; أدراج' }]), { status: 200 })); };
+  const call = async (now = NOW) => { const r = await handler(new Request('https://x/imagine', { method: 'POST', body: JSON.stringify({ action: 'shelf' }) }), { env: ENV, db, now: () => now, fetch: store } as any); return { status: r.status, body: await r.json() }; };
+  // the store does not answer: the English names, and it is not asked again before an hour
+  down = true; assertEquals((await call()).body.tree['241'].ar, 'Furniture'); assertEquals((await call()).body.tree['241'].ar, 'Furniture'); assertEquals(asked.length, 1);
+  down = false; const { status, body: b } = await call(new Date(Date.parse(NOW) + 3700_000).toISOString());
+  assertEquals(status, 200);
+  assertEquals(asked[1], 'https://ibtekr.club/ar/wp-json/wc/store/v1/products/categories?per_page=100&page=1');
+  assertEquals([b.tree['241'].ar, b.tree['241'].en, b.tree['4596'].ar], ['أثاث', 'Furniture', 'كومودينو & أدراج']); // the categories in Arabic, from the store's own list
+  await call(new Date(Date.parse(NOW) + 7200_000).toISOString()); assertEquals(asked.length, 2); // … asked once a day
+  assertEquals(Object.keys(b.products), ['301', '306', '308']); // 307's Arabic page is another product's: off the page until the store puts it right
+  assertEquals([b.products['308'].ar, b.products['308'].arId], ['كومودينو', null]); // its Arabic page is not published: the name, never a dead link
   assertEquals([b.products['301'].arId, b.products['301'].opts], [null, false]);
   assertEquals([b.products['306'].arId, b.products['306'].opts], [306, true]);
   assertEquals(b.products['301'].dims, { w: 60, d: 50, h: 50 });
   assertEquals(b.products['301'].styles, ['boho', 'natural']);
   assertEquals([b.products['301'].cat, b.products['301'].group], [4596, 'furniture']); // not «Best Seller», where the store files it first
   assertEquals(b.tree['241'].kids, [4596]);
-  assertEquals(b.tree['4596'].n, 2);
+  assertEquals(b.tree['4596'].n, 3);
   assertEquals(b.roots, [241]);
   assert(!b.tree['900']);
 });

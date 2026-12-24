@@ -11,13 +11,13 @@
 //   POST { action: 'track', kind, key? }                        → { ok }
 //   429 { error: 'busy' } over the limit · 403 { error: 'off' } when the page is off (looks / track)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { HOME_ROOTS, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
+import { HOME_ROOTS, arabicOf, catsOf, cleanQuery, homePics, isTwin, protoLook, protoProduct, publicItem, publicLook, rankLooks, rateTag, scoreLook, smallOf, trackInput } from '../_shared/imagine.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
-export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
+export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetch?: typeof fetch };
 
 const ACTIONS = ['config', 'looks', 'catalog', 'shelf', 'items', 'track'];
 const SHELF_MAX = 3000; // the studio's whole shelf (the prototype's 1,024 + room to grow)
@@ -108,6 +108,54 @@ async function looks(deps: Deps, cfg: Json, args: Json) {
 
 // part two: the whole catalogue in the prototype's shape (decisions 13 / 20)
 const P_COLS = 'id, name, type, lang, price, regular_price, image_url, permalink, status, stock_status, trashed_at, translation_ids, category_ids, attrs, vendor_id';
+const inBits = <T>(a: T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+// the site's tree (the mirror's own names are the English ones; `ar` = the Arabic, from arabicCats)
+async function tree(deps: Deps): Promise<Map<number, Json>> {
+  const { data } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(3000);
+  return new Map<number, Json>((Array.isArray(data) ? data : []).map((c: Json) => [Number(c.id), c]));
+}
+const word = (s: unknown) => String(s ?? '').replace(/&amp;/g, '&').replace(/[<>]/g, '').trim().slice(0, 60);
+const nodeOf = (id: number, cats: Map<number, Json>, ar: Json) => { const c: Json = cats.get(id) ?? {}; const en = word(c.name); return { id, ar: word(ar[String(c.ar_id)]) || en, en, parent: Number(c.parent_id) || 0 }; };
+// product rows → the page's pieces (protoProduct): the Arabic copy's name and page, the maker's public name, the place in the tree; a row
+// that is not on sale, or that the store has joined to another product's Arabic page, is left out
+async function pieces(deps: Deps, rows: Json[], cats: Map<number, Json>, roots: number[]): Promise<Json[]> {
+  const ar = new Map<number, Json>(rows.map((p) => [Number(p.id), p])), makers = new Map<string, string>();
+  const arIds = [...new Set(rows.map((p) => Number(p.translation_ids?.ar)).filter((n) => Number.isInteger(n) && n > 0 && !ar.has(n)))];
+  const vIds = [...new Set(rows.map((p) => p.vendor_id).filter(Boolean))];
+  await Promise.all([
+    ...inBits(arIds, 300).map(async (ids) => { const { data } = await deps.db.from('products').select('id, name, status, image_url').in('id', ids); for (const r of Array.isArray(data) ? data : []) ar.set(Number(r.id), r); }),
+    ...inBits(vIds, 300).map(async (ids) => { const { data } = await deps.db.from('vendors').select('id, name').in('id', ids); for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? '')); }),
+  ]);
+  return rows.map((p) => protoProduct(p, arabicOf(p, ar.get(Number(p.translation_ids?.ar))), makers.get(String(p.vendor_id)) ?? '', cats, roots)).filter(Boolean) as Json[];
+}
+// the categories' Arabic names: this system keeps the English ones only, so they come from the store's own public list — asked once a day
+// and kept (sync_state «imagine_cats_ar» — names only); a store that does not answer is asked again after an hour, the English name meanwhile
+const CATS_KEY = 'imagine_cats_ar'; const CATS_KEEP = 24 * 3600_000; const CATS_RETRY = 3600_000;
+async function arabicCats(deps: Deps, site: string | null): Promise<Json> {
+  const now = Date.parse(deps.now()); let kept: Json = {};
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', CATS_KEY).maybeSingle(); if (isObj(data) && isObj(data.value)) kept = data.value; } catch { kept = {}; }
+  const names = isObj(kept.names) ? kept.names : {};
+  if (!site || now - (Date.parse(kept.at) || 0) < CATS_KEEP || now - (Date.parse(kept.tried) || 0) < CATS_RETRY) return names;
+  const ask = async (): Promise<Json> => {
+    const out: Json = {}; let full = false;
+    try {
+      for (let page = 1; page <= 6 && !full; page++) {
+        const res = await (deps.fetch ?? fetch)(site + '/ar/wp-json/wc/store/v1/products/categories?per_page=100&page=' + page, { signal: AbortSignal.timeout(6000) });
+        const list = res.ok ? await res.json() : null; if (!Array.isArray(list)) break;
+        for (const c of list) if (Number.isInteger(c?.id)) out[String(c.id)] = word(c.name);
+        full = list.length < 100;
+      }
+    } catch { full = false; }
+    const next = full && Object.keys(out).length ? { at: deps.now(), names: out } : { ...kept, tried: deps.now() };
+    await deps.db.from('sync_state').upsert({ key: CATS_KEY, value: next }, { onConflict: 'key' });
+    return isObj(next.names) ? next.names : {};
+  };
+  if (!Object.keys(names).length) return await ask();
+  const later = ask().catch(() => ({})); // the names of yesterday now, today's for the next visitor
+  try { (globalThis as Json).EdgeRuntime?.waitUntil?.(later); } catch { /* not on the platform */ }
+  return names;
+}
+const siteOf = (rows: Json[]): string | null => { for (const p of rows) { try { const u = new URL(String(p.permalink ?? '')); if (u.protocol === 'https:') return u.origin; } catch { /* the next one */ } } return null; };
 async function catalog(deps: Deps, cfg: Json): Promise<Json> {
   const { data: rows, error } = await deps.db.from('imagine_looks')
     .select('id, title, title_en, descr, descr_en, room, light, styles, colors, image_path, items, hero, sort')
@@ -125,8 +173,7 @@ async function catalog(deps: Deps, cfg: Json): Promise<Json> {
       for (const p of Array.isArray(data) ? data : []) raw.set(Number(p.id), p);
     }
   };
-  const [, { data: catRows }] = await Promise.all([read([...pieceIds]), deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(3000)]);
-  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
+  const [cats] = await Promise.all([tree(deps), read([...pieceIds])]);
   const roots = rootsOf(cfg);
   // the alternatives: products on sale in the category the piece stands in (catsOf), in stock, not already in a look
   const firstCats = [...new Set([...raw.values()].map((p) => catsOf(p.category_ids, cats, roots)[0]).filter(Number.isInteger))] as number[];
@@ -135,23 +182,9 @@ async function catalog(deps: Deps, cfg: Json): Promise<Json> {
       .eq('status', 'publish').eq('stock_status', 'instock').is('trashed_at', null).order('total_sales', { ascending: false }).limit(ALT_MAX + 3)));
     for (const { data } of got) for (const p of Array.isArray(data) ? data : []) if (!isTwin(p) && !raw.has(Number(p.id))) raw.set(Number(p.id), p);
   }
-  const arIds = [...raw.values()].map((p) => Number(p.translation_ids?.ar)).filter((n) => Number.isInteger(n) && !raw.has(n));
-  const arName = new Map<number, string>();
-  for (let i = 0; i < arIds.length; i += 200) {
-    const { data } = await deps.db.from('products').select('id, name').in('id', arIds.slice(i, i + 200));
-    for (const r of Array.isArray(data) ? data : []) arName.set(Number(r.id), String(r.name ?? ''));
-  }
-  const vIds = [...new Set([...raw.values()].map((p) => p.vendor_id).filter(Boolean))];
-  const makers = new Map<string, string>();
-  if (vIds.length) {
-    const { data } = await deps.db.from('vendors').select('id, name').in('id', vIds);
-    for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? ''));
-  }
+  const [list2, ar] = await Promise.all([pieces(deps, [...raw.values()], cats, roots), arabicCats(deps, siteOf([...raw.values()]))]);
   const products: Json = {}; const live = new Map<number, Json>();
-  for (const p of raw.values()) {
-    const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats, roots);
-    if (x) { products[x.id] = x; live.set(x.id, x); }
-  }
+  for (const x of list2) { products[x.id] = x; live.set(x.id, x); }
   const looks: Json[] = [];
   const url = await signAll(deps, list.flatMap((l) => (l.image_path ? [String(l.image_path), smallOf(String(l.image_path))] : [])));
   for (const l of list) {
@@ -159,21 +192,18 @@ async function catalog(deps: Deps, cfg: Json): Promise<Json> {
     const look = protoLook(l, live, url.get(String(l.image_path)) ?? null, url.get(smallOf(String(l.image_path)) ?? '') ?? null);
     if (look) looks.push(look);
   }
-  // the tree: every category a product sits in, with its ancestors (names for the groups and the PDP crumbs)
-  const tree: Json = {}; const used = new Set<number>();
-  for (const p of live.values()) { let c = Number(p.cat); while (cats.has(c) && !used.has(c)) { used.add(c); c = Number(cats.get(c)?.parent_id) || 0; } }
-  const arCat = new Map<number, string>();
-  for (const c of cats.values()) if (Number.isInteger(Number(c.ar_id))) arCat.set(Number(c.id), String(cats.get(Number(c.ar_id))?.name ?? ''));
-  for (const id of used) { const c: Json = cats.get(id) ?? {}; tree[id] = { id, ar: String(arCat.get(id) || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60), parent: Number(c.parent_id) || 0 }; }
-  return { looks, products, tree };
+  // the tree: every category a piece stands in, with the ones above it
+  const nodes: Json = {}; const used = new Set<number>();
+  for (const p of live.values()) for (let c of (p.cats ?? [p.cat]) as number[]) while (cats.has(c) && !used.has(c)) { used.add(c); c = Number(cats.get(c)?.parent_id) || 0; }
+  for (const id of used) nodes[id] = nodeOf(id, cats, ar);
+  return { looks, products, tree: nodes };
 }
 
 // part two: the studio's shelf — every product on sale under the home roots, the tree with kids and counts (decision 15 / phase 8)
 const rootsOf = (cfg: Json): number[] => (Array.isArray(cfg.roots) ? cfg.roots : HOME_ROOTS).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 10);
 async function shelf(deps: Deps, cfg: Json): Promise<Json> {
   const roots = rootsOf(cfg);
-  const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id, ar_id').limit(3000);
-  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
+  const cats = await tree(deps);
   const kids = new Map<number, number[]>();
   for (const c of cats.values()) { const p = Number(c.parent_id) || 0; if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(Number(c.id)); }
   const under = new Set<number>(); const stack = roots.filter((r: number) => cats.has(r));
@@ -188,34 +218,17 @@ async function shelf(deps: Deps, cfg: Json): Promise<Json> {
     for (const p of page) if (!isTwin(p)) raw.push(p);
     if (page.length < 1000) break;
   }
-  const arIds = raw.map((p) => Number(p.translation_ids?.ar)).filter(Number.isInteger);
-  const arName = new Map<number, string>();
-  for (let i = 0; i < arIds.length; i += 300) {
-    const { data } = await deps.db.from('products').select('id, name').in('id', arIds.slice(i, i + 300));
-    for (const r of Array.isArray(data) ? data : []) arName.set(Number(r.id), String(r.name ?? ''));
-  }
-  const vIds = [...new Set(raw.map((p) => p.vendor_id).filter(Boolean))];
-  const makers = new Map<string, string>();
-  for (let i = 0; i < vIds.length; i += 300) {
-    const { data } = await deps.db.from('vendors').select('id, name').in('id', vIds.slice(i, i + 300));
-    for (const v of Array.isArray(data) ? data : []) makers.set(String(v.id), String(v.name ?? ''));
-  }
+  const [list, ar] = await Promise.all([pieces(deps, raw.slice(0, SHELF_MAX), cats, roots), arabicCats(deps, siteOf(raw))]);
   const products: Json = {}; const count = new Map<number, number>();
-  for (const p of raw.slice(0, SHELF_MAX)) {
-    const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats, roots);
-    if (!x || x.oos) continue;
+  for (const x of list) {
+    if (x.oos) continue;
     products[x.id] = x;
     const seen = new Set<number>(); // once in every place it stands, and above it
     for (let c of (x.cats ?? [x.cat]) as number[]) while (cats.has(c) && !seen.has(c)) { seen.add(c); count.set(c, (count.get(c) ?? 0) + 1); c = Number(cats.get(c)?.parent_id) || 0; }
   }
-  const tree: Json = {};
-  for (const id of under) {
-    const c: Json = cats.get(id) ?? {};
-    const ar = Number.isInteger(Number(c.ar_id)) ? String(cats.get(Number(c.ar_id))?.name ?? '') : '';
-    tree[id] = { id, ar: String(ar || c.name || '').replace(/[<>]/g, '').slice(0, 60), en: String(c.name || '').replace(/[<>]/g, '').slice(0, 60),
-      parent: Number(c.parent_id) || 0, kids: (kids.get(id) ?? []).filter((k) => under.has(k)), n: count.get(id) ?? 0 };
-  }
-  return { products, tree, roots: roots.filter((r: number) => tree[r]) };
+  const nodes: Json = {};
+  for (const id of under) nodes[id] = { ...nodeOf(id, cats, ar), kids: (kids.get(id) ?? []).filter((k) => under.has(k)), n: count.get(id) ?? 0 };
+  return { products, tree: nodes, roots: roots.filter((r: number) => nodes[r]) };
 }
 
 // the page's settings as the visitor gets them: the lists, the home page's words, and the links of its own pictures (decision 28)
@@ -237,16 +250,8 @@ async function items(deps: Deps, args: Json, cfg: Json) {
   const { data, error } = await deps.db.from('products').select(P_COLS).in('id', ids);
   if (error) throw new Error('items ' + (error.code ?? ''));
   const raw: Json[] = Array.isArray(data) ? data : [];
-  const { data: catRows } = await deps.db.from('woo_categories').select('id, name, parent_id').limit(3000);
-  const cats = new Map<number, Json>((Array.isArray(catRows) ? catRows : []).map((c: Json) => [Number(c.id), c]));
-  const arIds = raw.map((p) => Number(p.translation_ids?.ar)).filter(Number.isInteger);
-  const arName = new Map<number, string>();
-  if (arIds.length) { const { data: ar } = await deps.db.from('products').select('id, name').in('id', arIds); for (const r of Array.isArray(ar) ? ar : []) arName.set(Number(r.id), String(r.name ?? '')); }
-  const vIds = [...new Set(raw.map((p) => p.vendor_id).filter(Boolean))];
-  const makers = new Map<string, string>();
-  if (vIds.length) { const { data: vs } = await deps.db.from('vendors').select('id, name').in('id', vIds); for (const v of Array.isArray(vs) ? vs : []) makers.set(String(v.id), String(v.name ?? '')); }
-  const products: Json = {}; const roots = rootsOf(cfg);
-  for (const p of raw) { const x = protoProduct(p, arName.get(Number(p.translation_ids?.ar)), makers.get(String(p.vendor_id)) ?? '', cats, roots); if (x) products[x.id] = x; }
+  const products: Json = {};
+  for (const x of await pieces(deps, raw, await tree(deps), rootsOf(cfg))) products[x.id] = x;
   return json(200, { products });
 }
 

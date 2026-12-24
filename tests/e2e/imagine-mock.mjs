@@ -83,7 +83,7 @@ export function imagineRoute(c) {
   // part two (0294): the prototype's shape — the same rules as the function (protoProduct · protoLook)
   if (action === 'catalog' || action === 'shelf' || action === 'items') {
     const prods = new Map();
-    for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), p._ar, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
+    for (const p of I.products) { const x = protoProduct(Object.assign({}, p, { image_url: 'https://ibtekr.club/x.jpg' }), { name: p._ar, id: (p.translation_ids || {}).ar || null, wrong: false }, p._maker, CATS); if (x) { x.img = p._img; prods.set(x.id, x); } }
     const products = Object.fromEntries([...prods].map(([k, v]) => [k, v]));
     if (action === 'items') { const want = new Set((b.ids || []).map(Number)); return json(200, { products: Object.fromEntries([...prods].filter(([k]) => want.has(k))) }); }
     if (action === 'shelf') {

@@ -1,6 +1,7 @@
 // cs-auto: the auto-reply engine's function (phase 6.5, docs/superpowers/plans/2026-11-08-phase-6-5-autoreply.md decision 7).
 // Deployed with verify_jwt false; it authenticates each request itself:
-//   POST { action: 'tick' } with X-Sync-Secret (the sync secret of 0008; cron cs-auto-tick every 5 minutes, 0058) and no
+//   POST { action: 'tick' } with X-Sync-Secret (the sync secret of 0008; cron cs-auto-tick every 5 minutes, 0058 — only when
+//     public.cs_auto_due() finds work, 0299: any new work in the tick adds its condition there, or the job never calls it) and no
 //     Authorization: the enabled rules × the events of our tables since the last tick → _shared/cs-auto-run.ts tick(): the sends
 //     (WhatsApp 1 text / template, Messenger / Instagram, WhatsApp 2 queued for the bridge), the holds whose time came, the
 //     «no answer in 24 hours» tickets; the memory in sync_state «cs-auto». While settings «cs».auto.live is off every fired rule is

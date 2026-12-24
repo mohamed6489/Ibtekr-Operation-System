@@ -789,6 +789,24 @@ function productColumns(p) {
   };
 }
 
+/**
+ * The mirror's row holds the product the site lists ({ id, status, date_modified_gmt } at least) at that very version: the same last change
+ * and the same status (so one that went to the trash, or came back, is another version). No row → false.
+ */
+export const sameVersion = (row, p) => !!row && (row.status ?? null) === orNull(p.status) && ms(row.woo_modified_at) === ms(p.date_modified_gmt);
+
+/**
+ * Of a page the backup pull read, the products the mirror does not hold at that very version. The webhook brought most of the others
+ * minutes ago, and every write of the table makes the open pages read their products again (usage plan decision 19: a scheduled run writes
+ * only what changed). One read of the page's ids; none for an empty page.
+ */
+export async function movedProducts(ctx, page) {
+  const list = page.filter((p) => isObj(p) && wooId(p.id) !== null);
+  if (!list.length) return [];
+  const held = new Map((await selectIn(ctx.db, 'products', 'id, status, woo_modified_at', 'id', list.map((p) => wooId(p.id)))).map((r) => [Number(r.id), r]));
+  return list.filter((p) => !sameVersion(held.get(wooId(p.id)), p));
+}
+
 /** Products → products (upsert on id). → { written: [ids], skipped: n, failed: n (refused rows) }. */
 export async function writeProducts(ctx, wooProducts) {
   const list = lastById(wooProducts.filter(isObj));

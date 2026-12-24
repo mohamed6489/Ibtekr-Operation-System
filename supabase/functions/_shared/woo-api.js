@@ -120,13 +120,20 @@ export function wooApi(env, fetchFn) {
     return { data, total: num(res.headers.get('x-wp-total')), pages: num(res.headers.get('x-wp-totalpages')) };
   }
 
-  /** GET page 1, 2, … (per_page PER_PAGE) until a short page, X-WP-TotalPages or maxPages; → { pages, done }. */
+  /**
+   * GET page 1, 2, … (per_page PER_PAGE) until the last one or maxPages; onPage(items, page, more) — more: another page follows.
+   * → { pages, done }. The last page of a wc/ list is the one its own X-WP-TotalPages names, however few items it holds: WooCommerce leaves
+   * out of a page an item it cannot load, and a list that stopped at a short page lost every page after it. No such header, or Dokan's
+   * lists: a short page ends it.
+   */
   async function eachPage(path, query, onPage, { maxPages = MAX_PAGES, startPage = 1 } = {}) {
     for (let page = startPage; ; page++) {
       const r = await request('GET', path, { query: { ...query, per_page: PER_PAGE, page } });
       if (!Array.isArray(r.data)) throw new WooError(200, `GET ${path}`, 'expected a JSON array');
-      await onPage(r.data, page);
-      if (r.data.length < PER_PAGE || (r.pages !== null && page >= r.pages)) return { pages: page, done: true };
+      const counted = r.pages !== null;
+      const last = (counted && page >= r.pages) || (r.data.length < PER_PAGE && !(counted && path.startsWith('wc/')));
+      await onPage(r.data, page, !last);
+      if (last) return { pages: page, done: true };
       if (page - startPage + 1 >= maxPages) return { pages: page, done: false };
     }
   }

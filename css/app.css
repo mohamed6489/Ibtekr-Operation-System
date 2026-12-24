@@ -3578,6 +3578,9 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
      — the colour is the weakest rule (:where) so every row colour of a table still wins over it */
   table.sticky-end tr>:last-child{position:sticky;inset-inline-end:0;z-index:2}
   table.sticky-end thead tr>:last-child{z-index:3}
+  /* its open ⋮ menu over the rows under it: the pinned cells of the next rows (later, the same level) covered the menu's items —
+     the cell that holds an open menu goes above them, the head and the shadow (the live check 24 Dec, decision 6) */
+  table.sticky-end tr>:last-child:has([aria-expanded="true"]){z-index:9}
   :where(table.sticky-end>tbody>tr,table.sticky-end>tfoot>tr)>td:last-child{background:var(--color-bg-base)}
   /* a picked row's pinned first cells take the pick's colour like the rest of the row (they took the hover's) */
   .sticky-col1.sticky-sel tbody tr.is-sel td:nth-child(-n+2){background:var(--color-selected-bg)}

@@ -210,8 +210,21 @@ async function logSince(db: Db, actions: string[], since: string): Promise<Json[
 const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
 // the orders' own status log since a time (order_events — a row per changed column, written by the tables' triggers alone: no page and
 // no member writes it, so an alert may be decided on it — unlike the activity log)
-async function eventsSince(db: Db, kinds: string[], since: string): Promise<Json[]> {
-  return rows(await db.from('order_events').select('id, at, order_id, item_id, kind, old_value, new_value').in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+// — read once a tick for every rule that ran from the same time (usage plan decision 22: the orders' and the makers' rules each asked it
+// for their own kinds), each caller keeping its kinds and its first 1000 as before
+const EVENT_KINDS = ['status', 'item_status', 'confirm'];
+async function eventsSince(db: Db, w: World, kinds: string[], since: string): Promise<Json[]> {
+  const cols = 'id, at, order_id, item_id, kind, old_value, new_value';
+  if (kinds.some((k) => !EVENT_KINDS.includes(k))) return rows(await db.from('order_events').select(cols).in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+  const all = await onceA(w, 'order_events|' + since, async () => {
+    const out: Json[] = [];
+    for (let i = 0; i < 5000; i += 1000) {
+      const page = rows(await db.from('order_events').select(cols).in('kind', EVENT_KINDS).gte('at', since).order('at', { ascending: true }).order('id', { ascending: true }).range(i, i + 999));
+      out.push(...page); if (page.length < 1000) break;
+    }
+    return out;
+  });
+  return all.filter((e) => kinds.includes(String(e.kind))).slice(0, 1000);
 }
 
 // ---------------------------------------------------------------- the entities of a rule
@@ -454,7 +467,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // 'customer'), `x` his message's values; no phone, no address, no e-mail (read when the message goes out — index.ts)
     case 'customers.order_status': case 'customers.sub_status': if (!(ty === 'order_status' && st === 'new')) {
       const main = ty === 'order_status';
-      const E = await eventsSince(db, [main ? 'status' : 'item_status'], since);
+      const E = await eventsSince(db, w, [main ? 'status' : 'item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>();
       for (const e of E) { const k = main ? String(e.order_id ?? '') : e.item_id == null ? '' : String(e.item_id); if (!k) continue; if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e); }
       const moved = [...last.entries()].filter(([k, e]) => String(e.new_value ?? '') === st && first.get(k) !== st).map(([k]) => Number(k)).filter((n) => Number.isFinite(n));
@@ -612,7 +625,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // 0268 (ship-money-pickup ب5 — decision 13): an order its maker's courier collected left «مكتمل» after the automatic Dokan request
     // (the collection settled) — one alert an order × maker: the order, the maker, the collection and what the request took. Nothing undone.
     case 'accounts.collect': {
-      const ev = (await eventsSince(db, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);
+      const ev = (await eventsSince(db, w, ['status'], since)).filter((e) => String(e.old_value ?? '') === 'مكتمل' && String(e.new_value ?? '') !== 'مكتمل' && !e.item_id);
       if (!ev.length) return [];
       const ids = [...new Set(ev.map((e) => Number(e.order_id)))];
       const mv = rows(await db.from('acc_vendor_moves').select('id, vendor_id, order_id, amount, settled_by').eq('kind', 'تحصيل المبتكر').is('voided_at', null).not('settled_by', 'is', null).in('order_id', ids).limit(300));
@@ -775,7 +788,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       // Safwat 21 Dec (0278): the state is the product status itself («مؤكد» · «قيد التنفيذ» · «ملغي» · any status the system has, the
       // admin's added ones too); «مؤكد» alone also means the order itself was confirmed
       const want = st; const isConf = st === 'مؤكد'; if (!want) return [];
-      const E = await eventsSince(db, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
+      const E = await eventsSince(db, w, isConf ? ['item_status', 'confirm'] : ['item_status'], since);
       const first = new Map<string, string>(); const last = new Map<string, Json>(); const conf = new Map<string, number>();
       for (const e of E) {
         if (e.kind === 'confirm') { const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
@@ -876,7 +889,9 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // one alert an event (its id the event's). Numbers only — never a product or a customer
     case 'makers.exec': {
       if (!['near', 'paused', 'back', 'resumed'].includes(st)) return [];
-      const E = rows(await db.from('maker_exec_events').select('id, vendor_id, kind, orders, pieces, o_max, p_max, products, at').eq('kind', st).gte('at', since).order('at', { ascending: true }).limit(500));
+      // the four kinds' rules read the events once a tick (usage plan decision 22), each its own kind
+      const E = (await onceA(w, 'maker_exec_events|' + since, async () => rows(await db.from('maker_exec_events').select('id, vendor_id, kind, orders, pieces, o_max, p_max, products, at').in('kind', ['near', 'paused', 'back', 'resumed']).gte('at', since).order('at', { ascending: true }).limit(2000))))
+        .filter((e) => e.kind === st).slice(0, 500);
       if (!E.length) return [];
       const vs = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(E.map((e) => String(e.vendor_id)))]).limit(500)).map((v) => [String(v.id), String(v.name)]));
       const word: Record<string, string> = { near: 'قرّب من الحد الأقصى للتنفيذ', paused: 'وصل للحد الأقصى — منتجاته اتقفلت', back: 'نزل تحت الحد — ترجّع منتجاته؟', resumed: 'منتجاته رجعت' };
@@ -936,6 +951,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // admin only; never a customer's words, a reply's text or a phone — the channel by its name, the person by his
     case 'autoreply.approvals': {
       const cols = 'id, aud, title, roles, level, member_id, customer_id, vendor_id, status, timeout_at, decided_by, decided_at, created_at';
+      // one look first for the five states' rules (usage plan decision 22): nothing pending or approved, decided or timed out since then =
+      // no state has anything (a look that failed reads on as before)
+      const any = await onceA(w, 'ar_approvals:any|' + since, async () => { const r = await db.from('ar_approvals').select('id').or('status.eq.pending,status.eq.approved,decided_at.gte.' + since + ',timeout_at.gte.' + since).limit(1); return r.error ? null : (Array.isArray(r.data) ? r.data : []); });
+      if (Array.isArray(any) && !any.length) return [];
       const q = () => db.from('ar_approvals').select(cols);
       const minutes = (P ?? (st === 'near' ? 10 : 30)) * 60_000;
       const L = rows(st === 'new' ? await q().eq('status', 'pending').gte('created_at', since).limit(300)

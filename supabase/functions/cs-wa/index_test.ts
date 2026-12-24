@@ -441,6 +441,16 @@ Deno.test('down_since: a linked number that drops keeps the start of the outage;
   assertEquals([db.row('cs_wa_state', 'wa2', 'channel').logout_at, db.row('cs_wa_state', 'wa2', 'channel').down_since], [null, null], 'linked again: both cleared');
 });
 
+Deno.test('decision 22: campaign_next on a number with no campaign scheduled or running is «idle» after one look — the switch and the number\'s job are not read; the outbox reads the number\'s row once', async () => {
+  const { db, deps } = setup();
+  let from = db.calls.length;
+  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa1' })).body, { result: 'ok', items: [], reason: 'idle' });
+  assertEquals(db.calls.slice(from).map((c: any) => c.table), ['cs_channels', 'cs_campaigns']);
+  from = db.calls.length;
+  await bridge(deps, { action: 'outbox', channel: 'wa1' });
+  assertEquals(db.calls.slice(from).filter((c: any) => c.table === 'cs_channels').length, 1, 'its audience comes with its row');
+});
+
 Deno.test('decision 22: a connected heartbeat that changes nothing writes the state row every 4 minutes at most and the channel row not at all; any change writes at once', async () => {
   const { db, deps, at } = setup();
   const later = (msAhead: number) => new Date(Date.parse(at.now) + msAhead).toISOString();

@@ -14,6 +14,8 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 
 const BOHO = '0e0a0000-0000-4000-8000-000000000001', MODERN = '0e0a0000-0000-4000-8000-000000000002';
+// the discount is said only when its coupon is on the site (settings sell.coupon)
+const SELL = { sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: 'imagine', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } };
 const counted = (kind) => mock.imagine.counts.filter((c) => c[0] === kind);
 
 test('the home: the prototype\'s hero, the ready designs from the server, the room rail and the sort; the draft and the look with no piece left never show', async ({ page }) => {
@@ -27,21 +29,26 @@ test('the home: the prototype\'s hero, the ready designs from the server, the ro
   expect(looks).not.toContain('#look-0e0a0000-0000-4000-8000-000000000004'); // the draft
   expect(looks).not.toContain('#look-0e0a0000-0000-4000-8000-000000000005'); // its only piece left the site
   expect(counted('open').length).toBe(1);
-  // the room rail filters
-  await page.locator('[data-filter="bedroom"]').click();
+  // a room's card = its own link: its designs only, and the chip's × brings them all back
+  await page.locator('a.room[href="#room-bedroom"]').click();
+  await expect(page).toHaveURL(/#room-bedroom$/);
   await expect(page.locator('.grid a[href="#look-' + BOHO + '"]')).toHaveCount(0);
+  await expect(page.locator('a.room[href="#room-dining"]')).toHaveCount(0); // a room with no design is not shown
+  await page.locator('.toolbar a.chip.on').click();
+  await expect(page.locator('.grid a[href="#look-' + BOHO + '"]').first()).toBeVisible();
   // fashion is «soon» with «بلّغني»
   await page.locator('[data-exp="fashion"]').click();
   await page.locator('#notifyMe').click();
-  await expect(page.locator('#toast')).toContainText('هنبلّغك');
+  await expect(page.locator('#toast')).toContainText('شكرًا، وصلنا إنه يهمّك');
   expect(counted('notify').length).toBe(1);
 });
 
 test('a look: the dots, the pieces with the site\'s links, the complete-look discount, cart and WhatsApp; a shared link opens it; the counts carry names only', async ({ page }) => {
+  mock.imagine.cfg = SELL;
   await page.goto('/imagine.html#look-' + BOHO);
   await expect(page.getByRole('heading', { name: 'صالة بوهو دافية' })).toBeVisible();
   await expect(page.locator('.scene .dot')).toHaveCount(4);
-  await expect(page.locator('a[href="https://ibtekr.club/product/p-173671/"]').first()).toBeVisible();
+  await expect(page.locator('a[href="https://ibtekr.club/ar/?p=1173671"]').first()).toBeVisible();
   await expect(page.locator('.tier-hint').first()).toBeVisible();
   const wa = page.locator('a.wa').first();
   await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/201040353675\?text=/);
@@ -55,7 +62,7 @@ test('a look: the dots, the pieces with the site\'s links, the complete-look dis
   await expect(page.locator('.drawer')).toContainText('كنبة بامبو عسلي');
   // the share link is this page's
   await page.locator('[data-close]').first().click().catch(() => {});
-  await expect(page.locator('#shareUrl')).toContainText('/imagine.html#look-' + BOHO);
+  await expect(page.locator('a[href^="https://wa.me/?text="]').first()).toHaveAttribute('href', new RegExp('imagine\\.html%23look-' + BOHO));
   for (const c of mock.imagine.counts) expect(String(c[1])).toMatch(/^[a-z0-9_-]{0,40}$/);
 });
 
@@ -156,6 +163,9 @@ test('«الصورة الحقيقية» still running: brought by its key; works
 // holds the whole look and the team set one) — the site itself is not reached in the test
 test('decision 16: the discount\'s fixed values on the home, and the cart says how far the next one is', async ({ page }) => {
   await page.goto('/imagine.html');
+  await expect(page.locator('a[href^="#look-"]').first()).toBeVisible();
+  await expect(page.locator('.tiers-strip')).toHaveCount(0); // no coupon on the site yet: no discount promised
+  mock.imagine.cfg = SELL; await page.reload();
   await expect(page.locator('.tiers-strip .tier-chip')).toHaveCount(3);
   await page.evaluate(() => { localStorage.setItem('imagine-v1', JSON.stringify({ lang: 'ar', cart: [{ id: 170494, qty: 2, look: null }], favs: [], replaced: {} })); });
   await page.reload();
@@ -164,7 +174,7 @@ test('decision 16: the discount\'s fixed values on the home, and the cart says h
 });
 
 test('«كمّل الشراء»: the checkout link carries every piece and its quantity; the coupon of the value the cart reaches', async ({ page }) => {
-  mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { sell: { discount: 5, tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }, { min: 40000, pct: 12 }], coupon: 'imagine', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } } });
+  mock.imagine.cfg = SELL;
   const went = [];
   await page.route('https://ibtekr.club/checkout-link/**', (r) => { went.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'text/html', body: '<p>checkout</p>' }); });
   await page.goto('/imagine.html#look-' + BOHO);

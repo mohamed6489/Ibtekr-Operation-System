@@ -13,14 +13,15 @@ test.beforeEach(async ({ page }) => { test.skip(LIVE, 'the mocked Supabase only'
 test.describe.configure({ mode: 'parallel' });
 
 const BOHO = '0e0a0000-0000-4000-8000-000000000001', MODERN = '0e0a0000-0000-4000-8000-000000000002';
+const SELL = { discount: 5, tiers: [{ min: 7000, pct: 15 }, { min: 15000, pct: 20 }, { min: 35000, pct: 25 }], coupon: 'imagine', whatsapp: '201040353675', oos: 'alt', name: { ar: 'تخيّل مع ابتكر', en: 'Imagine' }, disclaimer: { ar: 'تنويه', en: 'x' } };
 const SIZES = [{ name: 'desktop 1440', viewport: { width: 1440, height: 900 } },
   { name: 'tablet 820', viewport: { width: 820, height: 1180 }, touch: true },
   { name: 'phone 390', viewport: { width: 390, height: 844 }, touch: true }];
 // the prototype's class names: the stepper, the switch and the search box are one control each; a button that holds a picture is a card
 const PAGE = { root: 'body',
   ctl: 'button, a.btn, a.wa, label.btn, .qty, .seg, .search, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select',
-  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .switch',
-  skip: '.scrim, .drawer, .sheet, .menu, [role=menu], .st-foot, .mbar, .toast, #toast' };
+  notCtl: '.qty button, .seg button, .search input, .dot, .tile, .chip, .chip button, .tag, .tag button, [role=tab], [role=menuitem], .steps button, .crumbs *, button:has(img), a:has(img), .rail button, .path, .pal, .node, .opt, .sty, .switch',
+  skip: '.scrim, .drawer, .sheet, .menu, [role=menu], .st-foot, .sticky-buy, .cart-fab, .mbar, .toast, #toast' }; // the bars and the button that stay over the page are looked at on their own
 const LAYER = (root) => ({ ...PAGE, root, skip: '.menu, [role=menu], #toast' });
 
 for (const S of SIZES) {
@@ -32,16 +33,20 @@ for (const S of SIZES) {
 
     test('the customer\'s page', async ({ page }) => {
       test.setTimeout(180000);
-      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 1 });
-      await page.goto('/imagine.html'); await expect(page.locator('a[href^="#look-"]').first()).toBeVisible(); await take(page, 'الرئيسية');
-      await page.goto('/imagine.html#look-' + BOHO); await expect(page.locator('.scene .dot').first()).toBeVisible(); await take(page, 'تصميم');
+      // every section the first page can have: the discount (its coupon is on the site), and a banner of each colour, with a picture and without
+      mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, { room_week: 1, sell: SELL, home: { banners: [
+        { id: 'b1', title: { ar: 'فرّش أوضة نومك' }, text: { ar: 'تصميمات أوض نوم كاملة من قطع صنّاع ابتكر.' }, cta: { ar: 'شوف التصميمات' }, to: 'room:bedroom', img: 'look:' + MODERN },
+        { id: 'b2', title: { ar: 'شغل يدوي مصري' }, tone: 'beige' }, { id: 'b3', title: { ar: 'اطلب من واتساب' }, text: { ar: 'فريقنا بيساعدك تختار.' }, cta: { ar: 'روح للمتجر' }, to: 'https://ibtekr.club/shop/', tone: 'gold' }] } });
+      await page.goto('/imagine.html'); await expect(page.locator('a[href^="#look-"]').first()).toBeVisible(); await expect(page.locator('.ban')).toHaveCount(3); await take(page, 'الرئيسية');
+      await page.goto('/imagine.html#room-bedroom'); await expect(page.locator('a.room[aria-current="true"]')).toBeVisible(); await take(page, 'الرئيسية › غرفة');
+      await page.locator('[data-exp="fashion"]').click(); await take(page, 'الرئيسية › الفاشون'); await page.locator('[data-exp="room"]').click();
+      await page.goto('/imagine.html#look-' + BOHO); await expect(page.locator('.scene .dot').first()).toBeVisible(); await take(page, 'تصميم'); if (S.touch) await take(page, 'تصميم › الشريط الثابت', LAYER('.sticky-buy'));
       await page.locator('[data-swap]').first().click(); await expect(page.locator('.sheet')).toBeVisible(); await take(page, 'تصميم › بدّل', LAYER('.sheet'));
       await page.locator('.sheet [data-close]').first().click();
-      await page.locator('[data-addlook]').first().click(); await page.locator('#cartBtn').click(); await expect(page.locator('.drawer')).toBeVisible(); await take(page, 'العربة', LAYER('.drawer'));
-      await page.goto('/imagine.html#product'); await page.reload(); await expect(page.locator('.pdp')).toBeVisible(); await take(page, 'قطعة');
-      await page.goto('/imagine.html#gallery'); await page.locator(`[data-fav="${MODERN}"]`).first().click();
+      await page.locator('[data-addlook]:visible').first().click(); await page.locator('#cartBtn').click(); await expect(page.locator('.drawer')).toBeVisible(); await take(page, 'العربة', LAYER('.drawer'));
+      await page.goto('/imagine.html'); await page.locator(`[data-fav="${MODERN}"]`).first().click();
       await page.goto('/imagine.html#saved'); await expect(page.locator('a[href="#look-' + MODERN + '"]').first()).toBeVisible(); await take(page, 'المحفوظات');
-      await page.goto('/imagine.html#gallery'); await page.locator('[data-st-start="room"]').click(); await take(page, 'الاستوديو › الغرفة');
+      await page.goto('/imagine.html'); await page.locator('[data-st-start="room"]').first().click(); await take(page, 'الاستوديو › الغرفة');
       await page.locator('[data-st-room="living"]').click();
       for (let i = 1; i < 7 && !page.url().endsWith('#studio-room'); i++) {
         for (const sel of ['[data-st-path="room"]', '[data-st-style]', '[data-st-pal]', '[data-st-tier]']) { const l = page.locator(sel).first(); if (await l.count()) await l.click(); }

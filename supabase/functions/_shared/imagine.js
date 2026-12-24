@@ -145,6 +145,18 @@ export function rootOf(catId, cats) {
   while (cats.has(id) && !seen.has(id)) { seen.add(id); const p = Number(cats.get(id)?.parent_id) || 0; if (!p || !cats.has(p)) return id; id = p; }
   return cats.has(id) ? id : null;
 }
+// where a piece stands: its categories under the home roots, the ones with a deeper one of its own under them left out, the deepest first.
+// (The store files more than half of its products under «Best Seller» first — a copy of the same tree that says nothing about what a piece
+// is: taken as the category, a TV unit was offered a lantern in its place and the studio never saw the piece.) A piece outside the home
+// roots — kitchenware, kids — keeps its own deepest ones.
+export const HOME_ROOTS = [241, 42, 3672, 1624]; // on the site: furniture · lighting · textiles · decor (the prototype's data.roots)
+export function catsOf(ids, cats, roots = HOME_ROOTS) {
+  const path = (id) => { const out = []; for (let c = id; cats.has(c) && !out.includes(c); c = Number(cats.get(c).parent_id) || 0) out.push(c); return out; };
+  const all = [...new Set((Array.isArray(ids) ? ids : []).map(Number))].map(path).filter((p) => p.length);
+  const home = all.filter((p) => roots.includes(p[p.length - 1])); const use = home.length ? home : all;
+  const above = new Set(use.flatMap((p) => p.slice(1)));
+  return use.filter((p) => !above.has(p[0])).sort((a, b) => b.length - a.length).map((p) => p[0]);
+}
 
 // the site's home roots → the prototype's group keys (the look page groups its pieces by these and names them); other roots by their id
 export const ROOT_GROUP = { 241: 'furniture', 42: 'lighting', 3672: 'textiles', 1624: 'decor' };
@@ -167,14 +179,18 @@ export function matOf(raw) {
   for (const v of Array.isArray(raw) ? raw : []) for (const [re, k] of MAT_KEY) if (re.test(String(v))) hit.add(k);
   return hit.size === 0 ? '' : hit.size === 1 ? [...hit][0] : 'mixed';
 }
-export function protoProduct(p, arName, maker, cats) {
+// the store keeps a product twice, once in each language: the Arabic copy of a product that has an English one is the same piece (its name and
+// its page go on the English row), so it never stands on the shelf by itself; a product the store has in Arabic only does
+export const isTwin = (p) => isObj(p) && p.lang === 'ar' && Number(p.translation_ids?.en) > 0;
+export function protoProduct(p, arName, maker, cats, roots) {
   if (!isObj(p) || p.status !== 'publish' || p.trashed_at) return null;
   const url = https(p.permalink);
   if (!url) return null;
   const price = Number(p.price); const regular = Number(p.regular_price);
   const a = isObj(p.attrs) ? p.attrs : {};
   const catIds = (Array.isArray(p.category_ids) ? p.category_ids : []).map(Number).filter(Number.isInteger);
-  const cat = catIds.find((c) => cats.has(c)) ?? catIds[0] ?? null;
+  const own = cats ? catsOf(catIds, cats, roots) : [];
+  const cat = own[0] ?? catIds[0] ?? null;
   const root = cat !== null && cats ? rootOf(cat, cats) : null;
   return {
     id: Number(p.id),
@@ -185,6 +201,7 @@ export function protoProduct(p, arName, maker, cats) {
     url,
     maker: text(maker, 60),
     cat,
+    ...(own.length > 1 ? { cats: own } : {}), // in more than one place of the tree (side tables, and living room)
     group: root === null ? null : (ROOT_GROUP[root] || String(root)),
     sec: root === null ? null : (ROOT_GROUP[root] || String(root)),
     size: text((Array.isArray(a.size) ? a.size : [])[0], 40),
@@ -194,6 +211,8 @@ export function protoProduct(p, arName, maker, cats) {
     mat: matOf(a.material),
     img: https(p.image_url),
     oos: p.stock_status === 'outofstock',
+    arId: Number.isInteger(Number(p.translation_ids?.ar)) && Number(p.translation_ids?.ar) > 0 ? Number(p.translation_ids.ar) : null, // the same product on the Arabic store (its page's link, its colours' list)
+    opts: p.type === 'variable', // sold in colours / sizes: the page asks which one before it goes in the cart (decision 26)
   };
 }
 

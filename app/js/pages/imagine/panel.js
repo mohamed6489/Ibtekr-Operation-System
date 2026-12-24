@@ -104,6 +104,7 @@
     S.Q = window.IBImagineBoot.questions(cfg, o.Q0);
     S.rules = cfg.rules || null; S.roles = cfg.roles || null; S.pals = cfg.pals || null;
     if (!S.rules) delete S.rules; if (!S.roles) delete S.roles; if (!S.pals) delete S.pals;
+    S.home = cfg.home || {}; S.site = cfg.site || { on: false }; S.pics = S.pics || {};
   }
   function snapshot() {
     const { S } = ctx;
@@ -447,5 +448,8 @@
     });
   }
 
-  window.IBImagineAdmin = { start, persist, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, seed, seedCard, seedWire, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
+  // the customer's page: the store's page once the team wrote its address (settings site — decision 26), else the page of our own
+  const pageHref = () => { const s = ctx && ctx.S.site; return s && s.on && s.ar ? s.ar : 'imagine.html'; };
+
+  window.IBImagineAdmin = { start, persist, pageHref, syncCoupons, couponState: () => coupon, isAdmin, statsOf, generate, seed, seedCard, seedWire, toolName, costLine, aiPanel, aiWire, word: (k) => WORD[k] || k, toLook, toRow, setPayload };
 })();

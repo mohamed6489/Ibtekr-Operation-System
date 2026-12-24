@@ -85,7 +85,7 @@ test('rateTag: a hash that never carries the address, different per day and salt
 });
 
 // ---- part two (0294): the prototype's shape
-import { dimsOf, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
+import { catsOf, dimsOf, isTwin, rootOf, protoProduct, protoLook } from '../../supabase/functions/_shared/imagine.js';
 test('imagine part two: dimsOf reads the site\'s size forms', () => {
   assert.deepEqual(dimsOf(['60*50*50 cm']), { w: 60, d: 50, h: 50 });
   assert.deepEqual(dimsOf('120 x 60 x 75 سم'), { w: 120, d: 60, h: 75 });
@@ -101,6 +101,19 @@ test('imagine part two: rootOf climbs to the tree\'s top, loops safe', () => {
   assert.equal(rootOf(99, cats), null);
   assert.ok([8, 9].includes(rootOf(8, cats)));
 });
+test('imagine part two: catsOf = where a piece really stands — never the store\'s «Best Seller» copy of the tree', () => {
+  // the site's own numbers: Best Seller › Lighting › Chalinders, and LIGHTING › CHANDELIERS › Bambo Chandellers
+  const cats = new Map([[4117, { parent_id: 0 }], [4143, { parent_id: 4117 }], [4147, { parent_id: 4143 }], [42, { parent_id: 0 }], [243, { parent_id: 42 }], [4106, { parent_id: 243 }],
+    [241, { parent_id: 0 }], [3685, { parent_id: 241 }], [5018, { parent_id: 3685 }], [5022, { parent_id: 241 }], [4622, { parent_id: 5022 }], [3871, { parent_id: 0 }], [4056, { parent_id: 3871 }], [8, { parent_id: 9 }], [9, { parent_id: 8 }]]);
+  assert.deepEqual(catsOf([4117, 4147, 243, 4143, 42, 4106], cats), [4106]); // the deepest under the home roots, the ones above it left out
+  assert.deepEqual(catsOf([4117, 241, 5022, 5018, 3685], cats), [5018, 5022]); // two places: side tables, and living room
+  assert.deepEqual(catsOf([4117, 3871, 4056], cats), [4056, 4117]); // outside the home roots: its own deepest first
+  assert.deepEqual(catsOf([4117, 4056], cats, [3871]), [4056]); // the team's own roots
+  assert.deepEqual(catsOf([777], cats), []); assert.deepEqual(catsOf(null, cats), []); assert.ok(catsOf([8], cats).length === 1); // unknown, none, a loop
+  const base = { id: 5, name: 'Lamp', price: 100, status: 'publish', permalink: 'https://ibtekr.club/product/l/' };
+  const p = protoProduct({ ...base, category_ids: [4117, 4147, 243, 4143, 42, 4106] }, '', '', cats); assert.equal(p.cat, 4106); assert.equal(p.group, 'lighting'); assert.ok(!('cats' in p));
+  const two = protoProduct({ ...base, category_ids: [4117, 5022, 5018] }, '', '', cats); assert.equal(two.cat, 5018); assert.deepEqual(two.cats, [5018, 5022]);
+});
 test('imagine part two: protoProduct = public fields + the store name, nothing private', () => {
   const cats = new Map([[241, { parent_id: 0 }], [4596, { parent_id: 241 }]]);
   const p = protoProduct({ id: 5, name: 'Nightstand', price: 100, regular_price: 150, permalink: 'https://ibtekr.club/product/n/', status: 'publish',
@@ -109,8 +122,18 @@ test('imagine part two: protoProduct = public fields + the store name, nothing p
   assert.equal(p.ar, 'كومودينو'); assert.equal(p.maker, 'Zana'); assert.equal(p.group, 'furniture'); assert.equal(p.regular, 150);
   assert.deepEqual(p.dims, { w: 60, d: 50, h: 50 }); assert.equal(p.oos, false);
   for (const k of ['vendor_id', 'raw', 'cost']) assert.ok(!(k in p));
+  assert.equal(p.arId, null); assert.equal(p.opts, false); // no Arabic copy; sold as it is
+  const v = protoProduct({ id: 8, name: 'Vase', type: 'variable', price: 100, status: 'publish', permalink: 'https://ibtekr.club/product/v/', translation_ids: { ar: '9', en: 8 } }, 'فازة', '', cats);
+  assert.equal(v.arId, 9); assert.equal(v.opts, true);
   assert.equal(protoProduct({ id: 6, name: 'x', status: 'draft', permalink: 'https://a/' }, '', '', cats), null);
   assert.equal(protoProduct({ id: 7, name: 'x', status: 'publish', permalink: 'javascript:alert(1)' }, '', '', cats), null);
+});
+test('imagine part two: isTwin = the Arabic copy of a product that has an English one', () => {
+  assert.equal(isTwin({ lang: 'ar', translation_ids: { ar: 9, en: 8 } }), true);
+  assert.equal(isTwin({ lang: 'ar', translation_ids: { ar: 9 } }), false);
+  assert.equal(isTwin({ lang: 'en', translation_ids: { ar: 9, en: 8 } }), false);
+  assert.equal(isTwin({ lang: 'ar' }), false);
+  assert.equal(isTwin(null), false);
 });
 test('imagine part two: protoLook keeps the pieces on sale, the dots as hotspots, the hero', () => {
   const live = new Map([[1, {}], [2, {}]]);

@@ -126,7 +126,7 @@ test('the picture by the team\'s tool: its price on the button before it is pres
   expect(mock.imagine.runs.size).toBe(1); expect((mock.imagine.genCalls || []).find((g) => g.action === 'imagine_room')).toMatchObject({ room: 'living', items: [SOFA, TABLE] });
   expect((mock.imagine.genCalls || []).find((g) => g.action === 'imagine_room').notes).toContain('ضوء الصبح');
   // the tool's heavy file is gone: two light copies stay, the small one in the library
-  expect([...mock.imagine.objects.keys()].filter((k) => !/-[ls]\.(webp|jpg)$/.test(k))).toEqual([]);
+  await expect.poll(() => [...mock.imagine.objects.keys()].filter((k) => !/-[ls]\.(webp|jpg)$/.test(k))).toEqual([]); // the save does not wait for its removal
   await page.locator('.ed-h a[href="#admin-library"]').click(); await expect(page.locator('.lbc', { hasText: 'صالة اتكتب' }).locator('.lbc-p img')).toHaveAttribute('src', /-s\.(webp|jpg)\?/);
 });
 

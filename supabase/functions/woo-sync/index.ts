@@ -136,7 +136,8 @@
 //              row. The cron woo-sync-carts (0062) ran it every 10 minutes — off since 0085 (the owner keeps the snippet off); by hand the admin.
 //   'products' { full: true, dry?, page?, after? }  (24 Dec) the numbers of the site's products against the mirror's, both languages: what is
 //              missing here or at another version comes in, what the site trashed or deleted leaves the register (checkProducts); dry
-//              only counts. → counts { listed, missing by language and status, changed, absent, pulled, trashed, gone, failed, done, next }.
+//              only counts. → counts { listed, missing by language and status, no_language (left out), changed, absent, pulled, trashed,
+//              gone, failed, done, next }.
 //   'product_get' { id }  (phase 5, decision 5) the product live + its Arabic translation's name / descriptions + its
 //              variations, allow-listed (woo-products.js editView); products.view <> N.
 //   'product_save' { id, fields, ar?, variations? } (products.edit = F) / 'products_batch' { update: [{ id, …fields }] } (≤ 100,
@@ -534,11 +535,16 @@ async function productPhotos(run: Run): Promise<Response> {
 // read whole and written. One the mirror holds and the list does not is asked for by its own number (ABSENT_MAX a stretch, the rest in the
 // next round): in the trash, or changed since → as the site says; the site knows no such product → `trash` here too, so it leaves the
 // register — never on a list's word alone. A variation is no product of the list. `dry` counts and writes nothing.
+// A product WPML gave no language (24 Dec: 39 published and 47 drafts, old Arabic copies) is «published» in WooCommerce's own admin, in no
+// list of the shop, and «page not found» to a customer who opens it: one the mirror lacks is counted (no_language) and stays out — the
+// customers' auto-reply, «تخيّل» and the maker portal hand out the link of any published product they find here. It comes in the day it has
+// a language. A shop with no languages names none for any product: there they all come in.
 const CHECK_KEY = 'products_full'; // sync_state: { page, after: the last id checked, last_run } — where the next stretch starts
 const CHECK_PAGES = 4;
 const ABSENT_MAX = 20;
 type Spot = { page: number; after: number };
-type Check = { listed: number; missing: Record<string, number>; changed: number; absent: number; pulled: number; trashed: number; gone: number[]; failed: number };
+type Check = { listed: number; missing: Record<string, number>; no_language: number; changed: number; absent: number; pulled: number; trashed: number; gone: number[]; failed: number };
+const checkOf = (listed = 0): Check => ({ listed, missing: {}, no_language: 0, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 });
 const spotOf = (v: Json): Spot => (Number.isInteger(v?.page) && v.page > 1 && Number.isInteger(v?.after) && v.after > 0 ? { page: v.page, after: v.after } : { page: 1, after: 0 });
 
 async function checkProducts(run: Run, at: Spot, dry: boolean): Promise<{ counts: Check; next: Spot; done: boolean }> {
@@ -559,16 +565,19 @@ async function checkProducts(run: Run, at: Spot, dry: boolean): Promise<{ counts
     more = (data ?? []).length === 1000;
   }
 
-  const counts: Check = { listed: listed.size, missing: {}, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 };
-  const moved = [...listed].filter(([id, p]) => !sameVersion(held.get(id), p));
-  for (const [id, p] of moved) {
-    if (held.has(id)) { counts.changed += 1; continue; }
-    const kind = `${p.lang ?? '?'} ${p.status ?? '?'}`; // 'en publish', 'ar draft' …
-    counts.missing[kind] = (counts.missing[kind] ?? 0) + 1;
+  const counts = checkOf(listed.size);
+  const languages = [...listed.values()].some((p) => p.lang) || (await run.db.from('products').select('id').not('lang', 'is', null).limit(1)).data?.length > 0;
+  const moved: number[] = [];
+  for (const [id, p] of listed) {
+    if (sameVersion(held.get(id), p)) continue;
+    if (held.has(id)) counts.changed += 1;
+    else if (languages && !p.lang) { counts.no_language += 1; continue; }
+    else { const kind = [p.lang, p.status].filter(Boolean).join(' '); counts.missing[kind] = (counts.missing[kind] ?? 0) + 1; } // 'en publish', 'ar draft' …
+    moved.push(id);
   }
   const whole: Json[] = []; // the products to write
   for (let i = 0; !dry && i < moved.length; i += 100) {
-    const { data } = await ctx.woo.get('wc/v3/products', { include: moved.slice(i, i + 100).map(([id]) => id).join(','), per_page: 100, status: 'any', lang: 'all' });
+    const { data } = await ctx.woo.get('wc/v3/products', { include: moved.slice(i, i + 100).join(','), per_page: 100, status: 'any', lang: 'all' });
     if (!Array.isArray(data)) throw new WooError(200, 'GET wc/v3/products', 'expected a JSON array');
     whole.push(...data.filter(isObj));
   }
@@ -603,11 +612,11 @@ async function checkProducts(run: Run, at: Spot, dry: boolean): Promise<{ counts
 const FULL_BUDGET_MS = 60_000;
 async function fullProducts(run: Run, args: Json) {
   const dry = args.dry === true, began = ms(run.now()) ?? 0;
-  const sum: Check = { listed: 0, missing: {}, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 };
+  const sum = checkOf();
   let at = spotOf(args), done = false;
   do {
     const r = await checkProducts(run, at, dry);
-    for (const k of ['listed', 'changed', 'absent', 'pulled', 'trashed', 'failed'] as const) sum[k] += r.counts[k];
+    for (const k of ['listed', 'no_language', 'changed', 'absent', 'pulled', 'trashed', 'failed'] as const) sum[k] += r.counts[k];
     for (const [k, n] of Object.entries(r.counts.missing)) sum.missing[k] = (sum.missing[k] ?? 0) + n;
     sum.gone.push(...r.counts.gone);
     ({ next: at, done } = r);

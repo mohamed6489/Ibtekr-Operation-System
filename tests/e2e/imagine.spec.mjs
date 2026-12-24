@@ -196,6 +196,8 @@ test('«صورة حقيقية» of the room: made from its own pieces with no ph
   mock.imagine.cfg = Object.assign({}, mock.imagine.cfg, SHOP_OPEN, { room_week: 2 });
   await page.goto('/imagine.html'); await buildRoom(page);
   await page.locator('[data-sp-view="real"]').click(); await expect(page.locator('.sp-ask')).toContainText('شوف تصميمك صورة حقيقية');
+  // this visitor had his own day's pictures: said, and the way to try stays (another day)
+  mock.imagine.shopDay = true; await page.locator('#spReal').click(); await expect(page.locator('.v-result')).toContainText('وصلت لآخر عدد صور النهارده — جرّب بكرة'); mock.imagine.shopDay = false; mock.imagine.shopCalls = [];
   await page.locator('#spReal').click(); await expect(page.locator('#spBa img')).toBeVisible(); await expect(page.locator('#spDown')).toBeVisible();
   const call = mock.imagine.shopCalls[0];
   expect(call.action).toBe('imagine_shop'); expect(call.room).toBe('living'); expect(call.items.length).toBeGreaterThan(0); expect(call.items.length).toBeLessThanOrEqual(5);

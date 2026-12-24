@@ -93,7 +93,8 @@
       m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 16, text: true, credits: 60 }),
     ]) }),
     freeze({ id: 'openai', name: 'OpenAI (GPT Image)', short: 'OpenAI', unit: 'usd', link: 'openai', models: freeze([m({ id: 'gpt-image-2', name: 'GPT Image 2', note: 'بوستات فيها كلام وتصميمات', refs: 8, ratios: freeze(['1:1', '2:3', '3:2']), text: true, usd: 0.17 })]) }),
-    freeze({ id: 'gemini', name: 'Google Gemini (Nano Banana)', short: 'Gemini', unit: 'usd', link: 'gemini', models: freeze([m({ id: 'gemini-3-pro-image', name: 'Nano Banana Pro (Gemini 3 Pro Image)', note: 'مراجع وكلام', refs: 6, ratios: MG_RATIOS, text: true, usd: 0.13 }), m({ id: 'gemini-2.5-flash-image', name: 'Nano Banana (Gemini 2.5 Flash Image)', note: 'سريع ورخيص', refs: 6, ratios: MG_RATIOS, usd: 0.04 })]) }),
+    freeze({ id: 'gemini', name: 'Google Gemini (Nano Banana)', short: 'Gemini', unit: 'usd', link: 'gemini', models: freeze([m({ id: 'gemini-3-pro-image', name: 'Nano Banana Pro (Gemini 3 Pro Image)', note: 'مراجع وكلام', refs: 6, ratios: MG_RATIOS, text: true, usd: 0.13 }), m({ id: 'gemini-nano-banana-3', name: 'Nano Banana 3 (Gemini)', note: 'الأحدث — تعديل دقيق على صورة، وأرخص', refs: 6, ratios: MG_RATIOS, usd: 0.034 }),
+      m({ id: 'gemini-2.5-flash-image', name: 'Nano Banana (Gemini 2.5 Flash Image)', note: 'القديم — جوجل ممكن توقّفه من مارس 2027', refs: 6, ratios: MG_RATIOS, usd: 0.04 })]) }),
   ]);
   const SHOWN = freeze(TOOLS.map((t) => t.id));
   const LIVE = {}; // tool id → models (Magnific's live list, Higgsfield's catalog of today)

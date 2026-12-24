@@ -9,6 +9,7 @@
   const A = window.IBImagineAdmin, IT = window.IBImageTools; const $ = (id) => document.getElementById(id); const put = panelPut;
   const SHOP = ['gemini', 'openai']; // the server's own two (imagine_settings_set — shop_ai)
   const WEEK = 100, EACH = 4; // what a week starts with when the shoppers' pictures are opened (صفوت 24 ديسمبر), and the server's own for one visitor
+  const DAY = 3; // … three hours' worth in a day at most (SHOP_DAY in _shared/imagine-room.js — tests/functions/imagine-shop.test.mjs compares the two)
   let d = null; let busy = false; let bad = false; // d = the draft { ai, shop, week, each } · bad = the server did not say which tools are linked
 
   const pick = (x) => (x && x.tool ? { tool: x.tool, model: x.model || null } : null);
@@ -47,7 +48,7 @@
       <fieldset class="form px-f" ${off}><div class="field"><label for="px-shop">الأداة</label>${toolSelect('px-shop', SHOP, x && x.tool, `<option value="" ${x ? '' : 'selected'}>مقفولة — من غير صور للعملاء</option>`)}</div>
       ${x ? `<div class="field"><label for="px-smodel">الموديل</label>${modelSelect('px-smodel', x)}</div>${trouble(x.tool)}
         <div class="two"><div class="field"><label for="px-week">صور في الأسبوع لكل العملاء</label><input class="inp ltr num" id="px-week" type="number" inputmode="numeric" min="0" max="10000" step="10" value="${d.week}"></div><div class="field"><label for="px-each">لكل عميل في الساعة</label><input class="inp ltr num" id="px-each" type="number" inputmode="numeric" min="1" max="20" value="${d.each}"></div></div>` : ''}</fieldset>
-      ${x ? `<div class="px-sum"><div class="row between"><span class="small">أقصى تكلفة في الأسبوع</span><b id="px-cost">${p && p.unit === 'usd' ? usd(p.n * d.week) : '—'}</b></div><div class="row between"><span class="small">اتعمل الأسبوع ده</span><b class="num">${nf(used)} من ${nf(d.week)}</b></div><span class="progress" aria-hidden="true"><i class="${used >= d.week ? 'full' : ''}" style="width:${Math.min(100, Math.round(used / Math.max(1, d.week) * 100))}%"></i></span><p class="xs muted">الأسبوع بيبدأ يوم الاتنين. لما العدد يخلص الزرار بيختفي لحد الأسبوع اللي بعده.</p></div>` : ''}
+      ${x ? `<div class="px-sum"><div class="row between"><span class="small">أقصى تكلفة في الأسبوع</span><b id="px-cost">${p && p.unit === 'usd' ? usd(p.n * d.week) : '—'}</b></div><div class="row between"><span class="small">اتعمل الأسبوع ده</span><b class="num">${nf(used)} من ${nf(d.week)}</b></div><span class="progress" aria-hidden="true"><i class="${used >= d.week ? 'full' : ''}" style="width:${Math.min(100, Math.round(used / Math.max(1, d.week) * 100))}%"></i></span><p class="xs muted">الأسبوع بيبدأ يوم الاتنين. لما العدد يخلص الزرار بيختفي لحد الأسبوع اللي بعده. والعميل الواحد ليه ${nf(d.each * DAY)} في اليوم بالكتير، عشان مايخلّصش صور الأسبوع على غيره.</p></div>` : ''}
       <p class="xs muted px-pr">${ic('info', 's')}<span>صورة العميل بتروح للأداة وترجع في نفس اللحظة وبتتمسح — مابتتحفظش عندنا. عشان كده الاختيار من الأداتين دول بس.</span></p>${adm ? '' : '<p class="small muted">دي للأدمن بس — إنت بتشوفها هنا.</p>'}`;
   }
 

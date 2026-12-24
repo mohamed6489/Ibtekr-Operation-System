@@ -201,6 +201,7 @@ export function imagineAdminRoute(c) {
     if (!I.on) return json(403, { error: 'off' });
     if (!roomOpen(cfg)) return json(403, { error: 'closed' });
     if (!Array.isArray(gen.items) || !gen.items.length) return json(400, { error: 'bad_request', field: 'items' });
+    if (I.shopDay) return json(429, { error: 'day' }); // this visitor's own day is full (SHOP_DAY)
     I.shopUsed = (I.shopUsed || 0) + 1; if (I.shopUsed > cfg.room_week) return json(429, { error: 'week' });
     const answer = () => json(200, { result: 'ok', image: 'data:image/png;base64,' + ROOM_PNG.toString('base64') });
     return I.shopSlow ? new Promise((ok) => setTimeout(ok, I.shopSlow)).then(answer) : answer();

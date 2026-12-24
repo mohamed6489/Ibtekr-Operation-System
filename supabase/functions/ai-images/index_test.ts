@@ -11,6 +11,7 @@ import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 import { liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js';
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
+import { GEMINI_IMAGE_MODELS, geminiImage } from './providers/gemini-image.ts';
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
@@ -3203,12 +3204,32 @@ Deno.test('2026-12-23-ai-models-live.md task 3: every Higgsfield row of the day\
   } finally { IT.setLive('higgsfield', null); HV.setLive('higgsfield', null); }
 });
 
+// the API's own schema (its discovery document, revision 20261223): generateContent, imageConfig.aspectRatio, inlineData, the finish reasons
+Deno.test('Gemini (providers/gemini-image.ts): the photo and the pieces then the words, the nearest ratio, the key in its header only; the picture is the part that is not a thought; what it will not draw = refused, no picture for another reason = an error; every model of its list by its own name', async () => {
+  const seen: any[] = []; let next: any = {}; let status = 200;
+  const G = geminiImage({ GEMINI_API_KEY: 'g-key' }, ((url: string, init: any) => { seen.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return Promise.resolve(new Response(JSON.stringify(next), { status })); }) as any);
+  const ask = (model: string, w = 1200, h = 900) => G.generate({ model, prompt: 'put the sofa', width: w, height: h, count: 1, references: [{ bytes: new Uint8Array([1, 2, 3]), mime: 'image/jpeg' }, { bytes: new Uint8Array([4]), mime: 'image/webp' }] } as any);
+  const pic = (b: number[], more = {}) => ({ inlineData: { mimeType: 'image/png', data: btoa(String.fromCharCode(...b)) }, ...more });
+  // a model that thinks: a draft of its thinking first, then the picture
+  next = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'let me see', thought: true }, pic([9, 9], { thought: true }), { text: 'Here it is' }, pic([7, 8, 9])] } }] };
+  const out = await ask('gemini-nano-banana-3'); assertEquals([out.images.length, [...out.images[0].bytes], out.images[0].mime, out.credits], [1, [7, 8, 9], 'image/png', null]);
+  assertEquals(seen[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent'); assertEquals(seen[0].headers['x-goog-api-key'], 'g-key'); assertFalse(JSON.stringify([seen[0].url, seen[0].body]).includes('g-key'));
+  assertEquals(seen[0].body, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: 'AQID' } }, { inlineData: { mimeType: 'image/webp', data: 'BA==' } }, { text: 'put the sofa' }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '4:3' } } });
+  await ask('gemini-2.5-flash-image', 900, 1200); assertEquals(seen[1].body.generationConfig.imageConfig.aspectRatio, '3:4');
+  for (const m of GEMINI_IMAGE_MODELS) { await ask(m); assert(seen.at(-1).url.includes('/models/' + m + ':generateContent'), m); }
+  const kind = async (answer: any, st = 200) => { next = answer; status = st; try { await ask('gemini-nano-banana-3'); return 'ok'; } catch (e) { return (e as ProviderError).kind; } finally { status = 200; } };
+  for (const r of ['SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT', 'IMAGE_RECITATION', 'RECITATION']) assertEquals(await kind({ candidates: [{ finishReason: r }] }), 'refused', r);
+  assertEquals(await kind({ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } }), 'refused');
+  for (const r of ['NO_IMAGE', 'IMAGE_OTHER', 'STOP']) assertEquals(await kind({ candidates: [{ finishReason: r, content: { parts: [{ text: 'sorry' }] } }] }), 'ai_error', r);
+  assertEquals([await kind({}, 429), await kind({}, 503), await kind({}, 403), await kind({ error: { status: 'NOT_FOUND', message: 'models/x is not found' } }, 404)], ['busy', 'busy', 'not_configured', 'ai_error']);
+});
+
 // ---------------------------------------------------------------- «تخيّل»: the shopper's own picture (part two — decisions 15 and 33)
 const GPT = { tool: 'openai', model: 'gpt-image-2' }; const NANO = { tool: 'gemini', model: 'gemini-2.5-flash-image' };
-const shopMount = (shop_ai: any, o: { replies?: unknown[]; env?: Record<string, string>; week?: number; on?: boolean; rate?: boolean; cap?: boolean; each?: number; ai?: any } = {}) => {
+const shopMount = (shop_ai: any, o: { replies?: unknown[]; env?: Record<string, string>; week?: number; on?: boolean; rate?: boolean; cap?: boolean; each?: number; ai?: any; hours?: any[] } = {}) => {
   const seed = imgSeed({}); seed.products = seed.products.map((p: any) => ({ ...p, status: 'publish' })).concat([{ id: 4003, sku: 'D', name: 'Draft', lang: 'en', status: 'draft', image_url: null }]);
   Object.assign(seed.products.find((p: any) => p.id === 4001), { name: 'Rattan Sofa', category_ids: [4482], attrs: { size: ['200*90*80 cm'] } });
-  seed.woo_categories = [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4482, name: 'Sofas', parent_id: 241 }];
+  seed.woo_categories = [{ id: 241, name: 'Furniture', parent_id: 0 }, { id: 4482, name: 'Sofas', parent_id: 241 }]; seed.imagine_rate = o.hours ?? [];
   const x = imgMount(seed, o) as any; x.took = 0; x.back = 0; x.rate = [];
   let left = o.week ?? 2;
   x.deps.db.rpc = ((orig: any) => async (name: string, args: any) => {
@@ -3244,6 +3265,18 @@ Deno.test('«تخيّل» decision 33: a visitor\'s picture is made by the shopp
     assertEquals(x.B.bridge.calls.length, 0);
   }
   const each = shopMount(NANO, { env: KEYS, each: 7, replies: [{ images: [img()], credits: null }] }); await scall(each.deps); assertEquals(each.rate[0].p_max, 7, 'the admin\'s number for one visitor');
+});
+
+Deno.test('«تخيّل» the security review: one visitor has three hours\' worth in a day — then nothing is asked, the hour\'s count and the week\'s number untouched; another visitor is not held by it', async () => {
+  const ask = async (hours: number[], other = false) => {
+    const x = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }] }); await scall(x.deps); const tag = x.rate[0].p_tag; // whose count it is
+    const y = shopMount(NANO, { env: KEYS, replies: [{ images: [img()], credits: null }], hours: hours.map((n, i) => ({ tag: other ? 'f'.repeat(64) : tag, hour: '2026-12-24T0' + i + ':00:00Z', n })) });
+    const r = await scall(y.deps); return [r.res.status, r.body.error ?? r.body.result, y.rate.length, y.took, y.asked.length];
+  };
+  assertEquals(await ask([4, 4, 4]), [429, 'day', 0, 0, 0]);
+  assertEquals(await ask([4, 4, 3]), [200, 'ok', 1, 1, 1]);
+  assertEquals(await ask([90, 2]), [200, 'ok', 1, 1, 1], 'the asks refused inside an hour are not pictures');
+  assertEquals(await ask([4, 4, 4], true), [200, 'ok', 1, 1, 1]);
 });
 
 Deno.test('«تخيّل» phase 8: OpenAI — the room made with the shopper\'s photo as the base, answered as bytes and gone from the bucket; the week\'s place taken; no member on the run; no photo in the row', async () => {

@@ -1526,14 +1526,19 @@ export async function installSupabaseMock(page, opts = {}) {
       // eq. filters and gte. on created_at (IBAI.monthSpend)
       if (path === '/rest/v1/ai_runs') {
         if (method !== 'GET') return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table ai_runs' });
-        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025
+        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'tool', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025 · tool: 0187
         const cols = String(url.searchParams.get('select') || '*').split(',').map((x) => x.trim());
         const badCol = cols.find((x) => x !== '*' && !COLS.includes(x)); if (badCol) return json(400, { code: '42703', details: null, hint: null, message: `column ai_runs.${badCol} does not exist` });
+        // «سجل الصور» (decision 13 of 2026-12-23-ai-models-live.md): the images only — a run on a tool's cap (source «video») stays when its
+        // tool is an image cap's key (`*_img`); the one `or` the app sends here, any other is refused so a change of it shows
+        const orF = url.searchParams.get('or');
+        if (orF != null && orF !== '(source.is.null,source.neq.video,tool.like.*_img)') return json(400, { code: 'PGRST100', details: null, hint: null, message: `unexpected or filter on ai_runs: ${orF}` });
+        const orOk = (x) => orF == null || x.source == null || x.source !== 'video' || /_img$/.test(String(x.tool || ''));
         const eqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('eq.')).map(([k, v]) => [k, v.slice(3)]);
         const gte = url.searchParams.get('created_at'); const since = gte && gte.startsWith('gte.') ? Date.parse(gte.slice(4)) : null;
         const lim = Number(url.searchParams.get('limit')) || 1000;
         const neqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('neq.')).map(([k, v]) => [k, v.slice(4)]); // IBAI.spendBreakdown: action=neq.image
-        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
+        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && orOk(x) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
         return json(200, rows.map((x) => (cols.includes('*') ? { ...x } : Object.fromEntries(cols.map((c) => [c, x[c] === undefined ? null : x[c]])))));
       }
       // phase 5.4 decision 8 (0026): image_imports — select only (a Claude session queues the rows as postgres, the server marks

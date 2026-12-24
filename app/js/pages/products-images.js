@@ -181,15 +181,31 @@
         R();
       } })] });
   }
+  // «سجل الصور» (decision 13 of 2026-12-23-ai-models-live.md): where each image was made and the platform that made it, in Arabic —
+  // never the run's own code («video» was a run held on a tool's cap, «campaign» a campaign's piece). IBImages.history says both.
+  const PLACE = { tool: 'أداة الصور', studio: 'الاستوديو', edit: 'تعديل', import: 'وارد من Magnific', campaign: 'الكامبين', agent: 'شات الديزاينر', imagine: 'تخيّل' };
+  const runModel = (m) => String(m || '').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60); // = ai-images' runModel (the model as ai_runs keeps it)
+  function platformCell(x) {
+    const T = window.IBImageTools; const t = T && x.platform && x.platform !== 'magnific_any' ? T.tool(x.platform) : null;
+    const name = t ? t.name : x.platform === 'magnific_any' ? 'Magnific' : '—';
+    const mo = t && x.model ? T.modelsOf(t.id).find((y) => runModel(y.id) === x.model) : null; // the catalog's name, else the model as kept
+    return h('div', { 'data-ih-platform': x.platform || '' }, h('div', null, name), mo ? h('div', { class: 't-small help' }, mo.name) : x.model ? h('div', { class: 't-small help', dir: 'ltr' }, x.model) : null);
+  }
   async function openHistory() {
     const I = IM(); const r = await I.history(30);
     if (!r.ok) { K.toast(MSG.network, 'error'); return; }
-    const SRC = { tool: 'أداة الصور', studio: 'الاستوديو', edit: 'تعديل', import: 'وارد من Magnific' };
     const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, usd: x.cost, tool: x.provider || null, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
-    const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || '—', SRC[x.source] || x.source, h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
-      x.paths.length && x.bucket === 'ai-images' ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, x.bucket === 'studio' ? 'في الدفعة' : '—')]);
-    const m = U.Modal({ title: 'سجل الصور', body: [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المصدر', 'الصور', 'التكلفة', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')],
+    const body = () => {
+      const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x), h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
+        x.paths.length && x.bucket === 'ai-images' ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, x.bucket === 'studio' ? 'في الدفعة' : '—')]);
+      return [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المكان', 'المنصة', 'الصور', 'التكلفة', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')];
+    };
+    // a thumbnail's signed URL lands after the popup opened (IBImages announces ib:images): its rows drawn again with it
+    let raf = 0; const onUrl = (e) => { if (!e.detail || !e.detail.url || raf) return; raf = requestAnimationFrame(() => { raf = 0; m.setBody(...body()); }); };
+    document.addEventListener('ib:images', onUrl);
+    const m = U.Modal({ title: 'سجل الصور', body: body(), onClose: () => { document.removeEventListener('ib:images', onUrl); if (raf) cancelAnimationFrame(raf); },
       footer: [Button({ label: 'قفل', onClick: () => m.close() })] });
+    m.el.classList.add('wide', 'ih-modal'); // seven columns: the popup's wide width, the description wraps (products.css)
   }
   // «إعدادات الصور» (decision 3, the admin): this month's credits, the default model, the monthly credit cap
   async function openSettings() {

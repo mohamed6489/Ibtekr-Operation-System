@@ -57,7 +57,7 @@ export function portalRoute(c) {
     const login = findLogin(user); const mode = P.resend ? 'email' : 'team';
     if (login && login.status !== 'disabled') {
       const token = (P.resets.length + 1).toString(16).padStart(64, 'a'); P.resets.forEach((r) => { if (r.vendor === login.vendor_id) r.used = true; }); P.resets.push({ vendor: login.vendor_id, token, used: false, at: now });
-      if (mode === 'email') P.mails.push({ to: login.email, link: 'http://localhost:4173/portal.html#portal-reset/' + token });
+      if (mode === 'email') P.mails.push({ to: login.email, link: 'http://localhost:4173/portal/#portal-reset/' + token });
     }
     return json(200, { ok: true, mode });
   }

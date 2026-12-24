@@ -25,8 +25,9 @@
    message after «ابعتلي اسم المنتج» (`state.need = 'product'`) is that product (decision 20); «period:<key>» answers the inquiry that asked
    for a period (4b — `ask.period`, decision 26); nobody understood it → the general choices once, then the team — a member to his
    role's manager (decision 16).
-   A customer's message nothing here understood carries `unread` (the message, masked) in its result: the runner may ask Claude (2026-12-23-
-   autoreply-customers.md decisions 21–23 — _shared/ar-brain.js) and decide again with what he found, checked, in `input.brain`:
+   A customer's message nothing here understood — or understood by one word among many the reply doesn't know (`doubt` — the reply's id, decision 31) —
+   carries `unread` (the message, masked) in its result: the runner may ask Claude (2026-12-23-autoreply-customers.md decisions 21–23 —
+   _shared/ar-brain.js) and decide again with what he found, checked, in `input.brain`:
      { act: 'match', item } the reply / inquiry / request it is — it goes the same road as if its word was said · { act: 'answer', text, textEn, item }
      a line written from our own replies (what: 'ext') · { act: 'choose', items } «قصدك: …؟» · { act: 'upset' } the upset customer's road ·
      { act: 'team' } the team is told · { act: 'none' } nothing was asked. */
@@ -186,14 +187,17 @@ import './ar-match.js';
     // the team's replies, what Claude added, then the phrases learned (ai_phrases — x.learned [{ phrase, item }]): IBArMatch.read
     const said0 = t ? M.read(items, aud, t, s.dict, x.learned) : null;
     const hit = mine ? M.site(items, aud, raw, said0) : said0; // decision 3: the site's button = everything about its product
+    // one word among many the reply doesn't know is no sure answer (decision 31) — unless one of the messages read as one says it by itself
+    const alone = (p) => { const w = M.words(str(p)); const h = w && w !== t ? M.read(items, aud, w, s.dict, x.learned) : null; return !!h && h.r.id === hit.r.id && !M.doubt(h, w, str(p)); };
+    const sure = !!hit && (!mine || !M.doubt(hit, t, raw) || arr(x.parts).some(alone));
     const toPerson = () => !!t && !!(M.handoff(s.handoff, t, hit) || (mine && M.person(t, hit))); // the page's words, and a customer's own (decision 15)
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
     if ((st.need === 'product' || st.need === 'maker') && st.pending) {
       const r = byId(st.pending); st.need = '';
-      if (r && (!hit || hit.r.id === r.id) && !toPerson()) return ask(r, true);
+      if (r && (!sure || hit.r.id === r.id) && !toPerson()) return ask(r, true); // («ترابيزه قهوه خشب زان» is a name, no question about the wood)
     }
     // the governorate asked for («الشحن لأي محافظة؟» — decision 7): the next message is it, unless it says something else the system knows
-    if (st.need === 'gov' && st.pending) { const r = byId(st.pending); st.need = ''; if (r && (!hit || hit.r.id === r.id || (hit.r.kind !== 'req' && !QUESTION.test(raw) && t.split(' ').length <= 3)) && !toPerson()) { const out = route(r); out.again = true; return out; } }
+    if (st.need === 'gov' && st.pending) { const r = byId(st.pending); st.need = ''; if (r && (!sure || hit.r.id === r.id || (hit.r.kind !== 'req' && !QUESTION.test(raw) && t.split(' ').length <= 3)) && !toPerson()) { const out = route(r); out.again = true; return out; } }
     st.need = '';
 
     // a request's details (phase 5): the next message is them — unless it is the handoff word or another thing the system knows
@@ -201,7 +205,7 @@ import './ar-match.js';
       const r = byId(st.pending); st.req = '';
       // (a customer's answer names things the replies know — «عايزة لون اخضر بدل الابيض» is no question about the colours: it is the details, and
       // «تأكيد» shows them first — unless he asks something, thanks, or starts another request. 2026-12-23-autoreply-customers.md decision 6)
-      const other = hit && r && hit.r.id !== r.id && (!mine || hit.r.kind === 'reply' || QUESTION.test(raw) || QWORD.test(t) || (hit.r.kind === 'req' && t.startsWith(hit.nk)));
+      const other = sure && r && hit.r.id !== r.id && (!mine || hit.r.kind === 'reply' || QUESTION.test(raw) || QWORD.test(t) || (hit.r.kind === 'req' && t.startsWith(hit.nk)));
       if (r && !other && !toPerson() && details(raw)) return confirmReq(r, details(raw));
     }
     if (st.req === 'confirm') { st.req = ''; st.reqText = ''; } // anything else than its answer drops the request asked
@@ -216,7 +220,7 @@ import './ar-match.js';
     // … and a greeting, or a thank-you, with something after it that the system doesn't know is not a greeting alone (decision 14)
     const left = mine && hit && M.soft(hit) ? M.more(t) : 0;
     if (left >= 2 && (hit.r.first || (left >= 3 && M.asks(t)))) return unknown();
-    if (hit) { st.seen = true; return route(hit.r); }
+    if (hit) { st.seen = true; return sure ? route(hit.r) : unsure(hit.r); }
     // the first message with no known word and no question — just a hello → the first-message welcome (a customer's that names something in two
     // words is Claude's to read first, when he is on: `unread` — 2026-12-23-autoreply-customers.md decision 21)
     if (!st.seen) {
@@ -267,6 +271,12 @@ import './ar-match.js';
       if (b.act === 'upset') return sorry();
       if (b.act === 'none') { const fr = met ? null : welcome(); return fr ? route(fr) : res({ what: 'hold', code: 'info' }); } // a hello of his own words
       return told('not_understood', said ? { how: 'human', message: said, about: str(b.about).slice(0, 60) } : null);
+    }
+    // found by one word among many the reply doesn't know (decision 31): Claude reads the message first, when he is on. Without him a complaint still asks
+    // for its details, and anything else is what nobody understood — a wrong reply said with confidence is worse than none
+    function unsure(r) {
+      const care = requests && r.kind === 'req' && !r.gen && r.d !== 'cancel' && CARE.includes(str(r.d)); const said = mask(raw);
+      return Object.assign(care ? Object.assign(route(r), said ? { unread: said } : {}) : unknown(), { doubt: str(r.id) });
     }
     // «قصدك: …؟» — up to three of the audience's own items, the message kept for the pick (it is learned then)
     function meaning(L, message) {

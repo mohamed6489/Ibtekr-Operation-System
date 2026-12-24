@@ -7,7 +7,7 @@
 //   · استفسار ذكي = العنصر › نوع البيانات من كتالوج التقارير والتنبيهات نفسه ← الجواب من بيانات صاحب الرسالة بس (للفريق والمبتكرين: بعد الجواب «محتاج شيت؟»)
 //   · طلب ذكي     = نوع الطلب × العنصر — خطوة خطوة في الواتساب، أو لينك يفتح السيستم والبوب أب متملّي (الفلوس والمسح والصلاحيات وأي كتابة على
 //                   الموقع لينك دايمًا — القراران 2 و6)؛ موافقة الفريق على طلب عميل أو مبتكر عمرها ما تنفّذه لوحدها (القرار 1)
-//   · الرسالة اللي مالهاش كلمة: العميل — Claude بيقراها على طول ويعلّم السيستم (2026-12-23-autoreply-customers.md، القرارات 21–30)، ولو ماعرفش
+//   · الرسالة اللي مالهاش كلمة: العميل — Claude بيقراها على طول ويعلّم السيستم (2026-12-23-autoreply-customers.md، القرارات 21–31)، ولو ماعرفش
 //     «قصدك: …؟» أو سطر مهذب والفريق؛ المبتكر والعضو — الاختيارات، ثم رسالة التحويل وعضو الفريق المختص
 // المحاكي «جرّب المحادثة» تجربة بس — مفيش رسالة بتتبعت لحد. والإرسال نفسه في المرحلة 3 (cs-auto) والمفتاح الرئيسي مقفول لحد ما صفوت يشغّله.
 (function () {
@@ -1624,7 +1624,7 @@
   // who answers here and what happens to a message no keyword caught — one line on every tab
   function leadNote(to) {
     const [role, lvl] = unkTo(to); const at = '«' + role + '»' + (lvl !== 'all' ? ' (' + levelName(lvl) + ')' : '');
-    const how = to === 'customers' && ST.unk.ext ? ' الرسالة اللي مايفهمهاش بيقراها Claude على طول: لو يقصد رد من دول بيبعتهوله ويعلّم السيستم كلمته، ولو مالهاش رد عندنا بيسأله «قصدك: …؟» أو بيقوله إن رسالته وصلت، ويبلّغ ' + at + ' على رقمه.'
+    const how = to === 'customers' && ST.unk.ext ? ' الرسالة اللي مايفهمهاش أو مش متأكد منها بيقراها Claude على طول: لو يقصد رد من دول بيبعتهوله ويعلّم السيستم كلمته، ولو مالهاش رد عندنا بيسأله «قصدك: …؟» أو بيقوله إن رسالته وصلت، ويبلّغ ' + at + ' على رقمه.'
       : ' الرسالة اللي مالهاش كلمة مفتاحية بيفهمها هو،' + (to === 'customers' ? ' ولو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة، وإلا بيقوله إن رسالته وصلت والفريق هيرد عليه (مرة واحدة، والمحادثة بتفضل مفتوحة لو كتب سؤال)، وبيبلّغ ' + at + ' على رقمه.'
         : to === 'team' ? ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة»)، ولو برضه مافهمش: الموظف سؤاله بيروح لمدير دوره، والمدير سؤاله بيروح لـ ' + at + '.'
         : ' ولو مافهمش بيسأله بالاختيارات («أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد»)، ولو برضه مافهمش بيبعت رسالة التحويل والمحادثة لـ ' + at + ' على رقمه.');
@@ -2588,6 +2588,12 @@
       const fact = AM.info(text); if (fact && !(mm && (mm.r.kind === 'req' || fact !== 'address'))) return simTold('عنوان أو رقم لوحده — رد على حد، مش سؤال', t);
       const left = mm && AM.soft(mm) ? AM.more(t) : 0;
       if ((left >= 2 && (mm.r.first || (left >= 3 && AM.asks(t)))) || (mm && mm.r.gen && mm.r.kind === 'ask' && AM.more(t) >= 4 && AM.subject(t))) { SIM.first = false; return unknown(text); }
+      // found by one word among many the reply doesn't know: asked, not answered — a complaint still asks for its details (decision 31)
+      if (mm && AM.doubt(mm, t, text)) {
+        const care = mm.r.kind === 'req' && ['problem', 'damaged', 'return', 'exchange'].includes(mm.r.d); SIM.first = false;
+        if (care) { SIM.pick = mm.k; SIM.menu = false; SIM.meant = false; route(mm.r, 'لقى كلمة «' + mm.k + '» وسط كلام تاني'); return brainNote(text); }
+        log('لقى كلمة «' + mm.k + '» وسط كلام تاني كتير ← مش متأكد إنه يقصد «' + mm.r.name + '»، فمابيردّش بيه'); return unknown(text, true);
+      }
     }
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');
     if (!mm) {
@@ -2607,7 +2613,7 @@
     SIM.first = false; if (SIM.told) { log(why + ' ← الفريق شايفها، والسطر المهذب اتقال من شوية فمابيتكررش'); return drawSim(); }
     SIM.told = true; log(why + ' ← سطر مهذب، والفريق اتبلّغ، والسيستم لسه بيرد لو كتب سؤال'); out(AM.LINES[AM.hello(t) ? 'gotHi' : 'got'][SIM.en ? 1 : 0], { ltr: SIM.en, by: 'لحظي' }); return drawSim();
   }
-  function unknown(text) {
+  function unknown(text, doubt) {
     const k = norm(text).replace(/[؟?]/g, '').trim(); const ans = (SMART[SIM.to] || {})[k]; SIM.unkText = text;
     const team = SIM.to === 'team'; const boss = team && SIM.level === 'manager';
     const cust = SIM.to === 'customers'; const menu = !cust && !ans && !SIM.menu && !!(genItem(SIM.to, 'ask') || genItem(SIM.to, 'req'));
@@ -2624,8 +2630,8 @@
       R(); return drawSim(); }
     if (cust) { // «قصدك: …؟» once, when his few words nearly say something the system knows — else the polite line
       const near = SIM.en || SIM.meant ? [] : AM.close(RL, 'customers', AM.rest(AM.words(text)), ST.dict); SIM.meant = near.length > 0;
-      if (!near.length) { simTold('مالقاش كلمة مفتاحية ولا حاجة قريبة من كلامه', AM.words(text)); return brainNote(text); }
-      log('مالقاش كلمة مفتاحية ← أقرب حاجة لكلامه: ' + near.map((r) => '«' + r.name + '»').join(' · '));
+      if (!near.length) { simTold(doubt ? 'مش متأكد يقصد إيه' : 'مالقاش كلمة مفتاحية ولا حاجة قريبة من كلامه', AM.words(text)); return brainNote(text); }
+      log((doubt ? '' : 'مالقاش كلمة مفتاحية ← ') + 'أقرب حاجة لكلامه: ' + near.map((r) => '«' + r.name + '»').join(' · '));
       out('قصدك: 🙏', { choices: near.map((r) => C(r.name, 'mean#' + r.id)).concat(C('لأ، حاجة تانية', 'mean#no')), head: LEAD.customers, name: 'مافهمش', by: 'بيسأل بالاختيارات' }); brainNote(text); return drawSim();
     }
     const why = 'مالقاش كلمة مفتاحية و«' + LEAD[SIM.to] + '» مافهمهاش' + (SIM.menu ? ' حتى بعد الاختيارات' : '');
@@ -3054,7 +3060,7 @@
         wait || h('div', { class: 'set-body set-page', role: 'tabpanel', 'data-ars-panel': open, 'data-no-tq': '', 'data-no-cols': '' }, SEC[open]()))];
     }
     // «اللي مالوش رد» (Safwat 5 Dec — «يقول للعميل رسالة تحويلية … و يبعت لرقم عضو الفريق المختص»; 24 Dec — «اللي ما يتفهمش يروح لكلود و هو يضيفوا
-    // لوحدوا»: the customers' only, at once, a day's money at most — 2026-12-23-autoreply-customers.md decisions 21–30)
+    // لوحدوا»: the customers' only, at once, a day's money at most — 2026-12-23-autoreply-customers.md decisions 21–31)
     const spent = { at: 0, v: null }; // what today cost — the admin's to see, asked for once a minute at most
     function spentLine() {
       const A = AR(); if (!A || !A.can().admin || !A.brainSpent) return null;
@@ -3067,7 +3073,7 @@
     function unknownSettings() {
       const steps = h('ol', { class: 'ar-unk-steps', 'data-ars-unk-steps': '' },
         h('li', null, h('b', null, 'المساعد المسؤول بيفهمها'), h('span', { class: 't-small help' }, 'الفريق «' + LEAD.team + '» · العملاء «' + LEAD.customers + '» · المبتكرين «' + LEAD.makers + '» — بقواعده وكلماته، ولو فهمها بيرد.')),
-        h('li', null, h('b', null, 'لو مافهمش رسالة عميل: Claude بيقراها'), h('span', { class: 't-small help', 'data-ars-brain-step': ST.unk.ext ? 'on' : 'off' }, ST.unk.ext ? 'على طول، قبل أي حد: لو يقصد رد أو استفسار أو طلب عندنا السيستم بيكمّل منه، ولو إجابته في كلامنا بيكتبها منه هو بس — من غير سعر ولا وعد من عنده. مابياخدش اسم ولا تليفون ولا عنوان.' : 'مقفول — رسالة العميل بتمشي للخطوة اللي بعدها.')),
+        h('li', null, h('b', null, 'لو مافهمش رسالة عميل أو مش متأكد منها: Claude بيقراها'), h('span', { class: 't-small help', 'data-ars-brain-step': ST.unk.ext ? 'on' : 'off' }, ST.unk.ext ? 'على طول، قبل أي حد: لو يقصد رد أو استفسار أو طلب عندنا السيستم بيكمّل منه، ولو إجابته في كلامنا بيكتبها منه هو بس — من غير سعر ولا وعد من عنده. مابياخدش اسم ولا تليفون ولا عنوان.' : 'مقفول — رسالة العميل بتمشي للخطوة اللي بعدها.')),
         h('li', null, h('b', null, 'لو برضه مافهمش: بيسأله بالاختيارات'), h('span', { class: 't-small help' }, 'العميل: لو كلامه قريب من حاجة معروفة بيسأله «قصدك: …؟» مرة. المبتكر والعضو: «أسأل عن حاجة» · «أطلب حاجة» · «أكلّم حد» — ويمشي معاه بالاختيارات («الاستفسار العام» و«الطلب العام» في كل تاب) لحد ما يفهم.')),
         h('li', null, h('b', null, 'وفي الآخر: الفريق'), h('span', { class: 't-small help' }, 'العميل: «' + AM.LINES.got[0] + '» — مرة واحدة، والفريق المختص بيتبلّغ، والمحادثة بتفضل مفتوحة فلو كتب سؤال بيترد عليه. المبتكر: رسالة التحويل والمحادثة لعضو الفريق المختص على رقمه وفي الجرس. الفريق: الموظف سؤاله لمدير دوره، والمدير سؤاله لـ «' + ST.unk.to.team[0] + '».')),
         h('li', null, h('b', null, 'السيستم بيتعلّم منها'), h('span', { class: 't-small help' }, (ST.unk.ext ? (ST.unk.learn ? 'اللي Claude عرفه بيتضاف لوحده فالمرة الجاية السيستم يرد من غيره، وتقدر تراجعه في «السيستم اتعلّم». ' : 'اللي Claude عرفه بيستنى «ضيف» في «السيستم اتعلّم». ') : '') + 'ورد الفريق على سؤال مالوش رد بيبقى اقتراح بيستنى «ضيف»؛ واللي بتشيله مابيتقترحش تاني. ورد المدير على سؤال عضو بيتسجّل لدوره.')));
@@ -3081,7 +3087,7 @@
           h('p', { class: 't-small help ar-p' }, 'بتتبعت لأي حد يكتب «عايز أكلم حد»، وللمبتكر لما السيستم مايفهمش رسالته.')], null, { th: false }),
         K.Section('بتوصل لمين', [h('div', { class: 'ar-unk-to', 'data-ars-unk-to': '' }, toRows.map((row) => h('div', { class: 'ar-unk-row' }, row))),
           h('p', { class: 't-small help ar-p' }, 'على رقم الفريق وفي الجرس — نفس قواعد «المستلم» و«المستوى» في التنبيهات. والعضو لازم رقمه يبقى في ملفه.')], null, { th: false }),
-        K.Section('المساعد الخارجي', [K.Switch({ id: 'ars-ext', label: 'Claude يقرا رسالة العميل اللي السيستم مافهمهاش', help: 'بيرد على طول من ردودنا إحنا بس، وبيعلّم السيستم. للعملاء بس — المبتكرين والفريق من غيره.', checked: ST.unk.ext, onChange: (v) => { ST.unk.ext = v; mark(); RS(); } }),
+        K.Section('المساعد الخارجي', [K.Switch({ id: 'ars-ext', label: 'Claude يقرا رسالة العميل اللي السيستم مافهمهاش', help: 'وكمان اللي لقى فيها كلمة واحدة ومش متأكد. بيرد من ردودنا إحنا بس وبيعلّم السيستم. للعملاء بس — المبتكرين والفريق من غيره.', checked: ST.unk.ext, onChange: (v) => { ST.unk.ext = v; mark(); RS(); } }),
           ST.unk.ext && noClaude() ? U.InlineNote({ kind: 'warning', children: 'مفتاح Claude مش مربوط دلوقتي — اربطه من «الإعدادات › الربط بالمنصات»، ولحد ساعتها الرسايل بتمشي من غيره.' }) : null,
           ST.unk.ext ? h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-ext-day', label: 'الحد في اليوم', value: ST.unk.day, search: false, options: dayOpts(), onChange: (v) => { ST.unk.day = v; mark(); RS(); } })) : null,
           ST.unk.ext ? K.Switch({ id: 'ars-ext-learn', label: 'يضيف اللي اتعلّمه لوحده', help: 'كلام العميل بيبقى كلمة على ردّه، والإجابة الجديدة بتبقى رد — لحد 5 ردود في اليوم. لو مقفول كله بيستنى «ضيف».', checked: ST.unk.learn, onChange: (v) => { ST.unk.learn = v; mark(); RS(); } }) : null,

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { INFO, INFO2, customersAfter } from '../functions/ar-info.mjs';
-import { BANK } from '../functions/ar-bank.mjs';
+import { BANK, UNSURE } from '../functions/ar-bank.mjs';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { AR_SEED } from './ar-mock.mjs';
 import { auditScreen } from './ui-audit.mjs';
@@ -494,6 +494,7 @@ test('23 Dec — stage 2.1: the customers\' own words in the page — the four n
     const read = (L) => { const t = L.join('\n'); const has = (x) => t.includes(x);
       if (has('رسالة آلية من شركة تانية')) return 'hold:bot'; if (has('رد من غير سؤال') || has('إيموجي أو ستيكر')) return 'hold:no_words'; if (has('عميل متضايق')) return '!';
       if (has('طلب يكلّم حد من الفريق')) return 'handoff:asked'; if (has('عنوان أو رقم لوحده')) return 'handoff:info'; if (has('أقرب حاجة لكلامه')) return 'menu:meaning'; if (has('ولا حاجة قريبة من كلامه')) return 'handoff:not_understood';
+      if (has('مش متأكد يقصد إيه')) return '?' + /مش متأكد إنه يقصد «([^»]+)»/.exec(t)[1];
       const m = /· «([^»]+)» ·/.exec(t); return m ? m[1] : t || '-'; };
     for (const [n, L] of Object.entries(bank)) for (const text of L) {
       [...box.querySelectorAll('button')].find((b) => b.textContent.includes('من الأول')).click();
@@ -501,7 +502,7 @@ test('23 Dec — stage 2.1: the customers\' own words in the page — the four n
       const got = read([...box.querySelectorAll('[data-ar-log] li')].map((x) => x.textContent)); if (got !== n) out.push(text + ' → ' + got + ' (not «' + n + '»)');
     }
     return out;
-  }, BANK);
+  }, { ...BANK, ...Object.fromEntries(Object.entries(UNSURE).map(([n, L]) => ['?' + n, L])) }); // (… and the ones one word isn't enough for: said so, never answered — decision 31)
   expect(bad).toEqual([]);
 });
 
@@ -519,7 +520,7 @@ test('23 Dec — stage 2.1: «جرّب المحادثة» — «عندي سؤا�
   await say('كلموني'); await expect(log).toContainText('طلب يكلّم حد من الفريق');
 });
 
-// ---------------------------------------------------------------- 24 Dec — stage 3 (2026-12-23-autoreply-customers.md decisions 21–30, 0301): Claude reads what the
+// ---------------------------------------------------------------- 24 Dec — stage 3 (2026-12-23-autoreply-customers.md decisions 21–31, 0301): Claude reads what the
 // system didn't understand of a customer's words and teaches it — on the page: what he added, what waits, what nobody has a reply for, the day's
 // money, and «شوف رد Claude» in «جرّب المحادثة». Every sentence here was written for the tests.
 const NOW3 = Date.now(); const ago = (min) => new Date(NOW3 - min * 6e4).toISOString();
@@ -630,6 +631,9 @@ test('24 Dec — stage 3: «جرّب المحادثة» — «شوف رد Claude
   await see('زرافة بتلعب كورة مع القطة سابع'); await expect(msgs).toContainText('Claude مارجّعش رد: حد النهارده خلص'); await expect(msgs.getByRole('button', { name: 'شوف رد Claude' })).toHaveCount(0);
   // a first message of two words that name something: the welcome — and he would have read it first
   await see('زرافة بتلعب'); await expect(msgs).toContainText('في أكبر نادي هاندميد'); await expect(log).toContainText('Claude شاف إن مفيش سؤال ← رد الترحيب زي ما هو');
+  // one word of a reply among many it doesn't know: it says so and doesn't answer — his to read first; a complaint still asks for its details (decision 31)
+  await say('ينفع تبعتولي عينه من القماش الاول'); await expect(log).toContainText('لقى كلمة «قماش» وسط كلام تاني كتير ← مش متأكد إنه يقصد «خامة المنتج»، فمابيردّش بيه'); await expect(msgs).toContainText('وصلتنا رسالتك 🙏');
+  await say('استلمت الاوردر بس ناقص حاجه'); await expect(log).toContainText('لقى كلمة «ناقص» وسط كلام تاني'); await expect(msgs).toContainText('ابعتلي رقم الأوردر وصورة للمنتج');
   expect(mock.ar.tries.length).toBe(8); expect(mock.ar.writes).toEqual([]); expect(mock.aiPhrases.length).toBe(4); // a try leaves nothing behind
   // the phrases the customers taught it are read here as the engine reads them — after the team's own words, without Claude
   await sim.getByRole('button', { name: 'من الأول' }).click(); await sim.locator('#ar-sim-text').fill('هو ينفع ادفع نص ونص؟'); await sim.locator('#ar-sim-text').press('Enter'); await expect(log).toContainText('طرق الدفع'); await expect(msgs.getByRole('button', { name: 'شوف رد Claude' })).toHaveCount(0);

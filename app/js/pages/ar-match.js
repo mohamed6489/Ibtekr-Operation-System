@@ -85,7 +85,7 @@
   const scoreOf = (r, nk, to) => (to === 'customers' && r.gen ? nk.length / 100 : 0) || (to === 'customers' && WEAK.has(nk) ? 1 : 0) || (r.gen ? 3 : r.kind === 'reply' && !r.first ? 6 : r.kind === 'reply' ? 1 : 10) + nk.length + (r.after && r.after.act === 'ticket' ? 30 : 0) + (r.kind === 'req' && !r.gen ? 4 : 0)
     + (to === 'customers' && r.kind === 'reply' && r.el && nk.includes(' ') ? 8 : 0);
   // a customer's (decision 14): a greeting, a thank-you, a compliment or a goodbye — it never hides what he asks in the same message
-  const SOFT = /^(?:(?:ال)?سلام|صباح|مساء|مسا |هاي|اهل|مرحبا|الو$|هلا|ازيك|ازي |اخبارك|عامل|شكرا|متشكر|تسلم|ميرسي|الف شكر|اشكرك|تحف|حلو|جميل|روعه|رائع|عجب|يجنن|تجنن|شغلك?م? |(?:شكل(?:ه|ها|هم)|منتجات(?:كم)?|حاجات|حاجتكم|ذوقكم|شغل) (?:حلو|جميل|تحف|روعه|رائع)|ما ?شاء|الله ينور|كتر خير|ربنا |جزاك|ممنون|باي|مع السلام|تصبح|في امان|كل سنه|كل عام|رمضان كريم|جمعه مبارك|عيد (?:سعيد|مبارك)|الف مبروك|موفقين|بالتوفيق|hi$|hello|hey|good |thank|appreciate|bye|goodbye|see you|love|beautiful|amazing|awesome|perfect|so nice|great |ramadan|eid |happy new)/;
+  const SOFT = /^(?:(?:ال)?سلام|صباح|مساء|مسا |(?:نهار|يوم)ك سعيد|ليله سعيده|هاي|هالو|اهل|مرحب|الو$|هلا|ازيك|ازي |اخبارك|عامل|شكرا|متشكر|تسلم|ميرسي|الف شكر|اشكرك|تحف|حلو|جميل|روعه|رائع|ممتاز|عجب|يجنن|تجنن|شغلك?م? |(?:شكل(?:ه|ها|هم)|منتجات(?:كم)?|حاجات|حاجتكم|ذوقكم|شغل) (?:حلو|جميل|تحف|روعه|رائع)|ما ?شاء|الله ينور|كتر خير|ربنا |جزاك|ممنون|باي|مع السلام|تصبح|في امان|كل سنه|كل عام|رمضان كريم|جمعه مبارك|عيد (?:سعيد|مبارك)|الف مبروك|موفقين|بالتوفيق|hi+$|hello|hey|greetings|good |thank|thx|thanx|well done|have a nice|take care|appreciate|bye|goodbye|see you|love|beautiful|amazing|awesome|perfect|so nice|great |ramadan|eid |happy new)/;
   // (… and «شغلكم يدوي» among the words Claude gave a reply, or learned for one, names what is asked: no compliment — decision 25)
   const taughtKey = (r) => r.by === 'claude' || r.learnt === true;
   const soft = (h) => !!h && h.r.kind === 'reply' && !h.r.el && (h.r.softly === true || (!taughtKey(h.r) && (SOFT.test(h.nk) || GLAD.test(h.nk))));
@@ -170,12 +170,12 @@
   };
   // ------ who wrote it decides who is read first (2026-12-23-autoreply-customers.md decision 25): the team's own replies, then what Claude added and
   // nobody looked at yet, then the phrases learned from the messages themselves — each round only when the one before found nothing, or only a
-  // greeting or a word as general as «كام». The makers and the team: their items, then a learned phrase said as it is (as before)
+  // greeting or a word as general as «كام», or one word among many it doesn't know (`doubt`). The makers and the team: their items, then a learned phrase said as it is (as before)
   const added = (r) => !!r && r.by === 'claude' && r.ok !== true;
   const thin = (h) => !h || soft(h) || !!h.r.gen || WEAK.has(h.nk);
   function read(items, to, t, dict, learned) {
     const all = arr(items); const mine = to === 'customers'; const m = smart(mine ? all.filter((r) => !added(r)) : all, to, t, dict);
-    if (m && !(mine && thin(m))) return m;
+    if (m && !(mine && (thin(m) || doubt(m, t)))) return m;
     const live = new Map(); all.forEach((r) => { if (r && r.to === to && r.on) live.set(String(r.id), r); });
     if (!mine) {
       if (m) return m; const w = ' ' + norm(String(t || '').replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
@@ -302,6 +302,30 @@
   const more = (t) => said(rest(t).replace(/(^|\s)يا (?:مدام |استاذ[ه]? |انسه |دكتور[ه]? |حاج[ه]? )?[؀-ۿ]{2,}/g, ' ')).filter((w) => w.length > 1).length;
   // … how many name something («عندي استفسار عن المنتج» names nothing yet, «عندي سؤال عن الاوردر» does)
   const subject = (t) => said(rest(t)).filter((w) => w.length > 1 && w !== 'عدد' && !LIGHT.has(w) && !NOT.has(w) && !/^(?:ال)?منتج(?:ات)?(?:كم|كو|ك)?$/.test(w)).length;
+  // how sure a match is (decision 31): the words he says that the reply's own never use. A reply found on one word («لون» · «المندوب») with two of them
+  // beside it — or on an inquiry's phrase with five — is mostly about something else («عجبتني بس اللون مش اللي طلبته»): on a thousand real messages nine
+  // of ten answers like that were wrong. It is sure when he starts with its word («مقاس السجاده الصوف»), asks by it («الكرسي ده خامته ايه») or ends with
+  // it («الابجوره الطويله متوفره») and no «مش» is in what is left — a product's name may be long; a request's phrase («الغي الاوردر») brings its details
+  // with it, and the site's own message about a product and what the messages themselves taught it are sure too
+  const OWN = new WeakMap(); const SIGN = new Set(['ليه', 'لو', 'بس', 'why', 'if']); const PRICE = /^(?:بكام|بكم)$/; const ASKS_IT = new Set(['كام', 'ايه', 'اي', 'قد', 'ازاي', 'how', 'what']);
+  const OURS = new Set(['موقع', 'منتج', 'منتجات', 'اوردر', 'قطعه', 'صفحه', 'استلام', 'تسليم', 'صبح', 'بليل', 'ليل', 'عصر', 'ضهر', 'مغرب', 'website', 'product', 'order', 'item']);
+  const EN = new Set('a an have has had with without any some this that these those there please want would like know need about be been was were am im will if from get got at by also just so much many more tell hi hello thanks thank ask let us our one ones all buy see if its thats'.split(' '));
+  const ownOf = (r) => {
+    const all = arr(r.keys).concat(arr(r.keysEn), r.name || ''); const sig = all.join('|'); const had = OWN.get(r); if (had && had.sig === sig) return had.S;
+    const S = new Set(OURS); all.forEach((k) => said(norm(k)).forEach((w) => forms(w).forEach((f) => S.add(f)))); OWN.set(r, { sig, S }); return S;
+  };
+  const doubt = (h, t, raw) => {
+    if (!h || h.r.to !== 'customers' || h.via === 'learned' || h.via === 'link' || taughtKey(h.r) || h.r.gen || soft(h) || /https?:\/\/\S*\/product\//i.test(String(raw || ''))) return false;
+    if (NEG.test(h.nk)) return false; // «ماوصلتش» · «مرديتوش»: the word says it all
+    const own = ownOf(h.r); const key = ' ' + h.nk + ' '; const W = said(rest(String(t || '').replace(NOISE, ' '))); const any = (w, S) => S.has(w) || Array.from(forms(w)).some((f) => S.has(f));
+    const L = Array.from(new Set(W)).filter((w) => w.length > 1 && w !== 'عدد' && !/[0-9٠-٩]/.test(w)); const no = L.filter((w) => (NOT.has(w) || SIGN.has(w)) && !key.includes(' ' + w + ' '));
+    const odd = L.filter((w) => !NOT.has(w) && !SIGN.has(w) && !any(w, LIGHT) && !EN.has(w) && !any(w, own)); if (h.nk.includes(' ')) return h.r.kind !== 'req' && no.length + odd.length >= 5;
+    if (odd.length <= (h.r.el === 'products' ? 8 : 3) && no.every((w) => w === 'لو' || w === 'if') && !WEAK.has(h.nk)) {
+      const K = forms(h.nk); const first = L.find((w) => (!any(w, LIGHT) && !EN.has(w)) || any(w, own)); const at = W.findIndex((w) => w.includes(h.nk) || meet(forms(w), K));
+      if (PRICE.test(h.nk) || (first && any(first, own)) || (at >= 0 && (ASKS_IT.has(W[at + 1]) || ASKS_IT.has(W[at - 1]) || (h.r.d === 'stock' && (/^(?:is|are) /.test(String(t)) || W.slice(at + 1).every((w) => any(w, LIGHT))))))) return false;
+    }
+    return no.length + odd.length >= (h.via === 'dict' || h.via === 'typo' ? 3 : 2); // (his own word for it, or a slip of it, is one of the odd ones)
+  };
   // … and whether he asks or wants something
   const ASK = new RegExp(BEG + '[وف]?(?:بكام|بكم|كام|امتي|امتا|ايمتي|متي|فين|وين|هل|ايه|ليه|ازاي|كيف|مين|عايز(?:ه|ين)?|عاوز(?:ه|ين)?|محتاج(?:ه|ين)?|ممكن|ينفع|اقدر|نقدر|عندكم|عندكو|فيه|متاح(?:ه)?|متوفر(?:ه)?|موجود(?:ه)?|اريد|حابب|حابه|نفسي|ياريت|اعرف|استفسار|استفسر|سؤال|اسال|how|what|when|where|why|which|can|could|do|does|is|are|want|need|would|looking for)' + END);
   const asks = (t) => /[؟?]/.test(String(t || '')) || ASK.test(rest(t));
@@ -320,7 +344,7 @@
     if (/^[+0-9٠-٩][0-9٠-٩\s+()./-]*$/.test(t)) return 'number';
     const L = said(rest(t)); const place = new Set(); let m; PLACE.lastIndex = 0; while ((m = PLACE.exec(t))) { place.add(m[1]); PLACE.lastIndex -= 1; }
     if (/(?:^|[^0-9٠-٩])\+?[0-9٠-٩]{10,14}(?:$|[^0-9٠-٩])/.test(t) && L.length <= 9 && !ASK.test(t)) return 'phone';
-    if (/(?:^|\s)(?:فين|بكام|كام|ازاي|امتي|هل|ليه|ايه|ينفع|اغير|غير|غيروا|تغيير|عدل|تعديل|where|how|change)(?=\s|$)/.test(t)) return '';
+    if (/(?:^|\s)(?:فين|بكام|كام|ازاي|امتي|هل|ليه|ايه|ينفع|اغير|غير|غيروا|تغيير|عدل|تعديل|where|how|change)(?=\s|$)/.test(t) || /(?:^|\s)(?:ولا|[وف]?[بهح]ت[؀-ۿ]{2,}وا)(?=\s|$)/.test(t)) return ''; // («بتطلعوا الحاجه لحد الشقه ولا تحت العماره» asks us)
     return (/لوكيشن/.test(t) && HIS_PLACE.test(t)) || place.size >= 3 || (place.size >= 2 && L.length <= 25) || (/^(?:ال)?عنوان(?:ي)?(?= |$)/.test(rest(t)) && L.length >= 4) ? 'address' : '';
   };
   // another business's broadcast or away message, sent to our number: never answered (decision 18)
@@ -382,7 +406,7 @@
       const r = L.find((x) => x.kind === 'reply' && arr(x.keys).some((y) => norm(y) === w)); return r ? 'reply:' + r.id : ''; };
     return GENERAL[kind === 'req' ? 'req' : 'ask'].map(([label, labelEn, w]) => ({ label, labelEn, to: to(w) })).filter((c) => c.to);
   };
-  const api = { norm, isEn, bareOf, dictOf, match, smart, read, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, asks, soft, info, robot, hello, LINES, general, ack, upset, wordless, site };
+  const api = { norm, isEn, bareOf, dictOf, match, smart, read, loose, close, handoff, person, plain, franco, words, fix, rest, more, subject, asks, soft, doubt, info, robot, hello, LINES, general, ack, upset, wordless, site };
   root.IBArMatch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

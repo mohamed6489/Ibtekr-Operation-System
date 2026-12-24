@@ -1,5 +1,5 @@
 -- Tests for 0301_ar_brain (Safwat 24 Dec — Claude answers what the customers' auto-reply did not understand, a dollar a day at most;
--- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–30). Depends on 0001_identity … 0301. Runs in one transaction and rolls back;
+-- docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31). Depends on 0001_identity … 0301. Runs in one transaction and rolls back;
 -- prints NOTICE 'rls_ar_brain: ok' only if every case passed. Live-safe: its made-up members and rows are rolled back.
 
 begin;

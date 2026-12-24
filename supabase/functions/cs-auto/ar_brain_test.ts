@@ -1,5 +1,5 @@
 // deno-lint-ignore-file no-explicit-any
-// «الرد الآلي»: Claude reads what the system did not understand and teaches it (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–30) —
+// «الرد الآلي»: Claude reads what the system did not understand and teaches it (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 21–31) —
 // the runner with a scripted Claude: what goes to him, what of his answer goes out, what is learned, the day's money, and the team's own answers.
 // Every message here was written for the test.
 import { assert, assertEquals, assertMatch, assertNotMatch } from 'jsr:@std/assert@1';
@@ -65,6 +65,20 @@ Deno.test('more than a thousand phrases learned: the API gives a thousand rows a
 Deno.test('match on an inquiry: the system reads its own data — the product asked for when he named none, once only', async () => {
   const s = setup({ claude: () => ({ act: 'match', items: [nOf('خامة المنتج')] }) }); const r = await s.say('هو الشغل ده بيستحمل في البلكونه'); assertEquals([r.what, r.code], ['ask', 'need_product']); assertEquals(s.graph.length, 1);
   const r2 = await s.say('اللي في اول صوره'); assertEquals(s.asked.length, 2); assertEquals([r2.what, r2.code], ['handoff', 'not_understood'], 'asked once: the team, never the same question again'); assertEquals(s.graph.length, 2);
+});
+
+Deno.test('found by one word among many the reply doesn\'t know: he reads it first, that reply never goes out by itself — and the next customer is answered without him', async () => {
+  const T = 'الكرسي اللي عندي لونه بهت بعد شهرين'; const back = idOf('الاسترجاع والاستبدال'); const color = idOf('ألوان المنتج');
+  const s = setup({ claude: () => ({ act: 'match', items: [nOf('الاسترجاع والاستبدال')], phrases: ['لونه بهت بعد شهرين', 'بهت بعد شهرين'] }) }); const r = await s.say(T);
+  assertEquals([r.what, r.result, s.asked.length, s.graph.length], ['reply', 'sent', 1, 1]); assertMatch(s.graph[0], /14 يوم/); assertEquals([s.run().item_id, s.run().meta.brain, s.run().meta.doubt], [back, 'match', color]);
+  assertEquals(s.db.rows('ai_phrases').map((x: any) => x.phrase), ['بهت بعد شهرين'], 'a piece that starts with the colour\'s own word is the colour\'s');
+  const b = setup({ phrases: s.db.rows('ai_phrases') }); assertEquals([(await b.say('صباح الخير الستاره لونها بهت بعد شهرين بس')).what, b.asked.length, b.run().item_id, b.run().meta.doubt], ['reply', 0, back, undefined]);
+  // he is off, or the day's money is gone: the team — and the question is kept for a reply
+  for (const o of [{ unk: { ext: false } }, { budget: 'day' }] as Opt[]) { const x = setup(o); const q = await x.say(T); assertEquals([q.what, q.code, x.graph.length, x.run().meta.doubt, x.db.rows('ar_learned').length], ['handoff', 'not_understood', 1, color, 1]); assertMatch(x.graph[0], /^وصلتنا رسالتك/); }
+  // a complaint is his to read too; without him it still asks for its details
+  const c = setup({ budget: 'day' }); const r2 = await c.say('استلمت الاوردر بس ناقص حاجه'); assertEquals([r2.what, r2.code, c.run().item_id], ['req', 'asked', idOf('منتج تالف')]);
+  // an English inquiry in doubt whose data isn't there keeps the message for him
+  const e = setup({ claude: () => ({ act: 'team', name: 'شكوى من المندوب' }) }); const r3 = await e.say('the delivery guy never called me back yesterday'); assertEquals([r3.what, r3.code, e.asked.length, e.db.rows('ar_learned')[0].suggestion], ['handoff', 'not_understood', 1, { about: 'شكوى من المندوب' }]); assertMatch(e.graph[0], /^We got your message/);
 });
 
 Deno.test('the first message of a customer: two words that name something are read before they are taken for a hello — and a hello is still a hello', async () => {

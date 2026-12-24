@@ -13,7 +13,7 @@
 // tests' stand-in) nothing is subscribed; signal() plays one by hand.
 (function () {
   'use strict';
-  const QUIET_MS = 600; const MAX_MS = 4000; const RETRY_MS = 700; const AWAY_MS = 120000; const WATCH_MS = 20000; const MANY = 8;
+  const QUIET_MS = 600; const MAX_MS = 4000; const RETRY_MS = 700; const AWAY_MS = 120000; const WATCH_MS = 20000; const MANY = 8; const MANY_BATCH = 30;
   const DOWN = ['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'];
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
@@ -24,11 +24,14 @@
   // ---------- what each group reads again ----------
   const soft = { quiet: true };
   const readers = {
-    // a few orders: each one alone (the page redraws its card); a burst (a sync) or no list: the whole list, quietly
+    // a few orders: each one again (the page redraws its card); a burst (a sync) or no list: the whole list, quietly. With
+    // orders_screen (usage plan decision 24) the signal's orders — up to the 30 it names — are one call, so a burst of them is
+    // read that way too (the whole list was ≈ 42 requests); without it, more than MANY = the whole list, as before
     orders: (ids) => {
       const O = window.IBOrders; if (!ready(O)) return null;
       const A = window.IBAccounts; if (A && A.refreshSales) quiet(() => A.refreshSales()); // the period's sales follow the orders
-      return ids && ids.length && ids.length <= MANY && O.refetch ? Promise.all(ids.map((id) => O.refetch(String(id)))) : O.load(soft);
+      const most = O.batches && quiet(() => O.batches()) ? MANY_BATCH : MANY;
+      return ids && ids.length && ids.length <= most && O.refetch ? Promise.all(ids.map((id) => O.refetch(String(id)))) : O.load(soft);
     },
     accounts: () => { const A = window.IBAccounts; return ready(A) ? A.load(soft) : null; },
     vendors: () => { const V = window.IBVendors; const A = window.IBMakerAddresses; if (A && A.state() !== 'idle') A.load({ quiet: true }); return ready(V) ? V.load(soft) : null; }, // 0280: the makers' addresses ride the vendors signal

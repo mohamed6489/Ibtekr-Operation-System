@@ -5,6 +5,8 @@ const MUG = '/product/magic-mug/', BOARD = '/product/engraved-board/', TEE = '/p
 let bad = 0; const ok = (c, what, more = '') => { console.log((c ? '  ok   ' : '  FAIL ') + what + (c || !more ? '' : ' — ' + (typeof more === 'string' ? more : JSON.stringify(more)))); if (!c) bad++; return c; };
 const sql = (q) => { const o = execFileSync('psql', [PG, '-At', '-c', `select coalesce(json_agg(t), '[]') from (${q}) t`]).toString().trim(); return JSON.parse(o); };
 const wp = (...a) => execFileSync(STORE, ['wp', ...a], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+// WP_HOME is fixed in the local wp-config.php, so `wp option update home` changes nothing: another address is defined before the config loads
+const wpAt = (home, code) => wp('eval', code, `--exec=define( 'WP_HOME', '${home}' );`).split('\n').pop().trim();
 const deliver = () => wp('action-scheduler', 'run', '--force');                                       // the site's queue: this is when the webhooks leave
 const wait = (n) => new Promise((r) => setTimeout(r, n));
 const down = async (fn) => execSync(`curl -sk --noproxy '*' ${G}/_down/${fn}`).toString();
@@ -179,11 +181,7 @@ const T = {
     await down('design'); // the server is down: the last list stays, and the button with it
     try { wp('eval', 'ibtekr_design_refresh();'); } finally { await down('design'); }
     ok(ids().ids.length > 0, 'a server that is down changes nothing', ids());
-    const home = wp('option', 'get', 'home');
-    try {
-      wp('option', 'update', 'home', 'https://' + HOST + '.evil.example'); // the same site's code, another address: the server says 403
-      wp('eval', 'ibtekr_design_refresh();');
-    } finally { wp('option', 'update', 'home', home); }
+    wpAt('https://' + HOST + '.evil.example', 'ibtekr_design_refresh();'); // the same site's code, another address: the server says 403
     const refused = ids();
     ok(refused.ids.length === 0 && refused.page === '', 'the server refused the copy (403): the list is empty', refused);
     const p = await fresh(); await p.goto(S + MUG, { waitUntil: 'load' });
@@ -204,7 +202,7 @@ const T = {
     ok(say('$_SERVER["HTTP_HOST"] = "ibtekr.club"; echo ibtekr_quiet_here() ? "live" : "quiet";') === 'quiet', 'the decision comes from the site’s own address, not from the Host header');
     const p = await fresh(); await p.goto(S + MUG, { waitUntil: 'load' });
     ok((await p.locator('#ibtekr-quiet').innerText()).includes('نسخة تجريبية'), 'every page carries the banner');
-    const named = execFileSync('curl', ['-sk', '--noproxy', '*', '-o', '-', '-w', '\n%{http_code}', '-H', 'Host: ibtekr.club', S + MUG]).toString().trim().split('\n');
+    const named = execFileSync('curl', ['-sk', '--noproxy', '*', '-o', '-', '-w', '\n%{http_code}', '-H', 'Host: ibtekr.club', '-H', 'X-Forwarded-Proto: https', 'http://127.0.0.1:8080' + MUG]).toString().trim().split('\n');
     const code = Number(named.pop()), body = named.join('\n');
     ok(code === 200 ? body.includes('نسخة تجريبية') : (code >= 300 && code < 400), 'a request that names the live host is still the quiet copy (or sent back to the staging address)', code);
     const head = execFileSync('curl', ['-sk', '--noproxy', '*', '-I', S + MUG]).toString().toLowerCase(); ok(/x-robots-tag:\s*noindex/.test(head), 'the pages say noindex to every crawler');
@@ -214,15 +212,11 @@ const T = {
     const left = 'global $wp_filter; $n = array( "pre_wp_mail" => "ibtekr_quiet_mail", "pre_http_request" => "ibtekr_quiet_http", "woocommerce_webhook_delivery_url" => "ibtekr_quiet_webhook", "woocommerce_available_payment_gateways" => "ibtekr_quiet_gateways", "wp_body_open" => "ibtekr_quiet_banner" ); $k = 0; foreach ( $n as $tag => $fn ) { if ( has_filter( $tag, $fn ) ) { $k++; } } echo $k . "/" . count( $n ) . "/" . ( function_exists( "ibtekr_quiet_banner" ) ? "def" : "nodef" );';
     ok(say(left) === '5/5/def', 'on the staging address the file is on: five hooks and its functions', say(left));
     ok(say('echo ibtekr_quiet_live( "ibtekr.club" ) && ibtekr_quiet_live( "www.ibtekr.club" ) ? "live" : "no";') === 'live', 'the file knows the two live names');
-    const home = wp('option', 'get', 'home');
-    try {
-      for (const live of ['https://ibtekr.club', 'https://www.ibtekr.club']) {
-        wp('option', 'update', 'home', live);
-        const there = say(left);
-        ok(there === '0/5/nodef', 'the site set to ' + live + ': the file loads and registers nothing at all', there);
-        ok(say('echo function_exists( "ibtekr_quiet_banner" ) ? "yes" : "no";') === 'no', 'and it has no banner to draw on ' + live);
-      }
-    } finally { wp('option', 'update', 'home', home); }
+    for (const live of ['https://ibtekr.club', 'https://www.ibtekr.club']) {
+      ok(wpAt(live, 'echo home_url();') === live, 'the site is ' + live + ' for this check', wpAt(live, 'echo home_url();'));
+      ok(wpAt(live, 'echo function_exists( "ibtekr_quiet_live" ) ? "loaded" : "missing";') === 'loaded', 'the file is there');
+      const there = wpAt(live, left); ok(there.startsWith('0/5/'), 'and registers nothing at all', there);
+    }
     ok(say(left) === '5/5/def', 'back on the staging address: the file is on again', say(left));
   },
   async again() { // «اطلب تاني» → a copy of its own

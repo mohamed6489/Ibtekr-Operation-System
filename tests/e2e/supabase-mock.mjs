@@ -29,7 +29,8 @@ import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tab
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
 import { settingsState, settingsRoute } from './settings-mock.mjs';
 import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — the shipping companies
-import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
+import { photoState, photoRoute } from './photo-mock.mjs';
+import { sellerState, sellerRoute } from './seller-mock.mjs'; // 0307 — «البائع الذكي»: the seller's line on each product // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
 import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
@@ -474,7 +475,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 9.5.1 (0049): the marketing rows (mkt-mock.mjs mktState: opts.mktCampaigns / mktPosts / mktTemplates / mktObjects / mktCap / mktUsed), mkt.calls / mkt.writes
   mock.mkt = mktState(opts);
   // phase 11 (0056): the settings page's server side (settings-mock.mjs settingsState: opts.vault / companyDocs / settingsObjects / sessions / probeOk), st.calls / st.writes; the roles copy of this install
-  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
+  mock.st = settingsState(opts, ROLES); mock.ship = shippingState(opts); mock.photos = photoState(opts); mock.seller = sellerState(opts); mock.roles = mock.st.roles; LIVE_ROLES.list = mock.roles; mock.notif = notifState(opts); // 0157
   mock.portal = portalState(); // phase 13 T4
   mock.imagine = imagineState(); // 0291
   // «الرد الآلي» on live (ar-mock.mjs arState: the 197 starters of 0223 and its settings row; opts.arMissing = a project before 0222)
@@ -568,6 +569,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const mk = mktRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (mk) return mk; } // phase 9.5.1 (0049)
     { const nt = notifRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (nt) return nt; } // 0157 (opts.notifTree)
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
+    { const sl = sellerRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sl) return sl; } // 0307 — «البائع الذكي»
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)

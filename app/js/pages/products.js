@@ -1553,13 +1553,61 @@
     else if (st.etab === 'images') main = imagesCard(p, dis);
     else if (st.etab === 'variants') main = variantsCard(dis, rec);
     else if (st.etab === 'cats') main = catsCard(dis);
-    else if (st.etab === 'desc') main = [Card('الأوصاف (EN)', null, [area('short', 'وصف قصير', 'short', 4), area('desc', 'الوصف', 'desc', 8)]), st.live.ar ? Card('الأوصاف (AR)', null, [area('ars', 'وصف قصير (AR)', 'arShort', 4), area('ard', 'الوصف (AR)', 'arDesc', 8)]) : null,
+    else if (st.etab === 'desc') main = [Card('الأوصاف (EN)', null, [area('short', 'وصف قصير', 'short', 4), area('desc', 'الوصف', 'desc', 8)]), st.live.ar ? Card('الأوصاف (AR)', null, [area('ars', 'وصف قصير (AR)', 'arShort', 4), area('ard', 'الوصف (AR)', 'arDesc', 8)]) : null, sellerCard(id, rec),
       window.IBAI && window.IBAI.can().write ? h('div', null, Button({ size: 'sm', icon: 'sparkle', label: 'اكتب بالذكاء الاصطناعي', attrs: { 'data-pai': '' }, onClick: () => leaveGuard(() => go('products-tool-content-' + id)) })) : null];
     else main = seoCard(p, dis);
     const body = h('div', { class: 'side-layout pe-layout', 'data-pe': st.etab }, h('div', { class: 'grow stack pe-main' }, main), editRail(p, dis, rec, status));
     const n = dirtyCount();
     return [head, tabs, body, n && C.edit ? h('div', { class: 'unsaved', role: 'status' }, h('b', null, 'عندك ' + n + ' تعديلات مش محفوظة'), Button({ type: 'text', size: 'sm', label: 'تجاهل', onClick: discard }), Button({ type: 'primary', size: 'sm', label: 'احفظ على الموقع', disabled: st.saving, onClick: save })) : null];
   }
+  // «البائع الذكي» (2026-12-26-smart-seller.md task 1): the line the seller says on this product's page — kept in the system (IBSellerLines,
+  // 0307), not on the site, so it is saved by its own button and never by «احفظ على الموقع». A kept line whose product's facts changed since
+  // it was written (size · colour · material · brand · style · the best-seller tag) is «محتاج مراجعة» and the line from the data is said.
+  const sl = { id: null, row: null, ar: '', en: '', state: 'idle', note: '' };
+  const SL_FROM = { instinct: 'من حزمة إنستينكت', manual: 'مكتوب بإيد الفريق', auto: 'اتكتب تلقائي من البيانات' };
+  function sellerFacts(rec) {
+    const SL = window.IBSellerLine; if (!SL || !rec) return null;
+    return SL.factsOf({ name: rec.name, attrs: rec.attrs, brand: rec.brands, best: SL.bestOf(rec.cats) });
+  }
+  function sellerCard(id, rec) {
+    const L = window.IBSellerLines; const SL = window.IBSellerLine; if (!L || !SL || !rec) return null;
+    if (sl.id !== id) {
+      Object.assign(sl, { id, row: null, ar: '', en: '', state: 'loading', note: '' });
+      L.get(id).then((r) => { if (sl.id !== id) return; if (!r.ok) { sl.state = r.reason === 'not_ready' ? 'off' : 'error'; sl.note = r.message; } else { sl.row = r.row; sl.ar = (r.row && r.row.ar) || ''; sl.en = (r.row && r.row.en) || ''; sl.state = 'ready'; } R(); });
+    }
+    const title = 'كلام البائع الذكي';
+    if (sl.state === 'off') return null; // 0307 not on this server yet
+    if (sl.state === 'loading') return Card(title, null, U.InlineNote({ children: 'بنحمّل الكلام…' }));
+    if (sl.state === 'error') return Card(title, null, U.InlineNote({ kind: 'warning', children: sl.note || 'مقدرناش نجيب الكلام.' }));
+    const facts = sellerFacts(rec); const may = L.can(); const now = SL.pick(sl.row, facts, 'ar'); const nowEn = SL.pick(sl.row, facts, 'en');
+    const status = !sl.row ? Tag('neutral', 'مفيش كلام مكتوب — بيتقال التلقائي')
+      : now.stale ? Tag('orange', 'محتاج مراجعة — بيانات المنتج اتغيّرت من ساعة ما اتكتب') : Tag('success', SL_FROM[sl.row.source] || 'محفوظ');
+    const said = h('div', { class: 'stack', 'data-seller-now': '' }, h('div', { class: 'muted small' }, 'اللي بيتقال على صفحة المنتج دلوقتي:'),
+      h('p', { class: 'small', style: 'margin:0', 'data-seller-ar': '' }, now.text), h('p', { class: 'small muted', dir: 'ltr', style: 'margin:0;text-align:left', 'data-seller-en': '' }, nowEn.text));
+    if (!may) return Card(title, 'البائع الذكي بيقول الكلام ده لزوار صفحة المنتج. تعديله لنفس ناس «تخيّل».', [h('div', null, status), said]);
+    const box = (idk, label, key, dir) => h('div', { class: 'stack', style: 'gap:4px' }, U.Textarea({ id: 'seller-' + idk, label, value: sl[key], rows: 3, maxlength: 600,
+      help: 'جملتين بالمصري عن القطعة من بياناتها — من غير «أفضل» ولا أسعار ولا وعود، ومن غير < >. الضمان بيتقال في الترحيب مش هنا.', onInput: (v) => { sl[key] = v; sl.note = ''; const c = document.querySelector('[data-seller-count="' + key + '"]'); if (c) c.textContent = v.length + ' / 600'; } }),
+      h('div', { class: 'muted small', 'data-seller-count': key, style: 'text-align:end' + (dir === 'ltr' ? ';direction:ltr' : '') }, String(sl[key].length) + ' / 600'));
+    const save = async () => {
+      sl.state = 'saving'; R();
+      const r = await L.save(id, { ar: sl.ar, en: sl.en }, facts);
+      sl.state = 'ready'; sl.note = r.ok ? 'اتحفظ — هيتقال على صفحة المنتج.' : r.message;
+      if (r.ok) { const g = await L.get(id, true); if (g.ok) sl.row = g.row; }
+      R();
+    };
+    const reset = async () => {
+      const r = await L.remove(id); sl.note = r.ok ? 'رجع للكلام التلقائي من بيانات المنتج.' : r.message;
+      if (r.ok) Object.assign(sl, { row: null, ar: '', en: '' }); R();
+    };
+    return Card(title, 'البائع الذكي بيقول الكلام ده لزوار صفحة المنتج بعد الترحيب. بيتحفظ في السيستم بزراره هنا — مش مع «احفظ على الموقع».', [
+      h('div', null, status), box('ar', 'بالعربي', 'ar', 'rtl'), box('en', 'بالإنجليزي', 'en', 'ltr'), said,
+      sl.note ? U.InlineNote({ kind: /اتحفظ|رجع/.test(sl.note) ? 'success' : 'warning', children: sl.note }) : null,
+      h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        Button({ type: 'primary', size: 'sm', label: sl.state === 'saving' ? 'بنحفظ…' : 'احفظ الكلام', disabled: sl.state === 'saving' || !sl.ar.trim(), attrs: { 'data-seller-save': '' }, onClick: save }),
+        sl.row ? Button({ size: 'sm', label: 'رجّع للتلقائي', attrs: { 'data-seller-reset': '' }, onClick: reset }) : null,
+        !sl.ar.trim() ? Button({ type: 'text', size: 'sm', label: 'ابدأ من التلقائي', attrs: { 'data-seller-fill': '' }, onClick: () => { sl.ar = SL.autoLine(facts, 'ar'); sl.en = SL.autoLine(facts, 'en'); R(); } }) : null)]);
+  }
+
   // phase 5.1 (prototype 1793199492, the «SEO» tab): Rank Math's page title / description for each language — empty = Rank
   // Math's default template; a counter against the lengths Google shows (about 60 / 160) and a search-result preview
   function seoCard(p, dis) {

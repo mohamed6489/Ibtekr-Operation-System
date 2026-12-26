@@ -65,7 +65,10 @@
     return { text: autoLine(f, lang), from: 'auto', stale };
   }
 
-  const api = { factsOf, basisOf, autoLine, pick };
+  /** The best-seller tag: a category path of the product under «Best Seller» / «الأكثر مبيعًا» (the store keeps both — Instinct's §12). */
+  const bestOf = (paths) => (Array.isArray(paths) ? paths : []).some((x) => /^\s*(best\s*sellers?|الأكثر\s*مبيع)/i.test(String(x)));
+
+  const api = { factsOf, basisOf, autoLine, pick, bestOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.IBSellerLine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -2,7 +2,8 @@
 import bpy, math, os, json, sys, time
 import numpy as np
 from mathutils import Vector, Matrix, noise
-OUT = os.path.join(os.environ.get('STUDIO_DIR', '/tmp/ibtekr-studio'), 'out'); os.makedirs(OUT, exist_ok=True)
+STUDIO = os.environ.get('STUDIO_DIR') or os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'ibtekr-studio')
+OUT = os.path.join(STUDIO, 'out'); os.makedirs(OUT, exist_ok=True)
 
 def lin(h, a=1.0):
     h = h.lstrip('#'); c = [int(h[i:i+2], 16) / 255 for i in (0, 2, 4)]

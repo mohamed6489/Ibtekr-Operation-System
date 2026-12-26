@@ -10,7 +10,7 @@
 - `geo.js` مكان المنتج في كل صورة.
 
 ```bash
-python3 -m venv /tmp/ibtekr-studio/venv && /tmp/ibtekr-studio/venv/bin/pip install bpy numpy pillow
+D="${STUDIO_DIR:-$HOME/.cache/ibtekr-studio}"; python3 -m venv "$D/venv" && "$D/venv/bin/pip" install bpy numpy pillow
 ```
 
 ```bash
@@ -22,5 +22,5 @@ tools/design-studio/run.sh cut
 ```
 
 - `bpy` 5.3 محتاج Python 3.13، والقص محتاج `scipy`. الكل على معالج عادي حوالي ساعة ونص، ومنتج واحد من دقيقة لخمسة: `run.sh 2 pack`.
-- الشغل كله في `STUDIO_DIR` (`/tmp/ibtekr-studio` افتراضي). مفيش حاجة بتتكتب في المشروع.
+- الشغل كله في `STUDIO_DIR` (`~/.cache/ibtekr-studio` افتراضي، وبيتغيّر بالمتغير `STUDIO_DIR`). مفيش حاجة بتتكتب في المشروع، والـ venv اللي فوق في نفس الفولدر اللي `run.sh` بيدوّر فيه.
 - منتج جديد: مشهد `p_<اسم>.py`، وسطره في `jobs.txt`، ومقاسه في `cut.py` (`FLAT` ورق وخشب وسيراميك · `CLOTH` قماش بألوان · `PLAIN` حفر وتطريز).

@@ -5,18 +5,19 @@
 محتاج: Ubuntu بصلاحية root، وPostgres محلي (نفس بتاع `npm run db:test`)، وPHP 8، وDeno 2، وPlaywright. MariaDB بيتركّب لوحده.
 
 ```bash
-tools/design-store/store.sh install
+sudo tools/design-store/store.sh install
 ```
 
 ```bash
-CHROME=/opt/pw-browsers/chromium tools/design-store/store.sh proof
+sudo CHROME=/opt/pw-browsers/chromium tools/design-store/store.sh proof
 ```
 
 ```bash
-tools/design-store/store.sh down
+sudo tools/design-store/store.sh down
 ```
 
-- كل حاجة في `STORE_DIR` (`/tmp/ibtekr-store` افتراضي) وفي `/var/lib/ibtekr-store`، والأسرار بتتولد وقت التركيب على الجهاز ده بس.
+- `install` و`up` و`down` و`proof` بيتشغّلوا بـ `sudo` من حسابك انت (مش من root خالص): البوابة على 443 وMariaDB محتاجين root، والباقي — PHP وPostgREST والـ functions التلاتة — بيتشغّل بمستخدمك انت، مش بـ root. من غير `sudo` الأمر بيقف ويقولك الأمر الصح.
+- كل حاجة في `STORE_DIR` (`~/.cache/ibtekr-store` افتراضي، وبيتغيّر بالمتغير `STORE_DIR`) وفي `/var/lib/ibtekr-store`، والأسرار بتتولد وقت التركيب على الجهاز ده بس.
 - `proof` لوحده = العشر حالات، أو بالاسم: `one` · `two` · `sync` · `langs` · `forged` · `options` · `places` · `blocks` · `outage` · `again`.
 - بعد أي تعديل في الـ functions: `down` ثم `proof`. ملف الموقع بيتنسخ مع كل تشغيل.
 - `Host not found` من Deno أول مرة: لازم مكتباته تكون نزلت قبل كده (`npm run deno:check`).

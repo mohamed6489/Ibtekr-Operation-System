@@ -936,3 +936,40 @@
   :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) .icon-btn,
   #main>.toolbar .icon-btn, #main .page-head .actions .icon-btn{width:40px;height:40px;min-height:40px}
 }
+
+/* ---------- 51. A 44px touch target for everything you press (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md) ----------
+   On a touch screen under 1024 nothing you press answers in less than the kit's touch size (--ctl-lg, 44): what you see keeps the kit's
+   size for its line (32 in a row, 36 small, 40 on the phone's page tools — §25 — 44 elsewhere), and what is smaller than 44 gets an
+   invisible hit area round its middle. So a line is never 44 next to 40 (R1 of ui-rhythm), and the area is the same on both sides in
+   RTL and LTR: it is written with logical insets — (box − 44) ÷ 2 on each side, never less than 0 — not with a physical left and a
+   translate. Two near controls may share a sliver of their areas: the later one takes it.
+   The recipe for a new small control: add it to the list below (its own ::after must be free), never a bigger box next to smaller ones. */
+@media (max-width:1023px) and (pointer:coarse){
+  :where(.cb,.sw,.kpi-details,.kpi-more,nav.crumbs a,button.tg,.link-btn,.dash-link,.dash-name,.dc-grip,a.num,.who-cell,.btn.sm,
+    .cat-grip,.cat-tog,.st-btn,.tk-st-btn,.chan-btn,.vname-link,.prod.link,a.mlink,.mk-ask-ic,.st-opt,.sr-grip,
+    :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) :is(.btn,.date-field,.select,.sort-btn,.icon-btn,.tq-btn)){position:relative}
+  :is(.cb,.sw,.kpi-details,.kpi-more,nav.crumbs a,button.tg,.link-btn,.dash-link,.dash-name,.dc-grip,a.num,.who-cell,.btn.sm,
+    .cat-grip,.cat-tog,.st-btn,.tk-st-btn,.chan-btn,.vname-link,.prod.link,a.mlink,.mk-ask-ic,.st-opt,.sr-grip,
+    :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) :is(.btn,.date-field,.select,.sort-btn,.icon-btn,.tq-btn))::after{
+    content:'';position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;
+    inset-block:min(0px,calc((100% - var(--ctl-lg)) / 2));inset-inline:min(0px,calc((100% - var(--ctl-lg)) / 2))}
+  /* a row in «مهامي» and the dashboard's automatic tasks: the whole line is the link, as tall as a touch */
+  .dash-task-auto{min-height:var(--ctl-lg)}
+  .task.auto{position:relative;min-height:var(--ctl-lg)}
+  .task.auto>a::after{content:'';position:absolute;inset:0}
+  /* «تحديث دلوقتي» in the dashboard's greeting line keeps room for its area above the period under it */
+  .page-head .dash-hi{margin-block-end:var(--m-s1)}
+  /* rows of small controls too close for an area each are given the line's 44 together: the chat box's icons (its field grows with
+     them), and the categories' heads — their grip, toggle and tick beside the 44 of ⋮ and the count (§25) */
+  :is(#pg-marketing,#pg-ai,.ai-host) .mk-ask-ic{width:var(--ctl-lg);height:var(--ctl-lg)}
+  :is(.cat-main-h,.cat-sub) :is(.cat-grip,.cat-tog){width:var(--ctl-lg);height:var(--ctl-lg)}
+  :is(.cat-main-h,.cat-sub) .cat-cb{display:inline-grid;place-items:center;flex:none;width:var(--ctl-lg);height:var(--ctl-lg)}
+  /* the period calendar's days touch each other, so no area can grow round one: every day is 44 tall — all of them, the picked ones
+     too (a picked day alone at 44 among days of 40 was the rejected patch's) */
+  .dp.range .day{height:var(--ctl-lg);min-height:var(--ctl-lg)}
+}
+/* the short reports on a phone: one sliding line clips what rises above it — the grips sit on the cards' top edge, so the line keeps room
+   above them for their 44 area (the grips themselves stay where they were, over each card) */
+@media (max-width:767px) and (pointer:coarse){
+  .sr-zone .sr-grid{padding-block-start:calc((var(--ctl-lg) - 12px) / 2)}
+}

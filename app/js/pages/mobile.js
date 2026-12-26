@@ -109,6 +109,13 @@
     '.car-b{width:36px;height:36px}@media (max-width:1300px){.car-b{width:30px;height:30px}}',
     '@media (max-width:1023px){.car-b{width:32px;height:32px;position:relative}.car-b::after{content:"";position:absolute;inset:-6px}}',
     '@media (min-width:768px) and (pointer:coarse){.car-b{width:40px;height:40px}.car-b::after{inset:-2px}}@media (max-width:767px){.car-b{width:44px;height:44px}.car-b::after{inset:0}}',
+    /* ---- a 44px touch target for everything you press (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md; css/mobile.css §51):
+       what you see keeps its size, a hit area of (box − 44) ÷ 2 on each side is added round it — logical insets, the same in RTL; the
+       pager is a line of its own, so its numbers and its size list are 44 together ---- */
+    '@media (max-width:1023px) and (pointer:coarse){:where(.otab,.sc,.ibtn,.ocb,.car-b,.pgb){position:relative}',
+    ':is(.otab,.sc,.ibtn,.ocb,.car-b,.pgb)::after{content:"";position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;',
+    'inset-block:min(0px,calc((100% - 44px) / 2));inset-inline:min(0px,calc((100% - 44px) / 2))}',
+    '.pg .pgb,.pgb{min-width:44px;height:44px}.pg .pgsize select{height:44px}.oh .ibtn+.ibtn{margin-inline-start:10px}}',
   ].join('');
 
   function dress(host) {

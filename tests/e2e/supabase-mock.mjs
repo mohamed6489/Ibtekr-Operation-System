@@ -3795,9 +3795,13 @@ export async function installSupabaseMock(page, opts = {}) {
         const wh = locs.find((l) => l.id === cfg.warehouse) || locs.find((l) => l.isDefault) || null;
         return json(200, { action, result: 'ok', locations: locs, warehouse: wh ? wh.id : '', receiver: cfg.receiver || (wh ? wh.contact : ''), phone: cfg.phone || (wh ? wh.phone : '') });
       }
+      // decision 15 (live pickup 15): a maker's pickup from a location another maker has (vendor_addresses) and he has not → that maker's
+      // name; woo-sync refuses it (409 other_maker) unless the person said the pieces are there (other_ok)
+      const otherMaker = (loc, vid) => { if (!vid || !loc) return null; const at = (mock.vendorAddresses || []).filter((r) => r.bosta_id === loc); if (!at.length || at.some((r) => r.vendor_id === vid)) return null; const v = (mock.vendors || []).find((x) => x.id === at[0].vendor_id); return (v && v.name) || 'مبتكر تاني'; };
       if (action === 'bosta_pickup') { // 0145: warehouse rows + orders typed, one courier visit
         if (!mock.bostaKey) return json(409, { error: 'no_key' });
         if (!b.location) return json(400, { error: 'bad_request', field: 'location' });
+        if (b.from !== 'warehouse' && b.other_ok !== true) { const other = otherMaker(b.location, b.vendor_id); if (other) { (mock.otherRefusals = mock.otherRefusals || []).push({ action, location: b.location }); return json(409, { error: 'other_maker', owner: other, field: 'location' }); } }
         (mock.pickupCalls = mock.pickupCalls || []).push({ ...b, by: u.email });
         mock.bostaPickups = mock.bostaPickups || []; const id = mock.bostaPickups.length + 1; let n = 0;
         const deliveries = [];
@@ -3824,6 +3828,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (row.pickup_id || row.state === 'sent') return json(409, { error: 'already' });
         if (!(row.deliveries || []).some((d) => d && d.delivery) && !row.delivery_id) return json(409, { error: 'no_waybill' });
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return json(400, { error: 'bad_request', field: 'date' });
+        if (b.other_ok !== true) { const other = otherMaker(row.location_id, row.vendor_id); if (other) { (mock.otherRefusals = mock.otherRefusals || []).push({ action, id: row.id }); return json(409, { error: 'other_maker', owner: other }); } }
         (mock.againCalls = mock.againCalls || []).push({ ...b, by: u.email });
         if (mock.againRefuse) { row.error = 'pickup: ' + mock.againRefuse; return json(200, { action, id: row.id, result: 'failed', error: 'refused', message: String(mock.againRefuse), step: 'pickup' }); }
         Object.assign(row, { state: 'sent', pickup_id: 'PKA' + row.id, scheduled_date: b.date, slot: b.slot, error: null });

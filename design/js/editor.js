@@ -165,10 +165,11 @@ export function mount(host, o) {
   function drawFoot() {
     const saved = state.conflict ? null : state.saving ? el('p', { className: 'ok', textContent: T('saving') }) : state.savedAt ? el('p', { className: 'ok', textContent: T('saved') }) : null;
     if (state.step === 'preview' && !design.locked) {
-      const box = el('input', { type: 'checkbox', id: 'ok', ...(state.notes.length ? { checked: true } : {}) });
-      box.onchange = () => { state.confirmed = box.checked; drawFoot(); };
-      state.confirmed = box.checked;
-      const go = el('button', { className: 'btn main', type: 'button', textContent: T('toCart'), ...(state.confirmed ? {} : { 'aria-disabled': 'true' }) });
+      const box = el('input', { type: 'checkbox', id: 'ok' });
+      const go = el('button', { className: 'btn main', type: 'button', textContent: T('toCart'), 'aria-disabled': 'true' });
+      // ticking the sentence only lets the button go: the footer is not rebuilt under the customer's finger
+      box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
+      state.confirmed = false;
       go.onclick = () => { if (!state.confirmed) { foot.append(el('p', { className: 'err', role: 'alert', textContent: T('mustConfirm') })); return; } goToCart(go); };
       const back = el('button', { className: 'btn line', type: 'button', textContent: T('prev') });
       back.onclick = () => { state.step = 'design'; drawAll(); };
@@ -422,6 +423,12 @@ export function mount(host, o) {
       const open = el('button', { className: 'btn line', type: 'button', textContent: T('conflictOpen') });
       open.onclick = () => openLatest();
       body.append(el('div', { className: 'warn', role: 'alert' }, el('b', { textContent: T('conflict') }), el('span', { textContent: T('conflictText') }), open));
+    }
+    // the words tab opens on the words: the design's own first line, so the customer sees what they came to change (the prototype
+    // picks the thing being edited the same way)
+    if (state.tab === 'text' && !hist.doc.objs.some((o) => o.id === state.sel && o.k === 'text')) {
+      const first = hist.doc.objs.find((o) => o.k === 'text' && o.off !== true);
+      if (first) state.sel = first.id;
     }
     if (state.tab === 'tpl') panelTemplates(body);
     else if (state.tab === 'photo') panelPhotos(body);

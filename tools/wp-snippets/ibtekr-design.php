@@ -123,6 +123,9 @@ function ibtekr_design_refresh() {
 	$res = ibtekr_design_call( 'products', array(), 4 );
 	if ( $res && 200 === $res['code'] && isset( $res['data']['ids'], $res['data']['page'] ) && is_array( $res['data']['ids'] ) ) {
 		$new = array( 'page' => esc_url_raw( (string) $res['data']['page'] ), 'ids' => array_values( array_filter( array_map( 'absint', $res['data']['ids'] ) ) ), 'at' => time() );
+	} elseif ( $res && 403 === $res['code'] ) {
+		// السيرفر رفض عنوان الموقع ده (نسخة تانية بنفس السر): مفيش زرار تصميم خالص، وزرار ووكومرس بيرجع مكانه بدل ما يودّي العميل لصفحة حية
+		$new = array( 'page' => '', 'ids' => array(), 'at' => time() );
 	}
 	update_option( IBTEKR_DESIGN_LIST, $new, true );
 	// المنتج اللي اتفتح أو اتقفل للتصميم: صفحته المحفوظة في الكاش (WP Rocket) بتتعمل من جديد بالزرار الصح

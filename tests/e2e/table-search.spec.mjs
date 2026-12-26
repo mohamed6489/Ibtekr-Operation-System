@@ -137,9 +137,9 @@ test('a real page table: the sales details card gets «بحث» in its header an
 // cards stayed on the screen. The tests above count the class, so they passed all along; these count what is on the screen, on the
 // system's own tables — ones the kit searches (the products' and the makers' own lists draw themselves again with their page's search).
 const CARDS = [
-  { at: '«المبتكرين › حسابات المبتكرين»', hash: 'makers', tab: '#vendors [aria-label="أقسام المبتكرين"] [role=tab]:has-text("حسابات المبتكرين")', card: '#vendors .table-card:has(table.vendors-table)', rows: 2, word: 'antikiano', left: 'Antikiano' },
-  { at: '«المنتجات › التقارير»', hash: 'products-reports', card: '#pg-products .sec:has(table.rp-top)', rows: 3, word: 'cushion', left: 'Cushion' },
-  { at: '«الأوردرات › التتبع»', hash: 'orders', tab: '#orders [data-otab="trk"]', card: '#orders .trk-root .own-filter:has(table.trk-tbl)', rows: 3, word: '180686', left: '180686' },
+  { at: '«المبتكرين › حسابات المبتكرين»', hash: 'makers', tab: '#vendors [aria-label="أقسام المبتكرين"] [role=tab]:has-text("حسابات المبتكرين")', card: '#vendors .table-card:has(table.vendors-table)', rows: 2, noun: 'مبتكر', word: 'antikiano', left: 'Antikiano' },
+  { at: '«المنتجات › التقارير»', hash: 'products-reports', card: '#pg-products .sec:has(table.rp-top)', rows: 3, noun: 'منتج', word: 'cushion', left: 'Cushion' },
+  { at: '«الأوردرات › التتبع»', hash: 'orders', tab: '#orders [data-otab="trk"]', card: '#orders .trk-root .own-filter:has(table.trk-tbl)', rows: 3, noun: 'شحنة', word: '180686', left: '180686' },
 ];
 for (const [name, viewport] of [['a phone (390)', { width: 390, height: 844 }], ['a tablet (820)', { width: 820, height: 1180 }]]) {
   test.describe(name, () => {
@@ -150,6 +150,7 @@ for (const [name, viewport] of [['a phone (390)', { width: 390, height: 844 }], 
         if (T.tab) await page.locator(T.tab).click();
         const card = page.locator(T.card); const onScreen = card.locator('tbody tr:visible');
         const row = card.locator('[data-tq-row]'); const box = row.locator('input');
+        const line = (n) => expect(card.locator('[data-th-sub]')).toContainText(n + ' من ' + T.rows + ' ' + T.noun); // the count under the title (the shipments' comes from their page)
         // typed until it is in: the makers' accounts draw their table again with every answer (five in the first quarter of a second), and
         // a draw between a fill's focus and its text leaves the new box empty (2 of 60 with the answers held a little)
         const find = (words) => expect(async () => {
@@ -159,14 +160,14 @@ for (const [name, viewport] of [['a phone (390)', { width: 390, height: 844 }], 
         await expect(onScreen).toHaveCount(T.rows);
         await expect(onScreen.first()).toHaveCSS('display', 'grid'); // the cards' layout, not a table's rows
         await find(T.word);
-        await expect(onScreen).toHaveCount(1);
+        await expect(onScreen).toHaveCount(1); await line(1);
         await expect(onScreen).toContainText(T.left);
         // words no row has: only the line that says so
         await find('كلام مش موجود');
-        await expect(onScreen).toHaveText(['مفيش صفوف فيها «كلام مش موجود»']);
+        await expect(onScreen).toHaveText(['مفيش صفوف فيها «كلام مش موجود»']); await line(0);
         await row.getByRole('button', { name: 'إغلاق' }).click();
         await expect(row).toBeHidden(); await expect(box).toHaveValue('');
-        await expect(onScreen).toHaveCount(T.rows);
+        await expect(onScreen).toHaveCount(T.rows); await line(T.rows);
       });
     }
   });

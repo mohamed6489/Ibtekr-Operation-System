@@ -56,7 +56,21 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
       pr.drop(); say(true); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
     });
   }
-  const timer = timers.set(() => { if (cfg) { say(); test(); } }, testEveryMs);
+  // 1.5.1 (usage plan decision 31 — 26 Dec: the socket closed at 06:09 UTC and the Realtime client never opened it again; for hours
+  // both numbers asked every 3 s, ≈ 2,200 requests an hour): a line that is still not instant one whole test period after a tick
+  // found it off — closed and not coming back, or joined and silent — is thrown away and opened anew, the way another topic would be.
+  // Once a period at most; a line that came back by itself in between is left alone.
+  let offSince = null;
+  function watch() {
+    if (!cfg) { offSince = null; return; }
+    if (instant()) { offSince = null; return; }
+    const t = now();
+    if (offSince === null) { offSince = t; return; }
+    if (t - offSince < testEveryMs * 0.9) return; // a timer a moment early still counts as the whole period
+    offSince = null; log.warn('the instant line did not come back — opening it again');
+    const again = cfg; cfg = null; set(again);
+  }
+  const timer = timers.set(() => { watch(); if (cfg) { say(); test(); } }, testEveryMs);
   if (timer && typeof timer.unref === 'function') timer.unref();
   return {
     set, instant, test,

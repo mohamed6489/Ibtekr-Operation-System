@@ -29,7 +29,7 @@ test('the order popup\'s WhatsApp opens the customer\'s thread in the chat popup
   await signIn(page, ADMIN, 'orders');
   await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get(181668));
   await page.evaluate(() => window.OrdersApp.details('181668'));
-  const wa = page.locator('#orders a[data-wa-contact][data-wa-chat="181668"]'); await expect(wa).toBeVisible();
+  const wa = page.locator('#orders #cdlg .owa[data-wa-chat="181668"]') /* the drawer's customer row */; await expect(wa).toBeVisible();
   await wa.click();
   const pop = page.locator('.modal[data-chat-popup]'); await expect(pop).toBeVisible();
   await expect(pop).toHaveAttribute('data-chat-popup', CONV1);

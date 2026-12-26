@@ -10,5 +10,5 @@ mkdir -p "$STUDIO_DIR" || exit 1
 chmod 700 "$STUDIO_DIR" || exit 1
 mkdir -p "$STUDIO_DIR/out" || exit 1
 if [ "${1:-}" = cut ]; then python3 cut.py && seq 0 23 | xargs -P 4 -n 3 python3 mugcut.py && python3 mugbig.py && python3 geo.py; exit; fi
-# the line goes in as $1, never inside the command: a line with a quote or a $( ) in it stays data
-grep -E "${2:-.}" jobs.txt | xargs -P "${1:-2}" -I{} bash -c 'l="$1"; n=$(printf "%s" "$l" | tr " /#" "___"); s=$(date +%s); timeout 1800 "$PY" $l > "$STUDIO_DIR/out/$n.log" 2>&1; echo "$? $(( $(date +%s) - s ))s $l"' _ {}
+# the line goes in as $1, never inside the command, and -d '\n' keeps a line's quotes and backslashes as data
+grep -E "${2:-.}" jobs.txt | xargs -d '\n' -P "${1:-2}" -n 1 bash -c 'l="$1"; n=$(printf "%s" "$l" | tr " /#" "___"); s=$(date +%s); timeout 1800 "$PY" $l > "$STUDIO_DIR/out/$n.log" 2>&1; echo "$? $(( $(date +%s) - s ))s $l"' _

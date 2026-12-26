@@ -95,8 +95,8 @@ test('English on a computer: the words are English, and undo takes a colour back
   await page.locator('textarea').fill('Sara and Omar');
   await page.locator('textarea').blur();
   await page.locator('.tabs [data-tab=bg]').click();
-  await page.locator('.hexrow input').fill('#005642');
-  await page.locator('.hexrow input').press('Enter');
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
   await expect(page.locator('.board > .m > svg')).toContainText('Sara and Omar');
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Redo' }).click();
@@ -131,7 +131,7 @@ test('the corner handles resize, and the handle above turns', async ({ page }) =
   await page.goto(PAGE + '?product=16&lang=ar');
   const frame = page.locator('.board > .m > svg [data-obj]').nth(1); // the template's empty photo frame
   const box = await frame.boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height / 2); // off the middle: the «+» sits there
   await expect(page.locator('.sel')).toBeVisible();
   const h = await page.locator('.sel .h.se').boundingBox();
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
@@ -177,11 +177,11 @@ test('two changes on a slow connection: one save at a time, and no «someone els
   const { calls, errors } = await open(page, { slow: 1200 });
   await page.goto(PAGE + '?product=16&lang=ar');
   await page.locator('.tabs [data-tab=bg]').click();
-  await page.locator('.hexrow input').fill('#005642');
-  await page.locator('.hexrow input').press('Enter');
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
   await page.waitForTimeout(1300); // the first save is out and has not answered
-  await page.locator('.hexrow input').fill('#A3273B');
-  await page.locator('.hexrow input').press('Enter');
+  await page.locator('.pal-x').fill('#A3273B');
+  await page.locator('.pal-x').press('Enter');
   await expect.poll(() => saves(calls).length, { timeout: 12000 }).toBeGreaterThan(1);
   await expect(page.getByText('حد تاني غيّره')).toHaveCount(0);
   // every save but the first carried a new number, and the last one is the newest
@@ -196,8 +196,8 @@ test('a save that fails says so, and the cart waits for a save that works', asyn
   const { calls, errors } = await open(page, { answer: { save: () => (broken ? [500, { error: 'failed' }] : null) } });
   await page.goto(PAGE + '?product=16&lang=ar');
   await page.locator('.tabs [data-tab=bg]').click();
-  await page.locator('.hexrow input').fill('#005642');
-  await page.locator('.hexrow input').press('Enter');
+  await page.locator('.pal-x').fill('#005642');
+  await page.locator('.pal-x').press('Enter');
   await expect(page.locator('.bar .saved')).toContainText('مقدرناش نحفظ', { timeout: 8000 });
   await page.getByRole('button', { name: 'عاين المج' }).click();
   await page.locator('.pv input[type=checkbox]').check();
@@ -251,7 +251,60 @@ test('every tab at the three sizes in both languages', async ({ page }) => {
         await page.waitForTimeout(250);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w} ${lang} ${name}: no sideways scroll`).toBe(true);
         await page.screenshot({ path: `${dir}/${name}-${w}-${lang}.png` });
+        // the design sits in the middle of the board, with room on both sides for «إيد المج» (his list, item 5)
+        const c = await page.evaluate(() => {
+          const b = document.querySelector('.board').getBoundingClientRect(), s = document.querySelector('.board > .m > svg').getBoundingClientRect();
+          return { l: Math.round(s.left - b.left), r: Math.round(b.right - s.right), w: Math.round(s.width), bw: Math.round(b.width) };
+        });
+        expect(Math.abs(c.l - c.r), `centred: ${JSON.stringify(c)}`).toBeLessThan(8);
+        expect(Math.min(c.l, c.r), `room beside it: ${JSON.stringify(c)}`).toBeGreaterThan(20);
+        // a tablet held upright shows the templates five to a row under the board (his list, item 1)
+        if (w === 820 && name === 'tpl') {
+          await page.locator('.panel .body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+          await page.waitForTimeout(200);
+          const perRow = await page.evaluate(() => {
+            const t = [...document.querySelectorAll('.tps .tp')].map((b) => Math.round(b.getBoundingClientRect().top));
+            return t.filter((v) => v === t[0]).length;
+          });
+          expect(perRow, `${w} ${lang}: templates in a row`).toBe(5);
+          await page.screenshot({ path: `${dir}/${name}-${w}-${lang}-grid.png` });
+        }
       }
+      expect(errors, `${w} ${lang}`).toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  }
+});
+
+// the pictures the owner asked for: a line picked with its own fields in front of it, a picture picked with its handles, and the
+// preview step — at 1440 and at 390, in both languages (his list after try4)
+test('a picked line, a picked picture, and the preview', async ({ page }) => {
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    for (const lang of ['ar', 'en']) {
+      await page.setViewportSize({ width: w, height: h });
+      const { errors } = await open(page);
+      await page.goto(PAGE + '?product=16&lang=' + lang);
+      await expect(page.locator('.tabs [role=tab]').first()).toBeVisible();
+      // a line of words, picked: its box is round it and the boxes that change it are in the panel beside it
+      await page.locator('.tabs [data-tab=text]').click();
+      await page.locator('.words .btn').first().click();
+      await expect(page.locator('textarea')).toBeVisible();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${dir}/pick-text-${w}-${lang}.png` });
+      // a picture, picked, with its four corners and the handle that turns it (off the middle: the «+» sits there)
+      const frame = page.locator('.board > .m > svg [data-obj]').nth(1);
+      const box = await frame.boundingBox();
+      await page.mouse.click(box.x + box.width * 0.3, box.y + box.height / 2);
+      await expect(page.locator('.sel')).toBeVisible();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${dir}/pick-photo-${w}-${lang}.png` });
+      // the preview step
+      await page.getByRole('button', { name: lang === 'en' ? 'Preview' : 'عاين المج' }).click();
+      await expect(page.locator('.pv input[type=checkbox]')).toBeVisible();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${dir}/preview-${w}-${lang}.png` });
       expect(errors, `${w} ${lang}`).toEqual([]);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }

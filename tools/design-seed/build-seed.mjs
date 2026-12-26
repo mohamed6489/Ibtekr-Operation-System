@@ -18,6 +18,9 @@ new Function('window', readFileSync(join(proto, 'src/data.js'), 'utf8'))(win);
 const { T, OCC, FONTS, products } = win.DASIGN;
 const raw = JSON.parse(readFileSync(join(HERE, 'templates.raw.json'), 'utf8'));
 const byId = new Map(raw.map((r) => [r.id, r]));
+// the order the prototype lists a product's templates in (its own MUG_TPL and the like), which is the order the customer sees:
+// the raw file is extracted in that order, so its position is the position
+const rawIndex = new Map(raw.map((r, i) => [r.id, i]));
 
 // the fonts, as the page serves them (design/fonts), with the weights the prototype drew with. A font's name is its slug: lower
 // case letters and dashes only (design_fonts.slug), so «Aref Ruqaa» is aref-ruqaa everywhere — the seed, the templates' words, the
@@ -46,7 +49,7 @@ const areaOf = (id) => areas.find((a) => a.product === id) || null;
 const round = (v) => Math.round(v * 100) / 100;
 
 const missing = [];
-const templates = T.map((t) => {
+const templates = [...T].sort((x, y) => (rawIndex.get(x.id) ?? 1e6) - (rawIndex.get(y.id) ?? 1e6)).map((t) => {
   const one = byId.get(t.id);
   if (!one) missing.push(t.id);
   const made = one && !one.error ? one : null;

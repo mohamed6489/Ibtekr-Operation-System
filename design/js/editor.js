@@ -24,20 +24,24 @@ const el = (tag, props = {}, ...kids) => {
 };
 
 const svgEl = (tag, props = {}) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, String(v)); return n; };
-const icon = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
+const icon = (d, cls = '') => { const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: ('i ' + cls).trim() }); s.append(svgEl('path', { d })); return s; };
+// the prototype's own icons, path for path and in its own order: the two arrows of undo and redo are drawn for Arabic and mirrored
+// in English, the way back the other way round (REVIEW item 3)
 export const ICON = {
-  back: 'M15 5l-7 7 7 7', undo: 'M9 7L4 12l5 5M4 12h9a6 6 0 010 12', redo: 'M15 7l5 5-5 5M20 12h-9a6 6 0 000 12',
-  minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', fit: 'M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5',
-  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
-  eyeoff: 'M3 3l18 18M10.6 6.2A9.6 9.6 0 0112 6c6 0 10 6 10 6a17 17 0 01-3 3.6M6.2 8.3A17 17 0 002 12s4 6 10 6c1.4 0 2.7-.3 3.8-.8',
-  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
-  photo: 'M4 5h16v14H4zM8 11l3 3 3-4 4 5H6z', text: 'M6 5h12M12 5v14M9 19h6', close: 'M6 6l12 12M18 6L6 18',
+  back: 'M9 5l7 7-7 7', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
+  minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'M5 12l5 5L20 7', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+  eyeoff: 'M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.6M6.5 6.6A16.6 16.6 0 0 0 2 12s4 7 10 7a10.4 10.4 0 0 0 4.5-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  up: 'M12 4l8 5-8 5-8-5zM4 14l8 5 8-5', down: 'M12 20l8-5-8-5-8 5zM4 10l8-5 8 5', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  photo: 'M4 6h16v13H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01', text: 'M5 7V5h14v2M12 5v14M9 19h6', close: 'M6 6l12 12M18 6L6 18',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4', tpl: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
-  bg: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', layers: 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
-  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
+  bg: 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', layers: 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
 };
 
-const INKS = ['#2E2A1B', '#FFFFFF', '#FFF7EF', '#005642', '#0E3B4A', '#1F2A44', '#6E1526', '#A3273B', '#D9683A', '#E6BA65', '#D86F7C', '#7FA6B8'];
+// the palette's own two gradients (the prototype's), kept here rather than in the sheet: a sheet may only use the system's tokens
+const SHADE = 'linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--hue))';
+const HUES = 'linear-gradient(to right,red,#ff0 16.6%,lime 33.3%,cyan 50%,blue 66.6%,#f0f 83.3%,red)';
 
 /** Everything the screen needs, and nothing else: the words, the product's own configuration, the design, and how to save it. */
 export function mount(host, o) {
@@ -53,7 +57,7 @@ export function mount(host, o) {
   const hist = new D.History(start);
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false, lastBg: null };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
@@ -75,14 +79,17 @@ export function mount(host, o) {
   const panel = el('section', { class: 'panel', role: 'tabpanel' });
   const stage = el('section', { class: 'stage' });
   const live = el('div', { class: 'live' });
-  const board = el('div', { class: 'board', dir: 'ltr' });
+  // the board itself stays in the page's own direction, so «مساحة الأمان» starts at the start of its line (the right in Arabic) and
+  // «إيد المج» is named on the two sides it is drawn on; only the drawing inside it is laid out left to right
+  const board = el('div', { class: 'board' });
   const margin = el('div', { class: 'sb' });
   const sideA = el('span', { class: 'side start' });
   const sideB = el('span', { class: 'side end' });
-  const holder = el('div', { class: 'm' });
+  const holder = el('div', { class: 'm', dir: 'ltr' });
   const selBox = el('div', { class: 'sel', hidden: true });
   const tools = el('div', { class: 'tools', role: 'toolbar' });
-  board.append(holder, margin, sideA, sideB, selBox);
+  const pluses = el('div', { class: 'pluses' });
+  board.append(holder, margin, sideA, sideB, selBox, pluses);
   stage.append(live, board, tools);
   ed.append(tabs, panel, stage);
   root.append(bar, ed);
@@ -94,20 +101,20 @@ export function mount(host, o) {
     holder.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage'));
     const svg = holder.firstElementChild;
     if (svg) {
-      // the board is as wide as the stage allows and as tall as the design's own proportions make it
-      const box = board.getBoundingClientRect();
-      const room = { w: Math.max(120, box.width - 48), h: Math.max(120, box.height - 56) };
+      // the board is as wide as its own content box allows and as tall as the design's proportions make it: measured on the board's
+      // inside, not on its padding, so the design sits in the middle with «إيد المج» on either side of it (REVIEW item 5)
+      const room = { w: Math.max(120, holder.clientWidth), h: Math.max(120, holder.clientHeight) };
       const k = Math.min(room.w / doc.w, room.h / doc.h) * state.zoom;
       svg.style.width = Math.max(80, Math.round(doc.w * k)) + 'px';
       svg.style.height = Math.max(60, Math.round(doc.h * k)) + 'px';
     }
-    // the safety margin: the line inside the print area that the prototype draws, and the words beside it; the mug's handles
-    // are named down the two sides of the board
-    // the margin is the line just inside the design, where the prototype draws it, and the mug's handles are named down the sides
+    // the safety margin: the thin line just inside the print area, where the prototype draws it, with its name at the start of the
+    // line (the right in Arabic, the left in English) — REVIEW item 6
     const box = holder.firstElementChild ? holder.firstElementChild.getBoundingClientRect() : null;
     const frame = board.getBoundingClientRect();
     if (box) {
-      const inset = Math.max(4, Math.round(box.width * 0.03));
+      const safeMm = Math.min(3, Math.min(doc.w, doc.h) * 0.1);
+      const inset = Math.max(3, Math.round((safeMm / doc.w) * box.width));
       margin.style.left = Math.round(box.left - frame.left + inset) + 'px';
       margin.style.top = Math.round(box.top - frame.top + inset) + 'px';
       margin.style.width = Math.round(box.width - inset * 2) + 'px';
@@ -116,7 +123,39 @@ export function mount(host, o) {
     margin.replaceChildren(el('span', { text: T('safety') }));
     sideA.textContent = T('handle');
     sideB.textContent = T('handle');
+    drawPluses();
     drawSel();
+  }
+
+  // «+» on every place that has no photo yet: the way to put one there, exactly where the prototype draws it (REVIEW item 4)
+  function drawPluses() {
+    pluses.replaceChildren();
+    if (state.step !== 'design' || design.locked) return;
+    const b = board.getBoundingClientRect();
+    for (const o of hist.doc.objs) {
+      if (o.k !== 'frame' || o.p || o.off === true) continue;
+      const g = holder.querySelector(`[data-obj="${o.id}"]`);
+      if (!g) continue;
+      const r = g.getBoundingClientRect();
+      if (r.width < 24 || r.height < 24) continue;
+      const size = Math.round(Math.max(28, Math.min(52, Math.min(r.width, r.height) * 0.5)));
+      const add = el('button', { class: 'fplus', type: 'button', 'aria-label': T('addPhoto'), title: T('addPhoto'), 'data-plus': o.id }, icon(ICON.plus));
+      add.style.left = Math.round(r.left - b.left + r.width / 2) + 'px';
+      add.style.top = Math.round(r.top - b.top + r.height / 2) + 'px';
+      add.style.width = size + 'px';
+      add.style.height = size + 'px';
+      add.onclick = (e) => { e.stopPropagation(); pickFor(o.id); };
+      pluses.append(add);
+    }
+  }
+
+  // the «+» opens the photos tab on that place and asks for the picture at once
+  function pickFor(id) {
+    state.sel = id;
+    state.tab = 'photo';
+    drawTabs(); drawPanel(); drawSel();
+    const input = panel.querySelector('input[type=file]');
+    if (input) input.click();
   }
 
   /** The scale of the board: how many millimetres one screen pixel is. */
@@ -148,11 +187,21 @@ export function mount(host, o) {
     );
   }
 
-  const select = (id) => { state.sel = id; drawSel(); drawPanel(); };
+  // picking something on the board opens the tab that changes it — words to «كلام», a picture to «صور» — the way the prototype
+  // does, so what is picked and the boxes that change it are on the screen together
+  const select = (id, open = true) => {
+    state.sel = id;
+    const o = id && hist.doc.objs.find((x) => x.id === id);
+    const want = o ? (o.k === 'text' ? 'text' : o.k === 'frame' || o.k === 'photo' ? 'photo' : null) : null;
+    if (open && want && state.tab !== want) { state.tab = want; drawTabs(); }
+    drawSel(); drawPanel();
+  };
 
   // a tap picks the topmost thing under the finger; a drag moves it
   board.addEventListener('pointerdown', (e) => {
     if (state.step !== 'design' || design.locked) return;
+    // the «+» on an empty place is a button of its own: it asks for the picture and does not start a drag
+    if (e.target.closest && e.target.closest('.fplus')) return;
     const handle = e.target.closest && e.target.closest('[data-handle]');
     if (handle && state.sel) {
       const obj = hist.doc.objs.find((x) => x.id === state.sel);
@@ -225,22 +274,26 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the header
   function drawBar() {
+    const back = el('a', { class: 'ib', href: 'https://ibtekr.club/', 'aria-label': T('back'), title: T('back') }, icon(ICON.back, 'flip'));
     const home = el('a', { class: 'home', href: 'https://ibtekr.club/', 'aria-label': 'ابتكر' });
     home.append(el('img', { src: 'img/logo.svg', width: 132, height: 22, alt: '' }));
     const now = state.step === 'preview' ? 1 : 0;
     const steps = el('ol', { class: 'steps' }, ...[0, 1, 2].map((i) => el('li', { text: T('steps')[i], ...(i === now ? { 'aria-current': 'step' } : {}) })));
+    // «اتحفظ» stands there with its tick from the moment the page opens: a new design opens on a template and is saved at once, and
+    // a line that only appears after the first save looks like the design was never kept (REVIEW item 7)
     const status = state.conflict ? null
-      : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', text: T('saveFailed'), onclick: () => { state.saveFailed = false; dirty = true; flush(); } })
-        : inflight || state.saving ? el('span', { class: 'saved', text: T('saving') })
-          : state.savedAt ? el('span', { class: 'saved', text: T('saved') }) : el('span', { class: 'saved' });
+      : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', title: T('saveRetry'), onclick: () => { state.saveFailed = false; dirty = true; flush(); } }, icon(ICON.warn), el('span', { text: T('saveFailed') }))
+        : inflight ? el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saving') }))
+          : el('span', { class: 'saved' }, icon(ICON.check), el('span', { text: T('saved') }));
     const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: T('previewItem'), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
-    bar.replaceChildren(el('a', { class: 'ib', href: 'https://ibtekr.club/', 'aria-label': T('back'), title: T('back') }, icon(ICON.back)), home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
+    bar.replaceChildren(back, home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
   }
 
   // ---------------------------------------------------------------- the toolbar
+  // a tool that cannot be used now is faded and does nothing, the way the prototype fades it (REVIEW item 3)
   const ibtn = (name, ic, on, disabled) => {
-    const b = el('button', { class: 'ib', type: 'button', 'aria-label': T(name), title: T(name), ...(disabled ? { 'aria-disabled': 'true' } : {}) }, icon(ic));
-    b.onclick = () => { if (!disabled) on(); };
+    const b = el('button', { class: 'ib', type: 'button', 'aria-label': T(name), title: T(name), ...(disabled ? { disabled: true, 'aria-disabled': 'true' } : {}) }, icon(ic, name === 'undo' || name === 'redo' ? 'mir' : ''));
+    if (!disabled) b.onclick = on;
     return b;
   };
   function drawTools() {
@@ -274,17 +327,34 @@ export function mount(host, o) {
 
   // ---------------------------------------------------------------- the panels, tab by tab
   function panelTemplates(body) {
+    const tpls = config.templates || [];
     const chips = el('div', { class: 'chips' });
     const all = el('button', { class: 'chip', type: 'button', text: T('allOccasions'), 'aria-pressed': String(!state.occ) });
     all.onclick = () => { state.occ = null; drawPanel(); };
     chips.append(all);
-    for (const x of config.occasions || []) {
+    // an occasion that has no template for this product has nothing behind it, so it is not offered at all (REVIEW item 8)
+    for (const x of (config.occasions || []).filter((o) => tpls.some((t) => (t.occ || []).includes(o.id)))) {
       const b = el('button', { class: 'chip', type: 'button', text: x[lang] || x.id, 'aria-pressed': String(state.occ === x.id) });
       b.onclick = () => { state.occ = state.occ === x.id ? null : x.id; drawPanel(); };
       chips.append(b);
     }
-    const list = (config.templates || []).filter((x) => !state.occ || (x.occ || []).includes(state.occ));
+    // «من الأول» is the last one, as it is in the prototype: a board with nothing on it
+    const scratch = el('button', { class: 'chip', type: 'button', text: T('fromScratch'), 'aria-pressed': String(state.occ === 'blank') });
+    scratch.onclick = () => { state.occ = 'blank'; drawPanel(); };
+    chips.append(scratch);
+    body.append(chips);
     const grid = el('div', { class: 'tps' });
+    if (state.occ === 'blank') {
+      const b = el('button', { class: 'tp', type: 'button', 'aria-label': T('emptyBoard'), title: T('emptyBoard'), 'aria-pressed': String(!hist.doc.objs.length) });
+      const thumb = el('span', { class: 'th' });
+      thumb.innerHTML = renderSvg(D.newDoc({ area }), { w: area.w, h: area.h, shape: area.shape || 'rect' }, drawOpts('tpl-blank'));
+      b.append(thumb.firstElementChild, el('span', { text: T('emptyBoard') }));
+      b.onclick = () => { const d = D.newDoc({ area }); hist.end(); hist.push(d); state.sel = null; commit(); };
+      grid.append(b);
+      body.append(grid);
+      return;
+    }
+    const list = tpls.filter((x) => !state.occ || (x.occ || []).includes(state.occ));
     for (const tpl of list) {
       const on = hist.doc.objs.some((x) => x.k === 'art' && x.tpl === tpl.id && x.over !== true);
       const name = tpl[lang] || tpl.id;
@@ -297,7 +367,7 @@ export function mount(host, o) {
       b.onclick = () => { const d = D.clone(hist.doc); D.applyTemplate(d, tpl); hist.end(); hist.push(d); state.sel = null; commit(); };
       grid.append(b);
     }
-    body.append(chips, list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
+    body.append(list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
   }
 
   function panelPhotos(body) {
@@ -371,7 +441,7 @@ export function mount(host, o) {
     })));
     body.append(fontRow);
     body.append(sizeGroup(sel));
-    body.append(colourGroup(T('colour'), sel.c, (c) => setText({ c })));
+    body.append(el('div', { class: 'f' }, el('span', { text: T('colour') }), colourPanel(sel.c, (c, done) => setTextLive({ c }, done))));
     const aligns = lang === 'en' ? ['left', 'center', 'right'] : ['right', 'center', 'left'];
     body.append(el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
       const b = el('button', { type: 'button', 'aria-label': T(a), title: T(a), 'aria-pressed': String((sel.al || 'center') === a) }, el('span', { text: T(a) }));
@@ -385,6 +455,11 @@ export function mount(host, o) {
   }
 
   function setText(patch) { const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.end(); hist.push(d); commit(); }
+  // a change made while a finger is still moving: one step of «تراجع» for the whole gesture, and the panel is not rebuilt under it
+  function setTextLive(patch, done) {
+    const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.edit(d); drawStage();
+    if (done) { hist.end(); commit({ rebuild: false }); }
+  }
 
   function sizeGroup(sel) {
     const px = D.pxOfMm(sel.z);
@@ -399,27 +474,55 @@ export function mount(host, o) {
     return el('div', { class: 'f' }, el('span', { text: T('size') }), el('div', { class: 'px' }, minus, el('span', {}, inp, el('b', { text: 'px' })), plus));
   }
 
-  function colourGroup(label, value, onPick) {
-    const sw = el('div', { class: 'pal' }, ...INKS.map((c) => {
-      const b = el('button', { type: 'button', 'aria-label': c, title: c, 'aria-pressed': String(String(value || '').toUpperCase() === c.toUpperCase()) });
-      b.style.setProperty('background', c);
-      b.onclick = () => onPick(c);
-      return b;
-    }));
-    const hex = el('input', { type: 'text', value: (value || '').toUpperCase(), maxLength: 7, dir: 'ltr', 'aria-label': T('hex'), placeholder: '#005642' });
-    hex.onchange = () => { const v = hex.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) onPick(v.toUpperCase()); else hex.value = (value || '').toUpperCase(); };
-    hex.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); hex.blur(); } };
-    return el('div', { class: 'f' }, el('span', { text: label }), sw, el('div', { class: 'hexrow' }, hex, el('b', { text: T('hex') })));
+  // the prototype's own palette: a square of shade and light, a strip of hues, then the colour and its code beside it. The code is
+  // typed in and the square and the strip move with it; nothing here is a preset circle (REVIEW item 2)
+  function colourPanel(value, apply) {
+    const read = (s) => { const v = String(s ?? '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toUpperCase() : /^[0-9a-f]{3}$/i.test(v) ? '#' + [...v].map((c) => c + c).join('').toUpperCase() : null; };
+    const toHsv = (x) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255), m = Math.max(r, g, b), d = m - Math.min(r, g, b); return [d ? 60 * (m === r ? ((g - b) / d + 6) % 6 : m === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0, m ? d / m : 0, m]; };
+    const fromHsv = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))); }; return '#' + [f(5), f(3), f(1)].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase(); };
+    let hex = read(value) || '#2E2A1B';
+    let [H, S, V] = toHsv(hex);
+    const sq = el('div', { class: 'pal-sv', tabindex: '0', role: 'slider', 'aria-label': T('colour'), 'aria-valuetext': hex });
+    const dot = el('i');
+    const hue = el('input', { class: 'pal-h', type: 'range', min: 0, max: 359, step: 1, dir: 'ltr', 'aria-label': T('hue') });
+    hue.style.background = HUES;
+    const chip = el('span', { class: 'pal-c' });
+    const inp = el('input', { class: 'pal-x', type: 'text', dir: 'ltr', maxLength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': T('hex') });
+    sq.append(dot);
+    const show = (typing) => {
+      sq.style.setProperty('--hue', `hsl(${Math.round(H)} 100% 50%)`);
+      sq.style.background = SHADE;
+      dot.style.left = S * 100 + '%'; dot.style.top = (1 - V) * 100 + '%';
+      hue.value = String(Math.round(H));
+      chip.style.background = hex;
+      sq.setAttribute('aria-valuetext', hex);
+      if (!typing) { inp.value = hex; inp.removeAttribute('aria-invalid'); }
+    };
+    const mix = (done) => { hex = fromHsv(H, S, V); show(); apply(hex, done); };
+    const at = (e) => { const r = sq.getBoundingClientRect(); S = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); V = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)); };
+    sq.onpointerdown = (e) => { e.preventDefault(); sq.focus({ preventScroll: true }); sq.setPointerCapture(e.pointerId); at(e); mix(false); sq.onpointermove = (m) => { at(m); mix(false); }; sq.onpointerup = sq.onpointercancel = () => { sq.onpointermove = sq.onpointerup = sq.onpointercancel = null; mix(true); }; };
+    sq.onkeydown = (e) => { const q = e.shiftKey ? 0.1 : 0.02, d = { ArrowLeft: [-q, 0], ArrowRight: [q, 0], ArrowUp: [0, q], ArrowDown: [0, -q] }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); S = Math.min(1, Math.max(0, S + d[0])); V = Math.min(1, Math.max(0, V + d[1])); mix(true); };
+    hue.oninput = () => { H = Number(hue.value); if (S < 0.02) S = 0.8; if (V < 0.08) V = 0.7; mix(false); };
+    hue.onchange = () => mix(true);
+    inp.oninput = () => { const v = read(inp.value); inp.setAttribute('aria-invalid', String(!v && inp.value.replace('#', '').length > 5)); if (!v) return; hex = v; [H, S, V] = toHsv(v); show(true); apply(hex, false); };
+    inp.onchange = () => { const v = read(inp.value); if (v) { hex = v; show(); apply(hex, true); } else show(); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
+    show();
+    return el('div', { class: 'pal' }, sq, hue, el('div', { class: 'pal-b' }, chip, el('label', {}, el('span', { text: T('hex') }), inp)));
   }
 
   function panelBg(body) {
     body.append(el('h3', { text: T('backgroundColour') }));
-    body.append(colourGroup(T('backgroundColour'), hist.doc.bg || '', (c) => setBg(c)));
-    const none = el('button', { class: 'btn line', type: 'button', text: T('bgNone'), 'aria-pressed': String(!hist.doc.bg) });
-    none.onclick = () => setBg(null);
-    body.append(none);
+    body.append(colourPanel(hist.doc.bg || '#FFFFFF', (c, done) => setBg(c, done)));
+    // the magic mug's own sentence, word for word from the prototype — it is about this product, so only this product says it
+    if (/سحر|magic/i.test(String(config.product?.name || ''))) body.append(el('p', { class: 's', text: T('colourNote') }));
   }
-  function setBg(c) { const d = D.clone(hist.doc); D.setBg(d, c); hist.end(); hist.push(d); commit(); }
+  function setBg(c, done) {
+    const d = D.clone(hist.doc);
+    if (c) state.lastBg = c;
+    D.setBg(d, c); hist.edit(d); drawStage();
+    if (done) { hist.end(); commit({ rebuild: false }); }
+  }
 
   function panelLayers(body) {
     const doc = hist.doc;
@@ -428,7 +531,13 @@ export function mount(host, o) {
       const i = el('i', { class: 'lt' });
       if (x.k === 'text') { i.textContent = lang === 'en' ? 'T' : 'ك'; i.style.fontFamily = `'${familyOf(x.f)}'`; }
       else if (x.p && photos[x.p]) i.style.backgroundImage = `url("${photos[x.p]}")`;
-      else i.append(icon(x.k === 'art' ? ICON.tpl : ICON.photo));
+      else if (x.k === 'art') {
+        // a real picture of the drawing this layer holds, not a stand-in icon (REVIEW item 9)
+        const one = { v: 1, w: area.w, h: area.h, bg: null, objs: [{ ...x, x: area.w / 2, y: area.h / 2, w: area.w, h: area.h }] };
+        const box = el('span');
+        box.innerHTML = renderSvg(one, { w: area.w, h: area.h, shape: 'rect' }, drawOpts('lay-' + x.id));
+        if (box.firstElementChild) i.append(box.firstElementChild);
+      } else i.append(icon(ICON.photo));
       return i;
     };
     body.append(el('h3', { text: T('layers') }), el('p', { class: 's', text: T('layersNote') }));
@@ -446,18 +555,19 @@ export function mount(host, o) {
       list.append(row);
     }
     body.append(list);
-    if (doc.bg) {
-      const base = el('ul', { class: 'lay base' });
-      const row = el('li', {});
-      const lock = el('i', { class: 'lg' }, icon(ICON.lock));
-      const swatch = el('i', { class: 'lt' });
-      swatch.style.background = doc.bg;
-      const nm = el('button', { class: 'lm', type: 'button' }, swatch, el('span', { class: 'cut', text: T('backgroundColour') }));
-      nm.onclick = () => { state.tab = 'bg'; drawTabs(); drawPanel(); };
-      row.append(lock, nm);
-      base.append(row);
-      body.append(base);
-    }
+    // «لون الخلفية» sits right under the layers, with its own eye: the colour can be put away without losing it (REVIEW item 9)
+    const base = el('ul', { class: 'lay base' });
+    const row = el('li', {});
+    const lock = el('i', { class: 'lg' }, icon(ICON.lock));
+    const swatch = el('i', { class: 'lt' });
+    swatch.style.background = doc.bg || 'transparent';
+    const nm = el('button', { class: 'lm', type: 'button' }, swatch, el('span', { class: 'cut', text: T('backgroundColour') }));
+    nm.onclick = () => { state.tab = 'bg'; drawTabs(); drawPanel(); };
+    const eye = el('button', { class: 'ib', type: 'button', 'aria-label': doc.bg ? T('hide') : T('show'), title: doc.bg ? T('hide') : T('show'), 'aria-pressed': String(!!doc.bg) }, icon(doc.bg ? ICON.eye : ICON.eyeoff));
+    eye.onclick = () => setBg(doc.bg ? null : (state.lastBg || '#FFF7EF'), true);
+    row.append(lock, nm, eye);
+    base.append(row);
+    body.append(base);
   }
 
   function removeSelected() { if (!state.sel) return; const d = D.clone(hist.doc); D.removeObj(d, state.sel); state.sel = null; hist.end(); hist.push(d); commit(); }

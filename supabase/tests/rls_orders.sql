@@ -150,11 +150,11 @@ do $$ begin
     raise exception 'case orders.customer_state grants (authenticated select only, service_role select/insert/update, anon none) failed';
   end if;
   if not ((select count(*) from information_schema.column_privileges
-           where grantee = 'authenticated' and table_schema = 'public' and table_name = 'orders' and privilege_type = 'SELECT') = 43 -- 0010 customer_state + 0033 deleted_at / deleted_by / delete_reason + 0095 status_custom + 0140 bosta_tracking / bosta_state + 0144 bosta_delivery / bosta_cod / bosta_cod_error + 0146 bosta_district / address_set_at + 0182 archived_at / archived_by + 0244 came_back + 0284 bosta_rate / bosta_rate_state / bosta_rate_trend / bosta_rate_at
+           where grantee = 'authenticated' and table_schema = 'public' and table_name = 'orders' and privilege_type = 'SELECT') = 44 -- 0010 customer_state + 0033 deleted_at / deleted_by / delete_reason + 0095 status_custom + 0140 bosta_tracking / bosta_state + 0144 bosta_delivery / bosta_cod / bosta_cod_error + 0146 bosta_district / address_set_at + 0182 archived_at / archived_by + 0244 came_back + 0284 bosta_rate / bosta_rate_state / bosta_rate_trend / bosta_rate_at + 0304 customer_phone_masked
           and not exists (select 1 from information_schema.column_privileges
                           where grantee = 'authenticated' and table_schema = 'public' and table_name = 'orders'
                             and privilege_type = 'SELECT' and column_name in ('customer_phone', 'raw'))) then
-    raise exception 'case authenticated selects 43 orders columns, never customer_phone or raw failed';
+    raise exception 'case authenticated selects 44 orders columns, never customer_phone or raw failed';
   end if;
   -- orders_v: the 0007 columns in the same order, customer_state appended (create or replace view can only append), then 0140's two, then 0144's three, then 0147's bosta_district, then 0182's archived_at, then 0244's came_back, then 0284's four bosta_rate columns.
   if not ((select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns

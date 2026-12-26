@@ -18,7 +18,7 @@
 
   let st = 'idle'; let gen = 0;
   let batches = []; let colors = []; let nextSerial = null;
-  const urls = new Map(); // path → { url, at }
+  const urls = new Map(); // path → { url, at } | { loading, at } | { gone, at } | { failed, at }
 
   // opts.quiet (IBLive — 0104): a live re-read of what is already shown — no «loading» state, and a failed read keeps it
   async function load(opts) {
@@ -151,20 +151,27 @@
     try { const { data, error } = await cl.storage.from(BUCKET).download(path); if (error || !data) return null; return new Uint8Array(await data.arrayBuffer()); } catch (e) { return null; }
   }
   async function removeImage(path) { const cl = c(); if (!cl) return; quiet(() => cl.storage.from(BUCKET).remove([path])); urls.delete(path); }
-  // a signed URL for a thumbnail (an hour; cached 50 minutes); null while it loads (ib:studio { url } when it lands)
+  // a signed URL for a thumbnail (an hour; cached 50 minutes); null while it loads or when it was refused (ib:studio { url } when it
+  // lands). A refusal is not asked again for a while — the pages draw again on every ib:studio, and asking at each drawing was a
+  // request loop (decision 14 of 2026-12-23-ai-models-live.md, IBImages.imageUrl's rule): the file gone (the storage's «not found»)
+  // → GONE_MS, and the page says so (urlGone); any other refusal or a dropped request → FAIL_MS
+  const URL_MS = 50 * 60 * 1000, GONE_MS = 10 * 60 * 1000, FAIL_MS = 60 * 1000;
+  const notFound = (e) => !!e && (String(e.statusCode) === '404' || /not.?found/i.test(String(e.message || '')));
   function imageUrl(path) {
     if (!path) return null;
     const hit = urls.get(path);
-    if (hit && hit.url && Date.now() - hit.at < 50 * 60 * 1000) return hit.url;
-    if (hit && hit.loading) return null;
+    if (hit && hit.url && Date.now() - hit.at < URL_MS) return hit.url;
+    if (hit && (hit.loading || (hit.gone && Date.now() - hit.at < GONE_MS) || (hit.failed && Date.now() - hit.at < FAIL_MS))) return null;
     const cl = c(); if (!cl) return null;
     urls.set(path, { loading: true, at: Date.now() });
-    Promise.resolve(cl.storage.from(BUCKET).createSignedUrl(path, 3600)).then(({ data }) => {
+    Promise.resolve(cl.storage.from(BUCKET).createSignedUrl(path, 3600)).then(({ data, error }) => {
       const u = data && typeof data.signedUrl === 'string' && data.signedUrl.startsWith('https://') ? data.signedUrl : null;
-      urls.set(path, { url: u, at: Date.now() }); emit({ url: path });
-    }, () => urls.delete(path));
+      urls.set(path, u ? { url: u, at: Date.now() } : notFound(error) ? { gone: true, at: Date.now() } : { failed: true, at: Date.now() }); emit({ url: path });
+    }, () => urls.set(path, { failed: true, at: Date.now() }));
     return null;
   }
+  // the file behind a path is gone (the storage said «not found» within GONE_MS) — the page writes «الصورة مش موجودة»
+  const urlGone = (path) => { const hit = path ? urls.get(path) : null; return !!(hit && hit.gone && Date.now() - hit.at < GONE_MS); };
 
   // ---------- woo-sync (decisions 7 / 8) ----------
   async function invoke(body) {
@@ -326,7 +333,7 @@
   window.IBStudio = {
     load, ensure, clear, state: () => st, can, BUCKET,
     batches: () => batches.slice(), colors: () => colors.slice(), nextSerial: () => nextSerial,
-    open, create, save, archive, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
+    open, create, save, archive, addColor, takeSerials, toWebp, uploadImage, removeImage, imageUrl, urlGone, upload, createCategory, readSheetLink, siteStyles, loadStyles, styleSave,
     siteBrands, loadBrands, brandDelete, brandsPlugin: () => brandsPlugin, // the site's brands («القوائم والحالات › براندات الموقع» — Safwat 21 Dec)
     media, bytesOf, // the three flows (14 Nov)
     categoryGet, categoryUpdate, categoryDelete, categoryOrder, // B4 (11 Nov): the categories tab · categoryOrder: comments decision 56

@@ -253,20 +253,21 @@ function OverviewPage() {
     foot: 'كل حركة على حسابك في الفترة · الشريط نسبي لأكبر بند · دوس على أي بند للتفاصيل', empty: 'مفيش حركة على حسابك في الفترة دي' });
   const urgent = DATA.orders.filter((o) => lateOf(o) || riskOf(o)).sort((a, b) => IB.delayOf(a).left - IB.delayOf(b).left);
   // sales chart: last 6 months, value of the orders (without the cancelled), in thousands
-  const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(TODAY, n).slice(0, 7)); // this month last (the prototype had July–December 2026 written in)
   const mv = months.map((m) => DATA.orders.filter((o) => o.date.slice(0, 7) === m && o.status !== 'ملغي').reduce((s, o) => s + o.total, 0)); const mx = Math.max(1, ...mv);
   const sales = AccSec({ key: 'sales', id: 'ch-sales', title: 'مبيعاتك آخر 6 شهور', sub: 'بالألف جنيه · من غير الملغي', cls: 'acc-chart', body: [
     h('div', { class: 'cols', role: 'list' }, months.map((m, i) => h('div', { class: 'col' + (i === 5 ? ' hi' : ''), role: 'listitem', 'aria-label': IB.monthName(m) + ': ' + money(mv[i]) + ' جنيه' },
-      h('span', { class: 't-small cv', 'aria-hidden': 'true' }, String(Math.round(mv[i] / 1000))), h('i', { style: 'height:' + Math.max(4, Math.round(mv[i] / mx * 140)) + 'px', 'aria-hidden': 'true' }), h('span', { class: 't-small', 'aria-hidden': 'true' }, IB.monthName(m))))),
-    h('p', { class: 'chart-foot t-small' }, 'ديسمبر لحد ', ltr(dShort(TODAY)), ' — الأعمدة الفاتحة الشهور اللي فاتت.')] });
+      h('span', { class: 't-small cv', 'aria-hidden': 'true' }, String(mv[i] >= 1000 || !mv[i] ? Math.round(mv[i] / 1000) : Math.max(0.1, Math.round(mv[i] / 100) / 10))), h('i', { style: 'height:' + Math.max(4, Math.round(mv[i] / mx * 140)) + 'px', 'aria-hidden': 'true' }), h('span', { class: 't-small', 'aria-hidden': 'true' }, IB.monthName(m))))),
+    h('p', { class: 'chart-foot t-small' }, IB.monthName(months[5]) + ' لحد ', ltr(dShort(TODAY)), ' — الأعمدة الفاتحة الشهور اللي فاتت.')] });
   const top = DATA.products.slice().sort((a, b) => b.buys - a.buys || b.sold - a.sold).slice(0, 5); const tmx = Math.max(1, top[0].buys);
   const best = AccSec({ key: 'top', id: 'ch-top', title: 'الأكثر شراءً', sub: 'أكتر 5 منتجات اتطلبت', cls: 'acc-chart', body: [
     h('div', { class: 'chart-body' }, top.map((p) => h('div', { class: 'bar-row tone-brand' },
       h('span', { class: 'bar-row-label tp' }, h('span', { class: 'thumb' }, h('img', { src: p.img, alt: '', width: '32', height: '32' })), h('span', { class: 'tp-t' }, h('span', { class: 'tp-n' }, p.name), h('small', null, ltr('#' + p.id)))),
       h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(p.buys / tmx * 100) + '%' })), h('span', { class: 'bar-row-val' }, num(pl(p.buys, 'time')))))),
     h('div', { class: 'acc-more-row' }, Button({ type: 'text', size: 'sm', label: 'كل المنتجات', iconEnd: 'chevL', onClick: () => go('products', () => { S.prd.sort = 'buys'; S.prd.page = 1; }) }))] });
+  const upd = IB.stamp(DATA.at); // when the server answered (the prototype had 9:00 written in)
   return h('div', { class: 'panel' },
-    PageHead('أهلاً، ' + M.name, h('span', null, 'ملخص أوردراتك وحسابك مع إبتكر · آخر تحديث ', ltr(dShort(TODAY)), ' الساعة ', ltr('9:00'), ' ص'),
+    PageHead('أهلاً، ' + M.name, h('span', null, 'ملخص أوردراتك وحسابك مع إبتكر · آخر تحديث ', ltr(dShort(upd.day)), ' الساعة ', ltr(upd.time), upd.am ? ' ص' : ' م'),
       PeriodPicker()),
     // owner, 22 Dec: «محتاجة تتسلم الأول» first; every section is an accordion, closed by default
     h('div', { class: 'acc-list' },
@@ -432,42 +433,45 @@ function notesCell(o) {
 // حالة الشحن (owner, 22 Dec): on every open order the maker picks one of three «جاهز للشحن» routes — or keeps it «قيد التصنيع»
 const ROUTES = [['mc', 'جاهز للشحن من المبتكر للعميل', 'للعميل'], ['mw', 'جاهز للشحن من المبتكر للمخزن', 'للمخزن']];
 // the maker moves his open line between «قيد التصنيع» and «جاهز للشحن» (portal line_status); once the team picked the way, it is theirs
-const canRoute = (o) => o.open && (o.status === 'قيد التصنيع' || (o.status === 'جاهز للشحن' && !o.routeTeam));
+const canRoute = (o) => o.open && (o.status === 'مؤكد جديد' || o.status === 'قيد التصنيع' || (o.status === 'جاهز للشحن' && !o.routeTeam));
+// the line's place in the dropdown: «مؤكد جديد» (confirmed, not started — shown, never picked again) → «قيد التصنيع» → «جاهز للشحن»
+const ST_DD = { new: ['مؤكد جديد', 'success', 'bell'], making: ['قيد التصنيع', 'info', 'gear'], ready: ['جاهز للشحن', 'gold', 'truck'] };
+const curOf = (o) => (o.status === 'جاهز للشحن' ? 'ready' : o.status === 'مؤكد جديد' ? 'new' : 'making');
 const routeOf = (o) => ROUTES.find((r) => r[0] === o.route);
 // the status of an open order is a dropdown (owner, 22 Dec): قيد التصنيع or one of the three «جاهز للشحن» routes, applied on pick.
 // The menu is appended to <body> with fixed position, so a card or a scrolling table never clips it.
 let routing = false;
 async function setRoute(o, id) {
-  const was = o.status === 'جاهز للشحن' ? 'ready' : 'making'; if (id === was || routing) return;
+  const was = curOf(o); if (id === was || id === 'new' || routing) return;
   routing = true; const r = await API.lineStatus(o.key, id === 'making' ? 'قيد التنفيذ' : 'جاهز للشحن'); routing = false;
   if (!r.ok) { toast(r.error === 'not_allowed' ? 'الحالة اتغيّرت من عند فريق إبتكر — اعمل تحديث للصفحة.' : r.error === 'closed' ? 'الأوردر ده اتقفل — مفيش تغيير عليه.' : r.status === 401 ? 'الجلسة خلصت — ادخل تاني.' : 'ماقدرناش نغيّر الحالة دلوقتي — جرّب تاني.', 'error'); if (r.status === 401) logout(); return; }
   if (id === 'making') Object.assign(o, { status: 'قيد التصنيع', route: null, ss: 'قيد التنفيذ', dl: o.dl || { state: 'ok', days: 0, lead: o.lead || 0 } });
   else Object.assign(o, { status: 'جاهز للشحن', route: null, ss: 'جاهز للشحن', dl: null });
   document.querySelectorAll('.scrim').forEach((x) => x.remove()); document.documentElement.classList.remove('modal-open');
   keepFocus(renderApp); setTimeout(() => { const b = document.querySelector('[data-fk="rt-' + o.key + '"]'); if (b) b.focus({ preventScroll: true }); });
-  toast(id === 'making' ? 'الأوردر ' + o.id + ' رجع «قيد التصنيع».' : 'الأوردر ' + o.id + ': جاهز للشحن — فريق إبتكر هيرتّب الاستلام.', 'success');
+  toast(id === 'making' ? (was === 'new' ? 'الأوردر ' + o.id + ' بقى «قيد التصنيع» — فريق إبتكر عرف إنك بدأت.' : 'الأوردر ' + o.id + ' رجع «قيد التصنيع».') : 'الأوردر ' + o.id + ': جاهز للشحن — فريق إبتكر هيرتّب الاستلام.', 'success');
 }
 // owner, 22 Dec: «ضيف تأكيد» — a pick asks before it changes anything
 function confirmRoute(o, from, to) {
-  const lab = (id) => (id === 'making' ? 'قيد التصنيع' : 'جاهز للشحن');
+  const lab = (id) => ST_DD[id][0];
   Modal({ title: h('span', null, 'تغيّر حالة الأوردر ', ltr('#' + o.id), '؟'), cls: 'rt-confirm',
     body: [h('div', { class: 'od-top' }, ProdCell(P.get(o.pid))),
       h('div', { class: 'rt-ft' }, InfoRow('من', h('span', { class: 'help' }, lab(from))), InfoRow('إلى', h('b', null, lab(to)))),
-      InlineNote({ icon: to === 'making' ? 'gear' : 'truck', children: to === 'making' ? 'الأوردر هيرجع «قيد التصنيع» وعدّاد التأخير هيرجع يشتغل.' : 'فريق إبتكر هيحدد الاستلام — للعميل على طول أو للمخزن — ويرتّبه معاك.' })],
+      InlineNote({ icon: to === 'making' ? 'gear' : 'truck', children: to === 'making' ? (from === 'new' ? 'كده فريق إبتكر هيعرف إنك بدأت تشتغل في الأوردر — ومدة التصنيع شغّالة من تأكيده.' : 'الأوردر هيرجع «قيد التصنيع» وعدّاد التأخير هيرجع يشتغل.') : 'فريق إبتكر هيحدد الاستلام — للعميل على طول أو للمخزن — ويرتّبه معاك.' })],
     footer: (close) => [Button({ type: 'primary', icon: 'check', label: 'تأكيد', attrs: { 'data-fk': 'rt-ok' }, onClick: () => { close(); setRoute(o, to); } }), Button({ type: 'text', label: 'رجوع', attrs: { 'data-fk': 'rt-no' }, onClick: close })] });
 }
 function StatusMenu(o) {
-  const cur = o.status === 'جاهز للشحن' ? 'ready' : 'making';
-  const opts = [['making', 'قيد التصنيع', 'gear'], ['ready', 'جاهز للشحن', 'truck']];
-  const tone = cur === 'making' ? 'info' : 'gold';
-  const btn = h('button', { type: 'button', class: 'st-dd tg-' + tone, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'data-fk': 'rt-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id + ': ' + (cur === 'making' ? 'قيد التصنيع' : 'جاهز للشحن') + ' — غيّرها' },
-    Icon(cur === 'making' ? 'gear' : 'truck', 'sm'), h('span', { class: 'st-dd-t' }, h('b', null, cur === 'making' ? 'قيد التصنيع' : 'جاهز للشحن')), Icon('chevD', 'sm'));
+  const cur = curOf(o);
+  const opts = (cur === 'new' ? ['new', 'making', 'ready'] : ['making', 'ready']).map((id) => [id, ST_DD[id][0], ST_DD[id][2]]);
+  const tone = ST_DD[cur][1];
+  const btn = h('button', { type: 'button', class: 'st-dd tg-' + tone, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'data-fk': 'rt-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id + ': ' + ST_DD[cur][0] + ' — غيّرها' },
+    Icon(ST_DD[cur][2], 'sm'), h('span', { class: 'st-dd-t' }, h('b', null, ST_DD[cur][0])), Icon('chevD', 'sm'));
   let menu = null, act = 0;
   const close = (focus) => { if (!menu) return; menu.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onScroll); if (focus) btn.focus(); };
   const outside = (e) => { if (menu && !menu.contains(e.target) && !btn.contains(e.target)) close(false); };
   const onScroll = (e) => { if (menu && !menu.contains(e.target)) close(false); };
   const mark = () => { [...menu.children].forEach((x, i) => x.classList.toggle('act', i === act)); btn.setAttribute('aria-activedescendant', menu.children[act].id); };
-  const pick = (i) => { const id = opts[i][0]; close(true); if (id !== cur) confirmRoute(o, cur, id); };
+  const pick = (i) => { const id = opts[i][0]; close(true); if (id !== cur && id !== 'new') confirmRoute(o, cur, id); };
   const open = () => {
     act = opts.findIndex((x) => x[0] === cur);
     menu = h('div', { class: 'menu st-menu', role: 'listbox', id: 'stm-' + o.key, 'aria-label': 'حالة الأوردر ' + o.id },
@@ -523,7 +527,7 @@ function openOrder(o) {
     footer: (close) => [Button({ label: 'إغلاق', onClick: close })] });
 }
 const OF = [
-  ['all', 'الكل', () => true], ['open', 'قيد التنفيذ', isOpen], ['risk', 'قابلة للتأخير', riskOf], ['late', 'متأخرة', lateOf],
+  ['all', 'الكل', () => true], ['new', 'مؤكد جديد', (o) => o.status === 'مؤكد جديد'], ['open', 'تحت التنفيذ', isOpen], ['risk', 'قابلة للتأخير', riskOf], ['late', 'متأخرة', lateOf],
   ['done', 'مكتملة', (o) => o.status === 'مكتمل'], ['cancel', 'ملغية', (o) => o.status === 'ملغي'], ['ret', 'مرتجعة', (o) => o.status === 'مرتجع'],
   ['lost', 'مفقودة', (o) => o.status === 'مفقود'], ['ex', 'استبدال', (o) => o.status === 'استبدال']];
 function matchOrder(o, q) {
@@ -535,7 +539,7 @@ const ORD_SORTS = [{ id: 'new', label: 'الأحدث أولاً' }, { id: 'old',
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.key - b.key);
 const ORD_CMP = { new: (a, b) => byDate(b, a), old: byDate, vdesc: (a, b) => b.total - a.total || byDate(b, a), vasc: (a, b) => a.total - b.total || byDate(b, a) };
 // sticky filters: a shadow under them only while they are stuck (owner, 22 Dec)
-window.addEventListener('scroll', () => { document.querySelectorAll('.ord-tools, .sticky-tools').forEach((t) => { const top = parseFloat(getComputedStyle(t).top) || 0; t.classList.toggle('stuck', t.getBoundingClientRect().top <= top + 1 && window.scrollY > 0); }); }, { passive: true });
+window.addEventListener('scroll', () => { document.querySelectorAll('.ord-tools, .sticky-tools').forEach((t) => { const top = parseFloat(getComputedStyle(t).top) || 0; t.classList.toggle('stuck', t.getBoundingClientRect().top <= top + 1 && (window.scrollY || document.body.scrollTop) > 0); }); }, { passive: true, capture: true }); // capture: on a computer the body scrolls, not the window
 function OrdersPage() {
   const st = S.ord; const PER = 10;
   // filters: chips on tablet/desktop; on the phone the same statuses (with counts) sit in a dropdown next to the sort — 9 chips would take 4 rows
@@ -866,7 +870,7 @@ function AccountsPage() {
   });
   drawL();
   const wd = Sec({ title: 'طلبات السحب', sub: h('span', null, 'بتتحوّل على ', M.bank.bankName, ' · ', ltr('•••• ' + M.bank.last4)), id: 'acc-wd', cls: 'table-card tbl-v2 flat-m', acts: Button({ type: 'text', size: 'sm', label: 'اطلب سحب', iconEnd: 'chevL', onClick: toWithdraw }),
-    body: Table({ cls: 'wd-table', caption: 'طلبات السحب', headers: [{ l: 'المبلغ', cls: 'c-amt' }, { l: 'تاريخ الطلب', cls: 'c-date' }, { l: 'الحالة', cls: 'c-st' }, { l: 'اتحوّل يوم', cls: 'c-paid' }, { l: 'على', cls: 'c-to' }],
+    body: !DATA.withdrawals.length ? EmptyState('مفيش طلبات سحب', 'أول ما تطلب سحب هيظهر هنا بحالته.') : Table({ cls: 'wd-table', caption: 'طلبات السحب', headers: [{ l: 'المبلغ', cls: 'c-amt' }, { l: 'تاريخ الطلب', cls: 'c-date' }, { l: 'الحالة', cls: 'c-st' }, { l: 'اتحوّل يوم', cls: 'c-paid' }, { l: 'على', cls: 'c-to' }],
       rows: DATA.withdrawals.map((w) => [h('b', null, egp(w.amount)), ltr(dShort(w.at)), Tag(WST[w.status][0], WST[w.status][1], WST[w.status][2]), w.paidAt ? ltr(dShort(w.paidAt)) : h('span', { class: 'help' }, '—'),
         h('span', null, M.bank.bankName, ' · ', ltr('•••• ' + M.bank.last4))]) }) });
   return h('div', { class: 'panel' },
@@ -1236,22 +1240,22 @@ const waLink = (intl) => 'https://wa.me/' + intl.replace(/\D/g, '');
 function ProfilePage() {
   const pf = S.pf; const bankPend = DATA.reqs.find((r) => r.type === 'bank' && r.status === 'pending');
   const prodN = DATA.products.length, pubN = DATA.products.filter((p) => p.status === 'منشور').length;
-  const dash = h('span', { class: 'help' }, '—');
+  const dash = () => h('span', { class: 'help' }, '—'); // a new one for each value: one node shown twice stays only in its last place
   const hero = h('section', { class: 'card pf-hero', 'aria-label': 'المبتكر' },
     h('div', { class: 'pf-hero-top' },
       h('span', { class: 'pf-av', 'aria-hidden': 'true' }, M.name.slice(0, 1)),
       h('div', { class: 'pf-hero-t' }, h('div', { class: 'pf-name' }, h('h2', { class: 't-h3' }, M.name)),
         joined ? h('span', { class: 't-small' }, 'على إبتكر من ', IB.dLong(joined)) : null)),
     h('dl', { class: 'pf-stats' },
-      [['مدة التصنيع', M.lead ? num(pl(M.lead, 'day')) : dash], ['الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash], ['منتجاتك', num(pubN + ' منشور من ' + prodN)]]
+      [['مدة التصنيع', M.lead ? num(pl(M.lead, 'day')) : dash()], ['الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash()], ['منتجاتك', num(pubN + ' منشور من ' + prodN)]]
         .map(([k, v]) => h('div', { class: 'pf-stat' }, h('dt', null, k), h('dd', null, v)))));
   const note = (t) => h('p', { class: 't-small help pf-note' }, t);
   const ident = Sec({ title: 'الهوية', id: 'pf-id', body: [InfoRow('الاسم', M.name), joined ? InfoRow('تاريخ الانضمام', IB.dLong(joined)) : null,
-    InfoRow('البراندات', M.brands.length ? M.brands.join('، ') : dash), note('الاسم والبراندات بيتعدّلوا عن طريق فريق متابعة المبتكرين.')] });
-  const contact = Sec({ title: 'التواصل', id: 'pf-contact', body: [InfoRow('الموبايل', M.phone ? ltr(M.phone) : dash), M.email ? CopyRow('الإيميل', ltr(M.email), M.email, 'cp-email') : InfoRow('الإيميل', dash),
+    InfoRow('البراندات', M.brands.length ? M.brands.join('، ') : dash()), note('الاسم والبراندات بيتعدّلوا عن طريق فريق متابعة المبتكرين.')] });
+  const contact = Sec({ title: 'التواصل', id: 'pf-contact', body: [InfoRow('الموبايل', M.phone ? ltr(M.phone) : dash()), M.email ? CopyRow('الإيميل', ltr(M.email), M.email, 'cp-email') : InfoRow('الإيميل', dash()),
     note('عشان تعدّل الموبايل أو الإيميل كلّم فريق متابعة المبتكرين.')] });
   const mk = Sec({ title: 'التصنيع', sub: 'على كل منتجاتك', id: 'pf-mk', body: [
-    InfoRow('مدة التصنيع', M.lead ? num(pl(M.lead, 'day') + ' من تأكيد الأوردر') : dash), InfoRow('الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash),
+    InfoRow('مدة التصنيع', M.lead ? num(pl(M.lead, 'day') + ' من تأكيد الأوردر') : dash()), InfoRow('الحد الأقصى', M.cap ? num(pl(M.cap, 'piece')) : dash()),
     h('div', { class: 'form-acts' }, Button({ icon: 'clockc', label: 'اطلب تغيير مدة التصنيع', attrs: { 'data-pf': 'lead' }, onClick: () => toRequest('lead', []) }), Button({ icon: 'stock', label: 'اطلب تغيير الحد الأقصى', attrs: { 'data-pf': 'cap' }, onClick: () => toRequest('capacity', []) }))] });
   const login = Sec({ title: 'بيانات الدخول', id: 'pf-login', body: [M.user ? CopyRow('اسم المستخدم', ltr(M.user), M.user, 'cp-user') : null,
     h('div', { class: 'form-acts' }, Button({ icon: 'lock', label: 'خروج من البوابة', attrs: { 'data-pf': 'logout' }, onClick: logout }))] });

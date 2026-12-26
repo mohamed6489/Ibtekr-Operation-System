@@ -57,6 +57,9 @@ test('a product\'s facts: its size, its colour under one name, its price (a Vari
   assert.equal(F.priceText(p(8)), 'من 300 ج.م'); assert.equal(F.priceText(p(7)), '700 ج.م'); assert.equal(see(F.line(p(7))), 'ابيض');
   assert.equal(see(F.sizeLine({ sizes: ['30*30 cm', '40*40 cm', '50*50 cm'].map(F.sizeOf) })), '[30×30] سم / [40×40] سم +1');
   assert.deepEqual(J([p(1).live, p(1).priced, p(8).priced, p(1).maker]), [true, true, false, 'v1']); // what the edits of the page need, as before
+  // 2026-12-26-dashboard-roles-tiles.md decision 1: a product whose Arabic copy is published is on the shop though its English one is a draft
+  const two = F.index([rec(40, { wooStatus: 'draft', status: 'مسودة', siteStatus: 'publish', liveIn: 'ar' }), rec(41, { wooStatus: 'draft', status: 'مسودة', siteStatus: 'pending' })]);
+  assert.deepEqual(J(['IBTMA1040', 'IBTMA1041'].map((k) => { const x = F.bySku(two, k); return [x.live, x.state]; })), [[true, ''], [false, 'في انتظار المراجعة']]);
   assert.equal(see(F.facts(REG[0]).line), '[60×90] سم · بيج'); // one record read alone (the page's confirmation)
 });
 

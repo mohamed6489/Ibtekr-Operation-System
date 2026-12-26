@@ -7,7 +7,7 @@
                 state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open,
                 parts: the separate messages of a run read as one — `text` is them joined; one of them alone may pick a choice }
        what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
-       code   — why (ar_runs.code): asked · not_understood · later · out_of_role · hours · member · handed · null
+       code   — why (ar_runs.code): asked · not_understood · info · later · out_of_role · hours · member · handed · file · no_words · bot · upset · null
        say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
        handoff — null · { mgr: true } (a member's own role manager) · { role, level } (settings.unk.to of the audience)
        learn  — null · { how: menu | human | mgr, message } — «السيستم اتعلّم», the message masked (decision 16)
@@ -52,6 +52,15 @@ import './ar-match.js';
   const REQ_DROP = ['تمام، لغيت الطلب 👌 لو احتجت حاجة تانية ابعتلي.', 'OK, I dropped the request 👌 message me if you need anything else.'];
   // a request's details as they go on: no phone (a run of 8 or more digits), no braces, no markup — an order number stays
   const details = (t) => str(t).replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '•••').replace(/[{}<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  // a customer's picture / voice note / link / «؟؟» with no words (2026-12-23-autoreply-customers.md decision 4)
+  const GOT_IT = M.LINES.got;
+  // … and after his «صباح الخير» (decision 14)
+  const GOT_HI = M.LINES.gotHi;
+  const TALK = 72 * HOUR; // a member of the team answered him in the last three days: what he writes is most likely the rest of that talk (decision 16)
+  // a customer who is upset (decision 9): the team at once, before any price or shipping word in his message is answered — with a request opened
+  const SORRY = M.LINES.sorry;
+  const CARE = ['problem', 'damaged', 'return', 'exchange', 'cancel']; // the requests that already take a complaint, with its details
+  const QUESTION = /[؟?]/; const QWORD = /^(بكام|بكم|كام|امتي|فين|هل|ايه|ليه|ازاي|مين|how|what|when|where|why)( |$)/;
   const TO_MGR = ['مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «{المدير}»، وهيرد عليك هنا.', "I couldn't answer that 🙏 I sent your question to your manager {المدير}, who will reply here."];
   // decision 5 (Safwat 15 Dec — «طبق نفس الكلام بتاع الكلام الجديد في الرد الالي»): a message nothing matched — «قصدك: …؟» from this
   // audience's own replies first (by the words they share), the pick is learned (ar_phrase_teach); «لأ، حاجة تانية» = the general menu
@@ -63,7 +72,8 @@ import './ar-match.js';
 
   function decide(input) {
     const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
-    const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
+    const mine = aud === 'customers'; // (2026-12-23-autoreply-customers.md: the customers' words without the links and the files' marks)
+    const t = mine ? M.words(raw) : M.norm(raw); const en = M.isEn(mine ? M.plain(raw) : raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
     const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers · 4b makers)
     const requests = arr(x.requests).includes(aud); // phase 5: this audience's requests are taken (details → «تأكيد» → the approval or the team)
@@ -84,7 +94,10 @@ import './ar-match.js';
     // with the team since the handoff and nobody answered yet (or the silence after his answer isn't over)
     if (st.handed && !(human > (Number(st.handedAt) || 0))) return res({ what: 'hold', code: 'handed' });
     if (st.handed) st = Object.assign(st, { handed: false, handedAt: 0, menu: false });
+    // another business's broadcast or away message on our number: never answered (decision 18)
+    if (mine && M.robot(t)) return res({ what: 'hold', code: 'bot' });
     if (!inHours(s, now.min) && s.outside !== 'normal') {
+      if (mine && (M.ack(raw) || M.wordless(raw) === 'mark')) return res({ what: 'hold', code: 'no_words' }); // «تمام» at night opens nothing
       const night = nightOf(s, now); const line = str(s.outsideText).trim();
       const once = s.outside === 'note' && line && st.night !== night;
       return res({ what: 'outside', code: 'hours', say: once ? [{ tpl: line, en: false, choices: [] }] : [], state: { night, seen: true } });
@@ -111,7 +124,7 @@ import './ar-match.js';
     let picked = pickIn(t);
     // a run of messages read as one (Safwat 15 Dec — docs/superpowers/plans/2026-12-15-autoreply-burst.md decision 3): one of them
     // on its own may be his pick — «3», then what he means in the next message — so each is read alone too, the first that picks wins
-    if (!picked) { for (const p of arr(x.parts)) { const tp = M.norm(str(p)); if (tp && tp !== t) { picked = pickIn(tp); if (picked) break; } } }
+    if (!picked) { for (const p of arr(x.parts)) { const tp = mine ? M.words(str(p)) : M.norm(str(p)); if (tp && tp !== t) { picked = pickIn(tp); if (picked) break; } } }
     if (picked) {
       const to = str(picked.to); st.choices = [];
       if ((to === 'req:yes' || to === 'req:no') && requests && st.req === 'confirm') {
@@ -139,7 +152,21 @@ import './ar-match.js';
       if (to === 'sheet:no') return res({ what: 'hold', code: 'sheet_no', state: { sheet: null, choices: [], seen: true } });
       // an inquiry's follow-up («المقاس» after the price) → that inquiry, about the same product / order
       if (to.startsWith('ask:') && answers) { const [, el, d, mode] = to.split(':'); const r = askOf(el, d, mode); if (r) return route(r); }
+      // «اطلب دلوقتي» · «عندي مشكلة» under a customer's reply → that request itself (decision 11)
+      if (to.startsWith('req:') && requests && mine) { const [, d, el] = to.split(':'); const r = items.find((y) => y && y.to === aud && y.on && y.kind === 'req' && !y.gen && y.d === d && y.el === el); if (r) return route(r); }
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
+    }
+
+    // «تمام» · «حاضر» · «مفيش مشكله» — nothing is asked (decision 10); a question the system waits for its answer reads it first (picked, above)
+    if (mine && M.ack(raw) && !(requests && st.req === 'details' && st.pending)) return res({ what: 'hold', code: 'no_words' });
+    // a customer's message with no words (2026-12-23-autoreply-customers.md decision 4): a picture, a voice note, a link or «؟؟» goes to the
+    // team with one line — said once in the silence's hours, and the system still answers the next words he writes; an emoji or a sticker
+    // is no question. (A picture that is a request's details stays its details.)
+    const bare = mine ? M.wordless(raw) : '';
+    if (bare === 'mark') return res({ what: 'hold', code: 'no_words' });
+    if (bare === 'file' && !M.site(items, aud, raw, null) && !(requests && st.req === 'details' && st.pending)) {
+      if (Number(st.fileAt) && now.ms - Number(st.fileAt) < silence) return res({ what: 'hold', code: 'file' });
+      return res({ what: 'handoff', code: 'file', handoff: target(), say: [{ tpl: GOT_IT[0], en: false, choices: [] }], state: { fileAt: now.ms, seen: true } });
     }
 
     // «قصدك» is offered once: anything typed after it but its choices clears it (and the menu comes instead)
@@ -147,27 +174,47 @@ import './ar-match.js';
     // a phrase the system learned from a «قصدك» pick (ai_phrases — x.learned [{ phrase, item }]): the reply it means, when nothing matched
     const learnedHit = () => { const w = ' ' + M.norm(t.replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
       for (const l of arr(x.learned)) { const p = M.norm(l && l.phrase); const r = p && byId(str(l.item)); if (r && w.includes(' ' + p + ' ')) return { r, k: p, sc: 0, nk: p, via: 'learned' }; } return null; };
-    const hit = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
+    const said0 = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
+    const hit = mine ? M.site(items, aud, raw, said0) : said0; // decision 3: the site's button = everything about its product
+    const toPerson = () => !!t && !!(M.handoff(s.handoff, t, hit) || (mine && M.person(t, hit))); // the page's words, and a customer's own (decision 15)
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
     if ((st.need === 'product' || st.need === 'maker') && st.pending) {
       const r = byId(st.pending); st.need = '';
-      if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit))) return ask(r, true);
+      if (r && (!hit || hit.r.id === r.id) && !toPerson()) return ask(r, true);
     }
+    // the governorate asked for («الشحن لأي محافظة؟» — decision 7): the next message is it, unless it says something else the system knows
+    if (st.need === 'gov' && st.pending) { const r = byId(st.pending); st.need = ''; if (r && (!hit || hit.r.id === r.id || (hit.r.kind !== 'req' && !QUESTION.test(raw) && t.split(' ').length <= 3)) && !toPerson()) { const out = route(r); out.again = true; return out; } }
     st.need = '';
 
     // a request's details (phase 5): the next message is them — unless it is the handoff word or another thing the system knows
     if (requests && st.req === 'details' && st.pending) {
       const r = byId(st.pending); st.req = '';
-      if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit)) && details(raw)) return confirmReq(r, details(raw));
+      // (a customer's answer names things the replies know — «عايزة لون اخضر بدل الابيض» is no question about the colours: it is the details, and
+      // «تأكيد» shows them first — unless he asks something, thanks, or starts another request. 2026-12-23-autoreply-customers.md decision 6)
+      const other = hit && r && hit.r.id !== r.id && (!mine || hit.r.kind === 'reply' || QUESTION.test(raw) || QWORD.test(t) || (hit.r.kind === 'req' && t.startsWith(hit.nk)));
+      if (r && !other && !toPerson() && details(raw)) return confirmReq(r, details(raw));
     }
     if (st.req === 'confirm') { st.req = ''; st.reqText = ''; } // anything else than its answer drops the request asked
 
-    if (t && M.handoff(s.handoff, t, hit)) return handoff('handoff', 'asked');
+    // … unless what he wrote is a request the system takes with its details (a damaged product, a return)
+    const upset = mine && t ? M.upset(t) : '';
+    if (upset && !(upset !== 'money' && requests && hit && hit.r.kind === 'req' && !hit.r.gen && CARE.includes(str(hit.r.d)))) {
+      const r = items.find((y) => y && y.to === aud && y.on && y.kind === 'req' && !y.gen && y.d === 'problem' && y.el === 'order') || null;
+      const out = handoff('handoff', 'upset', r); out.say = [{ tpl: SORRY[en ? 1 : 0], en, choices: [] }]; out.after = 'ticket'; return out;
+    }
+    if (toPerson()) return handoff('handoff', 'asked');
+    // an address, a phone or a number alone answers somebody (decision 16) — «المعرض» in an address is no question about the showroom
+    const fact = mine ? M.info(raw) : '';
+    if (fact && !(hit && (hit.r.kind === 'req' || fact !== 'address'))) return told('info', null);
+    // … and a greeting, or a thank-you, with something after it that the system doesn't know is not a greeting alone (decision 14)
+    const left = mine && hit && M.soft(hit) ? M.more(t) : 0;
+    if (left >= 2 && (hit.r.first || (left >= 3 && M.asks(t)))) return unknown();
     if (hit) { st.seen = true; return route(hit.r); }
     // the first message with no known word and no question — just a hello → the first-message welcome
     if (!st.seen) {
       st.seen = true; const fr = items.find((r) => r && r.to === aud && r.on && r.kind === 'reply' && r.first && !r.gen);
-      if (fr && t && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return route(fr);
+      const asked = mine && (M.asks(t) || M.close(items, aud, M.rest(t), s.dict).length > 0); // «اوردر الكنبه» · «ينفع تتغلف» — a question in two words is no hello (decision 14)
+      if (fr && t && !asked && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return route(fr);
     }
     return unknown();
 
@@ -178,6 +225,7 @@ import './ar-match.js';
       }
       if (r.kind === 'ask' && !r.gen && answers) return ask(r, false);
       if (r.kind === 'req' && !r.gen && requests) return askReq(r);
+      if (r.gen && mine) return genOf(r);
       if (r.gen || r.kind === 'ask' || r.kind === 'req') return handoff(r.kind, 'later', r);
       if (r.approval && r.approval.on) return handoff('approval', 'later', r);
       const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
@@ -186,6 +234,13 @@ import './ar-match.js';
         state: { seen: true, menu: false, choices } });
       if (act === 'human') { out.handoff = target(); out.state = Object.assign(out.state, handed); }
       return out;
+    }
+    // a customer's general item (decision 19): what does he want to ask / request — the question itself already in his message = not understood
+    function genOf(r) {
+      if (r.kind === 'ask' && !picked && M.more(t) >= 4 && M.subject(t)) return unknown();
+      const choices = M.general(items, r.kind);
+      const useEn = en && !!str(r.textEn).trim();
+      return res({ what: 'reply', item: r, say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices } });
     }
     // an inquiry the system answers from its data: the runner reads it and fills the text; can't → `fallback` (the team, or — the product
     // asked for once and still not found — what nobody understood)
@@ -220,6 +275,7 @@ import './ar-match.js';
     // nobody understood it: the general choices once («أسأل» · «أطلب» · a person), then the team — and «السيستم اتعلّم» keeps it
     function unknown(said) {
       const message = said != null ? str(said) : mask(raw); const learn = (how) => (message ? { how, message } : null);
+      if (mine) return lost(said, message, learn);
       // «قصدك: …؟» once a message (never twice in a row, never in English — the items' names are Arabic)
       if (said == null && !st.menu && !meantBefore && !en && message) {
         const sug = meaningsOf(message);
@@ -235,6 +291,24 @@ import './ar-match.js';
         return res({ what: 'menu', code: 'not_understood', learn: learn('menu'), say: [{ tpl: MENU[L], en, choices }], state: { menu: true, seen: true, choices } });
       }
       return handoff('handoff', 'not_understood', null, learn(aud === 'team' && !boss ? 'mgr' : 'human'));
+    }
+    // a customer's message nothing matched (decisions 14 and 16): no «مش فاهمك» — «قصدك: …؟» when he asks something close to what the system
+    // knows, else one polite line and the team is told; a question, or a stranger's first words, are kept in «السيستم اتعلّم»
+    function lost(said, message, learn) {
+      const asking = said != null || M.asks(t) || QUESTION.test(raw); const talking = !!human && now.ms - human < TALK;
+      if (said == null && !meantBefore && !en && message && (asking || !talking)) {
+        const sug = M.close(items, aud, M.rest(t), s.dict);
+        if (sug.length) {
+          const choices = sug.map((r) => ({ label: str(r.name), labelEn: str(r.name), to: 'mean:' + r.id })).concat([MEAN_NO]);
+          return res({ what: 'menu', code: 'meaning', say: [{ tpl: MEAN[0], en: false, choices }], state: { meant: true, meanText: message.replace(/•+/g, ' ').replace(/\s+/g, ' ').trim(), seen: true, choices } });
+        }
+      }
+      return asking || !talking ? told('not_understood', learn('human')) : told('info', null);
+    }
+    // the team is told and the door stays open: one line, said once in the silence's hours — the next words he writes are still answered
+    function told(code, keep) {
+      if (Number(st.fileAt) && now.ms - Number(st.fileAt) < silence) return res({ what: 'hold', code, learn: keep });
+      return res({ what: 'handoff', code, handoff: target(), learn: keep, say: [{ tpl: (M.hello(t) ? GOT_HI : GOT_IT)[en ? 1 : 0], en, choices: [] }], state: { fileAt: now.ms, seen: true, menu: false, choices: [] } });
     }
   }
 

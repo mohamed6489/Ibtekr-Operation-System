@@ -380,6 +380,8 @@ export function settingsRoute(c) {
       else if (v.startsWith('like.')) { const re = new RegExp('^' + v.slice(5).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); rows = rows.filter((r) => re.test(String(r[k] ?? ''))); }
       else if (v.startsWith('gte.')) rows = rows.filter((r) => Date.parse(r[k]) >= Date.parse(v.slice(4)));
       else if (v.startsWith('lte.')) rows = rows.filter((r) => Date.parse(r[k]) <= Date.parse(v.slice(4)));
+      // a list of actions (the products' movement log asks for its actions by name, with the period)
+      else if (/^in\.\(.*\)$/.test(v)) { const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); rows = rows.filter((r) => set.includes(String(r[k] ?? ''))); }
       else return refuse(400, 'PGRST100', 'settings-mock: unsupported filter ' + k + '=' + v);
     }
     const [col, dir] = (url.searchParams.get('order') || 'at.desc').split('.'); rows.sort((a, b) => (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * (dir === 'desc' ? -1 : 1));

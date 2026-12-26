@@ -9,7 +9,11 @@ import { ProviderError, type EditReq, type GenerateReq, type Out, type Provider 
 type Json = Record<string, any>;
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const TIMEOUT_MS = 150_000;
-export const GEMINI_IMAGE_MODELS = ['gemini-3-pro-image', 'gemini-2.5-flash-image'];
+// 24 Dec 2026: gemini-nano-banana-3 (Google's own library names it as the image model to use, $0.0336 a picture at 1K); gemini-2.5-flash-image
+// retires from 15 March 2027. The request and the answer below are the API's own schema (its discovery document, revision 20261223).
+export const GEMINI_IMAGE_MODELS = ['gemini-3-pro-image', 'gemini-nano-banana-3', 'gemini-2.5-flash-image'];
+// the picture (or the photo it starts from) is refused for what is in it — another try with the same one is refused again
+const REFUSED = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION', 'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT', 'IMAGE_RECITATION'];
 
 // Gemini takes an aspect ratio from a fixed list: the nearest to the asked frame
 export function geminiAspect(w: number, h: number): string {
@@ -26,9 +30,10 @@ function detailOf(j: unknown): string | null {
 function imagesOf(j: Json): Out {
   const c = Array.isArray(j.candidates) && j.candidates[0] && typeof j.candidates[0] === 'object' ? j.candidates[0] : null;
   const fin = c ? String(c.finishReason ?? '') : (j.promptFeedback && j.promptFeedback.blockReason ? 'SAFETY' : '');
-  if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'IMAGE_SAFETY'].includes(fin)) throw new ProviderError('refused', 200, fin);
+  if (REFUSED.includes(fin)) throw new ProviderError('refused', 200, fin);
   const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
-  const images = parts.filter((p: Json) => p && p.inlineData && typeof p.inlineData.data === 'string').map((p: Json) => ({ bytes: b64bytes(p.inlineData.data), mime: typeof p.inlineData.mimeType === 'string' ? p.inlineData.mimeType : 'image/png' }));
+  // a model that thinks may send the drafts of its thinking first: the picture is the part that is not a thought
+  const images = parts.filter((p: Json) => p && p.thought !== true && p.inlineData && typeof p.inlineData.data === 'string').map((p: Json) => ({ bytes: b64bytes(p.inlineData.data), mime: typeof p.inlineData.mimeType === 'string' ? p.inlineData.mimeType : 'image/png' }));
   if (!images.length) throw new ProviderError('ai_error', null, 'no image in the answer' + (fin ? ' (' + fin + ')' : ''));
   return { images, credits: null };
 }

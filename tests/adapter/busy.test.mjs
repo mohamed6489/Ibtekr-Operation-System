@@ -29,7 +29,7 @@ test('labelOf: the line for each action, a default per function, nothing for the
   assert.equal(B.labelOf('ai-images', { action: 'generate' }), 'بنعمل الصورة…');
   assert.equal(B.labelOf('team-admin', { action: 'member_create' }), 'بنعمل حساب العضو…');
   assert.equal(B.labelOf('mkt-publish', { action: 'publish_now' }), 'بننشر البوست…');
-  for (const [fn, action] of [['cs-channel', 'status'], ['cs-wa', 'wa_status'], ['ai-images', 'bridge_status'], ['ai-images', 'video_poll'], ['ai-content', 'assistant'], ['ai-content', 'buyer']]) {
+  for (const [fn, action] of [['cs-channel', 'status'], ['cs-wa', 'wa_status'], ['ai-images', 'bridge_status'], ['ai-images', 'video_poll'], ['ai-content', 'assistant'], ['ai-content', 'buyer'], ['settings-admin', 'map']]) { // map: «العقل الذكي» every 30 s (Safwat 23 Dec)
     assert.equal(B.labelOf(fn, { action }), null, fn + ' ' + action + ' shows nothing');
   }
   assert.equal(B.labelOf('unknown-fn', { action: 'x' }), null);

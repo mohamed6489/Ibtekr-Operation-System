@@ -92,7 +92,8 @@ test('admin writes: note, status, close with mood + rating, a new conversation, 
   expect(w.find((x) => x.table === 'cs_customers' && x.op === 'insert')).toEqual({ table: 'cs_customers', op: 'insert', name: 'رحاب محمود', ig: null, city: 'القاهرة', province: null, address: null, address2: null, mood: null, tags: [], consent: true, auto_consent: true, source: null, created_from: 'manual' });
   expect(w.find((x) => x.op === 'merge')).toMatchObject({ table: 'cs_customers' });
   expect(JSON.stringify(w)).not.toMatch(/01011122233|01277766655|ملاحظة داخلية|أهلاً يوسف/);
-  expect(mock.settings.find((s) => s.section === 'cs').data).toEqual({ routing: 'manual', sla_warn: 8, sla_late: 12, hours: '10 ص – 10 م', auto_close_days: 5, live: { wa: false, campaigns: false } });
+  // its own keys only (usage plan decision 27's security review — no switch the row did not hold is written)
+  expect(mock.settings.find((s) => s.section === 'cs').data).toEqual({ routing: 'manual', sla_warn: 8, sla_late: 12, hours: '10 ص – 10 م', auto_close_days: 5 });
   // the activity rows are fire-and-forget: wait for the last one
   await expect.poll(() => mock.activity.map((a) => a.action)).toEqual(expect.arrayContaining(['cs.note', 'cs.status', 'cs.assign', 'cs.close', 'cs.rating', 'cs.open', 'cs.send', 'cs.customer.add', 'cs.customer.tags', 'cs.customer.edit', 'cs.customer.rating', 'cs.merge', 'cs.segment.add', 'cs.campaign.add', 'cs.campaign.delete', 'cs.segment.delete', 'cs.settings']));
   expect(JSON.stringify(mock.activity)).not.toMatch(/01011122233|ملاحظة داخلية|أهلاً يوسف/);

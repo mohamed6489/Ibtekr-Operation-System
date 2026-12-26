@@ -108,7 +108,7 @@ const COLUMNS: Record<string, string[]> = {
     'platform', 'tag', 'thumb', 'thumb_src', 'thumb_tries', 'author', 'views', 'likes', 'comments', 'posted_at', 'external_id'], // 0118 (ش39)
   site_checks: ['kind', 'data', 'checked_at', 'checked_by'], // 0109 (the last WordPress updates check)
   ai_agents: ['id', 'name', 'icon', 'perm', 'sees', 'role', 'about', 'intro', 'instructions', 'suggestions', 'access', 'builtin', 'sort', 'created_at', 'updated_at', 'archived_at'], // 0120 (the assistants; 0185 `access`)
-  ai_agent_notes: ['id', 'agent', 'kind', 'title', 'body', 'link', 'ref', 'created_at'], // 0124 (the assistants' notes in the bell)
+  ai_agent_notes: ['id', 'agent', 'kind', 'title', 'body', 'link', 'ref', 'created_at', 'perm'], // 0124 (the assistants' notes in the bell; 0150 `perm`)
   ai_agent_state: ['id', 'facts', 'at'], // 0150 (the numbers the assistants watch — one row, the server's)
   ai_agent_kb: ['id', 'kind', 'section', 'title', 'body', 'agents', 'def_key', 'sort', 'created_at'], // 0120 (their rules and skills; 0125 `def_key`)
   hr_attendance: ['id', 'member_id', 'day', 'in_at', 'out_at', 'remote', 'source', 'note', 'ot_from'],
@@ -142,7 +142,8 @@ const COLUMNS: Record<string, string[]> = {
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
   settings: ['section', 'data', 'updated_at', 'updated_by'],
-  imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at'], // 0291
+  imagine_looks: ['id', 'title', 'title_en', 'descr', 'room', 'styles', 'colors', 'image_path', 'items', 'status', 'sort', 'created_by', 'created_at', 'updated_at', 'descr_en', 'light', 'hero'], // 0291 · descr_en / light / hero: 0294
+  imagine_rate: ['tag', 'hour', 'n'], // 0291: a caller's asks by the hour (a salted hash, never the address)
   // 0246: the makers' execution limits
   maker_exec: ['vendor_id', 'near_at', 'paused_at', 'product_ids', 'orders', 'pieces', 'back_at', 'armed', 'resumed_at', 'resumed_by', 'updated_at'],
   maker_exec_events: ['id', 'vendor_id', 'kind', 'orders', 'pieces', 'o_max', 'p_max', 'products', 'by', 'at'],
@@ -310,23 +311,30 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     return bad ? err('42703', `column "${bad}" of relation "${table}" does not exist`) : null;
   }
 
-  function matches(row: Row, filters: any[]): boolean {
+  // PostgREST's path into a json column («output->>path», «output->paths->>0»)
+  const baseCol = (c: string) => String(c).split('->')[0];
+  const cell = (row: any, col: string) => { const p = String(col).split(/->>?/); let v: any = row[p[0]]; for (const k of p.slice(1)) v = v == null ? undefined : v[/^\d+$/.test(k) ? Number(k) : k]; return v; };
+  // two numbers as numbers (0284: a count under a cap; an id: '10000' < '9950' as text), anything else as text — ISO timestamps of one format
+  const order = (a: unknown, b: unknown): number => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
+  function matches(row0: Row, filters: any[]): boolean {
     return filters.every(([kind, col, value]) => {
+      const row: Row = typeof col === 'string' && col.includes('->') ? { [col]: cell(row0, col) } as Row : row0;
       if (kind === 'eq') return same(row[col], value);
       if (kind === 'in') return (value as unknown[]).some((v) => same(row[col], v));
       if (kind === 'is') return value === null ? row[col] === null || row[col] === undefined : row[col] === value;
       if (kind === 'not.in') return !String(value).replace(/^\(|\)$/g, '').split(',').some((v) => same(row[col], v.trim()));
-      if (kind === 'gte') return row[col] != null && String(row[col]) >= String(value); // ISO timestamps of one format
-      if (kind === 'lte') return row[col] != null && String(row[col]) <= String(value);
-      if (kind === 'gt') return row[col] != null && String(row[col]) > String(value);
-      if (kind === 'lt') return row[col] != null && (typeof row[col] === 'number' && typeof value === 'number' ? (row[col] as number) < value : String(row[col]) < String(value)); // 0284: a count under a cap
+      if (kind === 'gte') return row[col] != null && order(row[col], value) >= 0;
+      if (kind === 'lte') return row[col] != null && order(row[col], value) <= 0;
+      if (kind === 'gt') return row[col] != null && order(row[col], value) > 0;
+      if (kind === 'lt') return row[col] != null && order(row[col], value) < 0;
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
+      if (kind === 'overlaps') return Array.isArray(row[col]) && (value as unknown[]).some((v) => (row[col] as unknown[]).some((x) => same(x, v))); // 0294: any shared value
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
       // «*» is PostgREST's own wildcard in a filter string (`or=(name.ilike.*x*)`), «%» supabase-js's
       if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%|\\\*/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
-      if (kind === 'or') return (value as any[]).some((f) => matches(row, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
+      if (kind === 'or') return (value as any[]).some((f) => matches(row0, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
       throw new Error(`fakeDb: unsupported filter ${kind}`);
     });
   }
@@ -340,14 +348,14 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     const injected = opts.fail?.(call);
     if (injected) return done(null, injected);
     const table = q.table as string;
-    const names = [...(q.rows ?? []).flatMap((r: Row) => Object.keys(r)), ...Object.keys(q.patch ?? {}), ...q.filters.map((f: any) => f[1]),
+    const names = [...(q.rows ?? []).flatMap((r: Row) => Object.keys(r)), ...Object.keys(q.patch ?? {}), ...q.filters.map((f: any) => (typeof f[1] === 'string' ? baseCol(f[1]) : f[1])),
       ...(q.op === 'select' ? colsOf(q.columns) : []), ...(q.returning ? colsOf(q.returning) : []), ...(q.onConflict ? colsOf(q.onConflict) : [])];
     const colErr = checkColumns(table, names);
     if (colErr) return done(null, colErr);
 
     if (q.op === 'select') {
       let rows = tables[table].filter((r) => matches(r, q.filters));
-      if (q.order) { rows = [...rows].sort((x, y) => String(x[q.order]).localeCompare(String(y[q.order]))); if (q.desc) rows.reverse(); }
+      if (q.order) { rows = [...rows].sort((x, y) => (typeof x[q.order] === 'number' && typeof y[q.order] === 'number' ? x[q.order] - y[q.order] : String(x[q.order]).localeCompare(String(y[q.order])))); if (q.desc) rows.reverse(); }
       if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
       if (opts.maxRows) rows = rows.slice(0, opts.maxRows); // the API's max rows (Supabase: 1000), opt-in
       return finish(done, project(rows, q.columns), q.single);
@@ -408,6 +416,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },
       contains(col: string, v: unknown[]) { q.filters.push(['contains', col, v]); return b; },
+      overlaps(col: string, v: unknown[]) { q.filters.push(['overlaps', col, v]); return b; },
       // «a.gte.2026-…,b.is.null»: each part «column.operator.value» (the value may hold dots — an ISO time)
       or(expr: string) { q.filters.push(['or', null, String(expr).split(',').map((p) => { const m = /^([a-z_]+)\.([a-z]+)\.(.*)$/.exec(p.trim()); if (!m) throw new Error(`fakeDb: unsupported or part ${p}`);
         return [m[2], m[1], m[2] === 'is' && m[3] === 'null' ? null : m[3]]; })]); return b; },
@@ -441,6 +450,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       download: async (path: string) => { calls.push({ op: 'download', table: bucket, args: { path } } as any); const b = opts.storage?.[`${bucket}/${path}`]; return b ? { data: new Blob([b as BlobPart]), error: null } : { data: null, error: { message: 'Object not found' } }; },
       // phase 5.4: a signed URL of an existing object (the fake host signed.test), none for a missing one
       createSignedUrl: async (path: string, seconds: number) => { calls.push({ op: 'sign', table: bucket, args: { path, seconds } } as any); return opts.storage?.[`${bucket}/${path}`] ? { data: { signedUrl: `https://signed.test/${bucket}/${path}?token=t` }, error: null } : { data: null, error: { message: 'Object not found' } }; },
+      // «تخيّل» (24 Dec): many links in one call — a missing file answers its own error, like the real one
+      createSignedUrls: async (paths: string[], seconds: number) => { calls.push({ op: 'signs', table: bucket, args: { paths, seconds } } as any); return { data: paths.map((path) => (opts.storage?.[`${bucket}/${path}`] ? { path, signedUrl: `https://signed.test/${bucket}/${path}?token=t`, error: null } : { path, signedUrl: '', error: 'Object not found' })), error: null }; },
       upload: async (path: string, body: Uint8Array | Blob, o: { contentType?: string; upsert?: boolean } = {}) => {
         const call: Call = { op: 'upload', table: bucket, args: { path, contentType: o.contentType ?? null, upsert: !!o.upsert } };
         calls.push(call);

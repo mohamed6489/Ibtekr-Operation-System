@@ -10,13 +10,14 @@
 //                   · { choose: [choices], about: 'order' | 'period' } — which open order (decision 19) / which period (decision 26)
 //                   · null — the system can't answer it: the team does
 // Never a phone, an address, a bank account, a commission, another maker's or another customer's row in what comes back.
-import { orderDelayOf, orderElapsed, isConfirmed } from './delay.js';
+import { orderDelayOf, orderElapsed, isConfirmed, leadBy } from './delay.js';
 import { LIVE_FROM } from './legacy.js';
 import { makerLedger, makerLines } from './portal.js';
 import { teamAnswer } from './ar-read-team.ts';
 import { shipDateOf } from './cs-auto.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
-import { MAKER_EMPTY, PERIOD_CHOICES, TICKET_OPEN, balanceVars, lostVars, makerProductVars, makerSubsVars, movesVars, orderNumberIn, orderVars, periodIn, periodRange,
+import './notif-catalog.js';
+import { MAKER_EMPTY, PERIOD_CHOICES, TICKET_OPEN, abroad, balanceVars, govIn, lostVars, offersLine, makerProductVars, makerSubsVars, movesVars, orderNumberIn, orderVars, periodIn, periodRange,
   pickProduct, pickupVars, productQuery, productVars, ticketVars, transferVars, withdrawVars } from './ar-answer.js';
 
 type Json = Record<string, any>;
@@ -97,7 +98,8 @@ export async function answer(deps: Deps, q: AskQuery): Promise<Answer> {
   const el = q.ask.el; const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
   if (el === 'products') {
     const p = await findProduct(deps, q.text, q.en, q.ask.retry ? null : ctx.product);
-    if (!p) return q.ask.retry ? null : { need: 'product' };
+    // (he sent the product's own link and it isn't in the shop any more: asking for «its name or its link» is no answer — the team)
+    if (!p) return q.ask.retry || productQuery(q.text).slug ? null : { need: 'product' };
     return { vars: productVars(p, q.en), ctx: { ...ctx, product: p._id } };
   }
   if (el === 'orders' || el === 'subs') {
@@ -113,6 +115,50 @@ export async function answer(deps: Deps, q: AskQuery): Promise<Answer> {
     return { vars: ticketVars(t, q.en), ctx };
   }
   return null;
+}
+
+/** a customer's reply / request text (docs/superpowers/plans/2026-12-23-autoreply-customers.md decision 2): the variables its text names, read for
+ *  him only — his one open order (or the one talked about / picked), its products, the product talked about, his open request.
+ *  `choose` = several open orders and the text is a request about one of them. What isn't known is just not in `vars` (trimAll). */
+export async function customerFill(deps: Deps, q: AskQuery, tpl: string, req: boolean): Promise<{ vars: Json; ctx: Json; order?: string; choose?: Json[]; need?: 'gov' }> {
+  const wants = (k: string) => tpl.includes('{' + k + '}'); const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) }; const out: { vars: Json; ctx: Json; order?: string } = { vars: {}, ctx };
+  if (wants('رقم_الأوردر') || wants('المنتجات') || wants('طريقة_الدفع')) {
+    const r = await customerOrder(deps, q);
+    if (r && 'choose' in r) { if (req) return { ...out, choose: r.choose }; }
+    else if (r) {
+      const v = await orderFacts(deps, r.order, q); const lines = rows(await deps.db.from('order_items').select('name').eq('order_id', r.order.id).eq('removed', false).is('dropped_at', null).limit(2));
+      out.vars = { ...v }; ctx.order = r.order.id; out.order = String(r.order.number ?? '');
+      if (lines.length === 1 && lines[0].name) out.vars['المنتج'] = String(lines[0].name).replace(/[<>{}]/g, '').slice(0, 80);
+      if (wants('طريقة_الدفع')) { const { data: o } = await deps.db.from('orders').select('payment_title').eq('id', r.order.id).maybeSingle();
+        const t = String(isObj(o) ? o.payment_title ?? '' : '').replace(/[<>{}]/g, '').replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '').trim().slice(0, 40); if (t) out.vars['طريقة_الدفع'] = t; }
+    }
+  }
+  if (wants('المنتج') && !out.vars['المنتج'] && (ctx.product != null || productQuery(q.text).slug)) {
+    const p = await findProduct(deps, productQuery(q.text).slug ? q.text : '', q.en, ctx.product); if (p) out.vars['المنتج'] = productVars(p, q.en)['المنتج'];
+  }
+  // «معلومات إبتكر» (decisions 7 and 8): the shipping of the governorate he named (what the site charged there lately — ar_ship_cost), how long
+  // the product takes (the same line the orders' alerts say — settings «notif_eta») and what is on sale now
+  if (wants('سعر_الشحن')) {
+    const g = govIn(q.text, q.en); if (!g && !q.ask.retry && !abroad(q.text)) return { ...out, need: 'gov' };
+    if (g) { const { data: c } = await deps.db.rpc('ar_ship_cost', { p_state: g.code }); if (Number(c) > 0) { out.vars['المحافظة'] = g.name; out.vars['سعر_الشحن'] = q.en ? 'EGP ' + Math.round(Number(c)) : Math.round(Number(c)) + ' ج.م'; } }
+  }
+  if (wants('مدة_التوصيل') || wants('العروض')) {
+    const asked = productQuery(q.text); const p = ctx.product != null || asked.slug || asked.sku ? await findProduct(deps, asked.slug || asked.sku ? q.text : '', q.en, ctx.product) : null;
+    const row = p ? rows(await deps.db.from('products').select('id, vendor_id, regular_price, sale_price').eq('id', p._id ?? p.id).limit(1))[0] ?? null : null;
+    if (p) out.vars['المنتج'] = productVars(p, q.en)['المنتج'];
+    if (wants('مدة_التوصيل')) {
+      const { delay: rules } = await autoSettings(deps); const days = row ? rows(await deps.db.from('product_lead_days').select('days').eq('product_id', row.id).limit(1))[0]?.days : null;
+      const v = row?.vendor_id ? rows(await deps.db.from('vendors').select('lead_days').eq('id', row.vendor_id).limit(1))[0]?.lead_days : null;
+      const line = String((globalThis as any).IBNotifCatalog.etaOf(leadBy(days, v, rules), { ...(await settingsOf(deps, 'notif_eta')), mode: 'days' }, q.today) ?? '');
+      out.vars['مدة_التوصيل'] = q.en ? line.replace(/^من (\d+) لـ (\d+) يوم عمل$/, '$1 to $2 working days').replace(/^(\d+) يوم عمل$/, '$1 working days') : line;
+    }
+    if (wants('العروض')) { const { data: n } = await deps.db.rpc('ar_sale_count', {}); const line = offersLine(row && p ? { ...p, ...row, name: p.name } : null, n, q.en); if (line) out.vars['العروض'] = line; }
+  }
+  if ((wants('رقم_الطلب') || wants('حالة_الطلب')) && q.customerId) {
+    const t = rows(await deps.db.from('tickets').select('id, type, status, created_at').eq('cs_customer_id', q.customerId).order('created_at', { ascending: false }).limit(10)).find((x) => TICKET_OPEN.includes(String(x.status)));
+    if (t) out.vars = { ...out.vars, ...ticketVars(t, q.en) };
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- 4b — the maker's own (decisions 25–28)

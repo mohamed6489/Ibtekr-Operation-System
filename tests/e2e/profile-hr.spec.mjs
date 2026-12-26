@@ -143,11 +143,13 @@ test('the admin on a member\'s file: the job and pay card, «تعديل» writes
   expect((mock.profiles.find((r) => r.id === OPS_ID) || {}).extra_roles).toEqual(['designer']);
   await expect(P(page).locator('[data-job-card]')).toContainText('10:00 ص – 6:00 م');
   const notes = P(page).locator('.card', { hasText: 'ملاحظات داخلية' }).locator('textarea');
+  // the notes' reads: hr_member_notes, or inside the one HR read (usage plan decision 26 — hr_screen calls it for hr.edit F)
+  const noteReads = () => calls('hr_member_notes').length + calls('hr_screen').length; const read0 = noteReads();
   await notes.fill('ممتازة في الشحن'); await notes.press('Tab');
   await expect.poll(() => (mock.hr.members.find((r) => r.member_id === OPS_ID) || {}).notes).toBe('ممتازة في الشحن');
   // the security review (5 Nov): the note goes through hr_member_note_set, and comes back through hr_member_notes after the reload
   expect(calls('hr_member_note_set').map((c) => [c.p_member, c.p_notes])).toEqual([[OPS_ID, 'ممتازة في الشحن']]);
-  await expect.poll(() => calls('hr_member_notes').length).toBeGreaterThan(1);
+  await expect.poll(noteReads).toBeGreaterThan(read0);
   await expect(notes).toHaveValue('ممتازة في الشحن');
   await P(page).locator('.card', { hasText: 'الرقم السري' }).getByRole('button', { name: 'باسورد مؤقت جديد' }).click();
   await page.locator('.modal[role=dialog]').getByRole('button', { name: 'اعمل باسورد جديد' }).click();

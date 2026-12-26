@@ -125,12 +125,16 @@
   const byCode = (code) => members().find((m) => m.id === code) || null;
   const codeOf = (uid) => { const m = byUid(uid); return m ? m.id : null; };
   const nameOf = (uid) => { if (!uid) return '—'; const m = byUid(uid); return m ? m.name : '—'; };
-  const uidOf = (codeOrUid) => { const s = String(codeOrUid || ''); if (/^[0-9a-f-]{36}$/i.test(s)) return s.toLowerCase(); const m = byCode(s); return m ? m.uid : null; };
+  const uidOf = (codeOrUid) => { const s = String(codeOrUid || ''); if (/^[0-9a-f-]{36}$/i.test(s)) return s.toLowerCase(); const m = byCode(s); if (m) return m.uid; const p = (raw.people || []).find((x) => x.member_code === s); return p ? p.id : null; }; // a salary line's code outside my roster too (payCode)
 
   // ---------- the loaded rows ----------
   let st = 'idle'; let gen = 0;
   const raw = { team: [], members: [], pay: [], att: [], ot: [], req: [], hol: [], lt: [], br: [], otp: [], kpis: [], scores: [], extras: [], meet: [], adj: [], payroll: [], docs: [], settings: {}, tasks: [], people: [],
     paidRows: [], otAdj: [], evals: [], carry: [] }; // 0083: the members paid per month, the overtime fixes, the evaluations, the leave carried
+  // PR2 of Instinct's review (2026-12-26-instinct-ideas.md decision 4): a salary row of a member outside my roster — «الحسابات» reads the
+  // sheet (0115, sensitive.salaries) without the team (hr.view P) — takes his code from hr_task_people() (names and codes only), so his
+  // line and his transfer meet: without it the line was keyed by the uid, the transfer dropped, and a member paid early read «لسه»
+  const payCode = (uid) => codeOf(uid) || ((raw.people || []).find((p) => p.id === uid) || {}).member_code || null;
   const ids = { req: 'HR-', ot: 'OT-', meet: 'MT-' };
   const pad = (n, w) => String(n).padStart(w, '0');
   const reqId = (n) => ids.req + pad(n, 4); const otId = (n) => ids.ot + pad(n, 4); const mtId = (n) => ids.meet + pad(n, 2);
@@ -243,7 +247,7 @@
     const sheets = {}; raw.payroll.forEach((p) => { sheets[monthKey(p.month)] = { status: p.status, total: p.total == null ? null : Number(p.total), paidAccount: p.paid_account || null }; });
     s.sheets = sheets; s.sheet = { month: mk, status: (sheets[mk] || {}).status || 'مسودة', exists: !!sheets[mk] };
     // 0083: who was paid for a month (one by one or with «تحويل المرتبات») — { 'YYYY-MM': { code: { amount, account, early, at } } }
-    const paid = {}; (raw.paidRows || []).forEach((x) => { const code = codeOf(x.member_id); if (!code) return; const k = monthKey(x.month); (paid[k] = paid[k] || {})[code] = { amount: Number(x.amount) || 0, account: x.account, early: x.early_reason || null, at: x.paid_at }; });
+    const paid = {}; (raw.paidRows || []).forEach((x) => { const code = payCode(x.member_id); if (!code) return; const k = monthKey(x.month); (paid[k] = paid[k] || {})[code] = { amount: Number(x.amount) || 0, account: x.account, early: x.early_reason || null, at: x.paid_at }; });
     s.paid = paid;
     s.otAdjust = (raw.otAdj || []).map((x) => ({ id: Number(x.id), member: codeOf(x.member_id), month: monthKey(x.month), minutes: Number(x.minutes), reason: x.reason, by: nameOf(x.by_id), at: x.at })).filter((x) => x.member);
     // the evaluations (decision 2): { code: { 'YYYY-MM': { att, perf, comm, total, note, by, at } } } — att is the server's (the days attended)
@@ -299,50 +303,82 @@
   }
   const dayMinutes = (uid, day) => { const s0 = scheduleOf(uid === undefined ? myUid() : uid, day); return span(s0.from, s0.to) || 480; };
 
+  // usage plan decision 26 (0301): the whole of it in one request — hr_screen, as the member (security invoker), with the bounds this
+  // read sends; the separate reads below stay for when it fails (that time) or before the migration (PGRST202 — for the session)
+  let screenOn = true;
+  const missingFn = (e) => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(String(e.message || '')));
+  async function screen(cl, b) {
+    if (!screenOn) return null;
+    try {
+      const { data: d, error } = await cl.rpc('hr_screen', { p_since: b.since, p_req_since: b.reqSince, p_score_since: b.scoreSince, p_adj_since: b.adjSince, p_ev_from: b.evFrom, p_ev_to: b.t, p_task_since: b.taskSince });
+      if (error) { if (missingFn(error)) screenOn = false; return null; }
+      return d && typeof d === 'object' && Array.isArray(d.team) && Array.isArray(d.att) ? d : null;
+    } catch (e) { return null; }
+  }
+  const list = (v) => (Array.isArray(v) ? v : []);
+  function fromScreen(d) {
+    return { team: list(d.team), members: list(d.members), pay: list(d.pay), att: list(d.att), ot: list(d.ot), req: list(d.req), hol: list(d.hol), lt: list(d.lt), br: list(d.br),
+      otp: list(d.otp), kpis: list(d.kpis), scores: list(d.scores), extras: list(d.extras), meet: list(d.meet), adj: list(d.adj), payroll: list(d.payroll), docs: list(d.docs),
+      settings: d.settings && typeof d.settings === 'object' && !Array.isArray(d.settings) ? d.settings : {}, notes: list(d.notes),
+      tasks: list(d.tasks_open).concat(list(d.tasks_done)), people: list(d.people), paidRows: list(d.paid), otAdj: list(d.ot_adjust), evals: list(d.evals), carry: list(d.carry),
+      noteLog: list(d.note_log), payEdits: Number(d.pay_edit) || 0 };
+  }
+  // the separate reads (28 requests) — the same columns and bounds hr_screen answers
+  async function fromTables(cl, b) {
+    const { t, since, reqSince, scoreSince, evFrom, adjSince } = b;
+    const [team, hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, set, notes, tasks, paidRows, otAdj, evals, carry, noteLog, payEdits] = await Promise.all([
+      cl.rpc('hr_team').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
+      rows(cl.from('hr_members').select('member_id, shift_start, shift_end, hire_date, leave_days')), // the notes column is closed (hr_member_notes)
+      maybe(cl.from('hr_pay').select('member_id, salary, holdback, allowances')),
+      rows(cl.from('hr_attendance').select('id, member_id, day, in_at, out_at, remote, source, note, by_id, ot_from, ot_ticket, presence_due').gte('day', since).order('day', { ascending: false }).limit(5000)),
+      rows(cl.from('hr_overtime').select('id, member_id, day, start_at, end_at, minutes, kind, note, status, paid_minutes, pay_month, decided_by, decided_at, reason, created_at, ticket_id').gte('day', since).order('created_at', { ascending: false }).limit(3000)),
+      rows(cl.from('hr_requests_v').select('id, member_id, type, from_day, to_day, at_time, hours, amount, months, note, status, decided_by, decided_at, reason, created_by, created_at, doc_path, ticket_id').gte('created_at', reqSince).order('created_at', { ascending: false }).limit(3000)),
+      rows(cl.from('hr_holidays').select('id, name, day, days, kind, status')),
+      rows(cl.from('hr_leave_types').select('name, days, paid, doc, carry, approval, deducts, unpaid, sort')),
+      rows(cl.from('hr_bonus_rules').select('id, name, cond, amount, active').order('id')),
+      rows(cl.from('hr_ot_periods').select('id, range_text, scope, counts, created_by, created_at').order('created_at', { ascending: false })),
+      rows(cl.from('hr_kpis').select('id, member_id, name, src, weight, target, inverse, sort, active')),
+      rows(cl.from('hr_scores').select('member_id, month, score, actuals, note, rated_by, rated_at').gte('month', scoreSince)),
+      maybe(cl.from('hr_extras').select('id, member_id, quarter, rule, amount, status').order('created_at', { ascending: false }).limit(500)),
+      rows(cl.from('hr_meetings').select('id, member_id, reason, status, day, time_text, place, outcome, plan, goals, support, review_on, progress, notes, ref, created_at').order('created_at', { ascending: false }).limit(500)),
+      maybe(cl.from('hr_adjustments').select('id, member_id, month, amount, label, note, kind, voided_at').gte('month', adjSince)),
+      maybe(cl.from('hr_payroll').select('month, status, total, paid_account').order('month', { ascending: false }).limit(36)),
+      maybe(cl.from('hr_documents').select('id, member_id, kind, path, name, start_on, end_on, created_at').is('voided_at', null)),
+      cl.rpc('hr_settings').then((r) => (r && !r.error && r.data && typeof r.data === 'object' ? r.data : {}), () => ({})),
+      // the internal notes (security review 5 Nov): hr.edit F only, never my own — the server decides again
+      can().edit ? cl.rpc('hr_member_notes').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []) : Promise.resolve([]),
+      taskRows(cl, t), // decision 25 (0048) — empty before the migration, the rest of HR still loads
+      // the HR rebuild (0083) — each one empty before the migration (the rest still loads): the members paid per month (sensitive.salaries
+      // or my own), the overtime fixes, the monthly evaluations of the members I see, the leave carried into this year
+      maybe(cl.from('hr_payroll_paid').select('month, member_id, amount, account, early_reason, paid_at').gte('month', adjSince)),
+      maybe(cl.from('hr_ot_adjust').select('id, member_id, month, minutes, reason, by_id, at').gte('month', adjSince).order('at', { ascending: false })),
+      cl.rpc('hr_evaluations_list', { p_from: evFrom, p_to: t }).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
+      maybe(cl.from('hr_members').select('member_id, leave_carry, leave_carry_year, leave_used_open, leave_used_open_year')),
+      // owner batch 14 Nov decision 13 (0089): the evaluation notes of the members I see (empty before the migration)
+      maybe(cl.from('hr_notes_log').select('id, member_id, kind, period, body, due_at, ticket_id, by_id, at').order('at', { ascending: false }).limit(1000)),
+      // Dec 1 phase 6 (0196): the newest «تعديل الأرقام» — the salaries table reads its lines again when it moves (sensitive.salaries' rows; empty for the rest and before the migration)
+      maybe(cl.from('hr_payroll_edits').select('id').order('id', { ascending: false }).limit(1)),
+    ]);
+    return { team, members: hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, settings: set, notes, tasks: tasks.rows, people: tasks.people,
+      paidRows, otAdj, evals, carry, noteLog, payEdits: Number(((payEdits || [])[0] || {}).id) || 0 };
+  }
   async function load() {
     const cl = c(); const uid = myUid(); if (!cl || !uid) return { ok: false, reason: 'network' };
     const g = ++gen; st = 'loading';
     owed = false; owedTasks = false; triedAt = Date.now(); // this read answers what was owed; a signal that comes while it runs is owed again
     try {
-      const t = today(); const since = addDays(t, -DAYS_BACK); const reqSince = addDays(t, -REQ_DAYS); const scoreSince = addDays(t.slice(0, 8) + '01', -730);
-      const evFrom = String(Number(t.slice(0, 4)) - 1) + '-01-01'; // the evaluations: last year and this one (the quarters of both)
-      const [team, hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, set, notes, tasks, paidRows, otAdj, evals, carry, noteLog, payEdits] = await Promise.all([
-        cl.rpc('hr_team').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
-        rows(cl.from('hr_members').select('member_id, shift_start, shift_end, hire_date, leave_days')), // the notes column is closed (hr_member_notes)
-        maybe(cl.from('hr_pay').select('member_id, salary, holdback, allowances')),
-        rows(cl.from('hr_attendance').select('id, member_id, day, in_at, out_at, remote, source, note, by_id, ot_from, ot_ticket, presence_due').gte('day', since).order('day', { ascending: false }).limit(5000)),
-        rows(cl.from('hr_overtime').select('id, member_id, day, start_at, end_at, minutes, kind, note, status, paid_minutes, pay_month, decided_by, decided_at, reason, created_at, ticket_id').gte('day', since).order('created_at', { ascending: false }).limit(3000)),
-        rows(cl.from('hr_requests_v').select('id, member_id, type, from_day, to_day, at_time, hours, amount, months, note, status, decided_by, decided_at, reason, created_by, created_at, doc_path, ticket_id').gte('created_at', reqSince).order('created_at', { ascending: false }).limit(3000)),
-        rows(cl.from('hr_holidays').select('id, name, day, days, kind, status')),
-        rows(cl.from('hr_leave_types').select('name, days, paid, doc, carry, approval, deducts, unpaid, sort')),
-        rows(cl.from('hr_bonus_rules').select('id, name, cond, amount, active').order('id')),
-        rows(cl.from('hr_ot_periods').select('id, range_text, scope, counts, created_by, created_at').order('created_at', { ascending: false })),
-        rows(cl.from('hr_kpis').select('id, member_id, name, src, weight, target, inverse, sort, active')),
-        rows(cl.from('hr_scores').select('member_id, month, score, actuals, note, rated_by, rated_at').gte('month', scoreSince)),
-        maybe(cl.from('hr_extras').select('id, member_id, quarter, rule, amount, status').order('created_at', { ascending: false }).limit(500)),
-        rows(cl.from('hr_meetings').select('id, member_id, reason, status, day, time_text, place, outcome, plan, goals, support, review_on, progress, notes, ref, created_at').order('created_at', { ascending: false }).limit(500)),
-        maybe(cl.from('hr_adjustments').select('id, member_id, month, amount, label, note, kind, voided_at').gte('month', addDays(t.slice(0, 8) + '01', -400))),
-        maybe(cl.from('hr_payroll').select('month, status, total, paid_account').order('month', { ascending: false }).limit(36)),
-        maybe(cl.from('hr_documents').select('id, member_id, kind, path, name, start_on, end_on, created_at').is('voided_at', null)),
-        cl.rpc('hr_settings').then((r) => (r && !r.error && r.data && typeof r.data === 'object' ? r.data : {}), () => ({})),
-        // the internal notes (security review 5 Nov): hr.edit F only, never my own — the server decides again
-        can().edit ? cl.rpc('hr_member_notes').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []) : Promise.resolve([]),
-        taskRows(cl, t), // decision 25 (0048) — empty before the migration, the rest of HR still loads
-        // the HR rebuild (0083) — each one empty before the migration (the rest still loads): the members paid per month (sensitive.salaries
-        // or my own), the overtime fixes, the monthly evaluations of the members I see, the leave carried into this year
-        maybe(cl.from('hr_payroll_paid').select('month, member_id, amount, account, early_reason, paid_at').gte('month', addDays(t.slice(0, 8) + '01', -400))),
-        maybe(cl.from('hr_ot_adjust').select('id, member_id, month, minutes, reason, by_id, at').gte('month', addDays(t.slice(0, 8) + '01', -400)).order('at', { ascending: false })),
-        cl.rpc('hr_evaluations_list', { p_from: evFrom, p_to: t }).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
-        maybe(cl.from('hr_members').select('member_id, leave_carry, leave_carry_year, leave_used_open, leave_used_open_year')),
-        // owner batch 14 Nov decision 13 (0089): the evaluation notes of the members I see (empty before the migration)
-        maybe(cl.from('hr_notes_log').select('id, member_id, kind, period, body, due_at, ticket_id, by_id, at').order('at', { ascending: false }).limit(1000)),
-        // Dec 1 phase 6 (0196): the newest «تعديل الأرقام» — the salaries table reads its lines again when it moves (sensitive.salaries' rows; empty for the rest and before the migration)
-        maybe(cl.from('hr_payroll_edits').select('id').order('id', { ascending: false }).limit(1)),
-      ]);
+      const t = today(); const monthStart = t.slice(0, 8) + '01';
+      // the evaluations: last year and this one (the quarters of both)
+      const b = { t, since: addDays(t, -DAYS_BACK), reqSince: addDays(t, -REQ_DAYS), scoreSince: addDays(monthStart, -730), adjSince: addDays(monthStart, -400),
+        evFrom: String(Number(t.slice(0, 4)) - 1) + '-01-01', taskSince: addDays(t, -TASK_DONE_DAYS) };
+      const snap = await screen(cl, b);
       if (g !== gen) return { ok: false, reason: 'stale' };
-      Object.assign(raw, { team, members: hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, settings: set, notes, tasks: tasks.rows, people: tasks.people, paidRows, otAdj, evals, carry, noteLog });
-      data.payEdits = Number(((payEdits || [])[0] || {}).id) || 0;
-      tgen += 1; buildRoster(team); shape(); shapeTasks(); st = 'ready'; loadedAt = Date.now(); loadedDay = t; errs = 0; emit(); subscribe(); return { ok: true };
+      const parts = snap ? fromScreen(snap) : await fromTables(cl, b);
+      if (g !== gen) return { ok: false, reason: 'stale' };
+      const { payEdits, ...rest } = parts;
+      Object.assign(raw, rest);
+      data.payEdits = payEdits;
+      tgen += 1; buildRoster(raw.team); shape(); shapeTasks(); st = 'ready'; loadedAt = Date.now(); loadedDay = t; errs = 0; emit(); subscribe(); return { ok: true };
     } catch (e) { if (g === gen) { st = 'error'; owed = true; errs += 1; } emit(); return fail(e); } // owed: the watch reads again (run() spaces the tries)
   }
   function empty() {
@@ -355,9 +391,11 @@
   // the team the HR page lists: active, the ones hr.view lets me see (F all · P me + the members I manage · N me), without an admin
   // who has no pay row (the owner is not on the sheet)
   const visible = (m, p, mine) => p === 'F' || m.id === mine || (p === 'P' && m.manager === mine);
+  // 2026-12-26-dashboard-roles-tiles.md decision 2: the admin by his role's id — «أدمن» is «الإدارة» on the live system (0128)
+  const isAdminRow = (m) => (m.roleId ? m.roleId === 'admin' : m.role === 'أدمن');
   function team() { // the staff: active, and an admin only with a salary (the prototype's rule — the sheets and the attendance tiles)
     const p = perm('hr.view'); const mine = me() ? me().member_code : null;
-    return data.team.filter((m) => m.status === 'active' && visible(m, p, mine) && !(m.role === 'أدمن' && !(m.salary > 0)));
+    return data.team.filter((m) => m.status === 'active' && visible(m, p, mine) && !(isAdminRow(m) && !(m.salary > 0)));
   }
   // decision 15 (the owner, 10 Nov: «مش ظاهر غير عضو واحد»): the team table lists everyone I may see — the suspended and the
   // salary-less admins too (tagged) — so they can be managed (file, password mail, suspend, delete)
@@ -568,7 +606,7 @@
       extras: sum((x) => x.allow + x.leavePay, all), cuts: sum((x) => x.ded + x.advance + x.unpaidCut, all), net: sum((x) => Math.max(0, x.net), all),
       paidAlready: sum((x) => (x.transfer ? x.transfer.amount : 0), all), toTransfer: sum((x) => Math.max(0, x.net), left), left: left.length };
   }
-  const line = (r) => ({ member: codeOf(r.member_id) || r.member_id, memberUid: r.member_id, name: r.name, salary: Number(r.salary), holdback: Number(r.holdback), paid: Number(r.paid), otMin: Number(r.ot_minutes) || 0,
+  const line = (r) => ({ member: payCode(r.member_id) || r.member_id, memberUid: r.member_id, name: r.name, salary: Number(r.salary), holdback: Number(r.holdback), paid: Number(r.paid), otMin: Number(r.ot_minutes) || 0,
     otPay: Number(r.ot_pay) || 0, rest: Number(r.rest_days) || 0, restPay: Number(r.rest_pay) || 0, unpaidDays: Number(r.unpaid_days) || 0, unpaidCut: Number(r.unpaid_cut) || 0, allow: Number(r.allowances) || 0,
     ded: Number(r.deductions) || 0, advance: Number(r.advance) || 0, quarterBonus: Number(r.quarter_bonus) || 0, net: Number(r.net) || 0, missingScores: r.missing_scores == null ? 0 : Number(r.missing_scores),
     leaveDays: Number(r.leave_days_paid) || 0, leavePay: Number(r.leave_pay) || 0 });

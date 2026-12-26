@@ -20,6 +20,7 @@
 
   // o: { id, tot, dep, name } — the orders page's order
   // opt.confirm: the popup opened by «مؤكد بعربون» — the amount must be more than 0, and closing without «حفظ» calls opt.cancel
+  // opt.form: chosen inside the order's popup (block 29, decision 7) — the deposit goes in now, the confirm with its «حفظ التعديلات»
   function open(o, done, opt) {
     opt = opt || {};
     if (!o || !o.id) return;
@@ -29,7 +30,7 @@
     K().form({ title: (opt.confirm ? 'تأكيد بعربون — ' : 'عربون ') + 'IB-' + o.id,
       onClose: () => { if (!saved && typeof opt.cancel === 'function') opt.cancel(); },
       values: { amount: o.dep ? String(o.dep) : '', account: money ? 'حساب البنك' : '', date: cairoDay(), note: '' },
-      note: U().InlineNote({ kind: money ? '' : 'warning', children: (opt.confirm ? 'الأوردر بيتأكد «مؤكد بعربون» بعد ما العربون يتسجّل. ' : '') + (money
+      note: U().InlineNote({ kind: money ? '' : 'warning', children: (!opt.confirm ? '' : opt.form ? 'العربون بيتسجّل دلوقتي، و«مؤكد بعربون» بيتحفظ مع «حفظ التعديلات» في بوب أب الأوردر. ' : 'الأوردر بيتأكد «مؤكد بعربون» بعد ما العربون يتسجّل. ') + (money
         ? 'المبلغ بيتسجّل عربون للأوردر، وإيداع «عربون عميل» في الحساب اللي تختاره (إجمالي الأوردر ' + total.toLocaleString('en') + ' ج.م). تعديله تاني بيعدّل نفس الإيداع.'
         : 'المبلغ بيتسجّل عربون للأوردر بس — الإيداع في الحساب محتاج صلاحية «إضافة مصروف / حركة» في الحسابات.') }),
       fields: (f, e, set) => [
@@ -59,13 +60,13 @@
 
   // «مؤكد بعربون» from anywhere (Safwat 19 Dec — docs/superpowers/plans/2026-12-14-perms-review.md decision 6). gate: an order with no
   // deposit opens the popup above and goes on (ok(amount)) only after «حفظ»; one that has a deposit goes on at once. no() = the confirm
-  // stays as it was.
-  function gate(o, ok, no) {
+  // stays as it was. opt: open()'s own (form).
+  function gate(o, ok, no, opt) {
     if (!o || !o.id) { if (no) no(); return; }
     const dep = Number(o.dep) || 0;
     if (dep > 0) { ok(dep); return; }
     if (!canEdit()) { toast('«مؤكد بعربون» محتاج العربون — والعربون محتاج صلاحية «تعليق خدمة العملاء والعنوان والعربون» في الأوردرات', 'error'); if (no) no(); return; }
-    open(o, (a) => ok(a), { confirm: true, cancel: no });
+    open(o, (a) => ok(a), Object.assign({}, opt, { confirm: true, cancel: no }));
   }
   // toBank: the order just turned «مؤكد بعربون» with a deposit that has no «عربون عميل» move (an old one — the site, Airtable) = the
   // deposit goes into «حساب البنك» once, for a member who may (accounts.add = F); a deposit that has its move keeps its account.

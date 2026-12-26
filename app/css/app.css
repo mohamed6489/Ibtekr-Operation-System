@@ -137,6 +137,9 @@ a.btn{text-decoration:none}
 .table-title .count{color:var(--color-text-secondary)}
 .scroll-x{overflow-x:auto;min-width:0;max-width:100%}.card,.table-card,.chart-card,.charts>*,.content>*{min-width:0}
 table{width:100%;border-collapse:collapse;min-width:640px}
+/* on a computer a table is as wide as its card, wider only when its columns are (Safwat 26 Dec — «فيه جداول في السيستم فيها اسكرول بالعرض علي
+   ابيض»: a three-column table in a half-width card slid sideways over nothing to reach 640px; ui-rhythm decision 7). Phones and tablets keep it */
+@media (min-width:1024px){table{min-width:0}}
 th,td{text-align:center;padding:12px;vertical-align:middle;white-space:nowrap}
 th{background:var(--color-bg-tint);color:var(--color-text-primary);border-bottom:1px solid var(--color-border-subtle);font-weight:600;line-height:24px;height:56px;white-space:normal;min-width:84px}
 td{height:48px;border-top:1px solid var(--color-border-subtle)}
@@ -156,6 +159,8 @@ tr.total td{background:var(--color-bg-tint)!important;font-weight:600}
 
 /* Modal */
 .scrim{position:fixed;inset:0;background:rgba(46,42,27,.45);display:grid;place-items:center;z-index:50;padding:16px}
+/* opened while an order's popup is open (block 29 — its own root, z 70 / 80): over it — block 10 (overOrders) */
+.scrim.over-orders{z-index:85}
 .modal{width:520px;max-width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--color-bg-base);border-radius:var(--radius-md);box-shadow:var(--shadow-popover);overflow:hidden}
 .modal-h{height:64px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--color-border-subtle);flex:none}
 .modal-h h2{margin:0}
@@ -660,6 +665,17 @@ input::placeholder,textarea::placeholder{text-align:right}
   :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:hover,:is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:active{background-color:var(--color-brand-default)}
 }
 @supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.tabs.with-bar,.fm-menu .fm-tabs{scrollbar-width:thin}}}
+/* …and a table wider than its box, the same slim bar (Safwat 26 Dec — «اسكرول بالعرض … غلط ف ظبطه», his pick «رفيع على مجرى بيج»; ui-rhythm
+   decision 7): 4px on a beige track right under the table, green while the mouse is on it or drags it — the kit's box, any box a table
+   slides in (`data-xs`, js/pages/table-edges.js) and the tracking table's bar over it. The sideways bar only: a box that also scrolls down
+   keeps its own. A box here never sets scrollbar-width in Chrome (that turns these off) — Firefox takes the thin bar below */
+@media (hover:hover) and (pointer:fine){
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar{height:12px}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-track:horizontal,:is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal{border:4px solid transparent;border-radius:999px;background-clip:padding-box}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-track:horizontal{background-color:var(--color-bg-tint)}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal:hover,:is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal:active{background-color:var(--color-brand-default)}
+}
+@supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.scroll-x,.trk-xbar{scrollbar-width:thin;scrollbar-color:var(--color-border-default) var(--color-bg-tint)}}}
 /* owner 22 Oct: dashboard (Figma 526:35690) */
 .dash-head{align-items:flex-start;gap:16px;flex-wrap:wrap}
 .dash-head .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1935,7 +1951,8 @@ tr.dragging{background:var(--color-bg-tint)}
 #main .tbl-v2>.af-row,#vendors .tbl-v2>.af-row,#main .tbl-v2>.bulk-bar,#vendors .tbl-v2>.bulk-bar{margin-inline:20px}
 .tbl-v2>.sec-h,.tbl-v2>.table-title{align-items:center}
 @media (max-width:767px){.tq-btn{min-height:44px}.tq-row{flex-wrap:nowrap}}
-tr.tq-hide{display:none}
+/* the rows «بحث» hid: !important like tr.af-hide — below 1024px a row is a card (display:grid; «التتبع» by a stronger rule, mobile.css §52) */
+tr.tq-hide{display:none!important}
 /* the owner 12 Nov — «شكل الـ fields واسع أوي… خليه يبقى width بتاعه موزون ومنطقي زي الاسكرينات التانية، وزر الحفظ أو المتابعة العرض بتاعه
    منطقي… ونفس الكلام في فلو المنتجات الجديدة وأي فلو فيه التالي التالي» (Meta's editor): a multi-step flow sits in one centered column
    (the campaign, the studio — its wide steps a little wider), and the footer's buttons keep their own width (full width on a phone) */
@@ -2011,6 +2028,14 @@ td > :is(.mlink,.prod,.who-cell){display:flex;justify-content:flex-start;max-wid
 td > :is(.mlink,.prod,.who-cell) > :is(span,div):last-child{min-width:0;overflow:hidden}
 td > :is(.mlink,.prod,.who-cell) :is(b,small){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 td > :is(.mlink,.prod,.who-cell) .avatar{flex:none}
+/* …and the column takes that cap too (Safwat 26 Dec — «شيك علي شكل الجدول ده غلط», his «تفاصيل نشر الكامبين»; ui-rhythm decision 7): a table
+   sizes its columns leaving a percentage max-width out, so a long description made its column as wide as the whole text while the cell
+   showed only 260px of it — a wide empty column that pushed the others out of the card. The name's part gets a cap in pixels, which the
+   column's width counts (the picture 40 + the gap 8 + 212 = the cell's 260); the cell itself still fits a narrower column (min(260px,100%)) */
+@media (min-width:1024px){
+  td > :is(.mlink,.prod,.who-cell) > :is(span,div):last-child{max-width:212px}
+  td > :is(.mlink,.prod,.who-cell) > :is(span,div):only-child{max-width:260px}
+}
 
 /* ===== the owner 13 Nov — mobile review (docs/superpowers/plans/2026-11-13-mobile-review.md) ===== */
 @media (max-width:767px){
@@ -3428,9 +3453,9 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
   /* the order's edge travels with it while the table slides (a collapsed border stays with the grid) */
   .trk-root .trk-tbl.sticky-col1.sticky-sel tr>:nth-child(2){border-inline-end:0;box-shadow:inset 1px 0 0 var(--color-border-subtle)}
   /* the slide bar over the table — the one under it is a long way down */
-  .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0;scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+  .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0}
   .trk-xbar>div{height:1px}
-  .trk-root [data-trk-box]{scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+  /* both bars the slim one on a beige track every sliding table has (ui-rhythm decision 7 — the bars' rule near the tabs' one) */
 }
 @media (max-width:1023px){.trk-xbar{display:none}}
 
@@ -3555,3 +3580,46 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 .rate-box .rb-steps li.now{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg)}
 .rate-box .rb-steps li b{color:var(--color-brand-default)}
 @media (max-width:420px){.rate-box .rb-tiles{grid-template-columns:1fr}}
+
+/* ===== One line, one height · boxes apart (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md) =====
+   «راجع اخطاء ال ui في السيستم كله و صلحها … ال مسافات و ال align»: what tests/e2e/ui-rhythm.spec.mjs found on every page and tab.
+   R1 — «بحث» of every table head was 32 next to the 36 of «فلتر» / «ترتيب» / the columns icon: the md size like them (44 on touch, mobile.css),
+   and the head's three text controls one type (13px · 500 — «فلتر» / «ترتيب» were 12px · 400 next to «بحث» at 13px · 500). */
+.tq-btn{height:var(--ctl-md);min-height:var(--ctl-md)}
+:is(.sec-h,.table-title,.cons-h,.trk-head) :is(.tq-btn,.pop-anchor>.select.sm){font-size:13px;font-weight:500}
+/* R1 — a category's row (products › الأقسام): «N منتج» (32) next to its ⋮ (36) — a list row's controls are the sm size, all of them */
+:is(.cat-main-h,.cat-sub) .icon-btn{width:var(--ctl-sm);height:var(--ctl-sm);min-height:var(--ctl-sm)}
+:is(.cat-main-h,.cat-sub) .cat-count{height:var(--ctl-sm);min-height:var(--ctl-sm);display:inline-flex;align-items:center}
+/* R3 — the shipments' tab (orders › التتبع) stacked its parts with no gap: the short reports sat on the table's card. Its parts 24px apart,
+   as every page's blocks are (.content) */
+.trk-root:not([hidden]){display:flex;flex-direction:column;gap:24px}
+.trk-root>.trk-head{margin:0}
+
+/* ===== A table that slides sideways: its first column and its ⋮ stay, a soft shadow where there is more (Safwat 24 Dec —
+   «اول عمود و اخر عمود اللي فيه ال 3 نقط دول دايما ثابتين … و لو الجدول فيه سكرول عرفني بشادو ايفيكت بسيط» —
+   docs/superpowers/plans/2026-12-23-ui-rhythm.md decision 5; js/pages/table-edges.js marks the tables and their boxes) ===== */
+@media (min-width:1024px){
+  /* the rows' ⋮ at the table's end, each on its row's colour: an odd row the box's, while a stripe, a picked row (and a total) keep theirs
+     — the colour is the weakest rule (:where) so every row colour of a table still wins over it */
+  table.sticky-end tr>:last-child{position:sticky;inset-inline-end:0;z-index:2}
+  table.sticky-end thead tr>:last-child{z-index:3}
+  /* its open ⋮ menu over the rows under it: the pinned cells of the next rows (later, the same level) covered the menu's items —
+     the cell that holds an open menu goes above them, the head and the shadow (the live check 24 Dec, decision 6) */
+  table.sticky-end tr>:last-child:has([aria-expanded="true"]){z-index:9}
+  :where(table.sticky-end>tbody>tr,table.sticky-end>tfoot>tr)>td:last-child{background:var(--color-bg-base)}
+  /* a picked row's pinned first cells take the pick's colour like the rest of the row (they took the hover's) */
+  .sticky-col1.sticky-sel tbody tr.is-sel td:nth-child(-n+2){background:var(--color-selected-bg)}
+  /* a details table clips its round corner without being a scroller of its own (a scroller would hold its pinned cells in place) */
+  .vlo-table:is(.sticky-col1,.sticky-end){overflow:clip}
+}
+/* the shadow: a soft brown fade at the inner edge of the pinned columns (or the box's edge), on the side that still has more — "s" the
+   start (what slid under the first column), "e" the end (what waits past the box); held in place while the table slides (--xs-x) */
+[data-xs]{position:relative}
+[data-xs]::before,[data-xs]::after{content:'';position:absolute;top:0;bottom:0;width:18px;pointer-events:none;z-index:6;opacity:0;transition:opacity .16s ease;transform:translateX(var(--xs-x,0px))}
+[data-xs]::before{inset-inline-start:var(--xs-so,0px);background:linear-gradient(to left,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs]::after{inset-inline-end:var(--xs-eo,0px);background:linear-gradient(to right,rgba(46,42,27,.16),rgba(46,42,27,0))}
+[data-xs~="s"]::before,[data-xs~="e"]::after{opacity:1}
+@media (prefers-reduced-motion:reduce){[data-xs]::before,[data-xs]::after{transition:none}}
+/* a table's name for a screen reader (the kit's hidden <caption>, held at left:-9999px) made every table that has one look 10,000px wider than
+   its box — a false «there is more» shadow and an empty sideways slide (24 Dec — the makers' portal's tables, «تخيّل»'s counters): hidden in place */
+.scroll-x caption{left:auto!important;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}

@@ -80,12 +80,22 @@ test('the AI: «ضيف قاعدة للميديا باير» — the assistant pi
   await pop.locator('input').first().fill('الميزانية'); await pop.getByRole('button', { name: 'ضيف', exact: true }).click(); await expect(pop).toHaveCount(0);
   await expect.poll(() => mock.mkt.aiKb.filter((k) => k.kind === 'rules').map((k) => [k.section, k.title, k.agents])).toEqual([['الميزانية', 'الحد اليومي 5000', ['buyer']]]);
   // a provider: the kind said, «النوع كله», the linked companies only (Gemini linked here) — the automatic choice on: no model asked
-  await send(page, 'غير مزود الصور لجيميني');
-  const pv = pg(page).locator('[data-cf="ai"]'); await expect(pv.locator('[data-cf-done="section"]')).toContainText('الصور');
+  await send(page, 'غير مزود النصوص لجيميني');
+  const pv = pg(page).locator('[data-cf="ai"]'); await expect(pv.locator('[data-cf-done="section"]')).toContainText('المحتوى (النصوص)');
   await pv.locator('[data-cf-opt="__all"]').click(); await expect(pv.locator('[data-cf-done="company"]')).toContainText('Gemini');
   await expect(pv.locator('[data-cf-done="model"]')).toHaveCount(0); await pv.locator('[data-cf-open="ai"]').click();
-  const cf = page.locator('.modal', { hasText: 'مصدر ذكاء «الصور»' }); await expect(cf).toBeVisible(); expect((row('ai').providers || {}).image).toBeUndefined();
-  await cf.getByRole('button', { name: 'احفظ' }).click(); await expect.poll(() => ((row('ai').providers || {}).image || {}).default).toBe('gemini');
+  const cf = page.locator('.modal', { hasText: 'مصدر ذكاء «المحتوى (النصوص)»' }); await expect(cf).toBeVisible(); expect((row('ai').providers || {}).text).toBeUndefined();
+  await cf.getByRole('button', { name: 'احفظ' }).click(); await expect.poll(() => ((row('ai').providers || {}).text || {}).default).toBe('gemini');
+  await expect(cf).toHaveCount(0);
+  // the images (2026-12-23-ai-models-live.md decision 11): their platform and model are their tab's — the flow ends on its link, nothing written
+  await send(page, 'غير مزود الصور لجيميني');
+  const pi = pg(page).locator('[data-cf="ai"]').last(); await expect(pi.locator('[data-cf-done="section"]')).toContainText('الصور');
+  await expect(pi.locator('[data-cf-done="company"]')).toHaveCount(0);
+  await pi.locator('[data-cf-open="ai"]').click();
+  const lp = page.locator('.modal', { hasText: 'منصة الصور والموديل — من تابها' }); await expect(lp).toBeVisible();
+  expect((row('ai').providers || {}).image).toBeUndefined();
+  await lp.getByRole('button', { name: 'افتح تاب «الصور»' }).click();
+  await expect(page.locator('[data-is-prod]')).toBeVisible();
 });
 
 test('a quick action: the admin\'s «امسح الإجراء السريع …» = its «تمسح؟»; its «امسح» writes', async ({ page }) => {

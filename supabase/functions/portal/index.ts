@@ -18,7 +18,8 @@ import { emailHtml } from '../_shared/notify.js';
 import { wooApi } from '../_shared/woo-api.js';
 import { readStatement } from '../_shared/dokan-statement.js';
 import { wooId } from '../_shared/woo-write.js';
-import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
+import { isConfirmed } from '../_shared/delay.js';
+import { DONE_STATUSES, OPEN_SUB, PORTAL_ACTOR, REQ_KINDS, cairoDay, ordersFrom, makerPriceOf, bankNote, ledgerView, lineStatusOk, picOf, productsView, requestInput, requestNote, requestView, loginInput, makerLedger, makerLines, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../_shared/portal.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -33,7 +34,6 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
-const ORDERS_DAYS_MS = 90 * 86400000;
 
 // ---------------------------------------------------------------- the token (HS256, WebCrypto)
 const enc = new TextEncoder();
@@ -186,9 +186,9 @@ async function me(deps: Deps, who: Who) {
 }
 
 async function orders(deps: Deps, who: Who) {
-  const since = new Date(Date.parse(deps.now()) - ORDERS_DAYS_MS).toISOString();
-  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor);
-  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor);
+  const from = ordersFrom(deps.now()); const since = new Date(from + 'T00:00:00+03:00').toISOString(); // Cairo's midnight (its summer clock, the earlier of the two)
+  const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000); // one read's most rows: his newest, never any 1000
+  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor).order('id', { ascending: false }).limit(1000);
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
   for (let i = 0; i < orderIds.length; i += 100) {
@@ -209,7 +209,7 @@ async function orders(deps: Deps, who: Who) {
   const govOf = new Map(ords.map((o: Json) => [String(o.number ?? o.id), o.customer_state ? stName.get(String(o.customer_state)) ?? null : null]));
   for (const r of rows) (r as Json).gov = govOf.get(String(r.order)) ?? null;
   await signFiles(deps, rows);
-  return json(200, { result: 'ok', rows, since: since.slice(0, 10) });
+  return json(200, { result: 'ok', rows, since: from });
 }
 
 // 0245: the pictures of a special request and of the note — signed for an hour from the private bucket «order-files»; the maker gets
@@ -281,7 +281,7 @@ async function ownProducts(deps: Deps, vendor: string): Promise<Json[]> {
 }
 // decision 9: «سعر المبتكر» of his products — computed here with the rates (the page never sees one); id → price | null
 async function makerPrices(deps: Deps, vendor: string, rows: Json[]): Promise<Map<number, number | null>> {
-  const today = deps.now().slice(0, 10); const ids = rows.map((r) => Number(r.id));
+  const today = cairoDay(deps.now()); const ids = rows.map((r) => Number(r.id));
   const [{ data: vr }, { data: cr }] = await Promise.all([
     deps.db.from('vendor_rates').select('rate, flat, commission_type, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }).limit(1),
     deps.db.from('vendor_category_rates').select('woo_category_id, rate, flat, since').eq('vendor_id', vendor).lte('since', today).order('since', { ascending: false }),
@@ -436,14 +436,16 @@ async function lineStatus(deps: Deps, who: Who, args: Json) {
   if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'id' });
   const { data: it } = await deps.db.from('order_items').select('id, order_id, sub_order_id, vendor_id, status, removed, dropped_at').eq('id', id).eq('vendor_id', who.vendor).maybeSingle();
   if (!isObj(it) || it.removed || it.dropped_at) return json(404, { error: 'not_found' });
-  if (!lineStatusOk(it.status, to)) return json(409, { error: 'not_allowed', status: it.status ?? null });
-  const { data: o } = await deps.db.from('orders').select('id, status, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
+  const { data: o } = await deps.db.from('orders').select('id, status, confirm, deleted_at, archived_at').eq('id', it.order_id).maybeSingle();
   if (!isObj(o) || o.deleted_at || o.archived_at || DONE_STATUSES.includes(String(o.status ?? ''))) return json(409, { error: 'closed' });
+  // a line nobody set yet starts only on a confirmed order (lineStatusOk — the pilot, Safwat 23 Dec)
+  if (!lineStatusOk(it.status, to, isConfirmed(o.confirm))) return json(409, { error: 'not_allowed', status: it.status ?? null });
   if (it.sub_order_id != null) {
     const { data: so } = await deps.db.from('sub_orders').select('id, woo_status').eq('id', it.sub_order_id).maybeSingle();
     if (isObj(so) && so.woo_status && !OPEN_SUB.includes(String(so.woo_status))) return json(409, { error: 'closed' });
   }
-  const { data: upd, error } = await deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor).eq('status', it.status).select('id');
+  const q0 = deps.db.from('order_items').update({ status: to }).eq('id', id).eq('vendor_id', who.vendor);
+  const { data: upd, error } = await (it.status == null ? q0.is('status', null) : q0.eq('status', it.status)).select('id'); // a line with no status yet: null, not ''
   if (error) return json(500, { error: 'failed' });
   if (!Array.isArray(upd) || !upd.length) return json(409, { error: 'stale' });
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: null, action: 'portal.line.status', entity: 'order_items', entity_id: String(id), new_value: { from: it.status, to } }); } catch { /* never blocks */ }

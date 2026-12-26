@@ -1,6 +1,7 @@
 // «اعمل تصميمك», phase 1 — the link only: ?product=<store id>&lang=ar|en[&variation=<store id>] → a trial design → the store's cart.
 import { call } from './api.js';
 import { drop, keep, kept } from './keep.js';
+import { leave } from './frame.js';
 import { TEXT } from './text.js';
 
 const STORE = 'https://ibtekr.club/';
@@ -61,7 +62,7 @@ async function toCart(mine) {
   const r = await call('to_cart', mine);
   if (r.status === 409 || r.status === 404) { await open(); return true; }
   if (!r.ok || typeof r.data.url !== 'string' || !/^https:\/\//.test(r.data.url)) return false;
-  location.assign(r.data.url);
+  leave(r.data.url);
   return true;
 }
 

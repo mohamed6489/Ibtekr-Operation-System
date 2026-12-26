@@ -379,7 +379,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // phase 5.4 decision 11: magnific — the bridge's state on the server (configured = the OAuth client in Vault; linked / account = the
   // tokens; results = the project's creations the site would list: { id, name, family, tool, url, lineage? }); bridgeCalls: every bridge_* call;
   // oauthStates: the PKCE states handed out
-  const mock = { aiRuns: [], aiCalls: [], aiFail: null, aiAnswer: null, imgCalls: [], webpCalls: [], importCalls: [], imageImports: [], shareCalls: [], imageShares: [], imgFail: null,
+  const mock = { orderEvents: [{ order_id: 181668, at: new Date(Date.now() - 864e5).toISOString(), kind: 'item_status', source: 'user', actor: null, item_id: 5002, old_value: '', new_value: 'قيد التنفيذ' }, { order_id: 181668, at: new Date(Date.now() - 2 * 864e5).toISOString(), kind: 'confirm', source: 'woo', old_value: 'في انتظار الرد', new_value: 'غير مؤكد' }, { order_id: 181668, at: new Date(Date.now() - 3 * 864e5).toISOString(), kind: 'note', source: 'user', old_value: 'secret', new_value: 'secret' }], aiRuns: [], aiCalls: [], aiFail: null, aiAnswer: null, imgCalls: [], webpCalls: [], importCalls: [], imageImports: [], shareCalls: [], imageShares: [], imgFail: null,
     magnific: { configured: true, linked: false, account: null, results: [], space: null, pages: {}, flows: [], flowResults: {} }, bridgeCalls: [], oauthStates: [],
     // phase 6.2: the Meta channel (cs-channel) — configured: the app secrets on the server; pages: what /me/accounts answers (one page = linked at once); metaCalls: each member action
     meta: { configured: true, verify: true, linked: false, page: null, candidates: [], pages: [{ id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } }], igProbe: null }, metaCalls: [], // igProbe: the admin's Instagram DMs check (2026-11-29-cs-phase-2.md decision 6)
@@ -2336,6 +2336,13 @@ export async function installSupabaseMock(page, opts = {}) {
           states: ids ? null : mock.wooStates.slice().sort((a, z) => String(a.code).localeCompare(String(z.code))).map((x) => ({ code: x.code, name: x.name })),
           archived: ids ? null : live.filter((o) => o.archived_at).length,
         });
+      }
+      // order_events (0007 — orders.view reads; the drawer's «سجل الأوردر», docs/superpowers/plans/2026-12-26-order-drawer.md)
+      if (path === '/rest/v1/order_events' && method === 'GET') {
+        if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
+        const oid = Number((url.searchParams.get('order_id') || '').replace(/^eq\./, ''));
+        const rows = (mock.orderEvents || []).filter((e) => e.order_id === oid).sort((x, z) => String(z.at).localeCompare(String(x.at)));
+        return json(200, rows.map((e) => ({ at: e.at, kind: e.kind, source: e.source, actor: e.actor || null, item_id: e.item_id || null, old_value: e.old_value ?? null, new_value: e.new_value ?? null })));
       }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
       const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };

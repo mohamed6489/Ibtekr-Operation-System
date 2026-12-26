@@ -67,7 +67,7 @@ test('phone: the pinned tabs are one row and the selected tab is in view; a tabl
   expect(head).toEqual({ fmWhole: true, inside: true });
 });
 
-test('a wide popup stays inside a tablet screen; the order details popup on a phone shows its tabs and its fields don\'t overlap', async ({ page }) => {
+test('a wide popup stays inside a tablet screen; the order details drawer on a phone keeps its head and its fields don\'t overlap', async ({ page }) => {
   await signIn(page, { width: 768, height: 1024 });
   // the kit's widest popup (.modal.xl, 960px) on a 768px screen
   await page.evaluate(() => { const U = window.IBUI; const m = U.Modal({ title: 'بوب أب عريض', body: [U.h('p', null, 'نص')], footer: [U.Button({ label: 'إغلاق' })] }); const d = document.querySelector('.modal[role=dialog]:last-of-type'); if (d) d.classList.add('xl'); return !!m; });
@@ -80,11 +80,11 @@ test('a wide popup stays inside a tablet screen; the order details popup on a ph
   await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.query({}, 1).rows.length > 0);
   await page.evaluate(() => { const A = window.OrdersApp; const o = A.query({}, 50).rows.find((r) => (r.subs || []).length > 1) || A.query({}, 1).rows[0]; A.details(o.id, 'subs'); });
   await expect(page.locator('#orders #cdlg')).toBeVisible();
-  const d = await page.evaluate(() => { const root = document.querySelector('#orders').shadowRoot; const dl = root.querySelector('#cdlg'); const tabs = dl.querySelector('.dtabs');
-    const fields = Array.from(dl.querySelectorAll('.srow')).slice(0, 1).flatMap((r) => Array.from(r.querySelectorAll(':scope > .fld')).map((f) => f.getBoundingClientRect()));
+  const d = await page.evaluate(() => { const root = document.querySelector('#orders').shadowRoot; const dl = root.querySelector('#cdlg'); const head = dl.querySelector('.dch');
+    const fields = Array.from(dl.querySelectorAll('.ost .g2')).slice(0, 1).flatMap((r) => Array.from(r.children).map((f) => f.getBoundingClientRect()));
     const overlap = fields.some((a, i) => fields.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
-    return { tabsH: tabs.getBoundingClientRect().height, overlap }; });
-  expect(d.tabsH).toBeGreaterThanOrEqual(40); // the tab bar used to shrink to a sliver under the body
+    return { headH: head.getBoundingClientRect().height, overlap }; });
+  expect(d.headH).toBeGreaterThanOrEqual(40); // the head never shrinks to a sliver under the body
   expect(d.overlap).toBe(false);
 });
 

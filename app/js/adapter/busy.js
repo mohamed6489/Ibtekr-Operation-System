@@ -41,7 +41,7 @@
       link_start: 'بنربط حساب الإعلانات…', link_callback: 'بنربط حساب الإعلانات…', link_pick: 'بنربط حساب الإعلانات…', unlink: 'بنفصل حساب الإعلانات…' },
     'settings-admin': { secret_set: 'بنحفظ المفتاح…', secret_test: 'بنجرّب المفتاح…', secret_unlink: 'بنشيل المفتاح…', woo_set: 'بنجرّب الموقع ونحفظه…', member_status: 'بنغيّر حالة العضو…' },
     'team-admin': { member_create: 'بنعمل حساب العضو…', member_delete: 'بنمسح العضو…', member_invite: 'بنبعت إيميل الباسورد…', member_password: 'بنعمل باسورد جديد…' },
-    'cs-auto': { tick: 'بنشغّل الرد الآلي…' },
+    'cs-auto': { tick: 'بنشغّل الرد الآلي…', try: 'بنسأل Claude…' },
     notify: { tick: 'بنشغّل التنبيهات…' },
   };
   const BY_FN = { 'woo-sync': 'بنكلّم الموقع…', 'ai-content': 'الذكاء الاصطناعي بيشتغل…', 'ai-images': 'بنجهّز الصور…', 'cs-channel': 'بنكلّم ماسنجر وإنستجرام…',

@@ -17,6 +17,10 @@
 //   .hide(aud, kind, box) · .unhide(aud, kind, box)
 //   .saveSettings(patch)  the admin's (IBSettings.save('ar', …) — the same stamp rule)
 //   .decideLearned(id, 'added' | 'dismissed')
+//   .phrases()           what the customers' messages taught it, live: [{ id, phrase, item, ai, seen, at }] (0302 — ai: Claude learned it, seen: somebody
+//                        looked at it) · .decidePhrase(id, ok) «تمام» / «شيل» — taken off = never learned again
+//   .brainTry(text)      «شوف رد Claude» of «جرّب المحادثة» — a real call on the day's money (cs-auto `try`): nothing is sent, nothing is learned
+//   .brainSpent()        what today cost, in dollars (the admin sees every row — ar_brain_spent)
 // The writes follow 0222's rules (cs.manage = F for the customers and the makers, the admin for the team). Every change dispatches
 // ib:autoreply. activity_log: cs.ar.* with ids, kinds and counts — never a text, a keyword, a choice or a name.
 (function () {
@@ -42,10 +46,21 @@
   const mayWrite = (aud) => (aud === 'team' ? can().admin : can().manage || can().admin);
 
   let st = 'idle'; let gen = 0; let pending = null;
-  const D = { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], missing: false, win: null };
+  const D = { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], phrases: [], runs: [], missing: false, win: null };
   const ITEM_COLS = 'id, aud, kind, name, sub_id, spec, active, sort, updated_at';
-  // the engine's log — numbers and codes only (no message, no phone); `lang` = meta.lang ('en' = answered in English)
-  const RUN_COLS = 'id, at, aud, channel, conversation_id, item_id, what, result, code, lang:meta->>lang';
+  // the engine's log — numbers and codes only (no message, no phone); `lang` = meta.lang ('en' = answered in English), `brain` = meta.brain
+  // (what Claude did with it — match · answer · choose · upset · team · none —, or why he didn't read it)
+  const RUN_COLS = 'id, at, aud, channel, conversation_id, item_id, what, result, code, lang:meta->>lang, brain:meta->>brain';
+  const phraseOf = (r) => ({ id: r.id, phrase: String(r.phrase || ''), item: String(r.meaning || ''), ai: r.by_ai === true, seen: !!r.decided_at, at: r.created_at });
+  // the API gives a thousand rows at a time
+  async function readPhrases(cl) {
+    const data = [];
+    for (let i = 0; i < 4000; i += 1000) {
+      const r = await read(cl, cl.from('ai_phrases').select('id, phrase, meaning, by_ai, decided_at, created_at').eq('aud', 'customers').eq('status', 'learned').order('id', { ascending: false }).range(i, i + 999));
+      if (r.error) return r; data.push(...(r.data || [])); if ((r.data || []).length < 1000) break;
+    }
+    return { data };
+  }
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const cairoToday = () => { const A = window.IBActivity; const now = new Date().toISOString(); return A && A.cairoDay ? A.cairoDay(now) : now.slice(0, 10); };
   const addDays = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -69,7 +84,7 @@
     // «بنحمّل الردود…» for good (Safwat 7 Dec — «الرد الالي مش بتحمل»)
     if (!me()) return Promise.resolve();
     if (pending && !opt.force) return pending;
-    if (!can().view) { D.rows = []; D.subs = []; D.hidden = []; D.settings = null; D.approvals = []; D.learned = []; D.runs = []; D.win = null; st = 'ready'; emit({ loaded: true }); return Promise.resolve(); }
+    if (!can().view) { D.rows = []; D.subs = []; D.hidden = []; D.settings = null; D.approvals = []; D.learned = []; D.phrases = []; D.runs = []; D.win = null; st = 'ready'; emit({ loaded: true }); return Promise.resolve(); }
     const g = ++gen; if (!opt.quiet || st === 'idle') st = st === 'ready' ? 'ready' : 'loading';
     const win = D.win || { from: addDays(cairoToday(), -30), to: cairoToday() };
     pending = Promise.all([
@@ -78,19 +93,20 @@
       read(cl, cl.from('ar_hidden').select('aud, kind, box').limit(500)),
       read(cl, cl.rpc('ar_settings')),
       read(cl, cl.rpc('ar_approvals_list', { p_status: null })),
-      read(cl, cl.from('ar_learned').select('id, aud, message, how, reply, suggestion, status, created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(300)),
+      read(cl, cl.from('ar_learned').select('id, aud, message, how, reply, suggestion, conversation_id, status, created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(300)),
       readRuns(cl, win.from, win.to),
-    ]).then(([items, subs, hid, set, appr, learned, runs]) => {
+      readPhrases(cl), // (none before 0302)
+    ]).then(([items, subs, hid, set, appr, learned, runs, phrases]) => {
       if (g !== gen) return;
       D.missing = !!(items.error && reasonOf(items.error) === 'missing');
       if (items.error && !D.missing) { if (!opt.quiet || st !== 'ready') st = 'error'; return; }
       D.rows = (items.data || []).filter(okRow); D.subs = subs.data || []; D.hidden = hid.data || [];
       D.settings = set.data && typeof set.data === 'object' && !Array.isArray(set.data) ? set.data : null;
-      D.approvals = appr.data || []; D.learned = learned.data || []; if (!runs.error) { D.runs = runs.data || []; D.win = win; } st = 'ready';
+      D.approvals = appr.data || []; D.learned = learned.data || []; D.phrases = (phrases.data || []).filter((r) => r && r.phrase && r.meaning).map(phraseOf); if (!runs.error) { D.runs = runs.data || []; D.win = win; } st = 'ready';
     }).then(() => { if (g === gen) { pending = null; emit({ loaded: true }); } });
     return pending;
   }
-  const clear = () => { gen += 1; pending = null; runsP = null; Object.assign(D, { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], runs: [], missing: false, win: null }); st = 'idle'; };
+  const clear = () => { gen += 1; pending = null; runsP = null; Object.assign(D, { rows: [], subs: [], hidden: [], settings: null, approvals: [], learned: [], phrases: [], runs: [], missing: false, win: null }); st = 'idle'; };
   // the reports' period: its runs read when the window read so far does not cover it (ar_runs lives 90 days — 0222's data_cleanup)
   let runsP = null;
   function ensureRuns(from, to) {
@@ -190,6 +206,18 @@
     D.learned = D.learned.filter((x) => x.id !== id); emit({ learned: id }); return { ok: true };
   }
 
+  // a phrase the customers' messages taught it (0302 — ar_phrase_decide: cs.manage F): «تمام» leaves it, «شيل» takes it off for good
+  async function decidePhrase(id, ok) {
+    const cl = c(); if (!cl) return no('network'); if (!mayWrite('customers')) return no('forbidden');
+    try { const { error } = await cl.rpc('ar_phrase_decide', { p_id: id, p_ok: !!ok }); if (error) return fail(error); } catch (e) { return no('network'); }
+    D.phrases = ok ? D.phrases.map((x) => (x.id === id ? Object.assign({}, x, { seen: true }) : x)) : D.phrases.filter((x) => x.id !== id); emit({ phrase: id }); return { ok: true };
+  }
+  async function brainTry(text) {
+    const cl = c(); if (!cl) return no('network'); if (!mayWrite('customers')) return no('forbidden'); const t = String(text || '').trim().slice(0, 500); if (!t) return no('invalid');
+    try { const { data, error } = await cl.functions.invoke('cs-auto', { body: { action: 'try', text: t } }); if (error || !data) return no('server'); return Object.assign({ ok: data.result === 'ok' }, data); } catch (e) { return no('network'); }
+  }
+  async function brainSpent() { const cl = c(); if (!cl) return null; try { const { data, error } = await cl.rpc('ar_brain_spent'); return error || data == null ? null : Number(data) || 0; } catch (e) { return null; } }
+
   // «مستني موافقة» (phase 5 — 0248): whoever the request reaches decides it; approved = a request for the item's team, and the requester is
   // told on his own conversation by the next tick (cs-auto — _shared/ar-approvals.ts)
   async function decide(id, ok, note) {
@@ -205,6 +233,6 @@
   { const L = window.IBLive; if (L && L.on) L.on('autoreply', () => (st === 'ready' ? load({ quiet: true, force: true }) : null)); }
 
   window.IBAutoReply = { load, clear, state: () => st, can, mayWrite, missing: () => D.missing, ensureRuns, runsWindow: () => D.win,
-    rows: () => D.rows.slice(), subs: () => D.subs.slice(), hidden: () => D.hidden.slice(), settings: () => D.settings, approvals: () => D.approvals.slice(), learned: () => D.learned.slice(), runs: () => D.runs.slice(),
-    saveItem, saveSpecs, removeItems, setActive, moveItems, addSub, renameSub, removeSub, orderSubs, hide, unhide, saveSettings, decideLearned, decide, MESSAGES };
+    rows: () => D.rows.slice(), subs: () => D.subs.slice(), hidden: () => D.hidden.slice(), settings: () => D.settings, approvals: () => D.approvals.slice(), learned: () => D.learned.slice(), phrases: () => D.phrases.slice(), runs: () => D.runs.slice(),
+    saveItem, saveSpecs, removeItems, setActive, moveItems, addSub, renameSub, removeSub, orderSubs, hide, unhide, saveSettings, decideLearned, decidePhrase, brainTry, brainSpent, decide, MESSAGES };
 })();

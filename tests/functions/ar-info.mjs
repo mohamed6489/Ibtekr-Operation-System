@@ -1,4 +1,4 @@
-// The customers' «معلومات إبتكر» and words as the migrations write them (0295 · 0296 · 0298) — the engine's and the runner's tests read the same rows the site gets.
+// The customers' «معلومات إبتكر» and words as the migrations write them (0295 · 0296 · 0298 · 0302) — the engine's and the runner's tests read the same rows the site gets.
 import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../../supabase/migrations/' + f, import.meta.url), 'utf8');
 const SQL = read('0296_ar_customer_info.sql'); const SQL2 = read('0298_ar_customer_words.sql'); const SQL0 = read('0295_ar_site_product.sql');
@@ -9,7 +9,10 @@ const wordsOf = (sql) => Object.fromEntries([...sql.matchAll(/\('([0-9a-f-]{36})
 export const INFO = itemsOf(SQL); export const WORDS = wordsOf(SQL);
 /** 0298: the new replies, the words added to an item and the ones taken off it */
 export const INFO2 = itemsOf(SQL2); export const WORDS2 = wordsOf(SQL2);
-export const OFF2 = Object.fromEntries([...SQL2.matchAll(/\('([0-9a-f-]{36})'::uuid, '((?:[^']|'')*)'::jsonb\)/g)].map((m) => [m[1], JSON.parse(un(m[2]))]));
+const offOf = (sql) => Object.fromEntries([...sql.matchAll(/\('([0-9a-f-]{36})'::uuid, '((?:[^']|'')*)'::jsonb\)/g)].map((m) => [m[1], JSON.parse(un(m[2]))]));
+export const OFF2 = offOf(SQL2);
+/** 0302 (decision 32): the words of «قد إيه» and «إمتى» */
+const SQL3 = read('0302_ar_brain.sql'); export const WORDS3 = wordsOf(SQL3); export const OFF3 = offOf(SQL3);
 const sqlList = (k) => [...SQL0.match(new RegExp(`'${k}', jsonb_build_array\\(([^)]*)\\)`))[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
 const sqlText = (k) => SQL0.match(new RegExp(`'${k}', E'([^']*)'`))[1].replace(/\\n/g, '\n');
 /** the site's button's inquiry (0295) — and «حالة الشحن», a row the team made on the page (its shape only): 0298 adds words to both */
@@ -25,11 +28,12 @@ export const customersAfter0296 = (items) => items.filter((x) => x.aud === 'cust
   if (x.id.endsWith('000080')) { s.text = '{المنتج} بيوصلك في خلال {مدة_التوصيل} من تأكيد الأوردر (تصنيع وتوصيل) 🙏 وأول ما يخرج هنبلّغك هنا.'; s.textEn = '{المنتج} reaches you within {مدة_التوصيل} of confirming the order (making and delivery) 🙏 We will tell you here once it is on its way.'; }
   return { ...x, spec: s };
 }).concat(INFO);
-/** … and as they are after 0298: what the live site has (with `team` — the row the team added on the page) */
-export const customersAfter = (items, { team = false } = {}) => customersAfter0296(items).concat(SITE, team ? [SHIP] : []).map((x) => {
-  const s = { ...x.spec }; const off = OFF2[x.id]; const w = WORDS2[x.id];
+/** … and as they are after 0298 and 0302: what the live site has (with `team` — the row the team added on the page) */
+const worded = (x, OFF, W) => { // the words a migration takes off a row, then the ones it adds while there is place
+  const s = { ...x.spec }; const off = OFF[x.id]; const w = W[x.id];
   if (off) { s.keys = s.keys.filter((k) => !off.includes(k)); s.keysEn = (s.keysEn || []).filter((k) => !off.includes(k)); }
   if (w) { s.keys = add(s.keys, w[0]).slice(0, Math.max(60, s.keys.length)); s.keysEn = add(s.keysEn, w[1]).slice(0, Math.max(60, (s.keysEn || []).length)); }
-  if (x.id.endsWith('000192')) { s.text = 'أكيد يا {الاسم} 👋 اكتب سؤالك وهجاوبك على طول، أو اختار من دول:'; s.textEn = 'Sure {الاسم} 👋 type your question and I will answer right away, or pick one:'; }
   return { ...x, spec: s };
-}).concat(INFO2);
+};
+export const customersAfter = (items, { team = false } = {}) => customersAfter0296(items).concat(SITE, team ? [SHIP] : []).map((x) => worded(x, OFF2, WORDS2)).map((x) => (x.id.endsWith('000192')
+  ? { ...x, spec: { ...x.spec, text: 'أكيد يا {الاسم} 👋 اكتب سؤالك وهجاوبك على طول، أو اختار من دول:', textEn: 'Sure {الاسم} 👋 type your question and I will answer right away, or pick one:' } } : x)).concat(INFO2).map((x) => worded(x, OFF3, WORDS3));

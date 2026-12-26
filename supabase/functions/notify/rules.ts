@@ -994,7 +994,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     }
     case 'autoreply.learned': {
       const WHO: Record<string, string> = { customers: 'عميل', makers: 'مبتكر', team: 'عضو في الفريق' };
-      const HOW: Record<string, string> = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
+      const HOW: Record<string, string> = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'Claude رد' };
       const tab = (a: unknown) => (a === 'makers' || a === 'team' ? String(a) : 'customers');
       const scope = (a: unknown): Partial<Ent> => (a === 'team' ? { users: [], only: true } : {}); // the team's own: the admin only
       if (st === 'unknown') {
@@ -1073,7 +1073,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         const c = r.conversation_id != null ? info.get(String(r.conversation_id)) : null; const who = c ? c.group.name : r.aud === 'makers' ? 'مبتكر' : r.aud === 'team' ? 'عضو' : 'عميل';
         const line = st === 'failed' ? (n > 1 ? n + ' رسايل آلية' : 'رسالة آلية') + ' مااتبعتتش لـ ' + who + ' على ' + chName(r.channel) + (failWhy(r.code) ? ' — ' + failWhy(r.code) : '')
           : st === 'handoff' ? 'محادثة ' + who + ' على ' + chName(r.channel) + ' اتحوّلت للفريق' + (RUN_WHY[String(r.code ?? '')] ? ' — ' + RUN_WHY[String(r.code)] : '')
-          : 'المساعد الخارجي رد على ' + who + ' على ' + chName(r.channel);
+          : 'Claude رد على ' + who + ' على ' + chName(r.channel);
         return { id: 'ar' + st + ':' + r.id, name: who, state: label, line, entity: r.conversation_id != null ? 'cs/' + r.conversation_id : 'autoreply-reports',
           ...(c ? c.scope : teamOnly(r.aud)), ...(c ? { group: c.group } : {}) } as Ent;
       });

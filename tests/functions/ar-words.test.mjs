@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../../tools/autoreply-proto/seed.mjs';
-import { BANK } from './ar-bank.mjs';
-import { INFO2, OFF2, WORDS2, customersAfter } from './ar-info.mjs';
+import { BANK, UNSURE } from './ar-bank.mjs';
+import { INFO2, OFF2, OFF3, WORDS2, WORDS3, customersAfter } from './ar-info.mjs';
 
 // «الرد الآلي» for the customers, stage 2.1 — «الكلمات الناقصة» (docs/superpowers/plans/2026-12-23-autoreply-customers.md decisions 13–20): the shapes
 // customers write in, one line a reply. Every sentence here was written for the test — none is a customer's message.
@@ -40,6 +40,31 @@ test('decision 13: the same words in another order, with a word between them, jo
   // «على طول» is no length, «ألفين» is no «فين»
   assert.notEqual(name('هبعتهالك على طول'), 'مقاس المنتج'); assert.notEqual(name('يوصل الفين جنيه'), 'حالة الأوردر');
   assert.equal(M.words('فين الاوردار'), 'فين الاوردر'); assert.equal(M.words('بياخد اد ايه'), 'بياخد قد ايه'); assert.equal(M.words('ب كام دي'), 'بكام دي'); assert.equal(M.words('fen el order'), 'فين الاوردر');
+});
+
+test('decision 32: «قد إيه» · «إمتى» beside a delivery word ask how long, not how much — and «كام يوم» of a statement asks nothing', () => {
+  for (const t of ['هكلمك بعد كام يوم', 'هرد عليكم بعد كام يوم', 'هاخد كام يوم افكر وارد عليكم', 'مستنيه ردكم من كام يوم', 'لو طلبت النهارده وغيرت رايي بكره', 'لو عملت اوردر ينفع ادفع كاش؟', 'لو طلبت النهارده فيه خصم؟']) assert.notEqual(name(t), 'مدة التوصيل', t);
+  assert.equal(name('لو عملت اوردر ينفع ادفع كاش؟'), 'طرق الدفع'); assert.equal(M.words('bta5od ad eh'), 'بتاخد قد ايه'); assert.equal(M.words('nice ad'), 'nice ad', 'an English «ad» is no «قد»');
+  assert.ok(Object.keys(WORDS3).length >= 20); for (const [id, L] of Object.entries(OFF3)) for (const w of L) assert.ok(!ITEMS.find((r) => r.id === id).keys.includes(w), w);
+  for (const r of ITEMS) assert.ok(r.keys.length <= 56, r.name + ': room for the team\'s own words');
+});
+
+test('decision 33: a keyword is read for what it is said about — inside another word, after «مفيش», beside a colour, a delivery word or thirty chairs it says something else', () => {
+  for (const [t, n] of Object.entries({
+    // where the word starts: «غالي» is not in «شغالين», «اكد الاوردر» not in «ياكد الاوردر» — a joined «و · ب · ال» is no matter
+    'انتوا شغالين النهارده': 'مواعيد الشغل', 'محدش كلمني يأكد الاوردر': 'محدش رد عليا', 'والمقاس كام': 'مقاس المنتج',
+    // a colour beside «متوفر», a delivery word beside «بكام», another thing beside «متاح»
+    'متوفر منها اسود؟': 'ألوان المنتج', 'المنتج متوفر؟': 'المنتج متاح؟', 'بتوصل بكام لحد طنطا': 'سعر الشحن', 'الكرسي بكام وبتوصلوا طنطا': 'سعر المنتج', 'موجود عندكم فرع في اسكندريه': 'المعرض والفرع',
+    // thirty are a quantity, three an order
+    'عايز 30 كرسي': 'كميات وجملة', 'عايز 3 كراسي': 'أوردر جديد',
+    // «لو … ارجعها» asks what happens then, «عايزه ارجعها» asks for it
+    'لو معجبتنيش ممكن ارجعها': 'الاسترجاع والاستبدال', 'if it is too big can i send it back': 'الاسترجاع والاستبدال', 'عايزه ارجعها': 'طلب مرتجع',
+    'اتأخرتوا الغو كل حاجه': 'إلغاء الأوردر', 'انا مطلبتش حاجه عايزه الغي': 'إلغاء الأوردر', 'السرير ده عرضو كام': 'مقاس المنتج', 'حيوصل امتي': 'الشحن',
+  })) assert.equal(name(t), n, t);
+  // … and what no reply speaks of gets none: Claude's to read, else the team's
+  for (const t of ['ضمان الكرسي كام سنه', 'فاتوره ضريبيه لو سمحتوا', 'نوعها ايه اللمبه دي', 'مفيش حاجه وصلت لحد دلوقتي يا جماعه', 'how long is the shelf', 'لون القماش بيبهت؟']) assert.equal(name(t), 'handoff:not_understood', t);
+  // the makers and the team read a word wherever it is, as before
+  assert.equal(M.match([{ id: 'x', to: 'makers', on: true, kind: 'reply', keys: ['غالي'] }], 'makers', 'انتوا شغالين').k, 'غالي');
 });
 
 test('decision 14: a greeting or a thank-you never hides what he says after it', () => {
@@ -88,7 +113,7 @@ test('decision 19: «عندي سؤال» · «عندي طلب» ask what about, 
 
 test('decision 17: a word too general waits for the rest — «كام» alone is a price, beside something else it is that thing\'s; «وزنه كام» is no price', () => {
   assert.equal(name('وزنه كام'), 'وزن المنتج'); const off = { items: ITEMS.filter((r) => r.name !== 'وزن المنتج') }; // (the site has that inquiry off)
-  for (const t of ['وزنه كام', 'بيستحمل كام كيلو', 'فيه كام درج']) assert.equal(name(t, off), 'handoff:not_understood', t);
+  for (const t of ['وزنه كام', 'بيستحمل كام كيلو', 'فيه كام درج', 'وزن الترابيزة الرخام الدائرية الكبيرة كام']) assert.equal(name(t, off), 'handoff:not_understood', t);
   assert.equal(run('العنوان بالتفصيل').code, 'meaning'); // the shop's own word: «قصدك: المعرض · تعديل العنوان» — it was read as a made-to-measure request
   // his «yes» is a word or two; «انا مش موجوده» is about her, not the product
   assert.notEqual(name('بعد الساعه 11 مش هعرف ارد على التأكيد'), 'تأكيد الأوردر'); assert.notEqual(name('بكره مش هكون موجوده في البيت'), 'المنتج متاح؟');
@@ -116,4 +141,27 @@ test('decision 14: his first words — a name or a stray word is welcomed, a que
 test('«قصدك» (decision 16): one shared word is enough only when it is all he says, or one of the shop\'s own', () => {
   const near = (t) => M.close(ITEMS, 'customers', M.rest(M.words(t)), seed.settings.dict).map((r) => r.name);
   assert.ok(near('اوردر الكنبه').includes('حالة الأوردر')); for (const t of ['مين اللي عامله', 'ده شغل يدوي', 'كارت معايده مكتوب', 'بكره مش هكون موجوده']) assert.deepEqual(near(t), [], t);
+});
+
+test('decision 31: one word of a reply among many it doesn\'t know is no answer — Claude\'s to read first, else the team\'s', () => {
+  const id = (n) => ITEMS.find((r) => r.name === n).id; const read = (t) => M.read(ITEMS, 'customers', M.words(t), seed.settings.dict, []);
+  for (const [n, L] of Object.entries(UNSURE)) for (const t of L) for (const seen of [true, false]) {
+    assert.deepEqual([read(t).r.name, M.doubt(read(t), M.words(t), t)], [n, true], t); // the word is found …
+    const d = run(t, { state: { seen } }); assert.deepEqual([d.what, d.code, d.item, d.unread, d.doubt, d.learn.how, d.state.handed], ['handoff', 'not_understood', null, t, id(n), 'human', false], t); // … and that reply isn't sent
+  }
+  // the whole bank is sure of what it answers — but the complaints, which ask for their details whatever else is said (Claude reads them first too)
+  const odd = Object.values(BANK).flat().filter((t) => { const h = read(t); return h && M.doubt(h, M.words(t), t); }); assert.ok(odd.length <= 4, odd.join(' · '));
+  for (const t of odd) { const d = run(t); assert.ok(d.code === 'upset' || (d.what === 'req' && d.code === 'asked' && d.unread === t && d.doubt === d.item.id), t); }
+  assert.deepEqual([run('ابني كسر الترابيزه وعايزه اصلحها').item.name, name('اختي كنسلت الميعاد عشان تعبانه النهارده')], ['منتج تالف', 'handoff:not_understood'], 'an order is never cancelled by a word');
+  // «ماوصلتش» · «مجاش» say it all; a word learned for it, or one of several messages that says it by itself, is sure
+  assert.equal(name('المندوب قالي هيعدي بعد الضهر ومجاش'), 'الشحن'); assert.equal(name('ينفع تبعتولي عينه من القماش الاول', { learned: [{ phrase: 'تبعتولي عينه من القماش', item: id('صور حقيقية') }] }), 'صور حقيقية');
+  const two = ['الركن عندي ضيق ومحتاجه حاجه رفيعه جنب الباب', 'مقاس الكونسول']; assert.deepEqual([name(two.join('\n'), { parts: two }), name(two.join(' '))], ['مقاس المنتج', 'handoff:not_understood']);
+  // what the system asked him for is its answer, whatever word is in it: a product's name, the details of a request
+  const p = run('ترابيزة قهوة خشب زان مدورة', { state: { seen: true, need: 'product', pending: id('سعر المنتج') } }); assert.deepEqual([p.what, p.item.name, p.ask.retry, p.unread], ['ask', 'سعر المنتج', true, undefined]);
+  for (const t of ['المندوب رمى الكرتونة والحرف اتبهدل من الجنب', 'هو المندوب رمى الكرتونة كده ليه']) { const r = run(t, { state: { seen: true, req: 'details', pending: id('مشكلة في الأوردر') } }); assert.deepEqual([r.what, r.code, r.item.name], ['req', 'confirm', 'مشكلة في الأوردر'], t); }
+  // in the middle of a talk with the team it is the rest of that talk: nobody is asked, nothing is paid for
+  const talk = run('انا كلمت المندوب وقفل في وشي', { lastHuman: NOW - 5 * HOUR }); assert.deepEqual([talk.code, talk.unread, talk.learn], ['info', undefined, null]);
+  assert.match(run('the delivery guy never called me back yesterday').say[0].tpl, /^We got your message/);
+  // the makers and the team read as before
+  assert.equal(M.doubt({ r: { id: 'x', to: 'makers', kind: 'ask', keys: ['رصيد'] }, k: 'رصيد', nk: 'رصيد', via: '' }, 'الرصيد بتاع صاحبي اتحول غلط امبارح بالليل', ''), false);
 });

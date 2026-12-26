@@ -6,7 +6,9 @@
 // ar_items_specs (0223 — security invoker: the rows the member may write). The items and the settings row «ar» start from the same
 // module 0223's seed was written from (tools/autoreply-proto/seed.mjs). On by default — the state after the deploy;
 // opts.arMissing = a project before 0222 (the tables are not there: 404 PGRST205 / PGRST202).
-//   opts.autoreply = { items, subs, hidden, approvals, learned, runs, settings } replaces the seeded parts it names.
+//   opts.autoreply = { items, subs, hidden, approvals, learned, runs, settings, phrases, spent } replaces the seeded parts it names.
+// 0302 (Claude and the customers): the learned phrases are the stand-in's own ai_phrases (mock.aiPhrases, started from opts.autoreply.phrases),
+// ar_phrase_decide · ar_brain_spent here, and cs-auto's `try` beside the engine's other actions (supabase-mock.mjs).
 import SEED from '../../tools/autoreply-proto/seed.mjs'; // a module, not a file read: the demo copy runs this mock in the browser
 const copy = (x) => JSON.parse(JSON.stringify(x));
 export const AR_SEED = SEED; // the specs compare the page with the 197 starters
@@ -32,7 +34,7 @@ export function arState(opts) {
     hidden: copy(a.hidden || []).map((h) => ({ created_by: null, created_at: at, ...h })),
     approvals: copy(a.approvals || []), learned: copy(a.learned || []).map((x) => ({ status: 'pending', reply: null, suggestion: {}, conversation_id: null, decided_by: null, decided_at: null, created_at: at, ...x })),
     runs: copy(a.runs || []).map((x, i) => ({ id: i + 1, channel: null, conversation_id: null, item_id: null, code: null, meta: {}, ...x })),
-    settings: copy(a.settings || SEED.settings), seq: 0, writes: [], calls: [],
+    settings: copy(a.settings || SEED.settings), spent: Number(a.spent) || 0, seq: 0, writes: [], calls: [],
   };
 }
 
@@ -58,7 +60,7 @@ const reaches = (roles, level, m) => { const want = roles || []; const main = wa
 export function arRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const A = mock.ar;
   const tbl = /^\/rest\/v1\/(ar_items|ar_subs|ar_hidden|ar_learned|ar_runs|ar_approvals|ar_states)$/.exec(path);
-  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs|ar_approval_decide)$/.exec(path);
+  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs|ar_approval_decide|ar_phrase_decide|ar_brain_spent)$/.exec(path);
   if (!tbl && !rpc) return null;
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!A) return tbl ? refuse(404, 'PGRST205', 'Could not find the table \'public.' + tbl[1] + '\' in the schema cache') : refuse(404, 'PGRST202', 'Could not find the function public.' + rpc[1] + ' in the schema cache');
@@ -87,6 +89,12 @@ export function arRoute(c) {
       if (!may(x.aud)) return refuse(403, '42501', 'forbidden');
       Object.assign(x, { status: b.p_status, decided_by: u.id, decided_at: now() }); A.writes.push({ table: 'ar_learned', op: 'decide', id: x.id, status: b.p_status });
       return json(200, null);
+    }
+    if (name === 'ar_brain_spent') return json(200, admin ? A.spent : 0); // a member sums his own rows only (ai_runs' policy)
+    if (name === 'ar_phrase_decide') {
+      if (!manage) return refuse(403, '42501', 'forbidden'); if (typeof b.p_ok !== 'boolean') return refuse(400, '22023', 'invalid: ok');
+      const x = (mock.aiPhrases || []).find((r) => r.id === Number(b.p_id) && ['customers', 'makers'].includes(r.aud)); if (!x) return refuse(404, 'P0002', 'not found');
+      Object.assign(x, { status: b.p_ok ? 'learned' : 'dismissed', others: [], decided_by: u.id, decided_at: now() }); A.writes.push({ table: 'ai_phrases', op: 'decide', id: x.id, ok: b.p_ok }); return json(200, null);
     }
     if (name === 'ar_approval_decide') { // 0248: the first who decides closes it; approved = an internal request for the item's team
       const x = A.approvals.find((r) => r.id === b.p_id); if (!x) return refuse(404, 'P0002', 'not found');
@@ -194,6 +202,7 @@ export function arRoute(c) {
     const list = rows.filter(sees).filter(match).filter((r) => may(r.aud));
     for (const r of list) {
       rows.splice(rows.indexOf(r), 1);
+      if (t === 'ar_items' && r.aud === 'customers' && r.spec && r.spec.by === 'claude') (mock.aiPhrases || []).forEach((p) => { if (p.aud === 'customers' && p.meaning === r.id) p.status = 'dismissed'; }); // ar_items_by_ai_gone (0302)
       if (t === 'ar_subs') A.items.forEach((i) => { if (i.sub_id === r.id) i.sub_id = null; }); // on delete set null
       A.writes.push({ table: t, op: 'delete', id: r.id || null, aud: r.aud, kind: r.kind, box: r.box || null });
     }

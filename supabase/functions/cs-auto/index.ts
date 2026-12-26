@@ -9,12 +9,15 @@
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (cs.view ≠ N) → the last tick, live, the channels' readiness (WhatsApp 1 / the page linked).
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
+//     try     (who runs the customers' replies — cs.manage F or the admin) { text } → «شوف رد Claude» of «جرّب المحادثة»: a real call on the
+//             day's money (_shared/ar-brain-run.ts tryBrain) — nothing is sent, nothing is learned.
 // The inbound rules (a first message, outside the hours) run inside cs-channel / cs-whatsapp through the same shared module.
 // Nothing here logs a token, a phone number or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { type Deps as RunDeps, autoSettings, linksOf, quiet, tick } from '../_shared/cs-auto-run.ts';
 import { approvalsTick } from '../_shared/ar-approvals.ts';
 import { arSendDue } from '../_shared/ar-run.ts';
+import { brainTick, tryBrain } from '../_shared/ar-brain-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -26,16 +29,16 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-type Who = { uid: string; admin: boolean; view: boolean };
+type Who = { uid: string; admin: boolean; view: boolean; manage: boolean };
 async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!jwt || !deps.userDb || !deps.userId) return null;
   const member = deps.userDb(jwt);
   const { data: adminData, error: adminErr } = await member.rpc('is_admin'); const admin = !adminErr && adminData === true;
   const uid = await deps.userId(jwt); if (!uid) return null;
-  if (admin) return { uid, admin, view: true };
-  const { data, error } = await member.rpc('has_perm', { key: 'cs.view' });
-  return { uid, admin: false, view: !error && String(data ?? 'N') !== 'N' };
+  if (admin) return { uid, admin, view: true, manage: true };
+  const [{ data, error }, { data: m, error: mErr }] = await Promise.all([member.rpc('has_perm', { key: 'cs.view' }), member.rpc('has_perm', { key: 'cs.manage' })]);
+  return { uid, admin: false, view: !error && String(data ?? 'N') !== 'N', manage: !mErr && m === 'F' };
 }
 async function syncAllowed(deps: Deps, secret: string) { const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret }); return !error && data === true; }
 
@@ -62,11 +65,18 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       try { r.approvals = await approvalsTick(deps as any); } catch (e) { console.error('ar approvals: ' + quiet(e)); }
       // phase 8 prep: the replies held past a number's daily cap, sent at the next opening hour (ar-run.ts arSendDue)
       try { r.arHeld = await arSendDue(deps as any); } catch (e) { console.error('ar held: ' + quiet(e)); }
+      // the questions the team answered itself → a suggestion in «السيستم اتعلّم» (2026-12-23-autoreply-customers.md decision 27; public.ar_brain_due)
+      try { r.brain = await brainTick(deps); } catch (e) { console.error('ar brain tick: ' + quiet(e)); }
       return json(200, r);
     } catch (e) { console.error('cs-auto tick: ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const who = await whoIs(req, deps); if (!who) return json(401, { error: 'unauthorized' });
-  if (action !== 'tick' && action !== 'status') return json(400, { error: 'unknown_action' });
+  if (action !== 'tick' && action !== 'status' && action !== 'try') return json(400, { error: 'unknown_action' });
+  if (action === 'try') {
+    if (!who.manage) return json(401, { error: 'unauthorized' });
+    const text = typeof args.text === 'string' ? args.text.trim() : ''; if (!text || text.length > 500) return json(400, { error: 'text' });
+    try { return json(200, await tryBrain(deps, text, who.uid)); } catch (e) { console.error('cs-auto try: ' + quiet(e)); return json(500, { error: 'failed' }); }
+  }
   if (action === 'status' && !who.view) return json(401, { error: 'unauthorized' });
   if (action === 'tick' && !who.admin) return json(401, { error: 'unauthorized' });
   try { return action === 'status' ? await status(deps) : json(200, await tick(deps, { dry: args.dry === true })); }

@@ -137,7 +137,8 @@ const T = {
     ok(Math.abs(box.y - (bar ? bar.y + bar.height : 0)) <= 1, 'the popup starts under the staging banner, so the design page keeps its own head', [box.y, bar]);
     ok(clear(...await pair(p)), 'and the close button is whole', await pair(p));
     ok(await popupOf(p).locator('.x').evaluate((b) => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }), 'the close button is a 44px target');
-    ok((await behind(p)).every((v) => v === true), 'the rest of the page is inert while it is open', await behind(p));
+    const inert = await behind(p);
+    ok(inert.length > 0 && inert.every((v) => v === true), 'the rest of the page is inert while it is open', inert);
     let out = false;
     for (let i = 0; i < 12 && !out; i++) { await p.keyboard.press('Tab'); out = await p.evaluate(() => { const a = document.activeElement; return !!(a && a.closest && a.closest('a[href]') && !a.closest('[data-ibtekr-design-popup]')); }); }
     ok(!out, 'Tab never leaves the popup for the page behind');

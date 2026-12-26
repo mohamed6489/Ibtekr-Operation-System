@@ -1269,3 +1269,39 @@ Deno.test('category_name (category-ai decision 3): products.add or the admin; th
   const wrong = setup({ replies: [msg({ name: 'Lighting' }, { model: 'claude-haiku-5-5' })] });
   assertEquals((await call(wrong.deps, { action: 'category_name', name: 'Lighting', from: 'en' })).body.name, '', 'English back for an Arabic ask = nothing');
 });
+
+// The owner 26 Dec (the live test of the 70 questions, cause 1 — «أي رقم يطلع من غير بيانات يترفض»): the answer names a figure while the
+// message carried no block of the system's data → nothing is shown or kept, and the member is asked to approve the kind (the page's own
+// `need` path). An answer with no figure goes through; a link's digits are not a figure; once the kind is approved the read travels with
+// the message and the answer stands; and a number the member typed himself is his only as a name (an order or a tracking number), never
+// as a price or an amount.
+Deno.test('agent (26 Dec, cause 1 — the invented number): a figure with no data given → the kinds to approve and no turn kept; no figure → the answer as it is; a link is not a figure; an approved kind reads and answers; his own order number is his, his own number as a price is not', async () => {
+  const seed = { ai_agents: [{ id: 'stock', name: 'التشغيل الذكي', about: '', perm: 'inventory.view', sees: ['inventory'], role: 'اللوجستيك والشحن', instructions: '', archived_at: null }] };
+  const memberSeed = { inv_lots: [{ name: 'مخدة', sku: 'IBT1', reason: 'مرتجع', status: 'بانتظار الفحص', loc: 'R', mode: 'أمانة', condition: null, since: '2026-11-01', closed_at: null }], inv_consolidations: [] };
+  const { deps, asked, db } = setup({ seed, memberSeed, replies: [
+    msg({ text: 'عندك 3 قطع مرتجعة مستنية الفحص' }), // 1 — a figure and no data
+    msg({ text: 'تحت أمرك — اسألني عن المخزن' }), // 2 — no figure, no data
+    msg({ text: 'شوف اللينك https://ibtekr.club/inventory/2026' }), // 3 — a link's digits
+    msg({ text: 'عندك قطعة واحدة مستنية الفحص' }), // 4 — after the member approved the kind
+    msg({ text: 'أوردر 184458 لسه في التصنيع' }), // 5 — his own order number, used as a name
+    msg({ text: 'أوردر 184458 الإجمالي 2,180 جنيه' }), // 6 — his order number, but a price he never gave
+  ] });
+  const r = await call(deps, { action: 'agent', agent: 'stock', question: 'كام قطعة في المخزن؟', share: [] }, 'jwt-add');
+  assertEquals([r.res.status, r.body.result, r.body.need_data, r.body.shared], [200, 'ok', ['inventory'], []]);
+  assertEquals([r.body.text, r.body.chat], [undefined, undefined], 'no answer and no chat: the page asks the member first');
+  assertEquals([db.rows('mkt_agent_chats').length, db.rows('mkt_agent_messages').length], [0, 0], 'nothing was read or written');
+  assert(asked[0].system.map((b: any) => b.text).join('\n').includes('Every figure in your answer must be one the message already carries'), 'the rule travels in the prompt');
+  const ok = await call(deps, { action: 'agent', agent: 'stock', question: 'إيه الأخبار؟', share: [] }, 'jwt-add');
+  assertEquals([ok.res.status, ok.body.text, ok.body.need_data], [200, 'تحت أمرك — اسألني عن المخزن', undefined]);
+  const link = await call(deps, { action: 'agent', agent: 'stock', question: 'فين اللينك؟', share: [] }, 'jwt-add');
+  assertEquals([link.res.status, link.body.need_data, link.body.text], [200, undefined, 'شوف اللينك https://ibtekr.club/inventory/2026']);
+  const given = await call(deps, { action: 'agent', agent: 'stock', question: 'كام قطعة في المخزن؟', share: ['inventory'] }, 'jwt-add');
+  assertEquals([given.res.status, given.body.text, given.body.shared], [200, 'عندك قطعة واحدة مستنية الفحص', ['inventory']]);
+  assert(asked[3].messages.at(-1).content[0].text.includes('<data>'), 'the read travelled with the message');
+  // his own number, used as a name: answered without asking him to approve anything
+  const mine = await call(deps, { action: 'agent', agent: 'stock', question: 'أوردر 184458 اتشحن؟', share: [] }, 'jwt-add');
+  assertEquals([mine.res.status, mine.body.need_data, mine.body.text], [200, undefined, 'أوردر 184458 لسه في التصنيع']);
+  // his own number, but the answer turns it into a price: refused like any figure it did not read
+  const priced = await call(deps, { action: 'agent', agent: 'stock', question: 'أوردر 184458 اتشحن؟', share: [] }, 'jwt-add');
+  assertEquals([priced.res.status, priced.body.need_data, priced.body.text], [200, ['inventory'], undefined]);
+});

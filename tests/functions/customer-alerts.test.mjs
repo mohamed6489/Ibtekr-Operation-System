@@ -4,7 +4,7 @@
 // his message, and the engine's plan (once per order × state × channel).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { catalogue as C, customerPlan } from '../../supabase/functions/_shared/notif-engine.js';
+import { catalogue as C, customerPlan, lateOrder, NEW_FRESH_H, NEW_LATE_H } from '../../supabase/functions/_shared/notif-engine.js';
 import { alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
 
 const RULE = { id: 'r1', name: 'أوردرك اتشحن', element: 'customers', type: 'order_status', state: 'قيد الشحن', at: '09:00', instant: true, repeat: '24h', days: [], show: 'until_state', hours: 0,
@@ -29,7 +29,7 @@ test('the element «العملاء»: two alert types (main / sub order status �
 
 // Safwat 15 Dec (0263 — «نوع التنبيه … اوردر رئيسي و الوضع يبقي اوردر جديد … لو قيمة الاوردر اعلي او تساوي 2000 رسالة و اقل من 2000 رسالة تانية»)
 test('«أوردر جديد» is the first state of «حالة الأوردر الرئيسي» — also over the system\'s own statuses; a rule on the old type reads as it', () => {
-  assert.deepEqual(C.statesOf('customers', 'order_status', {})[0], { kind: 'event', id: 'new', label: 'أوردر جديد' });
+  assert.deepEqual(C.statesOf('customers', 'order_status', {})[0], { kind: 'event', id: 'new', label: 'أوردر جديد', anyHour: true });
   const dyn = C.statesOf('customers', 'order_status', { order: ['جاري التنفيذ', 'مكتمل'] });
   assert.deepEqual(dyn.map((s) => s.id), ['new', 'جاري التنفيذ', 'مكتمل'], 'first, then the settings\' statuses');
   assert.equal(C.stateOf('customers', 'order_status', 'new', { order: ['مكتمل'] }).label, 'أوردر جديد');
@@ -134,6 +134,38 @@ test('the engine\'s plan: his message on each of the rule\'s channels open now, 
   assert.deepEqual(customerPlan({ rule: { ...RULE, element: 'orders', type: 'status', roles: ['cs'] }, ents, sent: [], now: NOW, channels: ['whatsapp'] }), []);
   assert.deepEqual(customerPlan({ rule: RULE, ents: [{ ...ents[0], group: { g: 'vendor', id: 'v' } }, { ...ents[1], group: { g: 'customer', id: 'abc', name: 'x' } }], sent: [], now: NOW, channels: ['whatsapp'] }), []);
   assert.deepEqual(customerPlan({ rule: null, ents, sent: [], now: NOW, channels: ['whatsapp'] }), []);
+});
+
+// Safwat 26 Dec («على طول دايمًا» — the plan's decision 9): the customer who has just ordered hears at once, the quiet hours included
+test('«أوردر جديد» at any hour: the state of «لحظي» alone — a time of its own, another status, a product\'s status, another element wait for the end of the quiet hours', () => {
+  const NEW = { ...RULE, state: 'new' };
+  assert.equal(C.anyHour(NEW), true);
+  assert.equal(C.anyHour(C.movedRule({ ...RULE, type: 'order_new', state: 'new' })), true, 'a rule saved on the old type reads as it');
+  for (const [why, r] of [['«ميعاد محدد»', { ...NEW, instant: false }], ['another status', RULE], ['a product\'s status', { ...RULE, type: 'sub_status', state: 'مؤكد' }],
+    ['the team\'s own «أوردر جديد»', { ...RULE, element: 'orders', type: 'update', state: 'new', roles: ['cs'] }], ['a report\'s data type', { ...RULE, type: 'list', state: 'all' }], ['none', null]]) assert.equal(C.anyHour(r), false, why);
+  // no other state of the catalogue is flagged
+  const flagged = C.ELEMENTS.flatMap((e) => e.types.flatMap((t) => t.states.concat(t.first || []).filter((s) => s.anyHour).map((s) => e.id + '.' + t.id + '.' + s.id)));
+  assert.deepEqual([...new Set(flagged)], ['customers.order_status.new']);
+});
+
+test('the plan marks a message `atOnce` for an order placed in the last hour only — one a few hours old, or whose time is not read, waits like the rest', () => {
+  const NEW = { ...RULE, state: 'new' }; const ago = (min) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const plan = (rule, placed) => customerPlan({ rule, ents: [ent('cus:o:21:new', 21, { state: 'أوردر جديد', placed })], sent: [], now: NOW, channels: ['whatsapp'] }).map((x) => !!x.atOnce);
+  assert.deepEqual([NEW_FRESH_H, NEW_LATE_H], [1, 24]);
+  for (const [min, want] of [[0, true], [2, true], [60, true], [61, false], [300, false]]) assert.deepEqual(plan(NEW, ago(min)), [want], min + ' minutes');
+  assert.deepEqual(plan(NEW, undefined), [false], 'the order\'s own time not read');
+  assert.deepEqual(plan({ ...NEW, instant: false }, ago(2)), [false], '«ميعاد محدد»');
+  assert.deepEqual(plan(RULE, ago(2)), [false], 'another status');
+});
+
+test('an order that came into the system more than a day after it was placed is no news to its customer (lateOrder)', () => {
+  const o = (placed, came) => ({ placed_at: placed, created_at: came });
+  assert.equal(lateOrder(o('2026-12-13T23:34:30Z', '2026-12-26T05:16:31Z')), true, 'an order of 14 Dec brought in on 26 Dec');
+  assert.equal(lateOrder(o('2026-12-26T01:15:16Z', '2026-12-26T01:15:49Z')), false);
+  assert.equal(lateOrder(o('2026-12-25T10:00:00Z', '2026-12-26T09:59:00Z')), false, 'under a day: his message still goes');
+  assert.equal(lateOrder(o('2026-12-25T10:00:00Z', '2026-12-26T10:01:00Z')), true);
+  assert.equal(lateOrder(o('2026-12-26T01:20:00Z', '2026-12-26T01:15:00Z')), false, 'the site\'s clock a little ahead');
+  assert.equal(lateOrder(o(null, '2026-12-26T01:15:00Z')), false); assert.equal(lateOrder(null), false);
 });
 
 test('«اكتب بالذكاء الاصطناعي» for «رسالة العميل»: a rule of «العملاء» only, his variables only, nothing to add to the system, no propose', () => {

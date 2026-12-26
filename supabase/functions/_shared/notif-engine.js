@@ -242,6 +242,14 @@ export function makerPlan({ rule, ents, sent, now, clock, channels }) {
 // the rule's channels open to customers now (`channels` — WhatsApp = a customers' number linked; e-mail = its switch): once per thing and
 // channel (an event — the order × the status it moved into). Never the bell. sent: the rule's messages before [{ entity_id, order_id, ch }]
 // (notif_ext_out). → [{ rule_id, entity_id, order_id, ch, title, body, at }] — no phone, no address, no e-mail (read when it goes out)
+// `atOnce` on a message = it goes out now even in the quiet hours (Safwat 26 Dec — «على طول دايمًا»; the plan's decision 9): «أوردر جديد»
+// (catalogue.anyHour) of an order placed in the last NEW_FRESH_H — the customer has just ordered. One a few hours old (the site or the
+// system was down) waits for their end like every other message: nobody is woken up for it
+export const NEW_FRESH_H = 1;
+// …and an order that came into the system more than a day after it was placed (a webhook the site never sent, an order brought in by
+// hand — 26 Dec: two of 14 Dec) is no news to its customer: «أوردر جديد» says nothing about it, at any hour
+export const NEW_LATE_H = 24;
+export const lateOrder = (o) => !!o && Date.parse(String(o.created_at)) - Date.parse(String(o.placed_at)) > NEW_LATE_H * H;
 export function customerPlan({ rule, ents, sent, now, channels }) {
   if (!rule || !C.customerRule(rule) || (rule.mode || 'single') === 'report') return [];
   const chs = (channels || []).filter((ch) => MAKER_CHANNELS.includes(ch) && (rule.channels || []).includes(ch)); if (!chs.length) return [];
@@ -250,7 +258,8 @@ export function customerPlan({ rule, ents, sent, now, channels }) {
   for (const e of ents || []) {
     const g = e && e.group; if (!g || g.g !== 'customer' || g.id == null || !/^\d+$/.test(String(g.id))) continue;
     const msg = C.customerText(rule, e); if (!msg.body) continue;
-    for (const ch of chs) if (!had.has(e.id + '|' + g.id + '|' + ch)) out.push({ rule_id: rule.id, entity_id: String(e.id), order_id: Number(g.id), ch, title: msg.title, body: msg.body, at: now });
+    const atOnce = C.anyHour(rule) && Date.parse(now) - Date.parse(String(e.placed)) <= NEW_FRESH_H * H; // the order's own time not read = it waits
+    for (const ch of chs) if (!had.has(e.id + '|' + g.id + '|' + ch)) out.push({ rule_id: rule.id, entity_id: String(e.id), order_id: Number(g.id), ch, title: msg.title, body: msg.body, at: now, ...(atOnce ? { atOnce: true } : {}) });
   }
   return out;
 }
@@ -279,7 +288,8 @@ export const nowOf = (cairo, nowMs) => ({ day: cairo.day, min: Number(String(cai
 // does the rule run on this tick (its time or «لحظي», its repeat — catalogue.runs) and is it on
 export const runsNow = (rule, cairo, nowMs) => rule && rule.active !== false && C.runs(rule, nowOf(cairo, nowMs), rule.last_run || null);
 
-// the quiet hours (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء»; the bell's rows are written all the same):
+// the quiet hours (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء»; the bell's rows are written all the same; one message
+// does not wait: the customer's «أوردر جديد» — customerPlan's `atOnce`, Safwat 26 Dec):
 // settings «notif».quiet = { days: 'الجمعة' | 'الجمعة والسبت' | 'لا يوجد', hours: 'من 11:00 م إلى 9:00 ص' } — the rest days whole, and
 // the hours each day, to the minute. cairo = { day: 'YYYY-MM-DD', time: 'HH:MM' }
 const AR_TIME = /(\d{1,2}):(\d{2})\s*(ص|م)/g;

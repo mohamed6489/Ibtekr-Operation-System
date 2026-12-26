@@ -1,40 +1,52 @@
-// design: the one door of «اعمل تصميمك» (docs/superpowers/plans/2026-12-23-design-editor.md). Phase 1 — the link only: a trial design
-// walks from the product to the cart, to the order, to the system. No sign-in: deployed with verify_jwt false, and the function
-// (service_role) checks every call itself. Two kinds of callers:
+// design: the one door of «اعمل تصميمك» (docs/superpowers/plans/2026-12-23-design-editor.md). Phase 2a — the customer's editor for the
+// `full` shape: the product's configuration, a design that starts, saves by version, confirms and uploads its own photos.
+// No sign-in: deployed with verify_jwt false, and the function (service_role) checks every call itself. Two kinds of callers:
 //   the customer's page (design.ibtekr.club) — a browser on one of our own addresses (CORS; any other Origin → 403), and a design opens
 //   only with its id and its long token together (we keep the token's SHA-256)
-//     { action: 'start', product, variation?, lang }  → { id, no, token }        the trial copy only (DESIGN_TRIAL = 1; else 403 'off');
-//                                                       a product with sizes / colours and none chosen → 409 'variation' { url } (its page)
-//     { action: 'load', id, token }                   → { no, status, locked, lang, variation, product: { name, price, image, url } }
-//     { action: 'to_cart', id, token }                → { url }                  the store's page + a number that works once, for 10 minutes
+//     { action: 'config', product, lang }              → the product, its print areas, templates, fonts, occasions and limits
+//     { action: 'start', product, variation?, lang, turnstile } → { id, no, token }   Turnstile first (403 'turnstile' { siteKey });
+//                                                       the trial copy (DESIGN_TRIAL = 1) skips the check; a product with sizes / colours
+//                                                       and none chosen → 409 'variation' { url } (its page)
+//     { action: 'load', id, token }                    → { no, status, locked, lang, variation, area, version, doc, photos, product }
+//     { action: 'save', id, token, version, area, doc } → { version }               409 'version' { version } when another tab wrote first
+//     { action: 'confirm', id, token, version, notes } → { confirmed }               the copy that gets printed
+//     { action: 'photo_start', id, token, mime, bytes } → { url, path }              one file, straight to its own link
+//     { action: 'photo_done', id, token, path }        → { id, w, h, url }           the server reads the bytes and decides
+//     { action: 'to_cart', id, token }                 → { url }                     the store's page + a number that works once, 10 minutes
 //   the store's own server (tools/wp-snippets/ibtekr-design.php) — signed with WOO_WEBHOOK_SECRET (x-ibtekr-time / x-ibtekr-sign)
 //     every call names the site it comes from — `site: 'https://ibtekr.club'`, in the signed body — and a host that is not the linked
 //     site's answers 403 'site' (a copy of the site carrying the same secret does not speak in its name)
-//     { action: 'products', site }                    → { page, ids: [..] }      every id (Arabic and English) whose button is «ابدأ التصميم»
-//     { action: 'cart_take', token, site }            → { design, no, lang, product, variation }
-//     { action: 'lock', order, designs: [..], site }  → { locked }               the order is placed: the design cannot change any more
-// The price never comes from here: the store's cart prices the product itself.
-//   401 'signature' · 403 'origin' / 'off' / 'site' · 404 'product' / 'design' / 'link' · 409 'locked' · 503 'not_linked' (no store address)
+//     { action: 'products', site } · { action: 'cart_take', token, site } · { action: 'lock', order, designs: [..], site }
+// The price never comes from here: the store's cart prices the product itself. The stored document is cleaned by
+// ../_shared/design-doc.js — known kinds, bounded numbers, hex colours, our fonts, and this design's own photos only.
+//   400 'doc' / 'args' · 401 'signature' · 403 'origin' / 'off' / 'site' / 'turnstile' · 404 'product' / 'design' / 'link'
+//   409 'locked' / 'version' / 'variation' · 413 'too_big' · 429 'rate' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
+import { MAX_PHOTOS, cleanDoc, cleanNotes, configOf } from '../_shared/design-doc.js';
+import { extOf, sniffImage } from '../_shared/design-image.js';
+import { clientIp, turnstileOk } from '../_shared/design-turnstile.js';
 import { withVault } from '../_shared/secrets.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
-export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string };
+export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done'];
 const BODY_MAX = 20_000;
+const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
+const PHOTO_MAX = 50 * 1024 * 1024;
+const LIMITS = { start: [20, 60], save: [120, 60], photo: [40, 60], confirm: [20, 60] } as const; // [calls, minutes]
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
 const fail = (what: string, error: unknown): never => { throw new Error(what + ' ' + ((error as { code?: string })?.code ?? 'db')); };
 
 // ---------------------------------------------------------------- reading
 
-const DESIGN = 'id, no, design_product_id, variation_id, lang, status, token_hash, locked_at';
+const DESIGN = 'id, no, design_product_id, variation_id, lang, status, token_hash, locked_at, area_id, doc, doc_version, confirmed_version, notes';
 async function oneOf(db: Db, table: string, cols: string, col: string, value: unknown): Promise<Json | null> {
   const { data, error } = await db.from(table).select(cols).eq(col, value).maybeSingle();
   if (error) fail(table, error);
@@ -56,26 +68,102 @@ async function shown(db: Db, product: Json, lang: string): Promise<Json> {
   return (id !== null && id !== Number(product.id) && await oneOf(db, 'products', 'id, name, price, image_url, permalink', 'id', id)) || product;
 }
 
+/** The print areas of a design's product, in their own order. */
+async function areasOf(db: Db, designProduct: string): Promise<Json[]> {
+  const { data, error } = await db.from('design_areas')
+    .select('id, design_product_id, side, name_ar, name_en, w_mm, h_mm, clip, locked, extra_price, position')
+    .eq('design_product_id', designProduct).order('position');
+  if (error) fail('design_areas', error);
+  return data ?? [];
+}
+/** The templates this product may start from (active ones only), and their ids for the document's own check. */
+async function templatesOf(db: Db, designProduct: string): Promise<Json[]> {
+  const { data: links, error } = await db.from('design_product_templates').select('template_id').eq('design_product_id', designProduct).eq('active', true).limit(500);
+  if (error) fail('design_product_templates', error);
+  const ids = [...new Set((links ?? []).map((r: Json) => String(r.template_id)))];
+  if (!ids.length) return [];
+  const { data, error: e } = await db.from('design_templates')
+    .select('id, name_ar, name_en, occasions, bg, artwork, elements, pinned, used_count')
+    .in('id', ids).eq('archived', false);
+  if (e) fail('design_templates', e);
+  return data ?? [];
+}
+async function fontsOf(db: Db): Promise<Json[]> {
+  const { data, error } = await db.from('design_fonts').select('slug, name_ar, name_en, family, weight, file_path, is_default').eq('active', true).order('position');
+  if (error) fail('design_fonts', error);
+  return data ?? [];
+}
+async function occasionsOf(db: Db): Promise<Json[]> {
+  const { data, error } = await db.from('design_occasions').select('slug, name_ar, name_en, starts_on, ends_on').eq('active', true).order('position');
+  if (error) fail('design_occasions', error);
+  return data ?? [];
+}
+
+/** One answer for a limit: a hash of the network address (never the address), or of the design for its own calls. */
+async function within(db: Db, key: string, action: keyof typeof LIMITS): Promise<boolean> {
+  const [limit, minutes] = LIMITS[action];
+  const { data, error } = await db.rpc('design_rate_take', { p_key: await tokenHash(key), p_action: action, p_limit: limit, p_minutes: minutes });
+  if (error) return true; // the limit's own table missing is not the customer's problem
+  return data !== false;
+}
+
 // ---------------------------------------------------------------- the customer's page
 
 type Answer = [number, Json];
 
-async function start({ db, env }: Deps, args: Json): Promise<Answer> {
-  if (env.DESIGN_TRIAL !== '1') return [403, { error: 'off' }]; // phase 2 opens it for customers, behind Turnstile and the request limits
+async function config({ db }: Deps, args: Json): Promise<Answer> {
+  const product = wooId(args.product);
+  if (product === null) return [400, { error: 'product' }];
+  const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
+  if (error) fail('design_product_of', error);
+  const p = dp && await productOf(db, dp);
+  if (!p) return [404, { error: 'product' }];
+  const [areas, templates, fonts, occasions] = await Promise.all([areasOf(db, dp), templatesOf(db, dp), fontsOf(db), occasionsOf(db)]);
+  const lang = langOf(args.lang);
+  const own = await shown(db, p, lang);
+  return [200, configOf({
+    product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
+    areas, templates, fonts, occasions,
+    limits: { photos: MAX_PHOTOS, maxBytes: 20 * 1024 * 1024, chars: 60, textPx: 200 },
+  })];
+}
+
+async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Promise<Answer> {
   const product = wooId(args.product);
   const variation = args.variation == null || args.variation === '' ? null : wooId(args.variation);
   if (product === null || (args.variation && variation === null)) return [400, { error: 'product' }];
+  // the trial copy (the reviewer's) walks past the human check; a customer's page does not
+  if (env.DESIGN_TRIAL !== '1') {
+    const secret = env.TURNSTILE_SECRET;
+    if (!secret) return [403, { error: 'off' }];
+    const ok = await turnstileOk({ secret, token: args.turnstile, ip: clientIp(req), fetchImpl });
+    if (!ok) return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
+  }
+  if (!await within(db, clientIp(req) || 'unknown', 'start')) return [429, { error: 'rate' }];
   const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
   if (error) fail('design_product_of', error);
   const p = dp && await productOf(db, dp);
   if (!p) return [404, { error: 'product' }];
   const lang = langOf(args.lang);
   if (p.type === 'variable' && variation === null) return [409, { error: 'variation', url: storePage(env.WOO_URL, (await shown(db, p, lang)).permalink) }];
+  const areas = await areasOf(db, dp);
   const token = newToken();
   const { data, error: e } = await db.from('designs')
-    .insert({ design_product_id: dp, variation_id: variation, lang, token_hash: await tokenHash(token) }).select('id, no').single();
+    .insert({ design_product_id: dp, variation_id: variation, lang, token_hash: await tokenHash(token), area_id: areas[0]?.id ?? null })
+    .select('id, no').single();
   if (e) fail('designs', e);
   return [200, { id: data.id, no: Number(data.no), token }];
+}
+
+/** The photos of one design, each with a short-lived link of its own. */
+async function photosOf(db: Db, designId: string): Promise<Json> {
+  const { data, error } = await db.from('design_assets').select('id, storage_path, mime, w, h').eq('design_id', designId).eq('kind', 'original');
+  if (error) fail('design_assets', error);
+  const rows = data ?? [];
+  if (!rows.length) return {};
+  const { data: links } = await db.storage.from('designs').createSignedUrls(rows.map((r: Json) => r.storage_path), 3600);
+  const byPath = new Map((links ?? []).map((l: Json) => [l.path, l.signedUrl]));
+  return Object.fromEntries(rows.filter((r: Json) => byPath.get(r.storage_path)).map((r: Json) => [r.id, byPath.get(r.storage_path)]));
 }
 
 async function load({ db, env }: Deps, args: Json): Promise<Answer> {
@@ -83,8 +171,103 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
   const p = d && await productOf(db, d.design_product_id);
   if (!d || !p) return [404, { error: 'design' }];
   const own = await shown(db, p, d.lang);
+  const areas = await areasOf(db, d.design_product_id);
+  const area = areas.find((a) => a.id === d.area_id) || areas[0] || null;
+  const photos = await photosOf(db, d.id);
   return [200, { no: Number(d.no), status: d.status, locked: !!d.locked_at, lang: d.lang, variation: d.variation_id ?? null,
+    area: area ? { id: area.id, ar: area.name_ar ?? '', en: area.name_en ?? '', w: Number(area.w_mm), h: Number(area.h_mm), shape: area.clip || 'rect', lock: !!area.locked } : null,
+    version: Number(d.doc_version) || 0, doc: d.doc ?? null, photos,
     product: { name: own.name ?? '', price: Number(p.price) || null, image: own.image_url ?? p.image_url ?? null, url: storePage(env.WOO_URL, own.permalink) } }];
+}
+
+/** One save: the document is cleaned against this design's own area, fonts, templates and photos, then the version decides. */
+async function save({ db }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  if (!await within(db, d.id, 'save')) return [429, { error: 'rate' }];
+  const areas = await areasOf(db, d.design_product_id);
+  const area = areas.find((a) => a.id === (args.area ?? d.area_id)) || areas[0];
+  if (!area) return [400, { error: 'area' }];
+  const [templates, fonts, assets] = await Promise.all([templatesOf(db, d.design_product_id), fontsOf(db), assetsOf(db, d.id)]);
+  const doc = cleanDoc(args.doc, { area: { w: Number(area.w_mm), h: Number(area.h_mm) }, fonts: fonts.map((f) => f.slug), defaultFont: fonts.find((f) => f.is_default)?.slug, templates: templates.map((t) => t.id), assets });
+  if (!doc) return [400, { error: 'doc' }];
+  const version = Number(args.version);
+  if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];
+  const { data, error } = await db.rpc('design_save', { p_id: d.id, p_hash: d.token_hash, p_version: version, p_doc: doc });
+  if (error) fail('design_save', error);
+  if (!isObj(data) || data.ok !== true) {
+    if (data?.reason === 'locked') return [409, { error: 'locked' }];
+    if (data?.reason === 'version') return [409, { error: 'version', version: Number(data.version) || 0 }];
+    return [404, { error: 'design' }];
+  }
+  return [200, { version: Number(data.version) }];
+}
+
+async function assetsOf(db: Db, designId: string): Promise<Set<string>> {
+  const { data, error } = await db.from('design_assets').select('id').eq('design_id', designId);
+  if (error) fail('design_assets', error);
+  return new Set((data ?? []).map((r: Json) => String(r.id)));
+}
+
+async function confirm({ db }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  if (!await within(db, d.id, 'confirm')) return [429, { error: 'rate' }];
+  const version = Number(args.version);
+  if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];
+  const { data, error } = await db.rpc('design_confirm', { p_id: d.id, p_hash: d.token_hash, p_version: version, p_notes: cleanNotes(args.notes) });
+  if (error) fail('design_confirm', error);
+  if (!isObj(data) || data.ok !== true) {
+    if (data?.reason === 'locked') return [409, { error: 'locked' }];
+    if (data?.reason === 'version') return [409, { error: 'version', version: Number(data.version) || 0 }];
+    return [404, { error: 'design' }];
+  }
+  return [200, { confirmed: version }];
+}
+
+async function photoStart({ db, env }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  if (d.locked_at) return [409, { error: 'locked' }];
+  if (!await within(db, d.id, 'photo')) return [429, { error: 'rate' }];
+  const mime = String(args.mime ?? '');
+  const ext = extOf(mime);
+  const bytes = Number(args.bytes);
+  const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
+  if (!ext || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > max) return [400, { error: 'photo' }];
+  const count = await assetsOf(db, d.id);
+  if (count.size >= MAX_PHOTOS) return [409, { error: 'photos' }];
+  const path = `${d.id}/${crypto.randomUUID()}.${ext}`;
+  const { data: signed, error } = await db.storage.from('designs').createSignedUploadUrl(path);
+  if (error || !signed?.signedUrl) fail('photo_start', error);
+  const { error: e } = await db.from('design_assets').insert({ design_id: d.id, storage_path: path, mime, bytes });
+  if (e) fail('design_assets', e);
+  return [200, { url: signed.signedUrl, path }];
+}
+
+async function photoDone({ db }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  const path = String(args.path ?? '');
+  if (!/^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,120}$/.test(path) || !path.startsWith(d.id + '/')) return [400, { error: 'photo' }];
+  const { data: row, error } = await db.from('design_assets').select('id, storage_path, mime, bytes, w, h').eq('design_id', d.id).eq('storage_path', path).maybeSingle();
+  if (error) fail('design_assets', error);
+  if (!row) return [404, { error: 'photo' }];
+  const { data: blob, error: de } = await db.storage.from('designs').download(path);
+  if (de || !blob) return [400, { error: 'photo' }];
+  const head = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
+  const got = sniffImage(head);
+  if (!got || got.mime !== row.mime) {
+    await db.from('design_assets').delete().eq('id', row.id);
+    await db.storage.from('designs').remove([path]);
+    return [400, { error: 'photo' }];
+  }
+  const { error: ue } = await db.from('design_assets').update({ w: got.w, h: got.h }).eq('id', row.id);
+  if (ue) fail('design_assets', ue);
+  const { data: signed } = await db.storage.from('designs').createSignedUrl(path, 3600);
+  return [200, { id: row.id, w: got.w, h: got.h, url: signed?.signedUrl ?? null }];
 }
 
 async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
@@ -146,7 +329,9 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: ours ? 204 : 403, headers });
   if (req.method !== 'POST') return json(405, { error: 'method' });
   const raw = await req.text();
-  if (raw.length > BODY_MAX) return json(413, { error: 'too_big' });
+  if (raw.length > DOC_BODY_MAX) return json(413, { error: 'too_big' });
+  // every call stays small except a save, whose body is the document itself
+  if (raw.length > BODY_MAX && !/"action"\s*:\s*"save"/.test(raw.slice(0, 200))) return json(413, { error: 'too_big' });
   let args: Json;
   try { args = JSON.parse(raw); } catch { return json(400, { error: 'bad_json' }); }
   const action = isObj(args) ? String(args.action ?? '') : '';
@@ -159,7 +344,14 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     }
     if (!CUSTOMER.includes(action)) return json(400, { error: 'unknown_action' });
     if (!ours) return json(403, { error: 'origin' });
-    return json(...(action === 'start' ? await start(deps, args) : action === 'load' ? await load(deps, args) : await toCart(deps, args)));
+    if (action === 'start') return json(...await start(deps, args, req));
+    if (action === 'config') return json(...await config(deps, args));
+    if (action === 'load') return json(...await load(deps, args));
+    if (action === 'save') return json(...await save(deps, args));
+    if (action === 'confirm') return json(...await confirm(deps, args));
+    if (action === 'photo_start') return json(...await photoStart(deps, args));
+    if (action === 'photo_done') return json(...await photoDone(deps, args));
+    return json(...await toCart(deps, args));
   } catch (e) {
     console.error('design ' + action + ': ' + errText(e));
     return json(500, { error: 'failed' });

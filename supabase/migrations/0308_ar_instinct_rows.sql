@@ -63,9 +63,9 @@ with add(id, keys) as (values
     cross join lateral jsonb_array_elements_text(a.keys) with ordinality as e (k, o)
    where not exists (select 1 from public.ar_items j where j.aud = i.aud and coalesce(j.spec->'keys', '[]'::jsonb) ? e.k)
    group by a.id
-), capped as ( -- a keyword list holds 60 at most (ar_words_ok): only the room left is filled, in his order
+), capped as ( -- a customer keyword list keeps 4 words of room for the team (rls_ar_customer_words — 56 at most): only the room left is filled, in his order
   select f.id, (select coalesce(jsonb_agg(x order by n), '[]'::jsonb) from jsonb_array_elements(f.ks) with ordinality as t (x, n)
-                 where n <= 60 - jsonb_array_length(coalesce(i.spec->'keys', '[]'::jsonb))) as ks
+                 where n <= 56 - jsonb_array_length(coalesce(i.spec->'keys', '[]'::jsonb))) as ks
     from fresh f join public.ar_items i on i.id = f.id
 )
 update public.ar_items i set spec = jsonb_set(i.spec, '{keys}', coalesce(i.spec->'keys', '[]'::jsonb) || f.ks)

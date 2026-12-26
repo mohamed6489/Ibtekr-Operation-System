@@ -166,8 +166,8 @@ do $$ begin
   end if;
   -- 22 of 0011 + the 8 of 0014 + site_removed_at of 0031 + photo_path of 0075 + main_categories of 0080 + the 5 of 0112 + the 4 labels of 0178 + the 2 execution limits of 0246 (never woo_snapshot, never commission_pct)
   if not ((select count(*) from information_schema.column_privileges
-           where grantee = 'authenticated' and table_schema = 'public' and table_name = 'vendors' and privilege_type = 'SELECT') = 44) then
-    raise exception 'case authenticated selects exactly 44 vendors columns (22 of 0011 + 8 of 0014 + 1 of 0031 + 1 of 0075 + 1 of 0080 + 5 of 0112 + 4 of 0178 + 2 of 0246) failed';
+           where grantee = 'authenticated' and table_schema = 'public' and table_name = 'vendors' and privilege_type = 'SELECT') = 45) then
+    raise exception 'case authenticated selects exactly 45 vendors columns (22 of 0011 + 8 of 0014 + 1 of 0031 + 1 of 0075 + 1 of 0080 + 5 of 0112 + 4 of 0178 + 2 of 0246 + 1 of 0307) failed';
   end if;
   if not (has_column_privilege('authenticated', 'public.vendors', 'name', 'INSERT')
           and has_column_privilege('authenticated', 'public.vendors', 'joined_at', 'INSERT')

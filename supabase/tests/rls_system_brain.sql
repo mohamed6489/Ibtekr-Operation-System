@@ -52,7 +52,8 @@ do $$ declare n0 int; begin
   -- «المدير العام»: a built-in for whoever opens the team's requests, its team = the management's, with its rules and skills
   if not exists (select 1 from public.ai_agents where id = 'manager' and builtin and perm = 'tickets.view' and icon = 'sliders' and sort = 5
        and role = (select name from public.roles where id = 'admin') and sees @> '{orders,tickets,hr,inventory}') then raise exception 'case the general manager failed'; end if;
-  if (select count(*) from public.ai_agent_kb where 'manager' = any (agents) and kind = 'rules') <> 3 or (select count(*) from public.ai_agent_kb where 'manager' = any (agents) and kind = 'skills') <> 2
+  -- (0309 adds one «أساسيات الدور» rule per assistant — counted on its own)
+  if (select count(*) from public.ai_agent_kb where 'manager' = any (agents) and kind = 'rules' and section <> 'أساسيات الدور') <> 3 or (select count(*) from public.ai_agent_kb where 'manager' = any (agents) and kind = 'rules' and section = 'أساسيات الدور') > 1 or (select count(*) from public.ai_agent_kb where 'manager' = any (agents) and kind = 'skills') <> 2
     then raise exception 'case its rules and skills failed'; end if;
   -- the count of the makers without an account: the active, not archived, with no account kept (an empty row is no account)
   select public.ai_agent_bankless() into n0;

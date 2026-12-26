@@ -1,15 +1,14 @@
 # a stuffed cushion: two squares sewn and blown up. usage: g_pad.py <name: cush|pillow> <k> <colour> <suffix>
 from cloth import *
 os.environ.setdefault('EXPO', '-.25')
-import pickle
-name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else ''; SPP = int(os.environ.get('SPP', 48)); SEED = dict(cush=5, pillow=17)[name]; sim = os.path.join(OUT, f'pad_{name}.pkl')
+name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else ''; SPP = int(os.environ.get('SPP', 48)); SEED = dict(cush=5, pillow=17)[name]; sim = os.path.join(OUT, f'pad_{name}.npz')
 M = dict(cush=dict(w=1400, h=1300), pillow=dict(w=1300, h=1220))[name]; u, s = dict(cush=(3, .97), pillow=(2.2, 1.1))[name]; cm = 1 / (u * 10 * s)
 W, H = dict(cush=(1160 * cm, 1110 * cm), pillow=(1150 * cm, 1090 * cm))[name]  # flat; it pulls in as it fills
 if not os.path.exists(sim):
     w, h = W / 2, H / 2; e = lambda a, b: ('seam', [a, b]); half = [e((0, h), (w - .8, h)), ('seam', curve((w - .8, h), (w - .3, h), (w, h - .3), (w, h - .8), 6)), e((w, h - .8), (w, -h + .8)), ('seam', curve((w, -h + .8), (w, -h + .3), (w - .3, -h), (w - .8, -h), 6)), e((w - .8, -h), (0, -h))]
     f = mirror(half); V, F, side = pattern(f, f, h=1.05, seed=SEED)
-    co = settle(V, F, side, frames=int(os.environ.get('FR', 60)), pressure=float(os.environ.get('PR', 5)), bend=.35, stiff=20, puff=.8, noise_=.1, seed=SEED, thick=.1, mass=.25); pickle.dump((V, F, side, co), open(sim, 'wb'))
-V, F, side, co = pickle.load(open(sim, 'rb')); print('size', co.min(0), co.max(0), W, H)
+    co = settle(V, F, side, frames=int(os.environ.get('FR', 60)), pressure=float(os.environ.get('PR', 5)), bend=.35, stiff=20, puff=.8, noise_=.1, seed=SEED, thick=.1, mass=.25); save_sim(sim, V, F, side, co)
+V, F, side, co = load_sim(sim); print('size', co.min(0), co.max(0), W, H)
 reset(SPP); P = frame(M, u, s, k, z=float(co[:, 2].max()) * .7); c0 = P(M['w'] / 2, M['h'] / 2 - (8 if name == 'cush' else 6)); mid = (co.min(0) + co.max(0)) / 2; co = co + np.array([c0[0] - mid[0], c0[1] - mid[1], 0])
 pt = Paint((-W / 2 - .5, -H / 2 - .5), (W / 2 + .5, H / 2 + .5), 26)
 if name == 'cush':  # linen: threads both ways, a few thick ones

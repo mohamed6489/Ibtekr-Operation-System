@@ -1,8 +1,8 @@
 # T-shirt: pattern, table, picture. usage: g_tee.py <variant> <px> <colour> <side>
 from cloth import *
 os.environ.setdefault('EXPO', '-.25')
-import sys, pickle
-v = sys.argv[1]; px = int(sys.argv[2]); col = sys.argv[3] if len(sys.argv) > 3 else '#FFFFFF'; back = len(sys.argv) > 4 and sys.argv[4] == 'back'; sim = os.path.join(OUT, f'tee{v}{"b" if back else ""}.pkl')
+import sys
+v = sys.argv[1]; px = int(sys.argv[2]); col = sys.argv[3] if len(sys.argv) > 3 else '#FFFFFF'; back = len(sys.argv) > 4 and sys.argv[4] == 'back'; sim = os.path.join(OUT, f'tee{v}{"b" if back else ""}.npz')
 SH, ST, SB, UA = (22.5, 67.2), (41.0, 53.2), (33.4, 43.2), (26.6, 50.2)
 nk = lambda n: curve((0, n), (5.0, n), (8.6, n + 4 if n < 68 else n + .5), (9.2, 71.2), 40)
 def half(n): return [('open', nk(n)), ('seam', [(9.2, 71.2), SH]), ('seam', curve(SH, (27.5, 65.0), (34.5, 59.6), ST)), ('open', [ST, SB]), ('seam', curve(SB, (31, 45.6), (28.6, 48), UA)), ('seam', curve(UA, (26.2, 33), (26.4, 16), (26.8, 0))), ('open', curve((26.8, 0), (18, -.3), (9, -.4), (0, -.4)))]
@@ -16,8 +16,8 @@ def fold_lines(sd):
     return L + [([(6 + j(3), -.4), (4 + j(2), 6), (7 + j(2), 13)], .3, 1.3), ([(-8 + j(3), -.4), (-9 + j(2), 5), (-6, 10)], .28, 1.2)]
 if not os.path.exists(sim):
     f, b = mirror(half(62.4)), mirror(half(69.6)); f, b = (b, f) if back else (f, b); V, F, side = pattern(f, b, h=.95, seed=SEED)
-    co = settle(V, F, side, frames=FR, start=folds(V, F, side, fold_lines(SEED + (50 if back else 0)), seed=SEED), bend=.3); pickle.dump((V, F, side, co), open(sim, 'wb'))
-V, F, side, co = pickle.load(open(sim, 'rb'))
+    co = settle(V, F, side, frames=FR, start=folds(V, F, side, fold_lines(SEED + (50 if back else 0)), seed=SEED), bend=.3); save_sim(sim, V, F, side, co)
+V, F, side, co = load_sim(sim)
 reset(spp=int(os.environ.get('SPP', 40)), w=px, h=px); bpy.context.scene.cycles.adaptive_threshold = .03
 P = Paint((-46, -3), (46, 73), 30); both = lambda p: [p, [(-x, y) for x, y in p]]
 for p in both(nk(69.6 if back else 62.4)):

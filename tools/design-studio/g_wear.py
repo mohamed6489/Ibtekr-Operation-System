@@ -1,8 +1,7 @@
 # baby bodysuit and hoodie, laid flat like the T-shirt. usage: g_wear.py <baby|hood> <k> <colour> <suffix> [back]
 from cloth import *
 os.environ.setdefault('EXPO', '-.25')
-import pickle
-name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4]; suf = '' if suf == '-' else suf; back = len(sys.argv) > 5 and sys.argv[5] == 'back'; tag = name + ('-back' if back else ('-front' if name == 'hood' else '')); SPP = int(os.environ.get('SPP', 40)); sim = os.path.join(OUT, f'wear_{tag}.pkl'); FR = int(os.environ.get('FR', 14 if name == 'baby' else 9))
+name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4]; suf = '' if suf == '-' else suf; back = len(sys.argv) > 5 and sys.argv[5] == 'back'; tag = name + ('-back' if back else ('-front' if name == 'hood' else '')); SPP = int(os.environ.get('SPP', 40)); sim = os.path.join(OUT, f'wear_{tag}.npz'); FR = int(os.environ.get('FR', 14 if name == 'baby' else 9))
 both = lambda p: [list(p), [(-x, y) for x, y in p]]
 def bump_from(m, P, dist, strength=1):
     im = P.image('h', 2); t = N(m); tx = t.add('TexCoord'); ti = t.add('TexImage'); ti.image = im[0]; ti.interpolation = 'Cubic'; t.ln(tx.outputs['UV'], ti.inputs['Vector']); b = t.bump(ti.outputs['Color'], strength, dist, t.b.inputs['Normal'].links[0].from_socket); t.ln(b.outputs['Normal'], t.b.inputs['Normal'])
@@ -20,8 +19,8 @@ if name == 'baby':
     if not os.path.exists(sim):
         f, b = mirror(half(nk)), mirror(half(nb)); V, F, side = pattern(f, b, h=.62, seed=5); L = []
         for sg in (1, -1): q = lambda *p: [(sg * (x - 600) * cm, (660 - y) * cm) for x, y in p]; L += [(q((846, 500), (770, 440), (700, 420)), .8, 1.0), (q((848, 520), (780, 560), (720, 640)), .85, 1.1), (q((846, 640), (800, 740), (810, 860)), .7, 1.2), (q((840, 900), (760, 900), (690, 980)), .75, 1.1), (q((960, 330), (930, 400), (905, 470)), .55, .9)]
-        co = settle(V, F, side, frames=FR, start=folds(V, F, side, L, wide=(.16, 8), box=((-24, 24), (-29, 26)), y0=6, seed=4), bend=.25, thick=.1); pickle.dump((V, F, side, co), open(sim, 'wb'))
-    V, F, side, co = pickle.load(open(sim, 'rb')); reset(SPP); P = frame(M, u, s, k, z=.5); H = Paint((-24, -29), (24, 26), 36)
+        co = settle(V, F, side, frames=FR, start=folds(V, F, side, L, wide=(.16, 8), box=((-24, 24), (-29, 26)), y0=6, seed=4), bend=.25, thick=.1); save_sim(sim, V, F, side, co)
+    V, F, side, co = load_sim(sim); reset(SPP); P = frame(M, u, s, k, z=.5); H = Paint((-24, -29), (24, 26), 36)
     def binding(p, d, w, v):  # a folded band sewn round an edge
         q = resample(p, .2); sg = 1 if d > 0 else -1; H.line(offset(q, d), .1, v); H.dash(offset(q, d + sg * .22), .07, -.8)
     for sg, p in zip((1, -1), both(nk)): binding(p, -.75 * sg * (1 if p[-1][0] * sg > 0 else -1) if False else (.75 if sg < 0 else -.75) * -1 * -1, .1, -1.5)
@@ -45,8 +44,8 @@ else:
             q = lambda *p: [(sg * (x + j(.7)), Y(y) + j(.9)) for x, y in p]
             L += [(q((27, 46.5), (20.5, 52), (14, 56)), 1.15, 1.3), (q((27, 45), (19.5, 43), (13.5, 39)), 1.15, 1.4), (q((26.5, 43), (23.2, 33), (22, 20)), 1.2, 1.5), (q((29, 46), (31.5, 52), (31, 59)), .9, 1.1), (q((32, 38), (35.5, 42), (38.5, 41)), 1.1, 1.1), (q((33, 31), (36.5, 35.5), (40, 34)), 1.0, 1.1), (q((35, 22), (39.5, 26), (43, 23)), 1.05, 1.1), (q((36, 16), (40, 18.5), (44.4, 17)), .6, 1.0), (q((20, 7), (18.5, 15), (20.5, 24)), .95, 1.4)]
         L += [([(5 + j(2), Y(6.4)), (3, Y(12)), (6, Y(19))], .9, 1.4), ([(-9 + j(2), Y(6.4)), (-10, Y(12)), (-7, Y(18))], .9, 1.4)]
-        co = settle(V, F, side, frames=FR, start=folds(V, F, side, L, wide=(.26, 13), box=((-50, 50), (-44, 32)), y0=Y(45), seed=8), bend=.5, thick=.24, mass=.45); pickle.dump((V, F, side, co), open(sim, 'wb'))
-    V, F, side, co = pickle.load(open(sim, 'rb')); reset(SPP); P = frame(M, u, s, k, z=1); H = Paint((-50, -44), (50, 32), 26); c2 = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        co = settle(V, F, side, frames=FR, start=folds(V, F, side, L, wide=(.26, 13), box=((-50, 50), (-44, 32)), y0=Y(45), seed=8), bend=.5, thick=.24, mass=.45); save_sim(sim, V, F, side, co)
+    V, F, side, co = load_sim(sim); reset(SPP); P = frame(M, u, s, k, z=1); H = Paint((-50, -44), (50, 32), 26); c2 = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
     for sg in (1, -1):
         for i in range(74): x = -24.6 + 49.2 * i / 73; H.line([(x, Y(.2)), (x * 1.03, Y(5.8))], .3, -.55) if sg > 0 else None  # the ribbed hem and cuffs
         at_ = lambda p, d: (lambda q, L: (float(np.interp(d, L, q[:, 0])), float(np.interp(d, L, q[:, 1]))))(np.array(p), np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(p), axis=0).T))]); a0, a1 = at_(out[::-1], 6.4), at_(inn, 6.4)

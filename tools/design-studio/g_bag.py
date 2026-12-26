@@ -1,8 +1,7 @@
 # tote bag and apron, laid flat. usage: g_bag.py <tote|apron> <k> <colour> <suffix>
 from cloth import *
 os.environ.setdefault('EXPO', '-.25')
-import pickle
-name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else ''; SPP = int(os.environ.get('SPP', 48)); sim = os.path.join(OUT, f'bag_{name}.pkl')
+name, k, col, suf = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else ''; SPP = int(os.environ.get('SPP', 48)); sim = os.path.join(OUT, f'bag_{name}.npz')
 M = dict(tote=dict(w=1200, h=1420), apron=dict(w=1200, h=1400))[name]; u, s = dict(tote=(3, .7), apron=(3, .68))[name]; cm = 1 / (u * 10 * s); X = lambda x, y: ((x - M['w'] / 2) * cm, (M['h'] / 2 - y) * cm)
 def canvas_cloth(nm, c, rough=.95):  # heavy cotton: a visible weave with uneven threads
     m = fabric(nm, c, None, weave=260, weave_k=.03, rough=rough, sheen=.2, fuzz=.08); n = N(m); v = obj_coords(n, (1, 1, 1)); nor = n.b.inputs['Normal'].links[0].from_socket; hs = []
@@ -28,8 +27,8 @@ if name == 'tote':
     segs = [('open', [(0, A[1]), B]), ('seam', [B, (C[0], C[1] + .8)]), ('seam', curve((C[0], C[1] + .8), (C[0], C[1] + .2), (C[0] - .2, C[1]), (C[0] - .8, C[1]), 6)), ('seam', [(C[0] - .8, C[1]), (0, C[1])])]; f = mirror(segs); h = 1.15
     F1 = [((-20, 6), (-12, 0), (-6, -9)), ((20, -4), (12, -9), (4, -13)), ((-19, -22), (-10, -26), (-2, -22)), ((18, -26), (11, -20), (8, -12)), ((-3, 6), (-5, -2), (-4, -10)), ((9, 5), (10, -3), (13, -10))]; lines = [(p, 1.0, 1.6) for p in F1]
     if not os.path.exists(sim):
-        V, F, side = pattern(f, f, h=h, seed=4); co = settle(V, F, side, frames=int(os.environ.get('FR', 9)), start=folds(V, F, side, lines, wide=(.3, 10), box=((-24, 24), (-34, 16)), y0=-8, seed=6), bend=.6, stiff=20, mass=.4); pickle.dump((V, F, side, co), open(sim, 'wb'))
-    V, F, side, co = pickle.load(open(sim, 'rb')); reset(SPP); P = frame(M, u, s, k, z=.6); m = canvas_cloth('canvas', col); th = mat('thr', col if suf else '#FFFFFF', rough=.8); hm = Paint((-24, -34), (24, 16), 26); top = A[1]
+        V, F, side = pattern(f, f, h=h, seed=4); co = settle(V, F, side, frames=int(os.environ.get('FR', 9)), start=folds(V, F, side, lines, wide=(.3, 10), box=((-24, 24), (-34, 16)), y0=-8, seed=6), bend=.6, stiff=20, mass=.4); save_sim(sim, V, F, side, co)
+    V, F, side, co = load_sim(sim); reset(SPP); P = frame(M, u, s, k, z=.6); m = canvas_cloth('canvas', col); th = mat('thr', col if suf else '#FFFFFF', rough=.8); hm = Paint((-24, -34), (24, 16), 26); top = A[1]
     for y in (3.0, 3.35): hm.dash([(-21, top - y), (21, top - y)], .09, -1)
     hm.line([(-22, top - 3.2), (22, top - 3.2)], .12, -.8)
     for x in (B[0], -B[0]): sg = 1 if x > 0 else -1; hm.dash([(x - .5 * sg, top), (C[0] * sg - .5 * sg, C[1])], .09, -.8)
@@ -44,8 +43,8 @@ else:
     A = [X(440, 150), X(760, 150)]; cur = curve(X(760, 150), X(790, 330), X(850, 470), X(1000, 560), 40); lo = curve(X(1000, 560), X(1024, 800), X(1026, 1040), X(1010, 1270), 40); half = [('open', [(0, A[1][1] - .3), A[1]]), ('open', cur), ('open', lo), ('open', curve(X(1010, 1270), X(1008, 1300), X(1000, 1302), X(978, 1302), 8)), ('open', [X(978, 1302), (0, X(0, 1316)[1])])]; f = mirror(half)
     lines = [(p, .85, 1.9) for p in (((-17, -28), (-12, -14), (-15, 2)), ((16, -28), (13, -12), (17, 4)), ((-6, 24), (-9, 14), (-5, 4)), ((7, 22), (5, 12), (10, 5)), ((9, -30), (7, -20), (10, -14)))]
     if not os.path.exists(sim):
-        V, F, side = pattern(f, f, h=1.1, seed=8); keep = side > 0; ix = np.cumsum(keep) - 1; F = [[int(ix[i]) for i in q] for q in F if all(keep[i] for i in q)]; V = V[keep]; side = np.ones(len(V), int); co = folds(V, F, side, lines, wide=(.42, 9), box=((-24, 24), (-34, 30)), y0=0, seed=9); pickle.dump((V, F, side, co), open(sim, 'wb'))
-    V, F, side, co = pickle.load(open(sim, 'rb')); reset(SPP); P = frame(M, u, s, k, z=.4); m = canvas_cloth('canvas', col); hm = Paint((-24, -34), (24, 30), 24)
+        V, F, side = pattern(f, f, h=1.1, seed=8); keep = side > 0; ix = np.cumsum(keep) - 1; F = [[int(ix[i]) for i in q] for q in F if all(keep[i] for i in q)]; V = V[keep]; side = np.ones(len(V), int); co = folds(V, F, side, lines, wide=(.42, 9), box=((-24, 24), (-34, 30)), y0=0, seed=9); save_sim(sim, V, F, side, co)
+    V, F, side, co = load_sim(sim); reset(SPP); P = frame(M, u, s, k, z=.4); m = canvas_cloth('canvas', col); hm = Paint((-24, -34), (24, 30), 24)
     edge = lambda sx: [(sx * x, y) for x, y in curve(X(760, 150), X(790, 330), X(850, 470), X(1000, 560), 60) + lo[1:]]
     for sx in (1, -1): hm.dash(offset(resample(edge(sx), .3), -1.1 * sx), .1, -1); hm.line(offset(resample(edge(sx), .3), -1.2 * sx), .1, -.6)
     for y, w in ((A[1][1] - 1.4, 7.0), (X(0, 1302)[1] + 1.4, 18.8)): hm.dash([(-w, y), (w, y)], .1, -1)

@@ -60,11 +60,11 @@ test('Arabic on a phone: the page opens on the first template, drawn whole, and 
   expect(open1, 'one tab is open').toBe(1);
   await expect(page.locator('.tabs [role=tab][aria-selected=true]')).toHaveText(/قوالب/);
   // the design opens on a template, and its words are on it
-  await expect(page.locator('.board svg')).toContainText('كل سنة');
+  await expect(page.locator('.board > .m > svg')).toContainText('كل سنة');
   // the artwork is drawn with its own viewBox, at the size of the area: the whole drawing, not a corner of it
   const art = await page.evaluate(() => {
-    const g = document.querySelector('.board svg [data-obj] svg');
-    const b = document.querySelector('.board svg').getBoundingClientRect();
+    const g = document.querySelector('.board > .m > svg [data-obj] svg');
+    const b = document.querySelector('.board > .m > svg').getBoundingClientRect();
     const r = g.getBoundingClientRect();
     return { w: r.width / b.width, h: r.height / b.height, viewBox: g.getAttribute('viewBox') };
   });
@@ -72,12 +72,13 @@ test('Arabic on a phone: the page opens on the first template, drawn whole, and 
   expect(art.w).toBeGreaterThan(0.95);
   expect(art.h).toBeGreaterThan(0.95);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
-  // the elements sit inside the print area, in millimetres
-  const outside = await page.evaluate(() => (JSON.parse(localStorage['ibtekr-design'] ?? '{}'), [...document.querySelectorAll('.board svg [data-obj]')].filter((g) => {
-    const r = g.getBoundingClientRect(), b = document.querySelector('.board svg').getBoundingClientRect();
-    return r.width > b.width + 2 || r.left < b.left - 2 || r.top < b.top - 2;
-  }).length));
-  expect(outside).toBe(0);
+  // every element sits inside the print area, in millimetres: the words and the frame the template came with are on the 205 × 90
+  // area, not at the prototype's own 1230 × 540
+  await expect.poll(() => design.doc, { timeout: 8000 }).not.toBeNull();
+  const off = (design.doc?.objs ?? []).filter((o) => o.x < 0 || o.x > design.doc.w || o.y < 0 || o.y > design.doc.h);
+  expect(off, 'every element inside the area').toEqual([]);
+  expect(design.doc.w).toBe(205);
+  expect(design.doc.h).toBe(90);
   await expect.poll(() => saves(calls).length, { timeout: 8000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -88,7 +89,7 @@ test('English on a computer: the words are English, and undo takes a colour back
   await page.goto(PAGE + '?product=16&lang=en');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page).toHaveTitle('Design it yourself | Ibtekr');
-  await expect(page.locator('.board svg')).toContainText('Happy birthday'); // the template's own English, not the Arabic again
+  await expect(page.locator('.board > .m > svg')).toContainText('Happy birthday'); // the template's own English, not the Arabic again
   await page.locator('.tabs [data-tab=text]').click();
   await page.locator('.words .btn').first().click();
   await page.locator('textarea').fill('Sara and Omar');
@@ -96,7 +97,7 @@ test('English on a computer: the words are English, and undo takes a colour back
   await page.locator('.tabs [data-tab=bg]').click();
   await page.locator('.hexrow input').fill('#005642');
   await page.locator('.hexrow input').press('Enter');
-  await expect(page.locator('.board svg')).toContainText('Sara and Omar');
+  await expect(page.locator('.board > .m > svg')).toContainText('Sara and Omar');
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Redo' }).click();
   await page.locator('.tabs [data-tab=layers]').click();
@@ -109,7 +110,7 @@ test('a drag moves what was grabbed, and undo puts it back', async ({ page }) =>
   await page.setViewportSize({ width: 1440, height: 900 });
   const { errors } = await open(page);
   await page.goto(PAGE + '?product=16&lang=ar');
-  const g = page.locator('.board svg [data-obj]').last();
+  const g = page.locator('.board > .m > svg [data-obj]').last();
   const before = await g.boundingBox();
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await page.mouse.down();
@@ -128,7 +129,7 @@ test('the corner handles resize, and the handle above turns', async ({ page }) =
   await page.setViewportSize({ width: 1440, height: 900 });
   const { errors } = await open(page);
   await page.goto(PAGE + '?product=16&lang=ar');
-  const frame = page.locator('.board svg [data-obj]').nth(1); // the template's empty photo frame
+  const frame = page.locator('.board > .m > svg [data-obj]').nth(1); // the template's empty photo frame
   const box = await frame.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('.sel')).toBeVisible();
@@ -162,12 +163,12 @@ test('typing with a pause keeps the box, and undo brings the words before it bac
   await expect(ta).toBeFocused();
   await ta.type(' وأحمد');
   await expect(ta).toHaveValue(/وسارة وأحمد/);
-  await expect(page.locator('.board svg')).toContainText('وأحمد');
+  await expect(page.locator('.board > .m > svg')).toContainText('وأحمد');
   // one undo: the words as they were before this customer touched them
   await page.locator('.tabs [data-tab=text]').click();
   await page.getByRole('button', { name: 'تراجع' }).click();
-  await expect(page.locator('.board svg')).toContainText('كل سنة');
-  await expect(page.locator('.board svg')).not.toContainText('وأحمد');
+  await expect(page.locator('.board > .m > svg')).toContainText('كل سنة');
+  await expect(page.locator('.board > .m > svg')).not.toContainText('وأحمد');
   expect(errors).toEqual([]);
 });
 

@@ -4,6 +4,7 @@
 // The store is played here, with the markup the store really draws (a simple product puts the button in <div class="cart
 // ibtekr-design-cart">, not in a form); nothing is installed anywhere.
 import { test, expect } from '@playwright/test';
+import { configOf } from '../../supabase/functions/_shared/design-doc.js';
 import { existsSync, readFileSync } from 'node:fs';
 
 const PAGE = 'https://design.ibtekr.club/', STORE = 'https://ibtekr.club', FN = 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/design';
@@ -38,10 +39,34 @@ async function open(page, { popup = true, bar = false } = {}) {
     const b = r.request().postDataJSON(), head = { 'access-control-allow-origin': PAGE.slice(0, -1), 'access-control-allow-headers': 'content-type' };
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: head });
     if (b.action === 'start') return r.fulfill({ status: 200, headers: head, json: { id: '00000000-0000-4000-8000-000000001001', no: 1001, token: 'k'.repeat(43) } });
-    if (b.action === 'load') return r.fulfill({ status: 200, headers: head, json: { no: 1001, status: 'draft', locked: false, lang: 'ar', variation: null, product: { name: 'المج السحري', price: 250, image: null, url: MUG } } });
+    if (b.action === 'config') return r.fulfill({ status: 200, headers: head, json: { ...CONFIG(b.lang === 'en' ? 'en' : 'ar'), turnstile: null } });
+    if (b.action === 'load') return r.fulfill({ status: 200, headers: head, json: { no: 1001, status: 'draft', locked: false, lang: 'ar', variation: null, area: { id: 'area-1', ar: 'قدّام', en: 'Front', w: 205, h: 90, shape: 'rect' }, version: 0, doc: null, photos: {}, product: { name: 'المج السحري', price: 250, image: null, url: MUG } } });
+    if (b.action === 'save') return r.fulfill({ status: 200, headers: head, json: { version: (b.version || 0) + 1 } });
+    if (b.action === 'confirm') return r.fulfill({ status: 200, headers: head, json: { confirmed: b.version } });
+    if (b.action === 'photo_remove' || b.action === 'photo_restore') return r.fulfill({ status: 200, headers: head, json: {} });
     return r.fulfill({ status: 200, headers: head, json: { url: STORE + '/cart/?ibtekr-design=' + 'k'.repeat(43) } });
   });
   return { errors };
+}
+
+// the seed's own twelve mug templates and six fonts, through the server's configOf — the page is not given an invented configuration
+const seed = (name) => JSON.parse(readFileSync(new URL('../../tools/design-seed/' + name, import.meta.url), 'utf8'));
+const CONFIG = (lang) => configOf({
+  product: { id: 16, name: 'المج السحري', image_url: null, price: 250 },
+  areas: [{ id: 'area-1', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0 }],
+  templates: seed('templates.json').filter((t) => (t.products || []).includes('mug')).map((t) => ({ id: t.id, name_ar: t.ar, name_en: t.en, occasions: t.occ, bg: t.bg, artwork: t.art, artwork_over: t.over, elements: t.elements, w_mm: t.w, h_mm: t.h, size_w: t.size?.w, size_h: t.size?.h })),
+  fonts: seed('fonts.json').map((f, i) => ({ slug: f.id, name_ar: f.ar, name_en: f.en, family: f.family, weight: f.weight, file_path: f.file, position: i, active: true, is_default: !!f.def })),
+  occasions: seed('occasions.json').map((o, i) => ({ slug: o.id, name_ar: o.ar, name_en: o.en, starts_on: o.from, ends_on: o.to, position: i, active: true })),
+  lang,
+  limits: { photos: 8, maxBytes: 20971520, chars: 60, textPx: 200 },
+});
+
+/** The customer's way to the cart: the design opens on its own, «عاين المج», the sentence, «كمّل للسلة». */
+async function toCart(frame) {
+  await expect(frame.locator('.tabs [role=tab]').first()).toBeVisible();
+  await frame.getByRole('button', { name: 'عاين المج' }).click();
+  await frame.locator('.pv input[type=checkbox]').check();
+  await frame.getByRole('button', { name: 'كمّل للسلة' }).click();
 }
 
 const BTN = '.ibtekr-design-cart [data-ibtekr-design]';
@@ -58,7 +83,9 @@ test('a computer: the button opens the page over the product, the close button g
   expect(page.url()).toBe(MUG); // the product page is still the page
   const src = await page.locator('div[data-ibtekr-design-popup] iframe').getAttribute('src');
   expect(src).toBe(PAGE + '?product=16&lang=ar');
-  await expect(frame(page).getByRole('heading', { name: 'اعمل تصميمك' })).toBeVisible();
+  // the editor is the page now: the tabs of the prototype, and the design on its first template
+  await expect(frame(page).locator('.tabs [role=tab]').first()).toBeVisible();
+  await expect(frame(page).locator('.board > .m > svg')).toBeVisible();
   const box = await page.locator('div[data-ibtekr-design-popup] .box').boundingBox();
   expect(box.width).toBeLessThanOrEqual(1180); expect(box.height).toBeLessThanOrEqual(900);
   expect(await page.locator('div[data-ibtekr-design-popup] .over').getAttribute('aria-label')).toBe('ابدأ التصميم');
@@ -94,8 +121,7 @@ test('Escape closes it, and the page inside asks the store’s page to go to the
   await page.keyboard.press('Escape');
   await expect(host(page)).toHaveCount(0);
   await page.locator(BTN).click();
-  await frame(page).getByRole('button', { name: 'اعمل تصميم تجريبي' }).click();
-  await frame(page).getByRole('button', { name: 'أضف للسلة' }).click();
+  await toCart(frame(page));
   await page.waitForURL(STORE + '/cart/?ibtekr-design=*'); // the store's page went to the cart, not the frame
   expect(await page.locator('div[data-ibtekr-design-popup]').count()).toBe(0);
   expect(errors).toEqual([]);
@@ -106,8 +132,8 @@ test('Escape still closes it after a click inside the design page', async ({ pag
   const { errors } = await open(page);
   await page.goto(MUG);
   await page.locator(BTN).click();
-  await frame(page).getByRole('button', { name: 'اعمل تصميم تجريبي' }).click(); // the keyboard is in the frame now
-  await frame(page).getByRole('button', { name: 'أضف للسلة' }).waitFor();
+  await expect(frame(page).locator('.tabs [role=tab]').first()).toBeVisible();
+  await frame(page).locator('.tabs [data-tab=photo]').click(); // the keyboard is in the frame now, and nothing of ours wants Escape
   await page.keyboard.press('Escape');
   await expect(host(page)).toHaveCount(0);
   expect(page.url()).toBe(MUG);

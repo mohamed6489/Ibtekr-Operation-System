@@ -385,6 +385,10 @@
   :is(.page-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) :is(.btn,.date-field,.select)::after{content:'';position:absolute;left:0;right:0;top:-2px;bottom:-2px}
   :is(.content>.toolbar,.panel>.toolbar,main>.toolbar) :is(.search,.input,input[type=search]){min-width:220px}
   :is(.content>.toolbar,.panel>.toolbar,main>.toolbar) .grow{display:none}
+  /* the review of 26 Dec (bug 9 — 2026-12-26-dashboard-roles-tiles.md PR2): the period field is never wider than the phone — its label
+     («1 ديسمبر 2026 – 19 ديسمبر 2026 · مقارنة بالفترة اللي قبلها») was 429px on a 360px screen, cut at both ends of the sliding line */
+  :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) .date-field{max-width:calc(100vw - var(--m-gutter) * 2)}
+  :is(.page-head .actions,.dash-head .actions,.content>.toolbar,.panel>.toolbar,main>.toolbar) .date-field .range-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 
 /* ---------- 24. The number cards (phone): one sliding line, like the filters (the owner: «خليها زي الفلاتر») ----------

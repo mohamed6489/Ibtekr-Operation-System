@@ -145,7 +145,36 @@
     const waitCard = K.Section('مستني قرار (' + (S.requests.filter(isPending).length + S.overtime.filter((o) => o.status === 'مستني').length) + ')', (pend.length || otp.length) ? clickRows(U.Table({ headers: ['الرقم', 'العضو', 'النوع', 'التفاصيل', 'الحالة'], rows: pend.map((r) => [r.id, M(r.member).name, r.type, reqPeriod(r), K.Tag('orange', r.status)]).concat(otp.map((o) => [o.id, M(o.member).name, o.kind === 'rest_day' ? 'شغل يوم راحة' : 'وقت إضافي', K.dshort(o.date) + ' · ' + K.hm(o.minutes), K.Tag('orange', o.status)])) }), (i) => { if (i < pend.length) reqDetails(pend[i]); else otDetails(otp[i - pend.length]); }) : K.Empty('مفيش حاجة مستنية', 'الطلبات والوقت الإضافي اللي محتاجين موافقة بيظهروا هنا.'), [Button({ size: 'sm', label: 'كل الطلبات', attrs: { 'data-hr-all-requests': '' }, onClick: () => { location.hash = 'tickets'; } })]);
     // the leaves coming (14 days)
     const leaveCard = K.Section('الإجازات الجاية (' + leavesNext.length + ')', leavesNext.length ? clickRows(U.Table({ headers: ['العضو', 'النوع', 'من', 'لحد', 'الأيام'], rows: leavesNext.map((r) => [M(r.member).name, r.type, K.Num(K.dshort(r.from)), K.Num(K.dshort(r.to)), K.Num(String(daysOf(r)))]) }), (i) => reqDetails(leavesNext[i])) : K.Empty('مفيش إجازات في الأسبوعين الجايين', ''), null, { sub: 'المتوافق عليها من النهارده لحد ' + K.dshort(in14) });
-    return [todayCards(), kpis, inCard, waitCard, leaveCard]; // each block on its own (the panel customizes them one by one)
+    return [todayCards(), kpis, inCard, waitCard, payGlance(mk, t0), attGlance(tm, mk, t0), leaveCard].filter(Boolean); // each block on its own (the panel customizes them one by one)
+  }
+  // PR2 of Instinct's review (2026-12-26-instinct-ideas.md decision 3 — «أقسام المرتبات والحضور»): this month's salaries at a glance for
+  // whoever sees salaries — the sheet's state, its net, who got paid of how many, the pay day — and «افتح المرتبات»; the rows the payroll
+  // tab reads (linesOf — one read per state of the sheet)
+  function payGlance(mk, t0) {
+    if (!can().salaries) return null;
+    const sh = S.sheets[mk] || null; const L = linesOf(mk); const lines = L.lines || []; const T = H().sheetTotals(lines); const pd = H().payDayOf(mk);
+    const all = !!sh && sh.status === 'مدفوع'; const paid = all ? lines.length : lines.filter((l) => l.transfer).length; const wait = L.status === 'loading' && !lines.length;
+    const none = !wait && L.status !== 'error' && !lines.length; // nobody with a salary on this month's sheet — no «0 من 0»
+    const dl = Math.round((Date.parse(pd + 'T00:00:00Z') - Date.parse(t0 + 'T00:00:00Z')) / 86400000);
+    const when = all ? 'اتحوّل' : dl > 0 ? 'فاضل ' + dl + ' يوم' : dl === 0 ? 'النهارده' : 'فات ' + (-dl) + ' يوم';
+    return K.Section('مرتبات الشهر — ' + monLabel(mk), h('div', { class: 'hr-pay-glance', 'data-hr-pay-glance': mk },
+      U.InfoRow({ label: 'حالة الكشف', value: K.Tag(all ? 'success' : sh ? 'orange' : 'neutral', sh ? sh.status : 'لسه ما اتفتحش') }),
+      U.InfoRow({ label: 'صافي الشهر', value: wait ? 'بيتحسب…' : L.status === 'error' ? 'ماتقراش — جرّب تاني من «المرتبات»' : none ? 'مفيش مرتبات على كشف الشهر ده' : K.Num(money(T.net) + ' ج.م') }),
+      U.InfoRow({ label: 'اتحوّل', value: wait || none || L.status === 'error' ? '—' : K.Num(paid + ' من ' + lines.length + ' موظف') }),
+      U.InfoRow({ label: 'يوم الصرف', value: K.Num(K.dshort(pd) + ' · ' + when) })),
+      [Button({ size: 'sm', type: 'text', label: 'افتح المرتبات', attrs: { 'data-hr-open-pay': '' }, onClick: () => { st.tab = 'payroll'; st.sheetMonth = mk; try { history.replaceState(null, '', '#hr-payroll'); } catch (e) { /* */ } R(); } })]); // the address follows the tab, as the tabs do
+  }
+  // … and the month's attendance per member: the days he came, a session of a past day left open, the hours, the overtime agreed and
+  // the leave balance — from the sessions the page holds (S.attendance), a row opens the member's drawer
+  function attGlance(tm, mk, t0) {
+    const rows = tm.map((m) => { const mine = S.attendance.filter((a) => a.member === m.id && a.date.startsWith(mk) && a.in != null);
+      return { m, days: new Set(mine.map((a) => a.date)).size, open: new Set(mine.filter((a) => a.out == null && a.date < t0).map((a) => a.date)).size }; });
+    const open = rows.reduce((x, r) => x + r.open, 0);
+    const body = rows.length ? clickRows(U.Table({ cls: 'hr-att-glance', headers: ['العضو', 'أيام الحضور', 'ساعات الشهر', 'وقت إضافي', 'انصراف ناقص', 'رصيد الإجازات'],
+      rows: rows.map(({ m, days, open: o }) => [m.name, K.Num(String(days)), K.Num(K.hm(m.monthMin || 0)), m.otMonth ? K.Num(K.hm(m.otMonth)) : '—', o ? K.Tag('orange', o + (o === 1 ? ' يوم' : ' أيام')) : '—', K.Num(leaveLeft(m) + ' يوم')]) }), (i) => memberDrawer(rows[i].m.id))
+      : K.Empty('لسه مفيش أعضاء', 'أعضاء الفريق بيظهروا هنا بحضورهم.');
+    return K.Section('حضور الشهر — ' + monLabel(mk), [body, note('أيام الحضور = الأيام اللي فيها جلسة من أول الشهر · انصراف ناقص = يوم فات فيه جلسة من غير انصراف' + (open ? ' (' + open + ' في الفريق)' : '') + ' · الوقت الإضافي = المتوافق عليه بس')],
+      [Button({ size: 'sm', type: 'text', label: 'سجل الحضور والانصراف', attrs: { 'data-hr-open-att': '' }, onClick: () => { st.tab = 'team'; st.teamSub = 'log'; st.logMember = null; try { history.replaceState(null, '', '#hr-team'); } catch (e) { /* */ } R(); } })]);
   }
 
   // ================= سجل الحركات (owner 12 Nov) =================

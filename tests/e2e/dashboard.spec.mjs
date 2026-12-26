@@ -138,6 +138,17 @@ test('decision 8: the accounts member\'s «رصيد المبتكرين (ليهم
   await expect(card(page, 'money')).toContainText('25,000.00');
 });
 
+// the review of 26 Dec (bug 9): on a 360px phone the period field fits the screen — its long label ends in «…» (it was 429px wide)
+test('the period field is no wider than a 360px phone; its long label ends in an ellipsis', async ({ page }) => {
+  mockOnly(); await page.setViewportSize({ width: 360, height: 780 });
+  await signIn(page, ADMIN.id, ADMIN.pw);
+  const f = page.locator('.dash-head .actions .date-field'); await expect(f).toBeVisible();
+  expect(await f.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(360 - 32 + 0.5);
+  const lab = f.locator('.range-label'); expect(await lab.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+  expect(await lab.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true); // the label is longer than the field: cut, not spilled
+  expect(await page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test('customization is saved to the server and survives a reload', async ({ page }) => {
   mockOnly();
   await signIn(page, ADMIN.id, ADMIN.pw);

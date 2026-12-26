@@ -97,7 +97,7 @@ import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaig
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
 import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
 import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
-import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday } from '../_shared/imagine-room.js';
+import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPieces, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday } from '../_shared/imagine-room.js';
 import { rateTag } from '../_shared/imagine.js';
 import { callerOf } from '../_shared/caller.ts'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
@@ -2297,11 +2297,24 @@ async function roomStart(deps: Deps, who: Who, args: Json): Promise<Response | {
   return { pick: r.pick as IPick, q: parsed.req, c };
 }
 // the references a room is made from: the base picture of the bucket, then the pieces' main photos (the site's hosts only)
-async function roomRefs(deps: Deps, q: Json, max: number): Promise<{ refs: Ref[]; base: boolean; pieces: number }> {
-  const refs: Ref[] = []; let base = false; let pieces = 0;
+async function roomRefs(deps: Deps, q: Json, max: number): Promise<{ refs: Ref[]; base: boolean; pieces: number; withPhoto: Set<number> }> {
+  const refs: Ref[] = []; let base = false; let pieces = 0; const withPhoto = new Set<number>();
   if (q.ref && refs.length < max) { const f = await download(deps.db, 'imagine', q.ref); if (f) { refs.push(f); base = true; } }
-  for (const id of (q.items as number[]).slice(0, MAX_PIECES)) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; } }
-  return { refs, base, pieces };
+  for (const id of (q.items as number[]).slice(0, MAX_PIECES)) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; withPhoto.add(id); } }
+  return { refs, base, pieces, withPhoto };
+}
+// what the prompt says of each piece (plan 2026-12-26): the store's own rows — name, categories, size and colour; a row that cannot be read
+// leaves its piece out of the lines (its photo still goes), never refuses the picture
+async function roomList(deps: Deps, q: Json, withPhoto: Set<number>): Promise<Json[]> {
+  const ids = (q.items as number[]).slice(0, MAX_PIECES); if (!ids.length) return [];
+  try {
+    const [{ data: prods }, { data: tree }] = await Promise.all([
+      deps.db.from('products').select('id, name, category_ids, attrs').in('id', ids),
+      deps.db.from('woo_categories').select('id, name, parent_id').limit(3000),
+    ]);
+    const cats = new Map<number, Json>((Array.isArray(tree) ? tree : []).map((x: Json) => [Number(x.id), x]));
+    return roomPieces(ids, prods, cats, q.qty, withPhoto);
+  } catch { return []; }
 }
 const roomRefMax = (pick: IPick): number => { const mo = IT.model(pick.tool, pick.model); return Math.max(0, Math.min(12, Number(mo && mo.refs) || 0)); };
 async function imagineQuote(deps: Deps, who: Who, args: Json) {
@@ -2315,8 +2328,8 @@ async function imagineRoom(deps: Deps, who: Who, args: Json) {
   const { pick, q, c } = st;
   if (q.key) { const had = await roomRunOf(deps, who, q.key); if (had && (had.status === 'pending' || had.status === 'ok')) return await roomRunAgain(deps, had); } // asked before: that picture, never a second one
   const cfg = await settingsOf(deps);
-  const { refs, base, pieces } = await roomRefs(deps, q, roomRefMax(pick));
-  const prompt = roomPrompt(q, c.cfg, pieces, base);
+  const { refs, base, pieces, withPhoto } = await roomRefs(deps, q, roomRefMax(pick));
+  const prompt = roomPrompt(q, c.cfg, pieces, base, await roomList(deps, q, withPhoto));
   const room = Array.isArray(c.cfg.rooms) ? c.cfg.rooms.find((x: Json) => isObj(x) && x.v === q.room) : null;
   const runBase = { created_by: who.uid, action: 'image', source: 'tool', label: line('تخيّل · ' + String(isObj(room) && room.ar ? room.ar : q.room), 200) };
   const id = q.key || crypto.randomUUID();

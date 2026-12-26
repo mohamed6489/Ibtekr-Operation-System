@@ -43,7 +43,13 @@ export function parseRoomGen(args, cfg) {
   if (ref != null && !roomPathOk(ref)) return { error: 'bad_request', field: 'ref' };
   const key = a.key == null || a.key === '' ? null : a.key; // decision 24: the page's own number for this picture (its file is looks/<key>.…)
   if (key != null && !roomKeyOk(key)) return { error: 'bad_request', field: 'key' };
-  return { req: { room, styles, colors, notes: notes.trim(), items: [...new Set(items)], ref, key } };
+  // the look's count of each piece (plan 2026-12-26): optional and beside `items` — a page that does not send it (or an old server that does
+  // not read it) works as before; a piece it does not name is one
+  const pieces = a.pieces == null ? [] : a.pieces;
+  if (!Array.isArray(pieces) || pieces.length > MAX_PIECES || pieces.some((x) => !isObj(x) || !Number.isInteger(x.id) || x.id <= 0 || !Number.isInteger(x.qty) || x.qty < 1 || x.qty > 9)) return { error: 'bad_request', field: 'pieces' };
+  const ids = [...new Set(items)]; const qty = {};
+  for (const x of pieces) if (ids.includes(x.id)) qty[x.id] = x.qty;
+  return { req: { room, styles, colors, notes: notes.trim(), items: ids, ref, key, qty } };
 }
 
 /** The tool and model to make it with — the editors' choice, its model of the catalog (IBImageTools); the Space has no request path. */
@@ -59,7 +65,7 @@ export function roomPick(ai, IT) {
 
 /** The prompt: a realistic interior photo of the room in its style and colors, the pieces (the reference photos) placed in it, the base
  *  picture kept when there is one, and the editor's notes last. No words in the image, no people. */
-export function roomPrompt(q, cfg, pieces, base) {
+export function roomPrompt(q, cfg, pieces, base, list = []) {
   const room = word(entryOf(cfg, 'rooms', q.room)) || 'living room';
   const styles = q.styles.map((v) => word(entryOf(cfg, 'styles', v))).filter(Boolean);
   const colors = q.colors.map((v) => { const c = entryOf(cfg, 'colors', v); const sw = c && Array.isArray(c.sw) ? c.sw.filter((x) => /^#[0-9A-Fa-f]{6}$/.test(x)) : []; return [word(c), sw.join(' ')].filter(Boolean).join(' '); }).filter(Boolean);
@@ -67,6 +73,8 @@ export function roomPrompt(q, cfg, pieces, base) {
   if (colors.length) parts.push('Color palette: ' + colors.join('; ') + '.');
   if (base) parts.push('The first reference image is the room itself: keep its walls, floor, windows, light and camera angle, and change only what is asked here.');
   if (pieces > 0) parts.push('The ' + (base ? 'other ' : '') + 'reference image' + (pieces > 1 ? 's are' : ' is') + ' the furniture piece' + (pieces > 1 ? 's' : '') + ' to place in the room: show ' + (pieces > 1 ? 'each one' : 'it') + ' exactly as it is — its shape, material and color — fully visible, at a believable scale, not hidden behind anything.');
+  const lines = roomLines(list, base);
+  if (lines) parts.push(lines);
   parts.push('A wide shot from a distance so the whole room and every piece are seen, natural daylight, soft shadows, a calm uncluttered composition, landscape 4:3.');
   parts.push('No people, no words, no letters, no logos, no watermark, no frame.');
   if (q.notes) parts.push('The editor asks: ' + q.notes.replace(/\s+/g, ' '));
@@ -189,4 +197,35 @@ export function shopPrompt(q, cfg, list, base) {
     : [`A photorealistic interior photograph of a ${room}${style ? ` in a ${style} style` : ''}${q.size ? `, about ${q.size.L} by ${q.size.W} metres` : ''}.`, ...(list.length ? [`It is furnished with the product${many ? 's of the images and only them' : ' of the image'} — ${pieces}.`] : [])];
   return [...head, spot, ...(list.length ? [EXACT(many), 'Everything is at its true scale for the room, with space to walk between the pieces.'] : []), base ? '' : pal, // the shopper's walls keep their colours
     base ? 'Light the pieces like the room, with soft shadows where they touch. The result is one photograph with the framing of the first image.' : 'A wide shot from a distance so the whole room and every piece are seen, natural daylight, soft shadows, a calm uncluttered composition, landscape 4:3.', CLEAN].filter(Boolean).join(' ');
+}
+
+// ---------------------------------------------------------------- the team's room: each piece's size, count and colour (plan 2026-12-26)
+// Nothing missing ever refuses a picture: a piece with no size is «at a believable scale», with many colours (or none) its photo says it,
+// a piece the tool has no reference room for is described in words only. No excluded words — a sofa is never kept out by an armchair.
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+/** The product's one colour (attrs.colors), in plain letters — many colours or none = null (decision 1: its photo is the reference). */
+export function colourOf(p) {
+  const list = isObj(p) && isObj(p.attrs) && Array.isArray(p.attrs.colors) ? p.attrs.colors : [];
+  const clean = [...new Set(list.map((x) => String(x || '').replace(/[^A-Za-z -]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()).filter((x) => /[a-z]{3}/.test(x)))];
+  return clean.length === 1 ? clean[0].slice(0, 30) : null;
+}
+/** The pieces in the order of the references: pieceOf + the look's count + its one colour + whether its photo goes with the request. */
+export function roomPieces(ids, rows, cats, qty, withPhoto) {
+  const byId = new Map((Array.isArray(rows) ? rows : []).filter(isObj).map((p) => [Number(p.id), p]));
+  return ids.filter((id) => byId.has(id)).map((id) => {
+    const p = byId.get(id); const n = isObj(qty) && Number.isInteger(qty[id]) ? qty[id] : 1;
+    return { ...pieceOf(p, cats), qty: Math.min(9, Math.max(1, n)), color: colourOf(p), photo: !!(withPhoto && withPhoto.has(id)) };
+  });
+}
+const PLACE_SAY = { ceiling: 'hanging from the ceiling', wall: 'on the wall', rug: 'on the floor', cushion: 'on the seating', table: 'on a surface', object: 'on a surface', floor: 'on the floor' };
+/** One line for each piece: the reference image it is (or «no reference image»), its count, colour, real size and place. */
+export function roomLines(list, base) {
+  if (!Array.isArray(list) || !list.length) return '';
+  let img = base ? 1 : 0;
+  const each = list.map((p) => {
+    const who = p.photo ? 'image ' + (++img) : 'no reference image — follow the words';
+    const count = p.qty > 1 ? NUM[p.qty] + ' identical ' : 'one ';
+    return `${who}: ${count}${p.name}${p.color ? ', ' + p.color : ''}${p.dims ? ', ' + sizeSay(p.dims) + ' each' : ''}, ${PLACE_SAY[p.place] || PLACE_SAY.floor}`;
+  });
+  return 'The pieces — ' + each.join('; ') + '. Keep every piece at its true size against the room and the other pieces; show exactly that many of each, no more and no fewer; a piece with no size is at a believable scale.';
 }

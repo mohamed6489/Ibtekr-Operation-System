@@ -2836,8 +2836,8 @@ Deno.test('Safwat 14 Dec («عايز المزيكا تبقي واحدة ف ال�
 const ROOM_CFG = (ai: any) => ({ on: true, rooms: [{ v: 'living', ar: 'ليفينج', en: 'Living room' }, { v: 'bed', ar: 'نوم', en: 'Bedroom' }], styles: [{ v: 'boho', ar: 'بوهو', en: 'Boho' }],
   colors: [{ v: 'warm', ar: 'دافي', en: 'Warm & earthy', sw: ['#D7A574', '#A86B43'] }], budgets: [], ai });
 const LOOK_PIC = 'looks/11111111-2222-4333-8444-555555555555.webp';
-const roomMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}) => {
-  const x = imgMount(imgSeed({}), o);
+const roomMount = (ai: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}, seed: any = imgSeed({})) => {
+  const x = imgMount(seed, o);
   x.storage['imagine/' + LOOK_PIC] = WEBP;
   (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'imagine_cfg' ? { data: ROOM_CFG(ai), error: null } : orig(name, args)))((x.deps.db as any).rpc);
   return x;
@@ -2888,6 +2888,29 @@ Deno.test('«تخيّل» decision 12: OpenAI — the price before «ولّد»,
   const run = A.db.rows('ai_runs').at(-1);
   assertEquals([run.status, run.source, run.label, run.output.bucket, run.output.paths[0]], ['ok', 'tool', 'تخيّل · ليفينج', 'imagine', r.body.path]);
   assertFalse(JSON.stringify(run).includes('Boho style'), 'no prompt in the row');
+});
+
+Deno.test('«تخيّل» plan 2026-12-26: each piece\'s size, count and colour in the prompt — never a refusal for what is missing; the price and the AI\'s $ as before; an old page (items only) as before', async () => {
+  const mk = () => {
+    const seed = imgSeed({}); const [a, b] = seed.products;
+    Object.assign(a, { name: 'Rattan Armchair', category_ids: [], attrs: { size: ['70*80*90 cm'], colors: ['Beige'] } }); Object.assign(b, { name: 'Linen Sofa', category_ids: [], attrs: { colors: ['Grey', 'Blue'] } });
+    return roomMount({ tool: 'openai', model: 'gpt-image-2' }, { env: { OPENAI_API_KEY: 'sk-x' }, replies: [{ images: [img()], credits: null }] }, seed);
+  };
+  const A = mk();
+  assertEquals((await rcall(A.deps, 'imagine_quote', { items: [4001, 4002], pieces: [{ id: 4001, qty: 2 }] })).body, { result: 'ok', tool: 'openai', model: 'gpt-image-2', unit: 'usd', amount: 0.17 }, 'the price untouched');
+  const r = await rcall(A.deps, 'imagine_room', { items: [4001, 4002], pieces: [{ id: 4001, qty: 2 }, { id: 4002, qty: 1 }] });
+  assertEquals([r.res.status, r.body.result, r.body.cost_usd], [200, 'ok', 0.17], JSON.stringify(r.body));
+  const p = A.asked[0].prompt;
+  assert(p.includes('image 1: two identical Rattan Armchair, beige, 70 × 80 × 90 cm (width × depth × height) each, on the floor'), p);
+  assert(p.includes('no reference image — follow the words: one Linen Sofa, on the floor'), 'no photo = words, many colours = none said, no size = no size: ' + p);
+  assertFalse(/not an? (sofa|armchair)/i.test(p), 'no excluded words between the pieces');
+  assertEquals(A.db.rows('ai_runs').at(-1).cost_usd, 0.17, 'its $ on the AI cap as before');
+  const B = mk(); // the page from before (items only): a count of one each, the same request shape
+  const o = await rcall(B.deps, 'imagine_room', { items: [4001] }); assertEquals(o.res.status, 200);
+  assert(B.asked[0].prompt.includes('image 1: one Rattan Armchair'), B.asked[0].prompt);
+  for (const bad of [{ pieces: 'x' }, { pieces: [{ id: 4001, qty: 0 }] }, { pieces: [{ id: 4001, qty: 10 }] }, { pieces: [{ id: '4001', qty: 1 }] }]) {
+    assertEquals((await rcall(mk().deps, 'imagine_room', { items: [4001], ...bad })).body, { error: 'bad_request', field: 'pieces' }, JSON.stringify(bad));
+  }
 });
 
 Deno.test('«تخيّل» decision 12: Magnific — its own price (simulate_cost, the references counted, 4:3), its credits on the images\' cap; still running = pending, imagine_fetch brings it once into bucket imagine (the member\'s own run)', async () => {

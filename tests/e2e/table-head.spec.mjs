@@ -84,6 +84,28 @@ test('the page\'s hints: the noun, the period, a total and its own counts', asyn
   await expect(card(page).locator('[data-th-all]')).toHaveText('كل الأصناف · 18 صنف');
 });
 
+// 26 Dec (decision 7): a page that gives its own counts («التتبع», «الاشتراكات», «أوردرات الفترة»…) — the search left one row and the line
+// still said «3 من 3»
+test('the page\'s own counts: N is the rows left while the kit\'s search or filter hides some, and the page\'s number again without them', async ({ page }) => {
+  await mount(page, { opts: { noun: ['صنف', 'الأصناف'], when: 'نوفمبر 2026', count: [40, 200] } }); // the page drew six of the 40 it counts
+  const line = (n) => expect(sub(page)).toHaveText('نوفمبر 2026 · ' + n + ' من 200 صنف');
+  const box = card(page).locator('[data-tq-row] input');
+  await line(40);
+  await card(page).locator('[data-tq-btn]').click();
+  await box.fill('القاهره'); await line(2);
+  await box.fill('لندن'); await line(0);
+  await card(page).locator('[data-tq-close]').click(); await line(40); // the page's 40, not the six rows
+  // the kit's filter the same, and the search inside what it left
+  await card(page).locator('[data-fm-btn]').click();
+  await page.locator('[data-fm-menu] [data-fm-tab="الحالة"]').click();
+  await page.locator('[data-fm-menu] [data-fm="الحالة:مكتمل"]').click();
+  await page.locator('[data-fm-menu] [data-fm-apply]').click(); await line(3);
+  await card(page).locator('[data-tq-btn]').click(); await box.fill('القاهره'); await line(1);
+  await box.press('Escape'); await line(3);
+  await card(page).locator('[data-af-clear]').click(); await line(40);
+  await expect(card(page).locator('[data-th-all]')).toHaveText('كل الأصناف · 200 صنف');
+});
+
 test('a table with a filter of its own and no sort gets the kit\'s «ترتيب» alone, after «بحث» and the page\'s filter', async ({ page }) => {
   await mount(page, { own: true });
   await expect.poll(() => order(page)).toEqual(['page', 'search', 'filter', 'sort', 'cols']);

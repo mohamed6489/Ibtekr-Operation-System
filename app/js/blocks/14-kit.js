@@ -510,7 +510,8 @@
     const n = t ? colHeads(t).length : 0;
     const rows = t ? [...t.tBodies].flatMap((b) => [...b.rows]).filter((r) => !r.classList.contains('tq-none') && r.cells.length === n) : [];
     let shown = rows.filter((r) => !r.classList.contains('af-hide') && !r.classList.contains('tq-hide')).length; let all = rows.length;
-    const c = (card.getAttribute('data-th-count') || '').split('/'); if (c.length === 2 && c[1] !== '') { shown = Number(c[0]) || 0; all = Number(c[1]) || 0; }
+    // the page's own two counts; decision 7: while the kit's search or filter hides a row, N is the rows left (out of the page's M)
+    const c = (card.getAttribute('data-th-count') || '').split('/'); if (c.length === 2 && c[1] !== '') { if (shown === all) shown = Number(c[0]) || 0; all = Number(c[1]) || 0; }
     const [one, many] = thNoun(card, t);
     let sub = head.querySelector('[data-th-sub]');
     if (!sub) { // under the title: a head that holds its title straight in its row (.table-title / .cons-h) gets a column for the two

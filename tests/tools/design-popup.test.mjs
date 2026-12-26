@@ -72,7 +72,7 @@ test('the store’s file names its own site in the signed body, and the server c
 
 test('the staging copy’s file: refuses the live domain, and stops what it must', () => {
   for (const one of ['ibtekr.club', 'www.ibtekr.club']) assert.ok(quiet.includes("'" + one + "'"), one);
-  assert.match(quiet, /if \( ibtekr_quiet_live\( \$ibtekr_quiet_one \) \) \{\s*return;/, 'on the live domain it registers nothing');
+  assert.match(quiet, /if \( ibtekr_quiet_here\(\) \) \{\s*return;/, 'on the live domain it registers nothing');
   for (const hook of ['pre_wp_mail', 'pre_http_request', 'woocommerce_webhook_delivery_url', 'woocommerce_available_payment_gateways', 'wp_robots', 'robots_txt', 'wp_body_open']) {
     assert.ok(quiet.includes("'" + hook + "'"), hook);
   }
@@ -80,4 +80,34 @@ test('the staging copy’s file: refuses the live domain, and stops what it must
   assert.match(quiet, /نسخة تجريبية/);
   assert.doesNotMatch(quiet, /fsynculhaupcktzkfkdd[^']*'\s*;?\s*\/\/\s*allowed/, 'the live system is never an allowed host');
   assert.ok(!/IBTEKR_QUIET_ALLOWED',\s*'fsynculhaupcktzkfkdd/.test(quiet));
+});
+
+test('the review’s eight: the arity, the decision, the banner, the keyboard, the refused copy', () => {
+  // 1. the webhook filter takes exactly what WooCommerce passes (two), never three
+  assert.match(quiet, /'woocommerce_webhook_delivery_url', 'ibtekr_quiet_webhook', 10, 2\s*\)/);
+  assert.match(quiet, /function ibtekr_quiet_webhook\( \$url, \$id \)/);
+  assert.match(quiet, /'pre_wp_mail', 'ibtekr_quiet_mail', PHP_INT_MAX, 2\s*\)/, 'nothing gets past the mail filter');
+  assert.match(quiet, /'pre_http_request', 'ibtekr_quiet_http', PHP_INT_MAX, 3\s*\)/, 'nothing gets past the HTTP filter');
+  // 4. the decision is the site’s own address, and the Host header is not a name we trust
+  assert.match(quiet, /function ibtekr_quiet_here\(\)/);
+  assert.match(quiet, /ibtekr_quiet_live\( ibtekr_quiet_host\( home_url\( '\/' \) \) \)/);
+  assert.doesNotMatch(quiet, /\$_SERVER\['HTTP_HOST'\]/, 'the Host header is not read at all');
+  // 5. the banner leaves the popup alone, and it is in the admin too
+  assert.match(popup, /getElementById\('ibtekr-quiet'\)/, 'the popup measures the banner and starts under it');
+  assert.match(popup, /open\.over\.style\.top = bar \+ 'px'/);
+  assert.match(quiet, /'admin_notices'/, 'the banner is in the WordPress admin too');
+  // 6. Escape inside the design page asks the store to close, on the store’s own origin
+  assert.match(frame, /postMessage\(\{ type: 'ibtekr-design-close' \}, parent\)/);
+  assert.match(frame, /e\.key !== 'Escape' \|\| e\.defaultPrevented \|\| !parent/, 'a key a handler of ours used first stays its own');
+  assert.match(popup, /if \(d\.type === 'ibtekr-design-close'\) \{ close\(true\); return; \}/);
+  // 7. the page behind is inert, and the dialog has a name
+  assert.match(popup, /el\.inert = true/);
+  assert.match(popup, /behind\(false\)/);
+  assert.match(popup, /setAttribute\('aria-label', name\)/);
+  // the suggestion: the cart replaces the popup’s step, so one «back» is the product page again
+  assert.match(popup, /location\.replace\(target\.href\)/);
+  assert.doesNotMatch(popup, /location\.assign\(/);
+  // 8. a copy the server refused shows no button at all
+  assert.match(read('tools/wp-snippets/ibtekr-design.php'), /elseif \( \$res && 403 === \$res\['code'\] \)/);
+  assert.match(read('tools/wp-snippets/ibtekr-design.php'), /'page' => '', 'ids' => array\(\), 'at' => time\(\)/);
 });

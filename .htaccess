@@ -13,12 +13,12 @@ AddType font/woff2 .woff2
   # no-referrer: the customer goes back to the store as a direct visit, so the order keeps the ad it came from (WooCommerce's order
   # attribution would call a visit that arrives with our address a new source)
   Header always set Referrer-Policy "no-referrer"
-  Header always set X-Frame-Options "DENY"
+  # No X-Frame-Options: it cannot name our own subdomains, and a browser that reads both lets CSP win. frame-ancestors below is the list.
   Header always set X-Robots-Tag "noindex"
   Header always set Strict-Transport-Security "max-age=31536000"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   # Every script, style and font is a file of ours, no inline code; the only address a script may call is our function's
-  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ibtekr.club https://*.ibtekr.club; connect-src https://fsynculhaupcktzkfkdd.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ibtekr.club https://*.ibtekr.club; connect-src https://fsynculhaupcktzkfkdd.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors https://ibtekr.club https://*.ibtekr.club"
 </IfModule>
 
 # No version in these names, so a browser asks again on every visit (a cheap 304)

@@ -37,7 +37,7 @@ for (const [w, h, size] of [[390, 844, 48], [820, 1180, 48], [1100, 800, 52], [1
     on(); await page.setViewportSize({ width: w, height: h }); await open(page);
     await expect(icon(page)).toBeVisible();
     const r = await icon(page).boundingBox(), wa = await page.locator('.chat-bubble').boundingBox();
-    expect(Math.round(r.width)).toBe(size); expect(r.x + r.width).toBeLessThanOrEqual(w); expect(r.y + r.height).toBeLessThan(wa.y); // over WhatsApp, not on it
+    expect(await icon(page).evaluate((e) => e.offsetWidth)).toBe(size); // its box, not a frame of the nudge (a transform) expect(r.x + r.width).toBeLessThanOrEqual(w); expect(r.y + r.height).toBeLessThan(wa.y); // over WhatsApp, not on it
     expect(r.x + r.width).toBeGreaterThan(w - 40); // on the side
     await expect(bubble(page)).toHaveCount(0); expect(await said(page)).toEqual([]);
     await expect(seller(page).locator('.dot')).toHaveCount(1); // something to say: a gold dot, not a popup

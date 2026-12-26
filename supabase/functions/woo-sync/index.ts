@@ -3866,6 +3866,11 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
     const { data: v } = await run.db.from('vendors').select('id, name').eq('id', args.vendor_id).maybeSingle();
     if (v) { vendorId = v.id; vendorName = v.name ?? vendorName; }
   }
+  // decision 15: another maker's location — only once the person said the pieces are there (before any waybill)
+  if (vendorId && !fromWh && args.other_ok !== true) {
+    const other = await otherMakerAt(run.db, String(loc.id), vendorId);
+    if (other) return json(409, { error: 'other_maker', owner: other, field: 'location' });
+  }
   const first = input.rows[0] as Json | undefined;
   const { data: row, error: ierr } = await run.db.from('bosta_pickups').insert({ vendor_id: vendorId, vendor_name: String(vendorName).slice(0, 80), location_id: loc.id, location_name: String(loc.name).slice(0, 80), scheduled_date: input.date, slot: input.slot, receiver_name: input.rows.length ? input.receiver : null, note: first?.note || null, parcels: first?.parcels ?? 1, created_by: by, ...(fromWh ? { source: 'warehouse' } : {}) }).select('id').single();
   if (ierr || !row) throw new Error(`bosta_pickups insert failed (${ierr?.code ?? 'error'})`);
@@ -3955,6 +3960,19 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   if (pk.error) return await done({ state: 'failed', error: 'pickup: ' + String(pk.message ?? pk.error).slice(0, 150) }, 200, { result: 'partial', error: pk.error, message: pk.message ?? null, step: 'pickup' });
   return await done({ state: 'sent', pickup_id: pk.id, error: null }, 200, { result: 'ok', pickup: pk.id, delivery: ok[0].delivery, tracking: ok[0].tracking ?? null });
 }
+// decision 15 (Safwat 24 Dec — live pickup 15: Antikiano's piece was asked from «Medo crafts»' location in Ras El Bar, his own is in
+// Giza; «اطلب المندوب يوم تاني» would have sent the courier there again): a maker's pickup from a Bosta location another maker has on his
+// page (vendor_addresses) and he has not → that maker's name — bosta_pickup / bosta_pickup_again refuse it (409 other_maker) unless the
+// person said the pieces are there (other_ok). A location no maker has (ours, a shop's own) or one of his passes; a failed read passes
+// (the guard is for a slip of the hand, never a reason to stop a pickup the screen already confirmed).
+async function otherMakerAt(db: Db, location: string, vendorId: string | null): Promise<string | null> {
+  if (!vendorId || !location) return null;
+  const { data, error } = await db.from('vendor_addresses').select('vendor_id').eq('bosta_id', location).limit(20);
+  if (error || !Array.isArray(data) || !data.length) return null;
+  if (data.some((r: Json) => r.vendor_id === vendorId)) return null;
+  const { data: v } = await db.from('vendors').select('name').eq('id', data[0].vendor_id).maybeSingle();
+  return String(v?.name ?? '').trim().slice(0, 80) || 'مبتكر تاني';
+}
 // bosta_pickup_again { id, date, slot, fragile?, bulky?, big? } — the courier asked again for a pickup whose waybills were made and whose
 // request Bosta refused (Safwat 23 Dec — live pickup 15: «You can schedule only one pickup per district per day»; the popup's «جرّب
 // تاني» ran the whole pickup again = new waybills for the same cartons): the same location on another day — never a new waybill
@@ -3968,12 +3986,17 @@ async function bostaPickupAgain(run: Run, args: Json, fetchFn: typeof fetch) {
   const inp = pickupAgainOf(args, today) as Json;
   if (inp.error) return json(400, { error: 'bad_request', field: inp.error });
   const a = inp.ok as Json;
-  const { data: row, error } = await run.db.from('bosta_pickups').select('id, location_id, pickup_id, state, deliveries, delivery_id, tracking').eq('id', a.id).maybeSingle();
+  const { data: row, error } = await run.db.from('bosta_pickups').select('id, vendor_id, location_id, pickup_id, state, deliveries, delivery_id, tracking').eq('id', a.id).maybeSingle();
   if (error) throw new Error(`bosta_pickups read failed (${error.code ?? 'error'})`);
   if (!row) return json(404, { error: 'not_found' });
   if (row.pickup_id || row.state === 'sent') return json(409, { error: 'already' });
   const made = pickupMadeWaybills(row) as Json[];
   if (!made.length) return json(409, { error: 'no_waybill' });
+  // decision 15 (live pickup 15): the same courier to another maker's location — only once the person said the pieces are there
+  if (args.other_ok !== true) {
+    const other = await otherMakerAt(run.db, String(row.location_id ?? ''), typeof row.vendor_id === 'string' ? row.vendor_id : null);
+    if (other) return json(409, { error: 'other_maker', owner: other });
+  }
   let pk: Json;
   try { const x = await bostaCall(fetchFn, key, 'POST', BOSTA_V0 + '/pickups', pickupBodyOf({ ...a, location: row.location_id })); pk = pickupMadeOf(x.status, x.body) as Json; }
   catch { pk = { error: 'unreachable' }; }

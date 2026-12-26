@@ -3,7 +3,7 @@ under = the product with a flat white print area; over = the light and shade tha
 import numpy as np, json, os, re, sys, math
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-HERE = os.environ.get('STUDIO_DIR', '/tmp/ibtekr-studio'); SRC, DST = HERE + '/out', HERE + '/img'; MG = 90
+HERE = os.environ.get('STUDIO_DIR') or (os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache')) + '/ibtekr-studio'; SRC, DST = HERE + '/out', HERE + '/img'; MG = 90
 rd = lambda n: np.asarray(Image.open(f'{SRC}/{n}.png').convert('RGBA')).astype(np.float32) / 255
 def fit(a, shape):
     if a.shape[:2] == shape[:2]: return a

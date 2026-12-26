@@ -134,3 +134,14 @@ def split(V, F, side, co, m, uv, name='c', sub=1):
         if not f: continue
         use = sorted({i for q in f for i in q}); at = {i: k for k, i in enumerate(use)}; o = mesh(name + str(s), co[use], [[at[i] for i in q] for q in f], m, uv=uv[use]); finish(o, sub); out.append(o)
     return out
+
+def save_sim(path, V, F, side, co):
+    """the settled cloth as plain arrays — np.load(allow_pickle=False) reads it back, no pickle anywhere"""
+    f = [list(map(int, q)) for q in F]; k = max(len(q) for q in f)
+    pad = np.full((len(f), k), -1, np.int32)
+    for i, q in enumerate(f): pad[i, :len(q)] = q
+    np.savez(path, V=np.asarray(V, float), F=pad, side=np.asarray(side, np.int32), co=np.asarray(co, float))
+
+def load_sim(path):
+    with np.load(path, allow_pickle=False) as d:
+        return d['V'], [q[q >= 0].tolist() for q in d['F']], d['side'], d['co']

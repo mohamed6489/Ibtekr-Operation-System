@@ -132,6 +132,7 @@ const COLUMNS: Record<string, string[]> = {
   inv_consolidations: ['id', 'order_id', 'zone', 'status', 'carrier', 'since', 'created_by', 'created_at', 'closed_at', 'closed_by'],
   inv_consolidation_items: ['consolidation_id', 'item_id'],
   product_lead_days: ['product_id', 'days', 'updated_at'],
+  product_seller_lines: ['product_id', 'ar', 'en', 'source', 'basis', 'updated_at', 'updated_by'], // 0307 («البائع الذكي»)
   hr_holidays: ['id', 'name', 'day', 'days', 'kind', 'status', 'created_by', 'created_at'],
   acc_subscriptions: ['name_key', 'status', 'hold_until', 'cycle', 'deleted_at', 'updated_by', 'updated_at', 'price_usd', 'plan', 'kind', 'name', 'ends', 'prior_usd', 'note'], // 0203, 0209
   acc_expenses: ['id', 'on_date', 'direction', 'category', 'beneficiary', 'beneficiary_other', 'amount', 'note', 'sub_name', 'sub_is_other', 'sub_ends', 'sub_alerts', 'sub_note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'details', 'staff_kind', 'reason', 'recovered_at'],

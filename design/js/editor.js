@@ -331,7 +331,8 @@ export function mount(host, o) {
     ta.onblur = () => { const d = D.clone(hist.doc); D.setText(d, sel.id, { t: ta.value }); hist.push(d); commit(); };
     body.append(el('label', { className: 'field' }, el('span', { textContent: T('words') }), ta));
     const fonts = el('div', { className: 'chips' }, ...(config.fonts || []).map((f) => {
-      const b = el('button', { className: 'chip', type: 'button', textContent: f[lang] || f.id, style: `font-family:'${f.family || f.id}'`, 'aria-pressed': String(sel.f === f.id) });
+      const b = el('button', { className: 'chip', type: 'button', textContent: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id) });
+      b.style.setProperty('font-family', `'${f.family || f.id}'`);
       b.onclick = () => setText({ f: f.id });
       return b;
     }));
@@ -366,7 +367,8 @@ export function mount(host, o) {
 
   function colourGroup(label, value, onPick) {
     const sw = el('div', { className: 'sw' }, ...INKS().map((c) => {
-      const b = el('button', { type: 'button', 'aria-label': c, title: c, 'aria-pressed': String(String(value || '').toUpperCase() === c.toUpperCase()), style: `background:${c}` });
+      const b = el('button', { type: 'button', 'aria-label': c, title: c, 'aria-pressed': String(String(value || '').toUpperCase() === c.toUpperCase()) });
+      b.style.setProperty('background', c);
       b.onclick = () => onPick(c);
       return b;
     }));

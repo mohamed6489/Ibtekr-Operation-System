@@ -3635,3 +3635,11 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 /* a table's name for a screen reader (the kit's hidden <caption>, held at left:-9999px) made every table that has one look 10,000px wider than
    its box — a false «there is more» shadow and an empty sideways slide (24 Dec — the makers' portal's tables, «تخيّل»'s counters): hidden in place */
 .scroll-x caption{left:auto!important;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}
+
+/* ===== table cell alignment (Safwat 26 Dec — 2026-12-23-ui-rhythm.md decision 8): words from the cell's start, amounts and counts at
+   its end in same-width digits, statuses / chips / icons centred as before — js/pages/table-align.js marks each column (data-al).
+   Computer only: below 1024 the tables are cards. */
+@media (min-width:1024px){
+  table :is(th,td)[data-al="t"]{text-align:start}
+  table :is(th,td)[data-al="n"]{text-align:end;font-variant-numeric:tabular-nums}
+}

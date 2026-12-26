@@ -343,3 +343,24 @@ test('«المنتجات › التفاصيل»: the details parsed, joined (the
   assert.equal(R.partLabel({ element: 'products', type: 'details', state: 'style:Bohemian' }), 'المنتجات › التفاصيل › الستايل: Bohemian');
   for (const s of ['price', 'size', 'colors', 'material', 'weight', 'style']) assert.equal(R.reportable('products', 'details', s), true, s);
 });
+
+// Instinct's review (26 Dec — the PR after 2026-12-26-dashboard-roles-tiles.md): a saved customers' card drawn while the customer-service
+// adapter's first read is on its way waits for that answer — it read no customer at all and kept a 0 for its minute
+test('«العملاء» before their page answered: gatherFor waits for the first read on its way, not for a light reload of a list held', async () => {
+  globalThis.IbtekrCS = loadUmd(new URL('../../app/js/blocks/19-cs-domain.js', import.meta.url));
+  globalThis.IBCustomerFilters = loadUmd(new URL('../../app/js/pages/customer-filters.js', import.meta.url));
+  const keep = { ready: globalThis.IBAgentReady, sb: globalThis.IBSupabase, cs: globalThis.IBCS };
+  try {
+    globalThis.IBAgentReady = R; globalThis.IBSupabase = { client: {} };
+    let st = 'loading'; const data = { customers: [], convs: [] };
+    globalThis.IBCS = { state: () => st, data, load: async () => { throw new Error('a second read is never started'); } };
+    const part = [{ element: 'customers', type: 'total', states: ['gt:1000'], items: [] }];
+    setTimeout(() => { data.customers = [{ name: 'عميل أ', total: 15400, orders: 12, channels: [] }, { name: 'عميل ب', total: 800, orders: 1, channels: [] }]; st = 'ready'; }, 300);
+    const s = await D.gatherFor(part, null);
+    assert.equal(s.customers.length, 2, 'the answer of the read on its way');
+    assert.deepEqual(ids(R.rowsOfPart({ element: 'customers', type: 'total', state: 'gt:1000', items: [] }, s)), ['عميل أ']);
+    // a light reload of a list already held: no wait — the list it holds
+    st = 'loading'; const t0 = Date.now(); const s2 = await D.gatherFor(part, null);
+    assert.equal(s2.customers.length, 2); assert.ok(Date.now() - t0 < 140, 'not waited for');
+  } finally { globalThis.IBAgentReady = keep.ready; globalThis.IBSupabase = keep.sb; globalThis.IBCS = keep.cs; }
+});

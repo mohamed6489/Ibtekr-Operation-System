@@ -696,3 +696,19 @@ test('B2: «الفئة الأساسية» = the site\'s main categories, several
   await page.locator('[data-fm-menu="vendors"] [data-fm-tab="open"]').click();
   await expect(page.locator('[data-fm-menu="vendors"] [data-fm-key="open"] [data-fm]')).toHaveText(['يوجد', 'لا يوجد', 'أعلى من صفر', 'أقل من صفر', 'يساوي صفر']);
 });
+
+// Instinct item 5 (0307): «الأقسام الفرعية» under «الفئة الأساسية» in «بيانات الهوية» — the site's tree from the makers page's own
+// categories, a sub-category ticked = vendor_sub_categories_set, the drawer names it
+test('0307: the maker\'s sub-categories — picked from the site\'s tree in «بيانات الهوية», saved by the RPC, named in the drawer', async ({ page }) => {
+  await openVendors(page);
+  await rows(page).first().click(); await expect(drawer(page)).toBeVisible();
+  await section(page, 'الهوية').getByRole('button', { name: 'تعديل بيانات الهوية' }).click();
+  await modal(page).locator('#g-subs').click();
+  const dlg = page.locator('.modal.wide[role=dialog]').last();
+  await dlg.locator('[data-cat-toggle]').first().click();
+  await dlg.locator('[data-cat-pick]').filter({ hasText: 'إضاءة' }).first().click();
+  await dlg.getByRole('button', { name: /^(تم|اختار|حفظ)/ }).first().click();
+  await modal(page).last().getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => mock.vendorWrites.filter((w) => w.table === 'vendor_sub_categories').map((w) => w.ids)).toEqual([[151]]);
+  await expect(info(section(page, 'الهوية'), page, 'الأقسام الفرعية')).toHaveText('إضاءة');
+});

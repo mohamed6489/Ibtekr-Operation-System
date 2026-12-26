@@ -35,13 +35,16 @@ type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; fetchImpl?: typeof fetch };
 
 const STORE = ['products', 'cart_take', 'lock'];
-const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done'];
+const CUSTOMER = ['start', 'load', 'to_cart', 'config', 'save', 'confirm', 'photo_start', 'photo_done', 'photo_remove', 'photo_restore'];
 const BODY_MAX = 20_000;
 const DOC_BODY_MAX = 120_000; // a design's document is the one big body this door takes
 const PHOTO_MAX = 50 * 1024 * 1024;
 const LIMITS = { start: [20, 60], save: [120, 60], photo: [40, 60], confirm: [20, 60] } as const; // [calls, minutes]
+const HEAD_BYTES = 512 * 1024; // a phone photo's EXIF can be 70 KB before the frame header: read enough to find it
+const UNFINISHED_MINUTES = 60; // an upload that never said it was done stops counting as one of the eight after an hour
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const errText = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
+const nowIso = () => new Date().toISOString();
 const fail = (what: string, error: unknown): never => { throw new Error(what + ' ' + ((error as { code?: string })?.code ?? 'db')); };
 
 // ---------------------------------------------------------------- reading
@@ -83,7 +86,7 @@ async function templatesOf(db: Db, designProduct: string): Promise<Json[]> {
   const ids = [...new Set((links ?? []).map((r: Json) => String(r.template_id)))];
   if (!ids.length) return [];
   const { data, error: e } = await db.from('design_templates')
-    .select('id, name_ar, name_en, occasions, bg, artwork, elements, pinned, used_count')
+    .select('id, name_ar, name_en, occasions, bg, artwork, artwork_over, elements, w_mm, h_mm, size_w, size_h, pinned, used_count')
     .in('id', ids).eq('archived', false);
   if (e) fail('design_templates', e);
   return data ?? [];
@@ -99,19 +102,28 @@ async function occasionsOf(db: Db): Promise<Json[]> {
   return data ?? [];
 }
 
-/** One answer for a limit: a hash of the network address (never the address), or of the design for its own calls. */
-async function within(db: Db, key: string, action: keyof typeof LIMITS): Promise<boolean> {
+/** One answer for a limit: a hash of the network address (never the address), or of the design for its own calls.
+ *  'error' is its own answer: a limit that cannot be read is not the same as a call that may pass (REVIEW item 14). */
+async function within(db: Db, key: string, action: keyof typeof LIMITS): Promise<'ok' | 'over' | 'error'> {
   const [limit, minutes] = LIMITS[action];
   const { data, error } = await db.rpc('design_rate_take', { p_key: await tokenHash(key), p_action: action, p_limit: limit, p_minutes: minutes });
-  if (error) return true; // the limit's own table missing is not the customer's problem
-  return data !== false;
+  if (error) return 'error';
+  return data === false ? 'over' : 'ok';
+}
+
+/** Turnstile on every call that writes: the start, a save, and each photo. The trial copy (DESIGN_TRIAL = 1) walks past it. */
+async function human(deps: Deps, args: Json, req: Request): Promise<'ok' | 'off' | 'no'> {
+  if (deps.env.DESIGN_TRIAL === '1') return 'ok';
+  const secret = deps.env.TURNSTILE_SECRET;
+  if (!secret) return 'off';
+  return await turnstileOk({ secret, token: args.turnstile, ip: clientIp(req), fetchImpl: deps.fetchImpl }) ? 'ok' : 'no';
 }
 
 // ---------------------------------------------------------------- the customer's page
 
 type Answer = [number, Json];
 
-async function config({ db }: Deps, args: Json): Promise<Answer> {
+async function config({ db, env }: Deps, args: Json): Promise<Answer> {
   const product = wooId(args.product);
   if (product === null) return [400, { error: 'product' }];
   const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
@@ -121,11 +133,15 @@ async function config({ db }: Deps, args: Json): Promise<Answer> {
   const [areas, templates, fonts, occasions] = await Promise.all([areasOf(db, dp), templatesOf(db, dp), fontsOf(db), occasionsOf(db)]);
   const lang = langOf(args.lang);
   const own = await shown(db, p, lang);
-  return [200, configOf({
-    product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
-    areas, templates, fonts, occasions,
-    limits: { photos: MAX_PHOTOS, maxBytes: 20 * 1024 * 1024, chars: 60, textPx: 200 },
-  })];
+  return [200, {
+    ...configOf({
+      product: { ...p, name: own.name ?? p.name, image_url: own.image_url ?? p.image_url, price: p.price },
+      areas, templates, fonts, occasions, lang,
+      limits: { photos: MAX_PHOTOS, maxBytes: 20 * 1024 * 1024, chars: 60, textPx: 200 },
+    }),
+    // Turnstile runs on every write, not only on the start: the page asks for a token when this key is here
+    turnstile: env.DESIGN_TRIAL === '1' ? null : (env.TURNSTILE_SITE_KEY || null),
+  }];
 }
 
 async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Promise<Answer> {
@@ -139,7 +155,9 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
     const ok = await turnstileOk({ secret, token: args.turnstile, ip: clientIp(req), fetchImpl });
     if (!ok) return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
   }
-  if (!await within(db, clientIp(req) || 'unknown', 'start')) return [429, { error: 'rate' }];
+  const startLimit = await within(db, clientIp(req) || 'unknown', 'start');
+  if (startLimit === 'error') return [503, { error: 'limit' }];
+  if (startLimit === 'over') return [429, { error: 'rate' }];
   const { data: dp, error } = await db.rpc('design_product_of', { p_product: product });
   if (error) fail('design_product_of', error);
   const p = dp && await productOf(db, dp);
@@ -155,9 +173,9 @@ async function start({ db, env, fetchImpl }: Deps, args: Json, req: Request): Pr
   return [200, { id: data.id, no: Number(data.no), token }];
 }
 
-/** The photos of one design, each with a short-lived link of its own. */
+/** The photos of one design that may be shown: the ones the server looked at (w known) and the customer did not delete. */
 async function photosOf(db: Db, designId: string): Promise<Json> {
-  const { data, error } = await db.from('design_assets').select('id, storage_path, mime, w, h').eq('design_id', designId).eq('kind', 'original');
+  const { data, error } = await db.from('design_assets').select('id, storage_path, mime, w, h').eq('design_id', designId).eq('kind', 'original').not('w', 'is', null).is('removed_at', null);
   if (error) fail('design_assets', error);
   const rows = data ?? [];
   if (!rows.length) return {};
@@ -181,11 +199,17 @@ async function load({ db, env }: Deps, args: Json): Promise<Answer> {
 }
 
 /** One save: the document is cleaned against this design's own area, fonts, templates and photos, then the version decides. */
-async function save({ db }: Deps, args: Json): Promise<Answer> {
+async function save(deps: Deps, args: Json, req: Request): Promise<Answer> {
+  const { db } = deps;
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
-  if (!await within(db, d.id, 'save')) return [429, { error: 'rate' }];
+  const who = await human(deps, args, req);
+  if (who === 'off') return [403, { error: 'off' }];
+  if (who === 'no') return [403, { error: 'turnstile', siteKey: deps.env.TURNSTILE_SITE_KEY || null }];
+  const saveLimit = await within(db, d.id, 'save');
+  if (saveLimit === 'error') return [503, { error: 'limit' }];
+  if (saveLimit === 'over') return [429, { error: 'rate' }];
   const areas = await areasOf(db, d.design_product_id);
   const area = areas.find((a) => a.id === (args.area ?? d.area_id)) || areas[0];
   if (!area) return [400, { error: 'area' }];
@@ -204,8 +228,9 @@ async function save({ db }: Deps, args: Json): Promise<Answer> {
   return [200, { version: Number(data.version) }];
 }
 
+/** The photos a document may name: verified by the server, and not deleted by the customer (REVIEW items 11 and 12). */
 async function assetsOf(db: Db, designId: string): Promise<Set<string>> {
-  const { data, error } = await db.from('design_assets').select('id').eq('design_id', designId);
+  const { data, error } = await db.from('design_assets').select('id').eq('design_id', designId).not('w', 'is', null).is('removed_at', null);
   if (error) fail('design_assets', error);
   return new Set((data ?? []).map((r: Json) => String(r.id)));
 }
@@ -214,7 +239,9 @@ async function confirm({ db }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
-  if (!await within(db, d.id, 'confirm')) return [429, { error: 'rate' }];
+  const confirmLimit = await within(db, d.id, 'confirm');
+  if (confirmLimit === 'error') return [503, { error: 'limit' }];
+  if (confirmLimit === 'over') return [429, { error: 'rate' }];
   const version = Number(args.version);
   if (!Number.isSafeInteger(version) || version < 0) return [400, { error: 'args' }];
   const { data, error } = await db.rpc('design_confirm', { p_id: d.id, p_hash: d.token_hash, p_version: version, p_notes: cleanNotes(args.notes) });
@@ -224,19 +251,36 @@ async function confirm({ db }: Deps, args: Json): Promise<Answer> {
     if (data?.reason === 'version') return [409, { error: 'version', version: Number(data.version) || 0 }];
     return [404, { error: 'design' }];
   }
+  // the photos the customer deleted: the rows stayed for «تراجع», the files go with the copy that gets printed
+  const { data: gone } = await db.from('design_assets').select('id, storage_path').eq('design_id', d.id).not('removed_at', 'is', null);
+  const paths = (gone ?? []).map((r: Json) => String(r.storage_path)).filter(Boolean);
+  if (paths.length) {
+    await db.storage.from('designs').remove(paths);
+    await db.from('design_assets').delete().eq('design_id', d.id).not('removed_at', 'is', null);
+  }
   return [200, { confirmed: version }];
 }
 
-async function photoStart({ db, env }: Deps, args: Json): Promise<Answer> {
+async function photoStart(deps: Deps, args: Json, req: Request): Promise<Answer> {
+  const { db, env } = deps;
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   if (d.locked_at) return [409, { error: 'locked' }];
-  if (!await within(db, d.id, 'photo')) return [429, { error: 'rate' }];
+  const who = await human(deps, args, req);
+  if (who === 'off') return [403, { error: 'off' }];
+  if (who === 'no') return [403, { error: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY || null }];
+  const photoLimit = await within(db, d.id, 'photo');
+  if (photoLimit === 'error') return [503, { error: 'limit' }];
+  if (photoLimit === 'over') return [429, { error: 'rate' }];
   const mime = String(args.mime ?? '');
   const ext = extOf(mime);
   const bytes = Number(args.bytes);
   const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
   if (!ext || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > max) return [400, { error: 'photo' }];
+  // an upload that started and never said it was done (no width: the server never read its bytes) is not one of the eight for
+  // ever: it is cleared an hour later, and only verified, undeleted photos are counted
+  await db.from('design_assets').delete().eq('design_id', d.id).is('w', null)
+    .lt('created_at', new Date(Date.parse(nowIso()) - UNFINISHED_MINUTES * 60_000).toISOString());
   const count = await assetsOf(db, d.id);
   if (count.size >= MAX_PHOTOS) return [409, { error: 'photos' }];
   const path = `${d.id}/${crypto.randomUUID()}.${ext}`;
@@ -247,7 +291,7 @@ async function photoStart({ db, env }: Deps, args: Json): Promise<Answer> {
   return [200, { url: signed.signedUrl, path }];
 }
 
-async function photoDone({ db }: Deps, args: Json): Promise<Answer> {
+async function photoDone({ db, env }: Deps, args: Json): Promise<Answer> {
   const d = await mine(db, args);
   if (!d) return [404, { error: 'design' }];
   const path = String(args.path ?? '');
@@ -257,7 +301,14 @@ async function photoDone({ db }: Deps, args: Json): Promise<Answer> {
   if (!row) return [404, { error: 'photo' }];
   const { data: blob, error: de } = await db.storage.from('designs').download(path);
   if (de || !blob) return [400, { error: 'photo' }];
-  const head = new Uint8Array(await blob.slice(0, 64 * 1024).arrayBuffer());
+  const max = Math.min(PHOTO_MAX, Number(env.DESIGN_PHOTO_MAX) || 20 * 1024 * 1024);
+  // the real size, not what the page said it would send: a 4000 × 3000 photo carries 72 KB of camera data before its frame header
+  if (blob.size > max || blob.size !== Number(row.bytes)) {
+    await db.from('design_assets').delete().eq('id', row.id);
+    await db.storage.from('designs').remove([path]);
+    return [400, { error: 'photo' }];
+  }
+  const head = new Uint8Array(await blob.slice(0, Math.min(HEAD_BYTES, blob.size)).arrayBuffer());
   const got = sniffImage(head);
   if (!got || got.mime !== row.mime) {
     await db.from('design_assets').delete().eq('id', row.id);
@@ -268,6 +319,30 @@ async function photoDone({ db }: Deps, args: Json): Promise<Answer> {
   if (ue) fail('design_assets', ue);
   const { data: signed } = await db.storage.from('designs').createSignedUrl(path, 3600);
   return [200, { id: row.id, w: got.w, h: got.h, url: signed?.signedUrl ?? null }];
+}
+
+/** Delete a photo: the row stays for «تراجع» and stops counting; the file goes when the design is confirmed. */
+async function photoRemove({ db, now }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  const id = String(args.asset ?? '');
+  if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
+  const { data, error } = await db.from('design_assets').update({ removed_at: now() }).eq('design_id', d.id).eq('id', id).select('id');
+  if (error) fail('design_assets', error);
+  if (!(data ?? []).length) return [404, { error: 'photo' }];
+  return [200, { removed: id }];
+}
+
+/** Undo a delete: the same photo is the customer's again. */
+async function photoRestore({ db }: Deps, args: Json): Promise<Answer> {
+  const d = await mine(db, args);
+  if (!d) return [404, { error: 'design' }];
+  const id = String(args.asset ?? '');
+  if (!/^[0-9a-f-]{36}$/.test(id)) return [400, { error: 'photo' }];
+  const { data, error } = await db.from('design_assets').update({ removed_at: null }).eq('design_id', d.id).eq('id', id).select('id');
+  if (error) fail('design_assets', error);
+  if (!(data ?? []).length) return [404, { error: 'photo' }];
+  return [200, { restored: id }];
 }
 
 async function toCart({ db, env, now }: Deps, args: Json): Promise<Answer> {
@@ -347,10 +422,12 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'start') return json(...await start(deps, args, req));
     if (action === 'config') return json(...await config(deps, args));
     if (action === 'load') return json(...await load(deps, args));
-    if (action === 'save') return json(...await save(deps, args));
+    if (action === 'save') return json(...await save(deps, args, req));
     if (action === 'confirm') return json(...await confirm(deps, args));
-    if (action === 'photo_start') return json(...await photoStart(deps, args));
+    if (action === 'photo_start') return json(...await photoStart(deps, args, req));
     if (action === 'photo_done') return json(...await photoDone(deps, args));
+    if (action === 'photo_remove') return json(...await photoRemove(deps, args));
+    if (action === 'photo_restore') return json(...await photoRestore(deps, args));
     return json(...await toCart(deps, args));
   } catch (e) {
     console.error('design ' + action + ': ' + errText(e));

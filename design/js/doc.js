@@ -24,20 +24,32 @@ export function newDoc({ area, template = null, bg = null } = {}) {
   return doc;
 }
 
-/** A template's drawing and words, on the area the document is for. The artwork keeps its own place; words are copied so the
- *  customer's own words never change the template. */
+/** A template's drawing and words, on the area the document is for. A template is drawn once, in the millimetres of the product
+ *  it was made for (its `w`/`h`), so on another area of the same proportions its elements are measured by the same factor; its
+ *  drawing keeps its own units and the renderer gives it its own viewBox. Words are copied, so the customer's own words never
+ *  change the template, and the photos the customer already put on the design come with them. */
 export function applyTemplate(doc, template) {
   const keep = doc.objs.filter((o) => o.k === 'photo' || (o.k === 'frame' && o.p));
+  const k = template.w > 0 && template.h > 0 ? Math.min(doc.w / template.w, doc.h / template.h) : 1;
+  const at = (v) => round((Number(v) || 0) * k);
   const fresh = (template.objs || []).map((o) => {
-    const one = { ...o, id: uid(o.k === 'text' ? 't' : 'a') };
-    if (o.k === 'text') one.t = o.t ?? '';
-    if (o.k === 'art') one.tpl = template.id;
+    const one = { ...o, id: uid(o.k === 'text' ? 't' : 'a'), x: at(o.x), y: at(o.y) };
+    if (Number.isFinite(o.w)) one.w = at(o.w);
+    if (Number.isFinite(o.h)) one.h = at(o.h);
+    if (Number.isFinite(o.z)) one.z = at(o.z);
+    if (Number.isFinite(o.mw)) one.mw = at(o.mw);
+    if (o.k === 'text') one.t = typeof o.t === 'string' ? o.t : (o.t?.ar ?? '');
     return one;
   });
-  if (template.art) doc.objs = [{ id: uid('a'), k: 'art', tpl: template.id, x: round(doc.w / 2), y: round(doc.h / 2), w: round(doc.w), h: round(doc.h) }, ...fresh, ...keep];
-  else doc.objs = [...fresh, ...keep];
+  const art = template.art ? [{ id: uid('a'), k: 'art', tpl: template.id, x: round(doc.w / 2), y: round(doc.h / 2), w: round(doc.w), h: round(doc.h) }] : [];
+  // the part of the drawing that sits over the customer's photo is its own layer, above the frames and under the words
+  if (template.over) {
+    const over = { id: uid('a'), k: 'art', tpl: template.id, over: true, x: round(doc.w / 2), y: round(doc.h / 2), w: round(doc.w), h: round(doc.h) };
+    const firstText = fresh.findIndex((o) => o.k === 'text');
+    fresh.splice(firstText < 0 ? fresh.length : firstText, 0, over);
+  }
+  doc.objs = [...art, ...fresh, ...keep].slice(-MAX_OBJS);
   if (template.bg) doc.bg = template.bg;
-  doc.objs = doc.objs.slice(-MAX_OBJS);
   return doc;
 }
 
@@ -64,6 +76,16 @@ export class History {
     this.stack[this.at] = JSON.stringify(doc);
     return this.doc;
   }
+  /** The first change of one edit: it becomes a step of its own, so «تراجع» comes back to what was there before it. Every
+   *  change after it in the same edit overwrites that step instead of adding another (typing a word is one undo, not twenty). */
+  edit(doc) {
+    if (this.open) { this.stack[this.at] = JSON.stringify(doc); return this.doc; }
+    this.open = true;
+    this.push(doc);
+    return this.doc;
+  }
+  /** The edit is over: the next one starts a new step. */
+  end() { this.open = false; return this.doc; }
   get canUndo() { return this.at > 0; }
   get canRedo() { return this.at < this.stack.length - 1; }
   undo() { if (this.canUndo) this.at -= 1; return this.doc; }
@@ -123,6 +145,32 @@ export function setText(doc, id, patch) {
 export function toggleHidden(doc, id) {
   const o = doc.objs.find((e) => e.id === id);
   if (o) o.off = o.off === true ? undefined : true;
+  return doc;
+}
+
+/** A copy of one element, a little off its own place so the customer sees there are two. */
+export function duplicateObj(doc, id) {
+  const o = doc.objs.find((e) => e.id === id);
+  if (!o || doc.objs.length >= MAX_OBJS) return null;
+  const copy = { ...JSON.parse(JSON.stringify(o)), id: uid(o.k === 'text' ? 't' : 'a'), x: round(Math.min(doc.w, o.x + 4)), y: round(Math.min(doc.h, o.y + 4)) };
+  doc.objs.push(copy);
+  return copy;
+}
+
+/** A frame's own size, or a text's size, from a corner being pulled. */
+export function resizeObj(doc, id, w, h) {
+  const o = doc.objs.find((e) => e.id === id);
+  if (!o) return doc;
+  if (o.k === 'text') { if (Number.isFinite(w)) o.z = round(clamp(w, 1, Math.min(doc.w, doc.h) * 0.9)); return doc; }
+  if (Number.isFinite(w)) o.w = round(clamp(w, 2, doc.w));
+  if (Number.isFinite(h)) o.h = round(clamp(h, 2, doc.h));
+  return doc;
+}
+
+/** Turn an element, in degrees, kept to the circle. */
+export function rotateObj(doc, id, a) {
+  const o = doc.objs.find((e) => e.id === id);
+  if (o) o.a = round(((a % 360) + 540) % 360 - 180);
   return doc;
 }
 

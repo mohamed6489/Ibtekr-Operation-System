@@ -83,6 +83,8 @@ function edit(design, config) {
     confirmDesign: (args) => call('confirm', { id: mine.id, token: mine.token, ...args }),
     photoStart: (args) => call('photo_start', { id: mine.id, token: mine.token, ...args }),
     photoDone: (args) => call('photo_done', { id: mine.id, token: mine.token, ...args }),
+    photoRemove: (args) => call('photo_remove', { id: mine.id, token: mine.token, ...args }),
+    photoRestore: (args) => call('photo_restore', { id: mine.id, token: mine.token, ...args }),
     uploadFile: (url, file, headers) => upload(url, file, headers),
     cart: async () => { const r = await call('to_cart', mine); return r.ok && typeof r.data.url === 'string' ? { ok: true, url: r.data.url } : { ok: false }; },
     leave,

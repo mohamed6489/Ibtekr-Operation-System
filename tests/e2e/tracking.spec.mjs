@@ -109,15 +109,11 @@ test('the order popup says its shipment (head pill + a row) and «افتح في 
   const dlg = page.locator('#orders #cdlg.ddlg');
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('[data-dship]')).toContainText('مستني المندوب');
+  await dlg.locator('[data-orow="ship"]').click(); // the drawer's «الشحنة» row says its stage closed, and opens on its details
   const row = dlg.locator('[data-dship-row]');
   await expect(row).toContainText('70123456'); await expect(row).toContainText('مستني المندوب');
   await expect(row).toContainText('واقفة'); // five days at the same stage
   await expect(row.locator('a[href*="70123456"]')).toHaveCount(1);
-  // a long info tab scrolled down; the sub-orders tab still opens at its top
-  await dlg.locator('#dbody').evaluate((b) => { b.scrollTop = 9999; });
-  await dlg.locator('[data-dtab="subs"]').click();
-  expect(await dlg.locator('#dbody').evaluate((b) => b.scrollTop)).toBe(0);
-  await dlg.locator('[data-dtab="info"]').click();
   await dlg.locator('[data-dtrk]').click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('#orders [data-otab="trk"]')).toHaveAttribute('aria-selected', 'true');
@@ -186,6 +182,7 @@ test('decision 20: «سجل الشحنة» from ⋮ and from the order popup —
   // from the order's popup: it closes (its layer is above the kit's), the history opens, «رجوع للأوردر» opens the order again
   await page.evaluate(() => window.OrdersApp.details('181668'));
   const dlg = page.locator('#orders #cdlg.ddlg');
+  await dlg.locator('[data-orow="ship"]').click();
   await expect(dlg.locator('[data-dship-row]')).toContainText('من 5 أيام');
   await dlg.locator('[data-dhist]').click();
   await expect(dlg).toBeHidden();
@@ -612,6 +609,7 @@ test('decision 41 follow-up: the order popup says the stage in Cairo\'s days and
   expect(day).not.toBe('');
   await page.evaluate(() => window.OrdersApp.details('181668'));
   const dlg = page.locator('#orders #cdlg.ddlg');
+  await dlg.locator('[data-orow="ship"]').click(); // the drawer's «الشحنة» row says its stage closed, and opens on its details
   const row = dlg.locator('[data-dship-row]');
   await expect(row).toContainText('من امبارح (' + day + ')');
   await expect(row).not.toContainText('النهارده');

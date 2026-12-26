@@ -93,7 +93,7 @@ test('an html customer name renders inert', async ({ page }) => {
   await expect(cards(page)).toHaveCount(1);
   await expect(page.locator('#orders #oq')).toHaveValue('<img');
   await page.evaluate(() => window.OrdersApp.details('180656'));
-  await expect(page.locator('#orders #ddt')).toContainText(XSS_NAME);
+  await expect(page.locator('#orders #cdlg .odr-who')).toContainText(XSS_NAME); // the drawer's head: the name under the number
   await inert(page);
 });
 
@@ -129,7 +129,7 @@ test('every site string renders as text: cards (desktop, tablet, mobile), filter
   await inert(page);
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.OrdersApp.details('181668', 'subs'));
-  await expect(page.locator('#orders #ddt')).toContainText(EVIL);
+  await expect(page.locator('#orders #cdlg .odr-who')).toContainText(EVIL);
   await inert(page);
 });
 
@@ -363,7 +363,7 @@ test('the order details card in the popups: a green stroke like its head (the de
   await openOrders(page);
   const dlg = page.locator('#orders #cdlg');
   const stroke = (sel) => dlg.locator(sel).first().evaluate((e) => getComputedStyle(e).borderTopColor);
-  for (const open of [(x) => window.OrdersApp.details(x), (x) => window.OrdersApp.edit(x)]) {
+  for (const open of [(x) => window.OrdersApp.edit(x)]) { // the details popup is the side drawer now (order-drawer plan, decision 1)
     await page.evaluate(open, '181668');
     await expect(dlg.locator('.sec.det-sec')).toBeVisible();
     expect(await stroke('.sec.det-sec')).toBe('rgb(0, 86, 66)');
@@ -427,11 +427,11 @@ test('the product image and name open the product on the website: its permalink,
   await expect(row(5007)).toHaveCount(0);
   // the details popup shows the same links; Shift+Tab from one moves back, not to the dialog's end
   await page.evaluate(() => window.OrdersApp.details('180656', 'subs'));
-  const name = page.locator('#orders #cdlg .row', { has: page.locator('[data-ss="5005"]') }).locator('a.plink').nth(1);
+  const name = page.locator('#orders #cdlg .scard', { has: page.locator('[data-ss="5005"]') }).locator('a.plink').nth(1);
   await expect(name).toHaveAttribute('href', SITE + '/product/macrame-feathers/');
   await name.focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.locator('#orders #cdlg [data-dtab="subs"]')).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); // back one, inside the drawer — not round to its end
+  expect(await page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const a = R.activeElement; return !!a && !!a.closest('#cdlg') && !a.matches('[data-eok]'); })).toBe(true);
 });
 
 test('confirmation, deposit and note are written through; a network failure puts the old value back', async ({ page }) => {
@@ -544,16 +544,15 @@ test('IBOrders.clear() (sign-out) leaves no order, search or filter on the page'
   await expect(page.locator('#orders .oroot')).not.toContainText('سلوى زيتوني');
 });
 
-test('the details popup: a tab switch keeps the typed info without writing it; «ليس الآن» drops it, «حفظ التعديلات» writes it', async ({ page }) => {
+test('the order drawer: typed info is not written until «حفظ التعديلات»; «ليس الآن» drops it', async ({ page }) => {
   await openOrders(page);
   const dlg = page.locator('#orders #cdlg');
   await page.evaluate(() => window.OrdersApp.details('181668'));
+  await expect(dlg).toHaveClass(/odr/);
   await dlg.locator('[data-f="note"]').fill('ملاحظة مش هتتحفظ');
-  await dlg.locator('[data-dtab="subs"]').click();
-  await dlg.locator('[data-dtab="info"]').click();
-  await expect(dlg.locator('[data-f="note"]')).toHaveValue('ملاحظة مش هتتحفظ'); // stashed, not applied
+  await dlg.locator('[data-orow="log"]').click(); await dlg.locator('[data-orow="log"]').click(); // a row folded and opened again keeps the form
+  await expect(dlg.locator('[data-f="note"]')).toHaveValue('ملاحظة مش هتتحفظ');
   expect(await page.evaluate(() => window.OrdersApp.get('181668').note)).toBe('');
-  await dlg.locator('[data-dtab="subs"]').click();
   await dlg.locator('[data-cc]').first().click();
   await page.locator('#orders #udlg [data-ud]').click(); // «ليس الآن»
   await expect(dlg).toHaveCount(0);
@@ -564,8 +563,7 @@ test('the details popup: a tab switch keeps the typed info without writing it; �
   expect(mock.patches).toEqual([{ table: 'order_items', id: 5002, status: 'قيد التنفيذ' }]);
   await page.evaluate(() => window.OrdersApp.details('181668'));
   await dlg.locator('[data-f="note"]').fill('اتصلوا الصبح');
-  await dlg.locator('[data-dtab="subs"]').click();
-  await dlg.locator('[data-eok]').click(); // saved from the lines tab: the stashed form is written
+  await dlg.locator('[data-eok]').click();
   await expect.poll(() => mock.patches.length).toBe(2);
   expect(mock.patches[1]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا الصبح' });
 });
@@ -792,7 +790,7 @@ test('the order popup: states as pills, a money strip, and «افتح في صف�
   await expect(dlg.locator('#dmeta .dpill')).toHaveCount(3);
   await expect(dlg.locator('[data-dsum] .ds')).toHaveCount(4);
   await expect(dlg.locator('[data-dsum]')).toContainText('المتبقي بعد العربون');
-  await expect(dlg.locator('.dnote')).toContainText('WooCommerce');
+  await expect(dlg.locator('[data-orow="cust"]')).toBeVisible(); await expect(dlg).toContainText('WooCommerce'); // the customer row (closed) still says what the site edits
   await dlg.locator('[data-dopen]').click();
   await expect(page.locator('#orders #cdlg')).toHaveCount(0);
   await expect(cards(page)).toHaveCount(1);

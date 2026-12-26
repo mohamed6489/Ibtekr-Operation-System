@@ -81,9 +81,29 @@
   const get = (id) => { const r = rows.get(Number(id)); return r ? toRecord(r) : null; };
 
   // ---------- load ----------
+  // Instinct's idea, the request count kept (2026-12-26-instinct-items.md item 1): the first page carries the table's
+  // count (count=exact on that same request), then the pages left go out together — the same number of requests as
+  // one by one, the wait of two. No count (old server, mock) = one by one as before; a page full to the end = keep
+  // reading, so a row added meanwhile is never lost.
   async function pages(build, g) {
-    const out = [];
-    for (let from = 0; ; from += PAGE) {
+    if (g !== gen) throw new Error('stale');
+    const first = await build({ count: 'exact' }).range(0, PAGE - 1);
+    if (first.error) throw first.error;
+    const out = [...(first.data || [])];
+    if (out.length < PAGE) return out;
+    let from = PAGE;
+    const total = Number(first.count);
+    if (Number.isFinite(total) && total > PAGE) {
+      const starts = [];
+      for (let f = PAGE; f < total; f += PAGE) starts.push(f);
+      const got = await Promise.all(starts.map((f) => build().range(f, f + PAGE - 1)));
+      if (g !== gen) throw new Error('stale');
+      for (const r of got) { if (r.error) throw r.error; out.push(...(r.data || [])); }
+      const last = got[got.length - 1];
+      if (!last.data || last.data.length < PAGE) return out;
+      from = starts[starts.length - 1] + PAGE;
+    }
+    for (; ; from += PAGE) {
       if (g !== gen) throw new Error('stale');
       const { data, error } = await build().range(from, from + PAGE - 1);
       if (error) throw error;
@@ -101,17 +121,17 @@
     try {
       const canComm = perm('sensitive.commission') === 'F';
       const [main, ar, cs, bs, pc] = await Promise.all([
-        readAttrs(COLS, (cols) => pages(() => cl.from('products').select(cols).or('lang.is.null,lang.neq.ar').order('id', { ascending: true }), g)),
-        readAttrs(AR_COLS, (cols) => pages(() => cl.from('products').select(cols).eq('lang', 'ar').order('id', { ascending: true }), g)),
+        readAttrs(COLS, (cols) => pages((o) => cl.from('products').select(cols, o).or('lang.is.null,lang.neq.ar').order('id', { ascending: true }), g)),
+        readAttrs(AR_COLS, (cols) => pages((o) => cl.from('products').select(cols, o).eq('lang', 'ar').order('id', { ascending: true }), g)),
         // owner batch 14 Nov decision 9: the slug and the image (0088) — before 0088 is live the old columns still load the tab
         // comments decision 56: the site's order of a category among its siblings (0108) — before 0108 is live the columns before it
         // 0121 (the owner 17 Nov): each category's Arabic translation id — an Arabic-only product's terms map to their English category
-        pages(() => cl.from('woo_categories').select('id, name, parent_id, slug, image_url, menu_order, ar_id').order('id', { ascending: true }), g).then((l) => { catOrdered = true; return l; })
-          .catch(() => pages(() => cl.from('woo_categories').select('id, name, parent_id, slug, image_url, menu_order').order('id', { ascending: true }), g).then((l) => { catOrdered = true; return l; }))
-          .catch(() => { catOrdered = false; return pages(() => cl.from('woo_categories').select('id, name, parent_id, slug, image_url').order('id', { ascending: true }), g); })
-          .catch(() => pages(() => cl.from('woo_categories').select('id, name, parent_id').order('id', { ascending: true }), g)),
-        pages(() => cl.from('woo_brands').select('id, name, parent_id').order('name', { ascending: true }), g),
-        canComm ? pages(() => cl.from('product_commissions').select('product_id, rate, type, fee').not('rate', 'is', null).order('product_id', { ascending: true }), g) : Promise.resolve([]),
+        pages((o) => cl.from('woo_categories').select('id, name, parent_id, slug, image_url, menu_order, ar_id', o).order('id', { ascending: true }), g).then((l) => { catOrdered = true; return l; })
+          .catch(() => pages((o) => cl.from('woo_categories').select('id, name, parent_id, slug, image_url, menu_order', o).order('id', { ascending: true }), g).then((l) => { catOrdered = true; return l; }))
+          .catch(() => { catOrdered = false; return pages((o) => cl.from('woo_categories').select('id, name, parent_id, slug, image_url', o).order('id', { ascending: true }), g); })
+          .catch(() => pages((o) => cl.from('woo_categories').select('id, name, parent_id', o).order('id', { ascending: true }), g)),
+        pages((o) => cl.from('woo_brands').select('id, name, parent_id', o).order('name', { ascending: true }), g),
+        canComm ? pages((o) => cl.from('product_commissions').select('product_id, rate, type, fee', o).not('rate', 'is', null).order('product_id', { ascending: true }), g) : Promise.resolve([]),
       ]);
       if (g !== gen) return;
       const next = new Map();

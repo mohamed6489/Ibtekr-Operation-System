@@ -2,7 +2,7 @@
 // ai-content handler tests (phase 5.3): a fake Claude (records every request, answers from a queue) + the in-memory Supabase
 // clients of ../_test/fakes.ts (service and per-member). No network.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
-import { handler } from './index.ts';
+import { gotData, handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const KEY = 'anthropic-test-key-0000';
@@ -1311,4 +1311,12 @@ Deno.test('agent (26 Dec, cause 1 — security review): the buyer\'s ads numbers
   const b = setup({ seed: { ...BUYER_SEED, settings: [...BUYER_SEED.settings, { section: 'ai', data: { agents: { buyer: { adsAlways: true } } } }] }, replies: [msg({ text: 'Macrame صرفت 500 جنيه' })] });
   const r = await call(b.deps, { action: 'agent', agent: 'buyer', question: 'صرفنا كام؟', provider: 'claude', share: [] }, 'jwt-mview');
   assertEquals([r.res.status, r.body.text, r.body.need_data], [200, 'Macrame صرفت 500 جنيه', undefined]);
+});
+
+Deno.test('gotData (security review 26 Dec): a maker not found, a failed or refused read, or a summary with every part refused is no data', () => {
+  assertFalse(gotData({ failed: true })); assertFalse(gotData({ forbidden: true })); assertFalse(gotData({ error: 'x' }));
+  assertFalse(gotData({ found: false, q: 'فلان', note: 'مفيش مبتكر بالاسم ده', didYouMean: [] }));
+  assertFalse(gotData({ period: { from: 'a', to: 'b' }, orders: { forbidden: true }, sales: { forbidden: true } }));
+  assert(gotData({ period: { from: 'a', to: 'b' }, orders: { open: 3 }, sales: { forbidden: true } }));
+  assert(gotData({ total: 2, rows: [] }));
 });

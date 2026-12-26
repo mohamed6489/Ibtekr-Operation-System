@@ -650,7 +650,14 @@ async function brains(deps: Deps, uid: string, jwt: string) {
 }
 /** The line that tells an assistant it holds the message alone, and how to ask for the system's data (the member approves each kind). */
 /** A read that came back as data — not `{ failed }`, `{ forbidden }` or `{ error }`. */
-const gotData = (r: Json) => !!r && typeof r === 'object' && !r.failed && !r.forbidden && !r.error;
+const META_KEYS = new Set(['period', 'vendor', 'status', 'q', 'from', 'to', 'note', 'didYouMean', 'found']);
+export const gotData = (r: Json): boolean => {
+  if (!r || typeof r !== 'object' || r.failed || r.forbidden || r.error || r.found === false) return false;
+  // a composite read (the summary, a maker) is data only when one of its parts came back — not when every part was refused
+  const parts = Object.entries(r).filter(([k]) => !META_KEYS.has(k)).map(([, v]) => v);
+  const objs = parts.filter((v) => v && typeof v === 'object' && !Array.isArray(v));
+  return !(parts.length && objs.length === parts.length && objs.every((v: Json) => v.forbidden || v.failed));
+};
 const shareRule = (agentId: string, share: string[]) => `
 Privacy (the admin's rule): this message carries the member's words and only the blocks of the system's data you can see in it${share.length ? ' (approved for this message: ' + share.join(', ') + ')' : ' — none this time'}. Never guess a number of the system or say you have data you do not see.
 Every figure in your answer must be one the message already carries — the member's own words or a block of the system's data. If you do not have it, say no number at all: ask for its kind in need.data and say in one line what you want to read (the answer is refused and the member is asked, so a number you did not read never reaches them). A number the member typed is theirs only as a name — «أوردر 184458», «رقم التتبع …» — never as a price, an amount or a date.

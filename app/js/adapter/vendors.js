@@ -185,7 +185,8 @@
     // has them now, else the stored text (an old maker's text from before)
     const mains = Array.isArray(r.main_categories) ? [...new Set(r.main_categories.map(Number).filter((x) => Number.isInteger(x) && x > 0))] : [];
     const mainNames = mains.map((x) => (categoriesMap.get(String(x)) || {}).name).filter(Boolean).join('، ');
-    return { id: String(r.id), name, legalName: r.legal_name || null, categories: mains, category: mainNames || r.category || null, aliases: parseAliases(r.aliases || []), status: r.status === 'inactive' || r.status === 'leave' ? r.status : 'active',
+    const subs = Array.isArray(r.sub_categories) ? [...new Set(r.sub_categories.map(Number).filter((x) => Number.isInteger(x) && x > 0))] : []; // 0307
+    return { id: String(r.id), name, legalName: r.legal_name || null, categories: mains, subCategories: subs, category: mainNames || r.category || null, aliases: parseAliases(r.aliases || []), status: r.status === 'inactive' || r.status === 'leave' ? r.status : 'active',
       phone: r.phone || null, altPhone: r.alt_phone || null, email: r.email || null, address: r.address || null, instagram: r.instagram || null, storeUrl: r.store_url || null,
       contactName: text(r.contact_name) || null, addressParts: parts, social, logoUrl: httpsOrNull(r.logo_url), photoPath: text(r.photo_path) || null, bannerUrl: httpsOrNull(r.banner_url), wooPaymentMethods: Array.isArray(r.woo_payment_methods) ? r.woo_payment_methods.map(text).filter(Boolean) : [],
       wooSyncedAt: text(r.woo_synced_at) || null, pushPending: pending, categoryRates: cats, rateFlat: visible && cur ? cur.flat : null,
@@ -296,11 +297,13 @@
   // 0178 (Safwat 29 Nov — «حالة المتابعة»): the maker's label columns; before 0178 is applied they are not there (42703) — no labels
   let has0178 = true;
   const LABEL_COLS = ', label, label_note, label_at, label_by';
-  const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '');
+  let has0307 = true; // Instinct item 5 (0307): the maker's sub-categories — before 0307 is applied the column is not there (42703)
+  const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '') + (has0307 ? ', sub_categories' : '');
   async function vendorRows(cl, g) {
     for (;;) {
       try { return await pages(() => cl.from('vendors').select(vendorCols()).order('name', { ascending: true }).order('id', { ascending: true }), g); } catch (e) {
         if (!(e && String(e.code) === '42703')) throw e;
+        if (has0307) { has0307 = false; continue; }
         if (has0178) { has0178 = false; continue; }
         if (has0112) { has0112 = false; continue; }
         throw e;
@@ -367,6 +370,14 @@
   // phase 3.3: the site's product categories for the pickers, by name
   const categories = () => [...categoriesMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map((c) => Object.assign({}, c));
   // B2 (0080, the owner 11 Nov): the site's main categories (no parent; never «Uncategorized») for «الفئة الأساسية», by name
+  // Instinct item 5 (0307): the site's sub-categories a maker works in — the RPC is the only write (the admin or vendors.edit = F)
+  async function setSubCategories(id, ids) {
+    if (!(isAdmin() || perm('vendors.edit') === 'F')) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const list = [...new Set((ids || []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+    const r = await call((cl) => cl.rpc('vendor_sub_categories_set', { p_vendor: id, p_ids: list }));
+    if (r.ok) { logEvent('vendor.sub_categories', String(list.length), id); await load({ quiet: true }); }
+    return r.ok ? r : Object.assign({}, r, { message: r.message || (r.reason === 'forbidden' ? MESSAGES.forbidden : 'الأقسام الفرعية مااتحفظتش — جرّب تاني') });
+  }
   const mainCategories = () => categories().filter((c) => (c.parentId == null || c.parentId === 0) && c.slug !== 'uncategorized').map((c) => ({ id: c.id, name: c.name }));
   const mainIds = (a) => { const D = VD(); return D && D.cleanCategoryIds ? D.cleanCategoryIds(a) : [...new Set((Array.isArray(a) ? a : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))]; };
   const catNames = (ids) => ids.map((x) => (categoriesMap.get(String(x)) || {}).name).filter(Boolean).join('، ');
@@ -1177,7 +1188,7 @@
   const store = { get, all, events, update, written, setRate, setBank, reveal, setContract, findByName, remove, restoreMoney, create, addLogin, setLogin, setLoginStatus, setLoginPassword, revealPassword, usernameTaken, missing, canEdit, canBank, canToggle, canRate, canLogin, canBrands, canRemove: () => isAdmin(), actor,
     brand, allBrands, brandByName, namesOf, ownerAt, storeOwnerAt, rateFor, addBrand, updateBrand, transferBrand, returnBrand,
     setCategoryRate, setCommission, categories, canPush, pushVendor, // phase 3.3
-    mainCategories, mainCategoryIds, // B2 (0080)
+    mainCategories, mainCategoryIds, setSubCategories, // B2 (0080) · 0307
     canSyncNow, syncing, syncNow, // plan 3.4 decision 10
     setPhoto, photoUrl, canPhoto, // phase 13 decision 51
     createStore, canStore, STORE_MSG, brandSite, deleteVendor,

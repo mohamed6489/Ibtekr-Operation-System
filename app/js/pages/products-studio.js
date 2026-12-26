@@ -841,7 +841,7 @@
   // B4 (the owner, 11 Nov): the categories tab's look — a main category on a green row, its subs on beige rows with «-» / «--» / «---» —
   // and opts.noNew drops «+ قسم جديد» (the records' «تغيير القسم» and the categories tab's bulk bar pick from what is there)
   function catsPicker(title, cur, onDone, opts = {}) {
-    const tree = PD.catTree(catsAll().filter((c) => !/^uncategori[sz]ed$/i.test(c.name)));
+    const tree = PD.catTree((opts.cats || catsAll()).filter((c) => !/^uncategori[sz]ed$/i.test(c.name)));
     let sel = { chosen: new Set(cur || []), auto: new Set() }; let found = null;
     const open = new Set([...sel.chosen].flatMap((id) => PD.catAncestors(tree, Number(id)))); const shut = new Set();
     const m = U.Modal({ title, body: [], footer: [] }); m.el.classList.add('wide');
@@ -1029,10 +1029,12 @@
   window.IBCatsPicker = catsPicker; // the products page's «تغيير القسم» uses the same tree (the owner, 1 Nov)
   // the owner 16 Nov («اي فلتر في السيستم يبقي فلتر الشجرة الشكل الاحترافي و المنظم»): every category pick is this tree — a field that
   // looks like a dropdown (the chosen path, or the placeholder) and opens catsPicker; single = one category; onClear adds «×»
-  function catField({ id, label, ids, single, onPick, onClear, placeholder, error, required, help, title, compact }) {
+  // cats (Instinct item 5 — the makers page): the tree from the caller's own categories ({ id, name, parentId }) when the products mirror isn't loaded there
+  function catField({ id, label, ids, single, onPick, onClear, placeholder, error, required, help, title, compact, cats }) {
     const L = (ids || []).map(Number).filter((x) => Number.isFinite(x) && x > 0);
-    const txt = L.length ? L.map(catPath).join('، ') : placeholder || (single ? 'اختار القسم من الشجرة' : 'اختار الأقسام من الشجرة');
-    const open = () => catsPicker(title || label || 'اختار القسم', L, (got) => onPick((got || []).map(Number)), { noNew: true, single: !!single });
+    const own = cats ? new Map(cats.map((c) => [Number(c.id), c.name])) : null; const nameOf = (x) => (own && own.has(x) ? own.get(x) : catPath(x));
+    const txt = L.length ? L.map(nameOf).join('، ') : placeholder || (single ? 'اختار القسم من الشجرة' : 'اختار الأقسام من الشجرة');
+    const open = () => catsPicker(title || label || 'اختار القسم', L, (got) => onPick((got || []).map(Number)), { noNew: true, single: !!single, cats });
     const btn = h('button', { type: 'button', class: 'select cat-field' + (compact ? ' sm' : '') + (L.length ? ' has-val' : ''), id: id || null, 'data-cat-field': '', 'aria-haspopup': 'dialog', 'aria-label': (label || 'القسم') + (L.length ? ' — ' + txt : ''), title: L.length ? txt : null, onClick: open },
       h('span', { class: 'val', dir: 'auto' }, txt), Icon('chevD', 'sm'));
     const box = onClear && L.length ? h('div', { class: 'cat-field-row' }, btn, h('button', { type: 'button', class: 'cat-field-x', 'aria-label': 'شيل القسم', 'data-cat-field-clear': '', onClick: () => onClear() }, Icon('close', 'sm'))) : btn;

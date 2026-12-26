@@ -2,9 +2,9 @@
 # متجر كامل محلي زي الموقع (ووردبريس + ووكومرس + Dokan) مربوط بقاعدة بيانات عليها كل الـ migrations وبالـ functions الحقيقية
 # (woo-webhook و woo-sync و design)، عشان «اعمل تصميمك» يتجرّب من صفحة المنتج لحد السيستم من غير ما نلمس أي موقع. شوف README.md
 #
-#   store.sh install                 تنزيل وتركيب (مرة واحدة، root على Ubuntu)
-#   store.sh up | down               تشغيل / إيقاف
-#   store.sh proof [scenario ...]    متصفح حقيقي بيمشي كل الحالات
+#   store.sh install                 تنزيل وتركيب (مرة واحدة، بـ sudo من حسابك)
+#   store.sh up | down               تشغيل / إيقاف (بـ sudo)
+#   store.sh proof [scenario ...]    متصفح حقيقي بيمشي كل الحالات (بـ sudo)
 #   store.sh sync '<json>'           اللي الـ cron بيبعته لـ woo-sync
 #   store.sh wp <wp-cli ...>
 set -uo pipefail
@@ -13,6 +13,11 @@ say() { echo "store: $*"; }
 die() { echo "store: $*" >&2; exit 1; }
 # صاحب المتجر: اللي شغّل الأمر (مش root) — سيرفر PHP بيمشي بيه، والأسرار بتتقرا من فولدره
 OWNER="${SUDO_USER:-$(id -un)}"; OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
+# up وdown وproof لازم root: البوابة على 443 وMariaDB. الباقي كله (PHP وpostgrest والـ functions) بمستخدم صاحب المتجر
+require_root() {
+  [ "$(id -u)" = 0 ] || die "$1 needs root — run: sudo $HERE/store.sh $1"
+  [ "$OWNER" != root ] || die "run it with sudo from your own account, not from a root shell: sudo $HERE/store.sh $1"
+}
 export STORE_DIR="${STORE_DIR:-${XDG_CACHE_HOME:-$OWNER_HOME/.cache}/ibtekr-store}" STORE_PG="${STORE_PG:-postgresql://postgres@127.0.0.1:54329}" STORE_DB=ibt_store
 S="$STORE_DIR"; HOST=ibtekr.test; FN=localtest.supabase.co; M=/var/lib/ibtekr-store; SOCK="$M/s.sock"
 LOCAL="127.0.0.1,localhost,$HOST,.$HOST,$FN"; export NO_PROXY="$LOCAL" no_proxy="$LOCAL"
@@ -38,7 +43,17 @@ load() {
   SUPABASE_SERVICE_ROLE_KEY="$h.$p.$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -hmac "$JWT" -binary | $b64 | tr '+/' '-_' | tr -d '=')"; export SUPABASE_SERVICE_ROLE_KEY
 }
 wp() { php -d memory_limit=1G -d display_errors=stderr -d error_reporting=E_ERROR "$S/wp-cli.phar" --allow-root --path="$S/www" "$@"; }
-start() { local n=$1; shift; if [ -f "$S/run/$n.pid" ] && kill -0 "$(cat "$S/run/$n.pid")" 2>/dev/null; then return; fi; nohup "$@" > "$S/run/$n.log" 2>&1 & echo $! > "$S/run/$n.pid"; }
+# start <name> <root|owner> <command...> — البوابة بس هي اللي بتفضل root؛ الباقي كله بـ runuser على صاحب المتجر،
+# وHOME وPATH بتاعته هو (deno بيحط مكتباته في HOME بتاعه، مش بتاع root)
+start() {
+  local n=$1 who=$2; shift 2
+  if [ -f "$S/run/$n.pid" ] && kill -0 "$(cat "$S/run/$n.pid")" 2>/dev/null; then return; fi
+  if [ "$who" = root ]; then nohup "$@" > "$S/run/$n.log" 2>&1 &
+  else nohup runuser -u "$OWNER" -- env HOME="$OWNER_HOME" PATH="$PATH" "$@" > "$S/run/$n.log" 2>&1 & fi
+  echo $! > "$S/run/$n.pid"
+}
+# الشجرة كلها: runuser بيسيب العمليات اللي جوّاه، فبنقفل الولد قبل الأب
+kill_tree() { local p=$1 c; for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$p" 2>/dev/null; }
 
 mariadb_up() {
   # root بيدخل بالـ socket (unix_socket)؛ غير root بيسأل بقاعدة المتجر نفسها
@@ -48,21 +63,66 @@ mariadb_up() {
   for _ in $(seq 20); do mariadb -S "$SOCK" -uroot -e 'select 1' >/dev/null 2>&1 && return; sleep 1; done; die "MariaDB did not start: $M/log"
 }
 
+# root بيدخل بالـ socket بس، ومفيش root على الشبكة من غير باسورد. فولدر داتا من تركيب قديم ممكن يكون فيه root
+# بباسورد فاضي أو root@127.0.0.1 — بنصلّح ده في كل install، وبنوقف لو ماقدرناش
+root_socket_only() {
+  mariadb -S "$SOCK" -uroot -e 'select 1' >/dev/null 2>&1 || die "MariaDB root does not get in over $SOCK — fix it by hand: mariadb -S $SOCK -uroot"
+  mariadb -S "$SOCK" -uroot >/dev/null <<'SQL' || die 'securing MariaDB root (socket only)'
+create user if not exists 'root'@'localhost' identified via unix_socket;
+alter user 'root'@'localhost' identified via unix_socket;
+grant all privileges on *.* to 'root'@'localhost' with grant option;
+SQL
+  local hosts h
+  hosts=$(mariadb -S "$SOCK" -uroot -N -B -e "select group_concat(concat(quote(user), '@', quote(host)) separator ',') from mysql.user where user = 'root' and host <> 'localhost'") || die 'reading the MariaDB users'
+  if [ -n "$hosts" ] && [ "$hosts" != NULL ]; then
+    local stmt=''
+    for h in ${hosts//,/ }; do stmt="$stmt drop user $h;"; done
+    mariadb -S "$SOCK" -uroot -e "$stmt" >/dev/null || die 'dropping the network root accounts'
+  fi
+  mariadb -S "$SOCK" -uroot -e 'select 1' >/dev/null 2>&1 || die "MariaDB root stopped getting in over $SOCK after the fix"
+  if mariadb -h 127.0.0.1 -P 54406 -uroot -e 'select 1' >/dev/null 2>&1; then
+    die "MariaDB root still gets in from 127.0.0.1 with no password — look: mariadb -S $SOCK -uroot -e \"select user,host,plugin from mysql.user where user='root'\""
+  fi
+  say 'MariaDB root: socket only, nothing over the network'
+}
+
 up() {
+  require_root up
   store_dir; load; mkdir -p "$S/run"; mariadb_up
+  # اللي root بيكتبه في run/ لازم صاحبه يقراه: postgrest بيقرا pgrst.conf بمستخدمه، وPHP بيكتب wp-debug.log
+  chown "$OWNER" "$S/run" && chmod 700 "$S/run" || die "cannot hand $S/run to $OWNER"
   psql "$STORE_PG/postgres" -Atc 'select 1' >/dev/null 2>&1 || die "no Postgres at STORE_PG ($STORE_PG)"
-  cp "$REPO/tools/wp-snippets/ibtekr-design.php" "$S/www/wp-content/themes/ibtekr-child/"
-  local as=(); [ "$(id -u)" = 0 ] && as=(runuser -u "$OWNER" --)
-  PHP_CLI_SERVER_WORKERS=6 start php "${as[@]}" php -d memory_limit=512M -d max_execution_time=60 -S 127.0.0.1:8080 -t "$S/www" "$HERE/router.php"
-  printf 'db-uri = "%s"\ndb-schemas = "public"\ndb-anon-role = "anon"\njwt-secret = "%s"\nserver-host = "127.0.0.1"\nserver-port = 9100\n' "$STORE_PG/$STORE_DB" "$JWT" > "$S/run/pgrst.conf"; chmod 600 "$S/run/pgrst.conf"
-  start pgrst "$S/postgrest" "$S/run/pgrst.conf"
+  cp "$REPO/tools/wp-snippets/ibtekr-design.php" "$S/www/wp-content/themes/ibtekr-child/" || die 'cannot copy ibtekr-design.php into the theme'
+  chown "$OWNER" "$S/www/wp-content/themes/ibtekr-child/ibtekr-design.php"
+  PHP_CLI_SERVER_WORKERS=6 start php owner php -d memory_limit=512M -d max_execution_time=60 -S 127.0.0.1:8080 -t "$S/www" "$HERE/router.php"
+  printf 'db-uri = "%s"\ndb-schemas = "public"\ndb-anon-role = "anon"\njwt-secret = "%s"\nserver-host = "127.0.0.1"\nserver-port = 9100\n' "$STORE_PG/$STORE_DB" "$JWT" > "$S/run/pgrst.conf"; chown "$OWNER" "$S/run/pgrst.conf"; chmod 600 "$S/run/pgrst.conf"
+  start pgrst owner "$S/postgrest" "$S/run/pgrst.conf"
   local i=9101 f
-  for f in woo-webhook woo-sync design; do DENO_SERVE_ADDRESS="tcp:127.0.0.1:$i" start "$f" deno run --allow-all --node-modules-dir=none --no-lock --no-check "$REPO/supabase/functions/$f/index.ts"; i=$((i + 1)); done
-  DESIGN_DIR="$REPO/design" CERT_DIR="$S/cert" start gateway node "$HERE/gateway.mjs"
+  for f in woo-webhook woo-sync design; do DENO_SERVE_ADDRESS="tcp:127.0.0.1:$i" start "$f" owner deno run --allow-all --node-modules-dir=none --no-lock --no-check "$REPO/supabase/functions/$f/index.ts"; i=$((i + 1)); done
+  DESIGN_DIR="$REPO/design" CERT_DIR="$S/cert" start gateway root node "$HERE/gateway.mjs"
   sleep 3; local bad=0; for f in "$S"/run/*.pid; do kill -0 "$(cat "$f")" 2>/dev/null || { bad=1; say "$(basename "$f" .pid) is DOWN"; tail -4 "${f%.pid}.log"; }; done
   [ "$bad" = 0 ] && say "up: https://$HOST and https://design.$HOST"
 }
-down() { local f; for f in "$S"/run/*.pid; do [ -f "$f" ] || continue; kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done; [ -f "$M/pid" ] && kill "$(cat "$M/pid")" 2>/dev/null; say down; }
+down() {
+  require_root down
+  local f pid still=1
+  for f in "$S"/run/*.pid; do
+    [ -f "$f" ] || continue
+    pid=$(cat "$f" 2>/dev/null); [ -n "$pid" ] || { rm -f "$f"; continue; }
+    kill_tree "$pid"; rm -f "$f"
+  done
+  # MariaDB بتاعتنا (اللي على الـ socket بتاعنا) بتتقفل بالـ pid، وبعدين نتأكد إنها قامت فعلًا
+  [ -f "$M/pid" ] && { pid=$(cat "$M/pid" 2>/dev/null); [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null; }
+  for _ in $(seq 15); do
+    mariadb -S "$SOCK" -uroot -e 'select 1' >/dev/null 2>&1 || { still=0; break; }
+    sleep 1
+  done
+  if [ "$still" != 0 ]; then
+    say "down: the rest is down, but MariaDB is still running on $SOCK — stop it: sudo kill $(cat "$M/pid" 2>/dev/null || echo '<pid>') ($M/log)"
+    return 1
+  fi
+  say down
+}
 sync() { load; curl -sk --noproxy '*' -m 90 -X POST "https://$FN/functions/v1/woo-sync" -H 'Content-Type: application/json' -H "X-Sync-Secret: $SYNC" -d "$1" -w '\n[%{http_code} %{time_total}s]\n' | cut -c1-900; }
 
 install() {
@@ -103,6 +163,7 @@ install() {
   # root بيدخل بالـ socket بس (unix_socket) — مش root بباسورد فاضي على الشبكة
   [ -d "$M/data/mysql" ] || su mysql -s /bin/bash -c "mariadb-install-db --datadir=$M/data --auth-root-authentication-method=socket --skip-test-db" >/dev/null 2>&1
   mariadb_up
+  root_socket_only
   # الباسورد بيدخل على stdin، مش argument بيتشاف في ps
   mariadb -S "$SOCK" -uroot <<SQL || die 'store database'
 drop database if exists store;
@@ -143,7 +204,7 @@ WPCONF
   # الفولدر بتاع صاحبه: سيرفر PHP بيشتغل بيه مش بـ root
   chown -R "$OWNER" "$S"
   down >/dev/null; mariadb_up
-  if [ "$(id -u)" = 0 ]; then runuser -u "$OWNER" -- env STORE_DIR="$S" STORE_PG="$STORE_PG" "$HERE/store.sh" up; else up; fi
+  up
   local r; for a in products vendors register_webhooks; do r=$(sync "{\"action\":\"$a\"}" | tail -1); say "$a $r"; case "$r" in '[200'*) ;; *) die "woo-sync $a — $S/run/woo-sync.log" ;; esac; done
   id() { sed -E "s/.*\"$1\":([0-9]+).*/\1/" ids.json; }
   # الموقع الحقيقي عليه WPML. هنا التوأم العربي منتج تاني، والربط بينهم في المرآة بتاعتنا
@@ -157,6 +218,6 @@ case "${1:-}" in
   down) down ;;
   sync) sync "${2:?json}" ;;
   wp) shift; load; wp "$@" ;;
-  proof) shift; up >/dev/null; cd "$HERE" && node proof.cjs "$@" ;;
+  proof) require_root proof; shift; up >/dev/null; cd "$HERE" && node proof.cjs "$@" ;;
   *) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

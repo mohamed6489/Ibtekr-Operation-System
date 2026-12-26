@@ -33,7 +33,9 @@ test('HR «نظرة عامة» (the owner 12 Nov — the day\'s cards moved here
   await expect(kpi(P, 'أنهوا الدوام')).toBeVisible();
   await page.locator('[data-pn-custom="hr:overview"]').click();
   await expect(modal(page)).toContainText('تخصيص التقارير — الموارد البشرية — نظرة عامة'); // 1 Dec [#17]: «تخصيص اللوحة» is «تخصيص التقارير»
-  const ITEMS = ['حاضرين دلوقتي', 'أنهوا الدوام', 'إجازة / غياب', 'طلبات مستنية', 'ساعات الشهر', 'وقت إضافي الشهر', 'طلبات الشهر', 'أيام إجازة الشهر', 'مين في الدوام دلوقتي (#)', 'مستني قرار (#)', 'الإجازات الجاية (#)'];
+  // PR2 of Instinct's review (2026-12-26-instinct-ideas.md decision 3): the month's salaries (whoever sees salaries) and attendance sections
+  // — «مرتبات الشهر — ‹الشهر›» / «حضور الشهر — ‹الشهر›» read as «مرتبات الشهر» / «حضور الشهر» (the month after « — » is not part of the id)
+  const ITEMS = ['حاضرين دلوقتي', 'أنهوا الدوام', 'إجازة / غياب', 'طلبات مستنية', 'ساعات الشهر', 'وقت إضافي الشهر', 'طلبات الشهر', 'أيام إجازة الشهر', 'مين في الدوام دلوقتي (#)', 'مستني قرار (#)', 'مرتبات الشهر', 'حضور الشهر', 'الإجازات الجاية (#)'];
   await expect(modal(page).locator('[data-pn-item]')).toHaveCount(ITEMS.length);
   expect(await modal(page).locator('[data-pn-item]').evaluateAll((l) => l.map((x) => x.getAttribute('data-pn-item')))).toEqual(ITEMS);
   await row(page, 'أنهوا الدوام').getByRole('switch').click();

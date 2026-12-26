@@ -29,11 +29,12 @@ function ibtekr_quiet_host( $url ) {
 	return is_string( $host ) ? strtolower( $host ) : '';
 }
 
-/** اللي مسموح للنسخة التجريبية تتكلم معاه: الموقع نفسه، واللي في IBTEKR_QUIET_ALLOWED، وسيرفر التصميم لو متعرّف. */
-function ibtekr_quiet_allowed( $host ) {
+/** اللي مسموح للنسخة التجريبية تتكلم معاه: الموقع نفسه (من عنوان الموقع، مش من الطلب)، واللي في IBTEKR_QUIET_ALLOWED، وسيرفر التصميم لو متعرّف. */
+function ibtekr_quiet_hosts() {
 	static $list = null;
 	if ( null === $list ) {
-		$list = array( ibtekr_quiet_host( home_url( '/' ) ), ibtekr_quiet_host( 'https://' . ( isset( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : '' ) ) );
+		// عنوان الموقع نفسه. الـ Host اللي في الطلب بييجي من اللي بيطلب، فمش دليل على إننا على الدومين الحي
+		$list = array( ibtekr_quiet_host( home_url( '/' ) ) );
 		if ( defined( 'IBTEKR_QUIET_ALLOWED' ) ) {
 			foreach ( explode( ',', (string) IBTEKR_QUIET_ALLOWED ) as $one ) {
 				$list[] = ibtekr_quiet_host( 'https://' . trim( $one ) );
@@ -44,29 +45,36 @@ function ibtekr_quiet_allowed( $host ) {
 		}
 		$list = array_values( array_unique( array_filter( $list ) ) );
 	}
+	return $list;
+}
+
+/** host ده مسموح؟ (عنوان الموقع، أو سيرفر تجريبي مكتوب، ومن غير الحي ولا السيستم الحي) */
+function ibtekr_quiet_allowed( $host ) {
 	$host = strtolower( (string) $host );
-	return '' !== $host && in_array( $host, $list, true ) && ! ibtekr_quiet_live( $host ) && IBTEKR_QUIET_LIVE_SYSTEM !== $host;
+	return '' !== $host && in_array( $host, ibtekr_quiet_hosts(), true ) && ! ibtekr_quiet_live( $host ) && IBTEKR_QUIET_LIVE_SYSTEM !== $host;
+}
+
+/** النسخة دي شغّالة على الدومين الحي؟ القرار من عنوان الموقع نفسه (home_url)، مش من HTTP_HOST اللي بيجي من الطلب. */
+function ibtekr_quiet_here() {
+	return ibtekr_quiet_live( ibtekr_quiet_host( home_url( '/' ) ) );
 }
 
 // على الدومين الحي: مفيش ولا خطّاف. الملف موجود، ومابيعملش حاجة.
-$ibtekr_quiet_here = array( ibtekr_quiet_host( home_url( '/' ) ), ibtekr_quiet_host( 'https://' . ( isset( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : '' ) ) );
-foreach ( $ibtekr_quiet_here as $ibtekr_quiet_one ) {
-	if ( ibtekr_quiet_live( $ibtekr_quiet_one ) ) {
-		return;
-	}
+if ( ibtekr_quiet_here() ) {
+	return;
 }
 
 /* ------------------------------------------------------------------ 1. مفيش إيميل طالع */
 
 // wp_mail بترجّع «اتبعت» من غير ما تبعت: WooCommerce وكل حاجة تانية بتفتكر إنه عدّى، ومحدش بيوصله حاجة.
-add_filter( 'pre_wp_mail', 'ibtekr_quiet_mail', 10, 2 );
+add_filter( 'pre_wp_mail', 'ibtekr_quiet_mail', PHP_INT_MAX, 2 ); // آخر خطّاف: مفيش إضافة تانية بتعدّي بعده
 function ibtekr_quiet_mail( $short, $atts ) {
 	return true;
 }
 
 /* ------------------------------------------------------------------ 2. مفيش طلب HTTP برّه السيرفر التجريبي */
 
-add_filter( 'pre_http_request', 'ibtekr_quiet_http', 10, 3 );
+add_filter( 'pre_http_request', 'ibtekr_quiet_http', PHP_INT_MAX, 3 ); // آخر خطّاف: مفيش إضافة تانية بتعدّي بعده
 function ibtekr_quiet_http( $pre, $args, $url ) {
 	$host = ibtekr_quiet_host( $url );
 	if ( '' !== $host && ibtekr_quiet_allowed( $host ) ) {
@@ -77,8 +85,9 @@ function ibtekr_quiet_http( $pre, $args, $url ) {
 
 /* ------------------------------------------------------------------ 3. مفيش webhook رايح للسيستم الحي */
 
-add_filter( 'woocommerce_webhook_delivery_url', 'ibtekr_quiet_webhook', 10, 3 );
-function ibtekr_quiet_webhook( $url, $id, $topic ) {
+// ووكومرس بينادي الفلتر ده بقيمتين بس (class-wc-webhook.php: العنوان ورقم الـ webhook). تلاتة هنا = ArgumentCountError على أي صفحة بتقرا عنوان webhook
+add_filter( 'woocommerce_webhook_delivery_url', 'ibtekr_quiet_webhook', 10, 2 );
+function ibtekr_quiet_webhook( $url, $id ) {
 	return ibtekr_quiet_allowed( ibtekr_quiet_host( $url ) ) ? $url : '';
 }
 
@@ -141,4 +150,11 @@ function ibtekr_quiet_banner() {
 	echo '<div id="ibtekr-quiet" dir="rtl" role="status" style="position:fixed;top:0;inset-inline:0;z-index:2147483647;padding:6px 12px;'
 		. 'background:#8e0a07;color:#fff7ef;font:700 13px/1.5 Cairo,system-ui,Tahoma,sans-serif;text-align:center;pointer-events:none">'
 		. esc_html__( 'نسخة تجريبية', 'ibtekr' ) . '</div>';
+}
+
+// ونفس الشريط في لوحة ووردبريس: اللي بيدخل يظبّط النسخة التجريبية يعرف إنها ساكتة
+add_action( 'admin_notices', 'ibtekr_quiet_admin' );
+function ibtekr_quiet_admin() {
+	echo '<div class="notice notice-error" dir="rtl"><p><strong>' . esc_html__( 'نسخة تجريبية', 'ibtekr' ) . '</strong> — '
+		. esc_html__( 'مفيش إيميل طالع، ومفيش طلب برّه السيرفر التجريبي، والدفع عند الاستلام بس، ومفيش فهرسة.', 'ibtekr' ) . '</p></div>';
 }

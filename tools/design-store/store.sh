@@ -94,6 +94,9 @@ up() {
   psql "$STORE_PG/postgres" -Atc 'select 1' >/dev/null 2>&1 || die "no Postgres at STORE_PG ($STORE_PG)"
   cp "$REPO/tools/wp-snippets/ibtekr-design.php" "$S/www/wp-content/themes/ibtekr-child/" || die 'cannot copy ibtekr-design.php into the theme'
   chown "$OWNER" "$S/www/wp-content/themes/ibtekr-child/ibtekr-design.php"
+  # المتجر المحلي نسخة تجريبية: ملف السكوت بيتنسخ مع كل تشغيل زي ملف الموقع
+  cp "$REPO/tools/wp-snippets/ibtekr-staging-quiet.php" "$S/www/wp-content/mu-plugins/" || die 'cannot copy ibtekr-staging-quiet.php into the mu-plugins'
+  chown "$OWNER" "$S/www/wp-content/mu-plugins/ibtekr-staging-quiet.php"
   PHP_CLI_SERVER_WORKERS=6 start php owner php -d memory_limit=512M -d max_execution_time=60 -S 127.0.0.1:8080 -t "$S/www" "$HERE/router.php"
   printf 'db-uri = "%s"\ndb-schemas = "public"\ndb-anon-role = "anon"\njwt-secret = "%s"\nserver-host = "127.0.0.1"\nserver-port = 9100\n' "$STORE_PG/$STORE_DB" "$JWT" > "$S/run/pgrst.conf"; chown "$OWNER" "$S/run/pgrst.conf"; chmod 600 "$S/run/pgrst.conf"
   start pgrst owner "$S/postgrest" "$S/run/pgrst.conf"
@@ -177,6 +180,7 @@ define( 'WP_HOME', 'https://$HOST' ); define( 'WP_SITEURL', 'https://$HOST' );
 define( 'WP_DEBUG', true ); define( 'WP_DEBUG_LOG', '$S/run/wp-debug.log' ); define( 'WP_DEBUG_DISPLAY', false );
 define( 'DISABLE_WP_CRON', true ); define( 'AUTOMATIC_UPDATER_DISABLED', true ); define( 'WP_HTTP_BLOCK_EXTERNAL', true );
 define( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1,$HOST,*.$HOST,$FN' );
+define( 'IBTEKR_QUIET_ALLOWED', '$FN' ); // ملف السكوت: السيرفر التجريبي المسموح الوحيد
 PHP
   DB_PASS="$DB_PASS" python3 - "$S/www/wp-config.php" <<'WPCONF'
 import os, pathlib, sys
@@ -185,7 +189,7 @@ assert "'placeholder'" in s, 'wp-config: the placeholder is not there'
 p.write_text(s.replace("'placeholder'", "'" + os.environ['DB_PASS'] + "'", 1), encoding='utf-8')
 WPCONF
   chmod 600 "$S/www/wp-config.php"
-  mkdir -p www/wp-content/mu-plugins www/wp-content/themes/ibtekr-child; cp "$HERE/local.php" www/wp-content/mu-plugins/; cp "$REPO/tools/wp-snippets/ibtekr-design.php" www/wp-content/themes/ibtekr-child/
+  mkdir -p www/wp-content/mu-plugins www/wp-content/themes/ibtekr-child; cp "$HERE/local.php" www/wp-content/mu-plugins/; cp "$REPO/tools/wp-snippets/ibtekr-design.php" www/wp-content/themes/ibtekr-child/; cp "$REPO/tools/wp-snippets/ibtekr-staging-quiet.php" www/wp-content/mu-plugins/
   printf '/*\nTheme Name: Ibtekr child (local)\nTemplate: storefront\n*/\n' > www/wp-content/themes/ibtekr-child/style.css; printf "<?php\nrequire_once get_stylesheet_directory() . '/ibtekr-design.php';\n" > www/wp-content/themes/ibtekr-child/functions.php
   # باسورد الأدمن من البيئة كمان: التثبيت بيعمل واحد عشوائي (بيترمى في /dev/null) وبعدها بنحط باسوردنا
   wp core install --url="https://$HOST" --title='Ibtekr local' --admin_user=admin --admin_email=admin@example.test --skip-email >/dev/null || die 'WordPress'

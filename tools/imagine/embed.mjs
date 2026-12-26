@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = new URL('../../app/', import.meta.url);
 const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
-export const OUT = 'imagine-embed.js', BUTTONS = 'imagine-buttons.js';
+export const OUT = 'imagine-embed.js', BUTTONS = 'imagine-buttons.js', SELLER = 'smart-seller.js';
 // the page's files in its own order (app/imagine.html), the store's cart in place of buy.js
 export const FILES = ['frame', 'api', 'boot', 'discount', 'home', 'app', 'studio', 'site-cart'].map((f) => `js/pages/imagine/${f}.js`);
 
@@ -77,7 +77,21 @@ ${lean(read('js/pages/imagine/site-buttons.js'))}
 `;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [out, made] of [[OUT, build()], [BUTTONS, buildButtons()]]) {
+// «البائع الذكي» (docs/superpowers/plans/2026-12-26-smart-seller.md task 2): app/smart-seller.js — the one line the store carries on every
+// page for the seller; its rules (seller-say.js, the same file as the server's) and the store's side (seller/site-seller.js)
+export function buildSeller() {
+  return `/* «البائع الذكي» — MADE BY tools/imagine/embed.mjs from app/js/pages/seller-say.js and seller/site-seller.js. Do not edit it here:
+   change those and run  node tools/imagine/embed.mjs  (task 2 in docs/superpowers/plans/2026-12-26-smart-seller.md). */
+(function () {
+  if (window.IBSellerKit) return; // the line pasted twice = once
+  window.IBSellerKit = { api: ${JSON.stringify(config().supabaseUrl)} };
+${lean(read('js/pages/seller-say.js'))}
+${lean(read('js/pages/seller/site-seller.js'))}
+})();
+`;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [out, made] of [[OUT, build()], [BUTTONS, buildButtons()], [SELLER, buildSeller()]]) {
   let old = ''; try { old = read(out); } catch { old = ''; }
   if (process.argv.includes('--check')) { if (made !== old) { console.error('app/' + out + ' is old: node tools/imagine/embed.mjs'); process.exitCode = 1; } else console.log('app/' + out + ' is up to date'); }
   else { writeFileSync(new URL(out, ROOT), made); console.log('app/' + out, (made.length / 1024).toFixed(0) + ' KB'); }

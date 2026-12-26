@@ -4758,6 +4758,7 @@
   // the real clock for the vendors section (review B of phase 3): the agreement's «سارية من», the contract expiry, «آخر أوردر», the
   // contract statuses and the filter all read it; the prototype's fixed TODAY stays for the accounts pages until their phase
   const VTODAY = () => (window.IBVendors && window.IBVendors.today ? window.IBVendors.today() : TODAY);
+  function filesGaps() { return vstore.all().filter((v) => v.status === 'active').map((v) => { const st = VD.contractStatus(v, VTODAY()); const gaps = (vstore.missing ? vstore.missing(v.id) : []).concat(st === 'uploaded' || st === 'expiring' ? [] : ['العقد']); return { v, gaps }; }).filter((r) => r.gaps.length).sort((a, b) => b.gaps.length - a.gaps.length || a.v.name.localeCompare(b.v.name)); } // Instinct item 4
   function vendorTasks() { return vstore.all().filter((v) => v.status === 'active').map((v) => ({ v, st: VD.contractStatus(v, VTODAY()) })).filter((x) => x.st === 'expiring' || x.st === 'expired').map((x) => ({ id: x.v.id, name: x.v.name, prio: x.st === 'expired' ? 'urgent' : 'high', sub: x.st === 'expired' ? 'العقد منتهي' : 'العقد بينتهي ' + D.formatDateLong(x.v.contract.expires) })); }
   const ageLabel = (a) => (a == null ? '—' : a === 0 ? 'اليوم' : a === 1 ? 'أمس' : D.formatDateLong(R.orderDate({ ageDays: a }, VTODAY())));
   function copyText(text, label) { const done = () => vnotify('success', 'اتنسخ ' + label + '.'); const fail = () => vnotify('error', 'تعذّر النسخ من المتصفح.'); try { navigator.clipboard.writeText(String(text)).then(done, fail); } catch (e) { fail(); } }
@@ -4802,6 +4803,11 @@
             money(sales(v))].concat(rate$ ? [money(ibt(v))] : [])),
           total: ['الإجمالي', '', String(totals.open), String(totals.nw), String(totals.late), money(totals.sales)].concat(rate$ ? [money(totals.ibt)] : []),
           source: 'جدول المبتكرين + الأوردرات لايف' }; }
+      // Instinct item 4 (2026-12-26-instinct-items.md): «محتاج تصرّف» from his makers overview — the active makers whose file still lacks
+      // something the team can fill (login, e-mail, the bank for whoever sees it, a contract on file and not expired); a row opens his file
+      if (kind === 'files') { const l = filesGaps(); return { title: 'مبتكرين ملفهم ناقص — ' + l.length, sub: 'المبتكرين النشطين اللي ملفهم ناقصه حاجة الفريق يقدر يكمّلها · اضغط على أي مبتكر يفتح ملفه',
+        summary: [{ label: 'مبتكرين', value: String(l.length) }, { label: 'من غير عقد ساري', value: String(l.filter((r) => r.gaps.includes('العقد')).length) }],
+        headers: ['المبتكر', 'الناقص'], rows: l.map((r) => [r.v.name, r.gaps.join(' · ')]), onRow: (i) => openVendor(l[i].v.id, opts && opts.inPlace ? { inPlace: true } : undefined), empty: 'كل ملفات المبتكرين النشطين كاملة.', source: 'ملفات المبتكرين في السيستم — نفس «ناقص» في درج المبتكر' }; }
       if (kind === 'delay') { const l = d.delay; return { title: 'مبتكرين عندهم أوردرات قابلة للتأخير / متأخرة — ' + l.length, sub: delayRule().text + ' · الأوردرات المفتوحة · نفس مصدر إشعار «مبتكرين متأخرين»', summary: [{ label: 'مبتكرين', value: String(l.length) }, { label: 'قابل للتأخير', value: String(l.reduce((x, r) => x + r.risk, 0)) + ' أوردر' }, { label: 'متأخر', value: String(l.reduce((x, r) => x + r.late, 0)) + ' أوردر' }], headers: ['المبتكر', 'قابل للتأخير', 'متأخر', 'أوردرات مفتوحة', 'أقدم أوردر مفتوح', 'الموبايل'], rows: l.map((r) => { const v = all.find((x) => x.id === r.id); return [r.name, String(r.risk), String(r.late), String(r.open), r.oldest + ' يوم', v && v.phone || '—']; }), total: ['الإجمالي', String(l.reduce((x, r) => x + r.risk, 0)), String(l.reduce((x, r) => x + r.late, 0)), String(l.reduce((x, r) => x + r.open, 0)), '—', '—'], onRow: (i) => openVendorLate(l[i].name, 'all'), note: 'قابل للتأخير = عمر الأوردر 9–11 يوم · متأخر = أكتر من 11 يوم (مدة التسليم 12–15 يوم).', source: 'الأوردرات لايف' }; }
       // PR2 of Instinct's review (2026-12-26-instinct-ideas.md decision 2): what is owed to the makers NOW — each maker's net, the accounts
       // page's own number (Dokan's balance − the open moves not settled yet + the corrections − what a settlement left): Dokan, what comes
@@ -4947,6 +4953,7 @@
     const body = state.vtab === 'overview' ? [noteEl(),
       h('div', { class: 'cards five' },
         U.KpiTile({ label: 'مبتكرين نشطين', value: String(sum.active), unit: 'مبتكر', compare: 'off', note: 'من ' + sum.total + ' مبتكر مسجّل', details: () => vdet('active') }),
+        (() => { const g = filesGaps(); return U.KpiTile({ label: 'ملفاتهم ناقصة — الآن', value: String(g.length), unit: 'مبتكر', compare: g.length ? 'negative' : 'off', note: 'نشطين ناقصهم بيانات دخول أو إيميل أو حساب بنكي أو عقد ساري', details: () => vdet('files') }); })(),
         U.KpiTile({ label: 'عندهم أوردرات قابلة للتأخير — الآن', value: String(sum.withDelay), unit: 'مبتكرين', compare: sum.withDelay ? 'negative' : 'off', delta: { text: 'متابعة', caption: 'نفس مصدر إشعار «مبتكرين متأخرين»' }, note: 'بقواعد التأخير في الإعدادات · الأوردرات المفتوحة', details: () => vdet('delay') }),
         U.KpiTile({ label: 'عندهم منتجات «' + LBnew() + '» — الآن', value: String(newList().length), unit: 'مبتكرين', compare: 'off', note: (() => { const n = newList().reduce((x, r) => x + r.n, 0); return n + ' منتج لسه «' + LBnew() + '» في الأوردرات المفتوحة'; })(), details: () => vdet('new') }),
         U.KpiTile({ label: 'إجمالي مستحقات المبتكرين — منذ البداية', value: D.formatMoney(dueSum()), unit: 'ج.م', compare: 'off', note: 'من كل الأوردرات المكتملة من أول السيستم', details: () => vdet('due') }),

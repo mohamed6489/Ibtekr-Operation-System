@@ -1,6 +1,6 @@
 /* «البائع الذكي» — the team's page for the seller on the store's product pages (docs/superpowers/plans/2026-12-26-smart-seller.md task 3;
    decision 1: a page in the side menu under «تخيّل»). Not a block: IBPages.register('seller').
-   On IBSellerLines (0307 lines · 0308 settings) and the pure rules IBSellerSay (what the store's script reads — clean, the states and their
+   On IBSellerLines (0310 lines · 0311 settings) and the pure rules IBSellerSay (what the store's script reads — clean, the states and their
    defaults) / IBSellerLine (a product's facts and its fingerprint). Four tabs:
    - «التشغيل والترحيب»: on / off on the store, the welcome, the offer, the free shipping and «تخيّل», the voice.
    - «حالات الزائر»: every state in the order it is tried — on / off, its words (Arabic / English) and when it may be said again.

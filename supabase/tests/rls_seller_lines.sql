@@ -1,4 +1,4 @@
--- Tests for «البائع الذكي» — the seller's line on each product (0307; docs/superpowers/plans/2026-12-26-smart-seller.md task 1):
+-- Tests for «البائع الذكي» — the seller's line on each product (0310; docs/superpowers/plans/2026-12-26-smart-seller.md task 1):
 --   * an editor of «تخيّل» writes lines through seller_lines_put; a product not in the mirror is named back, a bad row refuses the call;
 --   * a «manual» line is never overwritten by an «instinct» / «auto» one unless p_over;
 --   * a member who sees the products reads them, one who does not reads nothing; nobody writes the table directly.

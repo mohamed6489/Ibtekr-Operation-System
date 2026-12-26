@@ -1,4 +1,4 @@
--- Tests for «البائع الذكي» — the seller's settings from its page (0308; docs/superpowers/plans/2026-12-26-smart-seller.md task 3):
+-- Tests for «البائع الذكي» — the seller's settings from its page (0311; docs/superpowers/plans/2026-12-26-smart-seller.md task 3):
 --   * an editor of «تخيّل» writes the row «seller» through seller_settings_set (the whole row), and reads it back with can_edit;
 --   * a key outside the shape, a tag, a bad type or a link that is not https refuses the call (22023) — nothing written;
 --   * a member who sees the products reads it with can_edit false and cannot write; one who sees neither reads null.

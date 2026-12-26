@@ -208,7 +208,7 @@
     not_linked: 'حساب Magnific مش مربوط — بيتربط من «الإعدادات › الربط بالمنصات».', not_configured: 'الأداة دي مش مربوطة — بتتربط من «الإعدادات › الربط بالمنصات».',
     credit_cap: 'سقف الصرف الشهري للأداة دي خلص — الأدمن بيغيّره من «الإعدادات › الذكاء الاصطناعي».', ai_cap: 'سقف صرف الذكاء الاصطناعي الشهري خلص.',
     busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني.', quote: 'الأداة ماقالتش السعر — جرّب تاني.', closed: 'الصورة دي خلصت قبل كده.', not_found: 'الطلب ده مش موجود.' };
-  const GEN_FIELD = { room: 'اختار نوع الغرفة الأول', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', notes: 'الوصف لحد 500 حرف من غير < >', items: 'القطع لحد 5 منتجات', ref: 'الصورة الحالية مش صالحة كمرجع' };
+  const GEN_FIELD = { room: 'اختار نوع الغرفة الأول', styles: 'ستايل مش من القايمة', colors: 'لون مش من القايمة', notes: 'الوصف لحد 500 حرف من غير < >', items: 'القطع لحد 5 منتجات', ref: 'الصورة الحالية مش صالحة كمرجع', pieces: 'عدد القطع من 1 لـ 9' };
   async function gen(body) {
     const c = cl(); if (!c) return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.');
     try {
@@ -228,7 +228,13 @@
       return { ok: true, body: data };
     } catch (e) { return no('network', 'مقدرناش نوصل للسيرفر — جرّب تاني.'); }
   }
-  const roomBody = (q) => ({ room: q.room || '', styles: q.styles || [], colors: q.colors || [], notes: q.notes || '', items: (q.items || []).filter((x) => Number.isInteger(x)), ref: q.ref || null });
+  // `pieces` (the look's count of each piece — plan 2026-12-26) rides beside `items`: a server from before it reads `items` only, so the
+  // page and the function may be deployed in either order
+  const roomBody = (q) => {
+    const items = (q.items || []).filter((x) => Number.isInteger(x));
+    const pieces = (q.pieces || []).filter((x) => x && items.includes(x.id) && Number.isInteger(x.qty) && x.qty >= 1 && x.qty <= 9).map((x) => ({ id: x.id, qty: x.qty }));
+    return Object.assign({ room: q.room || '', styles: q.styles || [], colors: q.colors || [], notes: q.notes || '', items, ref: q.ref || null }, pieces.length ? { pieces } : {});
+  };
   /** The tool's own price of one room before «ولّد»: { ok, tool, unit: credits | usd | free, amount, upto, text }. */
   async function roomQuote(q) {
     const r = await gen(Object.assign({ action: 'imagine_quote' }, roomBody(q))); if (!r.ok) return r;

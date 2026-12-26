@@ -190,6 +190,10 @@ test('the ready designs: the empty library offers 24, four for every room — th
   const first = made.find((g) => g.items[0] === 160246);
   expect(first).toMatchObject({ room: 'living', styles: ['boho', 'natural'], colors: ['warm'], items: [160246, 170491, 132414, 181877, 157850] });
   expect(first.notes).toMatch(/^A cosy living room/);
+  // each piece's count rides beside items (plan 2026-12-26): the seed's two of 164465 (its second piece) reach the tool
+  const two = made.find((g) => (g.pieces || []).some((x) => x.id === 164465));
+  expect(two.pieces.find((x) => x.id === 164465).qty).toBe(2);
+  expect(made.every((g) => (g.pieces || []).every((x) => Number.isInteger(x.qty) && x.qty >= 1 && x.qty <= 9))).toBe(true);
   // the designs: the seed's own, in its order, with their quantities, published
   const L = mock.imagine.looks.find((l) => l.title === 'صالة بوهو دافية');
   expect(L).toMatchObject({ title_en: 'Warm boho living room', room: 'living', light: 'macrame', hero: 160246, status: 'pub' });

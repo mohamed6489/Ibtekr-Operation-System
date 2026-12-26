@@ -94,11 +94,11 @@ test('load names every column (no *, no commission_pct), reads the rates and the
   assert.match(selectOf(calls, 'vendors')[0], /\bcontract\b.*\bopening_balance\b/);
   assert.match(selectOf(calls, 'vendors')[0], /\bcategory, main_categories, alt_phone\b/); // 0080
   assert.deepEqual(opsOf(calls, 'vendors').filter((c) => c.op === 'range'), [{ op: 'range', args: [0, 999] }]);
-  assert.deepEqual(plain(S.get(V1)), { id: V1, storeError: null, archivedAt: null, label: null, labelNote: null, labelAt: null, labelBy: null, siteRemovedAt: null, name: 'Art Craft', legalName: null, categories: [], category: 'فنون ولوحات', aliases: ['ArtCraft', 'آرت كرافت'], status: 'active', phone: '01000000003', altPhone: null, email: null, address: null, instagram: null, storeUrl: null,
+  assert.deepEqual(plain(S.get(V1)), { id: V1, storeError: null, archivedAt: null, label: null, labelNote: null, labelAt: null, labelBy: null, siteRemovedAt: null, name: 'Art Craft', legalName: null, categories: [], subCategories: [], category: 'فنون ولوحات', aliases: ['ArtCraft', 'آرت كرافت'], status: 'active', phone: '01000000003', altPhone: null, email: null, address: null, instagram: null, storeUrl: null,
     contactName: null, addressParts: EMPTY_PARTS, social: EMPTY_SOCIAL, logoUrl: null, photoPath: null, bannerUrl: null, wooPaymentMethods: [], wooSyncedAt: null, pushPending: [], categoryRates: [], rateFlat: null, // phase 3.3: no synced data on this row
     rate: 35, rateSince: '2026-03-01', rateHistory: [{ rate: 35, flat: null, since: '2026-03-01', by: 'صفوت كمال', type: 'fixed' }], ratesVisible: true, commissionType: 'fixed', leadDays: 7, depositPolicy: null, notes: 'الشحن على المبتكر', logoLetter: 'A', joinedAt: '2026-03-01', joinedSite: '2026-03-01',
     contract: null, bank: null, login: null, openingBalance: 0, wooVendorId: 2376, shopUrl: 'https://ibtekr.club/store/art-craft/', createdAt: T0, lastUpdate: T0, brands: [B1_SHAPE, B4_SHAPE], brandsEver: [] });
-  assert.match(selectOf(calls, 'vendors')[0], /\bcontact_name, address_parts, social, logo_url, banner_url, woo_payment_methods, push_pending, woo_synced_at, photo_path, store_error, archived_at, label, label_note, label_at, label_by$/); // 0014: by name, never woo_snapshot; 0075 photo_path; 0178 the follow-up label
+  assert.match(selectOf(calls, 'vendors')[0], /\bcontact_name, address_parts, social, logo_url, banner_url, woo_payment_methods, push_pending, woo_synced_at, photo_path, store_error, archived_at, label, label_note, label_at, label_by, sub_categories$/); // 0014: by name, never woo_snapshot; 0075 photo_path; 0178 the follow-up label
   assert.doesNotMatch(selectOf(calls, 'vendors')[0], /woo_snapshot/);
   assert.equal(selectOf(calls, 'vendor_rates')[0], 'id, vendor_id, rate, flat, since, set_by, created_at, commission_type');
   assert.equal(selectOf(calls, 'vendor_category_rates')[0], 'id, vendor_id, woo_category_id, rate, flat, since, set_by, created_at');
@@ -1358,4 +1358,19 @@ test('0178 «حالة المتابعة»: the list from vendor_labels with its m
   await old.V.load();
   assert.equal(old.V.state(), 'ready'); assert.equal(old.S.labelsReady(), false); assert.deepEqual(plain(old.S.labels()), []); assert.equal(old.S.get(V1).label, null);
   assert.doesNotMatch(selectOf(old.calls, 'vendors').at(-1), /label/);
+});
+
+// Instinct item 5 (0307): the maker's sub-categories — read with the row, written by vendor_sub_categories_set only (admin / vendors.edit = F)
+test('0307: sub-categories read from the row (repeats and junk out) and written through the RPC; vendors.edit P is refused before a call', async () => {
+  const { V, S, calls } = load({ responses: Object.assign(seed(), { vendors: ok(VENDORS.map((r) => (r.id === V1 ? Object.assign({}, r, { sub_categories: [151, '151', 0, null, 9] }) : r))) }) });
+  await V.load();
+  assert.deepEqual(plain(S.get(V1).subCategories), [151, 9]);
+  calls.length = 0;
+  const r = await S.setSubCategories(V1, [151, '7', 151]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(plain(rpcCalls(calls, 'vendor_sub_categories_set')), [{ p_vendor: V1, p_ids: [151, 7] }]);
+  const p = load({ admin: false, perms: { 'vendors.view': 'F', 'vendors.edit': 'P' } });
+  await p.V.load(); p.calls.length = 0;
+  const no = await p.S.setSubCategories(V1, [151]);
+  assert.equal(no.reason, 'forbidden'); assert.deepEqual(rpcCalls(p.calls, 'vendor_sub_categories_set'), []);
 });

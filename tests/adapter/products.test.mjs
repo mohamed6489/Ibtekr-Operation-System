@@ -138,7 +138,7 @@ test('commission (the owner\'s «Commission» column): the product\'s own Dokan 
   const perms = { 'products.view': 'F', 'sensitive.commission': 'F' };
   const { P, stub } = load({ perms, responses: { product_commissions: { data: [{ product_id: 502, rate: 20, type: 'percentage', fee: 10 }], error: null } } });
   await P.load();
-  assert.deepEqual(opsOf(stub.calls, 'product_commissions')[0], { op: 'select', args: ['product_id, rate, type, fee'] });
+  assert.deepEqual(opsOf(stub.calls, 'product_commissions')[0], { op: 'select', args: ['product_id, rate, type, fee', { count: 'exact' }] });
   const lamp = P.get(501); // store rate 25% (rateAt in the stub), no own commission
   assert.deepEqual(plain(P.commissionOf(lamp)), { amount: 300, rate: 25, fee: 0, source: 'store' });
   assert.equal(P.vendorPriceOf(lamp), 900);
@@ -214,3 +214,22 @@ test('loadLog with a period: the rows of those Cairo days from the server (up to
   assert.deepEqual(ops().slice(1), [['gte', 'at', 'G:2026-11-01'], ['lte', 'at', 'L:2026-11-10'], ['limit', 1000]]);
 });
 
+
+// 2026-12-26-instinct-items.md item 1: the first page brings the count, the pages left go out together — the same number of
+// requests as one by one (no empty page asked for), and a count missing = one by one as before
+test('load: 2,500 rows = 3 requests, the first one with count=exact, the other two together; no count = one by one', async () => {
+  const rows = Array.from({ length: 2500 }, (_, i) => ({ ...EN, id: 10000 + i, translation_ids: { en: 10000 + i } }));
+  const page = (q, withCount) => { const r = q.find((c) => c.op === 'range'); const [a, b] = r ? r.args : [0, 999]; const out = { data: rows.slice(a, b + 1), error: null }; if (withCount) out.count = rows.length; return out; };
+  const run = async (withCount) => {
+    const { P, stub } = load({ responses: { products: (q) => (q.some((c) => c.op === 'or') ? page(q, withCount && q.some((c) => c.op === 'select' && c.args[1] && c.args[1].count === 'exact')) : ok([])) } });
+    await P.load();
+    const reads = opsOf(stub.calls, 'products').filter((c) => c.op === 'range').map((c) => c.args);
+    return { P, reads, firstCount: opsOf(stub.calls, 'products').filter((c) => c.op === 'select').some((c) => c.args[1] && c.args[1].count === 'exact') };
+  };
+  const a = await run(true);
+  assert.equal(a.P.list().length, 2500);
+  assert.ok(a.firstCount);
+  assert.deepEqual(a.reads.filter((r) => r[0] >= 0 && r[1] - r[0] === 999).map((r) => r[0]).filter((v, i, l) => l.indexOf(v) === i).sort((x, y) => x - y).slice(0, 3), [0, 1000, 2000]);
+  const b = await run(false);
+  assert.equal(b.P.list().length, 2500);
+});

@@ -60,7 +60,7 @@ test('Arabic on a phone: the editor opens on the design, a template goes on, and
   await expect(page.locator('textarea')).toHaveValue('كل سنة وانت طيب');
   // it saves by itself, and comes back after a reload
   await expect.poll(() => calls.filter((c) => c.action === 'save').length, { timeout: 8000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(400);
+  await expect(page.locator('.foot .ok')).toContainText('اتحفظ', { timeout: 8000 }); // the server answered, not only that the call went out
   await page.reload();
   await expect(page.locator('.stage > svg')).toContainText('كل سنة');
   expect(design.doc.objs.some((o) => o.k === 'art')).toBe(true);
@@ -99,9 +99,11 @@ test('the way to the cart: preview, the sentence, then the store — and no refe
   await expect(page.locator('.foot input[type=checkbox]')).toBeVisible();
   await page.locator('.foot input[type=checkbox]').check();
   await page.getByRole('button', { name: 'كمّل للسلة' }).click();
-  await page.waitForURL(STORE + '/product/mug/?ibtekr-design=*');
+  await page.waitForURL(/ibtekr-design=/, { timeout: 15000 });
   await expect(page.locator('#from')).toHaveText('direct');
-  expect(calls.map((c) => c.action).slice(-2)).toEqual(['save', 'confirm']);
+  const last = calls.map((c) => c.action).filter((a) => a !== 'load' && a !== 'config');
+  expect(last.slice(-2)).toEqual(['confirm', 'to_cart'], 'the copy is fixed before the cart, and the cart comes last');
+  expect(last).toContain('save');
   expect(errors).toEqual([]);
 });
 

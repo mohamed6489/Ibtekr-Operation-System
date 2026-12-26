@@ -8,11 +8,15 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // the whole list) moves into that row as it is — and stays there when the search leaves no rows. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 const GREEN = 'rgb(0, 86, 66)';
+const now = () => new Date().toISOString();
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'mounts kit tables on the mocked app');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page, {});
+  mock = await installSupabaseMock(page, { tracking: [ // «التتبع» has rows only with shipments (the last tests)
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: now(), started_at: now() },
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'out', carrier_state: 'Out for delivery', stage_at: now(), started_at: now() },
+    { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: now(), started_at: now() }] });
   await page.goto('/');
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
@@ -127,3 +131,43 @@ test('a real page table: the sales details card gets «بحث» in its header an
   await details.locator('[data-tq-row] input').fill('مكتمل');
   await expect(details.locator('tbody tr:not(.tq-hide):not(.tq-none)')).not.toHaveCount(before);
 });
+
+// 26 Dec — the search on a phone and a tablet. Below 1024px a table's rows are record cards (app.css: «.scroll-x tbody tr{display:grid}»;
+// «التتبع» by a stronger rule of its own, mobile.css §52) and that display beat the search's class: the head said «1 من 3» and the three
+// cards stayed on the screen. The tests above count the class, so they passed all along; these count what is on the screen, on the
+// system's own tables — ones the kit searches (the products' and the makers' own lists draw themselves again with their page's search).
+const CARDS = [
+  { at: '«المبتكرين › حسابات المبتكرين»', hash: 'makers', tab: '#vendors [aria-label="أقسام المبتكرين"] [role=tab]:has-text("حسابات المبتكرين")', card: '#vendors .table-card:has(table.vendors-table)', rows: 2, word: 'antikiano', left: 'Antikiano' },
+  { at: '«المنتجات › التقارير»', hash: 'products-reports', card: '#pg-products .sec:has(table.rp-top)', rows: 3, word: 'cushion', left: 'Cushion' },
+  { at: '«الأوردرات › التتبع»', hash: 'orders', tab: '#orders [data-otab="trk"]', card: '#orders .trk-root .own-filter:has(table.trk-tbl)', rows: 3, word: '180686', left: '180686' },
+];
+for (const [name, viewport] of [['a phone (390)', { width: 390, height: 844 }], ['a tablet (820)', { width: 820, height: 1180 }]]) {
+  test.describe(name, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+    for (const T of CARDS) {
+      test('the cards without the words leave the screen, and «إغلاق» brings them back — ' + T.at, async ({ page }) => {
+        await page.evaluate((h) => { location.hash = h; }, T.hash);
+        if (T.tab) await page.locator(T.tab).click();
+        const card = page.locator(T.card); const onScreen = card.locator('tbody tr:visible');
+        const row = card.locator('[data-tq-row]'); const box = row.locator('input');
+        // typed until it is in: the makers' accounts draw their table again with every answer (five in the first quarter of a second), and
+        // a draw between a fill's focus and its text leaves the new box empty (2 of 60 with the answers held a little)
+        const find = (words) => expect(async () => {
+          if (!(await row.isVisible())) await card.locator('[data-tq-btn]').click({ timeout: 1000 });
+          await box.fill(words, { timeout: 1000 }); await expect(box).toHaveValue(words, { timeout: 250 });
+        }).toPass({ timeout: 10000 });
+        await expect(onScreen).toHaveCount(T.rows);
+        await expect(onScreen.first()).toHaveCSS('display', 'grid'); // the cards' layout, not a table's rows
+        await find(T.word);
+        await expect(onScreen).toHaveCount(1);
+        await expect(onScreen).toContainText(T.left);
+        // words no row has: only the line that says so
+        await find('كلام مش موجود');
+        await expect(onScreen).toHaveText(['مفيش صفوف فيها «كلام مش موجود»']);
+        await row.getByRole('button', { name: 'إغلاق' }).click();
+        await expect(row).toBeHidden(); await expect(box).toHaveValue('');
+        await expect(onScreen).toHaveCount(T.rows);
+      });
+    }
+  });
+}

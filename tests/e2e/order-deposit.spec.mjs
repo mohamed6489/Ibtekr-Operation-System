@@ -91,6 +91,140 @@ test('decision 6 — «مؤكد بعربون» on an order that already has a de
   expect([mock.depositCalls[0].p_amount, mock.depositCalls[0].p_account]).toEqual([250, 'حساب البنك']);
 });
 
+// Safwat 24 Dec (perms-review decision 7): the order's two popups — «تفاصيل الأوردر» (an alert, a list, the search) and «تعديل» (⋮) — saved
+// «مؤكد بعربون» with no deposit and never asked. The deposit popup opens as it is chosen, over the order's popup; «إلغاء» / Esc brings back
+// the choice that was there; the deposit is recorded once, by its own popup, and the confirm once, by «حفظ التعديلات».
+const DEP = 'مؤكد بعربون'; const ID = 180686;
+const dlg = (page) => page.locator('#orders #cdlg'); const cfOf = (page) => dlg(page).locator('select[data-f="cf"]');
+const ask = (page) => page.locator('.modal').filter({ hasText: 'تأكيد بعربون — IB-' + ID });
+const POPUPS = {
+  '«تفاصيل الأوردر»': (page) => page.evaluate((id) => window.OrdersApp.details(String(id)), ID),
+  '«تعديل»': async (page) => { await page.locator(`#orders [data-more="o:${ID}"]`).first().click(); await page.locator('#orders #mpop [data-ma="edit"]').click(); },
+};
+// what a press in the middle of the popup's field lands on: the popup itself (true), or something drawn over it
+const seen = (box) => box.evaluate((el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)); });
+const serverOrder = () => mock.orders.find((x) => x.id === ID);
+
+for (const [name, openPopup] of Object.entries(POPUPS)) {
+  test(`decision 7 — ${name}: «مؤكد بعربون» with no deposit asks for it over the popup; «إلغاء» brings the old choice back, «حفظ» records it once and «حفظ التعديلات» the confirm once`, async ({ page }) => {
+    await openOrders(page, 'admin.dev@ibtekr.local');
+    await openPopup(page);
+    const save = dlg(page).locator('[data-eok]'); const note = dlg(page).locator('[data-f="note"]');
+    await expect(cfOf(page)).toHaveValue('مؤكد بدون عربون'); await expect(save).toBeDisabled();
+    // chosen: the deposit popup at once, over the order's popup (which stays under it); Esc closes it alone and nothing changed
+    await cfOf(page).selectOption(DEP);
+    await expect(ask(page)).toBeVisible(); await expect(dlg(page)).toBeVisible();
+    expect(await seen(ask(page).locator('#amount'))).toBe(true);
+    await expect(ask(page)).toContainText('مع «حفظ التعديلات»');
+    await page.keyboard.press('Escape');
+    await expect(ask(page)).toHaveCount(0); await expect(dlg(page)).toBeVisible();
+    await expect(cfOf(page)).toHaveValue('مؤكد بدون عربون'); await expect(cfOf(page)).toBeFocused();
+    await expect(save).toBeDisabled();
+    // with other things typed: the choice that was in the form comes back (not the saved one), and what was typed stays
+    await note.fill('هيحوّل العربون بكرة');
+    await cfOf(page).selectOption('في انتظار الرد');
+    await cfOf(page).selectOption(DEP);
+    await ask(page).getByRole('button', { name: 'إلغاء', exact: true }).click();
+    await expect(ask(page)).toHaveCount(0);
+    await expect(cfOf(page)).toHaveValue('في انتظار الرد'); await expect(note).toHaveValue('هيحوّل العربون بكرة'); await expect(save).toBeEnabled();
+    expect(mock.depositCalls || []).toEqual([]); expect(mock.patches).toEqual([]);
+    // recorded: the popup shows the deposit and what is left; the confirm waits for «حفظ التعديلات»
+    await cfOf(page).selectOption(DEP);
+    await ask(page).locator('#amount').click(); await ask(page).locator('#amount').fill('300');
+    await ask(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+    await expect(ask(page)).toHaveCount(0);
+    await expect(cfOf(page)).toHaveValue(DEP); await expect(dlg(page).locator('[data-f="dep"]')).toHaveValue('300');
+    await expect(dlg(page)).toContainText(name === '«تعديل»' ? 'المتبقي بعد العربون 702 ج.م' : /المتبقي بعد العربون\s*702 ج.م/);
+    await expect(note).toHaveValue('هيحوّل العربون بكرة');
+    expect([serverOrder().confirm, serverOrder().deposit]).toEqual(['مؤكد بدون عربون', 300]);
+    await save.click();
+    await expect(dlg(page)).toHaveCount(0);
+    await expect.poll(() => [serverOrder().confirm, serverOrder().note]).toEqual([DEP, 'هيحوّل العربون بكرة']);
+    // each thing written once: one deposit (one live move in the account), one confirm, one comment — and never a deposit from this form
+    await expect(page.locator(`#orders select[data-cf="${ID}"]`).first()).toHaveValue(DEP);
+    await expect(page.locator(`#orders [data-depop="${ID}"]`).first()).toHaveValue(/300/);
+    expect(mock.depositCalls.map((x) => [x.p_order, x.p_amount, x.p_account])).toEqual([[ID, 300, 'حساب البنك']]);
+    expect(mock.acc.acc_account_moves.filter((x) => x.order_id === ID && !x.voided_at).length).toBe(1);
+    expect(mock.patches.map(({ table, id, ...f }) => f)).toEqual([{ confirm: DEP }, { note: 'هيحوّل العربون بكرة' }]);
+  });
+
+  test(`decision 7 — ${name}: an order that already has a deposit is not asked; its old deposit goes to «حساب البنك» once`, async ({ page }) => {
+    serverOrder().deposit = 250;
+    await openOrders(page, 'admin.dev@ibtekr.local');
+    await openPopup(page);
+    await cfOf(page).selectOption(DEP);
+    await expect(dlg(page).locator('[data-eok]')).toBeEnabled();
+    await expect(page.locator('.scrim')).toHaveCount(0);
+    await dlg(page).locator('[data-eok]').click();
+    await expect.poll(() => serverOrder().confirm).toBe(DEP);
+    await expect.poll(() => (mock.depositCalls || []).map((x) => [x.p_amount, x.p_account])).toEqual([[250, 'حساب البنك']]);
+    expect(mock.patches.some((x) => 'deposit' in x)).toBe(false);
+  });
+}
+
+// a teammate's change that comes in with the order read again after the deposit: the fields nobody touched follow it, so «حفظ التعديلات»
+// does not write the old values back over it
+test('decision 7 — a comment a teammate wrote meanwhile is not written over by «حفظ التعديلات» after the deposit', async ({ page }) => {
+  await openOrders(page, 'admin.dev@ibtekr.local');
+  await POPUPS['«تفاصيل الأوردر»'](page);
+  await cfOf(page).selectOption(DEP);
+  serverOrder().note = 'العميل عايز اللون البيج'; // written on another screen while the popup is open
+  await ask(page).locator('#amount').fill('300');
+  await ask(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(ask(page)).toHaveCount(0);
+  await expect(dlg(page).locator('[data-f="note"]')).toHaveValue('العميل عايز اللون البيج');
+  await dlg(page).locator('[data-eok]').click();
+  await expect.poll(() => serverOrder().confirm).toBe(DEP);
+  expect(serverOrder().note).toBe('العميل عايز اللون البيج');
+  expect(mock.patches.map(({ table, id, ...f }) => f)).toEqual([{ confirm: DEP }]);
+});
+
+// whatever the way, the popup never saves «مؤكد بعربون» on an order with no deposit: here a teammate took the deposit off after it was chosen
+test('decision 7 — the deposit gone between the choice and «حفظ التعديلات»: not saved, and the popup says what to do', async ({ page }) => {
+  serverOrder().deposit = 250;
+  await openOrders(page, 'admin.dev@ibtekr.local');
+  await POPUPS['«تعديل»'](page);
+  await cfOf(page).selectOption(DEP);
+  serverOrder().deposit = 0;
+  await page.evaluate((id) => window.IBOrders.refetch(String(id)), ID);
+  await expect.poll(() => page.evaluate((id) => window.OrdersApp.get(String(id)).dep, ID)).toBe(0);
+  await dlg(page).locator('[data-eok]').click();
+  await expect(dlg(page).locator('#eerr')).toContainText('«مؤكد بعربون» محتاج عربون');
+  expect(serverOrder().confirm).toBe('مؤكد بدون عربون'); expect(mock.patches).toEqual([]);
+  // chosen again: asked now, and it goes through
+  await cfOf(page).selectOption('غير مؤكد'); await cfOf(page).selectOption(DEP);
+  await ask(page).locator('#amount').fill('300'); await ask(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(ask(page)).toHaveCount(0);
+  await dlg(page).locator('[data-eok]').click();
+  await expect.poll(() => [serverOrder().confirm, serverOrder().deposit]).toEqual([DEP, 300]);
+});
+
+test('decision 7 — a member who may not record a deposit: said why, the old choice is back and nothing is left to save', async ({ page }) => {
+  await openOrders(page, 'accounts.dev@ibtekr.local'); // orders.edit N
+  await POPUPS['«تفاصيل الأوردر»'](page);
+  await cfOf(page).selectOption(DEP);
+  await expect(page.locator('.toast.show')).toContainText('«مؤكد بعربون» محتاج العربون');
+  await expect(cfOf(page)).toHaveValue('مؤكد بدون عربون');
+  await expect(dlg(page).locator('[data-eok]')).toBeDisabled();
+  await expect(page.locator('.scrim')).toHaveCount(0);
+});
+
+test('decision 7 — on a phone: the deposit popup is over the order\'s popup and works with a finger\'s width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openOrders(page, 'admin.dev@ibtekr.local');
+  await POPUPS['«تفاصيل الأوردر»'](page);
+  await cfOf(page).selectOption(DEP);
+  await expect(ask(page)).toBeVisible();
+  expect(await seen(ask(page).locator('#amount'))).toBe(true);
+  await ask(page).locator('#amount').fill('300');
+  await ask(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(ask(page)).toHaveCount(0);
+  await expect(dlg(page).locator('[data-f="dep"]')).toHaveValue('300');
+  await dlg(page).locator('[data-eok]').click();
+  await expect.poll(() => serverOrder().confirm).toBe(DEP);
+  expect(mock.depositCalls.length).toBe(1);
+});
+
 // Safwat 22 Dec: the same deposit from «الحساب الفعلي» («إضافة مبلغ › إيداع › عربون عميل») — it was saved, then the page crashed on its own
 // message (a name that popup never had), so the popup stayed open as if nothing had happened
 test('decision 4 — «عربون عميل» from «الحساب الفعلي»: saved, the popup closes and says so; a refused one says why and stays open', async ({ page }) => {

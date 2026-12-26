@@ -30,7 +30,7 @@ import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the 
 import { settingsState, settingsRoute } from './settings-mock.mjs';
 import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — the shipping companies
 import { photoState, photoRoute } from './photo-mock.mjs';
-import { sellerState, sellerRoute } from './seller-mock.mjs'; // 0307 — «البائع الذكي»: the seller's line on each product // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
+import { sellerState, sellerRoute } from './seller-mock.mjs'; // 0310 — «البائع الذكي»: the seller's line on each product // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
 import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
@@ -109,7 +109,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'], // special…: 0245
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
-    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by', 'exec_orders_max', 'exec_pieces_max'], // 0246 the execution limits; 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
+    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by', 'exec_orders_max', 'exec_pieces_max', 'sub_categories'], // 0307 sub_categories; 0246 the execution limits; 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0014: flat; 0016: commission_type
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'], // 0014: sensitive.commission, add-only
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'ar_id', 'updated_at'], // 0014: the sync's, vendors.view; image_url 0088; menu_order 0108 (mock.noCatOrder = before it is applied); ar_id 0121
@@ -569,7 +569,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const mk = mktRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (mk) return mk; } // phase 9.5.1 (0049)
     { const nt = notifRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (nt) return nt; } // 0157 (opts.notifTree)
     { const sh = shippingRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sh) return sh; } // 0237 — the shipping companies
-    { const sl = sellerRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sl) return sl; } // 0307 — «البائع الذكي»
+    { const sl = sellerRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (sl) return sl; } // 0310 — «البائع الذكي»
     { const ph = photoRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (ph) return ph; } // 0290 — the products' photos
     { const st = settingsRoute({ method, path, url, hd, body, u: path.startsWith('/rest/v1/') && bearer !== ANON_KEY && !issued.has(bearer) ? null : tokenUser(), hasPerm, isAdmin, json, mock, route }); if (st) return st; } // phase 11 (0056)
     { const im = imagineRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); if (im) return im; } // 0291: «تخيّل» (no sign-in)
@@ -1869,6 +1869,18 @@ export async function installSupabaseMock(page, opts = {}) {
         Object.assign(v, { main_categories: ids, category: names, updated_at: new Date().toISOString() });
         mock.vendorWrites.push({ table: 'vendor_main_categories', vendor_id: vid, ids, category: names, by: u.email });
         return json(200, { main_categories: ids, category: names });
+      }
+      // 0307 (Instinct item 5): vendor_sub_categories_set — the admin or vendors.edit = F; a newly picked id is a sub-category (a parent), 100 at most
+      if (method === 'POST' && path === '/rest/v1/rpc/vendor_sub_categories_set') {
+        const b = body(); const vid = String(b.p_vendor || '').toLowerCase();
+        const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') === 'F')) return refuse(403, '42501', "vendors.edit = F is required to change a maker's sub-categories");
+        const v = mock.vendors.find((x) => x.id === vid); if (!v) return refuse(400, 'P0002', 'maker not found');
+        const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).map(Number).filter((x) => Number.isInteger(x)))]; const cur = Array.isArray(v.sub_categories) ? v.sub_categories : [];
+        if (ids.length > 100 || ids.some((x) => !cur.includes(x) && !mock.wooCategories.some((c) => Number(c.id) === x && Number(c.parent_id)))) return refuse(400, '22023', 'invalid: sub_categories');
+        Object.assign(v, { sub_categories: ids, updated_at: new Date().toISOString() });
+        mock.vendorWrites.push({ table: 'vendor_sub_categories', vendor_id: vid, ids, by: u.email });
+        return json(200, { sub_categories: ids });
       }
       // 0287 (maker portal v2): portal_requests under its RLS (vendors.view ≠ N; the bank kind with sensitive.vendor_bank = F), and the
       // three RPCs — portal_settings (the approvers, the default «متابعة الموردين» at «مدير», can_decide), portal_approvers_set (the admin;

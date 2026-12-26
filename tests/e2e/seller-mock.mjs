@@ -1,9 +1,9 @@
 import { imagineCanEdit } from './imagine-mock.mjs';
-// The e2e mock for «البائع الذكي» (0307 — docs/superpowers/plans/2026-12-26-smart-seller.md task 1): product_seller_lines read by an editor of
+// The e2e mock for «البائع الذكي» (0310 — docs/superpowers/plans/2026-12-26-smart-seller.md task 1): product_seller_lines read by an editor of
 // «تخيّل» or a member who sees the products, written through seller_lines_put / seller_line_delete with the migration's rules (a manual line
 // kept from an instinct / auto one unless p_over, a product not in the mirror named back, a bad row refuses the call).
-// mock.seller: { rows: Map id → row, off (as before 0307: no such table / function), calls }.
-// 0308 (task 3): the row «seller» read with seller_settings and written whole with seller_settings_set — mock.seller.cfg (the saved row).
+// mock.seller: { rows: Map id → row, off (as before 0310: no such table / function), calls }.
+// 0311 (task 3): the row «seller» read with seller_settings and written whole with seller_settings_set — mock.seller.cfg (the saved row).
 export function sellerState(opts = {}) { return { rows: new Map((opts.sellerLines || []).map((r) => [Number(r.product_id), r])), off: opts.sellerOff === true, calls: [], cfg: opts.sellerCfg || null }; }
 const KEYS = ['on', 'welcome', 'offer', 'states', 'occasions', 'freeShip', 'imagine', 'voice', 'rate', 'pitch'];
 const BAD = (s) => typeof s !== 'string' || !s.trim() || s.trim().length > 600 || /[<>]/.test(s);

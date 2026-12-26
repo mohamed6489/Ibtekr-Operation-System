@@ -1,4 +1,4 @@
-// IBSellerLines — «البائع الذكي»: the line the seller says about each product (0307; docs/superpowers/plans/2026-12-26-smart-seller.md task 1).
+// IBSellerLines — «البائع الذكي»: the line the seller says about each product (0310; docs/superpowers/plans/2026-12-26-smart-seller.md task 1).
 // Read under its RLS (an editor of «تخيّل» or anyone who sees the products); written through the RPCs only (seller_lines_put /
 // seller_line_delete — imagine_can_edit). Every line kept with the fingerprint of the facts it speaks of (IBSellerLine.basisOf), so a line
 // whose product changed is shown «محتاج مراجعة» and never said.
@@ -18,7 +18,7 @@
   const can = () => !!(window.IBImagineData && window.IBImagineData.can && window.IBImagineData.can() === true);
   const cache = new Map(); // product id → row | null (read, none)
 
-  /** One product's line: { ok, row } (row null = none yet); reason not_ready before 0307. */
+  /** One product's line: { ok, row } (row null = none yet); reason not_ready before 0310. */
   async function get(id, fresh) {
     const n = Number(id); if (!Number.isInteger(n) || n <= 0) return no('invalid', 'منتج مش معروف.');
     if (!fresh && cache.has(n)) return { ok: true, row: cache.get(n) };
@@ -76,7 +76,7 @@
     return { ok: true, rows: out };
   }
 
-  // the seller's settings (the row «seller» — 0308): read by an editor of «تخيّل» or anyone who sees the products, written by an editor
+  // the seller's settings (the row «seller» — 0311): read by an editor of «تخيّل» or anyone who sees the products, written by an editor
   const setRefusal = (e) => {
     if (e && e.code === '42501') return no('forbidden', 'إعدادات البائع الذكي لنفس ناس «تخيّل» بس.');
     if (e && e.code === '22023') return no('invalid', 'فيه خانة مش مظبوطة — الكلام من غير < >، ولينك «تخيّل» يبدأ بـ https://.');

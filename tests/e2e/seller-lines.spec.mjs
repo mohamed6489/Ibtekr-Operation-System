@@ -49,7 +49,7 @@ test('a member who edits the products but is not an editor of «تخيّل» rea
   await expect(page.locator('#seller-ar')).toHaveCount(0); await expect(card(page).locator('[data-seller-save]')).toHaveCount(0);
 });
 
-test('before 0307 is applied the tab shows no seller card and nothing fails', async ({ page }) => {
+test('before 0310 is applied the tab shows no seller card and nothing fails', async ({ page }) => {
   await openDesc(page, ADMIN, { sellerOff: true });
   await expect(page.locator('#pg-products')).toContainText('الأوصاف (EN)');
   await expect(card(page)).toHaveCount(0);

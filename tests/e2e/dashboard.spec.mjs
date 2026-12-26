@@ -129,6 +129,15 @@ test('decision 5: the accounts member\'s «مصروفات الشهر حسب ال
   if (month !== 'سبتمبر 2026') await expect(card(page, 'expByType')).not.toContainText('سبتمبر 2026');
 });
 
+// decision 8: the money cards read the makers' live balances — they read a seed only the makers' accounts tab ever filled (0.00 on every dashboard)
+test('decision 8: the accounts member\'s «رصيد المبتكرين (ليهم)» is the makers\' net with no visit to the accounts page first', async ({ page }) => {
+  mockOnly();
+  mock.acc.dokan_balances.push({ vendor_id: 'a0000000-0000-4000-8000-000000000002', woo_vendor_id: 44, balance: 25000, earning: 30000, sales: 40000, orders: 20, synced_at: '2026-11-11T10:00:00Z' });
+  await signIn(page, 'accounts.dev@ibtekr.local', DEV_PW);
+  await expect(page.locator('.dash-kpis .kpi', { hasText: 'رصيد المبتكرين (ليهم)' })).toContainText('25,000.00');
+  await expect(card(page, 'money')).toContainText('25,000.00');
+});
+
 test('customization is saved to the server and survives a reload', async ({ page }) => {
   mockOnly();
   await signIn(page, ADMIN.id, ADMIN.pw);

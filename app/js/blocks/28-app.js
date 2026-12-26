@@ -6084,7 +6084,7 @@
     get TODAY() { return dashToday(); }, today: dashToday, range: () => state.drange, DateRangeField: () => DateRangeField('dash'),
     rows: ordersRows, full: allOrders, alerts,
     report: (range) => R.ordersReport(ordersRows(), range, dashToday()),
-    money: () => { const acc = accountsNow().balances; const vs = D.vendorSummary(vendorsNow()); const P = D.potential(acc, SEED.inProgressShare, vs.deposits);
+    money: () => { refreshSeed(); /* 2026-12-26-dashboard-roles-tiles.md decision 8: the makers' live balances, not the seed of a page that was never opened */ const acc = accountsNow().balances; const vs = D.vendorSummary(vendorsNow()); const P = D.potential(acc, SEED.inProgressShare, vs.deposits);
       const mon = TODAY.slice(0, 7); const [yy, mm] = mon.split('-').map(Number);
       // phase 5.5 decision 6 (owner 31 Oct 16:42): the sales / net / expenses of the dashboard's own period (accounts_sales is cached per range — null while loading)
       const dr = state.drange; const A = AC(); const srows = A ? A.sales(dr.from, dr.to) : []; const sv = srows ? D.liveSeed({ makers: [], balances: [], sales: srows }) : null;

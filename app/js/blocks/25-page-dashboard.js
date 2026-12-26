@@ -278,6 +278,7 @@
   // server alerts changed (IBAlerts load / mark read / Realtime insert): redraw «محتاج منك دلوقتي», same guard
   document.addEventListener('ib:notify', () => { if (!document.querySelector('.scrim,.menu:not([hidden]),[role=dialog]:not([hidden])')) render(); });
   document.addEventListener('ib:accounts', () => { if (!document.querySelector('.scrim,.menu:not([hidden]),[role=dialog]:not([hidden])')) render(); }); // phase 5.5: the period's sales came in
+  document.addEventListener('ib:vendors', () => { if (!document.querySelector('.scrim,.menu:not([hidden]),[role=dialog]:not([hidden])')) render(); }); // 2026-12-26-dashboard-roles-tiles.md decision 8: the makers came in — their balances on the money cards
   document.addEventListener('ib:hr', () => { if (!document.querySelector('.scrim,.menu:not([hidden]),[role=dialog]:not([hidden])')) render(); }); // decision 25: the tasks (IBHR) came in or changed
   document.addEventListener('ib:presence', () => { if (!document.querySelector('.scrim,.menu:not([hidden]),[role=dialog]:not([hidden])')) render(); }); // phase 12 T5: someone came online or left
   // auto refresh every 5 minutes while the dashboard is open; «آخر نشاط» re-reads the server log too (IBActivity.refresh, phase 2:

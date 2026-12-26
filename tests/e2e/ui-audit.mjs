@@ -10,6 +10,8 @@ import { expect } from '@playwright/test';
 //   R6  two controls never touch (at least 4px apart).
 //   R7  (a computer) a table's ⋮ column stays at its end; a table wider than its box keeps its first column and its box shows the side
 //       that still has more (data-xs — the soft shadow of js/pages/table-edges.js).
+//   R8  (a computer) a table slides sideways only as far as its columns need: no column of a sliding table is wider than the widest thing
+//       its cells show (Safwat 26 Dec — decision 7: a cut name's whole text, or the old 640px floor, made it slide over nothing).
 // Only what is on the screen counts: the open page and the orders page's own root; a popup, a menu, the side menu and the top bar apart.
 // opt — for a page outside the system with class names of its own («تخيّل»'s customer page and its panel, ui-rhythm-imagine.spec.mjs):
 // root = what is measured, ctl / notCtl / skip = that page's own lists in place of the kit's
@@ -163,6 +165,35 @@ export function audit(opt = {}) {
       if (!box || box === document.body || box.scrollWidth - box.clientWidth <= 1) return;
       if (getComputedStyle(hr.cells[0]).position !== 'sticky') out.push({ rule: 'R7', where: place(t), what: 'الجدول بيتسحب بالعرض وأول عمود مش ثابت' });
       if (!box.hasAttribute('data-xs')) out.push({ rule: 'R7', where: place(t), what: 'الجدول بيتسحب بالعرض من غير الظل اللي بيقول إن فيه تكملة' });
+      // ---- R8 (a computer): a table slides only as far as its columns need — Safwat 26 Dec, decision 7 («فيه جداول … فيها اسكرول بالعرض
+      // علي ابيض»): a column wider than the widest thing its cells show (a cut name whose whole text still made the column; a floor that
+      // stretched a small table past its card) is a slide over nothing. A column's own least width (th min-width) is no blank; a table of
+      // set column widths (table-layout: fixed — the tracking table's) is left out
+      if (getComputedStyle(t).tableLayout === 'fixed') return;
+      const rows = [...t.rows].filter((r) => r.cells.length === n && vis(r));
+      const rg = document.createRange(); const pad = (c) => { const s = getComputedStyle(c); return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight); };
+      // what a cell shows: its own children's boxes side by side (a cut name's box, not its whole hidden text; a thing placed apart —
+      // a screen reader's label, a tip — left out)
+      const shows = (c) => {
+        let a = Infinity; let b = -Infinity;
+        for (const x of c.childNodes) {
+          let r = null;
+          if (x.nodeType === 3) { if (!x.textContent.trim()) continue; rg.selectNodeContents(x); r = rg.getBoundingClientRect(); }
+          else if (x.nodeType === 1) { const s = getComputedStyle(x); if (s.display === 'none' || s.position === 'absolute' || s.position === 'fixed') continue; r = x.getBoundingClientRect(); }
+          if (r && r.width > 0) { a = Math.min(a, r.left); b = Math.max(b, r.right); }
+        }
+        return b > a ? b - a : 0;
+      };
+      let total = 0; let worst = null;
+      for (let i = 0; i < n; i += 1) {
+        const head = hr.cells[i]; const room = head.getBoundingClientRect().width - pad(head);
+        const least = (parseFloat(getComputedStyle(head).minWidth) || 0) - pad(head);
+        const widest = Math.max(least, ...rows.map((r) => shows(r.cells[i])));
+        const blank = room - widest; if (blank < 8) continue;
+        total += blank; if (!worst || blank > worst.blank) worst = { blank, name: (head.textContent || '').trim() || '#' + (i + 1) };
+      }
+      const over = box.scrollWidth - box.clientWidth;
+      if (worst && (total >= 40 || (total >= over && over >= 16))) out.push({ rule: 'R8', where: place(t), what: 'الجدول بيتسحب بالعرض ' + over + 'px وأعمدته فيها ' + Math.round(total) + 'px فاضيين (أكترهم «' + worst.name + '» ' + Math.round(worst.blank) + 'px)' });
     });
   }
   // one finding once

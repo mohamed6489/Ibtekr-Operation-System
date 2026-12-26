@@ -53,6 +53,14 @@
       t.classList.add('sticky-sel'); const w = th0.getBoundingClientRect().width; if (w) t.style.setProperty('--sel-w', Math.round(w) + 'px');
     }
   }
+  // the checkbox column's width kept fresh (decision 7): the column after it is pinned that far from the start, and a sticky cell moves to
+  // its place even with the table at rest — a width taken while the table was a card (0, so the CSS 44px) or before a page's own narrower
+  // box column (the campaign's publish table) slid the name over the next column
+  function selW(t) {
+    if (!t.classList.contains('sticky-sel')) return;
+    const hr = headRow(t); const w = hr && hr.cells[0] ? Math.round(hr.cells[0].getBoundingClientRect().width) : 0; if (!w) return;
+    if (t.style.getPropertyValue('--sel-w') !== w + 'px') t.style.setProperty('--sel-w', w + 'px');
+  }
   function clear(box) {
     if (box.hasAttribute('data-xs')) box.removeAttribute('data-xs');
     ['--xs-x', '--xs-so', '--xs-eo'].forEach((p) => box.style.removeProperty(p));
@@ -71,8 +79,9 @@
     if (!box.isConnected) { forget(box); return; }
     const t = box.querySelector(':scope > table') || box.querySelector('table'); if (!t) { clear(box); return; }
     t.classList.toggle('sticky-end', menuEnd(t));
+    selW(t);
     if (box.scrollWidth - box.clientWidth <= 1) { clear(box); return; }
-    pinStart(t);
+    pinStart(t); selW(t);
     // the pinned columns' widths: each side's shadow starts at their inner edge, over what slides under them
     let so = 0; let eo = 0; const hr = headRow(t);
     if (hr) {

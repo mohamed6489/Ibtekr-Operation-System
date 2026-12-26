@@ -811,7 +811,11 @@ test('B4: «الأقسام» — green main cards, beige sub rows with «-» / �
   await expect(dlg.locator('select, #p')).toHaveCount(0); // no «القسم الأب» field
   await dlg.getByRole('button', { name: 'اعمل القسم' }).click();
   await expect(dlg.getByText('اكتب الاسم')).toHaveCount(2);
-  await dlg.locator('#en').fill('Desk lamps'); await dlg.locator('#ar').fill('أباجورات مكتب');
+  // the English name first and its translation in (the namer writes the Arabic box) — then his own Arabic over it;
+  // filling the Arabic while the translation is still on its way raced it (CI 26 Dec: «أباجورات مكتبقسم Desk lamps»)
+  await dlg.locator('#en').fill('Desk lamps');
+  await expect(dlg.locator('#ar')).toHaveValue('قسم Desk lamps');
+  await dlg.locator('#ar').fill('أباجورات مكتب');
   await dlg.locator('[data-cat-img]').setInputFiles({ name: 'lamp.png', mimeType: 'image/png', buffer: PNG_4X2 });
   const prev = dlg.locator('[data-cat-img-prev="new"]');
   await expect(prev).toBeVisible();

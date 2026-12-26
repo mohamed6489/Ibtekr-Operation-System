@@ -1305,3 +1305,10 @@ Deno.test('agent (26 Dec, cause 1 — the invented number): a figure with no dat
   const priced = await call(deps, { action: 'agent', agent: 'stock', question: 'أوردر 184458 اتشحن؟', share: [] }, 'jwt-add');
   assertEquals([priced.res.status, priced.body.need_data, priced.body.text], [200, ['inventory'], undefined]);
 });
+
+Deno.test('agent (26 Dec, cause 1 — security review): the buyer\'s ads numbers count as data on an agents row', async () => {
+  // the buyer with the ads riding the message (the admin's «موافقة دايمة»): a figure it read is not refused
+  const b = setup({ seed: { ...BUYER_SEED, settings: [...BUYER_SEED.settings, { section: 'ai', data: { agents: { buyer: { adsAlways: true } } } }] }, replies: [msg({ text: 'Macrame صرفت 500 جنيه' })] });
+  const r = await call(b.deps, { action: 'agent', agent: 'buyer', question: 'صرفنا كام؟', provider: 'claude', share: [] }, 'jwt-mview');
+  assertEquals([r.res.status, r.body.text, r.body.need_data], [200, 'Macrame صرفت 500 جنيه', undefined]);
+});

@@ -1,6 +1,7 @@
 [
  {
-  "id": "Cairo",
+  "id": "cairo",
+  "name": "Cairo",
   "ar": "القاهرة",
   "en": "Cairo",
   "family": "Cairo",
@@ -12,7 +13,8 @@
   "def": false
  },
  {
-  "id": "Lalezar",
+  "id": "lalezar",
+  "name": "Lalezar",
   "ar": "لاله زار",
   "en": "Lalezar",
   "family": "Lalezar",
@@ -24,7 +26,8 @@
   "def": false
  },
  {
-  "id": "Aref Ruqaa",
+  "id": "aref-ruqaa",
+  "name": "Aref Ruqaa",
   "ar": "عارف رقعة",
   "en": "Aref Ruqaa",
   "family": "Aref Ruqaa",
@@ -36,7 +39,8 @@
   "def": true
  },
  {
-  "id": "Amiri",
+  "id": "amiri",
+  "name": "Amiri",
   "ar": "أميري",
   "en": "Amiri",
   "family": "Amiri",
@@ -48,7 +52,8 @@
   "def": false
  },
  {
-  "id": "Reem Kufi",
+  "id": "reem-kufi",
+  "name": "Reem Kufi",
   "ar": "ريم كوفي",
   "en": "Reem Kufi",
   "family": "Reem Kufi",
@@ -60,7 +65,8 @@
   "def": false
  },
  {
-  "id": "Marhey",
+  "id": "marhey",
+  "name": "Marhey",
   "ar": "مرحي",
   "en": "Marhey",
   "family": "Marhey",

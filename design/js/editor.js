@@ -1,11 +1,30 @@
-// editor: the customer's screen for the `full` shape — templates, photos, words, background, layers, the palette and its hex, undo
-// and redo, zoom, autosave, and the design opening again after it was locked (PLAN sections 4 and 5). The drawing is render.js, the
-// document is doc.js; this file is only the screen. Everything it says comes from text.js in the page's own language.
+// editor: the customer's screen for the `full` shape — built tab by tab from the closed prototype (REVIEW item 8): a column of tabs
+// and a panel beside the board on a computer, the tabs as a bottom bar and the panel under the board on a phone, the prototype's own
+// words in both languages, its toolbar (undo, redo, zoom, duplicate, forward, back, delete), the safety margin, the mug's handles, a
+// «+» on an empty photo frame, and the resize and rotate handles it draws round whatever is selected.
+// The drawing is render.js and the document is doc.js; this file is only the screen.
 import { renderSvg } from './render.js';
 import * as D from './doc.js';
+import { getToken } from './turnstile.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
-const icon = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    // aria-*, data-* and role are attributes, never JavaScript properties: an object property named 'aria-selected' is not an
+    // attribute, so the tab that is open and the button that is off looked exactly like the others (REVIEW item 5)
+    else if (k.includes('-') || k === 'role') n.setAttribute(k, String(v));
+    else if (k in n) n[k] = v;
+    else n.setAttribute(k, String(v));
+  }
+  n.append(...kids.filter(Boolean));
+  return n;
+};
+
+const svgEl = (tag, props = {}) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, String(v)); return n; };
+const icon = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
 export const ICON = {
   back: 'M15 5l-7 7 7 7', undo: 'M9 7L4 12l5 5M4 12h9a6 6 0 010 12', redo: 'M15 7l5 5-5 5M20 12h-9a6 6 0 000 12',
   minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', fit: 'M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5',
@@ -13,347 +32,346 @@ export const ICON = {
   eyeoff: 'M3 3l18 18M10.6 6.2A9.6 9.6 0 0112 6c6 0 10 6 10 6a17 17 0 01-3 3.6M6.2 8.3A17 17 0 002 12s4 6 10 6c1.4 0 2.7-.3 3.8-.8',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   photo: 'M4 5h16v14H4zM8 11l3 3 3-4 4 5H6z', text: 'M6 5h12M12 5v14M9 19h6', close: 'M6 6l12 12M18 6L6 18',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4', tpl: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  bg: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', layers: 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
 };
 
-const CLIP = 'clip';
+const INKS = ['#2E2A1B', '#FFFFFF', '#FFF7EF', '#005642', '#0E3B4A', '#1F2A44', '#6E1526', '#A3273B', '#D9683A', '#E6BA65', '#D86F7C', '#7FA6B8'];
 
 /** Everything the screen needs, and nothing else: the words, the product's own configuration, the design, and how to save it. */
 export function mount(host, o) {
-  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, uploadFile, cart, leave, openLatest } = o;
+  const { t, lang, config, design, save, confirmDesign, photoStart, photoDone, photoRemove, photoRestore, uploadFile, cart, leave, openLatest } = o;
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
-  const hist = new D.History(design.doc || D.newDoc({ area }));
+  // a new design opens on the first template, not on an empty board (the prototype does the same, REVIEW item 8); the words it
+  // opens with are the customer's to change, and this first copy is saved like any other change
+  const empty = !(design.doc && Array.isArray(design.doc.objs) && design.doc.objs.length);
+  const start = empty ? D.newDoc({ area }) : design.doc;
+  if (empty && (config.templates || []).length) D.applyTemplate(start, config.templates[0]);
+  const hist = new D.History(start);
   // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
   const startVersion = Number.isInteger(design.version) ? design.version : 0;
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, fit: 1, step: 'design', version: startVersion, saving: 0, savedAt: 0, conflict: false, busy: false, notes: [], carted: false };
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, step: 'design', version: startVersion, savedAt: 0, conflict: false, saveFailed: false, confirmed: false };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
-  let timer = 0, dead = false;
-
-  const root = el('div', { className: 'shell' });
-  const bar = el('header', { className: 'bar' });
-  const tools = el('div', { className: 'tools' });
-  const main = el('main');
-  const stagewrap = el('div', { className: 'stagewrap' });
-  const hint = el('p', { className: 'hint', textContent: t.tapToEdit });
-  const panel = el('section', { className: 'panel' });
-  const foot = el('footer', { className: 'foot' });
-  host.replaceChildren(root);
-  root.append(bar, tools, main, panel, foot);
+  let timer = 0, retry = 0, dead = false, inflight = false, pending = false, dirty = false, drag = null;
 
   const T = (k, ...a) => { const v = t[k]; return typeof v === 'function' ? v(...a) : v; };
-  const fontFamily = (id) => (config.fonts || []).find((f) => f.id === id)?.family || id || 'Cairo';
-  const fontList = (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 }));
-  const artOf = (tpl, over) => { const one = (config.templates || []).find((x) => x.id === tpl); return one && !over ? (one.art || '') : ''; };
+  const fonts = (config.fonts || []).map((f) => ({ id: f.id, family: f.family || f.id, weight: f.weight || 400 }));
+  const familyOf = (id) => fonts.find((f) => f.id === id)?.family || id || 'Cairo';
+  const tplOf = (id) => (config.templates || []).find((x) => x.id === id) || null;
+  // the drawing of a template, and the part of it that sits over the photo; a template's own units come with it
+  const artOf = (id, over) => { const one = tplOf(id); return one ? (over ? (one.over || '') : (one.art || '')) : ''; };
+  const artBox = (id) => { const one = tplOf(id); return one && one.size ? one.size : null; };
+  const drawOpts = (prefix) => ({ art: artOf, artBox, photos, fonts, dir, prefix });
 
-  // ---------------------------------------------------------------- the stage
-  const stage = el('div', { className: 'stage' });
-  const selBox = el('div', { className: 'sel', hidden: true });
-  stagewrap.append(stage, hint);
-  main.append(stagewrap);
+  // ---------------------------------------------------------------- the shell
+  const root = el('div', { class: 'shell' });
+  const bar = el('header', { class: 'bar' });
+  const ed = el('main', { class: 'ed' });
+  const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': T('toolsLabel') });
+  const panel = el('section', { class: 'panel', role: 'tabpanel' });
+  const stage = el('section', { class: 'stage' });
+  const live = el('div', { class: 'live' });
+  const board = el('div', { class: 'board', dir: 'ltr' });
+  const margin = el('div', { class: 'sb' });
+  const holder = el('div', { class: 'm' });
+  const selBox = el('div', { class: 'sel', hidden: true });
+  const tools = el('div', { class: 'tools', role: 'toolbar' });
+  board.append(holder, margin, selBox);
+  stage.append(live, board, tools);
+  ed.append(tabs, panel, stage);
+  root.append(bar, ed);
+  host.replaceChildren(root);
 
+  // ---------------------------------------------------------------- the board
   function drawStage() {
     const doc = hist.doc;
-    const svg = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, { art: artOf, photos, fonts: fontList, dir });
-    stage.innerHTML = svg;
-    const node = stage.firstElementChild;
-    const scale = state.fit * state.zoom;
-    stage.style.width = Math.max(80, Math.round(doc.w * scale)) + 'px';
-    stage.style.height = Math.max(60, Math.round(doc.h * scale)) + 'px';
-    const groups = [...node.querySelectorAll(':scope > g > g')];
-    const shown = doc.objs.filter((x) => x.off !== true);
-    groups.forEach((g, i) => { if (shown[i]) g.setAttribute('data-obj', shown[i].id); });
-    stage.append(selBox);
+    holder.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('stage'));
+    const svg = holder.firstElementChild;
+    if (svg) {
+      // the board is as wide as the stage allows and as tall as the design's own proportions make it
+      const box = board.getBoundingClientRect();
+      const room = { w: Math.max(120, box.width - 48), h: Math.max(120, box.height - 56) };
+      const k = Math.min(room.w / doc.w, room.h / doc.h) * state.zoom;
+      svg.style.width = Math.max(80, Math.round(doc.w * k)) + 'px';
+      svg.style.height = Math.max(60, Math.round(doc.h * k)) + 'px';
+    }
+    // the safety margin: the line inside the print area that the prototype draws, and the words beside it; the mug's handles
+    // are named down the two sides of the board
+    margin.replaceChildren(el('span', { text: T('safety') }));
+    board.dataset.handle = T('handle');
     drawSel();
   }
 
-  function fitStage() {
-    const box = stagewrap.getBoundingClientRect();
-    const doc = hist.doc;
-    const w = Math.max(120, box.width - 32), h = Math.max(120, box.height - 32);
-    state.fit = Math.min(w / doc.w, h / doc.h);
-    drawStage();
+  /** The scale of the board: how many millimetres one screen pixel is. */
+  function scaleOf() {
+    const svg = holder.firstElementChild;
+    const r = svg ? svg.getBoundingClientRect() : null;
+    return r && r.width > 0 ? hist.doc.w / r.width : 1;
   }
+  const pointOf = (e) => { const r = holder.firstElementChild.getBoundingClientRect(); return { x: (e.clientX - r.left) * (hist.doc.w / r.width), y: (e.clientY - r.top) * (hist.doc.h / r.height) }; };
 
   function drawSel() {
     const id = state.sel;
-    const g = id && stage.querySelector(`[data-obj="${id}"]`);
+    const g = id && holder.querySelector(`[data-obj="${id}"]`);
     const obj = id && hist.doc.objs.find((x) => x.id === id);
     if (!g || !obj || obj.off === true) { selBox.hidden = true; return; }
-    const b = g.getBBox();
-    const k = state.fit * state.zoom;
-    Object.assign(selBox.style, { insetInlineStart: (b.x * k) + 'px', insetBlockStart: (b.y * k) + 'px', width: Math.max(8, b.width * k) + 'px', height: Math.max(8, b.height * k) + 'px' });
+    // where the element really is on the screen: getBoundingClientRect carries the element's own transform, and the box is placed
+    // from the board's own left/top in pixels — no inline-start arithmetic with numbers taken from the left (REVIEW item 2)
+    const r = g.getBoundingClientRect();
+    const b = board.getBoundingClientRect();
+    selBox.style.left = Math.round(r.left - b.left) + 'px';
+    selBox.style.top = Math.round(r.top - b.top) + 'px';
+    selBox.style.width = Math.max(12, Math.round(r.width)) + 'px';
+    selBox.style.height = Math.max(12, Math.round(r.height)) + 'px';
     selBox.hidden = false;
-    selBox.setAttribute('data-for', id);
+    selBox.dataset.for = id;
+    selBox.replaceChildren(
+      ...['nw', 'ne', 'sw', 'se'].map((c) => el('i', { class: 'h ' + c, 'data-handle': c })),
+      el('i', { class: 'h rot', 'data-handle': 'rot', 'aria-hidden': 'true' }),
+    );
   }
 
   const select = (id) => { state.sel = id; drawSel(); drawPanel(); };
 
   // a tap picks the topmost thing under the finger; a drag moves it
-  let drag = null;
-  stage.addEventListener('pointerdown', (e) => {
+  board.addEventListener('pointerdown', (e) => {
     if (state.step !== 'design' || design.locked) return;
-    const svg = stage.querySelector('svg');
-    if (!svg) return;
-    const box = svg.getBoundingClientRect();
-    const k = hist.doc.w / box.width;
-    const px = (e.clientX - box.left) * k, py = (e.clientY - box.top) * k;
-    let hit = null;
-    for (const g of [...svg.querySelectorAll(':scope > g > g')]) {
-      const id = g.getAttribute('data-obj');
-      if (!id) continue;
-      const b = g.getBBox();
-      if (px >= b.x - 1 && px <= b.x + b.width + 1 && py >= b.y - 1 && py <= b.y + b.height + 1) hit = { id, b };
+    const handle = e.target.closest && e.target.closest('[data-handle]');
+    if (handle && state.sel) {
+      const obj = hist.doc.objs.find((x) => x.id === state.sel);
+      if (!obj) return;
+      drag = { kind: handle.dataset.handle, id: obj.id, before: D.clone(hist.doc), moved: false, at: pointOf(e), start: { w: obj.w, h: obj.h, z: obj.z, a: obj.a || 0, x: obj.x, y: obj.y } };
+      hist.end();
+      e.preventDefault();
+      return;
+    }
+    const p = pointOf(e);
+    // what is really under the finger: the element itself and its way up to the group that carries the object's name, so a
+    // letter inside a line, a picture inside a frame and a shape's own path all pick their own element
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const near = under && under.closest ? under.closest('[data-obj]') : null;
+    let hit = near ? near.getAttribute('data-obj') : null;
+    if (!hit) {
+      // the middle of a line of words is mostly the space between letters, and a shape's middle is its own empty inside: when
+      // nothing named is under the finger, the topmost element whose own box holds the point is the one that was touched
+      for (const g of [...holder.querySelectorAll('[data-obj]')].reverse()) {
+        const r = g.getBoundingClientRect();
+        if (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2) { hit = g.getAttribute('data-obj'); break; }
+      }
     }
     if (!hit) { select(null); return; }
-    const obj = hist.doc.objs.find((x) => x.id === hit.id);
+    const obj = hist.doc.objs.find((x) => x.id === hit);
     if (!obj) return;
-    select(hit.id);
-    drag = { id: hit.id, dx: px - obj.x, dy: py - obj.y, moved: false, start: { x: obj.x, y: obj.y }, before: D.clone(hist.doc) };
-    stage.setPointerCapture(e.pointerId);
+    select(hit);
+    drag = { kind: 'move', id: hit, before: D.clone(hist.doc), moved: false, at: p, last: { x: e.clientX, y: e.clientY }, start: { x: obj.x, y: obj.y } };
+    hist.end();
+    e.preventDefault();
   });
-  stage.addEventListener('pointermove', (e) => {
+  addEventListener('pointermove', (e) => {
     if (!drag) return;
-    const svg = stage.querySelector('svg');
-    if (!svg) return;
-    const box = svg.getBoundingClientRect();
-    const k = hist.doc.w / box.width;
+    const p = pointOf(e);
     const doc = D.clone(hist.doc);
     const obj = doc.objs.find((x) => x.id === drag.id);
     if (!obj) return;
-    const x = (e.clientX - box.left) * k - drag.dx, y = (e.clientY - box.top) * k - drag.dy;
-    if (Math.abs(x - drag.start.x) < 0.4 && Math.abs(y - drag.start.y) < 0.4) return;
-    drag.moved = true;
-    D.moveObj(doc, drag.id, x, y);
-    hist.replace(doc);
+    if (drag.kind === 'move') {
+      // the hand's own movement, step by step: a redraw under the finger never moves the ruler the move is measured with
+      const r = holder.firstElementChild.getBoundingClientRect();
+      const kx = r.width > 0 ? hist.doc.w / r.width : 0, ky = r.height > 0 ? hist.doc.h / r.height : 0;
+      const dx = (e.clientX - drag.last.x) * kx, dy = (e.clientY - drag.last.y) * ky;
+      drag.last = { x: e.clientX, y: e.clientY };
+      if (!drag.moved && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) return;
+      if (Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01) drag.moved = true;
+      D.moveObj(doc, drag.id, obj.x + dx, obj.y + dy);
+    } else if (drag.kind === 'rot') {
+      drag.moved = true;
+      const a = Math.atan2(p.y - obj.y, p.x - obj.x) * 180 / Math.PI + 90;
+      D.rotateObj(doc, drag.id, e.shiftKey ? Math.round(a / 15) * 15 : a);
+    } else {
+      drag.moved = true;
+      const w = Math.abs(p.x - obj.x) * 2, h = Math.abs(p.y - obj.y) * 2;
+      if (obj.k === 'text') D.resizeObj(doc, drag.id, h, h);
+      else D.resizeObj(doc, drag.id, w, h);
+    }
+    hist.edit(doc);
     drawStage();
   });
-  const endDrag = () => { if (!drag) return; const moved = drag.moved, before = drag.before, after = hist.doc; drag = null; if (!moved) return; hist.replace(before); hist.push(after); commit(false); };
-  stage.addEventListener('pointerup', endDrag);
-  stage.addEventListener('pointercancel', endDrag);
-
-  // ---------------------------------------------------------------- the shell
-  function drawBar() {
-    const home = el('a', { className: 'home', href: 'https://ibtekr.club/', 'aria-label': 'ابتكر' });
-    home.append(el('img', { src: 'img/logo.svg', width: 132, height: 22, alt: '' }));
-    const no = el('span', { className: 'no' }, T('designNo') + ' ', el('b', { textContent: 'D-' + (design.no || '') }));
-    const now = state.step === 'preview' ? 1 : 0;
-    const steps = el('ol', { className: 'steps' }, ...[0, 1, 2].map((i) => el('li', { textContent: T('steps')[i], ...(i === now ? { 'aria-current': 'step' } : {}) })));
-    bar.replaceChildren(home, no, steps);
-  }
-
-  function drawTools() {
-    const doc = hist.doc;
-    const undo = el('button', { className: 'ib', type: 'button', 'aria-label': T('undo'), title: T('undo'), ...(hist.canUndo ? {} : { 'aria-disabled': 'true' }) }, icon(ICON.undo));
-    undo.onclick = () => { if (!hist.canUndo) return; hist.undo(); state.sel = null; drawAll(); commit(false); };
-    const redo = el('button', { className: 'ib', type: 'button', 'aria-label': T('redo'), title: T('redo'), ...(hist.canRedo ? {} : { 'aria-disabled': 'true' }) }, icon(ICON.redo));
-    redo.onclick = () => { if (!hist.canRedo) return; hist.redo(); state.sel = null; drawAll(); commit(false); };
-    const out = el('output', { textContent: Math.round(state.zoom * 100) + '%' });
-    const zo = el('button', { className: 'ib', type: 'button', 'aria-label': T('zoomOut'), title: T('zoomOut') }, icon(ICON.minus));
-    zo.onclick = () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); };
-    const zi = el('button', { className: 'ib', type: 'button', 'aria-label': T('zoomIn'), title: T('zoomIn') }, icon(ICON.plus));
-    zi.onclick = () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawStage(); drawTools(); };
-    const fit = el('button', { className: 'ib', type: 'button', 'aria-label': T('fit'), title: T('fit') }, icon(ICON.fit));
-    fit.onclick = () => { state.zoom = 1; fitStage(); drawTools(); };
-    const areaSel = areas.length > 1 ? el('select', { 'aria-label': T('area') }, ...areas.map((a, i) => el('option', { value: a.id, textContent: a[lang] || T('areaOf', i + 1, areas.length) }))) : null;
-    if (areaSel) {
-      areaSel.value = area.id;
-      areaSel.onchange = () => { area = areas.find((a) => a.id === areaSel.value) || area; const doc = D.clone(hist.doc); doc.w = area.w; doc.h = area.h; hist.replace(doc); state.sel = null; drawAll(); commit(true); };
-    }
-    tools.replaceChildren(undo, redo, el('span', { className: 'sp' }), ...(areaSel ? [areaSel] : []), el('div', { className: 'zoom' }, zo, out, zi, fit));
-  }
-
-  function drawFoot() {
-    const saved = state.conflict ? null : state.saving ? el('p', { className: 'ok', textContent: T('saving') }) : state.savedAt ? el('p', { className: 'ok', textContent: T('saved') }) : null;
-    if (state.step === 'preview' && !design.locked) {
-      const box = el('input', { type: 'checkbox', id: 'ok' });
-      const go = el('button', { className: 'btn main', type: 'button', textContent: T('toCart'), 'aria-disabled': 'true' });
-      // ticking the sentence only lets the button go: the footer is not rebuilt under the customer's finger
-      box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
-      state.confirmed = false;
-      go.onclick = () => { if (!state.confirmed) { foot.append(el('p', { className: 'err', role: 'alert', textContent: T('mustConfirm') })); return; } goToCart(go); };
-      const back = el('button', { className: 'btn line', type: 'button', textContent: T('prev') });
-      back.onclick = () => { state.step = 'design'; drawAll(); };
-      foot.replaceChildren(saved || el('span'), el('div', { className: 'row' }, el('label', { className: 'check' }, box, el('span', { textContent: T('confirm') })), go), el('p', { className: 'note', textContent: T('confirmNote') }), back);
-    } else if (state.step === 'design' && !design.locked) {
-      const next = el('button', { className: 'btn main', type: 'button', textContent: T('preview') });
-      next.onclick = () => { state.step = 'preview'; drawAll(); };
-      foot.replaceChildren(saved || el('span'), el('div', { className: 'row' }, el('span', { className: 'note', textContent: T('readyText') }), next));
-    } else foot.replaceChildren();
-  }
-
-  function drawAll() { drawBar(); drawTools(); drawStage(); drawPanel(); drawFoot(); }
-
-  // a change the customer made: history, screen, and a save a moment later
-  function commit(repaint = true) {
-    if (repaint) drawStage();
-    drawTools(); drawPanel(); drawFoot();
-    scheduleSave();
-  }
-
-  host.addEventListener('keydown', (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? hist.canRedo && hist.redo() : hist.canUndo && hist.undo(); state.sel = null; drawAll(); commit(false); return; }
-    if (e.key === 'Escape' && state.sel) { e.preventDefault(); select(null); return; } // Escape closes the selection, not the popup around us
-    if (state.sel && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && state.step === 'design') {
-      e.preventDefault();
-      const doc = D.clone(hist.doc), obj = doc.objs.find((x) => x.id === state.sel);
-      if (!obj) return;
-      const step = e.shiftKey ? 5 : 1;
-      D.moveObj(doc, obj.id, obj.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0), obj.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0));
-      hist.replace(doc); commit();
-    }
-  });
-
-  // ---------------------------------------------------------------- saving
-  function scheduleSave() { if (design.locked) return; clearTimeout(timer); timer = setTimeout(flush, 1200); }
-  async function flush() {
-    clearTimeout(timer);
-    if (dead || design.locked || state.conflict) return;
-    const body = D.toServer(hist.doc);
-    state.saving += 1; drawFoot();
-    const r = await save({ area: area.id, doc: body, version: state.version });
-    state.saving -= 1;
-    if (dead) return;
-    if (r.ok) { state.version = r.data.version ?? state.version; state.savedAt = Date.now(); }
-    else if (r.status === 409) { state.conflict = true; }
-    else state.savedAt = 0;
-    drawFoot(); if (state.conflict) drawPanel();
-  }
-
-  // ---------------------------------------------------------------- the cart
-  async function goToCart(btn) {
-    btn.setAttribute('aria-disabled', 'true'); btn.textContent = T('adding');
-    await flush();
-    if (state.conflict) { drawPanel(); btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); return; }
-    const c = await confirmDesign({ version: state.version, notes: state.notes });
-    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); foot.append(el('p', { className: 'err', role: 'alert', textContent: T('saveFailed') })); return; }
-    const r = await cart();
-    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); foot.append(el('p', { className: 'err', role: 'alert', textContent: T('failed') })); return; }
-    leave(r.url);
-  }
-
-  // ---------------------------------------------------------------- the panels
-  const INKS = () => (config.palette && config.palette.length ? config.palette : ['#2E2A1B', '#FFF7EF', '#005642', '#C39E57', '#A3273B', '#6E1526', '#0E3B4A', '#1F2A44', '#D9683A', '#E6BA65']);
-  const tplThumb = (tpl) => {
-    const doc = { v: 1, w: area.w, h: area.h, bg: tpl.bg || null, objs: (tpl.objs || []).map((o) => ({ ...o, ...(o.k === 'art' ? { tpl: tpl.id } : {}) })) };
-    if (tpl.art && !doc.objs.some((o) => o.k === 'art')) doc.objs.unshift({ id: 'art', k: 'art', tpl: tpl.id, x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h });
-    const wrap = el('span', { className: 'tpl-art' });
-    wrap.innerHTML = renderSvg(doc, { w: area.w, h: area.h, shape: area.shape || 'rect' }, { art: artOf, photos, fonts: fontList, dir });
-    return wrap.firstElementChild;
+  const endDrag = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    hist.end();
+    if (!moved) return;
+    commit(true);
   };
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
 
-  function panelTemplates(body) {
-    const occ = el('div', { className: 'chips' }, el('button', { className: 'chip', type: 'button', textContent: T('allOccasions'), 'aria-pressed': String(!state.occ) }), ...(config.occasions || []).map((x) => {
-      const b = el('button', { className: 'chip', type: 'button', textContent: x[lang] || x.id, 'aria-pressed': String(state.occ === x.id) });
-      b.onclick = () => { state.occ = state.occ === x.id ? null : x.id; drawPanel(); };
+  // ---------------------------------------------------------------- the header
+  function drawBar() {
+    const home = el('a', { class: 'home', href: 'https://ibtekr.club/', 'aria-label': 'ابتكر' });
+    home.append(el('img', { src: 'img/logo.svg', width: 132, height: 22, alt: '' }));
+    const now = state.step === 'preview' ? 1 : 0;
+    const steps = el('ol', { class: 'steps' }, ...[0, 1, 2].map((i) => el('li', { text: T('steps')[i], ...(i === now ? { 'aria-current': 'step' } : {}) })));
+    const status = state.conflict ? null
+      : state.saveFailed ? el('button', { class: 'saved bad', type: 'button', text: T('saveFailed'), onclick: () => { state.saveFailed = false; dirty = true; flush(); } })
+        : inflight || state.saving ? el('span', { class: 'saved', text: T('saving') })
+          : state.savedAt ? el('span', { class: 'saved', text: T('saved') }) : el('span', { class: 'saved' });
+    const next = state.step === 'design' && !design.locked ? el('button', { class: 'btn gold', type: 'button', text: T('previewItem'), onclick: () => { state.step = 'preview'; drawAll(); } }) : null;
+    bar.replaceChildren(el('a', { class: 'ib', href: 'https://ibtekr.club/', 'aria-label': T('back'), title: T('back') }, icon(ICON.back)), home, el('span', { class: 'sp' }), steps, el('span', { class: 'sp' }), status, next || el('span'));
+  }
+
+  // ---------------------------------------------------------------- the toolbar
+  const ibtn = (name, ic, on, disabled) => {
+    const b = el('button', { class: 'ib', type: 'button', 'aria-label': T(name), title: T(name), ...(disabled ? { 'aria-disabled': 'true' } : {}) }, icon(ic));
+    b.onclick = () => { if (!disabled) on(); };
+    return b;
+  };
+  function drawTools() {
+    const out = el('span', { class: 'num', text: Math.round(state.zoom * 100) + '%' });
+    const has = Boolean(state.sel);
+    tools.replaceChildren(
+      ibtn('undo', ICON.undo, () => { if (!hist.canUndo) return; hist.undo(); hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false); }, !hist.canUndo),
+      ibtn('redo', ICON.redo, () => { if (!hist.canRedo) return; hist.redo(); hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false); }, !hist.canRedo),
+      el('i', { class: 'sep' }),
+      ibtn('zoomOut', ICON.minus, () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.2) * 10) / 10); drawStage(); drawTools(); }),
+      out,
+      ibtn('zoomIn', ICON.plus, () => { state.zoom = Math.min(3, Math.round((state.zoom + 0.2) * 10) / 10); drawStage(); drawTools(); }),
+      el('i', { class: 'sep' }),
+      ibtn('duplicate', ICON.copy, () => { const d = D.clone(hist.doc); const copy = D.duplicateObj(d, state.sel); if (!copy) return; state.sel = copy.id; hist.push(d); commit(); }, !has),
+      ibtn('forward', ICON.up, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, 1); hist.push(d); commit(); }, !has),
+      ibtn('backward', ICON.down, () => { const d = D.clone(hist.doc); D.raise(d, state.sel, -1); hist.push(d); commit(); }, !has),
+      ibtn('remove', ICON.trash, () => removeSelected(), !has),
+    );
+  }
+
+  // ---------------------------------------------------------------- the tabs
+  const TAB_KEYS = ['tpl', 'photo', 'text', 'bg', 'layers'];
+  const TAB_ICON = { tpl: ICON.tpl, photo: ICON.photo, text: ICON.text, bg: ICON.bg, layers: ICON.layers };
+  function drawTabs() {
+    tabs.replaceChildren(...TAB_KEYS.map((k) => {
+      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), 'data-tab': k, title: T('tabs')[k] }, icon(TAB_ICON[k]), el('span', { text: T('tabs')[k] }));
+      b.onclick = () => { state.tab = k; drawTabs(); drawPanel(); };
       return b;
     }));
-    occ.firstElementChild.onclick = () => { state.occ = null; drawPanel(); };
+  }
+
+  // ---------------------------------------------------------------- the panels, tab by tab
+  function panelTemplates(body) {
+    const chips = el('div', { class: 'chips' });
+    const all = el('button', { class: 'chip', type: 'button', text: T('allOccasions'), 'aria-pressed': String(!state.occ) });
+    all.onclick = () => { state.occ = null; drawPanel(); };
+    chips.append(all);
+    for (const x of config.occasions || []) {
+      const b = el('button', { class: 'chip', type: 'button', text: x[lang] || x.id, 'aria-pressed': String(state.occ === x.id) });
+      b.onclick = () => { state.occ = state.occ === x.id ? null : x.id; drawPanel(); };
+      chips.append(b);
+    }
     const list = (config.templates || []).filter((x) => !state.occ || (x.occ || []).includes(state.occ));
-    const grid = el('div', { className: 'grid' });
+    const grid = el('div', { class: 'tps' });
     for (const tpl of list) {
-      const b = el('button', { className: 'tpl', type: 'button', 'aria-label': tpl[lang] || tpl.id, title: tpl[lang] || tpl.id, 'aria-pressed': String(hist.doc.objs.some((x) => x.k === 'art' && x.tpl === tpl.id)) }, tplThumb(tpl), el('span', { textContent: tpl[lang] || tpl.id }));
-      b.onclick = () => { const doc = D.clone(hist.doc); D.applyTemplate(doc, { ...tpl, objs: tpl.objs || [] }); hist.push(doc); state.sel = null; commit(); };
+      const on = hist.doc.objs.some((x) => x.k === 'art' && x.tpl === tpl.id && x.over !== true);
+      const name = tpl[lang] || tpl.id;
+      const b = el('button', { class: 'tp', type: 'button', 'aria-label': name, title: name, 'aria-pressed': String(on) });
+      const thumb = el('span', { class: 'th' });
+      const one = D.newDoc({ area });
+      D.applyTemplate(one, tpl);
+      thumb.innerHTML = renderSvg(one, { w: area.w, h: area.h, shape: area.shape || 'rect' }, drawOpts('tpl-' + tpl.id));
+      b.append(thumb.firstElementChild, el('span', { text: name }));
+      b.onclick = () => { const d = D.clone(hist.doc); D.applyTemplate(d, tpl); hist.end(); hist.push(d); state.sel = null; commit(); };
       grid.append(b);
     }
-    body.append(occ, list.length ? grid : el('p', { className: 'note', textContent: T('noTemplates') }));
+    body.append(chips, list.length ? grid : el('p', { class: 's', text: T('noTemplates') }));
   }
 
   function panelPhotos(body) {
     const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
-    const up = el('button', { className: 'btn line', type: 'button', textContent: T('upload') });
+    const up = el('button', { class: 'btn green', type: 'button' }, icon(ICON.photo), el('span', { text: T('upload') }));
     up.onclick = () => input.click();
     input.onchange = async () => { const f = input.files && input.files[0]; if (f) await addPhoto(f, up); input.value = ''; };
-    body.append(el('div', { className: 'group' }, up, input, el('p', { className: 'note', textContent: T('photoHint') })));
+    body.append(el('div', { class: 'drop' }, up, input, el('small', { text: T('photoHint') })));
     const mine = Object.keys(photos);
-    if (!mine.length) { body.append(el('p', { className: 'note', textContent: T('noPhotos') })); return; }
-    const grid = el('div', { className: 'pics' });
+    if (!mine.length) { body.append(el('p', { class: 's', text: T('noPhotos') })); return; }
+    const grid = el('div', { class: 'pics' });
     for (const id of mine) {
       const small = sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700;
-      const b = el('button', { className: 'pic' + (small ? ' bad' : ''), type: 'button', 'aria-label': T('photoLayer'), title: T('addPhoto') });
-      b.append(el('img', { src: photos[id], alt: '' }));
-      b.onclick = () => { placePhoto(id); };
-      const x = el('button', { className: 'x', type: 'button', 'aria-label': T('deletePhoto'), title: T('deletePhoto'), textContent: '×' });
+      const one = el('span', { class: 'pi' });
+      const pick = el('button', { type: 'button', class: small ? 'bad' : '', 'aria-label': T('photoLayer'), title: T('addPhoto') });
+      pick.style.backgroundImage = `url("${photos[id]}")`;
+      pick.onclick = () => placePhoto(id);
+      const x = el('button', { type: 'button', class: 'x', 'aria-label': T('deletePhoto'), title: T('deletePhoto') }, icon(ICON.close));
       x.onclick = (e) => { e.stopPropagation(); deletePhoto(id); };
-      const one = el('span', { className: 'pic' }, b);
-      one.append(x);
+      one.append(pick, x);
       grid.append(one);
     }
-    body.append(grid, smallNote(mine));
+    body.append(el('div', { class: 'f' }, el('span', { text: T('photos') }), grid), smallNote(mine));
   }
 
-  const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { className: 'warn', textContent: T('photoBad') }) : el('span'); };
-
-  function placePhoto(assetId) {
-    const doc = D.clone(hist.doc);
-    const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
-    if (sel) D.setPhoto(doc, sel.id, assetId);
-    else { const f = D.addFrame(doc, assetId); if (f) state.sel = f.id; }
-    hist.push(doc); commit();
-  }
-
-  function deletePhoto(assetId) {
-    const doc = D.clone(hist.doc);
-    let used = false;
-    for (const o of doc.objs) if (o.p === assetId) { o.p = undefined; used = true; }
-    hist.push(doc);
-    delete photos[assetId];
-    commit();
-    if (used) panel.append(el('p', { className: 'note', textContent: T('photoGone') }));
-  }
-
-  async function addPhoto(file, btn) {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { panel.append(el('p', { className: 'err', textContent: T('photoHint') })); return; }
-    const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
-    if (file.size > limit) { panel.append(el('p', { className: 'err', textContent: T('photoHint') })); return; }
-    btn.textContent = T('uploading'); btn.setAttribute('aria-disabled', 'true');
-    const start = await photoStart({ mime: file.type, bytes: file.size });
-    if (!start.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('upload'); panel.append(el('p', { className: 'err', textContent: T('saveFailed') })); return; }
-    const put = await uploadFile(start.data.url, file, start.data.headers || {});
-    if (!put.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('upload'); panel.append(el('p', { className: 'err', textContent: T('failed') })); return; }
-    const done = await photoDone({ path: start.data.path });
-    btn.removeAttribute('aria-disabled'); btn.textContent = T('upload');
-    if (!done.ok) { panel.append(el('p', { className: 'err', textContent: T('failed') })); return; }
-    photos[done.data.id] = done.data.url;
-    sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
-    placePhoto(done.data.id);
-  }
+  const smallNote = (ids) => { const bad = ids.filter((id) => sizes.get(id) && Math.min(sizes.get(id).w, sizes.get(id).h) < 700); return bad.length ? el('p', { class: 's warn', text: T('photoBad') }) : el('span'); };
 
   function panelText(body) {
     const doc = hist.doc;
     const sel = doc.objs.find((x) => x.id === state.sel && x.k === 'text');
-    const add = el('button', { className: 'btn line', type: 'button', textContent: T('addText') });
-    add.onclick = () => { const d = D.clone(hist.doc); const def = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'Cairo' }; const o = D.addText(d, { font: def.id, text: T('emptyText') }); if (o) state.sel = o.id; hist.push(d); commit(); };
-    body.append(el('div', { className: 'group' }, add));
-    if (!sel) { body.append(el('p', { className: 'note', textContent: T('tapToEdit') })); return; }
-    const ta = el('textarea', { value: sel.t, maxLength: D.MAX_LINE_CHARS * D.MAX_LINES, 'aria-label': T('words') });
-    let t0 = 0;
-    ta.oninput = () => { clearTimeout(t0); const v = ta.value; t0 = setTimeout(() => { const d = D.clone(hist.doc); D.setText(d, sel.id, { t: v }); hist.replace(d); commit(false); drawStage(); }, 250); };
-    ta.onblur = () => { const d = D.clone(hist.doc); D.setText(d, sel.id, { t: ta.value }); hist.push(d); commit(); };
-    body.append(el('label', { className: 'field' }, el('span', { textContent: T('words') }), ta));
-    const fonts = el('div', { className: 'chips' }, ...(config.fonts || []).map((f) => {
-      const b = el('button', { className: 'chip', type: 'button', textContent: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id) });
-      b.style.setProperty('font-family', `'${f.family || f.id}'`);
+    const add = el('button', { class: 'btn green', type: 'button' }, icon(ICON.plus), el('span', { text: T('addText') }));
+    add.onclick = () => {
+      const d = D.clone(hist.doc);
+      const def = (config.fonts || []).find((f) => f.def) || (config.fonts || [])[0] || { id: 'cairo' };
+      const one = D.addText(d, { font: def.id, text: T('emptyText') });
+      if (one) state.sel = one.id;
+      hist.end(); hist.push(d); commit();
+    };
+    if (!sel) {
+      // the words tab opens on the words that are on the design, the way the prototype does: a list of them, and «ضيف كلام»
+      const list = doc.objs.filter((x) => x.k === 'text' && x.off !== true);
+      body.append(el('h3', { text: T('wordsOnDesign') }));
+      if (list.length) {
+        body.append(el('div', { class: 'words' }, ...list.map((x) => {
+          const b = el('button', { class: 'btn line', type: 'button' }, el('span', { class: 'cut', text: x.t.replace(/\n/g, ' ') || '—' }));
+          b.onclick = () => select(x.id);
+          return b;
+        })));
+      } else body.append(el('p', { class: 's', text: T('noWords') }));
+      body.append(add);
+      return;
+    }
+    const ta = el('textarea', { rows: 2, 'aria-label': T('words'), dir: 'auto', value: sel.t });
+    const count = el('small', { text: t.chars(Math.max(...sel.t.split('\n').map((l) => l.length))) + '/' + D.MAX_LINE_CHARS });
+    // typing is one edit, and it does not redraw the panel: the box keeps its focus and its place, and «تراجع» comes back to the
+    // words that were there before the customer touched them (REVIEW items 3 and 4)
+    ta.oninput = () => {
+      const d = D.clone(hist.doc);
+      D.setText(d, sel.id, { t: ta.value });
+      hist.edit(d);
+      count.textContent = t.chars(Math.max(...ta.value.split('\n').map((l) => l.length))) + '/' + D.MAX_LINE_CHARS;
+      drawStage(); drawTools(); drawBar(); scheduleSave();
+    };
+    ta.onblur = () => hist.end();
+    body.append(el('label', { class: 'f' }, el('span', { text: T('words') }), ta, count));
+    const fontRow = el('div', { class: 'f' }, el('span', { text: T('font') }), el('div', { class: 'fonts' }, ...(config.fonts || []).map((f) => {
+      const b = el('button', { type: 'button', 'aria-label': f[lang] || f.id, title: f[lang] || f.id, 'aria-pressed': String(sel.f === f.id), text: lang === 'en' ? 'Abc' : 'ابتكر' });
+      b.style.setProperty('font-family', `'${familyOf(f.id)}'`);
       b.onclick = () => setText({ f: f.id });
       return b;
-    }));
-    body.append(el('div', { className: 'group' }, el('h3', { textContent: T('font') }), fonts));
-    body.append(colourGroup(T('colour'), sel.c, (c) => setText({ c })));
+    })));
+    body.append(fontRow);
     body.append(sizeGroup(sel));
-    const align = el('div', { className: 'chips' }, ...['right', 'center', 'left'].map((a) => {
-      const b = el('button', { className: 'chip', type: 'button', textContent: T(a), 'aria-pressed': String((sel.al || 'center') === a) });
+    body.append(colourGroup(T('colour'), sel.c, (c) => setText({ c })));
+    const aligns = lang === 'en' ? ['left', 'center', 'right'] : ['right', 'center', 'left'];
+    body.append(el('div', { class: 'f' }, el('span', { text: T('align') }), el('div', { class: 'seg' }, ...aligns.map((a) => {
+      const b = el('button', { type: 'button', 'aria-label': T(a), title: T(a), 'aria-pressed': String((sel.al || 'center') === a) }, el('span', { text: T(a) }));
       b.onclick = () => setText({ al: a });
       return b;
-    }));
-    body.append(el('div', { className: 'group' }, el('h3', { textContent: T('align') }), align, el('p', { className: 'note', textContent: T('textHint') })));
-    const del = el('button', { className: 'btn line', type: 'button', textContent: T('remove') });
+    }))));
+    body.append(el('p', { class: 's', text: T('textHint') }));
+    const del = el('button', { class: 'btn line', type: 'button' }, icon(ICON.trash), el('span', { text: T('remove') }));
     del.onclick = () => removeSelected();
-    body.append(del);
+    body.append(del, add);
   }
 
-  function setText(patch) { const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.push(d); commit(); }
+  function setText(patch) { const d = D.clone(hist.doc); D.setText(d, state.sel, patch); hist.end(); hist.push(d); commit(); }
 
   function sizeGroup(sel) {
     const px = D.pxOfMm(sel.z);
@@ -361,15 +379,15 @@ export function mount(host, o) {
     const apply = (v) => { const n = Number(String(v).replace(/[^\d.]/g, '')); if (Number.isFinite(n) && n >= 4) setText({ z: D.mmOfPx(n) }); };
     inp.onchange = () => apply(inp.value);
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(inp.value); } };
-    const minus = el('button', { className: 'ib', type: 'button', 'aria-label': T('zoomOut'), title: T('zoomOut') }, icon(ICON.minus));
+    const minus = el('button', { type: 'button', 'aria-label': T('zoomOut'), title: T('zoomOut') }, icon(ICON.minus));
     minus.onclick = () => setText({ z: D.mmOfPx(Math.max(4, px - 2)) });
-    const plus = el('button', { className: 'ib', type: 'button', 'aria-label': T('zoomIn'), title: T('zoomIn') }, icon(ICON.plus));
+    const plus = el('button', { type: 'button', 'aria-label': T('zoomIn'), title: T('zoomIn') }, icon(ICON.plus));
     plus.onclick = () => setText({ z: D.mmOfPx(px + 2) });
-    return el('div', { className: 'group' }, el('h3', { textContent: T('size') }), el('div', { className: 'size' }, minus, inp, el('b', { textContent: 'px' }), plus));
+    return el('div', { class: 'f' }, el('span', { text: T('size') }), el('div', { class: 'px' }, minus, el('span', {}, inp, el('b', { text: 'px' })), plus));
   }
 
   function colourGroup(label, value, onPick) {
-    const sw = el('div', { className: 'sw' }, ...INKS().map((c) => {
+    const sw = el('div', { class: 'pal' }, ...INKS.map((c) => {
       const b = el('button', { type: 'button', 'aria-label': c, title: c, 'aria-pressed': String(String(value || '').toUpperCase() === c.toUpperCase()) });
       b.style.setProperty('background', c);
       b.onclick = () => onPick(c);
@@ -378,72 +396,247 @@ export function mount(host, o) {
     const hex = el('input', { type: 'text', value: (value || '').toUpperCase(), maxLength: 7, dir: 'ltr', 'aria-label': T('hex'), placeholder: '#005642' });
     hex.onchange = () => { const v = hex.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) onPick(v.toUpperCase()); else hex.value = (value || '').toUpperCase(); };
     hex.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); hex.blur(); } };
-    return el('div', { className: 'group' }, el('h3', { textContent: label }), sw, el('div', { className: 'hexrow' }, hex, el('b', { textContent: T('hex') })));
+    return el('div', { class: 'f' }, el('span', { text: label }), sw, el('div', { class: 'hexrow' }, hex, el('b', { text: T('hex') })));
   }
 
   function panelBg(body) {
-    const none = el('button', { className: 'btn line', type: 'button', textContent: T('bgNone'), 'aria-pressed': String(!hist.doc.bg) });
+    body.append(el('h3', { text: T('backgroundColour') }));
+    body.append(colourGroup(T('backgroundColour'), hist.doc.bg || '', (c) => setBg(c)));
+    const none = el('button', { class: 'btn line', type: 'button', text: T('bgNone'), 'aria-pressed': String(!hist.doc.bg) });
     none.onclick = () => setBg(null);
-    body.append(none, colourGroup(T('background'), hist.doc.bg || '', (c) => setBg(c)));
+    body.append(none);
   }
-  function setBg(c) { const d = D.clone(hist.doc); D.setBg(d, c); hist.push(d); commit(); }
+  function setBg(c) { const d = D.clone(hist.doc); D.setBg(d, c); hist.end(); hist.push(d); commit(); }
 
   function panelLayers(body) {
     const doc = hist.doc;
-    const name = (o) => (o.k === 'text' ? (o.t.trim().replace(/\n/g, ' ') || T('emptyLayer')) : o.k === 'art' ? T('artLayer') : o.p ? T('photoLayer') : T('emptyFrame'));
-    const list = el('ul', { className: 'layers' });
-    for (const o of [...doc.objs].reverse()) {
-      const row = el('li', { className: 'layer', 'aria-selected': String(state.sel === o.id) });
-      const nm = el('button', { className: 'nm', type: 'button', textContent: name(o), 'data-off': String(o.off === true) });
-      nm.onclick = () => select(o.id);
-      const eye = el('button', { className: 'ib', type: 'button', 'aria-label': o.off ? T('show') : T('hide'), title: o.off ? T('show') : T('hide') }, icon(o.off ? ICON.eyeoff : ICON.eye));
-      eye.onclick = () => { const d = D.clone(hist.doc); D.toggleHidden(d, o.id); hist.push(d); commit(); };
-      const up = el('button', { className: 'ib', type: 'button', 'aria-label': T('up'), title: T('up') }, icon(ICON.up));
-      up.onclick = () => { const d = D.clone(hist.doc); D.raise(d, o.id, 1); hist.push(d); commit(); };
-      const down = el('button', { className: 'ib', type: 'button', 'aria-label': T('down'), title: T('down') }, icon(ICON.down));
-      down.onclick = () => { const d = D.clone(hist.doc); D.raise(d, o.id, -1); hist.push(d); commit(); };
-      const rm = el('button', { className: 'ib', type: 'button', 'aria-label': T('remove'), title: T('remove') }, icon(ICON.trash));
-      rm.onclick = () => { state.sel = o.id; removeSelected(); };
-      row.append(nm, eye, up, down, rm);
+    const name = (x) => (x.k === 'text' ? (x.t.trim().replace(/\n/g, ' ') || T('emptyLayer')) : x.k === 'art' ? (x.over ? T('artLayerOver') : T('artLayer')) : x.p ? T('photoLayer') : T('emptyFrame'));
+    const pic = (x) => {
+      const i = el('i', { class: 'lt' });
+      if (x.k === 'text') { i.textContent = lang === 'en' ? 'T' : 'ك'; i.style.fontFamily = `'${familyOf(x.f)}'`; }
+      else if (x.p && photos[x.p]) i.style.backgroundImage = `url("${photos[x.p]}")`;
+      else i.append(icon(x.k === 'art' ? ICON.tpl : ICON.photo));
+      return i;
+    };
+    body.append(el('h3', { text: T('layers') }), el('p', { class: 's', text: T('layersNote') }));
+    const list = el('ul', { class: 'lay' });
+    for (const x of [...doc.objs].reverse()) {
+      const row = el('li', { 'data-id': x.id, class: (state.sel === x.id ? 'on ' : '') + (x.off ? 'off' : '') });
+      const grip = el('i', { class: 'lg' }, icon(ICON.grip));
+      const nm = el('button', { class: 'lm', type: 'button', 'aria-pressed': String(state.sel === x.id) }, pic(x), el('span', { class: 'cut', text: name(x) }));
+      nm.onclick = () => select(x.id);
+      const eye = el('button', { class: 'ib', type: 'button', 'aria-label': x.off ? T('show') : T('hide'), title: x.off ? T('show') : T('hide'), 'aria-pressed': String(!x.off) }, icon(x.off ? ICON.eyeoff : ICON.eye));
+      eye.onclick = () => { const d = D.clone(hist.doc); D.toggleHidden(d, x.id); hist.end(); hist.push(d); commit(); };
+      const rm = el('button', { class: 'ib', type: 'button', 'aria-label': T('remove'), title: T('remove') }, icon(ICON.trash));
+      rm.onclick = () => { state.sel = x.id; removeSelected(); };
+      row.append(grip, nm, eye, rm);
       list.append(row);
     }
     body.append(list);
+    if (doc.bg) {
+      const base = el('ul', { class: 'lay base' });
+      const row = el('li', {});
+      const lock = el('i', { class: 'lg' }, icon(ICON.lock));
+      const swatch = el('i', { class: 'lt' });
+      swatch.style.background = doc.bg;
+      const nm = el('button', { class: 'lm', type: 'button' }, swatch, el('span', { class: 'cut', text: T('backgroundColour') }));
+      nm.onclick = () => { state.tab = 'bg'; drawTabs(); drawPanel(); };
+      row.append(lock, nm);
+      base.append(row);
+      body.append(base);
+    }
   }
 
-  function removeSelected() { const d = D.clone(hist.doc); D.removeObj(d, state.sel); state.sel = null; hist.push(d); commit(); }
+  function removeSelected() { if (!state.sel) return; const d = D.clone(hist.doc); D.removeObj(d, state.sel); state.sel = null; hist.end(); hist.push(d); commit(); }
 
   function drawPanel() {
-    const tabs = el('div', { className: 'tabs', role: 'tablist' });
-    const body = el('div', { className: 'body' });
-    const names = { tpl: 'tpl', photo: 'photo', text: 'text', bg: 'bg', layers: 'layers' };
-    for (const k of ['tpl', 'photo', 'text', 'bg', 'layers']) {
-      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === k), textContent: T('tabs')[names[k]] });
-      b.onclick = () => { state.tab = k; drawPanel(); };
-      tabs.append(b);
-    }
+    const body = el('div', { class: 'body' });
     if (state.conflict) {
-      const open = el('button', { className: 'btn line', type: 'button', textContent: T('conflictOpen') });
+      const open = el('button', { class: 'btn line', type: 'button', text: T('conflictOpen') });
       open.onclick = () => openLatest();
-      body.append(el('div', { className: 'warn', role: 'alert' }, el('b', { textContent: T('conflict') }), el('span', { textContent: T('conflictText') }), open));
-    }
-    // the words tab opens on the words: the design's own first line, so the customer sees what they came to change (the prototype
-    // picks the thing being edited the same way)
-    if (state.tab === 'text' && !hist.doc.objs.some((o) => o.id === state.sel && o.k === 'text')) {
-      const first = hist.doc.objs.find((o) => o.k === 'text' && o.off !== true);
-      if (first) state.sel = first.id;
+      body.append(el('div', { class: 'warn', role: 'alert' }, el('b', { text: T('conflict') }), el('span', { text: T('conflictText') }), open));
     }
     if (state.tab === 'tpl') panelTemplates(body);
     else if (state.tab === 'photo') panelPhotos(body);
     else if (state.tab === 'text') panelText(body);
     else if (state.tab === 'bg') panelBg(body);
     else panelLayers(body);
-    panel.replaceChildren(tabs, body);
+    panel.replaceChildren(body);
   }
 
+  function drawAll() { drawBar(); drawTabs(); drawStage(); drawTools(); drawPanel(); drawPreview(); }
+
+  // a change the customer made: history, screen, and a save a moment later. `rebuild: false` for a change made from a box the
+  // customer is typing in — the box is not thrown away under their hands
+  function commit(opts = {}) {
+    const { paint = true, rebuild = true } = typeof opts === 'boolean' ? { paint: opts } : opts;
+    if (paint) drawStage();
+    drawTools(); drawBar(); if (rebuild) drawPanel();
+    scheduleSave();
+  }
+
+  // ---------------------------------------------------------------- the photos
+  const livePhotos = new Set(Object.keys(photos));
+  function placePhoto(assetId) {
+    const doc = D.clone(hist.doc);
+    const sel = doc.objs.find((x) => x.id === state.sel && (x.k === 'frame' || x.k === 'photo'));
+    if (sel) D.setPhoto(doc, sel.id, assetId);
+    else { const f = D.addFrame(doc, assetId); if (f) state.sel = f.id; }
+    hist.end(); hist.push(doc); commit();
+  }
+
+  function deletePhoto(assetId) {
+    const doc = D.clone(hist.doc);
+    let used = false;
+    for (const x of doc.objs) if (x.p === assetId) { x.p = undefined; used = true; }
+    hist.end(); hist.push(doc);
+    // the picture stays in this browser (so «تراجع» brings it back at once) and is marked gone on the server: it stops counting
+    // against the eight and does not come back after a reload; its file goes with the copy that gets printed
+    livePhotos.delete(assetId);
+    if (photoRemove) photoRemove({ asset: assetId });
+    commit();
+    if (used) panel.append(el('p', { class: 's', text: T('photoGone') }));
+  }
+
+  // after «تراجع»: a photo the document names again is the customer's again
+  function revivePhotos() {
+    const named = new Set(hist.doc.objs.map((x) => x.p).filter(Boolean));
+    for (const id of named) if (!livePhotos.has(id) && photos[id]) { livePhotos.add(id); if (photoRestore) photoRestore({ asset: id }); }
+  }
+
+  async function addPhoto(file, btn) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
+    const limit = (config.limits && config.limits.maxBytes) || 20 * 1024 * 1024;
+    if (file.size > limit) { panel.append(el('p', { class: 'err', text: T('photoHint') })); return; }
+    btn.setAttribute('aria-disabled', 'true');
+    const start = await photoStart({ mime: file.type, bytes: file.size, turnstile: await token() });
+    if (!start.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('saveFailed') })); return; }
+    const put = await uploadFile(start.data.url, file, start.data.headers || {});
+    if (!put.ok) { btn.removeAttribute('aria-disabled'); panel.append(el('p', { class: 'err', text: T('failed') })); return; }
+    const done = await photoDone({ path: start.data.path });
+    btn.removeAttribute('aria-disabled');
+    if (!done.ok) { panel.append(el('p', { class: 'err', text: T('failed') })); return; }
+    photos[done.data.id] = done.data.url;
+    sizes.set(done.data.id, { w: done.data.w, h: done.data.h });
+    livePhotos.add(done.data.id);
+    placePhoto(done.data.id);
+  }
+
+  // ---------------------------------------------------------------- saving
+  const siteKey = config.turnstile || null;
+  async function token() { return siteKey ? await getToken(siteKey) : null; }
+  function scheduleSave() { if (design.locked) return; dirty = true; clearTimeout(timer); timer = setTimeout(flush, 1200); }
+
+  // one save in flight at a time: a change made while a save is out waits for that save's own version instead of sending the same
+  // number twice and being told «حد تاني غيّره» (REVIEW item 9)
+  async function flush() {
+    clearTimeout(timer);
+    if (dead || design.locked || state.conflict) return;
+    if (inflight) { pending = true; return; }
+    if (!dirty) return;
+    const body = D.toServer(hist.doc);
+    const version = state.version;
+    inflight = true; dirty = false; drawBar();
+    const r = await save({ area: area.id, doc: body, version, turnstile: await token() });
+    inflight = false;
+    if (dead) return;
+    if (r.ok) { state.version = r.data.version ?? version; state.savedAt = Date.now(); state.saveFailed = false; }
+    else if (r.status === 409) { state.conflict = true; dirty = false; }
+    else {
+      // the work stays on the screen, the customer is told, and it tries again by itself (REVIEW item 10)
+      state.saveFailed = true; dirty = true;
+      clearTimeout(retry); retry = setTimeout(() => { if (!dead) flush(); }, 4000);
+    }
+    drawBar();
+    if (state.conflict) drawPanel();
+    if (pending) { pending = false; flush(); }
+  }
+
+  /** Nothing may go to the cart until the latest change is on the server. */
+  async function savedUpToDate() {
+    for (let i = 0; i < 25; i++) {
+      if (!inflight && !dirty) return !state.saveFailed;
+      if (!inflight) await flush();
+      else await new Promise((ok) => setTimeout(ok, 120));
+      if (state.conflict) return false;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- the preview and the cart
+  const preview = el('section', { class: 'pv', hidden: true });
+  root.append(preview);
+
+  function drawPreview() {
+    preview.hidden = state.step !== 'preview';
+    ed.hidden = state.step === 'preview';
+    if (state.step !== 'preview') { preview.replaceChildren(); return; }
+    const doc = hist.doc;
+    const shot = el('div', { class: 'shot' });
+    shot.innerHTML = renderSvg(doc, { w: doc.w, h: doc.h, shape: area.shape || 'rect' }, drawOpts('pv'));
+    const box = el('input', { type: 'checkbox', id: 'ok' });
+    const go = el('button', { class: 'btn gold', type: 'button', text: T('toCart'), 'aria-disabled': 'true' });
+    // ticking the sentence only lets the button go: nothing is rebuilt under the customer's finger
+    box.onchange = () => { state.confirmed = box.checked; go.setAttribute('aria-disabled', String(!box.checked)); };
+    state.confirmed = false;
+    go.onclick = () => {
+      if (!state.confirmed) { preview.append(el('p', { class: 'err', role: 'alert', text: T('mustConfirm') })); return; }
+      goToCart(go);
+    };
+    const back = el('button', { class: 'btn line', type: 'button', text: T('prev') });
+    back.onclick = () => { state.step = 'design'; drawAll(); };
+    preview.replaceChildren(
+      shot,
+      el('div', { class: 'acts' }, back, go),
+      el('label', { class: 'check' }, box, el('span', { text: T('confirm') })),
+      el('p', { class: 's', text: T('confirmNote') }),
+    );
+  }
+
+  async function goToCart(btn) {
+    btn.setAttribute('aria-disabled', 'true'); btn.textContent = T('adding');
+    const ok = await savedUpToDate();
+    if (!ok) {
+      btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart');
+      preview.append(el('p', { class: 'err', role: 'alert', text: state.conflict ? T('conflictText') : T('saveFailed') }));
+      if (state.conflict) drawPanel();
+      return;
+    }
+    const c = await confirmDesign({ version: state.version, notes: state.notes || [] });
+    if (!c.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); preview.append(el('p', { class: 'err', role: 'alert', text: T('saveFailed') })); return; }
+    const r = await cart();
+    if (!r.ok) { btn.removeAttribute('aria-disabled'); btn.textContent = T('toCart'); preview.append(el('p', { class: 'err', role: 'alert', text: T('failed') })); return; }
+    leave(r.url);
+  }
+
+  // ---------------------------------------------------------------- the keys
+  host.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      if (e.shiftKey) { if (hist.canRedo) hist.redo(); } else if (hist.canUndo) hist.undo();
+      hist.end(); state.sel = null; drawAll(); revivePhotos(); commit(false);
+      return;
+    }
+    if (e.key === 'Escape' && state.sel) { e.preventDefault(); select(null); return; } // Escape closes the selection, not the popup around us
+    if (state.sel && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && state.step === 'design') {
+      e.preventDefault();
+      const d = D.clone(hist.doc), obj = d.objs.find((x) => x.id === state.sel);
+      if (!obj) return;
+      const step = e.shiftKey ? 5 : 1;
+      // each press is its own step, so «تراجع» walks the moves back one at a time (REVIEW item 4)
+      D.moveObj(d, obj.id, obj.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0), obj.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0));
+      hist.end(); hist.push(d); commit();
+    }
+  });
+
   // ---------------------------------------------------------------- start
-  state.confirmed = false;
   drawAll();
-  requestAnimationFrame(() => { fitStage(); });
-  addEventListener('resize', () => { if (!dead) fitStage(); });
-  return { drawAll, fitStage, state, get doc() { return hist.doc; }, destroy() { dead = true; clearTimeout(timer); removeEventListener('resize', fitStage); }, commit, select };
+  if (empty) scheduleSave();
+  addEventListener('resize', () => { if (!dead) drawStage(); });
+  return {
+    drawAll, state, commit, select,
+    get doc() { return hist.doc; },
+    destroy() { dead = true; clearTimeout(timer); clearTimeout(retry); removeEventListener('resize', drawStage); },
+  };
 }

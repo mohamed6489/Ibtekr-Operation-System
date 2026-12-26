@@ -41,6 +41,15 @@ create table if not exists public.design_templates (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- المقاس اللي عناصر القالب (x y w h z mw) مكتوبة بيه بالمللي، والرسمة بترسم بـ viewBox بوحداتها هي (size في ملف الـ seed).
+-- القالب بيتظبط على أي منتج بنفس النسبة: العناصر تتقاس من w_mm/h_mm لمساحة المنتج، والرسمة تتحط في الـ viewBox بتاعها.
+alter table public.design_templates add column if not exists w_mm numeric check (w_mm is null or w_mm > 0);
+alter table public.design_templates add column if not exists h_mm numeric check (h_mm is null or h_mm > 0);
+-- وحدات الرسمة نفسها (viewBox): الرسمة بتترسم بمقاسها الأصلي، مش بمللي المساحة
+alter table public.design_templates add column if not exists size_w numeric check (size_w is null or size_w > 0);
+alter table public.design_templates add column if not exists size_h numeric check (size_h is null or size_h > 0);
+-- رسمة فوق الصور: في 3 قوالب الرسمة جزء منها بيتحط فوق صورة العميل مش تحتها
+alter table public.design_templates add column if not exists artwork_over text;
 create index if not exists design_templates_live_idx on public.design_templates (archived, pinned desc, used_count desc);
 
 create table if not exists public.design_product_templates (
@@ -91,6 +100,9 @@ create table if not exists public.design_assets (
   created_at timestamptz not null default now(),
   unique (design_id, storage_path)
 );
+-- الصورة اللي العميل مسحها: الصف بيفضل (عشان «تراجع» يرجّعها) بس بيتشال من الحساب ومن القراية، وملفها بيتمسح مع تأكيد التصميم.
+-- w فاضي = رفع لسه ماخلصش (أو رفع اترفض): مايتقريش ومايتحسبش من الـ 8.
+alter table public.design_assets add column if not exists removed_at timestamptz;
 create index if not exists design_assets_design_idx on public.design_assets (design_id);
 
 -- ---------------------------------------------------------------- حد الطلبات
@@ -124,6 +136,10 @@ begin
   insert into storage.buckets (id, name, public) values
     ('designs', 'designs', false), ('design-print', 'design-print', false), ('design-lib', 'design-lib', true)
   on conflict (id) do nothing;
+  -- الحد على الـ bucket نفسه كمان، مش على photo_start بس: 50 ميجا (سقف الإعداد)، وتلات أنواع صور بس.
+  update storage.buckets set file_size_limit = 52428800,
+    allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+   where id = 'designs';
 end $$;
 
 -- ---------------------------------------------------------------- الحفظ برقم النسخة
@@ -187,15 +203,16 @@ grant execute on function public.design_confirm(uuid, text, integer, jsonb) to s
 create or replace function public.design_rate_take(p_key text, p_action text, p_limit integer, p_minutes integer)
 returns boolean
 language plpgsql volatile security definer set search_path = public as $$
-declare w timestamptz; n integer;
+-- v_n / v_w مش n / w: العمود اسمه n، و«column reference "n" is ambiguous» كانت بتوقع الدالة كلها على Postgres
+declare v_w timestamptz; v_n integer;
 begin
   if p_key is null or p_key !~ '^[0-9a-f]{64}$' or p_action not in ('start', 'save', 'photo', 'confirm') then return false; end if;
   if p_limit is null or p_limit < 1 or p_minutes is null or p_minutes < 1 then return false; end if;
-  w := to_timestamp(floor(extract(epoch from now()) / (p_minutes * 60)) * (p_minutes * 60));
-  insert into public.design_rate (key, action, window_at, n) values (p_key, p_action, w, 1)
-  on conflict (key, action, window_at) do update set n = public.design_rate.n + 1
-  returning n into n;
-  return n <= p_limit;
+  v_w := to_timestamp(floor(extract(epoch from now()) / (p_minutes * 60)) * (p_minutes * 60));
+  insert into public.design_rate as r (key, action, window_at, n) values (p_key, p_action, v_w, 1)
+  on conflict (key, action, window_at) do update set n = r.n + 1
+  returning r.n into v_n;
+  return v_n <= p_limit;
 end $$;
 revoke execute on function public.design_rate_take(text, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.design_rate_take(text, text, integer, integer) to service_role;

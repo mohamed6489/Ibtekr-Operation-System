@@ -128,13 +128,28 @@ export function cleanNotes(input) {
   });
 }
 
-/** What the page is told about a product it may design: its areas, its templates, its fonts, the settings that steer the page. */
-export function configOf({ product, areas, templates, fonts, occasions, limits }) {
+/** A template's starting elements in the page's own language: the seed keeps both (a template is drawn once, in Arabic and in
+ *  English), and the document the customer saves carries one. */
+export function elementsFor(elements, lang) {
+  return (Array.isArray(elements) ? elements : []).map((o) => (o && o.k === 'text' && o.t && typeof o.t === 'object'
+    ? { ...o, t: String((lang === 'en' ? o.t.en : o.t.ar) || o.t.ar || o.t.en || '') }
+    : o));
+}
+
+/** What the page is told about a product it may design: its areas, its templates, its fonts, the settings that steer the page.
+ *  A template carries the millimetres its elements are drawn for (w, h) and the units its drawing was made in (size), so the
+ *  page can put it on any area of the same proportions without stretching the artwork or losing a word. */
+export function configOf({ product, areas, templates, fonts, occasions, limits, lang = 'ar' }) {
   return {
     product: { id: Number(product?.id), name: product?.name ?? '', image: product?.image_url ?? null, price: Number(product?.price) || null },
     areas: (areas ?? []).map((a) => ({ id: a.id, ar: a.name_ar ?? '', en: a.name_en ?? '', w: Number(a.w_mm), h: Number(a.h_mm), lock: !!a.locked, price: Number(a.extra_price) || 0, shape: a.clip || 'rect' })),
-    templates: (templates ?? []).map((t) => ({ id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: t.artwork ?? null, objs: t.elements ?? [] })),
-    fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default })),
+    templates: (templates ?? []).map((t) => ({
+      id: t.id, ar: t.name_ar ?? '', en: t.name_en ?? '', occ: t.occasions ?? [], bg: t.bg ?? null, art: t.artwork ?? null,
+      over: t.artwork_over ?? null, w: Number(t.w_mm) || null, h: Number(t.h_mm) || null,
+      size: t.size_w > 0 && t.size_h > 0 ? { w: Number(t.size_w), h: Number(t.size_h) } : null,
+      objs: elementsFor(t.elements, lang),
+    })),
+    fonts: (fonts ?? []).map((f) => ({ id: f.slug, ar: f.name_ar ?? f.slug, en: f.name_en ?? f.slug, family: f.family || f.slug, weight: Number(f.weight) || 400, file: f.file_path ?? null, def: !!f.is_default })),
     occasions: (occasions ?? []).map((o) => ({ id: o.slug, ar: o.name_ar ?? '', en: o.name_en ?? '', from: o.starts_on ?? null, to: o.ends_on ?? null })),
     limits: { photos: Number(limits?.photos) || MAX_PHOTOS, maxBytes: Number(limits?.maxBytes) || 20 * 1024 * 1024, chars: Number(limits?.chars) || MAX_LINE_CHARS, textPx: Number(limits?.textPx) || 200 },
   };

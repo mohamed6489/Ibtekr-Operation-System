@@ -23,6 +23,8 @@ function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefine
   }, {
     rpc: {
       design_product_of: ({ p_product }: any) => ([EN, AR].includes(p_product) ? DP : null),
+      // the limit's own table: this suite is not about the limit, and a limit that cannot be read now answers 503 (REVIEW 14)
+      design_rate_take: () => true,
       design_link_take: ({ p_hash, p_kind }: any) => {
         const l = db.row('design_links', p_hash, 'hash');
         if (!l || l.kind !== p_kind || l.used_at || l.expires_at <= at.now) return null;
@@ -160,9 +162,15 @@ Deno.test('design: after the order it is locked — no way back to the cart, and
 });
 
 Deno.test('design: a failing database answers 500 with no detail', async () => {
-  const db = fakeDb({}, { rpc: { design_product_of: () => { throw Object.assign(new Error('secret detail'), { code: 'XX000' }); } } });
+  const db = fakeDb({}, { rpc: { design_rate_take: () => true, design_product_of: () => { throw Object.assign(new Error('secret detail'), { code: 'XX000' }); } } });
   const res = await handler(new Request('https://fn.test/design', { method: 'POST', headers: { origin: PAGE }, body: JSON.stringify({ action: 'start', product: 1 }) }), { env: { DESIGN_TRIAL: '1' }, db, now: () => NOW });
   assertEquals([res.status, await res.json()], [500, { error: 'failed' }]);
+});
+
+Deno.test('design: a limit that cannot be read answers 503 — it is not «allowed» (REVIEW 14)', async () => {
+  const db = fakeDb({}, { rpc: { design_rate_take: () => { throw Object.assign(new Error('column reference "n" is ambiguous'), { code: '42702' }); } } });
+  const res = await handler(new Request('https://fn.test/design', { method: 'POST', headers: { origin: PAGE }, body: JSON.stringify({ action: 'start', product: 1 }) }), { env: { DESIGN_TRIAL: '1' }, db, now: () => NOW });
+  assertEquals([res.status, await res.json()], [503, { error: 'limit' }], 'a broken limit is not a yes');
 });
 
 Deno.test('design: the store’s call names its own site — a copy carrying the same secret does not speak in its name', async () => {

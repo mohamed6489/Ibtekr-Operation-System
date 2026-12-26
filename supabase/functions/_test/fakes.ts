@@ -53,11 +53,11 @@ const COLUMNS: Record<string, string[]> = {
     'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes'], // 0900 (the editor)
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
   design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at'], // 0900
-  design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'elements', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'],
+  design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'artwork_over', 'elements', 'w_mm', 'h_mm', 'size_w', 'size_h', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'],
   design_product_templates: ['design_product_id', 'template_id', 'active'],
   design_occasions: ['slug', 'name_ar', 'name_en', 'starts_on', 'ends_on', 'position', 'active', 'created_at'],
   design_fonts: ['slug', 'name_ar', 'name_en', 'family', 'weight', 'file_path', 'position', 'active', 'is_default', 'created_at'],
-  design_assets: ['id', 'design_id', 'storage_path', 'mime', 'bytes', 'w', 'h', 'kind', 'created_at'],
+  design_assets: ['id', 'design_id', 'storage_path', 'mime', 'bytes', 'w', 'h', 'kind', 'created_at', 'removed_at'],
   design_rate: ['key', 'action', 'window_at', 'n'],
   woo_webhook_events: ['id', 'received_at', 'delivery_id', 'webhook_id', 'topic', 'resource_id', 'status', 'error', 'payload'],
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],

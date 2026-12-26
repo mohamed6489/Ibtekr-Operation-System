@@ -49,6 +49,19 @@ export async function storeOk({ secret, time, sign, body, now }) {
   return sameHash(await storeSign(secret, String(time), body), String(sign));
 }
 
+/** The site the store's calls must come from: the host of WOO_URL (the site this system is linked to), or '' when none is linked. */
+export function boundHost(env) {
+  try { const u = new URL(String(env?.WOO_URL ?? '')); return /^https?:$/.test(u.protocol) ? u.host.toLowerCase() : ''; } catch { return ''; }
+}
+/** Is this call from the linked site? The store puts its own address in the signed body (tools/wp-snippets/ibtekr-design.php): a copy
+ *  of the site that carries the same secret names its own host, and the host is not the bound one. No site, no host, no answer. */
+export function siteOk(env, site) {
+  const bound = boundHost(env);
+  if (!bound || typeof site !== 'string' || site.length > 300) return false;
+  let u; try { u = new URL(site); } catch { return false; }
+  return /^https?:$/.test(u.protocol) && u.host.toLowerCase() === bound;
+}
+
 /** The addresses that may call from a browser: DESIGN_ORIGINS (comma separated, the trial copy) or the page's own. */
 export function originsOf(env) {
   const list = String(env?.DESIGN_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s));

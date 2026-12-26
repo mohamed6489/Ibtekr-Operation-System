@@ -8,13 +8,15 @@
 //     { action: 'load', id, token }                   → { no, status, locked, lang, variation, product: { name, price, image, url } }
 //     { action: 'to_cart', id, token }                → { url }                  the store's page + a number that works once, for 10 minutes
 //   the store's own server (tools/wp-snippets/ibtekr-design.php) — signed with WOO_WEBHOOK_SECRET (x-ibtekr-time / x-ibtekr-sign)
-//     { action: 'products' }                          → { page, ids: [..] }      every id (Arabic and English) whose button is «ابدأ التصميم»
-//     { action: 'cart_take', token }                  → { design, no, lang, product, variation }
-//     { action: 'lock', order, designs: [..] }        → { locked }               the order is placed: the design cannot change any more
+//     every call names the site it comes from — `site: 'https://ibtekr.club'`, in the signed body — and a host that is not the linked
+//     site's answers 403 'site' (a copy of the site carrying the same secret does not speak in its name)
+//     { action: 'products', site }                    → { page, ids: [..] }      every id (Arabic and English) whose button is «ابدأ التصميم»
+//     { action: 'cart_take', token, site }            → { design, no, lang, product, variation }
+//     { action: 'lock', order, designs: [..], site }  → { locked }               the order is placed: the design cannot change any more
 // The price never comes from here: the store's cart prices the product itself.
-//   401 'signature' · 403 'origin' / 'off' · 404 'product' / 'design' / 'link' · 409 'locked' · 503 'not_linked' (no store address)
+//   401 'signature' · 403 'origin' / 'off' / 'site' · 404 'product' / 'design' / 'link' · 409 'locked' · 503 'not_linked' (no store address)
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
+import { CART_MINUTES, PAGE, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storePage, tokenHash, wooId } from '../_shared/design.js';
 import { withVault } from '../_shared/secrets.js';
 
 // deno-lint-ignore no-explicit-any
@@ -151,6 +153,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try {
     if (STORE.includes(action)) {
       if (!await storeOk({ secret: deps.env.WOO_WEBHOOK_SECRET, time: req.headers.get('x-ibtekr-time'), sign: req.headers.get('x-ibtekr-sign'), body: raw, now: deps.now() })) return json(401, { error: 'signature' });
+      // the site in the signed body must be the linked one: a copy of the site with the same secret does not speak in its name
+      if (!siteOk(deps.env, args.site)) return json(403, { error: 'site' });
       return json(...(action === 'products' ? await products(deps) : action === 'cart_take' ? await cartTake(deps, args) : await lock(deps, args)));
     }
     if (!CUSTOMER.includes(action)) return json(400, { error: 'unknown_action' });

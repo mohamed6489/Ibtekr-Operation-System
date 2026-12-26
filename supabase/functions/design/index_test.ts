@@ -38,8 +38,11 @@ function setup({ env = {}, now = NOW }: { env?: Record<string, string | undefine
     return { status: res.status, body: text ? JSON.parse(text) : null, cors: res.headers.get('access-control-allow-origin') };
   };
   const page = (body: unknown, origin = PAGE) => send(body, { origin });
-  const store = async (body: unknown, o: { secret?: string; time?: string; origin?: string } = {}) => {
-    const raw = JSON.stringify(body), time = o.time ?? String(Math.floor(Date.parse(at.now) / 1000));
+  // every signed call names the site it comes from (the linked store's own address); `site: 'x'` says another one, `site: null` says none
+  const store = async (body: any, o: { secret?: string; time?: string; origin?: string; site?: string | null } = {}) => {
+    const one = body && typeof body === 'object' ? { site: 'https://shop.test', ...body } : body;
+    if (one && typeof one === 'object' && 'site' in o) { if (o.site === null) delete one.site; else one.site = o.site; }
+    const raw = JSON.stringify(one), time = o.time ?? String(Math.floor(Date.parse(at.now) / 1000));
     return send(raw, { 'x-ibtekr-time': time, 'x-ibtekr-sign': await storeSign(o.secret ?? ENV.WOO_WEBHOOK_SECRET, time, raw), ...(o.origin ? { origin: o.origin } : {}) });
   };
   return { db, deps, at, send, page, store };
@@ -158,4 +161,23 @@ Deno.test('design: a failing database answers 500 with no detail', async () => {
   const db = fakeDb({}, { rpc: { design_product_of: () => { throw Object.assign(new Error('secret detail'), { code: 'XX000' }); } } });
   const res = await handler(new Request('https://fn.test/design', { method: 'POST', headers: { origin: PAGE }, body: JSON.stringify({ action: 'start', product: 1 }) }), { env: { DESIGN_TRIAL: '1' }, db, now: () => NOW });
   assertEquals([res.status, await res.json()], [500, { error: 'failed' }]);
+});
+
+Deno.test('design: the store’s call names its own site — a copy carrying the same secret does not speak in its name', async () => {
+  const { page, store } = setup();
+  const d = (await page({ action: 'start', product: EN, lang: 'en' })).body;
+  const n = linkOf((await page({ action: 'to_cart', id: d.id, token: d.token })).body.url)!;
+  assertEquals((await store({ action: 'products' })).body, { page: PAGE, ids: [EN, AR] }, 'the linked site');
+  for (const site of [null, '', 'https://stage.shop.test', 'https://www.shop.test', 'https://shop.test.evil.test', 'https://evil.test/?u=https://shop.test']) {
+    for (const action of ['products', 'cart_take', 'lock']) {
+      const r = await store({ action, token: n, designs: [d.id] }, { site });
+      assertEquals([r.status, r.body], [403, { error: 'site' }], action + ' ' + String(site));
+    }
+  }
+  assertEquals((await store({ action: 'products' }, { site: 'https://stage.shop.test' })).status, 403, 'a signed call still names its own host');
+  // the address is inside the signed body: saying another one without signing it again is not a call at all
+  const raw = JSON.stringify({ action: 'products', site: 'https://shop.test' }), time = String(Math.floor(Date.parse(NOW) / 1000));
+  const sign = await storeSign(ENV.WOO_WEBHOOK_SECRET, time, raw);
+  const { send } = setup();
+  assertEquals((await send(raw.replace('shop.test', 'stage.shop.test'), { 'x-ibtekr-time': time, 'x-ibtekr-sign': sign })).status, 401);
 });

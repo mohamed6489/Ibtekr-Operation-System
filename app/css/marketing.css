@@ -419,6 +419,16 @@ body.cal-dragging,body.cal-dragging * { cursor:grabbing !important;user-select:n
 .cw-pub table.dt td :is(.field,.select-w,.dd) { margin-inline:auto }
 .cw-pub table.dt td .field>:is(.help,.hint,small) { display:none }
 @media (max-width:1023px) { .chip.cw-ic { width:44px } }
+/* Safwat 26 Dec («شيك علي شكل الجدول ده غلط», his pick «يدخل كله في الكارت»; ui-rhythm decision 7): on a computer the seven columns sit side
+   by side in the campaign's card and nothing slides — the box and ⋮ only as wide as they are, a tighter padding, the date box as wide as
+   its date, the piece's name and its description a line each ending in «…» (the whole on hover — the kit's title on a person / product cell) */
+@media (min-width:1024px) {
+  .cw-pub table.dt :is(th,td) { padding-inline:8px }
+  .cw-pub table.dt tr>:is(:first-child,:last-child) { width:1%;min-width:0 }
+  .cw-pub table.dt td .input input { width:88px }
+  .cw-pub table.dt td .prod>span:last-child { max-width:200px }
+}
+@media (min-width:1024px) and (max-width:1279px) { .cw-pub table.dt td .prod>span:last-child { max-width:150px } }
 .cw-how .chip[aria-disabled="true"] { opacity:.55;cursor:not-allowed }
 @media (max-width: 640px) { .mk-auto .btn { margin-inline-start:0 } }
 

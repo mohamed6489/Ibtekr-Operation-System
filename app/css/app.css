@@ -137,6 +137,9 @@ a.btn{text-decoration:none}
 .table-title .count{color:var(--color-text-secondary)}
 .scroll-x{overflow-x:auto;min-width:0;max-width:100%}.card,.table-card,.chart-card,.charts>*,.content>*{min-width:0}
 table{width:100%;border-collapse:collapse;min-width:640px}
+/* on a computer a table is as wide as its card, wider only when its columns are (Safwat 26 Dec — «فيه جداول في السيستم فيها اسكرول بالعرض علي
+   ابيض»: a three-column table in a half-width card slid sideways over nothing to reach 640px; ui-rhythm decision 7). Phones and tablets keep it */
+@media (min-width:1024px){table{min-width:0}}
 th,td{text-align:center;padding:12px;vertical-align:middle;white-space:nowrap}
 th{background:var(--color-bg-tint);color:var(--color-text-primary);border-bottom:1px solid var(--color-border-subtle);font-weight:600;line-height:24px;height:56px;white-space:normal;min-width:84px}
 td{height:48px;border-top:1px solid var(--color-border-subtle)}
@@ -660,6 +663,17 @@ input::placeholder,textarea::placeholder{text-align:right}
   :is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:hover,:is(.tabs.with-bar,.fm-menu .fm-tabs)::-webkit-scrollbar-thumb:active{background-color:var(--color-brand-default)}
 }
 @supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.tabs.with-bar,.fm-menu .fm-tabs{scrollbar-width:thin}}}
+/* …and a table wider than its box, the same slim bar (Safwat 26 Dec — «اسكرول بالعرض … غلط ف ظبطه», his pick «رفيع على مجرى بيج»; ui-rhythm
+   decision 7): 4px on a beige track right under the table, green while the mouse is on it or drags it — the kit's box, any box a table
+   slides in (`data-xs`, js/pages/table-edges.js) and the tracking table's bar over it. The sideways bar only: a box that also scrolls down
+   keeps its own. A box here never sets scrollbar-width in Chrome (that turns these off) — Firefox takes the thin bar below */
+@media (hover:hover) and (pointer:fine){
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar{height:12px}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-track:horizontal,:is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal{border:4px solid transparent;border-radius:999px;background-clip:padding-box}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-track:horizontal{background-color:var(--color-bg-tint)}
+  :is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal:hover,:is(.scroll-x,[data-xs],.trk-xbar)::-webkit-scrollbar-thumb:horizontal:active{background-color:var(--color-brand-default)}
+}
+@supports not selector(::-webkit-scrollbar){@media (hover:hover) and (pointer:fine){.scroll-x,.trk-xbar{scrollbar-width:thin;scrollbar-color:var(--color-border-default) var(--color-bg-tint)}}}
 /* owner 22 Oct: dashboard (Figma 526:35690) */
 .dash-head{align-items:flex-start;gap:16px;flex-wrap:wrap}
 .dash-head .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -2011,6 +2025,14 @@ td > :is(.mlink,.prod,.who-cell){display:flex;justify-content:flex-start;max-wid
 td > :is(.mlink,.prod,.who-cell) > :is(span,div):last-child{min-width:0;overflow:hidden}
 td > :is(.mlink,.prod,.who-cell) :is(b,small){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 td > :is(.mlink,.prod,.who-cell) .avatar{flex:none}
+/* …and the column takes that cap too (Safwat 26 Dec — «شيك علي شكل الجدول ده غلط», his «تفاصيل نشر الكامبين»; ui-rhythm decision 7): a table
+   sizes its columns leaving a percentage max-width out, so a long description made its column as wide as the whole text while the cell
+   showed only 260px of it — a wide empty column that pushed the others out of the card. The name's part gets a cap in pixels, which the
+   column's width counts (the picture 40 + the gap 8 + 212 = the cell's 260); the cell itself still fits a narrower column (min(260px,100%)) */
+@media (min-width:1024px){
+  td > :is(.mlink,.prod,.who-cell) > :is(span,div):last-child{max-width:212px}
+  td > :is(.mlink,.prod,.who-cell) > :is(span,div):only-child{max-width:260px}
+}
 
 /* ===== the owner 13 Nov — mobile review (docs/superpowers/plans/2026-11-13-mobile-review.md) ===== */
 @media (max-width:767px){
@@ -3428,9 +3450,9 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
   /* the order's edge travels with it while the table slides (a collapsed border stays with the grid) */
   .trk-root .trk-tbl.sticky-col1.sticky-sel tr>:nth-child(2){border-inline-end:0;box-shadow:inset 1px 0 0 var(--color-border-subtle)}
   /* the slide bar over the table — the one under it is a long way down */
-  .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0;scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+  .trk-xbar{overflow-x:auto;overflow-y:hidden;margin:0}
   .trk-xbar>div{height:1px}
-  .trk-root [data-trk-box]{scrollbar-width:thin;scrollbar-color:var(--color-border-default) transparent}
+  /* both bars the slim one on a beige track every sliding table has (ui-rhythm decision 7 — the bars' rule near the tabs' one) */
 }
 @media (max-width:1023px){.trk-xbar{display:none}}
 

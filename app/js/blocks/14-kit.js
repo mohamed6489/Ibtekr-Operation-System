@@ -1194,7 +1194,7 @@
       error ? h('div', { class: 'err-msg', role: 'alert', id: id + '-err' }, error) : help ? h('p', { class: 't-small help', style: 'margin:0' }, help) : null);
   }
   // the customer-service channels a member works on (the v6 prototype's helpers; the settings page reads them — phase 11)
-  const chanAll = (m) => !!m && (m.id === 'M01' || m.role === 'أدمن');
+  const chanAll = (m) => !!m && (m.id === 'M01' || (m.roleId ? m.roleId === 'admin' : m.role === 'أدمن')); // 2026-12-26-dashboard-roles-tiles.md decision 2: by the role's id
   const chanList = (m) => (m && Array.isArray(m.chans) ? m.chans : []);
   const canChan = (m, id) => chanAll(m) || chanList(m).indexOf(id) > -1;
   const chanMembers = (id) => store.members.filter((m) => m.status !== 'invited' && canChan(m, id) && !chanAll(m));

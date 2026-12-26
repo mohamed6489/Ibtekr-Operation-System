@@ -151,6 +151,13 @@ test('the roster: a member only hr_team() shows (a manager\'s team the profiles 
   eq(solo.H.team().map((m) => m.id), ['M03'], 'N: me');
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 2: the admin by his role's id — on the live system his team is «الإدارة» (0128)
+test('team() leaves a salary-less admin out by his role\'s id under the live team names; a member whose team is merely named like the old admin stays', async () => {
+  const L = load(); L.store.members[0].role = 'الإدارة'; L.store.members[0].roleId = 'admin'; L.store.members[2].role = 'أدمن'; L.store.members[2].roleId = 'cs';
+  await L.H.load();
+  eq(L.H.team().map((m) => m.id), ['M02', 'M03', 'M05']);
+});
+
 test('myShift: my open shift within 20 hours, else today\'s, else null (the clock after a refresh or on another device)', async () => {
   const { H } = load({ meId: B, meCode: 'M02', role: 'ops', perms: { 'hr.view': 'P' } }); await H.load();
   eq(H.myShift(), { id: 1, day: '2026-11-05', in_at: cairo('2026-11-05', '09:02'), out_at: null, remote: false, done: 0, sessions: 1, ot_from: null, ot_ticket: null, presence_due: null });

@@ -9,7 +9,9 @@
   'use strict';
 
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-  const OPEN_STATUSES = new Set(['جاري التنفيذ', 'معلّق', 'قيد الشحن']);
+  // 2026-12-26-dashboard-roles-tiles.md decision 7: «مفتوح» = every status still being worked on — the orders the dashboard counts open
+  // (the v2 prototype's three left «جاهز للشحن» and «قيد الانتظار» out of «تحتاج تدخّل» and «حالة التسليم»)
+  const OPEN_STATUSES = new Set(['قيد الانتظار', 'جاري التنفيذ', 'جاهز للشحن', 'معلّق', 'قيد الشحن']);
   const STATUS_ORDER = ['جاري التنفيذ', 'مكتمل', 'قيد الشحن', 'معلّق', 'ملغي', 'مرتجع'];
   const CONFIRM_ORDER = ['مؤكد بعربون', 'مؤكد بدون عربون', 'غير مؤكد', 'في انتظار الرد'];
   const DAY = 86400000;
@@ -104,12 +106,13 @@
     const cur = summarize(rows), prev = summarize(prevRows);
     const weekly = weeklyBuckets(range.from, range.to);
     rows.forEach((r) => { const d = orderDate(r, today); const w = weekly.find((x) => d >= x.from && d <= x.to); if (w) { w.count++; w.total += Number(r.total) || 0; } });
-    const byDelivery = { ok: 0, risk: 0, late: 0 }; rows.forEach((r) => { byDelivery[r.delivery] = (byDelivery[r.delivery] || 0) + 1; });
+    // decision 7: «حالة التسليم» = the period's orders still open (a closed order has no delivery state) — out of openCount, not every order
+    const openRows = rows.filter(isOpen); const byDelivery = { ok: 0, risk: 0, late: 0 }; openRows.forEach((r) => { byDelivery[r.delivery] = (byDelivery[r.delivery] || 0) + 1; });
     const actionRows = rows.filter(needsAction).sort((a, b) => b.ageDays - a.ageDays || b.total - a.total);
     const MIN = 10;
     return Object.assign(cur, {
       rows, prev,
-      byStatus: countBy(rows, 'status', STATUS_ORDER), byConfirm: countBy(rows, 'confirm', CONFIRM_ORDER), byDelivery, weekly, actionRows,
+      byStatus: countBy(rows, 'status', STATUS_ORDER), byConfirm: countBy(rows, 'confirm', CONFIRM_ORDER), byDelivery, openCount: openRows.length, weekly, actionRows,
       deltas: { count: delta(cur.count, prev.count, 'up', MIN), avg: delta(cur.avg, prev.avg, 'up', MIN), completionRate: delta(Math.round(cur.completionRate * 100), Math.round(prev.completionRate * 100), 'up', MIN), needAction: delta(cur.needAction, prev.needAction, 'down', 3) },
     });
   }

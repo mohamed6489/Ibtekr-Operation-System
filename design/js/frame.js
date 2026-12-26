@@ -30,3 +30,11 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   leave(url.href);
 });
+
+// Escape while the keyboard is inside the page: the popup closes. A handler of ours that already used the key wins (defaultPrevented),
+// and on its own page — no popup — Escape is the browser's. The message goes to the store's own origin, never '*'.
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !parent) return;
+  e.preventDefault();
+  window.parent.postMessage({ type: 'ibtekr-design-close' }, parent);
+});

@@ -24,11 +24,31 @@
   var root = host.attachShadow({ mode: 'open' });
   var style = document.createElement('style'); style.textContent = CSS;
 
-  var open = null; // { box, frame, button, scroll, pushed }
+  var open = null; // { over, box, frame, button, scroll, pushed }
   function lang() { return /^en/i.test(document.documentElement.lang || '') ? 'en' : 'ar'; }
 
+  // The staging copy's banner (tools/wp-snippets/ibtekr-staging-quiet.php) is fixed at the top of every page. The popup starts below it,
+  // so the banner covers neither the close button nor the top of the design page. On the live store there is no banner and nothing moves.
+  function quietBar() {
+    var bar = document.getElementById('ibtekr-quiet');
+    return bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+  }
+
+  // The page behind the popup is inert while it is open (Tab stays inside the popup, the page is not read out either), and it comes
+  // back exactly as it was when the popup closes.
+  function behind(on) {
+    Array.prototype.forEach.call(document.body.children, function (el) {
+      if (el === host) return;
+      if (on) {
+        if (el.__ibtekrInert === undefined) { el.__ibtekrInert = el.inert === true; el.inert = true; }
+      } else if (el.__ibtekrInert !== undefined) { el.inert = el.__ibtekrInert; delete el.__ibtekrInert; }
+    });
+  }
+
   function draw(url, button) {
+    var name = (button && button.textContent ? button.textContent : '').trim() || 'اعمل تصميمك';
     var over = document.createElement('div'); over.className = 'over'; over.setAttribute('role', 'dialog'); over.setAttribute('aria-modal', 'true');
+    over.setAttribute('aria-label', name); // a dialog with a name: «ابدأ التصميم» reads as what it opens
     var box = document.createElement('div'); box.className = 'box';
     var frame = document.createElement('iframe');
     frame.src = url; frame.title = (button.textContent || '').trim() || 'اعمل تصميمك';
@@ -40,14 +60,17 @@
     x.addEventListener('click', function () { close(true); });
     box.append(frame, x); over.append(box); root.replaceChildren(style, over);
     if (!host.isConnected) document.body.append(host);
-    return { box: box, frame: frame, button: button, scroll: document.body.style.overflow, pushed: false };
+    return { over: over, box: box, frame: frame, button: button, scroll: document.body.style.overflow, pushed: false };
   }
 
   function openPage(url, button) {
     if (open) return;
     open = draw(url, button);
+    var bar = quietBar();
+    if (bar > 0) open.over.style.top = bar + 'px'; // the staging banner keeps its strip; the popup starts under it
     try { history.pushState({ ibtekrDesign: 1 }, '', location.href); open.pushed = true; } catch (e) { /* a page that cannot push still opens */ }
     document.body.style.overflow = 'hidden';
+    behind(true);
     root.querySelector('.x').focus();
     open.frame.addEventListener('load', function () {
       if (open && open.frame.contentWindow) open.frame.contentWindow.postMessage({ type: 'ibtekr-design-open' }, PAGE);
@@ -60,6 +83,7 @@
     var o = open, pushed = o.pushed; open = null;
     host.remove();
     document.body.style.overflow = o.scroll;
+    behind(false);
     if (o.button && o.button.isConnected) o.button.focus(); // the focus goes back to the button that opened it
     if (back && pushed) history.back();
   }
@@ -70,13 +94,17 @@
     try { target = new URL(String(url), location.href); } catch (e) { return; }
     if (target.origin !== location.origin) return; // the store's own pages only
     close(false);
-    if (target.pathname + target.search !== location.pathname + location.search) location.assign(target.href);
+    // replace, not assign: the popup's own step is gone from the history, so one «back» from the cart is the product page again
+    if (target.pathname + target.search !== location.pathname + location.search) location.replace(target.href);
   }
 
   addEventListener('message', function (e) {
     if (e.origin !== PAGE || !open || e.source !== open.frame.contentWindow) return;
     var d = e.data;
-    if (!d || typeof d !== 'object' || d.type !== 'ibtekr-design-leave') return;
+    if (!d || typeof d !== 'object') return;
+    // Escape pressed while the keyboard is inside the design page: the page says «close» on the same channel and the store closes
+    if (d.type === 'ibtekr-design-close') { close(true); return; }
+    if (d.type !== 'ibtekr-design-leave') return;
     leave(d.url);
   });
 

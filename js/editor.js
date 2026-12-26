@@ -70,7 +70,7 @@ export function mount(host, o) {
   // ---------------------------------------------------------------- the shell
   const root = el('div', { class: 'shell' });
   const bar = el('header', { class: 'bar' });
-  const ed = el('main', { class: 'ed' });
+  const ed = el('div', { class: 'ed', role: 'main' });
   const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': T('toolsLabel') });
   const panel = el('section', { class: 'panel', role: 'tabpanel' });
   const stage = el('section', { class: 'stage' });
@@ -102,7 +102,7 @@ export function mount(host, o) {
     // the safety margin: the line inside the print area that the prototype draws, and the words beside it; the mug's handles
     // are named down the two sides of the board
     margin.replaceChildren(el('span', { text: T('safety') }));
-    board.dataset.handle = T('handle');
+    board.dataset.sides = T('handle'); // the label down the two sides, not a handle to grab
     drawSel();
   }
 

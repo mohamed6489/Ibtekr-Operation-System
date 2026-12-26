@@ -48,7 +48,7 @@ img{display:block;max-width:100%}
 .board svg{display:block;touch-action:none;border-radius:var(--radius-sm);box-shadow:0 2px 18px rgb(46 42 27 / .16);background:var(--color-bg-base)}
 .sb{position:absolute;inset-block:28px 20px;inset-inline:48px;border:2px dashed var(--color-border-default);border-radius:var(--radius-sm);pointer-events:none;opacity:.8}
 .sb span{position:absolute;inset-block-start:-11px;inset-inline-start:8px;padding:0 6px;font-size:11px;color:var(--color-text-secondary);background:var(--color-bg-tint)}
-.board::before,.board::after{content:attr(data-handle);position:absolute;inset-block-start:50%;font-size:12px;color:var(--color-text-secondary);
+.board::before,.board::after{content:attr(data-sides);position:absolute;inset-block-start:50%;font-size:12px;color:var(--color-text-secondary);
   writing-mode:vertical-rl;transform:translateY(-50%);letter-spacing:2px;pointer-events:none}
 .board::before{inset-inline-start:10px}
 .board::after{inset-inline-end:10px}

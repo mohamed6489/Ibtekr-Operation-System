@@ -24,7 +24,9 @@ export function mount(host, o) {
   const areas = config.areas || [];
   let area = areas.find((a) => a.id === design.area) || areas[0];
   const hist = new D.History(design.doc || D.newDoc({ area }));
-  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, fit: 1, step: 'design', version: design.version || 1, saving: 0, savedAt: 0, conflict: false, busy: false, notes: [], carted: false };
+  // a design that was never saved is version 0 (not 1): the first save has to match the row the server made
+  const startVersion = Number.isInteger(design.version) ? design.version : 0;
+  const state = { tab: 'tpl', occ: null, sel: null, zoom: 1, fit: 1, step: 'design', version: startVersion, saving: 0, savedAt: 0, conflict: false, busy: false, notes: [], carted: false };
   const photos = { ...(design.photos || {}) }; // asset id → href, for the pictures this design already has
   const sizes = new Map(); // asset id → {w, h} of the original, for the «small for this size» note
   let timer = 0, dead = false;
@@ -38,7 +40,7 @@ export function mount(host, o) {
   const panel = el('section', { className: 'panel' });
   const foot = el('footer', { className: 'foot' });
   host.replaceChildren(root);
-  root.append(bar, tools, main, foot);
+  root.append(bar, tools, main, panel, foot);
 
   const T = (k, ...a) => { const v = t[k]; return typeof v === 'function' ? v(...a) : v; };
   const fontFamily = (id) => (config.fonts || []).find((f) => f.id === id)?.family || id || 'Cairo';
@@ -49,7 +51,7 @@ export function mount(host, o) {
   const stage = el('div', { className: 'stage' });
   const selBox = el('div', { className: 'sel', hidden: true });
   stagewrap.append(stage, hint);
-  main.append(stagewrap, panel);
+  main.append(stagewrap);
 
   function drawStage() {
     const doc = hist.doc;

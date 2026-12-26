@@ -1,0 +1,81 @@
+// The seed of «اعمل تصميمك» (INSTRUCTIONS P2 item 6): the prototype's 110 templates, 8 occasions and 6 fonts in files under
+// tools/design-seed/, and a script that runs twice without making a second copy of anything — and not inside a migration.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { loadSeed, seed } from '../../tools/design-seed/seed.mjs';
+
+const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+const seedFiles = loadSeed();
+
+/** A store in memory: upsert by the row's own name, like the database does. */
+function memoryStore() {
+  const tables = {};
+  const keys = (row, onConflict) => onConflict.split(',').map((c) => c.trim()).map((c) => String(row[c]));
+  return {
+    tables,
+    async upsert(table, rows, onConflict) {
+      const list = (tables[table] ??= []);
+      for (const row of rows) {
+        const want = keys(row, onConflict).join('|');
+        const at = list.findIndex((r) => keys(r, onConflict).join('|') === want);
+        if (at >= 0) list[at] = { ...list[at], ...row }; else list.push({ ...row });
+      }
+    },
+    async update(table, patch, [col, op, value]) {
+      for (const row of tables[table] ?? []) if (op === 'neq' ? String(row[col]) !== String(value) : String(row[col]) === String(value)) Object.assign(row, patch);
+    },
+    async select(table, cols, [col, , value]) {
+      return (tables[table] ?? []).filter((r) => String(r[col]) === String(value)).map((r) => Object.fromEntries(cols.split(',').map((c) => [c.trim(), r[c.trim()]])));
+    },
+  };
+}
+
+test('the prototype’s library is in the seed: 110 templates, 8 occasions, 6 fonts, and the mug’s own row', () => {
+  assert.equal(seedFiles.templates.length, 110);
+  assert.equal(seedFiles.occasions.length, 8);
+  assert.equal(seedFiles.fonts.length, 6);
+  const mug = seedFiles.products.find((p) => p.key === 'mug');
+  assert.ok(mug, 'the mug is a row in the seed, not a line of code');
+  assert.deepEqual(mug.areas.map((a) => [a.side, a.w, a.h]), [['front', 205, 90]], 'the prototype’s print size');
+  assert.ok(seedFiles.templates.filter((t) => t.art).length > 80, 'the drawings came with them');
+  for (const t of seedFiles.templates) {
+    assert.match(t.id, /^[a-z0-9][a-z0-9-]{1,40}$/, t.id);
+    assert.ok(t.ar && t.en, t.id + ' has both names');
+    assert.ok(Array.isArray(t.occ), t.id + ' has its occasions');
+    assert.ok(Array.isArray(t.elements), t.id + ' has its starting elements');
+  }
+  for (const f of seedFiles.fonts) assert.ok(f.family && f.file && f.weight >= 100, f.id);
+  assert.equal(seedFiles.fonts.filter((f) => f.def).length, 1, 'one default font');
+});
+
+test('the seed runs twice and writes no second copy of anything', async () => {
+  const store = memoryStore();
+  const first = await seed(store, seedFiles, { storeProductId: 16 });
+  const counts = Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length]));
+  const second = await seed(store, seedFiles, { storeProductId: 16 });
+  assert.deepEqual(second, first, 'the same run, the same counts');
+  assert.deepEqual(Object.fromEntries(Object.keys(store.tables).map((t) => [t, store.tables[t].length])), counts, 'and no row added');
+  assert.deepEqual(counts, { design_occasions: 8, design_fonts: 6, design_templates: 110, design_products: 1, design_areas: 1, design_product_templates: seedFiles.templates.filter((t) => (t.products || []).includes('mug')).length });
+  assert.equal(store.tables.design_fonts.filter((f) => f.is_default).length, 1, 'a second run does not meet the one-default index');
+  const mug = store.tables.design_products[0];
+  assert.equal(mug.product_id, 16);
+  assert.equal(mug.shape, 'full');
+});
+
+test('without the store’s product id the library is seeded and the mug’s row waits for it', async () => {
+  const store = memoryStore();
+  const counts = await seed(store, seedFiles, {});
+  assert.deepEqual([counts.templates, counts.occasions, counts.fonts, counts.products], [110, 8, 6, 0]);
+  assert.equal(store.tables.design_products, undefined);
+});
+
+test('the seed is files, not a migration', () => {
+  const files = readdirSync(new URL('../../tools/design-seed/', import.meta.url)).map(String);
+  for (const f of ['templates.json', 'occasions.json', 'fonts.json', 'products.json', 'seed.mjs']) assert.ok(files.includes(f), f);
+  assert.doesNotMatch(read('tools/design-seed/seed.mjs'), /insert into|create table/i, 'no SQL of its own');
+  const migrations = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).map(String);
+  const editor = migrations.filter((m) => /^0900_/.test(m));
+  assert.deepEqual(editor, ['0900_design_editor.sql']);
+  assert.doesNotMatch(read('supabase/migrations/0900_design_editor.sql'), /mug-party|بلالين/, 'the templates are not in the migration');
+});

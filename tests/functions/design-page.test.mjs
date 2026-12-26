@@ -22,11 +22,20 @@ test('the colours, sizes and font are the system’s own', () => {
 
 test('both languages say the same things', () => {
   assert.deepEqual(Object.keys(TEXT.en).sort(), Object.keys(TEXT.ar).sort());
-  for (const l of ['ar', 'en']) for (const [k, v] of Object.entries(TEXT[l])) assert.ok(typeof v === 'function' ? v(250).includes('250') : v.trim(), l + '.' + k);
-  for (const k of Object.keys(TEXT.ar)) if (typeof TEXT.ar[k] === 'string') { assert.match(TEXT.ar[k], /[؀-ۿ]/, k); assert.doesNotMatch(TEXT.en[k], /[؀-ۿ]/, k); }
-  const main = read('design/js/main.js');
-  for (const k of Object.keys(TEXT.ar)) assert.match(main, new RegExp(`\\bt\\.${k}\\b`), k + ' is used');
-  for (const [, k] of main.matchAll(/\bt\.([a-zA-Z]+)\b/g)) assert.ok(k in TEXT.ar, 't.' + k + ' exists');
+  const filled = (v) => (typeof v === 'function' ? v(250).includes('250') : typeof v === 'string' ? !!v.trim() : Array.isArray(v) ? v.length > 0 && v.every((x) => typeof x === 'string' && x.trim()) : Object.keys(v).length > 0 && Object.values(v).every((x) => typeof x === 'string' && x.trim()));
+  for (const l of ['ar', 'en']) for (const [k, v] of Object.entries(TEXT[l])) assert.ok(filled(v), l + '.' + k);
+  // Arabic in Arabic and English in English, for every single word; a list (the steps) one by one
+  const strings = (l) => Object.entries(TEXT[l]).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : Array.isArray(v) ? v.map((x, i) => [k + '[' + i + ']', x]) : Object.entries(v).map(([k2, x]) => [k + '.' + k2, x])));
+  const ar = Object.fromEntries(strings('ar')), en = Object.fromEntries(strings('en'));
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(ar).sort(), 'the same words in both');
+  for (const [k, v] of Object.entries(ar)) { assert.match(v, /[؀-ۿ]/, k); assert.doesNotMatch(en[k], /[؀-ۿ]/, k); }
+  // every word lives in text.js and is said by one of the page's modules (phase 2 split the screen into editor.js and doc.js)
+  const modules = readdirSync(new URL('../../design/js/', import.meta.url)).map(String).filter((f) => f.endsWith('.js')).map((f) => read('design/js/' + f)).join('\n');
+  for (const k of Object.keys(TEXT.ar)) {
+    const used = new RegExp(`\\bT?\\.?\\b${k}\\b`).test(modules) || modules.includes(`'${k}'`) || modules.includes(`t.${k}`);
+    assert.ok(used, k + ' is used');
+  }
+  for (const [, k] of modules.matchAll(/\bT\('([a-zA-Z]+)'/g)) assert.ok(k in TEXT.ar, 'T(\'' + k + '\') exists');
 });
 
 test('one door out: the function’s address, and the same host in the page’s policy', () => {
@@ -34,14 +43,16 @@ test('one door out: the function’s address, and the same host in the page’s 
   assert.equal(u.protocol, 'https:');
   assert.equal(u.pathname, '/functions/v1/design');
   assert.deepEqual(csp['connect-src'], [u.origin]);
+  assert.ok(csp['img-src'].includes(u.origin), 'a design’s photos come from the same project, by a signed link');
   assert.deepEqual(csp['default-src'], ["'none'"]);
-  assert.deepEqual(csp['script-src'], ["'self'"], 'no inline script and no outside one');
+  // the page's own scripts, and Cloudflare's Turnstile — asked for only when the function asks for it (P2, PLAN section 14)
+  assert.deepEqual(csp['script-src'], ["'self'", 'https://challenges.cloudflare.com'], 'no inline script, and no other outside one');
   // the store's own pages put this page in their popup (P1); nobody else frames it
   assert.deepEqual(csp['frame-ancestors'], ['https://ibtekr.club', 'https://*.ibtekr.club']);
   assert.ok(!csp['frame-ancestors'].includes("'none'") && !csp['frame-ancestors'].includes('*'));
   assert.doesNotMatch(read('design/.htaccess'), /Header\s+always\s+set\s+X-Frame-Options/, 'a header that cannot name our subdomains would fight the list');
   for (const f of files.filter((x) => /\.(html|css|js)$/.test(x))) {
-    const out = [...read('design/' + f).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]).filter((h) => !(h === 'ibtekr.club' || h.endsWith('.ibtekr.club') || h === u.host || h === 'www.w3.org')); // w3.org is the SVG namespace, not a request
+    const out = [...read('design/' + f).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]).filter((h) => !(h === 'ibtekr.club' || h.endsWith('.ibtekr.club') || h === u.host || h === 'www.w3.org' || h === 'challenges.cloudflare.com')); // w3.org is the SVG namespace, not a request
     assert.deepEqual(out, [], f + ' names no other site');
   }
   assert.doesNotMatch(read('design/index.html'), /<style|\sstyle=|\son[a-z]+=|<script(?![^>]*\ssrc=)/i, 'nothing inline');

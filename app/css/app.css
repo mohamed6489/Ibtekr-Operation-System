@@ -1595,6 +1595,18 @@ tr.af-hide{display:none!important}
    الأزرار، أزرار الأيقونات، القوايم المنسدلة، حقول البحث والتاريخ كلهم بيمشوا على نفس الجدول.
    الملف ده بيتحمّل آخر حاجة عشان يكون هو المرجع. */
 :root{--ctl-sm:32px;--ctl-md:36px;--ctl-lg:44px}
+/* Instinct's role names (2026-12-26-instinct-items.md item 2): one name per job, every one an alias of a kit token above — no
+   second set of sizes or colours (tests/tools/role-tokens.test.mjs). New code may say what a value is for; the kit names stay. */
+:root{
+  --space-inline:var(--space-xs2);--space-stack:var(--space-sm);--space-card:var(--space-md);--space-section:var(--space-lg);
+  --control-h-sm:var(--ctl-sm);--control-h:var(--ctl-md);--control-h-lg:var(--ctl-lg);--tap-min:var(--ctl-lg);
+  --radius-control:var(--radius-md);--radius-pill:999px;
+  --surface:var(--color-bg-base);--surface-sunken:var(--color-bg-layout);--surface-hover:var(--color-bg-hover,#F9F0E2);
+  --ink:var(--color-text-primary);--ink-muted:var(--color-text-secondary);--line:var(--color-border-default);
+  --shadow-raised:var(--shadow-card);--shadow-overlay:var(--shadow-popover);
+  --dur-quick:120ms;--dur-base:180ms;--dur-slow:280ms;--ease-out:cubic-bezier(.2,.8,.2,1);
+  --focus-outline:2px solid var(--color-brand-default);
+}
 
 /* md — الافتراضي (ديسكتوب بكل عروضه، من غير تصغير عند 1300) */
 .btn,.btn.sm,.btn.lg{height:var(--ctl-md);min-height:var(--ctl-md);padding:0 14px;font-size:14px;gap:8px}
@@ -3623,3 +3635,11 @@ button.trk-flag:focus-visible{outline:2px solid var(--color-brand-default);outli
 /* a table's name for a screen reader (the kit's hidden <caption>, held at left:-9999px) made every table that has one look 10,000px wider than
    its box — a false «there is more» shadow and an empty sideways slide (24 Dec — the makers' portal's tables, «تخيّل»'s counters): hidden in place */
 .scroll-x caption{left:auto!important;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}
+
+/* ===== table cell alignment (Safwat 26 Dec — 2026-12-23-ui-rhythm.md decision 8): words from the cell's start, amounts and counts at
+   its end in same-width digits, statuses / chips / icons centred as before — js/pages/table-align.js marks each column (data-al).
+   Computer only: below 1024 the tables are cards. */
+@media (min-width:1024px){
+  table :is(th,td)[data-al="t"]{text-align:start}
+  table :is(th,td)[data-al="n"]{text-align:end;font-variant-numeric:tabular-nums}
+}

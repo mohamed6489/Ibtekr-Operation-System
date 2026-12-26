@@ -70,7 +70,7 @@ test('filters and sort: status chips, brand / category multi-selects, search by 
   const fbtn = page.locator('#pg-products [data-fm-btn="products"]'); const fm = page.locator('[data-fm-menu="products"]');
   await expect(fbtn.locator('.val')).toHaveText('فلتر');
   await fbtn.click();
-  await expect(fm.locator('[data-fm-tab]')).toHaveText(['الحالة', 'البراند', 'المبتكر', 'القسم', 'المخزون', 'النوع', 'السعر', 'مرات الشراء']); // the owner 12 Nov: tabs in a strip · «الحالة»: comments decision 61
+  await expect(fm.locator('[data-fm-tab]')).toHaveText(['الحالة', 'البراند', 'المبتكر', 'القسم', 'المخزون', 'النوع', 'المقاس', 'السعر', 'مرات الشراء']); // «المقاس»: Instinct item 3 · the owner 12 Nov: tabs in a strip · «الحالة»: comments decision 61
   await fm.locator('[data-fm-tab="brand"]').click();
   await expect(fm.locator('[data-fm-key="brand"] [role=menuitemcheckbox]').first()).not.toContainText(':'); // the values alone
   await fm.locator('[data-fm="brand:Antikiano"]').click();

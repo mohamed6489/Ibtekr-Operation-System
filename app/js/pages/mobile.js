@@ -13,11 +13,20 @@
     '@media (pointer:coarse) and (prefers-reduced-motion:reduce){.btn,.ibtn,.sc,.ocb,.car-b{transition:none}.btn:active,.ibtn:active,.sc:active,.car-b:active{transform:none}}',
     /* ---- phone ---- */
     '@media (max-width:767px){',
-    /* the head: the title and the sync on one line, then sort · filter · files as three equal buttons */
-    '.ph{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:center}',
-    '.ph .tb{grid-column:1 / span 3;min-width:0}.ph h1{font-size:22px;line-height:32px;font-weight:700}',
-    '.ph #sync{grid-column:4 / span 3;grid-row:1;min-width:0;padding-inline:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.ph .btn,.ph .dd.btn{grid-column:span 2;min-width:0;padding-inline:6px;gap:4px;font-size:13px}.ph .btn span,.ph .dd.btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    /* the head (Instinct's review, Safwat 26 Dec — docs/superpowers/plans/2026-12-26-instinct-items.md item 10): three tidy lines —
+       the title and the sync; the search field always open beside «فلتر» and the sort; the period and «الملفات». The search field
+       is moved into the head on a phone only (placeSearch below — the same element, its listeners and ids kept) */
+    '.ph{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}',
+    '.ph .tb{grid-column:1;grid-row:1;min-width:0}.ph h1{font-size:22px;line-height:32px;font-weight:700}',
+    '.ph .grow{display:none}',
+    '.ph #sync{grid-column:2 / span 2;grid-row:1;min-width:0;padding-inline:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.ph .btn,.ph .dd.btn{margin:0;align-self:center;min-width:0;min-height:var(--ctl-lg,44px);padding-inline:10px;gap:4px;font-size:13px}.ph .btn span,.ph .dd.btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.ph #qbtn,.ph #qclose{display:none}',
+    '.ph #qrow{grid-column:1;grid-row:2;display:flex!important;align-self:center;align-items:center;min-width:0;margin:0!important;padding:0;border:0;background:none}.ph .qrow .sq{flex:1;min-width:0;height:var(--ctl-lg,44px)}.ph .qrow input{min-width:0;text-overflow:ellipsis}',
+    '.ph #fbtn{grid-column:2;grid-row:2}.ph #fbtn>svg:last-child{display:none}',
+    '.ph label.dd.btn{grid-column:3;grid-row:2;width:var(--ctl-lg,44px);padding:0;justify-content:center}.ph label.dd.btn>span,.ph label.dd.btn>svg:last-of-type:not(:first-of-type){display:none}',
+    '.ph #perb{grid-column:1;grid-row:3}',
+    '.ph #actbtn{grid-column:2 / span 2;grid-row:3}',
     '.ph small,small{font-size:12px}',
     /* a field you type in: 16px, so the phone does not zoom the page */
     'input,select,textarea{font-size:16px!important}',
@@ -121,7 +130,19 @@
   function dress(host) {
     var root = host && host.shadowRoot; if (!root || root.querySelector('style[data-mobile]')) return;
     var st = document.createElement('style'); st.setAttribute('data-mobile', ''); st.textContent = ORDERS_CSS; root.appendChild(st);
-    quietFocus(root);
+    quietFocus(root); placeSearch(root);
+  }
+  /* On a phone the search field sits in the head, beside «فلتر» and the sort, and stays open (item 10); on a wider screen it goes
+     back under the head, behind «بحث», as the page drew it. Only the element's place changes — the same node, so its listeners,
+     its value and its ids stay. */
+  function placeSearch(root) {
+    var phone = window.matchMedia ? window.matchMedia('(max-width:767px)') : null; if (!phone) return;
+    var put = function () {
+      var q = root.getElementById('qrow'); var ph = root.querySelector('.ph'); if (!q || !ph) return;
+      if (phone.matches) { if (q.parentNode !== ph) ph.appendChild(q); }
+      else if (q.parentNode === ph) ph.parentNode.insertBefore(q, ph.nextSibling);
+    };
+    put(); if (phone.addEventListener) phone.addEventListener('change', put);
   }
   /* On a touch screen a field that takes the focus by itself throws the keyboard over half the page. The filter focuses its
      «اوصف إزاي تفلتر» box as it opens — fine with a keyboard on the desk, in the way on a phone. So there, a focus the member

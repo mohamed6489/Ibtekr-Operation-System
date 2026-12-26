@@ -64,7 +64,7 @@ function textEl(o, def) {
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));
-  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" style="white-space:pre">${spans}</text></g>`;
+  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
 }
 
 function photoEl(o, def) {

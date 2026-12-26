@@ -16,6 +16,8 @@
 //     comes in, the maker his the moment his product is confirmed, and the approval's alert the moment the request waits, instead
 //     of at the next quarter of an hour. Nothing else of the round runs here (no reports, snapshots, clean-up or backup), and a poke that
 //     finds a round in flight simply leaves: the round reads the same things since its own last run.
+//     In the quiet hours a run (a poke's or a round's) sends one thing alone — «أوردر جديد» to the customer who has just ordered
+//     (Safwat 26 Dec); every message that waits for their end keeps waiting.
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (the admin) → the last tick (sync_state «notify»), the channels' readiness (Resend key / WhatsApp link / template).
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
@@ -201,16 +203,20 @@ async function outsideChannels(deps: Deps, gates: { email: boolean; whatsapp: bo
 }
 // the messages the rules planned this tick: kept first (notif_ext_out — the engine's memory and the quiet hours' wait), sent after
 // — a maker's row names its maker (vendor_id), a customer's its order (order_id — 0217), never both; each kind in its own inserts (one batch
-// one set of columns: a maker's never names order_id)
-async function keepOutside(deps: Deps, ext: Json[]): Promise<number> {
-  let n = 0;
-  for (const list of [ext.filter((x) => x.order_id == null), ext.filter((x) => x.order_id != null)]) {
+// one set of columns: a maker's never names order_id). → how many were kept, and the rows of the ones that go out even in the quiet
+// hours (`atOnce` — «أوردر جديد» of an order just placed, customerPlan; Safwat 26 Dec): the caller sends those rows alone then
+async function keepOutside(deps: Deps, ext: Json[]): Promise<{ n: number; atOnce: number[] }> {
+  let n = 0; const atOnce: number[] = [];
+  const kinds: [Json[], boolean][] = [[ext.filter((x) => x.atOnce), true], [ext.filter((x) => x.order_id == null), false], [ext.filter((x) => x.order_id != null && !x.atOnce), false]];
+  for (const [list, now] of kinds) {
     for (let i = 0; i < list.length; i += 200) {
       const part = list.slice(i, i + 200).map((x) => ({ rule_id: x.rule_id, entity_id: x.entity_id, ...(x.order_id != null ? { order_id: x.order_id } : { vendor_id: x.vendor_id }), ch: x.ch, title: String(x.title ?? '').slice(0, 150), body: String(x.body).slice(0, 1000), at: x.at }));
-      const { error } = await deps.db.from('notif_ext_out').insert(part); if (error) throw new Error('db notif_ext_out ' + (error.code ?? '')); n += part.length;
+      const put = deps.db.from('notif_ext_out').insert(part);
+      const r = await (now ? put.select('id') : put); if (r.error) throw new Error('db notif_ext_out ' + (r.error.code ?? '')); n += part.length;
+      if (now) atOnce.push(...rows(r).map((x) => Number(x.id)));
     }
   }
-  return n;
+  return { n, atOnce };
 }
 // a makers' number's daily cap is shared with the auto-replies on it (settings «cs».auto.daily for wa1–wa3, the number's own
 // cap_per_day after — 0214): the makers' messages that went out on it since Cairo's midnight (notif_ext_out.channel — before 0214 every
@@ -220,7 +226,8 @@ async function waUsedToday(deps: Deps, nowMs: number, channel: string, auto: Rec
   const mine = rows(await deps.db.from('notif_ext_out').select('channel, result').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000));
   return mine.filter((r) => String(r.channel ?? 'wa2') === channel).length + (auto[channel] ?? 0);
 }
-// the waiting messages (none in the quiet hours — the caller): each claimed first (sent_at — two ticks never send one twice), then sent
+// the waiting messages (in the quiet hours `only` the rows the caller names — «أوردر جديد» just kept, Safwat 26 Dec; nothing that waited
+// from before is even read): each claimed first (sent_at — two ticks never send one twice), then sent
 // on its channel if that channel is still open; older than OUTSIDE_STALE_H = never (a message days late helps nobody); WhatsApp over its
 // number's daily cap waits for tomorrow (`capped`) → counts only. Each channel read apart, so a capped WhatsApp never holds an e-mail back.
 // WhatsApp goes out on the maker's number (0214 — makerSend): queued for the bridge on a QR number, sent now on a number on Meta. The
@@ -233,11 +240,11 @@ export const accountMail = (o: Json) => {
   const raw = isObj(o?.raw) ? o.raw : {}; const mail = isObj(raw.billing) && typeof raw.billing.email === 'string' ? raw.billing.email.trim() : '';
   return Number(raw.customer_id) > 0 && mail.length <= 200 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(mail) ? mail : '';
 };
-async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
+async function sendOutside(deps: Deps, ctx: Ctx, open: Outside, only: number[] | null = null): Promise<Json> {
   const counts: Json = { queued: 0, sent: 0, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0, opted_out: 0 };
   let orderCol = true; // before 0217 notif_ext_out has no order_id: the makers' rows still go
   const waitOf = async (ch: string) => {
-    const q = (cols: string) => deps.db.from('notif_ext_out').select(cols).eq('ch', ch).is('sent_at', null).order('at', { ascending: true }).limit(OUTSIDE_TICK);
+    const q = (cols: string) => { const w = deps.db.from('notif_ext_out').select(cols).eq('ch', ch).is('sent_at', null); return (only ? w.in('id', only) : w).order('at', { ascending: true }).limit(OUTSIDE_TICK); };
     const r = await q('id, ch, rule_id, vendor_id, order_id, at'); if (!r.error) return rows(r);
     orderCol = false; return rows(await q('id, ch, rule_id, vendor_id, at'));
   };
@@ -396,7 +403,8 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
   // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
   // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
-  // keeps when the wait began, and the first tick after the quiet hours sends what was written since
+  // keeps when the wait began, and the first tick after the quiet hours sends what was written since. One message does not wait: the
+  // customer's «أوردر جديد» while he has just ordered (Safwat 26 Dec — «على طول دايمًا»; below)
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
   // decision 21: a round's memory rows in one request (a poke's run reads only the wait's)
   const kept = fast ? null : await keptRows(deps, ['notify_held', TEAM_SNAP, TEAM_LOG, AR_SNAP, AR_LOG, SNAP_KEY, 'dev_check', 'cleanup', 'cs_media_expire']);
@@ -415,10 +423,12 @@ async function runTick(deps: Deps, opts: { dry?: boolean; fast?: string | null }
   // the outbound channels: the rules' messages of this tick (e-mail / WhatsApp, each behind its switch) — counts kept, never a text
   const outbound = Array.isArray(rules.outbound) ? rules.outbound : []; delete rules.outbound;
   if (outbound.length) rules.sent = await sendOut(deps, ctx, outbound).catch((e) => { console.error('notify send: ' + quiet(e)); return { failed: outbound.length }; });
-  // the alert's own maker (0213) and the order's own customer (0217): this tick's messages kept, then the waiting ones sent — after the quiet hours, as the team's
+  // the alert's own maker (0213) and the order's own customer (0217): this tick's messages kept, then the waiting ones sent — after the quiet hours, as the team's;
+  // in them only the rows this very run kept for an order just placed (`atOnce` — Safwat 26 Dec), so nothing that waits from before goes with them
   const ext = Array.isArray(rules.ext) ? rules.ext : []; delete rules.ext;
-  if (ext.length) rules.planned = await keepOutside(deps, ext).catch((e) => { console.error('notify outside: ' + quiet(e)); return 0; });
-  if (!quietOn) { const out = await sendOutside(deps, ctx, outside).catch((e) => { console.error('notify outside send: ' + quiet(e)); return null; }); if (out && Object.values(out).some((n) => Number(n) > 0)) rules.outside = out; }
+  const mine: { n: number; atOnce: number[] } = ext.length ? await keepOutside(deps, ext).catch((e) => { console.error('notify outside: ' + quiet(e)); return { n: 0, atOnce: [] }; }) : { n: 0, atOnce: [] };
+  if (ext.length) rules.planned = mine.n;
+  if (!quietOn || mine.atOnce.length) { const out = await sendOutside(deps, ctx, outside, quietOn ? mine.atOnce : null).catch((e) => { console.error('notify outside send: ' + quiet(e)); return null; }); if (out && Object.values(out).some((n) => Number(n) > 0)) rules.outside = out; }
   if (fast) return json(200, { result: 'ok', fast, at: ctx.now, notif: rules });
   // the saved reports that are «ذكي» too (0195 — Safwat 1 Dec, dec1-requests 4.1): each reaches its people's bell at its time
   const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });

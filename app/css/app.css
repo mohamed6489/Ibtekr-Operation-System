@@ -1937,7 +1937,8 @@ tr.dragging{background:var(--color-bg-tint)}
 #main .tbl-v2>.af-row,#vendors .tbl-v2>.af-row,#main .tbl-v2>.bulk-bar,#vendors .tbl-v2>.bulk-bar{margin-inline:20px}
 .tbl-v2>.sec-h,.tbl-v2>.table-title{align-items:center}
 @media (max-width:767px){.tq-btn{min-height:44px}.tq-row{flex-wrap:nowrap}}
-tr.tq-hide{display:none}
+/* the rows «بحث» hid: !important like tr.af-hide — below 1024px a row is a card (display:grid; «التتبع» by a stronger rule, mobile.css §52) */
+tr.tq-hide{display:none!important}
 /* the owner 12 Nov — «شكل الـ fields واسع أوي… خليه يبقى width بتاعه موزون ومنطقي زي الاسكرينات التانية، وزر الحفظ أو المتابعة العرض بتاعه
    منطقي… ونفس الكلام في فلو المنتجات الجديدة وأي فلو فيه التالي التالي» (Meta's editor): a multi-step flow sits in one centered column
    (the campaign, the studio — its wide steps a little wider), and the footer's buttons keep their own width (full width on a phone) */

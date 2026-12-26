@@ -1,4 +1,4 @@
--- 0294: «امسح كل حاجة» مع وجود تصميمات ونسخ منها.
+-- 0310: «امسح كل حاجة» مع وجود تصميمات ونسخ منها.
 \set ON_ERROR_STOP 1
 begin;
 insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-0000000d5b01','w-adm@x.local','0100d5b01');

@@ -286,7 +286,7 @@
 
 ## 9. الداتا
 
-الأولى اتبنت (`design_link`) واتجرّبت. رقمها `0294` بقى واخده شغل تاني على `main`، فبتاخد أول رقم فاضي وقت الدمج. التانية والتالتة نصهم في ملف الـ SQL **من قبل البروتوتايب**، وبيتكتبوا من جديد بالتعديلات اللي تحت أول كل مرحلة، ويتجرّبوا قبل ما يتطبّقوا.
+الأولى اتبنت (`design_link`) واتجرّبت. رقمها `0310` — `0294` بقى واخده شغل تاني على `main` فاتغيّر وقت الدمج. التانية والتالتة نصهم في ملف الـ SQL **من قبل البروتوتايب**، وبيتكتبوا من جديد بالتعديلات اللي تحت أول كل مرحلة، ويتجرّبوا قبل ما يتطبّقوا.
 
 | الـ migration | الجداول | المرحلة |
 |---|---|---|
@@ -508,7 +508,7 @@
 
 ## 19. الملفات
 
-- **اتعمل في المرحلة 1:** `design/` · `supabase/functions/design/` · `supabase/functions/_shared/design.js` · `supabase/migrations/0294_design_link.sql` واختباراته · `tools/wp-snippets/ibtekr-design.php` · `.github/workflows/deploy-design.yml` · `tools/design-store/` (المتجر المحلي للتجربة) · `tools/design-studio/` (صور المنتجات).
+- **اتعمل في المرحلة 1:** `design/` · `supabase/functions/design/` · `supabase/functions/_shared/design.js` · `supabase/migrations/0310_design_link.sql` واختباراته · `tools/wp-snippets/ibtekr-design.php` · `.github/workflows/deploy-design.yml` · `tools/design-store/` (المتجر المحلي للتجربة) · `tools/design-studio/` (صور المنتجات).
 - **صفحة العميل:** modules جوه `design/js/`، ومكتباتها نسخ ثابتة جوه `design/`، وملف البوب أب اللي الموقع بيحمّله.
 - **السيستم:** `app/js/pages/design/` (تاب لكل ملف) · `app/js/adapter/designs.js` · `app/css/design.css` · `app/js/design/render.js` (نفس ملف الرسم بتاع صفحة العميل بالحرف، واختبار بيقارنهم).
 - **بيتعدّل:** `portal` وشاشاتها الجديدة · `notify` · كتالوج التنبيهات بنسختيه · `app/js/pages/products.js` (⋮ والكارت) · `app/.htaccess` (صفحة التصميم جوه السيستم) · الـ workflows و`supabase/config.toml` · `tools/backup/plan.mjs` · برنامج ربط الواتساب لو وافقت على سؤال 4.

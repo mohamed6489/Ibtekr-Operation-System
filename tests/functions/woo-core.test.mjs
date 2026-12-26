@@ -449,7 +449,7 @@ test('mapOrder: commission_rate / commission_fee = the line\'s _dokan_commission
   assert.deepEqual(raw.meta_data.map((m) => m.key), ['_dokan_vendor_id', '_dokan_commission_rate']);
 });
 
-test('mapOrder: design_id = the uuid in the line\'s _ibtekr_design_id; anything else is no design, and the number never enters raw (0294)', () => {
+test('mapOrder: design_id = the uuid in the line\'s _ibtekr_design_id; anything else is no design, and the number never enters raw (0310)', () => {
   const D = '5f0c2b1e-7a44-4c1d-9b32-0a1b2c3d4e5f';
   const line = (value) => { const p = parent(); p.line_items[0].meta_data = [{ id: 1, key: '_dokan_vendor_id', value: '77' }, { id: 2, key: '_ibtekr_design_id', value }]; return mapOrder(p, { statusMap: MAP, vendorsByWooId: VENDORS, now: NOW }); };
   assert.equal(line(D).items[0].design_id, D);

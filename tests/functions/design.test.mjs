@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CART_PARAM, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, storeOk, storeSign, tokenHash, wooId } from '../../supabase/functions/_shared/design.js';
+import { CART_PARAM, boundHost, cartUrl, idsOf, isId, isToken, langOf, newToken, originsOf, productIn, sameHash, siteOk, storeOk, storeSign, tokenHash, wooId } from '../../supabase/functions/_shared/design.js';
 
 const NOW = '2026-12-23T12:00:00.000Z', T = Date.parse(NOW) / 1000;
 
@@ -81,4 +81,15 @@ test('the store’s file signs exactly what the function checks', () => {
   assert.match(php, /hash_hmac\(\s*'sha256'/);
   assert.match(php, new RegExp(`'${CART_PARAM}'`));
   assert.match(php, /_ibtekr_design_id/);
+});
+
+test('the site the store says it is: the linked host, and nothing else', () => {
+  const env = { WOO_URL: 'https://ibtekr.club' };
+  assert.equal(boundHost(env), 'ibtekr.club');
+  for (const none of [{}, { WOO_URL: '' }, { WOO_URL: 'not a url' }, { WOO_URL: 'ftp://ibtekr.club' }]) assert.equal(boundHost(none), '', JSON.stringify(none));
+  for (const yes of ['https://ibtekr.club', 'https://ibtekr.club/', 'https://IBTEKR.club/ar/product/magic-mug/?x=1']) assert.equal(siteOk(env, yes), true, yes);
+  for (const no of ['https://stage.ibtekr.club/', 'https://www.ibtekr.club/', 'https://ibtekr.club.evil.test/', 'https://evil.test/?u=https://ibtekr.club',
+    'https://ibtekr.test/', 'ibtekr.club', '', null, 7, {}, 'https://' + 'a'.repeat(300) + '.test/']) assert.equal(siteOk(env, no), false, JSON.stringify(no));
+  assert.equal(siteOk({ WOO_URL: 'https://stage.ibtekr.club' }, 'https://stage.ibtekr.club'), true, 'the staging copy is linked to itself');
+  assert.equal(siteOk({}, 'https://ibtekr.club'), false, 'no site linked: nobody is the site');
 });

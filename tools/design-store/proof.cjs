@@ -1,5 +1,5 @@
 // «اعمل تصميمك» from the product page to the system, with a real browser on the local store: store.sh proof [scenario ...]
-const { chromium } = require('playwright'); const { execFileSync, execSync } = require('child_process'), fs = require('fs'), DIR = process.env.STORE_DIR, ID = JSON.parse(fs.readFileSync(DIR + '/ids.json', 'utf8')), STORE = __dirname + '/store.sh', PG = `${process.env.STORE_PG}/${process.env.STORE_DB}`;
+const { chromium } = require('playwright'); const { execFileSync, execSync } = require('child_process'), crypto = require('crypto'), fs = require('fs'), DIR = process.env.STORE_DIR, ID = JSON.parse(fs.readFileSync(DIR + '/ids.json', 'utf8')), STORE = __dirname + '/store.sh', PG = `${process.env.STORE_PG}/${process.env.STORE_DB}`;
 const S = 'https://ibtekr.test', D = 'https://design.ibtekr.test', G = 'https://localtest.supabase.co';
 const MUG = '/product/magic-mug/', BOARD = '/product/engraved-board/', TEE = '/product/t-shirt/', CANDLE = '/product/plain-candle/', MUG_AR = '/product/' + encodeURIComponent('المج-السحري').toLowerCase() + '/';
 let bad = 0; const ok = (c, what, more = '') => { console.log((c ? '  ok   ' : '  FAIL ') + what + (c || !more ? '' : ' — ' + (typeof more === 'string' ? more : JSON.stringify(more)))); if (!c) bad++; return c; };
@@ -91,6 +91,67 @@ const T = {
     const url = (await (await p.request.post(G + '/functions/v1/design', { data: { action: 'to_cart', ...mine }, headers: { Origin: D } })).json()).url; await down('design'); wp('eval', '$l = get_option( "ibtekr_design_list" ); $l["at"] = 1; update_option( "ibtekr_design_list", $l );');
     try { const t0 = Date.now(); await p.goto(S + MUG); ok(await p.locator('[data-ibtekr-design]').count() === 1, `the product page still opens with its button (${Date.now() - t0} ms)`); await p.goto(url); ok(/could not add your design/.test(await p.locator('body').innerText()), 'adding to the cart says «try again»'); await p.goto(`${D}/?product=${ID.mug_en}&lang=en`); await p.getByRole('heading', { name: 'We could not open your design' }).waitFor(); ok(true, 'the design page says so too'); } finally { await down('design'); }
     await p.getByRole('button', { name: 'Try again' }).click(); await p.getByRole('button', { name: 'Add to cart' }).click(); await p.waitForURL(S + '/cart/**'); ok((await cart(p)).length === 1, 'back up: the same design goes to the cart');
+  },
+  // ---------------------------------------------------------------- P1: the popup, the site's name, the quiet copy
+
+  async popup() { // a computer: «ابدأ التصميم» opens the page over the product; the close button, Escape and the back button give it back
+    const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, locale: 'ar-EG' }), p = await c.newPage();
+    p.errs = []; p.on('pageerror', (e) => p.errs.push(String(e)));
+    await p.goto(S + MUG, { waitUntil: 'load' }); const btn = p.locator('form.cart [data-ibtekr-design]');
+    await btn.click(); await p.locator('[data-ibtekr-design-popup] iframe').waitFor();
+    ok(p.url().startsWith(S + MUG), 'the product page is still the page under the popup', p.url());
+    const src = await p.locator('[data-ibtekr-design-popup] iframe').getAttribute('src'); ok(src.startsWith(D + '/'), 'the popup holds the design page', src);
+    const f = p.frameLocator('[data-ibtekr-design-popup] iframe'); await f.getByRole('button', { name: /Make a test design|اعمل تصميم تجريبي/ }).waitFor();
+    const box = await p.locator('[data-ibtekr-design-popup] .box').boundingBox(); ok(box.width <= 1180 && box.height <= 900, 'a popup on a computer, not the whole screen', box);
+    await p.locator('[data-ibtekr-design-popup] .x').click(); await p.locator('[data-ibtekr-design-popup]').waitFor({ state: 'detached' });
+    ok(await p.evaluate(() => document.activeElement === document.querySelector('form.cart [data-ibtekr-design]')), 'the focus goes back to the button that opened it');
+    await btn.click(); await p.locator('[data-ibtekr-design-popup] iframe').waitFor(); await p.keyboard.press('Escape');
+    await p.locator('[data-ibtekr-design-popup]').waitFor({ state: 'detached' }); ok(true, 'Escape closes it');
+    await btn.click(); await p.locator('[data-ibtekr-design-popup] iframe').waitFor(); await p.goBack();
+    await p.locator('[data-ibtekr-design-popup]').waitFor({ state: 'detached' }); ok(p.url().startsWith(S + MUG), 'the back button closes the popup and the product page stays', p.url());
+    ok(!p.errs.length, 'no script errors', p.errs); await c.close();
+  },
+  async popupMobile() { // a phone: the page is the whole screen, and the page inside hands the store the cart
+    const p = await fresh(); await p.goto(S + MUG, { waitUntil: 'load' }); await p.locator('form.cart [data-ibtekr-design]').tap();
+    const box = await p.locator('[data-ibtekr-design-popup] .box').boundingBox(); ok(box.width === 390 && box.height === 844, 'the whole screen on a phone', box);
+    await p.locator('[data-ibtekr-design-popup] .x').click(); await p.locator('[data-ibtekr-design-popup]').waitFor({ state: 'detached' });
+    ok(p.url().startsWith(S + MUG), 'closed: back on the product page', p.url());
+    await p.locator('form.cart [data-ibtekr-design]').tap(); const f = p.frameLocator('[data-ibtekr-design-popup] iframe');
+    await f.getByRole('button', { name: /Make a test design|اعمل تصميم تجريبي/ }).click(); await f.getByRole('button', { name: /Add to cart|أضف للسلة/ }).click();
+    await p.waitForURL(S + '/cart/**'); ok(await p.locator('[data-ibtekr-design-popup]').count() === 0, 'the store’s own page went to the cart, not the frame'); ok(!p.errs.length, 'no script errors', p.errs);
+  },
+  async popupBroken() { // the file did not load: the button is a plain link to the page
+    const p = await fresh(); await p.route('**/js/popup.js', (r) => r.abort());
+    await p.goto(S + MUG, { waitUntil: 'load' }); await p.locator('form.cart [data-ibtekr-design]').tap(); await p.waitForURL(D + '/**');
+    ok(p.url().startsWith(D + '/'), 'without the file the button opens the page itself', p.url()); ok(await p.locator('[data-ibtekr-design-popup]').count() === 0, 'and there is no popup');
+  },
+  async wrongSite() { // a copy of the site with the same secret does not speak in its name
+    const keys = Object.fromEntries(fs.readFileSync(DIR + '/keys', 'utf8').split('\n').map((l) => l.trim().replace(/^export /, '')).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+    const call = (body) => { const raw = JSON.stringify(body), t = String(Math.floor(Date.now() / 1000)), sign = crypto.createHmac('sha256', keys.HOOK).update(`ibtekr-design.v1\n${t}\n${raw}`).digest('hex');
+      const out = execFileSync('curl', ['-sk', '--noproxy', '*', '-w', '\n%{http_code}', '-X', 'POST', '-H', 'content-type: application/json', '-H', 'x-ibtekr-time: ' + t, '-H', 'x-ibtekr-sign: ' + sign, '--data-binary', '@-', G + '/functions/v1/design'], { input: raw }).toString().trim().split('\n');
+      return [Number(out.pop()), JSON.parse(out.join('\n'))]; };
+    ok(call({ action: 'products', site: 'https://' + HOST })[0] === 200, 'the linked site’s own call: 200');
+    for (const site of [undefined, '', 'https://stage.' + HOST, 'https://www.' + HOST, 'https://' + HOST + '.evil.example']) {
+      const r = call({ action: 'products', ...(site === undefined ? {} : { site }) });
+      ok(r[0] === 403 && r[1].error === 'site', 'a call naming ' + (site === undefined ? 'no site' : site) + ': 403', r);
+    }
+  },
+  async quiet() { // the staging copy says nothing to the outside world
+    const say = (code) => wp('eval', code).trim();
+    ok(say('echo has_filter( "pre_wp_mail" ) ? "yes" : "no";') === 'yes', 'every email is answered «sent» and stops there');
+    ok(say('$r = wp_remote_get( "https://example.com/" ); echo is_wp_error( $r ) ? "blocked" : "passed";') === 'blocked', 'a request to any other server is blocked');
+    ok(say('$r = wp_remote_get( "https://localtest.supabase.co/functions/v1/design" ); echo is_wp_error( $r ) ? "blocked" : "passed";') === 'passed', 'the staging server is still reachable');
+    ok(say('echo apply_filters( "woocommerce_webhook_delivery_url", "https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/woo-webhook", 1, "order.created" );') === '', 'a webhook to the live system is blanked');
+    ok(say('echo implode( ",", array_keys( (array) apply_filters( "woocommerce_available_payment_gateways", array( "cod" => 1, "paymob" => 1 ) ) ) );') === 'cod', 'the checkout offers cash on delivery alone');
+    ok(say('echo (int) get_option( "blog_public" );') === '0', 'the site is not public');
+    const p = await fresh(); await p.goto(S + MUG, { waitUntil: 'load' });
+    ok((await p.locator('#ibtekr-quiet').innerText()).includes('نسخة تجريبية'), 'every page carries the banner');
+    const head = execFileSync('curl', ['-sk', '--noproxy', '*', '-I', S + MUG]).toString().toLowerCase(); ok(/x-robots-tag:\s*noindex/.test(head), 'the pages say noindex to every crawler');
+  },
+  async quietLive() { // the same file on the live domain does nothing at all
+    const say = (code) => wp('eval', code).trim();
+    ok(say('echo ibtekr_quiet_live( "ibtekr.club" ) && ibtekr_quiet_live( "www.ibtekr.club" ) ? "live" : "no";') === 'live', 'the file knows the two live names');
+    ok(say('echo ibtekr_quiet_live( "' + HOST + '" ) ? "live" : "no";') === 'no', 'and refuses only them');
   },
   async again() { // «اطلب تاني» → a copy of its own
     const pass = require('crypto').randomBytes(9).toString('hex'); wp('eval', `$u = get_user_by( "login", "buyer" ); $u ? wp_set_password( "${pass}", $u->ID ) : wp_insert_user( array( "user_login" => "buyer", "user_pass" => "${pass}", "user_email" => "buyer@example.test", "role" => "customer" ) );`);

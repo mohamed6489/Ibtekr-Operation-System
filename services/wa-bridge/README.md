@@ -89,6 +89,22 @@
   opening it again».
 - مفيش متغير جديد في `.env`.
 
+## ملفات التحديث (كل نسخة اتبعتت لصفوت في ملف برقم)
+التحديث على السيرفر: `cd ~ && tar xzf wa-bridge-<الرقم>.tar.gz && cd wa-bridge && sudo bash setup.sh`، وبعده
+`sudo docker compose logs | grep starting` بيقول النسخة. **الملف الجاي رقمه اللي بعد آخر رقم هنا، ويتكتب هنا.**
+
+| الملف | النسخة |
+|---|---|
+| `wa-bridge-8.tar.gz` | 1.2.0 |
+| `wa-bridge-9.tar.gz` | 1.2.1 |
+| `wa-bridge-10.tar.gz` | 1.2.2 |
+| `wa-bridge-11.tar.gz` | 1.2.3 |
+| `wa-bridge-12.tar.gz` | 1.3.0 |
+| `wa-bridge-13.tar.gz` | 1.3.1 |
+| `wa-bridge-14.tar.gz` | 1.4.0 (ومعاها 1.3.2) |
+| `wa-bridge-15.tar.gz` | 1.5.0 |
+| `wa-bridge-16.tar.gz` | 1.5.1 |
+
 ## التشغيل على سيرفر (VPS)
 1. سيرفر Linux عليه Docker (أي VPS بـ 1 GB رام كفاية).
 2. انسخ فولدر `services/wa-bridge` على السيرفر.

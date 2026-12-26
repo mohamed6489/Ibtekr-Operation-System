@@ -64,45 +64,50 @@ function textEl(o, def) {
   const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
   const rot = n(o.a, 0);
   const family = xml(def.familyOf(o.f));
-  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" xml:space="preserve">${spans}</text></g>`;
 }
 
 function photoEl(o, def) {
   const w = n(o.w), h = n(o.h);
   const href = def.photoOf(o.p);
   const rot = n(o.a, 0);
-  const clip = `clip${def.seq()}`;
+  const clip = def.seq();
   const inner = href
     ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
     : `<rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}" fill="#DDD5C6"/>`;
-  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}"><rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}"/></clipPath><g clip-path="url(#${clip})">${inner}</g></g>`;
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}"><rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}"/></clipPath><g clip-path="url(#${clip})">${inner}</g></g>`;
 }
 
 function frameEl(o, def) {
   const w = n(o.w), h = n(o.h);
   const rot = n(o.a, 0);
-  const path = shapePath(o.sh || 'rect', w, h).replace(/([\d.]+) ([\d.]+)/g, (m, a, b) => `${r2(Number(a) - 0)} ${r2(Number(b))}`);
-  const clip = `clip${def.seq()}`;
-  const shifted = shapePath(o.sh || 'rect', w, h).replace(/^M0 0H/, 'M0 0H');
+  const path = shapePath(o.sh || 'rect', w, h);
+  const clip = def.seq();
   const href = o.p ? def.photoOf(o.p) : null;
+  // the shape is drawn from its own corner (0, 0): inside the element it sits on the element's centre, so the path is moved
+  // there. Without that move an empty frame showed a quarter of itself, and a heart was cut in the wrong corner.
   const body = href
     ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
-    : `<path d="${shifted}" fill="#DDD5C6"/>`;
-  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}" transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}"/></clipPath><g clip-path="url(#${clip})">${body}</g></g>`;
+    : `<g transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}" fill="#DDD5C6"/></g>`;
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}" transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}"/></clipPath><g clip-path="url(#${clip})">${body}</g></g>`;
 }
 
 function artEl(o, def) {
   const svg = safeArt(def.artOf(o.tpl, o.over === true));
   if (!svg) return '';
   const w = n(o.w), h = n(o.h);
-  return `<g transform="translate(${r2(o.x - w / 2)} ${r2(o.y - h / 2)})"><svg width="${r2(w)}" height="${r2(h)}" viewBox="0 0 ${r2(w)} ${r2(h)}" preserveAspectRatio="xMidYMid meet">${svg}</svg></g>`;
+  // a template's drawing is in the units the template was drawn in (the mug's 1230 × 540), never in the area's millimetres:
+  // it keeps its own viewBox and is scaled to the place it takes, so nothing is stretched and nothing shows a corner of itself
+  const box = def.artBoxOf(o.tpl, w, h);
+  return `<g data-obj="${xml(o.id)}" transform="translate(${r2(o.x - w / 2)} ${r2(o.y - h / 2)})"><svg width="${r2(w)}" height="${r2(h)}" viewBox="0 0 ${r2(box.w)} ${r2(box.h)}" preserveAspectRatio="xMidYMid meet">${svg}</svg></g>`;
 }
 
 /**
  * The design as one SVG picture.
  * @param doc    the document (see above)
  * @param area   { w, h, shape? } in millimetres — the print area the document is drawn in
- * @param opts   { art(tpl, over) → svg string, photos: {id: href}, fonts: [{id, family, weight}], dir, pxPerMm }
+ * @param opts   { art(tpl, over) → svg string, artBox(tpl) → {w, h} of the drawing's own units, photos: {id: href},
+ *                 fonts: [{id, family, weight}], dir, prefix, pxPerMm }
  *               pxPerMm: the picture's scale (a 300 dpi file is 300/25.4). Omit for millimetres.
  */
 export function renderSvg(doc, area, opts = {}) {
@@ -114,9 +119,17 @@ export function renderSvg(doc, area, opts = {}) {
   const fontById = new Map(fonts.map((f) => [f.id, f]));
   const photos = opts.photos && typeof opts.photos === 'object' ? opts.photos : {};
   let seq = 0;
+  // every picture this call draws gets clip ids of its own: the page holds a stage, a thumbnail per template and the layer
+  // pictures at once, and two clipPaths named the same cut a photo into another drawing's shape
+  const prefix = String(opts.prefix || 'r').replace(/[^a-zA-Z0-9_-]/g, '');
   const def = {
     dir: opts.dir === 'ltr' ? 'ltr' : 'rtl',
-    seq: () => String(++seq),
+    seq: () => `${prefix}-${++seq}`,
+    artBoxOf: (tpl, w, h) => {
+      const box = typeof opts.artBox === 'function' ? opts.artBox(tpl) : null;
+      const bw = n(box?.w, 0), bh = n(box?.h, 0);
+      return bw > 0 && bh > 0 ? { w: bw, h: bh } : { w, h };
+    },
     familyOf: (id) => (fontById.get(id)?.family || id || fonts[0]?.family || 'Cairo'),
     weightOf: (id) => n(fontById.get(id)?.weight, 400),
     colourOf: (c) => (/^#[0-9a-f]{6}$/i.test(String(c ?? '')) ? String(c).toUpperCase() : '#2E2A1B'),
@@ -126,7 +139,7 @@ export function renderSvg(doc, area, opts = {}) {
   const objs = Array.isArray(doc?.objs) ? doc.objs : [];
   const body = objs.filter((o) => o && o.off !== true).map((o) => (o.k === 'text' ? textEl(o, def) : o.k === 'photo' ? photoEl(o, def) : o.k === 'frame' ? frameEl(o, def) : o.k === 'art' ? artEl(o, def) : '')).join('');
   const bg = doc?.bg ? `<rect x="0" y="0" width="${w}" height="${h}" fill="${xml(def.colourOf(doc.bg))}"/>` : '';
-  const clipId = `area${++seq}`;
+  const clipId = `area-${prefix}`;
   const clip = shape === 'rect' ? '' : `<clipPath id="${clipId}"><path d="${shapePath(shape, w, h)}"/></clipPath>`;
   const inner = `<g${shape === 'rect' ? '' : ` clip-path="url(#${clipId})"`}>${bg}${body}</g>`;
   const size = scale ? ` width="${Math.round(w * scale)}" height="${Math.round(h * scale)}"` : '';

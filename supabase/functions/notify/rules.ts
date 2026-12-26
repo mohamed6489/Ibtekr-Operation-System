@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, customerPlan, dayExtras, fastRules, hidePlan, lateOrder, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import '../_shared/campaign-safety.js'; // 0285: why a campaign stopped by itself (globalThis.IBCampSafety.STOP_WHY — one file with the page's)
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
@@ -36,8 +36,9 @@ export type Ent = { id: string; name?: string; ref?: string; state?: string; lin
   nums?: string[]; sm?: string;
   // the system's variables' values (2026-12-05-alert-vars.md) — and a customer's message's (0217)
   x?: Record<string, string>;
-  // «أوردر جديد» (0263): the order's products' value, no shipping — which of the customer's two messages
-  val?: number;
+  // «أوردر جديد» (0263): the order's products' value, no shipping — which of the customer's two messages; `placed` — the order's own time:
+  // the message of one placed a moment ago does not wait for the end of the quiet hours (customerPlan — Safwat 26 Dec)
+  val?: number; placed?: string;
   // what the element's variables are read by (phase 6 — withExtras): a request's id, a product's id or SKU; a maker / a member by `group`
   xk?: { t?: string; p?: string; sku?: string } };
 // an order's alert (customer service — Safwat 25 Nov): its status, its delay, its sub-orders and the makers behind the delay
@@ -494,16 +495,18 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // the last run (our row's own insert time), from LIVE_FROM, not deleted, not cancelled / failed / refunded by now: one entity per order
     // Safwat 15 Dec (0263): it is the first state of «حالة الأوردر الرئيسي» (customers.order_status.new — the case above falls through);
     // its message splits by the value of the order's products, no shipping (`val` — each line's own value, a special request's price first)
+    // Safwat 26 Dec (decision 9): an order that came in more than a day after it was placed says nothing (lateOrder); `placed` — its own
+    // time — lets the message of the one just placed out in the quiet hours (customerPlan)
     // falls through
     case 'customers.order_new': {
       const O = rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, created_at, deleted_at')
-        .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)));
+        .gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300)).filter((o) => !NEW_OFF.has(String(o.status)) && !lateOrder(o));
       if (!O.length) return [];
       const all = rows(await db.from('order_items').select('id, order_id, vendor_id, product_id, name, qty, status, total, special_total').in('order_id', O.map((o) => Number(o.id))).eq('removed', false).limit(5000));
       const eta = await etaByOrder(db, w, all, ctx.cairo.day);
       const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
       const valOf = (id: unknown) => all.filter((x) => String(x.order_id) === String(id) && String(x.status) !== 'ملغي').reduce((n, x) => n + (Number(x.special_total ?? x.total) || 0), 0);
-      return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
+      return O.map((o) => ({ id: 'cus:o:' + o.id + ':new', val: valOf(o.id), placed: o.placed_at, name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: 'أوردر جديد', line: 'رسالة للعميل · أوردر جديد · ' + ref(o),
         entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() },
         x: { ...orderExtras(o, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي'), states, eta.get(String(o.id))), ...dayExtras(today) } as Record<string, string> } as Ent));
     }
@@ -1243,7 +1246,8 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 // opts.outside (0213 — «المبتكرين» في المستلم, Safwat 3 Dec): the channels open to the makers now (e-mail · WhatsApp — WhatsApp 2 linked);
 // the alert's own maker's messages come back as `ext` (index.ts keeps them in notif_ext_out and sends them — after the quiet hours)
 // opts.customers (0217 — «العملاء»): the channels open to the customers now (e-mail · WhatsApp — a customers' number linked); the order's own
-// customer's messages come back as `ext` too (their order_id)
+// customer's messages come back as `ext` too (their order_id; `atOnce` on «أوردر جديد» of an order just placed — index.ts sends it in the
+// quiet hours too)
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[]; only?: string | null; base?: Base | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';

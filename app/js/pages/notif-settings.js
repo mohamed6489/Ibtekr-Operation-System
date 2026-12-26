@@ -338,13 +338,17 @@
     const custOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.cust === 'string' && t.cust !== 'connected'); };
     const CU_CH = { whatsapp: 'الواتساب (رقم العملاء)', email: 'الإيميل (لو عامل حساب على الموقع)' };
     const cuChLabel = (k) => CU_CH[k] + (k === 'whatsapp' ? (custOff() ? ' — مفيش رقم واتساب للعملاء مربوط' : '') : !gates().email ? ' (مقفول)' : '');
-    const CU_NOW_HELP = 'بيتبعت أول ما الأوردر يدخل الحالة — «أوردر جديد» في ثانيته، وباقي الحالات في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة). والرسايل بتستنى لآخر وقت الهدوء.';
+    // «لحظي» here: «أوردر جديد» reaches the customer the moment he orders, the quiet time included (Safwat 26 Dec — «على طول دايمًا»;
+    // IBNotifCatalog.anyHour, the engine's own rule) — every other state goes on the next round and waits for the end of the quiet time
+    const cuAnyHour = () => !!(c.anyHour && c.anyHour(f));
+    const cuNowHelp = () => (cuAnyHour() ? 'بيتبعت في ثانيته أول ما الأوردر يوصل — في أي ساعة، حتى في وقت الهدوء: العميل لسه طالب حالًا.'
+      : 'بيتبعت أول ما الأوردر يدخل الحالة، في أقرب لفّة للمحرك (كل 15 دقيقة، في أي ساعة) — والرسالة بتستنى لآخر وقت الهدوء.');
     const cuHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
       return L.length ? 'العميل صاحب الأوردر بتوصله رسالته على ' + L.join(' و') + ' — مرة واحدة لكل أوردر يدخل الحالة دي.' : 'اختار الواتساب أو الإيميل عشان العميل يوصله حاجة.'; };
     // the customer's side: his message as it will reach him (a sample customer), every choice in a line, and how it is sent
     const cuSide = (st, when) => {
       const chans = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => cuChLabel(k));
-      const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : when === 'day' ? t12(f.at) + ' · يوم ' + (f.days || []).join('، ') + ' كل شهر' : when === 'now' ? 'لحظي' : t12(f.at) + ' · كل يوم';
+      const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : when === 'day' ? t12(f.at) + ' · يوم ' + (f.days || []).join('، ') + ' كل شهر' : when === 'now' ? (cuAnyHour() ? 'لحظي — حتى في وقت الهدوء' : 'لحظي') : t12(f.at) + ' · كل يوم';
       const ts = split() ? tiers() : [];
       const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['when', 'الإرسال', time], ['channels', 'القنوات', chans.join(' · ') + waFrom()], ['roles', 'المستلم', 'العميل صاحب الأوردر']]
         .concat(split() ? [['tiers', 'شرايح القيمة', tiersWord()]] : []);
@@ -562,7 +566,7 @@
                 U().Select({ id: 'nr-when', label: 'نوع الميعاد', value: when, search: false, options: (c.WHENS || []).filter(([k]) => k !== 'now' || !fixed).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => setWhen(v) }),
                 when === 'now' ? null : SEND().field({ id: 'nr-at', label: 'الساعة', value: { instant: false, at: f.at }, draft: tdraft, instant: false, modes: false, touched: !!atErr, onChange: (v) => { if (v.at) f.at = v.at; atErr = v.error; } })),
               fixed ? h('div', { class: 'help', 'data-nr-fixed': '' }, 'ده تقرير بميعاد ثابت — مفيش «لحظي».') : null,
-              when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, cu ? CU_NOW_HELP : NOW_HELP) : null,
+              when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, cu ? cuNowHelp() : NOW_HELP) : null,
               when === 'day' ? h('div', { class: 'nr-days-box' }, h('span', { class: 't-label', id: 'nr-days-l' }, 'أيام الشهر'),
                 h('div', { class: 'nr-days', role: 'group', 'aria-labelledby': 'nr-days-l', 'data-nr-days': '' }, Array.from({ length: c.DAY_MAX || 29 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)), 'data-nr-day': String(d),
                   onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); const b = body.querySelector('[data-nr-day="' + d + '"]'); if (b) b.focus(); } }, String(d)))),
@@ -814,7 +818,8 @@
     draw(); return wrap;
   }
   // «وقت الهدوء» (Safwat 3 Dec: «شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة … و انفقل وقت الهدوء هناك»): the hours and the rest
-  // days in which the e-mail and the WhatsApp wait for their end — the bell shows at once. Its switch and what holds now on one line, the
+  // days in which the e-mail and the WhatsApp wait for their end — the bell shows at once, and so does the customer's «أوردر جديد» (Safwat
+  // 26 Dec — «على طول دايمًا»: the one message that does not wait). Its switch and what holds now on one line, the
   // times and the days side by side under it (Safwat 22 Dec — «كل ده عايزه بشكل احترافي و منظم»); what is typed stays across the page's own
   // draws (state.quiet) till «حفظ», which is on only once something changed.
   function quietView(R) {
@@ -853,7 +858,7 @@
       onChange: toggle }));
     // data-set-instant: the section has its own «حفظ» — typing here is not an unsaved change of the settings page (no save bar)
     return h('div', { class: 'nr-quiet-tab', 'data-nr-quiet': '', 'data-set-instant': '' },
-      h('p', { class: 'nr-intro' }, U().Icon('clock', 'sm'), h('span', null, 'في وقت الهدوء الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.')),
+      h('p', { class: 'nr-intro' }, U().Icon('clock', 'sm'), h('span', null, 'في وقت الهدوء الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص — ما عدا رسالة «أوردر جديد» للعميل، بتطلع على طول في أي ساعة. والتنبيهات جوه السيستم (الجرس) بتظهر على طول.')),
       h('div', { class: 'nr-quiet-box' }, sw, fields),
       saveBtn ? h('div', { class: 'nr-gen-acts' }, f.err ? h('p', { class: 'ferr t-small', role: 'alert' }, f.err) : null, saveBtn) : null);
   }

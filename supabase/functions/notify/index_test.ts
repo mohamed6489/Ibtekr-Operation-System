@@ -2354,14 +2354,95 @@ Deno.test('0276: a poke that finds a round in flight leaves (the round reads the
   assert(old.db.rows('alerts').length > 0); assertEquals(old.db.rows('cs_messages').length, 1);
 });
 
-Deno.test('0276: a poke\'s run in the quiet hours keeps the message waiting, as a round\'s does', async () => {
-  // the quiet hours: the bell is written at once, the outbound waits — a poke's run marks the wait the same way (sync_state «notify_held»)
-  const q = fastSetup({ channels: ['whatsapp', 'email'] }, (seed) => { seed.settings[0].data.quiet = { days: '', hours: 'من 9:00 ص إلى 11:00 م' }; },
-    { notify_run_claim: () => true, notify_run_free: () => null });
-  const r = await cron(q.deps, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
-  assertEquals(r.res.status, 200, JSON.stringify(r.body));
-  assertEquals(q.db.rows('notif_ext_out').map((x: any) => x.result), [null], 'kept, not sent');
-  assertEquals([q.graph.length, q.mails.length], [0, 0], 'nothing goes out in the quiet hours');
+// ---------------------------------------------------------------- «أوردر جديد» and the quiet hours (Safwat 26 Dec — «على طول دايمًا»; decision 9 of
+// docs/superpowers/plans/2026-12-05-customer-alerts.md): the customer who has just ordered hears at once at any hour — that message alone;
+// everything else waits for the end of the quiet hours as it did, and an order that comes into the system days late says nothing
+const Q_NIGHT = '2026-11-08T00:00:00.000Z'; // Sunday 02:00 in Cairo — inside «من 11:00 م إلى 9:00 ص»
+const Q_NINE = '2026-11-08T07:00:00.000Z'; // 09:00: the quiet hours are over
+const qClaims = { notify_run_claim: () => true, notify_run_free: () => null };
+const NEW_RULE = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', channels: ['whatsapp', 'email'], last_run: '2026-11-07T23:45:00.000Z' };
+// منى placed her order two minutes before the run, from an account on the site
+const justNow = (at = Q_NIGHT) => ({ status: 'جاري التنفيذ', placed_at: new Date(Date.parse(at) - 120_000).toISOString(), created_at: new Date(Date.parse(at) - 90_000).toISOString(), raw: { customer_id: 77, billing: { email: 'mona@x.test' } } });
+const nightSetup = (order: any = {}, x: any = {}, more: (seed: any) => void = () => {}, others: any[] = []) => withRules([cuRule({ ...NEW_RULE, ...x }), ...others], (seed) => {
+  cuSeed(seed); seed.order_events = []; seed.settings[0].data.channels = { email: true, whatsapp: false };
+  Object.assign(seed.orders[seed.orders.length - 1], justNow(), order); more(seed);
+}, qClaims);
+const outOf = (s: any) => s.db.rows('notif_ext_out').map((x: any) => [x.entity_id, x.ch, x.result, x.sent_at]);
+
+Deno.test('Safwat 26 Dec («على طول دايمًا»): «أوردر جديد» does not wait for the end of the quiet hours — at 2 a.m. and on a Friday, on a poke and on a round alike; his WhatsApp and his account\'s e-mail, once', async () => {
+  for (const [label, at, body] of [['a poke at 02:00', Q_NIGHT, { action: 'tick', fast: 'orders' }], ['the round at 02:00', Q_NIGHT, { action: 'tick' }],
+    ['a poke on Friday at noon', '2026-11-13T10:00:00.000Z', { action: 'tick', fast: 'orders' }]] as [string, string, any][]) {
+    const s = nightSetup(justNow(at));
+    const r = await cron({ ...s.deps, now: () => at }, 'sync-secret-ok', body); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    const want = [['cus:o:2401:new', 'email', 'sent', at], ['cus:o:2401:new', 'whatsapp', 'queued', at]];
+    assertEquals(outOf(s).sort(), want, label);
+    assertEquals(s.db.rows('cs_messages').map((m: any) => [m.kind, m.delivery]), [['auto', 'queued']], label + ': written for the bridge now');
+    assertEquals(s.mails.map((m: any) => m.body.to[0]), ['mona@x.test'], label);
+    assertEquals([r.body.notif.outside.queued, r.body.notif.outside.sent], [1, 1], label);
+    // the next round of the quiet hours and the one after them: nothing is sent again
+    for (const later of [15, 60 * 24 * 2]) await cron({ ...s.deps, now: () => new Date(Date.parse(at) + later * 60_000).toISOString() });
+    assertEquals([outOf(s).sort(), s.db.rows('cs_messages').length, s.mails.length], [want, 1, 1], label + ': once');
+  }
+});
+
+Deno.test('Safwat 26 Dec: in the quiet hours the order that just came in is the only message out — what waits from before (any alert\'s, a customer\'s or a maker\'s), another status of an order and the team\'s e-mail keep waiting for 9:00', async () => {
+  const s = nightSetup({}, {}, (seed) => {
+    seed.cs_channels.push({ ...WA2 });
+    seed.orders.push({ id: 2402, number: '2402', customer_name: 'هالة سمير', customer_phone: '01066666666', status: 'جاهز للشحن', confirm: 'مؤكد بعربون', total: 900, placed_at: '2026-11-01T09:00:00Z', created_at: '2026-11-01T09:00:00Z', raw: {} });
+    seed.cs_customers.push({ id: '00000000-0000-4000-8000-0000000000c9', phone: '01066666666', name: 'هالة سمير', consent: true, auto_consent: true, blocked_at: null, merged_into: null });
+    seed.order_events = [{ id: 31, at: '2026-11-07T23:50:00Z', order_id: 2402, item_id: null, actor: ADMIN, source: 'user', kind: 'status', old_value: 'جاري التنفيذ', new_value: 'جاهز للشحن' }];
+    const w = { ch: 'whatsapp', title: 'قديم', body: 'مستنية من بالليل', at: '2026-11-07T21:30:00.000Z', sent_at: null, result: null };
+    seed.notif_ext_out = [{ ...w, id: 1, rule_id: 'r-cu', entity_id: 'cus:o:2402:new', order_id: 2402 }, { ...w, id: 2, rule_id: 'r-mk0', entity_id: 'wd:9', vendor_id: seed.vendors[0].id }];
+  }, [cuRule({ id: 'r-ready', name: 'جاهز للشحن', state: 'جاهز للشحن', last_run: '2026-11-07T23:45:00.000Z' }),
+    rule('r-team', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })]);
+  const waiting = () => s.db.rows('notif_ext_out').filter((x: any) => !x.sent_at).map((x: any) => x.entity_id).sort();
+  await cron({ ...s.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals(waiting(), ['cus:o:2402:new', 'wd:9'], 'the poke\'s run sends her message and touches nothing that waited');
+  assertEquals([s.db.rows('cs_messages').length, s.mails.map((m: any) => m.body.to[0])], [1, ['mona@x.test']]);
+  // the round inside the quiet hours: the other status of an order is kept with them, the team's e-mail is held
+  const r = await cron({ ...s.deps, now: () => '2026-11-08T00:15:00.000Z' }); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(waiting(), ['cus:o:2402:new', 'cus:o:2402:جاهز للشحن', 'wd:9']);
+  assertEquals([s.db.rows('cs_messages').length, s.mails.length, r.body.notif.held], [1, 1, 1], 'nothing else went out');
+  // 9:00: all that waited goes, once
+  await cron({ ...s.deps, now: () => Q_NINE });
+  assertEquals(waiting(), []);
+  assertEquals([s.db.rows('cs_messages').length, s.mails.map((m: any) => m.body.to[0])], [4, ['mona@x.test', 'admin@x.test']]);
+});
+
+Deno.test('Safwat 26 Dec: an order placed days ago that comes into the system now says nothing to its customer, at any hour; one a few hours old waits for the morning at night and goes at once in the day', async () => {
+  // placed 12 days before it came in (a webhook the site never sent, an order brought in by hand): no message is even planned
+  for (const [label, at] of [['at night', Q_NIGHT], ['in the day', '2026-11-08T08:00:00.000Z']]) for (const body of [{ action: 'tick', fast: 'orders' }, { action: 'tick' }]) {
+    const s = nightSetup({ ...justNow(at), placed_at: '2026-10-27T10:00:00Z' });
+    const r = await cron({ ...s.deps, now: () => at }, 'sync-secret-ok', body); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals([outOf(s), s.db.rows('cs_messages').length, s.mails.length], [[], 0, 0], label);
+  }
+  // five hours old when it came in at 2 a.m.: nobody is woken for it — kept, then sent at 9:00
+  const five = (at: string) => ({ ...justNow(at), placed_at: new Date(Date.parse(at) - 5 * 3600_000).toISOString() });
+  const n = nightSetup(five(Q_NIGHT));
+  await cron({ ...n.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([outOf(n).map((x: any) => x[3]), n.db.rows('cs_messages').length, n.mails.length], [[null, null], 0, 0], 'kept');
+  await cron({ ...n.deps, now: () => Q_NINE });
+  assertEquals([outOf(n).map((x: any) => x[2]).sort(), n.db.rows('cs_messages').length, n.mails.length], [['queued', 'sent'], 1, 1]);
+  const day = '2026-11-08T08:00:00.000Z'; const d = nightSetup(five(day));
+  await cron({ ...d.deps, now: () => day }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals(outOf(d).map((x: any) => x[2]).sort(), ['queued', 'sent']);
+});
+
+Deno.test('Safwat 26 Dec: «ميعاد محدد» is not «لحظي» — its message keeps the quiet hours; a number whose day is full keeps it too, and midnight\'s new count does not let it out before 9:00', async () => {
+  const timed = nightSetup({}, { instant: false, at: '00:00' });
+  await cron({ ...timed.deps, now: () => Q_NIGHT });
+  assertEquals([outOf(timed).map((x: any) => x[3]), timed.db.rows('cs_messages').length, timed.mails.length], [[null, null], 0, 0]);
+  // the customers' number sent its one message of the day already: hers waits — at 02:15, at 00:15 the next night, and goes at 9:00
+  const full = nightSetup({}, { channels: ['whatsapp'] }, (seed) => {
+    seed.cs_channels = [{ id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', status: 'connected', cap_per_day: 1, uses: 'both' }];
+    seed.notif_ext_out = [{ id: 1, rule_id: 'r-cu', entity_id: 'old', order_id: 2400, ch: 'whatsapp', title: '', body: 'قبل كده', at: '2026-11-07T22:30:00.000Z', sent_at: '2026-11-07T22:30:00.000Z', result: 'queued', channel: 'wa6' }];
+  });
+  const hers = () => outOf(full).find((x: any) => x[0] === 'cus:o:2401:new');
+  const r = await cron({ ...full.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([hers()[3], r.body.notif.outside.capped], [null, 1], 'the number is full today');
+  for (const at of ['2026-11-08T00:15:00.000Z', '2026-11-08T22:15:00.000Z']) { await cron({ ...full.deps, now: () => at }); assertEquals(hers()[3], null, at); }
+  await cron({ ...full.deps, now: () => '2026-11-09T07:00:00.000Z' });
+  assertEquals([hers()[2], full.db.rows('cs_messages').length], ['queued', 1], 'the next morning');
 });
 
 Deno.test('0276: a poke on an auto-reply request runs «مستني موافقة › طلب جديد» alone — its bell row the moment the request waits, and the order\'s rule untouched', async () => {

@@ -37,7 +37,7 @@
   },
   "10-ui-kit.js": {
     "prototype": "6d7129cf7ed40e7276739b75c131c31935f1f1a10c57d62a509dcbfd5e340cca",
-    "current": "f0caac651e22bb85ce0531baee2fe3fb8f4dbe7510a6b3ae131fdadf167a994e"
+    "current": "d1dbdf11373ec5bfe5d558609b6d73e521f697d3f14e656158d9ee3f331c3601"
   },
   "11-seed-product-images.js": {
     "prototype": "e378804fb28fedc3fccfbf1a287ebfb2ac99a23d28529f86e8e0afd319be6187",
@@ -113,6 +113,6 @@
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",
-    "current": "05058741d961043b49b65daf6d9ecc7a7106bc554aa528531c713e8959a0e652"
+    "current": "52526cc3d0571878ff90001b7c2178fb1013a12fc1f8fe446b2fbf82c1498552"
   }
 }

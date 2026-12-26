@@ -188,6 +188,105 @@ test('«وصل المخزن» chosen inside an order\'s popup: its own popup is 
   await expect(m).toHaveCount(0); await expect(orderPopup(page)).toBeVisible();
 });
 
+// 26 Dec (the same plan's follow-up of that day): a product's ⋮ inside «تفاصيل الأوردر». Its menu hung from the page's root (z 60) and the popup
+// is 70, so it opened under it: the member pressed ⋮ and saw nothing. It opens in the popup's own layer now, like the calendar.
+const menuSeen = (page) => page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const m = R.getElementById('mpop'); if (!m) return 'no menu';
+  const under = [...m.querySelectorAll('[role=menuitem]')].filter((x) => { const b = x.getBoundingClientRect(); const X = b.left + b.width / 2, Y = b.top + b.height / 2; return document.elementFromPoint(X, Y) !== R.host || !m.contains(R.elementFromPoint(X, Y)); });
+  return under.length ? 'under the popup: ' + under.map((x) => x.textContent.trim()).join(' · ') : 'seen'; });
+const inOrder = (page) => page.evaluate(() => { const a = document.getElementById('orders').shadowRoot.activeElement; return a ? a.dataset.more || a.dataset.dtab || a.dataset.ma || a.id || a.tagName : ''; });
+const more = (page, n) => orderPopup(page).first().locator(`[data-more="s:${n}"]`);
+const menu = (page) => page.locator('#orders #mpop');
+async function openLines(page, id = '181668') {
+  await page.waitForFunction((x) => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get(x), id);
+  expect(await page.evaluate((x) => window.OrdersApp.peek(x), id)).toBe(true);
+  await orderPopup(page).locator('[data-dtab="subs"]').click();
+}
+// glued to its button: right under it, or right over it with no room below
+const byButton = (page, n) => expect.poll(async () => { const b = await more(page, n).boundingBox(); const m = await menu(page).boundingBox(); if (!b || !m) return 'missing';
+  return Math.abs(m.y - (b.y + b.height)) <= 8 || Math.abs(m.y + m.height - b.y) <= 8 ? 'by its button' : `button ${Math.round(b.y)}–${Math.round(b.y + b.height)}, menu ${Math.round(m.y)}–${Math.round(m.y + m.height)}`; }).toBe('by its button');
+
+test('⋮ of a product inside an order\'s popup: the menu is seen over the popup, by its button; Esc closes it alone and the next one the popup; a press beside it closes it alone too', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 620 }); // the last product's menu has no room under it
+  await signIn(page); await openLines(page);
+  for (const n of [5001, 5002]) {
+    await more(page, n).click();
+    expect(await menuSeen(page), 'product ' + n).toBe('seen'); await byButton(page, n);
+    await expect(more(page, n)).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowDown'); expect(await inOrder(page)).toBe('sitest');
+    // the popup's lines scroll under it: it stays on its button
+    expect(await page.evaluate(() => { const b = document.getElementById('orders').shadowRoot.getElementById('dbody'); const was = b.scrollTop; b.scrollTop = was ? was - 24 : 24; return b.scrollTop !== was; }), 'the lines scrolled').toBe(true); await byButton(page, n);
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0); await expect(orderPopup(page)).toBeVisible();
+    expect(await inOrder(page), 'the focus is back on its button').toBe('s:' + n);
+  }
+  await more(page, 5001).click(); await expect(menu(page)).toBeVisible();
+  await orderPopup(page).locator('#ddt').click(); // the popup's title
+  await expect(menu(page)).toHaveCount(0); await expect(orderPopup(page)).toBeVisible();
+  // Tab past its last choice goes on inside the popup, not to the page behind
+  await more(page, 5001).click(); await menu(page).locator('[role=menuitem]').last().focus(); await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; return !!(R.activeElement && R.activeElement.closest('#cdlg')); })).toBe(true);
+  await page.keyboard.press('Escape'); await expect(menu(page)).toHaveCount(0);
+  await page.keyboard.press('Escape'); await expect(orderPopup(page)).toHaveCount(0);
+});
+
+// a press in the middle of this element lands on it (in the page or in the orders page's own root)
+const pressed = (el) => { const b = el.getBoundingClientRect(); const X = b.left + b.width / 2, Y = b.top + b.height / 2; const R = el.getRootNode(); const e = document.elementFromPoint(X, Y); return el.contains(R === document ? e : e === R.host ? R.elementFromPoint(X, Y) : null); };
+const LOT = 'b7000000-0000-4000-8000-000000000009'; // a piece of the first product «متاح للبيع» in the hub: «اسحب من المخزن» is in its menu
+const CHOICES = [['edit', 'تعديل المنتج — الأوردر الفرعي #181669'], ['sitest', 'تعديل الحالة على الموقع — الأوردر الفرعي #181669'], ['linedel', 'مسح الأوردر الفرعي #181669؟'], // the orders page's own popups
+  ['ticket', 'طلب جديد'], ['pickup', 'بيك أب من Art Craft (بوسطة)'], ['pull', 'اسحب من المخزن — IB-181668']]; // the kit's
+test('every choice of that menu is pressed inside the popup and what it opens is seen over it: Esc closes that alone, the focus is on ⋮ again, and the next Esc is the order\'s popup\'s', async ({ page }) => {
+  mock.bostaKey = true;
+  mock.inv.inv_lots.push({ id: LOT, reason: 'متاح للبيع', status: 'متاح', sku: 'IBTA4040PAHC000013', name: 'Cushion', vendor_id: 'a0000000-0000-4000-8000-000000000001', order_id: null, item_id: null, ref: null, loc: 'A', mode: 'ملك ابتكر', cost: 650, condition: null, condition_note: null, note: null, product_id: null, since: '2026-11-01', closed_at: null, created_by: null, created_at: '2026-11-01T10:00:00Z' });
+  mock.inv.inv_moves.push({ id: 99, lot_id: LOT, type: 'in', qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع', ref: null, note: null, by: null, at: '2026-11-01T10:00:00Z' });
+  await signIn(page);
+  await page.waitForFunction(() => window.IBOrdersOps && window.IBOrdersOps.hubHas && window.IBOrdersOps.hubHas('IBTA4040PAHC000013', 2));
+  const title = (t) => page.locator('#orders #cdlg h2, .scrim .modal-h h2').filter({ hasText: t });
+  for (const [ma, t] of CHOICES) {
+    await openLines(page);
+    await more(page, 5001).click();
+    if (ma === CHOICES[0][0]) expect(await menu(page).locator('[role=menuitem]').evaluateAll((L) => L.map((x) => x.dataset.ma).sort()), 'nothing in the menu is left out here').toEqual(CHOICES.map((x) => x[0]).sort());
+    await menu(page).locator(`[data-ma="${ma}"]`).click(); // a real press: it lands on the item
+    await expect(title(t), ma).toBeVisible(); await expect.poll(() => title(t).evaluate(pressed), { message: ma + ': what it opened is on top' }).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(title(t), ma + ': closed').toHaveCount(0); await expect(orderPopup(page)).toHaveCount(1); await expect(orderPopup(page)).toContainText('الأوردر IB-181668');
+    expect(await inOrder(page), ma + ': the focus').toBe('s:5001');
+    await page.keyboard.press('Escape'); await expect(orderPopup(page), ma + ': the next Esc').toHaveCount(0);
+  }
+  // one of them done for real: the lines are drawn again and the popup still has the keys
+  await openLines(page); await more(page, 5001).click(); await menu(page).locator('[data-ma="pull"]').click();
+  await popup(page).getByRole('button', { name: 'اسحب من المخزن' }).click();
+  await expect.poll(() => mock.inv.inv_moves.find((x) => x.type === 'reserve' && x.lot_id === LOT)).toMatchObject({ qty: 2, ref: 'IB-181668' });
+  await expect(orderPopup(page)).toContainText('مخزن ابتكر'); expect(await inOrder(page)).toBe('s:5001');
+  // … and with its product gone there is no ⋮ to go back to: the tab has the focus, and the popup answers
+  await more(page, 5001).click(); await menu(page).locator('[data-ma="linedel"]').click();
+  await orderPopup(page).last().locator('#creason').selectOption('تعديل من العميل'); await orderPopup(page).last().locator('[data-cok]').click();
+  await expect(orderPopup(page)).toHaveCount(1); await expect(more(page, 5001)).toHaveCount(0); await expect(more(page, 5002)).toHaveCount(1);
+  expect(await inOrder(page)).toBe('subs');
+});
+
+test('the popup drawn again under that menu, or closed with it open: the menu stays on its button and the focus comes back to it; closed, no menu is left and the list behind goes on', async ({ page }) => {
+  await signIn(page); await page.evaluate(() => { location.hash = 'orders'; });
+  await expect(page.locator('#orders #list .card').first()).toBeVisible();
+  await openLines(page); await more(page, 5001).click(); await expect(menu(page)).toBeVisible();
+  // an answer that comes late («التتبع») draws the lines again, further down
+  const again = (down) => page.evaluate((px) => { const R = document.getElementById('orders').shadowRoot; const row = R.querySelector('#cscrim .row:not(.h)'); R.getElementById('dbody').style.paddingTop = px + 'px'; document.dispatchEvent(new Event('ib:tracking')); return !row.isConnected; }, down);
+  expect(await again(90), 'the lines were drawn again').toBe(true);
+  expect(await menuSeen(page)).toBe('seen'); await byButton(page, 5001); await expect(more(page, 5001)).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape'); await expect(menu(page)).toHaveCount(0); expect(await inOrder(page)).toBe('s:5001');
+  expect(await again(60)).toBe(true); expect(await inOrder(page), 'the focus on ⋮, no menu open').toBe('s:5001');
+  // … and while what the menu opened is over the popup — the page's own popup and one of the kit's
+  for (const [ma, t] of [CHOICES[1], CHOICES[3]]) {
+    await more(page, 5001).click(); await menu(page).locator(`[data-ma="${ma}"]`).click(); const h = page.locator('#orders #cdlg h2, .scrim .modal-h h2').filter({ hasText: t }); await expect(h).toBeVisible();
+    expect(await again(30)).toBe(true); await page.keyboard.press('Escape'); await expect(h).toHaveCount(0); expect(await inOrder(page), ma).toBe('s:5001');
+  }
+  // a press on the backdrop closes the popup, the menu with it: a new order is drawn in the list at once
+  await more(page, 5001).click(); await expect(menu(page)).toBeVisible();
+  await page.mouse.click(640, 8);
+  await expect(orderPopup(page)).toHaveCount(0); await expect(menu(page)).toHaveCount(0);
+  await page.evaluate(() => { const o = window.OrdersApp.get('181668'); window.OrdersApp.applyOrder(Object.assign({}, o, { id: '990001', name: 'أوردر جديد', date: '2030-01-01', pay: 'C', cnote: '', subs: [] })); });
+  await expect(page.locator('#orders #list .card[data-o="990001"]')).toBeVisible();
+});
+
 // docs/superpowers/plans/2026-12-20-render-popover-scope.md — the page drawn again under a layer: a page's render
 // (IBPages.render — an adapter's event, a save's echo, late data) replaces that page's body alone, so it closed every open menu,
 // even one in a popup above it: the member opened a dropdown in a popup and it shut under their hand a moment later.

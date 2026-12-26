@@ -307,11 +307,15 @@
   // order's popup, «وصل المخزن» from its lines, «لسه شغال؟» while an order is open).
   const ordersPopup = () => { const o = document.getElementById('orders'); const r = o && !o.hidden && o.shadowRoot; return !!(r && r.querySelector('#cscrim,#uscrim')); };
   const overOrders = () => (ordersPopup() ? ' over-orders' : '');
+  // … and closed, it gives the focus back to the control of that popup that had it (26 Dec — 2026-12-02-layer-keys.md): the page names only the
+  // host of the orders page's root, which cannot take the focus, so the order's popup heard no key — the next Esc closed nothing — until it was
+  // pressed. Not under a finger: a field given the focus brings the keyboard up.
+  const hadFocus = () => { let a = document.activeElement; if (ordersPopup() && !(window.matchMedia && window.matchMedia('(pointer:coarse)').matches)) while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   const onTop = (scrim) => { if (ordersPopup() && !scrim.classList.contains('over-orders')) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
   // canClose (comments decision 34): asked when the member leaves by ×, Esc or a click outside — false keeps the popup (the caller
   // shows why); api.close() from the caller's own buttons always closes.
   function Modal({ title, body, footer, onClose, share, canClose }) {
-    const prev = document.activeElement;
+    const prev = hadFocus();
     const titleId = 'm-title-' + Math.random().toString(36).slice(2, 7);
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
     const leave = () => { if (typeof canClose === 'function' && canClose() === false) return; close(); };
@@ -528,7 +532,7 @@
   // Drawer: side sheet (role=dialog) with focus trap, Esc, scrim; same plumbing as Modal — the keys are its own only while nothing
   // is opened over it (onTop)
   function Drawer({ label, onClose }) {
-    const prev = document.activeElement;
+    const prev = hadFocus();
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
     const panel = h('div', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
     const scrim = h('div', { class: 'scrim drawer-scrim' + overOrders() }, panel);

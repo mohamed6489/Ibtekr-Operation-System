@@ -224,3 +224,24 @@ test('the customer\'s file in a conversation: a phone and a tablet open it as a 
   await toggle.click(); await expect(panel).toBeVisible(); await expect(inbox).not.toHaveClass(/no-panel/);
   await done(ctx);
 });
+
+// 26 Dec (docs/superpowers/plans/2026-12-02-layer-keys.md, that day's follow-up): a product's ⋮ inside an order's popup opened under the popup
+for (const [name, size] of [['a phone', { width: 390, height: 844 }], ['a tablet', { width: 820, height: 1180 }]]) {
+  test(`${name}: ⋮ of a product inside an order's popup — the menu is over the popup, its choices are tapped, and no keyboard comes up after`, async ({ browser, baseURL }) => {
+    const { ctx, page } = await open(browser, baseURL, size, true);
+    await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('181668'));
+    await page.evaluate(() => window.OrdersApp.peek('181668')); // over the page the member is on
+    const dlg = page.locator('#orders #cdlg'); await dlg.locator('[data-dtab="subs"]').tap();
+    const btn = dlg.locator('[data-more="s:5001"]'); await btn.tap(); const menu = page.locator('#orders #mpop'); await expect(menu).toBeVisible();
+    await expect.poll(() => page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const m = R.getElementById('mpop'); return [...m.querySelectorAll('[role=menuitem]')].filter((x) => { const b = x.getBoundingClientRect(); return !m.contains(R.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }).map((x) => x.textContent.trim()); }), { message: 'items under the popup' }).toEqual([]);
+    const m = await menu.boundingBox(); const b = await btn.boundingBox();
+    if (size.width < 768) { expect(Math.round(m.x)).toBe(0); expect(Math.round(m.width)).toBe(390); await expect.poll(async () => { const r = await menu.boundingBox(); return Math.round(r.y + r.height); }).toBe(844); } // up from the bottom, by the thumb — as on the page's cards
+    else expect(Math.min(Math.abs(m.y - (b.y + b.height)), Math.abs(m.y + m.height - b.y))).toBeLessThanOrEqual(8);
+    await menu.locator('[data-ma="sitest"]').tap(); await expect(dlg.last()).toContainText('تعديل الحالة على الموقع — الأوردر الفرعي #181669');
+    await dlg.last().getByRole('button', { name: 'إلغاء' }).tap(); await expect(dlg).toHaveCount(1);
+    await btn.tap(); await menu.locator('[data-ma="ticket"]').tap(); const t = page.locator('.modal').filter({ hasText: 'طلب جديد' }); await expect(t).toBeVisible();
+    await t.locator('.modal-h').getByRole('button', { name: 'إغلاق' }).tap(); await expect(t).toHaveCount(0); await expect(dlg).toHaveCount(1); await expect(menu).toHaveCount(0);
+    expect(await page.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); }), 'a field was given the focus').toBe(false);
+    await done(ctx);
+  });
+}

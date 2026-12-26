@@ -494,9 +494,9 @@ function mpOpen(btn){var key=btn.dataset.more;if(MP&&MP.key===key){mpClose(1);re
   // the shipping plan task 4 (Safwat 7 Dec, decision 10): «شحن مع…» — a manual company (Uber, our courier…) opens the order's shipment in «التتبع»
   if(oo&&window.IBShipManual&&window.IBShipManual.canShip())bz+='<button type="button" role="menuitem" data-ma="shipwith">'+ic('truck')+'<span>شحن مع…</span></button>';
   w.innerHTML='<button type="button" role="menuitem" data-ma="edit">'+ic('edit')+'<span>تعديل</span></button>'+(stItem||'')+tk+bz+extra+del;
- R.appendChild(w);
+ (btn.closest('#cscrim')||R).appendChild(w); // 26 Dec (the plan 2026-12-02-layer-keys.md): a product's ⋮ inside the details popup — in its layer, like the calendar (dpOpen); on the page's root (z 60) it opened under the popup, unseen
  MP={key:key,btn:btn};popPlace(w,btn);btn.setAttribute('aria-expanded','true');w.querySelector('button').focus()}
-function mpAct(a){var k=MP.key.split(':'),kind=k[0],id=k[1];mpClose(0);
+function mpAct(a){var k=MP.key.split(':'),kind=k[0],id=k[1];mpClose(MP.btn.closest('#cscrim')?1:0);/* inside the popup the focus is on ⋮ again first: what opens now gives it back there, and the next Esc is the popup's */
  if(a==='ticket'&&window.IbtekrApp&&window.IbtekrApp.newTicket){if(kind==='o'){var to=OM[id];window.IbtekrApp.newTicket({type:'customer',orderId:String(id),customer:to?to.name:''});}else{var ts=allSub(id);if(ts)window.IbtekrApp.newTicket({type:'vendor',orderId:String(ts.oid),vendor:ts.vendor,vendorId:ts.vendorId||null});}return}
  if(a==='edit'){if(kind==='o'){editOrder(id);}
   else{editSub(id);}
@@ -1078,7 +1078,7 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
  cfForm(w,function(){return o},function(x){var same=subSnap(o)===snap;o=x;if(same)snap=subSnap(o);if(DET)DET.refresh()}); // the head's pills and the money strip follow
  w.addEventListener('input',function(e){if(e.target.closest('#dbody')&&cur==='info')infoDirty=true});
  w.addEventListener('change',function(e){if(e.target.closest('#dbody')&&cur==='info')infoDirty=true});
- function close(){w.remove();under();R.removeEventListener('keydown',keys,true);DET=null;if(prev&&prev.focus)prev.focus();setTimeout(flush,0)}
+ function close(){if(w.querySelector('#mpop'))mpClose(0);/* its open ⋮ menu goes with it: left «open», the list behind waited for it (listBusy) */w.remove();under();R.removeEventListener('keydown',keys,true);DET=null;if(prev&&prev.focus)prev.focus();setTimeout(flush,0)}
  function save(){var r=applyOrderInfo(w,o,cur==='info'?null:stash);if(!r.ok){if(cur!=='info'){cur='info';render();r=applyOrderInfo(w,o)}if(!r.ok)return false}stash=null;
   var ch=r.changes.slice();if(subSnap(o)!==snap)ch.push('تعديلات في الأوردرات الفرعية');
   if(ch.length&&window.IbtekrApp&&window.IbtekrApp.logEvent)window.IbtekrApp.logEvent({action:'order.edit',newValue:'IB-'+id+' · '+ch.join(' · ')});
@@ -1102,7 +1102,13 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
  // decision 17: «افتح في التتبع» — the orders page on its «التتبع» tab (what was typed here is asked about first)
  function openHist(){function go(){if(w.isConnected)close();if(window.IBTrackView&&window.IBTrackView.history)window.IBTrackView.history(id,{back:true})}if(DG.dirty)confirmUnsaved('','الأوردر IB-'+id,function(){if(save())go()},function(){discard();go()});else go()}
  function openTrack(){function go(){if(w.isConnected)close();if(window.IBShowOrders)window.IBShowOrders();setTab('trk');if(window.IBTrackView&&window.IBTrackView.setCard)window.IBTrackView.setCard('all')}if(DG.dirty)confirmUnsaved('','الأوردر IB-'+id,function(){if(save())go()},function(){discard();go()});else go()}
- DET={id:String(id),close:close,refresh:function(){if(cur==='subs'){body.innerHTML=subs(o,dstate(o))}archLock();var h=w.querySelector('#dmeta');if(h)h.innerHTML=metaHtml();var sm=w.querySelector('[data-dsum]');if(sm)sm.outerHTML=sumHtml();var sr=w.querySelector('[data-dship-row]'),nh=shipHtml();if(sr)sr.outerHTML=nh;else if(nh&&cur==='info'){var sm2=w.querySelector('[data-dsum]');if(sm2)sm2.insertAdjacentHTML('afterend',nh)}syncDirty()}};}
+ // the lines drawn again (the member's own save, an answer that came late): each product keeps its own ⋮ button, so the menu open on it stays by it
+ // and what was opened from it finds it to give the focus back; the focus that was on it (or in its menu) stays — on the tab, when its product is gone
+ function lines(){var a=R.activeElement,open=!!w.querySelector('#mpop'),B={},all=function(f){[].forEach.call(body.querySelectorAll('[data-more]'),f)};
+  all(function(b){B[b.dataset.more]=b});body.innerHTML=subs(o,dstate(o));all(function(b){var k=B[b.dataset.more];if(k){k.disabled=false;b.replaceWith(k)}});
+  if(open&&MP.btn.isConnected){popsPlace();return}if(open)mpClose(0);else if(!a||B[a.dataset.more]!==a)return;
+  (a&&a.isConnected?a:w.querySelector('[data-dtab="subs"]')).focus({preventScroll:true})}
+ DET={id:String(id),close:close,refresh:function(){if(cur==='subs')lines();archLock();var h=w.querySelector('#dmeta');if(h)h.innerHTML=metaHtml();var sm=w.querySelector('[data-dsum]');if(sm)sm.outerHTML=sumHtml();var sr=w.querySelector('[data-dship-row]'),nh=shipHtml();if(sr)sr.outerHTML=nh;else if(nh&&cur==='info'){var sm2=w.querySelector('[data-dsum]');if(sm2)sm2.insertAdjacentHTML('afterend',nh)}syncDirty()}};}
 /* the owner 14 Nov («البوب اب بتاعت تعديل يتشال منه بيانات العميل و يتضاف حالة الاوردر علي الموقع» — decision 4): the product's
    «تعديل» — no customer data; «حالة المنتج» (the team's, was «حالة الفرعي»); «الحالة على الموقع» of its Dokan sub-order (an order of
    several makers only — one maker's order has the order's own status), written first through woo-sync suborder_status, saying which

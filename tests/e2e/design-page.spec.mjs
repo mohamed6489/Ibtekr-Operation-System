@@ -1,7 +1,7 @@
 // «اعمل تصميمك» phase 2 (docs/superpowers/plans/2026-12-23-design-editor.md): the customer's page on design.ibtekr.club — the editor
 // for the `full` shape. The page is served from design/ with its own policy (.htaccess), and the function `design` is played here.
 import { test, expect } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 
 const PAGE = 'https://design.ibtekr.club/', FN = 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/design', STORE = 'https://ibtekr.club';
 const root = new URL('../../design/', import.meta.url);
@@ -127,4 +127,26 @@ test('a second tab that saved first is not written over', async ({ page }) => {
   await page.locator('.tpl').first().click();
   await expect(page.getByText('حد تاني غيّره')).toBeVisible({ timeout: 8000 });
   expect(errors).toEqual([]);
+});
+
+// the six pictures the report carries: the editor at 1440, 820 and 390, in Arabic and in English (PLAN section 4). The page's zone is
+// the config's (Africa/Cairo) — this spec never sets one of its own (tests/tools/e2e-days.test.mjs).
+test('the editor at the three sizes in both languages', async ({ page }) => {
+  const dir = process.env.SHOTS_DIR || 'test-results/shots';
+  mkdirSync(dir, { recursive: true });
+  for (const [w, h] of [[1440, 900], [820, 1180], [390, 844]]) {
+    for (const lang of ['ar', 'en']) {
+      await page.setViewportSize({ width: w, height: h });
+      const { errors } = await open(page);
+      await page.goto(PAGE + '?product=16&lang=' + lang);
+      await expect(page.getByRole('tab', { name: lang === 'en' ? 'Templates' : 'القوالب' })).toBeVisible();
+      await page.locator('.tpl').first().click();
+      await page.waitForTimeout(400);
+      await expect(page.locator('.stage > svg')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w} ${lang}: no sideways scroll`).toBe(true);
+      await page.screenshot({ path: `${dir}/editor-${w}-${lang}.png` });
+      expect(errors, `${w} ${lang}`).toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  }
 });

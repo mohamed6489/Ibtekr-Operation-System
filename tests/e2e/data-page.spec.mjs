@@ -173,3 +173,25 @@ test('2026-11-18-data-real.md decisions 1–2: the expenses sheet edits by ID an
   await expect(wz2.locator('.dx-stat.success b')).toHaveText('0');
   mock.accountsDown = false;
 });
+
+// Safwat 26 Dec (2026-12-14-perms-review.md decision 8): the orders sheet refuses «مؤكد بعربون» on an order with no deposit — that row alone
+test('the orders sheet: «مؤكد بعربون» with no deposit is refused in the review and as it is written; with its deposit it goes on', async ({ page }) => {
+  await signIn(page); await page.evaluate(() => { location.hash = 'orders'; }); await expect(page.locator('#orders #list .card').first()).toBeVisible();
+  const ids = await page.evaluate(() => window.OrdersApp.query({}, 500).rows.filter((r) => !r.arch && r.confirm !== 'مؤكد بعربون').map((r) => String(r.id)).slice(0, 3));
+  expect(ids).toHaveLength(3); const db = (id) => mock.orders.find((x) => String(x.id) === id); const was = ids.map((id) => db(id).confirm);
+  await page.evaluate((all) => all.forEach((id) => { window.OrdersApp.get(id).dep = 0; }), ids); ids.forEach((id) => { db(id).deposit = 0; });
+  await open(page, 'data'); await page.locator('[data-dtab="import"]').click();
+  await page.locator('#d-set').click(); await page.getByRole('option', { name: 'الأوردرات — التأكيد والعربون والتعليق' }).click();
+  const review = async (rows) => { await page.locator('[data-import]').click(); const wz = modal(page); await wz.locator('.dx-paste summary').click();
+    await wz.locator('#imp-paste').fill(['ID (ماتغيّروش)\tحالة التأكيد\tالعربون (ج.م)\tتعليق مهم عن الأوردر'].concat(rows).join('\n'));
+    await wz.getByRole('button', { name: 'التالي', exact: true }).click(); await wz.getByRole('button', { name: 'التالي: المراجعة' }).click(); return wz; };
+  const wz = await review([ids[0] + '\tمؤكد بعربون\t\tمايتكتبش', ids[1] + '\tمؤكد بعربون\t400\t', ids[2] + '\t\t\tتعليق من الشيت']);
+  await expect(wz.locator('[data-dx-show="error"] b')).toHaveText('1'); await expect(wz.locator('.dx-errs')).toContainText('«مؤكد بعربون» محتاج عربون');
+  await wz.locator('[data-imp-go]').click(); await expect(wz.locator('.dx-stat.gold b')).toHaveText('2');
+  await expect.poll(() => [db(ids[1]).confirm, Number(db(ids[1]).deposit), db(ids[2]).note]).toEqual(['مؤكد بعربون', 400, 'تعليق من الشيت']);
+  expect([db(ids[0]).confirm, db(ids[0]).note === 'مايتكتبش']).toEqual([was[0], false]);
+  // written 0 over the deposit it has, and an order whose deposit went between the review and the write
+  const res = await page.evaluate(async (id) => { const g = window.IBData.groups().find((x) => x.id === 'orderEdit');
+    const out = await g.apply([{ row: 1, status: 'update', data: { _id: id, deposit: 0 } }]); return { why: g.check({ _id: id, deposit: 0 }).errors.join(), note: g.check({ _id: id, note: 'x' }).errors, out: out.results[0] }; }, ids[1]);
+  expect(res.why).toContain('محتاج عربون'); expect(res.note).toEqual([]); expect(res.out.ok).toBe(false); expect(res.out.reason).toContain('محتاج عربون'); expect(Number(db(ids[1]).deposit)).toBe(400);
+});

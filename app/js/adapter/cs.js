@@ -89,8 +89,12 @@
   // the agents of the inbox: the active members of the customer-service roles; online = the member has the system open now (phase 12 T5:
   // IBPresence, the Realtime presence channel) — before the channel is live, or without a socket, every active member counts
   const AGENT_ROLES = ['أدمن', 'خدمة العملاء', 'عمليات', 'متابعة المبتكرين', 'متابعة الموردين']; // the role's seeded name is still «الموردين» (0003)
+  // 2026-12-26-dashboard-roles-tiles.md decision 2: the agents by their role's id — the teams carry new names on the live system (0128:
+  // «الإدارة», «العمليات والشحن» …); a member read without an id (an old copy) falls back to the names above
+  const AGENT_IDS = ['admin', 'cs', 'ops', 'vendors_followup'];
+  const isAgent = (m) => (m.roleId ? AGENT_IDS.includes(m.roleId) : AGENT_ROLES.includes(m.role));
   const onlineOf = (uid) => { const P = window.IBPresence; return !(P && P.ready && P.ready()) || P.isOnline(uid); };
-  const agents = () => members().filter((m) => m.status === 'active' && AGENT_ROLES.includes(m.role)).map((m) => ({ id: m.uid, code: m.id, name: m.name, role: m.role, online: onlineOf(m.uid) }));
+  const agents = () => members().filter((m) => m.status === 'active' && isAgent(m)).map((m) => ({ id: m.uid, code: m.id, name: m.name, role: m.role, online: onlineOf(m.uid) }));
 
   // ---------- labels (the page shows them as the prototype did) ----------
   const pad = (n) => String(n).padStart(2, '0');

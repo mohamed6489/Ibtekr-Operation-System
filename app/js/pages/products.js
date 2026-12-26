@@ -112,6 +112,18 @@
   const complete = (p) => PD.completeness({ nameEn: p.nameEn, nameAr: p.nameAr, sku: p.sku, price: p.sale, images: p.imageCount, category: realCats(p).length ? 1 : 0, weight: p.weight, sizeImage: true, desc: p.shortDescFilled || p.descFilled });
   const brandOf = (p) => p.brands.join('، ') || '—';
   const nameOf = (p) => p.nameEn || p.nameAr || ('#' + p.id);
+  // 2026-12-26-dashboard-roles-tiles.md decision 1 (Safwat — «products.js 1942/1943 must count both language copies»): the page counts
+  // and shows the pair's state on the site (either copy published = «منشور»), and says when only one copy is live
+  const siteSt = (p) => p.siteStatus || p.wooStatus || '';
+  const SITE_LABEL = { publish: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة', private: 'خاص', trash: 'المهملات' };
+  const siteLabel = (p) => SITE_LABEL[siteSt(p)] || p.status;
+  const oneLang = (p) => (p.liveIn === 'en' ? 'بالإنجليزي بس' : p.liveIn === 'ar' ? 'بالعربي بس' : '');
+  const allIs = (p, s) => p.wooStatus === s && (!p.arStatus || p.arStatus === s); // every copy the product has is already «s»
+  const liveSplit = (L) => { const both = L.filter((p) => p.liveIn === 'both').length; const one = L.filter((p) => p.liveIn === 'en' || p.liveIn === 'ar'); return { both, one }; };
+  const liveNote = (L) => { const x = liveSplit(L); return K.n0(x.both) + ' باللغتين · ' + K.n0(x.one.length) + ' بلغة واحدة'; };
+  const missing = (p) => (p.twin ? '' : p.liveIn === 'ar' ? ' — مالوش نسخة إنجليزي' : ' — مالوش نسخة عربي');
+  const oneLangDetails = (L) => { const one = liveSplit(L).one; return one.length ? () => ({ title: 'ظاهرة بلغة واحدة — ' + one.length, sub: 'النسخة التانية مسودة أو في انتظار المراجعة، أو المنتج مالوش غير نسخة واحدة — «انشره باللغتين» من قايمة المنتج بيظهّر الاتنين', headers: ['المنتج', 'SKU', 'المبتكر', 'ظاهر'], rows: one.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', oneLang(p) + missing(p)]) }) : null; };
+  const siteTag = (p) => (oneLang(p) ? h('span', { class: 'site-st' }, Tag(STATUS_TONE[siteLabel(p)] || 'neutral', siteLabel(p)), h('small', { class: 't-small help', 'data-one-lang': p.liveIn }, oneLang(p))) : Tag(STATUS_TONE[siteLabel(p)] || 'neutral', siteLabel(p)));
   const all = () => (PR() ? PR().list() : []);
   const trashRows = () => (PR() ? PR().trash() : []);
   const byId = (id) => (PR() ? PR().get(id) : null);
@@ -142,9 +154,9 @@
   function filtered() {
     const q = st.q.trim().toLowerCase();
     return all().filter((p) => {
-      if (st.status === 'published' && p.wooStatus !== 'publish') return false;
-      if (st.status === 'draft' && p.wooStatus !== 'draft') return false;
-      if (st.status === 'pending' && p.wooStatus !== 'pending') return false;
+      if (st.status === 'published' && siteSt(p) !== 'publish') return false;
+      if (st.status === 'draft' && siteSt(p) !== 'draft') return false;
+      if (st.status === 'pending' && siteSt(p) !== 'pending') return false;
       if (st.status === 'out' && stockStateOf(p) !== 'نفد') return false;
       if (q && !(p.nameEn.toLowerCase().includes(q) || p.nameAr.includes(q) || p.sku.toLowerCase().includes(q))) return false;
       // B3 (the owner, 11 Nov): several picks per filter — a product passes on any of them (a category = itself or anything under it)
@@ -152,7 +164,7 @@
       if (st.f.brand.length && !p.brands.some((b) => st.f.brand.includes(b))) return false;
       if (st.f.category.length && !p.cats.some((c) => catHit(c))) return false;
       if (st.f.stock.length && !stockKeys(p).some((k) => st.f.stock.includes(k))) return false;
-      if ((st.f.status || []).length && !st.f.status.includes(p.status)) return false; // comments decision 61: the «الحالة» group of «فلتر» (several at once)
+      if ((st.f.status || []).length && !st.f.status.includes(siteLabel(p))) return false; // comments decision 61: the «الحالة» group of «فلتر» (several at once)
       if (st.f.type.length && !st.f.type.includes(p.type)) return false;
       // the meeting of 23 Nov [#1]: «السعر» and «مرات الشراء» are columns — the five number choices
       const RL = window.IBTableRules; if (RL && !RL.numPass(sellPrice(p), st.f.price || [])) return false; if (RL && !RL.numPass(Number(p.sales) || 0, st.f.sales || [])) return false;
@@ -161,7 +173,7 @@
   }
   function counts() {
     const L = all();
-    return { all: L.length, published: L.filter((p) => p.wooStatus === 'publish').length, draft: L.filter((p) => p.wooStatus === 'draft').length, pending: L.filter((p) => p.wooStatus === 'pending').length,
+    return { all: L.length, published: L.filter((p) => siteSt(p) === 'publish').length, draft: L.filter((p) => siteSt(p) === 'draft').length, pending: L.filter((p) => siteSt(p) === 'pending').length,
       out: L.filter((p) => stockStateOf(p) === 'نفد').length, trash: trashRows().length };
   }
   function statusChips() {
@@ -262,12 +274,13 @@
         p.type === 'Variable' && p.price != null ? h('span', null, 'من ', money(p.price)) : money(p.type === 'Variable' ? null : p.sale),
         stockCell(p),
         h('span', { class: 'sales-cell', 'data-sales': String(p.sales), title: 'اتباع ' + p.sales + ' مرة' }, p.sales ? K.Num(K.n0(p.sales)) : h('span', { class: 'help' }, '—')),
-        Tag(STATUS_TONE[p.status] || 'neutral', p.status),
+        siteTag(p),
         K.RowMenu([{ label: 'تعديل', icon: 'sliders', run: () => go('products-edit-' + p.id) }, p.permalink ? { label: 'افتح على الموقع', icon: 'link', run: () => openSite(p.permalink) } : null,
           { label: 'تكرار كمنتج جديد', icon: 'copy', run: () => duplicate(p) },
           C.edit ? { label: 'نقل لبراند تاني', icon: 'tag', run: () => moveBrand([p]) } : null,
           C.bulk ? { label: 'نقل لمبتكر تاني', icon: 'users', run: () => moveVendor([p]) } : null,
-          C.edit ? (p.wooStatus === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([p]) } : { label: 'نشر', icon: 'eye', run: () => publish([p]) }) : null,
+          C.edit ? (siteSt(p) === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([p]) } : { label: 'نشر', icon: 'eye', run: () => publish([p]) }) : null,
+          C.edit && p.twin && oneLang(p) ? { label: 'انشره باللغتين', icon: 'eye', run: () => publish([p]) } : null,
           C.trash ? { label: 'مسح', icon: 'trash', danger: true, run: () => toTrash([p]) } : null], 'إجراءات ' + nameOf(p))]; });
     const salesHead = () => h('button', { type: 'button', class: 'th-sort', 'data-sort-sales': '', 'aria-sort': st.sort === 'sales-desc' ? 'descending' : st.sort === 'sales-asc' ? 'ascending' : 'none', title: 'رتّب بمرات الشراء', onClick: () => { st.sort = st.sort === 'sales-desc' ? 'sales-asc' : st.sort === 'sales-asc' ? '' : 'sales-desc'; R(); } }, 'مرات الشراء', h('span', { 'aria-hidden': 'true', class: 'sort-ic' }, st.sort === 'sales-desc' ? ' ↓' : st.sort === 'sales-asc' ? ' ↑' : ' ↕'));
     const table = list.length ? U.Table({ cls: 'dt pr-table', headers: [K.Checkbox({ label: '', checked: allSel, onChange: (v) => { shown.forEach((p) => (v ? st.sel.add(p.id) : st.sel.delete(p.id))); R(); } }), 'المنتج', 'SKU', 'البراند', 'المبتكر', 'القسم', 'النوع', 'السعر', 'المخزون', salesHead(), 'الحالة', ''], rows })
@@ -839,7 +852,7 @@
         Button({ size: 'sm', label: 'تحويل لمسودة', onClick: () => { m.close(); toDraft(chosen); } }), Button({ size: 'sm', label: 'نشر', onClick: () => { m.close(); publish(chosen); } }),
         Button({ size: 'sm', label: 'إلغاء التحديد', onClick: () => { sel.clear(); draw(); } })) : null;
       const rows = shown.map((p) => [C.bulk ? K.Checkbox({ label: '', checked: sel.has(p.id), onChange: (v) => { if (v) sel.add(p.id); else sel.delete(p.id); draw(); } }) : '',
-        h('span', { class: 'prod' }, Thumb(p.img), h('b', null, nameOf(p))), h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small' }, inBranch(p).join('، ') || '—'), Tag(STATUS_TONE[p.status] || 'neutral', p.status)]);
+        h('span', { class: 'prod' }, Thumb(p.img), h('b', null, nameOf(p))), h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small' }, inBranch(p).join('، ') || '—'), siteTag(p)]);
       const head = C.bulk ? K.Checkbox({ label: '', checked: allOn, onChange: (v) => { shown.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); draw(); } }) : '';
       m.setBody(...[pqIn, bar, !shown.length ? h('p', { class: 't-small help', 'data-cat-prods-none': '' }, 'مفيش منتج بالاسم أو الـ SKU ده') : null, C.bulk ? null : h('p', { class: 't-small help', style: 'margin:0 0 8px' }, 'التعديل الجماعي محتاج صلاحية «تعديل جماعي».'), U.Table({ cls: 'dt cat-prods', headers: [head, 'المنتج', 'SKU', 'القسم', 'الحالة'], rows })].filter(Boolean));
     };
@@ -915,12 +928,12 @@
   // comments decision 59 (the owner 15 Nov — «اضافة حالة pending review … في التعديل الجماعي — سميها تحويل لفي انتظار المراجعة»): the
   // products that are not there already go to WooCommerce's «pending» (off the shop until someone publishes them)
   function toPending(l) {
-    const go = l.filter((p) => p.wooStatus !== 'pending');
+    const go = l.filter((p) => !allIs(p, 'pending'));
     if (!go.length) { K.toast(l.length === 1 ? 'المنتج «في انتظار المراجعة» أصلًا' : 'المنتجات دي «في انتظار المراجعة» أصلًا', 'error'); return; }
-    K.confirm({ title: 'تحويل ' + (go.length === 1 ? 'المنتج' : go.length + ' منتجات') + ' لـ «في انتظار المراجعة»؟', text: names(go) + (go.some((p) => p.wooStatus === 'publish') ? ' — المنشور منهم هيختفي من الموقع لحد ما يتراجع ويتنشر تاني.' : ' — هيفضلوا مش ظاهرين على الموقع لحد ما يتراجعوا ويتنشروا.'),
+    K.confirm({ title: 'تحويل ' + (go.length === 1 ? 'المنتج' : go.length + ' منتجات') + ' لـ «في انتظار المراجعة»؟', text: names(go) + (go.some((p) => siteSt(p) === 'publish') ? ' — المنشور منهم هيختفي من الموقع لحد ما يتراجع ويتنشر تاني.' : ' — هيفضلوا مش ظاهرين على الموقع لحد ما يتراجعوا ويتنشروا.'),
       okLabel: 'حوّل لفي انتظار المراجعة', onOk: () => write((pg) => batch(go, { status: 'pending' }, pg), 'اتحوّلوا لـ «في انتظار المراجعة»', null, go.length) });
   }
-  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
+  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => [p.wooStatus, p.arStatus].includes('pending')) ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
   function toTrash(l) {
     const F = window.IBProductFind; const one = l.length === 1;
     K.confirm({ title: 'مسح ' + (one ? 'المنتج' : F ? F.count(l.length) : l.length + ' منتجات') + '؟', text: (one ? 'هيتنقل لسلة المهملات في ووكومرس ويختفي من الموقع. تقدر ترجّعه خلال ' : 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجّعهم خلال ') + PD.TRASH_DAYS + ' يوم.', body: whoList(l), okLabel: 'انقل للمهملات', okType: 'danger',
@@ -1515,11 +1528,12 @@
     const inp = (idk, label, key, o = {}) => U.TextInput(Object.assign({ id: 'e-' + idk, label, value: d[key], error: errs[key], disabled: dis, onInput: (v) => { const was = dirtyCount(); d[key] = v; mark(!was !== !dirtyCount()); } }, o));
     const area = (idk, label, key, rows) => U.Textarea({ id: 'e-' + idk, label, value: d[key], rows, help: 'تاجات تنسيق بس (p، strong، ul/li…) ولينكات https — أي حاجة تانية بتترفض.', onInput: (v) => { if (dis) return; const was = dirtyCount(); d[key] = v; mark(!was !== !dirtyCount()); } });
     const status = rec ? rec.status : (window.IBProducts.STATUS[p.status] || p.status);
-    const meta = h('div', { class: 'meta' }, h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small help' }, '· ' + ((rec && rec.vendor) || (p.store && p.store.shop_name) || '—')), Tag(STATUS_TONE[status] || 'neutral', status),
+    const meta = h('div', { class: 'meta' }, h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small help' }, '· ' + ((rec && rec.vendor) || (p.store && p.store.shop_name) || '—')), rec ? siteTag(rec) : Tag(STATUS_TONE[status] || 'neutral', status),
       p.modified ? h('span', { class: 't-small help' }, 'آخر تعديل على الموقع ' + K.dshort(p.modified.slice(0, 10))) : null);
     const acts = [p.permalink ? Button({ label: 'افتح على الموقع', icon: 'link', onClick: () => openSite(p.permalink) }) : null,
       rec ? K.RowMenu([{ label: 'تكرار كمنتج جديد', icon: 'copy', run: () => duplicate(rec) }, C.edit ? { label: 'نقل لبراند تاني', icon: 'tag', run: () => moveBrand([rec]) } : null,
-        C.edit ? (p.status === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([rec]) } : { label: 'نشر', icon: 'eye', run: () => publish([rec]) }) : null,
+        C.edit ? ((rec ? siteSt(rec) : p.status) === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([rec]) } : { label: 'نشر', icon: 'eye', run: () => publish([rec]) }) : null,
+        C.edit && rec && rec.twin && oneLang(rec) ? { label: 'انشره باللغتين', icon: 'eye', run: () => publish([rec]) } : null,
         C.trash ? { label: 'مسح', icon: 'trash', danger: true, run: () => toTrash([rec]) } : null], 'إجراءات المنتج') : null,
       C.edit ? Button({ type: 'primary', label: st.saving ? 'بنحفظ…' : 'احفظ على الموقع', disabled: st.saving, attrs: { 'data-psave': '' }, onClick: save }) : null];
     const firstImg = (p.images[0] || {}).src;
@@ -1937,11 +1951,11 @@
     { id: 'topvendor', group: 'المبيعات في الفترة', label: 'أكتر مبتكر مبيعًا', hint: 'المبتكر بأعلى إيراد في الفترة (من أعلى 20 منتج)', calc: (c) => { const v = sumBy(c.rep.top, 'vendor', 'revenue'); return { value: v[0] ? v[0][0] || '—' : '—', note: v[0] ? money(v[0][1]) + ' من أعلى 20 منتج' : 'مفيش مبيعات' }; } },
     { id: 'topcat', group: 'المبيعات في الفترة', label: 'أكتر قسم مبيعًا', hint: 'من أوردراتنا في الفترة', calc: (c) => ({ value: c.cats[0] ? c.cats[0].name : '—', note: c.cats[0] ? [K.n0(c.cats[0].sold) + ' قطعة · ', h('span', { class: 'num' }, c.pct(c.cats[0].share)), ' من القطع'] : 'مفيش مبيعات في الفترة' }) },
     { id: 'out', group: 'المخزون', label: 'منتجات نفد مخزونها', hint: 'من المنتجات اللي ليها قطع «متاح للبيع» في المخزون', calc: (c) => ({ value: K.n0(c.out.length), unit: 'منتج', note: 'من المنتجات اللي ليها مخزون متسجّل — الباقي حسب الطلب', details: c.out.length ? () => ({ title: 'منتجات نفد مخزونها', sub: 'من صفحة المخزون', headers: c.outH, rows: c.outRowsTxt }) : null }) },
-    { id: 'low', group: 'المخزون', label: 'مخزون قرب يخلص', hint: 'أقل من 3 قطع «متاح للبيع» في المخزون', calc: (c) => { const l = c.low || []; return { value: K.n0(l.length), unit: 'منتج', note: 'أقل من 3 قطع في المخزون · محتاج تعيد الطلب', details: l.length ? () => ({ title: 'مخزون قرب يخلص', sub: 'من صفحة المخزون', headers: c.outH, rows: l.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', p.status, K.n0(p.invQty), K.n0(p.sales)]) }) : null }; } }, // the meeting of 23 Nov [#34]
+    { id: 'low', group: 'المخزون', label: 'مخزون قرب يخلص', hint: 'أقل من 3 قطع «متاح للبيع» في المخزون', calc: (c) => { const l = c.low || []; return { value: K.n0(l.length), unit: 'منتج', note: 'أقل من 3 قطع في المخزون · محتاج تعيد الطلب', details: l.length ? () => ({ title: 'مخزون قرب يخلص', sub: 'من صفحة المخزون', headers: c.outH, rows: l.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', siteLabel(p), K.n0(p.invQty), K.n0(p.sales)]) }) : null }; } }, // the meeting of 23 Nov [#34]
     { id: 'ondemand', group: 'المخزون', label: 'حسب الطلب', hint: 'منتجات بتتصنع بعد الأوردر', calc: (c) => { const l = c.prods.filter((p) => p.onDemand); return { value: K.n0(l.length), unit: 'منتج', note: 'من ' + K.n0(c.prods.length) + ' منتج' }; } },
-    { id: 'published', group: 'الكتالوج', label: 'منتجات منشورة', hint: 'ظاهرة على الموقع دلوقتي', calc: (c) => ({ value: K.n0(c.prods.filter((p) => p.wooStatus === 'publish').length), unit: 'منتج', note: 'من ' + K.n0(c.prods.length) + ' في الكتالوج' }) },
-    { id: 'drafts', group: 'الكتالوج', label: 'مسودات', hint: 'مش منشورة لسه', calc: (c) => { const l = c.prods.filter((p) => p.wooStatus === 'draft'); return { value: K.n0(l.length), unit: 'منتج', note: 'محتاجة مراجعة ونشر', details: l.length ? () => ({ title: 'مسودات — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—']) }) : null }; } },
-    { id: 'never', group: 'الكتالوج', label: 'ما اتباعتش ولا مرة', hint: 'منتجات مرات شرائها صفر', calc: (c) => { const l = c.prods.filter((p) => !p.sales); return { value: K.n0(l.length), unit: 'منتج', note: 'فرصة للتسويق أو المراجعة', details: l.length ? () => ({ title: 'ما اتباعتش ولا مرة — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر', 'الحالة'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—', p.status || '—']) }) : null }; } },
+    { id: 'published', group: 'الكتالوج', label: 'منتجات منشورة', hint: 'ظاهرة على الموقع بلغة واحدة على الأقل', calc: (c) => ({ value: K.n0(c.prods.filter((p) => siteSt(p) === 'publish').length), unit: 'منتج', note: liveNote(c.prods), details: oneLangDetails(c.prods) }) },
+    { id: 'drafts', group: 'الكتالوج', label: 'مسودات', hint: 'مش ظاهرة في أي لغة', calc: (c) => { const l = c.prods.filter((p) => siteSt(p) === 'draft'); return { value: K.n0(l.length), unit: 'منتج', note: 'مش ظاهرة في أي لغة · محتاجة مراجعة ونشر', details: l.length ? () => ({ title: 'مسودات — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—']) }) : null }; } },
+    { id: 'never', group: 'الكتالوج', label: 'ما اتباعتش ولا مرة', hint: 'منتجات مرات شرائها صفر', calc: (c) => { const l = c.prods.filter((p) => !p.sales); return { value: K.n0(l.length), unit: 'منتج', note: 'فرصة للتسويق أو المراجعة', details: l.length ? () => ({ title: 'ما اتباعتش ولا مرة — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر', 'الحالة'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—', siteLabel(p) || '—']) }) : null }; } },
     { id: 'bestever', group: 'الكتالوج', label: 'الأكثر مبيعًا على الإطلاق', hint: 'بعدد مرات الشراء من البداية', calc: (c) => { const l = c.prods.slice().sort((x, y) => y.sales - x.sales); return { value: l[0] ? nameOf(l[0]) : '—', note: l[0] ? K.n0(l[0].sales) + ' مرة شراء' : '' }; } },
   ];
   // phase 9 (docs/superpowers/plans/2026-11-05-phase-9-reports.md, decision 7): the reports page's «تقارير المنتجات» tab draws these same
@@ -1992,8 +2006,8 @@
     const detBtn = (x) => h('button', { type: 'button', class: 'link-btn', 'data-prod-orders': x.sku || x.name, onClick: () => productOrders(x, from, to) }, 'تفاصيل');
     const topRows = rep.top.map((x, i) => [K.n0(i + 1), openRec(x.id, x.name), sku(x.sku, x.skuCount), x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), detBtn(x)]);
     const outH = ['المنتج', 'SKU', 'المبتكر', 'الحالة', 'في المخزن', 'مرات الشراء'];
-    const outRows = out.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', Tag(STATUS_TONE[p.status] || 'neutral', p.status), K.n0(p.invQty), K.n0(p.sales)]);
-    const lowRows = low.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', Tag(STATUS_TONE[p.status] || 'neutral', p.status), K.n0(p.invQty), K.n0(p.sales)]);
+    const outRows = out.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', siteTag(p), K.n0(p.invQty), K.n0(p.sales)]);
+    const lowRows = low.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', siteTag(p), K.n0(p.invQty), K.n0(p.sales)]);
     // [#34] (Safwat: «المنتجات بحالة مرتجع»): the order lines «مرتجع للمخزن» / «مرتجع للمبتكر» of the period's orders, by product
     const rets = returnsOf(from, to);
     const retH = ['المنتج', 'SKU', 'المبتكر', 'القطع', 'القيمة', 'الأوردرات'];
@@ -2001,9 +2015,9 @@
     const catH = ['#', 'القسم', 'القطع المباعة', 'النسبة', 'الإيراد', 'الأوردرات', 'المنتجات'];
     const pct = (v) => Math.round(v * 1000) / 10 + '%';
     const catRows = catTop.map((c) => [K.n0(c.rank), c.name, K.n0(c.sold), pct(c.share), money(c.revenue), K.n0(c.orders), K.n0(c.products)]);
-    const byStatus = [...out.reduce((m, p) => m.set(p.status, (m.get(p.status) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+    const byStatus = [...out.reduce((m, p) => m.set(siteLabel(p), (m.get(siteLabel(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
     const maxC = catTop.length ? catTop[0].sold || 1 : 1;
-    const kpiCtx = { rep, out, low, cats, pct, prods: all(), topH, outH, topRowsTxt: rep.top.map((x, i) => [K.n0(i + 1), x.name, x.sku, x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), '']), outRowsTxt: out.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', p.status, K.n0(p.invQty), K.n0(p.sales)]) };
+    const kpiCtx = { rep, out, low, cats, pct, prods: all(), topH, outH, topRowsTxt: rep.top.map((x, i) => [K.n0(i + 1), x.name, x.sku, x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), '']), outRowsTxt: out.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', siteLabel(p), K.n0(p.invQty), K.n0(p.sales)]) };
     const exp = { label: 'المنتجات الأكثر مبيعًا', headers: topH.slice(0, 7), rows: rep.top.map((x, i) => [i + 1, x.name, x.sku, x.vendor, x.qty, x.orders, x.revenue]) };
     return { ctx: kpiCtx, exp, blocks: [
       h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(KPIS.length) }, KPIS.map((k) => { let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
@@ -2024,7 +2038,7 @@
   // reports period, the best sellers and the best categories (the reports tab's own numbers: products_report)
   function overviewView() {
     const P = PR(); const L = all(); const RB = window.IBReportBlocks; const rg = RB ? RB.get() : null;
-    const AR = { publish: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة' }; const by = (k) => L.filter((p) => p.status === AR[k]).length;
+    const by = (k) => L.filter((p) => siteSt(p) === k).length; // decision 1: the pair's state on the site
     const rep = rg && rg.from ? P.report(rg.from, rg.to) : null;
     const failed = rg && rg.from && !rep && P.reportFailed(rg.from, rg.to);
     const openRec = (id, label) => (id ? h('button', { type: 'button', class: 'link-btn', onClick: () => go('products-edit-' + id + '-data') }, label) : label);
@@ -2036,14 +2050,14 @@
       h('div', { class: 'toolbar pr-rep-bar' }, RB ? RB.range() : null, h('span', { class: 't-small help' }, 'الفترة للأكثر مبيعًا — زي صفحة التقارير')),
       h('div', { class: 'cards', 'data-prod-ov': '' },
         U.KpiTile({ label: 'المنتجات', value: K.n0(L.length), unit: 'منتج', compare: 'off', note: 'في السجل (من غير المهملات)' }),
-        U.KpiTile({ label: 'منشور', value: K.n0(by('publish')), unit: 'منتج', compare: 'off', note: 'ظاهر على الموقع' }),
-        U.KpiTile({ label: 'مسودة / في انتظار المراجعة', value: K.n0(by('draft') + by('pending')), unit: 'منتج', compare: 'off', note: 'مش ظاهر لسه' }),
+        U.KpiTile({ label: 'منشور', value: K.n0(by('publish')), unit: 'منتج', compare: 'off', note: liveNote(L), details: oneLangDetails(L) }),
+        U.KpiTile({ label: 'مسودة / في انتظار المراجعة', value: K.n0(by('draft') + by('pending')), unit: 'منتج', compare: 'off', note: 'مش ظاهر في أي لغة' }),
         null), // B3 (the owner, 11 Nov — «… ستوكه … ملوش لازمة»): no out-of-stock tile or table here
       // B3 (the owner, 11 Nov — «صغر ال width … جدولين جمب بعض»): the two tables side by side on a wide screen, narrower (no SKU)
       h('div', { class: 'pr-ov-two', 'data-ov-two': '' },
         small(Card('المنتجات الأكثر مبيعًا — أعلى 10', rep ? K.n0(Math.min(10, rep.top.length)) + ' منتج' : '', !rep ? wait() : rep.top.length ? U.Table({ cls: 'dt ov-top', headers: ['#', 'المنتج', 'المبتكر', 'القطع', 'الإيراد'], rows: rep.top.slice(0, 10).map((x, i) => [K.n0(i + 1), openRec(x.id, x.name), x.vendor, K.n0(x.qty), money(x.revenue)]) }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.'))),
         small(Card('الأقسام الأكثر مبيعًا — أعلى 10', rep ? K.n0(cats.length) + ' قسم' : '', !rep ? wait() : cats.length ? U.Table({ cls: 'dt ov-cats', headers: ['#', 'القسم', 'القطع المباعة', 'الإيراد', 'الأوردرات'], rows: cats.map((c) => [K.n0(c.rank), c.name, K.n0(c.sold), money(c.revenue), K.n0(c.orders)]) }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.')))),
-      h('p', { class: 'source t-small help' }, 'المصدر: مرآة كتالوج ووكومرس للحالة · أوردراتنا في الفترة للأكثر مبيعًا.')];
+      h('p', { class: 'source t-small help' }, 'المصدر: مرآة كتالوج ووكومرس للحالة (المنتج منشور لو نسخة منه على الأقل منشورة — العربي أو الإنجليزي) · أوردراتنا في الفترة للأكثر مبيعًا.')];
   }
   // decision 62: «سجل الحركة» — who changed which product: edits, bulk edits, trash / restore, duplicates, new products from the studio,
   // images, making days, new categories (IBProducts.loadLog — activity_log under its RLS)

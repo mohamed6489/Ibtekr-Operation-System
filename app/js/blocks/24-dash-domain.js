@@ -30,6 +30,11 @@
   });
   const MONEY_KPIS = Object.freeze(['sales', 'net', 'actual', 'expenses', 'vendorBal', 'deposits', 'payroll']);
   const roleOf = (r) => (BY_ROLE[r] ? r : 'مشاهد');
+  // 2026-12-26-dashboard-roles-tiles.md decision 2: a member's dashboard by his role's id, never its name — the teams were renamed (0128:
+  // «أدمن» → «الإدارة», «عمليات» → «العمليات والشحن», «حسابات» → «الحسابات», …) and the admin can rename any of them again, the id stays.
+  // The old names stay the keys of the maps above; a member read without an id (an old copy) falls back to his role's name
+  const BY_ID = Object.freeze({ admin: 'أدمن', ops: 'عمليات', cs: 'خدمة العملاء', accounts: 'حسابات', vendors_followup: 'متابعة الموردين', viewer: 'مشاهد' });
+  const roleKey = (m) => (m && m.roleId ? BY_ID[m.roleId] || 'مشاهد' : m && BY_ROLE[m.role] ? m.role : 'مشاهد');
   const cardsFor = (role) => BY_ROLE[roleOf(role)].map((id) => ({ id, label: CARD[id], locked: LOCKED.has(id) }));
   const kpisFor = (role) => KPIS[roleOf(role)].slice();
   // saved prefs {order, hidden}: keeps the saved order, drops cards the role can't see, appends new ones; locked cards never hide
@@ -80,6 +85,6 @@
     (ids || []).forEach((id) => { const w = SPAN[id] || 6; const used = row.reduce((t, x) => t + x[1], 0); if (used + w > 12) close(); row.push([id, w]); });
     close(); return out;
   }
-  return Object.freeze({ packRows, nextMonthDay, ROLES, CARD, MONEY_KPIS, cardsFor, kpisFor, layout, topNeed, health, greeting, countDelta, countIn, quickActions, roleOf });
+  return Object.freeze({ packRows, nextMonthDay, ROLES, CARD, MONEY_KPIS, cardsFor, kpisFor, layout, topNeed, health, greeting, countDelta, countIn, quickActions, roleOf, roleKey, BY_ID });
 });
 

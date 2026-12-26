@@ -8,6 +8,16 @@ test('roleOf falls back to viewer for unknown and custom roles', () => {
   assert.equal(DD.roleOf('أدمن'), 'أدمن');
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 2: the frame by the role's id — the live teams carry new names (0128) and can be renamed again
+test('roleKey: the frame by the role\'s id whatever the team is called; an old copy without an id falls back to the name', () => {
+  assert.deepEqual([['admin', 'الإدارة'], ['ops', 'العمليات والشحن'], ['cs', 'خدمة العملاء'], ['accounts', 'الحسابات'], ['vendors_followup', 'متابعة المبتكرين'], ['viewer', 'مشاهد']].map(([roleId, role]) => DD.roleKey({ roleId, role })),
+    ['أدمن', 'عمليات', 'خدمة العملاء', 'حسابات', 'متابعة الموردين', 'مشاهد']);
+  assert.equal(DD.roleKey({ roleId: 'designer', role: 'التصميم' }), 'مشاهد'); // a team with no frame of its own
+  assert.equal(DD.roleKey({ roleId: 'ops', role: 'أدمن' }), 'عمليات'); // the id wins over a name that looks like another team
+  assert.deepEqual([DD.roleKey({ role: 'حسابات' }), DD.roleKey({ role: 'الحسابات' }), DD.roleKey({ name: '—' }), DD.roleKey(null)], ['حسابات', 'مشاهد', 'مشاهد', 'مشاهد']);
+  assert.deepEqual(DD.cardsFor(DD.roleKey({ roleId: 'accounts', role: 'الحسابات' })).map((c) => c.id), ['kpis', 'daily', 'need', 'expByType', 'money', 'statements', 'activity']);
+});
+
 test('cardsFor marks need as locked', () => {
   const cards = DD.cardsFor('مشاهد');
   assert.equal(cards.length, 4);

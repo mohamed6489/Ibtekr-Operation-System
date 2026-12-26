@@ -183,8 +183,10 @@
     // تساوي 2000 رسالة و اقل من 2000 رسالة تانية»): «أوردر جديد» is the first state of «حالة الأوردر الرئيسي» (`first` — before the system's
     // own statuses), and on it alone the customer's message splits by the order's products' value (no shipping): `customer_min` and its
     // second message `customer_tpl_low` (customerSplit). The type «أوردر جديد» moved there (moved = notif_rule_moved, 0263)
+    // Safwat 26 Dec («على طول دايمًا»): it is also the one message that does not wait for the end of the quiet hours (`anyHour`) — the
+    // customer has just ordered; every other state of the two types waits as before
     { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
-      { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, first: [S('new', 'أوردر جديد')], states: [S('new', 'أوردر جديد'), S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
+      { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, first: [S('new', 'أوردر جديد', { anyHour: true })], states: [S('new', 'أوردر جديد', { anyHour: true }), S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
       { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد جديد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
       { id: 'list', report: true, label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
       { id: 'chans', report: true, label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
@@ -615,6 +617,10 @@
   // own customer — his own message, his variables only: his first name, his order's number, the status it moved into, its products and money,
   // its tracking, the day — never a phone, an address or a maker; a part whose variables all came out empty goes with its words
   const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
+  // a customers' rule whose message goes out in the quiet hours too (Safwat 26 Dec — «على طول دايمًا»; the plan's decision 9): its state is
+  // flagged `anyHour` («أوردر جديد») and it is «لحظي» — one with a time of its own waits like the rest. The engine lets it out only for an
+  // order placed a moment ago (customerPlan)
+  const anyHour = (r) => { if (!customerRule(r) || !isInstant(r)) return false; const s = typeOf(r.element, r.type).states.find((x) => x.id === r.state); return !!(s && s.anyHour); };
   // «وقت التوصيل المتوقع» (Safwat 21 Dec — docs/superpowers/plans/2026-12-21-estimated-delivery.md): the making days of the order's
   // products (the longest) plus the shipping days, as a span of working days; no making days at all = the admin's own default text.
   // cfg = settings «notif_eta» { ship, span, text } — the engine and the page read the same rule
@@ -840,7 +846,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_HOLIDAYS_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, anyHour, customerSplit, customerLow, tiersOf, tierOf, tiersError, CUSTOMER_MIN_DEF, CUSTOMER_MIN_MAX, CUSTOMER_TIERS_MAX, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, ETA_DEF, ETA_MAX, ETA_HOLIDAYS_MAX, ETA_MODES, etaCfgOf, etaOf, etaAdd, etaDate, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

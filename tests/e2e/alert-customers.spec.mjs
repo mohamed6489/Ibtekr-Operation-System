@@ -185,6 +185,24 @@ test('«حالة الأوردر الرئيسي › أوردر جديد»: كار
   await expect(f2.locator('[data-nr-tiers]')).toHaveCount(0);
 });
 
+// Safwat 26 Dec («على طول دايمًا» — docs/superpowers/plans/2026-12-05-customer-alerts.md decision 9): «أوردر جديد» is the one message that does not
+// wait for the end of the quiet time; the form says it for that state alone, and «عام» — where the quiet time is — says it too
+test('«أوردر جديد» لحظي: الفورم بيقول إنه بيطلع حتى في وقت الهدوء، وباقي الحالات بتستنى آخره — و«عام» بيقول الاستثناء', async ({ page }) => {
+  await signIn(page);
+  const form = await edit(page, 'cu1'); // «قيد الشحن», «لحظي»
+  const now = form.locator('[data-nr-now]');
+  await expect(now).toContainText('والرسالة بتستنى لآخر وقت الهدوء'); await expect(sum(form, 'when')).toHaveText('لحظي');
+  await pick(page, form, 'nr-state', 'أوردر جديد');
+  await expect(now).toHaveText('بيتبعت في ثانيته أول ما الأوردر يوصل — في أي ساعة، حتى في وقت الهدوء: العميل لسه طالب حالًا.');
+  await expect(sum(form, 'when')).toHaveText('لحظي — حتى في وقت الهدوء');
+  // a time of its own is not «لحظي»: it waits like the rest, and nothing says otherwise
+  await pick(page, form, 'nr-when', 'ميعاد محدد');
+  await expect(now).toHaveCount(0); await expect(sum(form, 'when')).toHaveText('9:00 ص · كل يوم');
+  await form.getByRole('button', { name: 'إلغاء', exact: true }).click(); await expect(form).toHaveCount(0);
+  await page.locator('[data-nf-views] [data-nf-view="general"]').click();
+  await expect(page.locator('#pg-settings .nr-quiet-tab .nr-intro')).toContainText('ما عدا رسالة «أوردر جديد» للعميل، بتطلع على طول في أي ساعة');
+});
+
 // Safwat 21 Dec («عايز اضيف المتغير {estimated_delivery} للسيستم و التنبيهات … و كمان يضيف الاعدادات بتاعتها … و مكانها يبقي فوق قسم
 // رسالة العميل» — docs/superpowers/plans/2026-12-21-estimated-delivery.md)
 test('«وقت التوصيل المتوقع»: a section of its own above «رسالة العميل» — the shipping days, the span and the default text, saved on their own; the variable goes in his message', async ({ page }) => {

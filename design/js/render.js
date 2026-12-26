@@ -1,0 +1,143 @@
+// render: one design's document → one picture. Standalone on purpose (PLAN section 4, P2 item 5): no imports, no DOM, no clock and
+// no randomness, so the same document always produces the same picture, here and in the reviewer's browser in P7 where the same
+// file draws the print file. The page shows this output; P7 rasterises it at the product's dpi.
+//
+// A document (millimetres, the print area's own units):
+//   { v, w, h, bg, objs: [ { id, k: 'text'|'photo'|'frame'|'art', x, y, a?, off?, … } ] }
+//   text  : t (lines with \n), f (font id), c (#RRGGBB), z (size, mm), al (right|center|left), mw (max width, mm)
+//   photo : p (asset id), w, h, zm (1..4), px, py (the visible centre of the picture, 0..1)
+//   frame : sh (rect|circle|arch|heart), w, h, p? (a photo inside it)
+//   art   : tpl (a template's id — its drawing comes in through opts.art, never from the document), w, h, over?
+// The caller brings what the document may not carry: the template drawings (opts.art), the photo sources (opts.photos), the
+// font files (opts.fonts). Nothing here is HTML: text goes through xml(), and an incoming drawing is stripped of scripts.
+
+const MM_PER_INCH = 25.4;
+const XML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const xml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => XML[c]);
+const n = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const r2 = (v) => Math.round(n(v) * 100) / 100;
+
+/** A drawing we hand in (a template's artwork) with anything that could act removed: scripts, event handlers, foreign objects,
+ *  external references. The artwork is ours, but a document never gets to run code through the renderer. */
+export function safeArt(svg) {
+  const s = String(svg ?? '');
+  if (!s.trim()) return '';
+  const body = s.replace(/<\?xml[\s\S]*?\?>/g, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\s*(script|foreignObject|iframe|object|embed|animate|set)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|foreignObject|iframe|object|embed|animate|set)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:href|xlink:href|src)\s*=\s*("|')\s*(?:javascript|data:text\/html)[^"']*\1/gi, '');
+  // an inner <svg> wrapper becomes a group, so it can sit inside our own root at the size we give it
+  const inner = body.replace(/^\s*<svg\b([^>]*)>/i, '<g$1>').replace(/<\/svg>\s*$/i, '</g>');
+  return inner.trim();
+}
+
+/** The path of a print area's shape, in millimetres. */
+export function shapePath(shape, w, h) {
+  const W = r2(w), H = r2(h);
+  if (shape === 'circle') return `M0 ${r2(H / 2)}A${r2(W / 2)} ${r2(H / 2)} 0 1 1 ${W} ${r2(H / 2)}A${r2(W / 2)} ${r2(H / 2)} 0 1 1 0 ${r2(H / 2)}Z`;
+  if (shape === 'arch') return `M0 ${H}V${r2(H * 0.45)}A${r2(W / 2)} ${r2(H * 0.45)} 0 0 1 ${W} ${r2(H * 0.45)}V${H}Z`;
+  if (shape === 'heart') {
+    const q = Math.min(W, H);
+    const cx = r2(W / 2), cy = r2(H * 0.34);
+    return `M${cx} ${H}L${r2(W * 0.06)} ${r2(H * 0.42)}A${r2(q * 0.22)} ${r2(q * 0.22)} 0 0 1 ${cx} ${r2(H * 0.2)}A${r2(q * 0.22)} ${r2(q * 0.22)} 0 0 1 ${r2(W * 0.94)} ${r2(H * 0.42)}Z`;
+  }
+  return `M0 0H${W}V${H}H0Z`;
+}
+
+// A text's width without measuring: our fonts average about 0.52 of the size per character, and a line that must fit inside `mw`
+// is scaled by that estimate. It is the same estimate everywhere, so the same words give the same picture.
+const CHAR_W = 0.52;
+const widthOf = (line, z) => [...String(line)].length * z * CHAR_W;
+
+function textEl(o, def) {
+  const z = n(o.z, def.z);
+  const lines = String(o.t ?? '').split('\n');
+  const widest = Math.max(1, ...lines.map((l) => widthOf(l, z)));
+  const mw = n(o.mw, 0);
+  const k = mw > 0 && widest > mw ? mw / widest : 1;
+  const size = r2(z * k);
+  const lead = r2(size * 1.12);
+  const anchor = o.al === 'left' ? 'start' : o.al === 'right' ? 'end' : 'middle';
+  const anchorX = o.al === 'left' ? r2(-widest * k / 2) : o.al === 'right' ? r2(widest * k / 2) : 0;
+  const y0 = r2(-(lines.length - 1) * lead / 2 + size * 0.36);
+  const spans = lines.map((line, i) => `<tspan x="${anchorX}" y="${r2(y0 + i * lead)}">${xml(line)}</tspan>`).join('');
+  const rot = n(o.a, 0);
+  const family = xml(def.familyOf(o.f));
+  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><text font-family="${family}" font-size="${size}" font-weight="${n(def.weightOf(o.f), 400)}" fill="${xml(def.colourOf(o.c))}" text-anchor="${anchor}" direction="${def.dir}" style="white-space:pre">${spans}</text></g>`;
+}
+
+function photoEl(o, def) {
+  const w = n(o.w), h = n(o.h);
+  const href = def.photoOf(o.p);
+  const rot = n(o.a, 0);
+  const clip = `clip${def.seq()}`;
+  const inner = href
+    ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
+    : `<rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}" fill="#DDD5C6"/>`;
+  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}"><rect x="${r2(-w / 2)}" y="${r2(-h / 2)}" width="${r2(w)}" height="${r2(h)}"/></clipPath><g clip-path="url(#${clip})">${inner}</g></g>`;
+}
+
+function frameEl(o, def) {
+  const w = n(o.w), h = n(o.h);
+  const rot = n(o.a, 0);
+  const path = shapePath(o.sh || 'rect', w, h).replace(/([\d.]+) ([\d.]+)/g, (m, a, b) => `${r2(Number(a) - 0)} ${r2(Number(b))}`);
+  const clip = `clip${def.seq()}`;
+  const shifted = shapePath(o.sh || 'rect', w, h).replace(/^M0 0H/, 'M0 0H');
+  const href = o.p ? def.photoOf(o.p) : null;
+  const body = href
+    ? `<image href="${xml(href)}" x="${r2(-w / 2 * n(o.zm, 1))}" y="${r2(-h / 2 * n(o.zm, 1))}" width="${r2(w * n(o.zm, 1))}" height="${r2(h * n(o.zm, 1))}" preserveAspectRatio="xMidYMid slice" transform="translate(${r2(w / 2 - w * n(o.zm, 1) * n(o.px, 0.5))} ${r2(h / 2 - h * n(o.zm, 1) * n(o.py, 0.5))})"/>`
+    : `<path d="${shifted}" fill="#DDD5C6"/>`;
+  return `<g transform="translate(${r2(o.x)} ${r2(o.y)})${rot ? ` rotate(${r2(rot)})` : ''}"><clipPath id="${clip}" transform="translate(${r2(-w / 2)} ${r2(-h / 2)})"><path d="${path}"/></clipPath><g clip-path="url(#${clip})">${body}</g></g>`;
+}
+
+function artEl(o, def) {
+  const svg = safeArt(def.artOf(o.tpl, o.over === true));
+  if (!svg) return '';
+  const w = n(o.w), h = n(o.h);
+  return `<g transform="translate(${r2(o.x - w / 2)} ${r2(o.y - h / 2)})"><svg width="${r2(w)}" height="${r2(h)}" viewBox="0 0 ${r2(w)} ${r2(h)}" preserveAspectRatio="xMidYMid meet">${svg}</svg></g>`;
+}
+
+/**
+ * The design as one SVG picture.
+ * @param doc    the document (see above)
+ * @param area   { w, h, shape? } in millimetres — the print area the document is drawn in
+ * @param opts   { art(tpl, over) → svg string, photos: {id: href}, fonts: [{id, family, weight}], dir, pxPerMm }
+ *               pxPerMm: the picture's scale (a 300 dpi file is 300/25.4). Omit for millimetres.
+ */
+export function renderSvg(doc, area, opts = {}) {
+  const w = r2(n(area?.w, n(doc?.w)));
+  const h = r2(n(area?.h, n(doc?.h)));
+  const shape = area?.shape || 'rect';
+  const scale = typeof opts.pxPerMm === 'number' && opts.pxPerMm > 0 ? opts.pxPerMm : 0;
+  const fonts = Array.isArray(opts.fonts) ? opts.fonts : [];
+  const fontById = new Map(fonts.map((f) => [f.id, f]));
+  const photos = opts.photos && typeof opts.photos === 'object' ? opts.photos : {};
+  let seq = 0;
+  const def = {
+    dir: opts.dir === 'ltr' ? 'ltr' : 'rtl',
+    seq: () => String(++seq),
+    familyOf: (id) => (fontById.get(id)?.family || id || fonts[0]?.family || 'Cairo'),
+    weightOf: (id) => n(fontById.get(id)?.weight, 400),
+    colourOf: (c) => (/^#[0-9a-f]{6}$/i.test(String(c ?? '')) ? String(c).toUpperCase() : '#2E2A1B'),
+    photoOf: (id) => (typeof photos[id] === 'string' && /^(https:\/\/|blob:|data:image\/)/.test(photos[id]) ? photos[id] : null),
+    artOf: (tpl, over) => (typeof opts.art === 'function' ? opts.art(tpl, over) : ''),
+  };
+  const objs = Array.isArray(doc?.objs) ? doc.objs : [];
+  const body = objs.filter((o) => o && o.off !== true).map((o) => (o.k === 'text' ? textEl(o, def) : o.k === 'photo' ? photoEl(o, def) : o.k === 'frame' ? frameEl(o, def) : o.k === 'art' ? artEl(o, def) : '')).join('');
+  const bg = doc?.bg ? `<rect x="0" y="0" width="${w}" height="${h}" fill="${xml(def.colourOf(doc.bg))}"/>` : '';
+  const clipId = `area${++seq}`;
+  const clip = shape === 'rect' ? '' : `<clipPath id="${clipId}"><path d="${shapePath(shape, w, h)}"/></clipPath>`;
+  const inner = `<g${shape === 'rect' ? '' : ` clip-path="url(#${clipId})"`}>${bg}${body}</g>`;
+  const size = scale ? ` width="${Math.round(w * scale)}" height="${Math.round(h * scale)}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"${size} role="img">${clip}${inner}</svg>`;
+}
+
+/** A document's fingerprint: the same document, the same string — what the page sends with a save and what the server compares. */
+export function docKey(doc) {
+  const objs = (Array.isArray(doc?.objs) ? doc.objs : []).map((o) => [o.k, r2(o.x), r2(o.y), o.k === 'text' ? String(o.t ?? '') : '', o.k === 'text' ? r2(o.z) : r2(o.w), o.k === 'text' ? '' : r2(o.h), o.p ?? '', o.tpl ?? '', o.off === true ? 0 : 1].join('~')).join('|');
+  return `${r2(doc?.w)}x${r2(doc?.h)}/${String(doc?.bg ?? '')}/${objs}`;
+}
+
+/** Pixels at a print resolution: 15 × 20 cm at 300 dpi = 1772 × 2362 (PLAN section 13). */
+export const pxOf = (mm, dpi) => Math.round((n(mm) / MM_PER_INCH) * n(dpi));

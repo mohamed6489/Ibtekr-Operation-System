@@ -49,8 +49,16 @@ const COLUMNS: Record<string, string[]> = {
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at', 'special', 'special_total', 'note_files', 'design_id'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094; special…: 0245; design_id: 0310
   // 0310: «اعمل تصميمك» (phase 1 — the design's number from the site to the order line)
   design_products: ['id', 'product_id', 'shape', 'active', 'created_at', 'updated_at'],
-  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at'],
+  designs: ['id', 'no', 'design_product_id', 'variation_id', 'lang', 'status', 'token_hash', 'order_id', 'order_item_id', 'copied_from', 'locked_at', 'created_at', 'updated_at',
+    'doc', 'doc_version', 'doc_at', 'area_id', 'confirmed_version', 'confirmed_at', 'notes'], // 0900 (the editor)
   design_links: ['hash', 'design_id', 'kind', 'expires_at', 'used_at', 'created_by', 'created_at'],
+  design_areas: ['id', 'design_product_id', 'side', 'name_ar', 'name_en', 'w_mm', 'h_mm', 'clip', 'locked', 'extra_price', 'img_x', 'img_y', 'img_w', 'img_h', 'position', 'created_at', 'updated_at'], // 0900
+  design_templates: ['id', 'name_ar', 'name_en', 'occasions', 'bg', 'artwork', 'elements', 'pinned', 'archived', 'used_count', 'created_by', 'created_at', 'updated_at'],
+  design_product_templates: ['design_product_id', 'template_id', 'active'],
+  design_occasions: ['slug', 'name_ar', 'name_en', 'starts_on', 'ends_on', 'position', 'active', 'created_at'],
+  design_fonts: ['slug', 'name_ar', 'name_en', 'family', 'weight', 'file_path', 'position', 'active', 'is_default', 'created_at'],
+  design_assets: ['id', 'design_id', 'storage_path', 'mime', 'bytes', 'w', 'h', 'kind', 'created_at'],
+  design_rate: ['key', 'action', 'window_at', 'n'],
   woo_webhook_events: ['id', 'received_at', 'delivery_id', 'webhook_id', 'topic', 'resource_id', 'status', 'error', 'payload'],
   woo_sync_log: ['id', 'at', 'kind', 'direction', 'entity', 'entity_id', 'action', 'result', 'detail'],
   sync_state: ['key', 'value', 'updated_at'],
@@ -184,7 +192,7 @@ const COLUMNS: Record<string, string[]> = {
 };
 const DEFAULTS: Record<string, Row> = {
   portal_requests: { status: 'pending', details: {} }, // 0287
-  design_products: { shape: 'full', active: false }, designs: { status: 'draft', lang: 'ar', no: 1001 }, // 0310 (the real number is a sequence from 1001)
+  design_products: { shape: 'full', active: false }, designs: { status: 'draft', lang: 'ar', no: 1001, doc_version: 0, notes: [] }, design_assets: { kind: 'original' }, design_fonts: { active: true, weight: 400, position: 0, is_default: false }, design_occasions: { active: true, position: 0 }, design_templates: { archived: false, pinned: false, used_count: 0, elements: [], occasions: [] }, design_product_templates: { active: true }, design_areas: { side: 'front', clip: 'rect', locked: false, extra_price: 0, position: 0 }, // 0310 (the real number is a sequence from 1001)
   status_map: { direction: 'both' },
   vendors: { aliases: [], status: 'active', lead_days: 7, opening_balance: 0 },
   orders: { confirm: 'غير مؤكد', deposit: 0, total: 0, currency: 'EGP', bosta_rate_tries: 0 },
@@ -205,11 +213,12 @@ const DEFAULTS: Record<string, Row> = {
   hr_payroll: { status: 'مسودة' }, inv_consolidations: { status: 'open' }, acc_expenses: { direction: 'withdraw' },
   ar_items: { spec: {}, active: true, sort: 0 }, ar_approvals: { answers: {}, roles: [], level: 'manager', channels: ['bell', 'wa'], after: [], status: 'pending' }, ar_learned: { suggestion: {}, status: 'pending' }, ar_runs: { meta: {} }, ar_states: { step: 0, answers: {}, flags: {} },
 };
-const SERIAL: Record<string, 'int' | 'uuid'> = { designs: 'uuid', design_products: 'uuid', portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
+const SERIAL: Record<string, 'int' | 'uuid'> = { designs: 'uuid', design_products: 'uuid', design_areas: 'uuid', design_assets: 'uuid', portal_requests: 'int', vendor_addresses: 'uuid', order_tracking_events: 'int', bosta_pickups: 'int', status_map: 'int', vendors: 'uuid', sub_orders: 'int', woo_webhook_events: 'int', woo_sync_log: 'int',
   vendor_rates: 'int', vendor_category_rates: 'int', activity_log: 'int', ai_runs: 'int', mkt_trends: 'int', mkt_rival_ads: 'int', image_imports: 'int', image_shares: 'int', shot_prompts: 'int',
   cs_customers: 'uuid', cs_contacts: 'int', cs_conversations: 'uuid', cs_messages: 'uuid', cs_channel_events: 'int', tickets: 'int', cs_templates: 'uuid', cs_quick_replies: 'uuid', cs_auto_rules: 'uuid', cs_auto_runs: 'int', ticket_events: 'int', hr_requests: 'int', hr_overtime: 'int', hr_meetings: 'int', inv_consolidations: 'uuid', acc_expenses: 'uuid', company_docs: 'uuid', cs_campaigns: 'uuid', cs_campaign_recipients: 'int', mkt_posts: 'int', mkt_suggestions: 'int', mkt_requests: 'int', mkt_video_jobs: 'int', alerts: 'int', notif_ext_out: 'int', mkt_agent_chats: 'uuid', mkt_agent_messages: 'int', ar_items: 'uuid', ar_approvals: 'uuid', ar_learned: 'uuid', ar_runs: 'int' };
 const UNIQUE: Record<string, string[][]> = {
   design_products: [['id'], ['product_id']], designs: [['id'], ['token_hash'], ['order_item_id']], design_links: [['hash']], // 0310
+  design_assets: [['id'], ['design_id', 'storage_path']], design_rate: [['key', 'action', 'window_at']], design_product_templates: [['design_product_id', 'template_id']], // 0900
   vendor_addresses: [['id'], ['bosta_id']], order_tracking: [['order_id']], order_tracking_events: [['id']], bosta_pickups: [['id']], status_map: [['id'], ['system_status']], vendors: [['id'], ['woo_vendor_id']], products: [['id']], orders: [['id']],
   sub_orders: [['id'], ['woo_order_id'], ['order_id', 'vendor_id']], order_items: [['id']],
   woo_webhook_events: [['id'], ['delivery_id']], woo_sync_log: [['id']], sync_state: [['key']], woo_states: [['code']],
@@ -404,7 +413,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       upsert(rows: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) { q.op = 'upsert'; q.rows = Array.isArray(rows) ? rows : [rows]; q.onConflict = o.onConflict ?? 'id'; q.ignore = !!o.ignoreDuplicates; return b; },
       update(patch: Row) { q.op = 'update'; q.patch = patch; return b; },
       // B4: the one delete a function makes — a category gone from the site leaves the mirror (woo-sync category_delete)
-      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; },
+      delete() { if (table !== 'woo_categories' && table !== 'woo_brands' && table !== 'vendors' && table !== 'vendor_addresses' && table !== 'design_assets') throw new Error('fakeDb: the functions must never delete'); q.op = 'delete'; return b; }, // 0900: an upload that was not a picture lets go of its own row
       eq(col: string, v: unknown) { q.filters.push(['eq', col, v]); return b; },
       in(col: string, v: unknown[]) { q.filters.push(['in', col, v]); return b; },
       is(col: string, v: unknown) { q.filters.push(['is', col, v]); return b; },
@@ -449,6 +458,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     storage: { from: (bucket: string) => ({
       download: async (path: string) => { calls.push({ op: 'download', table: bucket, args: { path } } as any); const b = opts.storage?.[`${bucket}/${path}`]; return b ? { data: new Blob([b as BlobPart]), error: null } : { data: null, error: { message: 'Object not found' } }; },
       // phase 5.4: a signed URL of an existing object (the fake host signed.test), none for a missing one
+      // 0900 (the editor's photos): the one-file upload link the browser PUTs to
+      createSignedUploadUrl: async (path: string) => { calls.push({ op: 'upload-sign', table: bucket, args: { path } } as any); return { data: { signedUrl: `https://signed.test/upload/${bucket}/${path}?token=u`, token: 'u', path }, error: null }; },
       createSignedUrl: async (path: string, seconds: number) => { calls.push({ op: 'sign', table: bucket, args: { path, seconds } } as any); return opts.storage?.[`${bucket}/${path}`] ? { data: { signedUrl: `https://signed.test/${bucket}/${path}?token=t` }, error: null } : { data: null, error: { message: 'Object not found' } }; },
       // «تخيّل» (24 Dec): many links in one call — a missing file answers its own error, like the real one
       createSignedUrls: async (paths: string[], seconds: number) => { calls.push({ op: 'signs', table: bucket, args: { paths, seconds } } as any); return { data: paths.map((path) => (opts.storage?.[`${bucket}/${path}`] ? { path, signedUrl: `https://signed.test/${bucket}/${path}?token=t`, error: null } : { path, signedUrl: '', error: 'Object not found' })), error: null }; },

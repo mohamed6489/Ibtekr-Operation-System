@@ -92,7 +92,9 @@ Deno.test('design: a product with sizes or colours needs one chosen — the answ
 Deno.test('design: it opens with its id and its token together, never with one of them', async () => {
   const { page } = setup();
   const a = (await page({ action: 'start', product: EN, lang: 'en' })).body, b = (await page({ action: 'start', product: EN, lang: 'ar' })).body;
+  // phase 2 adds what the editor needs to open the design: its print area, its document, the version it saves against, its photos
   assertEquals((await page({ action: 'load', id: a.id, token: a.token })).body, { no: 1001, status: 'draft', locked: false, lang: 'en', variation: null,
+    area: null, version: 0, doc: null, photos: {},
     product: { name: 'Magic mug', price: 250, image: 'https://shop.test/wp-content/uploads/mug.webp', url: 'https://shop.test/product/magic-mug/' } });
   const ar = (await page({ action: 'load', id: b.id, token: b.token })).body.product;
   assertEquals([ar.name, ar.image, ar.url], ['المج السحري', 'https://shop.test/wp-content/uploads/mug.webp', 'https://shop.test/ar/product/magic-mug/']);

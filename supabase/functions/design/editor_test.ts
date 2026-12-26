@@ -1,0 +1,206 @@
+// deno-lint-ignore-file no-explicit-any
+// design, phase 2a (PLAN section 4, INSTRUCTIONS P2): the product's configuration, a design that starts behind Turnstile, saves by
+// version, confirms, and uploads its own photos — and the server's own cleaning of the stored document. The fake database of
+// ../_test/fakes.ts; no network (Turnstile's own test keys, and a fetch that stands in for Cloudflare).
+import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
+import { handler } from './index.ts';
+import { TEST_SECRET_ALWAYS, TEST_SECRET_FAILS } from '../_shared/design-turnstile.js';
+import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
+
+const PAGE = 'https://design.ibtekr.club';
+const DP = '00000000-0000-4000-8000-0000000dd001';
+const AREA = '00000000-0000-4000-8000-0000000aa001';
+const EN = 9001, AR = 9002;
+
+// a PNG header (IHDR) as the bytes of a real file start: 40 × 40
+const png = (w = 40, h = 40) => {
+  const b = new Uint8Array(33);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 0);
+  new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h);
+  b.set([8, 6, 0, 0, 0], 24);
+  return b;
+};
+const svg = () => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+function setup({ env = {}, storage = {} }: { env?: Record<string, string | undefined>; storage?: Record<string, Uint8Array> } = {}) {
+  const rates = new Map<string, number>();
+  const db: any = fakeDb({
+    products: [
+      { id: EN, name: 'Magic mug', price: 250, image_url: 'https://shop.test/mug.webp', permalink: 'https://shop.test/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
+      { id: AR, name: 'المج السحري', price: 250, image_url: null, permalink: 'https://shop.test/ar/product/magic-mug/', translation_ids: { en: EN, ar: AR } },
+    ],
+    design_products: [{ id: DP, product_id: EN, shape: 'full', active: true }],
+    design_areas: [
+      { id: AREA, design_product_id: DP, side: 'front', name_ar: 'قدّام', name_en: 'Front', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 0 },
+      { id: '00000000-0000-4000-8000-0000000aa002', design_product_id: DP, side: 'back', name_ar: 'ضهر', name_en: 'Back', w_mm: 205, h_mm: 90, clip: 'rect', locked: false, extra_price: 0, position: 1 },
+    ],
+    design_templates: [
+      { id: 'mug-party', name_ar: 'بلالين', name_en: 'Balloons', occasions: ['birthday'], bg: '#FFF7EF', artwork: '<rect width="205" height="90" fill="#FFF7EF"/>', elements: [], pinned: true, archived: false, used_count: 41 },
+      { id: 'mug-arches', name_ar: 'قوسين', name_en: 'Two arches', occasions: ['love'], bg: '#F3D9CF', artwork: '<rect width="205" height="90" fill="#F3D9CF"/>', elements: [], archived: false, used_count: 38 },
+      { id: 'mug-old', name_ar: 'قديم', name_en: 'Old', occasions: [], bg: null, artwork: null, elements: [], archived: true, used_count: 0 },
+    ],
+    design_product_templates: [
+      { design_product_id: DP, template_id: 'mug-party', active: true },
+      { design_product_id: DP, template_id: 'mug-arches', active: true },
+      { design_product_id: DP, template_id: 'mug-old', active: true },
+    ],
+    design_fonts: [
+      { slug: 'Cairo', name_ar: 'القاهرة', name_en: 'Cairo', family: 'Cairo', weight: 700, position: 0, active: true, is_default: false },
+      { slug: 'Aref Ruqaa', name_ar: 'عارف رقعة', name_en: 'Aref Ruqaa', family: 'Aref Ruqaa', weight: 700, position: 1, active: true, is_default: true },
+      { slug: 'Off', name_ar: 'مقفول', name_en: 'Off', family: 'Off', weight: 400, position: 2, active: false, is_default: false },
+    ],
+    design_occasions: [{ slug: 'birthday', name_ar: 'عيد ميلاد', name_en: 'Birthday', position: 0, active: true }, { slug: 'love', name_ar: 'حب', name_en: 'Love', position: 1, active: true }],
+  }, {
+    storage,
+    rpc: {
+      design_product_of: ({ p_product }: any) => ([EN, AR].includes(p_product) ? DP : null),
+      design_rate_take: ({ p_key, p_action, p_limit }: any) => { const k = p_key + p_action; const n = (rates.get(k) ?? 0) + 1; rates.set(k, n); return n <= p_limit; },
+      design_save: ({ p_id, p_hash, p_version, p_doc }: any) => {
+        const d = db.row('designs', p_id);
+        if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
+        if (d.locked_at) return { ok: false, reason: 'locked' };
+        if (Number(d.doc_version) !== p_version) return { ok: false, reason: 'version', version: Number(d.doc_version) };
+        db.patch('designs', p_id, { doc: p_doc, doc_version: p_version + 1 });
+        return { ok: true, version: p_version + 1 };
+      },
+      design_confirm: ({ p_id, p_hash, p_version, p_notes }: any) => {
+        const d = db.row('designs', p_id);
+        if (!d || d.token_hash !== p_hash) return { ok: false, reason: 'design' };
+        if (d.locked_at) return { ok: false, reason: 'locked' };
+        if (Number(d.doc_version) !== p_version) return { ok: false, reason: 'version', version: Number(d.doc_version) };
+        db.patch('designs', p_id, { confirmed_version: p_version, notes: p_notes });
+        return { ok: true, version: p_version };
+      },
+    },
+  });
+  const deps: any = { env: { ...ENV, WOO_URL: 'https://shop.test', DESIGN_TRIAL: '1', ...env }, db, now: () => NOW };
+  const send = async (body: unknown, headers: Record<string, string> = {}, method = 'POST') => {
+    const res = await handler(new Request('https://fn.test/design', { method, headers: { 'content-type': 'application/json', ...headers }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) }), deps);
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  const page = (body: unknown) => send(body, { origin: PAGE, 'cf-connecting-ip': '41.32.7.9' });
+  const started = async (extra: Record<string, unknown> = {}) => (await page({ action: 'start', product: EN, lang: 'ar', ...extra })).body;
+  return { db, deps, rates, storage, page, started, send };
+}
+
+const doc = (over: any = {}) => ({ v: 1, w: 205, h: 90, bg: '#FFF7EF', objs: [{ id: 't1', k: 'text', t: 'كل سنة وانتي طيبة', f: 'Cairo', c: '#005642', z: 12, al: 'center', x: 102, y: 45, mw: 180 }], ...over });
+
+Deno.test('design editor: the page is given the product’s own areas, templates, fonts and occasions — nothing of the design', async () => {
+  const { page } = setup();
+  const r = await page({ action: 'config', product: AR, lang: 'ar' });
+  assertEquals(r.status, 200);
+  assertEquals(r.body.product.name, 'المج السحري', 'the customer’s language');
+  assertEquals(r.body.areas.map((a: any) => [a.id, a.w, a.h]), [[AREA, 205, 90], ['00000000-0000-4000-8000-0000000aa002', 205, 90]]);
+  assertEquals(r.body.templates.map((t: any) => t.id), ['mug-party', 'mug-arches'], 'an archived template is not offered');
+  assertEquals(r.body.fonts.map((f: any) => f.id), ['Cairo', 'Aref Ruqaa'], 'a switched-off font is not offered');
+  assertEquals(r.body.occasions.map((o: any) => o.id), ['birthday', 'love']);
+  assertEquals(r.body.limits.photos, 8);
+  assertEquals(JSON.stringify(r.body).includes('token_hash'), false);
+  assertEquals((await page({ action: 'config', product: 4242 })).status, 404);
+  assertEquals((await page({ action: 'config', product: 'x' })).status, 400);
+});
+
+Deno.test('design editor: Turnstile before a design starts — the official test keys, and the trial copy', async () => {
+  const calls: string[] = [];
+  const fetchImpl = (async (_url: string, init: any) => {
+    const body = String(init.body);
+    calls.push(body);
+    const fails = body.includes(TEST_SECRET_FAILS);
+    return new Response(JSON.stringify({ success: !fails }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const closed = setup({ env: { DESIGN_TRIAL: undefined } });
+  assertEquals((await closed.page({ action: 'start', product: EN })).body, { error: 'off' }, 'no secret configured: nobody starts');
+  const open = setup({ env: { DESIGN_TRIAL: undefined, TURNSTILE_SECRET: TEST_SECRET_ALWAYS, TURNSTILE_SITE_KEY: '1x00000000000000000000AA' } });
+  open.deps.fetchImpl = fetchImpl;
+  assertEquals((await open.page({ action: 'start', product: EN })).body, { error: 'turnstile', siteKey: '1x00000000000000000000AA' }, 'no token: the page is told the key to use');
+  const good = await open.page({ action: 'start', product: EN, turnstile: 'tok_123' });
+  assertEquals(good.status, 200);
+  assertMatch(good.body.token, /^[A-Za-z0-9_-]{43}$/);
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].includes('remoteip=41.32.7.9'), true, 'the address goes with the check (and is only ever kept as a hash)');
+  const bad = setup({ env: { DESIGN_TRIAL: undefined, TURNSTILE_SECRET: TEST_SECRET_FAILS } });
+  bad.deps.fetchImpl = fetchImpl;
+  assertEquals((await bad.page({ action: 'start', product: EN, turnstile: 'tok_123' })).status, 403);
+  assertEquals(bad.db.rows('designs').length, 0, 'a failed check makes no design');
+  // the trial copy (the reviewer’s) walks past the check, and nothing else does
+  assertEquals((await setup().page({ action: 'start', product: EN })).status, 200);
+});
+
+Deno.test('design editor: a save is a version — two tabs never write over each other', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 0, area: AREA, doc: doc() })).body, { version: 1 });
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: doc({ bg: '#F3D9CF' }) })).body, { version: 2 });
+  // the first tab is still on version 1: it is told, not written over
+  assertEquals(await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: doc({ bg: '#000000' }) }), { status: 409, body: { error: 'version', version: 2 } });
+  assertEquals(db.row('designs', d.id).doc.bg, '#F3D9CF', 'the second tab’s work stands');
+  const other = await started();
+  assertEquals((await page({ action: 'save', id: d.id, token: other.token, version: 2, area: AREA, doc: doc() })).status, 404, 'another design’s token opens nothing');
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 2, doc: doc() })).body, { version: 3 }, 'no area named: the design’s own area');
+  db.patch('designs', d.id, { locked_at: NOW });
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 2, area: AREA, doc: doc() })).body, { error: 'locked' }, 'an ordered design does not change');
+});
+
+Deno.test('design editor: the stored document is cleaned — known kinds, bounded numbers, hex colours, our fonts, this design’s photos', async () => {
+  const { page, started, db } = setup();
+  const d = await started();
+  const cleaned = await page({ action: 'save', id: d.id, token: d.token, version: 0, area: AREA, doc: {
+    v: 1, w: 999, h: 999, bg: '#ffffff',
+    objs: [
+      { id: 't1', k: 'text', t: 'سارة', f: 'Arial', c: 'red', z: 500, al: 'middle', x: 999, y: -5 },
+      { id: 'x1', k: 'script', src: 'https://evil.test/x.js', x: 10, y: 10 },
+      { id: 'p1', k: 'photo', p: '00000000-0000-4000-8000-00000000ffff', w: 50, h: 50, x: 20, y: 20 },
+      { id: 'a1', k: 'art', tpl: 'mug-party', w: 205, h: 90, x: 102, y: 45 },
+      { id: 'a2', k: 'art', tpl: 'not-a-template', w: 10, h: 10, x: 5, y: 5 },
+    ],
+  } });
+  assertEquals(cleaned.status, 200);
+  const stored = db.row('designs', d.id).doc;
+  assertEquals([stored.w, stored.h, stored.bg], [205, 90, '#FFFFFF'], 'the area’s own size, and the colour in one shape');
+  assertEquals(stored.objs.map((o: any) => o.k), ['text', 'art'], 'an unknown kind is dropped, and a template we do not have with it');
+  const t = stored.objs[0];
+  assertEquals([t.f, t.c, t.al], ['Aref Ruqaa', '#2E2A1B', 'center'], 'a font of ours (the default), a colour, an alignment');
+  assertEquals([t.z <= 81, t.x, t.y], [true, 205, 0], 'bounded inside the area');
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: { v: 1, w: 205, h: 90, bg: 'red', objs: [] } })).status, 400, 'a colour that is not a colour');
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: 'nope' })).status, 400);
+  const many = Array.from({ length: 60 }, (_, i) => ({ id: 't' + i, k: 'text', t: 'x', f: 'Cairo', c: '#005642', z: 10, al: 'center', x: 10, y: 10 }));
+  assertEquals((await page({ action: 'save', id: d.id, token: d.token, version: 1, area: AREA, doc: { v: 1, w: 205, h: 90, bg: null, objs: many } })).status, 400, 'more objects than a design may hold');
+});
+
+Deno.test('design editor: the sentence that fixes the copy — and a photo that is not a picture is refused', async () => {
+  const { page, started, db, storage } = setup();
+  const d = await started();
+  await page({ action: 'save', id: d.id, token: d.token, version: 0, area: AREA, doc: doc() });
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 0, notes: [] })).status, 409, 'a version behind: not the copy that was read');
+  assertEquals((await page({ action: 'confirm', id: d.id, token: d.token, version: 1, notes: [{ k: 'weak', id: 'p1', seen: true }, { k: 'nonsense' }] })).body, { confirmed: 1 });
+  assertEquals(db.row('designs', d.id).notes, [{ k: 'weak', id: 'p1', seen: true }], 'only the alerts we know, and only what the customer saw');
+  // a picture goes straight to its own link, and the server reads its bytes
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/svg+xml', bytes: 400 })).status, 400, 'an SVG is not a picture we take');
+  assertEquals((await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 30 * 1024 * 1024 })).status, 400, 'over the size');
+  const start = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 2048 });
+  assertEquals(start.status, 200);
+  assertMatch(start.body.url, /^https:\/\/signed\.test\/upload\/designs\//);
+  const path = start.body.path;
+  storage['designs/' + path] = svg();
+  const refused = await page({ action: 'photo_done', id: d.id, token: d.token, path });
+  assertEquals(refused.status, 400, 'named .png, but its bytes are an SVG');
+  assertEquals(db.rows('design_assets').length, 0, 'and its row goes with it');
+  assertEquals(storage['designs/' + path], undefined, 'the file goes too');
+  const again = await page({ action: 'photo_start', id: d.id, token: d.token, mime: 'image/png', bytes: 2048 });
+  storage['designs/' + again.body.path] = png(1200, 900);
+  const done = await page({ action: 'photo_done', id: d.id, token: d.token, path: again.body.path });
+  assertEquals([done.status, done.body.w, done.body.h], [200, 1200, 900]);
+  assertEquals((await page({ action: 'photo_done', id: d.id, token: d.token, path: '../other/x.png' })).status, 400, 'a path outside this design');
+});
+
+Deno.test('design editor: the limits answer 429, and a design that is not ours answers 404', async () => {
+  const { page, started } = setup();
+  const d = await started();
+  let last = 0;
+  for (let i = 0; i < 121; i++) last = (await page({ action: 'save', id: d.id, token: d.token, version: i, area: AREA, doc: doc() })).status;
+  assertEquals(last, 429, 'the per-design limit');
+  for (const action of ['save', 'confirm', 'photo_start']) {
+    assertEquals((await page({ action, id: '00000000-0000-4000-8000-00000000dead', token: 'a'.repeat(43), version: 0, area: AREA, doc: doc() })).status, 404, action);
+  }
+});

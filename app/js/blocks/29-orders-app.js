@@ -423,7 +423,7 @@ function draw(keepFilters){PEND={};FULL=false;
 }
 function shipReady(o,s,v){var OPS=window.IbtekrOps;if(!OPS||!OPS.isShipReady||!OPS.isShipReady(v)||s.ss===v)return;var K=window.IBKit;s.readyAt=(window.IBOrders?window.IBOrders.today():K?K.TODAY:o.date)+' '+(K&&K.clockNow?K.clockNow():'12:00');s.waybill=null;
  if(window.IbtekrApp&&window.IbtekrApp.logEvent)window.IbtekrApp.logEvent({action:'delivery.waybill.request',newValue:'IB-'+o.id+' · #'+s.sid+' · '+v});toast('اتبعت للمسؤول عن التوصيل: بوليصة بوسطة '+v.replace('جاهز للشحن ',''));try{document.dispatchEvent(new Event('ib:notify'))}catch(e){}}
-/* Safwat 19 Dec — 2026-12-14-perms-review.md decision 6: «مؤكد بعربون» needs the deposit popup (cfGate) and an old deposit with no move goes to the bank (IBOrderDeposit.toBank) */var DEP_CF='مؤكد بعربون';function cfGate(o,v,go,undo){var D=window.IBOrderDeposit;if(v!==DEP_CF||o.cf===v||!D||!D.gate){go();return}D.gate({id:o.id,tot:o.tot,dep:o.dep},function(a){var f=OM[o.id]||o;f.dep=a;go(f)},function(){if(undo)undo()})}
+/* Safwat 19 Dec — 2026-12-14-perms-review.md decision 6: «مؤكد بعربون» needs the deposit popup (cfGate) and an old deposit with no move goes to the bank (IBOrderDeposit.toBank) */var DEP_CF='مؤكد بعربون';function cfGate(o,v,go,undo,opt){var D=window.IBOrderDeposit;if(v!==DEP_CF||o.cf===v||!D||!D.gate){go();return}D.gate({id:o.id,tot:o.tot,dep:o.dep},function(a){var f=OM[o.id]||o;f.dep=a;go(f)},function(){if(undo)undo()},opt)}
 function setCf(o,v,changes){var old=o.cf;if(old===v)return [];o.cf=v;if(v===DEP_CF&&window.IBOrderDeposit&&window.IBOrderDeposit.toBank)window.IBOrderDeposit.toBank(o);var OPS=window.IbtekrOps;if(!OPS||!OPS.subsOnConfirm)return [];
  if(!OPS.isConfirmed(old)&&OPS.isConfirmed(v)){o.confAt=(window.IBOrders?window.IBOrders.today():window.IBKit&&window.IBKit.TODAY)||o.date;if(!o.cdate)o.cdate=o.confAt}
  var ch=OPS.subsOnConfirm(o.subs,old,v);ch.forEach(function(c){o.subs.forEach(function(s){if(String(s.sid)===c.sid&&(s.ss||'')===c.from){var b=snapS(s);s.ss=c.to;subW(s,b)}})});
@@ -920,22 +920,43 @@ function custHtml(o){return'<div class="sec"><h3>معلومات العميل</h3
   +'<div class="g2">'+ifd('طريقة الدفع',woo('<input class="sel2" data-f="pay" value="'+esc(payName(o))+'" aria-label="طريقة الدفع" disabled>'))+ifd('ملاحظة العميل من الموقع','<div class="ro wnb"><p class="wn">'+cnote(o)+'</p></div>')+'</div></div>'}
 function detHtml(o,id,withSubs){return'<div class="sec det-sec" data-det-sec><h3>تفاصيل الأوردر</h3><div class="g2">'+ifd('رقم الأوردر','<div class="ro" dir="ltr">IB-'+esc(id)+'</div>')+ifd('تاريخ الأوردر','<div class="ro">'+dt(o.date)+' · عمره '+o.age+' يوم</div>')+'</div>'
   +'<div class="g2">'+ifd('حالة الأوردر',isel('st',ST,SV(o),'حالة الأوردر'))+ifd('حالة التأكيد',isel('cf',CF,o.cf,'حالة التأكيد'))+'</div>'
-  +'<div class="g2">'+ifd('تاريخ التأكيد','<div class="in dpf ec-date"><input class="dpt" data-f="cdate" data-fi="ec:'+esc(id)+'" dir="ltr" placeholder="dd/mm/yyyy" value="'+(o.cdate?numFmt(o.cdate):'')+'" aria-label="تاريخ التأكيد" aria-haspopup="dialog" autocomplete="off" inputmode="numeric"><button type="button" class="dpi" data-dp="ec:'+esc(id)+'" aria-label="فتح التقويم" tabindex="-1">'+ic('cal')+'</button></div>')+ifd('قيمة العربون (ج.م)','<input class="sel2" data-f="dep" dir="ltr" readonly title="العربون بيتسجّل من خانة «قيمة العربون» في كارت الأوردر" value="'+(o.dep||0)+'">')+'</div>'
-  +'<div class="g2 dsum-dup">'+ifd('إجمالي القيمة','<div class="ro">'+fmt(o.tot)+' ج.م · المتبقي بعد العربون '+fmt(Math.max(0,o.tot-o.dep))+' ج.م</div>')+ifd(LBX('subs'),'<div class="ro" data-subn>'+subTxt(o)+(withSubs?' · التفاصيل من الكارت':' · في تاب «الأوردرات الفرعية»')+'</div>')+'</div>'
+  +'<div class="g2">'+ifd('تاريخ التأكيد','<div class="in dpf ec-date"><input class="dpt" data-f="cdate" data-fi="ec:'+esc(id)+'" dir="ltr" placeholder="dd/mm/yyyy" value="'+(o.cdate?numFmt(o.cdate):'')+'" aria-label="تاريخ التأكيد" aria-haspopup="dialog" autocomplete="off" inputmode="numeric"><button type="button" class="dpi" data-dp="ec:'+esc(id)+'" aria-label="فتح التقويم" tabindex="-1">'+ic('cal')+'</button></div>')+ifd('قيمة العربون (ج.م)','<input class="sel2" data-f="dep" dir="ltr" readonly title="العربون بيتسجّل لما تختار «مؤكد بعربون»، أو من خانة «قيمة العربون» في كارت الأوردر" value="'+(o.dep||0)+'">')+'</div>'
+  +'<div class="g2 dsum-dup">'+ifd('إجمالي القيمة','<div class="ro" data-tot-rest>'+totRest(o)+'</div>')+ifd(LBX('subs'),'<div class="ro" data-subn>'+subTxt(o)+(withSubs?' · التفاصيل من الكارت':' · في تاب «الأوردرات الفرعية»')+'</div>')+'</div>'
   +ifd('تعليق خدمة العملاء','<textarea class="sel2" data-f="note" rows="3"'+noteRo()+'>'+esc(o.note)+'</textarea>')
   +'<div class="err" id="eerr" role="alert" hidden></div>'
   +(withSubs?'<div class="subs">'+o.subs.map(function(x){return'<div class="sr"><span>#'+esc(x.sid)+' · '+esc(x.prod)+' × '+x.qty+'</span><span>'+esc(x.vendor)+' · '+esc(x.ss?LB('sub',x.ss):'—')+' · '+fmt(x.tot)+' ج.م</span></div>'}).join('')+'</div>':'')+'</div>'}
 function orderInfoHtml(o,id,withSubs){return custHtml(o)+detHtml(o,id,withSubs)}
+function totRest(o){return fmt(o.tot)+' ج.م · المتبقي بعد العربون '+fmt(Math.max(0,o.tot-o.dep))+' ج.م'}
+/* Safwat 24 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 7): «حالة التأكيد» in the order's two popups — «تفاصيل الأوردر»
+   and «تعديل» — asks for the deposit too (they saved «مؤكد بعربون» with none). «مؤكد بعربون» on an order with no deposit opens the deposit
+   popup as it is chosen (cfGate), before the form counts it as a change: closed without «حفظ» = the choice that was there is back; «حفظ» =
+   the deposit is recorded there, once, and the choice waits for «حفظ التعديلات» with the rest. Recording it reads the order again: the
+   popup goes on with that copy (take), and the fields nobody touched follow it — a teammate's comment is not written back over. */
+function cfNeeds(o,v){var D=window.IBOrderDeposit;return v===DEP_CF&&o.cf!==v&&!(Number(o.dep)>0)&&!!(D&&D.gate)}
+function infoVals(o){return{st:SV(o),cf:o.cf,cdate:o.cdate?numFmt(o.cdate):'',dep:String(o.dep||0),note:o.note||''}} // each field of detHtml as an order fills it
+function cfForm(w,cur,take){var was=null; // the choice the form holds (null: the order's own)
+ function on(e){var t=e.target;if(!t.dataset||t.dataset.f!=='cf')return;var o=cur();
+  if(!cfNeeds(o,t.value)){was=t.value;return}
+  e.stopPropagation();if(e.type!=='change')return; // a select says «input», then «change»
+  var old=was===null?o.cf:was,a=infoVals(o),back=function(){if(!(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches))t.focus()}; // the keys go on from here; under a finger a select that takes the focus opens its list
+  cfGate(o,DEP_CF,function(x){x=x||o;take(x);if(!t.isConnected)return;var b=infoVals(x);
+   Object.keys(b).forEach(function(k){var el=w.querySelector('[data-f="'+k+'"]');if(el&&a[k]!==b[k]&&el.value===a[k])el.value=b[k]});
+   var r=w.querySelector('[data-tot-rest]');if(r)r.textContent=totRest(x);
+   t.value=DEP_CF;t.dispatchEvent(new Event('change',{bubbles:true}));back()},function(){if(t.isConnected){t.value=old;back()}},{form:true})}
+ w.addEventListener('input',on,true);w.addEventListener('change',on,true)}
 /* validates + applies the info form (or `vals`, its stashed values while the details popup shows the lines); returns {ok,msg,changes}.
-   Name, phone and payment belong to WooCommerce: read-only, never applied here. */
+   Name, phone and payment belong to WooCommerce: read-only, never applied here — nor the deposit, which its own popup records (decision 7). */
 function applyOrderInfo(w,o,vals){var g=function(n){if(vals)return vals[n]===undefined?null:vals[n];var el=w.querySelector('[data-f="'+n+'"]:not([disabled])');return el?el.value:null};if(g('st')===null)return{ok:true,changes:[]};
- var err=w.querySelector('#eerr'),cd=g('cdate').trim(),dep=parseInt(g('dep').replace(/[^\d]/g,''),10)||0;
- var msg='';if(cd&&parseTyped(cd)===null)msg='تاريخ التأكيد لازم يكون بصيغة يوم/شهر/سنة';else if(dep>o.tot)msg='العربون أكبر من إجمالي الأوردر';
+ var err=w.querySelector('#eerr'),cd=g('cdate').trim();
+ var msg='';if(cd&&parseTyped(cd)===null)msg='تاريخ التأكيد لازم يكون بصيغة يوم/شهر/سنة';else if(cfNeeds(o,g('cf')))msg='«مؤكد بعربون» محتاج عربون — اختاره تاني من «حالة التأكيد» وسجّل العربون';
  if(msg){if(err){err.textContent=msg;err.hidden=false}return{ok:false,msg:msg,changes:[]}}
  var changes=[],b=snapO(o);var apply=function(k,v,lab){if(String(o[k]||'')!==String(v||'')){changes.push(lab+': «'+(o[k]||'—')+'» ← «'+(v||'—')+'»');o[k]=v}};
- var gs=g('st'),gb=BASE(gs);if((gb==='استرجاع'||gb==='ملغي'||gb==='مكتمل')&&o.st!==gb)o._pendingRet=gs;else if(gs&&SV(o)!==gs){changes.push('الحالة: «'+LB('order',SV(o))+'» ← «'+LB('order',gs)+'»');setSt(o,gs)}apply('cdate',cd?parseTyped(cd):'','تاريخ التأكيد');if(g('cf')!==null&&g('cf')!==o.cf){changes.push('حالة التأكيد: «'+(o.cf||'—')+'» ← «'+g('cf')+'»');setCf(o,g('cf'),changes)}apply('dep',dep,'العربون');apply('note',g('note').trim(),'التعليق');ordW(o,b);
+ var gs=g('st'),gb=BASE(gs);if((gb==='استرجاع'||gb==='ملغي'||gb==='مكتمل')&&o.st!==gb)o._pendingRet=gs;else if(gs&&SV(o)!==gs){changes.push('الحالة: «'+LB('order',SV(o))+'» ← «'+LB('order',gs)+'»');setSt(o,gs)}apply('cdate',cd?parseTyped(cd):'','تاريخ التأكيد');if(g('cf')!==null&&g('cf')!==o.cf){changes.push('حالة التأكيد: «'+(o.cf||'—')+'» ← «'+g('cf')+'»');setCf(o,g('cf'),changes)}apply('note',g('note').trim(),'التعليق');ordW(o,b);
  return{ok:true,changes:changes}}
-function dlgKeys(w,tryClose){return function(e){var all=R.querySelectorAll('#cscrim');if(all[all.length-1]!==w)return;if(e.key==='Escape'){if(R.getElementById('uscrim')||R.getElementById('dpop')||R.getElementById('mpop'))return;e.preventDefault();e.stopPropagation();tryClose()}if(e.key==='Tab'){if(R.getElementById('uscrim'))return;var f=[].slice.call(w.querySelectorAll('button,select,input,textarea,a[href]:not([tabindex="-1"]),[tabindex="0"]')).filter(function(x){return x.offsetParent!==null&&!x.disabled});var i=f.indexOf(R.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}}}
+/* decision 7: what was opened last is on top. A layer the kit opens over one of these popups is marked .over-orders (block 10); an order opened
+   from that layer in its turn (the customer's chat over «تعديل» → one of his orders) goes over it, and gives it its place back when it closes. */
+function ahead(){var L=[].slice.call(document.querySelectorAll('.scrim.over-orders'));L.forEach(function(x){x.classList.remove('over-orders')});return function(){L.forEach(function(x){x.classList.add('over-orders')})}}
+function dlgKeys(w,tryClose){return function(e){if(e.defaultPrevented)return;/* the key was a layer's opened over this popup (the kit's — onTop) */var all=R.querySelectorAll('#cscrim');if(all[all.length-1]!==w)return;if(e.key==='Escape'){if(R.getElementById('uscrim')||R.getElementById('dpop')||R.getElementById('mpop'))return;e.preventDefault();e.stopPropagation();tryClose()}if(e.key==='Tab'){if(R.getElementById('uscrim'))return;var f=[].slice.call(w.querySelectorAll('button,select,input,textarea,a[href]:not([tabindex="-1"]),[tabindex="0"]')).filter(function(x){return x.offsetParent!==null&&!x.disabled});var i=f.indexOf(R.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}}}
 /* the owner 14 Nov («تعديل الاوردر الكبير يبقي فيه تابس فيها بيانات العميل و تفاصيل الاوردر - و بيانات الاوردارات الفرعية و منها اقدر
    امسح المنتج او اعدل حالة الاوردر الفرعي»، «زر اضافة منتج ف ال sub order» — the plan 2026-11-14-order-edit-tabs.md decision 5): the
    order's «تعديل» in three tabs — «بيانات العميل» · «تفاصيل الأوردر» (saved by «حفظ التعديلات» as before) · «الأوردرات الفرعية»: a card
@@ -962,10 +983,10 @@ function editOrder(id,tab){var o=OM[id];if(!o)return;if(o.arch){toast(ARCH_MSG);
   +'<div class="dtabs" role="tablist" aria-label="أقسام الأوردر">'+T.map(function(t){return'<button type="button" class="tab" role="tab" id="et-'+t[0]+'" data-etab="'+t[0]+'" aria-controls="ep-'+t[0]+'">'+t[1]+(t[0]==='subs'?' (<span data-esn>'+subGroups(o).length+'</span>)':'')+'</button>'}).join('')+'</div>'
   +'<div class="cb"><div role="tabpanel" id="ep-info" data-epanel="info" aria-labelledby="et-info"><div class="dgrid">'+custHtml(o)+detHtml(o,id,false)+'</div></div><div role="tabpanel" id="ep-subs" data-epanel="subs" aria-labelledby="et-subs">'+subsTab(o)+'</div></div>'
   +'<div class="cf"><button type="button" class="btn pri" data-eok>حفظ التعديلات</button><button type="button" class="btn" data-cc>إلغاء</button></div></div>';
- R.appendChild(w);var prev=R.activeElement;var DG=dirtyGuard(w,'[data-eok]','[data-epanel="subs"]');
+ R.appendChild(w);var prev=R.activeElement,under=ahead();var DG=dirtyGuard(w,'[data-eok]','[data-epanel="subs"]');cfForm(w,function(){return o},function(x){o=x});
  function show(t,focus){cur=t;w.querySelectorAll('[data-etab]').forEach(function(b){var on=b.dataset.etab===t;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&focus)b.focus()});w.querySelectorAll('[data-epanel]').forEach(function(p){p.hidden=p.dataset.epanel!==t})}
  show(cur,1);
- function close(){w.remove();R.removeEventListener('keydown',keys,true);if(EDT&&EDT.w===w)EDT=null;if(prev&&prev.focus&&prev.isConnected)prev.focus();setTimeout(flush,0)}
+ function close(){w.remove();under();R.removeEventListener('keydown',keys,true);if(EDT&&EDT.w===w)EDT=null;if(prev&&prev.focus&&prev.isConnected)prev.focus();setTimeout(flush,0)}
  function tryClose(){if(DG.dirty){confirmUnsaved('','الأوردر IB-'+id,function(){w.querySelector('[data-eok]').click()},close)}else close()}
  var keys=dlgKeys(w,tryClose);R.addEventListener('keydown',keys,true);
  w.addEventListener('mousedown',function(e){if(e.target===w)tryClose()});
@@ -1046,7 +1067,7 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
  function sumHtml(){var rest=Math.max(0,(o.tot||0)-(o.dep||0));return'<div class="dsum" data-dsum>'+[['الإجمالي',fmt(o.tot)+' ج.م',''],['العربون',fmt(o.dep||0)+' ج.م',''],['المتبقي بعد العربون',fmt(rest)+' ج.م',' hi'],[LBX('subs'),subCnt(o),'']].concat(o.shipFee>0?[['مصاريف شحن على العميل',fmt(o.shipFee)+' ج.م',' ship']]:[]).map(function(x){return'<div class="ds'+x[2]+'"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')+'</div>'}
  w.innerHTML='<div id="cdlg" class="ddlg" role="dialog" aria-modal="true" aria-labelledby="ddt"><div class="ch dch"><div class="dhd"><h2 id="ddt">الأوردر <span dir="ltr">IB-'+esc(id)+'</span> — '+esc(o.name)+'</h2><div class="dmeta" id="dmeta">'+metaHtml()+'</div></div><div class="dact"><button type="button" class="btn dopen" data-dopen>'+ic('ext')+'<span>افتح في صفحة الأوردرات</span></button><button type="button" class="ibtn" data-cc aria-label="إغلاق">'+ic('xx')+'</button></div></div>'
   +tabsHtml()+'<div class="cb" id="dbody" role="tabpanel"></div><div class="cf"><button type="button" class="btn pri" data-eok>حفظ التعديلات</button><button type="button" class="btn" data-cc>إغلاق</button></div></div>';
- R.appendChild(w);var prev=R.activeElement;var DG=dirtyGuard(w,'[data-eok]');var infoDirty=false,stash=null; // stash: the info form while the lines tab shows
+ R.appendChild(w);var prev=R.activeElement,under=ahead();var DG=dirtyGuard(w,'[data-eok]');var infoDirty=false,stash=null; // stash: the info form while the lines tab shows
  function archLock(){var ok=w.querySelector('[data-eok]');if(ok){ok.hidden=!!o.arch;ok.style.display=o.arch?'none':''}if(!o.arch)return;if(!body.querySelector('[data-arch-note]'))body.insertAdjacentHTML('afterbegin',archNote());lockIn(body)} // decision 9: read-only while archived
  function formVals(){var v={};body.querySelectorAll('[data-f]:not([disabled])').forEach(function(el){v[el.dataset.f]=el.value});return v}
  var body=w.querySelector('#dbody');
@@ -1054,9 +1075,10 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();var T
   w.querySelectorAll('[data-dtab]').forEach(function(b){var on=b.dataset.dtab===cur;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});archLock();if(moved)body.scrollTop=0} // decision 17: a tab opens at its top
  render();w.querySelector('[data-dtab="'+cur+'"]').focus();
  function syncDirty(){DG.set(infoDirty||subSnap(o)!==snap)}
+ cfForm(w,function(){return o},function(x){var same=subSnap(o)===snap;o=x;if(same)snap=subSnap(o);if(DET)DET.refresh()}); // the head's pills and the money strip follow
  w.addEventListener('input',function(e){if(e.target.closest('#dbody')&&cur==='info')infoDirty=true});
  w.addEventListener('change',function(e){if(e.target.closest('#dbody')&&cur==='info')infoDirty=true});
- function close(){w.remove();R.removeEventListener('keydown',keys,true);DET=null;if(prev&&prev.focus)prev.focus();setTimeout(flush,0)}
+ function close(){w.remove();under();R.removeEventListener('keydown',keys,true);DET=null;if(prev&&prev.focus)prev.focus();setTimeout(flush,0)}
  function save(){var r=applyOrderInfo(w,o,cur==='info'?null:stash);if(!r.ok){if(cur!=='info'){cur='info';render();r=applyOrderInfo(w,o)}if(!r.ok)return false}stash=null;
   var ch=r.changes.slice();if(subSnap(o)!==snap)ch.push('تعديلات في الأوردرات الفرعية');
   if(ch.length&&window.IbtekrApp&&window.IbtekrApp.logEvent)window.IbtekrApp.logEvent({action:'order.edit',newValue:'IB-'+id+' · '+ch.join(' · ')});
@@ -1169,7 +1191,6 @@ R.addEventListener('click',function(e){setTimeout(flush,0);
 R.addEventListener('change',function(e){var t=e.target;if(t&&t.tagName==='SELECT'&&(t.dataset.f==='cf'||t.dataset.cf!==undefined))t.classList.toggle('unconf',t.value==='غير مؤكد')});
 R.addEventListener('input',function(e){var t=e.target;if(t.dataset&&(t.dataset.ce!==undefined||t.dataset.ne!==undefined)){var b=t.parentNode.querySelector('[data-cs],[data-ns]');if(b)b.hidden=(t.value.trim()===(t.dataset.orig||'').trim())}});
 R.addEventListener('change',function(e){var t=e.target,d=t.dataset;
- if(d.f==='cf'&&t.value===DEP_CF){var dw=t.closest('#cdlg'),dp=dw&&dw.querySelector('[data-depop]'),fo=dp&&OM[dp.dataset.depop];if(fo&&fo.cf!==DEP_CF&&!(fo.dep>0)){cfGate(fo,DEP_CF,function(x){fo=x||fo;if(dp.isConnected)dp.value=fmt(fo.dep)+' ج.م'},function(){t.value=fo.cf;t.classList.toggle('unconf',t.value==='غير مؤكد')})}return}
  if(d.obulkSt!==undefined||d.obulkCf!==undefined){var v=t.value;if(!v)return;var ids=Object.keys(SEL).filter(function(k){return SEL[k]});var n=0;
   if(d.obulkSt!==undefined){t.value='';bulkStatus(ids,v);return}
   var cl=ids.map(function(id){return OM[id]}).filter(function(o){return o&&o.cf!==v}),ci=0;t.value='';

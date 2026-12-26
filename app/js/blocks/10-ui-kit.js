@@ -302,8 +302,12 @@
   // pulled the focus to itself first, and the popup then put it on its last button).
   // The orders page's own popups live in their own root, above every layer of the kit (block 29 — z 70 over the kit's 50): with one
   // open nothing of the kit's is on top — Esc on an order's popup over a list or a file closes that popup alone.
+  // … unless it was opened over that popup (Safwat 24 Dec — docs/superpowers/plans/2026-12-14-perms-review.md decision 7): a layer the kit
+  // opens while one of them is open goes over it (.over-orders — z 85) and has the keys. It came up under it, unseen («عربون» from the
+  // order's popup, «وصل المخزن» from its lines, «لسه شغال؟» while an order is open).
   const ordersPopup = () => { const o = document.getElementById('orders'); const r = o && !o.hidden && o.shadowRoot; return !!(r && r.querySelector('#cscrim,#uscrim')); };
-  const onTop = (scrim) => { if (ordersPopup()) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
+  const overOrders = () => (ordersPopup() ? ' over-orders' : '');
+  const onTop = (scrim) => { if (ordersPopup() && !scrim.classList.contains('over-orders')) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
   // canClose (comments decision 34): asked when the member leaves by ×, Esc or a click outside — false keeps the popup (the caller
   // shows why); api.close() from the caller's own buttons always closes.
   function Modal({ title, body, footer, onClose, share, canClose }) {
@@ -314,7 +318,7 @@
     const bodyEl = h('div', { class: 'modal-b' }); const footEl = h('div', { class: 'modal-f' });
     const dialog = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
       h('div', { class: 'modal-h' }, h('h2', { class: 't-h4', id: titleId }, title), h('div', { class: 'modal-h-actions' }, share !== true ? null : ShareButton({ icon: true, get: () => ({ title: typeof title === 'string' ? title : dialog.querySelector('#' + titleId).textContent, text: bodyShareText(typeof title === 'string' ? title : dialog.querySelector('#' + titleId).textContent, bodyEl), el: bodyEl }) }), IconButton({ icon: 'close', label: 'إغلاق', onClick: leave }))), bodyEl, footEl);
-    const scrim = h('div', { class: 'scrim' }, dialog);
+    const scrim = h('div', { class: 'scrim' + overOrders() }, dialog);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) leave(); });
     const keys = (e) => {
       // Esc and Tab are the top popup's alone: one under another layer stays (its own question, if it has one, is not asked twice)
@@ -527,7 +531,7 @@
     const prev = document.activeElement;
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
     const panel = h('div', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
-    const scrim = h('div', { class: 'scrim drawer-scrim' }, panel);
+    const scrim = h('div', { class: 'scrim drawer-scrim' + overOrders() }, panel);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) close(); });
     const keys = (e) => {
       if ((e.key !== 'Escape' && e.key !== 'Tab') || !onTop(scrim)) return;

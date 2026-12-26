@@ -135,6 +135,59 @@ test('an order\'s popup over a list or a file (the orders page\'s own popup): Es
   }
 });
 
+// Safwat 24 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 7): the other way round — a popup of the kit opened while an
+// order's popup is open came up UNDER it (z 50 under 70), unseen, and Esc never reached it. What was opened last is on top.
+const hitOf = (page, id) => page.evaluate((x) => { const r = document.getElementById(x).getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e && e.id; }, id);
+test('a layer of the kit opened over an order\'s popup is seen over it and answers the keys: Esc closes it alone — even with the focus left in the order\'s popup —, then the order\'s popup, then the list under both', async ({ page }) => {
+  await signIn(page);
+  const id = await page.waitForFunction(() => { const O = window.OrdersApp; return O && O.get && ['181668', '180686'].find((k) => O.get(k)); }).then((x) => x.jsonValue());
+  await layers(page, ['modal:قايمة الأوردرات']);
+  for (const top of ['modal:فوق', 'drawer:ملف']) {
+    await page.evaluate(() => { window.__closed = []; });
+    expect(await page.evaluate((x) => window.OrdersApp.peek(x), id)).toBe(true);
+    await expect(orderPopup(page)).toBeVisible();
+    await layers(page, [top]); const name = top.split(':')[1]; const second = name + (top.startsWith('modal') ? '-b' : '-2');
+    expect(await hitOf(page, second), 'a press on ' + name + ' lands on it').toBe(second);
+    await orderPopup(page).locator('[data-dtab="subs"]').focus();
+    await page.keyboard.press('Escape');
+    expect(await open(page)).toEqual(['قايمة الأوردرات']); expect(await closed(page)).toEqual([name]);
+    expect(await orderOpen(page), 'the order\'s popup stays').toBe(true);
+    await orderPopup(page).locator('[data-dtab="subs"]').focus();
+    await page.keyboard.press('Escape');
+    await expect(orderPopup(page)).toHaveCount(0); expect(await open(page)).toEqual(['قايمة الأوردرات']); expect(await closed(page)).toEqual([name]);
+  }
+  await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]);
+});
+
+test('an order opened from a layer that is over another order\'s popup goes over it in its turn, and closing it brings that layer back on top', async ({ page }) => {
+  await signIn(page);
+  await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('181668'));
+  await page.evaluate(() => { location.hash = 'orders'; });
+  await expect(page.locator('#orders #list .card').first()).toBeVisible();
+  await page.evaluate(() => { window.__closed = []; window.OrdersApp.edit('181668'); });
+  await expect(orderPopup(page)).toContainText('تعديل الأوردر IB-181668');
+  await layers(page, ['modal:الشات']); expect(await hitOf(page, 'الشات-b')).toBe('الشات-b');
+  await page.evaluate(() => window.OrdersApp.details('180686')); // one of the customer's orders, from the chat
+  await orderPopup(page).last().locator('[data-dtab="subs"]').click(); // a real press: the new popup is on top
+  await page.keyboard.press('Escape');
+  await expect(orderPopup(page)).toHaveCount(1); await expect(orderPopup(page)).toContainText('تعديل الأوردر IB-181668');
+  expect(await hitOf(page, 'الشات-b'), 'the chat is on top again').toBe('الشات-b');
+  await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual(['الشات']);
+  await expect(orderPopup(page)).toHaveCount(1);
+});
+
+test('«وصل المخزن» chosen inside an order\'s popup: its own popup is seen and pressed over it, and the order\'s popup is still there after', async ({ page }) => {
+  await signIn(page);
+  await page.waitForFunction(() => window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('181668'));
+  expect(await page.evaluate(() => window.OrdersApp.peek('181668'))).toBe(true);
+  await orderPopup(page).locator('[data-dtab="subs"]').click();
+  await orderPopup(page).locator('select[data-ss="5001"]').selectOption('وصل المخزن');
+  const m = popup(page).filter({ hasText: 'وصل المخزن — فرعي #181669' });
+  await expect(m).toBeVisible();
+  await m.locator('.modal-h').getByRole('button', { name: 'إغلاق' }).click(); // a real press: it landed on the order's popup before
+  await expect(m).toHaveCount(0); await expect(orderPopup(page)).toBeVisible();
+});
+
 // docs/superpowers/plans/2026-12-20-render-popover-scope.md — the page drawn again under a layer: a page's render
 // (IBPages.render — an adapter's event, a save's echo, late data) replaces that page's body alone, so it closed every open menu,
 // even one in a popup above it: the member opened a dropdown in a popup and it shut under their hand a moment later.

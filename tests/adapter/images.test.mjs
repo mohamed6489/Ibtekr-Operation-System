@@ -34,7 +34,7 @@ const OK = (extra) => ({ data: { result: 'ok', bucket: 'studio', path: SB + '/ge
 test('generate: a slot (a number or a color) of a batch item, the model and size when given; the answer; logged with the slot, the model and the credits only', async () => {
   const { I, stub, logs } = load({ responses: { 'fn:ai-images': OK() } });
   const r = await I.generate(SB, 0, 0);
-  assert.deepEqual(plain(r), { ok: true, result: 'ok', bucket: 'studio', path: SB + '/gen-0-0-abc.webp', paths: [SB + '/gen-0-0-abc.webp'], credits: 75, model: 'seedream-5-pro', runId: 7 });
+  assert.deepEqual(plain(r), { ok: true, result: 'ok', bucket: 'studio', path: SB + '/gen-0-0-abc.webp', paths: [SB + '/gen-0-0-abc.webp'], credits: 75, usd: 0, model: 'seedream-5-pro', runId: 7 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args, ['ai-images', { body: { action: 'generate', batch_id: SB, index: 0, slot: 0 } }]);
   await I.generate(SB, 2, { color: 'bk' }, { model: 'seedream-5-lite', size: 'custom', width: '900', height: 1200 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'generate', batch_id: SB, index: 2, slot: 'color:BK', model: 'seedream-5-lite', size: 'custom', width: 900, height: 1200 });
@@ -50,7 +50,7 @@ test('edit: a studio image (its batch, index and path) or a site product (produc
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'edit', op: 'instruction', prompt: 'lighter background', batch_id: SB, index: 0, path: SB + '/gen-0-0-abc.webp' });
   stub.responses['fn:ai-images'] = { data: { result: 'refused', model: 'seedream-5-pro', credits: 0, run_id: 8 }, error: null };
   const r2 = await I.edit({ productId: '4001' }, 'remove_bg', { options: { bg: 'white' }, model: 'gpt-image-2' });
-  assert.deepEqual(plain(r2), { ok: true, result: 'refused', bucket: null, path: null, paths: [], credits: 0, model: 'seedream-5-pro', runId: 8 });
+  assert.deepEqual(plain(r2), { ok: true, result: 'refused', bucket: null, path: null, paths: [], credits: 0, usd: 0, model: 'seedream-5-pro', runId: 8 });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'edit', op: 'remove_bg', model: 'gpt-image-2', options: { bg: 'white' }, product_id: 4001 });
   assert.deepEqual(plain(logs), [['product.ai.image', 'edit · #1 · instruction · seedream-5-pro · 40 credits', { entity: 'studio_batches', entity_id: SB }],
     ['product.ai.image', 'edit · #4001 · remove_bg · seedream-5-pro · refused', { entity: 'products', entity_id: '4001' }]]);
@@ -130,14 +130,79 @@ test('the buckets: a signed URL cached and announced (ib:images), a download, an
   assert.deepEqual(plain(await missing.I.download('ai-images', ME + '/gone.webp')), { ok: false, reason: 'missing' });
 });
 
+// decision 14 of 2026-12-23-ai-models-live.md (found before the live picture of «سجل الصور», 24 Dec): a path the bucket would not sign
+// was asked again at every drawing — the history popup draws again on every ib:images, so a row whose file was gone made a request
+// loop (175 requests in 3 seconds for one image on the mock). Now the refusal is kept: «not found» ten minutes (urlGone), any other
+// refusal or a dropped request a minute.
+test('decision 14 — a refused signed link is not asked again at each drawing: the file gone («not found») waits ten minutes and urlGone says so; any other refusal or a dropped request a minute', async () => {
+  let now = Date.parse('2026-12-24T10:00:00Z');
+  class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const GONE = ME + '/gone.webp', BUSY = ME + '/busy.webp', DROP = ME + '/drop.webp', HERE = ME + '/here.webp';
+  const { I, stub, events } = load({ globals: { Date: FakeDate }, responses: { 'storage:ai-images:createSignedUrl': ([p]) => {
+    if (p === GONE) return { data: null, error: { message: 'Object not found', status: 400, statusCode: '404' } }; // the storage's own words for a deleted file
+    if (p === BUSY) return { data: null, error: { message: 'Internal Server Error', status: 500, statusCode: '500' } };
+    if (p === DROP) throw new Error('Failed to fetch'); // the request itself dropped
+    return { data: { signedUrl: 'https://x.supabase.co/sign/here?token=t' }, error: null };
+  } } });
+  const signs = (p) => opsOf(stub.calls, 'storage:ai-images').filter((x) => x.op === 'createSignedUrl' && x.args[0] === p).length;
+  // a page drawing again at every announcement (the history popup, the products page), n drawings
+  const draw = async (n) => { for (let i = 0; i < n; i++) { [GONE, BUSY, DROP, HERE].forEach((p) => I.imageUrl('ai-images', p)); await new Promise((r) => setTimeout(r, 0)); } };
+  await draw(10);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [1, 1, 1, 1], 'one request each for ten drawings — no loop');
+  assert.equal(I.imageUrl('ai-images', HERE), 'https://x.supabase.co/sign/here?token=t');
+  assert.deepEqual([I.imageUrl('ai-images', GONE), I.imageUrl('ai-images', BUSY), I.imageUrl('ai-images', DROP)], [null, null, null]);
+  assert.deepEqual([I.urlGone('ai-images', GONE), I.urlGone('ai-images', BUSY), I.urlGone('ai-images', DROP), I.urlGone('ai-images', HERE), I.urlGone('ai-images', '')], [true, false, false, false, false], 'gone = the storage said «not found»');
+  assert.deepEqual(plain(events).map((e) => e.url).sort(), [BUSY, GONE, HERE].sort(), 'each settled sign announced once (a dropped request is not)');
+  now += 61 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [1, 2, 2, 1], 'a minute on: the other refusals asked once again, the gone file not');
+  now += 10 * 60 * 1000; await draw(3);
+  assert.deepEqual([signs(GONE), signs(BUSY), signs(DROP), signs(HERE)], [2, 3, 3, 1], 'ten minutes on: the gone file once again (still gone), a good link still kept');
+  assert.equal(I.urlGone('ai-images', GONE), true);
+});
+
 test('history: the good image runs from ai_runs, newest first (named columns, no select *), with their bucket and paths', async () => {
   const row = { id: 3, created_at: '2026-10-31T10:00:00Z', created_by: ME, source: 'tool', label: 'Mug', product_id: null, batch_id: null, item_index: null, model: 'seedream-5-pro', credits: 150, cost_usd: '0.300000', output: { bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] } };
   const { I, stub } = load({ responses: { ai_runs: { data: [row, { ...row, id: 2, source: 'studio', batch_id: SB, item_index: 1, output: null }], error: null } } });
   const r = await I.history(10);
-  assert.deepEqual(plain(r.rows[0]), { id: 3, at: '2026-10-31T10:00:00Z', by: ME, source: 'tool', label: 'Mug', productId: null, batchId: null, index: null, model: 'seedream-5-pro', credits: 150, cost: 0.3, bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'] });
-  assert.deepEqual(plain([r.rows[1].batchId, r.rows[1].index, r.rows[1].bucket, r.rows[1].paths]), [SB, 1, 'ai-images', []]);
-  assert.deepEqual(opsOf(stub.calls, 'ai_runs').map((c) => [c.op, ...(c.args || [])]), [['select', 'id, created_at, created_by, source, label, product_id, batch_id, item_index, model, credits, cost_usd, output'],
-    ['eq', 'action', 'image'], ['eq', 'status', 'ok'], ['order', 'created_at', { ascending: false }], ['limit', 10]]);
+  assert.deepEqual(plain(r.rows[0]), { id: 3, at: '2026-10-31T10:00:00Z', by: ME, source: 'tool', tool: '', label: 'Mug', productId: null, batchId: null, index: null, model: 'seedream-5-pro', credits: 150, cost: 0.3, provider: '', bucket: 'ai-images', paths: [ME + '/a-1.webp', ME + '/a-2.webp'], place: 'tool', platform: '' });
+  assert.deepEqual(plain([r.rows[1].batchId, r.rows[1].index, r.rows[1].bucket, r.rows[1].paths, r.rows[1].place]), [SB, 1, 'ai-images', [], 'studio']);
+  // decision 13: the images only — the clips of a tool's cap (source «video», no image cap's key in tool) are left out by the query
+  assert.deepEqual(opsOf(stub.calls, 'ai_runs').map((c) => [c.op, ...(c.args || [])]), [['select', 'id, created_at, created_by, source, tool, label, product_id, batch_id, item_index, model, credits, cost_usd, output'],
+    ['eq', 'action', 'image'], ['eq', 'status', 'ok'], ['or', 'source.is.null,source.neq.video,tool.like.*_img'], ['order', 'created_at', { ascending: false }], ['limit', 10]]);
+});
+
+test('history (decision 13): each image\'s place and platform — a run on a tool\'s cap (source «video») by its bucket and its image cap\'s key, a bare «magnific» with no claim on which way, the admin\'s connection test left out', async () => {
+  const at = '2026-12-23T21:19:41Z'; const run = (id, x) => ({ id, created_at: at, created_by: ME, label: 'r' + id, product_id: null, batch_id: null, item_index: null, model: null, credits: 1, cost_usd: '0', ...x });
+  const rows = [
+    run(1, { source: 'video', tool: 'higgsfield_img', model: 'higgsfield-ai-soul-v2-standard', output: { provider: 'higgsfield', bucket: 'ai-images', paths: [ME + '/hf-1.webp'] } }),
+    run(2, { source: 'video', tool: 'magnific_img', output: { provider: 'magnific', bucket: 'marketing', paths: ['c1/gen-1.png'] } }),
+    run(3, { source: 'video', tool: 'higgsfield_img', output: { provider: 'higgsfield', bucket: 'marketing', paths: ['agents/' + ME + '/chat/a.png'] } }),
+    run(4, { source: 'video', tool: 'higgsfield_img', output: { provider: 'higgsfield', bucket: 'studio', paths: [SB + '/s-1.webp'] } }),
+    run(5, { source: 'video', tool: 'higgsfield_img', output: { provider: 'higgsfield', bucket: 'imagine', paths: ['looks/l.png'] } }),
+    run(6, { source: 'video', tool: 'higgsfield_img', output: { provider: 'higgsfield' } }), // kept before the image had a path: no place
+    run(7, { source: 'campaign', tool: null, output: { provider: 'magnific', bucket: 'marketing', paths: ['c1/gen-2.png'] } }), // a test run / before the catalog
+    run(8, { source: 'import', tool: null, output: { bucket: 'marketing', paths: ['c1/gen-3.png'] } }),
+    run(9, { source: 'tool', tool: null, output: { provider: 'magnific_api', bucket: 'ai-images', paths: [ME + '/m.webp'] } }),
+    run(10, { source: 'tool', tool: null, output: { provider: 'openai', bucket: 'imagine', paths: ['looks/o.png'] } }), // «تخيّل»'s room through the tool
+    run(11, { source: 'agent', tool: null, output: { provider: 'gemini', bucket: 'marketing', paths: ['agents/' + ME + '/chat/g.png'] } }),
+    run(12, { source: 'edit', tool: null, output: { provider: 'magnific', bucket: 'ai-images', paths: [ME + '/e.webp'] } }),
+    run(13, { source: 'weird', tool: null, output: null }), // a source this page does not know: no place, never the code
+    run(14, { source: 'tool', tool: null, label: 'probe', output: { probe: true, configured: true } }), // «اختبار الاتصال»: no image
+  ];
+  const { I } = load({ responses: { ai_runs: { data: rows, error: null } } });
+  const r = await I.history(30);
+  assert.deepEqual(plain(r.rows.map((x) => [x.id, x.place, x.platform])), [
+    [1, 'tool', 'higgsfield'], [2, 'campaign', 'magnific'], [3, 'agent', 'higgsfield'], [4, 'studio', 'higgsfield'], [5, 'imagine', 'higgsfield'], [6, '', 'higgsfield'],
+    [7, 'campaign', 'magnific_any'], [8, 'import', 'magnific_any'], [9, 'tool', 'magnific_api'], [10, 'imagine', 'openai'], [11, 'agent', 'gemini'], [12, 'edit', 'magnific_any'], [13, '', '']]);
+  assert.deepEqual(plain([r.rows[0].tool, r.rows[0].provider, r.rows[0].model, r.rows[5].bucket]), ['higgsfield_img', 'higgsfield', 'higgsfield-ai-soul-v2-standard', 'ai-images']);
+});
+
+test('the image caps\' keys end with «_img» — «سجل الصور» keeps a capped image run by it (IBImages.history\'s or), a video tool\'s key never does', () => {
+  const fn = readFileSync(new URL('../../supabase/functions/ai-images/index.ts', import.meta.url), 'utf8');
+  const m = /const IMG_CAP_KEY: Record<string, string> = \{([^}]*)\}/.exec(fn); assert.ok(m, 'IMG_CAP_KEY is where this test reads it');
+  const keys = [...m[1].matchAll(/:\s*'([a-z0-9_]+)'/g)].map((x) => x[1]);
+  assert.deepEqual(keys, ['magnific_img', 'higgsfield_img']);
+  assert.ok(keys.every((k) => /_img$/.test(k)), 'a new image cap\'s key ends with _img, or its images leave «سجل الصور»');
 });
 
 test('can: the studio with products.add, a site edit with products.edit, the tool with either, the settings the admin; credits and the USD estimate', () => {
@@ -194,7 +259,7 @@ test('decision 8 — the Magnific import queue: imports() reads the sets still t
   assert.deepEqual(plain(r), { ok: true, rows: [{ id: 7, at: '2026-11-01T06:00:00Z', by: ME, source: 'magnific', folder: 'ابتكر', label: 'Cushion set', productId: 4001, count: 2, done: 1, status: 'partial', error: null, target: 'tool', items: 0, batchType: 'Simple', batchId: null }] });
   assert.deepEqual(opsOf(stub.calls, 'image_imports').map((c) => [c.op, ...(c.args || [])]), [['select', 'id, created_at, created_by, source, folder, label, product_id, urls, status, paths, error, target, items, batch_type, batch_id'], ['in', 'status', ['pending', 'partial', 'error']], ['order', 'created_at', { ascending: false }], ['limit', 50]]);
   const out = await I.importRun(7);
-  assert.deepEqual(plain(out), { ok: true, result: 'ok', bucket: 'ai-images', path: ME + '/imp-1-1.webp', paths: [ME + '/imp-1-1.webp', ME + '/imp-1-2.webp'], credits: 0, model: '', runId: 12, target: 'tool', batchId: null, items: 0, placed: 0, imported: 2, failed: 0, status: 'ok' });
+  assert.deepEqual(plain(out), { ok: true, result: 'ok', bucket: 'ai-images', path: ME + '/imp-1-1.webp', paths: [ME + '/imp-1-1.webp', ME + '/imp-1-2.webp'], credits: 0, usd: 0, model: '', runId: 12, target: 'tool', batchId: null, items: 0, placed: 0, imported: 2, failed: 0, status: 'ok' });
   assert.deepEqual(stub.calls.filter((c) => c.op === 'invoke').at(-1).args[1].body, { action: 'import', id: 7 });
   assert.deepEqual(plain(logs.at(-1)), ['product.ai.image', 'import · #7 · tool · 2 images', { entity: 'image_imports', entity_id: '7' }]);
   const done = load({ responses: { 'fn:ai-images': fail(409, { error: 'done' }) } });
@@ -302,4 +367,27 @@ test('category-ai: create with shape category keeps the image square (frameOf wi
   sizes.length = 0;
   await I.create({ source: 'text', shape: 'home', prompt: 'a bag' });
   assert.deepEqual(sizes.map((c) => [c.width, c.height]), [[700, 800]]);
+});
+
+// 2026-12-23-ai-models-live.md decision 12 (the live test of 23 Dec): the linked account's credits all spent — 402 credits_low read as its
+// own reason and words (not the images' cap); it and Magnific API's 402 mark «رصيده خلص» on the kept list at once and tell the pickers
+// (ib:images { low }); another refusal marks nothing
+test('decision 12: credits_low is its own reason and words; it and the API key\'s 402 mark the platform low on the kept list and tell the pickers', async () => {
+  let answer = { data: { result: 'ok', linked: ['magnific', 'higgsfield', 'magnific_api'], low: [], paused: {}, news: {} }, error: null };
+  const fn = ({ body }) => (body.action === 'image_tools' ? answer : body.tool === 'magnific' ? fail(402, { error: 'credits_low', provider: 'magnific' })
+    : body.tool === 'magnific_api' ? fail(502, { error: 'ai_error', provider: 'magnific_api', status: 402 }) : fail(502, { error: 'mcp_error', provider: 'higgsfield' }));
+  const { I, events } = load({ responses: { 'fn:ai-images': fn } });
+  assert.deepEqual(plain((await I.tools()).low), []);
+  const r = await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific', model: 'flux', count: 1 });
+  assert.deepEqual([r.ok, r.reason, r.provider], [false, 'credits_low', 'magnific']);
+  assert.ok(I.why(r).includes('رصيد كريدت حساب Magnific خلص'), I.why(r));
+  assert.ok(!I.why(r).includes('سقف'), 'never the images\' cap');
+  assert.deepEqual(plain((await I.tools()).low), ['magnific'], 'the kept list says it now — no new read');
+  assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['magnific']);
+  await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'magnific_api', model: 'seedream-5-lite', count: 1 });
+  assert.deepEqual(plain((await I.tools()).low), ['magnific', 'magnific_api']);
+  await I.create({ source: 'text', shape: 'home', prompt: 'a bag', tool: 'higgsfield', model: 'x', count: 1 });
+  assert.deepEqual(plain(events.filter((e) => e && e.low).map((e) => e.low)), ['magnific', 'magnific_api'], 'another refusal marks nothing');
+  answer = { data: { result: 'ok', linked: ['magnific'], low: [], paused: {}, news: {} }, error: null };
+  assert.deepEqual(plain((await I.tools({ fresh: true })).low), [], 'the server\'s next list is the word');
 });

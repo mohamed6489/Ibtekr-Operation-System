@@ -19,8 +19,27 @@
   const Card = (title, sub, body, acts) => K.Section(title, [].concat(body).filter(Boolean), acts, { sub });
   const Tag = K.Tag;
   const safeSrc = (s) => (typeof s === 'string' && s.startsWith('https://') ? s : '');
-  // a result's thumbnail: the bucket's signed URL (IBImages caches it and announces ib:images when it lands)
-  const Thumb = (bucket, path) => { const u = path ? safeSrc(IM().imageUrl(bucket, path)) : ''; return u ? h('span', { class: 'thumb' }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })) : h('span', { class: 'thumb', role: 'img', 'aria-label': path ? 'بتحمّل الصورة' : 'مفيش صورة' }, Icon('image')); };
+  // a result's thumbnail: the bucket's signed URL (IBImages caches it and announces ib:images when it lands); a file gone says so
+  // (decision 14 of 2026-12-23-ai-models-live.md — IBImages.urlGone: the storage said «not found»)
+  const goneOf = (bucket, path) => !!path && !!IM().urlGone && IM().urlGone(bucket, path);
+  const Thumb = (bucket, path) => {
+    const u = path ? safeSrc(IM().imageUrl(bucket, path)) : '';
+    if (u) return h('span', { class: 'thumb' }, h('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }));
+    const gone = goneOf(bucket, path);
+    return h('span', { class: 'thumb' + (gone ? ' gone' : ''), role: 'img', 'aria-label': gone ? 'الصورة مش موجودة' : path ? 'بتحمّل الصورة' : 'مفيش صورة', title: gone ? 'الصورة مش موجودة' : null }, Icon('image'));
+  };
+
+  // a run's time (decision 15 of 2026-12-23-ai-models-live.md — Safwat: «صلّح الوقت»): Cairo's day and clock in the house words —
+  // «اليوم 11:19 م» · «أمس 11:19 م» · «23 ديسمبر 11:19 م» (with the year when it is not this one), the 12 / 24-hour clock of the
+  // settings (K.t12). It was the instant's UTC slice («2026-12-23 21:19» for 11:19 PM in Cairo). «اليوم» is Cairo's day at the drawing.
+  const AC = () => window.IBActivity;
+  function whenText(at) {
+    const A = AC(); const c = A && A.cairoClock ? A.cairoClock(at) : null; if (!c) return '—';
+    const today = A.cairoClock(new Date().toISOString()).day; const y = new Date(today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1); // the formatter made once
+    const day = c.day === today ? 'اليوم' : c.day === y.toISOString().slice(0, 10) ? 'أمس' : K.dshort(c.day) + (c.day.slice(0, 4) !== today.slice(0, 4) ? ' ' + c.day.slice(0, 4) : '');
+    return c.hm ? day + ' ' + K.t12(c.hm) : day;
+  }
+  const When = (at) => h('span', { class: 't-small', 'data-ig-when': '' }, whenText(at));
 
   const TABS = [['i2i', 'صورة لصورة'], ['t2i', 'نص لصورة'], ['edit', 'تعديل الصورة'], ['size', 'صورة المقاس']];
   const EDITS = [['remove_bg', 'شيل الخلفية'], ['upscale', 'حسّن وكبّر']];
@@ -43,6 +62,13 @@
   const hash = () => 'products-tool-images' + (S.fromProduct ? '-' + S.fromProduct : '');
   const exit = () => go(S.fromProduct ? 'products-edit-' + S.fromProduct + '-images' : 'products-add');
   const model = () => { const I = IM(); return I && I.modelOf(S.model) ? S.model : I ? I.estModel() : 'seedream-5-pro'; };
+  // 2026-12-23-ai-models-live.md decision 5 (Safwat — «خليني اختار الموقع و الاداة»): the platform, its model and the price before «اعمل
+  // الصور» — the one picker (IBModelPick) for the images made here; «التعديل» (شيل الخلفية · التكبير · الإضاءة) stays on Magnific API
+  // (decision 9) with its own model list. The size the page asks (the TikTok id and «مخصص» as their numbers), a reference photo but in
+  // «نص لصورة»
+  const sizeArg = () => (S.size === 'custom' ? (Number(S.width) || 0) + 'x' + (Number(S.height) || 0) : String(S.size).replace(/[^\dx]/g, ''));
+  let mp = null;
+  const pick = () => { if (!mp && window.IBModelPick) mp = window.IBModelPick.image({ id: 'ig', size: sizeArg, refs: () => (S.tab === 't2i' ? 0 : 1), needRefs: () => S.tab !== 't2i' }); return mp; };
   // the default model from the settings row (the admin's choice), read once
   const readSettings = () => { const I = IM(); if (!I || S.settingsRead) return; S.settingsRead = true; I.settings().then((cfg) => { if (cfg.ok && !S.model) { S.model = cfg.model; R(); } }); };
 
@@ -72,6 +98,16 @@
     return '';
   }
   const credits = () => { const I = IM(); return I ? I.credits(model(), S.tab === 'edit' ? 1 : S.count) : 0; };
+  // what the images cost as their platform counts it (2026-12-23-ai-models-live.md decision 12 — the live test: Higgsfield's $0.01 read
+  // «1 كريدت (≈ $0.00)»): Higgsfield's runs hold cents, OpenAI / Gemini their dollars, Magnific's account its own credits, the API key
+  // (and the old path) its credits with our dollar estimate
+  const paidText = (x) => {
+    const tool = x.tool || ''; const n = Number(x.credits) || 0; const usd = Number(x.usd) || 0; const I = IM();
+    if (tool === 'higgsfield') return '$' + (n / 100).toFixed(2);
+    if (tool === 'magnific') return n + ' كريدت Magnific';
+    if (!n && usd > 0) return '$' + usd.toFixed(2); // OpenAI / Gemini: their dollars
+    return n + ' كريدت (≈ $' + (usd > 0 ? usd : I && I.usd ? I.usd(n) : 0).toFixed(2) + ')';
+  };
 
   // ---------------- the call ----------------
   async function run() {
@@ -81,12 +117,25 @@
     S.running = true; S.err = ''; S.sel = new Set(); R();
     let r;
     if (S.tab === 'edit') r = await I.edit({ productId: p.id }, S.op, { model: model(), options: S.op === 'remove_bg' ? { bg: S.bg } : { scale: S.scale } });
-    else if (S.tab === 'size') r = await I.create({ source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), size: S.size, width: S.width, height: S.height, count: S.count, model: model(), productId: p.id });
+    else if (pick() && window.IBModelPick) {
+      const v = pick().value(); if (!v) { S.running = false; K.toast(pick().why() || 'اختار المنصة والموديل', 'error'); R(); return; }
+      const one = (S.tab === 'size' ? { source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), productId: p.id }
+        : { source: S.tab === 't2i' ? 'text' : 'image', prompt: S.prompt.trim(), shape: S.shape, image: S.tab === 'i2i' && S.photo ? S.photo : null, productId: p ? p.id : null });
+      const got = { paths: [], credits: 0, usd: 0, bucket: 'ai-images', model: v.model, tool: v.tool }; let last = null;
+      for (let n = 0; n < S.count; n += 1) {
+        let x = await I.create(Object.assign({ size: S.size, width: S.width, height: S.height, count: 1, tool: v.tool, model: v.model }, one));
+        if (x.ok && x.result === 'pending' && x.runId) { x = await window.IBModelPick.follow(x.runId, {}); if (x.ok && x.result === 'pending') x = { ok: false, reason: 'pending' }; }
+        last = x; if (!x.ok || x.result !== 'ok') break;
+        got.paths.push(...x.paths); got.credits += x.credits; got.usd += x.usd || 0; got.bucket = x.bucket || got.bucket;
+      }
+      r = got.paths.length ? Object.assign({ ok: true, result: 'ok' }, got) : (last || { ok: false, reason: 'ai_error' });
+      if (got.paths.length && last && (!last.ok || last.result !== 'ok')) K.toast('اتعملت ' + got.paths.length + ' بس — ' + (last.ok ? MSG.refused : last.reason === 'pending' ? 'الباقي لسه بيتعمل على المنصة' : errText(last)), 'warning');
+    } else if (S.tab === 'size') r = await I.create({ source: 'image', prompt: S.prompt.trim(), shape: 'size', sizes: sizeList(), size: S.size, width: S.width, height: S.height, count: S.count, model: model(), productId: p.id });
     else r = await I.create({ source: S.tab === 't2i' ? 'text' : 'image', prompt: S.prompt.trim(), shape: S.shape, size: S.size, width: S.width, height: S.height, count: S.count, model: model(), image: S.tab === 'i2i' && S.photo ? S.photo : null, productId: p ? p.id : null });
     S.running = false;
     if (!r.ok) { S.err = errText(r); S.result = null; K.toast(S.err, 'error'); R(); return; }
     if (r.result === 'refused') { S.err = MSG.refused; S.result = null; K.toast(S.err, 'error'); R(); return; }
-    S.result = { bucket: r.bucket || 'ai-images', paths: r.paths, credits: r.credits, model: r.model, productId: p ? p.id : null, productName: p ? p.nameEn || p.nameAr : '', tab: S.tab, at: new Date().toISOString() };
+    S.result = { bucket: r.bucket || 'ai-images', paths: r.paths, credits: r.credits, usd: r.usd || 0, tool: r.tool || null, model: r.model, productId: p ? p.id : null, productName: p ? p.nameEn || p.nameAr : '', tab: S.tab, at: new Date().toISOString() };
     S.sel = new Set(r.paths);
     K.toast('اتعملت ' + r.paths.length + ' صورة — راجعها قبل ما تحفظها', 'success'); R();
   }
@@ -115,7 +164,7 @@
     const rows = S.imports || []; const last = S.lastBatch; if (!rows.length && !last) return null;
     const ST = { pending: ['info', 'جاهزة'], partial: ['warn', 'ناقصة'], error: ['error', 'فشلت'] };
     const list = rows.map((x) => { const p = x.productId && PR() ? PR().get(x.productId) : null; const st = ST[x.status] || ST.pending; const busy = S.importing === x.id; const studio = x.target === 'studio';
-      return [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || x.folder || '—',
+      return [When(x.at), x.label || x.folder || '—',
         x.target === 'batch' ? h('span', null, 'دفعة موجودة — ', x.items, ' منتج') : studio ? h('span', null, 'الاستوديو — ', x.items, ' منتج · ', x.batchType) : p ? (p.nameEn || p.nameAr) : h('span', { class: 'help' }, 'أداة الصور'), x.done ? x.done + ' / ' + x.count : String(x.count), Tag(st[0], st[1]),
         Button({ type: 'primary', size: 'sm', label: busy ? 'بنستورد…' : x.status === 'partial' ? 'كمّل الاستيراد' : x.status === 'error' ? 'جرّب تاني' : x.target === 'batch' ? 'استورد للدفعة' : studio ? 'استورد للاستوديو' : 'استورد', disabled: !!S.importing, attrs: { 'data-igimport': String(x.id) }, onClick: () => runImport(x) })]; });
     return Card('وارد من Magnific', 'صور اتعملت على موقع Magnific (الباقة Unlimited) وجاهزة تدخل النظام — لأداة الصور (بتتحوّل WebP وتتحفظ على المنتج) أو كدفعة في الاستوديو بمنتجاتها (الاسم من اسم الصورة على Magnific).',
@@ -151,15 +200,36 @@
         R();
       } })] });
   }
+  // «سجل الصور» (decision 13 of 2026-12-23-ai-models-live.md): where each image was made and the platform that made it, in Arabic —
+  // never the run's own code («video» was a run held on a tool's cap, «campaign» a campaign's piece). IBImages.history says both.
+  const PLACE = { tool: 'أداة الصور', studio: 'الاستوديو', edit: 'تعديل', import: 'وارد من Magnific', campaign: 'الكامبين', agent: 'شات الديزاينر', imagine: 'تخيّل' };
+  const runModel = (m) => String(m || '').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60); // = ai-images' runModel (the model as ai_runs keeps it)
+  function platformCell(x) {
+    const T = window.IBImageTools; const t = T && x.platform && x.platform !== 'magnific_any' ? T.tool(x.platform) : null;
+    const name = t ? t.name : x.platform === 'magnific_any' ? 'Magnific' : '—';
+    const mo = t && x.model ? T.modelsOf(t.id).find((y) => runModel(y.id) === x.model) : null; // the catalog's name, else the model as kept
+    return h('div', { 'data-ih-platform': x.platform || '' }, h('div', null, name), mo ? h('div', { class: 't-small help' }, mo.name) : x.model ? h('div', { class: 't-small help', dir: 'ltr' }, x.model) : null);
+  }
   async function openHistory() {
     const I = IM(); const r = await I.history(30);
     if (!r.ok) { K.toast(MSG.network, 'error'); return; }
-    const SRC = { tool: 'أداة الصور', studio: 'الاستوديو', edit: 'تعديل', import: 'وارد من Magnific' };
-    const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
-    const rows = r.rows.map((x) => [h('span', { class: 't-small', dir: 'ltr' }, String(x.at || '').slice(0, 16).replace('T', ' ')), x.label || '—', SRC[x.source] || x.source, h('span', { class: 'thumbs-sm' }, x.paths.slice(0, 3).map((p) => Thumb(x.bucket, p))), String(x.credits),
-      x.paths.length && x.bucket === 'ai-images' ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, x.bucket === 'studio' ? 'في الدفعة' : '—')]);
-    const m = U.Modal({ title: 'سجل الصور', body: [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المصدر', 'الصور', 'كريدت', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')],
+    const open = (x) => { m.close(); S.result = { bucket: x.bucket, paths: x.paths, credits: x.credits, usd: x.cost, tool: x.provider || null, model: x.model, productId: x.productId, productName: x.label, tab: S.tab, at: x.at }; S.sel = new Set(x.paths); R(); };
+    const body = () => {
+      const rows = r.rows.map((x) => {
+        // decision 14: a row whose images are all gone (the storage said «not found») says so in words, and has nothing to open
+        const shown = x.paths.slice(0, 3); const gone = shown.length > 0 && shown.every((p) => goneOf(x.bucket, p));
+        return [When(x.at), h('span', { class: 'ih-label' }, x.label || '—'), h('span', { 'data-ih-place': x.place || '' }, PLACE[x.place] || '—'), platformCell(x),
+          gone ? h('span', { class: 't-small help', 'data-ih-gone': '' }, shown.length > 1 ? 'الصور مش موجودة' : 'الصورة مش موجودة') : h('span', { class: 'thumbs-sm' }, shown.map((p) => Thumb(x.bucket, p))), h('span', { dir: 'auto' }, paidText({ tool: x.provider, credits: x.credits, usd: x.cost })),
+          x.paths.length && x.bucket === 'ai-images' && !gone ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-ihopen': String(x.id) }, onClick: () => open(x) }) : h('span', { class: 'help t-small' }, !gone && x.bucket === 'studio' ? 'في الدفعة' : '—')];
+      });
+      return [h('p', { class: 't-small help', style: 'margin:0' }, 'آخر 30 صورة اتعملت بالـ AI (بتاعتك؛ الأدمن بيشوف الكل).'), rows.length ? U.Table({ cls: 'dt', headers: ['الوقت', 'المنتج / الوصف', 'المكان', 'المنصة', 'الصور', 'التكلفة', ''], rows }) : K.Empty('مفيش صور لسه', 'أول ما تعمل صورة هتظهر هنا.')];
+    };
+    // a thumbnail's signed URL lands after the popup opened (IBImages announces ib:images): its rows drawn again with it
+    let raf = 0; const onUrl = (e) => { if (!e.detail || !e.detail.url || raf) return; raf = requestAnimationFrame(() => { raf = 0; m.setBody(...body()); }); };
+    document.addEventListener('ib:images', onUrl);
+    const m = U.Modal({ title: 'سجل الصور', body: body(), onClose: () => { document.removeEventListener('ib:images', onUrl); if (raf) cancelAnimationFrame(raf); },
       footer: [Button({ label: 'قفل', onClick: () => m.close() })] });
+    m.el.classList.add('wide', 'ih-modal'); // seven columns: the popup's wide width, the description wraps (products.css)
   }
   // «إعدادات الصور» (decision 3, the admin): this month's credits, the default model, the monthly credit cap
   async function openSettings() {
@@ -219,6 +289,7 @@
     const sku = document.getElementById('ig-sku'); const hp = sku && sku.closest('.field') && sku.closest('.field').querySelector('.help'); if (hp) hp.textContent = skuHelp();
     const note = document.querySelector('[data-igprob]'); if (note) note.textContent = problem();
     const cost = document.querySelector('[data-igcost]'); if (cost) cost.textContent = costText();
+    if (S.tab !== 'edit' && mp) mp.check(); // a custom size typed: the exact price asked again
   }
   const costText = () => { const I = IM(); const n = credits(); return 'التكلفة ≈ ' + n + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') بموديل ' + ((I.modelOf(model()) || {}).name || model()); };
   const skuField = () => U.TextInput({ id: 'ig-sku', label: 'SKU المنتج على الموقع', required: S.tab === 'edit' || S.tab === 'size', value: S.sku, dir: 'ltr', help: skuHelp(), onInput: (v) => { S.sku = v; hints(); if (S.tab === 'size') readSizes(product()); } });
@@ -247,9 +318,10 @@
     const I = IM(); const edit = S.tab === 'edit';
     return [edit ? null : U.FieldShell({ id: 'ig-count', label: 'العدد' }, h('div', { class: 'chips' }, [1, 2, 3, 4].map((n) => chipBtn(String(n), S.count === n, () => { S.count = n; R(); }, { 'data-igcount': String(n) })))),
       h('div', { class: 'ig-row' }, edit ? null : U.Select({ id: 'ig-size', label: 'المقاس', options: I.SIZES.map((x) => ({ value: x.id, label: x.label })), value: S.size, onChange: (v) => { S.size = v; R(); } }),
-        U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } })),
+        edit || !pick() ? U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } }) : null),
+      !edit && pick() ? (pick().check(), pick().el) : null,
       !edit && S.size === 'custom' ? h('div', { class: 'ig-custom' }, U.TextInput({ id: 'ig-w', label: 'العرض (px)', value: S.width, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.width = v; hints(); } }), U.TextInput({ id: 'ig-h', label: 'الارتفاع (px)', value: S.height, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.height = v; hints(); } })) : null,
-      h('div', { class: 'ig-cost', 'data-igcost': '' }, costText())];
+      edit || !pick() ? h('div', { class: 'ig-cost', 'data-igcost': '' }, costText()) : null];
   }
   function inputCard() {
     const bad = problem();
@@ -268,7 +340,7 @@
       h('figcaption', { class: 'ig-acts' }, Button({ size: 'sm', icon: 'download', label: 'تحميل', onClick: () => download(p) }), h('small', { class: 'help', dir: 'ltr' }, p.split('/').pop()))));
     const target = res.productId && PR() ? PR().get(res.productId) : null;
     return Card('الناتج', res.productName ? 'لـ «' + res.productName + '»' : null, [h('div', { class: 'ig-grid' }, ...items),
-      h('p', { class: 't-small help', style: 'margin:0' }, res.source === 'import' ? 'وارد من موقع Magnific (الباقة Unlimited) · من غير كريدت' : ['اتعملت بـ ', h('span', { dir: 'ltr' }, res.model), ' · ', res.credits, ' كريدت (≈ $', I.usd(res.credits).toFixed(2), ')']),
+      h('p', { class: 't-small help', style: 'margin:0' }, res.source === 'import' ? 'وارد من موقع Magnific (الباقة Unlimited) · من غير كريدت' : ['اتعملت بـ ', h('span', { dir: 'ltr' }, res.model), ' · ', h('span', { dir: 'auto', 'data-ig-cost': '' }, paidText(res))]),
       canSave ? U.InlineNote({ children: target ? 'الصور المحددة هتتحفظ على «' + (target.nameEn || target.nameAr) + '».' : 'عشان تحفظ على منتج: اكتب الـ SKU بتاعه في الخانة على الشمال.' }) : U.InlineNote({ children: 'حفظ الصور على منتج محتاج صلاحية «تعديل المنتجات» — حمّلها واستخدمها.' })],
       [Button({ size: 'sm', label: S.tab === 'edit' ? 'عدّل تاني' : 'اعمل تاني', disabled: S.running, onClick: run }),
         canSave ? Button({ type: 'primary', size: 'sm', label: S.saving ? 'بنحفظ…' : 'احفظ على المنتج (' + S.sel.size + ')', disabled: S.saving || !S.sel.size, attrs: { 'data-igsave': '' }, onClick: saveToProduct }) : null]);

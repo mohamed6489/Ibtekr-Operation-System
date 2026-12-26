@@ -99,6 +99,16 @@ Deno.test('rules: an order rule whose template names system variables writes the
   assertFalse(/0105555|شارع/.test(JSON.stringify(a)), 'no phone, no address');
 });
 
+// usage plan decision 19: a rule with nothing in its state (or no event) this tick writes nothing — its alerts are not asked for
+Deno.test('rules (usage plan decision 19): a rule with nothing to write this tick does not read its alerts; one with something does', async () => {
+  const s = withRules([rule('r-none', { name: 'مستني الرد', element: 'orders', type: 'confirm', state: 'في انتظار الرد', roles: ['admin'] }),
+    rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] })]);
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const reads = s.db.calls.filter((c: any) => c.table === 'alerts' && c.op === 'select' && c.filters.some((f: any) => f[0] === 'eq' && f[1] === 'rule_id'));
+  assertEquals(reads.map((c: any) => c.filters.find((f: any) => f[1] === 'rule_id')[2]), ['r-unconf'], 'only the rule with an order in its state');
+  assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-unconf']);
+});
+
 Deno.test('rules: a «state» rule (an unconfirmed order) → a row per member of its roles who sees orders, under its sub-section; renewed by its repeat; hidden once the order leaves the state', async () => {
   const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', template: '{الرقم} لسه ما اتأكدش — {التفاصيل}' })]);
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
@@ -134,6 +144,39 @@ Deno.test('rules: an «event» rule (a new order) runs every tick from its time,
   const mine = news.find((a: any) => a.user_id === CS); await s.db.from('alert_reads').insert({ alert_id: mine.id, user_id: CS, read_at: '2026-11-08T08:20:00.000Z' });
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(s.db.rows('alerts').find((a: any) => a.id === mine.id).hide_at, '2026-11-08T10:20:00.000Z');
+});
+
+Deno.test('decision 22: the showing alerts\' reads come a page of 1000 at a time since the oldest of them — not 500 alert ids a read; a read still hides its alert', async () => {
+  const s = withRules([rule('r-new', { section_id: SEC_SUB2, name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', at: '00:00', show: 'until_read', hours: 2, last_run: '2026-11-08T07:30:00.000Z' })], (seed) => {
+    seed.alerts = Array.from({ length: 1200 }, (_, i) => ({ id: 5000 + i, rule_id: 'r-new', section_id: SEC_SUB2, entity_id: 'onew:' + (9000 + i), user_id: CS, at: '2026-11-08T06:00:00Z', hide_at: null, kind: 'rule:orders.update', title: 'أوردر' }));
+    seed.alert_reads = [{ alert_id: 5001, user_id: CS, read_at: '2026-11-08T07:00:00Z' }, { alert_id: 5002, user_id: CS, read_at: '2026-11-08T05:00:00Z' }];
+  });
+  await cron(s.deps);
+  const sel = s.db.calls.filter((c: any) => c.table === 'alert_reads' && c.op === 'select');
+  assertEquals(sel.length, 1, 'one read, not three of 500 ids');
+  assertEquals(s.db.rows('alerts').find((a: any) => a.id === 5001).hide_at, '2026-11-08T09:00:00.000Z', 'read at 07:00 + 2 hours');
+  assertEquals(s.db.rows('alerts').find((a: any) => a.id === 5002).hide_at, null, 'a read older than every showing alert is none of theirs');
+});
+
+Deno.test('decision 22: rules of one table read it once a tick — the approvals\' five look once and stop when nothing can be due, the makers\' «subs» share the orders\' log, the four «exec» theirs', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const R = (id: string, element: string, type: string, state: string) => rule(id, { name: state, element, type, state, roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: LAST });
+  const s = withRules([...['new', 'near', 'expired', 'unsaved', 'rejected'].map((st) => R('r-a-' + st, 'autoreply', 'approvals', st)),
+    ...['near', 'paused', 'back', 'resumed'].map((st) => R('r-x-' + st, 'makers', 'exec', st)), R('r-s-ip', 'makers', 'subs', 'قيد التنفيذ'), R('r-s-ok', 'makers', 'subs', 'مؤكد')], (seed) => {
+    // an approval decided long before the rules' last run: no state can have anything
+    seed.ar_approvals = [{ id: '00000000-0000-4000-8000-0000000000f9', aud: 'customers', title: 'إلغاء', roles: ['admin'], level: 'all', member_id: null, customer_id: null, vendor_id: null,
+      status: 'rejected', timeout_at: null, decided_by: ADMIN, decided_at: '2026-11-08T06:00:00.000Z', created_at: '2026-11-08T05:00:00.000Z' }];
+    seed.maker_exec_events = []; seed.order_events = [];
+  });
+  await cron(s.deps);
+  const reads = (t: string) => s.db.calls.filter((c: any) => c.table === t && c.op === 'select').length;
+  assertEquals([reads('ar_approvals'), reads('maker_exec_events'), reads('order_events')], [1, 1, 1]);
+  assertEquals(s.db.rows('alerts').length, 0);
+  // a request waiting now: the look passes and the states read their own rows — «طلب جديد» is written
+  await s.db.from('ar_approvals').insert({ id: '00000000-0000-4000-8000-0000000000fa', aud: 'customers', title: 'إضافة', roles: ['admin'], level: 'all', member_id: null, customer_id: null, vendor_id: null,
+    status: 'pending', timeout_at: '2026-11-08T09:00:00.000Z', decided_by: null, decided_at: null, created_at: '2026-11-08T08:05:00.000Z' });
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-a-new').map((a: any) => a.user_id), [ADMIN]);
 });
 
 Deno.test('rules: an inactive rule hides its rows; a deleted rule\'s rows leave the bell; a request reaches its own team only; the daily report is per member and the dry run writes nothing', async () => {
@@ -466,7 +509,8 @@ Deno.test('decision 16 — outside the night hours nothing is read or asked; a d
   const day = setup({ seed: { ...SEED(), sync_state: [beatRow('daily-2026-11-07', '2026-11-07T00:20:00.000Z')] }, rpc: GH_LINK() });
   await cron(day.deps);
   assertEquals(day.hub.length, 0); assertEquals(startOf(day.db), undefined);
-  assertFalse(day.db.calls.some((c: any) => c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((f: any) => f[0] === 'in')));
+  // (the round's own memory rows come in one read since usage plan decision 21 — the backup's are not among them)
+  assertFalse(day.db.calls.some((c: any) => c.table === 'sync_state' && c.op === 'select' && (c.filters ?? []).some((f: any) => f[0] === 'in' && Array.isArray(f[2]) && f[2].includes('db_backup'))));
   assertFalse(day.db.calls.some((c: any) => c.op === 'rpc' && c.name === 'app_secret_get'));
   // the admin's dry run in the night: nothing asked, nothing kept
   const dry = setup({ now: NIGHT, rpc: GH_LINK() });
@@ -658,6 +702,8 @@ const AGENTS = [{ id: 'manager', name: 'المدير العام', sees: ['orders
 Deno.test('0150 the assistants\' rules: the shipped rules on the live numbers → a note per rule that holds, the rest cleared, the numbers kept with each number\'s permission', async () => {
   const seed = SEED(); (seed as any).ai_agents = AGENTS; (seed as any).ai_agent_state = [];
   (seed as any).settings.push({ section: 'ai', data: {} });
+  // an old rule note of each assistant (a rule that held once), the archived one's too
+  (seed as any).ai_agent_notes = ['hr', 'makers', 'manager', 'stock', 'old'].map((agent, i) => ({ id: 50 + i, agent, kind: 'alert', title: 'قديمة', body: '', link: null, ref: 'rule:' + agent + ':gone', perm: null, created_at: '2026-11-08T07:00:00.000Z' }));
   const { deps, db, notes, clears } = rulesSetup(seed);
   const { body } = await cron(deps);
   const rule = notes.filter((n) => String(n.p_ref).startsWith('rule:'));
@@ -684,6 +730,29 @@ Deno.test('0150 the assistants\' rules: the shipped rules on the live numbers �
   assertEquals([late.now, late.perm, late.rule], [1, 'orders.view', 'أوردرات متأخرة — 1 أو أكتر']);
   assertEquals(A.manager.metrics.find((m: any) => m.key === 'tickets_urgent').perm, 'tickets.view');
   assertEquals(A.hr.metrics.map((m: any) => m.perm), ['hr.view', 'hr.view']);
+});
+
+// usage plan decision 19: a tick writes a rule's note only when it is new, its words changed, or it is a week old (ai_agent_note_add renews
+// it then); an assistant asks to clear only when it holds an old rule note to take away
+Deno.test('0150 the assistants\' rules (usage plan decision 19): a note already there as it should be is not written again — a changed number, a note a week old and a missing one are; only an assistant with an old note to take away clears', async () => {
+  const seed1 = SEED() as any; seed1.ai_agents = AGENTS; seed1.ai_agent_state = []; seed1.settings.push({ section: 'ai', data: {} }); seed1.ai_agent_notes = [];
+  const first = rulesSetup(seed1);
+  await cron(first.deps);
+  const made = first.notes.filter((n) => String(n.p_ref).startsWith('rule:'));
+  assertEquals(made.length, 5);
+  assertEquals(first.clears.filter((c) => c.p_prefix === 'rule:'), [], 'nothing old anywhere: nobody is asked to clear');
+  const fresh = '2026-11-08T07:00:00.000Z'; const weekOld = '2026-10-30T07:00:00.000Z';
+  const row = (n: any, i: number, at: string, title = n.p_title) => ({ id: 100 + i, agent: n.p_agent, kind: n.p_kind, title, body: n.p_body, link: n.p_link, ref: n.p_ref, perm: n.p_perm, created_at: at });
+  const seed2 = SEED() as any; seed2.ai_agents = AGENTS; seed2.ai_agent_state = []; seed2.settings.push({ section: 'ai', data: {} });
+  seed2.ai_agent_notes = made.filter((n) => n.p_ref !== 'rule:manager:tickets_urgent')
+    .map((n, i) => (n.p_ref === 'rule:stock:orders_late' ? row(n, i, fresh, 'أوردرات متأخرة: 4') : n.p_ref === 'rule:hr:hr_requests_pending' ? row(n, i, weekOld) : row(n, i, fresh)))
+    .concat([{ id: 99, agent: 'makers', kind: 'alert', title: 'قديمة', body: '', link: null, ref: 'rule:makers:gone', perm: 'vendors.view', created_at: fresh }]);
+  const second = rulesSetup(seed2);
+  const { body } = await cron(second.deps);
+  assertEquals(second.notes.filter((n) => String(n.p_ref).startsWith('rule:')).map((n) => n.p_ref).sort(),
+    ['rule:hr:hr_requests_pending', 'rule:manager:tickets_urgent', 'rule:stock:orders_late'], 'the week-old one (renewed), the missing one and the changed number — nothing else');
+  assertEquals(second.clears.filter((c) => c.p_prefix === 'rule:').map((c) => [c.p_agent, c.p_keep.sort()]), [['makers', ['rule:makers:makers_late', 'rule:makers:makers_no_bank']]]);
+  assertEquals(body.rules.notes, 5, 'every holding rule counts: written now or already there');
 });
 
 Deno.test('0150 the assistants\' rules: the admin\'s own limits rule; a rule switched off or deleted says nothing; a seller without makers counts none of them', async () => {
@@ -1027,6 +1096,51 @@ Deno.test('«تحديث» (0197): a rule, a skill or an assistant added, edited 
   assertEquals(by('r-rule-add')[0].body, 'قاعدة جديدة: مفيش إيموجي'); assertEquals(by('r-rule-add')[0].meta.lv, 'info');
   assertEquals(A.length, 4, 'a change no rule asks for («إضافة سكيل» here) is the manager\'s note only');
   await at('2026-11-08T08:45:00.000Z'); assertEquals(s.db.rows('alerts').length, 4, 'each change is told once'); assertEquals(upds().length, 5);
+});
+
+// usage plan decision 21 (24 Dec): a round reads what several of its looks ask the same way once — its memory rows in one request, the
+// team / roles / settings once (the rules engine is handed them), each assistant's notes once for all its rules, the auto-reply's change
+// log and channels once, the engine's rows since the last run once, the conversations waiting once, the assistants once — and keeps the
+// team's and the auto-reply's looks again only when they changed
+Deno.test('decision 21: one read a tick of what several looks ask the same way; the team / auto-reply looks kept only when changed', async () => {
+  // 08:15 Cairo: after the night's backup hours and before the developer's daily check (each reads its own rows)
+  const LAST = '2026-11-08T06:00:00.000Z';
+  const R = (id: string, element: string, type: string, state: string) => rule(id, { name: state, element, type, state, instant: true, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST });
+  const seed: any = SEED();
+  seed.notif_sections = [{ id: SEC_MAIN, parent_id: null, name: 'كله', sort: 0 }, { id: SEC_SUB, parent_id: SEC_MAIN, name: 'فرعي', sort: 0 }];
+  seed.notif_rules = [R('u1', 'ai', 'update', 'rule_add'), R('u2', 'ai', 'update', 'rule_edit'), R('u3', 'ai', 'update', 'agent_edit'), R('u4', 'ai', 'update', 'post_publish'),
+    R('i1', 'ai', 'info', 'wp'), R('i2', 'ai', 'info', 'speed'), R('a1', 'autoreply', 'update', 'item_add'), R('a2', 'autoreply', 'update', 'item_edit'), R('a3', 'autoreply', 'update', 'live_on'),
+    R('s1', 'autoreply', 'sending', 'failed'), R('s2', 'autoreply', 'sending', 'handoff'), R('s3', 'autoreply', 'sending', 'ext'), R('m1', 'messages', 'customers', 'waiting'), R('m2', 'messages', 'vendors', 'waiting')];
+  seed.alerts = []; seed.alert_reads = []; seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = []; seed.ar_items = []; seed.ar_runs = [];
+  seed.cs_channels = [{ id: 'wa1', name: 'واتساب 1', audience: 'customers' }]; seed.cs_conversations = [];
+  seed.settings.push({ section: 'ai', data: {} }, { section: 'ar', data: { live: false } });
+  const s = setup({ seed }); const rpc = s.deps.db.rpc.bind(s.deps.db);
+  (s.deps.db as any).rpc = (name: string, a: any) => (name === 'ai_agent_note_add' || name === 'ai_agent_note_clear' || name === 'ai_agent_bankless' ? Promise.resolve({ data: 0, error: null }) : rpc(name, a));
+  const tick = async (t: string) => { const from = s.db.calls.length; const r = await cron({ ...s.deps, now: () => t }); assertEquals(r.res.status, 200, JSON.stringify(r.body)); return s.db.calls.slice(from); };
+  const sel = (C: any[], table: string, f: (c: any) => boolean = () => true) => C.filter((c: any) => c.table === table && c.op === 'select' && f(c));
+  const has = (c: any, kind: string, col?: string) => (c.filters ?? []).some((x: any) => x[0] === kind && (col === undefined || x[1] === col));
+  const C = await tick('2026-11-08T06:15:00.000Z');
+  // the memory rows: one request for the round's own keys — none of them asked again one by one
+  const mem = sel(C, 'sync_state', (c) => has(c, 'in', 'key')); assertEquals(mem.length, 1); assert(mem[0].filters.find((x: any) => x[0] === 'in')[2].includes('notify_held'));
+  const one = sel(C, 'sync_state', (c) => has(c, 'eq', 'key')).map((c: any) => c.filters.find((x: any) => x[0] === 'eq' && x[1] === 'key')[2]);
+  assertEquals(one, ['ar_changes'], 'only the auto-reply\'s log, read once by its three rules after its look wrote it');
+  // the team, the roles and the settings: the round's own read (and the team's look its own columns) — the rules engine reads none
+  assertEquals([sel(C, 'roles').length, sel(C, 'profiles').length], [1, 2]);
+  assertEquals(sel(C, 'settings').length, 3, 'the round\'s · the assistants\' (ai, store) · the auto-reply\'s look (ar)');
+  // each assistant's notes once for all its rules: the general manager's four «تحديث» and the developer's two «معلومات»
+  assertEquals(sel(C, 'ai_agent_notes', (c) => has(c, 'gte', 'created_at')).map((c: any) => c.filters.find((x: any) => x[0] === 'eq' && x[1] === 'agent')[2]).sort(), ['dev', 'manager']);
+  // the auto-reply's sending rules: the channels' names once and the engine's rows since the last run once
+  assertEquals([sel(C, 'cs_channels', (c) => c.columns === 'id, name, audience').length, sel(C, 'ar_runs').length], [1, 1]);
+  // the conversations waiting for us: the «الرسايل» rules once, the round's assistants once
+  assertEquals(sel(C, 'cs_conversations', (c) => (c.filters ?? []).some((x: any) => x[0] === 'eq' && x[1] === 'status' && x[2] === 'مستنية ردنا')).length, 2);
+  assertEquals(sel(C, 'ai_agents').length, 2, 'the round\'s one read (its rules, the teams, the ready actions, the changes) and the rules engine\'s');
+  const kept = (L: any[]) => L.filter((c: any) => c.table === 'sync_state' && c.op === 'upsert').flatMap((c: any) => c.rows.map((r: any) => r.key)).sort();
+  assertEquals(kept(C), ['ai_snapshot', 'ar_snapshot', 'notify', 'team_snapshot'], 'the first looks are kept');
+  // 15 minutes later nothing changed: the team's and the auto-reply's looks are not written again (the assistants' carries its time)
+  assertEquals(kept(await tick('2026-11-08T06:30:00.000Z')), ['ai_snapshot', 'notify']);
+  // the team changed: its look is kept again
+  await s.db.from('profiles').update({ name: 'سارة محمد' }).eq('id', CS);
+  assertEquals(kept(await tick('2026-11-08T06:45:00.000Z')), ['ai_snapshot', 'notify', 'team_changes', 'team_snapshot']);
 });
 
 // Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): «تحديث › نشر / تعديل / حذف بوست» through the
@@ -2240,14 +2354,95 @@ Deno.test('0276: a poke that finds a round in flight leaves (the round reads the
   assert(old.db.rows('alerts').length > 0); assertEquals(old.db.rows('cs_messages').length, 1);
 });
 
-Deno.test('0276: a poke\'s run in the quiet hours keeps the message waiting, as a round\'s does', async () => {
-  // the quiet hours: the bell is written at once, the outbound waits — a poke's run marks the wait the same way (sync_state «notify_held»)
-  const q = fastSetup({ channels: ['whatsapp', 'email'] }, (seed) => { seed.settings[0].data.quiet = { days: '', hours: 'من 9:00 ص إلى 11:00 م' }; },
-    { notify_run_claim: () => true, notify_run_free: () => null });
-  const r = await cron(q.deps, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
-  assertEquals(r.res.status, 200, JSON.stringify(r.body));
-  assertEquals(q.db.rows('notif_ext_out').map((x: any) => x.result), [null], 'kept, not sent');
-  assertEquals([q.graph.length, q.mails.length], [0, 0], 'nothing goes out in the quiet hours');
+// ---------------------------------------------------------------- «أوردر جديد» and the quiet hours (Safwat 26 Dec — «على طول دايمًا»; decision 9 of
+// docs/superpowers/plans/2026-12-05-customer-alerts.md): the customer who has just ordered hears at once at any hour — that message alone;
+// everything else waits for the end of the quiet hours as it did, and an order that comes into the system days late says nothing
+const Q_NIGHT = '2026-11-08T00:00:00.000Z'; // Sunday 02:00 in Cairo — inside «من 11:00 م إلى 9:00 ص»
+const Q_NINE = '2026-11-08T07:00:00.000Z'; // 09:00: the quiet hours are over
+const qClaims = { notify_run_claim: () => true, notify_run_free: () => null };
+const NEW_RULE = { name: 'أوردرك وصلنا', type: 'order_status', state: 'new', channels: ['whatsapp', 'email'], last_run: '2026-11-07T23:45:00.000Z' };
+// منى placed her order two minutes before the run, from an account on the site
+const justNow = (at = Q_NIGHT) => ({ status: 'جاري التنفيذ', placed_at: new Date(Date.parse(at) - 120_000).toISOString(), created_at: new Date(Date.parse(at) - 90_000).toISOString(), raw: { customer_id: 77, billing: { email: 'mona@x.test' } } });
+const nightSetup = (order: any = {}, x: any = {}, more: (seed: any) => void = () => {}, others: any[] = []) => withRules([cuRule({ ...NEW_RULE, ...x }), ...others], (seed) => {
+  cuSeed(seed); seed.order_events = []; seed.settings[0].data.channels = { email: true, whatsapp: false };
+  Object.assign(seed.orders[seed.orders.length - 1], justNow(), order); more(seed);
+}, qClaims);
+const outOf = (s: any) => s.db.rows('notif_ext_out').map((x: any) => [x.entity_id, x.ch, x.result, x.sent_at]);
+
+Deno.test('Safwat 26 Dec («على طول دايمًا»): «أوردر جديد» does not wait for the end of the quiet hours — at 2 a.m. and on a Friday, on a poke and on a round alike; his WhatsApp and his account\'s e-mail, once', async () => {
+  for (const [label, at, body] of [['a poke at 02:00', Q_NIGHT, { action: 'tick', fast: 'orders' }], ['the round at 02:00', Q_NIGHT, { action: 'tick' }],
+    ['a poke on Friday at noon', '2026-11-13T10:00:00.000Z', { action: 'tick', fast: 'orders' }]] as [string, string, any][]) {
+    const s = nightSetup(justNow(at));
+    const r = await cron({ ...s.deps, now: () => at }, 'sync-secret-ok', body); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    const want = [['cus:o:2401:new', 'email', 'sent', at], ['cus:o:2401:new', 'whatsapp', 'queued', at]];
+    assertEquals(outOf(s).sort(), want, label);
+    assertEquals(s.db.rows('cs_messages').map((m: any) => [m.kind, m.delivery]), [['auto', 'queued']], label + ': written for the bridge now');
+    assertEquals(s.mails.map((m: any) => m.body.to[0]), ['mona@x.test'], label);
+    assertEquals([r.body.notif.outside.queued, r.body.notif.outside.sent], [1, 1], label);
+    // the next round of the quiet hours and the one after them: nothing is sent again
+    for (const later of [15, 60 * 24 * 2]) await cron({ ...s.deps, now: () => new Date(Date.parse(at) + later * 60_000).toISOString() });
+    assertEquals([outOf(s).sort(), s.db.rows('cs_messages').length, s.mails.length], [want, 1, 1], label + ': once');
+  }
+});
+
+Deno.test('Safwat 26 Dec: in the quiet hours the order that just came in is the only message out — what waits from before (any alert\'s, a customer\'s or a maker\'s), another status of an order and the team\'s e-mail keep waiting for 9:00', async () => {
+  const s = nightSetup({}, {}, (seed) => {
+    seed.cs_channels.push({ ...WA2 });
+    seed.orders.push({ id: 2402, number: '2402', customer_name: 'هالة سمير', customer_phone: '01066666666', status: 'جاهز للشحن', confirm: 'مؤكد بعربون', total: 900, placed_at: '2026-11-01T09:00:00Z', created_at: '2026-11-01T09:00:00Z', raw: {} });
+    seed.cs_customers.push({ id: '00000000-0000-4000-8000-0000000000c9', phone: '01066666666', name: 'هالة سمير', consent: true, auto_consent: true, blocked_at: null, merged_into: null });
+    seed.order_events = [{ id: 31, at: '2026-11-07T23:50:00Z', order_id: 2402, item_id: null, actor: ADMIN, source: 'user', kind: 'status', old_value: 'جاري التنفيذ', new_value: 'جاهز للشحن' }];
+    const w = { ch: 'whatsapp', title: 'قديم', body: 'مستنية من بالليل', at: '2026-11-07T21:30:00.000Z', sent_at: null, result: null };
+    seed.notif_ext_out = [{ ...w, id: 1, rule_id: 'r-cu', entity_id: 'cus:o:2402:new', order_id: 2402 }, { ...w, id: 2, rule_id: 'r-mk0', entity_id: 'wd:9', vendor_id: seed.vendors[0].id }];
+  }, [cuRule({ id: 'r-ready', name: 'جاهز للشحن', state: 'جاهز للشحن', last_run: '2026-11-07T23:45:00.000Z' }),
+    rule('r-team', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })]);
+  const waiting = () => s.db.rows('notif_ext_out').filter((x: any) => !x.sent_at).map((x: any) => x.entity_id).sort();
+  await cron({ ...s.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals(waiting(), ['cus:o:2402:new', 'wd:9'], 'the poke\'s run sends her message and touches nothing that waited');
+  assertEquals([s.db.rows('cs_messages').length, s.mails.map((m: any) => m.body.to[0])], [1, ['mona@x.test']]);
+  // the round inside the quiet hours: the other status of an order is kept with them, the team's e-mail is held
+  const r = await cron({ ...s.deps, now: () => '2026-11-08T00:15:00.000Z' }); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(waiting(), ['cus:o:2402:new', 'cus:o:2402:جاهز للشحن', 'wd:9']);
+  assertEquals([s.db.rows('cs_messages').length, s.mails.length, r.body.notif.held], [1, 1, 1], 'nothing else went out');
+  // 9:00: all that waited goes, once
+  await cron({ ...s.deps, now: () => Q_NINE });
+  assertEquals(waiting(), []);
+  assertEquals([s.db.rows('cs_messages').length, s.mails.map((m: any) => m.body.to[0])], [4, ['mona@x.test', 'admin@x.test']]);
+});
+
+Deno.test('Safwat 26 Dec: an order placed days ago that comes into the system now says nothing to its customer, at any hour; one a few hours old waits for the morning at night and goes at once in the day', async () => {
+  // placed 12 days before it came in (a webhook the site never sent, an order brought in by hand): no message is even planned
+  for (const [label, at] of [['at night', Q_NIGHT], ['in the day', '2026-11-08T08:00:00.000Z']]) for (const body of [{ action: 'tick', fast: 'orders' }, { action: 'tick' }]) {
+    const s = nightSetup({ ...justNow(at), placed_at: '2026-10-27T10:00:00Z' });
+    const r = await cron({ ...s.deps, now: () => at }, 'sync-secret-ok', body); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    assertEquals([outOf(s), s.db.rows('cs_messages').length, s.mails.length], [[], 0, 0], label);
+  }
+  // five hours old when it came in at 2 a.m.: nobody is woken for it — kept, then sent at 9:00
+  const five = (at: string) => ({ ...justNow(at), placed_at: new Date(Date.parse(at) - 5 * 3600_000).toISOString() });
+  const n = nightSetup(five(Q_NIGHT));
+  await cron({ ...n.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([outOf(n).map((x: any) => x[3]), n.db.rows('cs_messages').length, n.mails.length], [[null, null], 0, 0], 'kept');
+  await cron({ ...n.deps, now: () => Q_NINE });
+  assertEquals([outOf(n).map((x: any) => x[2]).sort(), n.db.rows('cs_messages').length, n.mails.length], [['queued', 'sent'], 1, 1]);
+  const day = '2026-11-08T08:00:00.000Z'; const d = nightSetup(five(day));
+  await cron({ ...d.deps, now: () => day }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals(outOf(d).map((x: any) => x[2]).sort(), ['queued', 'sent']);
+});
+
+Deno.test('Safwat 26 Dec: «ميعاد محدد» is not «لحظي» — its message keeps the quiet hours; a number whose day is full keeps it too, and midnight\'s new count does not let it out before 9:00', async () => {
+  const timed = nightSetup({}, { instant: false, at: '00:00' });
+  await cron({ ...timed.deps, now: () => Q_NIGHT });
+  assertEquals([outOf(timed).map((x: any) => x[3]), timed.db.rows('cs_messages').length, timed.mails.length], [[null, null], 0, 0]);
+  // the customers' number sent its one message of the day already: hers waits — at 02:15, at 00:15 the next night, and goes at 9:00
+  const full = nightSetup({}, { channels: ['whatsapp'] }, (seed) => {
+    seed.cs_channels = [{ id: 'wa6', name: 'خدمة العملاء', audience: 'customers', kind: 'qr', status: 'connected', cap_per_day: 1, uses: 'both' }];
+    seed.notif_ext_out = [{ id: 1, rule_id: 'r-cu', entity_id: 'old', order_id: 2400, ch: 'whatsapp', title: '', body: 'قبل كده', at: '2026-11-07T22:30:00.000Z', sent_at: '2026-11-07T22:30:00.000Z', result: 'queued', channel: 'wa6' }];
+  });
+  const hers = () => outOf(full).find((x: any) => x[0] === 'cus:o:2401:new');
+  const r = await cron({ ...full.deps, now: () => Q_NIGHT }, 'sync-secret-ok', { action: 'tick', fast: 'orders' });
+  assertEquals([hers()[3], r.body.notif.outside.capped], [null, 1], 'the number is full today');
+  for (const at of ['2026-11-08T00:15:00.000Z', '2026-11-08T22:15:00.000Z']) { await cron({ ...full.deps, now: () => at }); assertEquals(hers()[3], null, at); }
+  await cron({ ...full.deps, now: () => '2026-11-09T07:00:00.000Z' });
+  assertEquals([hers()[2], full.db.rows('cs_messages').length], ['queued', 1], 'the next morning');
 });
 
 Deno.test('0276: a poke on an auto-reply request runs «مستني موافقة › طلب جديد» alone — its bell row the moment the request waits, and the order\'s rule untouched', async () => {
@@ -2277,4 +2472,33 @@ Deno.test('0280: a poke from the orders\' status log runs the maker\'s «الأ�
   assertEquals([r.res.status, r.body.fast, r.body.notif.rules], [200, 'makers', 1], JSON.stringify(r.body));
   assertEquals(s.db.rows('alerts').map((a: any) => a.rule_id), ['r-mks'], 'his alert alone');
   assertEquals(s.db.rows('cs_messages').length, 0, 'the customer\'s «أوردر جديد» is not this event\'s');
+});
+
+// 2026-12-23-ai-models-live.md decision 10 (Safwat 23 Dec — «الموديلز مش ابديت لوحدها»): the image and video platforms' lists ai-images keeps
+// — reads failing two days, and a default model of the settings its platform no longer has — each a note of the developer's; the
+// platforms' kept lists set on the catalogs once a day (never asked of a platform here)
+Deno.test('2026-12-23-ai-models-live.md decision 10: the developer\'s check — a platform\'s list failing two days, a default model gone from its platform', async () => {
+  const IT = (globalThis as any).IBImageTools; const VT = (globalThis as any).IBVideoTools;
+  const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
+  const hour = (h: number) => new Date(Date.parse(NOW) - h * 3600_000).toISOString();
+  (seed as any).sync_state = [
+    { key: 'higgsfield_models', value: { tried: hour(1) }, updated_at: hour(1) }, // never read well
+    { key: 'magnific_image_models', value: { at: hour(3), models: [] }, updated_at: hour(3) }, // fine
+  ];
+  (seed as any).settings = [...((seed as any).settings || []), { section: 'ai', data: { video: { way: 'image', tool: 'higgsfield', model: 'acme/gone' }, image_campaign: { post: { type: 'ref', tool: 'openai', model: 'gpt-image-2' } } } }];
+  const notes: any[] = [];
+  const { deps } = setup({ seed });
+  const rpc = deps.db.rpc.bind(deps.db);
+  (deps.db as any).rpc = (name: string, args: any) => {
+    if (name === 'ai_agent_note_add') { notes.push(args); return Promise.resolve({ data: notes.length, error: null }); }
+    if (name === 'ai_agent_note_clear') return Promise.resolve({ data: 0, error: null });
+    if (name === 'dev_cron_health') return Promise.resolve({ data: { jobs: [], http: { failed: 0 } }, error: null });
+    if (name === 'app_secret_env') return Promise.resolve({ data: {}, error: null });
+    return rpc(name, args);
+  };
+  try {
+    await cron(deps);
+    const refs = notes.filter((x) => x.p_agent === 'dev').map((x) => x.p_ref).filter((r: string) => r.startsWith('dev:media:'));
+    assertEquals(refs.sort(), ['dev:media:gone:video:higgsfield:acme-gone', 'dev:media:list:higgsfield_models']);
+  } finally { IT.setLive('higgsfield', null); VT.setLive('higgsfield', null); }
 });

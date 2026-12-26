@@ -294,6 +294,10 @@
 
   // ---------- live (decision 9) ----------
   let live = null; let poll = null; let timer = null; let lastLive = 0; const POLL_MS = 30000;
+  // usage plan decision 25: while the «tickets» line is joined it brings every change — the check reads every 2 minutes then (every
+  // 30 s it was ≈ 800 requests a day); with the line down or still joining, every 30 s as before
+  const CALM_MS = 120000; let checkedAt = 0;
+  const calm = () => !!(live && live.state === 'joined') && Date.now() - checkedAt < CALM_MS;
   function subscribe() {
     const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || !myUid() || cfg.realtime === false) return;
     if (!live) {
@@ -304,18 +308,25 @@
     }
     if (!poll && typeof setInterval === 'function') poll = setInterval(() => { check(); }, POLL_MS);
   }
-  function onLive() { if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + 1500 - Date.now()); timer = setTimeout(() => { timer = null; if (st === 'ready') { lastLive = Date.now(); load(); } }, wait); }
+  // the reads behind the member's back — a teammate's change, the 30 s check — raise no «بنحمّل…» pill (IBBusy.hush; Safwat 23 Dec: the
+  // check landed right after a click on another page and the pill showed as if the click were loading). A query builder sends its
+  // request again at every then(): a read goes in as one promise, read once
+  const behind = (p) => { const B = typeof window !== 'undefined' ? window.IBBusy : null; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
+  const quietRead = (fn) => behind(Promise.resolve().then(fn));
+  function onLive() { if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + 1500 - Date.now()); timer = setTimeout(() => { timer = null; if (st === 'ready') { lastLive = Date.now(); behind(load()); } }, wait); }
   // the safety net: the newest last_update the member sees, newer than what is loaded → one load()
   async function check() {
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
     const cl = c(); if (!cl) return false;
     if (!live) subscribe();
+    if (calm()) return false;
+    checkedAt = Date.now();
     try {
-      const { data: r, error } = await cl.from('tickets').select('last_update').order('last_update', { ascending: false }).limit(1);
+      const { data: r, error } = await quietRead(() => cl.from('tickets').select('last_update').order('last_update', { ascending: false }).limit(1));
       if (error || !r || !r.length) return false;
       const latest = Date.parse(r[0].last_update); const mine = data.tickets.reduce((m, t) => Math.max(m, Date.parse(t.lastUpdate || '') || 0), 0);
       if (!(latest > mine)) return false;
-      await load(); return true;
+      await behind(load()); return true;
     } catch (e) { return false; }
   }
   function unsubscribe() {

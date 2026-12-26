@@ -103,7 +103,19 @@
     '.afc-row>.btn{flex:none;order:-1;position:static;scroll-snap-align:start;min-height:44px;padding-inline:14px;margin:0;background:var(--bg-base);box-shadow:0 0 0 1px var(--bd-sub);border-radius:999px}',
     '}',
     /* ---- a touch screen of any width: nothing you tap is under 40px ---- */
-    '@media (min-width:768px) and (pointer:coarse){#dpop{width:340px!important}#dpop .dp{width:auto}#dpop .g{grid-template-columns:repeat(7,44px);justify-content:space-between;width:auto}#dpop .wd{width:44px}#dpop .d{width:44px;height:44px;font-size:15px}#dpop .hd button{min-width:40px;min-height:40px}.ibtn{width:40px;height:40px}.sdd{height:40px;max-height:40px}[data-sc],.sc{height:40px}.in,.sel,.sel2,.btn,.dd.btn{min-height:40px}.ocb{position:relative;width:24px;height:24px;flex-basis:24px}.ocb::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}.car-b{width:44px;height:44px}}'
+    '@media (min-width:768px) and (pointer:coarse){#dpop{width:340px!important}#dpop .dp{width:auto}#dpop .g{grid-template-columns:repeat(7,44px);justify-content:space-between;width:auto}#dpop .wd{width:44px}#dpop .d{width:44px;height:44px;font-size:15px}#dpop .hd button{min-width:40px;min-height:40px}.ibtn{width:40px;height:40px}.sdd{height:40px;max-height:40px}[data-sc],.sc{height:40px}.in,.sel,.sel2,.btn,.dd.btn{min-height:40px}.ocb{position:relative;width:24px;height:24px;flex-basis:24px}.ocb::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}.car-b{width:44px;height:44px}}',
+    /* ---- the status line's arrows take the chips' height at every width (Safwat 23 Dec — docs/superpowers/plans/2026-12-23-ui-rhythm.md R1:
+       the arrow stood 44 next to chips of 32 on a tablet, 32 next to 30 on a small laptop); the touch tap area stays 44 ---- */
+    '.car-b{width:36px;height:36px}@media (max-width:1300px){.car-b{width:30px;height:30px}}',
+    '@media (max-width:1023px){.car-b{width:32px;height:32px;position:relative}.car-b::after{content:"";position:absolute;inset:-6px}}',
+    '@media (min-width:768px) and (pointer:coarse){.car-b{width:40px;height:40px}.car-b::after{inset:-2px}}@media (max-width:767px){.car-b{width:44px;height:44px}.car-b::after{inset:0}}',
+    /* ---- a 44px touch target for everything you press (Safwat 26 Dec — docs/superpowers/plans/2026-12-26-touch-targets.md; css/mobile.css §51):
+       what you see keeps its size, a hit area of (box − 44) ÷ 2 on each side is added round it — logical insets, the same in RTL; the
+       pager is a line of its own, so its numbers and its size list are 44 together ---- */
+    '@media (max-width:1023px) and (pointer:coarse){:where(.otab,.sc,.ibtn,.ocb,.car-b,.pgb){position:relative}',
+    ':is(.otab,.sc,.ibtn,.ocb,.car-b,.pgb)::after{content:"";position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:auto;height:auto;transform:none;',
+    'inset-block:min(0px,calc((100% - 44px) / 2));inset-inline:min(0px,calc((100% - 44px) / 2))}',
+    '.pg .pgb,.pgb{min-width:44px;height:44px}.pg .pgsize select{height:44px}.oh .ibtn+.ibtn{margin-inline-start:10px}}',
   ].join('');
 
   function dress(host) {

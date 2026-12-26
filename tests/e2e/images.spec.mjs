@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoAt, cairoDay, cairoStamp } from './cairo.mjs';
 
 // The images tool (phase 5.4 T8, docs/superpowers/plans/2026-10-31-phase-5-4-images.md): the «الصور» card and the product page's
 // «ولّد صور بالذكاء الاصطناعي» open it; words → images, a product's photo → images, an edit of a product's photo; the credits
@@ -38,17 +39,20 @@ test('words → images: the card opens the tool; the shape, the count and the mo
   expect(mock.imgCalls).toEqual([]);
   await page.fill('#ig-prompt', 'a macrame bag on a rattan chair');
   await page.locator('[data-igshape="home"]').click(); await page.locator('[data-igcount="2"]').click();
-  await expect(page.locator('[data-igcost]')).toContainText('150 كريدت');
+  // 2026-12-23-ai-models-live.md: the platform (Magnific API here), its model and this image's price before «اعمل الصور» (the one picker)
+  await expect(page.locator('#ig-tool')).toContainText('Magnific API');
+  await expect(page.locator('[data-mp-price]')).toContainText('75 كريدت Magnific API (تقدير) — صورة واحدة');
   await page.locator('#ig-model').click(); await page.getByRole('option', { name: /Seedream 5 Lite/ }).click();
-  await expect(page.locator('[data-igcost]')).toContainText('100 كريدت');
+  await expect(page.locator('[data-mp-price]')).toContainText('50 كريدت Magnific API');
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(2);
-  expect(mock.imgCalls).toEqual([{ action: 'create', by: OPS, source: 'text', shape: 'home', prompt: 'a macrame bag on a rattan chair', count: 2, model: 'seedream-5-lite', size: '700x800' }]);
+  const one = { action: 'create', by: OPS, source: 'text', shape: 'home', prompt: 'a macrame bag on a rattan chair', count: 1, model: 'seedream-5-lite', tool: 'magnific_api', size: '700x800' };
+  expect(mock.imgCalls).toEqual([one, one]); // the picked platform makes one image a request
   expect([...mock.imgObjects.keys()].every((k) => k.startsWith(OPS_ID + '/'))).toBe(true);
   // decision 7: the browser re-encoded both PNG results as WebP and handed them back (action webp, with the run) — the originals are gone
-  expect(mock.webpCalls.map((c) => [c.by, c.bucket, /\.png$/.test(c.path), c.bytes > 12, c.run_id])).toEqual([[OPS, 'ai-images', true, true, 1], [OPS, 'ai-images', true, true, 1]]);
+  expect(mock.webpCalls.map((c) => [c.by, c.bucket, /\.png$/.test(c.path), c.bytes > 12, c.run_id])).toEqual([[OPS, 'ai-images', true, true, 1], [OPS, 'ai-images', true, true, 2]]);
   expect([...mock.imgObjects.keys()].map((k) => k.slice(-5))).toEqual(['.webp', '.webp']);
-  expect(mock.aiRuns[0].output.paths).toEqual([...mock.imgObjects.keys()]);
+  expect(mock.aiRuns.flatMap((r) => r.output.paths)).toEqual([...mock.imgObjects.keys()]);
   await expect(page.locator('#pg-products')).toContainText('100 كريدت');
   await expect(page.locator('.ig-it img').first()).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/ai-images\//); // the signed URL landed
   // save on a product: the SKU names it, the confirmation, then one product_images_add with the two paths
@@ -67,9 +71,9 @@ test('words → images: the card opens the tool; the shape, the count and the mo
   // «سجل الصور»: the run with its credits; «افتح» brings the images back
   await page.locator('[data-ihistory]').click();
   await expect(page.locator('.modal')).toContainText('a macrame bag');
-  await expect(page.locator('.modal')).toContainText('100');
+  await expect(page.locator('.modal')).toContainText('50');
   await page.locator('.modal [data-ihopen="1"]').click();
-  await expect(page.locator('.ig-it')).toHaveCount(2);
+  await expect(page.locator('.ig-it')).toHaveCount(1);
 });
 
 test('a product\'s photo → images (source image + product_id), an edit of the product\'s photo (upscale → one image), a refusal shown, the product page button opens the tool on the product', async ({ page }) => {
@@ -81,7 +85,7 @@ test('a product\'s photo → images (source image + product_id), an edit of the 
   await page.locator('[data-igshape="detail"]').click();
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(1);
-  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'detail', count: 1, model: 'seedream-5-pro', size: '700x800', product_id: 9001 });
+  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'detail', count: 1, model: 'seedream-5-pro', tool: 'magnific_api', size: '700x800', product_id: 9001 });
   await expect(page.locator('#pg-products')).toContainText('لـ «Cushion»');
   // the edit tab on the same product
   await page.getByRole('tab', { name: 'تعديل الصورة' }).click();
@@ -123,7 +127,7 @@ test('decision 15 — «صورة المقاس» in the tool: a site product by S
   await page.fill('#ig-prompt', 'وضّح الحزام');
   await page.locator('[data-igrun]').click();
   await expect(page.locator('.ig-it')).toHaveCount(1);
-  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'size', sizes: ['40×180×30', '30×120'], prompt: 'وضّح الحزام', count: 1, model: 'seedream-5-pro', size: '700x800', product_id: 9001 });
+  expect(mock.imgCalls.at(-1)).toEqual({ action: 'create', by: OPS, source: 'image', shape: 'size', sizes: ['40×180×30', '30×120'], prompt: 'وضّح الحزام', count: 1, model: 'seedream-5-pro', tool: 'magnific_api', size: '700x800', product_id: 9001 });
   await expect(page.locator('#pg-products')).toContainText('لـ «Cushion»');
   expect(mock.aiRuns.map((r) => [r.action, r.source, r.product_id, r.label])).toEqual([['image', 'tool', 9001, 'Cushion — المقاس']]);
 });
@@ -306,4 +310,132 @@ test('decision 11 — the admin links the system\'s Magnific account from «إع
   // a spent or wrong state on the callback page says so
   await page.goto('/magnific-callback.html?code=code-mock-1234&state=' + mock.oauthStates[0].state);
   await expect(page.locator('#cb-text')).toContainText('انتهت صلاحية الربط');
+});
+
+// 2026-12-23-ai-models-live.md decision 12 (the live test on the site, 23 Dec): Higgsfield's image read «1 كريدت (≈ $0.00)» — its run
+// holds cents: the footer and the history say its dollars; the linked Magnific account's credits all spent read «الـ AI مارجّعش صورة
+// سليمة» — now its own words, nothing spent, and «رصيده خلص» beside the platform at once (no new read of the list)
+test('decision 12 — Higgsfield\'s image costs its dollars in the footer and the history; the Magnific account out of credits says so and shows «رصيده خلص» at once', async ({ page }) => {
+  mock.imgTools = { linked: ['magnific', 'higgsfield'] };
+  await openProducts(page);
+  await openTool(page);
+  await page.getByRole('tab', { name: 'نص لصورة' }).click();
+  await page.fill('#ig-prompt', 'a macrame bag on a rattan chair');
+  await page.locator('#ig-tool').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Higgsfield/ }).click();
+  await expect(page.locator('#ig-tool')).toContainText('Higgsfield');
+  await page.locator('[data-igrun]').click();
+  await expect(page.locator('.ig-it')).toHaveCount(1);
+  await expect(page.locator('[data-ig-cost]')).toHaveText('$0.04');
+  await expect(page.locator('#pg-products')).not.toContainText('كريدت (≈');
+  await page.locator('[data-ihistory]').click();
+  await expect(page.locator('.modal')).toContainText('$0.04');
+  await page.locator('.modal').getByRole('button', { name: 'قفل' }).click();
+  // the account: Magnific refuses for its credits — its words, no credit spent, the platform «رصيده خلص» without another read
+  await page.locator('#ig-tool').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Magnific \(بكريدت الحساب\)/ }).click();
+  await expect(page.locator('#ig-tool')).toContainText('Magnific (بكريدت الحساب)');
+  mock.imgFail = 'credits_low'; const reads = mock.imgToolsCalls;
+  await page.locator('[data-igrun]').click();
+  await expect(page.locator('#pg-products')).toContainText('رصيد كريدت حساب Magnific خلص');
+  expect(mock.aiRuns.at(-1)).toMatchObject({ status: 'error', error: 'credits_low', credits: 0, tool: 'magnific' });
+  await page.locator('#ig-tool').click();
+  await expect(page.locator('.menu[role=listbox]').last().getByRole('option', { name: /^Magnific \(بكريدت الحساب\).*رصيده خلص/ })).toBeVisible();
+  expect(mock.imgToolsCalls).toBe(reads); // the state came with the refusal itself
+  await page.keyboard.press('Escape');
+});
+
+// 2026-12-23-ai-models-live.md decision 13 (Safwat 24 Dec — «صلّح سجل الصور»): the log said «video» beside an image made on a tool's
+// cap (ai_video_credits_start writes source «video» — 0187) and «campaign» beside a campaign's piece, and it listed the video clips
+// too. Now: where each image was made and the platform that made it, in Arabic, the model under the platform; the clips left out.
+// The rows are seeded as the server keeps them (a capped run: source «video», its image cap's key in tool).
+test('decision 13 — «سجل الصور»: «المكان» and «المنصة» in Arabic (a capped run by its bucket, the model under the platform), never «video» / «campaign»; the video clips left out', async ({ page }) => {
+  const at = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const run = (id, min, x) => ({ id, created_at: at(min), created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 0, cost_usd: 0, ...x });
+  mock.imgObjects.set(OPS_ID + '/hf-1.webp', { type: 'image/webp', size: 1, by: 'ai' });
+  mock.mkt.objects.set('c1/gen-1.png', { type: 'image/png' });
+  mock.aiRuns.push(
+    run(901, 1, { source: 'video', tool: 'higgsfield_img', label: 'مخدة مكرمية بيج', model: 'higgsfield-ai-soul-v2-standard', credits: 1, output: { provider: 'higgsfield', bucket: 'ai-images', paths: [OPS_ID + '/hf-1.webp'] } }),
+    run(902, 2, { source: 'campaign', tool: null, label: 'اختبار · بوست 1', model: 'seedream-5-pro', output: { provider: 'magnific', bucket: 'marketing', paths: ['c1/gen-1.png'] } }),
+    run(903, 3, { source: 'video', tool: 'higgsfield', label: 'فيديو 1 · المشهد 1', model: null, credits: 30, output: { job: 'j-1', credits: 30 } }),
+    run(904, 4, { source: 'video', tool: null, label: 'اختبار · فيديو 1 · التجميع', model: null, output: { job: 'j-2' } }));
+  await openProducts(page);
+  await openTool(page);
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  await expect(modal.locator('th')).toContainText(['المكان', 'المنصة']);
+  await expect(modal.locator('tbody tr')).toHaveCount(2); // the two images; the clip and the assembly are not in the image log
+  const hf = modal.locator('tbody tr', { has: page.locator('[data-ih-platform="higgsfield"]') });
+  await expect(hf.locator('[data-ih-place="tool"]')).toHaveText('أداة الصور'); // kept in ai-images: made in the images tool
+  await expect(hf.locator('[data-ih-platform]')).toContainText('Higgsfield');
+  await expect(hf.locator('[data-ih-platform]')).toContainText('Soul 2.0'); // the catalog's name of the model the run kept
+  await expect(hf).toContainText('$0.01');
+  await expect(hf.locator('.thumb img')).toHaveCount(1); // its picture drawn in once its signed link lands (ib:images) — not the empty frame
+  const camp = modal.locator('tbody tr', { has: page.locator('[data-ih-place="campaign"]') });
+  await expect(camp.locator('[data-ih-place]')).toHaveText('الكامبين');
+  await expect(camp.locator('[data-ih-platform="magnific_any"]')).toContainText('Magnific');
+  await expect(modal).not.toContainText('video');
+  await expect(modal).not.toContainText('campaign');
+  await expect(modal).not.toContainText('المشهد 1');
+  await expect(modal).not.toContainText('التجميع');
+  // the query asked for the images only (IBImages.history's or — the mock refuses any other)
+  await page.locator('.modal').getByRole('button', { name: 'قفل' }).click();
+});
+
+// decision 14 (found before the live picture of «سجل الصور», 24 Dec): a row whose file is gone (the storage's «not found» — the log
+// outlives its files: the cleanup after 30 days, the images deleted after a test) was asked for its link again at every drawing of the
+// popup — a request loop, 175 requests in 3 seconds for one image. Now one request; the row says «الصورة مش موجودة» with nothing to open.
+test('decision 14 — «سجل الصور»: an image whose file is gone is asked for once while the popup stays open (no request loop), says «الصورة مش موجودة» and has no «افتح»', async ({ page }) => {
+  const at = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const run = (id, min, x) => ({ id, created_at: at(min), created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 0, cost_usd: 0, ...x });
+  mock.imgObjects.set(OPS_ID + '/here-1.webp', { type: 'image/webp', size: 1, by: 'ai' });
+  mock.aiRuns.push(
+    run(911, 1, { source: 'video', tool: 'higgsfield_img', label: 'صورة ملفها اتمسح', model: 'higgsfield-ai-soul-v2-standard', credits: 1, output: { provider: 'higgsfield', bucket: 'ai-images', paths: [OPS_ID + '/gone-1.webp'] } }),
+    run(912, 2, { source: 'tool', tool: null, label: 'صورة موجودة', model: 'seedream-5-pro', credits: 75, output: { provider: 'magnific', bucket: 'ai-images', paths: [OPS_ID + '/here-1.webp'] } }));
+  const signs = { gone: 0, here: 0 };
+  // the sign itself is a POST (the picture's own GET on the signed link is no sign)
+  page.on('request', (r) => { const u = r.url(); if (r.method() !== 'POST' || !u.includes('/storage/v1/object/sign/ai-images/')) return; if (u.includes('gone-1.webp')) signs.gone += 1; if (u.includes('here-1.webp')) signs.here += 1; });
+  await openProducts(page);
+  await openTool(page);
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  const gone = modal.locator('tbody tr', { hasText: 'صورة ملفها اتمسح' });
+  await expect(gone.locator('[data-ih-gone]')).toHaveText('الصورة مش موجودة'); // said in words, not a frame that looks like it still loads
+  await expect(gone.locator('[data-ihopen]')).toHaveCount(0); // nothing to open
+  await expect(gone.locator('[data-ih-place]')).toHaveText('أداة الصور'); // the row itself stays (decision 13)
+  const here = modal.locator('tbody tr', { hasText: 'صورة موجودة' });
+  await expect(here.locator('.thumb img')).toHaveCount(1);
+  await expect(here.locator('[data-ihopen]')).toHaveCount(1);
+  await page.waitForTimeout(1500); // the popup stays open: the loop asked about a hundred times in this while
+  expect(signs).toEqual({ gone: 1, here: 1 });
+  await modal.getByRole('button', { name: 'قفل' }).click();
+});
+
+// 2026-12-23-ai-models-live.md decision 15 (Safwat 24 Dec — «صلّح الوقت»): the time column wrote the instant's UTC slice («2026-12-23 21:19» was 11:19 PM in
+// Cairo). Now Cairo's day and clock in the house words — «اليوم …» · «أمس …» · «14 ديسمبر 12:30 ص» (with the year when it is not
+// this one), the 12-hour clock — in «سجل الصور» and in «وارد من Magnific». Every row sits where UTC's day is not Cairo's.
+test('decision 15 — «سجل الصور» and «وارد من Magnific»: the time on Cairo\'s clock in the house words (today, yesterday, a day, another year in summer), never the UTC slice', async ({ page }) => {
+  const MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const words = (day) => Number(day.slice(8)) + ' ' + MON[Number(day.slice(5, 7)) - 1] + (day.slice(0, 4) !== cairoDay().slice(0, 4) ? ' ' + day.slice(0, 4) : '');
+  const past = cairoDay(-10); // a day of this month: the e2e clock keeps a run on days 11–21
+  const run = (id, at, label) => ({ id, created_at: at, created_by: OPS_ID, action: 'image', status: 'ok', error: null, product_id: null, batch_id: null, item_index: null, credits: 75, cost_usd: 0,
+    source: 'tool', tool: null, label, model: 'seedream-5-pro', output: { provider: 'magnific', bucket: 'ai-images', paths: [OPS_ID + '/t-' + id + '.webp'] } });
+  [921, 922, 923, 924].forEach((id) => mock.imgObjects.set(OPS_ID + '/t-' + id + '.webp', { type: 'image/webp', size: 1, by: 'ai' }));
+  mock.aiRuns.push(
+    run(921, cairoStamp(0, '00:05'), 'صورة النهارده'), // 22:05 of yesterday on UTC's clock
+    run(922, cairoStamp(-1, '23:30'), 'صورة امبارح'),
+    run(923, cairoAt(past, '00:30'), 'صورة بعد نص الليل'),
+    run(924, cairoAt('2025-07-20', '01:15'), 'صورة الصيف اللي فات')); // summer (+3): 22:15 of 19 July on UTC's clock
+  mock.imageImports.push({ id: 7, created_at: cairoAt(past, '00:30'), created_by: OPS_ID, source: 'magnific', folder: 'ابتكر', label: 'Night set', product_id: null,
+    urls: ['https://pikaso.cdnpk.net/private/production/1/n.jpg'], refs: ['N'], status: 'pending', paths: null, error: null, run_id: null, done_at: null });
+  await openProducts(page);
+  await openTool(page);
+  await expect(page.locator('#pg-products tr', { hasText: 'Night set' }).locator('[data-ig-when]')).toHaveText(words(past) + ' 12:30 ص'); // «وارد من Magnific»
+  await page.locator('[data-ihistory]').click();
+  const modal = page.locator('.modal');
+  const when = (label) => modal.locator('tbody tr', { hasText: label }).locator('[data-ig-when]');
+  await expect(when('صورة النهارده')).toHaveText('اليوم 12:05 ص');
+  await expect(when('صورة امبارح')).toHaveText('أمس 11:30 م');
+  await expect(when('صورة بعد نص الليل')).toHaveText(words(past) + ' 12:30 ص');
+  await expect(when('صورة الصيف اللي فات')).toHaveText('20 يوليو 2025 1:15 ص');
+  await expect(modal.locator('tbody')).not.toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/); // no instant's slice left
+  await modal.getByRole('button', { name: 'قفل' }).click();
 });

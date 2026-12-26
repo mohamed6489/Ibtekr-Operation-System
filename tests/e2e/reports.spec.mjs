@@ -102,6 +102,21 @@ test('«التقارير» is open: the nine v2 tabs (none «قريبًا» — 
   await expect(page).toHaveURL(/#reports-campaigns$/);
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decisions 3, 6 and 7: «حالة التسليم» counts the period's open orders (its count in the subtitle, the
+// rule from the settings — no fixed «9 / 12 يوم»); the weekly chart starts on the settings' day and an empty week draws no bar
+test('decisions 3, 6, 7: «حالة التسليم» = the open orders of the period by the settings\' delay rule; an empty week has no bar', async ({ page }) => {
+  await openReports(page);
+  const deliv = R(page).locator('.card', { hasText: 'حالة التسليم' });
+  await expect(deliv).toContainText(/الأوردرات المفتوحة في الفترة · \d+ أوردر/);
+  await expect(deliv).toContainText('الإعدادات › قواعد التأخير');
+  await expect(deliv).not.toContainText('9 / 12');
+  const weekly = R(page).locator('.card', { hasText: 'الأوردرات أسبوعيًا' });
+  await expect(weekly).toContainText('الأسبوع يبدأ السبت');
+  const bars = await weekly.locator('.col').evaluateAll((cols) => cols.map((c) => [Number(c.querySelector('.t-label').textContent.replace(/[^0-9]/g, '')), parseFloat(c.querySelector('i').style.height)]));
+  expect(bars.length).toBeGreaterThan(0);
+  for (const [n, px] of bars) expect(n > 0 ? px >= 1 : px === 0).toBe(true);
+});
+
 test('«تقارير المبتكرين» on real data: orders and delays from our orders, the range\'s completed share, Dokan\'s balance, the average commission', async ({ page }) => {
   await openReports(page);
   await tab(page, 'vendors').click();

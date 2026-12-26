@@ -86,7 +86,7 @@ import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
 import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
 import { brandLine } from '../_shared/campaign-see.js';
-import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
+import { DEFAULT_SIZE, agentImagePath, agentImagePathOk, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
@@ -95,7 +95,11 @@ import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
-import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, parseRoomGen, roomPath, roomPathOk, roomPick, roomPrompt } from '../_shared/imagine-room.js'; // «تخيّل»: the room image (decision 12)
+import { DOCS_MAX as HF_DOCS_MAX, DOCS_URL as HF_DOCS_URL, liveOf as hfLiveOf, parseDocs as hfParseDocs } from '../_shared/higgsfield-catalog.js'; // 2026-12-23-ai-models-live.md decision 6
+import { newsOf, seenWith } from '../_shared/model-news.js'; // decision 1: «جديد» a week
+import { MAX_PIECES, ROOM_H, ROOM_SIZE, ROOM_W, SHOP_DAY, SHOP_SHAPE, parseRoomGen, parseShopGen, pieceOf, roomKeyOk, roomPath, roomPathOk, roomPick, roomPieces, roomPrompt, shopEach, shopPath, shopPathOk, shopPick, shopPrompt, shopToday } from '../_shared/imagine-room.js';
+import { rateTag } from '../_shared/imagine.js';
+import { callerOf } from '../_shared/caller.ts'; // «تخيّل»: the room image (decision 12)
 import { concatMp4, musicInfo, muteMp4, muxMusic } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific); 14 Dec: one music under it all
 
 // deno-lint-ignore no-explicit-any
@@ -119,12 +123,14 @@ export type Deps = {
     upload: (bytes: Uint8Array) => Promise<string>; cancel: (id: string) => Promise<'canceled' | 'started' | 'not_found'>; presets: () => Promise<{ id: string; name: string }[]> };
   sleep?: (ms: number) => Promise<void>; // phase ي2: the wait between Higgsfield image polls (tests make it instant)
   test?: boolean; // phase ط3: a test campaign's request — its tools are test-mode.js's, nothing is spent or counted on a cap
+  docs?: () => Promise<string | null>; // 2026-12-23-ai-models-live.md decision 6: Higgsfield's catalog text (docs.higgsfield.ai) — none in tests = our own rows
 };
 
 const ACTIONS = ['imagine_quote', 'imagine_room', 'imagine_fetch', 'generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
   'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', // 9.5.5 (decisions 57–64)
   'video_tools', 'video_quote', // the campaign's video tool (2026-11-30-video-tools.md, phase A)
   'image_tools', 'image_quote', 'campaign_fetch', // the campaign's image tools (phase ي2)
+  'image_price', 'image_fetch', 'model_prices', // 2026-12-23-ai-models-live.md: any page's price before «ولّد», its pending image, the menus' prices (decisions 2, 5, 7)
   'video_read', // phase ط2 (decision 71): a «فيديو كامل»'s reference video read into words
   'video_cancel', 'video_presets']; // phase F: a queued Higgsfield clip cancelled for real · Genjutsu Restyle's styles
 const SHARE_SECONDS = 7 * 24 * 3600; // a shared photo's link lives a week (the bridge uploads it to the site within that)
@@ -212,6 +218,44 @@ async function finishRun(deps: Deps, id: number, row: Json) {
   if (error) console.error('ai_runs update failed', error.code ?? '');
 }
 
+// 2026-12-23-ai-models-live.md decision 3 (Safwat: «يفضل منصة بحالته»): Magnific's API key «رصيده خلص» while its last answer was 402
+// (its credits ran out), back with its next image — sync_state «magnific_api_state» { low, at }, no figure and no key.
+// Decision 12 (the live test of 23 Dec — the account's credits all spent, its refusal said «الـ AI مارجّعش صورة سليمة»): the linked
+// account the same — «magnific_state», set when Magnific refuses a generation and the account's own balance (account_balance — a read)
+// is under its price, or the day's read of its lists finds no credits; gone with its next accepted generation or a read that finds some
+const MG_API_STATE = 'magnific_api_state'; const MG_ACC_STATE = 'magnific_state';
+async function lowSet(deps: Deps, key: string, low: boolean) {
+  if (deps.test) return;
+  const now = deps.now();
+  try { await deps.db.from('sync_state').upsert({ key, value: { low, at: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next image says it again */ }
+}
+async function lowOf(deps: Deps, key: string): Promise<boolean> {
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', key).maybeSingle(); return isObj(data) && isObj(data.value) && data.value.low === true; } catch { return false; }
+}
+const apiLow = (deps: Deps, low: boolean) => lowSet(deps, MG_API_STATE, low);
+const apiIsLow = (deps: Deps) => lowOf(deps, MG_API_STATE);
+const accLow = (deps: Deps, low: boolean) => lowSet(deps, MG_ACC_STATE, low);
+const accIsLow = (deps: Deps) => lowOf(deps, MG_ACC_STATE);
+// the linked account's credits left as Magnific says them (account_balance — a read, never a charge); null = not read
+async function accountCredits(deps: Deps, token: string): Promise<number | null> {
+  try {
+    const d = await deps.bridge!.callTool(token, 'account_balance', {}) as Json;
+    const n = isObj(d) && isObj(d.credits) && d.credits.available != null && d.credits.available !== '' ? Number(d.credits.available) : NaN;
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch { return null; }
+}
+// a refused generation on the account: its credits under the price = «رصيده خلص» (true — the state set); enough credits = the refusal
+// is Magnific's own (false — the state gone); no balance read = false and the state as it was
+async function accountOut(deps: Deps, token: string, price: number): Promise<boolean> {
+  const n = await accountCredits(deps, token); if (n == null) return false;
+  const out = n < Math.max(1, price);
+  if (out !== (await accIsLow(deps))) await accLow(deps, out);
+  return out;
+}
+// a read of the account's credits (the day's lists, the admin's «اختبار الربط»): none left = «رصيده خلص», some = the state gone
+async function accountState(deps: Deps, left: number | null) { if (left == null || deps.test) return; const low = left <= 0; if (low !== (await accIsLow(deps))) await accLow(deps, low); }
+// the image platforms «رصيده خلص» now (image_tools): the API key's last 402, the account's credits
+async function lowList(deps: Deps): Promise<string[]> { const out: string[] = []; if (await apiIsLow(deps)) out.push('magnific_api'); if (await accIsLow(deps)) out.push('magnific'); return out; }
 type Stored = { bucket: string; path: string }[];
 // The common path of the three actions: the cap, the reservation, the key, the provider, the files, the row.
 type Work = (prov: Provider, model: string, style: string) => Promise<{ images: { bytes: Uint8Array; mime: string }[]; credits: number | null }>;
@@ -243,6 +287,7 @@ async function runImages(deps: Deps, base: Json, model: string, count: number, w
     const status = e instanceof ProviderError ? e.status : null;
     const detail = e instanceof ProviderError ? e.detail : e instanceof Error ? line(e.name + ': ' + e.message, 200) : null;
     await finishRun(deps, run.id, { status: kind === 'refused' ? 'refused' : 'error', error: kind, credits, cost_usd: cost, output: { configured: true, status, detail, provider: pick.provider } });
+    if (pick.provider === 'magnific' && status === 402) await apiLow(deps, true); // decision 3: «رصيده خلص»
     if (kind === 'refused') return json(200, { result: 'refused', model, credits: 0, run_id: run.id, provider: pick.provider });
     return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : 502, { error: kind, configured: true, status, provider: pick.provider });
   }
@@ -251,6 +296,7 @@ async function runImages(deps: Deps, base: Json, model: string, count: number, w
   const credits = direct ? 0 : (out.credits ?? planned); const cost = direct ? usd : usdOf(credits);
   if (!stored.length) { await finishRun(deps, run.id, { status: 'error', error: 'ai_error', credits, cost_usd: cost }); return json(502, { error: 'ai_error', provider: pick.provider }); }
   await finishRun(deps, run.id, { status: 'ok', credits, cost_usd: cost, output: { paths: stored.map((s) => s.path), bucket: stored[0].bucket, provider: pick.provider } });
+  if (pick.provider === 'magnific' && await apiIsLow(deps)) await apiLow(deps, false); // decision 3: charged again — the state goes
   return json(200, { result: 'ok', bucket: stored[0].bucket, path: stored[0].path, paths: stored.map((s) => s.path), credits, cost_usd: cost, model, provider: pick.provider, run_id: run.id });
 }
 
@@ -281,6 +327,7 @@ async function downloadVideo(db: Db, bucket: string, path: string): Promise<{ by
 }
 async function upload(db: Db, bucket: string, path: string, img: { bytes: Uint8Array; mime: string }) {
   const { error } = await db.storage.from(bucket).upload(path, img.bytes, { contentType: img.mime, upsert: false });
+  if (error) console.error('ai-images store ' + bucket + ' ' + img.bytes.length + ': ' + String(error.message ?? '').replace(/[^\w: .-]/g, '').slice(0, 120)); // why (no path, no name)
   return error ? null : { bucket, path };
 }
 // the hosts a product photo may be fetched from: the site's (WOO_URL) and the ones listed in IMAGE_HOSTS (a CDN), exact names
@@ -339,7 +386,8 @@ async function itemRefs(deps: Deps, batchId: string, item: Json, slot: number | 
 
 async function generate(deps: Deps, who: Who, args: Json) {
   if (!who.add) return json(401, { error: 'unauthorized' });
-  const parsed = parseGenerate(args);
+  // 2026-12-23-ai-models-live.md decision 5: a picked platform's model is the catalog's to check (catalogPickOf), not the old four's
+  const parsed = parseGenerate(args.tool != null ? { ...args, model: null } : args);
   if ('error' in parsed) return json(400, parsed);
   const { batchId, index, slot, model, size, note } = parsed.req;
   const read = await readBatchItem(deps, batchId, index);
@@ -356,6 +404,12 @@ async function generate(deps: Deps, who: Who, args: Json) {
   const label = line(read.item.nameEn || read.item.nameAr || '', 200) || '#' + (index + 1);
   const base = { created_by: who.uid, action: 'image', source: 'studio', label, batch_id: batchId, item_index: index };
   const st = stamp(deps);
+  // decision 5: the platform and model the member picked (one picker), on the catalog's own path; none = as before
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  if (cp) {
+    const cfg = await settingsOf(deps);
+    return await toolImage(deps, cfg, cp.pick, prompt + noteText(note) + styleOf(cfg.rules, 'products', flow ? shot : null), size.w + 'x' + size.h, size, refs, base, (ext) => studioGenPath(batchId, index, slot, st, ext), null, STUDIO_BUCKET);
+  }
   return await runImages(deps, base, model, 1,
     (prov, m, style) => prov.generate({ model: m, prompt: prompt + noteText(note) + style, width: size.w, height: size.h, count: 1, references: refs }),
     (img) => upload(deps.db, STUDIO_BUCKET, studioGenPath(batchId, index, slot, st, extOf(img.mime)), img), 'studio', 'products', flow ? shot : null);
@@ -402,7 +456,7 @@ async function edit(deps: Deps, who: Who, args: Json) {
 
 async function create(deps: Deps, who: Who, args: Json) {
   if (!who.add && !who.edit) return json(401, { error: 'unauthorized' });
-  const parsed = parseCreate(args);
+  const parsed = parseCreate(args.tool != null ? { ...args, model: null } : args); // decision 5: the catalog checks a picked model
   if ('error' in parsed) return json(400, parsed);
   const { source, prompt, shape, size, count, model, image, productId, sizes } = parsed.req;
   const refs: Ref[] = [];
@@ -423,6 +477,14 @@ async function create(deps: Deps, who: Who, args: Json) {
   // Safwat 22 Dec (2026-12-22-category-ai.md decision 4): a category's image from «قسم جديد» / «تعديل» — named so in «سجل الصور»
   const label = line((shape === 'category' ? 'صورة قسم · ' : '') + (subject || prompt) + (shape === 'size' ? ' — المقاس' : ''), 200) || 'صورة';
   const base = { created_by: who.uid, action: 'image', source: 'tool', label, product_id: productId };
+  // 2026-12-23-ai-models-live.md decision 5: the platform and model the member picked (the one picker) — one image a request on the
+  // catalog's own path (its price asked again, its cap, a pending one fetched by image_fetch); none = the settings' provider as before
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  if (cp) {
+    if (count !== 1) return json(400, { error: 'bad_request', field: 'count' });
+    const cfg = await settingsOf(deps);
+    return await toolImage(deps, cfg, cp.pick, full + styleOf(cfg.rules, 'products', null), size.w + 'x' + size.h, size, refs, base, (ext) => toolPath(who.uid, st, 1, ext), null, TOOL_BUCKET);
+  }
   return await runImages(deps, base, model, count,
     (prov, m, style) => prov.generate({ model: m, prompt: full + style, width: size.w, height: size.h, count, references: refs }),
     (img, n) => upload(deps.db, TOOL_BUCKET, toolPath(who.uid, st, n, extOf(img.mime)), img), 'tool', 'products');
@@ -671,26 +733,41 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
 
 // ---------------------------------------------------------------- agent_image (0084 — the designer assistant's picture, decision 6)
 
+// 2026-12-23-ai-models-live.md decision 5: the designer's picture on the platform and model the member picked (tool + model — the catalog's
+// path: its price and its cap), else the old path; one the platform had not finished = pending, and «هات الصورة» (image_fetch) brings it
 async function agentImage(deps: Deps, who: Who, args: Json) {
   if (!who.mkt || !(await who.agent('designer'))) return json(401, { error: 'unauthorized' }); // 0185: the designer works with this member
-  const parsed = parseAgentImage(args);
+  const cp = catalogPickOf(args); if (cp && 'error' in cp) return cp.error;
+  const parsed = parseAgentImage(cp ? { ...args, model: null } : args);
   if ('error' in parsed) return json(400, parsed);
   const req = parsed.req;
-  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', req.chatId).maybeSingle();
-  if (!isObj(chat) || chat.member_id !== who.uid || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });
+  if (!(await designerChat(deps, who, req.chatId))) return json(404, { error: 'not_found' });
   const base = { created_by: who.uid, action: 'image', source: 'agent', label: line(req.prompt, 200) };
   const st = stamp(deps);
-  const res = await runImages(deps, base, req.model, 1,
+  let res: Response;
+  if (cp) { const cfg = await settingsOf(deps); res = await toolImage(deps, cfg, cp.pick, req.prompt + styleOf(cfg.rules, 'post'), req.size.w + 'x' + req.size.h, req.size, [], base, (ext) => agentImagePath(who.uid, req.chatId, st, ext), null, MKT_BUCKET); }
+  else res = await runImages(deps, base, req.model, 1,
     (prov, m, style) => prov.generate({ model: m, prompt: req.prompt + style, width: req.size.w, height: req.size.h, count: 1, references: [] }),
     (img) => upload(deps.db, MKT_BUCKET, agentImagePath(who.uid, req.chatId, st, extOf(img.mime)), img), 'campaign', 'post');
   if (res.status !== 200) return res;
   const body = await res.json();
+  if (body.result === 'pending') return json(200, { result: 'pending', run_id: body.run_id, provider: body.provider ?? null });
   if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, req.chatId, body);
+}
+// a designer chat of this member, not deleted
+async function designerChat(deps: Deps, who: Who, chatId: string): Promise<boolean> {
+  const { data: chat } = await deps.db.from('mkt_agent_chats').select('id, member_id, agent, deleted_at').eq('id', chatId).maybeSingle();
+  return isObj(chat) && chat.member_id === who.uid && chat.agent === 'designer' && !chat.deleted_at;
+}
+// the designer's picture made: its turn in his chat (the image, its run) — on the call, or on «هات الصورة» for a late one
+async function agentTurn(deps: Deps, chatId: string, body: Json): Promise<Response> {
+  const path = typeof body.path === 'string' ? body.path : Array.isArray(body.paths) ? body.paths[0] : null;
   const now = deps.now();
-  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: req.chatId, role: 'assistant', text: '', images: [body.path], run_id: body.run_id, created_at: now })
+  const { data: turn, error } = await deps.db.from('mkt_agent_messages').insert({ chat_id: chatId, role: 'assistant', text: '', images: [path], run_id: body.run_id, created_at: now })
     .select('id, role, text, images, created_at').single();
   if (error || !isObj(turn)) return json(500, { error: 'failed' });
-  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', req.chatId);
+  await deps.db.from('mkt_agent_chats').update({ updated_at: now }).eq('id', chatId);
   return json(200, { ...body, turn });
 }
 
@@ -1024,6 +1101,7 @@ async function bridgeBalance(deps: Deps, who: Who) {
     const d = await deps.bridge.callTool(token, 'account_balance', {}) as Json;
     const plan: Json = isObj(d) && isObj(d.plan) ? d.plan : {}; const cr: Json = isObj(d) && isObj(d.credits) ? d.credits : {};
     const num = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+    await accountState(deps, num(cr.available)); // decision 12: the admin's read sets the account's «رصيده خلص» too
     const txt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 60) : null);
     return json(200, { result: 'ok', at: deps.now(), plan: { name: txt(plan.productName), tier: txt(plan.tier), paid: plan.isPaidPlan === true, unlimited: plan.isUnlimitedMode === true },
       credits: { available: num(cr.available), total: num(cr.totalPlan), spent: num(cr.spent) } });
@@ -1693,7 +1771,7 @@ async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
   if (!deps.bridge) return keptModels;
   let tokens: Tokens | null = null; try { tokens = await tokensOf(deps); } catch { tokens = null; }
   if (!tokens) return keptModels;
-  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at, models: keptModels, tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return keptModels; };
+  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at, models: keptModels, tried: now, ...(kept && isObj(kept.first) ? { first: kept.first } : {}) }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return keptModels; };
   try {
     const token = await accessToken(deps);
     const raw = await deps.bridge.callTool(token, 'images_models_list', {}, { raw: true }) as Json;
@@ -1702,31 +1780,215 @@ async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
     const list = (isObj(data) && Array.isArray(data.models) ? data.models : Array.isArray(data) ? data : []).map((x: Json) => IT.imageModelOf(x)).filter(Boolean);
     if (!list.length) return await missed();
     const now = deps.now();
-    await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at: now, models: list }, updated_at: now }, { onConflict: 'key' });
+    await deps.db.from('sync_state').upsert({ key: IMG_LIVE_KEY, value: { at: now, models: list, first: seenWith(kept ? kept.first : null, list.map((m: Json) => m.id), now) }, updated_at: now }, { onConflict: 'key' }); // decision 1: the day each model was first seen
+    await accountState(deps, await accountCredits(deps, token)); // decision 12: the day's read says the account's credits too
     return list;
   } catch (e) { console.error('magnific images_models_list', e instanceof BridgeError ? e.kind : 'failed'); return await missed(); }
 }
 let imgLiveModels: Json[] = [];
 async function imageLiveCatalog(deps: Deps, fresh = false) { const L = await magnificImageLive(deps, fresh); imgLiveModels = IT.setLive('magnific', L) ? L : []; }
+// ---- 2026-12-23-ai-models-live.md decision 6 (Safwat 23 Dec — «لو موديل جديد نزل مبيظهرش عندي»): Higgsfield's catalog of today — its
+// documentation (docs.higgsfield.ai/llms-full.txt, every model's page with its JSON schema) read a day like Magnific's lists (sync_state
+// «higgsfield_models», an hour's wait after a failed read), our rows on today's endpoints and the new ones built from their schema, set on
+// both shared catalogs (IBImageTools / IBVideoTools .setLive('higgsfield', …)). The rows we wrote by hand are the catalogs' own — taken
+// once, before any reading is set on them (hfKnown)
+const HF_LIVE_KEY = 'higgsfield_models';
+let hfKnown: Json | null = null;
+let hfLive: Json | null = null;
+async function higgsfieldLive(deps: Deps, fresh = false): Promise<Json | null> {
+  let kept: Json | null = null;
+  try { const { data } = await deps.db.from('sync_state').select('value').eq('key', HF_LIVE_KEY).maybeSingle(); kept = isObj(data) && isObj(data.value) ? data.value : null; } catch { kept = null; }
+  const ok = kept && isObj(kept.image) && isObj(kept.video) ? kept : null;
+  const at = ok && typeof ok.at === 'string' ? ok.at : null; const nowMs = Date.parse(deps.now());
+  const age = at ? nowMs - Date.parse(at) : Infinity; const tried = kept && typeof kept.tried === 'string' ? nowMs - Date.parse(kept.tried) : Infinity;
+  if (!fresh && ok && age < MG_LIVE_MS) return ok;
+  if (!fresh && tried < MG_RETRY_MS) return ok;
+  if (!deps.docs) return ok;
+  const missed = async () => { const now = deps.now(); try { await deps.db.from('sync_state').upsert({ key: HF_LIVE_KEY, value: { ...(ok ?? {}), tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request */ } return ok; };
+  let text: string | null = null; try { text = await deps.docs(); } catch { text = null; }
+  const L = text ? hfLiveOf(hfParseDocs(text), hfKnown) : null;
+  if (!L) { console.error('higgsfield catalog', text ? 'shape' : 'read'); return await missed(); }
+  const now = deps.now();
+  const value = { at: now, image: L.image, video: L.video, first: seenWith(ok ? ok.first : null, L.video.ids, now) };
+  try { await deps.db.from('sync_state').upsert({ key: HF_LIVE_KEY, value, updated_at: now }, { onConflict: 'key' }); } catch { /* used for this request all the same */ }
+  return value;
+}
+async function hfLiveCatalog(deps: Deps, fresh = false) {
+  hfKnown ??= { image: IT.tool('higgsfield').models.map((m: Json) => m.id), video: [...new Set(VT.tool('higgsfield').models.map((m: Json) => m.ep))] };
+  const r = await higgsfieldLive(deps, fresh);
+  const okI = IT.setLive('higgsfield', r ? r.image : null); const okV = VT.setLive('higgsfield', r ? r.video : null);
+  hfLive = r && (okI || okV) ? r : null;
+}
+/** security review (2026-12-23): a Higgsfield image model whose page we read by hand (its price under the reserve) — not one added from
+ *  the catalog of the day. Before any reading every model is one of ours. */
+const hfImgKnown = (id: string) => !hfKnown || (hfKnown.image as string[]).includes(id);
+/** decision 1: the models first seen this week, by platform (their endpoint / slug — the page marks «جديد»). */
+async function newsFor(deps: Deps, keys: Record<string, string>): Promise<Json> {
+  const out: Json = {}; const now = deps.now();
+  try {
+    const { data } = await deps.db.from('sync_state').select('key, value').in('key', Object.values(keys));
+    for (const [tool, key] of Object.entries(keys)) { const row = (Array.isArray(data) ? data : []).find((r: Json) => r.key === key); out[tool] = newsOf(isObj(row) && isObj(row.value) ? row.value.first : null, now); }
+  } catch { /* none */ }
+  return out;
+}
+/** Higgsfield's catalog as the page sets it on its own copy (IBImageTools / IBVideoTools .setLive('higgsfield', …)). */
+const hfLiveOut = (kind: 'image' | 'video') => (hfLive && isObj(hfLive[kind]) ? { at: hfLive.at, ids: hfLive[kind].ids, add: hfLive[kind].add } : null);
 // the admin's default for new campaigns (settings «ai».image_campaign — the settings' «الصور» tab)
 const imageDefault = (cfg: ImgCfg) => ({ post: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'post'), carousel: IT.defaultOf(isObj(cfg.ai) ? cfg.ai.image_campaign : null, 'carousel') });
+// 2026-12-23-ai-models-live.md decision 8: the products pages' default platform and model (settings «ai».image_products — the admin's, from
+// the settings' «الصور» tab) read against the catalog: a platform it knows (never the Space), its model only while the platform has it
+const productsDefault = (cfg: ImgCfg): Json | null => {
+  const d = isObj(cfg.ai) && isObj(cfg.ai.image_products) ? cfg.ai.image_products : null;
+  if (!d || typeof d.tool !== 'string' || d.tool === 'space' || !IT.tool(d.tool)) return null;
+  return { tool: d.tool, model: typeof d.model === 'string' && IT.modelsOf(d.tool).some((m: Json) => m.id === d.model) ? d.model : null };
+};
 async function imageLinked(deps: Deps): Promise<string[]> {
   const linked: string[] = []; let tokens: Tokens | null = null; try { tokens = await tokensOf(deps); } catch { tokens = null; }
   if (tokens) linked.push('magnific', 'space');
   if (hfOn(deps)) linked.push('higgsfield');
+  if (deps.env.MAGNIFIC_API_KEY?.trim()) linked.push('magnific_api'); // decision 3: the API key (gone while paused — app_secret_env)
   if (deps.env.OPENAI_API_KEY?.trim()) linked.push('openai');
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
   return linked;
 }
 // the tools a campaign can make its images with — linked and not paused (names, never a key), the default, the caps, Magnific's live list
+// — and an editor of «تخيّل» (its «الصور والتكلفة» — 2026-12-23-imagine.md decision 35): the tools and their lists only, no month's spending and no default
 async function imageTools(deps: Deps, who: Who) {
-  if (!who.mkt) return json(401, { error: 'unauthorized' });
+  const team = who.mkt || who.add || who.edit; // decision 5: the products pages pick too
+  if (!team && !(await who.imagine())) return json(401, { error: 'unauthorized' });
   const cfg = await settingsOf(deps); const linked = await imageLinked(deps);
-  const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
-  return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length ? { magnific: imgLiveModels } : null });
+  const caps: Json | null = team ? { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') } : null;
+  const hf = hfLiveOut('image');
+  return json(200, { result: 'ok', linked, def: team ? imageDefault(cfg) : null, caps, paused: await pausedLinks(deps), live: imgLiveModels.length || hf ? { ...(imgLiveModels.length ? { magnific: imgLiveModels } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
+    news: await newsFor(deps, { magnific: IMG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: await lowList(deps), pdef: team ? productsDefault(cfg) : null });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };
+// 2026-12-23-ai-models-live.md decision 5 (the one picker — «خليني اختار الموقع و الاداة»): the platform and model a products page (or
+// any page outside a campaign) sends — a tool of the catalog (never the Space — made on Magnific's site) and one of its models as the
+// catalog holds it now (a model gone from it = 409 model_gone, never another in its place); null = no pick (the old path)
+function catalogPickOf(args: Json): { pick: IPick } | { error: Response } | null {
+  if (args.tool == null) return null;
+  const tool = typeof args.tool === 'string' && IT.tool(args.tool) && args.tool !== 'space' ? args.tool : null;
+  if (!tool) return { error: json(400, { error: 'bad_request', field: 'tool' }) };
+  const mid = typeof args.model === 'string' ? args.model : '';
+  if (!IT.modelsOf(tool).some((x: Json) => x.id === mid)) return { error: goneRes(tool) };
+  return { pick: { tool, model: mid, res: IT.resOf(tool, mid, typeof args.res === 'string' ? args.res : '2k'), type: 'ref' } };
+}
+// decision 2: the price of one image on the picked platform and model before «ولّد» — any page (the size and how many reference images
+// it sends: the price counts them); the platform's own number (Magnific's simulate_cost, Higgsfield's estimate), the API key's our
+// estimate (`est`), OpenAI / Gemini their fixed $
+const SIZE_RE = /^(\d{2,5})x(\d{2,5})$/;
+async function imagePrice(deps: Deps, who: Who, args: Json) {
+  if (!who.add && !who.edit && !who.mkt) return json(401, { error: 'unauthorized' });
+  const cp = catalogPickOf(args); if (!cp) return json(400, { error: 'bad_request', field: 'tool' }); if ('error' in cp) return cp.error;
+  const size = typeof args.size === 'string' && SIZE_RE.test(args.size) ? args.size : '1080x1080';
+  const n = Number.isInteger(args.refs) && args.refs >= 0 && args.refs <= 16 ? args.refs : 0;
+  return await pickQuote(deps, await settingsOf(deps), cp.pick, size, async () => n, null, n);
+}
+// decision 5: an image a page's platform had not finished within its request (pending) — its run asked again; the member's own run of a
+// products page: its file goes where the server put it when it went pending — the member's own folder of the images tool, or a studio
+// batch's made slot. A run held on a platform's credits cap is written with source «video» (ai_video_credits_start — 0187), so the run
+// is told by the bucket and path the server wrote (members never write ai_runs), never by its source
+const FETCH_PATH: Record<string, (uid: string, p: string) => boolean> = {
+  [TOOL_BUCKET]: (uid, p) => p.startsWith(uid + '/') && /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(p),
+  [STUDIO_BUCKET]: (_uid, p) => /^[0-9a-f-]{36}\/gen-[A-Za-z0-9._-]+$/.test(p),
+  [MKT_BUCKET]: (uid, p) => agentImagePathOk(uid, p), // the designer's picture (decision 5) — its own chat's folder
+};
+async function imageFetch(deps0: Deps, who: Who, args: Json) {
+  let deps = deps0;
+  if (!who.add && !who.edit && !who.mkt) return json(401, { error: 'unauthorized' });
+  const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
+  const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
+  const o: Json | null = isObj(r) && isObj(r.output) ? r.output : null;
+  const kept = o ? (typeof o.path === 'string' ? o.path : Array.isArray(o.paths) && typeof o.paths[0] === 'string' ? o.paths[0] : null) : null;
+  const bucket = o && typeof o.bucket === 'string' ? o.bucket : null;
+  if (!isObj(r) || !o || r.created_by !== who.uid || !kept || !bucket || !FETCH_PATH[bucket] || !FETCH_PATH[bucket](who.uid, kept)) return json(404, { error: 'not_found' });
+  // the designer's picture: a member the designer works with, his chat still there; the products' images: the products pages
+  const agent = bucket === MKT_BUCKET; const chatId = agent ? kept.split('/')[2] : null;
+  if (agent ? !(who.mkt && await who.agent('designer')) : !who.add && !who.edit) return json(401, { error: 'unauthorized' });
+  if (agent && !(await designerChat(deps, who, chatId!))) return json(404, { error: 'not_found' });
+  const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;
+  if (r.status !== 'pending' || !path || !ref) return json(409, { error: 'closed', status: r.status, path: Array.isArray(o.paths) ? o.paths[0] : null });
+  const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
+  if (o.test === true) deps = testDeps(deps0);
+  let res: Response;
+  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { res = await mgImageWait(deps, token, id, ref, path, row, bucket); } catch (e) { return bridgeFail(e); } }
+  else if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { res = await hfImageWait(deps, id, ref, path, row, bucket); } catch (e) { return hfQuoteFail(e); } }
+  else return json(409, { error: 'closed' });
+  if (!agent || res.status !== 200) return res;
+  const body = await res.json(); if (body.result !== 'ok') return json(200, body);
+  return await agentTurn(deps, chatId!, body); // the late picture in his chat once — the run is closed now (a second fetch = 409 closed)
+}
+// ---- 2026-12-23-ai-models-live.md decisions 2 and 7 (Safwat — «الكريديت اللي هياخدها الموديل فعلا مش مكتوب»): the price next to every model
+// of the menus, asked of the platform itself — Magnific's simulate_cost, Higgsfield's estimate (reads, never a charge): one image at the
+// default size (1080×1080, the quality nearest 2k), or a second of video (a 5 s clip — the model's nearest length — at 720p, silent: the
+// least the model takes, «من»). Kept a day for everyone (sync_state «model_prices» — figures only); a few each call within a time
+// budget, the page asking again while `more`. A model the platform will not price = none for the day; the link or the platform down =
+// the call stops there (nothing kept for it)
+const PRICE_KEY = 'model_prices'; const PRICE_BATCH = 10; const PRICE_BUDGET_MS = 8000; const PRICE_SECS = 5; const PRICE_SIZE = '1080x1080';
+const HF_PH = { img: 'https://d8j0ntlcm91z4.cloudfront.net/edit.png', vid: 'https://d8j0ntlcm91z4.cloudfront.net/ref.mp4' }; // placeholders (only their count reaches a price)
+const PRICE_WAYS = ['image', 'text', 'refimg', 'firstlast', 'ref', 'motion', 'edit']; // a video model priced in the first of its ways it can be
+type PriceRow = { v: number | null; at: string; u?: boolean };
+class PriceStop extends Error {}
+// one model's price: { v } (null = the platform gives none), u = Higgsfield's reserve for a row of ours it would not price
+async function priceOne(deps: Deps, token: string, kind: string, tool: string, m: Json): Promise<{ v: number | null; u?: boolean }> {
+  const stop = (e: unknown) => { if ((e instanceof BridgeError && (e.kind === 'not_linked' || e.kind === 'busy')) || (e instanceof ProviderError && (e.kind === 'busy' || e.kind === 'not_configured' || e.detail === 'balance'))) throw new PriceStop(); return null; };
+  if (kind === 'image') {
+    const pick: IPick = { tool, model: m.id, res: IT.resOf(tool, m.id, '2k'), type: 'ref' };
+    if (tool === 'magnific') {
+      try {
+        const d = await deps.bridge!.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: mgImageArgs(pick, 'quote', PRICE_SIZE, [], null, null) }) as Json;
+        const pay = isObj(d) && isObj(d.payment) ? Number(d.payment.userPayableCredits) : NaN; const c = Number.isFinite(pay) ? pay : isObj(d) ? Number(d.credits) : NaN;
+        return { v: Number.isFinite(c) && c >= 0 ? Math.ceil(c) : null };
+      } catch (e) { return { v: stop(e) }; }
+    }
+    const need = Number(isObj(m.hf) ? m.hf.need : 0) || 0;
+    const body = hfImageInput(pick, 'quote', PRICE_SIZE, Array.from({ length: need }, () => HF_PH.img), null);
+    let usd: number | null = null; if (body) { try { usd = await deps.higgsfield!.estimate(m.id, body); } catch (e) { usd = stop(e); } }
+    if (usd == null) return hfImgKnown(m.id) ? { v: HF_IMG_RESERVE_USD, u: true } : { v: null }; // the hand-read rows' reserve (said «لحد»)
+    return { v: Math.round(usd * 1000) / 1000 };
+  }
+  if (isObj(m.clip) && m.clip.source) return { v: null }; // a source-video model's price is its video's length
+  const d = VT.clipSeconds(tool, m.id, PRICE_SECS);
+  for (const way of PRICE_WAYS.filter((w) => VT.supports(tool, m.id, w))) {
+    if (tool === 'magnific') {
+      const a = mgArgs({ spec: m, way, size: '9:16', quality: '720p', scene: { d }, piece: {}, w: {}, notes: '', keys: { start: MG_PH.start, end: MG_PH.end, video: MG_PH.video, refs: [{ type: 'image', url: 'ibtekrQuoteRef0' }] }, folder: null, sound: false });
+      if (!a) continue;
+      try { return { v: Math.round((await mgPrice(deps, token, a)) / (Number(a.duration) || d) * 10) / 10 }; } catch (e) { return { v: stop(e) }; }
+    }
+    const body = higgsfieldInput(m, { way, prompt: 'price', image: HF_PH.img, end: HF_PH.img, refs: [HF_PH.img], video: HF_PH.vid, seconds: d, quality: '720p', shape: '9:16', audio: false } as never);
+    if (!body) continue;
+    try { const usd = await deps.higgsfield!.estimate(VT.endpoint(m), body); return { v: Number.isFinite(usd) && usd >= 0 ? Math.round(usd / (Number(body.duration) || d) * 1000) / 1000 : null }; } catch (e) { return { v: stop(e) }; }
+  }
+  return { v: null };
+}
+async function modelPrices(deps: Deps, who: Who, args: Json) {
+  const kind = args.kind === 'image' || args.kind === 'video' ? args.kind : null; if (!kind) return json(400, { error: 'bad_request', field: 'kind' });
+  if (kind === 'video' ? !who.mkt : !(who.add || who.edit || who.mkt || await who.imagine())) return json(401, { error: 'unauthorized' });
+  const tool = args.tool === 'magnific' || args.tool === 'higgsfield' ? args.tool : null; if (!tool) return json(400, { error: 'bad_request', field: 'tool' });
+  const models: Json[] = kind === 'image' ? IT.modelsOf(tool) : (VT.tool(tool)?.models ?? []);
+  let token = '';
+  if (tool === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured', configured: false }); try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } }
+  else if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  const slot = kind + ':' + tool; const nowMs = Date.parse(deps.now());
+  const read = async (): Promise<Json> => { try { const { data } = await deps.db.from('sync_state').select('value').eq('key', PRICE_KEY).maybeSingle(); return isObj(data) && isObj(data.value) ? data.value : {}; } catch { return {}; } };
+  const all = await read(); const out: Record<string, PriceRow> = { ...(isObj(all[slot]) ? all[slot] : {}) };
+  const fresh = (id: string) => { const r = out[id]; return isObj(r) && typeof r.at === 'string' && nowMs - Date.parse(r.at) < MG_LIVE_MS; };
+  const started = Date.now(); const got: Record<string, PriceRow> = {}; let stopped = false;
+  for (const m of models.filter((x) => !fresh(x.id)).slice(0, PRICE_BATCH)) {
+    if (Date.now() - started > PRICE_BUDGET_MS) break;
+    try { got[m.id] = { ...(await priceOne(deps, token, kind, tool, m)), at: deps.now() }; out[m.id] = got[m.id]; }
+    catch (e) { if (e instanceof PriceStop) { stopped = true; break; } throw e; }
+  }
+  if (Object.keys(got).length) {
+    const latest = await read(); const now = deps.now();
+    try { await deps.db.from('sync_state').upsert({ key: PRICE_KEY, value: { ...latest, [slot]: { ...(isObj(latest[slot]) ? latest[slot] : {}), ...got } }, updated_at: now }, { onConflict: 'key' }); } catch { /* asked again next time */ }
+  } else if (stopped) return json(429, { error: 'busy', provider: tool }); // the platform down before any price: nothing to say yet
+  const prices: Json = {}; const upto: string[] = []; const none: string[] = [];
+  for (const m of models) { if (!fresh(m.id)) continue; const r = out[m.id]; if (r.v == null) none.push(m.id); else { prices[m.id] = r.v; if (r.u) upto.push(m.id); } }
+  return json(200, { result: 'ok', kind, tool, unit: tool === 'magnific' ? 'credits' : 'usd', per: kind === 'image' ? 'image' : 'second', prices, upto, none, more: !stopped && models.some((m) => !fresh(m.id)) });
+}
 // a piece's image size — a video's is its ratio, its frames are drawn at the page's W.videoImgSize
 const VIDEO_FRAME: Record<string, string> = { '9:16': '1080x1920', '1:1': '1080x1080', '4:5': '1080x1350', '16:9': '1600x900' };
 const frameSizeOf = (t: Json): string => (t.kind === 'فيديو' ? VIDEO_FRAME[String(t.size)] ?? VIDEO_FRAME['9:16'] : String(t.size || DEFAULT_SIZE));
@@ -1823,6 +2085,8 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
 async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf: () => Promise<number>, pano: number | null, hfRefs: number): Promise<Response> {
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
+  // decision 3: the API key's four — our estimate of one image (the API answers no figure), on the images' monthly credits
+  if (pick.tool === 'magnific_api') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'credits', amount: Number(IT.model(pick.tool, pick.model).credits) || null, est: true, ...((await apiIsLow(deps)) ? { low: true } : {}) });
   if (pick.tool === 'magnific') {
     if (!deps.bridge) return json(503, { error: 'not_configured', configured: false });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
@@ -1832,7 +2096,7 @@ async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
       const pay = isObj(d) && isObj(d.payment) ? Number(d.payment.userPayableCredits) : NaN; const c = Number.isFinite(pay) ? pay : isObj(d) ? Number(d.credits) : NaN;
       if (!Number.isFinite(c) || c < 0) return json(502, { error: 'quote', provider: 'magnific' });
-      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), ...(await imgCapLine(deps, cfg, 'magnific')) });
+      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), ...(await imgCapLine(deps, cfg, 'magnific')), ...((await accIsLow(deps)) ? { low: true } : {}) });
     } catch (e) { return bridgeFail(e); }
   }
   if (pick.tool === 'higgsfield') {
@@ -1840,17 +2104,30 @@ async function pickQuote(deps: Deps, cfg: ImgCfg, pick: IPick, size: string, nOf
     const body = hfImageInput(pick, 'quote', size, Array.from({ length: hfRefs }, () => 'https://d8j0ntlcm91z4.cloudfront.net/edit.png'), pano); // the edit's one reference (only its count reaches the price)
     let amount: number | null = null;
     if (body) { try { amount = await deps.higgsfield!.estimate(pick.model, body); } catch { amount = null; } } // not documented for images: no price = the reserve, said so
+    // security review (2026-12-23): the reserve is the hand-read rows' (their pages' prices under it) — a model added from the catalog that
+    // Higgsfield gives no price for is never made, never held at a guess
+    if (amount == null && !hfImgKnown(pick.model)) return json(502, { error: 'quote', provider: 'higgsfield', why: 'price' });
     const upto = amount == null;
     return json(200, { result: 'ok', tool: 'higgsfield', model: pick.model, unit: 'usd', amount: upto ? HF_IMG_RESERVE_USD : amount, ...(upto ? { upto: true } : {}), ...(await imgCapLine(deps, cfg, 'higgsfield')) });
   }
   return json(400, { error: 'bad_request', field: 'tool' });
 }
 // a finished image onto bucket marketing at the piece's path (gen-…) and the run closed
-async function keepImage(deps: Deps, runId: number, img: { bytes: Uint8Array; mime: string }, path: string, row: Json, bucket = MKT_BUCKET) {
+// (2026-12-23-imagine.md decision 24) `ref` = the tool's own number of a finished, paid image: when our storage does not take the file the
+// run stays open with it — «هات الصورة» brings the same image again, nothing paid twice (three were lost on 24 Dec)
+async function keepImage(deps: Deps, runId: number, img: { bytes: Uint8Array; mime: string }, path: string, row: Json, bucket = MKT_BUCKET, ref: { provider: string; ref: string } | null = null) {
   const s = await upload(deps.db, bucket, path, img);
+  if (!s && ref) return await holdImage(deps, runId, ref, path, bucket);
   if (!s) { await finishRun(deps, runId, { ...row, status: 'error', error: 'ai_error' }); return json(502, { error: 'ai_error' }); }
   await finishRun(deps, runId, { ...row, status: 'ok', output: { paths: [s.path], bucket: s.bucket, provider: typeof row.tool === 'string' ? row.tool.replace(/_img$/, '') : null } });
   return json(200, { result: 'ok', bucket: s.bucket, path: s.path, paths: [s.path], credits: row.credits ?? 0, cost_usd: row.cost_usd ?? 0, run_id: runId });
+}
+// the run left open with the tool's reference: its image asked for again by the page (campaign_fetch / image_fetch / imagine_fetch)
+const holdRef = (deps: Deps, runId: number, ref: { provider: string; ref: string }, path: string, bucket: string) =>
+  deps.db.from('ai_runs').update({ output: { provider: ref.provider, ref: ref.ref, path, bucket, ...(deps.test ? { test: true } : {}) } }).eq('id', runId);
+async function holdImage(deps: Deps, runId: number, ref: { provider: string; ref: string }, path: string, bucket: string) {
+  await holdRef(deps, runId, ref, path, bucket);
+  return json(200, { result: 'pending', run_id: runId, provider: ref.provider });
 }
 // Magnific: the creation awaited a few rounds; still running = pending (the run keeps its reference)
 async function mgImageWait(deps: Deps, token: string, runId: number, id: string, path: string, row: Json, bucket = MKT_BUCKET): Promise<Response> {
@@ -1861,21 +2138,19 @@ async function mgImageWait(deps: Deps, token: string, runId: number, id: string,
     let url = st.url; if (!url) { try { const g = (await deps.bridge!.callTool(token, 'creations_get', { creationIdentifier: id })) as Json; url = isObj(g) && typeof g.url === 'string' ? g.url : null; } catch { url = null; } }
     const img = url ? await importOne(deps, url) : null;
     if (!img) { await finishRun(deps, runId, { ...row, status: 'error', error: 'host', output: { provider: 'magnific' } }); return json(502, { error: 'ai_error', provider: 'magnific' }); }
-    return await keepImage(deps, runId, img, path.replace(/\.(png|jpg|webp)$/, '.' + extOf(img.mime)), row, bucket);
+    return await keepImage(deps, runId, img, path.replace(/\.(png|jpg|webp)$/, '.' + extOf(img.mime)), row, bucket, { provider: 'magnific', ref: id });
   }
-  await deps.db.from('ai_runs').update({ output: { provider: 'magnific', ref: id, path, ...(deps.test ? { test: true } : {}) } }).eq('id', runId);
-  return json(200, { result: 'pending', run_id: runId, provider: 'magnific' });
+  return await holdImage(deps, runId, { provider: 'magnific', ref: id }, path, bucket);
 }
 async function hfImageWait(deps: Deps, runId: number, reqId: string, path: string, row: Json, bucket = MKT_BUCKET): Promise<Response> {
   const wait = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   for (let i = 0; i < 16; i++) {
     const st = await deps.higgsfield!.status(reqId);
-    if (st.done && st.url) { const img = await deps.higgsfield!.download(st.url); return await keepImage(deps, runId, { bytes: img.bytes, mime: img.mime.startsWith('image/') ? img.mime : 'image/png' }, path.replace(/\.(png|jpg|webp)$/, '.' + extOf(img.mime.startsWith('image/') ? img.mime : 'image/png')), row, bucket); }
+    if (st.done && st.url) { let img; try { img = await deps.higgsfield!.download(st.url); } catch { break; } return await keepImage(deps, runId, { bytes: img.bytes, mime: img.mime.startsWith('image/') ? img.mime : 'image/png' }, path.replace(/\.(png|jpg|webp)$/, '.' + extOf(img.mime.startsWith('image/') ? img.mime : 'image/png')), row, bucket, { provider: 'higgsfield', ref: reqId }); }
     if (st.done) { const charged = !['failed', 'nsfw', 'canceled', 'not_found'].includes(String(st.error)); await finishRun(deps, runId, { ...row, status: st.error === 'nsfw' ? 'refused' : 'error', error: String(st.error).slice(0, 40), credits: charged ? row.credits : 0, output: { provider: 'higgsfield' } }); return json(st.error === 'nsfw' ? 200 : 502, st.error === 'nsfw' ? { result: 'refused', provider: 'higgsfield' } : { error: 'ai_error', provider: 'higgsfield' }); }
     await wait(HF_IMG_POLL_MS);
   }
-  await deps.db.from('ai_runs').update({ output: { provider: 'higgsfield', ref: reqId, path, ...(deps.test ? { test: true } : {}) } }).eq('id', runId);
-  return json(200, { result: 'pending', run_id: runId, provider: 'higgsfield' });
+  return await holdImage(deps, runId, { provider: 'higgsfield', ref: reqId }, path, bucket);
 }
 // the image of a post / carousel made with its campaign tool (phase ي2) — called by campaign() when the piece names one
 async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null, edit: Ref | null = null): Promise<Response> {
@@ -1907,6 +2182,29 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
       return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : 502, { error: kind, provider: pick.tool });
     }
   }
+  // decision 3: the API key's Magnific — its four models, our estimate of one image held on the images' monthly credits (the old path's
+  // cap), its 402 = «رصيده خلص»
+  if (pick.tool === 'magnific_api') {
+    const mo = IT.model('magnific_api', pick.model); const prov = deps.provider;
+    if (!prov || !deps.env.MAGNIFIC_API_KEY?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'magnific_api' });
+    const credits = deps.test ? 0 : Number(mo.credits) || 0;
+    const run = await startRun(deps, { ...base, model: mo.id }, credits, cfg.monthlyCredits);
+    if (run.result === 'cap') return json(402, { error: 'ai_cap', provider: 'magnific_api' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
+    try {
+      const out = await prov.generate({ model: mo.id, prompt: full, width: size.w, height: size.h, count: 1, references: refs.slice(0, mo.refs) });
+      const img = out.images[0]; if (!img) throw new ProviderError('ai_error');
+      if (await apiIsLow(deps)) await apiLow(deps, false);
+      // decision 7: what was charged — the API's own credits when it says them (the old path's rule), our estimate only when it does not
+      const charged = deps.test ? 0 : (typeof out.credits === 'number' && Number.isFinite(out.credits) && out.credits >= 0 ? out.credits : credits);
+      return await keepImage(deps, run.id, img, pathOf(extOf(img.mime)), { credits: charged, cost_usd: usdOf(charged), model: mo.id, tool: 'magnific_api' }, bucket); // its name in the history (no cap key: ai_month_credits counts every image run)
+    } catch (e) {
+      const kind = e instanceof ProviderError ? e.kind : 'ai_error'; const status = e instanceof ProviderError ? e.status : null;
+      await finishRun(deps, run.id, { status: kind === 'refused' ? 'refused' : 'error', error: kind, credits: kind === 'busy' ? credits : 0, cost_usd: kind === 'busy' ? usdOf(credits) : 0, output: { provider: 'magnific_api', status } });
+      if (status === 402) await apiLow(deps, true);
+      if (kind === 'refused') return json(200, { result: 'refused', provider: 'magnific_api' });
+      return json(kind === 'not_configured' ? 503 : kind === 'busy' ? 429 : 502, { error: kind, provider: 'magnific_api', status });
+    }
+  }
   if (pick.tool === 'magnific') {
     if (!deps.bridge) return json(503, { error: 'not_configured', configured: false, provider: 'magnific' });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
@@ -1922,8 +2220,15 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'magnific', used: (run as Json).used ?? 0 }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let id: string;
       try { id = firstId((await deps.bridge.callTool(token, 'images_generate', a)) as Json, 'images_generate'); }
-      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof BridgeError ? e.kind : 'ai_error', credits: 0, output: { provider: 'magnific' } }); return bridgeFail(e); }
-      return await mgImageWait(deps, token, run.id, id, pathOf('png'), row, bucket);
+      catch (e) {
+        // decision 12: a refusal for the account's credits (its balance under the price) said as one — «رصيده خلص», nothing spent
+        const out = !deps.test && e instanceof BridgeError && e.kind === 'mcp_error' && await accountOut(deps, token, credits);
+        await finishRun(deps, run.id, { status: 'error', error: out ? 'credits_low' : e instanceof BridgeError ? e.kind : 'ai_error', credits: 0, model: pick.model, output: { provider: 'magnific' } });
+        return out ? json(402, { error: 'credits_low', provider: 'magnific' }) : bridgeFail(e);
+      }
+      if (await accIsLow(deps)) await accLow(deps, false); // decision 12: a generation accepted — the account has credits again
+      if (bucket === 'imagine') await holdRef(deps, run.id, { provider: 'magnific', ref: id }, pathOf('png'), bucket); // «تخيّل»: paid — its number is ours before the wait
+      try { return await mgImageWait(deps, token, run.id, id, pathOf('png'), row, bucket); } catch { return await holdImage(deps, run.id, { provider: 'magnific', ref: id }, pathOf('png'), bucket); } // accepted and paid: a blip never loses it
     } catch (e) { return bridgeFail(e); }
   }
   if (pick.tool === 'higgsfield') {
@@ -1933,14 +2238,16 @@ async function toolImage(deps: Deps, cfg: ImgCfg, pick: IPick, full: string, sz:
       for (let i = 0; i < refs.length && urls.length < mo.refs; i++) urls.push(await deps.higgsfield!.upload(refs[i].bytes));
       const body = hfImageInput(pick, full, sz, urls, pano); if (!body) return json(400, { error: 'bad_request', field: 'refs' });
       let usd: number | null = null; try { usd = await deps.higgsfield!.estimate(pick.model, body); } catch { usd = null; }
+      if (usd == null && !hfImgKnown(pick.model)) return json(502, { error: 'quote', provider: 'higgsfield', why: 'price' }); // security review: no guess for a model added from the catalog
       const cents = Math.ceil((usd == null ? HF_IMG_RESERVE_USD : usd) * 100); // no price from Higgsfield = the reserve held on its cap
       const row = { model: pick.model, tool: IMG_CAP_KEY.higgsfield, credits: deps.test ? 0 : cents, cost_usd: 0 };
       const run = await startRunCredits(deps, { ...base, model: pick.model }, IMG_CAP_KEY.higgsfield, imgCapOf(cfg, 'higgsfield'), deps.test ? 0 : cents);
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'higgsfield' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let reqId: string;
       try { reqId = await deps.higgsfield!.submit(pick.model, body, 'img-' + run.id); }
-      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof ProviderError ? e.kind : 'ai_error', credits: 0, output: { provider: 'higgsfield' } }); return hfQuoteFail(e); }
-      return await hfImageWait(deps, run.id, reqId, pathOf('png'), row, bucket);
+      catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof ProviderError ? e.kind : 'ai_error', credits: 0, model: pick.model, output: { provider: 'higgsfield' } }); return hfQuoteFail(e); }
+      if (bucket === 'imagine') await holdRef(deps, run.id, { provider: 'higgsfield', ref: reqId }, pathOf('png'), bucket);
+      try { return await hfImageWait(deps, run.id, reqId, pathOf('png'), row, bucket); } catch { return await holdImage(deps, run.id, { provider: 'higgsfield', ref: reqId }, pathOf('png'), bucket); }
     } catch (e) { return hfQuoteFail(e); }
   }
   return json(400, { error: 'bad_request', field: 'tool' });
@@ -1984,16 +2291,30 @@ async function roomStart(deps: Deps, who: Who, args: Json): Promise<Response | {
   const c = await imagineCfg(deps); if (!c) return json(503, { error: 'not_ready' });
   const parsed = parseRoomGen(args, c.cfg); if ('error' in parsed) return json(400, parsed);
   if (c.ai.tool === 'magnific') await imageLiveCatalog(deps); // Magnific's models are its live list (the campaign's rule)
+  if (c.ai.tool === 'higgsfield') await hfLiveCatalog(deps); // and Higgsfield's the catalog of today: a new one picked in «الصور والتكلفة» is known here too
   const r = roomPick(c.ai, IT);
   if ('error' in r) return r.error === 'model_gone' ? goneRes(String(r.tool)) : json(409, { error: r.error });
   return { pick: r.pick as IPick, q: parsed.req, c };
 }
 // the references a room is made from: the base picture of the bucket, then the pieces' main photos (the site's hosts only)
-async function roomRefs(deps: Deps, q: Json, max: number): Promise<{ refs: Ref[]; base: boolean; pieces: number }> {
-  const refs: Ref[] = []; let base = false; let pieces = 0;
+async function roomRefs(deps: Deps, q: Json, max: number): Promise<{ refs: Ref[]; base: boolean; pieces: number; withPhoto: Set<number> }> {
+  const refs: Ref[] = []; let base = false; let pieces = 0; const withPhoto = new Set<number>();
   if (q.ref && refs.length < max) { const f = await download(deps.db, 'imagine', q.ref); if (f) { refs.push(f); base = true; } }
-  for (const id of (q.items as number[]).slice(0, MAX_PIECES)) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; } }
-  return { refs, base, pieces };
+  for (const id of (q.items as number[]).slice(0, MAX_PIECES)) { if (refs.length >= max) break; const f = await productPhoto(deps, id); if (f) { refs.push(f); pieces++; withPhoto.add(id); } }
+  return { refs, base, pieces, withPhoto };
+}
+// what the prompt says of each piece (plan 2026-12-26): the store's own rows — name, categories, size and colour; a row that cannot be read
+// leaves its piece out of the lines (its photo still goes), never refuses the picture
+async function roomList(deps: Deps, q: Json, withPhoto: Set<number>): Promise<Json[]> {
+  const ids = (q.items as number[]).slice(0, MAX_PIECES); if (!ids.length) return [];
+  try {
+    const [{ data: prods }, { data: tree }] = await Promise.all([
+      deps.db.from('products').select('id, name, category_ids, attrs').in('id', ids),
+      deps.db.from('woo_categories').select('id, name, parent_id').limit(3000),
+    ]);
+    const cats = new Map<number, Json>((Array.isArray(tree) ? tree : []).map((x: Json) => [Number(x.id), x]));
+    return roomPieces(ids, prods, cats, q.qty, withPhoto);
+  } catch { return []; }
 }
 const roomRefMax = (pick: IPick): number => { const mo = IT.model(pick.tool, pick.model); return Math.max(0, Math.min(12, Number(mo && mo.refs) || 0)); };
 async function imagineQuote(deps: Deps, who: Who, args: Json) {
@@ -2004,27 +2325,122 @@ async function imagineQuote(deps: Deps, who: Who, args: Json) {
 }
 async function imagineRoom(deps: Deps, who: Who, args: Json) {
   const st = await roomStart(deps, who, args); if (st instanceof Response) return st;
-  const { pick, q, c } = st; const cfg = await settingsOf(deps);
-  const { refs, base, pieces } = await roomRefs(deps, q, roomRefMax(pick));
-  const prompt = roomPrompt(q, c.cfg, pieces, base);
+  const { pick, q, c } = st;
+  if (q.key) { const had = await roomRunOf(deps, who, q.key); if (had && (had.status === 'pending' || had.status === 'ok')) return await roomRunAgain(deps, had); } // asked before: that picture, never a second one
+  const cfg = await settingsOf(deps);
+  const { refs, base, pieces, withPhoto } = await roomRefs(deps, q, roomRefMax(pick));
+  const prompt = roomPrompt(q, c.cfg, pieces, base, await roomList(deps, q, withPhoto));
   const room = Array.isArray(c.cfg.rooms) ? c.cfg.rooms.find((x: Json) => isObj(x) && x.v === q.room) : null;
   const runBase = { created_by: who.uid, action: 'image', source: 'tool', label: line('تخيّل · ' + String(isObj(room) && room.ar ? room.ar : q.room), 200) };
-  const id = crypto.randomUUID();
+  const id = q.key || crypto.randomUUID();
   return await toolImage(deps, cfg, pick, prompt, ROOM_SIZE, { w: ROOM_W, h: ROOM_H }, refs, runBase, (ext) => roomPath(id, ext)!, null, 'imagine');
 }
-// a room the tool had not finished within its request: its run asked again — the member's own, its kept path a look picture of the bucket
+// the member's own run of a picture by the page's number (its kept path is looks/<key>.…): pending with the tool's reference, or in the bucket
+const RUN_COLS = 'id, created_by, status, output, credits, cost_usd, model, tool';
+async function roomRunOf(deps: Deps, who: Who, key: string): Promise<Json | null> {
+  for (const col of ['output->>path', 'output->paths->>0']) {
+    const { data } = await deps.db.from('ai_runs').select(RUN_COLS).eq('created_by', who.uid).like(col, 'looks/' + key + '.%').order('id', { ascending: false }).limit(1).maybeSingle();
+    if (isObj(data)) return data;
+  }
+  return null;
+}
+const roomRunPath = (r: Json): string | null => { const o: Json = isObj(r.output) ? r.output : {}; const p = typeof o.path === 'string' ? o.path : Array.isArray(o.paths) ? o.paths[0] : null; return roomPathOk(p) ? p : null; }; // pending: path · kept: paths
+// that run answered again: in the bucket = its path, still at the tool = asked for by its reference, anything else is closed
+async function roomRunAgain(deps: Deps, r: Json): Promise<Response> {
+  const path = roomRunPath(r); const id = Number(r.id);
+  if (r.status === 'ok' && path) return json(200, { result: 'ok', bucket: 'imagine', path, paths: [path], credits: r.credits ?? 0, cost_usd: r.cost_usd ?? 0, run_id: id });
+  const o: Json = isObj(r.output) ? r.output : {}; const ref = typeof o.ref === 'string' ? o.ref : null;
+  if (r.status !== 'pending' || !path || !ref) return json(409, { error: 'closed', status: r.status });
+  const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
+  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { return await mgImageWait(deps, token, id, ref, path, row, 'imagine'); } catch (e) { return bridgeFail(e); } }
+  if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { return await hfImageWait(deps, id, ref, path, row, 'imagine'); } catch (e) { return hfQuoteFail(e); } }
+  return json(409, { error: 'closed' });
+}
+// a room the tool had not finished within its request, or whose answer never reached the page: its run asked again — by its number or by the
+// page's own key; the member's own, its kept path a look picture of the bucket
 async function imagineFetch(deps: Deps, who: Who, args: Json) {
   if (!(who.admin || await who.imagine())) return json(401, { error: 'unauthorized' });
+  if (roomKeyOk(args.key)) { const had = await roomRunOf(deps, who, args.key); return had ? await roomRunAgain(deps, had) : json(404, { error: 'not_found' }); }
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
-  const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool').eq('id', id).maybeSingle();
-  const out: Json = isObj(r) && isObj(r.output) ? r.output : {}; const path = typeof out.path === 'string' ? out.path : Array.isArray(out.paths) ? out.paths[0] : null; // pending: path · kept: paths
-  if (!isObj(r) || r.created_by !== who.uid || !roomPathOk(path)) return json(404, { error: 'not_found' });
-  if (r.status !== 'pending' || typeof out.path !== 'string') return json(409, { error: 'closed', status: r.status, path: Array.isArray(out.paths) ? out.paths[0] : null });
-  const o: Json = r.output; const ref = typeof o.ref === 'string' ? o.ref : null; if (!ref) return json(409, { error: 'closed' });
-  const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
-  if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { return await mgImageWait(deps, token, id, ref, path!, row, 'imagine'); } catch (e) { return bridgeFail(e); } }
-  if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { return await hfImageWait(deps, id, ref, path!, row, 'imagine'); } catch (e) { return hfQuoteFail(e); } }
-  return json(409, { error: 'closed' });
+  const { data: r } = await deps.db.from('ai_runs').select(RUN_COLS).eq('id', id).maybeSingle();
+  if (!isObj(r) || r.created_by !== who.uid || !roomRunPath(r)) return json(404, { error: 'not_found' });
+  if (r.status !== 'pending') return json(409, { error: 'closed', status: r.status, path: roomRunPath(r) });
+  return await roomRunAgain(deps, r);
+}
+
+// ---- «تخيّل» the shopper's own room (part two — decision 15, phase 8): no sign-in, like the public page. Only when the page is on, the
+// admin chose a tool for shoppers (settings «imagine».shop_ai — decision 33: one of SHOP_TOOLS, which take the photo inside the request and
+// answer in it; the team's own tool is never a visitor's) and the weekly limit (room_week — imagine_room_take) has room; a few a caller in an
+// hour (shop_each — imagine_rate_take on a salted hash) and SHOP_DAY hours' worth in a day. Its price is held on the AI's monthly dollars (toolImage — the run has no member:
+// created_by null). The shopper's photo is a reference for this request only — never stored or logged here; the picture made passes through
+// the bucket (shop/<uuid>) and is answered as bytes and removed in the same call. A refusal or a failure gives the week's place back.
+const SHOP_ALL = 20000; // the page's own backstop row (imagine_rate_take's shared total — the same as the public page's; the week's limit is the real one)
+// the week's place comes back only when nothing can have been spent: no run was started for this call (refused before the tool — its cap,
+// busy, not linked, a bad request — or its run is the reservation's own «cap» row), or the tool itself refused it. Read from the call's own run (its label carries the call's key), never
+// from the HTTP status: any failure after the tool was asked keeps the place (security review)
+const shopDay = () => new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+async function shopGate(deps: Deps, req: Request): Promise<Response | RoomCfg> {
+  const c = await imagineCfg(deps); if (!c) return json(503, { error: 'unavailable' });
+  if (c.cfg.on !== true) return json(403, { error: 'off' });
+  if (!(Number(c.cfg.room_week) > 0) || 'error' in shopPick(c.cfg, IT)) return json(403, { error: 'closed' });
+  const tag = await rateTag('shop|' + callerOf(req), deps.env.IMAGINE_SALT || deps.env.SUPABASE_SERVICE_ROLE_KEY || '', shopDay());
+  const each = shopEach(c.cfg);
+  const { data: ok, error } = await deps.db.rpc('imagine_rate_take', { p_tag: tag, p_max: each, p_all: SHOP_ALL });
+  if (error || ok !== true) return json(429, { error: 'busy' });
+  // the tag is of one day: his hours of it, this ask among them — counted first, so asks sent together cannot pass the day's number between
+  // them; a count that cannot be read lets nothing through (security review)
+  const { data: hours, error: unread } = await deps.db.from('imagine_rate').select('n').eq('tag', tag);
+  if (unread || !Array.isArray(hours)) return json(429, { error: 'busy' });
+  if (shopToday(hours, each) > each * SHOP_DAY) return json(429, { error: 'day' });
+  return c;
+}
+// the picture made, read back from the bucket and removed: { result: 'ok', image: data URL }
+async function shopDeliver(deps: Deps, path: string): Promise<Response> {
+  const f = shopPathOk(path) ? await download(deps.db, 'imagine', path) : null;
+  try { await deps.db.storage.from('imagine').remove([path]); } catch { /* the cleanup's */ }
+  if (!f) return json(502, { error: 'unavailable' });
+  let bin = ''; for (let i = 0; i < f.bytes.length; i += 0x8000) bin += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000));
+  return json(200, { result: 'ok', image: 'data:' + f.mime + ';base64,' + btoa(bin) });
+}
+async function shopAnswer(deps: Deps, res: Response, label: string): Promise<Response> {
+  let b: Json = {}; try { b = await res.clone().json(); } catch { b = {}; }
+  if (res.status === 200 && b.result === 'ok' && typeof b.path === 'string') return await shopDeliver(deps, b.path);
+  // not made: the week's place back, only when nothing was spent
+  const { data: runs, error } = await deps.db.from('ai_runs').select('id, status').eq('label', label).limit(2);
+  const list = !error && Array.isArray(runs) ? runs : null;
+  if (list && (list.length === 0 || (list.length === 1 && ['refused', 'cap'].includes(list[0].status)))) await deps.db.rpc('imagine_room_take', { p_back: true }); // 'cap': written by the reservation before the tool is asked
+  if (res.status === 200 && b.result === 'refused') return json(200, { result: 'refused' });
+  return json(res.status === 429 ? 429 : 503, { error: res.status === 429 ? 'busy' : 'unavailable' });
+}
+async function imagineShop(deps: Deps, req: Request, args: Json): Promise<Response> {
+  const c = await shopGate(deps, req); if (c instanceof Response) return c;
+  const parsed = parseShopGen(args, c.cfg); if ('error' in parsed) return json(400, parsed);
+  const q = parsed.req;
+  // the pieces: products on sale on the site only — what the tool is told of them (name, place, real size) is the store's own row
+  const [{ data: prods }, { data: tree }] = await Promise.all([
+    deps.db.from('products').select('id, name, category_ids, attrs').in('id', q.items).eq('status', 'publish').is('trashed_at', null),
+    deps.db.from('woo_categories').select('id, name, parent_id').limit(3000),
+  ]);
+  const sale = new Map<number, Json>((Array.isArray(prods) ? prods : []).map((p: Json) => [Number(p.id), p]));
+  if (q.items.some((id: number) => !sale.has(id))) return json(400, { error: 'bad_request', field: 'items' });
+  const cats = new Map<number, Json>((Array.isArray(tree) ? tree : []).map((x: Json) => [Number(x.id), x]));
+  const r = shopPick(c.cfg, IT); if ('error' in r) return json(503, { error: 'unavailable' });
+  const pick = r.pick as IPick;
+  const { data: took, error: te } = await deps.db.rpc('imagine_room_take', { p_back: false });
+  if (te || took !== true) return json(429, { error: 'week' });
+  const max = roomRefMax(pick); const refs: Ref[] = []; const list: Json[] = [];
+  const usePhoto = !!parsed.photo && max > 0;
+  if (usePhoto) refs.push({ bytes: parsed.photo!.bytes, mime: parsed.photo!.mime } as Ref);
+  const photos = await Promise.all((q.items as number[]).slice(0, Math.max(0, max - refs.length)).map((id) => productPhoto(deps, id)));
+  photos.forEach((f, i) => { if (f) { refs.push(f); list.push(pieceOf(sale.get(q.items[i])!, cats)); } });
+  const room = (Array.isArray(c.cfg.rooms) ? c.cfg.rooms : []).find((x: Json) => isObj(x) && x.v === q.room); const size = SHOP_SHAPE[q.shape as keyof typeof SHOP_SHAPE];
+  const key = crypto.randomUUID(); const what = q.items.length === 1 && usePhoto ? 'قطعة في أوضته' : String(isObj(room) && room.ar ? room.ar : q.room);
+  const label = line('تخيّل · عميل · ' + what + ' · ' + key.slice(0, 8), 200); const runBase = { created_by: null, action: 'image', source: 'tool', label };
+  let res: Response;
+  // a piece whose own photo could not be read is nothing the tool can place: no picture is asked for (and the week's place comes back)
+  try { res = list.length ? await toolImage(deps, await settingsOf(deps), pick, shopPrompt(q, c.cfg, list, usePhoto), size.w + 'x' + size.h, size, refs, runBase, (ext) => shopPath(key, ext)!, null, 'imagine') : json(502, { error: 'unavailable' }); }
+  catch { res = json(502, { error: 'unavailable' }); }
+  return await shopAnswer(deps, res, label);
 }
 
 // ---------------------------------------------------------------- handler
@@ -2054,7 +2470,7 @@ async function magnificLive(deps: Deps, fresh = false): Promise<{ models: Json[]
   // a read that did not give a list: the kept one stays, the try is marked so the next waits
   const missed = async () => {
     const now = deps.now();
-    try { await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at, models: keptModels, tried: now }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request tries again */ }
+    try { await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at, models: keptModels, tried: now, ...(kept && isObj(kept.first) ? { first: kept.first } : {}) }, updated_at: now }, { onConflict: 'key' }); } catch { /* the next request tries again */ }
     return { models: keptModels, at };
   };
   let tokens: Tokens | null = null;
@@ -2068,7 +2484,7 @@ async function magnificLive(deps: Deps, fresh = false): Promise<{ models: Json[]
     const models = mgNormalize(data);
     if (!models.length) return await missed();
     const now = deps.now();
-    await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at: now, models }, updated_at: now }, { onConflict: 'key' });
+    await deps.db.from('sync_state').upsert({ key: MG_LIVE_KEY, value: { at: now, models, first: seenWith(kept ? kept.first : null, models.map((m: Json) => m.id), now) }, updated_at: now }, { onConflict: 'key' }); // decision 1
     return { models, at: now };
   } catch (e) {
     console.error('magnific video_models_list', e instanceof BridgeError ? e.kind : 'failed');
@@ -2121,14 +2537,26 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try { body = await req.json(); } catch { return json(400, { error: 'bad_json' }); }
   const args: Json = isObj(body) ? body : {};
   const action = typeof args.action === 'string' ? args.action : '';
+  // «تخيّل»: the shopper's room picture — no sign-in (imagineShop's own gate)
+  if (action === 'imagine_shop') {
+    try { return await imagineShop(deps, req, args); }
+    catch { return json(503, { error: 'unavailable' }); }
+  }
   const who = await whoIs(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
-    // phase ح (decision 56): the Magnific tools' models are its live list — set before any action that reads the catalog
-    if (LIVE_ACTIONS.includes(action) && who.mkt) await liveCatalog(deps, action === 'video_tools' && args.fresh === true && who.admin);
-    // phase ي2: Magnific's live image list for the actions that read the image catalog
-    if (IMG_LIVE_ACTIONS.includes(action) && who.mkt) await imageLiveCatalog(deps, action === 'image_tools' && args.fresh === true && who.admin);
+    // the catalogs' live lists, set before any action that reads them: Magnific's video (phase ح decision 56) and image lists (phase ي2),
+    // Higgsfield's catalog of today (2026-12-23-ai-models-live.md decision 6); a products page's menus, price and image on its picked
+    // platform (decision 5) and the menus' prices (decision 7) too
+    const prodPick = (action === 'image_tools' || action === 'image_price' || action === 'create' || action === 'generate' || action === 'model_prices') && (action === 'image_tools' || args.tool != null) && (who.add || who.edit || who.mkt);
+    const vidLive = who.mkt && (LIVE_ACTIONS.includes(action) || (action === 'model_prices' && args.kind === 'video'));
+    const lookPick = !prodPick && (action === 'image_tools' || (action === 'model_prices' && args.kind === 'image')) && await who.imagine(); // «تخيّل»: its page's lists
+    const imgLive = (IMG_LIVE_ACTIONS.includes(action) && who.mkt) || lookPick || (prodPick && !(action === 'model_prices' && args.kind === 'video'));
+    const fresh = args.fresh === true && who.admin;
+    if (vidLive) await liveCatalog(deps, fresh && action === 'video_tools');
+    if (imgLive) await imageLiveCatalog(deps, fresh && action === 'image_tools');
+    if (vidLive || imgLive) await hfLiveCatalog(deps, fresh && (action === 'video_tools' || action === 'image_tools'));
     // phase ط3 (decisions 73–74): a test campaign's actions run on test-mode.js's tools — the same flow, nothing asked of a tool or spent
     if (TEST_ACTIONS.includes(action) && who.mkt && await testCampaign(deps, args)) return withTest(await route(testDeps(deps), who, action, args));
     return await route(deps, who, action, args);
@@ -2158,6 +2586,9 @@ async function route(deps: Deps, who: Who, action: string, args: Json): Promise<
     if (action === 'bridge_campaign_fetch') return await bridgeCampaignFetch(deps, who, args);
     if (action === 'campaign') return await campaign(deps, who, args);
     if (action === 'image_tools') return await imageTools(deps, who);
+    if (action === 'image_price') return await imagePrice(deps, who, args); // 2026-12-23-ai-models-live.md decision 2
+    if (action === 'image_fetch') return await imageFetch(deps, who, args); // decision 5
+    if (action === 'model_prices') return await modelPrices(deps, who, args); // decisions 2 and 7
     if (action === 'image_quote') return await imageQuote(deps, who, args);
     if (action === 'imagine_quote') return await imagineQuote(deps, who, args);
     if (action === 'imagine_room') return await imagineRoom(deps, who, args);
@@ -2663,8 +3094,10 @@ async function videoTools(deps: Deps, who: Who) {
   // default (`def`: the way, the tool, the model, the size, the sound) a new campaign starts with
   const def = videoDefault(cfg);
   // phase ح (decision 56): Magnific's live list as the catalog took it — the page sets it on its own copy (IBVideoTools.setLive)
+  const hf = hfLiveOut('video'); const mg = liveAt && tokens ? { at: liveAt, models: liveModels } : null;
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: def ? def.tool : VT.fromProvider(videoPick(cfg.ai).provider), def, paused: await pausedLinks(deps),
-    live: liveAt && tokens ? { magnific: { at: liveAt, models: liveModels } } : null });
+    live: mg || hf ? { ...(mg ? { magnific: mg } : {}), ...(hf ? { higgsfield: hf } : {}) } : null,
+    news: await newsFor(deps, { magnific: MG_LIVE_KEY, higgsfield: HF_LIVE_KEY }), low: (await accIsLow(deps)) ? ['magnific'] : [] }); // decision 12: the account's credits make its clips too
 }
 // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
 // the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)
@@ -3148,6 +3581,12 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
 
 const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false } };
 let service: Db = null;
+// decision 6: Higgsfield's documentation as one text — its own address only, 20 s, no bigger than the catalog's guard
+async function readHfDocs(): Promise<string | null> {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20_000);
+  try { const r = await fetch(HF_DOCS_URL, { signal: ctl.signal }); if (!r.ok) return null; const t = await r.text(); return t.length > HF_DOCS_MAX ? null : t; }
+  catch { return null; } finally { clearTimeout(tm); }
+}
 async function realDeps(): Promise<Deps> {
   const raw = Deno.env.toObject();
   service ??= createClient(raw.SUPABASE_URL ?? '', raw.SUPABASE_SERVICE_ROLE_KEY ?? '', NO_SESSION);
@@ -3166,6 +3605,7 @@ async function realDeps(): Promise<Deps> {
     higgsfield: { estimate: (m, i) => higgsfieldEstimate(env, m, i), submit: (m, i, k) => higgsfieldSubmit(env, m, i, k), status: (id) => higgsfieldStatus(env, id, videoHosts(env)), download: (u) => higgsfieldDownload(u, videoHosts(env)),
       upload: (b) => higgsfieldUpload(env, b), cancel: (id) => higgsfieldCancel(env, id), presets: () => higgsfieldPresets(env) },
     bridge: magnificMcp(env),
+    docs: readHfDocs,
   };
 }
 

@@ -32,7 +32,7 @@ import { shippingState, shippingRoute } from './shipping-mock.mjs'; // 0237 — 
 import { photoState, photoRoute } from './photo-mock.mjs'; // 0290 — the products' photos as prints (opts.photos; without it the database answers as before 0290)
 import { notifState, notifRoute } from './notif-mock.mjs'; // the notifications' new structure (0157): the tree and the alerts' rule / sub-section / hide_at (opts.notifTree)
 // phase 11 (0056): the team RPCs, settings-admin / notify, company_docs, the buckets company-docs / settings, activity_log filters
-import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
+import { imagineState, imagineRoute, imagineAdminRoute, imagineSigned, imagineCanEdit } from './imagine-mock.mjs'; // 0291: «تخيّل مع ابتكر» — the public page's Edge Function
 import { portalState, portalRoute } from './portal-mock.mjs'; // phase 13 T4 (0065): the maker portal's Edge Function on the mock's rows
 const BOSTA_LOCS = [{ id: 'WH1', name: 'مكتب فيصل', city: 'الجيزه', district: 'فيصل', districtId: 'dst1', firstLine: 'طلعت عبد الدايم - فيصل', contact: 'أحمد التشغيل', phone: '01001112223', isDefault: true }, { id: 'ZAAN', name: 'Zaan', city: 'القاهرة', district: 'النزهة', districtId: 'dZ', firstLine: 'شارع النزهة الكبير', contact: '', phone: '' }, { id: 'ARTC', name: 'Art Craft', city: 'الإسكندرية', district: '', contact: '', phone: '' }]; // the business's pickup locations on Bosta (0144; the return address — shipping decision 25: ARTC has no area → no_return_address)
 import { arState, arRoute } from './ar-mock.mjs'; // «الرد الآلي» on live (0222 / 0223): ar_items / ar_subs / ar_hidden, the readers, the settings row «ar»
@@ -557,6 +557,7 @@ export async function installSupabaseMock(page, opts = {}) {
     { const ims = imagineSigned({ method, path, json, mock, route, cors, png: PNG_1PX }); if (ims) return ims; } // 0291: a signed link of the bucket «imagine» (an <img>, no api key)
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/hr-docs\//.test(path)) return hrRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 10: a signed hr-docs link
     if (method === 'GET' && /^\/storage\/v1\/object\/sign\/marketing\//.test(path)) return mktRoute({ method, path, url, hd, body, u: null, hasPerm, isAdmin, json, mock, route }); // phase 9.5.1: a signed marketing link
+    if (method === 'GET' && path === '/functions/v1/imagine') return imagineRoute({ method, path, url, hd, body, json, mock, route }); // 0306: the store's line reads its buttons with no key (verify_jwt = false, like the webhooks)
     if (hd.apikey !== ANON_KEY) return json(401, { message: 'No API key found in request' });
     const bearer = (hd.authorization || '').replace(/^Bearer /, '');
     // the caller: a snapshot of its profile row with the token's aal (writes go through profileOf)
@@ -1526,14 +1527,19 @@ export async function installSupabaseMock(page, opts = {}) {
       // eq. filters and gte. on created_at (IBAI.monthSpend)
       if (path === '/rest/v1/ai_runs') {
         if (method !== 'GET') return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table ai_runs' });
-        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025
+        const COLS = ['id', 'created_at', 'created_by', 'action', 'source', 'tool', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'credits', 'status', 'error', 'output']; // credits: 0025 · tool: 0187
         const cols = String(url.searchParams.get('select') || '*').split(',').map((x) => x.trim());
         const badCol = cols.find((x) => x !== '*' && !COLS.includes(x)); if (badCol) return json(400, { code: '42703', details: null, hint: null, message: `column ai_runs.${badCol} does not exist` });
+        // «سجل الصور» (decision 13 of 2026-12-23-ai-models-live.md): the images only — a run on a tool's cap (source «video») stays when its
+        // tool is an image cap's key (`*_img`); the one `or` the app sends here, any other is refused so a change of it shows
+        const orF = url.searchParams.get('or');
+        if (orF != null && orF !== '(source.is.null,source.neq.video,tool.like.*_img)') return json(400, { code: 'PGRST100', details: null, hint: null, message: `unexpected or filter on ai_runs: ${orF}` });
+        const orOk = (x) => orF == null || x.source == null || x.source !== 'video' || /_img$/.test(String(x.tool || ''));
         const eqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('eq.')).map(([k, v]) => [k, v.slice(3)]);
         const gte = url.searchParams.get('created_at'); const since = gte && gte.startsWith('gte.') ? Date.parse(gte.slice(4)) : null;
         const lim = Number(url.searchParams.get('limit')) || 1000;
         const neqs = [...url.searchParams.entries()].filter(([k, v]) => COLS.includes(k) && v.startsWith('neq.')).map(([k, v]) => [k, v.slice(4)]); // IBAI.spendBreakdown: action=neq.image
-        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
+        const rows = mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && eqs.every(([k, v]) => String(x[k]) === v) && neqs.every(([k, v]) => String(x[k]) !== v) && orOk(x) && (since === null || Date.parse(x.created_at) >= since)).sort((x, y) => (x.created_at < y.created_at ? 1 : -1)).slice(0, lim);
         return json(200, rows.map((x) => (cols.includes('*') ? { ...x } : Object.fromEntries(cols.map((c) => [c, x[c] === undefined ? null : x[c]])))));
       }
       // phase 5.4 decision 8 (0026): image_imports — select only (a Claude session queues the rows as postgres, the server marks
@@ -2280,6 +2286,45 @@ export async function installSupabaseMock(page, opts = {}) {
         const rows = hasPerm(u, 'orders.view') === 'N' ? [] : (mock.bostaPickups || []).filter((r) => !vid || r.vendor_id === vid).slice().reverse();
         return json(200, rows);
       }
+      // usage plan decision 24 (0300): orders_screen — the orders page in one call, read as the member (security invoker): the rows the
+      // separate reads give (orders.view for the orders, their lines, sub-orders, added statuses and charges; products with orders /
+      // products view; the making days with orders / products / vendors view; vendors with vendors.view); p_ids = those orders only,
+      // with the vendors their lines name and no lists. ordersScreenOff = before 0300 (PGRST202); screenCalls counts the calls.
+      if (method === 'POST' && path === '/rest/v1/rpc/orders_screen') {
+        if (mock.ordersScreenOff) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.orders_screen(p_from, p_old) in the schema cache' });
+        if (mock.ordersDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the orders tables are down' });
+        if (!u) return json(401, { code: '42501', details: null, hint: null, message: 'permission denied for function orders_screen' });
+        mock.screenCalls = (mock.screenCalls || 0) + 1;
+        const b = body(); const see = hasPerm(u, 'orders.view') !== 'N';
+        const ids = Array.isArray(b.p_ids) ? b.p_ids.map(Number) : null; const from = Date.parse(b.p_from || '');
+        const SC = { order: ['id', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'deposit', 'total', 'note', 'customer_note', 'placed_at', 'cancel', 'ret', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back', 'bosta_rate', 'bosta_rate_state', 'bosta_rate_trend', 'bosta_rate_at'],
+          item: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'],
+          sub: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status'] };
+        const pick = (cols) => (r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? (c === 'removed' || c === 'pulled' ? false : null)]));
+        const newest = (a, z) => (Date.parse(z.placed_at) - Date.parse(a.placed_at)) || (Number(z.id) - Number(a.id));
+        const live = see ? mock.orders.filter((o) => !o.deleted_at) : [];
+        const shown = (ids ? live.filter((o) => ids.includes(Number(o.id))).slice(0, 500)
+          : live.filter((o) => Date.parse(o.placed_at) >= from).sort(newest).slice(0, 5000)
+            .concat(b.p_old ? live.filter((o) => Date.parse(o.placed_at) < from && o.archived_at).sort(newest).slice(0, 5000) : [])).sort(newest);
+        const oids = new Set(shown.map((o) => Number(o.id)));
+        const items = (see ? mock.orderItems : []).filter((i) => oids.has(Number(i.order_id))).sort((a, z) => Number(a.id) - Number(z.id)).map(pick(SC.item));
+        const subs = (see ? mock.subOrders : []).filter((x) => oids.has(Number(x.order_id))).sort((a, z) => Number(a.id) - Number(z.id)).map(pick(SC.sub));
+        const skus = new Set(items.filter((i) => !i.removed && i.sku).map((i) => i.sku)); const pids = new Set(items.filter((i) => i.product_id != null).map((i) => Number(i.product_id)));
+        const seeProducts = see || hasPerm(u, 'products.view') !== 'N'; const seeLeads = see || hasPerm(u, 'products.view') !== 'N' || hasPerm(u, 'vendors.view') !== 'N';
+        const ships = new Map(); (see ? mock.shipments || [] : []).filter((r) => r.payer === 'customer' && oids.has(Number(r.order_id))).forEach((r) => ships.set(Number(r.order_id), Math.round(((ships.get(Number(r.order_id)) || 0) + (Number(r.amount) || 0)) * 100) / 100));
+        const named = new Set(items.concat(subs).map((x) => x.vendor_id).filter(Boolean).map(String));
+        return json(200, {
+          orders: shown.map((o) => pick(SC.order)(viewRow(u, o))), items, subs,
+          customs: shown.filter((o) => o.status_custom).map((o) => ({ id: o.id, status_custom: o.status_custom })),
+          products: seeProducts ? mock.products.filter((x) => skus.has(x.sku)).map((x) => ({ sku: x.sku, image_url: x.image_url ?? null, permalink: x.permalink ?? null, lang: x.lang ?? null })) : [],
+          leads: seeLeads ? (mock.productLeads || []).filter((x) => pids.has(Number(x.product_id))).map((x) => ({ product_id: x.product_id, days: x.days })) : [],
+          ships: [...ships].map(([order_id, amount]) => ({ order_id, amount })),
+          vendors: hasPerm(u, 'vendors.view') !== 'N' ? mock.vendors.filter((v) => !ids || named.has(String(v.id))).map((v) => ({ id: v.id, name: v.name, lead_days: v.lead_days ?? null })).sort((a, z) => String(a.id).localeCompare(String(z.id))) : [],
+          statuses: ids ? null : (see ? mock.statusMap : []).slice().sort((a, z) => (a.sort ?? 0) - (z.sort ?? 0)).map((x) => ({ system_status: x.system_status, woo_status: x.woo_status ?? null, direction: x.direction ?? null, sort: x.sort ?? null, base: x.base ?? null })),
+          states: ids ? null : mock.wooStates.slice().sort((a, z) => String(a.code).localeCompare(String(z.code))).map((x) => ({ code: x.code, name: x.name })),
+          archived: ids ? null : live.filter((o) => o.archived_at).length,
+        });
+      }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
       const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
       if (ot && OT_METHODS[ot[1]].includes(method)) {
@@ -2491,7 +2536,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
       const add = isAdmin(u) || hasPerm(u, 'products.add') === 'F'; const edit = isAdmin(u) || hasPerm(u, 'products.edit') === 'F';
-      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'image_tools', 'model_prices', 'image_price', 'image_fetch', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
       if (action.startsWith('bridge_')) {
         // decision 11: the system as the Magnific site's MCP client — the mock keeps the account's state in mock.magnific and answers
         // like the server: status (the tool's members; the admin sees the account), link (the admin → an https sign-in url with a state),
@@ -2692,9 +2737,49 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, { result: 'ok', bucket, path: target });
       }
       if (action === 'probe') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (mock.imgFail === 'not_configured') return json(503, { error: 'not_configured', configured: false }); if (mock.imgFail === 'key_refused') return json(503, { error: 'not_configured', configured: true, status: 401 }); return json(200, { result: 'ok', provider: 'magnific', shape: { credits: 'number', plan: { name: 'string' } }, models: MODEL_IDS }); }
+      // 2026-12-23-ai-models-live.md as ai-images answers it: the products pages' platforms (image_tools — mock.imgTools = { linked, low,
+      // paused, news, pdef, pending, prices, more }), each model's price from its platform (model_prices — mock.priceCalls), this image's
+      // price (image_price), a picked platform's image on the catalog's path (create / generate with tool + model) and a late one (image_fetch)
+      const ITc = globalThis.IBImageTools; const PT = mock.imgTools || {}; const mktM = isAdmin(u) || hasPerm(u, 'marketing.create') === 'F'; const imE = imagineCanEdit(mock.imagine, u, isAdmin); // (what is linked and what it costs: an editor of «تخيّل» reads it too)
+      const pickOf = () => { if (b.tool == null) return null; if (typeof b.tool !== 'string' || !ITc.tool(b.tool) || b.tool === 'space') return { error: json(400, { error: 'bad_request', field: 'tool' }) };
+        if (!ITc.modelsOf(b.tool).some((x) => x.id === b.model)) return { error: json(409, { error: 'model_gone', tool: b.tool }) }; return { tool: b.tool, model: b.model }; };
+      const priceOne = (tool, id) => (PT.prices && PT.prices[tool] && Object.prototype.hasOwnProperty.call(PT.prices[tool], id) ? PT.prices[tool][id] : tool === 'higgsfield' ? 0.04 : tool === 'magnific' ? 55 : null);
+      if (action === 'image_tools') {
+        if (!(add || edit || mktM || imE)) return json(401, { error: 'unauthorized' }); mock.imgToolsCalls = (mock.imgToolsCalls || 0) + 1;
+        return json(200, { result: 'ok', linked: PT.linked || ['magnific_api'], paused: PT.paused || {}, low: PT.low || [], news: PT.news || {}, live: PT.live || null, pdef: PT.pdef || null, def: { post: null, carousel: null }, caps: { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } } });
+      }
+      if (action === 'model_prices') {
+        const kind = b.kind === 'image' || b.kind === 'video' ? b.kind : null; if (!kind) return json(400, { error: 'bad_request', field: 'kind' });
+        if (kind === 'video' ? !mktM : !(add || edit || mktM || imE)) return json(401, { error: 'unauthorized' });
+        if (b.tool !== 'magnific' && b.tool !== 'higgsfield') return json(400, { error: 'bad_request', field: 'tool' });
+        mock.priceCalls = mock.priceCalls || []; mock.priceCalls.push({ by: u.email, kind, tool: b.tool });
+        if (mock.priceHold) await mock.priceHold; // a test holds the prices until it lets them go (the picker's menu open meanwhile)
+        const VTc = globalThis.IBVideoTools; // a video model's price is a second of its own list (the video catalog), an image's of the image one
+        const ids = (kind === 'video' ? ((VTc && VTc.tool(b.tool)) || { models: [] }).models : ITc.modelsOf(b.tool)).map((x) => x.id); const n = mock.priceCalls.filter((x) => x.tool === b.tool && x.kind === kind).length; const upto = PT.more ? Math.min(ids.length, n * 5) : ids.length;
+        const prices = {}; const none = []; ids.slice(0, upto).forEach((id) => { const v = priceOne(b.tool, id); if (v == null) none.push(id); else prices[id] = v; });
+        return json(200, { result: 'ok', kind, tool: b.tool, unit: b.tool === 'magnific' ? 'credits' : 'usd', per: kind === 'image' ? 'image' : 'second', prices, upto: [], none, more: upto < ids.length });
+      }
+      if (action === 'image_price') {
+        if (!(add || edit || mktM)) return json(401, { error: 'unauthorized' }); const pk = pickOf(); if (!pk) return json(400, { error: 'bad_request', field: 'tool' }); if (pk.error) return pk.error;
+        mock.imgPrices = mock.imgPrices || []; mock.imgPrices.push({ by: u.email, ...pk, size: b.size || null, refs: b.refs || 0 });
+        const m = ITc.model(pk.tool, pk.model);
+        if (pk.tool === 'magnific_api') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'credits', amount: m.credits || null, est: true, ...((PT.low || []).includes('magnific_api') ? { low: true } : {}) });
+        if (pk.tool === 'openai' || pk.tool === 'gemini') return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: 'usd', amount: m.usd ?? null });
+        return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: pk.tool === 'higgsfield' ? 'usd' : 'credits', amount: priceOne(pk.tool, pk.model), ...(pk.tool === 'magnific' && (PT.low || []).includes('magnific') ? { low: true } : {}) });
+      }
+      if (action === 'image_fetch') {
+        if (!(add || edit)) return json(401, { error: 'unauthorized' });
+        const run = mock.aiRuns.find((x) => x.id === Number(b.run_id)); if (!run || run.created_by !== u.id || !run.output || !run.output.bucket) return json(404, { error: 'not_found' });
+        if (run.status !== 'pending') return json(409, { error: 'closed', status: run.status, path: Array.isArray(run.output.paths) ? run.output.paths[0] : null });
+        if (PT.pending > 0) { PT.pending -= 1; return json(200, { result: 'pending', run_id: run.id, provider: run.output.provider }); }
+        const path = run.output.path; (run.output.bucket === 'studio' ? mock.studioObjects : mock.imgObjects).set(path, { type: 'image/png', size: PNG_1PX.length, by: 'ai' });
+        Object.assign(run, { status: 'ok', output: { paths: [path], bucket: run.output.bucket, provider: run.output.provider } });
+        return json(200, { result: 'ok', bucket: run.output.bucket, path, paths: [path], credits: run.credits, run_id: run.id });
+      }
       const may = action === 'generate' ? add : action === 'edit' ? (b.path ? add : edit) : add || edit;
       if (!may) return json(401, { error: 'unauthorized' });
-      const parsed = action === 'generate' ? parseGenerate(b) : action === 'edit' ? parseEdit(b) : parseCreate(b);
+      const picked = action === 'create' || action === 'generate' ? pickOf() : null; if (picked && picked.error) return picked.error;
+      const parsed = action === 'generate' ? parseGenerate(picked ? { ...b, model: null } : b) : action === 'edit' ? parseEdit(b) : parseCreate(picked ? { ...b, model: null } : b);
       if (parsed.error) return json(400, parsed);
       const req = parsed.req;
       mock.imgCalls.push({ action, by: u.email, ...b, image: b.image ? { media_type: b.image.media_type, bytes: String(b.image.data || '').length } : undefined });
@@ -2732,7 +2817,9 @@ export async function installSupabaseMock(page, opts = {}) {
         if (req.shape === 'category') label = 'صورة قسم · ' + label; // category-ai decision 4: a category's image, like the server
         where = (k) => toolPath(u.id, stamp, k, 'png');
       }
-      const model = req.model; const planned = creditsFor(model, count);
+      if (picked && count !== 1) return json(400, { error: 'bad_request', field: 'count' });
+      const model = picked ? picked.model : req.model;
+      const planned = !picked ? creditsFor(model, count) : picked.tool === 'magnific_api' ? (ITc.model('magnific_api', model).credits || 0) : picked.tool === 'magnific' ? (priceOne('magnific', model) || 0) : 0;
       const base = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'image', source, label, product_id: productId, batch_id: batchId, item_index: itemIndex, model, credits: 0, cost_usd: 0, output: null };
       // the cap (0025 ai_image_run_start): this Cairo month's image credits + the planned ones over settings «ai».image_monthly_credits
       const cfg = imageSettings((mock.settings.find((x) => x.section === 'ai') || {}).data, {});
@@ -2740,14 +2827,22 @@ export async function installSupabaseMock(page, opts = {}) {
       const spent = mock.aiRuns.filter((x) => x.action === 'image' && cairoDayOf(x.created_at).slice(0, 7) === month).reduce((t, x) => t + (Number(x.credits) || 0), 0);
       if ((cfg.monthlyCredits != null && spent + planned > cfg.monthlyCredits) || mock.imgFail === 'ai_cap') { mock.aiRuns.push({ ...base, status: 'cap', error: 'ai_cap' }); return json(402, { error: 'ai_cap' }); }
       const fail = mock.imgFail;
+      // decision 12 of 2026-12-23-ai-models-live.md: the linked account's credits all spent — Magnific refuses, nothing spent, «رصيده خلص»
+      if (fail === 'credits_low' && picked && picked.tool === 'magnific') { mock.aiRuns.push({ ...base, tool: 'magnific', status: 'error', error: 'credits_low' }); mock.imgTools = Object.assign({}, PT, { low: [...new Set([...(PT.low || []), 'magnific'])] }); return json(402, { error: 'credits_low', provider: 'magnific' }); }
       if (fail === 'not_configured' || fail === 'busy' || fail === 'ai_error') { mock.aiRuns.push({ ...base, status: 'error', error: fail, credits: fail === 'busy' ? planned : 0, cost_usd: fail === 'busy' ? usdOf(planned) : 0 }); return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : 502, fail === 'not_configured' ? { error: fail, configured: false } : { error: fail }); }
       if (fail === 'key_refused') { mock.aiRuns.push({ ...base, status: 'error', error: 'not_configured', credits: 0, cost_usd: 0, output: { configured: true, status: 401 } }); return json(503, { error: 'not_configured', configured: true, status: 401 }); }
       if (fail === 'refused') { mock.aiRuns.push({ ...base, status: 'refused', error: 'refused' }); return json(200, { result: 'refused', model, credits: 0, run_id: base.id }); }
       const paths = Array.from({ length: count }, (_, k) => where(k + 1));
+      // a picked platform that had not finished within the request (mock.imgTools.pending > 0): the run kept pending, image_fetch brings it
+      if (picked && picked.tool !== 'magnific_api' && PT.pending > 0) { PT.pending -= 1; const run = { ...base, model, tool: picked.tool, status: 'pending', error: null, credits: planned, cost_usd: 0, output: { provider: picked.tool, ref: 'ref-' + base.id, path: paths[0], bucket } }; mock.aiRuns.push(run); return json(200, { result: 'pending', run_id: run.id, provider: picked.tool }); }
       paths.forEach((k) => (bucket === 'studio' ? mock.studioObjects : mock.imgObjects).set(k, { type: 'image/png', size: PNG_1PX.length, by: 'ai' }));
-      const run = { ...base, status: 'ok', error: null, credits: planned, cost_usd: usdOf(planned), output: { paths, bucket } };
+      // as the server keeps a picked platform's run (decision 12): Higgsfield's cents as its credits, OpenAI / Gemini their dollars, the
+      // account its credits, the API key its credits with their dollars
+      const cost = !picked ? { credits: planned, cost_usd: usdOf(planned) } : picked.tool === 'higgsfield' ? { credits: Math.ceil((priceOne('higgsfield', model) || 0) * 100), cost_usd: 0 }
+        : picked.tool === 'openai' || picked.tool === 'gemini' ? { credits: 0, cost_usd: Number(ITc.model(picked.tool, model).usd) || 0 } : picked.tool === 'magnific' ? { credits: planned, cost_usd: 0 } : { credits: planned, cost_usd: usdOf(planned) };
+      const run = { ...base, model, ...(picked ? { tool: picked.tool } : {}), status: 'ok', error: null, ...cost, output: { paths, bucket, ...(picked ? { provider: picked.tool } : {}) } };
       mock.aiRuns.push(run);
-      return json(200, { result: 'ok', bucket, path: paths[0], paths, credits: planned, model, run_id: run.id });
+      return json(200, { result: 'ok', bucket, path: paths[0], paths, credits: cost.credits, ...(picked ? { cost_usd: cost.cost_usd } : {}), model, run_id: run.id });
     }
     // cs-wa (6.4, decisions 21–22): the admin's wa_status (the states + the QR, from mock.wa — a test moves it along) and wa_logout
     if (method === 'POST' && path === '/functions/v1/cs-wa') {
@@ -3196,7 +3291,7 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, { action, result: 'ok', counts: { pushed, restored: 0, waiting: 0, failed: 0 }, failed: [] });
       }
-      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? (hasPerm(u, 'orders.view') !== 'N' || isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action.startsWith('vendor_address_') ? (isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
+      if (!u || !(action === 'push_status' ? hasPerm(u, 'orders.status') === 'F' : (action === 'order_trash' || action === 'suborder_trash' || action === 'line_trash' || action === 'line_qty' || action === 'line_add' || action === 'suborder_status') ? hasPerm(u, 'orders.status') === 'F' && hasPerm(u, 'orders.view') !== 'N' : (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_pickup_again' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_zones' ? (hasPerm(u, 'orders.view') !== 'N' || isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action.startsWith('vendor_address_') ? (isAdmin(u) || ['F', 'P'].includes(hasPerm(u, 'vendors.edit'))) : action === 'order_address' ? (isAdmin(u) || hasPerm(u, 'orders.edit') !== 'N') && hasPerm(u, 'orders.view') !== 'N' : action === 'bosta_cod' ? (isAdmin(u) || hasPerm(u, 'orders.view') !== 'N') : (action === 'order_create' || action === 'order_pay_link') ? (isAdmin(u) || hasPerm(u, 'orders.status') === 'F') : action === 'push_vendor' ? mayPushVendor() : (action === 'statement' || action === 'withdrawals') ? hasPerm(u, 'accounts.view') !== 'N' : action === 'thumbs' ? (hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N') : action === 'withdraw_approve' || action === 'withdraw_reject' || action === 'withdraw_create' ? (isAdmin(u) || hasPerm(u, 'accounts.approve') === 'F')
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'bosta_rate' ? (isAdmin(u) || hasPerm(u, 'cs.view') !== 'N')
         : action === 'product_get' || action === 'styles' || action === 'site_brands' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
@@ -3700,13 +3795,17 @@ export async function installSupabaseMock(page, opts = {}) {
         const wh = locs.find((l) => l.id === cfg.warehouse) || locs.find((l) => l.isDefault) || null;
         return json(200, { action, result: 'ok', locations: locs, warehouse: wh ? wh.id : '', receiver: cfg.receiver || (wh ? wh.contact : ''), phone: cfg.phone || (wh ? wh.phone : '') });
       }
+      // decision 15 (live pickup 15): a maker's pickup from a location another maker has (vendor_addresses) and he has not → that maker's
+      // name; woo-sync refuses it (409 other_maker) unless the person said the pieces are there (other_ok)
+      const otherMaker = (loc, vid) => { if (!vid || !loc) return null; const at = (mock.vendorAddresses || []).filter((r) => r.bosta_id === loc); if (!at.length || at.some((r) => r.vendor_id === vid)) return null; const v = (mock.vendors || []).find((x) => x.id === at[0].vendor_id); return (v && v.name) || 'مبتكر تاني'; };
       if (action === 'bosta_pickup') { // 0145: warehouse rows + orders typed, one courier visit
         if (!mock.bostaKey) return json(409, { error: 'no_key' });
         if (!b.location) return json(400, { error: 'bad_request', field: 'location' });
+        if (b.from !== 'warehouse' && b.other_ok !== true) { const other = otherMaker(b.location, b.vendor_id); if (other) { (mock.otherRefusals = mock.otherRefusals || []).push({ action, location: b.location }); return json(409, { error: 'other_maker', owner: other, field: 'location' }); } }
         (mock.pickupCalls = mock.pickupCalls || []).push({ ...b, by: u.email });
         mock.bostaPickups = mock.bostaPickups || []; const id = mock.bostaPickups.length + 1; let n = 0;
         const deliveries = [];
-        for (const r of (Array.isArray(b.warehouse) ? b.warehouse : [])) { n += 1; deliveries.push({ kind: 'warehouse', order_id: null, note: r.note || null, parcels: r.parcels || 1, delivery: 'dP' + id + '-' + n, tracking: String(7060000 + id * 10 + n), cod: 0, error: null }); }
+        for (const r of (Array.isArray(b.warehouse) ? b.warehouse : [])) { if (mock.pickupWaybillRefuse) { deliveries.push({ kind: 'warehouse', order_id: null, note: r.note || null, parcels: r.parcels || 1, delivery: null, tracking: null, cod: 0, error: 'refused', message: mock.pickupWaybillRefuse }); continue; } n += 1; deliveries.push({ kind: 'warehouse', order_id: null, note: r.note || null, parcels: r.parcels || 1, delivery: 'dP' + id + '-' + n, tracking: String(7060000 + id * 10 + n), cod: 0, error: null }); }
         for (const oid of [...new Set((String(b.orders || '').match(/\d{3,12}/g) || []).map(Number))]) {
           const o = mock.orders.find((x) => Number(x.id) === oid);
           if (!o) { deliveries.push({ kind: 'order', order_id: oid, delivery: null, tracking: null, cod: null, error: 'missing' }); continue; }
@@ -3716,9 +3815,24 @@ export async function installSupabaseMock(page, opts = {}) {
           deliveries.push({ kind: 'order', order_id: oid, delivery: o.bosta_delivery, tracking: o.bosta_tracking, cod, error: null, ...(b.return_to ? { ret: 'set' } : {}) });
         }
         const ok = deliveries.filter((d) => d.delivery);
-        mock.bostaPickups.push({ id, vendor_id: b.vendor_id || null, location_id: b.location, location_name: b.location, scheduled_date: b.date, slot: b.slot, receiver_name: b.receiver || null, delivery_id: ok[0] ? ok[0].delivery : null, tracking: ok[0] ? ok[0].tracking : null, pickup_id: ok.length ? 'PK' + id : null, state: ok.length ? 'sent' : 'failed', deliveries, created_at: new Date().toISOString() });
+        const courierNo = ok.length && mock.pickupRefuse ? String(mock.pickupRefuse) : '';
+        mock.bostaPickups.push({ id, vendor_id: b.vendor_id || null, location_id: b.location, location_name: b.location, scheduled_date: b.date, slot: b.slot, receiver_name: b.receiver || null, delivery_id: ok[0] ? ok[0].delivery : null, tracking: ok[0] ? ok[0].tracking : null, pickup_id: ok.length && !courierNo ? 'PK' + id : null, state: ok.length && !courierNo ? 'sent' : 'failed', error: courierNo ? 'pickup: ' + courierNo : ok.length ? null : 'no_waybill', deliveries, source: b.from === 'warehouse' ? 'warehouse' : 'maker', created_at: new Date().toISOString() });
         if (!ok.length) return json(200, { action, id, result: 'failed', error: 'no_waybill', deliveries });
+        if (courierNo) return json(200, { action, id, result: 'partial', error: 'refused', message: courierNo, step: 'pickup', deliveries });
         return json(200, { action, id, result: 'ok', pickup: 'PK' + id, delivery: ok[0].delivery, tracking: ok[0].tracking, deliveries });
+      }
+      if (action === 'bosta_pickup_again') { // 23 Dec: the courier for the waybills already made, another day — never a waybill
+        if (!mock.bostaKey) return json(409, { error: 'no_key' });
+        const row = (mock.bostaPickups || []).find((r) => Number(r.id) === Number(b.id));
+        if (!row) return json(404, { error: 'not_found' });
+        if (row.pickup_id || row.state === 'sent') return json(409, { error: 'already' });
+        if (!(row.deliveries || []).some((d) => d && d.delivery) && !row.delivery_id) return json(409, { error: 'no_waybill' });
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return json(400, { error: 'bad_request', field: 'date' });
+        if (b.other_ok !== true) { const other = otherMaker(row.location_id, row.vendor_id); if (other) { (mock.otherRefusals = mock.otherRefusals || []).push({ action, id: row.id }); return json(409, { error: 'other_maker', owner: other }); } }
+        (mock.againCalls = mock.againCalls || []).push({ ...b, by: u.email });
+        if (mock.againRefuse) { row.error = 'pickup: ' + mock.againRefuse; return json(200, { action, id: row.id, result: 'failed', error: 'refused', message: String(mock.againRefuse), step: 'pickup' }); }
+        Object.assign(row, { state: 'sent', pickup_id: 'PKA' + row.id, scheduled_date: b.date, slot: b.slot, error: null });
+        return json(200, { action, id: row.id, result: 'ok', pickup: row.pickup_id, date: b.date, slot: b.slot, made: (row.deliveries || []).filter((d) => d && d.delivery).length });
       }
       // comments decision 10: the site's own product photos for a report that goes out as a file — a tiny PNG for each upload of
       // the site (mock.thumbs: each call's urls; mock.thumbsDown: none can be read)

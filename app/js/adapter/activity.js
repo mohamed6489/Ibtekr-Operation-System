@@ -37,9 +37,12 @@
     try { const { data, error } = await c.from('activity_log').select('id, at, action, new_value, actor:profiles(name)').in('action', (Array.isArray(action) ? action : [action]).map(String)).order('at', { ascending: false }).limit(limit); return error ? [] : (data || []).map(toRow); } catch (e) { return []; }
   }
   async function recent(limit = 5) { return (await read(limit)) || []; }
+  // «آخر نشاط» is read again behind the member's back — after his action is logged, and every 5 minutes on the dashboard: no
+  // «بنحمّل…» pill for it (IBBusy.hush; Safwat 23 Dec — the pill showed after a click as if the click were still loading)
+  const behind = (p) => { const B = window.IBBusy; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
   async function refresh() {
     if (!client() || !signedIn()) return;
-    const r = await read(25);
+    const r = await behind(read(25));
     // app.crash is the screen's error report for the developer (crash-guard.js), not something a member did: never in «آخر نشاط»
     rows = r ? r.filter((x) => x.action !== 'app.crash') : rows || [];
     try { document.dispatchEvent(new Event('ib:activity')); } catch (e) { /* a bad listener must not fail the log */ }
@@ -62,5 +65,17 @@
   const dayBounds = (from, to) => ({ gte: ISO_DAY.test(String(from || '')) ? instant(from, 0, 0, 0, 0) : null, lte: ISO_DAY.test(String(to || '')) ? instant(to, 23, 59, 59, 999) : null });
   const cairoDay = (at) => { const s0 = String(at == null ? '' : at); if (!s0) return ''; if (s0.indexOf('T') < 0) return s0.slice(0, 10); const d = new Date(s0); return isNaN(d) ? s0.slice(0, 10) : new Intl.DateTimeFormat('en-CA', CAIRO).format(d); };
   const inPeriod = (range, at) => { if (!range || !ISO_DAY.test(String(range.from || '')) || !ISO_DAY.test(String(range.to || ''))) return true; const d = cairoDay(at); return !!d && d >= range.from && d <= range.to; };
-  window.IBActivity = { log, LOGGED_PREFIXES, LOGGED_ACTIONS, recent, byAction, cached: () => rows, refresh, clear: () => { rows = null; }, dayBounds, cairoDay, inPeriod };
+  // a stamp's day and time on Cairo's clock, whatever the device's own zone — a log's time column (decision 15 of
+  // 2026-12-23-ai-models-live.md: «سجل الصور» showed the instant's UTC slice, «2026-12-23 21:19» for 11:19 PM in Cairo). Like cairoDay,
+  // a stamp with no «T» is already Cairo's; anything else that is not an instant gives null. The formatter is made once.
+  let clockFmt = null;
+  const cairoClock = (at) => {
+    const s0 = String(at == null ? '' : at); if (!s0) return null;
+    if (s0.indexOf('T') < 0) { const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?/.exec(s0); return m ? { day: m[1], hm: m[2] || '' } : null; }
+    const d = new Date(s0); if (isNaN(d)) return null;
+    clockFmt = clockFmt || new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const p = Object.fromEntries(clockFmt.formatToParts(d).map((x) => [x.type, x.value]));
+    return { day: p.year + '-' + p.month + '-' + p.day, hm: p.hour + ':' + p.minute };
+  };
+  window.IBActivity = { log, LOGGED_PREFIXES, LOGGED_ACTIONS, recent, byAction, cached: () => rows, refresh, clear: () => { rows = null; }, dayBounds, cairoDay, cairoClock, inPeriod };
 })();

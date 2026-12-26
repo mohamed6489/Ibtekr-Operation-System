@@ -149,12 +149,12 @@ Deno.test('the right X-Sync-Secret → system mode: orders pulled with the exact
   assertEquals(body.counts.orders, { orders: 2, sub_orders: 2, skipped: 1, conflicts: 0, failed: 0, pages: 1, done: true, healed: 0, repushed: 0 });
 
   assertEquals(woo.calls.length, 1);
-  assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any', per_page: '100', page: '1' });
+  assertEquals(woo.calls[0].query, { after: '2026-08-14T00:00:00', dates_are_gmt: 'true', orderby: 'id', order: 'asc', status: 'any', per_page: '100', page: '1' });
   assertEquals(woo.calls[0].headers.authorization, WC_AUTH);
   assertEquals(db.rows('orders').map((o: any) => o.id), [1001, 1002]);
   assertEquals(db.rows('sub_orders').map((s: any) => s.woo_order_id), [2001, 2002]);
   assertEquals(db.row('order_items', 1).sub_order_id, db.row('sub_orders', 2001, 'woo_order_id').id);
-  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-21T09:29:00Z', last_run: NOW, count: 5, pages: 1, done: true });
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-21T09:30:00Z', last_run: NOW, count: 5, pages: 1, done: true });
   const log = db.rows('woo_sync_log').find((r: any) => r.entity === 'orders')!;
   assertEquals([log.kind, log.direction, log.action, log.result], ['cron', 'in', 'sync', 'ok']);
   assertFalse(writtenText(db).includes(PHONE));
@@ -269,10 +269,27 @@ Deno.test('the repush: a site that refuses is logged as one more try and asked a
   assertEquals(done.woo.calls.filter((c: any) => c.path === 'wc/v3/orders/1001').length, 0);
 });
 
-Deno.test('the next run asks only for orders modified after the saved cursor', async () => {
+Deno.test('the next run asks only for orders modified after the saved cursor (UTC with no zone on it — products_sync_test.ts)', async () => {
   const { woo, deps } = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
   await call(deps, { action: 'orders' });
-  assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00Z');
+  assertEquals(woo.calls[0].query.modified_after, '2026-10-21T09:29:00');
+});
+
+Deno.test('decision 22: a quiet run writes no cursor; a run that moved it writes it once, with done', async () => {
+  const kept = { cursor: '2026-10-21T09:30:00Z', last_run: 'earlier', count: 1, pages: 1, done: true };
+  const quiet = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([]) } });
+  assertEquals((await call(quiet.deps, { action: 'orders' })).res.status, 200);
+  assertEquals(quiet.db.writes('sync_state').length, 0, 'a quiet run writes no cursor');
+  assertEquals(quiet.db.row('sync_state', 'orders', 'key').value, kept);
+  const moved = setup({ seed: { sync_state: [{ key: 'orders', value: kept }] }, routes: { 'GET wc/v3/orders': page([single(1004, 44, '2026-10-21T11:00:00')]) } });
+  await call(moved.deps, { action: 'orders' });
+  assertEquals(moved.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T11:00:00Z', true]]);
+  // a saved state that never said done (an old row): written once with done, then quiet
+  const old = setup({ seed: { sync_state: [{ key: 'orders', value: { cursor: '2026-10-21T09:29:00Z' } }] }, routes: { 'GET wc/v3/orders': page([]) } });
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').map((c: any) => [c.rows[0].value.cursor, c.rows[0].value.done]), [['2026-10-21T09:29:00Z', true]]);
+  await call(old.deps, { action: 'orders' });
+  assertEquals(old.db.writes('sync_state').length, 1, 'the next quiet run writes nothing');
 });
 
 Deno.test('pagination: a full page asks for the next one, X-WP-TotalPages ends the run', async () => {
@@ -283,17 +300,19 @@ Deno.test('pagination: a full page asks for the next one, X-WP-TotalPages ends t
   assertEquals(woo.calls.map((c) => c.query.page), ['1', '2']);
   assertEquals(db.rows('orders').length, 102);
   assertEquals(body.counts.orders.pages, 2);
-  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-22T07:59:01Z');
+  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-22T08:00:01Z');
 });
 
-Deno.test('at most 50 pages per run: the run stops, keeps its cursor and says done = false', async () => {
+Deno.test('at most 50 pages per run: the run stops, keeps its place and says done = false; the cursor moves when the next run has read the rest', async () => {
   const pageOf = (n: number) => Array.from({ length: 100 }, (_, i) => single(7000 + i, 44, `2026-10-${String(1 + Math.floor(n / 3)).padStart(2, '0')}T0${n % 3}:00:${String(i % 60).padStart(2, '0')}`));
-  const { db, woo, deps } = setup({ routes: { 'GET wc/v3/orders': (c: any) => page(pageOf(Number(c.query.page)), 999) } });
+  const { db, woo, deps } = setup({ routes: { 'GET wc/v3/orders': (c: any) => (c.query.page === '51' ? page([single(9000, 44, '2026-10-02T00:00:00')], 51) : page(pageOf(Number(c.query.page)), 51)) } });
   const { body } = await call(deps, { action: 'orders' });
   assertEquals(woo.calls.length, 50);
   assertEquals([body.counts.orders.pages, body.counts.orders.done], [50, false]);
-  const state = db.row('sync_state', 'orders', 'key').value;
-  assertEquals([state.pages, state.done, state.count, state.cursor], [50, false, 5000, '2026-10-17T01:59:59Z']);
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: null, last_run: NOW, count: 5000, pages: 50, done: false, window: { page: 51, newest: '2026-10-17T02:00:59Z', from: NOW } });
+  await call(deps, { action: 'orders' });
+  assertEquals(woo.calls.slice(50).map((c) => c.query.page), ['50', '51'], 'from a page back');
+  assertEquals(db.row('sync_state', 'orders', 'key').value, { cursor: '2026-10-17T02:00:59Z', last_run: NOW, count: 101, pages: 51, done: true });
 });
 
 Deno.test('a Dokan network error → the orders are written without a maker; the store is asked once per run (one error row) and again on the next run', async () => {
@@ -340,7 +359,7 @@ Deno.test('one row refused with a data error (22xxx / 23xxx) in a batch of three
   const errors = db.rows('woo_sync_log').filter((r: any) => r.result === 'error');
   assertEquals(errors.map((r: any) => [r.kind, r.direction, r.entity, r.entity_id, r.action]), [['sync', 'in', 'orders', '1002', 'upsert']]);
   assertEquals(errors[0].detail, { error: 'DbError: orders: invalid input syntax for type numeric' });
-  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-21T09:19:00Z', 'the cursor moves past the page');
+  assertEquals(db.row('sync_state', 'orders', 'key').value.cursor, '2026-10-21T09:20:00Z', 'the cursor moves past the page');
   assertFalse(writtenText(db).includes(PHONE));
 });
 
@@ -692,15 +711,14 @@ Deno.test('vendors (the owner, 2 Nov): a store gone from the site marks its make
   assertEquals([r4.body.counts.vendors.removed, empty.db.rows('vendors').filter((x: any) => x.site_removed_at).length], [0, 0]);
 });
 
-Deno.test('vendors: a second run over the same stores with no change on either side writes the mirrors only (no activity row); the team\'s rename stays and is not pushed when nothing is pending', async () => {
+Deno.test('vendors (usage plan decision 19): a second run over the same stores with no change on either side writes nothing — no UPDATE, no activity row, no «vendors» signal; the team\'s rename stays and is not pushed when nothing is pending', async () => {
   const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900)]) } });
   await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
   assertEquals(db.rows('vendors').map((v: any) => [v.woo_vendor_id, v.name, v.joined_at]), [[44, 'Store 44', '2025-01-02'], [900, 'Store 900', '2025-01-02']]);
-  // the same page again: nothing changed on the site, nothing changed here
+  // the same page again: nothing changed on the site, nothing changed here — the rows are not written (their woo_synced_at is fresh)
   const { body } = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
-  assertEquals(body.counts.vendors.vendors, 2);
-  assertEquals(db.writes('vendors').slice(1).map((w: any) => [w.op, Object.keys(w.patch).sort(), w.filters]),
-    [['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 44]]], ['update', ['banner_url', 'logo_url', 'push_pending', 'raw', 'woo_payment_methods', 'woo_snapshot', 'woo_synced_at'], [['eq', 'woo_vendor_id', 900]]]]);
+  assertEquals(body.counts.vendors.vendors, 2, 'both still counted as synced');
+  assertEquals(db.writes('vendors').slice(1), [], 'an unchanged maker is never written');
   assertEquals(db.rows('activity_log'), []);
   // the team renamed one in between (the adapter's push is a separate call; here it is not pending), the site renamed the other
   const snap = (id: number) => db.row('vendors', id, 'woo_vendor_id').woo_snapshot;
@@ -714,14 +732,58 @@ Deno.test('vendors: a second run over the same stores with no change on either s
   assertEquals(db2.rows('woo_sync_log').filter((r: any) => r.result !== 'ok').length, 0, 'no error row: the write is an update, never a partial upsert');
 });
 
+Deno.test('vendors (usage plan decision 19): an unchanged maker\'s «آخر مزامنة مع الموقع» is confirmed at most every 6 hours — all of them in one UPDATE of woo_synced_at alone; a moved mirror (the logo) writes that maker only', async () => {
+  const { db, deps } = setup({ seed: { vendors: [] }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900), wooStore(2376)]) } });
+  await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const before = db.writes('vendors').length;
+  // 44 and 900 last confirmed 7 hours ago, 2376 an hour ago — nothing changed on either side
+  const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600 * 1000).toISOString();
+  db.patch('vendors', 44, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 900, { woo_synced_at: ago(7) }, 'woo_vendor_id'); db.patch('vendors', 2376, { woo_synced_at: ago(1) }, 'woo_vendor_id');
+  const r1 = await call(deps, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  assertEquals(r1.body.counts.vendors.vendors, 3);
+  assertEquals(db.writes('vendors').slice(before).map((w: any) => [w.op, w.patch, w.filters]), [['update', { woo_synced_at: NOW }, [['in', 'woo_vendor_id', [44, 900]]]]], 'one statement for the stale ones, woo_synced_at alone');
+  assertEquals([db.row('vendors', 44, 'woo_vendor_id').woo_synced_at, db.row('vendors', 2376, 'woo_vendor_id').woo_synced_at], [NOW, ago(1)]);
+  // the site changed 900's logo (a read-only mirror): that maker alone is written, with the whole patch as before
+  const mid = db.writes('vendors').length;
+  const { deps: deps2, db: db2 } = setup({ seed: { vendors: db.rows('vendors') }, routes: { 'GET dokan/v1/stores': page([wooStore(44), wooStore(900, { gravatar: 'https://woo.test/g/900-new.jpg' }), wooStore(2376)]) } });
+  await call(deps2, { action: 'vendors' }, { jwt: 'jwt-admin' });
+  const w2 = db2.writes('vendors');
+  assertEquals(w2.map((w: any) => w.filters), [[['eq', 'woo_vendor_id', 900]]], 'only the maker whose mirror moved');
+  assertEquals([w2[0].patch.logo_url, w2[0].patch.woo_synced_at], ['https://woo.test/g/900-new.jpg', NOW]);
+  assert(mid >= before);
+});
+
+Deno.test('categories (usage plan decision 19): the quarter-hour pull writes only the categories and brands the site changed — the mirror read once a run (it also tells that menu_order / ar_id are there: no one-column probes); unchanged → no write, no «products» signal', async () => {
+  const cats = [{ id: 10, name: 'Lighting', slug: 'lighting', parent: 0, menu_order: 1 }, { id: 11, name: 'Wall Lamp', slug: 'wall-lamp', parent: 10, menu_order: 2 }];
+  const brands = [{ id: 70, name: 'Ibtekr', slug: 'ibtekr', parent: 0 }];
+  const routes = { 'GET wc/v3/products/categories': page(cats), 'GET wc/v3/products/brands': page(brands) };
+  const { db, deps } = setup({ routes });
+  await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals(db.rows('woo_categories').map((c: any) => [c.id, c.name, c.parent_id, c.menu_order]), [[10, 'Lighting', null, 1], [11, 'Wall Lamp', 10, 2]]);
+  assertEquals(db.rows('woo_brands').map((b: any) => [b.id, b.name]), [[70, 'Ibtekr']]);
+  // the same answer again: nothing is written
+  const n = db.writes().length;
+  const again = await call(deps, { action: 'categories' }, { jwt: 'jwt-admin' });
+  assertEquals([again.body.counts.categories.categories, again.body.counts.categories.brands], [2, 1], 'still counted');
+  assertEquals(db.writes().slice(n).filter((w: any) => w.table === 'woo_categories' || w.table === 'woo_brands'), [], 'unchanged terms are not written');
+  assertFalse(db.calls.some((c: any) => c.table === 'woo_categories' && c.op === 'select' && (c.columns === 'menu_order' || c.columns === 'ar_id')), 'the one-column probes are not asked');
+  // the site renamed one category and moved the brand's slug: those two rows alone
+  const { db: db2, deps: deps2 } = setup({ seed: { woo_categories: db.rows('woo_categories'), woo_brands: db.rows('woo_brands') },
+    routes: { 'GET wc/v3/products/categories': page([cats[0], { ...cats[1], name: 'Wall Lamps' }]), 'GET wc/v3/products/brands': page([{ ...brands[0], slug: 'ibtekr-club' }]) } });
+  await call(deps2, { action: 'categories' }, { jwt: 'jwt-admin' });
+  const w = db2.writes().filter((x: any) => x.table === 'woo_categories' || x.table === 'woo_brands');
+  assertEquals(w.map((x: any) => [x.table, x.op, x.rows.map((r: any) => r.id)]), [['woo_categories', 'upsert', [11]], ['woo_brands', 'upsert', [70]]]);
+  assertEquals([db2.row('woo_categories', 11).name, db2.row('woo_brands', 70).slug], ['Wall Lamps', 'ibtekr-club']);
+});
+
 Deno.test('products: pulled with the cursor params and upserted (image_url = images[0].src, maker linked or null, permalink https only)', async () => {
   const { db, woo, deps } = setup({ routes: { 'GET wc/v3/products': page([wooProduct(501, 44), wooProduct(502, null, { images: [], permalink: 'http://woo.test/p/502' })]) } });
   const { body } = await call(deps, { action: 'products' });
   assertEquals(body.counts.products.products, 2);
-  assertEquals(woo.calls[0].query, { dates_are_gmt: 'true', orderby: 'modified', order: 'asc', per_page: '100', page: '1' });
+  assertEquals(woo.calls[0].query, { dates_are_gmt: 'true', orderby: 'id', order: 'asc', per_page: '100', page: '1' });
   assertEquals(db.rows('products').map((p: any) => [p.id, p.vendor_id, p.image_url, p.permalink]),
     [[501, vendorId(44), 'https://woo.test/img/501-a.jpg', 'https://woo.test/p/501'], [502, null, null, null]]);
-  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-21T08:59:00Z');
+  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-21T09:00:00Z');
 });
 
 Deno.test('all → states, then vendors, then orders, then products (one request for the names first; the orders before the ~40 product pages)', async () => {
@@ -734,8 +796,24 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(Object.keys(body.counts), ['states', 'categories', 'vendors', 'orders', 'products']);
   assertEquals(body.counts.states, { states: 1, skipped: 0, failed: 0 });
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
-  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0221's backfill (none left)
+  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 0, ar_done: true, trash: 0, attrs: 0 }); // the same product in the three lists: written once; attrs: 0221's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
+});
+
+Deno.test('decision 22: all → the five parts\' woo_sync_log rows in one insert, each at a later moment, in the parts\' order', async () => {
+  const routes = { [STATES]: country([]), [CATS]: page([]), 'GET dokan/v1/stores': { status: 401, text: '{"code":"invalid_username"}' }, 'GET wc/v3/products': page([]), 'GET wc/v3/orders': page([]) };
+  const { db, deps } = setup({ routes });
+  assertEquals((await call(deps, { action: 'all' })).res.status, 502);
+  const inserts = db.writes('woo_sync_log').filter((c: any) => c.rows.some((r: any) => r.action === 'sync'));
+  assertEquals(inserts.length, 1, 'one insert');
+  const rows = inserts[0].rows;
+  assertEquals(rows.map((r: any) => [r.entity, r.result, r.kind, r.direction]), [['states', 'ok', 'cron', 'in'], ['categories', 'ok', 'cron', 'in'], ['vendors', 'error', 'cron', 'in'], ['orders', 'ok', 'cron', 'in'], ['products', 'ok', 'cron', 'in']]);
+  const at = rows.map((r: any) => Date.parse(r.at));
+  assert(at.every((t: number, i: number) => i === 0 || t > at[i - 1]), 'each a millisecond later at least (the clock here stands still)');
+  // a single part stays one row
+  const one = setup({ routes: { 'GET wc/v3/orders': page([]) } });
+  await call(one.deps, { action: 'orders' });
+  assertEquals(one.db.writes('woo_sync_log').map((c: any) => c.rows.map((r: any) => r.entity)), [['orders']]);
 });
 
 Deno.test('all keeps going when one part fails, answers 502 naming it, and the log holds neither the keys nor a phone', async () => {
@@ -773,17 +851,6 @@ Deno.test('products: the product\'s own Dokan commission → product_commissions
   await call(deps, { action: 'products' });
   assertEquals(db.rows('product_commissions').map((r: any) => [r.product_id, r.rate, r.type, r.fee]), [[501, 20, 'percentage', null], [502, null, null, null]]);
   assertFalse(JSON.stringify(db.rows('product_commissions')).includes('999'));
-});
-
-Deno.test('products { full: true }: every product of both languages by id, page by page from sync_state products_full (resumes, then back to page 1); delta cursors untouched', async () => {
-  const routes = { 'GET wc/v3/products': (c: any) => (c.query.lang === 'ar' ? page([wooProduct(601, 44, { lang: 'ar' })]) : c.query.page === '3' ? page([wooProduct(503, 44)]) : page([])) };
-  const { db, woo, deps } = setup({ routes, seed: { sync_state: [{ key: 'products_full', value: { lang: 'en', page: 3 } }, { key: 'products', value: { cursor: '2026-10-01T00:00:00Z' } }] } });
-  const { res, body } = await call(deps, { action: 'products', full: true });
-  assertEquals(res.status, 200);
-  assertEquals(woo.calls.map((c) => [c.query.lang, c.query.page, c.query.orderby, c.query.status]), [['en', '3', 'id', 'any'], ['ar', '1', 'id', 'any']]);
-  assertEquals(body.counts, { products: 2, failed: 0, lang: 'ar', done: true });
-  assertEquals([db.row('sync_state', 'products_full', 'key').value.lang, db.row('sync_state', 'products_full', 'key').value.page], ['en', 1]);
-  assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-01T00:00:00Z');
 });
 
 // Safwat 5 Dec (0221 — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site go to the mirror (attrs — the
@@ -4410,6 +4477,126 @@ Deno.test('bosta_pickup: the create answer as the ids list (live 19 Nov), or unr
   }
 });
 
+// «اطلب المندوب يوم تاني» (Safwat 23 Dec — live pickup 15: Bosta made the warehouse waybill and refused the courier, «You can schedule
+// only one pickup per district per day»; the popup's «جرّب تاني» would have made a second waybill for the same carton): the same
+// location's courier asked again on another day — never a new waybill; the row turns «sent»; Bosta saying no keeps it failed
+const AGAIN_KEY = 'bk_' + 'x'.repeat(30);
+const againRow = { id: 15, vendor_id: null, vendor_name: 'Antikiano', location_id: 'MEDO', location_name: 'Medo crafts', scheduled_date: '2026-10-26', slot: '10:00 to 13:00', parcels: 1,
+  delivery_id: 'dW1', tracking: '7001', pickup_id: null, state: 'failed', error: 'pickup: You can schedule only one pickup per district per day. Please select a different district or date.',
+  deliveries: [{ kind: 'warehouse', order_id: null, note: '1001', parcels: 1, delivery: 'dW1', tracking: '7001', cod: 0, error: null, message: null }], created_at: '2026-10-25T10:00:00Z' };
+Deno.test('bosta_pickup_again: the courier for the waybills already made, on another day — no new waybill; the row turns sent; asked once; guards', async () => {
+  const sent = { ...againRow, id: 16, pickup_id: 'PKold', state: 'sent', error: null };
+  const none = { ...againRow, id: 17, delivery_id: null, tracking: null, deliveries: [{ kind: 'warehouse', delivery: null, error: 'refused', message: 'Your Account Is Locked due to negative balance amount' }] };
+  const routes: any = { 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
+  const { db, woo, deps } = setup({ seed: { bosta_pickups: [againRow, sent, none] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const base = { action: 'bosta_pickup_again', id: 15, date: '2026-10-27', slot: '13:00 to 16:00', fragile: true };
+  assertEquals((await call(deps, base)).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, base, { jwt: 'jwt-pview' })).res.status, 401, 'orders.status is needed');
+  assertEquals((await call(deps, base, { jwt: 'jwt-noview' })).res.status, 401, 'orders.view is needed');
+  assertEquals((await call(deps, { ...base, date: '2026-10-24' }, { jwt: 'jwt-ops' })).body.field, 'date', 'a day gone by');
+  assertEquals((await call(deps, { ...base, slot: '9 to 10' }, { jwt: 'jwt-ops' })).body.field, 'slot');
+  assertEquals((await call(deps, { ...base, id: 'x' }, { jwt: 'jwt-ops' })).body.field, 'id');
+  assertEquals((await call(deps, { ...base, id: 16 }, { jwt: 'jwt-ops' })).body.error, 'already', 'a pickup with its courier');
+  assertEquals((await call(deps, { ...base, id: 17 }, { jwt: 'jwt-ops' })).body.error, 'no_waybill', 'no waybill was made — the pickup itself again');
+  assertEquals((await call(deps, { ...base, id: 99 }, { jwt: 'jwt-ops' })).res.status, 404);
+  assertEquals(woo.calls.length, 0, 'nothing asked of Bosta yet');
+  const { res, body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.pickup, body.date, body.slot, body.made], ['ok', 'PK9', '2026-10-27', '13:00 to 16:00', 1]);
+  assertEquals(woo.calls.map((c) => c.method + ' ' + c.path), ['POST /api/v0/pickups'], 'the courier only — no waybill made');
+  assertEquals(woo.calls[0].headers.authorization, AGAIN_KEY);
+  assertEquals(woo.calls[0].body, { scheduledDate: '2026-10-27', scheduledTimeSlot: '13:00 to 16:00', businessLocationId: 'MEDO', packageType: 'Normal', hasBigItems: false, hasFragileItems: true });
+  const row = db.row('bosta_pickups', 15);
+  assertEquals([row.state, row.pickup_id, row.scheduled_date, row.slot, row.error], ['sent', 'PK9', '2026-10-27', '13:00 to 16:00', null]);
+  assertEquals(row.deliveries, againRow.deliveries, 'the waybills as they were');
+  const w = db.writes('bosta_pickups').at(-1);
+  assert(w.filters.some((f: any) => f[0] === 'is' && f[1] === 'pickup_id' && f[2] === null), 'written only while the row has no pickup');
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail], ['bosta_pickup_again', 'ok', { pickup: 15, state: 'sent', made: 1 }]);
+  assertEquals((await call(deps, base, { jwt: 'jwt-ops' })).body.error, 'already', 'asked once');
+  assertEquals(woo.calls.length, 1);
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3') || c.path.includes('deliveries')), false, 'the site never written, no waybill made');
+});
+
+Deno.test('bosta_pickup_again: Bosta says no again → the row stays failed with its words (the day it had); the key refused → bad_key', async () => {
+  const day = 'You can schedule only one pickup per district per day. Please select a different district or date.';
+  const routes: any = { 'POST /api/v0/pickups': { status: 400, body: { success: false, message: day } } };
+  const { db, deps } = setup({ seed: { bosta_pickups: [againRow] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const { res, body } = await call(deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.error, body.step, body.message], ['failed', 'refused', 'pickup', day]);
+  const row = db.row('bosta_pickups', 15);
+  assertEquals([row.state, row.pickup_id, row.scheduled_date], ['failed', null, '2026-10-26'], 'the day it had');
+  assertEquals(row.error, 'pickup: ' + day.slice(0, 150));
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail.reason], ['bosta_pickup_again', 'error', 'pickup']);
+  // the key refused
+  const k = setup({ seed: { bosta_pickups: [againRow] }, routes: { 'POST /api/v0/pickups': { status: 401, body: { message: 'Unauthorized' } } }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const r2 = await call(k.deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' });
+  assertEquals([r2.res.status, r2.body.error], [409, 'bad_key']);
+  assertEquals(k.db.row('bosta_pickups', 15).state, 'failed');
+  // no key at all
+  const n = setup({ seed: { bosta_pickups: [againRow] } });
+  assertEquals((await call(n.deps, { action: 'bosta_pickup_again', id: 15, date: '2026-10-28', slot: '10:00 to 13:00' }, { jwt: 'jwt-ops' })).body.error, 'no_key');
+});
+
+// decision 15 (Safwat 24 Dec — live pickup 15: Antikiano's piece was asked from «Medo crafts»' location, his own is 200 km away): a maker's
+// pickup from a location another maker has on his page and he has not is refused before any waybill (409 other_maker, that maker's
+// name) unless the person said the pieces are there (other_ok); his own location and one nobody has pass; the courier asked again for
+// such a pickup is refused the same way
+const OTHER_V1 = '00000000-0000-4000-8000-0000000000a1'; const OTHER_V2 = '00000000-0000-4000-8000-0000000000a2';
+const otherSeed = () => ({ vendors: [{ id: OTHER_V1, name: 'Antikiano', aliases: [], status: 'active' }, { id: OTHER_V2, name: 'Medo .crafts', aliases: [], status: 'active' }],
+  vendor_addresses: [{ id: 'va-medo', vendor_id: OTHER_V2, name: 'Medo crafts', bosta_id: 'MEDO' }, { id: 'va-anti', vendor_id: OTHER_V1, name: 'انتيكانوا', bosta_id: 'ANTI' }] });
+Deno.test('bosta_pickup (decision 15): another maker\'s location → 409 other_maker with his name before any waybill; other_ok → made; his own and nobody\'s pass', async () => {
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } },
+    { _id: 'MEDO', locationName: 'Medo crafts', address: { city: { name: 'Damietta' }, firstLine: 'رأس البر' } }, { _id: 'ANTI', locationName: 'انتيكانوا', address: { city: { name: 'Giza' }, firstLine: 'العمرانية' } },
+    { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK1' } } } };
+  const { db, woo, deps } = setup({ seed: otherSeed(), routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const input = { action: 'bosta_pickup', vendor_id: OTHER_V1, location: 'MEDO', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '184430', parcels: 1 }] };
+  const { res, body } = await call(deps, input, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [409, { error: 'other_maker', owner: 'Medo .crafts', field: 'location' }]);
+  assertEquals(woo.calls.some((c) => c.path.includes('deliveries') || c.path.includes('pickups')), false, 'no waybill, no courier');
+  assertEquals(db.rows('bosta_pickups').length, 0, 'no pickup row');
+  // the person said the pieces are there
+  const ok = await call(deps, { ...input, other_ok: true }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.result, ok.body.pickup], [200, 'ok', 'PK1']);
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v0/pickups').map((c) => c.body.businessLocationId), ['MEDO']);
+  assertEquals(db.rows('bosta_pickups').at(-1).location_id, 'MEDO');
+  // his own location, and one no maker has on his page
+  for (const location of ['ANTI', 'ZAAN']) assertEquals((await call(deps, { ...input, location }, { jwt: 'jwt-ops' })).body.result, 'ok', location);
+  // no maker on the pickup (a pickup asked without one) — nothing to compare
+  assertEquals((await call(deps, { ...input, vendor_id: null }, { jwt: 'jwt-ops' })).body.result, 'ok');
+});
+
+Deno.test('bosta_pickup_again (decision 15): the stuck pickup made from another maker\'s location → 409 other_maker before Bosta; other_ok → the courier asked', async () => {
+  const row = { ...againRow, id: 21, vendor_id: OTHER_V1, location_id: 'MEDO' };
+  const routes: any = { 'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
+  const { db, woo, deps } = setup({ seed: { ...otherSeed(), bosta_pickups: [row] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const base = { action: 'bosta_pickup_again', id: 21, date: '2026-10-27', slot: '13:00 to 16:00' };
+  const { res, body } = await call(deps, base, { jwt: 'jwt-ops' });
+  assertEquals([res.status, body], [409, { error: 'other_maker', owner: 'Medo .crafts' }]);
+  assertEquals(woo.calls.length, 0, 'Bosta never asked');
+  assertEquals(db.row('bosta_pickups', 21).state, 'failed');
+  const ok = await call(deps, { ...base, other_ok: true }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.result, ok.body.pickup], [200, 'ok', 'PK9']);
+  assertEquals(woo.calls.map((c) => c.body.businessLocationId), ['MEDO']);
+  assertEquals(db.row('bosta_pickups', 21).state, 'sent');
+});
+
+Deno.test('bosta_pickup: a refused courier after the waybills logs its reason (pickup) — the programmer check words it apart', async () => {
+  const locs = { data: { list: [{ _id: 'WH1', locationName: 'مكتب فيصل', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1', name: 'Faisal' }, firstLine: 'فيصل' } }, { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, firstLine: 'النزهة' } }] } };
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: locs }, 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: ['dL1'] } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'POST /api/v0/pickups': { status: 400, body: { success: false, message: 'You can schedule only one pickup per district per day. Please select a different district or date.' } } };
+  const { db, deps } = setup({ routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: AGAIN_KEY }) : null) } });
+  const { body } = await call(deps, { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }] }, { jwt: 'jwt-ops' });
+  assertEquals([body.result, body.step, body.deliveries[0].delivery], ['partial', 'pickup', 'dL1']);
+  const log = db.rows('woo_sync_log').at(-1);
+  assertEquals([log.action, log.result, log.detail.step, log.detail.reason], ['bosta_pickup', 'error', 'pickup', 'pickup']);
+  assertEquals(db.rows('bosta_pickups').at(-1).state, 'failed');
+});
+
 // the order's address (the owner 19 Nov — «تعديل العنوان و خليه يسمع ف بوسطة و ف الويبسايت»): Bosta's areas list; the address checked
 // against it, kept here, written on the site for an order of one maker only (0079), and sent to the order's Bosta delivery
 Deno.test('order_address: the areas from Bosta, the address here + on the site (one maker only) + on the Bosta delivery; several makers → the site untouched', async () => {
@@ -4658,6 +4845,44 @@ Deno.test('bosta_track (decision 40): the carrier\'s info — size, attempts, pr
   assertEquals([r2.body.info.result, r2.body.info.reason, r2.body.info.counts.written], ['ok', 'busy', 0]);
   assertEquals(t2.woo.calls.filter((c: any) => /deliveries\/business\/dI3/.test(c.path)).length, 0, 'nothing asked after the 429');
   assertEquals(t2.db.rows('order_tracking').map((x: any) => x.info_at), [null, ago(180)], 'both wait for the next pull');
+});
+
+// usage plan decision 20: a shipment Bosta's word did not move is not written (a checked_at alone was an «orders» signal to every open
+// page), and the info the row already holds is not written again — a finished row is marked read once
+Deno.test('bosta_track (usage plan decision 20): an unmoved shipment and the same info are not written; a moved one and new info are', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const ago = (min: number) => new Date(Date.parse(NOW) - min * 60000).toISOString();
+  const held = { pkg_size: null, pkg_type: 'Small', pkg_handling: null, pkg_weight: 1, carrier_type: 'Send', attempts: 1, promise_at: '2026-10-27T21:59:59.999+00:00', promise_max_at: null, promise_late: false,
+    carrier_cod: 2576, carrier_created_at: '2026-10-23T09:55:12+00:00', carrier_updated_at: '2026-10-25T11:40:00+00:00', area_city: 'القاهرة', area_zone: 'مدينة نصر' };
+  const rows = [
+    { order_id: 981, company: 'bosta', delivery_id: 'dK1', tracking: '7981', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+    { order_id: 982, company: 'bosta', delivery_id: 'dK2', tracking: '7982', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: ago(30), info_at: ago(30), ...held },
+  ];
+  const one = (o: any) => ({ status: 200, body: { success: true, data: { type: { code: 10, value: 'Send' }, specs: { packageType: 'Small', weight: 1 }, attemptsCount: 1, cod: 2576,
+    sla: { orderSla: { orderSlaTimestamp: '2026-10-27T21:59:59.999Z', isExceededOrderSla: false } }, createdAt: '2026-10-23T09:55:12.000Z', updatedAt: '2026-10-25T11:40:00.000Z',
+    dropOffAddress: { city: { name: 'Cairo', nameAr: 'القاهرة' }, zone: { name: 'Nasr City', nameAr: 'مدينة نصر' } }, state: { code: 24, value: 'Received at warehouse' }, ...o } } });
+  const routes: Record<string, any> = {
+    // 981 still at the warehouse (same word), 982 out for delivery
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dK1', trackingNumber: 7981, state: { value: 'Received at warehouse' } }, { _id: 'dK2', trackingNumber: 7982, state: { value: 'Out for delivery' } }] } },
+    'GET /api/v2/deliveries/business/dK1': one({}),
+    'GET /api/v2/deliveries/business/dK2': one({ attemptsCount: 2, updatedAt: '2026-10-25T12:00:00.000Z', state: { code: 41, value: 'Out for delivery' } }),
+  };
+  const { db, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.res.status, r.body.counts.read, r.body.counts.moved], [200, 2, 1]);
+  assertEquals([r.body.info.counts.due, r.body.info.counts.read, r.body.info.counts.same, r.body.info.counts.written], [2, 2, 1, 1]);
+  const ups = db.writes('order_tracking').filter((w: any) => w.op === 'update');
+  assertEquals(ups.every((w: any) => w.filters.some((f: any) => f[0] === 'eq' && f[1] === 'order_id' && f[2] === 982)), true, 'only 982 is written: its stage moved and its info changed');
+  const by = (id: number) => db.rows('order_tracking').find((x: any) => x.order_id === id);
+  assertEquals([by(981).checked_at, by(981).info_at, by(981).stage], [ago(30), ago(30), 'transit'], 'the unmoved one is left as it was');
+  assertEquals([by(982).stage, by(982).attempts, by(982).info_at], ['out', 2, NOW]);
+  // a finished one whose info is older than its finish: read once and marked, even with the same info
+  const t2 = setup({ seed: { order_tracking: [{ ...rows[0], order_id: 983, delivery_id: 'dK3', tracking: '7983', stage: 'delivered', carrier_state: 'Delivered', finished_at: ago(60), info_at: ago(90) }], order_tracking_events: [] },
+    routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } }, 'GET /api/v2/deliveries/business/dK3': one({ state: { code: 45, value: 'Delivered' } }) },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [] } });
+  const r2 = await call(t2.deps, { action: 'bosta_track' });
+  assertEquals([r2.body.info.counts.same, r2.body.info.counts.written, t2.db.rows('order_tracking')[0].info_at], [0, 1, NOW]);
 });
 
 // decision 42 (23 Dec — Bosta's own answer on live): «Picked up» (state 41, maskedState «Out for delivery») is the courier carrying the
@@ -5577,4 +5802,29 @@ Deno.test('bosta_rate_probe (decision 9): with bosta: true Bosta is asked now �
   const b = await call(rest.deps, { action: 'bosta_rate_probe', ids: [9513], bosta: true }, { jwt: 'jwt-admin' });
   assertEquals(b.body.orders[0].bosta_now, 'busy');
   assertEquals(rest.woo.calls.filter((c) => c.method === 'POST').length, 0, 'the route rests: no call');
+});
+
+// «تخيّل» decision 16 (Safwat 23 Dec «رقم ٣»): one coupon a fixed value on the cart — imagine-<min> (decision 22), a minimum spend of the value
+Deno.test('imagine_coupons: one coupon a fixed value on the cart (made / updated), the prefix\'s strays to draft (never deleted), the switch in SQL; a person only; WOO_PUSH_ENABLED', async () => {
+  const routes = {
+    'GET wc/v3/coupons': { body: [{ id: 7, code: 'imagine-20000', status: 'publish' }, { id: 8, code: 'imagine-00000002', status: 'publish' }, { id: 9, code: 'summer', status: 'publish' }, { id: 10, code: 'imagine-winter', status: 'publish' }] },
+    'POST wc/v3/coupons': (c: any) => ({ status: 201, body: { id: 70, code: c.body.code } }),
+    'PUT wc/v3/coupons/7': () => ({ body: { id: 7 } }), 'PUT wc/v3/coupons/8': () => ({ body: { id: 8 } }),
+  };
+  const cfg = () => ({ on: true, sell: { discount: 5, coupon: null, whatsapp: '201040353675', tiers: [{ min: 10000, pct: 5 }, { min: 20000, pct: 8 }] } });
+  const sets: boolean[] = [];
+  const { woo, deps } = setup({ routes, env: PUSH_ON, rpc: { imagine_cfg: cfg, imagine_sell_coupon_set: (a: any) => { sets.push(a.p_on); return null; } } });
+  assertEquals((await call(deps, { action: 'imagine_coupons' })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-pview' })).res.status, 401, 'not an editor of «تخيّل»');
+  const { body } = await call(deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' });
+  assertEquals([body.result, body.counts, body.coupon], ['ok', { made: 1, updated: 1, drafted: 1, failed: 0 }, 'imagine']);
+  const post = woo.calls.find((c: any) => c.method === 'POST')!.body;
+  assertEquals([post.code, post.discount_type, post.amount, post.individual_use, post.minimum_amount, post.product_ids], ['imagine-10000', 'percent', '5', true, '10000', []]);
+  const puts = woo.calls.filter((c: any) => c.method === 'PUT').map((c: any) => [c.path, c.body.status]);
+  assertEquals(puts, [['wc/v3/coupons/7', 'publish'], ['wc/v3/coupons/8', 'draft']]);
+  assertFalse(woo.calls.some((c: any) => c.method === 'DELETE' || String(c.path).endsWith('/9') || String(c.path).endsWith('/10')), 'another coupon of the site never touched — «imagine-winter» only starts the same (decision 22)');
+  assertEquals(sets, [true], 'only the coupon name, in SQL');
+  const off = setup({ routes, rpc: { imagine_cfg: cfg } });
+  assertEquals((await call(off.deps, { action: 'imagine_coupons' }, { jwt: 'jwt-admin' })).body.reason, 'push_disabled');
+  assertEquals(off.woo.calls.length, 0);
 });

@@ -218,7 +218,14 @@
     s.shipRange = { from, to }; };
   // Safwat 1 Dec [#2, #3] (dec1-requests 4.2 / 4.3): the customers (the customer-service adapter, loaded when it is not yet) and the sales
   // of the report's period by the accounts page's own function — `range` { from, to } is the period asked (none = every day)
-  FETCH.customers = async (cl, s) => { const w = root || {}; const A = w.IBCS; if (!A) return; if (A.state && A.state() === 'idle' && A.load) { try { await A.load(); } catch (e) { /* its rows stay empty */ } } s.customers = customersOf(w); };
+  // a first read already on its way (the customer-service adapter loading — 1,835 customers on the live site take seconds): its
+  // answer is waited for, up to 15 s — a saved card drawn meanwhile read no customer at all and kept that 0 for its minute (Instinct's
+  // review, 26 Dec — 2026-12-26-dashboard-roles-tiles.md PR2). A reload of a list already held (the light one) is not waited for
+  const settled = (A, ms) => new Promise((res) => { const t0 = Date.now(); const tick = () => (A.state() !== 'loading' || Date.now() - t0 >= ms ? res() : setTimeout(tick, 150)); tick(); });
+  FETCH.customers = async (cl, s) => { const w = root || {}; const A = w.IBCS; if (!A) return;
+    if (A.state && A.state() === 'idle' && A.load) { try { await A.load(); } catch (e) { /* its rows stay empty */ } }
+    else if (A.state && A.state() === 'loading' && !(A.data && Array.isArray(A.data.customers) && A.data.customers.length)) await settled(A, 15000);
+    s.customers = customersOf(w); };
   FETCH.sales = async (cl, s, range) => { const w = root || {}; const D = w.IbtekrDomain; if (!D || !D.liveSeed) return;
     let r = range && range.from && range.to ? range : null; if (!r && D.presetRange) { try { r = D.presetRange('max', s.today); } catch (e) { r = null; } } if (!r) return;
     const rows = await salesOf(w, r.from, r.to); s.salesSeed = D.liveSeed({ sales: rows }); s.salesRange = { from: r.from, to: r.to }; };

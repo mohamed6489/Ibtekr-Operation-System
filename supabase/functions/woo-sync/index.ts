@@ -10,14 +10,15 @@
 //              own governorate list (EG-01 …, not WooCommerce's EGALX …), shown by name for orders.customer_state.
 //   'categories'  wc/v3/products/categories, page by page → woo_categories on id (the names behind the per-category
 //              commission of phase 3.3).
-//   'orders'   wc/v3/orders?after=2026-08-14T00:00:00&dates_are_gmt=true&modified_after={cursor}&orderby=modified&
-//              order=asc&status=any, page by page (100; at most 50 pages per run): parents + Dokan sub-orders;
-//              sync_state['orders'] = { cursor, last_run, count, pages, done } after every page.
+//   'orders'   wc/v3/orders?after=2026-08-14T00:00:00&dates_are_gmt=true&modified_after={cursor}&orderby=id&order=asc&
+//              status=any, page by page (100; at most 50 pages per run): parents + Dokan sub-orders; sync_state['orders'] =
+//              { cursor, last_run, count, pages, done }, and its place while the window is not read to its end (cursorPull).
 //   'vendors'  dokan/v1/stores → vendors on woo_vendor_id: a new store whole, an existing one through the snapshot
 //              comparison of phase 3.3 (woo-write's store sync: the site's changes are written here, the pending
 //              changes of the team are pushed in the same run when WOO_PUSH_ENABLED is 1, a change on both sides is
 //              the site's with a conflict row). Counts: { vendors, from_site, conflicts, pushed, push_failed, pages, done }.
-//   'products' wc/v3/products?modified_after={cursor} → products.
+//   'products' wc/v3/products?modified_after={cursor} → products: the default language, then lang=ar, then status=trash, each with its
+//              own cursor; once an hour a stretch of the numbers' check after them (hourlyCheck).
 //   'all'      states, categories, vendors, orders, products (a failed part does not stop the next ones; states and
 //              categories are cheap; orders come before the ~40 product pages so a first run that hits the gateway's
 //              time limit has the orders already).
@@ -133,9 +134,10 @@
 //              the visitor typed, the total, the item count, the plugin's status and recovery link; never the contents). The snippet
 //              not installed (404, or 401 invalid_username — the route unknown to WordPress) = ok with installed: false, no error
 //              row. The cron woo-sync-carts (0062) ran it every 10 minutes — off since 0085 (the owner keeps the snippet off); by hand the admin.
-//   'products' { full: true }  (phase 5, decision 4) every product of both languages by id, page by page from
-//              sync_state['products_full'] (the products the delta cursor missed); the delta 'products' pull itself reads
-//              the default language, then lang=ar, then status=trash, each with its own cursor.
+//   'products' { full: true, dry?, page?, after? }  (24 Dec) the numbers of the site's products against the mirror's, both languages: what is
+//              missing here or at another version comes in, what the site trashed or deleted leaves the register (checkProducts); dry
+//              only counts. → counts { listed, missing by language and status, no_language (left out), changed, absent, pulled, trashed,
+//              gone, failed, done, next }.
 //   'product_get' { id }  (phase 5, decision 5) the product live + its Arabic translation's name / descriptions + its
 //              variations, allow-listed (woo-products.js editView); products.view <> N.
 //   'product_save' { id, fields, ar?, variations? } (products.edit = F) / 'products_batch' { update: [{ id, …fields }] } (≤ 100,
@@ -163,14 +165,15 @@
 //              {SUPABASE_URL}/functions/v1/woo-webhook; any other webhook on the site (n8n's) is never touched.
 // Answer: 200 { action, result, counts, … } or 4xx / 5xx { error }. CORS for the browser's functions.invoke.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, nextCursor, outgoingWooStatus, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
-import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
+import { COUPON_PREFIX, couponPlan, isOurCoupon } from '../_shared/imagine.js';
+import { START_DATE, SYNC_FIELDS, bankDigest, mapStore, newestChange, nextCursor, outgoingWooStatus, siteGmt, storeSnapshot, toDokanStore } from '../_shared/woo-core.js';
+import { getState, logSync, logSyncMany, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { infoRun, moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { pickupRun } from '../_shared/bosta-pickup.ts';
-import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
+import { locationInputOf, locationBodyOf, BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupAgainOf, pickupMadeWaybills, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, factsOf as bostaFacts, hookUrlOf, LOC_ID, makerAddressOf, zoneNamesOf, makerLocationBodyOf, madeLocationIdOf, rowFromLocation, returnCreateOf, returnPlainOf, returnState, returnOf, returnIs, sendOptsOf, sendExtrasOf, shipTotalOf, openImagesOf, terminable, shipPlan, terminatePlan, SHIP_ON, stopWordOf, bostaCodeOf, wentOut, stopDue, stopRemember, stopPrune } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { LIVE_FROM, isLegacy } from '../_shared/legacy.js';
 import { RATE_BUSY, RATE_PATH, RATE_RUN, RATE_TRIES, askRow, phoneKey, rateBatches, rateBody, rateBusy, rateEntries, rateOf, ratePhone, ratePlan, ratesOf } from '../_shared/bosta-rate.js';
@@ -186,7 +189,7 @@ import { CART_HOURS, CART_PATH, cartRows } from '../_shared/woo-carts.js';
 import { imageHosts, imageKind, siteImage, THUMBS_MAX, thumbCandidates, thumbUrls, WHOLE_MAX, wholeCandidates } from '../_shared/site-image.js';
 import { CORE_CHECK, SYSTEM_FIELDS, coreLatest, wpStatus } from '../_shared/wp-updates.js';
 import { STRATEGIES, psiUrl, speedPages, speedReport } from '../_shared/site-speed.js';
-import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, pushStoreFields, retryablePush, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
+import { VENDOR_SYNC_COLUMNS, applyPushResult, effectiveRates, gmtIso, loadBanks, loadTree, logActivity, markPushPending, movedProducts, pushStoreFields, retryablePush, sameVersion, saveVendors, wooId, writeBrands, writeCategories, releaseLines, writeContext, writeOrderPage, writeOrders, writeProducts, writeStates } from '../_shared/woo-write.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -196,9 +199,9 @@ export type Deps = { env: Record<string, string | undefined>; fetch: typeof fetc
 type Ctx = Awaited<ReturnType<typeof writeContext>>;
 type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx: () => Promise<Ctx>; kind: 'cron' | 'manual'; now: () => string; single?: boolean };
 
-const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
+const ACTIONS = ['imagine_coupons', 'exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
-  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
+  'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'product_photos', 'styles', 'site_brands', 'brand_delete', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_prep', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_location_add', 'bosta_pickup', 'bosta_pickup_again', 'bosta_zones', 'order_address', 'vendor_address_bosta', 'vendor_address_update', 'vendor_address_delete', 'vendor_address_link', 'vendor_address_locations', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track', 'bosta_terminate', 'stock_push', 'collect', 'bosta_rates', 'bosta_rate', 'bosta_rate_probe'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
 // phase 5.4: the images tool's results onto a product; B4 (11 Nov): the categories tab's read, edit and delete
 const PRODUCT_ACTIONS = ['product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'style_create', 'style_update', 'product_images_add', 'inventory_push', 'product_duplicate',
@@ -233,8 +236,9 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
     if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
+    if (action === 'imagine_coupons') return null; // «تخيّل»: an editor's save puts the whole-look coupons on the site (decision 16)
     if (action === 'bosta_rate') return null; // 0284: a customer's one ask is a person's (the customer-service panel) — the poke / the pull run bosta_rates
-    if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate' || action.startsWith('vendor_address_')) return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
+    if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_pickup' || action === 'bosta_pickup_again' || action === 'bosta_zones' || action === 'order_address' || action === 'bosta_terminate' || action.startsWith('vendor_address_')) return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
     return !error && data === true ? 'system' : null;
   }
@@ -259,7 +263,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action.startsWith('vendor_address_')) return (await addrPerm()) ? 'member' : null;
   if (action === 'bosta_zones') { if (await addrPerm()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   if (action === 'order_address') { const has = async (key: string) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || data === 'P'); }; if (!(await admin()) && !(await has('orders.edit'))) return null; return (await has('orders.view')) ? 'member' : null; } // the address rule of the orders guard (0007): orders.edit ≠ N
-  if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
+  if (action === 'bosta_send' || action === 'bosta_prep' || action === 'bosta_pickup' || action === 'bosta_pickup_again' || action === 'bosta_locations' || action === 'bosta_location_add' || action === 'bosta_awb' || action === 'bosta_terminate') { if (!(await admin()) && !(await perm('orders.status'))) return null; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // 0144: the waybill carries the customer's whole phone, so it prints for those who ship (above, with bosta_send); the cash due goes
   // to Bosta for anyone who sees the orders (the server pushes only what its trigger marked — never an amount from the page)
   if (action === 'bosta_cod') { if (await admin()) return 'member'; const { data, error } = await member.rpc('has_perm', { key: 'orders.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
@@ -268,6 +272,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'statement' || action === 'withdrawals') { const { data, error } = await member.rpc('has_perm', { key: 'accounts.view' }); return !error && (data === 'F' || data === 'P') ? 'member' : null; }
   // comments decision 71: the site's WordPress / plugin updates for the developer's section — the admin or marketing.create = F
   if (action === 'wp_updates') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
+  if (action === 'imagine_coupons') { if (await admin()) return 'member'; const { data, error } = await member.rpc('imagine_can_edit'); return !error && data === true ? 'member' : null; }
   // ش45 decision 1: the site's speed for the developer (Google PageSpeed, read only) — the same people; the daily cron by the sync secret
   if (action === 'site_speed') return (await admin()) || (await perm('marketing.create')) ? 'member' : null;
   // comments decision 10: the photos of a report's products — whoever sees the orders or the products
@@ -330,26 +335,41 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
 
 // ---------------------------------------------------------------- pulls
 
-// Page through `path` from sync_state[key].cursor, writing each page; the state is saved after every page.
+// What changed on `path` since sync_state[key].cursor, as one window: every page asks for the same modified_after, in the order of the ids —
+// an order no two items share and no change moves (24 Dec, docs/superpowers/plans/2026-12-24-products-sync.md: sorted by the change itself,
+// an item changed again while the pages were read pushed the ones after it back a place, over the edge of a page already read). The
+// window's place { page, newest, from } is kept after a page that another follows, so a run that is cut (the 150 seconds, the site not
+// answering) or stopped at 50 pages goes on in the next one — from a page back: what left the list meanwhile (trashed, a sub-order Dokan
+// split again) moved the rest up. The cursor moves once the whole window was read (nextCursor). A quiet run writes nothing (usage plan
+// decision 22: the four cursors wrote eight rows every 15 minutes for nothing; nothing reads their last_run / count / pages — the run's own
+// counts go to woo_sync_log).
 async function cursorPull(run: Run, key: string, path: string, query: Json, write: (page: Json[]) => Promise<Json>) {
   const ctx = await run.ctx();
-  let cursor: string | null = (await getState(run.db, key)).cursor ?? null;
+  const prev = await getState(run.db, key);
+  const cursor: string | null = prev.cursor ?? null;
+  const open: Json | null = isObj(prev.window) && Number.isInteger(prev.window.page) && prev.window.page > 1 ? prev.window : null;
+  const from: string = open?.from ?? run.now();
+  let newest: string | null = open?.newest ?? null;
+  let kept = open !== null;
   const totals: Json = {};
   let count = 0;
-  const save = (pages: number, done: boolean) => setState(run.db, key, { cursor, last_run: run.now(), count, pages, done }, run.now());
-  const res = await ctx.woo.eachPage(path, { ...query, modified_after: cursor ?? undefined }, async (page: Json[], n: number) => {
+  const save = (value: Json) => setState(run.db, key, { last_run: run.now(), count, ...value }, run.now());
+  const res = await ctx.woo.eachPage(path, { ...query, dates_are_gmt: 'true', orderby: 'id', order: 'asc', modified_after: siteGmt(cursor) ?? undefined }, async (page: Json[], n: number, more: boolean) => {
     for (const [k, v] of Object.entries(await write(page))) totals[k] = (totals[k] ?? 0) + v;
     count += page.length;
-    cursor = nextCursor(cursor, page);
-    await save(n, false);
-  });
-  await save(res.pages, res.done);
+    newest = newestChange(newest, page);
+    if (more) { await save({ cursor, pages: n, done: false, window: { page: n + 1, newest, from } }); kept = true; }
+  }, { startPage: open ? open.page - 1 : 1 });
+  if (res.done) {
+    const next = nextCursor(cursor, newest, from);
+    if (kept || next !== cursor || prev.done !== true) await save({ cursor: next, pages: res.pages, done: true });
+  }
   return { ...totals, pages: res.pages, done: res.done };
 }
 
 const pullOrders = (run: Run) => run.ctx().then(async (ctx) => {
   const r = await cursorPull(run, 'orders', 'wc/v3/orders',
-    { after: `${START_DATE}T00:00:00`, dates_are_gmt: 'true', orderby: 'modified', order: 'asc', status: 'any' },
+    { after: `${START_DATE}T00:00:00`, status: 'any' },
     (page) => writeOrderPage(ctx, page));
   let healed: number | string = 0;
   try { healed = await healOrders(run, ctx); } catch (e) { // the heal never fails the pull
@@ -459,16 +479,17 @@ async function healOrders(run: Run, ctx: Awaited<ReturnType<Run['ctx']>>) {
 }
 
 // Products (phase 5, decision 4): the default language (en), then the Arabic translations (lang=ar) and the trash
-// (status=trash, every language), each with its own cursor. The counts of the two extra pulls come back under ar / trash.
-const PRODUCT_QUERY = { dates_are_gmt: 'true', orderby: 'modified', order: 'asc' };
+// (status=trash, every language), each with its own cursor; only what the mirror does not hold at that version is written (movedProducts).
+// The counts of the two extra pulls come back under ar / trash. Once an hour a stretch of the numbers' check comes after them.
 async function pullProducts(run: Run) {
   const ctx = await run.ctx();
-  const write = async (page: Json[]) => { const r = await writeProducts(ctx, page); return { products: r.written.length, failed: r.failed }; };
-  const en: Json = await cursorPull(run, 'products', 'wc/v3/products', PRODUCT_QUERY, write);
-  const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { ...PRODUCT_QUERY, lang: 'ar' }, write);
-  const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { ...PRODUCT_QUERY, status: 'trash', lang: 'all' }, write);
+  const write = async (page: Json[]) => { const r = await writeProducts(ctx, await movedProducts(ctx, page)); return { products: r.written.length, failed: r.failed }; };
+  const en: Json = await cursorPull(run, 'products', 'wc/v3/products', {}, write);
+  const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { lang: 'ar' }, write);
+  const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { status: 'trash', lang: 'all' }, write);
   const { read: attrs } = await detailsBackfill(run);
-  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
+  const check = en.done && ar.done && checkDue(run.now()) ? await hourlyCheck(run) : null;
+  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0), ...(check ? { check } : {}) };
 }
 
 // What the mirror gained after its rows were written — «التفاصيل» of the products (attrs: 0221, Safwat 5 Dec) and their photos (photos:
@@ -507,30 +528,123 @@ async function productPhotos(run: Run): Promise<Response> {
   return json(200, { action: 'product_photos', result: 'ok', ...(await detailsBackfill(run)) });
 }
 
-// A full products pull (decision 4: the products the cursor missed): every product of both languages by id, from the page
-// sync_state['products_full'] holds (saved after every page, so the next run goes on); done → back to page 1. The cursors
-// of the delta pulls are not touched.
-async function fullProducts(run: Run) {
+// The numbers' check: the site's products against the mirror's, whatever made one fall — a webhook that never came, a change no cursor saw,
+// a trash or a deletion nobody told (24 Dec, Safwat's 396 products that sold on the site and were not here: 2026-12-24-products-sync.md).
+// A stretch = CHECK_PAGES pages of the site's list from `at`: the ids alone (_fields; both languages, any status but the trash, in the
+// order of the ids), and the mirror's rows of the same ids in one read. Only a product the mirror lacks, or holds at another version, is
+// read whole and written. One the mirror holds and the list does not is asked for by its own number (ABSENT_MAX a stretch, the rest in the
+// next round): in the trash, or changed since → as the site says; the site knows no such product → `trash` here too, so it leaves the
+// register — never on a list's word alone. A variation is no product of the list. `dry` counts and writes nothing.
+// A product WPML gave no language (24 Dec: 39 published and 47 drafts, old Arabic copies) is «published» in WooCommerce's own admin, in no
+// list of the shop, and «page not found» to a customer who opens it: one the mirror lacks is counted (no_language) and stays out — the
+// customers' auto-reply, «تخيّل» and the maker portal hand out the link of any published product they find here. It comes in the day it has
+// a language. A shop with no languages names none for any product: there they all come in.
+const CHECK_KEY = 'products_full'; // sync_state: { page, after: the last id checked, last_run } — where the next stretch starts
+const CHECK_PAGES = 4;
+const ABSENT_MAX = 20;
+type Spot = { page: number; after: number };
+type Check = { listed: number; missing: Record<string, number>; no_language: number; changed: number; absent: number; pulled: number; trashed: number; gone: number[]; failed: number };
+const checkOf = (listed = 0): Check => ({ listed, missing: {}, no_language: 0, changed: 0, absent: 0, pulled: 0, trashed: 0, gone: [], failed: 0 });
+const spotOf = (v: Json): Spot => (Number.isInteger(v?.page) && v.page > 1 && Number.isInteger(v?.after) && v.after > 0 ? { page: v.page, after: v.after } : { page: 1, after: 0 });
+
+async function checkProducts(run: Run, at: Spot, dry: boolean): Promise<{ counts: Check; next: Spot; done: boolean }> {
   const ctx = await run.ctx();
-  const state = await getState(run.db, 'products_full');
-  let lang: string = state.lang === 'ar' ? 'ar' : 'en';
-  let start = Number.isInteger(state.page) && state.page > 0 ? state.page : 1;
-  let products = 0, failed = 0, done = false;
-  for (;;) {
-    const res = await ctx.woo.eachPage('wc/v3/products', { orderby: 'id', order: 'asc', status: 'any', lang }, async (page: Json[], n: number) => {
-      const r = await writeProducts(ctx, page);
-      products += r.written.length; failed += r.failed;
-      await setState(run.db, 'products_full', { lang, page: n + 1, last_run: run.now() }, run.now());
-    }, { startPage: start });
-    if (!res.done) break;
-    if (lang === 'ar') { done = true; break; }
-    lang = 'ar'; start = 1;
-    await setState(run.db, 'products_full', { lang, page: 1, last_run: run.now() }, run.now());
+  const listed = new Map<number, Json>();
+  const res = await ctx.woo.eachPage('wc/v3/products', { status: 'any', lang: 'all', orderby: 'id', order: 'asc', _fields: 'id,status,lang,date_modified_gmt' }, (page: Json[]) => {
+    for (const p of page.filter(isObj)) { const id = wooId(p.id); if (id !== null && id > at.after) listed.set(id, p); }
+  }, { startPage: at.page, maxPages: CHECK_PAGES });
+  const last = Math.max(at.after, ...listed.keys());
+
+  const held = new Map<number, Json>();
+  for (let from = 0, more = true; more; from += 1000) {
+    let q = run.db.from('products').select('id, status, type, woo_modified_at, trashed_at').gt('id', at.after);
+    if (!res.done) q = q.lte('id', last); // the list's last stretch: every row above it too
+    const { data, error } = await q.order('id', { ascending: true }).range(from, from + 999);
+    if (error) throw new Error(`products: ${error.message}`);
+    for (const r of (data ?? []) as Json[]) held.set(Number(r.id), r);
+    more = (data ?? []).length === 1000;
   }
-  if (done) await setState(run.db, 'products_full', { lang: 'en', page: 1, last_run: run.now(), done_at: run.now() }, run.now());
-  const counts = { products, failed, lang, done };
-  await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'products', action: 'full', result: 'ok', detail: counts });
-  return json(200, { action: 'products', result: 'ok', full: true, counts });
+
+  const counts = checkOf(listed.size);
+  const languages = [...listed.values()].some((p) => p.lang) || (await run.db.from('products').select('id').not('lang', 'is', null).limit(1)).data?.length > 0;
+  const moved: number[] = [];
+  for (const [id, p] of listed) {
+    if (sameVersion(held.get(id), p)) continue;
+    if (held.has(id)) counts.changed += 1;
+    else if (languages && !p.lang) { counts.no_language += 1; continue; }
+    else { const kind = [p.lang, p.status].filter(Boolean).join(' '); counts.missing[kind] = (counts.missing[kind] ?? 0) + 1; } // 'en publish', 'ar draft' …
+    moved.push(id);
+  }
+  const whole: Json[] = []; // the products to write
+  for (let i = 0; !dry && i < moved.length; i += 100) {
+    const { data } = await ctx.woo.get('wc/v3/products', { include: moved.slice(i, i + 100).join(','), per_page: 100, status: 'any', lang: 'all' });
+    if (!Array.isArray(data)) throw new WooError(200, 'GET wc/v3/products', 'expected a JSON array');
+    whole.push(...data.filter(isObj));
+  }
+  const absent = [...held].filter(([id, r]) => !listed.has(id) && !r.trashed_at && r.type !== 'variation');
+  counts.absent = absent.length;
+  for (const [id, row] of absent.slice(0, ABSENT_MAX)) {
+    let p: Json;
+    try { p = (await ctx.woo.get(`wc/v3/products/${id}`)).data; } catch (e) {
+      if (wooCode(e) !== 'woocommerce_rest_product_invalid_id') throw e; // the site did not answer the question
+      counts.gone.push(id);
+      continue;
+    }
+    if (!isObj(p) || wooId(p.id) !== id || sameVersion(row, p)) continue; // it is there: it only moved to another page meanwhile
+    if (p.status === 'trash') counts.trashed += 1;
+    whole.push(p);
+  }
+
+  if (!dry) { // written in one go: every statement on the table makes the open pages read their products again
+    const r = await writeProducts(ctx, whole);
+    counts.pulled = r.written.length; counts.failed = r.failed;
+    if (counts.gone.length) {
+      const { error } = await run.db.from('products').update({ status: 'trash', trashed_at: run.now() }).in('id', counts.gone);
+      if (error) throw new Error(`products: ${error.message}`);
+    }
+  }
+  return { counts, next: res.done ? { page: 1, after: 0 } : { page: res.pages + 1, after: last }, done: res.done };
+}
+
+// 'products' { full: true, dry?, page?, after? } — the check by hand: stretch after stretch from the first (or from { page, after }) until
+// the list ends or FULL_BUDGET_MS is passed (the gateway gives up at 150 s) — then `next` is where to call it again from. dry: true only
+// counts: what is missing by language and status, before anything comes in.
+const FULL_BUDGET_MS = 60_000;
+async function fullProducts(run: Run, args: Json) {
+  const dry = args.dry === true, began = ms(run.now()) ?? 0;
+  const sum = checkOf();
+  let at = spotOf(args), done = false;
+  do {
+    const r = await checkProducts(run, at, dry);
+    for (const k of ['listed', 'no_language', 'changed', 'absent', 'pulled', 'trashed', 'failed'] as const) sum[k] += r.counts[k];
+    for (const [k, n] of Object.entries(r.counts.missing)) sum.missing[k] = (sum.missing[k] ?? 0) + n;
+    sum.gone.push(...r.counts.gone);
+    ({ next: at, done } = r);
+    if (!dry) await setState(run.db, CHECK_KEY, { ...at, last_run: run.now() }, run.now());
+  } while (!done && (ms(run.now()) ?? 0) - began < FULL_BUDGET_MS);
+  const detail = { ...sum, done, ...(done ? {} : { next: at }) };
+  if (!dry) await logSync(run.db, { kind: run.kind, direction: 'in', entity: 'products', action: 'full', result: 'ok', detail });
+  return json(200, { action: 'products', result: 'ok', full: true, ...(dry ? { dry } : {}), counts: detail });
+}
+
+// The same check by itself: a stretch an hour, after the pulls of the hour's second quarter (the other crons crowd the first) — ≈ 80 pages
+// of ids, so every product is looked at about once a day for four small requests an hour. It begins once a person ran the check
+// (fullProducts keeps its place): the owner hears the number before anything comes in, and a deploy alone brings nothing. It never fails
+// the pull, and has a row of its own in the log only when it brought or marked something.
+const checkDue = (now: string) => Math.floor(new Date(now).getUTCMinutes() / 15) === 1;
+async function hourlyCheck(run: Run): Promise<Json | 'error' | null> {
+  const entry = { kind: run.kind, direction: 'in', entity: 'products', action: 'check' };
+  try {
+    const kept = await getState(run.db, CHECK_KEY);
+    if (!kept.page) return null;
+    const { counts, next } = await checkProducts(run, spotOf(kept), false);
+    await setState(run.db, CHECK_KEY, { ...next, last_run: run.now() }, run.now());
+    if (counts.pulled || counts.failed || counts.gone.length) await logSync(run.db, { ...entry, result: 'ok', detail: counts });
+    return { listed: counts.listed, pulled: counts.pulled, gone: counts.gone.length };
+  } catch (e) {
+    await logSync(run.db, { ...entry, result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+    return 'error';
+  }
 }
 
 async function pullVendors(run: Run) {
@@ -564,13 +678,13 @@ async function pullCategories(run: Run) {
   const ctx = await run.ctx();
   const totals = { categories: 0, skipped: 0, failed: 0 };
   const res = await ctx.woo.eachPage(CATEGORIES_PATH, {}, async (page: Json[]) => {
-    const r = await writeCategories(ctx, page);
+    const r = await writeCategories(ctx, page, true); // usage plan decision 19: only the categories the site changed are written
     totals.categories += r.written.length; totals.skipped += r.skipped; totals.failed += r.failed;
   });
   // phase 5 (decision 6): the site's WooCommerce Brands the same way (a site without the Brands plugin answers 404: none)
   let brands = 0;
   try {
-    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page); brands += r.written.length; totals.failed += r.failed; });
+    await ctx.woo.eachPage('wc/v3/products/brands', {}, async (page: Json[]) => { const r = await writeBrands(ctx, page, true); brands += r.written.length; totals.failed += r.failed; });
   } catch (e) { if (!(e instanceof WooError && e.status === 404)) throw e; }
   return { ...totals, brands, pages: res.pages, done: res.done };
 }
@@ -588,22 +702,36 @@ async function pullStates(run: Run) {
 // (lines and products link to them), then orders, then products.
 const PULLS: Record<string, (run: Run) => Promise<Json>> = { states: pullStates, categories: pullCategories, vendors: pullVendors, orders: pullOrders, products: pullProducts };
 
-// One pull or 'all'; every part logs its own woo_sync_log row (ok with the counts, or error with scrubbed text).
+// One pull or 'all'; every part has its own woo_sync_log row (ok with the counts, or error with scrubbed text). The rows go in one
+// insert at the end (usage plan decision 22 — 'all' wrote five every 15 minutes), each `at` its part's own end, a millisecond apart at
+// least, so «the last three 'in' rows» (notify, settings-admin, the auto-reply) still read them in the parts' order.
 async function pull(run: Run, action: string) {
   const counts: Json = {};
   const failed: string[] = [];
+  const rows: Json[] = [];
+  let last = 0;
+  const note = (row: Json) => {
+    let t = Date.parse(run.now());
+    if (!Number.isFinite(t) || t <= last) t = last + 1;
+    last = t;
+    rows.push({ kind: run.kind, direction: 'in', action: 'sync', ...row, at: new Date(t).toISOString() });
+  };
   let upstream = false;
-  for (const part of action === 'all' ? Object.keys(PULLS) : [action]) {
-    if (run.single && part === 'vendors') { counts[part] = { skipped: 'single_mode' }; continue; } // single-seller mode: no Dokan stores
-    try {
-      counts[part] = await PULLS[part](run);
-      await logSync(run.db, { kind: run.kind, direction: 'in', entity: part, action: 'sync', result: 'ok', detail: counts[part] });
-    } catch (e) {
-      failed.push(part);
-      upstream ||= e instanceof WooError;
-      await logSync(run.db, { kind: run.kind, direction: 'in', entity: part, action: 'sync', result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
-      if (e instanceof ConfigError) return json(500, { error: 'not_configured' });
+  try {
+    for (const part of action === 'all' ? Object.keys(PULLS) : [action]) {
+      if (run.single && part === 'vendors') { counts[part] = { skipped: 'single_mode' }; continue; } // single-seller mode: no Dokan stores
+      try {
+        counts[part] = await PULLS[part](run);
+        note({ entity: part, result: 'ok', detail: counts[part] });
+      } catch (e) {
+        failed.push(part);
+        upstream ||= e instanceof WooError;
+        note({ entity: part, result: 'error', detail: { error: errorText(e, makeScrubber(run.env)) } });
+        if (e instanceof ConfigError) return json(500, { error: 'not_configured' });
+      }
     }
+  } finally {
+    await logSyncMany(run.db, rows);
   }
   if (failed.length) return json(upstream ? 502 : 500, { error: 'sync_failed', action, failed, counts });
   return json(200, { action, result: 'ok', counts });
@@ -3738,6 +3866,11 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
     const { data: v } = await run.db.from('vendors').select('id, name').eq('id', args.vendor_id).maybeSingle();
     if (v) { vendorId = v.id; vendorName = v.name ?? vendorName; }
   }
+  // decision 15: another maker's location — only once the person said the pieces are there (before any waybill)
+  if (vendorId && !fromWh && args.other_ok !== true) {
+    const other = await otherMakerAt(run.db, String(loc.id), vendorId);
+    if (other) return json(409, { error: 'other_maker', owner: other, field: 'location' });
+  }
   const first = input.rows[0] as Json | undefined;
   const { data: row, error: ierr } = await run.db.from('bosta_pickups').insert({ vendor_id: vendorId, vendor_name: String(vendorName).slice(0, 80), location_id: loc.id, location_name: String(loc.name).slice(0, 80), scheduled_date: input.date, slot: input.slot, receiver_name: input.rows.length ? input.receiver : null, note: first?.note || null, parcels: first?.parcels ?? 1, created_by: by, ...(fromWh ? { source: 'warehouse' } : {}) }).select('id').single();
   if (ierr || !row) throw new Error(`bosta_pickups insert failed (${ierr?.code ?? 'error'})`);
@@ -3814,7 +3947,9 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   const deliveries = made.map((m) => ({ kind: m.kind, order_id: m.order_id ?? null, note: m.note ?? null, parcels: m.parcels ?? null, delivery: m.delivery ?? null, tracking: m.tracking ?? null, cod: m.cod ?? (m.kind === 'warehouse' ? 0 : null), error: m.error ? String(m.error) : null, message: m.message ? String(m.message).slice(0, 160) : null, ...(m.existing ? { existing: true } : {}), ...(m.ret ? { ret: m.ret } : {}) }));
   const done = async (patch: Json, status: number, body: Json) => {
     await run.db.from('bosta_pickups').update({ deliveries, delivery_id: ok[0]?.delivery ?? null, tracking: ok[0]?.tracking ?? null, ...patch }).eq('id', pid);
-    await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_pickup', result: patch.state === 'sent' ? 'ok' : 'error', detail: { pickup: pid, state: patch.state, made: ok.length, failed: made.length - ok.length, step: body.step ?? null } });
+    // the reason (23 Dec): the programmer's check words a refused courier (pickup) apart from refused waybills (no_waybill) / the key
+    const why = patch.state === 'sent' ? null : body.step === 'pickup' ? 'pickup' : String(patch.error ?? 'refused');
+    await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_pickup', result: patch.state === 'sent' ? 'ok' : 'error', detail: { pickup: pid, state: patch.state, made: ok.length, failed: made.length - ok.length, step: body.step ?? null, ...(why ? { reason: why } : {}) } });
     return json(status, { action: 'bosta_pickup', id: pid, deliveries, ...body });
   };
   if (badKey) return await done({ state: 'failed', error: 'bad_key' }, 409, { error: 'bad_key', step: 'delivery' });
@@ -3824,6 +3959,54 @@ async function bostaPickup(run: Run, args: Json, fetchFn: typeof fetch, by: stri
   catch { pk = { error: 'unreachable' }; }
   if (pk.error) return await done({ state: 'failed', error: 'pickup: ' + String(pk.message ?? pk.error).slice(0, 150) }, 200, { result: 'partial', error: pk.error, message: pk.message ?? null, step: 'pickup' });
   return await done({ state: 'sent', pickup_id: pk.id, error: null }, 200, { result: 'ok', pickup: pk.id, delivery: ok[0].delivery, tracking: ok[0].tracking ?? null });
+}
+// decision 15 (Safwat 24 Dec — live pickup 15: Antikiano's piece was asked from «Medo crafts»' location in Ras El Bar, his own is in
+// Giza; «اطلب المندوب يوم تاني» would have sent the courier there again): a maker's pickup from a Bosta location another maker has on his
+// page (vendor_addresses) and he has not → that maker's name — bosta_pickup / bosta_pickup_again refuse it (409 other_maker) unless the
+// person said the pieces are there (other_ok). A location no maker has (ours, a shop's own) or one of his passes; a failed read passes
+// (the guard is for a slip of the hand, never a reason to stop a pickup the screen already confirmed).
+async function otherMakerAt(db: Db, location: string, vendorId: string | null): Promise<string | null> {
+  if (!vendorId || !location) return null;
+  const { data, error } = await db.from('vendor_addresses').select('vendor_id').eq('bosta_id', location).limit(20);
+  if (error || !Array.isArray(data) || !data.length) return null;
+  if (data.some((r: Json) => r.vendor_id === vendorId)) return null;
+  const { data: v } = await db.from('vendors').select('name').eq('id', data[0].vendor_id).maybeSingle();
+  return String(v?.name ?? '').trim().slice(0, 80) || 'مبتكر تاني';
+}
+// bosta_pickup_again { id, date, slot, fragile?, bulky?, big? } — the courier asked again for a pickup whose waybills were made and whose
+// request Bosta refused (Safwat 23 Dec — live pickup 15: «You can schedule only one pickup per district per day»; the popup's «جرّب
+// تاني» ran the whole pickup again = new waybills for the same cartons): the same location on another day — never a new waybill
+// (the waybills to the customers already carry their tracking numbers, the warehouse ones print as they are). The row turns «sent»
+// with Bosta's pickup and the new day; a refusal keeps it failed with Bosta's words. Both writes only while the row has no pickup —
+// two clicks at once: Bosta takes one (one pickup a district a day) and the refusal never overwrites the one that was made.
+async function bostaPickupAgain(run: Run, args: Json, fetchFn: typeof fetch) {
+  const key = bostaKey(await secretOf(run.db, 'bosta'));
+  if (!key) return json(409, { error: 'no_key' });
+  const today = new Date(Date.parse(run.now())).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+  const inp = pickupAgainOf(args, today) as Json;
+  if (inp.error) return json(400, { error: 'bad_request', field: inp.error });
+  const a = inp.ok as Json;
+  const { data: row, error } = await run.db.from('bosta_pickups').select('id, vendor_id, location_id, pickup_id, state, deliveries, delivery_id, tracking').eq('id', a.id).maybeSingle();
+  if (error) throw new Error(`bosta_pickups read failed (${error.code ?? 'error'})`);
+  if (!row) return json(404, { error: 'not_found' });
+  if (row.pickup_id || row.state === 'sent') return json(409, { error: 'already' });
+  const made = pickupMadeWaybills(row) as Json[];
+  if (!made.length) return json(409, { error: 'no_waybill' });
+  // decision 15 (live pickup 15): the same courier to another maker's location — only once the person said the pieces are there
+  if (args.other_ok !== true) {
+    const other = await otherMakerAt(run.db, String(row.location_id ?? ''), typeof row.vendor_id === 'string' ? row.vendor_id : null);
+    if (other) return json(409, { error: 'other_maker', owner: other });
+  }
+  let pk: Json;
+  try { const x = await bostaCall(fetchFn, key, 'POST', BOSTA_V0 + '/pickups', pickupBodyOf({ ...a, location: row.location_id })); pk = pickupMadeOf(x.status, x.body) as Json; }
+  catch { pk = { error: 'unreachable' }; }
+  const patch = pk.error ? { state: 'failed', error: 'pickup: ' + String(pk.message ?? pk.error).slice(0, 150) } : { state: 'sent', pickup_id: pk.id, scheduled_date: a.date, slot: a.slot, error: null };
+  const { error: uerr } = await run.db.from('bosta_pickups').update(patch).eq('id', a.id).is('pickup_id', null);
+  if (uerr) console.error(`bosta_pickups write failed (${uerr.code ?? 'error'})`);
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_pickup_again', result: pk.error ? 'error' : 'ok', detail: { pickup: a.id, state: patch.state, made: made.length, ...(pk.error ? { reason: pk.error === 'bad_key' ? 'bad_key' : 'pickup' } : {}) } });
+  if (pk.error === 'bad_key') return json(409, { error: 'bad_key' });
+  if (pk.error) return json(200, { action: 'bosta_pickup_again', id: a.id, result: 'failed', error: pk.error, message: pk.message ?? null, step: 'pickup' });
+  return json(200, { action: 'bosta_pickup_again', id: a.id, result: 'ok', pickup: pk.id, date: a.date, slot: a.slot, made: made.length });
 }
 const THUMB_MS = 8000; const THUMB_MAX = 1536 * 1024; const THUMBS_TOTAL = 4 * 1024 * 1024;
 const b64 = (bytes: Uint8Array) => { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
@@ -4257,6 +4440,54 @@ async function siteStyles(run: Run) {
 // has (styleKey — the Arabic letter forms fold) = 409 exists. woo_sync_log keeps the ids only.
 const styleName = (v: unknown) => { const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; return t.length >= 2 && t.length <= 40 && !/[<>%"\\]/.test(t) ? t : null; };
 const AR_LETTERS = /[\u0600-\u06FF]/;
+// «تخيّل» — the whole-look coupons (part two — decision 16, phase 9; Safwat 23 Dec «كوبون لكل لوك»): one WooCommerce coupon a published
+// look (couponPlan — its pieces only, a minimum spend of the look's value, «individual use»), made or brought up to date; the site's coupons
+// with the prefix and no published look behind them go to draft (never deleted). The settings' sell.coupon = the prefix once they are on
+// the site (the public page adds the look's code to the checkout link only then). An editor's save asks it — a person, never the cron.
+async function imagineCoupons(run: Run) {
+  const entry = { kind: 'push', direction: 'out', entity: 'coupon', entity_id: null, action: 'imagine_coupons' };
+  if (!pushEnabled(run.env)) { await logSync(run.db, { ...entry, result: 'skipped', detail: { reason: 'push_disabled' } }); return json(200, { action: 'imagine_coupons', result: 'skipped', reason: 'push_disabled' }); }
+  const { data: cfg, error: ce } = await run.db.rpc('imagine_cfg');
+  if (ce || !isObj(cfg)) return json(503, { error: 'not_ready' });
+  const sell: Json = isObj(cfg.sell) ? cfg.sell : {};
+  const plan: Json[] = couponPlan(sell.tiers); // one coupon a fixed value on the cart (decision 16 — صفوت «رقم ٣»)
+  const ctx = await run.ctx();
+  const counts = { made: 0, updated: 0, drafted: 0, failed: 0 };
+  let site: Json[] = [];
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const r = (await ctx.woo.get('wc/v3/coupons', { search: COUPON_PREFIX, per_page: 100, page, status: 'any' })).data;
+      const list = Array.isArray(r) ? r.filter((c: Json) => isObj(c) && isOurCoupon(c.code)) : []; // ours only: «imagine-<value>» (decision 22)
+      site = site.concat(list); if (!Array.isArray(r) || r.length < 100) break;
+      if (page === 10) throw new WooError(0, 'too_many', ''); // a list cut short is never read as the whole one (no strays drafted)
+    }
+  } catch (e) { if (!(e instanceof WooError)) throw e; await logSync(run.db, { ...entry, result: 'error', detail: { error: wooCode(e) } }); return json(200, { action: 'imagine_coupons', result: 'error', reason: wooCode(e) }); }
+  const byCode = new Map(site.map((c: Json) => [String(c.code).toLowerCase(), c]));
+  for (const c of plan) {
+    const body = { discount_type: 'percent', amount: c.amount, individual_use: true, product_ids: [], minimum_amount: c.minimum_amount, limit_usage_to_x_items: null, description: c.description, status: 'publish' };
+    const cur = byCode.get(c.code);
+    try {
+      if (cur) { await ctx.woo.put(`wc/v3/coupons/${wooId(cur.id)}`, body); counts.updated++; }
+      else { await ctx.woo.post('wc/v3/coupons', { code: c.code, ...body }); counts.made++; }
+    } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
+  }
+  const want = new Set(plan.map((c: Json) => c.code));
+  for (const c of site) {
+    if (want.has(String(c.code).toLowerCase()) || c.status === 'draft' || c.status === 'trash') continue;
+    try { await ctx.woo.put(`wc/v3/coupons/${wooId(c.id)}`, { status: 'draft' }); counts.drafted++; } catch (e) { if (!(e instanceof WooError)) throw e; counts.failed++; }
+  }
+  // the public page's switch: the prefix once every planned coupon is on the site (a failure keeps the links without a coupon)
+  const on = plan.length > 0 && counts.failed === 0;
+  // only the coupon's name is written, in SQL (security review: a team save in between is never overwritten)
+  const nextSell = { coupon: on ? COUPON_PREFIX.replace(/-$/, '') : null };
+  if ((sell.coupon ?? null) !== nextSell.coupon) {
+    const { error } = await run.db.rpc('imagine_sell_coupon_set', { p_on: on });
+    if (error) { await logSync(run.db, { ...entry, result: 'error', detail: { ...counts, reason: 'settings' } }); return json(500, { error: 'settings' }); }
+  }
+  await logSync(run.db, { ...entry, result: counts.failed ? 'error' : 'ok', detail: { ...counts, looks: plan.length } });
+  return json(200, { action: 'imagine_coupons', result: counts.failed ? 'partial' : 'ok', counts, looks: plan.length, coupon: nextSell.coupon });
+}
+
 async function styleWrite(run: Run, args: Json, mode: 'create' | 'update') {
   const action = mode === 'create' ? 'style_create' : 'style_update';
   const id = mode === 'update' ? wooId(args.id) : null;
@@ -4800,7 +5031,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'products_batch') return await productsBatch(run, args);
     if (action === 'products_vendor') return await productsVendor(run, args);
     if (action === 'products_trash' || action === 'products_restore') return await productsTrash(run, args, action === 'products_restore');
-    if (action === 'products' && args.full === true) return await fullProducts(run);
+    if (action === 'products' && args.full === true) return await fullProducts(run, args);
     if (action === 'studio_upload') return await studioUpload(run, args);
     if (action === 'studio_media') return await studioMedia(run, args);
     if (action === 'category_create') return await categoryCreate(run, args);
@@ -4832,8 +5063,10 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'bosta_terminate') return await bostaTerminate(run, args, deps.fetch);
     if (action === 'order_address') return await orderAddress(run, args, deps.fetch);
     if (action === 'bosta_pickup') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await bostaPickup(run, args, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
+    if (action === 'bosta_pickup_again') return await bostaPickupAgain(run, args, deps.fetch);
     if (action === 'styles') return await siteStyles(run);
     if (action === 'site_speed') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await siteSpeed(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
+    if (action === 'imagine_coupons') return await imagineCoupons(run);
     if (action === 'wp_updates') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await wpUpdates(run, deps.fetch, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'inventory_push') return await inventoryPush(run, args);
     if (action === 'stock_push') return await stockPush(run, args);

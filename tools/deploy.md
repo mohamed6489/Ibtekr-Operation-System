@@ -1951,7 +1951,7 @@ select at, action, entity_id from public.activity_log where action in ('cs.conv.
 (`PAY_STATUSES`)؛ `cs_link_contact` بـ `cs.reply = F` على محادثة العضو شايفها وفي شريحة العملاء بس (المبتكرين 22023)، وحارس 0034 فاضل بيمنع كتابة
 `customer_id` مباشرة؛ `activity_log` بالـ ids والأعداد بس — مافيش تليفون ولا نص ولا لينك دفع.
 
-#### 2.7.41 بوابة المبتكر — `portal.html` + Edge Function `portal` (المرحلة 13 T4، 9 نوفمبر)
+#### 2.7.41 بوابة المبتكر — `portal/` + Edge Function `portal` (المرحلة 13 T4، 9 نوفمبر)
 
 الخطة `docs/superpowers/plans/2026-11-09-phase-13-leftovers.md` (قرار 10). المبتكر **مش** عضو Supabase Auth: بيدخل باسم المستخدم (أو الإيميل) والباسورد من
 `vendor_logins`، والدالة `portal` هي الباب الوحيد — بتتحقق عبر دوال 0065 وتوقّع توكن HS256 بتاعها (12 ساعة، في `sessionStorage` بس، الهيدر `x-portal-token`).
@@ -1959,13 +1959,13 @@ select at, action, entity_id from public.activity_log where action in ('cs.conv.
 **الملفات:** `0065_portal.sql` (`vendor_logins.fails` / `locked_until` / `own_password` / `last_login_at`، جدول `vendor_login_resets` للسيرفر، RPCs `vendor_login_check` /
 `vendor_login_set_own` / `vendor_login_reset_create` / `vendor_login_reset_use` / `portal_jwt_secret` لـ `service_role` بس، و`vendor_login_reveal` بيرجّع null بعد ما المبتكر
 يعمل باسورده) + `rls_portal` · `_shared/portal.js` (الصافي) · Edge Function **`portal`** (`verify_jwt = false`: `login` / `set_password` / `change_password` /
-`reset_request` / `reset` / `me` / `orders` / `account` / `bank_request`) · `app/portal.html` + `app/js/pages/portal.js` + `app/css/portal.css` (الكتلة 32 بتاعة الـ v6 على
+`reset_request` / `reset` / `me` / `orders` / `account` / `bank_request`) · `app/portal/index.html` (كانت `app/portal.html` لحد 24 ديسمبر — القديمة بتحوّل عليها) + `app/js/pages/portal.js` + `app/css/portal.css` (الكتلة 32 بتاعة الـ v6 على
 `IBPortalAPI`) · الكتلة 28 (لينك البوابة في «بيانات الدخول» + نص «المبتكر عامل باسورده بنفسه») · `IBVendors` (`ownPassword` / `lastLoginAt`).
 
 **الخطوات:** `0065` على الحي (MCP أو SQL editor) → «RLS live» بـ `files = rls_portal rls_vendor_logins` → «Deploy functions» `portal` → الواجهة على `main` (الـ deploy بينشر
-`app/` كلها فـ `portal.html` بتطلع مع الباقي). **الأسرار:** مافيش جديد — سر التوقيع `app_portal_jwt` بيتعمل لوحده في Vault أول نداء؛ إيميل «نسيت الباسورد» بمفتاح Resend بتاع
+`app/` كلها فـ `portal/` بتطلع مع الباقي). **الأسرار:** مافيش جديد — سر التوقيع `app_portal_jwt` بيتعمل لوحده في Vault أول نداء؛ إيميل «نسيت الباسورد» بمفتاح Resend بتاع
 الإعدادات (Vault `app_resend`، من `alerts@ibtekr.club`) لو موجود، وإلا الشاشة بتقول «كلّم فريق إبتكر»؛ `PORTAL_URL` (اختياري في أسرار Supabase) لو لينك البوابة مش
-`https://operation-system.ibtekr.club/portal.html`.
+`https://operation-system.ibtekr.club/portal/`.
 
 **التشغيل (الفريق):** من درج المبتكر › «بيانات الدخول» → «انسخ بيانات الدخول للمبتكر» (اللينك + اسم المستخدم + الباسورد المؤقت) وابعتها له؛ أول دخول بيجبره يعمل باسورد
 جديد، وبعدها «إظهار» مابيرجّعش حاجة للفريق («اعمل باسورد مؤقت جديد» من «تعديل» لو نسيه ومفيش إيميل). 5 محاولات غلط = قفل 15 دقيقة (`locked_until`؛ تفكّه من SQL لو لازم).
@@ -4207,3 +4207,26 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
      - كل الصفوف المفتوحة عليها `carrier_type`.
    - `woo_sync_log` `bosta_track` فيه `info.restaged` بعدد اللي اتنقلوا.
 5. **الرجوع:** انشر الدالتين من الـ commit اللي قبله. العمود بيفضل من غير ما حد يقراه. و«picked up» بترجع `picked` بـ migration بيرجّع الجدول القديم.
+
+#### 2.7.337 الرد الآلي للعملاء — المرحلة 1 (صفوت 23 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md`؛ `0295`)
+
+1. `0295_ar_site_product.sql` على الحي (رد واحد جديد في `ar_items` — من غير جداول ولا دوال).
+2. الدمج على `main`.
+3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
+4. التأكد (قراية بس، والرد الآلي مقفول): صفوف `ar_runs` الجديدة على واتساب 1 فيها `not_customer` لمبتكر أو عضو، و`meta.code = 'file'` لصورة من غير كلام.
+
+#### 2.7.338 الرد الآلي للعملاء — المرحلة 2 (صفوت 23 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md`؛ `0296`)
+
+1. `0296_ar_customer_info.sql` على الحي (8 ردود، كلمات على 20 رد، ودالتين للسيرفر بس). بعد `0295`.
+2. الدمج على `main`.
+3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
+4. التأكد (قراية بس، والرد الآلي مقفول): `select public.ar_ship_cost('EG-01'), public.ar_sale_count()` بأرقام، و`ar_runs` الجديدة فيها `upset` / `no_words`.
+5. **قبل التشغيل:** صفحة «التسليم والإرجاع» على الموقع تتعدّل لـ 14 يوم (بإيد صفوت).
+
+#### 2.7.339 الرد الآلي للعملاء — المرحلة 2.1 «الكلمات الناقصة» (صفوت 23 ديسمبر — `docs/superpowers/plans/2026-12-23-autoreply-customers.md` القرارات 13–20؛ `0298`)
+
+1. **طبّق `0298_ar_customer_words.sql`** على الحي (بعد `0296`): أربع ردود جديدة وكلمات على 46 رد — صفوف وكلمات بس، من غير جداول ولا دوال ولا مسح. تشغيله تاني مابيغيّرش حاجة، واللي الفريق عدّله بإيده بيفضل.
+2. **ادمج** الـ PR في `main`.
+3. «Deploy functions» من `main` واحدة واحدة: `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` · `notify`.
+4. **اتأكد** (قراية بس، والرد الآلي مقفول): `select name, jsonb_array_length(spec->'keys') from ar_items where aud = 'customers' order by 2 desc limit 5` — أكتر واحد 56؛ و`ar_runs` الجديدة على أرقام العملاء فيها `info` لعنوان أو رقم لوحده. وفي الصفحة: «جرّب المحادثة» ← «عندي سؤال» = خمس اختيارات.
+5. **الرجوع:** revert للـ PR ونشر الدوال من الـ commit اللي قبله؛ الكلمات والردود الأربعة بتفضل من غير ضرر (وكل رد بيتقفل من مفتاحه).

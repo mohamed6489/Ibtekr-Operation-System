@@ -12,7 +12,7 @@ const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
   ['the campaigns, the customers, the requests, the hub, the reports, a chat message deleted (19 Dec — 2026-12-19-chat-delete.md) and a product by its photo (23 Dec — 2026-12-23-product-photo-search.md)', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$|^cs\.msg\.delete$|^photo\./],
   ['the hub\'s count (22 Dec — 2026-12-22-count-add-piece.md: a piece found in a count, «إلغاء الجرد»)', /^count\./],
-  ['«تخيّل» (2026-12-23-imagine.md phase 3: a new look, the page on / off)', /^imagine\./],
+  ['«تخيّل» (2026-12-23-imagine.md decisions 35–36: a new design in its four steps, the buttons, the shoppers\' pictures, the page on / off)', /^imagine\./],
   // the maker portal v2 phase 3: a maker's portal request decided, and who decides (the mock with one pending request)
   ['«بوابة المبتكرين» (2026-12-23-maker-portal-v2.md phase 3: a request decided, who decides)', /^portal\./, (mock) => { mock.portalRequests = [{ id: 21, vendor_id: mock.vendors[1].id, kind: 'lead', status: 'pending', summary: 'مدة التصنيع 12 يوم بدل 7', reply: null, created_at: '2026-12-22T10:00:00Z', decided_at: null, details: { from: 7, to: 12 } }]; return mock; }],
   ['the customers\' segments and the WhatsApp campaigns (22 Dec — 2026-12-22-campaign-safety.md: a segment, a campaign to its confirmation, its stop, the sending\'s switch, its number, «إعدادات منع الحظر»)', /^(seg|camp)\./],

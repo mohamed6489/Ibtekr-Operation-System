@@ -302,19 +302,27 @@
   // pulled the focus to itself first, and the popup then put it on its last button).
   // The orders page's own popups live in their own root, above every layer of the kit (block 29 — z 70 over the kit's 50): with one
   // open nothing of the kit's is on top — Esc on an order's popup over a list or a file closes that popup alone.
+  // … unless it was opened over that popup (Safwat 24 Dec — docs/superpowers/plans/2026-12-14-perms-review.md decision 7): a layer the kit
+  // opens while one of them is open goes over it (.over-orders — z 85) and has the keys. It came up under it, unseen («عربون» from the
+  // order's popup, «وصل المخزن» from its lines, «لسه شغال؟» while an order is open).
   const ordersPopup = () => { const o = document.getElementById('orders'); const r = o && !o.hidden && o.shadowRoot; return !!(r && r.querySelector('#cscrim,#uscrim')); };
-  const onTop = (scrim) => { if (ordersPopup()) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
+  const overOrders = () => (ordersPopup() ? ' over-orders' : '');
+  // … and closed, it gives the focus back to the control of that popup that had it (26 Dec — 2026-12-02-layer-keys.md): the page names only the
+  // host of the orders page's root, which cannot take the focus, so the order's popup heard no key — the next Esc closed nothing — until it was
+  // pressed. Not under a finger: a field given the focus brings the keyboard up.
+  const hadFocus = () => { let a = document.activeElement; if (ordersPopup() && !(window.matchMedia && window.matchMedia('(pointer:coarse)').matches)) while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const onTop = (scrim) => { if (ordersPopup() && !scrim.classList.contains('over-orders')) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
   // canClose (comments decision 34): asked when the member leaves by ×, Esc or a click outside — false keeps the popup (the caller
   // shows why); api.close() from the caller's own buttons always closes.
   function Modal({ title, body, footer, onClose, share, canClose }) {
-    const prev = document.activeElement;
+    const prev = hadFocus();
     const titleId = 'm-title-' + Math.random().toString(36).slice(2, 7);
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
     const leave = () => { if (typeof canClose === 'function' && canClose() === false) return; close(); };
     const bodyEl = h('div', { class: 'modal-b' }); const footEl = h('div', { class: 'modal-f' });
     const dialog = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
       h('div', { class: 'modal-h' }, h('h2', { class: 't-h4', id: titleId }, title), h('div', { class: 'modal-h-actions' }, share !== true ? null : ShareButton({ icon: true, get: () => ({ title: typeof title === 'string' ? title : dialog.querySelector('#' + titleId).textContent, text: bodyShareText(typeof title === 'string' ? title : dialog.querySelector('#' + titleId).textContent, bodyEl), el: bodyEl }) }), IconButton({ icon: 'close', label: 'إغلاق', onClick: leave }))), bodyEl, footEl);
-    const scrim = h('div', { class: 'scrim' }, dialog);
+    const scrim = h('div', { class: 'scrim' + overOrders() }, dialog);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) leave(); });
     const keys = (e) => {
       // Esc and Tab are the top popup's alone: one under another layer stays (its own question, if it has one, is not asked twice)
@@ -454,10 +462,13 @@
     const DT = window.IbtekrDetails; const s = DT.normalize(details, tile || {}); let m = null;
     const sum = s.summary.length ? h('div', { class: 'dt-sum' }, s.summary.map((x) => h('div', { class: 'dt-chip' }, h('span', { class: 't-small' }, x.label), h('b', null, num(String(x.value)))))) : null;
     // the rows `idx` (their own indexes — a row's click stays the page's) and a total row; th carry their column (data-col) for the columns' tools
+    // Safwat 24 Dec (2026-12-23-ui-rhythm.md decision 5): a short value or one word never breaks onto two lines — a page's own element
+    // (an order number in a span) is read by its text like a plain string («IB-» / «181668» in a pinned column); the total's label too
+    const nwCell = (c) => { if (typeof c === 'number') return true; const t = typeof c === 'string' ? c : c && c.nodeType ? String(c.textContent || '').trim() : ''; return !!t && (t.length <= 16 || !/\s/.test(t)); };
     const tableOf = (idx, total) => h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table dt-table' },
       h('thead', null, h('tr', null, s.headers.map((x, j) => h('th', { scope: 'col', 'data-col': String(j) }, x)))),
-      h('tbody', null, idx.map((i) => { const r = s.rows[i]; const tr = h('tr', s.onRow ? { class: 'dt-click', tabindex: '0', role: 'button' } : null, r.map((c, j) => h('td', { 'data-l': s.headers[j] || '', class: ((typeof c === 'string' && (c.length <= 16 || !/\s/.test(c))) || typeof c === 'number') ? 'nw' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)));
-        if (s.onRow) { const go = () => { if (!s.keep) m.close(); s.onRow(i); }; /* the meeting of 23 Nov [#7]: `keep` = the row opens a popup over this one (the list stays under it) */ tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; }).concat(total ? [h('tr', { class: 'dt-total' }, total.map((c, j) => h('td', { 'data-l': j ? s.headers[j] || '' : '', class: c === '' ? 'dt-empty' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)))] : []))));
+      h('tbody', null, idx.map((i) => { const r = s.rows[i]; const tr = h('tr', s.onRow ? { class: 'dt-click', tabindex: '0', role: 'button' } : null, r.map((c, j) => h('td', { 'data-l': s.headers[j] || '', class: nwCell(c) ? 'nw' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)));
+        if (s.onRow) { const go = () => { if (!s.keep) m.close(); s.onRow(i); }; /* the meeting of 23 Nov [#7]: `keep` = the row opens a popup over this one (the list stays under it) */ tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; }).concat(total ? [h('tr', { class: 'dt-total' }, total.map((c, j) => h('td', { 'data-l': j ? s.headers[j] || '' : '', class: c === '' ? 'dt-empty' : j ? null : 'nw' }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)))] : []))));
     // Safwat 2 Dec («اي تفاصيل تقرير مختصر يبقا في البوباب فلتر و بحث و تحكم في ظهور الاعمدة» — 2026-12-02-details-tools.md): the
     // table under its search / filter / columns (IBDetailsTools — not a block), and «مشاركة» takes what is shown
     const TT = window.IBDetailsTools; const tools = s.headers.length && s.rows.length && TT ? TT.mount(s, { key: tile && tile.label || s.title, table: tableOf }) : null;
@@ -521,10 +532,10 @@
   // Drawer: side sheet (role=dialog) with focus trap, Esc, scrim; same plumbing as Modal — the keys are its own only while nothing
   // is opened over it (onTop)
   function Drawer({ label, onClose }) {
-    const prev = document.activeElement;
+    const prev = hadFocus();
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
     const panel = h('div', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
-    const scrim = h('div', { class: 'scrim drawer-scrim' }, panel);
+    const scrim = h('div', { class: 'scrim drawer-scrim' + overOrders() }, panel);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) close(); });
     const keys = (e) => {
       if ((e.key !== 'Escape' && e.key !== 'Tab') || !onTop(scrim)) return;

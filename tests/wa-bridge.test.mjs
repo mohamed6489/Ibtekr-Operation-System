@@ -364,6 +364,42 @@ test('the line: a poke wakes its number; junk wakes nobody; a drop, a silent lin
   c.connected = false; assert.equal(x.line.instant(), false, 'a socket that is not connected is no line');
 });
 
+// usage plan decision 31 (26 Dec — on live the socket closed at 06:09 UTC and the Realtime client never opened it again: both numbers
+// asked every 3 s for hours): a line still off one whole test period after a tick found it off is opened anew
+test('the line (1.5.1): closed and not coming back, or joined and silent, it is opened anew one test period on — once; one that came back is left', async () => {
+  const P = 300000;
+  // closed and not coming back (the live case): the next tick notes it, the one after opens a new socket on the same line
+  let x = lineSetup(); x.line.set(LINE); let c = x.rt.made[0]; c.join(); await Promise.resolve(); c.say({ ch: 't:' + x.calls[0][1].nonce });
+  assert.equal(x.line.instant(), true);
+  x.at(1000 + P); x.tick(); await Promise.resolve(); c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.rt.made.length, 1, 'a healthy line is never touched');
+  c.drop(); c.connected = false; assert.equal(x.line.instant(), false);
+  x.at(1000 + 2 * P); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 1, 'off at one tick: noted, not yet opened again');
+  x.pokes.length = 0; const warned = x.said.length;
+  x.at(1000 + 3 * P - 1000); x.tick(); await Promise.resolve();
+  assert.equal(x.rt.made.length, 2, 'still off a period on (a timer a moment early counts): a new socket'); assert.equal(c.closed, true, 'the old one closed');
+  const n = x.rt.made[1]; assert.equal(n.url, c.url); assert.deepEqual(n.opts, c.opts); assert.equal(n.ch.topic, LINE.topic, 'the same line');
+  assert.deepEqual(x.pokes, [null], 'every loop picks its pace again'); assert.ok(x.said.length > warned, 'the bridge log says it');
+  n.join(); await Promise.resolve(); n.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'the new socket proves itself');
+  c.say({ ch: 'wa2' }); x.pokes.length = 0; c.say({ ch: 'wa2' }); assert.deepEqual(x.pokes, [], 'the thrown-away socket is never heard again');
+  // an off line is opened anew at most once a period
+  n.drop(); n.connected = false;
+  x.at(1000 + 4 * P); x.tick(); x.at(1000 + 4 * P + 60000); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 2, 'noted, and a tick soon after waits its period');
+  x.at(1000 + 5 * P); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 3);
+  // off at a tick but back by the next one by itself: left alone
+  x = lineSetup(); x.line.set(LINE); c = x.rt.made[0]; c.join(); await Promise.resolve(); c.say({ ch: 't:' + x.calls[0][1].nonce });
+  c.drop(); x.at(1000 + P); x.tick(); await Promise.resolve();
+  c.join(); await Promise.resolve(); c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true);
+  x.at(1000 + 2 * P); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 1, 'it came back: no new socket');
+  // joined and silent: its tests never come back — opened anew too
+  x = lineSetup(); x.line.set(LINE); c = x.rt.made[0]; c.join(); await Promise.resolve(); c.say({ ch: 't:' + x.calls[0][1].nonce });
+  x.at(1000 + P); x.tick(); await Promise.resolve(); // this test never comes back
+  x.at(1000 + 2 * P); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), false); assert.equal(x.rt.made.length, 1, 'silent at one tick: noted');
+  x.at(1000 + 3 * P); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 2, 'silent a period on: a new socket');
+  // no line given: nothing to watch
+  x.line.set(null); x.at(1000 + 4 * P); x.tick(); x.at(1000 + 5 * P); x.tick(); await Promise.resolve(); assert.equal(x.rt.made.length, 2);
+  x.line.stop();
+});
+
 test('the line: another topic replaces it (the old socket is closed and never heard again); none closes it; nothing of a message is logged', async () => {
   const x = lineSetup(); x.line.set(LINE); const old = x.rt.made[0]; old.join(); await Promise.resolve(); old.say({ ch: 't:' + x.calls[0][1].nonce });
   x.line.set({ ...LINE, topic: 'wa-' + 'c3'.repeat(32) });
@@ -525,10 +561,10 @@ test('19 Dec: a revoke that came with no poke is a missed poke too (the database
   assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: revokes }), true);
   assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: revokes }), false);
 });
-test('the bridge says its version (1.5.0), and main.js listens for both deletions and answers every revoke', () => {
+test('the bridge says its version (1.5.1), and main.js listens for both deletions and answers every revoke', () => {
   const pkg = JSON.parse(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '1.5.0');
-  const lock = JSON.parse(readFileSync(new URL('../services/wa-bridge/package-lock.json', import.meta.url), 'utf8')); assert.deepEqual([lock.version, lock.packages[''].version], ['1.5.0', '1.5.0']);
+  assert.equal(pkg.version, '1.5.1');
+  const lock = JSON.parse(readFileSync(new URL('../services/wa-bridge/package-lock.json', import.meta.url), 'utf8')); assert.deepEqual([lock.version, lock.packages[''].version], ['1.5.1', '1.5.1']);
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /sock\.ev\.on\('messages\.delete'/);
   assert.match(main, /revokedOf\(updates\)/);

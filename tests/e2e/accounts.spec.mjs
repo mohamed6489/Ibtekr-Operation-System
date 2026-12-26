@@ -720,6 +720,15 @@ test('5.5: the makers\' table shows the latest Dokan request per maker; the actu
   await expect(owed.locator('[data-owed-wd]')).toContainText('1 مبتكر · منه 1,200.00 في 1 طلب سحب');
 });
 
+// 2026-12-26-dashboard-roles-tiles.md decision 4: «في طلب سحب مفتوح» = the requests still pending — an approved one is paid (Dokan took it off the
+// balance), so it was counting money twice (on live: 2,884,854.48 in 209 requests where 11,350 in 2 were open)
+test('decision 4: the owed card counts the pending withdrawals only — an approved one is not «مفتوح»', async ({ page }) => {
+  mock.acc.dokan_withdrawals.push({ id: 502, woo_vendor_id: 2376, vendor_id: V1, amount: 5000, charge: 0, receivable: 5000, status: 'approved', method: 'bank', requested_at: '2026-10-10 12:00:00', synced_at: '2026-10-27T10:00:00Z' });
+  await openAccounts(page);
+  await tab(page, 'الحساب الفعلي').click();
+  await expect(main(page).locator('[data-owed] [data-owed-wd]')).toContainText('1 مبتكر · منه 1,200.00 في 1 طلب سحب');
+});
+
 // the accounts report by period (decision 4): tests/e2e/reports.spec.mjs (phase 9 opened the reports page)
 
 test('the meeting of 23 Nov [#27]: «كشف بالفترة» left the makers\' accounts — no sub-tab; Safwat 24 Nov: the tab\'s own period (this month) over the moves and the requests', async ({ page }) => {

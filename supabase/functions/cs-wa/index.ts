@@ -35,7 +35,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { deletedPlan, parseDeleted, revokePlan, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, parseHistory, parseInbound, parseMedia, parseState, sameSecret } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
-import { RUNNING, SCHEDULED, UNCERTAIN, answered, carries, factsOf, figures, gate, holdBack, lostClaim, markAnswered, optOut, rules, safetyOf, stopFor } from '../_shared/campaign-run.ts';
+import { REPLY_DAYS, RUNNING, SCHEDULED, UNCERTAIN, answered, carries, factsOf, figures, gate, holdBack, lostClaim, markAnswered, optOut, rules, safetyOf, stopFor } from '../_shared/campaign-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -64,19 +64,58 @@ async function live(deps: Deps): Promise<{ wa: boolean; campaigns: boolean }> {
 // a number the bridge names: its row (kind, audience) when it is a WhatsApp number in cs_channels, else null — a number removed (or the
 // orders' wa3, 0215) is refused. A number on Meta's Cloud API (kind «meta» — decision 26, 0043; any number since 0214) is
 // cs-whatsapp's: the bridge neither feeds it nor sends from it, and its session there is logged out
-type NumberRow = { id: string; kind: string; audience: string | null };
+type NumberRow = { id: string; kind: string; audience: string | null; status: string | null; number: string | null; since: string | null };
+const toNumberRow = (data: Json): NumberRow => ({ id: String(data.id), kind: String(data.kind), audience: data.audience ?? null, status: data.status ?? null, number: data.number ?? null, since: data.since ?? null });
 async function numberRow(deps: Deps, channel: unknown): Promise<NumberRow | null> {
   if (!isBridgeId(channel)) return null;
-  const { data } = await deps.db.from('cs_channels').select('id, kind, audience').eq('id', channel).maybeSingle();
-  return isObj(data) ? { id: String(data.id), kind: String(data.kind), audience: data.audience ?? null } : null;
+  const { data } = await deps.db.from('cs_channels').select('id, kind, audience, status, number, since').eq('id', channel).maybeSingle();
+  return isObj(data) ? toNumberRow(data) : null;
+}
+// One call for what a handler reads one by one (the usage plan's decision 30 — 0305, 24 Dec: the bridge's calls were ≈ 41% of the
+// server's requests on a working day): the answer; null = the call says «no such number»; undefined = the function is not there
+// (before 0305) or the call failed — the separate reads then, as before
+async function oneRead(deps: Deps, fn: string, args: Json): Promise<Json | null | undefined> {
+  const { data, error } = await deps.db.rpc(fn, args);
+  if (error) { if (!noFn(error)) console.error(`${fn} failed (${error.code ?? 'error'})`); return undefined; }
+  return isObj(data) ? data : null;
+}
+// the numbers waiting for a scan (the usage plan's step 3 — docs/superpowers/plans/2026-12-14-usage-architecture.md decision 18, 23 Dec):
+// a QR number nobody linked (or the admin unlinked) kept its session on the bridge all day — a new QR every ~20 s, each a «state» call
+// of 4–5 database requests: three such numbers (wa5 and wa4 from 20 Dec, wa6 from 22 Dec) doubled the server's requests (≈ 55K → 110K
+// a day) and the logs with them. Now a number whose last state is «qr» / «logged_out» leaves «channels» (the bridge ends its session,
+// silently — no state, no reconnect) unless an admin looked at the numbers in the last WANT_MS (wa_status: the settings' WhatsApp cards
+// and the QR popup ask it every few seconds); the first look after a quiet time pokes the bridge to read its list at once («n»), so the
+// QR comes in seconds. A linked number (connected · connecting · offline) is never parked, nor any number when a read fails.
+export const WANT_MS = 15 * 60000; const WANT_WRITE_MS = 60000; export const QR_FRESH_MS = 60000;
+const WAITS_SCAN = new Set(['qr', 'logged_out']);
+async function wantedAt(deps: Deps): Promise<number | null | undefined> {
+  const { data, error } = await deps.db.from('sync_state').select('value').eq('key', 'wa_wanted').maybeSingle();
+  if (error) return undefined; // unknown — nothing is parked on a failed read
+  return isObj(data) && isObj(data.value) ? ms(data.value.at) : null;
+}
+// the admin looks at the numbers: kept a minute at a time; after a quiet time the bridge reads its list at once
+async function markWanted(deps: Deps) {
+  const now = ms(deps.now())!; const at = await wantedAt(deps);
+  if (at === undefined || (at !== null && now - at < WANT_WRITE_MS)) return;
+  const { error } = await deps.db.from('sync_state').upsert({ key: 'wa_wanted', value: { at: deps.now() }, updated_at: deps.now() }, { onConflict: 'key' });
+  if (error) { console.error(`wa_wanted write failed (${error.code ?? 'error'})`); return; }
+  if (at === null || now - at >= WANT_MS) { const { error: pe } = await deps.db.rpc('wa_poke', { p_ch: 'n' }); if (pe) console.error(`wa_poke failed (${pe.code ?? 'error'})`); }
 }
 // the numbers the bridge runs: every WhatsApp number whose kind is «qr» (a number turned to Meta, or removed, leaves the list — the
-// bridge ends its session; one turned to QR joins it in a minute)
+// bridge ends its session; one turned to QR joins it in a minute) — but one waiting for a scan only while an admin looks (above)
 async function onChannels(deps: Deps) {
   const { data, error } = await deps.db.from('cs_channels').select('id, kind').eq('kind', 'qr');
   // a read that failed is no list (the security review of phase B): an empty answer would end every number the bridge runs
   if (error || !Array.isArray(data)) return json(503, { error: 'unavailable' });
-  const ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  let ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  if (ids.length) {
+    const [st, at] = await Promise.all([deps.db.from('cs_wa_state').select('channel, status').in('channel', ids), wantedAt(deps)]);
+    const wanted = at === undefined || (at !== null && ms(deps.now())! - at < WANT_MS);
+    if (!wanted && !st.error && Array.isArray(st.data)) {
+      const waiting = new Set((st.data as Json[]).filter((r) => WAITS_SCAN.has(String(r.status))).map((r) => String(r.channel)));
+      ids = ids.filter((id: string) => !waiting.has(id));
+    }
+  }
   const line = await liveLine(deps);
   return json(200, { result: 'ok', channels: ids, ...(line ? { live: line } : {}) });
 }
@@ -101,10 +140,21 @@ async function onPoke(deps: Deps, b: Json) {
 
 // ---------------------------------------------------------------- state
 
+// the usage plan's decision 22 (24 Dec): a connected number's heartbeat that changes nothing writes its state row only when the row is
+// BEAT_FRESH_MS old — and the channel's row only when its status / number / since move (nothing reads that row's updated_at: the CS page
+// and the settings page show neither). Decision 23: 9 minutes — a proven line beats every 5 minutes, so every second beat writes (the
+// row at most ≈ 10 minutes old), a line back on its one-minute beat every 9 minutes; notify's «silent bridge» reads updated_at against
+// 16 minutes (WA_SILENT_MS), the only reader of a connected row's age (the QR stays fresh by its own writes — every new QR is one).
+const BEAT_FRESH_MS = 9 * 60_000;
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
-  const num = await numberRow(deps, s.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
-  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since, history').eq('channel', s.channel).maybeSingle();
+  // the number and its state row in one call (decision 30 — a linked number beats every 5 minutes); before 0305 the two reads
+  const both = isBridgeId(s.channel) ? await oneRead(deps, 'cs_wa_state_read', { p_channel: s.channel }) : null;
+  const num = both === undefined ? await numberRow(deps, s.channel) : both && isObj(both.num) ? toNumberRow(both.num) : null;
+  if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  // deno-lint-ignore no-explicit-any
+  const before: any = both !== undefined ? (both && isObj(both.state) ? both.state : null)
+    : (await deps.db.from('cs_wa_state').select('status, command, down_since, history, qr_svg, phone, updated_at').eq('channel', s.channel).maybeSingle()).data;
   const command = isObj(before) && before.command ? String(before.command) : null; const was0 = isObj(before) ? String(before.status) : 'offline';
   const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
     down_since: downSince({ was: was0, before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
@@ -114,15 +164,21 @@ async function onState(deps: Deps, b: Json) {
   let hs = historyState(isObj(before) ? before.history : null, ms(deps.now())!);
   if (hs.state === 'asked' && s.status === 'connected' && was0 !== 'connected') { row.history = { ...before.history, state: 'loading', linked_at: deps.now(), at: deps.now() }; hs = { wanted: hs.wanted, state: 'loading' }; }
   // a number turned to QR has its row from cs_wa_number_kind (0216); one the bridge reaches first gets it here
-  const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
-  if (error) fail('cs_wa_state', error);
+  const same = isObj(before) && s.status === 'connected' && was0 === 'connected' && !command && !row.history
+    && (before.phone ?? null) === (row.phone ?? null) && (before.qr_svg ?? null) === (row.qr_svg ?? null) && (before.down_since ?? null) === (row.down_since ?? null);
+  const fresh = same && ms(deps.now())! - (ms(before.updated_at) ?? 0) < BEAT_FRESH_MS;
+  if (!fresh) {
+    const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
+    if (error) fail('cs_wa_state', error);
+  }
   if (num.kind === 'meta') return json(200, { result: 'ok', command: command ?? 'logout' }); // decision 26: a number on the Cloud API — the bridge's session goes
   const was = isObj(before) ? String(before.status) : 'offline';
   const chan = s.status === 'connected' ? 'connected' : s.status === 'offline' && was === 'connected' ? 'error' : 'disconnected';
   const patch: Json = { status: chan, updated_at: deps.now() };
   if (s.status === 'connected') { patch.number = s.phone; if (was !== 'connected') patch.since = deps.now(); }
   if (s.status === 'logged_out') { patch.number = null; patch.since = null; }
-  await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
+  const stored: Json = { status: num.status, number: num.number, since: num.since };
+  if (Object.keys(patch).some((k) => k !== 'updated_at' && (patch[k] ?? null) !== (stored[k] ?? null))) await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
   // unlinked — by the admin, or by WhatsApp itself: the campaigns running on it stop, with why. They never go on by themselves from
   // whatever is linked there next (22 Dec — the page had promised «فصل القناة» stops them)
   if (s.status === 'logged_out' && was !== 'logged_out') {
@@ -155,9 +211,12 @@ async function memberByPhone(deps: Deps, phone: string): Promise<string | null> 
   const m = L.find((r: Json) => r.status === 'active') ?? L[0];
   return m ? String(m.id) : null;
 }
-async function conversation(deps: Deps, row: Json, made0?: { status: string; at: string }): Promise<{ id: string; status: string; fresh: boolean }> {
-  const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
-  if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false };
+// `party`: who the thread already names (its customer / maker / member and its handle) as it was read — a «take its X since» that
+// would change nothing is not sent (decision 30: on every message, in or ours from the phone); unknown = sent as before
+type Thread = { id: string; status: string; fresh: boolean; party?: Json };
+async function conversation(deps: Deps, row: Json, made0?: { status: string; at: string }): Promise<Thread> {
+  const { data: found } = await deps.db.from('cs_conversations').select('id, status, customer_id, vendor_id, member_id, handle').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
+  if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false, party: found };
   // a thread a member opened by hand has no external id yet: the person's first message takes that thread, not a second one
   // (5 Dec — a maker's reply landed in a new thread beside the one it answered)
   const party: [string, unknown] | null = row.vendor_id ? ['vendor_id', row.vendor_id] : row.member_id ? ['member_id', row.member_id] : row.customer_id ? ['customer_id', row.customer_id] : null;
@@ -166,21 +225,23 @@ async function conversation(deps: Deps, row: Json, made0?: { status: string; at:
     const mine = Array.isArray(open) && isObj(open[0]) ? open[0] : null;
     if (mine) {
       const { error: e1 } = await deps.db.from('cs_conversations').update({ external_id: row.external_id }).eq('id', mine.id).is('external_id', null);
-      if (!e1) return { id: String(mine.id), status: String(mine.status), fresh: false };
+      if (!e1) return { id: String(mine.id), status: String(mine.status), fresh: false, party: { [party[0]]: party[1] } };
     }
   }
   // made0 (the old conversations): a new thread is closed, at its first message's time
   const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status: made0?.status ?? 'جديدة', created_by: null, created_at: made0?.at ?? deps.now(), updated_at: made0?.at ?? deps.now() }).select('id, status').single();
   if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
   if (error || !isObj(made)) fail('cs_conversations', error);
-  return { id: String(made.id), status: made0?.status ?? 'جديدة', fresh: true };
+  return { id: String(made.id), status: made0?.status ?? 'جديدة', fresh: true, party: row };
 }
+// a thread names that already (its value as read) — the update «take it since» would change nothing
+const hasParty = (t: Thread, col: string) => !!(t.party && t.party[col]);
 // the kind of a number's conversations (0214 / 0215): its own audience in cs_channels (the admin changes it — the old ones move with it),
 // the bridge's default when the row says nothing
-async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors' | 'team'> {
-  const { data } = await deps.db.from('cs_channels').select('audience').eq('id', channel).maybeSingle();
-  const a = isObj(data) ? data.audience : null;
-  return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
+// — read with the number's row itself (usage plan decision 22: a second read of the same row on every outbox / inbound)
+function audienceOf(num: NumberRow): 'customers' | 'vendors' | 'team' {
+  const a = num.audience;
+  return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[num.id as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
 }
 // A picture / a voice note / a file of a message «inbound» already took (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): the
 // bytes the bridge downloaded from WhatsApp, kept once in the private bucket cs-media as inbound/<message id>.<ext> — the path the
@@ -273,8 +334,11 @@ async function onInbound(deps: Deps, b: Json) {
   const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
-  let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
-  const aud = await audienceOf(deps, ev.channel);
+  let conv: Thread; let customerId: string | null = null;
+  // a customers' number: the customer, his thread and whether a campaign reached him, in one call (decision 30 — 0305); undefined =
+  // the separate reads as before
+  let thread: Json | null | undefined;
+  const aud = audienceOf(num);
   const camp = ev.fromMe && aud === 'customers' ? await campaignEcho(deps, ev) : null;
   if (camp) return await keepCampaign(deps, ev, camp, at); // a campaign's message told back: no thread is opened or moved for it
   const who = ev.fromMe ? null : ev.name; // the person's WhatsApp name — all a hidden id shows of him
@@ -282,19 +346,21 @@ async function onInbound(deps: Deps, b: Json) {
   const ours = ev.fromMe ? { status: ANSWERED, at: deps.now() } : undefined;
   if (!ev.phone) { // a hidden id (no phone reaches a linked device): the id's own thread on the number's side — no customer, maker or member is guessed
     conv = await conversation(deps, { seg: aud, platform: 'whatsapp', channel: ev.channel, external_id: ev.hidden, handle: who }, ours);
-    if (who) await deps.db.from('cs_conversations').update({ handle: who }).eq('id', conv.id).is('handle', null);
+    if (who && !hasParty(conv, 'handle')) await deps.db.from('cs_conversations').update({ handle: who }).eq('id', conv.id).is('handle', null);
   } else if (aud === 'customers') { // a customers' number by QR
-    customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
-    conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null }, ours);
-    await deps.db.from('cs_conversations').update({ customer_id: customerId }).eq('id', conv.id).is('customer_id', null); // a thread a member opened by the number (0220): its customer since
+    thread = await oneRead(deps, 'cs_wa_thread', { p_channel: ev.channel, p_phone: ev.phone, p_since: iso(ms(deps.now())! - REPLY_DAYS * 864e5) });
+    customerId = thread && thread.customer ? String(thread.customer) : await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
+    conv = thread && isObj(thread.conv) ? { id: String(thread.conv.id), status: String(thread.conv.status), fresh: false, party: thread.conv }
+      : await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null }, ours);
+    if (!hasParty(conv, 'customer_id')) await deps.db.from('cs_conversations').update({ customer_id: customerId }).eq('id', conv.id).is('customer_id', null); // a thread a member opened by the number (0220): its customer since
   } else if (aud === 'team') { // a team's number (0215): the member by the number, else the number's own thread — the admin's to read
     const memberId = await memberByPhone(deps, ev.phone);
     conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ev.phone, handle: memberId || ev.fromMe ? null : ev.name }, ours);
-    if (memberId) await deps.db.from('cs_conversations').update({ member_id: memberId }).eq('id', conv.id).is('member_id', null); // registered since: the thread takes its member
+    if (memberId && !hasParty(conv, 'member_id')) await deps.db.from('cs_conversations').update({ member_id: memberId }).eq('id', conv.id).is('member_id', null); // registered since: the thread takes its member
   } else { // the makers' number: the maker by the number, else the number's own thread (0214 — Safwat «تظهر برقمه»)
     const vendorId = await vendorByPhone(deps, ev.phone);
     conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ev.phone, handle: vendorId || ev.fromMe ? null : ev.name }, ours);
-    if (vendorId) await deps.db.from('cs_conversations').update({ vendor_id: vendorId }).eq('id', conv.id).is('vendor_id', null); // registered since: the thread takes its maker
+    if (vendorId && !hasParty(conv, 'vendor_id')) await deps.db.from('cs_conversations').update({ vendor_id: vendorId }).eq('id', conv.id).is('vendor_id', null); // registered since: the thread takes its maker
   }
   // Another copy of a message this thread already has (Safwat 7 Dec «الصورة اتكررت مرتين و انا بعتها مرة واحدة» — WhatsApp sends
   // a picture light, then its HD copy as a message of its own): no second message, no second answer of the auto-reply. The bridge
@@ -338,7 +404,9 @@ async function onInbound(deps: Deps, b: Json) {
     // a message within three days of a campaign's is its answer: marked on its recipient, with the campaign's message before it when the
     // thread did not hold it; «إيقاف» stops the campaigns for this customer and counts against the one he answers. Before the auto-reply,
     // which waits its own time first (22 Dec: the «no» was written after it)
-    const hits = await answered(deps.db, customerId, deps.now());
+    // (the one call said whether any campaign message reached him in those days: none = nothing to read — a customer it did not
+    // know is a new one, with none)
+    const hits = !thread || (thread.hits === true && thread.customer) ? await answered(deps.db, customerId, deps.now()) : [];
     if (hits.length) await campaignBefore(deps, conv.id, ev.channel, hits[0], customerId);
     if (stop) await optOut(deps.db, customerId, conv.id, deps.now());
     await markAnswered(deps.db, hits, ev.text, stop);
@@ -363,7 +431,7 @@ async function onHistory(deps: Deps, b: Json) {
   const hs = historyState(h, nowMs);
   if (!h || !hs.wanted) return json(409, { error: 'not_wanted' });
   const since = (ms(h.asked_at) ?? nowMs) - hs.wanted * 864e5;
-  const aud = await audienceOf(deps, ev.channel);
+  const aud = audienceOf(num);
   const byChat = new Map<string, Json[]>();
   for (const it of ev.items as Json[]) { if (it.at < since || it.at > nowMs + 864e5) continue; if (!byChat.has(it.ext)) byChat.set(it.ext, []); byChat.get(it.ext)!.push(it); }
   let kept = 0; let chats = 0;
@@ -404,11 +472,20 @@ async function onHistory(deps: Deps, b: Json) {
 async function onReceipt(deps: Deps, b: Json) {
   const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown) => typeof x === 'string' && /^[A-Za-z0-9_.:-]{4,200}$/.test(x)).slice(0, 100) : [];
   const to = b.status === 'read' ? 'read' : b.status === 'delivered' ? 'delivered' : null;
-  if (!ids.length || !to || !(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
-  const from = to === 'read' ? ['sent', 'delivered'] : ['sent'];
-  await deps.db.from('cs_messages').update({ delivery: to }).in('external_id', ids).eq('kind', 'out').in('delivery', from);
-  const { data: moved } = await deps.db.from('cs_campaign_recipients').update({ status: to }).in('wa_id', ids).in('status', from).select('campaign_id');
-  const ks = new Set((Array.isArray(moved) ? moved : []).map((r: Json) => String(r.campaign_id)));
+  if (!ids.length || !to || !isBridgeId(b.channel)) return json(400, { error: 'bad_request' });
+  // the number, the messages and the campaigns' recipients in one call (decision 30 — ≈ 2 receipts a message we send); before 0305
+  // the three requests
+  const one = await oneRead(deps, 'cs_wa_receipt', { p_channel: b.channel, p_ids: ids, p_status: to });
+  if (one === null) return json(400, { error: 'bad_request' });
+  let ks: Set<string>;
+  if (one) ks = new Set((Array.isArray(one.campaigns) ? one.campaigns : []).map(String));
+  else {
+    if (!(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
+    const from = to === 'read' ? ['sent', 'delivered'] : ['sent'];
+    await deps.db.from('cs_messages').update({ delivery: to }).in('external_id', ids).eq('kind', 'out').in('delivery', from);
+    const { data: moved } = await deps.db.from('cs_campaign_recipients').update({ status: to }).in('wa_id', ids).in('status', from).select('campaign_id');
+    ks = new Set((Array.isArray(moved) ? moved : []).map((r: Json) => String(r.campaign_id)));
+  }
   if (ks.size) { const s = await safetyOf(deps.db); for (const k of ks) await figures(deps.db, k, s); } // the campaign's figures follow (they stood still after its last message)
   return json(200, { result: 'ok' });
 }
@@ -425,16 +502,25 @@ async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
 // left too long, a message past WhatsApp's window, one with no id of the bridge's (whatever its number: those are the row's own
 // facts), a thread with no number to name: the ask ends «failed» (0272's function — the member sees it). Before 0272 the column is
 // not there: nothing to revoke.
-async function revokesOf(deps: Deps, channel: string, aud: string): Promise<Json[]> {
-  const { data: asked, error } = await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, created_at, revoke_at').eq('revoke_state', 'queued').in('kind', ['out', 'auto']).order('revoke_at').limit(200);
-  if (error || !Array.isArray(asked) || !asked.length) return [];
+// `pre` (decision 30): what cs_wa_outbox_read already read — the asks, and this number's threads among theirs
+async function revokesOf(deps: Deps, channel: string, aud: string, pre?: { asked: Json[]; convs: Json[] }): Promise<Json[]> {
+  let asked: Json[];
+  if (pre) asked = pre.asked;
+  else {
+    const { data, error } = await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, created_at, revoke_at').eq('revoke_state', 'queued').in('kind', ['out', 'auto']).order('revoke_at').limit(200);
+    if (error || !Array.isArray(data)) return [];
+    asked = data;
+  }
+  if (!asked.length) return [];
   const plan = revokePlan(asked, { nowMs: ms(deps.now())! });
   const failed = new Map<string, string[]>();
   const fails = (id: unknown, code: string) => { if (!failed.has(code)) failed.set(code, []); failed.get(code)!.push(String(id)); };
   for (const f of plan.failed) fails(f.id, f.code);
   const out: Json[] = [];
   if (plan.take.length) {
-    const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', channel).in('id', [...new Set(plan.take.map((m: Json) => String(m.conversation_id)))]);
+    const take = new Set(plan.take.map((m: Json) => String(m.conversation_id)));
+    const convs = pre ? pre.convs.filter((c: Json) => take.has(String(c.id)))
+      : (await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', channel).in('id', [...take])).data;
     const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
     for (const m of plan.take as Json[]) {
       const conv = byId.get(String(m.conversation_id)); if (!conv) continue; // another number's thread: its own outbox takes it
@@ -448,18 +534,33 @@ async function revokesOf(deps: Deps, channel: string, aud: string): Promise<Json
   return out;
 }
 async function onOutbox(deps: Deps, b: Json) {
-  const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
+  // the number, the revokes asked and the messages waiting with their threads, in one call (decision 30 — the bridge asks every 15
+  // minutes for each number, and on every poke; the old reads took every open thread of the number each time); before 0305 the
+  // separate reads
+  const pack = isBridgeId(b.channel) ? await oneRead(deps, 'cs_wa_outbox_read', { p_channel: b.channel }) : null;
+  const num = pack === undefined ? await numberRow(deps, b.channel) : pack && isObj(pack.num) ? toNumberRow(pack.num) : null;
+  if (!num) return json(400, { error: 'bad_request' });
   if (num.kind === 'meta') return json(200, { result: 'ok', items: [] });
   // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
   // stays unsent
-  const aud = await audienceOf(deps, b.channel);
-  const revokes = await revokesOf(deps, b.channel, aud);
+  const aud = audienceOf(num);
+  // (the one call's rows only when its kind of threads is audienceOf's — 0305 reads SEG_OF's default in SQL)
+  const read = pack && pack.aud === aud && Array.isArray(pack.revokes) && Array.isArray(pack.rconvs) && Array.isArray(pack.queued) ? pack : null;
+  const revokes = await revokesOf(deps, b.channel, aud, read ? { asked: read.revokes, convs: read.rconvs } : undefined);
   const answer = (items: Json[]) => json(200, { result: 'ok', items, ...(revokes.length ? { revokes } : {}) });
-  const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
-  const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
-  if (!byId.size) return answer([]);
-  const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
-  const plan = outboxPlan(Array.isArray(rows) ? rows : [], { nowMs: ms(deps.now())! });
+  let byId: Map<string, Json>; let rows: Json[];
+  if (read) {
+    rows = read.queued as Json[];
+    byId = new Map(rows.map((m) => [String(m.conversation_id), { id: m.conversation_id, seg: m.seg, customer_id: m.customer_id, vendor_id: m.vendor_id, member_id: m.member_id, external_id: m.conv_external }]));
+    if (!rows.length) return answer([]);
+  } else {
+    const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
+    byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
+    if (!byId.size) return answer([]);
+    const { data } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
+    rows = Array.isArray(data) ? data : [];
+  }
+  const plan = outboxPlan(rows, { nowMs: ms(deps.now())! });
   // every write below names a row that still waits (19 Dec — 0272): one a member deleted since it was read — a hidden trace now, or
   // gone — is neither marked nor handed out
   const waits = (q: Db, id: unknown) => q.eq('id', id).in('kind', ['out', 'auto']).eq('delivery', 'queued');
@@ -542,6 +643,10 @@ const IDLE_MS = 15 * 60000; const LOOKS = 40;
 const hold = (why: string, waitMs: number) => json(200, { result: 'ok', items: [], why, wait_ms: Math.max(1000, Math.round(waitMs)), ...(waitMs >= IDLE_MS ? { reason: 'idle' } : {}) });
 async function onCampaignNext(deps: Deps, b: Json) {
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
+  // one look first (usage plan decision 22): no campaign scheduled or running on this number = «idle» — the bridge waits for the poke
+  // on «idle», «not_live» and «audience» alike, so the switch and the number's job are read only when there is one
+  const { data: any, error: anyErr } = await deps.db.from('cs_campaigns').select('id').eq('channel', num.id).in('status', [SCHEDULED, RUNNING]).limit(1);
+  if (!anyErr && Array.isArray(any) && !any.length) return json(200, { result: 'ok', items: [], reason: 'idle' });
   if (!(await live(deps)).campaigns) return json(200, { result: 'ok', items: [], reason: 'not_live' });
   if (num.kind === 'meta' || !(await carries(deps.db, num.id))) return json(200, { result: 'ok', items: [], reason: 'audience' }); // a customers' number that does the campaigns (0285)
   const db = deps.db; const now = deps.now(); const nowMs = ms(now)!;
@@ -604,11 +709,15 @@ async function adminOf(req: Request, deps: Deps): Promise<string | null> {
 }
 async function onAdmin(deps: Deps, uid: string, action: string, b: Json) {
   if (action === 'wa_status') {
+    await markWanted(deps); // the numbers waiting for a scan run again while the admin looks (decision 18 of the usage plan)
     const { data } = await deps.db.from('cs_wa_state').select('channel, status, qr_svg, phone, updated_at, history');
     const nowMs = ms(deps.now())!;
+    // a QR is good for seconds (the bridge sends a new one every ~20 s): one older than QR_FRESH_MS is dead — a parked number's last one —
+    // so the number reads «connecting» while its session starts again, never an old QR that fails when scanned
+    const fresh = (r: Json) => (ms(r.updated_at) ?? 0) >= nowMs - QR_FRESH_MS;
     // where an ask for the old conversations stands: its days, state and counts only
     const hist = (h: unknown) => { const x = historyState(h, nowMs); return isObj(h) && x.state ? { days: Number(h.days), state: x.state, count: Number(h.count) || 0, chats: Number(h.chats) || 0 } : null; };
-    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at, history: hist(r.history) })) });
+    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status === 'qr' && !fresh(r) ? 'connecting' : r.status, qr_svg: r.status === 'qr' && fresh(r) ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at, history: hist(r.history) })) });
   }
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   if (num.kind !== 'qr') return json(409, { error: 'not_qr' }); // a number on Meta is unlinked there (cs-whatsapp)

@@ -29,6 +29,9 @@
 // never carries the phone) with its lines and sub-orders, rebuilds it, hands it to OrdersApp.applyOrder and
 // dispatches ib:notify (one per 250 ms burst); an order the screen does not have and placed before the 12-month window is
 // left out. The channel subscribed again after the socket was down → one load() (the events missed meanwhile).
+// Usage plan decision 24 (0300): load() asks orders_screen first — the whole screen in one request, read as the member — and the
+// separate reads are what it does without it (before 0300, or when the call failed); refetch(id) of the same moment go together
+// in one orders_screen call (p_ids). batches() says the one-call way is on (IBLive refetches up to 30 signalled orders with it).
 // clear() (IBDirectory.clear) unsubscribes and drops everything (state 'idle'); a load in flight is abandoned.
 (function () {
   'use strict';
@@ -40,7 +43,6 @@
   };
   let orders = null; let archOn = false; let archCount = null; let archSt = 'idle'; let custom = new Map(); let vendorRows = []; let leads = new Map(); let images = {}; let links = {}; let states = new Map(); let statuses = []; let names = []; let channel = null; let gen = 0; let st = 'idle';
   const asked = new Set(); // skus already asked of products
-  const busy = new Map(); // order id → its running Realtime refetch
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const uid = () => { const s = window.IBAuth && window.IBAuth.session(); return (s && s.user && s.user.id) || null; };
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
@@ -194,6 +196,43 @@
       list.forEach((o) => { if (m.has(o.id)) o.shipFee = m.get(o.id); });
     } catch (e) { /* the orders show without it */ }
   }
+  // usage plan decision 24 (0300 — docs/superpowers/plans/2026-12-14-usage-architecture.md): the whole screen in one request.
+  // orders_screen answers what the separate reads below gave (about 42 requests: orders_v by pages, the lines, sub-orders, pictures
+  // and making days in chunks of ids, vendors, statuses, states, the archive's count, the added statuses, the shipping charges),
+  // read as the member — security invoker, so the same RLS and column grants. null when the call failed (the separate reads this
+  // time) or the project has no such function yet (PGRST202 / 42883 — the separate reads from then on, for the session).
+  let screenOn = true;
+  const missingFn = (e) => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(String(e.message || '')));
+  async function screen(cl, args) {
+    if (!screenOn) return null;
+    try {
+      const { data: d, error } = await cl.rpc('orders_screen', args);
+      if (error) { if (missingFn(error)) screenOn = false; return null; }
+      return d && typeof d === 'object' && Array.isArray(d.orders) && Array.isArray(d.items) && Array.isArray(d.subs) ? d : null;
+    } catch (e) { return null; }
+  }
+  // the customers' shipping charges ([{ order_id, amount }], summed per order) onto the screen's orders that have them
+  function putShips(list, ships) {
+    const m = new Map((Array.isArray(ships) ? ships : []).map((r) => [String(r.order_id), Math.round((Number(r.amount) || 0) * 100) / 100]));
+    list.forEach((o) => { if (m.has(o.id)) o.shipFee = m.get(o.id); });
+  }
+  const pidOf = (it) => (it && it.product_id != null && /^[1-9]\d{0,15}$/.test(String(it.product_id)) ? String(it.product_id) : '');
+  // orders_screen's answer → the adapter's state, as the separate reads leave it
+  function fromScreen(snap, wantOld) {
+    const rows = uniq(snap.orders); const items = snap.items; const subs = snap.subs;
+    if (snap.archived != null && Number.isFinite(Number(snap.archived))) archCount = Number(snap.archived);
+    if (wantOld) archSt = 'ready';
+    leads = new Map((Array.isArray(snap.leads) ? snap.leads : []).map((x) => [String(x.product_id), Number(x.days)])); leadAsked.clear();
+    items.forEach((it) => { const p = pidOf(it); if (p) leadAsked.add(p); }); // asked: a product without a row has the maker's days
+    vendorRows = Array.isArray(snap.vendors) ? snap.vendors : []; statuses = Array.isArray(snap.statuses) ? snap.statuses : [];
+    custom = new Map((Array.isArray(snap.customs) ? snap.customs : []).filter((r) => r && r.status_custom).map((r) => [String(r.id), String(r.status_custom)])); customOk = true;
+    images = {}; links = {}; asked.clear();
+    seenO.clear(); seenI.clear(); remember(rows, items);
+    if (Array.isArray(snap.states)) states = stateMap(snap.states);
+    [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))].forEach((s) => asked.add(s)); keepAll(Array.isArray(snap.products) ? snap.products : []);
+    orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
+    putShips(orders, snap.ships);
+  }
   // opts.quiet (IBLive — 0104): a live re-read of a list that is already shown — no «loading» state, and a failed read keeps it
   async function load(opts) {
     const cl = c();
@@ -203,36 +242,42 @@
     if (!soft) setState('loading');
     try {
       const wantOld = archOn; // 0182 (decision 6): the archive's orders older than the 12 months, once the archive was asked for
-      const [found, vs, sm, ws, old, ac] = await Promise.all([
-        pages(() => cl.from('orders_v').select(COLS.order).gte('placed_at', windowStart().toISOString()).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP),
-        pages(() => cl.from('vendors').select('id, name, lead_days').order('id', { ascending: true }), g),
-        cl.from('status_map').select('system_status, woo_status, direction, sort, base').order('sort', { ascending: true }),
-        cl.from('woo_states').select('code, name').order('code', { ascending: true }), // small: the website's list
-        wantOld ? pages(() => cl.from('orders_v').select(COLS.order).lt('placed_at', windowStart().toISOString()).not('archived_at', 'is', null).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP) : Promise.resolve([]),
-        archCounted(cl),
-      ]);
-      if (sm.error) throw sm.error;
+      const snap = await screen(cl, { p_from: windowStart().toISOString(), p_old: !!wantOld });
       stale(g);
-      const rows = uniq(found.concat(old)); // an order placed while paging shifts the next page by one
-      if (ac !== null) archCount = ac;
-      if (wantOld) archSt = 'ready';
-      const ids = rows.map((r) => r.id);
-      const [items, subs, cs] = await Promise.all([within(cl, 'order_items', COLS.item, 'order_id', ids, IDS, g), within(cl, 'sub_orders', COLS.sub, 'order_id', ids, IDS, g), customs(cl)]);
-      stale(g);
-      const skus = [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))];
-      const ps = await within(cl, 'products', 'sku, image_url, permalink, lang', 'sku', skus, SKUS, g);
-      stale(g);
-      leads = new Map(); leadAsked.clear(); await loadLeads(cl, items, g);
-      vendorRows = vs; statuses = sm.data || []; if (cs) custom = cs; customOk = !!cs; images = {}; links = {}; asked.clear();
-      seenO.clear(); seenI.clear(); remember(rows, items);
-      if (ws && !ws.error) states = stateMap(ws.data); // refused (no grant yet) or down: the last list stays, the codes show without one
-      skus.forEach((s) => asked.add(s)); keepAll(ps);
-      orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
-      await shipFees(cl, orders, g);
+      if (snap) fromScreen(snap, wantOld); else await fromTables(cl, wantOld, g);
       setState('ready');
       const app = window.OrdersApp; if (app && app.hydrate) report(() => app.hydrate(data()));
       notify(); // the bell and the dashboard read the orders
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
+  }
+  // the separate reads (before 0300, or when orders_screen failed) — what load() did before decision 24
+  async function fromTables(cl, wantOld, g) {
+    const [found, vs, sm, ws, old, ac] = await Promise.all([
+      pages(() => cl.from('orders_v').select(COLS.order).gte('placed_at', windowStart().toISOString()).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP),
+      pages(() => cl.from('vendors').select('id, name, lead_days').order('id', { ascending: true }), g),
+      cl.from('status_map').select('system_status, woo_status, direction, sort, base').order('sort', { ascending: true }),
+      cl.from('woo_states').select('code, name').order('code', { ascending: true }), // small: the website's list
+      wantOld ? pages(() => cl.from('orders_v').select(COLS.order).lt('placed_at', windowStart().toISOString()).not('archived_at', 'is', null).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP) : Promise.resolve([]),
+      archCounted(cl),
+    ]);
+    if (sm.error) throw sm.error;
+    stale(g);
+    const rows = uniq(found.concat(old)); // an order placed while paging shifts the next page by one
+    if (ac !== null) archCount = ac;
+    if (wantOld) archSt = 'ready';
+    const ids = rows.map((r) => r.id);
+    const [items, subs, cs] = await Promise.all([within(cl, 'order_items', COLS.item, 'order_id', ids, IDS, g), within(cl, 'sub_orders', COLS.sub, 'order_id', ids, IDS, g), customs(cl)]);
+    stale(g);
+    const skus = [...new Set(items.filter((it) => !it.removed && it.sku).map((it) => it.sku))];
+    const ps = await within(cl, 'products', 'sku, image_url, permalink, lang', 'sku', skus, SKUS, g);
+    stale(g);
+    leads = new Map(); leadAsked.clear(); await loadLeads(cl, items, g);
+    vendorRows = vs; statuses = sm.data || []; if (cs) custom = cs; customOk = !!cs; images = {}; links = {}; asked.clear();
+    seenO.clear(); seenI.clear(); remember(rows, items);
+    if (ws && !ws.error) states = stateMap(ws.data); // refused (no grant yet) or down: the last list stays, the codes show without one
+    skus.forEach((s) => asked.add(s)); keepAll(ps);
+    orders = toScreen(rows, items, subs, vendorRows, { links, states, leads, custom }); names = vendorNames(orders);
+    await shipFees(cl, orders, g);
   }
 
   // ---------- the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md) ----------
@@ -490,7 +535,7 @@
     const r = await syncCall(Object.assign({ action: 'bosta_send', ids: list }, to ? { return_to: to } : {}, extra));
     if (r.status === -1) return fail('network');
     if (r.status) return fail(r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'bad_key' ? 'bad_key' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
-    const results = r.data && Array.isArray(r.data.results) ? r.data.results : [];
+    const results = (r.data && Array.isArray(r.data.results) ? r.data.results : []).map((x) => (x && x.message ? Object.assign({}, x, { message: bostaSays(x.message) }) : x));
     for (const x of results) {
       if (!x || x.result !== 'ok' || !x.tracking) continue;
       const o = (orders || []).find((q) => q.id === String(x.id));
@@ -683,7 +728,19 @@
   }
   const FIELDS = { note: 'note', city: 'customer_city', addr: 'customer_address', dep: 'deposit' };
   // 0144 (the owner 19 Nov): Bosta, part 2 — the reasons as sendBosta's
-  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
+  // Bosta's refusals it words in English, in Egyptian Arabic (Safwat 23 Dec — the pickup popup showed «You can schedule only one pickup
+  // per district per day» raw, and «Your Account Is Locked due to negative balance amount» hid behind «بوسطة رفضت»); an unknown one as it is
+  const BOSTA_SAYS = [
+    [/locked.*negative balance|negative balance/i, 'حساب بوسطة مقفول عشان رصيده بالسالب — لازم يتسدّد مع بوسطة الأول'],
+    [/one pickup per district per day/i, 'بوسطة بتسمح ببيك أب واحد بس في نفس المنطقة في اليوم — فيه بيك أب تاني في المنطقة دي اليوم ده'],
+  ];
+  function bostaSays(message) {
+    const t = String(message == null ? '' : message).replace(/^pickup:\s*/i, '').trim();
+    if (!t) return '';
+    const hit = BOSTA_SAYS.find(([re]) => re.test(t));
+    return hit ? hit[1] : t;
+  }
+  const bostaFail = (r) => fail(r.status === -1 ? 'network' : r.status === 409 && r.code === 'no_key' ? 'no_key' : r.status === 409 && r.code === 'no_return_address' ? 'no_return_address' : r.status === 409 && r.code === 'no_warehouse' ? 'no_warehouse' : r.status === 409 && r.code === 'no_delivery' ? 'no_delivery' : r.status === 409 && r.code === 'other_maker' ? 'other_maker' : r.status === 401 || r.status === 403 ? 'forbidden' : r.status === 400 ? 'invalid' : 'network');
   // the waybills of orders (their Bosta delivery — the system's or the site plugin's) and of maker pickups, as one PDF (base64); no
   // question and no write — the return address is chosen at the send (decision 14, 14 Dec)
   async function bostaAwb(ids, pickups) {
@@ -716,19 +773,35 @@
   // a maker pickup (0145 — several waybills): the warehouse rows [{ note, parcels }] (cash 0, to the receiver) and the orders typed
   // (to their customers, the cash = what is left on them) from his location + the courier's one visit (woo-sync bosta_pickup);
   // the answer lists every waybill with its tracking number or why it was left out. Logged by its row id and counts.
+  // input.otherOk (decision 15, 24 Dec): the person said the pieces are at the location another maker has — without it such a pickup
+  // comes back { ok: false, reason: 'other_maker', owner } before anything is sent (the same for bostaPickupAgain)
   async function bostaPickup(input) {
     const i = input || {};
     const rows = (Array.isArray(i.warehouse) ? i.warehouse : []).map((r) => ({ note: String((r && r.note) || '').trim(), parcels: Number(r && r.parcels) || 1 }));
     const to = typeof i.returnTo === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(i.returnTo) ? i.returnTo : null;
     const lines = (Array.isArray(i.lines) ? i.lines : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300); // ج4: the products the pickup carries
-    const r = await syncCall({ action: 'bosta_pickup', ...(i.from === 'warehouse' ? { from: 'warehouse' } : {}), ...(to ? { return_to: to } : {}), ...(lines.length ? { lines } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
-    if (r.status && !(r.body && r.body.id)) return Object.assign(bostaFail(r), { field: r.body && r.body.field });
+    const r = await syncCall({ action: 'bosta_pickup', ...(i.from === 'warehouse' ? { from: 'warehouse' } : {}), ...(to ? { return_to: to } : {}), ...(lines.length ? { lines } : {}), ...(i.otherOk === true ? { other_ok: true } : {}), vendor_id: i.vendorId || null, location: i.location, date: i.date, slot: i.slot, receiver: i.receiver || '', phone: i.phone || '', warehouse: rows, orders: String(i.orders || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true });
+    if (r.status && !(r.body && r.body.id)) return Object.assign(bostaFail(r), { field: r.body && r.body.field, owner: (r.body && r.body.owner) || null });
     const d = r.status ? r.body : r.data;
-    const list = Array.isArray(d.deliveries) ? d.deliveries : [];
+    const list = (Array.isArray(d.deliveries) ? d.deliveries : []).map((x) => (x && x.message ? Object.assign({}, x, { message: bostaSays(x.message) }) : x));
     for (const x of list) { if (x.kind !== 'order' || !x.delivery) continue; const o = (orders || []).find((q) => q.id === String(x.order_id)); if (o) { o.bdl = String(x.delivery); if (x.tracking) o.trk = String(x.tracking); if (x.cod != null) o.bcod = Number(x.cod); } }
     if (list.some((x) => x.kind === 'order' && x.delivery)) notifySoon();
     log('order.bosta_pickup', 'BP-' + d.id + ' · ' + list.filter((x) => x.delivery).length + '/' + list.length);
-    return { ok: !r.status && d.result === 'ok', partial: d.result === 'partial', id: d.id, deliveries: list, tracking: d.tracking || null, error: d.error || null, message: d.message || null };
+    return { ok: !r.status && d.result === 'ok', partial: d.result === 'partial', id: d.id, deliveries: list, tracking: d.tracking || null, error: d.error || null, message: d.message ? bostaSays(d.message) : null };
+  }
+  // «اطلب المندوب يوم تاني» (Safwat 23 Dec): the courier asked again for a pickup whose waybills were made and whose request Bosta refused
+  // — the same location, another day (woo-sync bosta_pickup_again — never a new waybill) → { ok, pickup, date } or { ok: false, reason,
+  // message } (refused: Bosta's words in Arabic). Logged by the pickup's number only.
+  async function bostaPickupAgain(input) {
+    const i = input || {};
+    const id = Number(i.id);
+    if (!Number.isInteger(id) || id <= 0) return fail('invalid');
+    const r = await syncCall({ action: 'bosta_pickup_again', id, date: String(i.date || ''), slot: String(i.slot || ''), fragile: i.fragile === true, bulky: i.bulky === true, big: i.big === true || i.bulky === true, ...(i.otherOk === true ? { other_ok: true } : {}) });
+    if (r.status) return Object.assign(r.status === 409 && (r.code === 'already' || r.code === 'no_waybill' || r.code === 'bad_key' || r.code === 'other_maker') ? fail(r.code) : r.status === 404 ? fail('missing') : bostaFail(r), { field: r.body && r.body.field, owner: (r.body && r.body.owner) || null });
+    const d = r.data || {};
+    log('order.bosta_pickup', 'BP-' + id + ' · ' + (d.result === 'ok' ? 'again' : 'again refused'));
+    if (d.result !== 'ok') return { ok: false, reason: 'refused', message: d.message ? bostaSays(d.message) : null };
+    return { ok: true, pickup: d.pickup || null, date: d.date || null, slot: d.slot || null };
   }
   // ship-money-pickup ج3 (decision 23): the maker's pickup location added on Bosta (woo-sync bosta_location_add — Bosta's own spec; a
   // field missing comes back by its name and nothing is sent); the answer has the new location and the list read again
@@ -773,9 +846,10 @@
   // the maker's pickups (the last location comes back from here)
   async function bostaPickups(vendorId) {
     const cl = c(); if (!cl || !uid()) return [];
-    let q = cl.from('bosta_pickups').select('id, vendor_id, vendor_name, location_id, location_name, scheduled_date, slot, receiver_name, note, parcels, delivery_id, tracking, pickup_id, state, error, created_at, deliveries').order('id', { ascending: false }).limit(50);
-    if (vendorId) q = q.eq('vendor_id', vendorId);
-    const { data, error } = await q;
+    const COLS = 'id, vendor_id, vendor_name, location_id, location_name, scheduled_date, slot, receiver_name, note, parcels, delivery_id, tracking, pickup_id, state, error, created_at, deliveries';
+    const read = (cols) => { let q = cl.from('bosta_pickups').select(cols).order('id', { ascending: false }).limit(50); if (vendorId) q = q.eq('vendor_id', vendorId); return q; };
+    let { data, error } = await read(COLS + ', source'); // source: 0269
+    if (error && ['42703', 'PGRST204'].includes(error.code)) ({ data, error } = await read(COLS));
     return error ? [] : (data || []);
   }
   async function patchOrder(id, f) {
@@ -860,14 +934,63 @@
       notifySoon();
     } catch (e) { /* the next event or load brings it */ }
   }
-  // one refetch per order at a time; events that arrive meanwhile ask for one more round
+  // usage plan decision 24: the orders asked again, together — one orders_screen call (p_ids) for every order asked in the same
+  // moment (a signal's ids, a write's refetch), instead of 4–6 requests per order. The answer is applied like refresh(): an order
+  // not returned (deleted, or no longer visible) is dropped, one new to the screen and older than its 12 months is left out.
+  // Without the function: each order alone, as before.
+  async function refreshMany(ids) {
+    const cl = c(); const g = gen;
+    if (!cl || !orders) return;
+    const nums = ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+    const snap = nums.length ? await screen(cl, { p_ids: nums }) : null;
+    if (!snap) { for (const id of ids) await refresh(id); return; }
+    if (g !== gen || !orders) return;
+    try {
+      const known = new Set(vendorRows.map((v) => String(v.id)));
+      const fresh = (Array.isArray(snap.vendors) ? snap.vendors : []).filter((v) => v && !known.has(String(v.id)));
+      if (fresh.length) vendorRows = vendorRows.concat(fresh);
+      snap.items.forEach((it) => { if (!it.removed && it.sku) asked.add(it.sku); const p = pidOf(it); if (p) leadAsked.add(p); });
+      keepAll(Array.isArray(snap.products) ? snap.products : []);
+      (Array.isArray(snap.leads) ? snap.leads : []).forEach((x) => leads.set(String(x.product_id), Number(x.days)));
+      const cu = new Map((Array.isArray(snap.customs) ? snap.customs : []).filter((r) => r && r.status_custom).map((r) => [String(r.id), String(r.status_custom)]));
+      const rowOf = new Map(snap.orders.map((r) => [String(r.id), r]));
+      const app = window.OrdersApp; const shown = [];
+      // the ones new to the screen go in oldest first, so the newest ends up on top
+      const order = ids.map(String).filter((id, i, a) => a.indexOf(id) === i).sort((a, b) => (Date.parse((rowOf.get(a) || {}).placed_at) || 0) - (Date.parse((rowOf.get(b) || {}).placed_at) || 0));
+      for (const id of order) {
+        const row = rowOf.get(id);
+        if (!row) { // gone from the view (deleted on another screen, 5.5 decision 10): drop it here too
+          const gone = orders.findIndex((x) => x.id === id);
+          if (gone >= 0) { orders.splice(gone, 1); if (app && app.removeOrder) report(() => app.removeOrder(id)); }
+          continue;
+        }
+        const i = orders.findIndex((x) => x.id === id);
+        if (i < 0 && !(Date.parse(row.placed_at) >= windowStart().getTime())) continue; // older than the screen's 12 months
+        if (cu.has(id)) custom.set(id, cu.get(id)); else custom.delete(id);
+        const its = snap.items.filter((it) => String(it.order_id) === id); const sbs = snap.subs.filter((s) => String(s.order_id) === id);
+        remember([row], its);
+        const next = toScreen([row], its, sbs, vendorRows, { links, states, leads, custom })[0];
+        putShips([next], snap.ships);
+        if (i >= 0) orders[i] = next; else orders.unshift(next);
+        shown.push(next);
+      }
+      names = vendorNames(orders);
+      shown.forEach((o) => { if (app && app.applyOrder) report(() => app.applyOrder(o)); });
+      notifySoon();
+    } catch (e) { /* the next event or load brings it */ }
+  }
+  // the orders waiting to be read again: every refetch(id) of the same moment joins one call (it starts a tick later); an order asked
+  // again while its read is on the way is read once more after it. → a promise settled once every order asked so far was read.
+  const want = new Set(); let draining = null; const BATCH = 200;
   function refetch(id) {
-    const run = busy.get(id);
-    if (run) { run.again = true; return run.done; }
-    const st = { again: true };
-    st.done = (async () => { try { while (st.again) { st.again = false; await refresh(id); } } finally { if (busy.get(id) === st) busy.delete(id); } })();
-    busy.set(id, st);
-    return st.done;
+    want.add(String(id));
+    if (!draining) draining = Promise.resolve().then(drain);
+    return draining;
+  }
+  async function drain() {
+    try {
+      while (want.size) { const ids = Array.from(want).slice(0, BATCH); ids.forEach((x) => want.delete(x)); await refreshMany(ids); }
+    } finally { draining = null; }
   }
   function onChange(p) {
     const row = p && p.new; if (!row) return undefined;
@@ -960,15 +1083,15 @@
     return out;
   }
   const imageOf = (sku) => (sku && images[sku]) || '';
-  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
+  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); want.clear(); screenOn = true; setState('idle'); }
   // 0244 (Safwat 12 Dec — docs/superpowers/plans/2026-12-12-returns-split.md): an order cancelled after its Bosta shipment went out and
   // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
   const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
   function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
   window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder), setDeposit: guarded(setDeposit, byOrder), depositMove,
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaPrep, bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
-    bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
-    setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
+    bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickupAgain, bostaSays, bostaPickups, bostaZones, bostaLocationAdd, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
+    setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch, batches: () => screenOn,
     makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };
   window.IBOrdersStore = window.IBOrders; // the name block 29's write hooks call
 })();

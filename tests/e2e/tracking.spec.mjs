@@ -551,6 +551,58 @@ test('decision 40: «سجل الشحنة» says what left the table — the days
   await expect(page.locator('[data-trk-hist-modal="180686"]')).not.toContainText('01000007030'); // never a phone in the history
 });
 
+// decision 43 (Safwat 23 Dec — «أيوه خليه شرطة»): Bosta's promised day only while the shipment heads to the customer — a delivered one
+// (here a day early) and one coming back (returning, or its order cancelled after it went out) say «—», no line in «سجل الشحنة», no
+// «اتأخر»; «من غير ميعاد» in the filter and last in the sort
+test('decision 43: «وقت التوصيل المتوقع» «—» once delivered or coming back, still there on the way to the customer', async ({ page }) => {
+  test.skip(LIVE, 'asserts on the mocked Supabase');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, { shippingCompanies: [BOSTA_CO, UBER], tracking: [
+    { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'delivered', carrier_state: 'Delivered', stage_at: now(), started_at: daysAgo(2), finished_at: now(), ...INFO, attempts: 1, promise_at: ahead(1), promise_max_at: ahead(3) },
+    { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'returning', carrier_state: 'Received at warehouse', stage_at: now(), started_at: daysAgo(5), ...INFO, attempts: 3, promise_at: daysAgo(1), promise_max_at: ahead(2) },
+    { order_id: 190002, company: 'bosta', tracking: '70123460', stage: 'out', carrier_state: 'Picked up', stage_at: now(), started_at: daysAgo(3), ...INFO, attempts: 1, promise_at: daysAgo(1), promise_max_at: ahead(1) },
+    { order_id: 180656, company: 'bosta', tracking: '70123458', stage: 'out', carrier_state: 'Picked up', stage_at: now(), started_at: daysAgo(1), ...INFO, attempts: 1, promise_at: ahead(1), promise_max_at: ahead(3) },
+  ] });
+  mock.orders.push({ ...ORDER40, id: 190002, number: '190002', customer_name: 'سارة علي', status: 'ملغي', deposit: 0 }); // cancelled after its shipment went out
+  await page.goto('/');
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'orders'; });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(4);
+  await expect(trk(page).locator('[data-trk-row="190002"] [data-trk-cancelled]')).toHaveText('مرتجع');
+  for (const id of ['180686', '181668', '190002']) {
+    const r = trk(page).locator(`[data-trk-row="${id}"]`);
+    await expect(r.locator('td.trk-col-eta .trk-none')).toHaveText('—');
+    await expect(r.locator('[data-trk-eta], [data-trk-late]')).toHaveCount(0);
+  }
+  const going = trk(page).locator('[data-trk-row="180656"] [data-trk-eta]');
+  await expect(going).toContainText('بكرة'); await expect(going).toContainText('بحد أقصى');
+  // «سجل الشحنة»: the delivered one has no promised day; the one on its way still has it
+  const facts = async (id) => {
+    await trk(page).locator(`[data-trk-row="${id}"] .act-col button`).click();
+    await page.getByRole('menuitem', { name: 'سجل الشحنة' }).click();
+    const m = page.locator(`[data-trk-hist-modal="${id}"]`); await expect(m.locator('[data-trk-facts]')).toContainText('في المرحلة دي');
+    const text = await m.locator('[data-trk-facts]').innerText();
+    await m.getByRole('button', { name: 'إغلاق' }).last().click(); await expect(m).toHaveCount(0);
+    return text;
+  };
+  expect(await facts('180686')).not.toContain('وقت التوصيل المتوقع');
+  expect(await facts('181668')).not.toContain('وقت التوصيل المتوقع');
+  expect(await facts('180656')).toContain('وقت التوصيل المتوقع');
+  // the filter: the three are «من غير ميعاد»; the sort: the one with a promise first, the rest after it
+  await trk(page).locator('[data-fm-btn="trk"]').click();
+  const menu = page.locator('[data-fm-menu="trk"]'); await expect(menu).toBeVisible();
+  await menu.locator('[data-fm-tab="eta"]').click();
+  await expect(menu.locator('[data-fm-key="eta"] .opt')).toHaveText(['بكرة', 'من غير ميعاد']);
+  await menu.locator('[data-fm="eta:none"]').click(); await menu.locator('[data-fm-apply]').click();
+  await expect.poll(() => ids40(page).then((x) => x.sort())).toEqual(['180686', '181668', '190002']);
+  await trk(page).locator('[data-af="trk"] [data-af-clear]').click();
+  await trk(page).locator('[data-sm-btn="trk"]').click(); await page.getByRole('option', { name: 'ميعاد التوصيل الأقرب' }).click();
+  await expect.poll(() => ids40(page).then((x) => x[0])).toBe('180656');
+});
+
 // decision 41's follow-up (23 Dec): the order popup's «في المرحلة دي» counts Cairo's calendar like «سجل الشحنة» — a stage that began last
 // night is «من امبارح» after midnight, not «النهارده» (whole days: under 24 hours), with its day in brackets; «واقفة» stays on whole days
 test('decision 41 follow-up: the order popup says the stage in Cairo\'s days and its day, like «سجل الشحنة»', async ({ page }) => {

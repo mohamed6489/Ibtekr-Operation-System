@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, loginInput, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims } from '../../supabase/functions/_shared/portal.js';
+import { DONE_STATUSES, LOCK_TRIES, TOKEN_TTL_S, ageDays, bankNote, deliveryState, loginInput, makerLedger, makerLines, maskTail, maskedBank, passwordIssues, resetEmail, resetLink, resetTokenOk, tokenClaims, cairoDay, ordersFrom } from '../../supabase/functions/_shared/portal.js';
 // the maker portal (phase 13 T4): the pure rules of the Edge Function portal
 
 const NOW = '2026-11-09T12:00:00Z';
@@ -49,8 +49,8 @@ test('makerLines: his lines with their order and sub-order — open while the or
   // (the last 3); the product's 7 → late
   const rows = makerLines({ items, orders, subs, now: NOW, makerLead: 10 });
   assert.deepEqual(rows, [
-    { id: 11, pid: 901, order: '181668', n: '181669', prod: 'Cushion', qty: 2, total: 700, special: null, specialFiles: [], note: '', noteFiles: [], ss: 'قيد التنفيذ', exp: '2026-11-01', open: true, status: 'جاري التنفيذ', delivery: 'risk', age: 12, days: 8, lead: 10, placed: '2026-10-28' },
-    { id: 13, pid: null, order: '180686', n: '180687', prod: 'Vase', qty: 1, total: 300, special: null, specialFiles: [], note: '', noteFiles: [], ss: 'تم الشحن للعميل', exp: null, open: false, status: 'مكتمل', delivery: 'ok', age: 20, days: null, lead: 10, placed: '2026-10-20' },
+    { id: 11, pid: 901, order: '181668', n: '181669', prod: 'Cushion', qty: 2, total: 700, special: null, specialFiles: [], note: '', noteFiles: [], confirmed: true, ss: 'قيد التنفيذ', exp: '2026-11-01', open: true, status: 'جاري التنفيذ', delivery: 'risk', age: 12, days: 8, lead: 10, placed: '2026-10-28' },
+    { id: 13, pid: null, order: '180686', n: '180687', prod: 'Vase', qty: 1, total: 300, special: null, specialFiles: [], note: '', noteFiles: [], confirmed: false, ss: 'تم الشحن للعميل', exp: null, open: false, status: 'مكتمل', delivery: 'ok', age: 20, days: null, lead: 10, placed: '2026-10-20' },
   ]);
   assert.equal(makerLines({ items, orders, subs, now: NOW, makerLead: 10, leads: new Map([['901', 7]]) })[0].delivery, 'late', 'the product\'s own days win');
   assert.equal(makerLines({ items: [{ id: 1, order_id: 5, name: 'x' }], orders: [{ id: 5, status: 'جاري التنفيذ', confirm: 'غير مؤكد', placed_at: '2026-09-01T10:00:00Z' }], subs: [], now: NOW })[0].delivery, 'ok', 'no notify date, not confirmed: no delay');
@@ -83,7 +83,7 @@ test('maskTail / maskedBank: the last 4 digits only; the method and the holder s
 
 test('resetLink / resetEmail / tokenClaims: the token in the hash, the e-mail without username or password, a 12-hour token', () => {
   const tok = 'a'.repeat(64);
-  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal.html#portal-reset/' + tok);
+  assert.equal(resetLink('', tok), 'https://operation-system.ibtekr.club/portal/#portal-reset/' + tok);
   assert.equal(resetLink('https://x.test/p.html#old', tok), 'https://x.test/p.html#portal-reset/' + tok);
   const m = resetEmail('بيان', 'https://x/#portal-reset/' + tok);
   assert.ok(m.subject.includes('بوابة المبتكر') && m.body.includes('أهلاً بيان') && m.body.includes(tok) && m.body.includes('30 دقيقة'));
@@ -228,6 +228,14 @@ test('lineStatusOk (decision 11): «مؤكد» / «قيد التنفيذ» / «�
   assert.equal(lineStatusOk('جاهز للشحن من المبتكر للعميل', 'قيد التنفيذ'), false, 'the team routed it already');
   assert.equal(lineStatusOk('قيد التنفيذ', 'تم الشحن للعميل'), false);
   assert.equal(lineStatusOk('قيد التنفيذ', 'قيد التنفيذ'), false);
+  // the pilot (Safwat 23 Dec — «مؤكد جديد»): a line nobody set yet starts on a confirmed order only
+  for (const f of ['', null, undefined, 'غير مؤكد']) {
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ', true), true, 'confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'جاهز للشحن', true), true, 'confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ', false), false, 'not confirmed: ' + f);
+    assert.equal(lineStatusOk(f, 'قيد التنفيذ'), false, 'unknown: ' + f);
+  }
+  assert.equal(lineStatusOk('ملغي', 'قيد التنفيذ', true), false, 'cancelled stays the team\'s');
 });
 
 test('makerPriceOf (decision 9): the product\'s own commission, else the store\'s rate, else the nearest category\'s; the fee comes off too', async () => {
@@ -248,4 +256,10 @@ test('requestNote: optional, 500 at most, a run of digits refused however it is 
   assert.deepEqual(requestNote(42), { error: 'bad_request', field: 'note' });
   assert.deepEqual(requestNote('حسابي ١٢٣٤ ٥٦٧٨ ٩٠'), { error: 'bad_request', field: 'note' });
   assert.equal(requestNote('x'.repeat(900)).note.length, 500);
+});
+
+test('cairoDay / ordersFrom (Safwat 24 Dec): a moment on Cairo\'s day, a plain date as it is; his orders from the 1st of the month five months back', () => {
+  assert.deepEqual(['2026-12-21T22:10:00+00:00', '2026-12-21T21:59:59Z', '2026-07-10T21:30:00Z', '2026-12-21', '2026-10-20T10:00:00', null, ''].map(cairoDay),
+    ['2026-12-22', '2026-12-21', '2026-07-11', '2026-12-21', '2026-10-20', '', '']);
+  assert.deepEqual(['2026-12-24T10:00:00Z', '2026-12-31T22:30:00Z', '2027-03-01T08:00:00Z', '2027-06-30T10:00:00Z'].map(ordersFrom), ['2026-07-01', '2026-08-01', '2026-10-01', '2027-01-01']); // 31 Dec 22:30 in UTC is January in Cairo
 });

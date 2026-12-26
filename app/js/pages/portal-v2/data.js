@@ -8,7 +8,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const r2 = (n) => Math.round(n * 100) / 100;
-  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  // a moment (a request, a withdrawal) is shown on Cairo's day, as the system shows it; a plain date stays as it is
+  const CAIRO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const day = (v) => { if (!v) return null; const s = String(v); const t = /T.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(t) ? CAIRO.format(new Date(t)) : s.slice(0, 10); };
 
   // the line's status in the prototype's words (its STATUS_TONE): the line's own cancel / return first, then the order's end, then the line
   const DONE = { 'مكتمل': 'مكتمل', 'ملغي': 'ملغي', 'استرجاع': 'مرتجع', 'فشل': 'ملغي' };
@@ -20,8 +22,13 @@
     if (/^تم الشحن/.test(ss) || os === 'قيد الشحن') return { status: 'في الشحن' };
     if (ss === 'جاهز للشحن') return { status: 'جاهز للشحن', route: null }; // decision 11: the maker said ready — the team picks the way
     if (/^جاهز للشحن/.test(ss)) return { status: 'جاهز للشحن', route: ss === 'جاهز للشحن من المبتكر للمخزن' ? 'mw' : 'mc', team: true };
+    // the pilot (Safwat 23 Dec — «زود مؤكد جديد»): «مؤكد» = «مؤكد جديد» (the system's own word for it), and so is a line nobody set yet
+    // on a confirmed order; on an order not confirmed yet it is «غير مؤكد» — nothing to make, nothing to pick
+    if (ss === 'مؤكد') return { status: 'مؤكد جديد' };
+    if (ss === '' || ss === 'غير مؤكد') return { status: l.confirmed === true ? 'مؤكد جديد' : 'غير مؤكد' };
     return { status: 'قيد التصنيع' };
   }
+  const MAKING = ['مؤكد جديد', 'قيد التصنيع']; // the making time runs on these (the delay counter)
 
   // 0245: the line's special request (size · colour · price) as one line of text; the pictures stay links the function signed
   const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -72,7 +79,7 @@
       return { key: Number(l.id), id: String(l.n || l.order), no: String(l.order), date: day(l.placed), confirm: null, pid, prodName: String(l.prod || ''),
         qty, price: r2(total / qty), total, share: r2(agg.share * part), lead: l.lead, city: l.gov || '—', deposit: first ? r2(agg.deposit) : 0, external: first && agg.external > 0,
         trip: first ? r2(agg.trip) : 0, status: s.status, route: s.route || null, routeTeam: !!s.team, ss: String(l.ss || ''), open: !!l.open,
-        dl: l.open && s.status === 'قيد التصنيع' ? { state: l.delivery || 'ok', days: l.days == null ? 0 : Number(l.days), lead: Number(l.lead) || 0 } : null,
+        dl: l.open && MAKING.includes(s.status) ? { state: l.delivery || 'ok', days: l.days == null ? 0 : Number(l.days), lead: Number(l.lead) || 0 } : null,
         closedAt: null, handover: null, delivered: null, reason: '', special: specialText(l.special), note: l.note || '', specialPics: l.specialPics || [], notePics: l.notePics || [] };
     });
     const orderIdOf = new Map(ords.map((o) => [o.no, o.id]));
@@ -100,7 +107,8 @@
     const joined = me.v && me.v.joined ? String(me.v.joined).slice(0, 10) : null;
     const back = new Date(Date.parse(today + 'T00:00:00Z') - 399 * 86400000).toISOString().slice(0, 10);
     const ledger = await api.ledger(joined && joined > back ? joined : back, today);
-    return { ok: true, data: build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, ledger: ledger && ledger.ok ? ledger : null }) };
+    // at: when the server answered — «آخر تحديث» on «نظرة عامة»
+    return { ok: true, data: Object.assign(build({ me, orders, products, requests: requests && requests.ok ? requests : { requests: [] }, account, ledger: ledger && ledger.ok ? ledger : null }), { at: Date.now() }) };
   }
 
   return { build, load, statusOf };

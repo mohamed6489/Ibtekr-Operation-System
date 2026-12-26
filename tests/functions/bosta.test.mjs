@@ -74,7 +74,7 @@ test('Bosta\'s answers: the bulk create, then the tracking number', () => {
 });
 
 // ---- 0144: the cash follows the deposit, the waybill printed here, a pickup from the maker ----
-import { updateOf, editedOf, awbPath, awbOf, locationsOf, addressOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, SLOTS } from '../../supabase/functions/_shared/bosta.js';
+import { updateOf, editedOf, awbPath, awbOf, locationsOf, addressOf, pickupInputOf, pickupAgainOf, pickupMadeWaybills, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, SLOTS } from '../../supabase/functions/_shared/bosta.js';
 
 test('the edit of a delivery = the plugin\'s update with the cash (from the same body)', () => {
   const order = { id: 9, customer_name: 'منى عادل', state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 500,
@@ -96,6 +96,26 @@ test('the waybill: mass-awb of the delivery ids, the PDF in base64', () => {
   assert.deepEqual(awbOf(200, { data: 'JVBERi0xLjQK' }), { pdf: 'JVBERi0xLjQK' });
   assert.deepEqual(awbOf(200, { data: '<html>' }), { error: 'bad_answer' });
   assert.equal(awbOf(401, {}).error, 'bad_key');
+});
+
+// «اطلب المندوب يوم تاني» (23 Dec — live pickup 15: the waybill made, the courier refused «one pickup per district per day»): the row,
+// another day from today to 30 days on, a slot, Bosta's flags; the waybills a row made (a delivery id each, the old row by delivery_id)
+test('the courier asked again: the input checked; the waybills a pickup row made', () => {
+  const ok = { id: 15, date: '2026-12-24', slot: SLOTS[1] };
+  assert.deepEqual(pickupAgainOf(ok, '2026-12-23').ok, { id: 15, date: '2026-12-24', slot: SLOTS[1], fragile: false, bulky: false, big: false });
+  assert.deepEqual(['fragile', 'bulky', 'big'].map((k) => pickupAgainOf({ ...ok, bulky: true, fragile: true }, '2026-12-23').ok[k]), [true, true, true], 'a bulky shipment always has big items');
+  assert.equal(pickupAgainOf({ ...ok, fragile: 'yes' }, '2026-12-23').ok.fragile, false, 'only a real true');
+  assert.equal(pickupAgainOf({ ...ok, date: '2026-12-23' }, '2026-12-23').ok.date, '2026-12-23', 'today is a day');
+  assert.equal(pickupAgainOf({ ...ok, date: '2026-12-22' }, '2026-12-23').error, 'date');
+  assert.equal(pickupAgainOf({ ...ok, date: '2027-01-23' }, '2026-12-23').error, 'date', 'more than 30 days on');
+  assert.equal(pickupAgainOf({ ...ok, date: '24-12-2026' }, '2026-12-23').error, 'date');
+  assert.equal(pickupAgainOf({ ...ok, slot: '9 to 5' }, '2026-12-23').error, 'slot');
+  for (const id of [0, -1, 1.5, 'x', null]) assert.equal(pickupAgainOf({ ...ok, id }, '2026-12-23').error, 'id', String(id));
+  assert.equal(pickupAgainOf(null, '2026-12-23').error, 'input');
+  assert.deepEqual(pickupMadeWaybills({ deliveries: [{ kind: 'warehouse', delivery: 'dW1', tracking: '7001' }, { kind: 'order', delivery: null, error: 'refused' }] }).map((d) => d.delivery), ['dW1']);
+  assert.deepEqual(pickupMadeWaybills({ deliveries: [], delivery_id: 'dOld', tracking: '7000' }), [{ delivery: 'dOld', tracking: '7000' }], 'the old one-waybill row');
+  assert.deepEqual(pickupMadeWaybills({ deliveries: [{ delivery: null, error: 'refused' }], delivery_id: null }), []);
+  assert.deepEqual(pickupMadeWaybills(null), []);
 });
 
 test('the pickup locations, the warehouse address, the pickup input', () => {

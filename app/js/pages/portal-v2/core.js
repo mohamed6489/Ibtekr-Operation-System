@@ -16,7 +16,10 @@
   const dLong = (iso) => (iso ? (+iso.slice(8, 10)) + ' ' + MONTHS[+iso.slice(5, 7) - 1] + ' ' + iso.slice(0, 4) : '—');
   const monthKey = (iso) => iso.slice(0, 7);
   const monthName = (key) => MONTHS[+key.slice(5, 7) - 1];
-  Object.assign(IB, { MONTHS, addDays, diffDays, dShort, dLong, monthKey, monthName });
+  // a moment on Cairo's clock: its day, and the hour as people say it (12:12 + ص / م)
+  const CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' });
+  const stamp = (ms) => { const p = Object.fromEntries(CLOCK.formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return { day: p.year + '-' + p.month + '-' + p.day, time: p.hour + ':' + p.minute, am: /^a/i.test(p.dayPeriod) }; };
+  Object.assign(IB, { MONTHS, addDays, diffDays, dShort, dLong, monthKey, monthName, stamp });
 
   // ---------- money (EGP, 2 decimals stored; shown without .00 when whole) ----------
   const r2 = (n) => Math.round(n * 100) / 100;
@@ -27,8 +30,10 @@
 
   // ---------- domain constants (configurable, like the system's SLA settings) ----------
   const RISK_DAYS = 3;                 // قابل للتأخير = آخر 3 أيام من مدة التصنيع
-  const OPEN = ['قيد التصنيع', 'جاهز للشحن', 'في الشحن'];
+  const OPEN = ['مؤكد جديد', 'قيد التصنيع', 'جاهز للشحن', 'في الشحن']; // «غير مؤكد» is not his work yet
   const STATUS_TONE = {
+    // the pilot (Safwat 23 Dec): «مؤكد جديد» green like «مؤكد» in the system's orders page; «غير مؤكد» an order not confirmed yet
+    'غير مؤكد': ['neutral', 'clockc'], 'مؤكد جديد': ['success', 'bell'],
     'قيد التصنيع': ['info', 'gear'], 'جاهز للشحن': ['gold', 'package'], 'في الشحن': ['brand', 'truck'],
     'مكتمل': ['success', 'check'], 'ملغي': ['neutral', 'close'], 'مرتجع': ['orange', 'undo'], 'مفقود': ['error', 'alert'], 'استبدال': ['info', 'refresh'],
   };
@@ -38,7 +43,7 @@
 
   // delay of an open line: the server's (portal `orders` — the settings' delay rules), never recomputed here
   function delayOf(o) {
-    if (o.status !== 'قيد التصنيع' || !o.dl) return null;
+    if ((o.status !== 'مؤكد جديد' && o.status !== 'قيد التصنيع') || !o.dl) return null;
     const el = o.dl.days == null ? 0 : o.dl.days; const left = o.dl.lead - el;
     return { state: o.dl.state, elapsed: el, lead: o.dl.lead, over: Math.max(0, -left), left };
   }

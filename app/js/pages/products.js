@@ -112,6 +112,18 @@
   const complete = (p) => PD.completeness({ nameEn: p.nameEn, nameAr: p.nameAr, sku: p.sku, price: p.sale, images: p.imageCount, category: realCats(p).length ? 1 : 0, weight: p.weight, sizeImage: true, desc: p.shortDescFilled || p.descFilled });
   const brandOf = (p) => p.brands.join('، ') || '—';
   const nameOf = (p) => p.nameEn || p.nameAr || ('#' + p.id);
+  // 2026-12-26-dashboard-roles-tiles.md decision 1 (Safwat — «products.js 1942/1943 must count both language copies»): the page counts
+  // and shows the pair's state on the site (either copy published = «منشور»), and says when only one copy is live
+  const siteSt = (p) => p.siteStatus || p.wooStatus || '';
+  const SITE_LABEL = { publish: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة', private: 'خاص', trash: 'المهملات' };
+  const siteLabel = (p) => SITE_LABEL[siteSt(p)] || p.status;
+  const oneLang = (p) => (p.liveIn === 'en' ? 'بالإنجليزي بس' : p.liveIn === 'ar' ? 'بالعربي بس' : '');
+  const allIs = (p, s) => p.wooStatus === s && (!p.arStatus || p.arStatus === s); // every copy the product has is already «s»
+  const liveSplit = (L) => { const both = L.filter((p) => p.liveIn === 'both').length; const one = L.filter((p) => p.liveIn === 'en' || p.liveIn === 'ar'); return { both, one }; };
+  const liveNote = (L) => { const x = liveSplit(L); return K.n0(x.both) + ' باللغتين · ' + K.n0(x.one.length) + ' بلغة واحدة'; };
+  const missing = (p) => (p.twin ? '' : p.liveIn === 'ar' ? ' — مالوش نسخة إنجليزي' : ' — مالوش نسخة عربي');
+  const oneLangDetails = (L) => { const one = liveSplit(L).one; return one.length ? () => ({ title: 'ظاهرة بلغة واحدة — ' + one.length, sub: 'النسخة التانية مسودة أو في انتظار المراجعة، أو المنتج مالوش غير نسخة واحدة — «انشره باللغتين» من قايمة المنتج بيظهّر الاتنين', headers: ['المنتج', 'SKU', 'المبتكر', 'ظاهر'], rows: one.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', oneLang(p) + missing(p)]) }) : null; };
+  const siteTag = (p) => (oneLang(p) ? h('span', { class: 'site-st' }, Tag(STATUS_TONE[siteLabel(p)] || 'neutral', siteLabel(p)), h('small', { class: 't-small help', 'data-one-lang': p.liveIn }, oneLang(p))) : Tag(STATUS_TONE[siteLabel(p)] || 'neutral', siteLabel(p)));
   const all = () => (PR() ? PR().list() : []);
   const trashRows = () => (PR() ? PR().trash() : []);
   const byId = (id) => (PR() ? PR().get(id) : null);
@@ -142,9 +154,9 @@
   function filtered() {
     const q = st.q.trim().toLowerCase();
     return all().filter((p) => {
-      if (st.status === 'published' && p.wooStatus !== 'publish') return false;
-      if (st.status === 'draft' && p.wooStatus !== 'draft') return false;
-      if (st.status === 'pending' && p.wooStatus !== 'pending') return false;
+      if (st.status === 'published' && siteSt(p) !== 'publish') return false;
+      if (st.status === 'draft' && siteSt(p) !== 'draft') return false;
+      if (st.status === 'pending' && siteSt(p) !== 'pending') return false;
       if (st.status === 'out' && stockStateOf(p) !== 'نفد') return false;
       if (q && !(p.nameEn.toLowerCase().includes(q) || p.nameAr.includes(q) || p.sku.toLowerCase().includes(q))) return false;
       // B3 (the owner, 11 Nov): several picks per filter — a product passes on any of them (a category = itself or anything under it)
@@ -152,7 +164,7 @@
       if (st.f.brand.length && !p.brands.some((b) => st.f.brand.includes(b))) return false;
       if (st.f.category.length && !p.cats.some((c) => catHit(c))) return false;
       if (st.f.stock.length && !stockKeys(p).some((k) => st.f.stock.includes(k))) return false;
-      if ((st.f.status || []).length && !st.f.status.includes(p.status)) return false; // comments decision 61: the «الحالة» group of «فلتر» (several at once)
+      if ((st.f.status || []).length && !st.f.status.includes(siteLabel(p))) return false; // comments decision 61: the «الحالة» group of «فلتر» (several at once)
       if (st.f.type.length && !st.f.type.includes(p.type)) return false;
       // the meeting of 23 Nov [#1]: «السعر» and «مرات الشراء» are columns — the five number choices
       const RL = window.IBTableRules; if (RL && !RL.numPass(sellPrice(p), st.f.price || [])) return false; if (RL && !RL.numPass(Number(p.sales) || 0, st.f.sales || [])) return false;
@@ -161,7 +173,7 @@
   }
   function counts() {
     const L = all();
-    return { all: L.length, published: L.filter((p) => p.wooStatus === 'publish').length, draft: L.filter((p) => p.wooStatus === 'draft').length, pending: L.filter((p) => p.wooStatus === 'pending').length,
+    return { all: L.length, published: L.filter((p) => siteSt(p) === 'publish').length, draft: L.filter((p) => siteSt(p) === 'draft').length, pending: L.filter((p) => siteSt(p) === 'pending').length,
       out: L.filter((p) => stockStateOf(p) === 'نفد').length, trash: trashRows().length };
   }
   function statusChips() {
@@ -262,12 +274,13 @@
         p.type === 'Variable' && p.price != null ? h('span', null, 'من ', money(p.price)) : money(p.type === 'Variable' ? null : p.sale),
         stockCell(p),
         h('span', { class: 'sales-cell', 'data-sales': String(p.sales), title: 'اتباع ' + p.sales + ' مرة' }, p.sales ? K.Num(K.n0(p.sales)) : h('span', { class: 'help' }, '—')),
-        Tag(STATUS_TONE[p.status] || 'neutral', p.status),
+        siteTag(p),
         K.RowMenu([{ label: 'تعديل', icon: 'sliders', run: () => go('products-edit-' + p.id) }, p.permalink ? { label: 'افتح على الموقع', icon: 'link', run: () => openSite(p.permalink) } : null,
           { label: 'تكرار كمنتج جديد', icon: 'copy', run: () => duplicate(p) },
           C.edit ? { label: 'نقل لبراند تاني', icon: 'tag', run: () => moveBrand([p]) } : null,
           C.bulk ? { label: 'نقل لمبتكر تاني', icon: 'users', run: () => moveVendor([p]) } : null,
-          C.edit ? (p.wooStatus === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([p]) } : { label: 'نشر', icon: 'eye', run: () => publish([p]) }) : null,
+          C.edit ? (siteSt(p) === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([p]) } : { label: 'نشر', icon: 'eye', run: () => publish([p]) }) : null,
+          C.edit && p.twin && oneLang(p) ? { label: 'انشره باللغتين', icon: 'eye', run: () => publish([p]) } : null,
           C.trash ? { label: 'مسح', icon: 'trash', danger: true, run: () => toTrash([p]) } : null], 'إجراءات ' + nameOf(p))]; });
     const salesHead = () => h('button', { type: 'button', class: 'th-sort', 'data-sort-sales': '', 'aria-sort': st.sort === 'sales-desc' ? 'descending' : st.sort === 'sales-asc' ? 'ascending' : 'none', title: 'رتّب بمرات الشراء', onClick: () => { st.sort = st.sort === 'sales-desc' ? 'sales-asc' : st.sort === 'sales-asc' ? '' : 'sales-desc'; R(); } }, 'مرات الشراء', h('span', { 'aria-hidden': 'true', class: 'sort-ic' }, st.sort === 'sales-desc' ? ' ↓' : st.sort === 'sales-asc' ? ' ↑' : ' ↕'));
     const table = list.length ? U.Table({ cls: 'dt pr-table', headers: [K.Checkbox({ label: '', checked: allSel, onChange: (v) => { shown.forEach((p) => (v ? st.sel.add(p.id) : st.sel.delete(p.id))); R(); } }), 'المنتج', 'SKU', 'البراند', 'المبتكر', 'القسم', 'النوع', 'السعر', 'المخزون', salesHead(), 'الحالة', ''], rows })
@@ -492,33 +505,52 @@
     busy: 'الذكاء الاصطناعي مشغول دلوقتي — جرّب كمان شوية', not_configured: 'الذكاء الاصطناعي للصور مش متوصّل', ai_error: 'الذكاء الاصطناعي مارجّعش صورة سليمة — جرّب تاني' };
   function catAiImage(hint, done) {
     const I = window.IBImages; if (!I || !I.create) { K.toast(MSG.network, 'error'); return; }
-    const S2 = { prompt: '', photo: null, model: '', running: false, result: null, err: '' };
-    const mag = !window.IBSettings || !window.IBSettings.magnificOn || window.IBSettings.magnificOn('tool');
-    const modelId = () => (I.modelOf(S2.model) ? S2.model : I.estModel());
-    const cost = () => {
-      if (!mag) return 'صورة واحدة — بتتحسب على سقف صور الذكاء الاصطناعي الشهري.';
-      const n = I.credits(modelId(), 1); return 'التكلفة ≈ ' + K.n0(n) + ' كريدت Magnific (≈ $' + I.usd(n).toFixed(2) + ') — صورة واحدة.';
-    };
+    const S2 = { prompt: '', photo: null, running: false, result: null, err: '', wait: null };
+    // 2026-12-23-ai-models-live.md decision 5 (Safwat — «خليني اختار الموقع و الاداة مش الاداة بس»): the platform, its model and the price
+    // before «ولّد» — the one picker (IBModelPick); a reference photo lists the models that take one
+    const pick = window.IBModelPick ? window.IBModelPick.image({ id: 'cat-ai', size: '1080x1080', refs: () => (S2.photo ? 1 : 0), needRefs: () => !!S2.photo }) : null;
     const ref = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-cat-ai-ref': '',
       onChange: async (e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return;
         const p = await I.photoOf(fl); if (!p) { K.toast('الصورة دي مش مقروءة — جرّب JPG أو PNG أو WebP', 'error'); return; }
-        S2.photo = p; draw(); } });
+        S2.photo = p; draw(); if (pick) pick.again(); } });
     const drop = () => { if (S2.result) { URL.revokeObjectURL(S2.result.url); S2.result = null; } };
-    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: drop,
+    const m = U.Modal({ title: 'صورة القسم بالذكاء الاصطناعي', body: [], footer: [], onClose: () => { drop(); S2.wait = null; },
       canClose: () => { if (S2.running) { K.toast('استنى الصورة تخلص', ''); return false; } return true; } });
     m.el.setAttribute('data-cat-ai', '');
+    async function shown(r) {
+      if (r.ok && r.result === 'ok' && r.paths.length) {
+        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
+        if (d.ok && d.blob) return { blob: d.blob, url: URL.createObjectURL(d.blob) };
+        S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني'; return null;
+      }
+      S2.err = !r.ok ? (I.why(r) || AI_WHY[r.reason] || MSG.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر الوصف أو الصورة وجرّب تاني' : AI_WHY.ai_error;
+      return null;
+    }
+    // a platform that had not finished within the request: asked again every 10 s for a minute and a half, then «هات الصورة» by hand
+    async function follow(runId) {
+      const w = { runId }; S2.wait = w; draw();
+      const r = await window.IBModelPick.follow(runId, { frame: I.SQUARE, alive: () => S2.wait === w && m.el.isConnected });
+      if (S2.wait !== w || !m.el.isConnected) return;
+      if (r && r.ok && r.result === 'pending') { w.manual = true; draw(); return; }
+      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
+    }
+    async function fetchNow() {
+      const w = S2.wait; if (!w) return; S2.running = true; draw();
+      const r = await I.fetchRun(w.runId, I.SQUARE); S2.running = false;
+      if (r.ok && r.result === 'pending') { draw(); return; }
+      S2.wait = null; const res = await shown(r); if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; } S2.result = res; draw();
+    }
     async function run() {
       if (S2.running) return;
       const prompt = S2.prompt.trim();
       if (!prompt) { S2.err = 'اكتب وصف الصورة'; draw(); const t = m.el.querySelector('#cat-ai-prompt'); if (t) t.focus(); return; }
-      S2.running = true; S2.err = ''; drop(); draw();
-      const r = await I.create({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, model: mag ? modelId() : undefined, image: S2.photo || null });
-      let res = null;
-      if (r.ok && r.result === 'ok' && r.paths.length) {
-        const d = await I.download(r.bucket || I.TOOL_BUCKET, r.paths[0]);
-        if (d.ok && d.blob) res = { blob: d.blob, url: URL.createObjectURL(d.blob) }; else S2.err = 'الصورة اتعملت بس ماقدرناش نجيبها — جرّب تاني';
-      } else S2.err = !r.ok ? (I.why(r) || AI_WHY[r.reason] || MSG.network) : r.result === 'refused' ? 'الذكاء الاصطناعي رفض الطلب ده — غيّر الوصف أو الصورة وجرّب تاني' : AI_WHY.ai_error;
+      const v = pick && pick.value(); const no = pick ? pick.why() : null;
+      if (no) { S2.err = no; draw(); return; }
+      S2.running = true; S2.err = ''; S2.wait = null; drop(); draw();
+      const r = await I.create({ source: S2.photo ? 'image' : 'text', shape: 'category', prompt, size: '1080x1080', count: 1, tool: v ? v.tool : undefined, model: v ? v.model : undefined, image: S2.photo || null });
       S2.running = false;
+      if (r.ok && r.result === 'pending' && r.runId) { if (m.el.isConnected) follow(r.runId); return; }
+      const res = await shown(r);
       if (!m.el.isConnected) { if (res) URL.revokeObjectURL(res.url); return; }
       S2.result = res; draw();
     }
@@ -532,23 +564,22 @@
       m.setBody(...[
         U.Textarea({ id: 'cat-ai-prompt', label: 'وصف الصورة', required: true, value: S2.prompt, rows: 3, error: S2.err && !S2.prompt.trim() ? S2.err : null,
           placeholder: 'مثال: ' + (hint ? hint + ' — ' : '') + 'أباجورات خوص بيج على ترابيزة خشب جنب شباك، نور دافي وخلفية فاتحة', onInput: (v) => { S2.prompt = v; } }),
-        U.FieldShell({ id: 'cat-ai-refbox', label: 'صورة مرجعية (اختياري)', help: 'لو عايز الصورة لمنتج معيّن — الذكاء الاصطناعي بياخد المنتج من الصورة دي زي ما هو.' },
+        U.FieldShell({ id: 'cat-ai-refbox', label: 'صورة مرجعية (اختياري)', help: 'لو عايز الصورة لمنتج معيّن — الذكاء الاصطناعي بياخد المنتج من الصورة دي زي ما هو' },
           h('div', { class: 'cat-img' }, S2.photo ? h('img', { src: S2.photo.preview, alt: '', class: 'cat-img-prev', 'data-cat-ai-ref-prev': '' }) : h('span', { class: 'cat-img-none' }, 'من غير صورة مرجعية'),
             ref, Button({ size: 'sm', label: S2.photo ? 'غيّر الصورة' : 'ارفع صورة', attrs: { 'data-cat-ai-ref-pick': '' }, onClick: () => ref.click() }),
-            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); } }) : null)),
-        mag ? U.Select({ id: 'cat-ai-model', label: 'الموديل', search: false, value: modelId(), options: I.MODELS.map((x) => ({ value: x.id, label: x.name + ' — ' + x.credits + ' كريدت' })), onChange: (v) => { S2.model = v; draw(); } }) : null,
-        h('p', { class: 't-small help', 'data-cat-ai-cost': '', style: 'margin:0' }, cost()),
-        S2.running ? U.InlineNote({ children: 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
+            S2.photo ? Button({ type: 'text', size: 'sm', label: 'شيلها', onClick: () => { S2.photo = null; draw(); if (pick) pick.again(); } }) : null)),
+        pick ? pick.el : null,
+        S2.running ? U.InlineNote({ children: S2.wait ? 'بنجيب الصورة…' : 'بنولّد الصورة… دي بتاخد دقيقة تقريبًا' }) : null,
+        S2.wait && !S2.running ? (() => { const n = U.InlineNote({ children: S2.wait.manual ? 'الصورة لسه بتتعمل على المنصة — دوس «هات الصورة» كمان شوية' : 'الصورة لسه بتتعمل على المنصة — بنجيبها أول ما تخلص…' }); n.setAttribute('data-cat-ai-wait', ''); return n; })() : null,
         S2.err && S2.prompt.trim() ? U.InlineNote({ kind: 'error', children: S2.err }) : null,
         S2.result ? h('div', { class: 'cat-ai-out' }, h('img', { src: S2.result.url, alt: 'الصورة اللي اتولدت', 'data-cat-ai-prev': '' })) : null].filter(Boolean));
       m.setFooter(...[Button({ label: 'إلغاء', onClick: () => { if (!S2.running) m.close(); } }),
+        S2.wait && S2.wait.manual ? Button({ label: 'هات الصورة', disabled: S2.running, attrs: { 'data-cat-ai-fetch': '' }, onClick: fetchNow }) : null,
         S2.result ? Button({ label: 'ولّد تاني', disabled: S2.running, attrs: { 'data-cat-ai-again': '' }, onClick: run }) : null,
         S2.result ? Button({ type: 'primary', label: 'استخدم الصورة', attrs: { 'data-cat-ai-use': '' }, onClick: use })
-          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running, attrs: { 'data-cat-ai-go': '' }, onClick: run })].filter(Boolean));
+          : Button({ type: 'primary', icon: 'sparkle', label: S2.running ? 'بنولّد…' : 'ولّد الصورة', disabled: S2.running || !!S2.wait, attrs: { 'data-cat-ai-go': '' }, onClick: run })].filter(Boolean));
     }
     draw();
-    // the admin's default model (the settings row «ai») — the cost line follows it
-    if (mag && I.settings) I.settings().then((cfg) => { if (cfg && cfg.ok && !S2.model && m.el.isConnected && !S2.running) { S2.model = cfg.model; draw(); } });
     setTimeout(() => { const t = m.el.querySelector('#cat-ai-prompt'); if (t && m.el.isConnected) t.focus(); });
   }
   const catNameErr = (v, need) => (!String(v || '').trim() ? (need ? 'اكتب الاسم' : null) : /[<>%]/.test(v) ? 'من غير < > %' : String(v).trim().length > 80 ? 'لحد 80 حرف' : null);
@@ -821,7 +852,7 @@
         Button({ size: 'sm', label: 'تحويل لمسودة', onClick: () => { m.close(); toDraft(chosen); } }), Button({ size: 'sm', label: 'نشر', onClick: () => { m.close(); publish(chosen); } }),
         Button({ size: 'sm', label: 'إلغاء التحديد', onClick: () => { sel.clear(); draw(); } })) : null;
       const rows = shown.map((p) => [C.bulk ? K.Checkbox({ label: '', checked: sel.has(p.id), onChange: (v) => { if (v) sel.add(p.id); else sel.delete(p.id); draw(); } }) : '',
-        h('span', { class: 'prod' }, Thumb(p.img), h('b', null, nameOf(p))), h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small' }, inBranch(p).join('، ') || '—'), Tag(STATUS_TONE[p.status] || 'neutral', p.status)]);
+        h('span', { class: 'prod' }, Thumb(p.img), h('b', null, nameOf(p))), h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small' }, inBranch(p).join('، ') || '—'), siteTag(p)]);
       const head = C.bulk ? K.Checkbox({ label: '', checked: allOn, onChange: (v) => { shown.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); draw(); } }) : '';
       m.setBody(...[pqIn, bar, !shown.length ? h('p', { class: 't-small help', 'data-cat-prods-none': '' }, 'مفيش منتج بالاسم أو الـ SKU ده') : null, C.bulk ? null : h('p', { class: 't-small help', style: 'margin:0 0 8px' }, 'التعديل الجماعي محتاج صلاحية «تعديل جماعي».'), U.Table({ cls: 'dt cat-prods', headers: [head, 'المنتج', 'SKU', 'القسم', 'الحالة'], rows })].filter(Boolean));
     };
@@ -897,12 +928,12 @@
   // comments decision 59 (the owner 15 Nov — «اضافة حالة pending review … في التعديل الجماعي — سميها تحويل لفي انتظار المراجعة»): the
   // products that are not there already go to WooCommerce's «pending» (off the shop until someone publishes them)
   function toPending(l) {
-    const go = l.filter((p) => p.wooStatus !== 'pending');
+    const go = l.filter((p) => !allIs(p, 'pending'));
     if (!go.length) { K.toast(l.length === 1 ? 'المنتج «في انتظار المراجعة» أصلًا' : 'المنتجات دي «في انتظار المراجعة» أصلًا', 'error'); return; }
-    K.confirm({ title: 'تحويل ' + (go.length === 1 ? 'المنتج' : go.length + ' منتجات') + ' لـ «في انتظار المراجعة»؟', text: names(go) + (go.some((p) => p.wooStatus === 'publish') ? ' — المنشور منهم هيختفي من الموقع لحد ما يتراجع ويتنشر تاني.' : ' — هيفضلوا مش ظاهرين على الموقع لحد ما يتراجعوا ويتنشروا.'),
+    K.confirm({ title: 'تحويل ' + (go.length === 1 ? 'المنتج' : go.length + ' منتجات') + ' لـ «في انتظار المراجعة»؟', text: names(go) + (go.some((p) => siteSt(p) === 'publish') ? ' — المنشور منهم هيختفي من الموقع لحد ما يتراجع ويتنشر تاني.' : ' — هيفضلوا مش ظاهرين على الموقع لحد ما يتراجعوا ويتنشروا.'),
       okLabel: 'حوّل لفي انتظار المراجعة', onOk: () => write((pg) => batch(go, { status: 'pending' }, pg), 'اتحوّلوا لـ «في انتظار المراجعة»', null, go.length) });
   }
-  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => p.wooStatus === 'pending') ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
+  function publish(l) { K.confirm({ title: 'نشر ' + (l.length === 1 ? 'المنتج' : l.length + ' منتجات') + ' على الموقع؟', text: names(l) + ' هيظهروا للعملاء على الموقع.' + (l.some((p) => [p.wooStatus, p.arStatus].includes('pending')) ? ' المنتجات «في انتظار المراجعة» بتتوافق عليها بالنشر.' : ''), okLabel: 'انشر', onOk: async () => { if (await write((pg) => batch(l, { status: 'publish' }, pg), 'اتنشر على الموقع', null, l.length)) followUp(l, 'active'); } }); }
   function toTrash(l) {
     const F = window.IBProductFind; const one = l.length === 1;
     K.confirm({ title: 'مسح ' + (one ? 'المنتج' : F ? F.count(l.length) : l.length + ' منتجات') + '؟', text: (one ? 'هيتنقل لسلة المهملات في ووكومرس ويختفي من الموقع. تقدر ترجّعه خلال ' : 'هيتنقلوا لسلة المهملات في ووكومرس ويختفوا من الموقع. تقدر ترجّعهم خلال ') + PD.TRASH_DAYS + ' يوم.', body: whoList(l), okLabel: 'انقل للمهملات', okType: 'danger',
@@ -995,7 +1026,9 @@
     const ROOTS = [...rootsN.keys()].sort((a, b) => (a === NONE) - (b === NONE) || nOf(b) - nOf(a) || String(nodeName(a)).localeCompare(String(nodeName(b))));
     function nodeName(n) { return n === NONE ? 'من غير قسم' : catName(n); }
     const kidsOf = (n) => [...(kids.get(n) || [])].sort((a, b) => nOf(b) - nOf(a) || String(nodeName(a)).localeCompare(String(nodeName(b))));
-    const pk = { off: new Set(), offP: new Set(), open: null, exp: new Set() };
+    // pick: the categories ticked on by their own box — the level «نسبة إبتكر» moves at (Safwat 23 Dec, decision 6 — «اللي علّمته بالظبط»):
+    // at the start every main category is picked; x / reveal: the chips bar's scroll kept across the form's redraws, the chip to bring into view
+    const pk = { off: new Set(), offP: new Set(), open: null, exp: new Set(), pick: new Set(ROOTS), x: 0, reveal: null };
     const viaOk = (p, n) => !pk.offP.has(String(p.id)) && chains(p).some((ch) => (n == null || ch.includes(n)) && !ch.some((x) => pk.off.has(x)));
     isIn = (p) => viaOk(p, null);
     const stateOf = (n) => { const ps = [...(under.get(n) || [])]; const k = ps.filter((p) => viaOk(p, n)).length; return !k ? 'off' : k === ps.length ? 'on' : 'mixed'; };
@@ -1007,11 +1040,20 @@
       const down = (x) => { pk.off.delete(x); kidsOf(x).forEach(down); }; down(n);
       (under.get(n) || new Set()).forEach((p) => pk.offP.delete(String(p.id)));
     }
-    const toggleNode = (n) => { if (stateOf(n) === 'on') pk.off.add(n); else tickOn(n); };
-    // what «نسبة إبتكر» moves once the ticks were touched: a fully ticked category, else its ticked subs (a last level partly ticked moves as one)
-    const pickCats = (n) => { const s0 = stateOf(n); if (s0 === 'off') return []; if (s0 === 'on') return [n];
-      if (!kidsOf(n).length) return [n]; return kidsOf(n).filter((k) => stateOf(k) !== 'off').flatMap(pickCats); }; // a partly ticked one: its ticked subs (its own ticked products = their price only)
-    explicitCats = () => (pk.off.size || pk.offP.size ? ROOTS.flatMap(pickCats).filter((c) => c !== NONE) : null);
+    const below = (n) => kidsOf(n).flatMap((k) => [k].concat(below(k)));
+    // a category's own box: off → it and everything under it out (and no longer picked); on → it and everything under it in, picked at its level
+    const toggleNode = (n) => { const sub = below(n); if (stateOf(n) === 'on') { pk.off.add(n); pk.pick.delete(n); sub.forEach((x) => pk.pick.delete(x)); return; }
+      tickOn(n); sub.forEach((x) => pk.pick.delete(x)); pk.pick.add(n); };
+    // what «نسبة إبتكر» moves once the ticks were touched — the level the ticks were made at (decision 6): a fully ticked category that was
+    // picked (or with nothing picked under it — a part handed over to) moves as one; one whose ticks came from a sub picked under it hands
+    // over to its subs (tick «Wall Lamp» → «Wall Lamp», not «LIGHTING» it fills); a partly ticked one gives its ticked subs (a last level
+    // partly ticked moves as one; its own ticked products = their price only)
+    const pickedUnder = (n) => below(n).some((x) => pk.pick.has(x) && stateOf(x) !== 'off');
+    const movesOf = (n) => { const s0 = stateOf(n); if (s0 === 'off') return [];
+      if (s0 === 'on' && (pk.pick.has(n) || !pickedUnder(n))) return [n];
+      if (!kidsOf(n).length) return [n]; return kidsOf(n).filter((k) => stateOf(k) !== 'off').flatMap(movesOf); };
+    const untouched = () => !pk.off.size && !pk.offP.size && pk.pick.size === ROOTS.length && ROOTS.every((r) => pk.pick.has(r));
+    explicitCats = () => (untouched() ? null : ROOTS.flatMap(movesOf).filter((c) => c !== NONE));
     const focus = () => explicitCats() || focus0; // [] (nothing to move) stays [] — rateScopes gets explicit too
     const plansOf = (o) => makers.map((mk) => Object.assign({}, mk, { plan: mk.v && mk.v.ratesVisible ? PD.ratePlan(mk.sc, mk.v, o, parentOf) : null }));
     // the owner 17 Nov («يتحسب سعرهم هما كمان»): a category's rate moves for all his products in it — the ones not picked get their price
@@ -1031,14 +1073,19 @@
     const pc = (n) => String(n).replace(/\.0+$/, '') + '%';
     // owner 16 Nov («ظبط ال ui بشكل احترافي و منظم»): a card per maker — his name and brands with what moves for him (a chip), the
     // products picked, then every rate that moves as a cell in a grid (the name over «before ← after»), the notes under it
-    const moves = (ln) => h('div', { class: 'bp-move', 'data-bp-line': ln.kind === 'general' ? 'general' : String(ln.id) },
-      h('span', { class: 'bp-move-name' }, ln.kind === 'general' ? 'النسبة العامة' : catName(ln.id)),
-      h('span', { class: 'bp-fromto', dir: 'rtl' }, h('span', { class: 'bp-from' }, U.num(pc(ln.from))), ' ← ', h('b', { class: 'bp-to' + (ln.to > ln.from ? ' up' : ln.to < ln.from ? ' down' : '') }, U.num(pc(ln.to)))));
+    // a sub-category is named with the categories over it (decision 6 — «Decor» under «Best Seller» is not the main «Decor»)
+    const upsOf = (id) => chainOf(Number(id)).slice(1).reverse().map(catName);
+    const pathOf = (id) => upsOf(id).concat([catName(id)]).join(' › ');
+    const moves = (ln) => { const ups = ln.kind === 'general' ? [] : upsOf(ln.id); const nm = ln.kind === 'general' ? 'النسبة العامة' : catName(ln.id);
+      return h('div', { class: 'bp-move', 'data-bp-line': ln.kind === 'general' ? 'general' : String(ln.id), title: ups.concat([nm]).join(' › ') },
+        ups.length ? h('span', { class: 'bp-move-up' }, ups.join(' › ') + ' ›') : null,
+        h('span', { class: 'bp-move-name' }, nm),
+        h('span', { class: 'bp-fromto', dir: 'rtl' }, h('span', { class: 'bp-from' }, U.num(pc(ln.from))), ' ← ', h('b', { class: 'bp-to' + (ln.to > ln.from ? ' up' : ln.to < ln.from ? ' down' : '') }, U.num(pc(ln.to))))); };
     const SCOPE = { whole: ['النسبة كلها', 'نسبته العامة وأقسامه'], cats: ['أقسام بعينها', 'نسبة الأقسام دي بس'], price: ['السعر بس', 'نسبته زي ما هي'] };
     function makersBox(o) {
       const cards = plansOf(o).map((mk) => { const sc = mk.sc; const pl = mk.plan; const kind = !pl ? 'price' : sc.whole ? 'whole' : 'cats';
         const what = sc.whole ? h('span', null, U.num('كل منتجاته (' + K.n0(sc.total) + ')'))
-          : sc.cats.length ? h('span', { class: 'bp-cats' }, h('span', null, 'نسبة القسم'), sc.cats.map((id) => h('span', { class: 'chip bp-cat' }, catName(id))),
+          : sc.cats.length ? h('span', { class: 'bp-cats' }, h('span', null, 'نسبة القسم'), sc.cats.map((id) => { const ups = upsOf(id); return h('span', { class: 'chip bp-cat', 'data-bp-pick': String(id), title: pathOf(id) }, ups.length ? h('span', { class: 'bp-cat-up' }, ups.join(' › ') + ' › ') : null, h('span', null, catName(id))); }),
             h('span', { class: 'help' }, U.num('(' + K.n0((sc.affected || []).length) + ' منتج عنده فيه)')),
             sc.rest ? h('span', { class: 'help' }, U.num('و' + K.n0(sc.rest) + ' منتج متفرق')) : null)
           : h('span', null, U.num(K.n0(sc.picked) + ' من ' + K.n0(sc.total) + ' منتج (متفرقين)'));
@@ -1085,10 +1132,15 @@
       const key = (n) => (n === NONE ? 'من غير قسم' : nodeName(n)); // the chip's key = the main category's name (as before)
       const chip = (k, label, n, st0, toggle, openable) => h('div', { class: 'bp-cchip' + (st0 !== 'off' ? ' on' : '') + (openable && pk.open === k ? ' open' : ''), 'data-bp-cat': k },
         box(st0 === 'on', st0 === 'mixed', label, toggle),
-        h('button', { type: 'button', class: 'bp-cname', 'aria-expanded': openable ? String(pk.open === k) : null, disabled: openable ? null : '', onClick: () => { if (!openable) return; pk.open = pk.open === k ? null : k; draw(); } },
+        h('button', { type: 'button', class: 'bp-cname', 'aria-expanded': openable ? String(pk.open === k) : null, disabled: openable ? null : '', onClick: () => { if (!openable) return; pk.open = pk.open === k ? null : k; pk.reveal = pk.open; draw(); } },
           h('span', null, label), h('span', { class: 'bp-cn' }, U.num('(' + K.n0(n) + ')')), openable ? Icon(pk.open === k ? 'chevU' : 'chevD', 'sm') : null));
-      const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) ROOTS.forEach((r) => pk.off.add(r)); else { pk.off.clear(); pk.offP.clear(); } redo(); }, false)]
-        .concat(ROOTS.map((r) => chip(key(r), key(r), nOf(r), stateOf(r), () => { toggleNode(r); redo(); }, kidsOf(r).length > 0)));
+      // «كل المنتجات»: off = every main category out (the open tree closes); on = back to the start (every main category in and picked)
+      const chips = [chip('*', 'كل المنتجات', L0.length, allOn ? 'on' : l.length ? 'mixed' : 'off', () => { if (allOn) { ROOTS.forEach((r) => pk.off.add(r)); pk.pick.clear(); pk.open = null; } else { pk.off.clear(); pk.offP.clear(); pk.pick = new Set(ROOTS); } redo(); }, false)]
+        // decision 6 (Safwat 23 Dec — «القسم اللي بعلّمه»): ticking a main category opens its sub-categories under the bar and closes the open
+        // one (a main category with no subs closes it too); unticking the open one closes it — its name still opens / closes it
+        .concat(ROOTS.map((r) => chip(key(r), key(r), nOf(r), stateOf(r), () => { toggleNode(r); const k = key(r);
+          if (stateOf(r) !== 'off') { pk.open = kidsOf(r).length ? k : null; pk.reveal = pk.open; } else if (pk.open === k) pk.open = null;
+          redo(); }, kidsOf(r).length > 0)));
       // a sub-category row: + / − (when it has subs), its tick, name and count; open = its subs (categories only — no product rows)
       // the rows look like the «الأقسام» tab (Safwat 23 Dec: «زي صفحة الاقسام سهم و الوان»): the level's beige, «-» / «--» / «---», the arrow
       // (▾, turned while closed), the count as a pill — the main category is the green head
@@ -1118,11 +1170,21 @@
       const openRoot = ROOTS.find((r) => key(r) === pk.open && kidsOf(r).length);
       const panel = openRoot == null ? null : h('div', { class: 'bp-tree', role: 'group', 'aria-label': 'الأقسام الفرعية — ' + key(openRoot), 'data-bp-tree': key(openRoot) },
         h('div', { class: 'bp-tree-head cat-main-h' }, box(stateOf(openRoot) === 'on', stateOf(openRoot) === 'mixed', key(openRoot), () => { toggleNode(openRoot); redo(); }),
-          h('b', { class: 'bp-nname' }, key(openRoot)), h('span', { class: 'bp-subs' }, U.num(subsWord(kidsOf(openRoot).length))), h('span', { class: 'grow' }), pill(nOf(openRoot))),
+          h('b', { class: 'bp-nname' }, key(openRoot)), h('span', { class: 'bp-subs' }, U.num(subsWord(kidsOf(openRoot).length))), h('span', { class: 'grow' }), pill(nOf(openRoot)),
+          U.IconButton({ icon: 'close', label: 'اقفل أقسام «' + key(openRoot) + '»', attrs: { 'data-bp-tree-x': '' }, onClick: () => { pk.open = null; draw(); } })),
         h('div', { class: 'bp-tree-note' }, 'علّم الأقسام الفرعية اللي هتتعدّل — ' + (f0() === 'rate' ? 'نسبة القسم المتعلّم بس هي اللي بتتغيّر' : 'منتجات المتعلّم بس اللي بتتعدّل')),
         kidsOf(openRoot).flatMap((k) => nodeRow(k, 0)), ownRow(openRoot, 0));
+      // the bar keeps its place across the form's redraws (it was back at its start after every tick — the open chip half hidden), and a
+      // chip that just opened comes fully into view (the form's body is replaced synchronously: the microtask runs once it is in the page)
+      const bar = h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips);
+      bar.addEventListener('scroll', () => { pk.x = bar.scrollLeft; }, { passive: true });
+      queueMicrotask(() => { if (!bar.isConnected) return; bar.scrollLeft = pk.x; const rv = pk.reveal; pk.reveal = null; if (rv == null) return;
+        const c = [...bar.querySelectorAll('[data-bp-cat]')].find((x) => x.getAttribute('data-bp-cat') === rv); if (!c) return;
+        const br = bar.getBoundingClientRect(); const cr = c.getBoundingClientRect(); const pad = 12;
+        if (cr.left < br.left + pad) bar.scrollLeft -= br.left + pad - cr.left; else if (cr.right > br.right - pad) bar.scrollLeft += cr.right - (br.right - pad);
+        pk.x = bar.scrollLeft; });
       return U.FieldShell({ id: 'bp-cats', label: h('span', null, 'الأقسام', h('small', { class: 'help' }, U.num(' — ' + K.n0(l.length) + ' من ' + K.n0(L0.length) + ' منتج متحدد'))) },
-        h('div', { class: 'bp-cats-wrap' }, h('div', { class: 'bp-cats-bar', role: 'group', 'aria-label': 'الأقسام', 'data-bp-cats': '' }, chips), panel));
+        h('div', { class: 'bp-cats-wrap' }, bar, panel));
     }
     let f0 = () => '';
     // the owner 16 Nov («كاتب نسبة ابتكر هزودها مثلا 10% ليه ظاهرلي انها هتزيد 4% من 40 بقت 44 بدل 50»): Ibtekr's rate and the fake
@@ -1466,11 +1528,12 @@
     const inp = (idk, label, key, o = {}) => U.TextInput(Object.assign({ id: 'e-' + idk, label, value: d[key], error: errs[key], disabled: dis, onInput: (v) => { const was = dirtyCount(); d[key] = v; mark(!was !== !dirtyCount()); } }, o));
     const area = (idk, label, key, rows) => U.Textarea({ id: 'e-' + idk, label, value: d[key], rows, help: 'تاجات تنسيق بس (p، strong، ul/li…) ولينكات https — أي حاجة تانية بتترفض.', onInput: (v) => { if (dis) return; const was = dirtyCount(); d[key] = v; mark(!was !== !dirtyCount()); } });
     const status = rec ? rec.status : (window.IBProducts.STATUS[p.status] || p.status);
-    const meta = h('div', { class: 'meta' }, h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small help' }, '· ' + ((rec && rec.vendor) || (p.store && p.store.shop_name) || '—')), Tag(STATUS_TONE[status] || 'neutral', status),
+    const meta = h('div', { class: 'meta' }, h('span', { dir: 'ltr', class: 't-small' }, p.sku || '—'), h('span', { class: 't-small help' }, '· ' + ((rec && rec.vendor) || (p.store && p.store.shop_name) || '—')), rec ? siteTag(rec) : Tag(STATUS_TONE[status] || 'neutral', status),
       p.modified ? h('span', { class: 't-small help' }, 'آخر تعديل على الموقع ' + K.dshort(p.modified.slice(0, 10))) : null);
     const acts = [p.permalink ? Button({ label: 'افتح على الموقع', icon: 'link', onClick: () => openSite(p.permalink) }) : null,
       rec ? K.RowMenu([{ label: 'تكرار كمنتج جديد', icon: 'copy', run: () => duplicate(rec) }, C.edit ? { label: 'نقل لبراند تاني', icon: 'tag', run: () => moveBrand([rec]) } : null,
-        C.edit ? (p.status === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([rec]) } : { label: 'نشر', icon: 'eye', run: () => publish([rec]) }) : null,
+        C.edit ? ((rec ? siteSt(rec) : p.status) === 'publish' ? { label: 'تحويل لمسودة', icon: 'eyeoff', run: () => toDraft([rec]) } : { label: 'نشر', icon: 'eye', run: () => publish([rec]) }) : null,
+        C.edit && rec && rec.twin && oneLang(rec) ? { label: 'انشره باللغتين', icon: 'eye', run: () => publish([rec]) } : null,
         C.trash ? { label: 'مسح', icon: 'trash', danger: true, run: () => toTrash([rec]) } : null], 'إجراءات المنتج') : null,
       C.edit ? Button({ type: 'primary', label: st.saving ? 'بنحفظ…' : 'احفظ على الموقع', disabled: st.saving, attrs: { 'data-psave': '' }, onClick: save }) : null];
     const firstImg = (p.images[0] || {}).src;
@@ -1888,11 +1951,11 @@
     { id: 'topvendor', group: 'المبيعات في الفترة', label: 'أكتر مبتكر مبيعًا', hint: 'المبتكر بأعلى إيراد في الفترة (من أعلى 20 منتج)', calc: (c) => { const v = sumBy(c.rep.top, 'vendor', 'revenue'); return { value: v[0] ? v[0][0] || '—' : '—', note: v[0] ? money(v[0][1]) + ' من أعلى 20 منتج' : 'مفيش مبيعات' }; } },
     { id: 'topcat', group: 'المبيعات في الفترة', label: 'أكتر قسم مبيعًا', hint: 'من أوردراتنا في الفترة', calc: (c) => ({ value: c.cats[0] ? c.cats[0].name : '—', note: c.cats[0] ? [K.n0(c.cats[0].sold) + ' قطعة · ', h('span', { class: 'num' }, c.pct(c.cats[0].share)), ' من القطع'] : 'مفيش مبيعات في الفترة' }) },
     { id: 'out', group: 'المخزون', label: 'منتجات نفد مخزونها', hint: 'من المنتجات اللي ليها قطع «متاح للبيع» في المخزون', calc: (c) => ({ value: K.n0(c.out.length), unit: 'منتج', note: 'من المنتجات اللي ليها مخزون متسجّل — الباقي حسب الطلب', details: c.out.length ? () => ({ title: 'منتجات نفد مخزونها', sub: 'من صفحة المخزون', headers: c.outH, rows: c.outRowsTxt }) : null }) },
-    { id: 'low', group: 'المخزون', label: 'مخزون قرب يخلص', hint: 'أقل من 3 قطع «متاح للبيع» في المخزون', calc: (c) => { const l = c.low || []; return { value: K.n0(l.length), unit: 'منتج', note: 'أقل من 3 قطع في المخزون · محتاج تعيد الطلب', details: l.length ? () => ({ title: 'مخزون قرب يخلص', sub: 'من صفحة المخزون', headers: c.outH, rows: l.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', p.status, K.n0(p.invQty), K.n0(p.sales)]) }) : null }; } }, // the meeting of 23 Nov [#34]
+    { id: 'low', group: 'المخزون', label: 'مخزون قرب يخلص', hint: 'أقل من 3 قطع «متاح للبيع» في المخزون', calc: (c) => { const l = c.low || []; return { value: K.n0(l.length), unit: 'منتج', note: 'أقل من 3 قطع في المخزون · محتاج تعيد الطلب', details: l.length ? () => ({ title: 'مخزون قرب يخلص', sub: 'من صفحة المخزون', headers: c.outH, rows: l.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', siteLabel(p), K.n0(p.invQty), K.n0(p.sales)]) }) : null }; } }, // the meeting of 23 Nov [#34]
     { id: 'ondemand', group: 'المخزون', label: 'حسب الطلب', hint: 'منتجات بتتصنع بعد الأوردر', calc: (c) => { const l = c.prods.filter((p) => p.onDemand); return { value: K.n0(l.length), unit: 'منتج', note: 'من ' + K.n0(c.prods.length) + ' منتج' }; } },
-    { id: 'published', group: 'الكتالوج', label: 'منتجات منشورة', hint: 'ظاهرة على الموقع دلوقتي', calc: (c) => ({ value: K.n0(c.prods.filter((p) => p.wooStatus === 'publish').length), unit: 'منتج', note: 'من ' + K.n0(c.prods.length) + ' في الكتالوج' }) },
-    { id: 'drafts', group: 'الكتالوج', label: 'مسودات', hint: 'مش منشورة لسه', calc: (c) => { const l = c.prods.filter((p) => p.wooStatus === 'draft'); return { value: K.n0(l.length), unit: 'منتج', note: 'محتاجة مراجعة ونشر', details: l.length ? () => ({ title: 'مسودات — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—']) }) : null }; } },
-    { id: 'never', group: 'الكتالوج', label: 'ما اتباعتش ولا مرة', hint: 'منتجات مرات شرائها صفر', calc: (c) => { const l = c.prods.filter((p) => !p.sales); return { value: K.n0(l.length), unit: 'منتج', note: 'فرصة للتسويق أو المراجعة', details: l.length ? () => ({ title: 'ما اتباعتش ولا مرة — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر', 'الحالة'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—', p.status || '—']) }) : null }; } },
+    { id: 'published', group: 'الكتالوج', label: 'منتجات منشورة', hint: 'ظاهرة على الموقع بلغة واحدة على الأقل', calc: (c) => ({ value: K.n0(c.prods.filter((p) => siteSt(p) === 'publish').length), unit: 'منتج', note: liveNote(c.prods), details: oneLangDetails(c.prods) }) },
+    { id: 'drafts', group: 'الكتالوج', label: 'مسودات', hint: 'مش ظاهرة في أي لغة', calc: (c) => { const l = c.prods.filter((p) => siteSt(p) === 'draft'); return { value: K.n0(l.length), unit: 'منتج', note: 'مش ظاهرة في أي لغة · محتاجة مراجعة ونشر', details: l.length ? () => ({ title: 'مسودات — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—']) }) : null }; } },
+    { id: 'never', group: 'الكتالوج', label: 'ما اتباعتش ولا مرة', hint: 'منتجات مرات شرائها صفر', calc: (c) => { const l = c.prods.filter((p) => !p.sales); return { value: K.n0(l.length), unit: 'منتج', note: 'فرصة للتسويق أو المراجعة', details: l.length ? () => ({ title: 'ما اتباعتش ولا مرة — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر', 'الحالة'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—', siteLabel(p) || '—']) }) : null }; } },
     { id: 'bestever', group: 'الكتالوج', label: 'الأكثر مبيعًا على الإطلاق', hint: 'بعدد مرات الشراء من البداية', calc: (c) => { const l = c.prods.slice().sort((x, y) => y.sales - x.sales); return { value: l[0] ? nameOf(l[0]) : '—', note: l[0] ? K.n0(l[0].sales) + ' مرة شراء' : '' }; } },
   ];
   // phase 9 (docs/superpowers/plans/2026-11-05-phase-9-reports.md, decision 7): the reports page's «تقارير المنتجات» tab draws these same
@@ -1943,8 +2006,8 @@
     const detBtn = (x) => h('button', { type: 'button', class: 'link-btn', 'data-prod-orders': x.sku || x.name, onClick: () => productOrders(x, from, to) }, 'تفاصيل');
     const topRows = rep.top.map((x, i) => [K.n0(i + 1), openRec(x.id, x.name), sku(x.sku, x.skuCount), x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), detBtn(x)]);
     const outH = ['المنتج', 'SKU', 'المبتكر', 'الحالة', 'في المخزن', 'مرات الشراء'];
-    const outRows = out.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', Tag(STATUS_TONE[p.status] || 'neutral', p.status), K.n0(p.invQty), K.n0(p.sales)]);
-    const lowRows = low.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', Tag(STATUS_TONE[p.status] || 'neutral', p.status), K.n0(p.invQty), K.n0(p.sales)]);
+    const outRows = out.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', siteTag(p), K.n0(p.invQty), K.n0(p.sales)]);
+    const lowRows = low.map((p) => [openRec(p.id, nameOf(p)), sku(p.sku || '—', 1), p.vendor || '—', siteTag(p), K.n0(p.invQty), K.n0(p.sales)]);
     // [#34] (Safwat: «المنتجات بحالة مرتجع»): the order lines «مرتجع للمخزن» / «مرتجع للمبتكر» of the period's orders, by product
     const rets = returnsOf(from, to);
     const retH = ['المنتج', 'SKU', 'المبتكر', 'القطع', 'القيمة', 'الأوردرات'];
@@ -1952,9 +2015,9 @@
     const catH = ['#', 'القسم', 'القطع المباعة', 'النسبة', 'الإيراد', 'الأوردرات', 'المنتجات'];
     const pct = (v) => Math.round(v * 1000) / 10 + '%';
     const catRows = catTop.map((c) => [K.n0(c.rank), c.name, K.n0(c.sold), pct(c.share), money(c.revenue), K.n0(c.orders), K.n0(c.products)]);
-    const byStatus = [...out.reduce((m, p) => m.set(p.status, (m.get(p.status) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+    const byStatus = [...out.reduce((m, p) => m.set(siteLabel(p), (m.get(siteLabel(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
     const maxC = catTop.length ? catTop[0].sold || 1 : 1;
-    const kpiCtx = { rep, out, low, cats, pct, prods: all(), topH, outH, topRowsTxt: rep.top.map((x, i) => [K.n0(i + 1), x.name, x.sku, x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), '']), outRowsTxt: out.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', p.status, K.n0(p.invQty), K.n0(p.sales)]) };
+    const kpiCtx = { rep, out, low, cats, pct, prods: all(), topH, outH, topRowsTxt: rep.top.map((x, i) => [K.n0(i + 1), x.name, x.sku, x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), '']), outRowsTxt: out.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', siteLabel(p), K.n0(p.invQty), K.n0(p.sales)]) };
     const exp = { label: 'المنتجات الأكثر مبيعًا', headers: topH.slice(0, 7), rows: rep.top.map((x, i) => [i + 1, x.name, x.sku, x.vendor, x.qty, x.orders, x.revenue]) };
     return { ctx: kpiCtx, exp, blocks: [
       h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(KPIS.length) }, KPIS.map((k) => { let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
@@ -1975,7 +2038,7 @@
   // reports period, the best sellers and the best categories (the reports tab's own numbers: products_report)
   function overviewView() {
     const P = PR(); const L = all(); const RB = window.IBReportBlocks; const rg = RB ? RB.get() : null;
-    const AR = { publish: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة' }; const by = (k) => L.filter((p) => p.status === AR[k]).length;
+    const by = (k) => L.filter((p) => siteSt(p) === k).length; // decision 1: the pair's state on the site
     const rep = rg && rg.from ? P.report(rg.from, rg.to) : null;
     const failed = rg && rg.from && !rep && P.reportFailed(rg.from, rg.to);
     const openRec = (id, label) => (id ? h('button', { type: 'button', class: 'link-btn', onClick: () => go('products-edit-' + id + '-data') }, label) : label);
@@ -1987,14 +2050,14 @@
       h('div', { class: 'toolbar pr-rep-bar' }, RB ? RB.range() : null, h('span', { class: 't-small help' }, 'الفترة للأكثر مبيعًا — زي صفحة التقارير')),
       h('div', { class: 'cards', 'data-prod-ov': '' },
         U.KpiTile({ label: 'المنتجات', value: K.n0(L.length), unit: 'منتج', compare: 'off', note: 'في السجل (من غير المهملات)' }),
-        U.KpiTile({ label: 'منشور', value: K.n0(by('publish')), unit: 'منتج', compare: 'off', note: 'ظاهر على الموقع' }),
-        U.KpiTile({ label: 'مسودة / في انتظار المراجعة', value: K.n0(by('draft') + by('pending')), unit: 'منتج', compare: 'off', note: 'مش ظاهر لسه' }),
+        U.KpiTile({ label: 'منشور', value: K.n0(by('publish')), unit: 'منتج', compare: 'off', note: liveNote(L), details: oneLangDetails(L) }),
+        U.KpiTile({ label: 'مسودة / في انتظار المراجعة', value: K.n0(by('draft') + by('pending')), unit: 'منتج', compare: 'off', note: 'مش ظاهر في أي لغة' }),
         null), // B3 (the owner, 11 Nov — «… ستوكه … ملوش لازمة»): no out-of-stock tile or table here
       // B3 (the owner, 11 Nov — «صغر ال width … جدولين جمب بعض»): the two tables side by side on a wide screen, narrower (no SKU)
       h('div', { class: 'pr-ov-two', 'data-ov-two': '' },
         small(Card('المنتجات الأكثر مبيعًا — أعلى 10', rep ? K.n0(Math.min(10, rep.top.length)) + ' منتج' : '', !rep ? wait() : rep.top.length ? U.Table({ cls: 'dt ov-top', headers: ['#', 'المنتج', 'المبتكر', 'القطع', 'الإيراد'], rows: rep.top.slice(0, 10).map((x, i) => [K.n0(i + 1), openRec(x.id, x.name), x.vendor, K.n0(x.qty), money(x.revenue)]) }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.'))),
         small(Card('الأقسام الأكثر مبيعًا — أعلى 10', rep ? K.n0(cats.length) + ' قسم' : '', !rep ? wait() : cats.length ? U.Table({ cls: 'dt ov-cats', headers: ['#', 'القسم', 'القطع المباعة', 'الإيراد', 'الأوردرات'], rows: cats.map((c) => [K.n0(c.rank), c.name, K.n0(c.sold), money(c.revenue), K.n0(c.orders)]) }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.')))),
-      h('p', { class: 'source t-small help' }, 'المصدر: مرآة كتالوج ووكومرس للحالة · أوردراتنا في الفترة للأكثر مبيعًا.')];
+      h('p', { class: 'source t-small help' }, 'المصدر: مرآة كتالوج ووكومرس للحالة (المنتج منشور لو نسخة منه على الأقل منشورة — العربي أو الإنجليزي) · أوردراتنا في الفترة للأكثر مبيعًا.')];
   }
   // decision 62: «سجل الحركة» — who changed which product: edits, bulk edits, trash / restore, duplicates, new products from the studio,
   // images, making days, new categories (IBProducts.loadLog — activity_log under its RLS)
@@ -2018,8 +2081,9 @@
     const when = (iso) => { try { return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso || '').slice(0, 16); } };
     const body = raw == null ? U.InlineNote({ children: 'بنحمّل سجل الحركة…' }) : rows.length ? U.Table({ cls: 'dt plog', headers: ['الوقت', 'الحركة', 'المنتجات / التفاصيل', 'بواسطة'], rows: rows.map((e) => [when(e.at), h('span', { 'data-plog-row': e.action }, LOG_LABEL[e.action] || e.action), e.productId ? h('button', { type: 'button', class: 'link-btn', onClick: () => go('products-edit-' + e.productId + '-data') }, e.text || '#' + e.productId) : e.text || '—', who(e)]) })
       : K.Empty(all0.length ? 'مفيش حركات بالفلاتر دي' : per ? 'مفيش حركات في الفترة دي' : 'لسه مفيش حركات', all0.length ? 'غيّر الفلاتر من فوق.' : per ? 'غيّر الفترة من فوق الجدول، أو اضغط «كل الفترات».' : 'التعديل والمهملات والتكرار والصور ومدة التصنيع بيتسجلوا هنا.');
-    const actions = h('span', { class: 'acts-inline' }, logFilter,
-      Button({ type: 'text', size: 'sm', icon: 'refresh', label: 'تحديث', attrs: { 'data-plog-refresh': '' }, onClick: () => { logAsked = null; R(); } }));
+    // «تحديث» (the page's own button) before the kit's «بحث» · «فلتر» — the head's order (2026-12-23-ui-rhythm.md R2; the live check, decision 6)
+    const actions = h('span', { class: 'acts-inline' }, Button({ type: 'text', size: 'sm', icon: 'refresh', label: 'تحديث', attrs: { 'data-plog-refresh': '' }, onClick: () => { logAsked = null; R(); } }),
+      logFilter);
     return [RB && RB.logPeriod ? RB.logPeriod('products') : null, K.TableSection({ title: 'سجل الحركة', sub: raw == null ? '' : K.n0(rows.length) + ' من ' + K.n0(all0.length) + ' حركة', actions, body, cls: 'own-filter plog-card' }),
       h('p', { class: 'source t-small help' }, 'المصدر: سجل النشاط — أرقام المنتجات وأسماء الحقول بس · ' + (per ? 'حركات الفترة المختارة' : 'آخر 200 حركة — اختار فترة من فوق لحركات أقدم') + ' (الأدمن بيشوف الكل، والباقي حركاتهم).')].filter(Boolean);
   }

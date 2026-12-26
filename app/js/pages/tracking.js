@@ -306,12 +306,12 @@
     const head = h('div', { class: 'trk-hist-head' }, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
       r.tracking ? h('bdi', { class: 't-small' }, r.tracking) : null, stageTag(r));
     // decision 40: what left the table lives here — how long in this stage, the company's own word, the attempts, the promised day, the size
-    const a = T().attemptsOf(r); const z = T().sizeOf(r); const rv = T().reviewOf ? T().reviewOf(r) : null;
+    const a = T().attemptsOf(r); const z = T().sizeOf(r); const rv = T().reviewOf ? T().reviewOf(r) : null; const p = T().promiseOf(r, now); // decision 43: none once done or coming back
     const facts = [
       ['في المرحلة دي', T().sinceOf(r, now) + (T().stageDay(r) ? ' (' + T().stageDay(r) + ')' : '')],
       r.carrier_state ? ['كلمة ' + c.name, h('bdi', { dir: 'ltr' }, r.carrier_state)] : null,
       a ? ['المحاولات', a.n + ' من ' + a.max] : null,
-      r.promise_at ? ['وقت التوصيل المتوقع', T().dayWord(r.promise_at, now) + (r.promise_max_at && T().cairoDay(r.promise_max_at) !== T().cairoDay(r.promise_at) ? ' — بحد أقصى ' + T().dayWord(r.promise_max_at, now) : '')] : null,
+      p ? ['وقت التوصيل المتوقع', p.day + (p.max ? ' — بحد أقصى ' + p.max : '')] : null,
       z ? ['حجم الشحنة', z.word + (z.note ? ' — ' + z.note : '')] : null,
       rv ? ['محتاج مراجعة', reviewWhy(rv, r)] : null,
     ].filter(Boolean);
@@ -383,7 +383,7 @@
   function sortRows(rows, now) {
     if (sortBy === 'need') return T().sorted(rows, now);
     const t = (v) => Date.parse(v || '') || 0;
-    const key = { new: (r) => -t(T().createdOf(r)), old: (r) => t(T().createdOf(r)), upd: (r) => -t(T().updatedOf(r)), eta: (r) => (r.promise_at ? t(r.promise_at) : Infinity),
+    const key = { new: (r) => -t(T().createdOf(r)), old: (r) => t(T().createdOf(r)), upd: (r) => -t(T().updatedOf(r)), eta: (r) => (T().promiseOf(r, now) ? t(r.promise_at) : Infinity), // decision 43: no promise once done or coming back — last
       cash: (r) => { const c = T().collectOf(r); return c ? -c.amount : Infinity; }, att: (r) => (r.attempts == null ? Infinity : -r.attempts) }[sortBy] || ((r) => -t(T().createdOf(r)));
     return rows.slice().sort((a, b) => (key(a) - key(b)) || (Number(b.order_id) - Number(a.order_id)));
   }

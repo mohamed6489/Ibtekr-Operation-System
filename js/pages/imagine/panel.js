@@ -239,6 +239,7 @@
   const WAIT_MS = Number(window.IB_IMAGINE_WAIT_MS) || 4000; // between the asks for a picture the tool is still making (90 asks at most — 6 minutes)
   const roomQ = (L) => ({ room: L.room, styles: L.styles || [], colors: L.colors || [],
     items: [L.hero, ...(L.items || []).map((i) => i.id)].filter((v, i, a) => Number.isInteger(v) && v > 0 && a.indexOf(v) === i).slice(0, 5),
+    pieces: (L.items || []).map((i) => ({ id: Number(i.id), qty: Number(i.qty) || 1 })), // each piece's count on the look (plan 2026-12-26)
     notes: String((L.desc && L.desc.en) || (L.title && L.title.ar) || '').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) });
   // what a refusal means for the pictures still to make: the same answer for all of them (the tool, the cap, the right) stops the run
   const STOP = new Set(['no_tool', 'space', 'model_gone', 'not_ready', 'not_linked', 'not_configured', 'credit_cap', 'ai_cap', 'cap', 'forbidden', 'network']);

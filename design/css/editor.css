@@ -4,7 +4,7 @@
    close button sits there (P1), and nothing of ours may sit under it. */
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;overflow-x:clip}
 #page{min-height:100dvh}
 body{margin:0;background:var(--color-bg-layout);color:var(--color-text-primary);font:16px/1.7 var(--font);overscroll-behavior:none}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -30,7 +30,7 @@ img{display:block;max-width:100%}
 .zoom output{min-width:56px;text-align:center;font-size:14px;color:var(--color-text-secondary);direction:ltr}
 main{grid-area:main;display:grid;grid-template-rows:minmax(220px,46vh) minmax(0,1fr);min-height:0}
 .stagewrap{position:relative;display:grid;place-items:center;padding:var(--space-md);background:var(--color-bg-tint);overflow:hidden}
-.stage{position:relative;box-shadow:0 2px 18px rgb(46 42 27 / .16);border-radius:var(--radius-sm);background:var(--color-bg-base)}
+.stage{position:relative;max-width:100%;box-shadow:0 2px 18px rgb(46 42 27 / .16);border-radius:var(--radius-sm);background:var(--color-bg-base)}
 .stage svg{display:block;width:100%;height:100%;border-radius:inherit;touch-action:none}
 .sel{position:absolute;border:2px solid var(--color-border-focus);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px var(--color-bg-base) inset}
 .sel b{position:absolute;inset-block-start:-26px;inset-inline-start:-2px;font-size:11px;font-weight:600;padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-brand-default);color:var(--color-text-on-brand);white-space:nowrap}

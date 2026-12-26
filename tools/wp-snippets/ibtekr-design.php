@@ -69,7 +69,8 @@ function ibtekr_design_call( $action, $args = array(), $timeout = 8 ) {
 	if ( ! $api ) {
 		return null;
 	}
-	$body = wp_json_encode( array_merge( array( 'action' => $action ), $args ) );
+	// عنوان الموقع جوه الجسم الموقّع: السيرفر بيرد 403 لو الـ host مش هو الموقع المربوط، فنسخة تانية بنفس السر ماتتكلمش باسمه
+	$body = wp_json_encode( array_merge( array( 'action' => $action, 'site' => home_url( '/' ) ), $args ) );
 	$time = (string) time();
 	$res  = wp_remote_post(
 		$api['url'],
@@ -206,7 +207,9 @@ add_action(
 		if ( ! function_exists( 'is_product' ) || ! is_product() || ! ibtekr_design_is( get_queried_object_id() ) ) {
 			return;
 		}
+		// الاختيار اللي الزبون حدده بيروح مع اللينك، والبوب أب (ملف صفحة التصميم) بيفتحها فوق الصفحة. لو الملف ماتحمّلش، الزرار لينك عادي.
 		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-ibtekr-design]");if(!a)return;var f=a.closest("form.cart"),v=f&&f.querySelector("[name=variation_id]"),u=new URL(a.href);if(v&&+v.value)u.searchParams.set("variation",v.value);else u.searchParams.delete("variation");a.href=u.toString()},true)</script>' . "\n";
+		echo '<script src="' . esc_url( ibtekr_design_list()['page'] . '/js/popup.js' ) . '" defer data-cfasync="false" nowprocket data-no-optimize="1"></script>' . "\n";
 	}
 );
 // في القوايم: زرار المنتج بيفتح صفحته، مش بيضيفه على طول

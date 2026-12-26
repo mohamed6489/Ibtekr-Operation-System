@@ -475,7 +475,9 @@
   const singleOn = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
   // «تخيّل» (2026-12-23-imagine.md phase 3): the editors' page — imagine_can_edit() (IBImagineData asks it after sign-in; unknown = shown)
   const barredImagine = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && !!window.IBImagineData && window.IBImagineData.can() === false;
-  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'imagine') return barredImagine(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
+  // «البائع الذكي» (2026-12-26-smart-seller.md decisions 1 and 2): an editor of «تخيّل» edits it, anyone who sees the products reads it
+  const barredSeller = () => !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm('products.view') === 'N' && !(window.IBImagineData && window.IBImagineData.can() === true);
+  const barred = (page) => { if (page === 'ai') return barredAi(); if (page === 'imagine') return barredImagine(); if (page === 'seller') return barredSeller(); if (page === 'vendors' && singleOn()) return true; const k = PAGE_PERM[page]; return !!k && !!(window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me()) && rperm(k) === 'N' && !(page === 'hr' && rperm('sensitive.salaries') === 'F'); };
   const barNote = () => { if (window.IBKit && window.IBKit.toast) window.IBKit.toast('الصفحة دي مش متاحة لدورك — لو محتاجها كلّم الأدمن'); };
   // the menus follow the member's permissions (the rows land after the first draw, and the roles may change from the settings)
   const navPerms = () => document.querySelectorAll('.sidebar .nav-item[data-page], .bottom-nav .bn-item[data-page]').forEach((b) => { b.hidden = barred(b.dataset.page); });
@@ -531,7 +533,7 @@
   const setNote = (n) => { state.note = n; offToast(accHere(), n); };
 
   // ---------- shell ----------
-  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
+  const NAV = [['home', 'لوحة التحكم', 'dashboard'], ['box', 'الأوردرات', 'orders'], ['users', 'المبتكرين', 'vendors'], ['link', 'بوابة المبتكرين', 'portal'], ['wallet', 'الحسابات', 'accounts'], ['tag', 'المخزون', 'inventory'], ['package', 'المنتجات', 'products'], ['headset', 'خدمة العملاء', 'cs'], ['bot', 'الرد الآلي', 'autoreply'], ['ticket', 'طلبات الفريق', 'tickets'], ['chart', 'التقارير', 'reports'], ['megaphone', 'التسويق', 'marketing'], ['image', 'تخيّل', 'imagine'], ['msg', 'البائع الذكي', 'seller'], ['sparkle', 'الذكاء الاصطناعي', 'ai'], ['briefcase', 'الموارد البشرية', 'hr'], ['gear', 'الإعدادات', 'settings']];
   const soonTag = () => h('span', { class: 'soon' }, 'soon');
   // the owner 17 Nov («الهوية البصرية»): the menu as the admin set it — names, icons, order, the hidden ones out (IBSettings.menuOf on
   // settings_public().brand.menu); a hidden page leaves the menus only (its link and the permissions stay). NAV stays the pages' own.

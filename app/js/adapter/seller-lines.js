@@ -64,5 +64,39 @@
     if (error) return refusal(error);
     cache.delete(Number(id)); return { ok: true };
   }
-  window.IBSellerLines = { get, many, save, put, remove, can };
+  /** Every kept line (the page's «كلام المنتجات»): { ok, rows: [row] } — read 1000 at a time under the table's RLS. */
+  async function all() {
+    const c = cl(); if (!c) return no('network', 'مش متصل.'); const out = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await c.from('product_seller_lines').select(COLS).order('product_id').range(from, from + 999);
+      if (error) return refusal(error);
+      for (const r of data || []) { out.push(r); cache.set(Number(r.product_id), r); }
+      if (!data || data.length < 1000) break;
+    }
+    return { ok: true, rows: out };
+  }
+
+  // the seller's settings (the row «seller» — 0308): read by an editor of «تخيّل» or anyone who sees the products, written by an editor
+  const setRefusal = (e) => {
+    if (e && e.code === '42501') return no('forbidden', 'إعدادات البائع الذكي لنفس ناس «تخيّل» بس.');
+    if (e && e.code === '22023') return no('invalid', 'فيه خانة مش مظبوطة — الكلام من غير < >، ولينك «تخيّل» يبدأ بـ https://.');
+    if (missing(e)) return no('not_ready', 'صفحة البائع الذكي لسه مااتفعّلتش على السيرفر.');
+    return no('error', 'الحفظ ماتمش — جرّب تاني.');
+  };
+  /** { ok, data (the saved row, raw), canEdit, at } */
+  async function settings() {
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const { data, error } = await c.rpc('seller_settings');
+    if (error) return setRefusal(error);
+    if (!data) return no('forbidden', 'الصفحة دي مش من صلاحياتك.');
+    return { ok: true, data: data.data || {}, canEdit: data.can_edit === true, at: data.updated_at || null };
+  }
+  /** The whole row written (the page sends what it has — IBSellerSay.clean reads it back the same on the server). */
+  async function settingsSet(row) {
+    const c = cl(); if (!c) return no('network', 'مش متصل.');
+    const { data, error } = await c.rpc('seller_settings_set', { p: row });
+    if (error) return setRefusal(error);
+    return { ok: true, data: (data && data.data) || {}, canEdit: !!(data && data.can_edit), at: (data && data.updated_at) || null };
+  }
+  window.IBSellerLines = { get, many, all, save, put, remove, can, settings, settingsSet };
 })();
